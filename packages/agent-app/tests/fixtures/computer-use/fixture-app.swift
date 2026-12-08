@@ -42,5 +42,12 @@ final class Delegate: NSObject, NSApplicationDelegate {
 let app = NSApplication.shared
 let delegate = Delegate()
 app.delegate = delegate
+// An Edit menu, so cmd+v pastes the way it does in any app.
+let menu = NSMenu(), appItem = NSMenuItem(), editItem = NSMenuItem()
+menu.addItem(appItem); menu.addItem(editItem)
+appItem.submenu = NSMenu(); appItem.submenu!.addItem(withTitle: "Quit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+let edit = NSMenu(title: "Edit"); editItem.submenu = edit
+for (title, action, key) in [("Cut", #selector(NSText.cut(_:)), "x"), ("Copy", #selector(NSText.copy(_:)), "c"), ("Paste", #selector(NSText.paste(_:)), "v"), ("Select All", #selector(NSText.selectAll(_:)), "a")] { edit.addItem(withTitle: title, action: action, keyEquivalent: key) }
+app.mainMenu = menu
 app.setActivationPolicy(.regular)
 app.run()

@@ -1,9 +1,10 @@
-// Muster Computer Use, macOS host (#721). One JSON request per stdin line, one JSON reply per stdout line:
+// Muster Computer Use, macOS host (#721, #906). One JSON request per stdin line, one JSON reply per stdout line:
 //   {"id":1,"cmd":"state","args":{...}} -> {"id":1,"ok":true,"result":{...}} | {"id":1,"ok":false,"error":"..."}
 // The accessibility tree comes first and input goes to the target app (accessibility actions, text inserted at the
 // caret, events posted to the app's process), so the person's pointer, focus and clipboard stay theirs. Element numbers
-// stay stable while the element exists; a number whose element is gone is refused, never guessed. Secure text fields
-// are never read. Nothing runs while the screen is locked.
+// stay stable while the element exists, and a control a re-render replaced keeps its number; a number whose element is
+// gone is refused, never guessed. Typing is checked against the field. Secure text fields are never read. Nothing runs
+// while the screen is locked.
 import AppKit
 import ApplicationServices
 import CoreGraphics
@@ -33,6 +34,10 @@ func str(_ element: AXUIElement, _ name: String) -> String? {
   return nil
 }
 func bool(_ element: AXUIElement, _ name: String) -> Bool? { (attr(element, name) as? NSNumber)?.boolValue }
+func axElement(_ value: AnyObject?) -> AXUIElement? {
+  guard let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
+  return (value as! AXUIElement)
+}
 func children(_ element: AXUIElement) -> [AXUIElement] { (attr(element, kAXChildrenAttribute) as? [AXUIElement]) ?? [] }
 func frame(_ element: AXUIElement) -> CGRect? {
   guard let position = attr(element, kAXPositionAttribute), let size = attr(element, kAXSizeAttribute) else { return nil }
@@ -47,6 +52,13 @@ func actions(_ element: AXUIElement) -> [String] {
 func clip(_ text: String, _ limit: Int) -> String {
   let flat = text.replacingOccurrences(of: "\n", with: "\\n")
   return flat.count > limit ? String(flat.prefix(limit)) + "…" : flat
+}
+func secure(_ element: AXUIElement) -> Bool { str(element, kAXRoleAttribute) == "AXSecureTextField" || str(element, kAXSubroleAttribute) == "AXSecureTextField" }
+func focusedElement(_ pid: pid_t) -> AXUIElement? { axElement(attr(AXUIElementCreateApplication(pid), kAXFocusedUIElementAttribute)) }
+/** `TextArea “Notes”`, for messages. */
+func named(_ element: AXUIElement) -> String {
+  let role = (str(element, kAXRoleAttribute) ?? "AXUnknown").replacingOccurrences(of: "AX", with: ""), title = label(element)
+  return title.isEmpty ? role : "\(role) “\(title)”"
 }
 
 // MARK: - Apps
@@ -103,28 +115,80 @@ func windows(_ root: AXUIElement) -> [AXUIElement] { (attr(root, kAXWindowsAttri
 
 // MARK: - Stable element numbers
 
+/** What a number stands for. Kept for a while after its element vanished, so a control a re-render replaced (a new
+ *  object with the same role in the same place) takes its old number back. */
+struct Entry { var element: AXUIElement; var role: String; var label: String; var identifier: String; var path: String; var frame: CGRect?; var seen: Int }
+/** One element a walk found, before it is numbered. */
+struct Node { let element: AXUIElement; let role: String; let label: String; let path: String; let depth: Int; let rest: String }
+
 final class Registry {
   var byElement: [AXUIElement: Int] = [:]
-  var elements: [Int: (element: AXUIElement, role: String, label: String)] = [:]
+  var entries: [Int: Entry] = [:]
   var next = 1
   var state = 0
-  func number(_ element: AXUIElement, role: String, label: String) -> Int {
-    if let known = byElement[element], let row = elements[known], row.role == role { elements[known] = (element, role, label); return known }
-    let index = next; next += 1
-    byElement[element] = index; elements[index] = (element, role, label)
-    return index
+  /** Numbering walks so far; an entry's `seen` is the walk that last found it. */
+  var walks = 0
+  /** The last walk found no window (one on another Space): numbers from before are kept but cannot be checked. */
+  var blind = false
+
+  /** Numbers one walk: the same element keeps its number, and an element the walk has not met takes the number of a
+   *  vanished one with the same role and enough else in common (identifier, label, place in the tree, position on
+   *  screen). A tie gets a new number rather than a guess. */
+  func assign(_ nodes: [Node], blind: Bool) -> [Int] {
+    walks += 1
+    self.blind = blind
+    var numbers = [Int?](repeating: nil, count: nodes.count), claimed = Set<Int>()
+    for (index, node) in nodes.enumerated() {
+      guard let known = byElement[node.element], var entry = entries[known], entry.role == node.role else { continue }
+      numbers[index] = known; claimed.insert(known)
+      entry.label = node.label; entry.path = node.path; entry.seen = walks
+      entries[known] = entry
+    }
+    var orphans = Set(entries.keys).subtracting(claimed)
+    for (index, node) in nodes.enumerated() where numbers[index] == nil {
+      let identifier = str(node.element, "AXIdentifier") ?? "", box = frame(node.element)
+      var best: (number: Int, score: Int)?, tie = false
+      for number in orphans {
+        guard let entry = entries[number], entry.role == node.role else { continue }
+        var score = 0
+        if !identifier.isEmpty && identifier == entry.identifier { score += 4 }
+        if !node.label.isEmpty && node.label == entry.label { score += 3 }
+        if node.path == entry.path { score += 2 }
+        if let box, let old = entry.frame, hypot(box.midX - old.midX, box.midY - old.midY) <= 8 { score += 2 }
+        guard score >= 3 else { continue }
+        if let current = best, current.score >= score { if current.score == score { tie = true } } else { best = (number, score); tie = false }
+      }
+      let number: Int
+      if let best, !tie {
+        number = best.number; orphans.remove(number)
+        if let old = entries[number] { byElement[old.element] = nil }
+      } else { number = next; next += 1 }
+      numbers[index] = number; claimed.insert(number)
+      entries[number] = Entry(element: node.element, role: node.role, label: node.label, identifier: identifier, path: node.path, frame: box, seen: walks)
+      byElement[node.element] = number
+    }
+    return numbers.map { $0! }
   }
-  func prune(keeping live: Set<Int>) {
-    for (index, row) in elements where !live.contains(index) { elements[index] = nil; byElement[row.element] = nil }
+
+  /** Forgets numbers no walk has found for a while. */
+  func prune(keepingWalks: Int) {
+    for (number, entry) in entries where entry.seen < walks - keepingWalks { entries[number] = nil; if byElement[entry.element] == number { byElement[entry.element] = nil } }
   }
 }
 var registries: [pid_t: Registry] = [:]
 func registry(_ pid: pid_t) -> Registry { if let known = registries[pid] { return known }; let made = Registry(); registries[pid] = made; return made }
 
+/** The element behind a number of the latest state. One that a re-render replaced since is found again by walking the
+ *  app once more (which gives the new control the old number) before the number is called gone. */
 func element(_ app: AppRef, _ index: Int) throws -> AXUIElement {
-  guard let row = registry(app.pid).elements[index] else { throw Failure("Element \(index) is not in the current state of \(app.app.localizedName ?? "the app"). Read the app's state again and use a number from it.") }
-  guard let role = str(row.element, kAXRoleAttribute), role == row.role else { throw Failure("Element \(index) (\(row.label)) is gone: the window changed. Read the app's state again.") }
-  return row.element
+  let known = registry(app.pid)
+  guard let entry = known.entries[index] else { throw Failure("Element \(index) is not in the current state of \(app.app.localizedName ?? "the app"). Read the app's state again and use a number from it.") }
+  let usable = { (row: Entry) in (row.seen == known.walks || known.blind) && str(row.element, kAXRoleAttribute) == row.role }
+  if usable(entry) { return entry.element }
+  _ = snapshot(app, limit: 600, registry: known)
+  if let again = known.entries[index], again.seen == known.walks, str(again.element, kAXRoleAttribute) == again.role { return again.element }
+  let name = entry.label.isEmpty ? entry.role.replacingOccurrences(of: "AX", with: "") : entry.label
+  throw Failure("Element \(index) (\(name)) is gone: the window changed. Read the app's state again.")
 }
 
 // MARK: - State
@@ -132,75 +196,84 @@ func element(_ app: AppRef, _ index: Int) throws -> AXUIElement {
 let SKIP_ROLES: Set<String> = ["AXUnknown"]
 let BUSY_ROLES: Set<String> = ["AXBusyIndicator", "AXProgressIndicator"]
 
-struct Walk { var lines: [String] = []; var count = 0; var busy = false; var signature = Hasher(); var live = Set<Int>() }
+struct Walk { var nodes: [Node] = []; var count = 0; var busy = false; var signature = Hasher() }
 
-func label(_ element: AXUIElement, role: String) -> String {
+func label(_ element: AXUIElement) -> String {
   for name in [kAXTitleAttribute, kAXDescriptionAttribute, "AXLabel", kAXHelpAttribute, kAXPlaceholderValueAttribute] {
     if let text = str(element, name), !text.isEmpty { return clip(text, 80) }
   }
   return ""
 }
 
-func walk(_ element: AXUIElement, depth: Int, into state: inout Walk, registry: Registry?, limit: Int) {
+/** Collects the elements worth a line (`collect`), or only counts and fingerprints the tree (settling). `path` is the
+ *  element's place in the tree, by role and position among siblings of that role. */
+func walk(_ element: AXUIElement, role: String, depth: Int, path: String, into state: inout Walk, collect: Bool, limit: Int) {
   if state.count >= limit || depth > 40 { return }
-  let role = str(element, kAXRoleAttribute) ?? "AXUnknown"
   if BUSY_ROLES.contains(role) { state.busy = true }
-  let kids = children(element)
-  let title = label(element, role: role)
-  let secure = role == "AXSecureTextField" || str(element, kAXSubroleAttribute) == "AXSecureTextField"
+  let title = label(element)
+  let hidden = secure(element)
   var value = ""
-  if !secure, let raw = attr(element, kAXValueAttribute) {
+  if !hidden, let raw = attr(element, kAXValueAttribute) {
     if let text = raw as? String { value = clip(text, 400) } else if let number = raw as? NSNumber { value = number.stringValue }
   }
   state.signature.combine(role); state.signature.combine(title); state.signature.combine(value)
-  let interesting = !title.isEmpty || !value.isEmpty || secure || !actions(element).isEmpty || role.hasSuffix("TextField") || role == "AXTextArea"
+  let names = actions(element)
+  let interesting = !title.isEmpty || !value.isEmpty || hidden || !names.isEmpty || role.hasSuffix("TextField") || role == "AXTextArea"
   let structural = ["AXGroup", "AXSplitGroup", "AXScrollArea", "AXLayoutArea", "AXUnknown"].contains(role) && title.isEmpty && value.isEmpty
   var nextDepth = depth
-  if let registry, interesting && !structural && !SKIP_ROLES.contains(role) {
+  if collect, interesting && !structural && !SKIP_ROLES.contains(role) {
     state.count += 1
-    let index = registry.number(element, role: role, label: title.isEmpty ? role : title)
-    state.live.insert(index)
-    var line = String(repeating: "  ", count: depth) + "[\(index)] \(role.replacingOccurrences(of: "AX", with: ""))"
-    if !title.isEmpty { line += " \"\(title)\"" }
-    if secure { line += " (secure, value hidden)" } else if !value.isEmpty { line += " value=\"\(value)\"" }
-    if bool(element, kAXEnabledAttribute) == false { line += " disabled" }
-    if bool(element, kAXFocusedAttribute) == true { line += " focused" }
-    if bool(element, kAXSelectedAttribute) == true { line += " selected" }
-    let extra = actions(element).filter { $0 != kAXPressAction as String && $0 != "AXScrollToVisible" && $0 != "AXShowDefaultUI" && $0 != "AXShowAlternateUI" }
-    if !extra.isEmpty { line += " actions=" + extra.map { $0.replacingOccurrences(of: "AX", with: "") }.joined(separator: ",") }
-    state.lines.append(line)
+    var rest = ""
+    if !title.isEmpty { rest += " \"\(title)\"" }
+    if hidden { rest += " (secure, value hidden)" } else if !value.isEmpty { rest += " value=\"\(value)\"" }
+    if bool(element, kAXEnabledAttribute) == false { rest += " disabled" }
+    if bool(element, kAXFocusedAttribute) == true { rest += " focused" }
+    if bool(element, kAXSelectedAttribute) == true { rest += " selected" }
+    let extra = names.filter { $0 != kAXPressAction as String && $0 != "AXScrollToVisible" && $0 != "AXShowDefaultUI" && $0 != "AXShowAlternateUI" }
+    if !extra.isEmpty { rest += " actions=" + extra.map { $0.replacingOccurrences(of: "AX", with: "") }.joined(separator: ",") }
+    state.nodes.append(Node(element: element, role: role, label: title, path: path, depth: depth, rest: rest))
     nextDepth = depth + 1
-  } else if registry == nil { state.count += 1 }
-  for child in kids { walk(child, depth: nextDepth, into: &state, registry: registry, limit: limit) }
+  } else if !collect { state.count += 1 }
+  var siblings: [String: Int] = [:]
+  for child in children(element) {
+    let childRole = str(child, kAXRoleAttribute) ?? "AXUnknown"
+    let place = siblings[childRole, default: 0]; siblings[childRole] = place + 1
+    walk(child, role: childRole, depth: nextDepth, path: "\(path)/\(childRole)#\(place)", into: &state, collect: collect, limit: limit)
+  }
 }
 
-func snapshot(_ app: AppRef, limit: Int, registry: Registry?) -> (Walk, [[String: Any]]) {
+/** The app's windows (the focused one first) and, with a registry, its numbered lines. Without a registry it only
+ *  fingerprints the tree, for settling. */
+func snapshot(_ app: AppRef, limit: Int, registry: Registry?) -> (Walk, [[String: Any]], [String]) {
   let root = AXUIElementCreateApplication(app.pid)
   AXUIElementSetMessagingTimeout(root, 2.0)
   var state = Walk(), list: [[String: Any]] = []
-  let focusedWindow = attr(root, kAXFocusedWindowAttribute) as! AXUIElement?
+  let focusedWindow = axElement(attr(root, kAXFocusedWindowAttribute))
   var ordered = windows(root)
+  // Some apps list no windows but still answer for the focused or main one.
+  if ordered.isEmpty, let only = focusedWindow ?? axElement(attr(root, kAXMainWindowAttribute)) { ordered = [only] }
   if let focusedWindow, let at = ordered.firstIndex(of: focusedWindow) { ordered.insert(ordered.remove(at: at), at: 0) }
-  for window in ordered {
+  for (place, window) in ordered.enumerated() {
     var row: [String: Any] = ["title": str(window, kAXTitleAttribute) ?? ""]
     if let rect = frame(window) { row["frame"] = [rect.origin.x, rect.origin.y, rect.size.width, rect.size.height] }
     if let subrole = str(window, kAXSubroleAttribute) { row["subrole"] = subrole }
     if bool(window, kAXModalAttribute) == true { row["modal"] = true }
     list.append(row)
-    walk(window, depth: 0, into: &state, registry: registry, limit: limit)
+    walk(window, role: str(window, kAXRoleAttribute) ?? "AXWindow", depth: 0, path: "w#\(place)", into: &state, collect: registry != nil, limit: limit)
   }
-  if let menu = attr(root, kAXMenuBarAttribute), registry != nil, CFGetTypeID(menu) == AXUIElementGetTypeID() {
+  guard let registry else { return (state, list, []) }
+  if let menu = axElement(attr(root, kAXMenuBarAttribute)) {
     // Menu bar items only (not their menus): opening a menu is an action, and its items then appear in the next state.
-    for item in children(menu as! AXUIElement) where state.count < limit {
+    for (place, item) in children(menu).enumerated() where state.count < limit {
       let title = str(item, kAXTitleAttribute) ?? ""
       if title.isEmpty || title == "Apple" { continue }
       state.count += 1
-      let index = registry!.number(item, role: "AXMenuBarItem", label: title)
-      state.live.insert(index)
-      state.lines.append("[\(index)] MenuBarItem \"\(clip(title, 60))\"")
+      state.nodes.append(Node(element: item, role: "AXMenuBarItem", label: title, path: "menu#\(place)", depth: 0, rest: " \"\(clip(title, 60))\""))
     }
   }
-  return (state, list)
+  let numbers = registry.assign(state.nodes, blind: ordered.isEmpty)
+  let lines = zip(state.nodes, numbers).map { node, number in String(repeating: "  ", count: node.depth) + "[\(number)] \(node.role.replacingOccurrences(of: "AX", with: ""))" + node.rest }
+  return (state, list, lines)
 }
 
 /** Waits until two consecutive reads of the tree match (or the limit passes): `min` ms normally, up to `max` while a
@@ -209,7 +282,7 @@ func settle(_ app: AppRef, minMs: Int, maxMs: Int) {
   let start = Date()
   var last: Int?, stable = 0
   while true {
-    let (state, _) = snapshot(app, limit: 1500, registry: nil)
+    let (state, _, _) = snapshot(app, limit: 1500, registry: nil)
     var hasher = state.signature
     hasher.combine(state.count)
     let signature = hasher.finalize()
@@ -260,54 +333,226 @@ func pressKeys(_ app: AppRef, _ combo: String) throws {
     usleep(8000)
   }
 }
-/** Text goes in at the caret through accessibility (no keys, no clipboard), which works with the app in the background;
- *  if the element refuses, unicode key events go to the app's process. */
-func typeText(_ app: AppRef, _ text: String, into target: AXUIElement?) throws -> String {
-  let root = AXUIElementCreateApplication(app.pid)
-  let field = target ?? (attr(root, kAXFocusedUIElementAttribute) as! AXUIElement?)
-  if let field {
-    if target != nil { AXUIElementSetAttributeValue(field, kAXFocusedAttribute as CFString, kCFBooleanTrue) }
-    var settable: DarwinBoolean = false
-    if AXUIElementIsAttributeSettable(field, kAXSelectedTextAttribute as CFString, &settable) == .success, settable.boolValue,
-       AXUIElementSetAttributeValue(field, kAXSelectedTextAttribute as CFString, text as CFString) == .success { return "inserted" }
-  }
+/** Unicode key events to the app's process, at most 20 UTF-16 units per event and never splitting a character; a
+ *  newline is pressed as Return. */
+func postText(_ app: AppRef, _ text: String) throws {
   let source = CGEventSource(stateID: .privateState)
-  for chunk in text.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
-    if chunk.offset > 0 { try pressKeys(app, "return") }
-    var units = Array(String(chunk.element).utf16)
-    while !units.isEmpty {
-      let part = Array(units.prefix(16)); units.removeFirst(part.count)
+  for (index, line) in text.components(separatedBy: "\n").enumerated() {
+    if index > 0 { try pressKeys(app, "return") }
+    var chunk: [UniChar] = []
+    let flush = {
+      guard !chunk.isEmpty else { return }
       for down in [true, false] {
         guard let event = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: down) else { continue }
-        event.keyboardSetUnicodeString(stringLength: part.count, unicodeString: part)
+        event.keyboardSetUnicodeString(stringLength: chunk.count, unicodeString: chunk)
         event.postToPid(app.pid)
       }
+      chunk = []
       usleep(6000)
     }
+    for character in line {
+      let units = Array(String(character).utf16)
+      if chunk.count + units.count > 20 { flush() }
+      chunk += units
+    }
+    flush()
   }
-  return "typed"
 }
+
+/** A text element's value and selection, when the app exposes its value. */
+struct TextState { let value: String; let location: Int; let length: Int }
+func textState(_ element: AXUIElement) -> TextState? {
+  guard let value = attr(element, kAXValueAttribute) as? String else { return nil }
+  var range = CFRange(location: -1, length: 0)
+  if let raw = attr(element, kAXSelectedTextRangeAttribute), CFGetTypeID(raw) == AXValueGetTypeID() { _ = AXValueGetValue(raw as! AXValue, .cfRange, &range) }
+  return TextState(value: value, location: range.location, length: range.length)
+}
+/** Waits up to `seconds` for the text to change from `before` (a replaced selection of the same text counts by its caret). */
+func changes(_ element: AXUIElement, from before: TextState, within seconds: Double) -> Bool {
+  let end = Date().addingTimeInterval(seconds)
+  repeat {
+    if let now = textState(element), now.value != before.value || (before.length > 0 && (now.location != before.location || now.length != before.length)) { return true }
+    RunLoop.current.run(until: Date().addingTimeInterval(0.03))
+  } while Date() < end
+  return false
+}
+
+/** Text goes in at the caret through accessibility (no keys, no clipboard), which works with the app in the background.
+ *  The field is read before and after: when the text did not arrive, unicode key events go to the app's process and the
+ *  field is checked again. It never answers that text was typed when the field did not change. */
+func typeText(_ app: AppRef, _ text: String, into target: AXUIElement?) throws -> String {
+  guard !text.isEmpty else { return "nothing to type" }
+  let field = target ?? focusedElement(app.pid)
+  if let field, secure(field) { throw Failure("Muster does not type into password fields. Ask the person to enter it.") }
+  if let target { AXUIElementSetAttributeValue(target, kAXFocusedAttribute as CFString, kCFBooleanTrue) }
+  let before = field.flatMap(textState)
+  if let field {
+    var settable: DarwinBoolean = false
+    if AXUIElementIsAttributeSettable(field, kAXSelectedTextAttribute as CFString, &settable) == .success, settable.boolValue,
+       AXUIElementSetAttributeValue(field, kAXSelectedTextAttribute as CFString, text as CFString) == .success {
+      guard let before else { return "inserted, unchecked" }
+      if changes(field, from: before, within: 0.5) { return "inserted" }
+    }
+  }
+  try postText(app, text)
+  guard let field, let before else { return "typed, unchecked" }
+  if changes(field, from: before, within: 0.6) { return "typed" }
+  throw Failure("Nothing was typed: \(named(field)) did not change. It may not take text here (read-only, or it needs a click first): click it and call type_text without an element, or use paste or set_value.")
+}
+
+/** Puts text on the clipboard for one paste and then puts the person's clipboard back, unless something else wrote to
+ *  it meanwhile. Clipboard managers are told to skip it (org.nspasteboard.TransientType). */
+func withClipboard<T>(plain: String?, html: String?, markdown: String?, _ body: () throws -> T) rethrows -> T {
+  let board = NSPasteboard.general
+  let saved: [[(NSPasteboard.PasteboardType, Data)]] = (board.pasteboardItems ?? []).map { item in item.types.compactMap { type in item.data(forType: type).map { (type, $0) } } }
+  board.clearContents()
+  let item = NSPasteboardItem()
+  if let html { item.setString(html, forType: .html) }
+  if let markdown { item.setString(markdown, forType: NSPasteboard.PasteboardType("net.daringfireball.markdown")) }
+  if let plain { item.setString(plain, forType: .string) }
+  item.setData(Data(), forType: NSPasteboard.PasteboardType("org.nspasteboard.TransientType"))
+  board.writeObjects([item])
+  let ours = board.changeCount
+  defer {
+    if board.changeCount == ours {
+      board.clearContents()
+      if !saved.isEmpty { board.writeObjects(saved.map { types in let item = NSPasteboardItem(); for (type, data) in types { item.setData(data, forType: type) }; return item }) }
+    }
+  }
+  return try body()
+}
+func plainText(fromHTML html: String) -> String {
+  var text = html.replacingOccurrences(of: "<br\\s*/?>|</p>|</div>|</li>|</h[1-6]>", with: "\n", options: [.regularExpression, .caseInsensitive])
+  text = text.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
+  for (entity, character) in [("&nbsp;", " "), ("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&#39;", "'"), ("&amp;", "&")] { text = text.replacingOccurrences(of: entity, with: character) }
+  return text.trimmingCharacters(in: .whitespacesAndNewlines)
+}
+
 func center(_ element: AXUIElement) throws -> CGPoint {
   guard let rect = frame(element), rect.width > 0, rect.height > 0 else { throw Failure("That element has no position on screen; try perform_action, or scroll it into view first.") }
   return CGPoint(x: rect.midX, y: rect.midY)
 }
+/** The part of an element that shows: its frame clipped by the scroll areas and window around it. */
+func visibleFrame(_ element: AXUIElement) -> CGRect? {
+  guard var rect = frame(element), rect.width > 0, rect.height > 0 else { return nil }
+  var node = element
+  for _ in 0..<30 {
+    guard let parent = axElement(attr(node, kAXParentAttribute)) else { break }
+    if let role = str(parent, kAXRoleAttribute), role == "AXScrollArea" || role == "AXWindow", let box = frame(parent) {
+      let shown = rect.intersection(box)
+      if !shown.isNull && shown.width > 0 && shown.height > 0 { rect = shown }
+    }
+    node = parent
+  }
+  return rect
+}
+/** An app window on screen: its window-server number and its bounds (top-left origin). */
+struct ScreenWindow { let id: CGWindowID; let box: CGRect }
+/** The app's frontmost window under a screen point, so an event posted to the app names the window it is for. */
+func windowAt(_ point: CGPoint, pid: pid_t) -> ScreenWindow? {
+  let list = (CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]) ?? []
+  for row in list where (row[kCGWindowOwnerPID as String] as? Int).map({ pid_t($0) == pid }) == true {
+    guard let bounds = row[kCGWindowBounds as String] as? NSDictionary, let box = CGRect(dictionaryRepresentation: bounds), box.contains(point) else { continue }
+    return ScreenWindow(id: CGWindowID(row[kCGWindowNumber as String] as? Int ?? 0), box: box)
+  }
+  return nil
+}
+/** AppKit takes an event's window from field 51 and its place in that window from the event's window location. The
+ *  window server fills both for events it routes itself, but not for events posted to a process, which AppKit then drops
+ *  as windowless. CGEventSetWindowLocation is not in the public headers, so it is looked up when the helper starts: if a
+ *  later macOS drops it, mouse events go out as before and the element-based actions keep working. */
+let EVENT_WINDOW = CGEventField(rawValue: 51)!
+typealias SetWindowLocation = @convention(c) (CGEvent, CGPoint) -> Void
+let setWindowLocation: SetWindowLocation? = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGEventSetWindowLocation").map { unsafeBitCast($0, to: SetWindowLocation.self) }
+func post(_ event: CGEvent, to app: AppRef, window: ScreenWindow?) {
+  if let window {
+    event.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: Int64(window.id))
+    event.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent, value: Int64(window.id))
+    event.setIntegerValueField(EVENT_WINDOW, value: Int64(window.id))
+    setWindowLocation?(event, CGPoint(x: event.location.x - window.box.minX, y: event.location.y - window.box.minY))
+  }
+  event.postToPid(app.pid)
+}
+func mouse(_ app: AppRef, _ type: CGEventType, at point: CGPoint, button: CGMouseButton = .left, clicks: Int64 = 1, source: CGEventSource?, window: ScreenWindow?) {
+  guard let event = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: point, mouseButton: button) else { return }
+  event.setIntegerValueField(.mouseEventClickState, value: clicks)
+  post(event, to: app, window: window)
+}
 func click(_ app: AppRef, at point: CGPoint, button: String, count: Int) {
-  let source = CGEventSource(stateID: .privateState)
-  let (downType, upType, mouse): (CGEventType, CGEventType, CGMouseButton) = button == "right" ? (.rightMouseDown, .rightMouseUp, .right) : (.leftMouseDown, .leftMouseUp, .left)
+  let source = CGEventSource(stateID: .privateState), window = windowAt(point, pid: app.pid)
+  let (downType, upType, which): (CGEventType, CGEventType, CGMouseButton) = button == "right" ? (.rightMouseDown, .rightMouseUp, .right) : (.leftMouseDown, .leftMouseUp, .left)
   for n in 1...max(1, min(count, 3)) {
     for type in [downType, upType] {
-      guard let event = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: point, mouseButton: mouse) else { continue }
-      event.setIntegerValueField(.mouseEventClickState, value: Int64(n))
-      event.postToPid(app.pid)
+      mouse(app, type, at: point, button: which, clicks: Int64(n), source: source, window: window)
       usleep(10000)
     }
   }
 }
-func scroll(_ app: AppRef, at point: CGPoint?, dx: Int32, dy: Int32) {
-  guard let event = CGEvent(scrollWheelEvent2Source: CGEventSource(stateID: .privateState), units: .line, wheelCount: 2, wheel1: dy, wheel2: dx, wheel3: 0) else { return }
-  if let point { event.location = point }
-  event.postToPid(app.pid)
+/** Press, a few moves with the button held, release: all posted to the app, so the person's pointer stays where it is. */
+func drag(_ app: AppRef, from: CGPoint, to: CGPoint, steps: Int) {
+  let source = CGEventSource(stateID: .privateState), window = windowAt(from, pid: app.pid)
+  mouse(app, .leftMouseDown, at: from, source: source, window: window)
+  usleep(30000)
+  for step in 1...steps {
+    let t = CGFloat(step) / CGFloat(steps)
+    mouse(app, .leftMouseDragged, at: CGPoint(x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t), source: source, window: window)
+    usleep(12000)
+  }
+  usleep(20000)
+  mouse(app, .leftMouseUp, at: to, source: source, window: window)
 }
+func scroll(_ app: AppRef, at point: CGPoint?, dx: Int32, dy: Int32, pixels: Bool) {
+  guard let event = CGEvent(scrollWheelEvent2Source: CGEventSource(stateID: .privateState), units: pixels ? .pixel : .line, wheelCount: 2, wheel1: dy, wheel2: dx, wheel3: 0) else { return }
+  if let point { event.location = point }
+  post(event, to: app, window: point.flatMap { windowAt($0, pid: app.pid) })
+}
+
+// MARK: - The person's own input
+
+/** Notices the person's own clicks and keys and which app each went to: a click to the app that owns the window under
+ *  the pointer, a key to the frontmost app. It samples the input system's hardware idle counters a few times a second,
+ *  so it needs no permission, sees no content, and never counts the events Muster posts to an app (those come from a
+ *  private event source). Pointer movement and scrolling are not counted. */
+final class HumanInput {
+  var lastAt: [pid_t: Double] = [:]
+  var lastKey = 0.0, lastClick = 0.0
+  var timer: Timer?
+  static func since(_ types: [CGEventType]) -> Double { types.map { CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: $0) }.min() ?? .infinity }
+  static let clickTypes: [CGEventType] = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+
+  func start() {
+    guard timer == nil else { return }
+    let now = Date().timeIntervalSince1970
+    lastKey = now - HumanInput.since([.keyDown]); lastClick = now - HumanInput.since(HumanInput.clickTypes)
+    let sampler = Timer(timeInterval: 0.2, repeats: true) { [weak self] _ in self?.sample() }
+    RunLoop.main.add(sampler, forMode: .common); timer = sampler
+  }
+  func sample() {
+    let now = Date().timeIntervalSince1970
+    let key = now - HumanInput.since([.keyDown])
+    if key > lastKey + 0.05 { lastKey = key; if let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier { lastAt[pid] = key * 1000 } }
+    let click = now - HumanInput.since(HumanInput.clickTypes)
+    if click > lastClick + 0.05 { lastClick = click; if let pid = HumanInput.owner(under: NSEvent.mouseLocation) { lastAt[pid] = click * 1000 } }
+  }
+  /** The app owning the frontmost window under an AppKit screen point (Muster's own overlay excluded). */
+  static func owner(under location: NSPoint) -> pid_t? {
+    let point = CGPoint(x: location.x, y: flipY(location.y))
+    let list = (CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]) ?? []
+    for row in list {
+      guard let owner = (row[kCGWindowOwnerPID as String] as? Int).map({ pid_t($0) }), owner != getpid(), (row[kCGWindowAlpha as String] as? Double ?? 1) > 0.01,
+            (row[kCGWindowLayer as String] as? Int ?? 0) < 1000,
+            let bounds = row[kCGWindowBounds as String] as? NSDictionary, let box = CGRect(dictionaryRepresentation: bounds), box.contains(point) else { continue }
+      return owner
+    }
+    return nil
+  }
+  func report(_ pid: pid_t?) -> [String: Any] {
+    start()
+    let idle = min(HumanInput.since([.keyDown]), HumanInput.since(HumanInput.clickTypes))
+    return ["lastInputAt": pid.flatMap { lastAt[$0] } ?? 0, "idleMs": idle.isFinite ? Int(idle * 1000) : -1]
+  }
+}
+let humanInput = HumanInput()
 
 // MARK: - Window capture (works when the window is covered)
 
@@ -340,36 +585,22 @@ func capture(_ app: AppRef, maxWidth: Int) throws -> [String: Any] {
 
 // MARK: - Agent cursor (the person sees where Muster works)
 
-// The same cursor as the in-app browser's: an orange arrow with a "Muster" pill that glides to the target on a gentle
-// arc before each action, presses with a ripple, rings a field while typing and fades once the agent goes quiet. A soft
-// orange outline marks the window Muster is using. The panels never take input, never activate, sit just above the
-// target window (so a covered window keeps its cursor covered too), and are excluded from every screen capture, so the
-// model never sees them (MUSTER_COMPUTER_CURSOR_RECORDING=1 lets a demo recording include them). Reduce motion turns glides into jumps. MUSTER_COMPUTER_CURSOR=0 turns the overlay off.
+// A small orange arrow with a "Muster" pill shows where Muster acts, with a ripple when it presses, and fades once the
+// agent goes quiet. It appears at the target at once: an action never waits for it, and no outline marks the window.
+// The panel never takes input, never activates, sits just above the target window (so a covered window keeps its
+// cursor covered too), and is excluded from every screen capture, so the model never sees it
+// (MUSTER_COMPUTER_CURSOR_RECORDING=1 lets a demo recording include it). MUSTER_COMPUTER_CURSOR=0 turns it off.
 
 let ACCENT = CGColor(red: 210 / 255, green: 148 / 255, blue: 62 / 255, alpha: 1)
-let CURSOR_IDLE = 1.6, CURSOR_FADE = 0.52, MIN_GLIDE = 0.14, MAX_GLIDE = 0.52
+let CURSOR_IDLE = 1.6, CURSOR_FADE = 0.52
 /** The arrow's tip inside the cursor panel, from the panel's top-left corner. Layers use AppKit's y-up space, so
  *  `TIP_LAYER` is the same point measured from the bottom. */
 let TIP = CGPoint(x: 26, y: 26), CURSOR_PANEL = NSSize(width: 150, height: 80)
 let TIP_LAYER = CGPoint(x: TIP.x, y: CURSOR_PANEL.height - TIP.y)
 let overlayEnabled = ProcessInfo.processInfo.environment["MUSTER_COMPUTER_CURSOR"] != "0"
 func reduceMotion() -> Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
-/** Accessibility points (top-left origin) to AppKit points (bottom-left origin of the main screen). */
+/** Accessibility points (top-left origin) to AppKit points (bottom-left origin of the main screen), and back. */
 func flipY(_ y: CGFloat) -> CGFloat { (NSScreen.screens.first?.frame.height ?? 0) - y }
-func cocoaRect(_ rect: CGRect) -> NSRect { NSRect(x: rect.minX, y: flipY(rect.maxY), width: rect.width, height: rect.height) }
-
-/** cubic-bezier(x1,y1,x2,y2) easing, solved for x by Newton steps. */
-func bezier(_ t: Double, _ x1: Double, _ y1: Double, _ x2: Double, _ y2: Double) -> Double {
-  func curve(_ s: Double, _ a: Double, _ b: Double) -> Double { 3 * a * s * (1 - s) * (1 - s) + 3 * b * s * s * (1 - s) + s * s * s }
-  var s = t
-  for _ in 0..<8 {
-    let dx = curve(s, x1, x2) - t
-    let slope = 3 * x1 * (1 - s) * (1 - s) + 6 * (x2 - x1) * s * (1 - s) + 3 * (1 - x2) * s * s
-    if abs(dx) < 1e-5 || abs(slope) < 1e-6 { break }
-    s = min(1, max(0, s - dx / slope))
-  }
-  return curve(s, y1, y2)
-}
 
 func overlayPanel(_ size: NSSize) -> NSPanel {
   let panel = NSPanel(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -386,12 +617,10 @@ func overlayPanel(_ size: NSSize) -> NSPanel {
 
 final class AgentCursor {
   let panel = overlayPanel(CURSOR_PANEL)
-  let outline = overlayPanel(NSSize(width: 10, height: 10))
-  let field = overlayPanel(NSSize(width: 10, height: 10))
-  let arrow = CAShapeLayer(), ring = CALayer(), fieldRing = CALayer()
+  let arrow = CAShapeLayer()
   var point: CGPoint?            // tip position, accessibility points
-  var visible = false, lastGlide = 0.0
-  var idle: Timer?, glideTimer: Timer?
+  var visible = false
+  var idle: Timer?
   var above: CGWindowID = 0
   var scale: CGFloat { NSScreen.main?.backingScaleFactor ?? 2 }
 
@@ -418,72 +647,24 @@ final class AgentCursor {
     text.frame = CGRect(x: 0, y: 2, width: width, height: 15)
     pill.addSublayer(text)
     root.addSublayer(pill); root.addSublayer(arrow)
-    for (layer, host, radius, width) in [(ring, outline, 12.0, 2.0), (fieldRing, field, 6.0, 2.0)] {
-      layer.borderColor = ACCENT.copy(alpha: 0.9); layer.borderWidth = width; layer.cornerRadius = radius
-      layer.shadowColor = ACCENT; layer.shadowOpacity = 0.55; layer.shadowRadius = 7; layer.shadowOffset = .zero
-      host.contentView!.layer!.addSublayer(layer)
-    }
   }
 
-  /** Places a panel just above the target window so it moves in step with that window's stacking. */
-  func order(_ host: NSPanel) {
-    if above != 0 { host.level = .normal; host.order(.above, relativeTo: Int(above)) } else { host.level = .floating; host.orderFrontRegardless() }
-  }
-  func placeTip(_ tip: CGPoint) {
-    point = tip
-    panel.setFrameOrigin(NSPoint(x: tip.x - TIP.x, y: flipY(tip.y) - (panel.frame.height - TIP.y)))
-  }
-  func fade(_ host: NSPanel, to value: CGFloat, _ seconds: Double, done: (() -> Void)? = nil) {
+  func fade(to value: CGFloat, _ seconds: Double, done: (() -> Void)? = nil) {
     NSAnimationContext.runAnimationGroup({ context in
       context.duration = seconds
       context.timingFunction = value > 0 ? CAMediaTimingFunction(controlPoints: 0.2, 0.8, 0.2, 1) : CAMediaTimingFunction(controlPoints: 0.4, 0, 0.6, 1)
-      host.animator().alphaValue = value
+      panel.animator().alphaValue = value
     }, completionHandler: done)
   }
-  func pump(_ seconds: Double) { let end = Date().addingTimeInterval(seconds); while Date() < end { RunLoop.current.run(mode: .default, before: min(end, Date().addingTimeInterval(1 / 120))) } }
 
-  /** Marks the window Muster is using; nil hides the outline. */
-  func mark(window rect: CGRect?, id: CGWindowID) {
-    above = id
-    guard let rect else { fade(outline, to: 0, 0.2); return }
-    outline.setFrame(cocoaRect(rect.insetBy(dx: -3, dy: -3)), display: false)
-    ring.frame = CGRect(origin: .zero, size: outline.frame.size).insetBy(dx: 1, dy: 1)
-    order(outline)
-    if outline.alphaValue < 1 { fade(outline, to: 1, 0.18) }
-  }
-
-  /** Glides the tip to `target` and waits for it to land, so the action happens under the cursor. */
-  func move(to target: CGPoint) {
-    idle?.invalidate(); glideTimer?.invalidate()
-    let instant = reduceMotion()
-    order(panel)
-    if !visible || panel.alphaValue < 0.99 {
-      placeTip(point == nil || instant ? target : point!)
-      visible = true
-      fade(panel, to: 1, instant ? 0.12 : 0.14)
-      pump(instant ? 0.12 : 0.14)
-    }
-    let from = point ?? target, dx = target.x - from.x, dy = target.y - from.y, distance = hypot(dx, dy)
-    lastGlide = 0
-    if instant || distance < 2 { placeTip(target); return }
-    let seconds = min(MAX_GLIDE, max(MIN_GLIDE, 0.11 + Double(distance) * 0.00042))
-    let bend = min(40, distance * 0.08), mid = CGPoint(x: from.x + dx / 2 - dy / distance * bend, y: from.y + dy / 2 + dx / distance * bend)
-    let start = Date()
-    var landed = false
-    let timer = Timer(timeInterval: 1 / 120, repeats: true) { [weak self] timer in
-      guard let self else { timer.invalidate(); return }
-      let t: Double = min(1, Date().timeIntervalSince(start) / seconds)
-      let e = CGFloat(bezier(t, 0.3, 0.7, 0.2, 1)), u: CGFloat = 1 - e
-      let a: CGFloat = u * u, b: CGFloat = 2 * u * e, c: CGFloat = e * e
-      let x: CGFloat = a * from.x + b * mid.x + c * target.x
-      let y: CGFloat = a * from.y + b * mid.y + c * target.y
-      self.placeTip(CGPoint(x: x, y: y))
-      if t >= 1 { timer.invalidate(); landed = true }
-    }
-    RunLoop.current.add(timer, forMode: .common); glideTimer = timer
-    let deadline = Date().addingTimeInterval(seconds + 0.25)
-    while !landed && Date() < deadline { RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(1 / 120)) }
-    placeTip(target); lastGlide = seconds
+  /** Puts the tip on `target` straight away, just above `window`, fading in if it was hidden. Nothing waits for it. */
+  func show(at target: CGPoint, above window: CGWindowID) {
+    idle?.invalidate()
+    above = window
+    point = target
+    panel.setFrameOrigin(NSPoint(x: target.x - TIP.x, y: flipY(target.y) - (panel.frame.height - TIP.y)))
+    if above != 0 { panel.level = .normal; panel.order(.above, relativeTo: Int(above)) } else { panel.level = .floating; panel.orderFrontRegardless() }
+    if !visible || panel.alphaValue < 0.99 { visible = true; fade(to: 1, 0.12) }
   }
 
   func press(double: Bool) {
@@ -505,31 +686,20 @@ final class AgentCursor {
     }
   }
 
-  /** Rings the field text goes into until the agent goes quiet. */
-  func ringField(_ rect: CGRect?) {
-    guard let rect else { return }
-    field.setFrame(cocoaRect(rect.insetBy(dx: -4, dy: -4)), display: false)
-    fieldRing.frame = CGRect(origin: .zero, size: field.frame.size).insetBy(dx: 1.5, dy: 1.5)
-    order(field)
-    fade(field, to: 1, 0.16)
-  }
-
-  /** After a quiet moment the cursor, outline and field ring fade together; the cursor returns from where it faded. */
+  /** After a quiet moment the cursor fades; it comes back at the next action's target. */
   func rest() {
     idle?.invalidate()
     let timer = Timer(timeInterval: CURSOR_IDLE, repeats: false) { [weak self] _ in self?.fadeAll() }
     RunLoop.current.add(timer, forMode: .common); idle = timer
   }
   func fadeAll() {
-    let seconds = reduceMotion() ? 0.16 : CURSOR_FADE
     visible = false
-    for host in [panel, outline, field] { fade(host, to: 0, seconds) { if host.alphaValue < 0.01 { host.orderOut(nil) } } }
+    fade(to: 0, reduceMotion() ? 0.16 : CURSOR_FADE) { [weak self] in if let panel = self?.panel, panel.alphaValue < 0.01 { panel.orderOut(nil) } }
   }
 
   func debug() -> [String: Any] {
-    ["visible": visible && panel.isVisible, "alpha": Double(panel.alphaValue), "x": Double(point?.x ?? -1), "y": Double(point?.y ?? -1), "glideMs": Int(lastGlide * 1000),
-     "outline": ["alpha": Double(outline.alphaValue), "visible": outline.isVisible, "frame": [outline.frame.minX, flipY(outline.frame.maxY), outline.frame.width, outline.frame.height]],
-     "field": ["alpha": Double(field.alphaValue), "visible": field.isVisible], "shareable": panel.sharingType != .none, "reduceMotion": reduceMotion()]
+    ["enabled": true, "visible": visible && panel.isVisible, "alpha": Double(panel.alphaValue), "x": Double(point?.x ?? -1), "y": Double(point?.y ?? -1),
+     "glideMs": 0, "outline": false, "shareable": panel.sharingType != .none, "reduceMotion": reduceMotion()]
   }
 }
 let agentCursor: AgentCursor? = overlayEnabled ? AgentCursor() : nil
@@ -550,12 +720,12 @@ func targetWindow(_ app: AppRef, _ element: AXUIElement?) -> (CGRect, CGWindowID
   }
   return nil
 }
-/** Shows the cursor on its way to `point` in the app's window before an action; never blocks or fails the action. */
+/** Shows the cursor at `point` (or the middle of the app's window) as an action starts; never delays or fails it. */
 func showCursor(_ app: AppRef, at point: CGPoint?, element: AXUIElement?, args: [String: Any]) {
   guard let cursor = agentCursor, (args["cursor"] as? Bool) != false else { return }
   let window = targetWindow(app, element)
-  cursor.mark(window: window?.0, id: window?.1 ?? 0)
-  if let point { cursor.move(to: point) } else if let window { cursor.move(to: CGPoint(x: window.0.midX, y: window.0.midY)) }
+  guard let spot = point ?? window.map({ CGPoint(x: $0.0.midX, y: $0.0.midY) }) else { return }
+  cursor.show(at: spot, above: window?.1 ?? 0)
 }
 func cursorRest() { agentCursor?.rest() }
 
@@ -578,6 +748,21 @@ func appArg(_ args: [String: Any], open: Bool = false) throws -> AppRef {
   return AppRef(app: try openApp(name, hidden: (args["hidden"] as? Bool) ?? false))
 }
 func int(_ value: Any?) -> Int? { (value as? NSNumber)?.intValue ?? (value as? String).flatMap { Int($0) } }
+func number(_ value: Any?) -> Double? { (value as? NSNumber)?.doubleValue ?? (value as? String).flatMap { Double($0) } }
+
+/** Finds `phrase` in `value` (UTF-16 ranges, as accessibility counts them), keeping only places with `prefix` right
+ *  before and `suffix` right after. */
+func occurrences(of phrase: String, in value: String, prefix: String, suffix: String) -> [NSRange] {
+  let whole = value as NSString
+  var found: [NSRange] = [], from = 0
+  while from < whole.length {
+    let hit = whole.range(of: phrase, options: [], range: NSRange(location: from, length: whole.length - from))
+    if hit.location == NSNotFound { break }
+    if (prefix.isEmpty || whole.substring(to: hit.location).hasSuffix(prefix)) && (suffix.isEmpty || whole.substring(from: hit.location + hit.length).hasPrefix(suffix)) { found.append(hit) }
+    from = hit.location + 1
+  }
+  return found
+}
 
 func handle(_ cmd: String, _ args: [String: Any]) throws -> Any {
   switch cmd {
@@ -592,26 +777,34 @@ func handle(_ cmd: String, _ args: [String: Any]) throws -> Any {
     return ["apps": runningApps().map(describe)]
   case "cursor_debug":
     return agentCursor?.debug() ?? ["enabled": false]
+  case "human_input":
+    return humanInput.report((args["app"] as? String).flatMap(findApp)?.processIdentifier)
   default: break
   }
   guard AXIsProcessTrusted() else { throw Failure("Accessibility is off for Muster. Turn it on in System Settings → Privacy & Security → Accessibility, then try again.") }
-  if screenLocked() { throw Failure("The screen is locked, so Muster does not act on apps. Ask the person to unlock the Mac.") }
+  if screenLocked() { throw Failure("The screen is locked, so Muster does not act on apps. Ask the person to unlock this computer.") }
   switch cmd {
   case "open_app":
     let app = AppRef(app: try openApp((args["app"] as? String) ?? "", hidden: (args["hidden"] as? Bool) ?? false))
     return describe(app.app)
   case "state":
     let app = try appArg(args, open: true)
+    humanInput.start()
     if let minMs = int(args["settleMs"]), minMs > 0 { settle(app, minMs: minMs, maxMs: int(args["settleMaxMs"]) ?? 5000) }
     if (args["reset"] as? Bool) == true { registries[app.pid] = Registry() }
-    let registry = registry(app.pid)
-    let (state, list) = snapshot(app, limit: int(args["limit"]) ?? 600, registry: registry)
-    registry.prune(keeping: state.live)
-    registry.state += 1
-    var row: [String: Any] = ["state": registry.state, "app": describe(app.app), "windows": list, "lines": state.lines, "truncated": state.count >= (int(args["limit"]) ?? 600), "busy": state.busy]
-    if list.isEmpty, case let away = offSpaceWindows(app.pid), away > 0 { row["offSpaceWindows"] = away; row["hint"] = "\(app.app.localizedName ?? "The app") has \(away) window(s) on another Space or behind a full-screen app. macOS only exposes windows on the current Space. Ask the person to bring it to this Space, or work through the menu bar." }
-    if let focused = attr(AXUIElementCreateApplication(app.pid), kAXFocusedUIElementAttribute), CFGetTypeID(focused) == AXUIElementGetTypeID(), let index = registry.byElement[focused as! AXUIElement] { row["focused"] = index }
-    if (args["screenshot"] as? Bool) == true { do { row["screenshot"] = try capture(app, maxWidth: int(args["maxWidth"]) ?? 1280) } catch { row["screenshotError"] = (error as? Failure)?.message ?? error.localizedDescription } }
+    let known = registry(app.pid)
+    // A restarted helper starts numbering above every number the server has seen, so an old number never means a new element.
+    if let from = int(args["numberFrom"]) { known.next = max(known.next, from) }
+    let limit = int(args["limit"]) ?? 600
+    let (state, list, lines) = snapshot(app, limit: limit, registry: known)
+    if !list.isEmpty { known.prune(keepingWalks: 30) }
+    known.state += 1
+    var row: [String: Any] = ["state": known.state, "app": describe(app.app), "windows": list, "lines": lines, "truncated": state.count >= limit, "busy": state.busy]
+    let away = list.isEmpty ? offSpaceWindows(app.pid) : 0
+    if away > 0 { row["offSpaceWindows"] = away }
+    if let focused = focusedElement(app.pid), let index = known.byElement[focused] { row["focused"] = index }
+    // A window on another Space cannot be read, but it can be seen: its picture comes with the state.
+    if (args["screenshot"] as? Bool) == true || away > 0 { do { row["screenshot"] = try capture(app, maxWidth: int(args["maxWidth"]) ?? 1280) } catch { row["screenshotError"] = (error as? Failure)?.message ?? error.localizedDescription } }
     return row
   case "screenshot":
     return try capture(try appArg(args), maxWidth: int(args["maxWidth"]) ?? 1280)
@@ -625,7 +818,7 @@ func handle(_ cmd: String, _ args: [String: Any]) throws -> Any {
       if button == "right" && actions(target).contains("AXShowMenu") && AXUIElementPerformAction(target, "AXShowMenu" as CFString) == .success { return ["via": "menu"] }
       click(app, at: try center(target), button: button, count: count); return ["via": "event"]
     }
-    guard let x = (args["x"] as? NSNumber)?.doubleValue, let y = (args["y"] as? NSNumber)?.doubleValue else { throw Failure("Give an element number, or x and y in screen points.") }
+    guard let x = number(args["x"]), let y = number(args["y"]) else { throw Failure("Give an element number, or x and y in screen points.") }
     showCursor(app, at: CGPoint(x: x, y: y), element: nil, args: args); agentCursor?.press(double: count > 1)
     click(app, at: CGPoint(x: x, y: y), button: button, count: count); return ["via": "event"]
   case "perform_action":
@@ -640,8 +833,8 @@ func handle(_ cmd: String, _ args: [String: Any]) throws -> Any {
   case "set_value":
     let app = try appArg(args), target = try element(app, int(args["element"]) ?? -1)
     guard let value = args["value"] as? String else { throw Failure("Give the value as text.") }
-    if str(target, kAXRoleAttribute) == "AXSecureTextField" { throw Failure("Muster does not fill password fields. Ask the person to enter it.") }
-    showCursor(app, at: try? center(target), element: target, args: args); agentCursor?.ringField(frame(target))
+    if secure(target) { throw Failure("Muster does not fill password fields. Ask the person to enter it.") }
+    showCursor(app, at: try? center(target), element: target, args: args)
     let code = AXUIElementSetAttributeValue(target, kAXValueAttribute as CFString, value as CFString)
     guard code == .success else { throw Failure("The element did not accept a value (\(code.rawValue)). Click it and use type_text instead.") }
     return ["via": "value"]
@@ -649,22 +842,78 @@ func handle(_ cmd: String, _ args: [String: Any]) throws -> Any {
     let app = try appArg(args)
     guard let text = args["text"] as? String else { throw Failure("Give the text to type.") }
     let target = try int(args["element"]).map { try element(app, $0) }
-    if let target, str(target, kAXRoleAttribute) == "AXSecureTextField" { throw Failure("Muster does not type into password fields. Ask the person to enter it.") }
-    let typingInto = target ?? (attr(AXUIElementCreateApplication(app.pid), kAXFocusedUIElementAttribute)).flatMap { CFGetTypeID($0) == AXUIElementGetTypeID() ? ($0 as! AXUIElement) : nil }
-    showCursor(app, at: typingInto.flatMap { try? center($0) }, element: typingInto, args: args); agentCursor?.ringField(typingInto.flatMap(frame))
+    let typingInto = target ?? focusedElement(app.pid)
+    showCursor(app, at: typingInto.flatMap { try? center($0) }, element: typingInto, args: args)
     return ["via": try typeText(app, text, into: target)]
+  case "paste":
+    let app = try appArg(args)
+    let plain = args["text"] as? String, html = args["html"] as? String, markdown = args["markdown"] as? String
+    guard plain != nil || html != nil || markdown != nil else { throw Failure("Give text, html or markdown to paste.") }
+    let target = try int(args["element"]).map { try element(app, $0) }
+    let field = target ?? focusedElement(app.pid)
+    if let field, secure(field) { throw Failure("Muster does not paste into password fields. Ask the person to enter it.") }
+    showCursor(app, at: field.flatMap { try? center($0) }, element: field, args: args)
+    if let target { AXUIElementSetAttributeValue(target, kAXFocusedAttribute as CFString, kCFBooleanTrue) }
+    let before = field.flatMap(textState)
+    let arrived: Bool? = try withClipboard(plain: plain ?? markdown ?? html.map { plainText(fromHTML: $0) }, html: html, markdown: markdown) {
+      try pressKeys(app, "cmd+v")
+      // The app reads the clipboard when it handles the keys; the person's clipboard goes back only after that.
+      if let field, let before { return changes(field, from: before, within: 1.0) }
+      RunLoop.current.run(until: Date().addingTimeInterval(0.4))
+      return nil
+    }
+    if arrived == false { throw Failure("Nothing was pasted: \(named(field!)) did not change. Click into it first, or use type_text.") }
+    return ["via": arrived == true ? "pasted" : "pasted, unchecked"]
+  case "select_text":
+    let app = try appArg(args), target = try element(app, int(args["element"]) ?? -1)
+    guard let phrase = args["text"] as? String, !phrase.isEmpty else { throw Failure("Give the text to select.") }
+    if secure(target) { throw Failure("Muster does not read password fields.") }
+    guard let value = attr(target, kAXValueAttribute) as? String else { throw Failure("The text of \(named(target)) can't be read, so “\(phrase)” can't be found in it. Click into it and use keys instead.") }
+    let prefix = (args["prefix"] as? String) ?? "", suffix = (args["suffix"] as? String) ?? ""
+    let found = occurrences(of: phrase, in: value, prefix: prefix, suffix: suffix)
+    guard !found.isEmpty else { throw Failure("“\(phrase)” is not in \(named(target))\(prefix.isEmpty && suffix.isEmpty ? "" : " with that prefix or suffix"). Read the app's state for its text.") }
+    guard found.count == 1 else { throw Failure("“\(phrase)” appears \(found.count) times in \(named(target)); add a prefix or suffix (the text right before or after it) to pick one.") }
+    let hit = found[0], mode = (args["selection"] as? String) ?? "text"
+    var range = mode == "cursor_before" ? CFRange(location: hit.location, length: 0) : mode == "cursor_after" ? CFRange(location: hit.location + hit.length, length: 0) : CFRange(location: hit.location, length: hit.length)
+    showCursor(app, at: try? center(target), element: target, args: args)
+    AXUIElementSetAttributeValue(target, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+    guard let selection = AXValueCreate(.cfRange, &range) else { throw Failure("Could not make the selection.") }
+    let code = AXUIElementSetAttributeValue(target, kAXSelectedTextRangeAttribute as CFString, selection)
+    guard code == .success else { throw Failure("\(named(target)) did not take the selection (\(code.rawValue)). Click into it and use keys instead.") }
+    if let now = textState(target), now.location >= 0, now.location != range.location || now.length != range.length { throw Failure("\(named(target)) did not keep the selection. Click into it and use keys instead.") }
+    return ["via": "selection"]
+  case "drag":
+    let app = try appArg(args)
+    guard let fromX = number(args["from_x"]), let fromY = number(args["from_y"]), let toX = number(args["to_x"]), let toY = number(args["to_y"]) else { throw Failure("Give from_x, from_y, to_x and to_y in screen points.") }
+    let from = CGPoint(x: fromX, y: fromY), to = CGPoint(x: toX, y: toY)
+    showCursor(app, at: from, element: nil, args: args); agentCursor?.press(double: false)
+    drag(app, from: from, to: to, steps: max(2, min(int(args["steps"]) ?? 16, 60)))
+    if let cursor = agentCursor, cursor.visible { cursor.show(at: to, above: cursor.above) }
+    return ["via": "drag"]
   case "press_key":
     let app = try appArg(args)
     try pressKeys(app, (args["keys"] as? String) ?? ""); return ["via": "event"]
   case "scroll":
     let app = try appArg(args)
-    let amount = Int32(int(args["amount"]) ?? 5)
     let direction = (args["direction"] as? String) ?? "down"
-    let (dx, dy): (Int32, Int32) = direction == "up" ? (0, amount) : direction == "left" ? (amount, 0) : direction == "right" ? (-amount, 0) : (0, -amount)
     let scrolled = try int(args["element"]).map { try element(app, $0) }
-    let point = try scrolled.map { try center($0) }
+    // Aim at the part of the element that shows (a long text's middle can be far outside its scroll view), else the window.
+    let area = scrolled.flatMap(visibleFrame) ?? targetWindow(app, nil)?.0
+    let point = area.map { CGPoint(x: $0.midX, y: $0.midY) }
     showCursor(app, at: point, element: scrolled, args: args)
-    scroll(app, at: point, dx: dx, dy: dy); return ["via": "event"]
+    let sign: Int32 = direction == "up" || direction == "left" ? 1 : -1, sideways = direction == "left" || direction == "right"
+    if let pages = number(args["pages"]), pages > 0 {
+      let extent = Double((sideways ? area?.width : area?.height) ?? 600)
+      var left = Int((extent * 0.85 * min(pages, 20)).rounded())
+      while left > 0 {
+        let step = Int32(min(400, left)); left -= Int(step)
+        scroll(app, at: point, dx: sideways ? sign * step : 0, dy: sideways ? 0 : sign * step, pixels: true)
+        usleep(12000)
+      }
+      return ["via": "event"]
+    }
+    let amount = Int32(int(args["amount"]) ?? 5)
+    scroll(app, at: point, dx: sideways ? sign * amount : 0, dy: sideways ? 0 : sign * amount, pixels: false); return ["via": "event"]
   default:
     throw Failure("Unknown command \(cmd).")
   }
@@ -687,7 +936,7 @@ Thread.detachNewThread {
       do { reply(["id": id, "ok": true, "result": try handle(cmd, (request["args"] as? [String: Any]) ?? [:])]) }
       catch let failure as Failure { reply(["id": id, "ok": false, "error": failure.message]) }
       catch { reply(["id": id, "ok": false, "error": error.localizedDescription]) }
-      if cmd != "cursor_debug" && agentCursor?.visible == true { cursorRest() }
+      if cmd != "cursor_debug" && cmd != "human_input" && agentCursor?.visible == true { cursorRest() }
     }
     turn.wait()
   }

@@ -275,7 +275,7 @@ Boundaries:
 
 ### Computer use that stays out of the way (#906)
 
-These cases cover the computer-use engine. The workflow tests start the shipped `dist/main/computer-mcp.cjs` over stdio, as Codex and Claude Code do. Cases about the person, the lock screen, other Spaces and a dying helper run it with the stand-in helper `tests/fixtures/computer-use/fake-helper.mjs`, because a test cannot safely stage those on a real desktop. The take-control lease is the real one, held by the computer domain and reached over its local endpoint. Cases about what the native helper does to an app run the real helper against the fixture app the test builds and quits itself.
+These cases cover the computer-use engine. The workflow tests start the shipped `dist/main/computer-mcp.cjs` over stdio, as agents do. Cases about the person, the lock screen, other Spaces and a dying helper run it with the stand-in helper `tests/fixtures/computer-use/fake-helper.mjs`, because a test cannot safely stage those on a real desktop. The take-control lease is the real one, held by the computer domain and reached over its local endpoint. Cases about what the native helper does to an app run the real helper against the fixture app the test builds and quits itself.
 
 <a id="mus-spec-14-906a"></a>
 #### MUS-SPEC-14-906A: A step runs straight away, with no outline or glide
@@ -307,7 +307,7 @@ These cases cover the computer-use engine. The workflow tests start the shipped 
 - Expected result: Within a few seconds the click answers as an error saying the person still has control and to read the app again once they hand it back. No click reached the helper. The lease is still the person's: a manual Take control is never handed back by the idle rule.
 - Test: `packages/agent-app/tests/computer-use-906.test.ts::MUS-SPEC-14-906C: when the person keeps control past the limit the step answers that they still have control and does nothing`
 - Environment: Node test runner; no desktop needed.
-- Known gaps: The default limit (45 s, under Codex's 90 s tool timeout) is not waited out in a test.
+- Known gaps: The default limit (45 s, under the 90 s tool timeout agents give muster_computer) is not waited out in a test.
 - Evidence: UNVERIFIED
 
 <a id="mus-spec-14-906d"></a>

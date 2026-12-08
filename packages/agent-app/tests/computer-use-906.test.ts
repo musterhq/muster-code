@@ -1,5 +1,5 @@
 /** #906: computer use that stays out of the way. Every test starts the shipped dist/main/computer-mcp.cjs over stdio, as
- *  Codex and Claude Code do. The person, the lock screen, other Spaces and a dying helper are played by the stand-in
+ *  agents do. The person, the lock screen, other Spaces and a dying helper are played by the stand-in
  *  helper (tests/fixtures/computer-use/fake-helper.mjs) against the real take-control lease of the computer domain;
  *  what the native helper does to an app is checked with the shipped helper against a fixture app the test opens. */
 import test, {after} from 'node:test';
@@ -334,7 +334,7 @@ test('MUS-SPEC-14-906A: a step runs straight away with no window outline or glid
   const app = fixtureApp(t); if (!app) return;
   const call = rawHelper(t);
   const state = await call('state', {app});
-  assert.ok(state.ok, state.error);
+  assert.ok(state.ok, String(state.error));
   const frame = state.result.windows[0].frame as number[];
   const times: number[] = [];
   for (let i = 0; i < 8; i++) {
@@ -342,7 +342,7 @@ test('MUS-SPEC-14-906A: a step runs straight away with no window outline or glid
     const started = performance.now();
     const clicked = await call('click', {app, x: at.x, y: at.y});
     times.push(performance.now() - started);
-    assert.ok(clicked.ok, clicked.error);
+    assert.ok(clicked.ok, String(clicked.error));
   }
   const median = [...times].sort((a, b) => a - b)[4]!;
   assert.ok(median < 120, `a click took ${median.toFixed(0)} ms (median of ${times.map(ms => ms.toFixed(0)).join(', ')})`);
@@ -463,5 +463,6 @@ test('MUS-SPEC-14-906N: paste puts formatted text into the field and puts the pe
   const pasted = await client.call('paste', {app, element: notes, html: '<p><b>Bold</b> words</p>', text: 'Bold words'});
   assert.ok(!pasted.isError, textOf(pasted));
   assert.match(textOf(await client.call('get_app_state', {app, full: true})), /TextArea "Notes" value="[^"]*Bold words/);
-  assert.equal(clipboard(), saved, 'the person\'s clipboard is back as it was');
+  // Compared as a yes/no so a failure never prints the person's clipboard.
+  assert.ok(clipboard() === saved, 'the person\'s clipboard is back as it was');
 });
