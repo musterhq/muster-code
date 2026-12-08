@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import readline from 'node:readline';
+import {BrowserBridge} from '../src/main/agent-tools/browser-bridge.ts';
 import {computerRunOptions, createComputerDomain} from '../src/runtime/domains/computer.ts';
 import type {DomainContext} from '../src/runtime/domains/types.ts';
 import type {AgentEvent} from '../src/shared/protocol.ts';
@@ -66,10 +67,22 @@ async function lease(t: test.TestContext, chatId: string) {
   const prefix = 'mcp_servers.muster_computer.env.';
   const env = Object.fromEntries(Object.entries(options.configOverrides ?? {}).filter(([key]) => key.startsWith(prefix)).map(([key, value]) => [key.slice(prefix.length), String(value)]));
   const control = (owner: 'agent' | 'user') => domain.handlers['computer.control']!({chatId, owner});
-  const owner = () => (domain.handlers['computer.lease']!({chatId}) as {owner: string}).owner;
+  /** The whole lease, as the runtime's `computer.lease` answers it (what Muster's main process hands the browser bridge). */
+  const read = (id = chatId) => domain.handlers['computer.lease']!({chatId: id}) as {owner: 'agent' | 'user'; reason?: 'input'};
+  const owner = () => read().owner;
   const owners = () => events.flatMap(event => event.type === 'computerControl' && event.chatId === chatId ? [event.owner] : []);
   t.after(async () => { await domain.dispose?.(); fs.rmSync(dataDir, {recursive: true, force: true, maxRetries: 5, retryDelay: 200}); });
-  return {env, control, owner, owners};
+  return {env, control, read, owner, owners};
+}
+
+/** The lease endpoint as anything running as this user can reach it: the file the turn options name holds its address
+ *  and token. */
+function endpointOf(file: string) {
+  const {url, token} = JSON.parse(fs.readFileSync(file, 'utf8')) as {url: string; token: string};
+  return async (route: 'lease' | 'control', body: Record<string, unknown>) => {
+    const response = await fetch(url + route, {method: 'POST', headers: {authorization: `Bearer ${token}`, 'content-type': 'application/json'}, body: JSON.stringify(body)});
+    return {status: response.status, body: await response.json() as Record<string, unknown>};
+  };
 }
 
 // Spec: MUS-SPEC-14-906B (docs/spec/clauses/14-agents-skills-plugins-and-automations.md#mus-spec-14-906b)
@@ -285,6 +298,57 @@ test('MUS-SPEC-14-906K: paste, select_text and drag are offered to agent chats a
     assert.ok(refused.isError); assert.match(textOf(refused), /read-only/);
   }
   assert.equal(quiet.log().filter(row => ['paste', 'select_text', 'drag'].includes(row.cmd)).length, 0, 'nothing reached the helper');
+});
+
+// Spec: MUS-SPEC-14-906O (docs/spec/clauses/14-agents-skills-plugins-and-automations.md#mus-spec-14-906o)
+test('MUS-SPEC-14-906O: the lease endpoint never ends a Take control the person pressed and ends an automatic pause only when asked to', {timeout: 30_000}, async t => {
+  const chatId = 'chat-906o', person = await lease(t, chatId);
+  const post = endpointOf(person.env.MUSTER_COMPUTER_ENDPOINT!);
+
+  person.control('user');
+  const bare = await post('control', {chatId, owner: 'agent'});
+  assert.equal(bare.status, 403, JSON.stringify(bare.body));
+  assert.deepEqual(person.read(), {owner: 'user'}, 'owner agent alone does not end a Take control the person pressed');
+  const onlyIfAuto = await post('control', {chatId, owner: 'agent', onlyIfAuto: true});
+  assert.equal(onlyIfAuto.status, 200);
+  assert.deepEqual(onlyIfAuto.body, {owner: 'user'}, 'the idle hand-back answers the unchanged lease');
+  assert.deepEqual(person.read(), {owner: 'user'}, 'owner agent with onlyIfAuto does not end it either');
+  assert.deepEqual(person.owners(), ['user'], 'nothing told the picture-in-picture that the agent has control');
+
+  person.control('agent');
+  assert.deepEqual(person.read(), {owner: 'agent'}, 'Hand back in Muster still gives control back');
+
+  assert.deepEqual((await post('control', {chatId, owner: 'user', reason: 'input'})).body, {owner: 'user', reason: 'input'});
+  assert.equal((await post('control', {chatId, owner: 'agent'})).status, 403, 'an automatic pause too ends only through onlyIfAuto');
+  assert.deepEqual(person.read(), {owner: 'user', reason: 'input'});
+  const ended = await post('control', {chatId, owner: 'agent', onlyIfAuto: true});
+  assert.equal(ended.status, 200);
+  assert.deepEqual(ended.body, {owner: 'agent'}, 'the idle hand-back ends an automatic pause');
+  assert.deepEqual(person.owners(), ['user', 'agent', 'user', 'agent']);
+});
+
+// Spec: MUS-SPEC-14-906P (docs/spec/clauses/14-agents-skills-plugins-and-automations.md#mus-spec-14-906p)
+test('MUS-SPEC-14-906P: a pause for the person\'s own input leaves the in-app browser working and a Take control they pressed stops it', {timeout: 30_000}, async t => {
+  const chatId = 'chat-906p', person = await lease(t, chatId);
+  const post = endpointOf(person.env.MUSTER_COMPUTER_ENDPOINT!);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'muster-906-bridge-'));
+  // As Muster's main process wires it: the browser bridge reads the chat's lease from the runtime's computer.lease.
+  const bridge = new BrowserBridge({dir, browser: {hasTab: () => false} as never, execPath: '/usr/bin/env', script: '/x/browser-mcp.cjs', emit() {},
+    lease: async id => person.read(id), snapshot: async () => ({chats: [{id: chatId, mode: 'agent', permissionMode: 'full'}], folders: [], projects: [], version: 1}) as never});
+  t.after(() => { bridge.dispose(); fs.rmSync(dir, {recursive: true, force: true}); });
+  const browse = async () => { const result = await bridge.call(chatId, 'preview_close', {}); return {isError: result.isError === true, text: textOf(result as Result)}; };
+
+  assert.deepEqual((await post('control', {chatId, owner: 'user', reason: 'input'})).body, {owner: 'user', reason: 'input'});
+  const paused = await browse();
+  assert.ok(!paused.isError, paused.text);
+  assert.doesNotMatch(paused.text, /taken control/, 'the person clicking in a desktop app does not stop the chat\'s browser');
+  assert.equal(paused.text, 'No preview is open.');
+
+  person.control('agent');
+  person.control('user');
+  const held = await browse();
+  assert.ok(held.isError, held.text);
+  assert.match(held.text, /The user has taken control of the browser/);
 });
 
 // --- The shipped helper against a real app -------------------------------------------------------------------------

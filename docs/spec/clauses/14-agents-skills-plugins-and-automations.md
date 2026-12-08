@@ -45,6 +45,8 @@ Boundaries:
 | [MUS-SPEC-14-906L](14-agents-skills-plugins-and-automations.md#mus-spec-14-906l) | select_text selects a phrase, or puts the caret before or after it, so the next typing replaces or extends it; an ambiguous phrase is refused until a prefix or suffix picks one. | [`MUS-SPEC-14-906L: select_text selects a phrase or puts the caret beside it so the next typing replaces or extends it`](../../../packages/agent-app/tests/computer-use-906.test.ts) |
 | [MUS-SPEC-14-906M](14-agents-skills-plugins-and-automations.md#mus-spec-14-906m) | drag moves a slider from one end to the other and scroll by pages moves a long log, with events posted to the app. | [`MUS-SPEC-14-906M: drag moves a slider and scroll by pages moves a long log`](../../../packages/agent-app/tests/computer-use-906.test.ts) |
 | [MUS-SPEC-14-906N](14-agents-skills-plugins-and-automations.md#mus-spec-14-906n) | paste puts formatted text into a field and the person's clipboard is the same afterwards. | [`MUS-SPEC-14-906N: paste puts formatted text into the field and puts the person's clipboard back`](../../../packages/agent-app/tests/computer-use-906.test.ts) |
+| [MUS-SPEC-14-906O](14-agents-skills-plugins-and-automations.md#mus-spec-14-906o) | Whoever holds the endpoint token cannot end a Take control the person pressed: owner agent is refused, with or without `onlyIfAuto`, and the lease stays the person's; Hand back in Muster still works, and an automatic pause ends only through `onlyIfAuto`. | [`MUS-SPEC-14-906O: the lease endpoint never ends a Take control the person pressed and ends an automatic pause only when asked to`](../../../packages/agent-app/tests/computer-use-906.test.ts) |
+| [MUS-SPEC-14-906P](14-agents-skills-plugins-and-automations.md#mus-spec-14-906p) | While the session is paused for the person's own input in a desktop app the chat's in-app browser tools still run; a Take control the person pressed still stops them with "The user has taken control of the browser". | [`MUS-SPEC-14-906P: a pause for the person's own input leaves the in-app browser working and a Take control they pressed stops it`](../../../packages/agent-app/tests/computer-use-906.test.ts) |
 | [MUS-SPEC-14-729A](14-agents-skills-plugins-and-automations.md#mus-spec-14-729a) | Claude Code skills and commands from the user folder and a chat folder are listed with descriptions and argument hints; nested commands read `fe:comp`; non-skill folders are skipped. | [`the skills picker lists Claude Code skills and commands from ~/.claude with their descriptions, nested commands as fe:comp, and skips folders that are not skills`](../../../packages/agent-app/tests/claude-skills-729.test.ts) |
 | [MUS-SPEC-14-729B](14-agents-skills-plugins-and-automations.md#mus-spec-14-729b) | A picked command on a Claude Code chat goes to Claude Code as `/bar <request>`, Claude Code expands it, and one "Ran /bar" row opens to the expansion. | [`a picked command on a Claude Code chat is sent as /bar with the request as its arguments, Claude Code expands it, and the transcript shows "Ran /bar the login flow"`](../../../packages/agent-app/tests/claude-skills-729.test.ts) |
 | [MUS-SPEC-14-729C](14-agents-skills-plugins-and-automations.md#mus-spec-14-729c) | Entries from the user folder show in every chat folder; a folder's own entries only there, and another folder's entry is refused. | [`~/.claude entries show in every folder; a folder's .claude skills and commands only in that folder`](../../../packages/agent-app/tests/claude-skills-729.test.ts) |
@@ -430,6 +432,28 @@ These cases cover the computer-use engine. The workflow tests start the shipped 
 - Environment: As 906A, run only with `MUSTER_COMPUTER_PASTE_E2E=1` on a computer nobody is using at that moment.
 - Known gaps: If the person copies something during the paste (under a second), Muster keeps their new copy and does not restore the old one.
 - Evidence: UNVERIFIED: passed once on a developer computer with MUSTER_COMPUTER_PASTE_E2E=1 just before the implementation commit; not repeated on the commit, to stay off the person's clipboard
+
+<a id="mus-spec-14-906o"></a>
+#### MUS-SPEC-14-906O: Only the person ends a Take control they pressed
+
+- Precondition: The computer domain runs with its lease endpoint started. The test reads the endpoint file the turn options name, as anything running as this user can (an agent's own shell in a Full access chat included), and calls the endpoint over HTTP with its real token.
+- Action: The person presses Take control (`computer.control`, owner user). POST `/v1/control` with owner agent, then with owner agent and `onlyIfAuto`. The person hands back in Muster. POST owner user with reason input (an automatic pause, as the server sends it). POST owner agent without `onlyIfAuto`, then with it.
+- Expected result: While the person holds a Take control they pressed, owner agent without `onlyIfAuto` is refused with 403, and owner agent with `onlyIfAuto` answers the unchanged lease. The lease stays the person's with no reason, and no `computerControl` event says agent. Hand back through `computer.control` still gives control back. An automatic pause is refused without `onlyIfAuto` and ended with it, and the lease goes back to the agent.
+- Test: `packages/agent-app/tests/computer-use-906.test.ts::MUS-SPEC-14-906O: the lease endpoint never ends a Take control the person pressed and ends an automatic pause only when asked to`
+- Environment: Node test runner; no desktop needed.
+- Known gaps: The token is readable by this user, so a process running as this user can still start an automatic pause, which only holds back its own chat, or end one early while the person is still using the app. It cannot end a Take control the person pressed.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-906p"></a>
+#### MUS-SPEC-14-906P: A pause for the person's own input does not stop the in-app browser
+
+- Precondition: As 906O, with the in-app browser bridge reading the chat's whole lease from the runtime's `computer.lease`, as Muster's main process wires it.
+- Action: Pause the session for the person's own input (owner user, reason input, through the endpoint) and call a browser tool for the chat. Hand back; the person then presses Take control, and the browser tool is called again.
+- Expected result: During the automatic pause the browser tool runs ("No preview is open.") and does not say the person has taken control. During a Take control the person pressed, it is refused with "The user has taken control of the browser".
+- Test: `packages/agent-app/tests/computer-use-906.test.ts::MUS-SPEC-14-906P: a pause for the person's own input leaves the in-app browser working and a Take control they pressed stops it`
+- Environment: Node test runner; no desktop needed.
+- Known gaps: The main process wiring (the bridge gets the whole lease from `computer.lease`) is mirrored in the test, not run, because the test does not start Electron.
+- Evidence: UNVERIFIED
 
 ### Claude Code skills and commands (#729)
 
