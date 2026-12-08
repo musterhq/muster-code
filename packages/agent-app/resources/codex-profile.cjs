@@ -126,31 +126,112 @@ function providerOverrides(provider, catalog) {
   return ['model_provider=' + JSON.stringify(provider), ...(catalog ? ['model_catalog_json=' + JSON.stringify(catalog)] : [])];
 }
 
+/** The models a launch names: its chat model and its sub-agent model, from `-c` arguments or the profile's overrides.
+ *  Empty when no chat model is named, so every extra model is added as before. */
+function launchModels(args, overrides) {
+  const values = [];
+  for (let i = 0; i < args.length - 1; i++) if (args[i] === '-c') values.push(args[i + 1]);
+  const models = new Set();
+  let chat = false;
+  for (const value of [...values, ...overrides]) {
+    const at = typeof value === 'string' ? value.indexOf('=') : -1;
+    const key = at < 0 ? '' : value.slice(0, at).trim();
+    if (key !== 'model' && key !== 'agents.default_subagent_model') continue;
+    const raw = value.slice(at + 1).trim();
+    let model; try { model = JSON.parse(raw); } catch { model = /^'[^']*'$/.test(raw) ? raw.slice(1, -1) : raw; }
+    if (typeof model === 'string' && model) { models.add(model); if (key === 'model') chat = true; }
+  }
+  return chat ? models : new Set();
+}
+
+// #914: merged catalogs Muster wrote are `<16 hex>.json`. Codex reads its catalog again for every new thread, so a file a
+// running launcher uses is claimed in `leases/<pid>` and never removed; of the rest, only a few recent small ones are kept.
+const CATALOG_FILE = /^[0-9a-f]{16}\.json$/;
+const KEEP_CATALOGS = 3, KEEP_BYTES = 32 * 1024 * 1024;
+const leases = new Set();
+
+const running = pid => { try { process.kill(pid, 0); return true; } catch (error) { return !!error && error.code === 'EPERM'; } };
+
+/** Claims `file` for this process until it exits, so other launches leave it while this Codex may still read it. */
+function claimCatalog(dir, file) {
+  const fs = require('node:fs'), lease = join(dir, 'leases', String(process.pid));
+  try {
+    fs.mkdirSync(dirname(lease), { recursive: true });
+    fs.writeFileSync(lease, file);
+    if (!leases.size) process.once('exit', () => { for (const path of leases) try { fs.unlinkSync(path); } catch { /* already gone */ } });
+    leases.add(lease);
+  } catch { /* unclaimed: still kept while among the newest */ }
+}
+
+/** Removes Muster's merged catalogs in `dir` other than `current`, those running launchers claim, and the newest few. */
+function pruneCatalogs(dir, current) {
+  if (typeof dir !== 'string' || !dir) return;
+  const fs = require('node:fs'), claimed = new Set(current ? [current] : []);
+  try {
+    for (const name of fs.readdirSync(join(dir, 'leases'))) {
+      if (!/^\d+$/.test(name)) continue;
+      const lease = join(dir, 'leases', name);
+      if (Number(name) === process.pid || running(Number(name))) { try { claimed.add(fs.readFileSync(lease, 'utf8').trim()); } catch { /* released meanwhile */ } }
+      else try { fs.unlinkSync(lease); } catch { /* another launch removed it */ }
+    }
+  } catch { /* no claims */ }
+  let names; try { names = fs.readdirSync(dir); } catch { return; }
+  const files = names.filter(name => CATALOG_FILE.test(name) && !claimed.has(name)).flatMap(name => {
+    try { const info = fs.statSync(join(dir, name)); return info.isFile() ? [{ name, mtimeMs: info.mtimeMs, size: info.size }] : []; } catch { return []; }
+  }).sort((a, b) => b.mtimeMs - a.mtimeMs);
+  let kept = 0, bytes = 0;
+  for (const file of files) {
+    if (kept < KEEP_CATALOGS && bytes + file.size <= KEEP_BYTES) { kept++; bytes += file.size; continue; }
+    try {
+      // Another launch that touched this file since it was listed is about to use it.
+      if (fs.statSync(join(dir, file.name)).mtimeMs !== file.mtimeMs) continue;
+      fs.unlinkSync(join(dir, file.name));
+    } catch { /* removed by another launch */ }
+  }
+}
+
+/** Writes `text` to `file` whole (a launch starting at the same moment never reads half a catalog), or marks it recent. */
+function storeCatalog(file, text) {
+  const fs = require('node:fs');
+  const now = new Date();
+  try { fs.utimesSync(file, now, now); return; } catch { /* not written yet */ }
+  const partial = file + '.' + process.pid + '.partial';
+  try { fs.writeFileSync(partial, text, { mode: 0o600 }); fs.renameSync(partial, file); }
+  catch (error) { try { fs.unlinkSync(partial); } catch { /* never written */ } throw error; }
+}
+
 /**
- * The catalog override with every extra model the router serves added, when the user's catalog lacks it. Codex gives a
+ * The catalog override with the extra models the router serves added, when the user's catalog lacks them. Codex gives a
  * model with no catalog entry fallback metadata and no native apply_patch tool, so router models edited files through
  * the shell and showed no inline diff. Each added entry copies the catalog's first model, with the router's id and name,
- * direct tools and the freeform apply_patch tool. The user's catalog file is never changed; the merged copy goes to `dir`.
+ * direct tools and the freeform apply_patch tool. Codex needs the instructions in every entry, so each is as large as a
+ * catalog model; only the models this launch runs (`wanted`: its chat and sub-agent models) are added (#914), or every
+ * extra when the launch names none. The user's catalog file is never changed; the merged copy goes to `dir`, where older
+ * copies are removed.
  */
-function withRouterModels(overrides, extras, dir) {
+function withRouterModels(overrides, extras, dir, wanted) {
   const at = overrides.findIndex(value => value.startsWith('model_catalog_json='));
-  if (at < 0 || !Array.isArray(extras) || !extras.length) return overrides;
+  if (at < 0 || !Array.isArray(extras) || !extras.length) { pruneCatalogs(dir); return overrides; }
   let path, catalog;
-  try { path = JSON.parse(overrides[at].slice('model_catalog_json='.length)); catalog = JSON.parse(readFileSync(path, 'utf8')); } catch { return overrides; }
+  try { path = JSON.parse(overrides[at].slice('model_catalog_json='.length)); catalog = JSON.parse(readFileSync(path, 'utf8')); } catch { pruneCatalogs(dir); return overrides; }
   const models = Array.isArray(catalog && catalog.models) ? catalog.models : undefined;
   const template = models && models.find(model => model && typeof model === 'object' && typeof model.slug === 'string');
-  if (!template) return overrides;
+  if (!template) { pruneCatalogs(dir); return overrides; }
   const known = new Set(models.map(model => model && model.slug));
-  const added = extras.filter(extra => extra && typeof extra.id === 'string' && extra.id && !known.has(extra.id)).map(extra => {
+  const runs = id => !wanted || !wanted.size || wanted.has(id);
+  const added = extras.filter(extra => extra && typeof extra.id === 'string' && extra.id && !known.has(extra.id) && runs(extra.id)).map(extra => {
     const entry = { ...template, slug: extra.id, display_name: typeof extra.name === 'string' && extra.name ? extra.name : extra.id, description: '', visibility: 'list', apply_patch_tool_type: 'freeform' };
     delete entry.tool_mode;
     if (typeof extra.contextWindow === 'number' && extra.contextWindow > 0) { entry.context_window = extra.contextWindow; entry.max_context_window = extra.contextWindow; }
     return entry;
   });
-  if (!added.length) return overrides;
+  if (!added.length) { pruneCatalogs(dir); return overrides; }
   const text = JSON.stringify({ ...catalog, models: [...models, ...added] });
-  const merged = join(dir, require('node:crypto').createHash('sha256').update(text).digest('hex').slice(0, 16) + '.json');
-  try { require('node:fs').mkdirSync(dir, { recursive: true }); if (!existsSync(merged)) require('node:fs').writeFileSync(merged, text, { mode: 0o600 }); } catch { return overrides; }
+  const name = require('node:crypto').createHash('sha256').update(text).digest('hex').slice(0, 16) + '.json', merged = join(dir, name);
+  try { require('node:fs').mkdirSync(dir, { recursive: true }); claimCatalog(dir, name); storeCatalog(merged, text); } catch { return overrides; }
+  pruneCatalogs(dir, name);
+  // A launch cleaning up at the same moment may have removed it before it saw this claim: write it again.
+  try { if (!existsSync(merged)) storeCatalog(merged, text); } catch { return overrides; }
   return overrides.map((value, index) => index === at ? 'model_catalog_json=' + JSON.stringify(merged) : value);
 }
 
@@ -214,7 +295,7 @@ function route(selection) {
 async function launch(selection, args) {
   const chosen = route(selection), { provider, ids } = chosen;
   let extras; try { extras = JSON.parse(process.env.MUSTER_CODEX_EXTRA_MODELS || '[]'); } catch { extras = []; }
-  const overrides = withRouterModels(chosen.overrides, extras, join(process.env.CODEX_HOME || join(homedir(), '.codex'), 'muster-catalogs'));
+  const overrides = withRouterModels(chosen.overrides, extras, join(process.env.CODEX_HOME || join(homedir(), '.codex'), 'muster-catalogs'), launchModels(args, chosen.overrides));
   if (args[0] !== 'app-server') throw new Error('Muster provider launcher only supports app-server.');
   let selectedModel;
   for (let i = 0; i < args.length - 1; i++) if (args[i] === '-c' && args[i + 1].startsWith('model=')) {
