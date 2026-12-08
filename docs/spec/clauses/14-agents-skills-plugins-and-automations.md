@@ -286,7 +286,7 @@ These cases cover the computer-use engine. The workflow tests start the shipped 
 - Test: `packages/agent-app/tests/computer-use-906.test.ts::MUS-SPEC-14-906A: a step runs straight away with no window outline or glide, and the pointer can be turned off`
 - Environment: Node test runner on macOS with a real AppKit app and the real helper. Skipped when Accessibility is not granted, unless `MUSTER_REQUIRE_COMPUTER_E2E=1`.
 - Known gaps: The look of the pointer and its press ripple is not checked by a picture. CI macOS runners have no Accessibility grant, so this runs on a developer Mac.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --test --test-concurrency=1 tests/computer-use-906.test.ts tests/computer-mcp.test.ts; exit 0; 16 passed, 0 failed, 1 skipped; commit da0457d3e56e71b4e4d797d788505112d50027a8
 
 <a id="mus-spec-14-906b"></a>
 #### MUS-SPEC-14-906B: While the person has control nothing acts, and Hand back resumes from a fresh read
@@ -297,7 +297,7 @@ These cases cover the computer-use engine. The workflow tests start the shipped 
 - Test: `packages/agent-app/tests/computer-use-906.test.ts::MUS-SPEC-14-906B: while the person has control nothing acts, reads still answer, and Hand back resumes from a fresh read`
 - Environment: Node test runner; no desktop needed.
 - Known gaps: The native helper's own part (posting the click) is covered by 721E, not here.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --test --test-concurrency=1 tests/computer-use-906.test.ts tests/computer-mcp.test.ts; exit 0; 16 passed, 0 failed, 1 skipped; commit da0457d3e56e71b4e4d797d788505112d50027a8
 
 <a id="mus-spec-14-906c"></a>
 #### MUS-SPEC-14-906C: Control kept past the limit answers that the person still has it
@@ -308,7 +308,7 @@ These cases cover the computer-use engine. The workflow tests start the shipped 
 - Test: `packages/agent-app/tests/computer-use-906.test.ts::MUS-SPEC-14-906C: when the person keeps control past the limit the step answers that they still have control and does nothing`
 - Environment: Node test runner; no desktop needed.
 - Known gaps: The default limit (45 s, under the 90 s tool timeout agents give muster_computer) is not waited out in a test.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --test --test-concurrency=1 tests/computer-use-906.test.ts tests/computer-mcp.test.ts; exit 0; 16 passed, 0 failed, 1 skipped; commit da0457d3e56e71b4e4d797d788505112d50027a8
 
 <a id="mus-spec-14-906d"></a>
 #### MUS-SPEC-14-906D: The person's own input pauses the session, and a short idle hands it back
@@ -319,7 +319,7 @@ These cases cover the computer-use engine. The workflow tests start the shipped 
 - Test: `packages/agent-app/tests/computer-use-906.test.ts::MUS-SPEC-14-906D: the person's own input in the driven app pauses the session as theirs and a short idle hands it back`
 - Environment: Node test runner; no desktop needed.
 - Known gaps: The native helper tells the person's input from Muster's own: posted events do not move the system's input counters. That was checked by hand on a developer Mac, not in this test, because a test cannot click as the person.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --test --test-concurrency=1 tests/computer-use-906.test.ts tests/computer-mcp.test.ts; exit 0; 16 passed, 0 failed, 1 skipped; commit da0457d3e56e71b4e4d797d788505112d50027a8
 
 <a id="mus-spec-14-906e"></a>
 #### MUS-SPEC-14-906E: A window on another Space keeps the run going
@@ -330,7 +330,7 @@ These cases cover the computer-use engine. The workflow tests start the shipped 
 - Test: `packages/agent-app/tests/computer-use-906.test.ts::MUS-SPEC-14-906E: a window on another Space keeps the run going with a screenshot, the menu bar and a calm note`
 - Environment: Node test runner; no desktop needed.
 - Known gaps: Checked by hand on a developer Mac: for a window on another Space, ScreenCaptureKit still captures it and its menu bar still reads, but accessibility lists no windows (focused and main window are empty), and posted keys and clicks reach the process with no window to take them. Whether element numbers read before a Space switch still act while the window is away is unverified: a test cannot move the person's Space.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --test --test-concurrency=1 tests/computer-use-906.test.ts tests/computer-mcp.test.ts; exit 0; 16 passed, 0 failed, 1 skipped; commit da0457d3e56e71b4e4d797d788505112d50027a8
 
 <a id="mus-spec-14-906f"></a>
 #### MUS-SPEC-14-906F: An element replaced by a re-render keeps its number
@@ -341,7 +341,7 @@ These cases cover the computer-use engine. The workflow tests start the shipped 
 - Test: `packages/agent-app/tests/computer-use-906.test.ts::MUS-SPEC-14-906F: an element replaced by a re-render keeps its number and is found again instead of gone`
 - Environment: As 906A.
 - Known gaps: Two equally good matches are refused rather than guessed. That rule has no test of its own.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --test --test-concurrency=1 tests/computer-use-906.test.ts tests/computer-mcp.test.ts; exit 0; 16 passed, 0 failed, 1 skipped; commit da0457d3e56e71b4e4d797d788505112d50027a8
 
 <a id="mus-spec-14-906g"></a>
 #### MUS-SPEC-14-906G: type_text never reports text that did not arrive
@@ -351,8 +351,8 @@ These cases cover the computer-use engine. The workflow tests start the shipped 
 - Expected result: Notes shows the text exactly once. Web field shows the text, which arrived as key events. Frozen answers with an error saying nothing was typed, and never "Done".
 - Test: `packages/agent-app/tests/computer-use-906.test.ts::MUS-SPEC-14-906G: type_text checks the field changed, falls back to key events, and never reports text that did not arrive`
 - Environment: As 906A.
-- Known gaps: A field whose text cannot be read at all gets the key events and an answer that says the text could not be checked.
-- Evidence: UNVERIFIED
+- Known gaps: A field whose text cannot be read at all gets the key events and an answer that says the text could not be checked. Key events reached the fixture in the background both as a floating panel (this test) and, checked by hand, as an ordinary window; an app that takes keys only while it is frontmost is not covered.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --test --test-concurrency=1 tests/computer-use-906.test.ts tests/computer-mcp.test.ts; exit 0; 16 passed, 0 failed, 1 skipped; commit da0457d3e56e71b4e4d797d788505112d50027a8
 
 <a id="mus-spec-14-906h"></a>
 #### MUS-SPEC-14-906H: A helper that stops is restarted and an action is never sent twice
@@ -363,7 +363,7 @@ These cases cover the computer-use engine. The workflow tests start the shipped 
 - Test: `packages/agent-app/tests/computer-use-906.test.ts::MUS-SPEC-14-906H: a helper that stops is restarted, a read is retried once, and an action is never sent twice`
 - Environment: Node test runner; no desktop needed.
 - Known gaps: None.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --test --test-concurrency=1 tests/computer-use-906.test.ts tests/computer-mcp.test.ts; exit 0; 16 passed, 0 failed, 1 skipped; commit da0457d3e56e71b4e4d797d788505112d50027a8
 
 <a id="mus-spec-14-906i"></a>
 #### MUS-SPEC-14-906I: A locked screen holds the step until unlock
@@ -374,7 +374,7 @@ These cases cover the computer-use engine. The workflow tests start the shipped 
 - Test: `packages/agent-app/tests/computer-use-906.test.ts::MUS-SPEC-14-906I: a locked screen holds the step with "Waiting for the screen to unlock" and carries on after unlock`
 - Environment: Node test runner; no desktop needed.
 - Known gaps: The picture-in-picture does not show the lock status yet. That comes with the session card.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --test --test-concurrency=1 tests/computer-use-906.test.ts tests/computer-mcp.test.ts; exit 0; 16 passed, 0 failed, 1 skipped; commit da0457d3e56e71b4e4d797d788505112d50027a8
 
 <a id="mus-spec-14-906j"></a>
 #### MUS-SPEC-14-906J: get_app_state answers with changes by default
@@ -385,7 +385,7 @@ These cases cover the computer-use engine. The workflow tests start the shipped 
 - Test: `packages/agent-app/tests/computer-use-906.test.ts::MUS-SPEC-14-906J: get_app_state answers with only the changes since the last read unless the full tree is asked for`
 - Environment: Node test runner; no desktop needed.
 - Known gaps: None.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --test --test-concurrency=1 tests/computer-use-906.test.ts tests/computer-mcp.test.ts; exit 0; 16 passed, 0 failed, 1 skipped; commit da0457d3e56e71b4e4d797d788505112d50027a8
 
 <a id="mus-spec-14-906k"></a>
 #### MUS-SPEC-14-906K: New input tools are offered to agent chats and refused in read-only chats
@@ -396,7 +396,7 @@ These cases cover the computer-use engine. The workflow tests start the shipped 
 - Test: `packages/agent-app/tests/computer-use-906.test.ts::MUS-SPEC-14-906K: paste, select_text and drag are offered to agent chats and hidden and refused in read-only chats`
 - Environment: Node test runner; no desktop needed.
 - Known gaps: None.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --test --test-concurrency=1 tests/computer-use-906.test.ts tests/computer-mcp.test.ts; exit 0; 16 passed, 0 failed, 1 skipped; commit da0457d3e56e71b4e4d797d788505112d50027a8
 
 <a id="mus-spec-14-906l"></a>
 #### MUS-SPEC-14-906L: select_text selects a phrase or puts the caret beside it
@@ -407,7 +407,7 @@ These cases cover the computer-use engine. The workflow tests start the shipped 
 - Test: `packages/agent-app/tests/computer-use-906.test.ts::MUS-SPEC-14-906L: select_text selects a phrase or puts the caret beside it so the next typing replaces or extends it`
 - Environment: As 906A.
 - Known gaps: None.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --test --test-concurrency=1 tests/computer-use-906.test.ts tests/computer-mcp.test.ts; exit 0; 16 passed, 0 failed, 1 skipped; commit da0457d3e56e71b4e4d797d788505112d50027a8
 
 <a id="mus-spec-14-906m"></a>
 #### MUS-SPEC-14-906M: drag moves a slider and scroll by pages moves a long log
@@ -417,8 +417,8 @@ These cases cover the computer-use engine. The workflow tests start the shipped 
 - Expected result: The slider's value is above 80. The Log's scroll bar has moved from 0.
 - Test: `packages/agent-app/tests/computer-use-906.test.ts::MUS-SPEC-14-906M: drag moves a slider and scroll by pages moves a long log`
 - Environment: As 906A.
-- Known gaps: That the person's pointer stays where it was was checked by hand for posted clicks, not in this test.
-- Evidence: UNVERIFIED
+- Known gaps: That the person's pointer stays where it was was checked by hand for posted clicks, not in this test. AppKit drops a mouse event posted to an app unless it names its window, so the helper sets the window field and the window location (through CGEventSetWindowLocation, which is not in the public headers and is looked up at run time). Without it, clicks and drags by screen point do nothing in a background app, while element actions still work.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --test --test-concurrency=1 tests/computer-use-906.test.ts tests/computer-mcp.test.ts; exit 0; 16 passed, 0 failed, 1 skipped; commit da0457d3e56e71b4e4d797d788505112d50027a8
 
 <a id="mus-spec-14-906n"></a>
 #### MUS-SPEC-14-906N: paste puts the person's clipboard back
@@ -429,7 +429,7 @@ These cases cover the computer-use engine. The workflow tests start the shipped 
 - Test: `packages/agent-app/tests/computer-use-906.test.ts::MUS-SPEC-14-906N: paste puts formatted text into the field and puts the person's clipboard back`
 - Environment: As 906A, run only with `MUSTER_COMPUTER_PASTE_E2E=1` on a computer nobody is using at that moment.
 - Known gaps: If the person copies something during the paste (under a second), Muster keeps their new copy and does not restore the old one.
-- Evidence: UNVERIFIED
+- Evidence: UNVERIFIED: passed once on a developer computer with MUSTER_COMPUTER_PASTE_E2E=1 just before the implementation commit; not repeated on the commit, to stay off the person's clipboard
 
 ### Claude Code skills and commands (#729)
 
