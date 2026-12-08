@@ -163,8 +163,13 @@ test('a router combo runs over the Messages API only when its probe reports a Cl
   assert.equal(probe.headers.authorization, 'Bearer test-token', 'the probe carries the route credentials');
   assert.equal(probe.body.thinking, undefined, 'the probe asks for no thinking');
   h.clock.now += PROBE_TTL_MS + 1;
+  // #910: a chat already on the Messages API keeps it; only a new conversation asks again after the cache window.
   await h.send(planner.id, 'plan three');
-  assert.equal(h.router.probes.filter(entry => entry.body.model === 'intelligent-planner').length, 2, 'asked again after the cache window');
+  assert.equal(h.router.probes.filter(entry => entry.body.model === 'intelligent-planner').length, 1, 'the chat on the Messages API was not asked about again');
+  const later = await h.chat('intelligent-planner');
+  await h.send(later.id, 'plan four');
+  assert.equal(h.router.probes.filter(entry => entry.body.model === 'intelligent-planner').length, 2, 'a new chat asks again after the cache window');
+  assert.equal(h.router.turns.length, 4, 'every planner turn ran over the Messages API');
   assert.ok(PROBE_FAILURE_TTL_MS < PROBE_TTL_MS);
 });
 
@@ -184,30 +189,38 @@ test('Workspace chats and turns with project tools stay on the Codex route', asy
 });
 
 // Spec: MUS-SPEC-03-688K (docs/spec/clauses/03-providers-models-and-accounts.md#mus-spec-03-688k)
-test('the first Messages turn after a Codex turn starts a fresh conversation with a summary, not the Codex thread', async t => {
+test('a Codex chat given Full access stays on its Codex thread; a Messages chat set to Workspace moves to Codex with a summary, not its thread', async t => {
   const h = await harness(t);
-  const chat = await h.chat('cc/claude-opus-5-5', 'workspace');
-  await h.send(chat.id, 'first question');
-  assert.equal(h.codex.length, 1);
-  assert.equal((await h.snapshot(chat.id)).providerThreadId, 'codex-thread-1');
-  await h.service.invoke('chat.setPermissionMode', {id: chat.id, permissionMode: 'full', acknowledgeFullAccess: true});
-  await h.send(chat.id, 'second question');
-  assert.equal(h.codex.length, 1, 'the second turn did not go to Codex');
-  const first = JSON.stringify(h.router.turns[0]!.body.messages);
-  assert.match(first, /User: first question/);
-  assert.match(first, /Assistant: codex answer 1/);
-  assert.match(first, /second question/);
-  const after = await h.snapshot(chat.id);
-  assert.notEqual(after.providerThreadId, 'codex-thread-1');
-  assert.equal(after.providerThreadDriver, LANE);
-  assert.ok((await h.items(chat.id)).some(item => item.data?.kind === 'thread-reset'), 'the chat says a fresh conversation started');
-  // And back: Workspace again returns to Codex with a fresh thread and the summary, never the Messages thread id.
-  await h.service.invoke('chat.setPermissionMode', {id: chat.id, permissionMode: 'workspace'});
-  await h.send(chat.id, 'third question');
+  // #910: Full access does not move a chat off the Codex client, which can still run it.
+  const codexChat = await h.chat('cc/claude-opus-5-5', 'workspace');
+  await h.send(codexChat.id, 'first question');
+  assert.equal((await h.snapshot(codexChat.id)).providerThreadId, 'codex-thread-1');
+  await h.service.invoke('chat.setPermissionMode', {id: codexChat.id, permissionMode: 'full', acknowledgeFullAccess: true});
+  await h.send(codexChat.id, 'second question');
+  assert.equal(h.router.turns.length, 0, 'the chat did not move to the Messages API');
   assert.equal(h.codex.length, 2);
-  assert.equal(h.codex[1]!.threadId, undefined, 'a Messages thread id is never offered to Codex');
-  assert.match(String(h.codex[1]!.prompt), /Assistant: messages answer 1/);
+  assert.equal(h.codex[1]!.threadId, 'codex-thread-1', 'it continues its Codex thread');
+  assert.ok(!(await h.items(codexChat.id)).some(item => item.data?.kind === 'thread-reset'), 'no fresh conversation');
+  // The Messages API runs only Full access: in Workspace the chat moves to Codex with a fresh thread and the summary.
+  const chat = await h.chat('cc/claude-opus-5-5', 'full');
+  await h.send(chat.id, 'first question');
+  assert.equal(h.router.turns.length, 1);
+  assert.equal((await h.snapshot(chat.id)).providerThreadDriver, LANE);
+  await h.service.invoke('chat.setPermissionMode', {id: chat.id, permissionMode: 'workspace'});
+  await h.send(chat.id, 'second question');
+  assert.equal(h.codex.length, 3);
+  assert.equal(h.codex[2]!.threadId, undefined, 'a Messages thread id is never offered to Codex');
+  assert.match(String(h.codex[2]!.prompt), /User: first question/);
+  assert.match(String(h.codex[2]!.prompt), /Assistant: messages answer 1/);
   assert.equal((await h.snapshot(chat.id)).providerThreadDriver, undefined);
+  const resets = () => h.items(chat.id).then(items => items.filter(item => item.data?.kind === 'thread-reset').map(item => item.data?.reason));
+  assert.deepEqual(await resets(), ['lane-unavailable'], 'the chat says a fresh conversation started, and records why');
+  // Full access again: the Codex client can run the chat, so it stays on its new Codex thread.
+  await h.service.invoke('chat.setPermissionMode', {id: chat.id, permissionMode: 'full', acknowledgeFullAccess: true});
+  await h.send(chat.id, 'third question');
+  assert.equal(h.router.turns.length, 1, 'no Messages turn');
+  assert.equal(h.codex[3]!.threadId, 'codex-thread-3');
+  assert.deepEqual(await resets(), ['lane-unavailable'], 'no second fresh conversation');
 });
 
 // Spec: MUS-SPEC-03-688L (docs/spec/clauses/03-providers-models-and-accounts.md#mus-spec-03-688l)

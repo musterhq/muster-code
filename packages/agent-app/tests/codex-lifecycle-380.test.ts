@@ -74,6 +74,16 @@ test('a thread that cannot be resumed starts fresh with a seed digest, and willR
   assert.ok(methods.includes('error'),'Codex error notifications (willRetry) are forwarded');
 });
 
+// Spec: MUS-SPEC-03-910K (docs/spec/clauses/03-providers-models-and-accounts.md#mus-spec-03-910k)
+test('the Codex client reports a thread it cannot resume as a missing thread',{skip:skipCore},async t=>{
+  const {root,command,core}=await fakeCodex(t);
+  const resets:unknown[]=[];
+  const result=await core.runCodexAppServer({prompt:'next question',cwd:root,command,model:'m',threadId:'th-old',keepAlive:false,env:{FAKE_MODE:'missing'},
+    onThreadReset(previous:string,reason?:string){resets.push([previous,reason]);return undefined;},onEvent(){}});
+  assert.equal(result.status,'completed');
+  assert.deepEqual(resets,[['th-old','missing-thread']]);
+});
+
 test('a thread whose app-server idled out is re-opened warm so native compaction works again',{skip:skipCore},async t=>{
   const {root,command,core}=await fakeCodex(t),owner=`owner-${randomUUID()}`;t.after(()=>core.clearCodexAppServerSessions(owner));
   const events:string[]=[];

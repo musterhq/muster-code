@@ -626,7 +626,7 @@ export function createAgentService(options: { dataDir: string; onEvent(event: Ag
   async function compactFromTranscript(chatId: string, rowId: string, text: string, data: Record<string, unknown>) {
     await provider.release?.(chatId).catch(() => undefined);
     store.requireDigest(chatId);
-    store.updateChat(chatId, {providerThreadId: null, providerTurnId: null, providerThreadProviderId: null, providerThreadBindingId: null, providerThreadDriver: null});
+    store.updateChat(chatId, {providerThreadId: null, providerTurnId: null, providerThreadProviderId: null, providerThreadBindingId: null, providerThreadDriver: null, providerThreadModel: null});
     contextLedger.forget(chatId);
     const telemetry = {...store.contextTelemetry(chatId), compacted: true, updatedAt: new Date().toISOString()};
     store.setContextTelemetry(chatId, telemetry); emit({type: 'contextTelemetry', chatId, telemetry});
@@ -791,8 +791,8 @@ export function createAgentService(options: { dataDir: string; onEvent(event: Ag
     if (chat.providerBindingId && chat.providerBindingId!==bindingId) throw new Error('The selected provider account or profile changed. Select it again before sending. Your draft is retained.');
     const nativeMatches=chat.providerThreadProviderId===selectedProvider.id && chat.providerThreadBindingId===bindingId;
     if (!chat.providerBindingId || (chat.providerThreadId && !nativeMatches)) {
-      if (chat.providerThreadId && !nativeMatches) { store.appendItem(chatId,'notice','This provider will start a fresh conversation with a summary of the earlier messages. The displayed chat history is retained.','completed'); store.requireDigest(chatId); contextLedger.forget(chatId); }
-      chat=store.updateChat(chatId,{providerId:selectedProvider.id,providerBindingId:bindingId,...(!nativeMatches?{providerThreadId:null,providerTurnId:null,providerThreadProviderId:null,providerThreadBindingId:null,providerThreadDriver:null}:{})});
+      if (chat.providerThreadId && !nativeMatches) { store.appendItem(chatId,'notice','This provider will start a fresh conversation with a summary of the earlier messages. The displayed chat history is retained.','completed',{kind:'thread-reset',reason:'provider-change'}); store.requireDigest(chatId); contextLedger.forget(chatId); }
+      chat=store.updateChat(chatId,{providerId:selectedProvider.id,providerBindingId:bindingId,...(!nativeMatches?{providerThreadId:null,providerTurnId:null,providerThreadProviderId:null,providerThreadBindingId:null,providerThreadDriver:null,providerThreadModel:null}:{})});
     }
     const access = providerAccessPolicy(chat);
     // #841: Auto settles routine requests only on routes whose approvals Muster answers; any other route runs it as Workspace.
@@ -887,7 +887,8 @@ export function createAgentService(options: { dataDir: string; onEvent(event: Ag
           const current=store.chat(chatId);
           // The new provider thread now holds the digest; later sends continue it natively.
           if (digest) store.clearDigest(chatId);
-          store.updateChat(chatId,{providerThreadId:threadId,providerThreadProviderId:chat.providerId,providerThreadBindingId:chat.providerBindingId??null,providerThreadDriver:driver??null,...(turnId ? {providerTurnId:turnId} : current?.providerThreadId !== threadId ? {providerTurnId:null} : {})}); state();
+          // #910: the model goes with the thread, so a later turn on the same model keeps the lane without asking the router.
+          store.updateChat(chatId,{providerThreadId:threadId,providerThreadProviderId:chat.providerId,providerThreadBindingId:chat.providerBindingId??null,providerThreadDriver:driver??null,providerThreadModel:chat.model||null,...(turnId ? {providerTurnId:turnId} : current?.providerThreadId !== threadId ? {providerTurnId:null} : {})}); state();
         };
         // No registered hooks: dispatch in the same tick, exactly as before the seam existed.
         const hooked = domainHooks.hasRunHooks();
@@ -925,6 +926,8 @@ export function createAgentService(options: { dataDir: string; onEvent(event: Ag
         // warm app-server, so a line that changes every turn would restart it every turn.
         const preamble = [sent(projectBlock), digest, skillContext, ...contributed.blocks.map(sent), sent(ownershipBlock), runOptions.turnContext].filter(Boolean).join('\n\n');
         let threadReset = false;
+        /** #910: the lane the router's answer picked for a new conversation; remembered for this model once the turn completes. */
+        let laneChoice: {model: string; driver: string | null} | undefined;
         const request = [prompt, fileLines].filter(Boolean).join('\n\n');
         const contextualPrompt = preamble ? `${preamble}\n\nCurrent user request:\n${request}` : request;
         // A slash command must be the whole message, so its turn's context moves to the system prompt. A fork's digest
@@ -953,13 +956,16 @@ export function createAgentService(options: { dataDir: string; onEvent(event: Ag
           onDelta: delta => append('assistant', delta), onReasoning: delta => append('reasoning', delta),
           ...(suggest ? {onSuggestion: suggest} : {}),
           onThreadReady: (threadId, driver) => { persistIdentity(threadId, undefined, driver); void nativeQueue.flushStranded(chatId); },
+          rememberedLane: laneModel => store.rememberedLane(chat.providerId ?? '', chat.providerBindingId ?? '', laneModel),
+          onLaneChosen: (laneModel, driver) => { laneChoice = {model: laneModel, driver}; },
           // The saved provider thread is gone (pruned or deleted): the fresh one gets the earlier conversation and the
           // context blocks the old thread already held, and the user is told.
+          // #910: the notice's data records why (`reason`); its text is unchanged.
           onThreadReset(_previousThreadId, reason) {
             if (disposed || runs.get(chatId) !== run) return undefined;
             // #767: a copy of the thread keeps the whole conversation and the context it already held; nothing to seed.
-            if (reason === 'forked') {
-              store.appendItem(chatId, 'notice', 'The provider refused to continue this conversation, so it continues in a copy of this conversation with its full history.', 'completed', {kind: 'thread-reset'});
+            if (reason === 'replay-forked') {
+              store.appendItem(chatId, 'notice', 'The provider refused to continue this conversation, so it continues in a copy of this conversation with its full history.', 'completed', {kind: 'thread-reset', reason});
               scheduleTimeline(chatId);
               return undefined;
             }
@@ -967,7 +973,8 @@ export function createAgentService(options: { dataDir: string; onEvent(event: Ag
             const items = store.timeline(chatId);
             let last = items.length - 1;
             while (last >= 0 && items[last]!.kind !== 'user') last--;
-            store.appendItem(chatId, 'notice', reason === 'lane' ? 'This message runs a different way than the earlier ones (models that need it run over the router’s Messages API), so a fresh conversation started with a summary of the earlier messages. The displayed chat history is retained.' : reason === 'expired' ? 'The provider could no longer continue the earlier conversation (it kept no saved state for it), so a fresh one started with a summary of the earlier messages. The displayed chat history is retained.' : 'The saved provider conversation could not be resumed, so a fresh one started with a summary of the earlier messages. The displayed chat history is retained.', 'completed', {kind: 'thread-reset'});
+            const why = reason ?? 'missing-thread';
+            store.appendItem(chatId, 'notice', why === 'replay-expired' ? 'The provider could no longer continue the earlier conversation (it kept no saved state for it), so a fresh one started with a summary of the earlier messages. The displayed chat history is retained.' : why === 'missing-thread' ? 'The saved provider conversation could not be resumed, so a fresh one started with a summary of the earlier messages. The displayed chat history is retained.' : 'This message runs a different way than the earlier ones (models that need it run over the router’s Messages API), so a fresh conversation started with a summary of the earlier messages. The displayed chat history is retained.', 'completed', {kind: 'thread-reset', reason: why});
             scheduleTimeline(chatId);
             return [transcriptDigest(items.slice(0, Math.max(0, last)), cwd), ...staticBlocks.filter(block => !pendingBlocks.has(block)).map(block => block.text)].filter(Boolean).join('\n\n') || undefined;
           },
@@ -1351,6 +1358,8 @@ export function createAgentService(options: { dataDir: string; onEvent(event: Ag
           run.limit = {text:`${said} ${recovery.reason}`, ...(result.failure?.retryAfterMs ? {retryAfterMs:result.failure.retryAfterMs} : {}), notDispatched: result.dispatchState === 'not-dispatched', prompt, attachmentIds};
         }
         if (result.threadId) persistIdentity(result.threadId,result.turnId,result.driver);
+        // #910: a new conversation the router's answer placed is remembered for this model, for when the router cannot answer.
+        if (laneChoice && result.status === 'completed' && result.dispatchState !== 'not-dispatched') store.rememberLane(chat.providerId ?? '', chat.providerBindingId ?? '', laneChoice.model, laneChoice.driver);
         // Only a turn the provider actually took delivered its context blocks to the thread.
         if (result.status === 'completed' && result.dispatchState !== 'not-dispatched' && !compactedInRun && !result.nativeCommand) contextLedger.delivered(chatId, store.chat(chatId)?.providerThreadId, threadReset ? staticBlocks : [...pendingBlocks], retainedTurns);
         else if (result.dispatchState !== 'not-dispatched') contextLedger.forget(chatId);
@@ -1981,7 +1990,8 @@ export function createAgentService(options: { dataDir: string; onEvent(event: Ag
         // Another model on the same provider account applies to the next turn without touching the live one.
         if ((chat.providerId)===providerId && !providerSelections.has(chatId) && chat.recovery?.kind!=='recovery-needed') {
           const selected=validateRunnableModel(model,providerId);
-          if (!chat.providerBindingId || chat.providerBindingId===(selected.bindingId??selected.id)) { const updated=chat.model===model?chat:store.updateChat(chatId,{model}); state(); return updated; }
+          // #910: a thread from before the model was saved with it gets the model it was made with, so this change is seen as one.
+          if (!chat.providerBindingId || chat.providerBindingId===(selected.bindingId??selected.id)) { const updated=chat.model===model?chat:store.updateChat(chatId,{model,...(chat.providerThreadId && !chat.providerThreadModel ? {providerThreadModel:chat.model} : {})}); state(); return updated; }
         }
         if (providerSelections.has(chatId) || reconciliations.has(chatId) || runs.has(chatId) || chat.status==='running' || chat.status==='stopping' || provider.hasActiveWork?.(chatId)) throw new Error('Wait for this chat and its background work before changing providers.');
         if (chat.recovery?.kind==='recovery-needed') throw new Error('Resolve the existing provider attempt before switching providers.');
@@ -1991,9 +2001,9 @@ export function createAgentService(options: { dataDir: string; onEvent(event: Ag
         try {
           if (changed) await provider.release?.(chatId);
           if (disposed || closing) throw new Error('Agent runtime is stopping. Provider selection was not changed.');
-          const updated=store.updateChat(chatId,{providerId,providerBindingId:bindingId,model,...(changed?{providerThreadId:null,providerTurnId:null,providerThreadProviderId:null,providerThreadBindingId:null,providerThreadDriver:null,recovery:null,error:null}:{})});
+          const updated=store.updateChat(chatId,{providerId,providerBindingId:bindingId,model,...(changed?{providerThreadId:null,providerTurnId:null,providerThreadProviderId:null,providerThreadBindingId:null,providerThreadDriver:null,providerThreadModel:null,recovery:null,error:null}:{})});
           // #724: the other provider never saw this conversation; its first message carries a summary of it.
-          if(changed && store.hasUserMessage(chatId, true)) {store.requireDigest(chatId);contextLedger.forget(chatId);store.appendItem(chatId,'notice','Provider selection changed. The next message starts a fresh provider conversation with a summary of the earlier messages; the displayed history is retained.','completed');timeline(chatId);}
+          if(changed && store.hasUserMessage(chatId, true)) {store.requireDigest(chatId);contextLedger.forget(chatId);store.appendItem(chatId,'notice','Provider selection changed. The next message starts a fresh provider conversation with a summary of the earlier messages; the displayed history is retained.','completed',{kind:'thread-reset',reason:'user-model-change'});timeline(chatId);}
           state();return updated;
         } finally {providerSelections.delete(chatId);}
       }

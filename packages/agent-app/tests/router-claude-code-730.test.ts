@@ -199,7 +199,7 @@ test('on one router, only the Claude turn runs through Claude Code; GPT models, 
 });
 
 // Spec: MUS-SPEC-03-730D (docs/spec/clauses/03-providers-models-and-accounts.md#mus-spec-03-730d)
-test('a chat whose earlier turn ran on the Codex client moves to Claude Code with a summary, then continues that session', async t => {
+test('a chat whose earlier turns ran on the Codex client stays there after Claude Code is installed; a new chat uses Claude Code', async t => {
   const h = await harness(t, {userServer: true});
   h.installed.value = false;
   const chat = await h.chat('cc/claude-opus-5-5', 'workspace');
@@ -207,18 +207,19 @@ test('a chat whose earlier turn ran on the Codex client moves to Claude Code wit
   assert.equal(h.codex.length, 1, 'without Claude Code the turn ran on the Codex client');
   assert.equal((await h.snapshot(chat.id)).providerThreadId, 'codex-thread-1');
   h.installed.value = true;
+  // #910: the chat keeps the way it started; moving it would restart its conversation from a summary.
   await h.send(chat.id, 'second question');
-  await h.send(chat.id, 'third question');
-  assert.equal(h.codex.length, 1, 'the later turns did not go to Codex');
-  const [second, third] = await h.launches();
-  assert.ok(second && third);
-  assert.equal(flag(second.argv, '--resume'), undefined, 'the Codex thread id is never resumed in Claude Code');
-  assert.match(second.prompt, /first question/);
-  assert.match(second.prompt, /codex answer 1/);
-  assert.match(second.prompt, /second question/);
-  assert.equal(flag(third.argv, '--resume'), flag(second.argv, '--session-id'), 'the turn after continues the Claude Code session');
-  assert.doesNotMatch(third.prompt, /first question/);
-  const after = await h.snapshot(chat.id);
+  assert.equal(h.codex.length, 2, 'the later turn stayed on the Codex client');
+  assert.equal(h.codex[1]!.threadId, 'codex-thread-1', 'and continued its Codex thread');
+  assert.equal((await h.launches()).length, 0, 'Claude Code did not start');
+  assert.ok(!(await h.items(chat.id)).some(item => item.data?.kind === 'thread-reset'), 'no fresh conversation');
+  const fresh = await h.chat('cc/claude-opus-5-5', 'workspace');
+  await h.send(fresh.id, 'new question');
+  const [run] = await h.launches();
+  assert.ok(run, 'the new chat ran through Claude Code');
+  assert.match(run.prompt, /new question/);
+  assert.doesNotMatch(run.prompt, /first question/);
+  const after = await h.snapshot(fresh.id);
   assert.equal(after.providerThreadDriver, 'claude-code-cli');
   assert.equal(after.status, 'completed');
 });

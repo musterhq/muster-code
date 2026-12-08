@@ -89,9 +89,24 @@ export interface ProviderInput {
   /** `options` come from the adapter, never from the provider's parameters: policyOnly asks only for the rules, the guard and a card for a threat or an ask (an adapter that runs its own tools). */
   onRequest(method: string, params: Record<string, unknown>, options?: {policyOnly?: boolean}): Promise<RequestResult>;
   /** The saved provider thread could not be resumed and a fresh one starts. Returns text (a digest of the earlier
-   *  conversation) to send ahead of this turn's prompt. */
-  onThreadReset?(previousThreadId: string, reason?: 'lane' | 'expired' | 'forked'): string | undefined;
+   *  conversation) to send ahead of this turn's prompt. `reason` says why (#910, recorded with the notice). */
+  onThreadReset?(previousThreadId: string, reason?: ThreadResetReason): string | undefined;
+  /** #910: the lane this route last ran `model` on in a new conversation (CLAUDE_CODE_LANE_DRIVER, CLAUDE_LANE_DRIVER, or
+   *  null for the route's own driver); undefined when none is known. Asked only when the router cannot say what the model is. */
+  rememberedLane?(model: string): string | null | undefined;
+  /** #910: the router's answer about `model` picked this lane (null: the route's own driver) for a new conversation. The
+   *  service remembers it once the turn completes. */
+  onLaneChosen?(model: string, driver: string | null): void;
 }
+/** #910: why a chat's provider conversation started over, stored in the notice's data (the text does not change).
+ *  user-model-change: the user picked a model (or provider) that runs another way. engine-missing: Claude Code is no longer
+ *  installed. lane-unavailable: the chat's lane cannot run this turn (access, a tool server, a run on another host, a route
+ *  without the lane). connectors / goal: only the Codex client runs them. provider-change: the chat's provider changed under
+ *  it (a fallback). replay-forked / replay-expired: the router refused the saved thread (#716/#767). missing-thread: the
+ *  engine has no saved thread with that id. */
+export type ThreadResetReason = 'user-model-change' | 'engine-missing' | 'lane-unavailable' | 'connectors' | 'goal' | 'provider-change' | 'replay-forked' | 'replay-expired' | 'missing-thread';
+/** #910: the lane that runs one turn of a router route; `reset` says why the chat's saved thread on this route cannot continue. */
+interface LaneChoice {driver?: string; model?: string; code?: RunnableAdapter; reset?: ThreadResetReason}
 export interface ProviderResult { status: 'completed' | 'failed'; finalMessage: string; threadId?: string; errorMessage?: string; dispatchState?: 'not-dispatched' | 'dispatched' | 'unknown'; turnId?: string; recovery?: ProviderRecovery; threadReset?: boolean; /** The lane that ran the turn when it was not the route's own driver (#688). */ driver?: string; /** #729: the message was the picked `/command` and the turn's context went to the system prompt, not the thread. */ nativeCommand?: boolean; failure?: {kind: 'rpc-rejected' | 'request-timeout' | 'aborted'; method?: string; statusCode?: number; retryAfterMs?: number; requestId?: string} }
 export interface ProviderAdapter {
   run(input: ProviderInput): Promise<ProviderResult>;
@@ -311,7 +326,7 @@ export function createProviderAdapter(options: { core?: CoreClient; available?: 
         onThreadReady: threadId => { if (live()) input.onThreadReady?.(threadId, lane?.driver); },
         onTurnAccepted: identity => { activity = true; if (live()) input.onTurnAccepted?.({...identity, dispatchState: 'dispatched', ...(lane ? {driver: lane.driver} : {})}); },
         // A saved conversation this lane cannot find (a restart that lost it, a first turn that failed before saving): the earlier messages go again as a summary.
-        onThreadReset: previousThreadId => live() ? input.onThreadReset?.(previousThreadId) : undefined,
+        onThreadReset: previousThreadId => live() ? input.onThreadReset?.(previousThreadId, 'missing-thread') : undefined,
         onDelta: text => { activity = true; if (live()) input.onDelta(text); },
         onReasoning: text => { activity = true; if (live()) input.onReasoning(text); },
         onEvent: (method, params) => { activity = true; if (live()) input.onEvent(method, params); },
@@ -341,16 +356,44 @@ export function createProviderAdapter(options: { core?: CoreClient; available?: 
       finish();
     }
   }
-  /** #688: does this turn of a Codex gateway route go over the Messages API? Full access, no tool server only Codex can run,
-   *  and a Claude model (by its id, or by asking the router once for a combo). Anything else keeps the Codex client. */
-  function claudeLaneModel(route: ProviderInstance, input: ProviderInput): {model: string; code?: RunnableAdapter} | undefined {
-    const model = input.chat.model || route.info.models[0]?.id;
-    if (!route.claudeLane || route.adapter || !model || input.connectorsRequested) return undefined;
-    // #730: with Claude Code installed, a Claude turn runs through it at any access level and with every tool server;
-    // only a goal (a Codex feature) keeps it on the Codex client.
-    const code = route.claudeLane.claudeCode();
-    if (code) return input.configOverrides?.['features.goals'] === true ? undefined : {model, code};
-    try { return claudeLaneAllowed(providerAccessPolicy(input.chat).permissionMode, input.configOverrides) ? {model} : undefined; } catch { return undefined; }
+  /** Which lane runs this turn of a Codex gateway route. A Claude model (by its id, or by asking the router for a combo) runs
+   *  through Claude Code when it is installed (#730: at any access level, with every tool server), else over the router's
+   *  Messages API when the turn allows it (#688: Full access, no tool server only the Codex client runs). Anything else, a
+   *  connector turn and a run on an SSH host (#147) keep the Codex client; so does a goal, unless the chat already runs on a
+   *  Claude lane (goals.ts then leaves Codex's goal feature off).
+   *  #910: a chat keeps the lane its conversation started on while it stays on that model and the lane can still run the
+   *  turn: the router is asked only for a new conversation or a model the user picked. When it cannot be asked (twice), the
+   *  lane this model last ran on here is used. Returns a promise only when it has to ask, so every other turn dispatches
+   *  in the same tick. */
+  function chooseLane(route: ProviderInstance, input: ProviderInput, bindingId: string): LaneChoice | Promise<LaneChoice> {
+    const chat = input.chat, lane = route.claudeLane;
+    const thread = chat.providerThreadId && chat.providerThreadProviderId === route.info.id && chat.providerThreadBindingId === bindingId
+      ? {driver: chat.providerThreadDriver || undefined, model: chat.providerThreadModel} : undefined;
+    const model = chat.model || route.info.models[0]?.id;
+    if (!lane || route.adapter || !model) return thread?.driver ? {reset: 'lane-unavailable'} : {};
+    const closed: ThreadResetReason | undefined = input.remote ? 'lane-unavailable' : input.connectorsRequested ? 'connectors' : undefined;
+    const goal = input.configOverrides?.['features.goals'] === true;
+    const code = closed || goal ? undefined : lane.claudeCode();
+    let messages = false;
+    if (!closed) try { messages = claudeLaneAllowed(providerAccessPolicy(chat).permissionMode, input.configOverrides); } catch { messages = false; }
+    const runs = (driver: string | undefined) => driver === undefined || (driver === CLAUDE_CODE_LANE_DRIVER ? !!code : driver === CLAUDE_LANE_DRIVER && messages);
+    const claude = (isClaude: boolean) => isClaude ? (code ? CLAUDE_CODE_LANE_DRIVER : messages ? CLAUDE_LANE_DRIVER : undefined) : undefined;
+    const choose = (driver: string | undefined): LaneChoice => {
+      const reset: ThreadResetReason | undefined = !thread || thread.driver === driver ? undefined
+        : thread.model !== undefined && thread.model !== model ? 'user-model-change'
+        : closed ?? (thread.driver === CLAUDE_CODE_LANE_DRIVER && !lane.claudeCode() ? 'engine-missing' : goal ? 'goal' : 'lane-unavailable');
+      return {driver, model, ...(driver === CLAUDE_CODE_LANE_DRIVER ? {code} : {}), ...(reset ? {reset} : {})};
+    };
+    // The same model on a lane that can run this turn (a thread from before #910 has no model: it counts as the same).
+    if (thread && (thread.model ?? model) === model && runs(thread.driver)) return choose(thread.driver);
+    if (!code && !messages) return choose(undefined);
+    return lane.claudeVerdict(model, {retry: true}).then(verdict => {
+      if (verdict !== undefined) { const driver = claude(verdict); input.onLaneChosen?.(model, driver ?? null); return choose(driver); }
+      const remembered = input.rememberedLane?.(model);
+      if (remembered !== undefined) return choose(runs(remembered ?? undefined) ? remembered ?? undefined : claude(remembered !== null));
+      // Nothing known: a model change keeps the chat's lane when it can; a new conversation uses the Codex client, as before.
+      return choose(thread && runs(thread.driver) ? thread.driver : undefined);
+    });
   }
 
   return {
@@ -375,16 +418,15 @@ export function createProviderAdapter(options: { core?: CoreClient; available?: 
       if (input.chat.model && !route.info.models.some(model=>model.id===input.chat.model)) throw new ProviderPreDispatchError('This model is unavailable through the selected provider.');
       const bindingId=route.info.bindingId??route.info.id;
       if (input.chat.providerBindingId && input.chat.providerBindingId!==bindingId) throw new ProviderPreDispatchError('The selected provider account or profile changed. Select it again before running.');
-      // #688: this turn runs over the router's Messages API instead of the Codex client (see claude-lane.ts for the rules).
-      // #147: a run on an SSH host is the route's own CLI there; the router's lanes are this computer's.
-      const laneModel = input.remote ? undefined : claudeLaneModel(route, input);
-      // Only a turn that may use the lane waits (for the router's answer about a combo); every other turn dispatches in the same tick.
-      const useLane = laneModel !== undefined && await route.claudeLane!.isClaude(laneModel.model);
-      const laneDriver = useLane ? (laneModel!.code ? CLAUDE_CODE_LANE_DRIVER : CLAUDE_LANE_DRIVER) : undefined;
-      if (laneModel !== undefined) {
+      // #688/#730/#910: Claude Code, the router's Messages API or the Codex client (see chooseLane).
+      // Only a turn that has to ask the router waits; every other turn dispatches in the same tick.
+      const picked = chooseLane(route, input, bindingId);
+      const chosen = picked instanceof Promise ? await picked : picked;
+      if (picked instanceof Promise) {
         previous = sessions.get(input.chat.id);
         if (previous?.active || previous?.stop || adapterRuns.has(input.chat.id)) throw new ProviderPreDispatchError('This chat already owns a provider attempt. Wait for it to settle before continuing.');
       }
+      const laneDriver = chosen.driver;
       if (previous && (previous.providerId!==route.info.id || previous.bindingId!==bindingId)) {
         if (busyWithBackground(previous)) throw new ProviderPreDispatchError('Background provider work must finish before switching providers.');
         previous.controller.abort();close(previous);sessions.delete(input.chat.id);previous=undefined;
@@ -393,13 +435,13 @@ export function createProviderAdapter(options: { core?: CoreClient; available?: 
       // A thread made by the other lane cannot be continued here: the earlier messages go again as a summary (the thread-reset path).
       const laneMatches = laneDriver ? input.chat.providerThreadDriver===laneDriver : !input.chat.providerThreadDriver;
       const resumeThread = sameThreadRoute && laneMatches ? input.chat.providerThreadId : undefined;
-      const laneSeed = sameThreadRoute && !laneMatches && input.chat.providerThreadId ? input.onThreadReset?.(input.chat.providerThreadId, 'lane') : undefined;
-      const adapter = route.adapter ?? (useLane ? laneModel!.code ?? route.claudeLane!.adapter : undefined);
+      const laneSeed = sameThreadRoute && !laneMatches && input.chat.providerThreadId ? input.onThreadReset?.(input.chat.providerThreadId, chosen.reset ?? 'lane-unavailable') : undefined;
+      const adapter = route.adapter ?? (laneDriver === CLAUDE_CODE_LANE_DRIVER ? chosen.code : laneDriver === CLAUDE_LANE_DRIVER ? route.claudeLane!.adapter : undefined);
       let laneEnv: Record<string, string> | undefined;
       if (laneDriver === CLAUDE_CODE_LANE_DRIVER) {
         // #910: Claude Code is told the window Muster knows for a model id it does not know (never a report or a guess).
-        const declared = declaredContextWindow(withUserWindow(route.info.models.find(entry => entry.id === laneModel!.model), input.userContextWindow));
-        try { laneEnv = await route.claudeLane!.claudeCodeEnv(laneModel!.model, declared); }
+        const declared = declaredContextWindow(withUserWindow(route.info.models.find(entry => entry.id === chosen.model), input.userContextWindow));
+        try { laneEnv = await route.claudeLane!.claudeCodeEnv(chosen.model!, declared); }
         catch (error) { throw new ProviderPreDispatchError(`The router credentials could not be read: ${error instanceof Error ? error.message : String(error)}`); }
       }
       if (adapter) {
@@ -568,7 +610,8 @@ export function createProviderAdapter(options: { core?: CoreClient; available?: 
               input.onTurnAccepted?.(identity);
             },
           } : {}),
-          ...(input.onThreadReset ? { onThreadReset: (previousThreadId: string) => lateCancellation() ? undefined : input.onThreadReset?.(previousThreadId) } : {}),
+          // #910: the core names why (a thread the app-server cannot find); an older core names nothing, and means the same.
+          ...(input.onThreadReset ? { onThreadReset: (previousThreadId: string, reason?: 'missing-thread') => lateCancellation() ? undefined : input.onThreadReset?.(previousThreadId, reason ?? 'missing-thread') } : {}),
           keepAlive: true, threadId,
           // Codex keeps a turn's collaboration mode for later turns and for sub-agents spawned
           // in them. Leaving Plan must reset it explicitly, or "Execute plan" workers stay in
@@ -588,12 +631,12 @@ export function createProviderAdapter(options: { core?: CoreClient; available?: 
           && !session.controller.signal.aborted && !disposed && REPLAY_STATE_EXPIRED.test(attempt.errorMessage ?? '');
         const result=await Promise.race([networkStopped, dispatch(resumeThread, laneSeed).then(async first => {
           if (!resumeThread || !input.onThreadReset || !refusedBeforeOutput(first)) return first;
-          input.onThreadReset(resumeThread, 'forked');
+          input.onThreadReset(resumeThread, 'replay-forked');
           let copy: Attempt | undefined;
           try { copy = await dispatch(undefined, undefined, resumeThread); } catch { copy = undefined; }
           if (lateCancellation()) return copy ?? first;
           if (copy && copy.dispatchState !== 'not-dispatched' && !refusedBeforeOutput(copy)) return copy;
-          const seed = input.onThreadReset(resumeThread, 'expired');
+          const seed = input.onThreadReset(resumeThread, 'replay-expired');
           if (lateCancellation()) return copy ?? first;
           session.threadId = undefined; session.turnId = undefined;
           return dispatch(undefined, seed);

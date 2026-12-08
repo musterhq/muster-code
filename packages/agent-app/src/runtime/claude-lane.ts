@@ -6,6 +6,8 @@
  * them intact (see adapters/claude-messages.ts). A model id that names Claude (`cc/claude-…`, `claude/claude-…`,
  * `claude-…`) is Claude; a GPT-style id is not; any other id (a router's combos: planner, advisor, executor) is asked once
  * with a tiny streaming request and judged by the model the router reports in `message_start`.
+ * #910: the answer is asked only when a chat's conversation starts (or the user picks another model); later turns keep
+ * the chat's lane (see chooseLane in provider.ts).
  */
 import {join} from 'node:path';
 import {BROWSER_MCP, COMPUTER_MCP, COMPUTER_USE_NOTE, MUSTER_COMPUTER_NOTE} from '../shared/computer-use.ts';
@@ -66,6 +68,9 @@ export interface ClaudeLane {
   adapter: RunnableAdapter;
   /** Whether the model behind this id is Claude: by name, or by asking the router once (cached). Never throws. */
   isClaude(model: string): Promise<boolean>;
+  /** #910: the same question with three answers: true (Claude), false (another model), undefined when the router could not
+   *  be asked. `retry` asks once more after a failed probe, past a cached failure. Never throws. */
+  claudeVerdict(model: string, options?: {retry?: boolean}): Promise<boolean | undefined>;
   /** Replaces the credentials and transport of the next requests (the route is rebuilt when its configuration changes). */
   configure(next: Pick<ClaudeLaneConfig, 'headers' | 'fetch'>): void;
   /** #730: Claude Code when it is installed (a Claude turn then runs through it instead of the Messages API). */
@@ -110,8 +115,9 @@ export function createClaudeLane(options: ClaudeLaneConfig & {now?: () => number
   const url = `${options.endpoint.replace(/\/+$/, '')}/messages`;
   const memory = new ClaudeConversationMemory(64, 2_000_000, () => { const dir = options.dir?.(); return dir ? join(dir, 'claude-conversations') : undefined; });
   const adapter = claudeMessagesAdapter({endpoint: options.endpoint, headers: force => current.headers(force), label: options.label, fetch: request as typeof fetch, memory});
-  const answers = new Map<string, {at: number; ttl: number; value: boolean}>();
-  const pending = new Map<string, Promise<boolean>>();
+  /** A failed probe is kept as undefined for PROBE_FAILURE_TTL_MS. */
+  const answers = new Map<string, {at: number; ttl: number; value: boolean | undefined}>();
+  const pending = new Map<string, Promise<boolean | undefined>>();
 
   /** The model the router reports for this id; undefined when the router cannot be asked. */
   async function reported(model: string): Promise<string | undefined> {
@@ -134,14 +140,15 @@ export function createClaudeLane(options: ClaudeLaneConfig & {now?: () => number
     } catch { return undefined; } finally { clearTimeout(timer); }
   }
 
-  async function probe(model: string): Promise<boolean> {
+  /** `fresh` asks again past a cached failure (never past a cached answer). */
+  async function probe(model: string, fresh = false): Promise<boolean | undefined> {
     const hit = answers.get(model);
-    if (hit && now() - hit.at < hit.ttl) return hit.value;
+    if (hit && now() - hit.at < hit.ttl && !(fresh && hit.value === undefined)) return hit.value;
     const running = pending.get(model);
     if (running) return running;
     const started = (async () => {
       const name = await reported(model);
-      const value = name !== undefined && name.startsWith('claude-');
+      const value = name === undefined ? undefined : name.startsWith('claude-');
       if (answers.size >= MAX_PROBES) answers.delete(answers.keys().next().value!);
       answers.set(model, {at: now(), ttl: name === undefined ? PROBE_FAILURE_TTL_MS : PROBE_TTL_MS, value});
       return value;
@@ -149,16 +156,19 @@ export function createClaudeLane(options: ClaudeLaneConfig & {now?: () => number
     pending.set(model, started);
     return started;
   }
+  async function verdict(model: string, retry: boolean): Promise<boolean | undefined> {
+    if (CLAUDE_MODEL_ID.test(model)) return true;
+    if (GPT_MODEL_ID.test(model)) return false;
+    const first = await probe(model);
+    return first === undefined && retry ? probe(model, true) : first;
+  }
 
   return {
     adapter,
     configure(next) { current = {headers: next.headers, ...(next.fetch ? {fetch: next.fetch} : {})}; },
     claudeCode: () => options.claudeCode?.(),
     async claudeCodeEnv(model, window) { return claudeCodeRouterEnv(options.endpoint, await current.headers(false), model, window); },
-    async isClaude(model) {
-      if (CLAUDE_MODEL_ID.test(model)) return true;
-      if (GPT_MODEL_ID.test(model)) return false;
-      return probe(model);
-    },
+    async isClaude(model) { return (await verdict(model, false)) === true; },
+    claudeVerdict: (model, options) => verdict(model, options?.retry === true),
   };
 }
