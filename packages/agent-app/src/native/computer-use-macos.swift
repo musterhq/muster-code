@@ -520,7 +520,7 @@ func lineage(at point: CGPoint, pid: pid_t, from element: AXUIElement? = nil) ->
   return nodes
 }
 func numberValue(_ element: AXUIElement) -> Double? { (attr(element, kAXValueAttribute) as? NSNumber)?.doubleValue }
-/** Sets a number value, and says whether the element now has it. */
+/** Sets a number value; false when the element doesn't take one. */
 func setNumber(_ element: AXUIElement, _ value: Double) -> Bool {
   var settable: DarwinBoolean = false
   guard AXUIElementIsAttributeSettable(element, kAXValueAttribute as CFString, &settable) == .success, settable.boolValue,
