@@ -1,6 +1,6 @@
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
-import {compactionThreshold, effectiveContextWindow, type ModelWindowInfo} from '../shared/context-window.ts';
+import {compactionThreshold, declaredContextWindow, effectiveContextWindow, type ModelWindowInfo} from '../shared/context-window.ts';
 
 const KEYS = ['model_context_window', 'model_auto_compact_token_limit'] as const;
 /** Compaction keys the user set themselves at the top of `<CODEX_HOME>/config.toml` (before any table). Only these key names are read. */
@@ -22,15 +22,32 @@ export function userCompactionKeys(codexHome: string | undefined): Set<string> {
  *  router's listing) — so a gateway model Codex has no metadata for still auto-compacts before it is full. A key the user set in
  *  config.toml is never overridden. #739: `engineWindow` is the window Codex reported for this model on this chat. When it is below
  *  what Codex reports for an adopted window (95% of it), Codex did not take ours, so it compacts at 85% of its own, the same point
- *  the meter shows. */
+ *  the meter shows. #910: your own window for the model (Settings › Models, in `model.userContextWindow`) wins here too. */
 export function codexWindowOverrides(model: ModelWindowInfo | undefined, userKeys: Set<string>, engineWindow?: number | null): string[] {
-  if (!model?.contextWindow || model.contextWindow <= 0) return [];
-  const declared = effectiveContextWindow(model, null);
+  const declared = declaredContextWindow(model);
+  if (declared === undefined) return [];
   // The same window the meter and Muster's trigger use, so all three agree on where compaction starts.
-  const threshold = compactionThreshold(effectiveContextWindow(model, engineWindow), model.autoCompactTokenLimit);
+  const threshold = compactionThreshold(effectiveContextWindow(model, engineWindow), model?.autoCompactTokenLimit);
   // The window override stays the declared one: Codex clamps it anyway, and a changing value would restart its session each turn.
   return [
-    ...(userKeys.has('model_context_window') ? [] : [`model_context_window=${declared.tokens}`]),
+    ...(userKeys.has('model_context_window') ? [] : [`model_context_window=${declared}`]),
     ...(userKeys.has('model_auto_compact_token_limit') ? [] : [`model_auto_compact_token_limit=${threshold.tokens}`]),
   ];
+}
+
+/** #910: the router models the Codex launcher adds to its merged catalog (#777, `MUSTER_CODEX_EXTRA_MODELS`) with your window
+ *  on `model`'s entry. Codex clamps `model_context_window` to the entry's `max_context_window`, which is otherwise the listed one.
+ *  Returns `extras` unchanged when you set no window or the model has no entry there. */
+export function withUserWindowEntry(extras: string | undefined, model: string, userWindow: number | undefined): string | undefined {
+  if (!extras || userWindow === undefined || !Number.isFinite(userWindow) || userWindow <= 0) return extras;
+  let entries: unknown;
+  try { entries = JSON.parse(extras); } catch { return extras; }
+  if (!Array.isArray(entries)) return extras;
+  let found = false;
+  const next = entries.map(entry => {
+    if (!entry || typeof entry !== 'object' || (entry as {id?: unknown}).id !== model) return entry;
+    found = true;
+    return {...entry, contextWindow: Math.floor(userWindow)};
+  });
+  return found ? JSON.stringify(next) : extras;
 }

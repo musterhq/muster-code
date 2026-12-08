@@ -17,10 +17,10 @@ import {splitSecretOverrides} from './thread-config.ts';
 import {CODEX_LAUNCHER, envFromOverrides, mcpServersFromOverrides} from './adapters/shared.ts';
 import type {RemoteRun} from './adapters/types.ts';
 import { device } from '../shared/device-noun.ts';
-import { REQUEST_TOO_LARGE } from '../shared/context-window.ts';
+import { REQUEST_TOO_LARGE, declaredContextWindow, withUserWindow } from '../shared/context-window.ts';
 import { RICH_CONTENT_GUIDANCE } from '../shared/rich-block.ts';
 import {codexSubagentOverrides,subagentSupport} from './subagent-routes.ts';
-import {codexWindowOverrides, userCompactionKeys} from './codex-window-overrides.ts';
+import {codexWindowOverrides, userCompactionKeys, withUserWindowEntry} from './codex-window-overrides.ts';
 import {unpackedPath} from './unpacked-path.ts';
 import {BROWSER_MCP, BROWSER_NOTE, browserToolStyle, routeBrowserNote} from '../shared/computer-use.ts';
 import {ASK_USER_METHOD, ASK_USER_RULE} from './ask-user.ts';
@@ -71,6 +71,9 @@ export interface ProviderInput {
   engineWindow?: number;
   /** Effective per-model window resolved by the service, including a user's override. */
   contextWindow?: number;
+  /** #910: your own window for the chat's model (Settings › Models). With the catalog or listing window it is what an engine
+   *  that does not know the model is told (Claude Code's window variables, Codex's window and catalog entry). */
+  userContextWindow?: number;
   /** The user's request names a ChatGPT connector; Codex apps stay loaded for this chat from then on. */
   connectorsRequested?: boolean;
   /** #756: the connectors this turn named (see requestedConnectorNames); only these load on a model without tool search. */
@@ -394,7 +397,9 @@ export function createProviderAdapter(options: { core?: CoreClient; available?: 
       const adapter = route.adapter ?? (useLane ? laneModel!.code ?? route.claudeLane!.adapter : undefined);
       let laneEnv: Record<string, string> | undefined;
       if (laneDriver === CLAUDE_CODE_LANE_DRIVER) {
-        try { laneEnv = await route.claudeLane!.claudeCodeEnv(laneModel!.model); }
+        // #910: Claude Code is told the window Muster knows for a model id it does not know (never a report or a guess).
+        const declared = declaredContextWindow(withUserWindow(route.info.models.find(entry => entry.id === laneModel!.model), input.userContextWindow));
+        try { laneEnv = await route.claudeLane!.claudeCodeEnv(laneModel!.model, declared); }
         catch (error) { throw new ProviderPreDispatchError(`The router credentials could not be read: ${error instanceof Error ? error.message : String(error)}`); }
       }
       if (adapter) {
@@ -433,14 +438,17 @@ export function createProviderAdapter(options: { core?: CoreClient; available?: 
       const featureOverrides = [...leanCodexFeatureOverrides({toolSearch: route.info.models.find(entry => entry.id === model0)?.toolSearch, connectorsRequested: connectorChats.has(input.chat.id), policy: connectorPolicy(), apps: connectorApps}),
         ...(sandboxedRun(input.configOverrides) ? CODEX_SANDBOX_FEATURES : [])];
       // #426: the model's own window and compaction point (catalog or router listing), unless the user set them in config.toml.
-      const windowOverrides = codexWindowOverrides(route.info.models.find(entry => entry.id === model0), userCompactionKeys(route.sessionsRoot ? dirname(route.sessionsRoot) : undefined), input.engineWindow);
+      const windowOverrides = codexWindowOverrides(withUserWindow(route.info.models.find(entry => entry.id === model0), input.userContextWindow), userCompactionKeys(route.sessionsRoot ? dirname(route.sessionsRoot) : undefined), input.engineWindow);
+      // #910: your window also goes into the launcher's catalog entry for a router model, or Codex clamps it to the listed one.
+      const extraModels = withUserWindowEntry(route.env.MUSTER_CODEX_EXTRA_MODELS, model0, input.userContextWindow);
+      const routeEnv = extraModels === route.env.MUSTER_CODEX_EXTRA_MODELS ? route.env : {...route.env, MUSTER_CODEX_EXTRA_MODELS: extraModels!};
       // #720/#776: link the person's shared configuration into Muster's own home with only the chosen plugin versions; a
       // changed choice changes the signature, so a warm session restarts on this turn.
       const ownHome = route.env.MUSTER_CODEX_SOURCE_HOME && route.env.CODEX_HOME ? {source: route.env.MUSTER_CODEX_SOURCE_HOME, home: route.env.CODEX_HOME} : undefined;
       let pluginKey: string | undefined, prepareError: unknown;
       // #147: Codex on an SSH host uses the host's own ~/.codex; Muster's local Codex home is not touched for it.
       if (ownHome && !input.remote) try { pluginKey = prepareChatCodexHome(ownHome.source, ownHome.home, {dataDir: providerDataDir(), musterSkills: musterSkillsDir()}).key; } catch (error) { prepareError = error; }
-      const signature = JSON.stringify([access, model0, input.reasoningEffort ?? 'medium', input.configOverrides ?? {}, featureOverrides, windowOverrides, input.cwd, input.remote?.command ?? route.command, route.info.id, route.env, pluginKey ?? null]);
+      const signature = JSON.stringify([access, model0, input.reasoningEffort ?? 'medium', input.configOverrides ?? {}, featureOverrides, windowOverrides, input.cwd, input.remote?.command ?? route.command, route.info.id, routeEnv, pluginKey ?? null]);
       if (previous && ((previous.signature !== undefined && previous.signature !== signature) || previous.stale) && !busyWithBackground(previous)) close(previous);
       if (!previous && sessions.size >= 64) {
         // Bound retained observers without evicting known background work.
@@ -485,7 +493,7 @@ export function createProviderAdapter(options: { core?: CoreClient; available?: 
         if (ownHome && !input.remote) adoptCodexThread(ownHome.source, ownHome.home, resumeThread);
         const launch = {
           cwd: input.remote?.root ?? input.cwd, command: input.remote?.command ?? route.command, model, reasoning,
-          env: { MUSTER_PROVIDER_NODE: node.node, ...node.env, ...route.env }, transportOwner: session.owner, cacheKey: session.key,
+          env: { MUSTER_PROVIDER_NODE: node.node, ...node.env, ...routeEnv }, transportOwner: session.owner, cacheKey: session.key,
           sandbox: access.sandbox, networkAccess: access.networkAccess, approvalPolicy: access.approvalPolicy, developerInstructions,
           ...(split.threadConfig ? { threadConfig: split.threadConfig } : {}),
           // #427: sub-agents on, defaulting to the chat's own model (which this provider serves) in every chat type.

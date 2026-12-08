@@ -939,7 +939,8 @@ export function createAgentService(options: { dataDir: string; onEvent(event: Ag
         const stoppedBeforeDispatch: ProviderResult = {status:'failed',finalMessage:'',dispatchState:'not-dispatched',recovery:{kind:'cancelled',retryable:false,reason:'Stopped before the request was sent.'}};
         // #739: this run's model; the window its events report belongs to it, and only its own earlier report caps it.
         const runModel = modelKey(chat.providerId ?? '', chat.model), engineWindow = reportedWindowFor(store.contextTelemetry(chatId), runModel);
-        const contextWindow = effectiveContextWindow(withUserWindow(selectedProvider.models.find(entry => entry.id === chat.model), domainHooks.contextWindowOverride(selectedProvider.id, chat.model)), engineWindow, store.contextTelemetry(chatId).usedTokens).tokens;
+        const userContextWindow = domainHooks.contextWindowOverride(selectedProvider.id, chat.model);
+        const contextWindow = effectiveContextWindow(withUserWindow(selectedProvider.models.find(entry => entry.id === chat.model), userContextWindow), engineWindow, store.contextTelemetry(chatId).usedTokens).tokens;
         let continuationPrompt: string | undefined;
         const attempt = () => {
           producedAssistant = false; attemptActivity = false; lastWasTool = false; assistantText = ''; lastAssistantText = '';
@@ -948,7 +949,7 @@ export function createAgentService(options: { dataDir: string; onEvent(event: Ag
           ...(images.length ? {images} : {}), ...(effort ?? runOptions.reasoningEffort ? {reasoningEffort: effort ?? runOptions.reasoningEffort} : {}), ...(requestsConnectors(prompt) || pluginReloads.wantsConnectors(chatId) ? {connectorsRequested: true, connectorNames: [...requestedConnectorNames(prompt), ...pluginReloads.connectorNames(chatId)]} : {}),
           ...(runOptions.configOverrides ? {configOverrides: runOptions.configOverrides as Record<string, string | number | boolean | string[]>} : {}), ...(runOptions.developerInstructions ? {developerInstructions: runOptions.developerInstructions} : {}),
           ...(!continuationPrompt && claudeCommand ? {claudeCommand} : {}),
-          ...(engineWindow ? {engineWindow} : {}),
+          ...(engineWindow ? {engineWindow} : {}), ...(userContextWindow ? {userContextWindow} : {}),
           onDelta: delta => append('assistant', delta), onReasoning: delta => append('reasoning', delta),
           ...(suggest ? {onSuggestion: suggest} : {}),
           onThreadReady: (threadId, driver) => { persistIdentity(threadId, undefined, driver); void nativeQueue.flushStranded(chatId); },
