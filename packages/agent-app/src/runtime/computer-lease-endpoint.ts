@@ -73,6 +73,10 @@ export class ComputerLeaseEndpoint {
       if (body.owner !== 'agent' && body.owner !== 'user') { reply(400, {error: 'Invalid control owner.'}); return; }
       if (body.reason !== undefined && body.reason !== 'input') { reply(400, {error: 'Invalid control reason.'}); return; }
       const current = this.options.lease(body.chatId);
+      // Hand back in Muster goes through the runtime's computer.control, never this endpoint. The token is readable by
+      // anything running as this user (an agent's own shell included), so here owner agent can only end an automatic
+      // pause, and only as the idle hand-back (onlyIfAuto); a Take control the person pressed is theirs to end.
+      if (body.owner === 'agent' && body.onlyIfAuto !== true) { reply(403, {error: 'Only the person can hand back control.'}); return; }
       // Handing back after the person went idle never overrides a Take control they pressed in the meantime.
       if (body.onlyIfAuto === true && current.reason !== 'input') { reply(200, current); return; }
       // The person's own input never turns a manual Take control into an automatic one (which idle would hand back).

@@ -4,7 +4,7 @@ import http from 'node:http';
 import path from 'node:path';
 import {AGENT_BROWSER_SESSION, agentBrowserOwner, browserScopeProfile, type BrowserState} from '../../shared/browser-protocol.ts';
 import type {AgentEvent, Snapshot} from '../../shared/protocol.ts';
-import type {ComputerControlOwner} from '../../shared/domains/computer-protocol.ts';
+import type {ComputerControlOwner, ComputerControlReason} from '../../shared/domains/computer-protocol.ts';
 import {launcherFile, nodeLauncherScript} from '../../runtime/launcher-script.ts';
 import {runBrowserTool, type AgentBrowserHost, type AgentPage} from './browser-actions.ts';
 import {BROWSER_TOOL_NAMES, PREVIEW_TOOL_NAMES, textResult, type McpToolResult} from './browser-tools.ts';
@@ -31,7 +31,9 @@ export interface BridgeOptions {
   dir: string;
   browser: BridgeBrowser;
   snapshot(): Promise<Snapshot>;
-  lease(chatId: string): Promise<ComputerControlOwner>;
+  /** The chat's computer-use lease: its owner, or the whole lease. #906: only a Take control the person pressed (no
+   *  reason) stops the browser; a pause because the person is using a desktop app the agent drives does not. */
+  lease(chatId: string): Promise<ComputerControlOwner | {owner: ComputerControlOwner; reason?: ComputerControlReason}>;
   emit(event: AgentEvent): void;
   /** render_html pages (#html-preview); without it the tool says it is unavailable. */
   renders?: HtmlRenderStore;
@@ -155,7 +157,8 @@ export class BrowserBridge {
     if (!chat) return textResult('This chat no longer exists in Muster.', true);
     // CUA-03/09: the user holding control revokes the agent's input lease.
     if (tool === 'render_html') return await this.renderHtml(chat, args);
-    if (await this.options.lease(chatId) === 'user') return textResult('The user has taken control of the browser. Stop using browser tools and wait until they hand control back.', true);
+    const lease = await this.options.lease(chatId);
+    if (typeof lease === 'string' ? lease === 'user' : lease.owner === 'user' && lease.reason === undefined) return textResult('The user has taken control of the browser. Stop using browser tools and wait until they hand control back.', true);
     const owner = agentBrowserOwner(chatId, session), profileId = browserScopeProfile(chat), browser = this.options.browser;
     if (tool === 'preview_close') {
       if (!browser.hasTab(owner)) return textResult('No preview is open.');
