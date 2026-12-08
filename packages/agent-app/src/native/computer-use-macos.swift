@@ -489,7 +489,8 @@ func click(_ app: AppRef, at point: CGPoint, button: String, count: Int) {
   }
 }
 /** Press, a few moves with the button held, release: all posted to the app, so the person's pointer stays where it is. */
-func drag(_ app: AppRef, from: CGPoint, to: CGPoint, steps: Int) {
+@discardableResult
+func drag(_ app: AppRef, from: CGPoint, to: CGPoint, steps: Int) -> ScreenWindow? {
   let source = CGEventSource(stateID: .privateState), window = windowAt(from, pid: app.pid)
   mouse(app, .leftMouseDown, at: from, source: source, window: window)
   usleep(30000)
@@ -500,6 +501,7 @@ func drag(_ app: AppRef, from: CGPoint, to: CGPoint, steps: Int) {
   }
   usleep(20000)
   mouse(app, .leftMouseUp, at: to, source: source, window: window)
+  return window
 }
 func scroll(_ app: AppRef, at point: CGPoint?, dx: Int32, dy: Int32, pixels: Bool) {
   guard let event = CGEvent(scrollWheelEvent2Source: CGEventSource(stateID: .privateState), units: pixels ? .pixel : .line, wheelCount: 2, wheel1: dy, wheel2: dx, wheel3: 0) else { return }
@@ -887,9 +889,10 @@ func handle(_ cmd: String, _ args: [String: Any]) throws -> Any {
     guard let fromX = number(args["from_x"]), let fromY = number(args["from_y"]), let toX = number(args["to_x"]), let toY = number(args["to_y"]) else { throw Failure("Give from_x, from_y, to_x and to_y in screen points.") }
     let from = CGPoint(x: fromX, y: fromY), to = CGPoint(x: toX, y: toY)
     showCursor(app, at: from, element: nil, args: args); agentCursor?.press(double: false)
-    drag(app, from: from, to: to, steps: max(2, min(int(args["steps"]) ?? 16, 60)))
+    let window = drag(app, from: from, to: to, steps: max(2, min(int(args["steps"]) ?? 16, 60)))
     if let cursor = agentCursor, cursor.visible { cursor.show(at: to, above: cursor.above) }
-    return ["via": "drag"]
+    // Which window the events named, and whether their place in it was set: what to look at when a drag does nothing.
+    return ["via": "drag", "window": window.map { Int($0.id) as Any } ?? NSNull(), "windowLocation": setWindowLocation != nil]
   case "press_key":
     let app = try appArg(args)
     try pressKeys(app, (args["keys"] as? String) ?? ""); return ["via": "event"]

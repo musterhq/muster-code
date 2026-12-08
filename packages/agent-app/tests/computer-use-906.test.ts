@@ -497,17 +497,25 @@ test('MUS-SPEC-14-906M: drag moves a slider and scroll by pages moves a long log
   assert.ok(box, `the full read gives the window's frame:\n${first}`);
   const frame = box.slice(1).map(Number);
   const from = contentPoint(frame, 30, 302), to = contentPoint(frame, 398, 302);
+  // The fixture logs the mouse events that reach it next to its bundle; a drag that does nothing shows them.
+  const eventLog = path.join(path.dirname(app), 'events.log');
+  const reached = () => { try { return fs.readFileSync(eventLog, 'utf8').trim().split('\n').slice(-12).join('\n'); } catch { return '(no log)'; } };
+  t.after(() => { if (process.env.KEEP_906_EVENTS) fs.copyFileSync(eventLog, process.env.KEEP_906_EVENTS); });
   const dragged = await client.call('drag', {app, from_x: from.x, from_y: from.y, to_x: to.x, to_y: to.y});
   assert.ok(!dragged.isError, textOf(dragged));
   const level = Number(/Slider "Level" value="([\d.]+)"/.exec(textOf(await client.call('get_app_state', {app, full: true})))?.[1]);
-  assert.ok(level > 80, `the slider moved to ${level}`);
+  if (!(level > 80)) {
+    const raw = await rawHelper(t, QUIET)('drag', {app, from_x: from.x, from_y: from.y, to_x: to.x, to_y: to.y});
+    assert.fail(`the slider moved to ${level}. Window frame ${frame.join(',')}, drag ${JSON.stringify(from)} to ${JSON.stringify(to)}; the helper's own drag answered ${JSON.stringify(raw)}; events that reached the app:\n${reached()}`);
+  }
 
   const logLines = number(first, /TextArea "Log lines"/);
   const scrollBar = (state: string) => { const lines = state.split('\n'), at = lines.findIndex(line => /ScrollArea "Log"/.test(line)); return Number(/value="([\d.]+)"/.exec(lines.slice(at).find(line => /ScrollBar/.test(line)) ?? '')?.[1]); };
   assert.equal(scrollBar(first), 0);
   const scrolled = await client.call('scroll', {app, element: logLines, direction: 'down', pages: 2});
   assert.ok(!scrolled.isError, textOf(scrolled));
-  assert.ok(scrollBar(textOf(await client.call('get_app_state', {app, full: true}))) > 0, 'the log moved down');
+  const after = textOf(await client.call('get_app_state', {app, full: true}));
+  assert.ok(scrollBar(after) > 0, `the log moved down (scroll bar at ${scrollBar(after)}; scroll answered ${textOf(scrolled)}); events that reached the app:\n${reached()}`);
 });
 
 /** Every clipboard item with every type's bytes, through AppKit (JavaScript for Automation). */

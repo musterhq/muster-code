@@ -29,6 +29,19 @@ final class Delegate: NSObject, NSApplicationDelegate {
     log.isVerticallyResizable = true; log.autoresizingMask = [.width]; logScroll.documentView = log
     for view in [rebuild, level, frozen, web, logScroll] as [NSView] { content.addSubview(view) }
     window.setFrameOrigin(NSPoint(x: 0, y: 0)); window.orderFront(nil); window.makeFirstResponder(text)
+    // The mouse events that reach the app, next to the bundle, so a test can show why a posted drag did nothing.
+    note("launch screen=\(NSScreen.main.map { NSStringFromRect($0.frame) } ?? "none") window=\(NSStringFromRect(window.frame)) number=\(window.windowNumber) active=\(NSApp.isActive)")
+    NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in self?.note("became active") }
+    NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [weak self] _ in self?.note("resigned active") }
+    NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseDragged, .leftMouseUp, .scrollWheel]) { [weak self] event in
+      self?.note("\(event.type.rawValue) window=\(event.windowNumber) at=\(Int(event.locationInWindow.x)),\(Int(event.locationInWindow.y)) clicks=\(event.clickCount) active=\(NSApp.isActive) key=\(event.window?.isKeyWindow ?? false)")
+      return event
+    }
+  }
+  let eventLog = Bundle.main.bundleURL.deletingLastPathComponent().appendingPathComponent("events.log")
+  func note(_ line: String) {
+    guard let data = (line + "\n").data(using: .utf8) else { return }
+    if let handle = try? FileHandle(forWritingTo: eventLog) { handle.seekToEndOfFile(); handle.write(data); try? handle.close() } else { try? data.write(to: eventLog) }
   }
   func addCounter(to content: NSView) {
     button = NSButton(title: "Add one", target: self, action: #selector(add)); button.frame = NSRect(x: 20, y: 40, width: 120, height: 32)
