@@ -1,5 +1,8 @@
 /** Computer domain contract: computer-use screenshots, the agent browser lease, and macOS permission recovery. */
 export type ComputerControlOwner = 'agent' | 'user';
+/** #906: why the person holds control. 'input' means Muster paused because the person started using the driven app
+ *  themselves; that pause ends by itself after a short idle. A Take control the person pressed has no reason. */
+export type ComputerControlReason = 'input';
 export interface ComputerImage { mime: string; dataUrl: string; size: number; width: number; height: number }
 export type ComputerPermissionState = 'granted' | 'denied' | 'not-determined' | 'restricted' | 'unknown';
 export interface ComputerPermissions { platform: string; accessibility: ComputerPermissionState; screen: ComputerPermissionState }
@@ -10,8 +13,8 @@ export interface ComputerCommands {
   /** A tool-result screenshot saved by the runtime, at full resolution. */
   'computer.image': { input: { id: string }; output: ComputerImage };
   /** Taking control revokes the agent's input lease for this chat; 'agent' hands it back. */
-  'computer.control': { input: { chatId: string; owner: ComputerControlOwner }; output: { owner: ComputerControlOwner } };
-  'computer.lease': { input: { chatId: string }; output: { owner: ComputerControlOwner } };
+  'computer.control': { input: { chatId: string; owner: ComputerControlOwner; reason?: ComputerControlReason }; output: { owner: ComputerControlOwner; reason?: ComputerControlReason } };
+  'computer.lease': { input: { chatId: string }; output: { owner: ComputerControlOwner; reason?: ComputerControlReason } };
   /** Brings the app the agent is driving to the front (macOS). */
   'computer.focusApp': { input: { app: string }; output: void };
   'computer.permissions': { input: undefined; output: ComputerPermissions };
@@ -25,7 +28,7 @@ export interface ComputerCommands {
 }
 export type ComputerAccessibilityText = { available: true; app: string; window: string; text: string; truncated: boolean } | { available: false; reason: string };
 export type ComputerEvent =
-  | { type: 'computerControl'; chatId: string; owner: ComputerControlOwner }
+  | { type: 'computerControl'; chatId: string; owner: ComputerControlOwner; reason?: ComputerControlReason }
   | { type: 'computerFrame'; frame: ComputerFrame }
   | { type: 'computerBrowserOpened'; chatId: string; owner: string; profileId: string; url: string }
   /** preview_open(url): the agent's tab now shows a preview; `panel` asks for the right pane, else the mini player. */
