@@ -105,6 +105,9 @@ Boundaries:
 | [MUS-SPEC-03-910I](03-providers-models-and-accounts.md#mus-spec-03-910i) | The goal's kickoff turn resumes the chat's Claude Code session; the Codex client never runs; no notice is written; Muster's own goal loop sees the goal reported complete. | [`a goal set on a Claude Code chat runs in that chat’s Claude Code session`](../../../packages/agent-app/tests/sticky-lane-910.test.ts) |
 | [MUS-SPEC-03-910J](03-providers-models-and-accounts.md#mus-spec-03-910j) | The connector turn runs on the Codex client in a fresh thread seeded with a summary of the earlier messages; its notice keeps its text and records `connectors`. The next turn continues that Codex thread with no second notice. | [`a connector request on a Claude Code chat moves it to the Codex client, records why, and the chat stays there`](../../../packages/agent-app/tests/sticky-lane-910.test.ts) |
 | [MUS-SPEC-03-910K](03-providers-models-and-accounts.md#mus-spec-03-910k) | The core's thread-reset callback gets the old thread id and `missing-thread`. | [`the Codex client reports a thread it cannot resume as a missing thread`](../../../packages/agent-app/tests/codex-lifecycle-380.test.ts) |
+| [MUS-SPEC-03-914A](03-providers-models-and-accounts.md#mus-spec-03-914a) | The merged catalog adds entries only for the launch's chat and sub-agent models and stays within the source size plus two entries; catalog models are unchanged; added entries keep freeform apply_patch, direct tools and the person's 300K window. | [`a listing of 300 router models gives a merged catalog about the size of the source: only the chat and sub-agent models are added`](../../../packages/agent-app/tests/catalog-size-914.test.ts) |
+| [MUS-SPEC-03-914B](03-providers-models-and-accounts.md#mus-spec-03-914b) | After every launch the folder holds at most four catalog files, the one in use among them; the 50 MB copies go at the first launch; a reused file counts as recent; files not named like Muster's catalogs stay. | [`repeated launches keep the catalog folder bounded: the current file survives, old and oversized copies go, other files stay`](../../../packages/agent-app/tests/catalog-size-914.test.ts) |
+| [MUS-SPEC-03-914C](03-providers-models-and-accounts.md#mus-spec-03-914c) | A running launch's catalog survives six later launches; once that launcher is killed, the next launch clears its claim and removes its file. | [`a running app-server keeps its catalog through other launches, and the claim of a killed launcher is cleared`](../../../packages/agent-app/tests/catalog-size-914.test.ts) |
 
 ### Configured routers
 
@@ -940,6 +943,43 @@ A chat's lane (Claude Code, the router's Messages API or the Codex client) is ch
 - Test: `packages/agent-app/tests/codex-lifecycle-380.test.ts::the Codex client reports a thread it cannot resume as a missing thread`
 - Environment: Node test runner; the real bundled core over stdio against a fake app-server; skipped when the core bundle is not built.
 - Known gaps: None known.
+- Evidence: UNVERIFIED
+
+### Merged model catalogs (#914)
+
+When a router serves models the person's Codex catalog lacks, Muster's launcher gives Codex a merged copy of the catalog under `<CODEX_HOME>/muster-catalogs/<16 hex>.json`. Each added entry is a full copy of the catalog's first model (about 23 KB, mostly its instructions). Codex needs those instructions in every entry and reads the file again for each new thread.
+
+<a id="mus-spec-03-914a"></a>
+#### MUS-SPEC-03-914A: A large router listing gives a merged catalog about the size of the person's own
+
+- Precondition: The person's Codex catalog lists three models, each entry about 23 KB like a real one; the router lists 300 models the catalog lacks; the person set a 300K window for one of them in Settings › Models.
+- Action: Start the Codex client through Muster's launcher on that router model, with another router model for sub-agents; then start it on a catalog model, with a third router model for sub-agents.
+- Expected result: Each merged catalog holds the catalog's models unchanged plus an entry for only the launch's own chat and sub-agent models, and is at most the source size plus two entries plus 4 KB. Each added entry copies the first catalog model with the router's id and name, direct tools and the freeform apply_patch tool. The chat model's entry carries the 300K window. The second launch adds only its sub-agent model.
+- Test: `packages/agent-app/tests/catalog-size-914.test.ts::a listing of 300 router models gives a merged catalog about the size of the source: only the chat and sub-agent models are added`
+- Environment: Node test runner; the real launcher in a child process with a stand-in Codex that records the catalog it is given; a temporary CODEX_HOME holding a profile and a catalog in Codex's schema with invented instruction text. No network.
+- Known gaps: A sub-agent that the model starts with an explicit model other than the launch's two, and that the person's catalog lacks, gets Codex's "Unknown model" tool error. Codex lists only the first 16 catalog models to the model, so router models were not offered there before either. Codex itself is not run.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-03-914b"></a>
+#### MUS-SPEC-03-914B: The catalog folder stays small across launches
+
+- Precondition: `muster-catalogs` holds five 50 MB copies left by earlier versions, a notes file, a catalog of the person's own, a file named in capital hex and a folder with a catalog-shaped name.
+- Action: Launch the Codex client ten times, one after another, each with a different window for the chat model; launch the ninth settings again; then launch three new settings.
+- Expected result: After every launch the folder holds at most four `<16 hex>.json` files, and the file that launch uses is one of them. The other kept copies total 32 MB at most, so the 50 MB copies are gone after the first launch. The ninth settings reuse the same file, which counts as recent and survives the three new launches. The other files and the folder are untouched, and no claims of finished launches are left.
+- Test: `packages/agent-app/tests/catalog-size-914.test.ts::repeated launches keep the catalog folder bounded: the current file survives, old and oversized copies go, other files stay`
+- Environment: As 914A; the old copies are sparse files.
+- Known gaps: Only files Muster names `<16 hex>.json` are ever removed.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-03-914c"></a>
+#### MUS-SPEC-03-914C: A running Codex client keeps its catalog
+
+- Precondition: One launch's Codex client is still running.
+- Action: Run six more launches with other windows; then kill that launcher outright, so it cannot clean up, and launch once more.
+- Expected result: The running client's catalog survives all six launches, though it is no longer among the newest four. After the kill, the next launch clears that launcher's claim in `muster-catalogs/leases` and removes its file.
+- Test: `packages/agent-app/tests/catalog-size-914.test.ts::a running app-server keeps its catalog through other launches, and the claim of a killed launcher is cleared`
+- Environment: As 914A; the stand-in Codex for the running launch waits for its input to close.
+- Known gaps: A Codex client started by an earlier Muster version holds no claim, so its catalog is kept only while it is among the newest four. If two launches clean up at the same moment, a file touched between one launch's last check and its removal can still go; that window is one system call.
 - Evidence: UNVERIFIED
 
 ### ACP agents (#160)
