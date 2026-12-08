@@ -11,6 +11,7 @@ Boundaries:
 - Muster compacts a chat on its own only when the window size is declared (set by the user, a model catalog, a router listing or the provider). It never compacts on a guess.
 - The meter and the compaction trigger always use the same window.
 - When the engine reports a window clearly smaller than the catalog or router listing (under 95% of it), the engine's window is used: it is the one the model really runs with. A report counts only for the model that made it.
+- An engine that may not know the model is told the declared window (yours, the catalog's or the router listing's), never a report or a guess.
 - Which models exist and their prices are clause [03](03-providers-models-and-accounts.md). Token counts and cost are clause [17](17-usage-cost-and-ledger.md).
 
 ## Acceptance cases
@@ -26,6 +27,9 @@ Boundaries:
 | [MUS-SPEC-04-5B](04-context-window-and-compaction.md#mus-spec-04-5b) | Codex is launched with a compaction point of 85% of the window it reported when that window is smaller than ours, and keeps 850K when it took the 1M window. | [`#739 the compaction point Codex is launched with is never above the window Codex reported`](../../../packages/agent-app/tests/engine-window-739.test.ts) |
 | [MUS-SPEC-04-5C](04-context-window-and-compaction.md#mus-spec-04-5c) | After a chat switches models, the window the old model reported no longer sets the meter, the launch or Muster's trigger; it applies again, after a restart too, when the chat switches back. | [`#739 a window one model reported never caps the model the chat switches to, and it is back when the chat switches back`](../../../packages/agent-app/tests/engine-window-739.test.ts) |
 | [MUS-SPEC-04-5D](04-context-window-and-compaction.md#mus-spec-04-5d) | For a report of 950,000 (Codex took 1M) and of 258,400, the meter marks compaction at the same point Codex is launched with. | [`#739 when Codex adopts the listed window the meter and the launch agree on one compaction point`](../../../packages/agent-app/tests/engine-window-739.test.ts) |
+| [MUS-SPEC-04-910A](04-context-window-and-compaction.md#mus-spec-04-910a) | Claude Code on a router model it does not know starts with the listed window as CLAUDE_CODE_MAX_CONTEXT_TOKENS and compacts at 400K, or at the window when that is smaller. | [`#910 a router alias Claude Code does not know runs with the listed window declared, compacting at 400K at most`](../../../packages/agent-app/tests/declare-window-910.test.ts) |
+| [MUS-SPEC-04-910B](04-context-window-and-compaction.md#mus-spec-04-910b) | A Claude id, an id with [1m] and a model with no declared window start Claude Code with no window variable. | [`#910 a Claude id Claude Code knows, and an alias with no declared window, keep Claude Code's own window`](../../../packages/agent-app/tests/declare-window-910.test.ts) |
+| [MUS-SPEC-04-910C](04-context-window-and-compaction.md#mus-spec-04-910c) | Your window for a router model is the one Claude Code and Codex are launched with, including the Codex catalog entry. | [`#910 your own window for a router alias reaches both engines: Claude Code, and Codex with its catalog entry`](../../../packages/agent-app/tests/declare-window-910.test.ts) |
 | [MUS-SPEC-04-3A](04-context-window-and-compaction.md#mus-spec-04-3a) | On an observed window the meter reads "at least N" with no percentage and no compaction point; a default estimate is labelled as one. | [`#668 meter: observed usage reads "at least N" with no percentage; a default estimate is labelled and never compacts`](../../../packages/agent-app/tests/context-window-668.test.ts) |
 | [MUS-SPEC-04-4A](04-context-window-and-compaction.md#mus-spec-04-4a) | Saved per-model windows keep only valid sizes on valid model keys; invalid sizes are refused with a plain message. | [`#668 the policy keeps valid windows per model and drops the rest`](../../../packages/agent-app/tests/context-window-668.test.ts) |
 | [MUS-SPEC-04-4B](04-context-window-and-compaction.md#mus-spec-04-4b) | The Settings field accepts 1M, 1.5m, 200k and 1,000,000, and rejects text that is not a size. | [`#668 the Settings field reads 1M, 200k and 1,000,000`](../../../packages/agent-app/tests/context-window-668.test.ts) |
@@ -135,6 +139,41 @@ Boundaries:
 - Test: `packages/agent-app/tests/engine-window-739.test.ts::#739 when Codex adopts the listed window the meter and the launch agree on one compaction point`
 - Environment: Node test runner; the provider adapter with a fake Codex core that records launch overrides, and the meter's view model.
 - Known gaps: Does not run the Codex binary.
+- Evidence: UNVERIFIED
+
+### Telling the engine the window
+
+<a id="mus-spec-04-910a"></a>
+#### MUS-SPEC-04-910A: Claude Code is told the window of a router model it does not know
+
+- Precondition: A router whose listing gives intelligent-planner a 1M window and advisor a 300K window. The router says both run Claude models, and Claude Code is installed.
+- Action: Send a message in a Full access chat on each model.
+- Expected result: Claude Code starts with CLAUDE_CODE_MAX_CONTEXT_TOKENS=1000000 and CLAUDE_CODE_AUTO_COMPACT_WINDOW=400000 for intelligent-planner, and with 300000 and 300000 for advisor. Neither start sets CLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT or DISABLE_COMPACT.
+- Test: `packages/agent-app/tests/declare-window-910.test.ts::#910 a router alias Claude Code does not know runs with the listed window declared, compacting at 400K at most`
+- Environment: Node test runner; the agent service, provider adapter and Claude Code adapter with a fake `claude` that records its environment, a fake router and a fake Codex client; no network.
+- Known gaps: Does not run the real Claude Code, so it does not show Claude Code honouring the variables. Their names and limits were checked in Claude Code 2.1.322.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-04-910b"></a>
+#### MUS-SPEC-04-910B: A model Claude Code knows, or one with no declared window, keeps Claude Code's own window
+
+- Precondition: The same router, with cc/claude-opus-5-5 and opus[1m] listed at 1M and combo-unlisted listed with no window. The router says all three run Claude models.
+- Action: Send a message in a Full access chat on each model.
+- Expected result: None of the three Claude Code starts sets CLAUDE_CODE_MAX_CONTEXT_TOKENS, CLAUDE_CODE_AUTO_COMPACT_WINDOW, CLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT or DISABLE_COMPACT.
+- Test: `packages/agent-app/tests/declare-window-910.test.ts::#910 a Claude id Claude Code knows, and an alias with no declared window, keep Claude Code's own window`
+- Environment: Node test runner; the agent service, provider adapter and Claude Code adapter with a fake `claude` that records its environment, a fake router and a fake Codex client; no network.
+- Known gaps: Muster treats every id that names a Claude model as known, including a prefixed one such as cc/claude-opus-5-5; whether Claude Code resolves that prefix is up to Claude Code.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-04-910c"></a>
+#### MUS-SPEC-04-910C: Your window reaches both engines
+
+- Precondition: The router lists intelligent-planner at 1M, and Settings › Models sets it to 300,000. The router's models are added to the Codex launcher's merged catalog.
+- Action: Send a message in a Full access chat on intelligent-planner (Claude Code). Then, with Claude Code not installed, send one in a Workspace chat on it (the Codex client).
+- Expected result: Claude Code starts with CLAUDE_CODE_MAX_CONTEXT_TOKENS=300000 and CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000. Codex is launched with model_context_window=300000 and model_auto_compact_token_limit=255000, and the launcher's merged catalog entry for intelligent-planner has context_window and max_context_window 300000. Other router models keep their listed window.
+- Test: `packages/agent-app/tests/declare-window-910.test.ts::#910 your own window for a router alias reaches both engines: Claude Code, and Codex with its catalog entry`
+- Environment: Node test runner; the agent service with its models domain, provider adapter and Claude Code adapter with a fake `claude`, a fake router, a fake Codex client, and the Codex launcher's catalog merge on a one-model catalog; no network.
+- Known gaps: Does not run Codex, so it does not show Codex honouring the entry. A router route with no model catalog of its own gets no merged catalog, so Codex still runs its models at its 272K fallback.
 - Evidence: UNVERIFIED
 
 ### What the meter says

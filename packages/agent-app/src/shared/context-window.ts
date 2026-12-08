@@ -47,6 +47,12 @@ export function effectiveContextWindow(model: ModelWindowInfo | undefined, repor
   if ((window.source === 'listing' || window.source === 'default') && positive(observedTokens) && observedTokens > window.tokens) return {tokens: Math.floor(observedTokens), source: 'observed'};
   return window;
 }
+/** #910: the window to tell an engine that may not know the model: yours, the catalog's or the router listing's. Never a
+ *  report (the engine's own number, which may be its fallback) or a guess (the default). */
+export function declaredContextWindow(model: ModelWindowInfo | undefined): number | undefined {
+  const window = effectiveContextWindow(model, null);
+  return window.source === 'default' ? undefined : window.tokens;
+}
 /** #739: the reported window, only when the model `key` (`provider::model`) made the report. Untagged rows predate tagging and count. */
 export function reportedWindowFor(telemetry: {windowTokens: number | null; windowModel?: string}, key: string | undefined): number | null {
   if (!positive(telemetry.windowTokens)) return null;

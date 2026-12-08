@@ -7,6 +7,7 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 - Packaged builds can count the first launch of a new desktop profile. Updates and repeated launches reuse the same profile. Set `DO_NOT_TRACK=1` before starting Muster to opt out.
 - **Computer use stays out of your way.** Each step now acts at once, with no window outline or glide. While you have control, or while you are clicking and typing in the app the agent is using, it waits and then starts again from a fresh look at the app. A window on another Space, a locked screen or a restarted helper no longer ends the run, and an action is never sent twice. Typing is checked against the field, controls redrawn by the app keep their numbers, reads return only what changed, and agents can now paste formatted text (your clipboard is put back), select text and drag (#906).
+- **Long router chats compact later.** When Claude Code runs a router model it does not know (a planner, advisor or executor), it now gets the router's listed window, or your own from Settings › Models, instead of its 200K fallback, and compacts at 400K at most. Your window for a router model now also reaches Codex (#910).
 
 ## 0.3.20
 

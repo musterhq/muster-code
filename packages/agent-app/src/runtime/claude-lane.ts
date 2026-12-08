@@ -71,12 +71,20 @@ export interface ClaudeLane {
   /** #730: Claude Code when it is installed (a Claude turn then runs through it instead of the Messages API). */
   claudeCode(): RunnableAdapter | undefined;
   /** #730: the environment that points Claude Code at the router with the route's own credentials, every model alias
-   *  pinned to the chosen model (so sub-agents and background calls never ask the router for a model it lacks). */
-  claudeCodeEnv(model: string): Promise<Record<string, string>>;
+   *  pinned to the chosen model (so sub-agents and background calls never ask the router for a model it lacks).
+   *  #910: `window` is the model's declared window (see claudeCodeRouterEnv). */
+  claudeCodeEnv(model: string, window?: number): Promise<Record<string, string>>;
 }
 
-/** Claude Code's settings for a router: its base URL (without /v1), the route's bearer token and any other headers. */
-export function claudeCodeRouterEnv(endpoint: string, headers: Record<string, string>, model: string): Record<string, string> {
+/** #910: a router model on Claude Code compacts on its window, up to 400K; Claude Code ignores a compaction window under 100K. */
+export const CLAUDE_CODE_COMPACT_WINDOW_CAP = 400_000, CLAUDE_CODE_MIN_COMPACT_WINDOW = 100_000;
+/** #910: Claude Code sizes a Claude id, or one marked `[1m]`, itself. Any other id (a router's planner or advisor) gets its 200K fallback. */
+export const claudeCodeKnowsModel = (model: string): boolean => CLAUDE_MODEL_ID.test(model) || /\[1m\]/i.test(model);
+
+/** Claude Code's settings for a router: its base URL (without /v1), the route's bearer token and any other headers.
+ *  #910: for a model id Claude Code does not know, `window` (yours, the catalog's or the listing's) becomes its window and
+ *  its compaction window is that window up to CLAUDE_CODE_COMPACT_WINDOW_CAP; a known id keeps Claude Code's own. */
+export function claudeCodeRouterEnv(endpoint: string, headers: Record<string, string>, model: string, window?: number): Record<string, string> {
   const env: Record<string, string> = {ANTHROPIC_BASE_URL: endpoint.replace(/\/+$/, '').replace(/\/v1$/, '')};
   const extra: string[] = [];
   for (const [name, value] of Object.entries(headers)) {
@@ -87,6 +95,11 @@ export function claudeCodeRouterEnv(endpoint: string, headers: Record<string, st
   }
   if (extra.length) env.ANTHROPIC_CUSTOM_HEADERS = extra.join('\n');
   for (const key of ['ANTHROPIC_MODEL', 'ANTHROPIC_DEFAULT_OPUS_MODEL', 'ANTHROPIC_DEFAULT_SONNET_MODEL', 'ANTHROPIC_DEFAULT_HAIKU_MODEL', 'ANTHROPIC_SMALL_FAST_MODEL', 'CLAUDE_CODE_SUBAGENT_MODEL']) env[key] = model;
+  if (window !== undefined && Number.isFinite(window) && window > 0 && !claudeCodeKnowsModel(model)) {
+    const tokens = Math.floor(window), compact = Math.min(tokens, CLAUDE_CODE_COMPACT_WINDOW_CAP);
+    env.CLAUDE_CODE_MAX_CONTEXT_TOKENS = String(tokens);
+    if (compact >= CLAUDE_CODE_MIN_COMPACT_WINDOW) env.CLAUDE_CODE_AUTO_COMPACT_WINDOW = String(compact);
+  }
   return env;
 }
 
@@ -141,7 +154,7 @@ export function createClaudeLane(options: ClaudeLaneConfig & {now?: () => number
     adapter,
     configure(next) { current = {headers: next.headers, ...(next.fetch ? {fetch: next.fetch} : {})}; },
     claudeCode: () => options.claudeCode?.(),
-    async claudeCodeEnv(model) { return claudeCodeRouterEnv(options.endpoint, await current.headers(false), model); },
+    async claudeCodeEnv(model, window) { return claudeCodeRouterEnv(options.endpoint, await current.headers(false), model, window); },
     async isClaude(model) {
       if (CLAUDE_MODEL_ID.test(model)) return true;
       if (GPT_MODEL_ID.test(model)) return false;
