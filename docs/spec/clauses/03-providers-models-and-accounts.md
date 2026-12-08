@@ -44,9 +44,9 @@ Boundaries:
 | [MUS-SPEC-03-688F](03-providers-models-and-accounts.md#mus-spec-03-688f) | The turn fails with the router's error message, and nothing is resent. | [`a router error fails the turn with its message`](../../../packages/agent-app/tests/claude-messages-driver.test.ts) |
 | [MUS-SPEC-03-688G](03-providers-models-and-accounts.md#mus-spec-03-688g) | The request carries the saved earlier blocks, signatures included, unchanged. | [`a restart continues with the saved blocks unchanged`](../../../packages/agent-app/tests/claude-messages-driver.test.ts) |
 | [MUS-SPEC-03-688H](03-providers-models-and-accounts.md#mus-spec-03-688h) | The router receives a Messages request (not a Codex run) with the chat's prompt and tools; the Codex client is never started; the instructions sent do not mention tools the Messages route lacks. | [`a Claude model in a Full access chat on a router gateway runs over the Messages API, with the overrides the service adds`](../../../packages/agent-app/tests/claude-messages-lane.test.ts) |
-| [MUS-SPEC-03-688I](03-providers-models-and-accounts.md#mus-spec-03-688i) | The combo whose probe reports a Claude model runs over the Messages API; the one that reports a GPT model runs on Codex; each is probed once inside the cache window and again after it. | [`a router combo runs over the Messages API only when its probe reports a Claude model, and the answer is cached`](../../../packages/agent-app/tests/claude-messages-lane.test.ts) |
+| [MUS-SPEC-03-688I](03-providers-models-and-accounts.md#mus-spec-03-688i) | The combo whose probe reports a Claude model runs over the Messages API; the one that reports a GPT model runs on Codex; each is probed once inside the cache window; after it, the chat already on the Messages API is not probed again and a new chat is. | [`a router combo runs over the Messages API only when its probe reports a Claude model, and the answer is cached`](../../../packages/agent-app/tests/claude-messages-lane.test.ts) |
 | [MUS-SPEC-03-688J](03-providers-models-and-accounts.md#mus-spec-03-688j) | Both turns run on the Codex client; the router receives no Messages request. | [`Workspace chats and turns with project tools stay on the Codex route`](../../../packages/agent-app/tests/claude-messages-lane.test.ts) |
-| [MUS-SPEC-03-688K](03-providers-models-and-accounts.md#mus-spec-03-688k) | The second turn does not resume the Codex thread; the Messages request holds a summary of the first exchange before the new message; the chat says a fresh conversation started and records the Messages thread. | [`the first Messages turn after a Codex turn starts a fresh conversation with a summary, not the Codex thread`](../../../packages/agent-app/tests/claude-messages-lane.test.ts) |
+| [MUS-SPEC-03-688K](03-providers-models-and-accounts.md#mus-spec-03-688k) | A Codex chat given Full access continues its Codex thread with no notice. A Messages chat set to Workspace runs on Codex in a fresh thread whose prompt holds the earlier exchange, with one notice recording `lane-unavailable`; given Full access again it stays on that Codex thread. | [`a Codex chat given Full access stays on its Codex thread; a Messages chat set to Workspace moves to Codex with a summary, not its thread`](../../../packages/agent-app/tests/claude-messages-lane.test.ts) |
 | [MUS-SPEC-03-688L](03-providers-models-and-accounts.md#mus-spec-03-688l) | The turn is retried once with a freshly fetched token and completes; the second request carries the new token. | [`a 401 is retried once with a fresh token before the turn fails`](../../../packages/agent-app/tests/claude-messages-lane.test.ts) |
 | [MUS-SPEC-03-688M](03-providers-models-and-accounts.md#mus-spec-03-688m) | The Messages-lane chat is interrupted with no recovery needed and the provider is never asked; the same chat on the Codex client still needs recovery. | [`a run on the Messages lane that was open when Muster closed is interrupted, never asked about at the provider`](../../../packages/agent-app/tests/claude-messages-lane.test.ts) |
 | [MUS-SPEC-03-688N](03-providers-models-and-accounts.md#mus-spec-03-688n) | The saved conversation starts with a user message that holds the person's own text, stays within its limits and holds no image data. | [`saved Claude history never starts with an assistant message`](../../../packages/agent-app/tests/claude-messages-driver.test.ts) |
@@ -69,7 +69,7 @@ Boundaries:
 | [MUS-SPEC-03-730A](03-providers-models-and-accounts.md#mus-spec-03-730a) | Claude Code starts once in the chat folder against the router URL with the route token, the chosen model with every alias pinned to it, no Anthropic API key, Workspace's permission mode and the user's tool server; the Codex client and the Messages API are not used; the answer shows and the thread is a Claude Code thread. | [`a Workspace router Claude turn with a user tool server runs through Claude Code against the router, never the Codex client`](../../../packages/agent-app/tests/router-claude-code-730.test.ts) |
 | [MUS-SPEC-03-730B](03-providers-models-and-accounts.md#mus-spec-03-730b) | The second turn resumes the first turn's Claude Code session with the new message alone. | [`the next router Claude turn resumes the same Claude Code session without a summary`](../../../packages/agent-app/tests/router-claude-code-730.test.ts) |
 | [MUS-SPEC-03-730C](03-providers-models-and-accounts.md#mus-spec-03-730c) | A GPT model, a GPT combo and a connector turn on the same router run on the Codex client; only the Claude combo's turn starts Claude Code. | [`on one router, only the Claude turn runs through Claude Code; GPT models, GPT combos and connector turns stay on the Codex client`](../../../packages/agent-app/tests/router-claude-code-730.test.ts) |
-| [MUS-SPEC-03-730D](03-providers-models-and-accounts.md#mus-spec-03-730d) | After a Codex turn, Claude Code starts a fresh session whose prompt carries a summary of the earlier messages; the turn after continues that session with no summary. | [`a chat whose earlier turn ran on the Codex client moves to Claude Code with a summary, then continues that session`](../../../packages/agent-app/tests/router-claude-code-730.test.ts) |
+| [MUS-SPEC-03-730D](03-providers-models-and-accounts.md#mus-spec-03-730d) | After Claude Code is installed, the chat's next turn continues its Codex thread with no notice and Claude Code does not start; a new chat on the same model runs through Claude Code with no earlier messages. | [`a chat whose earlier turns ran on the Codex client stays there after Claude Code is installed; a new chat uses Claude Code`](../../../packages/agent-app/tests/router-claude-code-730.test.ts) |
 | [MUS-SPEC-03-740A](03-providers-models-and-accounts.md#mus-spec-03-740a) | With a Codex profile inherited from the parent shell, a config.toml provider route still lists its models and answers a chat with its own provider. | [`(b) a Codex config.toml provider with [auth] command: models listed and a chat answered with the command’s token`](../../../packages/agent-app/tests/provider-auth-e2e.test.ts) |
 | [MUS-SPEC-03-384A](03-providers-models-and-accounts.md#mus-spec-03-384a) | A follow-up after restarting the adapter answers from the earlier file result, without reading the deleted file again. | [`an HTTP follow-up after restart can answer from an earlier tool result`](../../../packages/agent-app/tests/http-router-384.test.ts) |
 | [MUS-SPEC-03-384B](03-providers-models-and-accounts.md#mus-spec-03-384b) | A command runs once; its next model request survives a 429 and a 503 with identical history and completes. | [`HTTP tool rounds retry a 429 and a 503 without executing a command twice`](../../../packages/agent-app/tests/http-router-384.test.ts) |
@@ -94,6 +94,17 @@ Boundaries:
 | [MUS-SPEC-03-147A](03-providers-models-and-accounts.md#mus-spec-03-147a) | The ACP chat is refused: the agent is not installed on the host, with install guidance and that Muster never installs anything. | [`a CLI missing on the host, an API route and a signed-out CLI each say what to do, and nothing runs here`](../../../packages/agent-app/tests/ssh-agents-147.test.ts) |
 | [MUS-SPEC-03-147B](03-providers-models-and-accounts.md#mus-spec-03-147b) | The default is the host’s own sign-in and the CLI gets no key; after choosing to pass the key, the chat's notice says so. | [`the host signs in itself by default; a key Muster holds goes only when chosen, as a variable, never on disk`](../../../packages/agent-app/tests/ssh-agents-147.test.ts) |
 | [MUS-SPEC-03-147C](03-providers-models-and-accounts.md#mus-spec-03-147c) | The ACP agent answers in the chat. | [`Codex and an ACP agent run on the host too, with the host’s own config and files`](../../../packages/agent-app/tests/ssh-agents-147.test.ts) |
+| [MUS-SPEC-03-910A](03-providers-models-and-accounts.md#mus-spec-03-910a) | The third turn resumes the same Claude Code session with no summary of the earlier turns; the Codex client never runs; the router was probed once, when the chat started; no fresh-conversation notice is written; the chat keeps its Claude Code thread. | [`a Claude-lane chat whose probe fails on turn 3 continues the same thread on turn 3, and no reset notice is written`](../../../packages/agent-app/tests/sticky-lane-910.test.ts) |
+| [MUS-SPEC-03-910B](03-providers-models-and-accounts.md#mus-spec-03-910b) | The planner chat resumes its Claude Code session and the executor chat continues its Codex thread, with no notices. The new planner chat runs on the Codex client, where the combo goes now. | [`a combo whose routed model changes keeps each chat on the lane it started on; a new chat follows the router`](../../../packages/agent-app/tests/sticky-lane-910.test.ts) |
+| [MUS-SPEC-03-910C](03-providers-models-and-accounts.md#mus-spec-03-910c) | All three turns run over the Messages API; Claude Code never starts; the Codex client never runs; no notice is written; the chat keeps its Messages thread. | [`a Messages API chat stays there when the probe fails and when Claude Code is installed later`](../../../packages/agent-app/tests/sticky-lane-910.test.ts) |
+| [MUS-SPEC-03-910D](03-providers-models-and-accounts.md#mus-spec-03-910d) | The router is probed twice (one failure, one retry), past the one-minute failure cache, and the turn runs through Claude Code. | [`a new chat asks the router again when its first probe fails, then runs on the lane the answer picks`](../../../packages/agent-app/tests/sticky-lane-910.test.ts) |
+| [MUS-SPEC-03-910E](03-providers-models-and-accounts.md#mus-spec-03-910e) | The new planner chat is probed twice, then runs through Claude Code in a session of its own, the lane its model last ran on. The executor chat is probed twice, then runs on the Codex client, as before #910. | [`a new chat whose probe and retry both fail uses the lane its model last ran on; a model with none uses the Codex client`](../../../packages/agent-app/tests/sticky-lane-910.test.ts) |
+| [MUS-SPEC-03-910F](03-providers-models-and-accounts.md#mus-spec-03-910f) | The planner turn resumes the Claude Code session with the new model and no notice. The GPT turn runs on the Codex client in a fresh thread seeded with a summary of the earlier messages; its notice keeps its text and records `user-model-change`. The provider switch notice keeps its text and records `kind: thread-reset` and `user-model-change`. | [`picking another model moves the chat only when that model runs another way, and the notice records the user’s change`](../../../packages/agent-app/tests/sticky-lane-910.test.ts) |
+| [MUS-SPEC-03-910G](03-providers-models-and-accounts.md#mus-spec-03-910g) | The turn runs on the Codex client in a fresh thread seeded with a summary of the earlier messages; the notice keeps its text and records `engine-missing`; the chat's thread is now a Codex thread. | [`a Claude Code chat whose Claude Code is gone moves to the Codex client, and the notice records the missing engine`](../../../packages/agent-app/tests/sticky-lane-910.test.ts) |
+| [MUS-SPEC-03-910H](03-providers-models-and-accounts.md#mus-spec-03-910h) | The notices record `replay-forked`, `replay-forked`, `replay-expired` and `missing-thread`, in that order; the fresh thread gets a summary of the earlier messages and becomes the chat's thread. Notice texts are unchanged. | [`replay refusals and a lost Codex thread record why the conversation started over`](../../../packages/agent-app/tests/sticky-lane-910.test.ts) |
+| [MUS-SPEC-03-910I](03-providers-models-and-accounts.md#mus-spec-03-910i) | The goal's kickoff turn resumes the chat's Claude Code session; the Codex client never runs; no notice is written; Muster's own goal loop sees the goal reported complete. | [`a goal set on a Claude Code chat runs in that chat’s Claude Code session`](../../../packages/agent-app/tests/sticky-lane-910.test.ts) |
+| [MUS-SPEC-03-910J](03-providers-models-and-accounts.md#mus-spec-03-910j) | The connector turn runs on the Codex client in a fresh thread seeded with a summary of the earlier messages; its notice keeps its text and records `connectors`. The next turn continues that Codex thread with no second notice. | [`a connector request on a Claude Code chat moves it to the Codex client, records why, and the chat stays there`](../../../packages/agent-app/tests/sticky-lane-910.test.ts) |
+| [MUS-SPEC-03-910K](03-providers-models-and-accounts.md#mus-spec-03-910k) | The core's thread-reset callback gets the old thread id and `missing-thread`. | [`the Codex client reports a thread it cannot resume as a missing thread`](../../../packages/agent-app/tests/codex-lifecycle-380.test.ts) |
 
 ### Configured routers
 
@@ -375,11 +386,11 @@ Boundaries:
 #### MUS-SPEC-03-688I: A router combo is routed by the model it really runs
 
 - Precondition: Claude Code is not installed. Two Full access chats on a router gateway route, one on a combo (`intelligent-planner`) whose Messages answer reports `claude-opus-5-5`, one on a combo (`executor`) whose answer reports `gpt-5.6-terra`.
-- Action: Send two messages in each chat, then wait past the cache window and send one more in the first.
-- Expected result: The combo whose probe reports a Claude model runs over the Messages API; the one that reports a GPT model runs on Codex; each is probed once inside the cache window and again after it.
+- Action: Send two messages in each chat, then wait past the cache window, send one more in the first, and send one in a new chat on the first combo.
+- Expected result: The combo whose probe reports a Claude model runs over the Messages API; the one that reports a GPT model runs on Codex; each is probed once inside the cache window. After it, the first chat keeps the Messages API without a probe (#910) and the new chat is probed again; all four planner turns run over the Messages API.
 - Test: `packages/agent-app/tests/claude-messages-lane.test.ts::a router combo runs over the Messages API only when its probe reports a Claude model, and the answer is cached`
 - Environment: Node test runner; a fake router over fetch, a fake Codex client and a fake clock; no network.
-- Known gaps: A combo that sends different requests to different backends is routed by what the probe saw. A failed probe sends the turn to Codex and is retried after one minute.
+- Known gaps: A combo that sends different requests to different backends is routed by what the probe saw. A chat keeps the lane it started on even when the router later sends its combo to the other family (910B).
 - Evidence: UNVERIFIED
 
 <a id="mus-spec-03-688j"></a>
@@ -394,14 +405,14 @@ Boundaries:
 - Evidence: UNVERIFIED
 
 <a id="mus-spec-03-688k"></a>
-#### MUS-SPEC-03-688K: Switching from Codex to the Messages route keeps the conversation
+#### MUS-SPEC-03-688K: Access changes move a chat between the Messages route and Codex only when its lane cannot run
 
-- Precondition: A chat finished one turn on the Codex client (Workspace access) and has a Codex thread. Its access is then raised to Full.
-- Action: Send a second message.
-- Expected result: The second turn does not resume the Codex thread; the Messages request holds a summary of the first exchange before the new message; the chat says a fresh conversation started and records the Messages thread.
-- Test: `packages/agent-app/tests/claude-messages-lane.test.ts::the first Messages turn after a Codex turn starts a fresh conversation with a summary, not the Codex thread`
+- Precondition: Claude Code is not installed. One chat on `cc/claude-opus-5-5` finished a turn on the Codex client (Workspace access) and then gets Full access. Another chat on the same model finished a turn over the Messages API (Full access) and is then set to Workspace.
+- Action: Send a message in each; then give the second chat Full access again and send one more.
+- Expected result: The first chat continues its Codex thread; the router gets no Messages turn and no notice is written (#910). The second chat's turn runs on the Codex client in a fresh thread (the Messages thread id is never offered to it) whose prompt holds a summary of the first exchange; one notice says a fresh conversation started and records `lane-unavailable`. With Full access again it stays on that Codex thread, with no second notice.
+- Test: `packages/agent-app/tests/claude-messages-lane.test.ts::a Codex chat given Full access stays on its Codex thread; a Messages chat set to Workspace moves to Codex with a summary, not its thread`
 - Environment: Node test runner; the real service with a fake router over fetch and a fake Codex client; no network.
-- Known gaps: Context blocks the Codex thread held are sent again with the summary, so the first Messages turn is larger.
+- Known gaps: A Claude-model chat that started on the Codex client stays there, with its signed-thinking and replay-expired exposure, until the user picks another model. Context blocks the Messages thread held are sent again with the summary.
 - Evidence: UNVERIFIED
 
 <a id="mus-spec-03-688l"></a>
@@ -649,18 +660,18 @@ Boundaries:
 - Expected result: The GPT, GPT-combo and connector turns run on the Codex client. Claude Code is started once, for the `intelligent-planner` turn, and that chat's thread is a Claude Code thread. The router receives no Messages turn.
 - Test: `packages/agent-app/tests/router-claude-code-730.test.ts::on one router, only the Claude turn runs through Claude Code; GPT models, GPT combos and connector turns stay on the Codex client`
 - Environment: As 730A.
-- Known gaps: App connectors are only offered by the Codex client, so a Claude turn that asks for them still runs there.
+- Known gaps: App connectors are only offered by the Codex client, so a Claude turn that asks for them still runs there; a Claude Code chat that asks for them moves there and stays (910J).
 - Evidence: UNVERIFIED
 
 <a id="mus-spec-03-730d"></a>
-#### MUS-SPEC-03-730D: A chat whose earlier turns ran on the Codex client keeps its conversation on Claude Code
+#### MUS-SPEC-03-730D: A chat whose earlier turns ran on the Codex client keeps its conversation there
 
-- Precondition: A router Claude chat finished a turn on the Codex client (before Claude Code was installed, or on an older build), so it has a Codex thread. Claude Code is now installed.
-- Action: Send a message.
-- Expected result: Claude Code starts a new session (no `--resume` of the Codex thread id) and its prompt holds a summary of the earlier messages ahead of the new one; the Codex client does not run; the turn after that resumes the Claude Code session with no summary.
-- Test: `packages/agent-app/tests/router-claude-code-730.test.ts::a chat whose earlier turn ran on the Codex client moves to Claude Code with a summary, then continues that session`
+- Precondition: A router Claude chat (Workspace access) finished a turn on the Codex client before Claude Code was installed, so it has a Codex thread. Claude Code is now installed.
+- Action: Send a message in that chat, then one in a new chat on the same model.
+- Expected result: The chat's turn runs on the Codex client and continues its Codex thread; Claude Code does not start and no fresh-conversation notice is written (#910). The new chat's turn runs through Claude Code and its prompt holds none of the other chat's messages.
+- Test: `packages/agent-app/tests/router-claude-code-730.test.ts::a chat whose earlier turns ran on the Codex client stays there after Claude Code is installed; a new chat uses Claude Code`
 - Environment: As 730A.
-- Known gaps: None known.
+- Known gaps: The chat keeps the Codex client's signed-thinking and replay-expired exposure until the user picks another model (910F).
 - Evidence: UNVERIFIED
 
 <a id="mus-spec-03-740a"></a>
@@ -803,6 +814,131 @@ Boundaries:
 - Expected result: The install fails with "nothing changed" and a reason naming the checksum; the version folder is removed and `MUSTER_CODEX_COMMAND` is unchanged.
 - Test: `packages/agent-app/tests/cli-maintenance.test.ts::MUS-SPEC-03-721I: a download that fails its checksum installs nothing`
 - Environment: As 721H.
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
+### A chat keeps the way it runs (#910)
+
+A chat's lane (Claude Code, the router's Messages API or the Codex client) is chosen when its provider conversation starts and is saved with it, with the model. Later turns on that model keep the lane without asking the router; only a model the user picks, or a lane that can no longer run the turn, moves the chat. Every fresh-conversation notice records why in its data.
+
+<a id="mus-spec-03-910a"></a>
+#### MUS-SPEC-03-910A: A chat keeps its lane when the router cannot be asked
+
+- Precondition: Claude Code is installed. A Workspace chat on the combo `intelligent-planner` (whose probe reports a Claude model) ran two turns through Claude Code. The router's answer has expired and every probe now fails.
+- Action: Send a third message.
+- Expected result: The third turn resumes the same Claude Code session with no summary of the earlier turns; the Codex client never runs; the router was probed once, when the chat started; no fresh-conversation notice is written; the chat keeps its Claude Code thread.
+- Test: `packages/agent-app/tests/sticky-lane-910.test.ts::a Claude-lane chat whose probe fails on turn 3 continues the same thread on turn 3, and no reset notice is written`
+- Environment: Node test runner; the real service, domains, provider adapter, Claude lane and Claude Code adapter with a fake `claude` executable, a fake router over fetch, a fake Codex client and a fake clock; no network.
+- Known gaps: A chat that was placed on the wrong lane stays there until the user picks another model.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-03-910b"></a>
+#### MUS-SPEC-03-910B: A combo whose routed model changes does not move existing chats
+
+- Precondition: Claude Code is installed. A Workspace chat on `intelligent-planner` ran a turn through Claude Code and one on `executor` ran a turn on the Codex client. The router then sends each combo to the other family, and its earlier answers have expired.
+- Action: Send one more message in each chat, then one in a new chat on `intelligent-planner`.
+- Expected result: The planner chat resumes its Claude Code session and the executor chat continues its Codex thread, with no notices. The new planner chat runs on the Codex client, where the combo goes now.
+- Test: `packages/agent-app/tests/sticky-lane-910.test.ts::a combo whose routed model changes keeps each chat on the lane it started on; a new chat follows the router`
+- Environment: As 910A.
+- Known gaps: An existing chat on a combo the router moved keeps running the way it started; the router decides which backend each request reaches.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-03-910c"></a>
+#### MUS-SPEC-03-910C: A Messages API chat stays on the Messages API
+
+- Precondition: Claude Code is not installed. A Full access chat on `intelligent-planner` ran a turn over the router's Messages API.
+- Action: Let the router's answer expire and make every probe fail, send a message; then install Claude Code and send another.
+- Expected result: All three turns run over the Messages API; Claude Code never starts; the Codex client never runs; no notice is written; the chat keeps its Messages thread.
+- Test: `packages/agent-app/tests/sticky-lane-910.test.ts::a Messages API chat stays there when the probe fails and when Claude Code is installed later`
+- Environment: As 910A.
+- Known gaps: The chat moves when its access drops below Full (688K) or the user picks a model that runs another way (910F).
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-03-910d"></a>
+#### MUS-SPEC-03-910D: A new chat asks the router again when its first probe fails
+
+- Precondition: Claude Code is installed. The router's first probe fails; the next one answers that `intelligent-planner` runs a Claude model.
+- Action: Create a chat on `intelligent-planner` and send a message.
+- Expected result: The router is probed twice (one failure, one retry), past the one-minute failure cache, and the turn runs through Claude Code.
+- Test: `packages/agent-app/tests/sticky-lane-910.test.ts::a new chat asks the router again when its first probe fails, then runs on the lane the answer picks`
+- Environment: As 910A.
+- Known gaps: A probe that times out waits up to 15 seconds before the retry, so a new chat can wait up to 30 seconds before it starts. A 404 is retried too.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-03-910e"></a>
+#### MUS-SPEC-03-910E: A new chat uses the lane its model last ran on when the router cannot answer
+
+- Precondition: Claude Code is installed. A chat on `intelligent-planner` ran a turn through Claude Code. The router's answer has expired and every probe now fails.
+- Action: Send a message in a new chat on `intelligent-planner`, then in a new chat on `executor`, which has never run on this route.
+- Expected result: The new planner chat is probed twice, then runs through Claude Code in a session of its own, the lane its model last ran on. The executor chat is probed twice, then runs on the Codex client, as before #910.
+- Test: `packages/agent-app/tests/sticky-lane-910.test.ts::a new chat whose probe and retry both fail uses the lane its model last ran on; a model with none uses the Codex client`
+- Environment: As 910A.
+- Known gaps: The remembered lane is per route account and model id, kept in the app database, and is updated only by a completed turn whose lane the router picked.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-03-910f"></a>
+#### MUS-SPEC-03-910F: Picking another model moves the chat only when that model runs another way
+
+- Precondition: Claude Code is installed. A Workspace chat on `cc/claude-opus-5-5` ran a turn through Claude Code.
+- Action: Pick `intelligent-planner` (a Claude model) and send; pick `gpt-5.6-terra` and send; then pick a model on another provider.
+- Expected result: The planner turn resumes the Claude Code session with the new model and no notice. The GPT turn runs on the Codex client in a fresh thread seeded with a summary of the earlier messages; its notice keeps its text and records `user-model-change`. The provider switch notice keeps its text and records `kind: thread-reset` and `user-model-change`.
+- Test: `packages/agent-app/tests/sticky-lane-910.test.ts::picking another model moves the chat only when that model runs another way, and the notice records the user’s change`
+- Environment: As 910A, with a second provider route.
+- Known gaps: A chat from before #910 has no saved model with its thread; its first model change records the model it had, so the change is seen.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-03-910g"></a>
+#### MUS-SPEC-03-910G: A Claude Code chat whose Claude Code is gone moves to the Codex client
+
+- Precondition: A Workspace chat on `cc/claude-opus-5-5` ran a turn through Claude Code. Claude Code is then no longer installed.
+- Action: Send a message.
+- Expected result: The turn runs on the Codex client in a fresh thread seeded with a summary of the earlier messages; the notice keeps its text and records `engine-missing`; the chat's thread is now a Codex thread.
+- Test: `packages/agent-app/tests/sticky-lane-910.test.ts::a Claude Code chat whose Claude Code is gone moves to the Codex client, and the notice records the missing engine`
+- Environment: As 910A.
+- Known gaps: When Claude Code comes back the chat stays on the Codex client (910A).
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-03-910h"></a>
+#### MUS-SPEC-03-910H: Replay refusals and a lost thread record why the conversation started over
+
+- Precondition: A Workspace chat on `gpt-5.6-terra` ran a turn on the Codex client.
+- Action: The router refuses the thread once (a copy continues); then it refuses the thread and the copy (a fresh thread continues); then the Codex client cannot find the saved thread and names no reason.
+- Expected result: The notices record `replay-forked`, `replay-forked`, `replay-expired` and `missing-thread`, in that order; the fresh thread gets a summary of the earlier messages and becomes the chat's thread. Notice texts are unchanged.
+- Test: `packages/agent-app/tests/sticky-lane-910.test.ts::replay refusals and a lost Codex thread record why the conversation started over`
+- Environment: As 910A.
+- Known gaps: The reason is stored data only; nothing in the chat shows it.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-03-910i"></a>
+#### MUS-SPEC-03-910I: A goal on a Claude Code chat runs in its Claude Code session
+
+- Precondition: Claude Code is installed. A Workspace chat on `cc/claude-opus-5-5` ran a turn through Claude Code.
+- Action: Set a goal on the chat.
+- Expected result: The goal's kickoff turn resumes the chat's Claude Code session; the Codex client never runs; no notice is written; Muster's own goal loop sees the goal reported complete.
+- Test: `packages/agent-app/tests/sticky-lane-910.test.ts::a goal set on a Claude Code chat runs in that chat’s Claude Code session`
+- Environment: As 910A.
+- Known gaps: A goal on a new chat, or on a chat on the Codex client, still runs with the Codex client's goal feature.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-03-910j"></a>
+#### MUS-SPEC-03-910J: A connector request moves a Claude Code chat to the Codex client and it stays there
+
+- Precondition: Claude Code is installed. A Workspace chat on `cc/claude-opus-5-5` ran a turn through Claude Code.
+- Action: Ask it to use an app connector; then send another message.
+- Expected result: The connector turn runs on the Codex client in a fresh thread seeded with a summary of the earlier messages; its notice keeps its text and records `connectors`. The next turn continues that Codex thread with no second notice.
+- Test: `packages/agent-app/tests/sticky-lane-910.test.ts::a connector request on a Claude Code chat moves it to the Codex client, records why, and the chat stays there`
+- Environment: As 910A.
+- Known gaps: App connectors are served only by the Codex client (its built-in apps server, with its own sign-in). Running them on Claude Code needs a Muster-run tool server that reaches that apps server with the Codex sign-in, scoped to the chat's connectors, with approvals and token refresh.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-03-910k"></a>
+#### MUS-SPEC-03-910K: The Codex client names a thread it cannot resume
+
+- Precondition: The bundled core runs a fake app-server that has no saved thread `th-old`.
+- Action: Run a turn that resumes `th-old`.
+- Expected result: The turn completes in a fresh thread, and the core's thread-reset callback gets the old thread id and `missing-thread`.
+- Test: `packages/agent-app/tests/codex-lifecycle-380.test.ts::the Codex client reports a thread it cannot resume as a missing thread`
+- Environment: Node test runner; the real bundled core over stdio against a fake app-server; skipped when the core bundle is not built.
 - Known gaps: None known.
 - Evidence: UNVERIFIED
 

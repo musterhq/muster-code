@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { GOAL_MAX_AUTO_TURNS, GOAL_MAX_TEXT, GOAL_MAX_TOKEN_BUDGET, GOAL_STALL_TURNS, GOAL_STATUSES, GOAL_UPDATE_CALL, type ChatGoal, type GoalPauseReason, type GoalStatus } from '../../shared/domains/goals-protocol.ts';
 import { parseNativeGoal, tokensFromUsage, type NativeGoalSnapshot } from '../codex-native.ts';
+import { CLAUDE_CODE_LANE_DRIVER, CLAUDE_LANE_DRIVER } from '../../shared/provider-lanes.ts';
 import type { DomainContext, DomainModule } from './types.ts';
 
 /** Pause between a settled turn and the automatic continuation; tests shorten it. */
@@ -203,7 +204,9 @@ export function createGoalsDomain(ctx: DomainContext): DomainModule {
         const goal = read(chat.id);
         if (goal?.status !== 'active') return null;
         // Codex's goal tools stay on for a goal chat so the app-server can own it (thread/goal/*); it then brings its own continuation prompt.
-        const configOverrides = ctx.native ? { 'features.goals': true } : undefined;
+        // #910: a chat already on a Claude lane keeps it: Muster's own goal loop below runs the goal there instead.
+        const claudeLane = Boolean(chat.providerThreadId) && (chat.providerThreadDriver === CLAUDE_CODE_LANE_DRIVER || chat.providerThreadDriver === CLAUDE_LANE_DRIVER);
+        const configOverrides = ctx.native && !claudeLane ? { 'features.goals': true } : undefined;
         if (goal.native) return configOverrides ? { configOverrides } : null;
         const spent = goal.tokenBudget ? `Token budget: ${goal.tokensUsed ?? 0} of ${goal.tokenBudget} tokens used.${(goal.tokensUsed ?? 0) >= goal.tokenBudget * 0.9 ? ' The budget is nearly spent: wrap up this turn soon.' : ''}` : '';
         // The budget line changes every turn, so it travels with the turn: in the developer instructions (which key the chat's

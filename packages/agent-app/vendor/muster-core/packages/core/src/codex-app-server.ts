@@ -78,8 +78,9 @@ export interface CodexAppServerRunInput {
   /**
    * The persisted `threadId` could not be resumed and a fresh provider thread starts instead. Returns text to
    * prepend to this turn's prompt (a digest of the earlier conversation) so the fresh thread does not start blind.
+   * `reason` says why (the host records it): the app-server has no saved thread with that id.
    */
-  readonly onThreadReset?: (previousThreadId: string) => string | undefined;
+  readonly onThreadReset?: (previousThreadId: string, reason?: 'missing-thread') => string | undefined;
 }
 
 export interface CodexCollaborationMode {
@@ -383,7 +384,7 @@ export async function runCodexAppServer(input: CodexAppServerRunInput): Promise<
         lease = await acquireSession({ input: { ...input, threadId: undefined }, command, key, scopeKey, keepAlive });
         threadReset = true;
         let seed: string | undefined;
-        try { seed = input.onThreadReset?.(previousThreadId); } catch { seed = undefined; }
+        try { seed = input.onThreadReset?.(previousThreadId, 'missing-thread'); } catch { seed = undefined; }
         if (seed?.trim()) input = { ...input, prompt: `${seed.trim()}\n\nCurrent user request:\n${input.prompt}` };
       } catch (recoveryError) {
         return coldFailure(recoveryError, started);
