@@ -509,6 +509,49 @@ func scroll(_ app: AppRef, at point: CGPoint?, dx: Int32, dy: Int32, pixels: Boo
   post(event, to: app, window: point.flatMap { windowAt($0, pid: app.pid) })
 }
 
+// MARK: - Values set through accessibility where posted events can't reach
+
+/** The element under a screen point, then its parents: what a hit there lands in. */
+func lineage(at point: CGPoint, pid: pid_t, from element: AXUIElement? = nil) -> [AXUIElement] {
+  var hit: AXUIElement? = element
+  if hit == nil { AXUIElementCopyElementAtPosition(AXUIElementCreateApplication(pid), Float(point.x), Float(point.y), &hit) }
+  var nodes: [AXUIElement] = []
+  while let node = hit, nodes.count < 12 { nodes.append(node); hit = axElement(attr(node, kAXParentAttribute)) }
+  return nodes
+}
+func numberValue(_ element: AXUIElement) -> Double? { (attr(element, kAXValueAttribute) as? NSNumber)?.doubleValue }
+/** Sets a number value, and says whether the element now has it. */
+func setNumber(_ element: AXUIElement, _ value: Double) -> Bool {
+  var settable: DarwinBoolean = false
+  guard AXUIElementIsAttributeSettable(element, kAXValueAttribute as CFString, &settable) == .success, settable.boolValue,
+        AXUIElementSetAttributeValue(element, kAXValueAttribute as CFString, NSNumber(value: value)) == .success else { return false }
+  return true
+}
+/** The slider a drag from `point` grabs, and the value the place where it ends stands for. */
+func sliderTarget(from: CGPoint, to: CGPoint, pid: pid_t) -> (slider: AXUIElement, value: Double, range: Double)? {
+  guard let slider = lineage(at: from, pid: pid).prefix(3).first(where: { str($0, kAXRoleAttribute) == "AXSlider" }),
+        let box = frame(slider), box.width > 0, box.height > 0,
+        let low = (attr(slider, kAXMinValueAttribute) as? NSNumber)?.doubleValue,
+        let high = (attr(slider, kAXMaxValueAttribute) as? NSNumber)?.doubleValue, high > low else { return nil }
+  let vertical = str(slider, kAXOrientationAttribute).map { $0 == "AXVerticalOrientation" } ?? (box.height > box.width)
+  let along = vertical ? (box.maxY - to.y) / box.height : (to.x - box.minX) / box.width
+  return (slider, low + (high - low) * Double(min(max(along, 0), 1)), high - low)
+}
+/** The scroll bar that scrolls an element (or the point) in a direction, and how far a point of scrolling moves it: its
+ *  value runs from 0 to 1 over the part of the content that doesn't show. */
+func scrollBar(for element: AXUIElement?, at point: CGPoint?, pid: pid_t, sideways: Bool) -> (bar: AXUIElement, perPoint: Double, shown: Double)? {
+  guard element != nil || point != nil else { return nil }
+  for node in lineage(at: point ?? .zero, pid: pid, from: element) where str(node, kAXRoleAttribute) == "AXScrollArea" {
+    guard let bar = axElement(attr(node, sideways ? kAXHorizontalScrollBarAttribute : kAXVerticalScrollBarAttribute)),
+          let box = frame(node), let content = ((attr(node, kAXContentsAttribute) as? [AXUIElement]) ?? []).compactMap(frame).first else { continue }
+    let shown = Double(sideways ? box.width : box.height), whole = Double(sideways ? content.width : content.height)
+    if whole > shown { return (bar, 1 / (whole - shown), shown) }
+  }
+  return nil
+}
+/** A line of scrolling, in points, when a scroll by lines goes through a scroll bar. */
+let LINE_POINTS = 16.0
+
 // MARK: - The person's own input
 
 /** Notices the person's own clicks and keys and which app each went to: a click to the app that owns the window under
@@ -888,11 +931,19 @@ func handle(_ cmd: String, _ args: [String: Any]) throws -> Any {
     let app = try appArg(args)
     guard let fromX = number(args["from_x"]), let fromY = number(args["from_y"]), let toX = number(args["to_x"]), let toY = number(args["to_y"]) else { throw Failure("Give from_x, from_y, to_x and to_y in screen points.") }
     let from = CGPoint(x: fromX, y: fromY), to = CGPoint(x: toX, y: toY)
+    let grabbed = sliderTarget(from: from, to: to, pid: app.pid)
     showCursor(app, at: from, element: nil, args: args); agentCursor?.press(double: false)
     let window = drag(app, from: from, to: to, steps: max(2, min(int(args["steps"]) ?? 16, 60)))
     if let cursor = agentCursor, cursor.visible { cursor.show(at: to, above: cursor.above) }
+    // Some macOS versions end a slider's tracking at once when the real mouse button is up, so a posted drag leaves
+    // the slider where it was. Then its value goes where the drag ended, through accessibility.
+    var via = "drag"
+    if let grabbed {
+      usleep(50000)
+      if numberValue(grabbed.slider).map({ abs($0 - grabbed.value) > grabbed.range * 0.05 }) ?? true, setNumber(grabbed.slider, grabbed.value) { via = "value" }
+    }
     // Which window the events named, and whether their place in it was set: what to look at when a drag does nothing.
-    return ["via": "drag", "window": window.map { Int($0.id) as Any } ?? NSNull(), "windowLocation": setWindowLocation != nil]
+    return ["via": via, "window": window.map { Int($0.id) as Any } ?? NSNull(), "windowLocation": setWindowLocation != nil]
   case "press_key":
     let app = try appArg(args)
     try pressKeys(app, (args["keys"] as? String) ?? ""); return ["via": "event"]
@@ -905,6 +956,13 @@ func handle(_ cmd: String, _ args: [String: Any]) throws -> Any {
     let point = area.map { CGPoint(x: $0.midX, y: $0.midY) }
     showCursor(app, at: point, element: scrolled, args: args)
     let sign: Int32 = direction == "up" || direction == "left" ? 1 : -1, sideways = direction == "left" || direction == "right"
+    // The scroll area's own scroll bar first: a scroll wheel posted to a process doesn't reach it on every macOS, and the
+    // bar moves just that area. Wheel events stay for areas without a bar that takes a value (web content, custom views).
+    if let found = scrollBar(for: scrolled, at: point, pid: app.pid, sideways: sideways), let now = numberValue(found.bar) {
+      let points = number(args["pages"]).flatMap { $0 > 0 ? found.shown * 0.85 * min($0, 20) : nil } ?? Double(int(args["amount"]) ?? 5) * LINE_POINTS
+      let target = min(max(now - Double(sign) * points * found.perPoint, 0), 1)
+      if target != now, setNumber(found.bar, target), let moved = numberValue(found.bar), abs(moved - now) > 0.000_1 { return ["via": "value"] }
+    }
     if let pages = number(args["pages"]), pages > 0 {
       let extent = Double((sideways ? area?.width : area?.height) ?? 600)
       var left = Int((extent * 0.85 * min(pages, 20)).rounded())

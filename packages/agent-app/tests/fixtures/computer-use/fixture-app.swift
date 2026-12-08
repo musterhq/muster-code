@@ -9,24 +9,6 @@ final class WebLikeField: NSTextView {
   override func setAccessibilityValue(_ accessibilityValue: Any?) {}
 }
 
-/** The mouse events and slider tracking that reach the app, next to the bundle, so a test can show why a posted drag
- *  or scroll did nothing. */
-let eventLog = Bundle.main.bundleURL.deletingLastPathComponent().appendingPathComponent("events.log")
-func note(_ line: String) {
-  let state = " pressed=\(NSEvent.pressedMouseButtons) active=\(NSApp.isActive) front=\(NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "-")"
-  guard let data = (line + state + "\n").data(using: .utf8) else { return }
-  if let handle = try? FileHandle(forWritingTo: eventLog) { handle.seekToEndOfFile(); handle.write(data); try? handle.close() } else { try? data.write(to: eventLog) }
-}
-final class LoggingSliderCell: NSSliderCell {
-  override func startTracking(at point: NSPoint, in view: NSView) -> Bool { let go = super.startTracking(at: point, in: view); note("slider start x=\(Int(point.x)) -> \(go)"); return go }
-  override func continueTracking(last: NSPoint, current: NSPoint, in view: NSView) -> Bool { let go = super.continueTracking(last: last, current: current, in: view); note("slider continue x=\(Int(current.x)) value=\(Int(doubleValue)) -> \(go)"); return go }
-  override func stopTracking(last: NSPoint, current: NSPoint, in view: NSView, mouseIsUp: Bool) { super.stopTracking(last: last, current: current, in: view, mouseIsUp: mouseIsUp); note("slider stop x=\(Int(current.x)) up=\(mouseIsUp) value=\(Int(doubleValue))") }
-}
-final class LoggingSlider: NSSlider {
-  override class var cellClass: AnyClass? { get { LoggingSliderCell.self } set {} }
-  override func mouseDown(with event: NSEvent) { note("slider mouseDown"); super.mouseDown(with: event); note("slider mouseDown returned value=\(Int(doubleValue))") }
-}
-
 final class Delegate: NSObject, NSApplicationDelegate {
   var window: NSPanel!, text: NSTextView!, label: NSTextField!, button: NSButton!, count = 0
   func applicationDidFinishLaunching(_ notification: Notification) {
@@ -38,7 +20,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
     content.addSubview(scroll)
     addCounter(to: content)
     let rebuild = NSButton(title: "Rebuild", target: self, action: #selector(rebuildCounter)); rebuild.frame = NSRect(x: 20, y: 250, width: 120, height: 28)
-    let level = LoggingSlider(value: 0, minValue: 0, maxValue: 100, target: nil, action: nil); level.frame = NSRect(x: 20, y: 290, width: 380, height: 24); level.setAccessibilityLabel("Level")
+    let level = NSSlider(value: 0, minValue: 0, maxValue: 100, target: nil, action: nil); level.frame = NSRect(x: 20, y: 290, width: 380, height: 24); level.setAccessibilityLabel("Level")
     let frozen = NSTextView(frame: NSRect(x: 20, y: 326, width: 380, height: 24)); frozen.string = "Fixed text"; frozen.isEditable = false; frozen.setAccessibilityLabel("Frozen")
     let web = WebLikeField(frame: NSRect(x: 20, y: 362, width: 380, height: 24)); web.setAccessibilityLabel("Web field")
     let logScroll = NSScrollView(frame: NSRect(x: 20, y: 400, width: 380, height: 100)); logScroll.hasVerticalScroller = true; logScroll.autohidesScrollers = false; logScroll.setAccessibilityLabel("Log")
@@ -47,15 +29,19 @@ final class Delegate: NSObject, NSApplicationDelegate {
     log.isVerticallyResizable = true; log.autoresizingMask = [.width]; logScroll.documentView = log
     for view in [rebuild, level, frozen, web, logScroll] as [NSView] { content.addSubview(view) }
     window.setFrameOrigin(NSPoint(x: 0, y: 0)); window.orderFront(nil); window.makeFirstResponder(text)
-    note("launch screen=\(NSScreen.main.map { NSStringFromRect($0.frame) } ?? "none") window=\(NSStringFromRect(window.frame)) number=\(window.windowNumber)")
-    NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in note("became active") }
-    NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { _ in note("resigned active") }
-    NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { _ in note("window became key") }
-    // Events a control's own tracking loop takes never pass a local monitor, so this lists only what reached sendEvent.
-    NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseDragged, .leftMouseUp, .scrollWheel, .gesture, .beginGesture, .endGesture]) { event in
-      note("\(event.type.rawValue) window=\(event.windowNumber) at=\(Int(event.locationInWindow.x)),\(Int(event.locationInWindow.y)) clicks=\(event.clickCount) n=\(event.type == .scrollWheel ? 0 : event.eventNumber) key=\(event.window?.isKeyWindow ?? false)")
+    // The mouse events that reach the app, next to the bundle, so a test can show why a posted drag did nothing.
+    note("launch screen=\(NSScreen.main.map { NSStringFromRect($0.frame) } ?? "none") window=\(NSStringFromRect(window.frame)) number=\(window.windowNumber) active=\(NSApp.isActive)")
+    NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in self?.note("became active") }
+    NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [weak self] _ in self?.note("resigned active") }
+    NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseDragged, .leftMouseUp, .scrollWheel]) { [weak self] event in
+      self?.note("\(event.type.rawValue) window=\(event.windowNumber) at=\(Int(event.locationInWindow.x)),\(Int(event.locationInWindow.y)) clicks=\(event.clickCount) active=\(NSApp.isActive) key=\(event.window?.isKeyWindow ?? false)")
       return event
     }
+  }
+  let eventLog = Bundle.main.bundleURL.deletingLastPathComponent().appendingPathComponent("events.log")
+  func note(_ line: String) {
+    guard let data = (line + "\n").data(using: .utf8) else { return }
+    if let handle = try? FileHandle(forWritingTo: eventLog) { handle.seekToEndOfFile(); handle.write(data); try? handle.close() } else { try? data.write(to: eventLog) }
   }
   func addCounter(to content: NSView) {
     button = NSButton(title: "Add one", target: self, action: #selector(add)); button.frame = NSRect(x: 20, y: 40, width: 120, height: 32)
