@@ -1,18 +1,43 @@
-// A small app for the computer-use workflow tests: a text view, a counter button and a label that reports both.
+// A small app for the computer-use workflow tests: a text view, a counter button and a label that reports both, plus
+// (#906) a field that ignores accessibility text like many web fields do, a read-only field, a slider, a long log and a
+// "Rebuild" button that replaces the counter's controls with new objects the way a re-rendering page does.
 import AppKit
+
+/** Takes key events like any text view but ignores text set through accessibility, as many web text fields do. */
+final class WebLikeField: NSTextView {
+  override func setAccessibilitySelectedText(_ accessibilitySelectedText: String?) {}
+  override func setAccessibilityValue(_ accessibilityValue: Any?) {}
+}
+
 final class Delegate: NSObject, NSApplicationDelegate {
-  var window: NSPanel!, text: NSTextView!, label: NSTextField!, count = 0
+  var window: NSPanel!, text: NSTextView!, label: NSTextField!, button: NSButton!, count = 0
   func applicationDidFinishLaunching(_ notification: Notification) {
-    window = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 420, height: 260), styleMask: [.titled, .nonactivatingPanel], backing: .buffered, defer: false); window.level = .floating; window.hidesOnDeactivate = false
+    window = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 420, height: 520), styleMask: [.titled, .nonactivatingPanel], backing: .buffered, defer: false); window.level = .floating; window.hidesOnDeactivate = false
     window.title = "Muster Fixture"; window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+    let content = window.contentView!
     let scroll = NSScrollView(frame: NSRect(x: 20, y: 90, width: 380, height: 150))
     text = NSTextView(frame: scroll.bounds); text.setAccessibilityLabel("Notes"); scroll.documentView = text
-    let button = NSButton(title: "Add one", target: self, action: #selector(add)); button.frame = NSRect(x: 20, y: 40, width: 120, height: 32)
-    label = NSTextField(labelWithString: "Count 0"); label.frame = NSRect(x: 160, y: 46, width: 240, height: 20)
-    window.contentView!.addSubview(scroll); window.contentView!.addSubview(button); window.contentView!.addSubview(label)
+    content.addSubview(scroll)
+    addCounter(to: content)
+    let rebuild = NSButton(title: "Rebuild", target: self, action: #selector(rebuildCounter)); rebuild.frame = NSRect(x: 20, y: 250, width: 120, height: 28)
+    let level = NSSlider(value: 0, minValue: 0, maxValue: 100, target: nil, action: nil); level.frame = NSRect(x: 20, y: 290, width: 380, height: 24); level.setAccessibilityLabel("Level")
+    let frozen = NSTextView(frame: NSRect(x: 20, y: 326, width: 380, height: 24)); frozen.string = "Fixed text"; frozen.isEditable = false; frozen.setAccessibilityLabel("Frozen")
+    let web = WebLikeField(frame: NSRect(x: 20, y: 362, width: 380, height: 24)); web.setAccessibilityLabel("Web field")
+    let logScroll = NSScrollView(frame: NSRect(x: 20, y: 400, width: 380, height: 100)); logScroll.hasVerticalScroller = true; logScroll.autohidesScrollers = false; logScroll.setAccessibilityLabel("Log")
+    let log = NSTextView(frame: NSRect(x: 0, y: 0, width: 360, height: 100)); log.isEditable = false; log.setAccessibilityLabel("Log lines")
+    log.string = (1...200).map { "Log line \($0)" }.joined(separator: "\n")
+    log.isVerticallyResizable = true; log.autoresizingMask = [.width]; logScroll.documentView = log
+    for view in [rebuild, level, frozen, web, logScroll] as [NSView] { content.addSubview(view) }
     window.setFrameOrigin(NSPoint(x: 0, y: 0)); window.orderFront(nil); window.makeFirstResponder(text)
   }
+  func addCounter(to content: NSView) {
+    button = NSButton(title: "Add one", target: self, action: #selector(add)); button.frame = NSRect(x: 20, y: 40, width: 120, height: 32)
+    label = NSTextField(labelWithString: "Count \(count)"); label.frame = NSRect(x: 160, y: 46, width: 240, height: 20)
+    content.addSubview(button); content.addSubview(label)
+  }
   @objc func add() { count += 1; label.stringValue = "Count \(count)" }
+  /** Same controls, same place, new objects: what a page re-render does to the accessibility tree. */
+  @objc func rebuildCounter() { button.removeFromSuperview(); label.removeFromSuperview(); addCounter(to: window.contentView!) }
 }
 let app = NSApplication.shared
 let delegate = Delegate()

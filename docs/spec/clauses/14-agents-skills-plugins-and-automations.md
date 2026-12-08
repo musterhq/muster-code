@@ -31,6 +31,20 @@ Boundaries:
 | [MUS-SPEC-14-721E](14-agents-skills-plugins-and-automations.md#mus-spec-14-721e) | A desktop app is driven with no other app's plugin installed: reading it lists its controls, a click answers with only the lines that changed (a changed element once, as its new line), element numbers stay valid across steps and an unknown number is refused. | [`MUS-SPEC-14-721E: an agent drives a desktop app with Muster alone and each step answers with only what changed`](../../../packages/agent-app/tests/computer-mcp.test.ts) |
 | [MUS-SPEC-14-721F](14-agents-skills-plugins-and-automations.md#mus-spec-14-721f) | In a read-only chat the click and type tools are not offered, a click is refused, and the app is unchanged. | [`MUS-SPEC-14-721F: a read-only chat can look at apps but not change them`](../../../packages/agent-app/tests/computer-mcp.test.ts) |
 | [MUS-SPEC-14-721G](14-agents-skills-plugins-and-automations.md#mus-spec-14-721g) | Every agent chat gets the muster_computer server on Codex and Claude Code, a Full access router chat still runs on its own route, and without the helper the old note stays. | [`MUS-SPEC-14-721G: every agent chat gets Muster computer use on every MCP route, without forcing router chats onto Codex`](../../../packages/agent-app/tests/computer-mcp.test.ts) |
+| [MUS-SPEC-14-906A](14-agents-skills-plugins-and-automations.md#mus-spec-14-906a) | A step runs straight away: no window outline and no glide before it, at most a small pointer with a press ripple, and `MUSTER_COMPUTER_CURSOR=0` still turns the pointer off. | [`MUS-SPEC-14-906A: a step runs straight away with no window outline or glide, and the pointer can be turned off`](../../../packages/agent-app/tests/computer-use-906.test.ts) |
+| [MUS-SPEC-14-906B](14-agents-skills-plugins-and-automations.md#mus-spec-14-906b) | While the person has control no click reaches the app and reads still answer; Hand back ends the wait with a fresh full read and the paused click undone. | [`MUS-SPEC-14-906B: while the person has control nothing acts, reads still answer, and Hand back resumes from a fresh read`](../../../packages/agent-app/tests/computer-use-906.test.ts) |
+| [MUS-SPEC-14-906C](14-agents-skills-plugins-and-automations.md#mus-spec-14-906c) | When the person keeps control past the limit the step answers that they still have control and to read the app again once they hand it back; nothing acts and a manual takeover is never auto-resumed. | [`MUS-SPEC-14-906C: when the person keeps control past the limit the step answers that they still have control and does nothing`](../../../packages/agent-app/tests/computer-use-906.test.ts) |
+| [MUS-SPEC-14-906D](14-agents-skills-plugins-and-automations.md#mus-spec-14-906d) | The person's own click or key in the driven app pauses the session as theirs (Hand back shows); input in another app does not; a short idle hands it back with no typing and the next answer is a fresh read. | [`MUS-SPEC-14-906D: the person's own input in the driven app pauses the session as theirs and a short idle hands it back`](../../../packages/agent-app/tests/computer-use-906.test.ts) |
+| [MUS-SPEC-14-906E](14-agents-skills-plugins-and-automations.md#mus-spec-14-906e) | A window on another Space keeps the run going: the read is not an error, it brings a screenshot, the menu bar and a calm note, and the first read once the window is back is the full tree. | [`MUS-SPEC-14-906E: a window on another Space keeps the run going with a screenshot, the menu bar and a calm note`](../../../packages/agent-app/tests/computer-use-906.test.ts) |
+| [MUS-SPEC-14-906F](14-agents-skills-plugins-and-automations.md#mus-spec-14-906f) | Controls replaced by a re-render keep their numbers: the old number of a replaced button presses the new one instead of answering "gone". | [`MUS-SPEC-14-906F: an element replaced by a re-render keeps its number and is found again instead of gone`](../../../packages/agent-app/tests/computer-use-906.test.ts) |
+| [MUS-SPEC-14-906G](14-agents-skills-plugins-and-automations.md#mus-spec-14-906g) | Text reaches a field that ignores accessibility text through key events, normal fields get it once, and a field that takes nothing is an error, never "Done". | [`MUS-SPEC-14-906G: type_text checks the field changed, falls back to key events, and never reports text that did not arrive`](../../../packages/agent-app/tests/computer-use-906.test.ts) |
+| [MUS-SPEC-14-906H](14-agents-skills-plugins-and-automations.md#mus-spec-14-906h) | A helper that stops is restarted on the next call; a read is retried once; an action already sent is never sent again and the answer says to read the app again. | [`MUS-SPEC-14-906H: a helper that stops is restarted, a read is retried once, and an action is never sent twice`](../../../packages/agent-app/tests/computer-use-906.test.ts) |
+| [MUS-SPEC-14-906I](14-agents-skills-plugins-and-automations.md#mus-spec-14-906i) | A locked screen holds the step with "Waiting for the screen to unlock" and the click happens once after unlock; past the wait the step says to call again. | [`MUS-SPEC-14-906I: a locked screen holds the step with "Waiting for the screen to unlock" and carries on after unlock`](../../../packages/agent-app/tests/computer-use-906.test.ts) |
+| [MUS-SPEC-14-906J](14-agents-skills-plugins-and-automations.md#mus-spec-14-906j) | get_app_state answers with the changes since the last read by default, says when nothing changed, and gives the full tree with `full: true`. | [`MUS-SPEC-14-906J: get_app_state answers with only the changes since the last read unless the full tree is asked for`](../../../packages/agent-app/tests/computer-use-906.test.ts) |
+| [MUS-SPEC-14-906K](14-agents-skills-plugins-and-automations.md#mus-spec-14-906k) | paste, select_text, drag and scroll by pages are offered to agent chats; a read-only chat is not offered them and is refused if it calls them. | [`MUS-SPEC-14-906K: paste, select_text and drag are offered to agent chats and hidden and refused in read-only chats`](../../../packages/agent-app/tests/computer-use-906.test.ts) |
+| [MUS-SPEC-14-906L](14-agents-skills-plugins-and-automations.md#mus-spec-14-906l) | select_text selects a phrase, or puts the caret before or after it, so the next typing replaces or extends it; an ambiguous phrase is refused until a prefix or suffix picks one. | [`MUS-SPEC-14-906L: select_text selects a phrase or puts the caret beside it so the next typing replaces or extends it`](../../../packages/agent-app/tests/computer-use-906.test.ts) |
+| [MUS-SPEC-14-906M](14-agents-skills-plugins-and-automations.md#mus-spec-14-906m) | drag moves a slider from one end to the other and scroll by pages moves a long log, with events posted to the app. | [`MUS-SPEC-14-906M: drag moves a slider and scroll by pages moves a long log`](../../../packages/agent-app/tests/computer-use-906.test.ts) |
+| [MUS-SPEC-14-906N](14-agents-skills-plugins-and-automations.md#mus-spec-14-906n) | paste puts formatted text into a field and the person's clipboard is the same afterwards. | [`MUS-SPEC-14-906N: paste puts formatted text into the field and puts the person's clipboard back`](../../../packages/agent-app/tests/computer-use-906.test.ts) |
 | [MUS-SPEC-14-729A](14-agents-skills-plugins-and-automations.md#mus-spec-14-729a) | Claude Code skills and commands from the user folder and a chat folder are listed with descriptions and argument hints; nested commands read `fe:comp`; non-skill folders are skipped. | [`the skills picker lists Claude Code skills and commands from ~/.claude with their descriptions, nested commands as fe:comp, and skips folders that are not skills`](../../../packages/agent-app/tests/claude-skills-729.test.ts) |
 | [MUS-SPEC-14-729B](14-agents-skills-plugins-and-automations.md#mus-spec-14-729b) | A picked command on a Claude Code chat goes to Claude Code as `/bar <request>`, Claude Code expands it, and one "Ran /bar" row opens to the expansion. | [`a picked command on a Claude Code chat is sent as /bar with the request as its arguments, Claude Code expands it, and the transcript shows "Ran /bar the login flow"`](../../../packages/agent-app/tests/claude-skills-729.test.ts) |
 | [MUS-SPEC-14-729C](14-agents-skills-plugins-and-automations.md#mus-spec-14-729c) | Entries from the user folder show in every chat folder; a folder's own entries only there, and another folder's entry is refused. | [`~/.claude entries show in every folder; a folder's .claude skills and commands only in that folder`](../../../packages/agent-app/tests/claude-skills-729.test.ts) |
@@ -231,7 +245,7 @@ Boundaries:
 
 - Precondition: macOS with Accessibility allowed for the runner. No other desktop app's computer-use plugin is involved. A fixture app with a notes field, an "Add one" button and a "Count 0" label is built from `tests/fixtures/computer-use/fixture-app.swift`.
 - Action: Over stdio, start the shipped `dist/main/computer-mcp.cjs` with the shipped `dist/main/muster-computer` helper. Read the app, click "Add one" by element number, type into Notes, click again, then click element 9999.
-- Expected result: The server names itself muster_computer and lists nine tools. Reading the app shows the button and "Count 0". The click answers within 3 s, after the app settles, with "Changed:" followed only by the label's new line ("Count 1"). It does not repeat the old value or the unchanged button line. The transcript names the step "Clicked “Add one” in MusterFixture", not an element number or the app's path. The typed text shows in the next answer. The second click with the same number gives "Count 2". Element 9999 is refused with an error.
+- Expected result: The server names itself muster_computer and lists twelve tools. Reading the app shows the button and "Count 0". The click answers within 3 s, after the app settles, with "Changed:" followed only by the label's new line ("Count 1"). It does not repeat the old value or the unchanged button line. The transcript names the step "Clicked “Add one” in MusterFixture", not an element number or the app's path. The typed text shows in the next answer. The second click with the same number gives "Count 2". Element 9999 is refused with an error.
 - Test: `packages/agent-app/tests/computer-mcp.test.ts::MUS-SPEC-14-721E: an agent drives a desktop app with Muster alone and each step answers with only what changed`
 - Environment: Node test runner on macOS with a real AppKit app and the real helper. Skipped when Accessibility is not granted, unless `MUSTER_REQUIRE_COMPUTER_E2E=1`.
 - Known gaps: Windows and Linux backends are not built yet. CI macOS runners have no Accessibility grant, so this runs on a developer Mac.
@@ -242,7 +256,7 @@ Boundaries:
 
 - Precondition: The same fixture app and shipped server as 721E, started with `MUSTER_COMPUTER_READ_ONLY=1` (what a read-only chat gets).
 - Action: List the tools, read the app, then call click on "Add one".
-- Expected result: click and type_text are not in the tool list. The click is refused with a message that the chat is read-only. Reading the app again still shows "Count 0".
+- Expected result: click and type_text are not in the tool list. The click is refused with a message that the chat is read-only. Reading the full tree again (`full: true`) still shows "Count 0".
 - Test: `packages/agent-app/tests/computer-mcp.test.ts::MUS-SPEC-14-721F: a read-only chat can look at apps but not change them`
 - Environment: As 721E.
 - Known gaps: None.
@@ -257,6 +271,164 @@ Boundaries:
 - Test: `packages/agent-app/tests/computer-mcp.test.ts::MUS-SPEC-14-721G: every agent chat gets Muster computer use on every MCP route, without forcing router chats onto Codex`
 - Environment: Node test runner; no desktop needed.
 - Known gaps: OpenCode and Grok get the server through the same overrides but are not checked here.
+- Evidence: UNVERIFIED
+
+### Computer use that stays out of the way (#906)
+
+These cases cover the computer-use engine. The workflow tests start the shipped `dist/main/computer-mcp.cjs` over stdio, as Codex and Claude Code do. Cases about the person, the lock screen, other Spaces and a dying helper run it with the stand-in helper `tests/fixtures/computer-use/fake-helper.mjs`, because a test cannot safely stage those on a real desktop. The take-control lease is the real one, held by the computer domain and reached over its local endpoint. Cases about what the native helper does to an app run the real helper against the fixture app the test builds and quits itself.
+
+<a id="mus-spec-14-906a"></a>
+#### MUS-SPEC-14-906A: A step runs straight away, with no outline or glide
+
+- Precondition: macOS with Accessibility allowed for the runner. The fixture app from `tests/fixtures/computer-use/fixture-app.swift` is running. The shipped helper `dist/main/muster-computer` is started with its pointer on (the default).
+- Action: Read the app, then send eight clicks by screen point, alternating between two points 300 points apart, and time each one. Ask the helper for its pointer report. Start the helper again with `MUSTER_COMPUTER_CURSOR=0` and ask again.
+- Expected result: The median click takes under 120 ms, so no glide (at least 140 ms each before) holds it up. The pointer report shows no window outline and a glide of 0 ms. With `MUSTER_COMPUTER_CURSOR=0` the report says the pointer is off.
+- Test: `packages/agent-app/tests/computer-use-906.test.ts::MUS-SPEC-14-906A: a step runs straight away with no window outline or glide, and the pointer can be turned off`
+- Environment: Node test runner on macOS with a real AppKit app and the real helper. Skipped when Accessibility is not granted, unless `MUSTER_REQUIRE_COMPUTER_E2E=1`.
+- Known gaps: The look of the pointer and its press ripple is not checked by a picture. CI macOS runners have no Accessibility grant, so this runs on a developer Mac.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-906b"></a>
+#### MUS-SPEC-14-906B: While the person has control nothing acts, and Hand back resumes from a fresh read
+
+- Precondition: The computer domain runs with its lease endpoint started. The turn options for an agent chat are built with that endpoint. The shipped server is started with exactly the environment those options give it, plus the stand-in helper.
+- Action: Read the app. The person takes control (`computer.control`, owner user). Ask the server to click "Add one". While it waits, read the app and list apps. The person hands back. Click "Add one" again.
+- Expected result: The turn options pass the endpoint to the server. The first click does not reach the helper while the person has control. The read and the app list answer during the wait, and the read says the person has control. After Hand back the first click answers without an error, with "Control is back with Muster", says the click was not done, and gives the full tree. It does not reuse element numbers from before the pause. The helper read the app again after Hand back. The second click reaches the helper exactly once and answers "Done".
+- Test: `packages/agent-app/tests/computer-use-906.test.ts::MUS-SPEC-14-906B: while the person has control nothing acts, reads still answer, and Hand back resumes from a fresh read`
+- Environment: Node test runner; no desktop needed.
+- Known gaps: The native helper's own part (posting the click) is covered by 721E, not here.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-906c"></a>
+#### MUS-SPEC-14-906C: Control kept past the limit answers that the person still has it
+
+- Precondition: As 906B, with the wait limit set to 1.2 s and the idle hand-back to 0.2 s for the test.
+- Action: The person takes control with Take control and keeps it. Ask the server to click.
+- Expected result: Within a few seconds the click answers as an error saying the person still has control and to read the app again once they hand it back. No click reached the helper. The lease is still the person's: a manual Take control is never handed back by the idle rule.
+- Test: `packages/agent-app/tests/computer-use-906.test.ts::MUS-SPEC-14-906C: when the person keeps control past the limit the step answers that they still have control and does nothing`
+- Environment: Node test runner; no desktop needed.
+- Known gaps: The default limit (45 s, under Codex's 90 s tool timeout) is not waited out in a test.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-906d"></a>
+#### MUS-SPEC-14-906D: The person's own input pauses the session, and a short idle hands it back
+
+- Precondition: As 906B, with the idle hand-back set to 0.8 s for the test. The stand-in helper reports the person's last click or key and which app it went to, as the native helper's `human_input` does.
+- Action: Read the app. The person clicks in another app, then the agent clicks. The person then clicks in the driven app, the agent clicks again, and the person keeps clicking there for 1.5 s before stopping.
+- Expected result: Input in another app does not pause anything: that click reaches the helper. Input in the driven app sets the lease to the person: the computer domain emits `computerControl` with owner user, so the picture-in-picture shows Hand back. No click reaches the helper while the person keeps clicking. About 0.8 s after they stop, the lease goes back to the agent by itself (owner agent is emitted) with no typing. The waiting click then answers without an error, says the person stopped using the app and that the click was not done, and gives the full tree.
+- Test: `packages/agent-app/tests/computer-use-906.test.ts::MUS-SPEC-14-906D: the person's own input in the driven app pauses the session as theirs and a short idle hands it back`
+- Environment: Node test runner; no desktop needed.
+- Known gaps: The native helper tells the person's input from Muster's own: posted events do not move the system's input counters. That was checked by hand on a developer Mac, not in this test, because a test cannot click as the person.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-906e"></a>
+#### MUS-SPEC-14-906E: A window on another Space keeps the run going
+
+- Precondition: The shipped server with the stand-in helper reporting the app's window on another Space: no windows here, one elsewhere, the menu bar and a screenshot.
+- Action: Read the app, press a key in it, then bring the window back to this Space and read again.
+- Expected result: The read is not an error. It says the window is on another Space in calm words, keeps the menu bar items and carries the screenshot image. It does not tell the agent to stop. The key press goes through. The first read after the window is back is the full tree, not a list of changes.
+- Test: `packages/agent-app/tests/computer-use-906.test.ts::MUS-SPEC-14-906E: a window on another Space keeps the run going with a screenshot, the menu bar and a calm note`
+- Environment: Node test runner; no desktop needed.
+- Known gaps: Checked by hand on a developer Mac: for a window on another Space, ScreenCaptureKit still captures it and its menu bar still reads, but accessibility lists no windows (focused and main window are empty), and posted keys and clicks reach the process with no window to take them. Whether element numbers read before a Space switch still act while the window is away is unverified: a test cannot move the person's Space.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-906f"></a>
+#### MUS-SPEC-14-906F: An element replaced by a re-render keeps its number
+
+- Precondition: As 721E. The fixture app's "Rebuild" button replaces the "Add one" button and the count label with new objects in the same place.
+- Action: Read the app and note the numbers of "Add one" and the count label. Press "Rebuild". Click "Add one" by its old number. Read the full tree.
+- Expected result: The click is not refused as gone: it presses the new button and the count reads "Count 1". The full tree lists "Add one" and the count label under the same numbers as before the rebuild.
+- Test: `packages/agent-app/tests/computer-use-906.test.ts::MUS-SPEC-14-906F: an element replaced by a re-render keeps its number and is found again instead of gone`
+- Environment: As 906A.
+- Known gaps: Two equally good matches are refused rather than guessed. That rule has no test of its own.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-906g"></a>
+#### MUS-SPEC-14-906G: type_text never reports text that did not arrive
+
+- Precondition: As 721E. The fixture app has a "Web field" that ignores text set through accessibility but takes key events, and a read-only "Frozen" field.
+- Action: Type into Notes, into Web field and into Frozen, each by element number.
+- Expected result: Notes shows the text exactly once. Web field shows the text, which arrived as key events. Frozen answers with an error saying nothing was typed, and never "Done".
+- Test: `packages/agent-app/tests/computer-use-906.test.ts::MUS-SPEC-14-906G: type_text checks the field changed, falls back to key events, and never reports text that did not arrive`
+- Environment: As 906A.
+- Known gaps: A field whose text cannot be read at all gets the key events and an answer that says the text could not be checked.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-906h"></a>
+#### MUS-SPEC-14-906H: A helper that stops is restarted and an action is never sent twice
+
+- Precondition: The shipped server with the stand-in helper set to exit at chosen moments.
+- Action: (1) The helper exits while answering a read. (2) It exits after receiving a click, before answering. (3) It exits between calls, then the agent clicks.
+- Expected result: (1) The read answers normally after one retry on a new helper. (2) The click answers that the helper restarted and to read the app again. The click reached a helper once and was not sent again, and the next read is the full tree. (3) A new helper starts and the click reaches it exactly once.
+- Test: `packages/agent-app/tests/computer-use-906.test.ts::MUS-SPEC-14-906H: a helper that stops is restarted, a read is retried once, and an action is never sent twice`
+- Environment: Node test runner; no desktop needed.
+- Known gaps: None.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-906i"></a>
+#### MUS-SPEC-14-906I: A locked screen holds the step until unlock
+
+- Precondition: The shipped server with the stand-in helper reporting a locked screen. The lock wait is 4 s, then 0.8 s, for the test.
+- Action: Click with a progress token, then unlock while the click waits. Lock again and click once more without unlocking.
+- Expected result: While locked, a progress notification says "Waiting for the screen to unlock" and the helper carries out no click (it refuses each one before acting, as the native helper does). After unlock the click is carried out exactly once and answers "Done" with the full tree. Past the wait, the second click answers that it is still waiting for the screen to unlock and to call again, and no further click was carried out.
+- Test: `packages/agent-app/tests/computer-use-906.test.ts::MUS-SPEC-14-906I: a locked screen holds the step with "Waiting for the screen to unlock" and carries on after unlock`
+- Environment: Node test runner; no desktop needed.
+- Known gaps: The picture-in-picture does not show the lock status yet. That comes with the session card.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-906j"></a>
+#### MUS-SPEC-14-906J: get_app_state answers with changes by default
+
+- Precondition: The shipped server with the stand-in helper.
+- Action: Read the app. Change the count label and read again. Read with no change. Read with `full: true`.
+- Expected result: The first read is the full tree. The second answers "Changes since state 1" with only the count's new line, not the unchanged button. The third says nothing changed since state 2. The fourth is the full tree again.
+- Test: `packages/agent-app/tests/computer-use-906.test.ts::MUS-SPEC-14-906J: get_app_state answers with only the changes since the last read unless the full tree is asked for`
+- Environment: Node test runner; no desktop needed.
+- Known gaps: None.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-906k"></a>
+#### MUS-SPEC-14-906K: New input tools are offered to agent chats and refused in read-only chats
+
+- Precondition: The shipped server with the stand-in helper, started once as a workspace chat and once as a read-only chat.
+- Action: List the tools in both. In the workspace chat, call paste, select_text, drag and scroll with pages. In the read-only chat, call paste, select_text and drag.
+- Expected result: The workspace chat is offered paste, select_text and drag, and scroll takes `pages`. Each call reaches the helper with its arguments. The server's instructions mention paste. The read-only chat is not offered them. Each call is refused as read-only and none reaches the helper.
+- Test: `packages/agent-app/tests/computer-use-906.test.ts::MUS-SPEC-14-906K: paste, select_text and drag are offered to agent chats and hidden and refused in read-only chats`
+- Environment: Node test runner; no desktop needed.
+- Known gaps: None.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-906l"></a>
+#### MUS-SPEC-14-906L: select_text selects a phrase or puts the caret beside it
+
+- Precondition: As 721E.
+- Action: Set Notes to "hello world". Select "world" and type "there". Put the caret after "there" and type "!". Put the caret before "hello" and type ">> ". Set Notes to "a b a" and select "a", then select "a" with suffix " b" and type "A".
+- Expected result: Notes reads "hello there", then "hello there!", then ">> hello there!". Selecting "a" alone is refused because it appears twice. With the suffix it selects the first one, and Notes reads "A b a".
+- Test: `packages/agent-app/tests/computer-use-906.test.ts::MUS-SPEC-14-906L: select_text selects a phrase or puts the caret beside it so the next typing replaces or extends it`
+- Environment: As 906A.
+- Known gaps: None.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-906m"></a>
+#### MUS-SPEC-14-906M: drag moves a slider and scroll by pages moves a long log
+
+- Precondition: As 721E. The fixture app has a "Level" slider at 0 and a "Log" of 200 lines.
+- Action: Read the app and take the window's frame from the answer. Drag from the slider's left end to its right end. Scroll the Log down by two pages.
+- Expected result: The slider's value is above 80. The Log's scroll bar has moved from 0.
+- Test: `packages/agent-app/tests/computer-use-906.test.ts::MUS-SPEC-14-906M: drag moves a slider and scroll by pages moves a long log`
+- Environment: As 906A.
+- Known gaps: That the person's pointer stays where it was was checked by hand for posted clicks, not in this test.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-906n"></a>
+#### MUS-SPEC-14-906N: paste puts the person's clipboard back
+
+- Precondition: As 721E, and `MUSTER_COMPUTER_PASTE_E2E=1`, because the test uses the real clipboard. The test saves every clipboard item itself first and puts them back if anything goes wrong.
+- Action: Paste HTML with bold text and a plain fallback into Notes.
+- Expected result: Notes contains the pasted words. The clipboard has the same types and text as before the paste.
+- Test: `packages/agent-app/tests/computer-use-906.test.ts::MUS-SPEC-14-906N: paste puts formatted text into the field and puts the person's clipboard back`
+- Environment: As 906A, run only with `MUSTER_COMPUTER_PASTE_E2E=1` on a computer nobody is using at that moment.
+- Known gaps: If the person copies something during the paste (under a second), Muster keeps their new copy and does not restore the old one.
 - Evidence: UNVERIFIED
 
 ### Claude Code skills and commands (#729)

@@ -51,7 +51,7 @@ test('MUS-SPEC-14-721E: an agent drives a desktop app with Muster alone and each
   const init = await client.send('initialize', {protocolVersion: '2025-06-18'});
   assert.equal(init.result.serverInfo.name, 'muster_computer');
   const tools = (await client.send('tools/list')).result.tools.map((tool: {name: string}) => tool.name);
-  assert.deepEqual(tools, ['list_apps', 'get_app_state', 'click', 'type_text', 'set_value', 'press_key', 'perform_action', 'scroll', 'screenshot']);
+  assert.deepEqual(tools, ['list_apps', 'get_app_state', 'click', 'type_text', 'paste', 'set_value', 'select_text', 'press_key', 'perform_action', 'scroll', 'drag', 'screenshot']);
 
   const first = textOf(await client.call('get_app_state', {app}));
   assert.match(first, /Button "Add one"/); assert.match(first, /Count 0/);
@@ -89,7 +89,7 @@ test('MUS-SPEC-14-721F: a read-only chat can look at apps but not change them', 
   const state = textOf(await client.call('get_app_state', {app}));
   const refused = await client.call('click', {app, element: number(state, /Button "Add one"/)});
   assert.ok(refused.isError); assert.match(textOf(refused), /read-only/);
-  assert.match(textOf(await client.call('get_app_state', {app})), /Count 0/, 'nothing was clicked');
+  assert.match(textOf(await client.call('get_app_state', {app, full: true})), /Count 0/, 'nothing was clicked');
 });
 
 // Spec: MUS-SPEC-14-721G (docs/spec/clauses/14-agents-skills-plugins-and-automations.md#mus-spec-14-721g)
