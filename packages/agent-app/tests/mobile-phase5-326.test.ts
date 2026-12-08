@@ -235,7 +235,7 @@ test('keep and undo use the desktop’s review commands; a read-only phone, a st
 
 // Spec: MUS-SPEC-23-24M (docs/spec/clauses/23-mobile.md#mus-spec-23-24m)
 test('a phone that can act stops a running turn, and a read-only one can’t', async t => {
-  let stopped!: () => void;
+  let stopped: (() => void) | undefined;
   const d = await desktop(t, async () => {
     // Runs until stopped (or 20 s, so a failing test never hangs the suite).
     await new Promise<void>(resolve => { const timer = setTimeout(resolve, 20_000); stopped = () => { clearTimeout(timer); resolve(); }; });
@@ -245,6 +245,9 @@ test('a phone that can act stops a running turn, and a read-only one can’t', a
   await d.service.invoke('chat.send', {id: d.chatId, text: 'run until stopped', requestId: 'p5-stop'});
   const status = async () => (await d.service.invoke('app.snapshot', undefined)).chats.find(chat => chat.id === d.chatId)?.status;
   await until(async () => await status() === 'running', 'turn running');
+  // The fake turn starts waiting only after its review baseline; a Stop sent before that has nothing to end (a slow CI runner
+  // got there first and the turn ran its full 20 s), so the phone's Stop is sent once the turn is waiting.
+  await until(() => stopped !== undefined, 'turn waiting to be stopped');
   const refused = await rejection(client.call('chat.stop', {id: d.chatId}));
   assert.equal(refused.code, 'read-only');
   await delay(100);
