@@ -1,4 +1,5 @@
 import {execFile, spawn} from 'node:child_process';
+import {commitAuthorArgs} from './github-accounts.ts';
 import {createHash} from 'node:crypto';
 import {promises as fs} from 'node:fs';
 import {basename, dirname, join, resolve} from 'node:path';
@@ -258,7 +259,8 @@ export async function mutateGit(root: string, operation: 'stage' | 'unstage' | '
       if (before.conflicted) throw new Error('Resolve conflicts before committing.');
       if (!before.stagedCount) throw new Error('Stage changes before committing.');
       if (before.truncated) throw new Error('This repository has more changes than the pane can show. Review and commit in the terminal.');
-      await git(real, ['commit', '-m', message], 120000);
+      const author = await commitAuthorArgs(before.remoteUrl?.slice('https://github.com/'.length), args => git(real,args));
+      await git(real, [...author,'commit', '-m', message], 120000);
     } else {
       if (!Array.isArray(paths) || paths.length === 0 || paths.length > 100) throw new Error('Choose between 1 and 100 changed paths.');
       const selected = new Set<string>();
@@ -514,7 +516,9 @@ export async function commitGit(root: string, input: {revision: string; message:
         ? await git(real, ['merge-base', '--is-ancestor', 'HEAD', '@{upstream}']).then(() => true, () => false) : false;
       if (published) throw new Error(`The last commit is already on ${before.upstream}. Amending it would rewrite shared history; make a new commit instead.`);
     } else if (!before.stagedCount) throw new Error('Stage changes before committing.');
-    await git(real, [...(input.identity ? ['-c', `user.name=${input.identity.name}`, '-c', `user.email=${input.identity.email}`] : []), 'commit', ...(input.amend ? ['--amend'] : []), '-m', message], 120000);
+    const author = input.identity ? ['-c', `user.name=${input.identity.name}`, '-c', `user.email=${input.identity.email}`]
+      : await commitAuthorArgs(before.remoteUrl?.slice('https://github.com/'.length), args => git(real,args));
+    await git(real, [...author, 'commit', ...(input.amend ? ['--amend'] : []), '-m', message], 120000);
     const committed = await snapshot(real);
     if (!input.push) return {status: committed, pushed: false};
     try { await pushLocked(real, committed); return {status: await snapshot(real), pushed: true}; }

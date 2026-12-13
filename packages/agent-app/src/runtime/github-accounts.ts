@@ -1,6 +1,7 @@
 import {execFile} from 'node:child_process';
 import {readFileSync, renameSync, writeFileSync} from 'node:fs';
-import {join} from 'node:path';
+import {join,resolve} from 'node:path';
+import {homedir} from 'node:os';
 
 const host = 'github.com';
 interface Mapping {host:string; owner:string; login:string; usedAt:string}
@@ -74,4 +75,29 @@ export async function accountFor(repo:string, recheck = false):Promise<Choice | 
     renameSync(tmp,path);
   } catch { /* Read-only store: still use this account for the current call. */ }
   return best;
+}
+
+/** Read Git's effective origin for each field so conditional and local settings stay in charge. */
+export async function commitAuthorArgs(repo:string | undefined, git:(args:string[])=>Promise<string>):Promise<string[]> {
+  if (!repo || !routingEnabled()) return [];
+  const home = process.env.HOME || homedir();
+  const globals = [join(home,'.gitconfig'),join(process.env.XDG_CONFIG_HOME || join(home,'.config'),'git','config')];
+  const canDefault = async (key:string) => {
+    const source = await git(['config','--show-origin','--show-scope','--get',key]).catch(() => '');
+    if (!source) return true;
+    const [scope,origin] = source.split('\t');
+    return scope === 'system' || (scope === 'global' && origin?.startsWith('file:') && globals.includes(resolve(origin.slice(5))));
+  };
+  const [name,email] = await Promise.all([canDefault('user.name'),canDefault('user.email')]);
+  if (!name && !email) return [];
+  const account = await accountFor(repo);
+  if (!account) return [];
+  try {
+    const user = JSON.parse(await gh(['api','--hostname',host,'user'],account.token));
+    if (user.login !== account.login || !Number.isSafeInteger(user.id)) return [];
+    const args:string[] = [];
+    if (name) args.push('-c',`user.name=${user.name || account.login}`);
+    if (email) args.push('-c',`user.email=${user.email || `${user.id}+${account.login}@users.noreply.github.com`}`);
+    return args;
+  } catch { return []; }
 }

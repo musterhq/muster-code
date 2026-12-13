@@ -1,5 +1,7 @@
 /** The few git reads and the one push check-out needs, as a port so the service is testable. Real implementation shells out to git with no prompts. */
 import { execFile } from 'node:child_process';
+import {commitAuthorArgs,routingEnabled} from '../github-accounts.ts';
+import {githubWebUrl} from '../git-local.ts';
 import { promises as fs } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
@@ -127,7 +129,9 @@ export const realGit: GitPort = {
       // The person's own identity (their git config): Muster never invents an author.
       const name = (await git(path, ['config', 'user.name']).catch(() => '')).trim(), email = (await git(path, ['config', 'user.email']).catch(() => '')).trim();
       if (!name || !email) return { committed: false, message: 'Git has no name and email set on '+device().lower+' (git config user.name / user.email), so Muster cannot commit for you.' };
-      await git(path, ['commit', '-q', '-m', message]);
+      const remote = routingEnabled() ? await git(path,['remote','get-url','origin']).catch(() => '') : '';
+      const author = await commitAuthorArgs(githubWebUrl(remote)?.slice('https://github.com/'.length), args => git(path,args));
+      await git(path, [...author,'commit', '-q', '-m', message]);
       return { committed: true, message: 'Committed.' };
     } catch (cause) { return { committed: false, message: `Could not commit: ${cause instanceof Error ? cause.message.split('\n')[0] : String(cause)}` }; }
   },

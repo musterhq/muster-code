@@ -5,6 +5,8 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+- In-app commits use the repository owner's GitHub account for missing author details, preserving agent, repository and folder-specific identities.
+
 - In-app pull request actions on GitHub.com now prefer a signed-in account with push access and remember it by repository owner.
 
 - Packaged builds can count the first launch of a new desktop profile. Updates and repeated launches reuse the same profile. Set `DO_NOT_TRACK=1` before starting Muster to opt out.

@@ -4,6 +4,9 @@ import {mkdtempSync, writeFileSync, readFileSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import * as github from '../src/runtime/github.ts';
+import {execFileSync} from 'node:child_process';
+import {commitGit,gitStatus,mutateGit} from '../src/runtime/git-local.ts';
+import {realGit} from '../src/runtime/checkout/git-port.ts';
 
 // Spec: MUS-SPEC-08-911A (docs/spec/clauses/08-git-changes-and-review.md#mus-spec-08-911a)
 test('pull request actions follow owner access without switching accounts', async t => {
@@ -52,4 +55,47 @@ if (args[0] === 'auth' && args[1] === 'status') {
   delete process.env.GITHUB_TOKEN;
   process.env.GH_HOST = 'elsewhere.test';
   assert.equal((await user()).login,'alice');
+});
+
+// Spec: MUS-SPEC-08-911B (docs/spec/clauses/08-git-changes-and-review.md#mus-spec-08-911b)
+test('Muster commits use the owner account below explicit identities', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'author-'));
+  const original = process.env;
+  process.env = {HOME:dir,PATH:`${dir}:${original.PATH}`};
+  t.after(() => {
+    process.env = original;
+    rmSync(dir,{recursive:true,force:true,maxRetries:5,retryDelay:200});
+  });
+  github.configureGitHubAccounts(dir);
+  writeFileSync(join(dir,'github-owners.json'),JSON.stringify([{host:'github.com',owner:'team',login:'bob',usedAt:'2026-01-01'}]));
+  writeFileSync(join(dir,'gh'),`#!/usr/bin/env node
+if (process.argv[2] === 'auth' && process.argv.includes('bob')) console.log('fake-b');
+else if (process.argv.includes('user') && process.env.GH_TOKEN === 'fake-b') console.log(JSON.stringify({id:42,name:'Bob',login:'bob'}));
+else process.exit(1);
+`,{mode:0o700});
+  const git = (...args:string[]) => execFileSync('git',args,{cwd:dir,encoding:'utf8'}).trim();
+  git('init','-q','-b','main');
+  git('config','gc.auto','0');
+  git('remote','add','origin','git@github.com:Team/app.git');
+  const global = '[user]\n name = Global\n email = global@example.test\n';
+  writeFileSync(join(dir,'.gitconfig'),global);
+  const commit = async (mode:string) => {
+    writeFileSync(join(dir,'file'),mode);
+    git('add','file');
+    const {revision} = await gitStatus(dir);
+    if (mode === 'checkout') assert.ok((await realGit.commitAll(dir,mode)).committed);
+    else if (mode === 'pane') await mutateGit(dir,'commit',revision,[],mode);
+    else await commitGit(dir,{revision,message:mode,...(mode === 'agent' ? {identity:{name:'Agent',email:'agent@example.test'}} : {})});
+    return git('log','-1','--format=%an <%ae>');
+  };
+  const config = git('config','--local','--list');
+  for (const mode of ['normal','pane','checkout']) assert.equal(await commit(mode),'Bob <42+bob@users.noreply.github.com>');
+  assert.equal(git('config','--local','--list'),config);
+  assert.equal(readFileSync(join(dir,'.gitconfig'),'utf8'),global);
+  writeFileSync(join(dir,'work.cfg'),'[user]\n email = work@example.test\n');
+  writeFileSync(join(dir,'.gitconfig'),global+`[includeIf "gitdir:${git('rev-parse','--absolute-git-dir')}"]\n path = ~/work.cfg\n`);
+  assert.equal(await commit('folder'),'Bob <work@example.test>');
+  git('config','user.email','repo@example.test');
+  assert.equal(await commit('local'),'Bob <repo@example.test>');
+  assert.equal(await commit('agent'),'Agent <agent@example.test>');
 });

@@ -80,6 +80,7 @@ Boundaries:
 | [MUS-SPEC-08-329G](08-git-changes-and-review.md#mus-spec-08-329g) | Review threads, line comments, replies, resolve, reviews, reviewer requests and mark-ready each fail on GitLab and Bitbucket with a message naming the service, the noun and “GitHub-only”, and no request is sent. | [`GitHub-only review features say so on GitLab and Bitbucket, and send nothing`](../../../packages/agent-app/tests/forge-gitlab-bitbucket-329.test.ts) |
 | [MUS-SPEC-08-329H](08-git-changes-and-review.md#mus-spec-08-329h) | The summary card shows “Create merge request”, a “Merge requests” section with `!5` and “Review merge request”; the PR tab titles `!5`, has Merge but no Request review or Review, and a note says those are GitHub-only with “Open on GitLab”. | [`a GitLab remote is labelled merge request with ! numbers, and its PR tab hides the GitHub-only review controls`](../../../packages/agent-app/tests/forge-labels-329-dom.tsx) |
 | [MUS-SPEC-08-911A](08-git-changes-and-review.md#mus-spec-08-911a) | Pull request actions remember an account by owner and recheck refused access. | [`pull request actions follow owner access without switching accounts`](../../../packages/agent-app/tests/github-owner-911.test.ts) |
+| [MUS-SPEC-08-911B](08-git-changes-and-review.md#mus-spec-08-911b) | Commits respect deliberate author settings before the GitHub account. | [`Muster commits use the owner account below explicit identities`](../../../packages/agent-app/tests/github-owner-911.test.ts) |
 
 ### Refs, dash-named files and submodules
 
@@ -720,4 +721,15 @@ Boundaries:
 - Test: `packages/agent-app/tests/github-owner-911.test.ts::pull request actions follow owner access without switching accounts`
 - Environment: Node with an isolated gh executable and synthetic accounts.
 - Known gaps: Git transport and shell commands are separate workflows.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-911b"></a>
+#### MUS-SPEC-08-911B: Choose the author for in-app commits
+
+- Precondition: A GitHub repository has a mapped account and a plain global git identity.
+- Action: Commit from the changes pane and checkout workflow, then with conditional, local and agent identities.
+- Expected result: Agent overrides local, local overrides conditional, conditional overrides account, account overrides global. No persistent git config edits.
+- Test: `packages/agent-app/tests/github-owner-911.test.ts::Muster commits use the owner account below explicit identities`
+- Environment: Temporary git repository and isolated gh executable.
+- Known gaps: Interactive shells are separate.
 - Evidence: UNVERIFIED
