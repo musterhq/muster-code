@@ -79,6 +79,7 @@ Boundaries:
 | [MUS-SPEC-08-329F](08-git-changes-and-review.md#mus-spec-08-329f) | With a username and app password saved, the repository, PR list, create draft, create, PR view, build-status checks, conversation (inline and deleted comments left out, approvals as reviews), comment and merge (stale head refused before merging, squash strategy) work and every request uses basic auth. | [`Bitbucket Cloud with an app password: list, create, view, comment and merge a pull request; build statuses are its checks`](../../../packages/agent-app/tests/forge-gitlab-bitbucket-329.test.ts) |
 | [MUS-SPEC-08-329G](08-git-changes-and-review.md#mus-spec-08-329g) | Review threads, line comments, replies, resolve, reviews, reviewer requests and mark-ready each fail on GitLab and Bitbucket with a message naming the service, the noun and “GitHub-only”, and no request is sent. | [`GitHub-only review features say so on GitLab and Bitbucket, and send nothing`](../../../packages/agent-app/tests/forge-gitlab-bitbucket-329.test.ts) |
 | [MUS-SPEC-08-329H](08-git-changes-and-review.md#mus-spec-08-329h) | The summary card shows “Create merge request”, a “Merge requests” section with `!5` and “Review merge request”; the PR tab titles `!5`, has Merge but no Request review or Review, and a note says those are GitHub-only with “Open on GitLab”. | [`a GitLab remote is labelled merge request with ! numbers, and its PR tab hides the GitHub-only review controls`](../../../packages/agent-app/tests/forge-labels-329-dom.tsx) |
+| [MUS-SPEC-08-911A](08-git-changes-and-review.md#mus-spec-08-911a) | Pull request actions remember an account by owner and recheck refused access. | [`pull request actions follow owner access without switching accounts`](../../../packages/agent-app/tests/github-owner-911.test.ts) |
 
 ### Refs, dash-named files and submodules
 
@@ -708,4 +709,15 @@ Boundaries:
 - Test: `packages/agent-app/tests/forge-labels-329-dom.tsx::a GitLab remote is labelled merge request with ! numbers, and its PR tab hides the GitHub-only review controls`
 - Environment: linkedom DOM; stubbed bridge; no Electron.
 - Known gaps: Bitbucket uses the GitHub words (pull request, `#`) and the same hidden controls; it has no separate DOM case. The Settings › Integrations Git hosts card has no DOM case.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-911a"></a>
+#### MUS-SPEC-08-911A: Pull requests use the signed-in account for their owner
+
+- Precondition: The active account reads the repo; a second account can push.
+- Action: Read a PR, post a comment, then read again after access changes.
+- Expected result: Prefer push access, remember the login without a secret, and recover from a refusal. Explicit tokens bypass routing. No automatic token goes to another host.
+- Test: `packages/agent-app/tests/github-owner-911.test.ts::pull request actions follow owner access without switching accounts`
+- Environment: Node with an isolated gh executable and synthetic accounts.
+- Known gaps: Git transport and shell commands are separate workflows.
 - Evidence: UNVERIFIED
