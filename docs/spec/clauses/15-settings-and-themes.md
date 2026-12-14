@@ -167,7 +167,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/finishing-919.browser.tsx::expand mixed activity and inspect a browser step`
 - Environment: Real renderer in isolated Chromium with fixture data.
 - Known gaps: No live desktop control.
-- Evidence: UNVERIFIED
+- Evidence: local; node packages/agent-app/tests/run-finishing-919.mjs; exit 0; 12 passed, 0 failed, 0 skipped; commit 3b0f5694388cedd2bf1f77426a1fa74c43545d13
 
 <a id="mus-spec-15-919b"></a>
 #### MUS-SPEC-15-919B: Navigate folders without a mouse
@@ -178,7 +178,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/finishing-919.browser.tsx::open folder files from the focused sidebar`
 - Environment: Isolated Chromium with fixture folders.
 - Known gaps: No native file picker.
-- Evidence: UNVERIFIED
+- Evidence: local; node packages/agent-app/tests/run-finishing-919.mjs; exit 0; 12 passed, 0 failed, 0 skipped; commit 3b0f5694388cedd2bf1f77426a1fa74c43545d13
 
 <a id="mus-spec-15-919c"></a>
 #### MUS-SPEC-15-919C: Navigate and close resources in a narrow workspace
@@ -189,7 +189,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/finishing-919.browser.tsx::navigate overflowing resources and close the last tab`
 - Environment: Isolated Chromium with real workspace tabs.
 - Known gaps: No native window resizing.
-- Evidence: UNVERIFIED
+- Evidence: local; node packages/agent-app/tests/run-finishing-919.mjs; exit 0; 12 passed, 0 failed, 0 skipped; commit 3b0f5694388cedd2bf1f77426a1fa74c43545d13
 
 <a id="mus-spec-15-919d"></a>
 #### MUS-SPEC-15-919D: Reduced motion applies across the workspace
@@ -200,4 +200,4 @@ Boundaries:
 - Test: `packages/agent-app/tests/finishing-919.browser.tsx::respect system and app motion preferences`
 - Environment: Isolated Chromium with emulated media and renderer preferences.
 - Known gaps: Native window animations are outside the renderer.
-- Evidence: UNVERIFIED
+- Evidence: local; node packages/agent-app/tests/run-finishing-919.mjs; exit 0; 12 passed, 0 failed, 0 skipped; commit 3b0f5694388cedd2bf1f77426a1fa74c43545d13
