@@ -37,6 +37,13 @@ Boundaries:
 | [MUS-SPEC-09-843F](09-browser-and-previews.md#mus-spec-09-843f) | The browser toolbar's key button lists matching logins and choosing one asks main to fill it; without the 1Password CLI it says so. | [`the key button lists matching logins and fills the chosen one`](../../../packages/agent-app/tests/browser-passwords-843-dom.tsx) |
 | [MUS-SPEC-09-843G](09-browser-and-previews.md#mus-spec-09-843g) | A value is typed only into the field focused for it: when the page moves focus to another field before the value lands, nothing is typed there, the fill stops and says the page changed during the fill. | [`a value is typed only into the field focused for it; focus moved by the page stops the fill`](../../../packages/agent-app/tests/browser-passwords-843.test.ts) |
 | [MUS-SPEC-09-147A](09-browser-and-previews.md#mus-spec-09-147a) | Forwarding a host port returns a `http://127.0.0.1:<port>` URL that reaches the host’s server, is listed, and stops working once closed. | [`a port on the SSH host opens on 127.0.0.1 through a forward`](../../../packages/agent-app/tests/ssh-workspaces-147.test.ts) |
+| [MUS-SPEC-09-911A](09-browser-and-previews.md#mus-spec-09-911a) | The key equals the independently computed key; both values decrypt to their plaintext; a value copied onto another host’s row, a wrong key, an unknown scheme and a truncated value all return nothing instead of a guess. | [`Chrome’s cookie encryption is read with the key derived from the Keychain password, and a value for another host or key is refused`](../../../packages/agent-app/tests/chrome-signins-911.test.ts) |
+| [MUS-SPEC-09-911B](09-browser-and-previews.md#mus-spec-09-911b) | Only the domain cookie, the host-only cookie and the session cookie come back; the domain cookie carries its domain and a Lax rule, the host-only cookie carries none, the session cookie has no expiry; four rows are counted as skipped and one of them as undecryptable. Chrome’s own file is byte-for-byte unchanged and the private copy is removed again. | [`a Chrome cookie file is read from a private copy, becomes cookies for the host they were set for, and what cannot be used is counted`](../../../packages/agent-app/tests/chrome-signins-911.test.ts) |
+| [MUS-SPEC-09-911C](09-browser-and-previews.md#mus-spec-09-911c) | A host with a path, port, space, control character, stray `;` or leading `-` is refused; a name with a space, `;`, `=` or a line break is refused; a value containing `;` is refused; the host is lower-cased; a dot host gives a domain cookie and a plain host a host-only one; a path without a slash becomes `/`. | [`a cookie is only ever set for the host it belongs to, and a row with a hostile host or name is dropped`](../../../packages/agent-app/tests/chrome-signins-911.test.ts) |
+| [MUS-SPEC-09-911D](09-browser-and-previews.md#mus-spec-09-911d) | Profiles list in Chrome’s order with their names and addresses; each copy asks the Keychain once; the Personal store holds only the Personal values and the Work store only the Work values; no other store is touched; the status afterwards says how many sites and cookies each copy holds. | [`each Chrome profile is copied into its own store, so two accounts on one site never share a cookie jar`](../../../packages/agent-app/tests/chrome-signins-911.test.ts) |
+| [MUS-SPEC-09-911E](09-browser-and-previews.md#mus-spec-09-911e) | The Jira host goes to Work and another Jira host to nothing; a Google subdomain goes to the first store on a tie and lists both; the analytics cookie is not a sign-in; a file URL and nonsense go nowhere; after a use the last store wins for that site only and still wins after a restart; the saved index holds host names and counts and no cookie value. | [`a page opens in the store that holds a sign-in for it, the last one used wins when two fit, and only host names are kept`](../../../packages/agent-app/tests/chrome-signins-911.test.ts) |
+| [MUS-SPEC-09-911F](09-browser-and-previews.md#mus-spec-09-911f) | A refusal rejects with the “choose Allow” message and no store is touched and nothing is recorded; a missing profile says it is no longer on this computer; a system without support says so; the Keychain is run as `/usr/bin/security` with the exact argument list and no shell, the trailing newline is trimmed, a missing item, an empty answer, a refusal and a timeout each get their own message; only macOS has a Chrome folder. | [`when macOS does not allow the key to be read nothing is copied and the person is told what to do`](../../../packages/agent-app/tests/chrome-signins-911.test.ts) |
+| [MUS-SPEC-09-911G](09-browser-and-previews.md#mus-spec-09-911g) | Default and Profile 2 are listed with their names and the address when there is one; the profile with no cookie file and the climbing name are left out; a missing folder lists nothing; ids contain only letters, digits and `-`, are capped in length and are valid Muster browser profile ids. | [`Chrome profiles are listed from Local State with their names, and a folder with no cookie file or an odd name is left out`](../../../packages/agent-app/tests/chrome-signins-911.test.ts) |
 
 ### Page background
 
@@ -281,4 +288,83 @@ Boundaries:
 - Test: `packages/agent-app/tests/ssh-workspaces-147.test.ts::a port on the SSH host opens on 127.0.0.1 through a forward`
 - Environment: Node test runner with the real agent service, a temp data folder and a temp HOME; a stand-in `ssh` and `ssh-keyscan` on PATH (`tests/fixtures/fake-ssh/`) that run the remote commands under /bin/sh on this machine. No network, no real host.
 - Known gaps: The in-app browser is not opened here; the URL it would load is.
+- Evidence: UNVERIFIED
+
+### Sign-ins copied from Chrome (#911)
+
+<a id="mus-spec-09-911a"></a>
+#### MUS-SPEC-09-911A: Chrome’s cookie encryption is read with the key from the Keychain password
+
+- Precondition: Cookie values encrypted the way Chrome on macOS does it (`v10`, AES-128-CBC), made outside this code with python and openssl: one for database version 24 (value prefixed with the host’s SHA-256) and one for an older version.
+- Action: Derive the key from a known Keychain password and decrypt each value; then decrypt with another host’s name, with another password, with a `v20` value and with a truncated value.
+- Expected result: The key equals the independently computed key; both values decrypt to their plaintext; a value copied onto another host’s row, a wrong key, an unknown scheme and a truncated value all return nothing instead of a guess.
+- Test: `packages/agent-app/tests/chrome-signins-911.test.ts::Chrome’s cookie encryption is read with the key derived from the Keychain password, and a value for another host or key is refused`
+- Environment: Node test runner; no Chrome, no Keychain.
+- Known gaps: Only the macOS `v10` scheme is read. Chrome on Windows and Linux, and any newer app-bound scheme, are not.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-09-911b"></a>
+#### MUS-SPEC-09-911B: A Chrome cookie file is read from a private copy and each row becomes a cookie for its own host
+
+- Precondition: A synthetic Chrome cookie file (database version 24) with a domain cookie, a host-only cookie, an unencrypted session cookie, an expired cookie, a cookie encrypted with another key, a `__Host-` cookie on a domain and a SameSite=None cookie without Secure.
+- Action: Read the file with the key derived from the known password.
+- Expected result: Only the domain cookie, the host-only cookie and the session cookie come back; the domain cookie carries its domain and a Lax rule, the host-only cookie carries none, the session cookie has no expiry; four rows are counted as skipped and one of them as undecryptable. Chrome’s own file is byte-for-byte unchanged and the private copy is removed again.
+- Test: `packages/agent-app/tests/chrome-signins-911.test.ts::a Chrome cookie file is read from a private copy, becomes cookies for the host they were set for, and what cannot be used is counted`
+- Environment: Node test runner with the real `node:sqlite`; a temp folder; no Chrome.
+- Known gaps: The file is a copy built to Chrome’s table layout, not one written by a running Chrome.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-09-911c"></a>
+#### MUS-SPEC-09-911C: A cookie is only set for the host it belongs to and hostile rows are dropped
+
+- Precondition: Cookie rows whose host or name is built to reach another host or to add a second cookie.
+- Action: Turn each row into an importable cookie.
+- Expected result: A host with a path, port, space, control character, stray `;` or leading `-` is refused; a name with a space, `;`, `=` or a line break is refused; a value containing `;` is refused; the host is lower-cased; a dot host gives a domain cookie and a plain host a host-only one; a path without a slash becomes `/`.
+- Test: `packages/agent-app/tests/chrome-signins-911.test.ts::a cookie is only ever set for the host it belongs to, and a row with a hostile host or name is dropped`
+- Environment: Node test runner; pure function.
+- Known gaps: Checks the cookie handed to Electron, not what Chromium then does with it.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-09-911d"></a>
+#### MUS-SPEC-09-911D: Each Chrome profile is copied into its own store
+
+- Precondition: A synthetic Chrome folder with two profiles, Personal and Work, both signed in to google.com with different sessions.
+- Action: List the profiles, copy both, then read what each store was given.
+- Expected result: Profiles list in Chrome’s order with their names and addresses; each copy asks the Keychain once; the Personal store holds only the Personal values and the Work store only the Work values; no other store is touched; the status afterwards says how many sites and cookies each copy holds.
+- Test: `packages/agent-app/tests/chrome-signins-911.test.ts::each Chrome profile is copied into its own store, so two accounts on one site never share a cookie jar`
+- Environment: Node test runner; a fake Keychain and fake cookie stores.
+- Known gaps: Does not run Electron’s real cookie store; `session.cookies.set` is faked.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-09-911e"></a>
+#### MUS-SPEC-09-911E: A page opens in the store that holds a sign-in for it
+
+- Precondition: Two copied profiles: both signed in to google.com, only Work signed in to a Jira host; Personal also holds an analytics cookie for another site.
+- Action: Ask which store fits a page for the Jira host, another Jira host, a Google subdomain, the analytics site, a file URL and nonsense; record a use of a Google page in Work; restart.
+- Expected result: The Jira host goes to Work and another Jira host to nothing; a Google subdomain goes to the first store on a tie and lists both; the analytics cookie is not a sign-in; a file URL and nonsense go nowhere; after a use the last store wins for that site only and still wins after a restart; the saved index holds host names and counts and no cookie value.
+- Test: `packages/agent-app/tests/chrome-signins-911.test.ts::a page opens in the store that holds a sign-in for it, the last one used wins when two fit, and only host names are kept`
+- Environment: Node test runner; a temp data folder.
+- Known gaps: The routing is decided here; the tab adopting it is the renderer’s part and is not tested in this case.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-09-911f"></a>
+#### MUS-SPEC-09-911F: When macOS does not allow the key nothing is copied
+
+- Precondition: A Chrome folder with one signed-in profile and a Keychain that refuses; and a system with no Chrome folder.
+- Action: Copy the profile; copy a profile that is gone; copy on a system with no Chrome support; run the Keychain read against stand-in results.
+- Expected result: A refusal rejects with the “choose Allow” message and no store is touched and nothing is recorded; a missing profile says it is no longer on this computer; a system without support says so; the Keychain is run as `/usr/bin/security` with the exact argument list and no shell, the trailing newline is trimmed, a missing item, an empty answer, a refusal and a timeout each get their own message; only macOS has a Chrome folder.
+- Test: `packages/agent-app/tests/chrome-signins-911.test.ts::when macOS does not allow the key to be read nothing is copied and the person is told what to do`
+- Environment: Node test runner; stand-in process runner; no Keychain.
+- Known gaps: Does not show the real macOS prompt or answer it.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-09-911g"></a>
+#### MUS-SPEC-09-911G: Chrome profiles are listed from Local State
+
+- Precondition: A Chrome folder whose Local State lists Default, Profile 2, a profile with no cookie file and a name that climbs out of the folder (whose target really has a cookie file).
+- Action: List the profiles; list a folder that does not exist; build ids from odd folder names.
+- Expected result: Default and Profile 2 are listed with their names and the address when there is one; the profile with no cookie file and the climbing name are left out; a missing folder lists nothing; ids contain only letters, digits and `-`, are capped in length and are valid Muster browser profile ids.
+- Test: `packages/agent-app/tests/chrome-signins-911.test.ts::Chrome profiles are listed from Local State with their names, and a folder with no cookie file or an odd name is left out`
+- Environment: Node test runner; temp folders.
+- Known gaps: Reads names from Local State as Chrome writes them today; a changed layout lists nothing.
 - Evidence: UNVERIFIED

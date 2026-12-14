@@ -42,6 +42,10 @@ export interface BrowserState extends BrowserOwner {
 export interface BrowserLogin {id:string; vault:string; title:string; username:string; site:string}
 export interface BrowserLogins {manager:'1password'; available:boolean; logins:BrowserLogin[]; message?:string}
 export interface BrowserFillResult {title:string; filled:'login'|'username'|'password'}
+/** #911: a Chrome profile whose sign-ins can be copied into the in-app browser. Never carries a cookie or a folder path. */
+export interface BrowserChromeProfile {id:string; name:string; email?:string; imported?:{at:number; sites:number; cookies:number}}
+export interface BrowserChromeStatus {available:boolean; reason?:string; profiles:BrowserChromeProfile[]}
+export interface BrowserChromeImport {profileId:string; cookies:number; sites:number; skipped:number; undecryptable:number}
 export type BrowserEvent = {type:'browserState'; state:BrowserState} | {type:'browserClosed'; owner:string};
 export interface BrowserCommands {
   'browser.open': {input:BrowserSurface & {profileId:string; url?:string}; output:BrowserState};
@@ -70,8 +74,14 @@ export interface BrowserCommands {
   /** #843: the person's own password manager; filling is a user action only, never an agent tool. */
   'browser.passwords': {input:BrowserOwner; output:BrowserLogins};
   'browser.fillLogin': {input:BrowserOwner & {id:string; vault:string}; output:BrowserFillResult};
+  /** #911: the Chrome profiles on this computer and what was copied from each. Reads no cookie. */
+  'browser.signins': {input:void; output:BrowserChromeStatus};
+  /** #911: copy one Chrome profile's sign-ins into its own store. macOS asks the person to allow the read. */
+  'browser.importSignins': {input:{profileId:string}; output:BrowserChromeImport};
+  /** #911: the store whose copied sign-in fits a page, or null when none does. */
+  'browser.routeSignin': {input:{url:string}; output:{profileId:string|null}};
 }
-export const BROWSER_COMMANDS = {'browser.open':true, 'browser.navigate':true, 'browser.back':true, 'browser.forward':true, 'browser.reload':true, 'browser.stop':true, 'browser.status':true, 'browser.position':true, 'browser.hide':true, 'browser.close':true, 'browser.release':true, 'browser.openExternal':true, 'browser.console':true, 'browser.setViewport':true, 'browser.capture':true, 'browser.pickElement':true, 'browser.cancelPick':true, 'browser.profiles':true, 'browser.clearData':true, 'browser.download':true, 'browser.closePopup':true, 'browser.passwords':true, 'browser.fillLogin':true} as const satisfies Record<keyof BrowserCommands, true>;
+export const BROWSER_COMMANDS = {'browser.open':true, 'browser.navigate':true, 'browser.back':true, 'browser.forward':true, 'browser.reload':true, 'browser.stop':true, 'browser.status':true, 'browser.position':true, 'browser.hide':true, 'browser.close':true, 'browser.release':true, 'browser.openExternal':true, 'browser.console':true, 'browser.setViewport':true, 'browser.capture':true, 'browser.pickElement':true, 'browser.cancelPick':true, 'browser.profiles':true, 'browser.clearData':true, 'browser.download':true, 'browser.closePopup':true, 'browser.passwords':true, 'browser.fillLogin':true, 'browser.signins':true, 'browser.importSignins':true, 'browser.routeSignin':true} as const satisfies Record<keyof BrowserCommands, true>;
 
 /** No filesystem, script, custom protocol, embedded credentials, or opaque URL. */
 export function browserURL(value:unknown):string {
