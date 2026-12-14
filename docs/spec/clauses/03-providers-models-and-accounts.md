@@ -196,7 +196,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/fork-edit.test.ts::digest on a busy turn still leads with the task: first request, every user message, last summary and git state`
 - Environment: Node test runner; a temporary git repo and the `git` binary; no provider or network.
 - Known gaps: Calls the digest builder directly, not through a provider switch in a running chat.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/fork-edit.test.ts; exit 0; 8 passed, 0 failed, 0 skipped; commit a60b720fcc91546815699b31d12242bed9e42986
 
 ### Messages that start with a dash
 
@@ -960,7 +960,7 @@ A chat's lane (Claude Code, the router's Messages API or the Codex client) is ch
 - Test: `packages/agent-app/tests/handover-910.test.ts::a handover quotes every request in a long chat word for word, in order, with the replies and no tool output`
 - Environment: Node test runner; no provider, no network.
 - Known gaps: The digest builder is called directly. Bytes stand in for tokens at four bytes a token; a model that tokenises a language poorly may still use more of its window than that.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/handover-910.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit a60b720fcc91546815699b31d12242bed9e42986
 
 <a id="mus-spec-03-910m"></a>
 #### MUS-SPEC-03-910M: Requests are shortened last, and what is left out is counted
@@ -971,7 +971,7 @@ A chat's lane (Claude Code, the router's Messages API or the Codex client) is ch
 - Test: `packages/agent-app/tests/handover-910.test.ts::when the budget cannot hold everything, requests are shortened last and the digest says what it left out`
 - Environment: Node test runner; no provider, no network.
 - Known gaps: The cut for a long request keeps 70% head and 30% tail; whether the middle mattered is not judged.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/handover-910.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit a60b720fcc91546815699b31d12242bed9e42986
 
 <a id="mus-spec-03-910n"></a>
 #### MUS-SPEC-03-910N: Replies fill what the requests leave
@@ -982,7 +982,7 @@ A chat's lane (Claude Code, the router's Messages API or the Codex client) is ch
 - Test: `packages/agent-app/tests/handover-910.test.ts::replies fill what the requests leave, newest first and shortened to 4 KB, and the newest reply is always carried`
 - Environment: Node test runner; no provider, no network.
 - Known gaps: Replies are cut by their start; the end of a long reply (often its conclusion) is not kept.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/handover-910.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit a60b720fcc91546815699b31d12242bed9e42986
 
 <a id="mus-spec-03-910o"></a>
 #### MUS-SPEC-03-910O: The budget follows the model that will read it
@@ -993,7 +993,7 @@ A chat's lane (Claude Code, the router's Messages API or the Codex client) is ch
 - Test: `packages/agent-app/tests/handover-910.test.ts::the handover budget follows the new model’s window: a fifth of it at four bytes a token, never under 24 KB or over 256 KB`
 - Environment: Node test runner.
 - Known gaps: The four bytes a token and the fifth are estimates, not measurements of any one tokenizer.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/handover-910.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit a60b720fcc91546815699b31d12242bed9e42986
 
 <a id="mus-spec-03-910p"></a>
 #### MUS-SPEC-03-910P: An engine switch carries the earlier requests
@@ -1004,7 +1004,7 @@ A chat's lane (Claude Code, the router's Messages API or the Codex client) is ch
 - Test: `packages/agent-app/tests/handover-910.test.ts::after an engine switch the first message there carries every earlier request word for word, sized by the new model’s window`
 - Environment: Node test runner; the service with a scripted provider; no network.
 - Known gaps: A scripted provider stands in for the engines; what a real model does with the handover is not tested.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/handover-910.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit a60b720fcc91546815699b31d12242bed9e42986
 
 <a id="mus-spec-03-910q"></a>
 #### MUS-SPEC-03-910Q: A missing thread is reseeded with every earlier request
@@ -1015,7 +1015,7 @@ A chat's lane (Claude Code, the router's Messages API or the Codex client) is ch
 - Test: `packages/agent-app/tests/handover-910.test.ts::a thread that went missing is reseeded with every earlier request, not the one being sent`
 - Environment: Node test runner; the service with a scripted provider; no network.
 - Known gaps: The reset is triggered by the scripted provider, not by a real expired thread.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/handover-910.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit a60b720fcc91546815699b31d12242bed9e42986
 
 ### Merged model catalogs (#914)
 
