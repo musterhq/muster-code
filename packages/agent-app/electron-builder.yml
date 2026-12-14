@@ -37,6 +37,7 @@ asarUnpack:
   - node_modules/@napi-rs/**
   - dist/runtime/resources/**
   - dist/runtime/muster-write{,.exe}
+  - dist/runtime/git-shell.cjs
   - dist/main/browser-mcp.cjs
   - dist/main/computer-mcp.cjs
   - dist/main/muster-computer

@@ -3,6 +3,7 @@ import {spawn as nodeSpawn, type ChildProcess} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
 import {cliSpawn, jsonLines, text} from './shared.ts';
 import type {AdapterRunInput, AdapterRunResult, RunnableAdapter} from './types.ts';
+import {shellAccountEnvironment} from '../git-shell-accounts.ts';
 
 /**
  * Shared plumbing for the user's own agent CLIs (Cursor, Gemini, Grok). The protocol and flag details follow each
@@ -31,7 +32,8 @@ export function cleanAgentEnv(base: NodeJS.ProcessEnv, own: readonly string[], r
     const sep = process.platform === 'win32' ? ';' : ':';
     if (dir && !(env.PATH ?? '').split(sep).includes(dir)) env.PATH = env.PATH ? `${env.PATH}${sep}${dir}` : dir;
   }
-  return env;
+  // #911: git and gh the CLI's shell runs pick the GitHub account for the repository's owner.
+  return {...env, ...shellAccountEnvironment(env)};
 }
 
 export {killOwned as killTree} from '../owned-process.ts';

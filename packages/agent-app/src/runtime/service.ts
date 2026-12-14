@@ -1,5 +1,7 @@
 import { applyPendingRestore } from './backups.ts';
 import {configureGitHubAccounts} from './github-accounts.ts';
+import {configureShellAccounts, refreshOwnerIdentities} from './git-shell-accounts.ts';
+import {unpackedPath} from './unpacked-path.ts';
 import {isRemoteFolderPath} from '../shared/domains/remote-protocol.ts';
 import { APPROVAL_SHOWN_EVENT } from './turn-ledger.ts';
 import { addMemory, listMemory, searchMemory, inspectMemoryStore, isVisibleInScopes, projectMemoryScope } from './memory-adapter.ts';
@@ -166,6 +168,12 @@ export function createAgentService(options: { dataDir: string; onEvent(event: Ag
   setIconDownscaler(options.downscaleIcon);
   applyPendingRestore(options.dataDir);
   configureGitHubAccounts(options.dataDir);
+  // #911: git and gh in agent shells and the terminal follow the same account choice. The helper is the bundled git-shell.cjs
+  // (Electron as Node), so it exists only in a built app; source runs and tests leave every shell exactly as it is.
+  if (typeof __dirname === 'string') {
+    configureShellAccounts({dataDir: options.dataDir, execPath: process.execPath, script: unpackedPath(join(__dirname, 'git-shell.cjs'))});
+    void refreshOwnerIdentities(options.dataDir).catch(() => undefined);
+  }
   setProviderListingStore(join(options.dataDir, 'provider-listings'));
   const store = new AgentStore(options.dataDir);
   // M4 (#319): ids merged by the duplicate-folder migration are remapped in the stores that keep their own database files.

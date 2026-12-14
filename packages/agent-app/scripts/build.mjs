@@ -112,6 +112,8 @@ const builds = [
   // The muster_browser MCP server Codex spawns per chat (Electron as node); it only forwards to main's local bridge.
   { ...common, entryPoints: [src('main', 'agent-tools', 'browser-mcp.ts')], outfile: dist('main', 'browser-mcp.cjs'), platform: 'node', format: 'cjs', target: 'node22' },
   { ...common, entryPoints: [src('main', 'agent-tools', 'computer-mcp.ts')], outfile: dist('main', 'computer-mcp.cjs'), platform: 'node', format: 'cjs', target: 'node22' },
+  // #911: git's credential helper and the `gh` wrapper that agent shells and the terminal run (Electron as Node, one short process per call).
+  { ...common, entryPoints: [src('runtime', 'git-shell-cli.ts')], outfile: dist('runtime', 'git-shell.cjs'), platform: 'node', format: 'cjs', target: 'node22' },
   {
     ...common,
     entryPoints: [src('preload', 'index.ts')],

@@ -77,6 +77,22 @@ export async function accountFor(repo:string, recheck = false):Promise<Choice | 
   return best;
 }
 
+/** The owners learned so far and the account each one uses. Metadata only, never a token. */
+export function knownOwners():Array<{owner:string; login:string}> {
+  return file ? mappings(file).map(({owner,login}) => ({owner,login})) : [];
+}
+
+/** The commit identity GitHub reports for a signed-in account: its name, and its public or noreply email. */
+export async function accountIdentity(login:string):Promise<{name:string; email:string} | undefined> {
+  const account = await credentials(login);
+  if (!account) return;
+  try {
+    const user = JSON.parse(await gh(['api','--hostname',host,'user'],account.token));
+    if (user.login !== login || !Number.isSafeInteger(user.id)) return;
+    return {name:user.name || login, email:user.email || `${user.id}+${login}@users.noreply.github.com`};
+  } catch { return; }
+}
+
 /** Read Git's effective origin for each field so conditional and local settings stay in charge. */
 export async function commitAuthorArgs(repo:string | undefined, git:(args:string[])=>Promise<string>):Promise<string[]> {
   if (!repo || !routingEnabled()) return [];
@@ -92,12 +108,10 @@ export async function commitAuthorArgs(repo:string | undefined, git:(args:string
   if (!name && !email) return [];
   const account = await accountFor(repo);
   if (!account) return [];
-  try {
-    const user = JSON.parse(await gh(['api','--hostname',host,'user'],account.token));
-    if (user.login !== account.login || !Number.isSafeInteger(user.id)) return [];
-    const args:string[] = [];
-    if (name) args.push('-c',`user.name=${user.name || account.login}`);
-    if (email) args.push('-c',`user.email=${user.email || `${user.id}+${account.login}@users.noreply.github.com`}`);
-    return args;
-  } catch { return []; }
+  const identity = await accountIdentity(account.login);
+  if (!identity) return [];
+  const args:string[] = [];
+  if (name) args.push('-c',`user.name=${identity.name}`);
+  if (email) args.push('-c',`user.email=${identity.email}`);
+  return args;
 }

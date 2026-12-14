@@ -10,6 +10,7 @@ import {unpackedPath} from './unpacked-path.ts';
 import {sshEnvironment} from './remote/ssh.ts';
 import {homedir} from 'node:os';
 import type {ProcessEvent,TerminalCreate,TerminalInfo,TerminalReplay} from '../shared/process-protocol.ts';
+import {shellAccountEnvironment} from './git-shell-accounts.ts';
 
 export const MAX_TERMINALS=12;
 const MAX_SAVED=24,SAVED_TAIL=64*1024,FLUSH_MS=16,PAUSE_AT=1<<20,MAX_INPUT=1<<20;
@@ -54,7 +55,8 @@ export function terminalEnvironment(shell:string):NodeJS.ProcessEnv {
   if(process.platform==='win32')return {...process.env,TERM:'xterm-256color',COLORTERM:'truecolor',TERM_PROGRAM:'Muster'};
   const env:NodeJS.ProcessEnv={PATH:process.env.PATH??'/usr/bin:/bin:/usr/sbin:/sbin',TERM:'xterm-256color',COLORTERM:'truecolor',TERM_PROGRAM:'Muster',SHELL:shell,LANG:process.env.LANG||'en_US.UTF-8'};
   for(const key of ['HOME','USER','LOGNAME','TMPDIR','LC_ALL','LC_CTYPE','SSH_AUTH_SOCK'])if(process.env[key])env[key]=process.env[key];
-  return env;
+  // #911: git and gh in the terminal pick the GitHub account for the repository's owner. A login shell may rebuild PATH and drop the gh wrapper; git keeps working because its config comes from GIT_CONFIG_GLOBAL.
+  return {...env,...shellAccountEnvironment(env)};
 }
 
 /** Interactive PTYs owned by the main process. They die with Muster (no detached daemon);
