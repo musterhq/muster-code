@@ -127,11 +127,11 @@ test('retry resends the latest turn with a new requestId and refuses older turns
   assert.deepEqual(users,['one','two']);
 });
 
-test('transcript digest keeps the newest 30 items within 24 KB, oldest first, and skips tool output',()=>{
+test('transcript digest keeps every message that fits within 24 KB, oldest first, and skips tool output',()=>{
   const item=(n:number,kind:TimelineItem['kind'],text:string):TimelineItem=>({id:`i${n}`,chatId:'c',kind,text,createdAt:'2026-01-01T00:00:00.000Z',...(kind==='tool'?{status:'completed',data:{name:'npm test',output:'SECRET OUTPUT'}}:{})});
   const many=Array.from({length:40},(_,n)=>item(n,n%2?'assistant':'user',`message ${n}`));
   const digest=transcriptDigest(many);
-  assert.doesNotMatch(digest,/message 9\b/);assert.match(digest,/message 10\b/);assert.match(digest,/message 39\b/);
+  for(let n=0;n<40;n++)assert.match(digest,new RegExp(`message ${n}\\b`),`message ${n} fits, so it is carried`);
   assert.ok(digest.indexOf('message 10')<digest.indexOf('message 11'));
   assert.ok(Buffer.byteLength(transcriptDigest(Array.from({length:30},(_,n)=>item(n,'user','x'.repeat(5000)))))<=FORK_DIGEST_BYTES+400);
   const tools=transcriptDigest([item(1,'tool','npm test\nSECRET OUTPUT')]);
@@ -158,7 +158,7 @@ test('an edit refused before dispatch leaves no empty fork behind, and a refused
 });
 
 // Spec: MUS-SPEC-03-463A (docs/spec/clauses/03-providers-models-and-accounts.md#mus-spec-03-463a)
-test('digest on a busy turn still leads with the task: first request, last 5 user messages, last summary and git state',async t=>{
+test('digest on a busy turn still leads with the task: first request, every user message, last summary and git state',async t=>{
   const repo=await directory(t),run=(...a:string[])=>execFileSync('git',['-C',repo,...a],{stdio:'ignore'});
   run('init','-q','-b','feature-x');await writeFile(join(repo,'a.txt'),'a');run('add','.');run('-c','user.name=t','-c','user.email=t@t','commit','-qm','init');await writeFile(join(repo,'dirty.txt'),'x');
   const item=(n:number,kind:TimelineItem['kind'],text:string):TimelineItem=>({id:`i${n}`,chatId:'c',kind,text,createdAt:'2026-01-01T00:00:00.000Z',...(kind==='tool'?{status:'completed',data:{name:text}}:{})});
@@ -168,8 +168,7 @@ test('digest on a busy turn still leads with the task: first request, last 5 use
   for(let k=0;k<30;k++)items.push(item(600+k,'tool',`late-tool-${k}`));
   const digest=transcriptDigest(items,repo);
   assert.match(digest,/FIRST-TASK build the importer/);
-  for(const n of [4,5,6,7,8])assert.match(digest,new RegExp(`ask-${n}\\b`));
-  assert.doesNotMatch(digest,/ask-3\b/);
+  for(const n of [1,2,3,4,5,6,7,8])assert.match(digest,new RegExp(`ask-${n}\\b`));
   assert.match(digest,/LAST-SUMMARY importer half done/);
   assert.match(digest,/Branch: feature-x/);assert.match(digest,/\?\? dirty\.txt/);
   assert.ok(digest.indexOf('FIRST-TASK')<digest.indexOf('late-tool-29'));
