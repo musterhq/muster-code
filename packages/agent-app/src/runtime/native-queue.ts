@@ -17,6 +17,9 @@ export interface NativeQueueHost {
   native: NativeThreadBridge | undefined;
   /** Rows changed (mirrored, sent natively, fell back): re-emit the snapshot. */
   changed(chatId: string): void;
+  /** #920: a chat whose turns must start from Muster, not the app-server (a faster tier the person asked for is kept by the
+   *  provider for the turns after it, and only Muster's own dispatch states the tier on every turn). */
+  dispatchedByMuster?(chatId: string): boolean;
 }
 
 const plain = (item: QueuedMessage) => !item.attachmentIds.length && !item.skillIds?.length && !item.pluginIds?.length && !item.effort;
@@ -56,9 +59,9 @@ export function createNativeQueueMirror(host: NativeQueueHost) {
     const native = host.native!;
     try {
       const rows = queue.list(chatId);
-      if (!plain(item) || rows.some(entry => entry.id !== item.id && !queue.nativeId(entry.id) && !mirroring.has(entry.id))) {
+      if (!plain(item) || host.dispatchedByMuster?.(chatId) || rows.some(entry => entry.id !== item.id && !queue.nativeId(entry.id) && !mirroring.has(entry.id))) {
         // A row that needs Muster's send path joins the queue: the whole queue goes back to Muster.
-        if (!plain(item)) await unmirrorAll(chatId);
+        if (!plain(item) || host.dispatchedByMuster?.(chatId)) await unmirrorAll(chatId);
         return false;
       }
       if (!(await native.supports(chatId, 'queue'))) return false;

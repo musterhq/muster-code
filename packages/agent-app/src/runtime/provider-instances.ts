@@ -6,6 +6,7 @@ import {homedir} from 'node:os';
 import {join,isAbsolute} from 'node:path';
 import type {ProviderInfo} from '../shared/protocol.ts';
 import {catalogPricing,type ExcludedModel} from '../shared/model-catalog.ts';
+import {fastTierFromCatalog} from '../shared/fast-mode.ts';
 import type {RunnableAdapter, Validation} from './adapters/types.ts';
 import {CODEX_LAUNCHER, findBinary, locateCli, Validator} from './adapters/shared.ts';
 import {unpackedPath} from './unpacked-path.ts';
@@ -88,8 +89,9 @@ export function catalogModels(family:'openai-direct'|'gateway'|(string&{}),list:
     const window=typeof entry.context_window==='number'&&entry.context_window>0?entry.context_window:typeof entry.contextWindow==='number'&&entry.contextWindow>0?entry.contextWindow:undefined;
     const search=entry.supports_search_tool??entry.supportsSearchTool;
     const pricing=catalogPricing(entry);
+    const fast=fastTierFromCatalog(entry);
     const limit=typeof entry.auto_compact_token_limit==='number'&&entry.auto_compact_token_limit>0?entry.auto_compact_token_limit:typeof entry.autoCompactTokenLimit==='number'&&entry.autoCompactTokenLimit>0?entry.autoCompactTokenLimit:undefined;
-    models.push({id:model,name,...catalogEfforts(entry),...(images!==undefined?{images}:{}),...(typeof search==='boolean'?{toolSearch:search}:{}),...(window?{contextWindow:window,contextWindowSource:'catalog' as const}:{}),...(limit?{autoCompactTokenLimit:limit}:{}),...(pricing?{pricing}:{})});
+    models.push({id:model,name,...catalogEfforts(entry),...(images!==undefined?{images}:{}),...(typeof search==='boolean'?{toolSearch:search}:{}),...(fast?{fast}:{}),...(window?{contextWindow:window,contextWindowSource:'catalog' as const}:{}),...(limit?{autoCompactTokenLimit:limit}:{}),...(pricing?{pricing}:{})});
   });
   if(list.length>MAX_CATALOG_ENTRIES)excluded.push({id:'catalog-overflow',name:`${list.length-MAX_CATALOG_ENTRIES} more catalog entries`,reason:`Only the first ${MAX_CATALOG_ENTRIES} catalog entries are read.`});
   return {models,excluded};
