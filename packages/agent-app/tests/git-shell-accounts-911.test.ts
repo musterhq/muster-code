@@ -308,9 +308,12 @@ test('when no signed-in account can reach the repository, the person’s own cre
     assert.equal(pushed.status, 0, pushed.out);
     assert.ok(readFileSync(host.log, 'utf8').includes(`gamma ${typed}`), 'the person’s helper answered when Muster had no account to offer');
     assert.equal(owners().find(row => row.owner === 'gamma'), undefined, 'nothing is remembered for an owner no account reached');
+    // Whether git also approves a credential that came from a helper depends on its version (2.55 does not, older ones do),
+    // and the person's helper is right to hear about it either way. Count only the two calls made below.
+    writeFileSync(log, '');
     seed([{owner: 'beta', login: 'bob-b'}]);
     const helper = join(data, 'git', 'bin', 'git-credential-muster');
-    const store = (username: string) => spawnSync(helper, ['store'], {input: `protocol=https\nhost=github.com\npath=beta/app.git\nusername=${username}\npassword=secret\n\n`, env: shellEnv(), encoding: 'utf8'});
+    const store = (username: string) => spawnSync(helper, ['store'], {input: `protocol=https\nhost=github.com\npath=beta/app.git\nusername=${username}\npassword=secret\n\n`, cwd: home, env: shellEnv(), encoding: 'utf8'});
     store('bob-b');
     store('typed-by-person');
     const calls = readFileSync(log, 'utf8').trim().split('\n');
