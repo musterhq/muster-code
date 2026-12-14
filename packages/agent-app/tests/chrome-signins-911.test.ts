@@ -152,7 +152,7 @@ test('a page opens in the store that holds a sign-in for it, the last one used w
   assert.equal(make().siteProfile('https://mail.google.com/'), 'chrome-profile-1', 'and it survives a restart');
   const saved = readFileSync(indexFile, 'utf8');
   for (const secret of ['PERSONAL-GOOGLE-SECRET', 'WORK-GOOGLE-SECRET', 'JIRA-SECRET', 'TRACKER-SECRET']) assert.ok(!saved.includes(secret), 'no cookie value is written to the index');
-  assert.ok(saved.includes('acme.atlassian.net'));
+  assert.deepEqual(Object.keys(JSON.parse(saved).profiles['chrome-profile-1'].sites).sort(), ['acme.atlassian.net', 'google.com'], 'the host names are what the index keeps');
   for (const name of ['_ga', '_gid', '_fbp', '__utma', 'OptanonConsent', 'cf_clearance']) assert.equal(looksSignedIn({name, httpOnly: true}), false, `${name} is a tracker or a challenge, not a sign-in`);
   for (const name of ['sessionid', 'auth_token', 'SID', 'cloud.session.token']) assert.equal(looksSignedIn({name, httpOnly: name === 'SID'}), true, `${name} is a sign-in`);
 });
