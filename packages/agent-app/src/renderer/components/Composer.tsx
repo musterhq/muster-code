@@ -8,6 +8,7 @@ import { forkChat } from '../messageActions';
 import { runMenuAction } from '../menuActions';
 import { discardAttachment, listAttachments, previewAttachment, readFileBase64, runtimeMessage, stageAttachment } from '../composerBridge';
 import { ModelPicker } from './ModelPicker';
+import { creditsLine, useFast } from '../fastChoice';
 import { isCompactCommand } from '../../shared/compact-command';
 import { createChat, flushComposerDraft, getState, openCompareScreen, loadPlugins, loadProviders, loadSkills, refreshProvidersQuietly, notifyError, notifySuccess, openAppSettings, openBrowserTab, openFile, openPluginsScreen, openProjectsScreen, openTab, selectChat, sendMessage, setComposerDraft, setFollowUpMode, snapshotRevision, stopChat, updateChat } from '../store';
 import { ADD_CONTEXT_EVENT, loadComposerMemory, normalizeContextChip, saveComposerMemory, serializeContext, type ContextChip } from '../composerContext';
@@ -288,6 +289,8 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
   const [efforts, setEfforts] = useState<Record<string, ReasoningEffort>>(() => effortMemory ??= readLocal(EFFORT_KEY, {}, isRecord));
   const [pluginMru, setPluginMru] = useState<string[]>(() => readLocal(PLUGIN_MRU_KEY, [], isStrings));
   const [modelError, setModelError] = useState('');
+  const [fastError, setFastError] = useState('');
+  const [fastPending, setFastPending] = useState(false);
   const [modelChanging, setModelChanging] = useState(false);
   const modelPending = useRef(false);
   const modelPopover = useRef<HTMLDivElement>(null);
@@ -302,6 +305,8 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
   const modelEfforts = selectedModel?.efforts ?? REASONING_EFFORTS;
   const storedEffort = efforts[chat.id];
   const effort: ReasoningEffort = storedEffort && modelEfforts.includes(storedEffort) ? storedEffort : selectedModel?.defaultEffort ?? 'medium';
+  // #920: opt-in Fast. The runtime decides at send time from the selected account's own credits; this only shows and records the choice.
+  const fast = useFast(chat, modelOpen);
   const skills = state.skills.value ?? [];
   const plugins = [...(state.plugins.value ?? [])].sort((a, b) => {
     const rank = (plugin: PluginEntry) => { const index = pluginMru.indexOf(plugin.name); return index < 0 ? Infinity : index; };
@@ -516,6 +521,14 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
     effortMemory = next; setEfforts(next); writeLocal(EFFORT_KEY, next);
     if (running) flash('Reasoning applies to the next turn');
   };
+  const chooseFast = async (on: boolean) => {
+    if (fastPending) return;
+    setFastError(''); setFastPending(true);
+    try {
+      await fast.choose(on);
+      flash(on ? `${fast.tier?.label ?? 'Fast'} on${fast.tier?.extraUsage ? ' · can use more credits' : ''}${running ? ' · applies to the next message' : ''}` : `${fast.tier?.label ?? 'Fast'} off · standard speed${running ? ' from the next message' : ''}`);
+    } catch (cause) { setFastError(cause instanceof Error ? cause.message : 'The Fast choice was not saved.'); } finally { setFastPending(false); }
+  };
   /** Sent attachments leave the strip without being discarded: the runtime now owns them. */
   const dropSent = (ids: string[]) => {
     for (const item of attachmentsRef.current) if (item.ref && ids.includes(item.ref.id) && item.previewUrl?.startsWith('blob:')) URL.revokeObjectURL(item.previewUrl);
@@ -538,7 +551,7 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
     if (running) { void followUp(false); return; }
     if (isCheckoutQueued(chat.id)) { flash('Already queued · starts when the other chat in this folder finishes'); return; }
     recall.current = null;
-    const ids = readyIds, sentContext = new Set(contextChips.map(chip => chip.id)), sentChips = new Set(chips.map(chip => chip.token)), payload = chipPayload(text, chips, vocabulary), goal = chat.goal, body = outgoing(text), extras = { ...payload, ...(storedEffort ? { effort } : {}) };
+    const ids = readyIds, sentContext = new Set(contextChips.map(chip => chip.id)), sentChips = new Set(chips.map(chip => chip.token)), payload = chipPayload(text, chips, vocabulary), goal = chat.goal, body = outgoing(text), extras = { ...payload, ...(storedEffort ? { effort } : {}), ...(fast.explicit !== undefined ? { fast: fast.explicit } : {}) };
     // CHAT-06: another chat running in this checkout → worktree / queue / run anyway / cancel, before anything starts.
     void sendWithCheckoutGuard(chat.id, { hasAttachments: ids.length > 0 }, target => sendMessage(target, body, extras, target === chat.id ? ids : [])).then(sent => {
       if (!sent || currentDraft.current.chatId !== chat.id) return;
@@ -1222,7 +1235,11 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
         optionTitle={model => running && model.providerId !== currentProvider ? `Switch to ${model.provider} after this run` : undefined}
         onManageHidden={() => { setModelOpen(false); openAppSettings('models'); }}
         notes={running && <p className="model-picker-note">Applies to the next turn · other providers after this run</p>}
-        efforts={modelEfforts} effort={effort} onEffort={chooseEffort} />
+        efforts={modelEfforts} effort={effort} onEffort={chooseEffort}
+        fast={fast.tier ? { label: fast.tier.label, speed: fast.tier.speed, extraUsage: fast.tier.extraUsage, enabled: fast.enabled, pending: fastPending, error: fastError || undefined,
+          credits: fast.reading && !fast.status ? 'Reading credits…' : creditsLine(fast.status?.credits),
+          fallback: fast.status?.decision && !fast.status.decision.request ? (fast.enabled ? fast.status.decision.reason : `If you turn this on: ${fast.status.decision.reason}`) : undefined } : undefined}
+        onFast={on => void chooseFast(on)} />
     </div>}
     <div className="composer-options" role="toolbar" aria-label="Message options">
       <div className="composer-toolbar-left">
@@ -1250,7 +1267,7 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
           <ProviderUsageHover providerId={chat.providerId || undefined}>
           <button ref={modelTrigger} data-testid="composer-model" type="button" className="composer-model-button" aria-label={`Model: ${modelName}`} aria-haspopup="dialog" aria-expanded={modelOpen} disabled={state.providers.phase === 'loading' && !modelOptions.length}
             title={modelTitle} data-provider-missing={providerMissing || !chat.providerId ? 'true' : undefined} onClick={() => { setMenu(null); setModelError(''); setModelOpen(value => !value); }}>
-            <span className="composer-model">{modelName}</span>{modelEfforts.length > 0 && <span className="composer-effort-label">{EFFORT_LABELS[effort]}</span>}<ChevronDown size={12} aria-hidden="true" />
+            <span className="composer-model">{modelName}</span>{modelEfforts.length > 0 && <span className="composer-effort-label">{EFFORT_LABELS[effort]}</span>}{fast.tier && fast.enabled && <span className={`composer-fast-label${fast.willUse ? '' : ' is-paused'}`} data-testid="composer-fast-label">{fast.willUse ? fast.tier.label : `${fast.tier.label} paused`}</span>}<ChevronDown size={12} aria-hidden="true" />
           </button>
           </ProviderUsageHover>
           {modelError && <span className="composer-model-error" role="alert">{modelError}</span>}
