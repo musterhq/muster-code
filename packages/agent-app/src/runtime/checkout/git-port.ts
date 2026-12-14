@@ -126,11 +126,12 @@ export const realGit: GitPort = {
     try {
       await git(path, ['add', '-A']);
       if ((await git(path, ['status', '--porcelain'])).trim() === '') return { committed: false, message: 'Nothing to commit.' };
-      // The person's own identity (their git config): Muster never invents an author.
-      const name = (await git(path, ['config', 'user.name']).catch(() => '')).trim(), email = (await git(path, ['config', 'user.email']).catch(() => '')).trim();
-      if (!name || !email) return { committed: false, message: 'Git has no name and email set on '+device().lower+' (git config user.name / user.email), so Muster cannot commit for you.' };
       const remote = routingEnabled() ? await git(path,['remote','get-url','origin']).catch(() => '') : '';
       const author = await commitAuthorArgs(githubWebUrl(remote)?.slice('https://github.com/'.length), args => git(path,args));
+      // Check the exact config used for this commit, including verified account defaults.
+      const field = async (key:string) => (await git(path,[...author,'config',key]).catch(() => '')).trim();
+      const [name,email] = await Promise.all([field('user.name'),field('user.email')]);
+      if (!name || !email) return { committed: false, message: 'Git has no name and email set on '+device().lower+' (git config user.name / user.email), so Muster cannot commit for you.' };
       await git(path, [...author,'commit', '-q', '-m', message]);
       return { committed: true, message: 'Committed.' };
     } catch (cause) { return { committed: false, message: `Could not commit: ${cause instanceof Error ? cause.message.split('\n')[0] : String(cause)}` }; }

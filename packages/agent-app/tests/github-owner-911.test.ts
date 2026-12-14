@@ -78,17 +78,21 @@ else process.exit(1);
   git('config','gc.auto','0');
   git('remote','add','origin','git@github.com:Team/app.git');
   const global = '[user]\n name = Global\n email = global@example.test\n';
-  writeFileSync(join(dir,'.gitconfig'),global);
   const commit = async (mode:string) => {
     writeFileSync(join(dir,'file'),mode);
     git('add','file');
     const {revision} = await gitStatus(dir);
-    if (mode === 'checkout') assert.ok((await realGit.commitAll(dir,mode)).committed);
+    if (mode.startsWith('checkout')) {
+      const result = await realGit.commitAll(dir,mode);
+      assert.ok(result.committed,result.message);
+    }
     else if (mode === 'pane') await mutateGit(dir,'commit',revision,[],mode);
     else await commitGit(dir,{revision,message:mode,...(mode === 'agent' ? {identity:{name:'Agent',email:'agent@example.test'}} : {})});
     return git('log','-1','--format=%an <%ae>');
   };
   const config = git('config','--local','--list');
+  assert.equal(await commit('checkout-no-global'),'Bob <42+bob@users.noreply.github.com>');
+  writeFileSync(join(dir,'.gitconfig'),global);
   for (const mode of ['normal','pane','checkout']) assert.equal(await commit(mode),'Bob <42+bob@users.noreply.github.com>');
   assert.equal(git('config','--local','--list'),config);
   assert.equal(readFileSync(join(dir,'.gitconfig'),'utf8'),global);

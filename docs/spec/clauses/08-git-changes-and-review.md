@@ -727,7 +727,7 @@ Boundaries:
 #### MUS-SPEC-08-911B: Choose the author for in-app commits
 
 - Precondition: A GitHub repository has a mapped account and a plain global git identity.
-- Action: Commit from the changes pane and checkout workflow, then with conditional, local and agent identities.
+- Action: Commit through checkout without a configured identity, then from the changes pane and checkout workflow with global, conditional, local and agent identities.
 - Expected result: Agent overrides local, local overrides conditional, conditional overrides account, account overrides global. No persistent git config edits.
 - Test: `packages/agent-app/tests/github-owner-911.test.ts::Muster commits use the owner account below explicit identities`
 - Environment: Temporary git repository and isolated gh executable.
