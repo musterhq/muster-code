@@ -82,7 +82,7 @@ import { autoApprove, type AutoApproval } from './auto-approval.ts';
 import { createSkill } from './skill-authoring.ts';
 import { exportChat, isChatExportFormat } from './chat-export.ts';
 import { redactSecrets } from './secret-redaction.ts';
-import { transcriptDigest } from './chat-fork.ts';
+import { handoverBudget, transcriptDigest } from './chat-fork.ts';
 import { applyRestore, externalActions, ownedPaths, planRestore, resolveOwnedPaths } from './edit-restore.ts';
 import { ChatSearchIndex } from './chat-search.ts';
 import { isGitWorkTree } from './review-baseline.ts';
@@ -811,7 +811,8 @@ export function createAgentService(options: { dataDir: string; onEvent(event: Ag
     // Only Codex runs commands inside Muster's workspace sandbox; Claude Code runs them on the host.
     const autoSandboxed = selectedProvider.driver === 'codex-app-server';
     // A fork (or a replaced turn) starts a fresh provider conversation: carry the visible history once, bounded.
-    const digest = store.needsDigest(chatId) ? transcriptDigest(store.timeline(chatId), cwd) : '';
+    // #910: how much of the earlier conversation to carry follows the window of the model that will read it.
+    const digest = store.needsDigest(chatId) ? transcriptDigest(store.timeline(chatId), cwd, handoverBudget(effectiveContextWindow(withUserWindow(selectedProvider.models.find(entry => entry.id === chat.model), domainHooks.contextWindowOverride(selectedProvider.id, chat.model)), null).tokens)) : '';
     const files = attachments.resolve(chatId, attachmentIds);
     // #450: a queued message leaves the queue in the same transaction that records its receipt.
     const queued = invoked.queued;
@@ -986,7 +987,7 @@ export function createAgentService(options: { dataDir: string; onEvent(event: Ag
             const why = reason ?? 'missing-thread';
             store.appendItem(chatId, 'notice', why === 'replay-expired' ? 'The provider could no longer continue the earlier conversation (it kept no saved state for it), so a fresh one started with a summary of the earlier messages. The displayed chat history is retained.' : why === 'missing-thread' ? 'The saved provider conversation could not be resumed, so a fresh one started with a summary of the earlier messages. The displayed chat history is retained.' : 'This message runs a different way than the earlier ones (models that need it run over the router’s Messages API), so a fresh conversation started with a summary of the earlier messages. The displayed chat history is retained.', 'completed', {kind: 'thread-reset', reason: why});
             scheduleTimeline(chatId);
-            return [transcriptDigest(items.slice(0, Math.max(0, last)), cwd), ...staticBlocks.filter(block => !pendingBlocks.has(block)).map(block => block.text)].filter(Boolean).join('\n\n') || undefined;
+            return [transcriptDigest(items.slice(0, Math.max(0, last)), cwd, handoverBudget(contextWindow)), ...staticBlocks.filter(block => !pendingBlocks.has(block)).map(block => block.text)].filter(Boolean).join('\n\n') || undefined;
           },
           onTurnAccepted: identity => persistIdentity(identity.threadId,identity.turnId,identity.driver),
           onEvent(method, params) {
