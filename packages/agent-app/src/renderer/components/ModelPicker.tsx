@@ -178,7 +178,7 @@ export function ModelPicker(props: ModelPickerProps): React.ReactElement {
           <span className="model-picker-effort-title">{fast.label}{fast.speed ? ` · ${fast.speed} speed` : ''}</span>
           <button type="button" role="switch" className="model-picker-switch" aria-label={`Use ${fast.label} when available`} aria-checked={fast.enabled} disabled={fast.pending} onClick={() => onFast(!fast.enabled)}><span /></button>
         </div>
-        <p className="model-picker-fast-text">Same model and reasoning, faster responses.{fast.extraUsage ? ' Can use more credits than standard speed.' : ''} Used only when this account’s credits cover it.</p>
+        <p className="model-picker-fast-text">Same model and reasoning.{fast.extraUsage ? ' Can use more credits than standard speed.' : ''} Used only when this account’s credits cover it.</p>
         <p className="model-picker-fast-credits" data-testid="model-picker-fast-credits">{fast.credits}</p>
         {fast.fallback && <p className="model-picker-fast-fallback" role="status" data-testid="model-picker-fast-fallback">{fast.fallback}</p>}
         {fast.error && <p className="model-picker-fast-fallback is-error" role="alert">{fast.error}</p>}
