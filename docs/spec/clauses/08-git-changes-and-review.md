@@ -751,7 +751,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/git-shell-accounts-911.test.ts::git push to a repository only the second account can reach sends that account’s token while gh’s active account stays the first`
 - Environment: Real git against a local server that accepts one token per owner; gh is a fixture with two accounts.
 - Known gaps: SSH remotes keep the person’s SSH keys. Windows shells are not wired.
-- Evidence: UNVERIFIED
+- Evidence: local; node --experimental-transform-types --test packages/agent-app/tests/git-shell-accounts-911.test.ts; exit 0; 8 passed, 0 failed, 0 skipped; commit 82752c27b0e0962b336b24ed3533fda4ce2e0e0f
 
 <a id="mus-spec-08-911d"></a>
 #### MUS-SPEC-08-911D: An account that can reach its own repositories, and an explicit token
@@ -762,7 +762,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/git-shell-accounts-911.test.ts::git push uses the active account for its own repositories, and an explicit GH_TOKEN the person set is left alone`
 - Environment: Real git against a local token server; gh fixture.
 - Known gaps: GITHUB_TOKEN and GH_ENTERPRISE_TOKEN share the same code path but are not exercised separately.
-- Evidence: UNVERIFIED
+- Evidence: local; node --experimental-transform-types --test packages/agent-app/tests/git-shell-accounts-911.test.ts; exit 0; 8 passed, 0 failed, 0 skipped; commit 82752c27b0e0962b336b24ed3533fda4ce2e0e0f
 
 <a id="mus-spec-08-911e"></a>
 #### MUS-SPEC-08-911E: A refused push names the account and the next try recovers
@@ -773,7 +773,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/git-shell-accounts-911.test.ts::a push GitHub refuses names the account, and the next try uses the account that can reach the repository`
 - Environment: Real git against a local token server; gh fixture answering 403 for the stale account.
 - Known gaps: Git only reports a rejected credential on a 401. A 403 or 404 on push keeps the old mapping until Muster’s own pull request calls recheck it.
-- Evidence: UNVERIFIED
+- Evidence: local; node --experimental-transform-types --test packages/agent-app/tests/git-shell-accounts-911.test.ts; exit 0; 8 passed, 0 failed, 0 skipped; commit 82752c27b0e0962b336b24ed3533fda4ce2e0e0f
 
 <a id="mus-spec-08-911f"></a>
 #### MUS-SPEC-08-911F: Commits in shells are authored by the repository’s account
@@ -784,7 +784,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/git-shell-accounts-911.test.ts::a commit in an agent shell is authored by the repository’s account, below the repository, the person’s conditional identity and a governance identity`
 - Environment: Real git with Muster’s config in GIT_CONFIG_GLOBAL and a temporary home.
 - Known gaps: Only one level of the person’s conditional includes is read, name and email only.
-- Evidence: UNVERIFIED
+- Evidence: local; node --experimental-transform-types --test packages/agent-app/tests/git-shell-accounts-911.test.ts; exit 0; 8 passed, 0 failed, 0 skipped; commit 82752c27b0e0962b336b24ed3533fda4ce2e0e0f
 
 <a id="mus-spec-08-911g"></a>
 #### MUS-SPEC-08-911G: A token is sent only to github.com over https
@@ -795,7 +795,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/git-shell-accounts-911.test.ts::a token is only ever sent to github.com over https`
 - Environment: Real git against a local server; the helper called directly.
 - Known gaps: GitHub Enterprise hosts are not routed.
-- Evidence: UNVERIFIED
+- Evidence: local; node --experimental-transform-types --test packages/agent-app/tests/git-shell-accounts-911.test.ts; exit 0; 8 passed, 0 failed, 0 skipped; commit 82752c27b0e0962b336b24ed3533fda4ce2e0e0f
 
 <a id="mus-spec-08-911h"></a>
 #### MUS-SPEC-08-911H: gh in shells runs as the repository’s account
@@ -806,7 +806,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/git-shell-accounts-911.test.ts::gh in an agent shell runs as the account for the repository it names or the folder’s remote, and leaves auth alone`
 - Environment: Node with a gh fixture on PATH and a temporary data folder.
 - Known gaps: A login shell that rebuilds PATH can drop the shim; git stays correct because its config comes from GIT_CONFIG_GLOBAL.
-- Evidence: UNVERIFIED
+- Evidence: local; node --experimental-transform-types --test packages/agent-app/tests/git-shell-accounts-911.test.ts; exit 0; 8 passed, 0 failed, 0 skipped; commit 82752c27b0e0962b336b24ed3533fda4ce2e0e0f
 
 <a id="mus-spec-08-911i"></a>
 #### MUS-SPEC-08-911I: Every shell, the terminal and Muster’s own git carry the setup, and nothing secret is written
@@ -817,7 +817,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/git-shell-accounts-911.test.ts::agent shells, the terminal and Muster’s own git carry the account setup, and no token or change to the person’s git config is written`
 - Environment: Node with a temporary home and data folder.
 - Known gaps: Remote hosts get none of it: local paths mean nothing there.
-- Evidence: UNVERIFIED
+- Evidence: local; node --experimental-transform-types --test packages/agent-app/tests/git-shell-accounts-911.test.ts; exit 0; 8 passed, 0 failed, 0 skipped; commit 82752c27b0e0962b336b24ed3533fda4ce2e0e0f
 
 <a id="mus-spec-08-911j"></a>
 #### MUS-SPEC-08-911J: Without an account, the person’s own credential helpers decide
@@ -828,4 +828,4 @@ Boundaries:
 - Test: `packages/agent-app/tests/git-shell-accounts-911.test.ts::when no signed-in account can reach the repository, the person’s own credential helper still decides, and a typed password is still theirs to keep`
 - Environment: Real git against a local server; a temporary home with its own helper script.
 - Known gaps: Git’s own password prompt in a terminal is not shown by the helper; git asks after it answers nothing.
-- Evidence: UNVERIFIED
+- Evidence: local; node --experimental-transform-types --test packages/agent-app/tests/git-shell-accounts-911.test.ts; exit 0; 8 passed, 0 failed, 0 skipped; commit 82752c27b0e0962b336b24ed3533fda4ce2e0e0f
