@@ -15,6 +15,10 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-15-919D](15-settings-and-themes.md#mus-spec-15-919d) | Under OS or in-app reduced motion, active glyphs do not pulse and workspace controls change without animated fades or movement. | [`respect system and app motion preferences`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
+| [MUS-SPEC-15-919C](15-settings-and-themes.md#mus-spec-15-919c) | A focused close on an inactive pin is visible, the selected title and close stay inside the overflowing strip, add stays reachable and focus follows the surviving tab. | [`navigate overflowing resources and close the last tab`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
+| [MUS-SPEC-15-919B](15-settings-and-themes.md#mus-spec-15-919b) | Toolbar and footer icons and labels line up, the folder row shows a visible focus ring, and Browse files opens that folder in the workspace. | [`open folder files from the focused sidebar`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
+| [MUS-SPEC-15-919A](15-settings-and-themes.md#mus-spec-15-919a) | Expanding mixed activity shows unboxed, distinct tool glyphs with readable actions, while standalone preview marks keep their tint. | [`expand mixed activity and inspect a browser step`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
 | [MUS-SPEC-15-398C](15-settings-and-themes.md#mus-spec-15-398c) | The sidebar collapses at 900 and returns when widened. | [`at 900 pixels the sidebar steps aside and returns when widened`](../../../packages/agent-app/tests/responsive-nav.test.ts) |
 | [MUS-SPEC-15-398B](15-settings-and-themes.md#mus-spec-15-398b) | Both surfaces add the parent folder's name (the parent path when those also match) so the folders and chats can be told apart. | [`duplicate folder names and search results show their parent folders`](../../../packages/agent-app/tests/ui-sweep-dom.tsx) |
 | [MUS-SPEC-15-398A](15-settings-and-themes.md#mus-spec-15-398a) | Only the destination has an active highlight. | [`only the visible destination is highlighted after leaving a draft`](../../../packages/agent-app/tests/ui-sweep-dom.tsx) |
@@ -150,4 +154,50 @@ Boundaries:
 - Test: `packages/agent-app/tests/ssh-workspaces-147-dom.tsx::agents on a host sign in with the host’s own login unless you choose to pass your key`
 - Environment: DOM suite (linkedom) with the real RemoteHostsPanel and a stubbed bridge; no ssh.
 - Known gaps: Does not open the Electron window.
+- Evidence: UNVERIFIED
+
+### Sidebar, workspace and activity chrome (#919)
+
+<a id="mus-spec-15-919a"></a>
+#### MUS-SPEC-15-919A: Activity keeps each tool recognizable without preview tiles
+
+- Precondition: A chat contains a browser step, a desktop step and a command.
+- Action: Expand the activity and open a step.
+- Expected result: The summary and rows use unboxed, distinct glyphs with readable actions. Standalone preview marks retain their tint.
+- Test: `packages/agent-app/tests/finishing-919.browser.tsx::expand mixed activity and inspect a browser step`
+- Environment: Real renderer in isolated Chromium with fixture data.
+- Known gaps: No live desktop control.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-15-919b"></a>
+#### MUS-SPEC-15-919B: Navigate folders without a mouse
+
+- Precondition: A folder is open in the sidebar.
+- Action: Focus the folder and use its Browse files action.
+- Expected result: Toolbar and footer icons and labels line up; focus is visible inside the folder row, and Browse files opens that folder in the workspace.
+- Test: `packages/agent-app/tests/finishing-919.browser.tsx::open folder files from the focused sidebar`
+- Environment: Isolated Chromium with fixture folders.
+- Known gaps: No native file picker.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-15-919c"></a>
+#### MUS-SPEC-15-919C: Navigate and close resources in a narrow workspace
+
+- Precondition: Multiple resources including a pinned tab overflow the strip.
+- Action: Focus the inactive pin’s close button, navigate to the last tab and close it.
+- Expected result: The focused close is visible, the selected title and close stay inside the strip, add remains accessible and focus follows the surviving tab.
+- Test: `packages/agent-app/tests/finishing-919.browser.tsx::navigate overflowing resources and close the last tab`
+- Environment: Isolated Chromium with real workspace tabs.
+- Known gaps: No native window resizing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-15-919d"></a>
+#### MUS-SPEC-15-919D: Reduced motion applies across the workspace
+
+- Precondition: The OS or the app requests reduced motion.
+- Action: Inspect running activity and the workspace’s close, fade and disclosure transitions.
+- Expected result: Active glyphs do not pulse and controls change without animated fades or movement.
+- Test: `packages/agent-app/tests/finishing-919.browser.tsx::respect system and app motion preferences`
+- Environment: Isolated Chromium with emulated media and renderer preferences.
+- Known gaps: Native window animations are outside the renderer.
 - Evidence: UNVERIFIED

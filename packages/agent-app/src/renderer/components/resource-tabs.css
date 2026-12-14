@@ -133,6 +133,7 @@ img.workspace-tab-favicon { border-radius: var(--radius-2); object-fit: contain;
 /* Pinned tabs drop the close affordance's reserved width slightly and show a pin glyph instead when not hovered. */
 .workspace-tabs .workspace-tab.is-pinned .workspace-tab-close { opacity: 0; }
 .workspace-tabs .workspace-tab.is-pinned:hover .workspace-tab-close,
+.workspace-tabs .workspace-tab.is-pinned:focus-within .workspace-tab-close,
 .workspace-tabs .workspace-tab.is-pinned.is-active .workspace-tab-close { opacity: 1; }
 .workspace-tab-dirty-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--text-dim); margin-right: 1px; }
 
@@ -229,4 +230,4 @@ img.workspace-tab-favicon { width: 14px; height: 14px; }
 .files-explorer .tree-row { min-height: 26px; border-radius: var(--radius-6); font-size: var(--fs-13); }
 .files-explorer .tree-row[aria-current] { background: var(--bg-active); color: var(--text); }
 .changes-tab .change-row { min-height: 28px; border-radius: var(--radius-6); }
-@media (prefers-reduced-motion: reduce) { .workspace-tabs .workspace-tab, .resource-separator { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .workspace-tabs .workspace-tab, .workspace-tabs .workspace-tab-close, .workspace-tabs-shell::before, .workspace-tabs-shell::after, .resource-separator { transition: none; } }

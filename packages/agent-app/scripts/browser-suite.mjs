@@ -1,0 +1,64 @@
+import {build} from 'esbuild';
+import {spawn} from 'node:child_process';
+import {createServer} from 'node:http';
+import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+export async function browserSuite(name, {reduce=false, capture, theme='light', extra={}}={}) {
+await mkdir(path.join(root, 'dist'), {recursive: true});
+const outdir = await mkdtemp(path.join(root, 'dist/browser-test-'));
+const chromePath = process.env.CHROME_PATH ?? (process.platform === 'darwin' ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : 'chromium');
+let chrome, ws;
+const server = createServer(async (req, res) => {
+  const name = path.basename(new URL(req.url,'http://localhost').pathname) || 'index.html';
+  if (name === 'index.html') {res.end('<html><head><link rel="stylesheet" href="/test.css"><style>html,body,#root{height:100%;margin:0}</style></head><body><div id="root"></div><script type="module" src="/test.js"></script></body></html>'); return;}
+  try {res.setHeader('Content-Type', name.endsWith('.css') ? 'text/css' : 'text/javascript'); res.end(await readFile(path.join(outdir, name)));}
+  catch {res.statusCode = 404; res.end();}
+});
+try {
+  // dom-check.ts reports with process.stdout.write, which a browser page does not have.
+  await build({entryPoints: [path.join(root, `tests/${name}.browser.tsx`)], outfile: path.join(outdir, 'test.js'), bundle: true, platform: 'browser', format: 'esm', jsx: 'automatic', loader: {'.woff2': 'file', '.woff': 'file', '.ttf': 'file'}, define: {'process.env.NODE_ENV': '"production"'}, banner: {js: 'globalThis.process ??= {stdout: {write: text => console.log(String(text).trimEnd())}};'}, logLevel: 'warning'});
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  chrome = spawn(chromePath, ['--headless=new', '--no-sandbox', '--disable-gpu', '--no-first-run', '--remote-debugging-port=0', `--user-data-dir=${path.join(outdir, 'profile')}`, 'about:blank'], {stdio: ['ignore', 'ignore', 'pipe']});
+  const endpoint = await new Promise((resolve, reject) => {
+    let stderr = '';
+    const timeout = setTimeout(() => reject(new Error('Chrome startup timed out')), 15_000);
+    chrome.on('error', reject);
+    chrome.stderr.on('data', chunk => {stderr += chunk; const match = stderr.match(/DevTools listening on (ws:\/\/\S+)/); if (match) {clearTimeout(timeout); resolve(match[1]);}});
+  });
+  const pages = await (await fetch(`http://127.0.0.1:${new URL(endpoint).port}/json/list`)).json();
+  ws = new WebSocket(pages.find(page => page.type === 'page').webSocketDebuggerUrl);
+  await new Promise(resolve => ws.addEventListener('open', resolve, {once: true}));
+  let id = 0;
+  const pending = new Map();
+  ws.addEventListener('message', event => {const message = JSON.parse(event.data); if (typeof message.id !== 'number') return; const done = pending.get(message.id); pending.delete(message.id); if (typeof done === 'function') done(message);});
+  const call = (method, params = {}) => new Promise(resolve => {pending.set(++id, resolve); ws.send(JSON.stringify({id, method, params}));});
+  // A headless page is never focused, so :focus-visible would never match; emulate a focused window.
+  await call('Emulation.setFocusEmulationEnabled', {enabled: true});
+  if (reduce) await call('Emulation.setEmulatedMedia', {features:[{name:'prefers-reduced-motion',value:'reduce'}]});
+  if (capture) await call('Emulation.setDeviceMetricsOverride', {width:1320,height:800,deviceScaleFactor:1,mobile:false});
+  const query = new URLSearchParams({theme, mode:capture?'capture':'test', motion:reduce?'reduce':'normal', ...extra});
+  await call('Page.navigate', {url: `http://127.0.0.1:${server.address().port}/?${query}`});
+  const deadline = Date.now() + 30_000;
+  while (Date.now() < deadline) {
+    const check = await call('Runtime.evaluate', {expression: '!!globalThis.testResult', returnByValue: true});
+    if (check.result?.result?.value) break;
+    await new Promise(resolve => setTimeout(resolve, 50));
+  }
+  const result = await call('Runtime.evaluate', {expression: 'globalThis.testResult', awaitPromise: true, returnByValue: true, timeout: 30_000});
+  if (result.error || result.result?.exceptionDetails || !result.result?.result?.value) throw new Error(JSON.stringify(result));
+  const value = result.result.result.value;
+  if (value && typeof value === 'object' && value.ok === false) throw new Error(`${name} failed: ${JSON.stringify(value)}`);
+  if (capture) {
+    const shot = await call('Page.captureScreenshot', {format:'png'});
+    await writeFile(capture, Buffer.from(shot.result.data, 'base64'));
+  }
+  console.log(`${name}: ${capture?'captured':'PASS'}`, JSON.stringify(value));
+} finally {
+  ws?.close();
+  if (chrome) {chrome.kill(); await new Promise(resolve => chrome.once('exit', resolve));}
+  server.close();
+  await rm(outdir, {recursive: true, force: true});
+}
+}

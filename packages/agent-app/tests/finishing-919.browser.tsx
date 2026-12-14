@@ -1,0 +1,244 @@
+import React from 'react';
+import {createRoot} from 'react-dom/client';
+import {check as domCheck} from './dom-check.ts';
+import {applyThemeTokens, MUSTER_DARK, MUSTER_LIGHT} from '../src/shared/theme';
+import '../src/renderer/styles.css';
+
+const params = new URLSearchParams(location.search);
+const capture = params.get('mode') === 'capture';
+const html = document.documentElement;
+html.dataset.theme = params.get('theme') ?? 'light';
+applyThemeTokens(html, html.dataset.theme === 'dark' ? MUSTER_DARK : MUSTER_LIGHT);
+const folder = {id:'demo', name:'Studio', path:'/fixture/studio'};
+const chats = ['Review the browser flow', 'Release checklist', 'Keyboard navigation', 'Design notes'].map((title,i) => ({
+  title, id:`chat-${i}`, folderId:i===3 ? undefined : folder.id, status:'completed', pinned:i===1,
+  updatedAt:new Date(Date.now()-(i+1)*3600000).toISOString(), archived:false, draft:'', model:'fixture', mode:'agent',
+}));
+const chat = chats[0];
+window.muster = {
+  subscribe:()=>()=>{},
+  invoke:(async (command:string,input:any) => {
+    switch(command) {
+      case 'app.snapshot': return {version:1,chats,folders:[folder],projects:[],activeChatId:chat.id};
+      case 'chat.timeline': return {items:[],revision:0};
+      case 'chat.defaults': return {providerId:'fixture',model:'fixture',source:'runtime'};
+      case 'chat.contextTelemetry': return {usedTokens:null,windowTokens:null,source:null,compacted:false,updatedAt:null};
+      case 'providers.list': return [{id:'fixture',name:'Fixture',available:true,models:[{id:'fixture',name:'Fixture'}]}];
+      case 'artifacts.sideChat.list': return {sideChats:[]};
+      case 'checkout.leases': return {leases:[]};
+      case 'processes.list': case 'processes.attach': return {sessions:[]};
+      case 'browser.status': case 'browser.open': return {owner:input.owner,profileId:'personal',url:'about:blank',title:'Browser',loading:false};
+      case 'files.list': return ['src','README.md','package.json'].map(name=>({name,path:name,kind:name==='src'?'directory':'file'}));
+      case 'files.search': return {entries:[],truncated:false};
+      case 'plugins.list': case 'plugins.inventory': case 'skills.list': return [];
+    }
+  }) as typeof window.muster.invoke,
+};
+
+const faults:string[] = [];
+const nativeError = console.error.bind(console);
+console.error = (...args:unknown[]) => { const text = args.map(String).join(' '); if (text.includes('render fault')) faults.push(text.slice(0, 400)); nativeError(...args); };
+const frame = () => new Promise<void>(resolve => requestAnimationFrame(()=>resolve()));
+async function settle() { await frame(); await frame(); }
+/** Let running CSS transitions reach their end state, so a style is read at rest and not mid-fade. */
+async function atRest() { await settle(); await Promise.all(document.getAnimations().filter(animation => 'transitionProperty' in animation).map(animation => animation.finished.catch(() => undefined))); await settle(); }
+function el(selector:string) {
+  const node = document.querySelector<HTMLElement>(selector);
+  if (!node) throw new Error(`Missing ${selector}`);
+  return node;
+}
+function expect(ok:unknown, message:string) { if (!ok) throw new Error(message); }
+const near = (a:number, b:number, slack=0.6) => Math.abs(a - b) <= slack;
+const inside = (inner:DOMRect, outer:DOMRect, slack=0.6) => inner.left >= outer.left - slack && inner.right <= outer.right + slack && inner.top >= outer.top - slack && inner.bottom <= outer.bottom + slack;
+const alphaOf = (color:string) => { const match = /\/\s*([\d.]+)\s*\)$/.exec(color) ?? /rgba\([^)]*,\s*([\d.]+)\)$/.exec(color); return match ? Number(match[1]) : 1; };
+/** A keyboard focus ring a person can actually see: matched by :focus-visible, drawn, and not a near-transparent hairline. */
+function ringProblem(node:HTMLElement) {
+  const style = getComputedStyle(node);
+  if (!node.matches(':focus-visible')) return 'is not :focus-visible after focus()';
+  if (style.outlineStyle === 'none' || parseFloat(style.outlineWidth) < 1) return `draws no outline (${style.outlineStyle} ${style.outlineWidth})`;
+  if (alphaOf(style.outlineColor) < 0.4) return `draws an outline too faint to see (${style.outlineColor})`;
+  return '';
+}
+const seconds = (list:string) => list.split(',').map(part => parseFloat(part) || 0);
+const longest = (list:string) => Math.max(0, ...seconds(list));
+const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.dataset.motion === 'reduce';
+const failures:{name:string; error:string}[] = [];
+const passed:string[] = [];
+// A named check that records its failure instead of throwing, so one run reports every broken scenario.
+const check = async (name:string, body:() => unknown | Promise<unknown>) => {
+  await domCheck(name, body).then(() => { passed.push(name); }).catch(error => { failures.push({name, error:String(error?.message ?? error)}); });
+};
+async function run() {
+  const store = await import('../src/renderer/store');
+  const {Sidebar} = await import('../src/renderer/components/Sidebar');
+  const {Workspace} = await import('../src/renderer/components/Workspace');
+  const {Timeline} = await import('../src/renderer/components/ChatView');
+  const {ActivityGroup} = await import('../src/renderer/components/ActivityGroup');
+  const {AppGlyph} = await import('../src/renderer/components/AppGlyph');
+  const appMotion = params.get('appMotion');
+  if (appMotion) html.setAttribute('data-motion', appMotion);
+  await store.boot();
+  await store.selectChat(chat.id);
+  store.openTab({id:'browser:demo',kind:'browser',title:'Browser',pinned:true});
+  store.openFilesTab(folder.id,folder.name);
+  store.openTab({id:'processes:demo',kind:'processes',title:'Terminal'});
+  store.activateTab('browser:demo');
+  const step = (i:number, item:Record<string, unknown>, status = 'completed'):any => ({text:'', ...item, id:`step-${i}`, chatId:chat.id, status, createdAt:new Date(Date.now()-(6-i)*1000).toISOString()});
+  const tools = [
+    {kind:'tool',data:{type:'mcpToolCall',server:'muster_browser',tool:'browser_navigate',arguments:{url:'https://studio.test/preview'}}},
+    {kind:'tool',data:{type:'mcpToolCall',server:'muster_computer',tool:'get_app_state',arguments:{app:'Mail'}}},
+    {kind:'tool',data:{type:'commandExecution',command:'npm test -- navigation'}},
+  ];
+  const items:any[] = [
+    {kind:'user',text:'Check the preview and run the navigation tests.'},
+    {kind:'assistant',text:'I’ll check the page first, then verify keyboard navigation.'},
+    ...tools,
+    {kind:'assistant',text:'The preview opened. All 12 navigation tests passed, including moving between tabs and restoring focus after closing one.'},
+  ].map((item, i) => step(i, item));
+  const wide = params.get('wide') === '1';
+  function Page() {
+    return <div className="app" style={{display:'flex',height:'100vh'}}>
+      <nav className="nav" aria-label="Chats and folders" style={{width:260}}><div className="nav-content" style={{width:244}}><div className="nav-chats"><Sidebar/></div></div></nav>
+      <main className="center" style={{display:'flex',flexDirection:'column',flex:1,minWidth:0}}>
+        <header className="chat-head"><span className="chat-head-title">{chat.title}</span></header>
+        <Timeline chatId={chat.id} items={items}/>
+        <div id="standalone-mark" style={{padding:8}}><AppGlyph app="Mail" target="computer"/></div>
+        <div id="running-activity" style={{padding:8}}><ActivityGroup items={tools.map((tool, i) => step(10 + i, tool, i === 2 ? 'running' : 'completed'))}/></div>
+      </main>
+      <aside className="workspace" aria-label="Resources" style={{width:wide ? 440 : 280, flex:'none', display:'flex', flexDirection:'column'}}><div className="right-pane-content"><Workspace/></div></aside>
+    </div>;
+  }
+  createRoot(document.getElementById('root')!).render(<Page/>);
+  await settle(); await settle();
+  if (capture) {
+    // Review captures (scripts pass mode=capture): one state per shot, no assertions.
+    const shot = params.get('shot');
+    if (shot === 'activity') el('.activity-group .activity-summary').click();
+    if (shot === 'tabs') { store.activateTab(`files:${folder.id}`); await settle(); await settle(); el('#resource-tab-browser\\:demo').parentElement!.querySelector<HTMLElement>('.workspace-tab-close')!.focus(); }
+    if (shot === 'sidebar') el('[data-folder-id="demo"] .nav-disclosure').focus();
+    await atRest();
+    (globalThis as any).testResult = {ok:true, capture:shot};
+    return;
+  }
+
+  // Spec: MUS-SPEC-15-919A (docs/spec/clauses/15-settings-and-themes.md#mus-spec-15-919a)
+  await check('expand mixed activity and inspect a browser step', async () => {
+    const group = el('.activity-group');
+    const summary = group.querySelector<HTMLElement>('.activity-summary')!;
+    if (summary.getAttribute('aria-expanded') !== 'true') summary.click();
+    await settle(); await settle();
+    expect(summary.getAttribute('aria-expanded') === 'true', 'the activity summary did not expand');
+    const rows = [...group.querySelectorAll<HTMLElement>('.tool-row-card')];
+    expect(rows.length === 3, `expected a browser step, a desktop step and a command, got ${rows.length} rows`);
+    const marks = [summary, ...rows.map(row => row.querySelector<HTMLElement>('.tool-row-head')!)].map(head => head.querySelector<HTMLElement>('.app-glyph, .tool-glyph')!);
+    const boxed = marks.filter(mark => { const style = getComputedStyle(mark); return style.backgroundImage !== 'none' || (style.backgroundColor !== 'rgba(0, 0, 0, 0)' && style.backgroundColor !== 'transparent') || style.boxShadow !== 'none'; });
+    expect(!boxed.length, `${boxed.length} activity mark(s) are still boxed, tinted tiles (${boxed.map(mark => mark.dataset.app ?? mark.className).join(', ')})`);
+    const tinted = marks.map(mark => ({mark, channels: (getComputedStyle(mark).color.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number)})).filter(({channels}) => Math.max(...channels) - Math.min(...channels) > 12);
+    expect(!tinted.length, `activity marks are not a restrained neutral: ${tinted.map(({mark}) => `${mark.dataset.app ?? mark.className} ${getComputedStyle(mark).color}`).join(', ')}`);
+    const rowColours = new Set(rows.map(row => getComputedStyle(row.querySelector('.app-glyph, .tool-glyph')!).color));
+    expect(rowColours.size === 1, `step marks do not share one colour: ${[...rowColours].join(' | ')}`);
+    const shapes = rows.map(row => [...row.querySelector('.app-glyph, .tool-glyph')!.querySelectorAll('svg')].map(svg => [...svg.classList].find(name => name.startsWith('lucide-') && !name.includes('-', 7)) ?? svg.getAttribute('class')).join());
+    expect(new Set(shapes).size === 3, `browser, app and terminal marks are not distinct: ${shapes.join(' / ')}`);
+    const glyphBoxes = rows.map(row => rect(row.querySelector('.app-glyph, .tool-glyph')!));
+    expect(glyphBoxes.every(box => near(box.left, glyphBoxes[0].left) && near(box.width, glyphBoxes[0].width)), 'row marks do not share one column and width');
+    const iconSizes = rows.map(row => rect(row.querySelector('.app-glyph svg, .tool-glyph svg')!).width);
+    expect(iconSizes.every(size => near(size, iconSizes[0], 1)), `row icons differ in size: ${iconSizes.join(', ')}`);
+    const textLefts = rows.map(row => rect(row.querySelector('.tool-row-text')!).left);
+    expect(textLefts.every(left => near(left, textLefts[0])), 'row text does not line up');
+    const labels = rows.map(row => row.querySelector('.tool-row-hit')!.getAttribute('aria-label'));
+    expect(labels.every((label, i) => label && label.startsWith(['Opened', 'Looked at', 'Ran'][i])), `step actions are not readable: ${labels.join(' / ')}`);
+    const browserRow = rows[0];
+    browserRow.querySelector<HTMLElement>('.tool-row-hit')!.click();
+    await settle(); await settle();
+    expect(browserRow.querySelector('.tool-row-hit')!.getAttribute('aria-expanded') === 'true', 'the browser step did not open');
+    expect((browserRow.querySelector('.tool-row-body')?.textContent ?? '').includes('studio.test'), 'the opened browser step does not show its page');
+    const standalone = getComputedStyle(el('#standalone-mark .app-glyph'));
+    expect(standalone.backgroundImage.includes('gradient'), 'a standalone preview mark lost its tint');
+  });
+
+  // Spec: MUS-SPEC-15-919B (docs/spec/clauses/15-settings-and-themes.md#mus-spec-15-919b)
+  await check('open folder files from the focused sidebar', async () => {
+    const rows = [...document.querySelectorAll<HTMLElement>('.nav-toolbar .tool-button, .nav-footer-action')];
+    expect(rows.length >= 8, `expected the toolbar and footer rows, got ${rows.length}`);
+    const metrics = rows.map(row => ({name: row.textContent, icon: rect(row.querySelector('svg')!), label: rect(row.querySelector('span')!), box: rect(row)}));
+    const bad = (pick:(m:typeof metrics[number]) => number, what:string) => { const values = metrics.map(pick); return values.every(value => near(value, values[0])) ? '' : `${what} differ: ${metrics.map((m, i) => `${m.name} ${values[i].toFixed(1)}`).join(', ')}`; };
+    const misaligned = [bad(m => m.icon.left, 'icon left edges'), bad(m => m.label.left, 'label left edges'), bad(m => m.box.height, 'row heights')].filter(Boolean);
+    expect(!misaligned.length, `toolbar and footer do not line up: ${misaligned.join('; ')}`);
+    const head = el('[data-folder-id="demo"] .nav-section-head');
+    const disclosure = head.querySelector<HTMLElement>('.nav-disclosure')!;
+    disclosure.focus(); await settle();
+    const controls = ['.nav-disclosure', '[aria-label="Browse files in Studio"]', '[aria-label="New chat in Studio"]', '[aria-label="Actions for folder Studio"]'];
+    const faint = controls.map(selector => { const node = head.querySelector<HTMLElement>(selector)!; node.focus(); const problem = ringProblem(node); return problem ? `${selector} ${problem}` : ''; }).filter(Boolean);
+    const chatMain = el('[data-folder-id="demo"] .chat-row.is-active .chat-row-main'); chatMain.focus();
+    const chatProblem = ringProblem(chatMain);
+    expect(!faint.length && !chatProblem, `keyboard focus is not visible in the folder row: ${[...faint, chatProblem && `chat row ${chatProblem}`].filter(Boolean).join('; ')}`);
+    disclosure.focus(); await settle();
+    const browse = head.querySelector<HTMLElement>('[aria-label="Browse files in Studio"]')!;
+    const reachable = [...el('.nav').querySelectorAll<HTMLElement>('button, [tabindex]')].filter(node => node.tabIndex >= 0 && node.getClientRects().length > 0);
+    expect(reachable.indexOf(browse) === reachable.indexOf(disclosure) + 1, 'Browse files is not the next tab stop after its folder');
+    expect(inside(rect(browse), rect(el('.nav-content'))), 'Browse files is clipped by the sidebar');
+    store.activateTab('browser:demo'); await settle();
+    browse.focus(); browse.click(); await settle(); await settle();
+    expect(store.getState().activeTabId === `files:${folder.id}`, `Browse files opened ${store.getState().activeTabId} instead of the folder's files`);
+    expect(document.querySelector('#resource-tab-files\\:demo')?.getAttribute('aria-selected') === 'true', 'the folder files tab is not the selected tab');
+  });
+
+  // Spec: MUS-SPEC-15-919C (docs/spec/clauses/15-settings-and-themes.md#mus-spec-15-919c)
+  await check('navigate overflowing resources and close the last tab', async () => {
+    const strip = el('.workspace-tabs');
+    expect(strip.scrollWidth > strip.clientWidth, `the strip does not overflow (${strip.scrollWidth} in ${strip.clientWidth})`);
+    store.activateTab(`files:${folder.id}`); await settle(); await settle();
+    const pinnedClose = el('#resource-tab-browser\\:demo').parentElement!.querySelector<HTMLElement>('.workspace-tab-close')!;
+    expect(!pinnedClose.closest('.workspace-tab')!.classList.contains('is-active'), 'the pinned tab is still active');
+    pinnedClose.focus(); await atRest();
+    expect(pinnedClose.matches(':focus-visible'), 'the pinned close did not take keyboard focus');
+    expect(getComputedStyle(pinnedClose).opacity === '1', `the focused close button of an inactive pinned tab is invisible (opacity ${getComputedStyle(pinnedClose).opacity})`);
+    const labels = [...strip.querySelectorAll<HTMLElement>('[role="tab"]')];
+    labels[1].focus();
+    labels[1].dispatchEvent(new KeyboardEvent('keydown', {key:'End', bubbles:true, cancelable:true}));
+    await settle(); await settle();
+    const lastId = labels[labels.length - 1].id;
+    expect(document.activeElement?.id === lastId, `End moved focus to ${document.activeElement?.id}, not ${lastId}`);
+    const last = labels[labels.length - 1].closest<HTMLElement>('.workspace-tab')!;
+    expect(last.classList.contains('is-active'), 'the last tab is not selected');
+    const bounds = rect(strip);
+    expect(inside(rect(last.querySelector('.workspace-tab-title')!), bounds), 'the selected title is cut off by the strip');
+    expect(inside(rect(last.querySelector('.workspace-tab-close')!), bounds), 'the selected close button is cut off by the strip');
+    const add = el('.resource-add-trigger');
+    const addBox = rect(add), head = rect(el('.workspace-head'));
+    expect(inside(addBox, head) && document.elementFromPoint(addBox.left + addBox.width / 2, addBox.top + addBox.height / 2)?.closest('.resource-add-trigger'), 'the add button is covered or outside the header');
+    expect(add.getAttribute('aria-label') || add.textContent, 'the add button has no name');
+    const before = [...strip.querySelectorAll('[role="tab"]')].length;
+    last.querySelector<HTMLElement>('.workspace-tab-close')!.click();
+    await settle(); await settle();
+    const after = [...strip.querySelectorAll<HTMLElement>('[role="tab"]')];
+    expect(after.length === before - 1, `closing the last tab left ${after.length} of ${before} tabs`);
+    const selected = after.find(tab => tab.getAttribute('aria-selected') === 'true');
+    expect(selected && document.activeElement === selected, `focus is on ${document.activeElement?.id || document.activeElement?.tagName}, not the surviving selected tab ${selected?.id}`);
+  });
+
+  // Spec: MUS-SPEC-15-919D (docs/spec/clauses/15-settings-and-themes.md#mus-spec-15-919d)
+  await check('respect system and app motion preferences', async () => {
+    const on = reduced();
+    const live = el('#running-activity');
+    const pulsing = [...live.querySelectorAll<HTMLElement>('.app-glyph.is-active, .tool-glyph.is-active')];
+    expect(pulsing.length > 0, 'the running activity has no active glyph');
+    const pulse = (node:Element) => { const style = getComputedStyle(node); return style.animationName !== 'none' && (style.animationIterationCount === 'infinite' || longest(style.animationDuration) > 0.01); };
+    const stillPulsing = pulsing.filter(pulse);
+    const targets = ['.workspace-tab', '.workspace-tab-close', '.workspace-tab-label', '.workspace-tabs-shell', '.tool-chevron', '.tool-glyph', '.app-glyph', '.activity-summary', '.nav-chevron', '.nav-group-panel', '.turn-worked', '.icon-button', '.tool-button', '.nav-footer-action', '.chat-row', '.resource-add-trigger'];
+    const moving:string[] = [];
+    for (const selector of targets) for (const node of document.querySelectorAll(selector)) if (longest(getComputedStyle(node).transitionDuration) > 0.001) { moving.push(`${selector} ${getComputedStyle(node).transitionDuration}`); break; }
+    for (const pseudo of ['::before', '::after']) if (longest(getComputedStyle(el('.workspace-tabs-shell'), pseudo).transitionDuration) > 0.001) moving.push(`.workspace-tabs-shell${pseudo} ${getComputedStyle(el('.workspace-tabs-shell'), pseudo).transitionDuration}`);
+    if (on) {
+      expect(!stillPulsing.length, `${stillPulsing.length} active glyph(s) still pulse under reduced motion`);
+      expect(!moving.length, `these still animate under reduced motion: ${[...new Set(moving)].join('; ')}`);
+    } else {
+      // The control: with no preference the same glyphs pulse and the close button fades, so the reduced run above is not vacuous.
+      expect(stillPulsing.length > 0, 'without a preference the active glyphs should pulse');
+      expect(moving.some(entry => entry.startsWith('.workspace-tab-close')), 'without a preference the close button should fade');
+    }
+  });
+  (globalThis as any).testResult = {ok:failures.length === 0 && faults.length === 0 && passed.length === 4, passed:passed.length, failures, faults, motion:reduced() ? (html.dataset.motion === 'reduce' ? 'app' : 'system') : 'normal', theme:html.dataset.theme};
+}
+const rect = (node:Element) => node.getBoundingClientRect();
+run().catch(error => { (globalThis as any).testResult = {ok:false, failures, faults, error:String(error?.stack ?? error)}; });

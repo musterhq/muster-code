@@ -12,7 +12,7 @@
 }
 .nav-disclosure:hover .nav-section-title,
 .nav-disclosure:focus-visible .nav-section-title { color: var(--text-dim); }
-.nav-disclosure:focus-visible { outline: 1px solid var(--hairline); }
+.nav-disclosure:focus-visible { outline: 1px solid color-mix(in srgb, var(--accent) 68%, transparent); outline-offset: -1px; }
 .nav-disclosure > svg { flex-shrink: 0; color: var(--text-faint); }
 .nav-section-icon { display:inline-flex; align-items:center; justify-content:center; flex:none; width:14px; color:var(--text-faint); }
 .nav-disclosure:hover .nav-section-icon,

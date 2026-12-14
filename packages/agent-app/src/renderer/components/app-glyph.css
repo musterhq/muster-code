@@ -5,3 +5,11 @@
 .app-glyph.is-active { animation: app-glyph-pulse 1.6s ease-in-out infinite; }
 @keyframes app-glyph-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
 @media (prefers-reduced-motion: reduce) { .app-glyph.is-active { animation: none; } }
+/* #919: in activity (the summary and each step) an app mark is a quiet inline glyph like the terminal's, not a tinted tile.
+   Browser, app and terminal stay distinct by shape; standalone marks (the picture-in-picture stack) keep the tinted tile above. */
+.activity-group .app-glyph, .tool-row-card .app-glyph { width: var(--row-glyph, 16px); height: var(--row-glyph, 16px); border-radius: 0; background: none; box-shadow: none; color: var(--text-faint); transition: color 130ms ease; }
+.activity-group .app-glyph > svg, .tool-row-card .app-glyph > svg { width: 15px; height: 15px; }
+.activity-group .app-glyph:has(> .app-glyph-letter), .tool-row-card .app-glyph:has(> .app-glyph-letter) { border-radius: var(--radius-4); box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 45%, transparent); }
+.activity-summary:hover .app-glyph, .activity-group[data-open] > .activity-summary .app-glyph, .tool-row-head:hover .app-glyph, .tool-row-card[data-open] > .tool-row-head .app-glyph { color: var(--text-dim); }
+.tool-row-card.is-failed .app-glyph { color: color-mix(in srgb, var(--danger) 75%, var(--text-faint)); }
+@media (prefers-reduced-motion: reduce) { .activity-group .app-glyph, .tool-row-card .app-glyph { transition: none; } }
