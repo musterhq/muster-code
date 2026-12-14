@@ -1029,7 +1029,7 @@ A chat's lane (Claude Code, the router's Messages API or the Codex client) is ch
 - Test: `packages/agent-app/tests/handover-910.test.ts::the asks ledger quotes every earlier request word for word, in order, with no replies and no tool output, and is empty for a chat with no requests`
 - Environment: Node test runner; a pure function; no network.
 - Known gaps: The "decisions" a person made in replies are not extracted: that needs a model. The provider's own summary holds them.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/handover-910.test.ts; exit 0; 9 passed, 0 failed, 0 skipped; commit b0fb7181a7bb6d730a2f89bfdf7d4f5b95756297
 
 <a id="mus-spec-03-910s"></a>
 #### MUS-SPEC-03-910S: The next message after a provider compaction carries every earlier request once
@@ -1040,7 +1040,7 @@ A chat's lane (Claude Code, the router's Messages API or the Codex client) is ch
 - Test: `packages/agent-app/tests/handover-910.test.ts::after the provider compacts its own thread the next message carries every earlier request once, and no other message does`
 - Environment: Node test runner; the service with a scripted provider; no network.
 - Known gaps: The compaction is reported by the scripted provider; a real Codex or Claude Code compaction was not run (it spends a paid session).
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/handover-910.test.ts; exit 0; 9 passed, 0 failed, 0 skipped; commit b0fb7181a7bb6d730a2f89bfdf7d4f5b95756297
 
 <a id="mus-spec-03-910t"></a>
 #### MUS-SPEC-03-910T: The ledger is owed until a message that carried it completes, and it survives a restart
@@ -1051,7 +1051,7 @@ A chat's lane (Claude Code, the router's Messages API or the Codex client) is ch
 - Test: `packages/agent-app/tests/handover-910.test.ts::the ledger is carried again until a message that carried it completes, and it survives a restart`
 - Environment: Node test runner; the service with a scripted provider and a real on-disk store; no network.
 - Known gaps: A compaction that happens during the very message that carried the ledger re-arms it by design; that case is read from the code, not tested.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/handover-910.test.ts; exit 0; 9 passed, 0 failed, 0 skipped; commit b0fb7181a7bb6d730a2f89bfdf7d4f5b95756297
 
 ### Merged model catalogs (#914)
 
