@@ -42,6 +42,8 @@ import type {UpdateStatus} from '../shared/update-protocol.ts';
 import {unpackedPath} from '../runtime/unpacked-path.ts';
 import {findBinary} from '../runtime/adapters/shared.ts';
 import {createBrowserPasswords} from './browser-passwords.ts';
+import {ChromeSignIns} from './chrome-signins.ts';
+import {chromeKeychainPassword, chromeRoot} from './chrome-keychain.ts';
 import {resolveUpdateChannel} from './update-channel.ts';
 import { createQuitCoordinator, quitChoice, quitPrompt, withinDeadline } from './quit-coordinator.ts';
 import { loadAgentService, type AgentService } from './service-loader.ts';
@@ -384,6 +386,8 @@ async function main(): Promise<void> {
   }});
   const browserWorkspace = new BrowserWorkspaceController(window, onEvent, undefined, {vault: new BrowserSessionVault(path.join(app.getPath('userData'), 'browser-sessions.json'), electronSecretBox), passwords: browserPasswords});
   window.on('close', () => browserWorkspace.persistSessions());
+  // #911: sign-ins copied from Chrome profiles, one cookie store per profile. Only host names are kept on disk.
+  const chromeSignIns = new ChromeSignIns({root: () => chromeRoot(), keychainPassword: () => chromeKeychainPassword(), cookieStore: partition => session.fromPartition(partition).cookies, indexFile: path.join(app.getPath('userData'), 'browser-signins.json')});
   const pluginUi = new PluginUiRegistry();
   if (!protocol.isProtocolHandled(PLUGIN_SCHEME)) protocol.handle(PLUGIN_SCHEME, async request => {
     const response = await pluginUi.respond(request.url);
@@ -758,7 +762,25 @@ async function main(): Promise<void> {
       case 'browser.capture': return browserWorkspace.capture(input as Commands['browser.capture']['input']);
       case 'browser.pickElement': return browserWorkspace.pickElement((input as Commands['browser.pickElement']['input'])?.owner);
       case 'browser.cancelPick': return browserWorkspace.cancelPick((input as Commands['browser.cancelPick']['input'])?.owner);
-      case 'browser.clearData': return browserWorkspace.clearData((input as Commands['browser.clearData']['input'])?.profileId);
+      case 'browser.clearData': {
+        const profileId=(input as Commands['browser.clearData']['input'])?.profileId;
+        await browserWorkspace.clearData(profileId);
+        if(typeof profileId==='string' && profileId.startsWith('chrome-'))chromeSignIns.forget(profileId);
+        return;
+      }
+      case 'browser.signins': {
+        const status=chromeSignIns.status();
+        return {available:status.available,...(status.reason?{reason:status.reason}:{}),profiles:status.profiles.map(({id,name,email,imported})=>({id,name,...(email?{email}:{}),...(imported?{imported}:{})}))};
+      }
+      case 'browser.importSignins': {
+        const profileId=(input as Commands['browser.importSignins']['input'])?.profileId;
+        if(typeof profileId!=='string' || !/^chrome-[a-z0-9-]{1,56}$/.test(profileId))throw new Error('Choose a Chrome profile.');
+        return chromeSignIns.importProfile(profileId);
+      }
+      case 'browser.routeSignin': {
+        const url=(input as Commands['browser.routeSignin']['input'])?.url;
+        return {profileId:typeof url==='string'?chromeSignIns.siteProfile(url)??null:null};
+      }
       case 'browser.closePopup': return browserWorkspace.closePopup((input as Commands['browser.closePopup']['input'])?.owner);
       case 'browser.passwords': return browserWorkspace.passwordLogins((input as Commands['browser.passwords']['input'])?.owner);
       case 'browser.fillLogin': return browserWorkspace.fillLogin(input as Commands['browser.fillLogin']['input']);
