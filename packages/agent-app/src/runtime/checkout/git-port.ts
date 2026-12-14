@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { normalizeRemote } from '../memory-identity.ts';
 import { device } from '../../shared/device-noun.ts';
+import { gitAccountEnvironment } from '../git-shell-accounts.ts';
 
 export interface WorkStat { count: number; added: number; removed: number }
 export interface GitPort {
@@ -38,7 +39,7 @@ export const BUILD_DIRS = ['node_modules', 'dist', 'build', 'out', '.next', '.nu
 /** "3 files changed, 10 insertions(+), 2 deletions(-)". */
 export const parseShortstat = (out: string): WorkStat => ({ count: Number(/(\d+) files? changed/.exec(out)?.[1] ?? 0), added: Number(/(\d+) insertions?\(\+\)/.exec(out)?.[1] ?? 0), removed: Number(/(\d+) deletions?\(-\)/.exec(out)?.[1] ?? 0) });
 const git = (cwd: string, args: string[], timeout = 60_000): Promise<string> => new Promise((resolve, reject) => {
-  execFile('git', args, { cwd, timeout, maxBuffer: 16 * 1024 * 1024, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' } }, (error, stdout, stderr) => error ? reject(new Error((stderr || error.message).trim())) : resolve(stdout));
+  execFile('git', args, { cwd, timeout, maxBuffer: 16 * 1024 * 1024, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never', ...gitAccountEnvironment() } }, (error, stdout, stderr) => error ? reject(new Error((stderr || error.message).trim())) : resolve(stdout));
 });
 
 const run = (cwd: string, cmd: string, args: string[], timeout = 12_000): Promise<string> => new Promise((resolve, reject) => {

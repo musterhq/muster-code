@@ -34,6 +34,7 @@ import {musterSkillsDir} from './office-skills.ts';
 import {claudeLaneAllowed, LANE_DROPPED_SERVERS, withoutUnavailableToolNotes} from './claude-lane.ts';
 import {SANDBOX_MCP_SERVER} from '../shared/sandbox-routes.ts';
 import {routeSandboxNote} from './sandbox-note.ts';
+import {shellAccountEnvironment} from './git-shell-accounts.ts';
 
 /** Identity of the test-only route `createProviderAdapter({available})` builds. */
 export const FIXTURE_PROVIDER = {id: 'fixture', bindingId: 'fixture-binding', model: 'fixture-model'} as const;
@@ -535,7 +536,7 @@ export function createProviderAdapter(options: { core?: CoreClient; available?: 
         if (ownHome && !input.remote) adoptCodexThread(ownHome.source, ownHome.home, resumeThread);
         const launch = {
           cwd: input.remote?.root ?? input.cwd, command: input.remote?.command ?? route.command, model, reasoning,
-          env: { MUSTER_PROVIDER_NODE: node.node, ...node.env, ...routeEnv }, transportOwner: session.owner, cacheKey: session.key,
+          env: { MUSTER_PROVIDER_NODE: node.node, ...node.env, ...routeEnv, ...(input.remote ? {} : shellAccountEnvironment(process.env)) }, transportOwner: session.owner, cacheKey: session.key,
           sandbox: access.sandbox, networkAccess: access.networkAccess, approvalPolicy: access.approvalPolicy, developerInstructions,
           ...(split.threadConfig ? { threadConfig: split.threadConfig } : {}),
           // #427: sub-agents on, defaulting to the chat's own model (which this provider serves) in every chat type.

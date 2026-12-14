@@ -11,6 +11,7 @@ import {launcherSpec} from '../launcher-script.ts';
 import {inlineMcpConfig} from '../remote/remote-agent.ts';
 import type {AdapterRunInput, AdapterRunResult, RunnableAdapter} from './types.ts';
 import {CLAUDE_CODE_ALIASES, CLAUDE_CODE_DEFAULT} from './claude-models.ts';
+import {shellAccountEnvironment} from '../git-shell-accounts.ts';
 
 export type Spawn = (command: string, args: string[], options: {cwd: string; env: NodeJS.ProcessEnv; stdio: ['pipe', 'pipe', 'pipe']; windowsHide?: boolean; detached?: boolean}) => ChildProcess;
 /** Claude Code's default and family aliases only; the versioned list comes from claude-models.ts. */
@@ -172,7 +173,7 @@ export function claudeCodeAdapter(options: {binary: string; env?: NodeJS.Process
       if (earlier) { lingering.delete(sessionId); killTree(earlier, 'SIGTERM'); }
       // The subscription row must run on the Claude sign-in; an API key in the host env
       // would silently switch billing. That key has its own Anthropic API row.
-      const env = {...(options.env ?? process.env), ...(input.env ?? {})}; delete env.ANTHROPIC_API_KEY;
+      const env = {...(options.env ?? process.env), ...(input.remote ? {} : shellAccountEnvironment(options.env ?? process.env)), ...(input.env ?? {})}; delete env.ANTHROPIC_API_KEY;
       let child: ChildProcess;
       let configDir: string | undefined;
       const cleanConfig = () => { if (configDir) { try { rmSync(configDir, {recursive: true, force: true}); } catch { /* best effort after process exit */ } } };

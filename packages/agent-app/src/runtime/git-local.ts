@@ -9,6 +9,7 @@ import type {GitBranch, GitBranches, GitCommitResult, GitRepoInfo, GitSwitchResu
 import {normalizeFsPath, samePath} from '../shared/path-normalize.ts';
 import type {ForgeKind} from '../shared/forge.ts';
 import {detectForge} from './forge/remote.ts';
+import {gitAccountEnvironment} from './git-shell-accounts.ts';
 
 const queues = new Map<string, Promise<unknown>>();
 const depths = new Map<string, number>();
@@ -34,7 +35,7 @@ function git(root: string, args: string[], timeoutMs = 15000, extraEnv: Record<s
   return new Promise((resolve, reject) => {
     const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')));
     const child = spawn('git', ['--literal-pathspecs', '-C', root, ...args], {
-      env: {...env, GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0', ...extraEnv},
+      env: {...env, GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0', ...gitAccountEnvironment(), ...extraEnv},
       stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32',
     });
     let stdout = '', stderr = '', size = 0, failure: Error | undefined;

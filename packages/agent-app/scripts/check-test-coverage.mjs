@@ -39,6 +39,8 @@ const support = {
   'tests/fixtures/cli-agents/fake-grok.cjs': 'subprocess fixture for CLI workflows',
   'tests/fixtures/cli-agents/fake-gemini.cjs': 'subprocess fixture for CLI workflows',
   'tests/fixtures/fake-ssh/ssh': 'stand-in ssh on PATH for the SSH-workspace workflows (#147)',
+  'tests/fixtures/fake-gh.mjs': 'stand-in gh with several signed-in accounts for the shell account workflows (MUS-SPEC-08-911C..H)',
+  'tests/fixtures/git-token-server.mjs': 'local git HTTP server that accepts one token per owner, standing in for github.com (MUS-SPEC-08-911C..H)',
   'tests/fixtures/fake-ssh/ssh-keyscan': 'stand-in ssh-keyscan on PATH for the SSH-workspace workflows (#147)',
   'tests/fixtures/fake-ssh/fake-claude.cjs': 'stand-in Claude Code installed "on the host" for the SSH agent workflows (#147)',
   'tests/fixtures/mock-openai-router.ts': 'local HTTP fixture for router workflows',

@@ -5,6 +5,8 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+- `git push`, `git fetch`, `gh` and commit authors in agent shells and the terminal now use the GitHub account that can reach the repository's owner, with gh's active account left unchanged. A refused push names the account and the next try uses another one. Your own git config is never edited.
+
 - In-app commits use the repository owner's GitHub account for missing author details, preserving agent, repository and folder-specific identities.
 
 - In-app pull request actions on GitHub.com now prefer a signed-in account with push access and remember it by repository owner.

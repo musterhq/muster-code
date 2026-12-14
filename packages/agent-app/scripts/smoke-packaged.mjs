@@ -4,7 +4,7 @@
 // and chat are created, a terminal runs a command and prints its output, and the agent tool launchers (what Codex and
 // Claude Code run as MCP servers) start and answer a tool call. Used by CI on each platform.
 //   node scripts/smoke-packaged.mjs [path-to-executable]
-import {spawn} from 'node:child_process';
+import {spawn, spawnSync} from 'node:child_process';
 import {existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync} from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -138,6 +138,20 @@ try {
       else if (r.call && /not reachable/.test(r.call.result.content[0].text)) fail(`the ${label} agent tool could not reach Muster: ${r.call.result.content[0].text}`);
       else console.log(`agent ${label} tool (${path.basename(launcher)}): ${r.server}, tools [${r.tools.join(', ')}]${r.call ? `, call answered: ${JSON.stringify(r.call.result.content[0].text.slice(0, 80))}` : ''}`);
     } catch (error) { fail(`the ${label} agent tool launcher failed: ${error instanceof Error ? error.message : String(error)}`); }
+  }
+  // #911: git's credential helper for GitHub is the bundled git-shell.cjs run as Electron-as-Node. An explicit token needs no
+  // network and no sign-in, so this proves the packaged helper starts, answers for github.com and says nothing for any other host.
+  if (process.platform !== 'win32') {
+    const helper = path.join(userData, 'agent-data', 'git', 'bin', 'git-credential-muster');
+    for (let i = 0; i < 30 && !existsSync(helper); i++) await sleep(500);
+    if (!existsSync(helper)) fail(`the git credential helper was never written under ${userData}`);
+    else {
+      const ask = host => spawnSync(helper, ['get'], {input: `protocol=https\nhost=${host}\npath=smoke/app.git\n\n`, env: {PATH: process.env.PATH, HOME: os.homedir(), GH_TOKEN: 'smoke-token'}, encoding: 'utf8', timeout: 30_000});
+      const own = ask('github.com'), other = ask('example.test');
+      if (own.status !== 0 || !/^username=x-access-token$/m.test(own.stdout) || !/^password=smoke-token$/m.test(own.stdout)) fail(`the git credential helper did not answer for github.com: ${JSON.stringify({status: own.status, stdout: own.stdout, stderr: own.stderr.slice(-200)})}`);
+      else if (other.stdout !== '') fail('the git credential helper answered for a host that is not github.com');
+      else console.log('git credential helper: answers for github.com only');
+    }
   }
   const updates = await invoke('updates.status', undefined);
   console.log(`updates: ${updates.phase} (current ${updates.current}, installs via ${updates.method ?? 'unknown'})`);
