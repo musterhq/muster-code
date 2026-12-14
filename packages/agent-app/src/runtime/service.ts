@@ -1,4 +1,5 @@
 import { applyPendingRestore } from './backups.ts';
+import {configureGitHubAccounts} from './github-accounts.ts';
 import {isRemoteFolderPath} from '../shared/domains/remote-protocol.ts';
 import { APPROVAL_SHOWN_EVENT } from './turn-ledger.ts';
 import { addMemory, listMemory, searchMemory, inspectMemoryStore, isVisibleInScopes, projectMemoryScope } from './memory-adapter.ts';
@@ -164,6 +165,7 @@ export function createAgentService(options: { dataDir: string; onEvent(event: Ag
   /** #729: fetch logos Codex lists for remote plugins that ship none (default: on outside tests). */ remotePluginIcons?: RemoteIconOptions | false }) {
   setIconDownscaler(options.downscaleIcon);
   applyPendingRestore(options.dataDir);
+  configureGitHubAccounts(options.dataDir);
   setProviderListingStore(join(options.dataDir, 'provider-listings'));
   const store = new AgentStore(options.dataDir);
   // M4 (#319): ids merged by the duplicate-folder migration are remapped in the stores that keep their own database files.

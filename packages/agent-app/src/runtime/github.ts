@@ -1,10 +1,12 @@
 /**
  * GitHub layer for in-app pull requests. Every request goes through one transport, which by default is the
- * user's `gh` CLI (`gh api --include`): gh owns authentication, so no token is ever read, stored or logged
- * here. Tests swap the transport with `setGitHubTransport`. Responses are cached briefly per repository and
+ * user's `gh` CLI (`gh api --include`): gh owns authentication; selected credentials are ephemeral.
+ * Tests swap the transport with `setGitHubTransport`. Responses are cached briefly per repository and
  * every write invalidates that repository's cache.
  */
 import {spawn} from 'node:child_process';
+import {accountFor, routingEnabled} from './github-accounts.ts';
+export {configureGitHubAccounts} from './github-accounts.ts';
 import {promises as fs} from 'node:fs';
 import {githubWebUrl, gitStatus, pushGit, redactGitText} from './git-local.ts';
 import type {
@@ -13,7 +15,7 @@ import type {
 } from '../shared/domains/github-protocol.ts';
 
 export interface GitHubRequest {method:'GET'|'POST'|'PUT'|'PATCH'|'DELETE'; path:string; body?:unknown}
-export interface GitHubResponse {status:number; headers:Record<string,string>; body:unknown}
+export interface GitHubResponse {status:number; headers:Record<string,string>; body:unknown; login?:string}
 export type GitHubTransport = (cwd:string, request:GitHubRequest) => Promise<GitHubResponse>;
 
 export type GitHubErrorCode = 'unavailable'|'auth'|'rate_limit'|'not_found'|'forbidden'|'validation'|'conflict'|'not_mergeable'|'network'|'timeout'|'unknown';
@@ -44,11 +46,33 @@ export function parseIncluded(stdout:string):GitHubResponse {
 }
 
 /** The default transport: `gh api`, JSON body on stdin, prompts disabled, bounded output and time. */
-export const ghTransport:GitHubTransport = (cwd, request) => new Promise((resolve, reject) => {
+export const ghTransport:GitHubTransport = async (cwd, request) => {
+  if (!routingEnabled()) return send(cwd,request);
+  let repo = /^repos\/([\w-]+\/[\w.-]+)(?:[/?]|$)/.exec(request.path)?.[1];
+  if (request.path === 'graphql') {
+    const target = await slug(cwd);
+    repo = `${target.owner}/${target.name}`;
+  }
+  if (!repo) return send(cwd,request);
+  const account = await accountFor(repo);
+  if (!account) return send(cwd,request);
+  const result = await send(cwd,request,account.token);
+  if (![401,403,404].includes(result.status) || responseError(result).code === 'rate_limit') return result;
+  const next = await accountFor(repo,true);
+  if (!next || next.login === account.login) return {...result,login:account.login};
+  return {...await send(cwd,request,next.token),login:next.login};
+};
+
+function send(cwd:string, request:GitHubRequest, token?:string):Promise<GitHubResponse> {
+  return new Promise((resolve, reject) => {
   const args = ['api', '--include', '--method', request.method, '-H', 'Accept: application/vnd.github+json', '-H', 'X-GitHub-Api-Version: 2022-11-28', request.path];
   if (request.body !== undefined) args.push('--input', '-');
   const env:NodeJS.ProcessEnv = {...process.env, GH_PROMPT_DISABLED: '1', GH_NO_UPDATE_NOTIFIER: '1', NO_COLOR: '1', CLICOLOR: '0', GIT_TERMINAL_PROMPT: '0'};
   delete env.GH_DEBUG; delete env.DEBUG;
+  if (token) {
+    env.GH_TOKEN = token;
+    args.push('--hostname','github.com');
+  }
   const child = spawn('gh', args, {cwd, env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true});
   const timeoutMs = request.method === 'GET' ? 20_000 : 45_000;
   let stdout = '', stderr = '', size = 0, failure:GitHubError | undefined;
@@ -69,7 +93,8 @@ export const ghTransport:GitHubTransport = (cwd, request) => new Promise((resolv
     resolve(response);
   });
   if (request.body !== undefined) child.stdin.end(JSON.stringify(request.body)); else child.stdin.end();
-});
+  });
+}
 
 function stderrError(stderr:string):GitHubError {
   const text = stderr.trim();
@@ -103,6 +128,11 @@ function resetTime(headers:Record<string,string>):string {
 
 /** Map an HTTP failure to a clear error. Rate limits (primary and secondary) are recognised by status, headers or message. */
 export function responseError(response:GitHubResponse):GitHubError {
+  if (response.login) {
+    const error = responseError({...response,login:undefined});
+    error.message = `As ${response.login}: ${error.message}`;
+    return error;
+  }
   const {status, headers, body} = response;
   const message = apiMessage(body);
   if (status === 429 || ((status === 403 || status === 429) && (headers['x-ratelimit-remaining'] === '0' || /rate limit/i.test(message))))
