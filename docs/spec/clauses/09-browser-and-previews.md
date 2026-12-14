@@ -345,7 +345,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/chrome-signins-911.test.ts::a page opens in the store that holds a sign-in for it, the last one used wins when two fit, and only host names are kept`
 - Environment: Node test runner; a temp data folder.
 - Known gaps: The routing is decided here; the tab adopting it is the renderer’s part and is not tested in this case.
-- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/chrome-signins-911.test.ts; exit 0; 7 passed, 0 failed, 0 skipped; commit 21982eceaf2008aa9ca4beaafc730f80cad50533
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/chrome-signins-911.test.ts; exit 0; 7 passed, 0 failed, 0 skipped; commit 600aec6a8d41de9f7579412ca783ebf0cf6b6350
 
 <a id="mus-spec-09-911f"></a>
 #### MUS-SPEC-09-911F: When macOS does not allow the key nothing is copied
