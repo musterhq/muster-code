@@ -1063,7 +1063,7 @@ A chat's lane (Claude Code, the router's Messages API or the Codex client) is ch
 - Test: `packages/agent-app/tests/handover-910.test.ts::after three compactions and a switch of engine the chat can still quote every request, and each reminder is sent once`
 - Environment: Node test runner; the service with a scripted provider that reports `thread/compacted`; no network.
 - Known gaps: The compactions are reported by a scripted provider; a real Codex or Claude Code summary was not produced.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/handover-910.test.ts; exit 0; 10 passed, 0 failed, 0 skipped; commit 0b05929a3e302bc165b14f98c7cb1f75532bb34b
 
 ### Merged model catalogs (#914)
 
