@@ -59,6 +59,23 @@ function fairShare(lengths: readonly number[], room: number): number {
   return Infinity;
 }
 
+/** Which requests a budget holds and how long each may be. All of them whole when they fit. Otherwise the first and as many
+ *  of the newest as can each keep `MIN_REQUEST_BYTES`, with the room shared fairly so a long paste is cut and short asks are not. */
+function pickRequests(users: readonly number[], size: (index: number) => number, room: number): {kept: number[]; caps: number} {
+  const whole = users.reduce((sum, index) => sum + size(index) + ENTRY_OVERHEAD, 0);
+  if (whole <= room) return {kept: [...users], caps: Infinity};
+  const kept: number[] = [];
+  let used = 0;
+  const first = users[0]!, firstCost = Math.min(size(first), MIN_REQUEST_BYTES) + ENTRY_OVERHEAD;
+  for (let at = users.length - 1; at > 0; at--) {
+    const cost = Math.min(size(users[at]!), MIN_REQUEST_BYTES) + ENTRY_OVERHEAD;
+    if (used + cost + firstCost > room) break;
+    used += cost; kept.unshift(users[at]!);
+  }
+  kept.unshift(first);
+  return {kept, caps: Math.max(MIN_REQUEST_BYTES, fairShare(kept.map(size), room - kept.length * ENTRY_OVERHEAD))};
+}
+
 function toolLine(item: TimelineItem): string | null {
   // Tools contribute their label (command, file or tool name), never their output.
   const text = item.text.trim();
@@ -116,21 +133,7 @@ export function transcriptDigest(items: readonly TimelineItem[], cwd?: string, b
 
   // Requests come first: whole when they fit, otherwise the first and the newest, each cut to a fair share.
   const texts = new Map(users.map(index => [index, items[index]!.text.trim()] as const));
-  const userRoom = Math.max(0, room - reserved);
-  const whole = users.reduce((sum, index) => sum + bytes(texts.get(index)!) + ENTRY_OVERHEAD, 0);
-  let kept = users, caps = Infinity;
-  if (whole > userRoom) {
-    kept = [];
-    let used = 0;
-    const first = users[0]!, firstCost = Math.min(bytes(texts.get(first)!), MIN_REQUEST_BYTES) + ENTRY_OVERHEAD;
-    for (let at = users.length - 1; at > 0; at--) {
-      const cost = Math.min(bytes(texts.get(users[at]!)!), MIN_REQUEST_BYTES) + ENTRY_OVERHEAD;
-      if (used + cost + firstCost > userRoom) break;
-      used += cost; kept.unshift(users[at]!);
-    }
-    kept.unshift(first);
-    caps = Math.max(MIN_REQUEST_BYTES, fairShare(kept.map(index => bytes(texts.get(index)!)), userRoom - kept.length * ENTRY_OVERHEAD));
-  }
+  const {kept, caps} = pickRequests(users, index => bytes(texts.get(index)!), Math.max(0, room - reserved));
   const keptUsers = new Set(kept);
   const requestEntry = (index: number) => `User: ${caps === Infinity ? texts.get(index)! : shorten(texts.get(index)!, caps)}`;
   let remaining = room - kept.reduce((sum, index) => sum + bytes(requestEntry(index)) + 2, 0) - reserved;
@@ -163,5 +166,33 @@ export function transcriptDigest(items: readonly TimelineItem[], cwd?: string, b
     }
   }
   if (gitSection) body.push(gitSection);
+  return `${open}${body.join('\n\n')}${close}`;
+}
+
+/** The size of the ledger of earlier requests carried after a compaction: half a handover for the model's window (it rides in
+ *  one message on top of the provider's own summary), never under 12 KB. */
+export function askLedgerBudget(windowTokens: number | undefined): number {
+  return Math.max(12 * 1024, Math.floor(handoverBudget(windowTokens) / 2));
+}
+
+/** #910: after the provider compacted its own thread, the summary it kept is all the next turn remembers of the chat. This is
+ *  the one thing a summary cannot be trusted with: what the person asked. Every request made so far, word for word and oldest
+ *  first, in `budget` bytes (see `askLedgerBudget`), by the same rules as `transcriptDigest`: one that cannot fit whole keeps
+ *  its start and end, and when there are too many the first and the newest stay and the count of the rest is stated. No
+ *  replies and no tool output. Returns '' when there is no request to quote. */
+export function askLedger(items: readonly TimelineItem[], budget: number): string {
+  const users: number[] = [];
+  items.forEach((item, index) => { if (item.kind === 'user' && item.text.trim()) users.push(index); });
+  if (!users.length) return '';
+  const open = '<earlier-requests>\nThis conversation was compacted, so what you remember of it is a summary, and a summary can lose or blur what was asked. These are the requests the person made before this message, oldest first, word for word. Where the summary differs from a request, the request is what was asked.\n\n';
+  const close = '\n</earlier-requests>';
+  const texts = new Map(users.map(index => [index, items[index]!.text.trim()] as const));
+  const {kept, caps} = pickRequests(users, index => bytes(texts.get(index)!), Math.max(0, budget - bytes(open) - bytes(close) - MARKER_RESERVE));
+  const left = users.length - kept.length;
+  const body: string[] = [];
+  for (const index of kept) {
+    body.push(`User: ${caps === Infinity ? texts.get(index)! : shorten(texts.get(index)!, caps)}`);
+    if (index === users[0] && left > 0) body.push(`[… ${left} earlier request${left === 1 ? '' : 's'} left out …]`);
+  }
   return `${open}${body.join('\n\n')}${close}`;
 }

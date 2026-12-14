@@ -196,6 +196,8 @@ export class AgentStore {
     for (const column of ['title_source','origin_chat_id','origin_item_id']) if (!chatColumns.some(c=>c.name===column)) this.db.exec(`ALTER TABLE chats ADD COLUMN ${column} TEXT`);
     // 1 while the next send must seed a fresh provider conversation with the visible history (a fork, or an edit that replaced turns).
     if (!chatColumns.some(c=>c.name==='resume_digest')) this.db.exec('ALTER TABLE chats ADD COLUMN resume_digest INTEGER NOT NULL DEFAULT 0');
+    // #910: 1 after the provider compacted its own thread, until a message that carried the ledger of earlier requests completes.
+    if (!chatColumns.some(c=>c.name==='asks_due')) this.db.exec('ALTER TABLE chats ADD COLUMN asks_due INTEGER NOT NULL DEFAULT 0');
     // CHAT-15 snooze: an absolute wake instant and/or "until new activity".
     if (!chatColumns.some(c=>c.name==='snoozed_until')) this.db.exec('ALTER TABLE chats ADD COLUMN snoozed_until TEXT');
     if (!chatColumns.some(c=>c.name==='snooze_activity')) this.db.exec('ALTER TABLE chats ADD COLUMN snooze_activity INTEGER NOT NULL DEFAULT 0');
@@ -919,6 +921,10 @@ export class AgentStore {
   /** The next send starts a fresh provider conversation seeded with the visible history. */
   requireDigest(chatId: string): void { this.db.prepare('UPDATE chats SET resume_digest = 1 WHERE id = ?').run(chatId); }
   clearDigest(chatId: string): void { this.db.prepare('UPDATE chats SET resume_digest = 0 WHERE id = ?').run(chatId); }
+  /** #910: the provider compacted its own thread, so the next message must carry every earlier request (see `askLedger`). */
+  requireAsks(chatId: string): void { this.db.prepare('UPDATE chats SET asks_due = 1 WHERE id = ?').run(chatId); }
+  needsAsks(chatId: string): boolean { return (this.db.prepare('SELECT asks_due FROM chats WHERE id = ?').get(chatId) as { asks_due: number } | undefined)?.asks_due === 1; }
+  clearAsks(chatId: string): void { this.db.prepare('UPDATE chats SET asks_due = 0 WHERE id = ?').run(chatId); }
 
   private updateChatRaw(id: string, sets: Record<string, unknown>): void {
     const columns: Record<string, string> = { status: 'status', draft: 'draft', error: 'error', title: 'title', providerTurnId:'provider_turn_id', recovery:'recovery' };

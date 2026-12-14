@@ -82,7 +82,7 @@ import { autoApprove, type AutoApproval } from './auto-approval.ts';
 import { createSkill } from './skill-authoring.ts';
 import { exportChat, isChatExportFormat } from './chat-export.ts';
 import { redactSecrets } from './secret-redaction.ts';
-import { handoverBudget, transcriptDigest } from './chat-fork.ts';
+import { askLedger, askLedgerBudget, handoverBudget, transcriptDigest } from './chat-fork.ts';
 import { applyRestore, externalActions, ownedPaths, planRestore, resolveOwnedPaths } from './edit-restore.ts';
 import { ChatSearchIndex } from './chat-search.ts';
 import { isGitWorkTree } from './review-baseline.ts';
@@ -603,6 +603,8 @@ export function createAgentService(options: { dataDir: string; onEvent(event: Ag
   function compactionCompleted(chatId: string) {
     // A compacted thread summarises earlier messages: static context goes out again on the next turn.
     contextLedger.forget(chatId);
+    // #910: and a summary is all it remembers of what was asked, so the next message carries every earlier request.
+    store.requireAsks(chatId);
     const manual = compactions.get(chatId); compactions.delete(chatId);
     const native = nativeCompacting.get(chatId); nativeCompacting.delete(chatId);
     const data = {kind:'compaction', status:'completed', ...(manual ? {manual:true} : {})};
@@ -812,7 +814,12 @@ export function createAgentService(options: { dataDir: string; onEvent(event: Ag
     const autoSandboxed = selectedProvider.driver === 'codex-app-server';
     // A fork (or a replaced turn) starts a fresh provider conversation: carry the visible history once, bounded.
     // #910: how much of the earlier conversation to carry follows the window of the model that will read it.
-    const digest = store.needsDigest(chatId) ? transcriptDigest(store.timeline(chatId), cwd, handoverBudget(effectiveContextWindow(withUserWindow(selectedProvider.models.find(entry => entry.id === chat.model), domainHooks.contextWindowOverride(selectedProvider.id, chat.model)), null).tokens)) : '';
+    const handoverWindow = effectiveContextWindow(withUserWindow(selectedProvider.models.find(entry => entry.id === chat.model), domainHooks.contextWindowOverride(selectedProvider.id, chat.model)), null).tokens;
+    const digest = store.needsDigest(chatId) ? transcriptDigest(store.timeline(chatId), cwd, handoverBudget(handoverWindow)) : '';
+    // #910: a thread the provider compacted keeps only its own summary of the chat: say every earlier request once, word for word.
+    // A digest already carries them. A message sent again (a rerun of an earlier one) is not its own history.
+    const askHistory = () => { const items = store.timeline(chatId), at = invoked.reuseUserItemId ? items.findIndex(entry => entry.id === invoked.reuseUserItemId) : -1; return at < 0 ? items : items.slice(0, at); };
+    const asks = !digest && store.needsAsks(chatId) ? askLedger(askHistory(), askLedgerBudget(handoverWindow)) : '';
     const files = attachments.resolve(chatId, attachmentIds);
     // #450: a queued message leaves the queue in the same transaction that records its receipt.
     const queued = invoked.queued;
@@ -897,7 +904,7 @@ export function createAgentService(options: { dataDir: string; onEvent(event: Ag
           if (!threadId || threadId.length > 256 || /[\x00-\x1f]/.test(threadId) || (turnId !== undefined && (!turnId || turnId.length > 256 || /[\x00-\x1f]/.test(turnId)))) throw new Error('The provider returned an invalid attempt identity.');
           const current=store.chat(chatId);
           // The new provider thread now holds the digest; later sends continue it natively.
-          if (digest) store.clearDigest(chatId);
+          if (digest) { store.clearDigest(chatId); store.clearAsks(chatId); }
           // #910: the model goes with the thread, so a later turn on the same model keeps the lane without asking the router.
           store.updateChat(chatId,{providerThreadId:threadId,providerThreadProviderId:chat.providerId,providerThreadBindingId:chat.providerBindingId??null,providerThreadDriver:driver??null,providerThreadModel:chat.model||null,...(turnId ? {providerTurnId:turnId} : current?.providerThreadId !== threadId ? {providerTurnId:null} : {})}); state();
         };
@@ -935,7 +942,7 @@ export function createAgentService(options: { dataDir: string; onEvent(event: Ag
         const sent = (block: ContextBlock | undefined) => block && pendingBlocks.has(block) ? block.text : '';
         // Per-turn notes (a goal's token budget) ride in the message, never in the developer instructions: those key the
         // warm app-server, so a line that changes every turn would restart it every turn.
-        const preamble = [sent(projectBlock), digest, skillContext, ...contributed.blocks.map(sent), sent(ownershipBlock), runOptions.turnContext].filter(Boolean).join('\n\n');
+        const preamble = [sent(projectBlock), digest, asks, skillContext, ...contributed.blocks.map(sent), sent(ownershipBlock), runOptions.turnContext].filter(Boolean).join('\n\n');
         let threadReset = false;
         /** #910: the lane the router's answer picked for a new conversation; remembered for this model once the turn completes. */
         let laneChoice: {model: string; driver: string | null} | undefined;
@@ -1372,7 +1379,11 @@ export function createAgentService(options: { dataDir: string; onEvent(event: Ag
         // #910: a new conversation the router's answer placed is remembered for this model, for when the router cannot answer.
         if (laneChoice && result.status === 'completed' && result.dispatchState !== 'not-dispatched') store.rememberLane(chat.providerId ?? '', chat.providerBindingId ?? '', laneChoice.model, laneChoice.driver);
         // Only a turn the provider actually took delivered its context blocks to the thread.
-        if (result.status === 'completed' && result.dispatchState !== 'not-dispatched' && !compactedInRun && !result.nativeCommand) contextLedger.delivered(chatId, store.chat(chatId)?.providerThreadId, threadReset ? staticBlocks : [...pendingBlocks], retainedTurns);
+        if (result.status === 'completed' && result.dispatchState !== 'not-dispatched' && !compactedInRun && !result.nativeCommand) {
+          contextLedger.delivered(chatId, store.chat(chatId)?.providerThreadId, threadReset ? staticBlocks : [...pendingBlocks], retainedTurns);
+          // #910: this message carried every earlier request (or a fresh thread was seeded with them). A compaction during the run left the ledger due again.
+          if (asks || threadReset) store.clearAsks(chatId);
+        }
         else if (result.dispatchState !== 'not-dispatched') contextLedger.forget(chatId);
         if (recovery) store.appendItem(chatId,'notice',recovery.reason,recovery.kind,{recovery,providerThreadId:store.chat(chatId)?.providerThreadId,providerTurnId:store.chat(chatId)?.providerTurnId});
         // #448: a limited turn that never started re-runs its own prompt at reset, so it is not also handed back as a draft (sent twice).
