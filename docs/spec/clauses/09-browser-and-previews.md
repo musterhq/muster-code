@@ -385,7 +385,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/chrome-signins-911-settings-dom.tsx::Settings lists each Chrome profile and copies its sign-ins on request, then says what was copied`
 - Environment: DOM suite (`linkedom`); the bridge is faked.
 - Known gaps: Does not open the real macOS permission prompt or read a real Chrome folder.
-- Evidence: local; node packages/agent-app/dist/tests/chrome-signins-911-settings-dom.mjs; exit 0; 3 passed, 0 failed, 0 skipped; commit f3c40ed960c5f5bd34caba84e02237f026a3d2ca
+- Evidence: local; node packages/agent-app/dist/tests/chrome-signins-911-settings-dom.mjs; exit 0; 3 passed, 0 failed, 0 skipped; commit fcb34e3f4a198b10db1e189c99e6dbd1ca81e1b6
 
 <a id="mus-spec-09-911i"></a>
 #### MUS-SPEC-09-911I: A refusal from macOS shows its words and records nothing
@@ -396,7 +396,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/chrome-signins-911-settings-dom.tsx::when macOS refuses the key the screen shows its words and the row stays as it was`
 - Environment: DOM suite (`linkedom`); the bridge is faked.
 - Known gaps: The wording of the refusal comes from main (see 09-911F); this case checks only that the screen shows it as it is.
-- Evidence: local; node packages/agent-app/dist/tests/chrome-signins-911-settings-dom.mjs; exit 0; 3 passed, 0 failed, 0 skipped; commit f3c40ed960c5f5bd34caba84e02237f026a3d2ca
+- Evidence: local; node packages/agent-app/dist/tests/chrome-signins-911-settings-dom.mjs; exit 0; 3 passed, 0 failed, 0 skipped; commit fcb34e3f4a198b10db1e189c99e6dbd1ca81e1b6
 
 <a id="mus-spec-09-911j"></a>
 #### MUS-SPEC-09-911J: Remove clears only one profile’s store and a computer without support says why
@@ -407,7 +407,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/chrome-signins-911-settings-dom.tsx::Remove clears only that profile’s store, and a computer without Chrome sign-ins says why`
 - Environment: DOM suite (`linkedom`); the bridge is faked.
 - Known gaps: Whether the store’s cookies are really emptied is main’s job (see 09-911D); this case checks the command sent.
-- Evidence: local; node packages/agent-app/dist/tests/chrome-signins-911-settings-dom.mjs; exit 0; 3 passed, 0 failed, 0 skipped; commit f3c40ed960c5f5bd34caba84e02237f026a3d2ca
+- Evidence: local; node packages/agent-app/dist/tests/chrome-signins-911-settings-dom.mjs; exit 0; 3 passed, 0 failed, 0 skipped; commit fcb34e3f4a198b10db1e189c99e6dbd1ca81e1b6
 
 <a id="mus-spec-09-911k"></a>
 #### MUS-SPEC-09-911K: A tab opens in the Chrome profile that holds a sign-in for its page
@@ -418,7 +418,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/chrome-signins-911-tab-dom.tsx::a tab opens in the Chrome profile that holds a sign-in for its page, and in its usual store when none does`
 - Environment: DOM suite (`linkedom`); the bridge is faked.
 - Known gaps: Does not show a real page or real cookies. Agent-driven tabs are not routed; that needs a decision about letting agents use the person’s own sign-ins.
-- Evidence: local; node packages/agent-app/dist/tests/chrome-signins-911-tab-dom/chrome-signins-911-tab-dom.mjs; exit 0; 4 passed, 0 failed, 0 skipped; commit f3c40ed960c5f5bd34caba84e02237f026a3d2ca
+- Evidence: local; node packages/agent-app/dist/tests/chrome-signins-911-tab-dom/chrome-signins-911-tab-dom.mjs; exit 0; 4 passed, 0 failed, 0 skipped; commit fcb34e3f4a198b10db1e189c99e6dbd1ca81e1b6
 
 <a id="mus-spec-09-911l"></a>
 #### MUS-SPEC-09-911L: The first address typed into a blank tab picks the store and a tab already showing a page keeps its own
@@ -429,7 +429,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/chrome-signins-911-tab-dom.tsx::the first address typed into a blank tab picks the store, and a tab already showing a page keeps its own`
 - Environment: DOM suite (`linkedom`); the bridge is faked. React’s input watching is satisfied with the key events linkedom needs.
 - Known gaps: Does not type with a real keyboard.
-- Evidence: local; node packages/agent-app/dist/tests/chrome-signins-911-tab-dom/chrome-signins-911-tab-dom.mjs; exit 0; 4 passed, 0 failed, 0 skipped; commit f3c40ed960c5f5bd34caba84e02237f026a3d2ca
+- Evidence: local; node packages/agent-app/dist/tests/chrome-signins-911-tab-dom/chrome-signins-911-tab-dom.mjs; exit 0; 4 passed, 0 failed, 0 skipped; commit fcb34e3f4a198b10db1e189c99e6dbd1ca81e1b6
 
 <a id="mus-spec-09-911m"></a>
 #### MUS-SPEC-09-911M: A store the person picked is never replaced and is remembered for the site
@@ -440,7 +440,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/chrome-signins-911-tab-dom.tsx::the profile menu offers the copied stores, and a store the person picked is never replaced and is remembered for the site`
 - Environment: DOM suite (`linkedom`); the bridge is faked.
 - Known gaps: Reloading is simulated by mounting a new tab with the same saved choices.
-- Evidence: local; node packages/agent-app/dist/tests/chrome-signins-911-tab-dom/chrome-signins-911-tab-dom.mjs; exit 0; 4 passed, 0 failed, 0 skipped; commit f3c40ed960c5f5bd34caba84e02237f026a3d2ca
+- Evidence: local; node packages/agent-app/dist/tests/chrome-signins-911-tab-dom/chrome-signins-911-tab-dom.mjs; exit 0; 4 passed, 0 failed, 0 skipped; commit fcb34e3f4a198b10db1e189c99e6dbd1ca81e1b6
 
 <a id="mus-spec-09-911n"></a>
 #### MUS-SPEC-09-911N: When main cannot say which store fits, or the page is not a website, the tab opens where it would have
@@ -451,4 +451,4 @@ Boundaries:
 - Test: `packages/agent-app/tests/chrome-signins-911-tab-dom.tsx::when main cannot say which store fits, or the page is not a website, the tab opens where it would have`
 - Environment: DOM suite (`linkedom`); the bridge is faked.
 - Known gaps: Which store a local address belongs to is main’s answer (see 09-911E); here main knows no sign-in for it, so this case checks only where the tab opens.
-- Evidence: local; node packages/agent-app/dist/tests/chrome-signins-911-tab-dom/chrome-signins-911-tab-dom.mjs; exit 0; 4 passed, 0 failed, 0 skipped; commit f3c40ed960c5f5bd34caba84e02237f026a3d2ca
+- Evidence: local; node packages/agent-app/dist/tests/chrome-signins-911-tab-dom/chrome-signins-911-tab-dom.mjs; exit 0; 4 passed, 0 failed, 0 skipped; commit fcb34e3f4a198b10db1e189c99e6dbd1ca81e1b6
