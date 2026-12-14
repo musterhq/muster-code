@@ -828,4 +828,4 @@ Boundaries:
 - Test: `packages/agent-app/tests/git-shell-accounts-911.test.ts::when no signed-in account can reach the repository, the person’s own credential helper still decides, and a typed password is still theirs to keep`
 - Environment: Real git against a local server; a temporary home with its own helper script.
 - Known gaps: Git’s own password prompt in a terminal is not shown by the helper; git asks after it answers nothing.
-- Evidence: local; node --experimental-transform-types --test packages/agent-app/tests/git-shell-accounts-911.test.ts; exit 0; 8 passed, 0 failed, 0 skipped; commit 82752c27b0e0962b336b24ed3533fda4ce2e0e0f
+- Evidence: local; node --experimental-transform-types --test packages/agent-app/tests/git-shell-accounts-911.test.ts; exit 0; 8 passed, 0 failed, 0 skipped; commit 65ffd8aca96a8f2faa921fd6be6bb845c08c6401
