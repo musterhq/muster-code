@@ -301,7 +301,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/chrome-signins-911.test.ts::Chrome’s cookie encryption is read with the key derived from the Keychain password, and a value for another host or key is refused`
 - Environment: Node test runner; no Chrome, no Keychain.
 - Known gaps: Only the macOS `v10` scheme is read. Chrome on Windows and Linux, and any newer app-bound scheme, are not.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/chrome-signins-911.test.ts; exit 0; 7 passed, 0 failed, 0 skipped; commit 21982eceaf2008aa9ca4beaafc730f80cad50533
 
 <a id="mus-spec-09-911b"></a>
 #### MUS-SPEC-09-911B: A Chrome cookie file is read from a private copy and each row becomes a cookie for its own host
@@ -312,7 +312,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/chrome-signins-911.test.ts::a Chrome cookie file is read from a private copy, becomes cookies for the host they were set for, and what cannot be used is counted`
 - Environment: Node test runner with the real `node:sqlite`; a temp folder; no Chrome.
 - Known gaps: The file is a copy built to Chrome’s table layout, not one written by a running Chrome.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/chrome-signins-911.test.ts; exit 0; 7 passed, 0 failed, 0 skipped; commit 21982eceaf2008aa9ca4beaafc730f80cad50533
 
 <a id="mus-spec-09-911c"></a>
 #### MUS-SPEC-09-911C: A cookie is only set for the host it belongs to and hostile rows are dropped
@@ -323,7 +323,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/chrome-signins-911.test.ts::a cookie is only ever set for the host it belongs to, and a row with a hostile host or name is dropped`
 - Environment: Node test runner; pure function.
 - Known gaps: Checks the cookie handed to Electron, not what Chromium then does with it.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/chrome-signins-911.test.ts; exit 0; 7 passed, 0 failed, 0 skipped; commit 21982eceaf2008aa9ca4beaafc730f80cad50533
 
 <a id="mus-spec-09-911d"></a>
 #### MUS-SPEC-09-911D: Each Chrome profile is copied into its own store
@@ -334,7 +334,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/chrome-signins-911.test.ts::each Chrome profile is copied into its own store, so two accounts on one site never share a cookie jar`
 - Environment: Node test runner; a fake Keychain and fake cookie stores.
 - Known gaps: Does not run Electron’s real cookie store; `session.cookies.set` is faked.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/chrome-signins-911.test.ts; exit 0; 7 passed, 0 failed, 0 skipped; commit 21982eceaf2008aa9ca4beaafc730f80cad50533
 
 <a id="mus-spec-09-911e"></a>
 #### MUS-SPEC-09-911E: A page opens in the store that holds a sign-in for it
@@ -345,7 +345,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/chrome-signins-911.test.ts::a page opens in the store that holds a sign-in for it, the last one used wins when two fit, and only host names are kept`
 - Environment: Node test runner; a temp data folder.
 - Known gaps: The routing is decided here; the tab adopting it is the renderer’s part and is not tested in this case.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/chrome-signins-911.test.ts; exit 0; 7 passed, 0 failed, 0 skipped; commit 21982eceaf2008aa9ca4beaafc730f80cad50533
 
 <a id="mus-spec-09-911f"></a>
 #### MUS-SPEC-09-911F: When macOS does not allow the key nothing is copied
@@ -356,7 +356,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/chrome-signins-911.test.ts::when macOS does not allow the key to be read nothing is copied and the person is told what to do`
 - Environment: Node test runner; stand-in process runner; no Keychain.
 - Known gaps: Does not show the real macOS prompt or answer it.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/chrome-signins-911.test.ts; exit 0; 7 passed, 0 failed, 0 skipped; commit 21982eceaf2008aa9ca4beaafc730f80cad50533
 
 <a id="mus-spec-09-911g"></a>
 #### MUS-SPEC-09-911G: Chrome profiles are listed from Local State
@@ -367,4 +367,4 @@ Boundaries:
 - Test: `packages/agent-app/tests/chrome-signins-911.test.ts::Chrome profiles are listed from Local State with their names, and a folder with no cookie file or an odd name is left out`
 - Environment: Node test runner; temp folders.
 - Known gaps: Reads names from Local State as Chrome writes them today; a changed layout lists nothing.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/chrome-signins-911.test.ts; exit 0; 7 passed, 0 failed, 0 skipped; commit 21982eceaf2008aa9ca4beaafc730f80cad50533
