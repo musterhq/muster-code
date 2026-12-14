@@ -6,7 +6,7 @@ import {join} from 'node:path';
 import {createAgentService} from '../src/runtime/service.ts';
 import type {ProviderAdapter, ProviderInput, ProviderResult} from '../src/runtime/provider.ts';
 import type {TimelineItem} from '../src/shared/protocol.ts';
-import {FORK_DIGEST_BYTES, handoverBudget, transcriptDigest} from '../src/runtime/chat-fork.ts';
+import {FORK_DIGEST_BYTES, askLedger, askLedgerBudget, handoverBudget, transcriptDigest} from '../src/runtime/chat-fork.ts';
 
 // #910: what a fresh provider conversation is told about the chat so far (an engine switch, an expired thread, a fork).
 // Every request the person made is carried word for word; only tool output is left out.
@@ -92,7 +92,7 @@ const info: ProviderAdapter['info'] = () => [
   {id: 'engine-b', name: 'Engine B', available: true, bindingId: 'acct-b', identityMasked: 'b', models: [{id: 'big-model', name: 'Big', contextWindow: 1_000_000}, {id: 'small-model', name: 'Small', contextWindow: 8_000}]},
 ];
 async function until(check: () => boolean | Promise<boolean>, label = 'condition') { for (let i = 0; i < 1500; i++) { if (await check()) return; await new Promise(resolve => setTimeout(resolve, 2)); } assert.fail(`${label} not reached`); }
-function scripted(options: {resetOnRun?: number} = {}) {
+function scripted(options: {resetOnRun?: number; compactOnRun?: number | number[]; failOnRun?: number} = {}) {
   const inputs: ProviderInput[] = [], seeds: Array<string | undefined> = [];
   const provider: ProviderAdapter = {info, stop: async () => true, release: async () => {}, dispose() {},
     async run(input) {
@@ -100,6 +100,9 @@ function scripted(options: {resetOnRun?: number} = {}) {
       const threadId = input.chat.providerThreadId ?? `${input.chat.providerId}-thread-${inputs.length}`;
       if (options.resetOnRun === inputs.length) seeds.push(input.onThreadReset?.(threadId, 'missing-thread'));
       input.onThreadReady?.(threadId);
+      // A provider that summarised its own thread in the middle of this turn (Codex thread/compacted, Claude Code compact_boundary).
+      if ([options.compactOnRun ?? []].flat().includes(inputs.length)) input.onEvent?.('thread/compacted', {threadId});
+      if (options.failOnRun === inputs.length) return {status: 'failed', finalMessage: '', errorMessage: 'the engine stopped', dispatchState: 'dispatched', threadId} as ProviderResult;
       const reply = `reply-${inputs.length}`; input.onDelta?.(reply);
       return {status: 'completed', finalMessage: reply, threadId, turnId: `turn-${inputs.length}`} as ProviderResult;
     }};
@@ -143,4 +146,78 @@ test('a thread that went missing is reseeded with every earlier request, not the
   const seed = run.seeds[0] ?? '';
   for (let n = 1; n <= 40; n++) assert.ok(seed.includes(`User: ${request(n)}`), `request ${n} is in the seed`);
   assert.ok(!seed.includes('and the one after that'), 'the request being sent is not repeated in the seed');
+});
+
+// ---- #910: after the provider compacted its own thread, the next message carries every earlier request ----
+// Spec: MUS-SPEC-03-910R (docs/spec/clauses/03-providers-models-and-accounts.md#mus-spec-03-910r)
+test('the asks ledger quotes every earlier request word for word, in order, with no replies and no tool output, and is empty for a chat with no requests', () => {
+  assert.equal(askLedger([], askLedgerBudget(128_000)), '', 'nothing was asked, so nothing is carried');
+  assert.equal(askLedger([item(1, 'assistant', 'hello'), item(2, 'tool', 'ls\nSECRET TOOL OUTPUT')], askLedgerBudget(128_000)), '');
+  const ledger = askLedger(longChat(60), askLedgerBudget(128_000));
+  let from = 0;
+  for (let n = 1; n <= 60; n++) { const at = ledger.indexOf(`User: ${request(n)}`, from); assert.ok(at >= from, `request ${n} is quoted in full, after the one before it`); from = at; }
+  assert.match(ledger, /^<earlier-requests>\n/); assert.match(ledger, /<\/earlier-requests>$/);
+  assert.match(ledger, /compacted/i, 'it says why the requests are repeated');
+  assert.doesNotMatch(ledger, /REPLY-|SECRET TOOL OUTPUT|Tool \(/, 'only what the person asked is carried');
+  assert.doesNotMatch(ledger, /\[… /, 'nothing was left out, so no line says so');
+  // Too many to hold: the first and the newest stay, and the count of the rest is stated, inside the ledger's own budget.
+  const many = Array.from({length: 3000}, (_, n) => item(n, 'user', `ASK-${String(n).padStart(4, '0')} ${'w'.repeat(380)}`));
+  const crowd = askLedger(many, askLedgerBudget(128_000));
+  assert.match(crowd, /ASK-0000/); assert.match(crowd, /ASK-2999/);
+  const left = Number(/(\d+) earlier requests? left out/.exec(crowd)?.[1]);
+  assert.equal((crowd.match(/User: ASK-/g) ?? []).length + left, 3000, 'every request is either quoted or counted');
+  assert.ok(bytes(crowd) <= askLedgerBudget(128_000) + 400, 'inside the budget');
+  assert.ok(askLedgerBudget(128_000) < handoverBudget(128_000), 'it adds less than a full handover to the message');
+  assert.equal(askLedgerBudget(undefined), 12 * 1024, 'an unknown window gets the floor');
+});
+
+// Spec: MUS-SPEC-03-910S (docs/spec/clauses/03-providers-models-and-accounts.md#mus-spec-03-910s)
+test('after the provider compacts its own thread the next message carries every earlier request once, and no other message does', async t => {
+  const run = scripted({compactOnRun: 6}), {send} = await start(t, run, 'big-model');
+  for (let n = 1; n <= 9; n++) await send(request(n));
+  const block = (n: number) => /<earlier-requests>[\s\S]*<\/earlier-requests>/.exec(run.inputs[n - 1]!.prompt)?.[0];
+  for (const n of [1, 2, 3, 4, 5, 6, 8, 9]) assert.equal(block(n), undefined, `message ${n} carries no ledger`);
+  const ledger = block(7) ?? '';
+  for (let n = 1; n <= 6; n++) assert.ok(ledger.includes(`User: ${request(n)}`), `request ${n} is carried after the compaction`);
+  assert.ok(!ledger.includes(request(7)), 'the request being sent is not repeated inside the ledger');
+  assert.ok(run.inputs[6]!.prompt.endsWith(`Current user request:\n${request(7)}`), 'the request itself still ends the message');
+});
+
+// Spec: MUS-SPEC-03-910T (docs/spec/clauses/03-providers-models-and-accounts.md#mus-spec-03-910t)
+test('the ledger is carried again until a message that carried it completes, and it survives a restart', async t => {
+  const dataDir = await mkdtemp(join(tmpdir(), 'muster-handover-910-')); t.after(() => rm(dataDir, {recursive: true, force: true}));
+  const first = scripted({compactOnRun: 3, failOnRun: 4});
+  const one = createAgentService({dataDir, provider: first.provider, onEvent() {}});
+  const chat = await one.invoke('chat.create', {});
+  await one.invoke('chat.selectProvider', {id: chat.id, providerId: 'engine-a', model: 'big-model'});
+  const answered = async (service: typeof one, text: string, count: number) => {
+    await service.invoke('chat.send', {id: chat.id, text, requestId: crypto.randomUUID()});
+    await until(async () => { const snapshot = await service.invoke('app.snapshot', undefined); return snapshot.chats.find(entry => entry.id === chat.id)?.status !== 'running' && (await service.invoke('chat.timeline', {id: chat.id})).items.filter(entry => entry.kind === 'user').length === count; }, `${text.slice(0, 12)} settled`);
+  };
+  for (let n = 1; n <= 4; n++) await answered(one, request(n), n);
+  assert.ok(!/<earlier-requests>/.test(first.inputs[2]!.prompt), 'the message that was running when the provider compacted does not carry it');
+  assert.ok(first.inputs[3]!.prompt.includes(`User: ${request(1)}`), 'the next message does, and that one failed');
+  await one.dispose();
+  // The app was closed in between: the ledger is still owed.
+  const second = scripted();
+  const two = createAgentService({dataDir, provider: second.provider, onEvent() {}}); t.after(() => two.dispose());
+  await answered(two, request(5), 5); await answered(two, request(6), 6);
+  const again = second.inputs[0]!.prompt;
+  for (let n = 1; n <= 4; n++) assert.ok(again.includes(`User: ${request(n)}`), `request ${n} is carried by the retry after the restart`);
+  assert.ok(!/<earlier-requests>/.test(second.inputs[1]!.prompt), 'once a message that carried it has completed, it is not carried again');
+});
+
+// Spec: MUS-SPEC-03-910U (docs/spec/clauses/03-providers-models-and-accounts.md#mus-spec-03-910u)
+test('after three compactions and a switch of engine the chat can still quote every request, and each reminder is sent once', async t => {
+  // The provider compacts during messages 2, 5 and 10: the third leaves a ledger owed just as the person switches engine.
+  const run = scripted({compactOnRun: [2, 5, 10]}), {service, chat, send} = await start(t, run, 'big-model');
+  for (let n = 1; n <= 10; n++) await send(request(n));
+  await service.invoke('chat.selectProvider', {id: chat.id, providerId: 'engine-b', model: 'big-model'});
+  await send(request(11)); await send(request(12));
+  const prompt = (n: number) => run.inputs[n - 1]!.prompt, ledgerOf = (n: number) => /<earlier-requests>[\s\S]*<\/earlier-requests>/.exec(prompt(n))?.[0];
+  for (const [n, earlier] of [[3, 2], [6, 5]] as const) for (let k = 1; k <= earlier; k++) assert.ok(ledgerOf(n)?.includes(`User: ${request(k)}`), `message ${n} reminds the engine of request ${k}`);
+  for (const n of [1, 2, 4, 5, 7, 8, 9, 10, 12]) assert.equal(ledgerOf(n), undefined, `message ${n} carries no ledger`);
+  for (let k = 1; k <= 10; k++) assert.ok(prompt(11).includes(`User: ${request(k)}`), `the new engine is told request ${k} word for word`);
+  assert.equal(ledgerOf(11), undefined, 'the handover already carries every request, so the ledger is not added on top of it');
+  assert.ok(!prompt(12).includes('<earlier-conversation>'), 'and neither is repeated on the message after');
 });
