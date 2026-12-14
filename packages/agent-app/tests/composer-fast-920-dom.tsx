@@ -135,6 +135,8 @@ await check('Settings › Conversations has Use Fast when available, off by defa
   assert.equal(toggle()!.getAttribute('aria-checked'),'true');
   root.render(<Screen/>);await delay(200);
   assert.equal(label(),null,'this chat chose standard speed itself, so the default does not change it');
+  // The account has credits again, so the label settles on "Fast" and does not depend on when the status read lands.
+  report={...report,decision:AVAILABLE,credits:{kind:'balance',balance:'8'}};
   saved.delete('muster.composer.fast.v1');(await import('../src/renderer/fastChoice')).resetFastMemory();
   root.render(<div/>);await delay(40);root.render(<Screen/>);
   await until(()=>label()?.textContent==='Fast','a chat with no choice of its own follows the new default');
