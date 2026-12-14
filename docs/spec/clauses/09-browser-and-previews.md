@@ -44,6 +44,13 @@ Boundaries:
 | [MUS-SPEC-09-911E](09-browser-and-previews.md#mus-spec-09-911e) | The Jira host goes to Work and another Jira host to nothing; a Google subdomain goes to the first store on a tie and lists both; the analytics cookie is not a sign-in; a file URL and nonsense go nowhere; after a use the last store wins for that site only and still wins after a restart; the saved index holds host names and counts and no cookie value. | [`a page opens in the store that holds a sign-in for it, the last one used wins when two fit, and only host names are kept`](../../../packages/agent-app/tests/chrome-signins-911.test.ts) |
 | [MUS-SPEC-09-911F](09-browser-and-previews.md#mus-spec-09-911f) | A refusal rejects with the “choose Allow” message and no store is touched and nothing is recorded; a missing profile says it is no longer on this computer; a system without support says so; the Keychain is run as `/usr/bin/security` with the exact argument list and no shell, the trailing newline is trimmed, a missing item, an empty answer, a refusal and a timeout each get their own message; only macOS has a Chrome folder. | [`when macOS does not allow the key to be read nothing is copied and the person is told what to do`](../../../packages/agent-app/tests/chrome-signins-911.test.ts) |
 | [MUS-SPEC-09-911G](09-browser-and-previews.md#mus-spec-09-911g) | Default and Profile 2 are listed with their names and the address when there is one; the profile with no cookie file and the climbing name are left out; a missing folder lists nothing; ids contain only letters, digits and `-`, are capped in length and are valid Muster browser profile ids. | [`Chrome profiles are listed from Local State with their names, and a folder with no cookie file or an odd name is left out`](../../../packages/agent-app/tests/chrome-signins-911.test.ts) |
+| [MUS-SPEC-09-911H](09-browser-and-previews.md#mus-spec-09-911h) | Each profile is a row with its name, address and what was copied (“Not copied” or sites and when); choosing Copy sends `browser.importSignins` for that profile only; the screen then says how many sign-ins were copied from it and the row shows the sites copied. | [`Settings lists each Chrome profile and copies its sign-ins on request, then says what was copied`](../../../packages/agent-app/tests/chrome-signins-911-settings-dom.tsx) |
+| [MUS-SPEC-09-911I](09-browser-and-previews.md#mus-spec-09-911i) | The screen shows the refusal in plain words without the internal command prefix; the row stays “Not copied”; the next attempt clears the error and shows the summary. | [`when macOS refuses the key the screen shows its words and the row stays as it was`](../../../packages/agent-app/tests/chrome-signins-911-settings-dom.tsx) |
+| [MUS-SPEC-09-911J](09-browser-and-previews.md#mus-spec-09-911j) | Remove sends `browser.clearData` for that profile’s own store only and the other row is unchanged; where copying is unavailable the group says why instead of listing rows; the Integrations section’s search keywords include Chrome, so Settings search finds it. | [`Remove clears only that profile’s store, and a computer without Chrome sign-ins says why`](../../../packages/agent-app/tests/chrome-signins-911-settings-dom.tsx) |
+| [MUS-SPEC-09-911K](09-browser-and-previews.md#mus-spec-09-911k) | The Jira page is opened once, in the Work store, never first in the usual store, and main is asked once with only the address; the toolbar says “Chrome · Work” and the store is remembered for the tab; the news page opens in the usual store; the blank tab asks main nothing. | [`a tab opens in the Chrome profile that holds a sign-in for its page, and in its usual store when none does`](../../../packages/agent-app/tests/chrome-signins-911-tab-dom.tsx) |
+| [MUS-SPEC-09-911L](09-browser-and-previews.md#mus-spec-09-911l) | The Jira address is opened in the Work store (the blank page in the first store is let go) rather than navigated in the wrong store; the second address in that tab is navigated in place and main is not asked again. The unknown address is navigated in the usual store, and the Google address typed after it is navigated in place too: a tab already showing a page is never moved. | [`the first address typed into a blank tab picks the store, and a tab already showing a page keeps its own`](../../../packages/agent-app/tests/chrome-signins-911-tab-dom.tsx) |
+| [MUS-SPEC-09-911M](09-browser-and-previews.md#mus-spec-09-911m) | The menu lists each copied Chrome profile as “Chrome · <name>” with “Copied from Chrome” and leaves out the profile that was not copied; choosing Work moves the tab there and tells main the pick for that site so it wins next time; the pick is kept across a reload. The second tab opens in the store the person chose and main is not asked. | [`the profile menu offers the copied stores, and a store the person picked is never replaced and is remembered for the site`](../../../packages/agent-app/tests/chrome-signins-911-tab-dom.tsx) |
+| [MUS-SPEC-09-911N](09-browser-and-previews.md#mus-spec-09-911n) | The Jira page still opens, in the usual store; the file address opens in the usual store and is never sent to main; the local address opens in the usual store. | [`when main cannot say which store fits, or the page is not a website, the tab opens where it would have`](../../../packages/agent-app/tests/chrome-signins-911-tab-dom.tsx) |
 
 ### Page background
 
@@ -368,3 +375,80 @@ Boundaries:
 - Environment: Node test runner; temp folders.
 - Known gaps: Reads names from Local State as Chrome writes them today; a changed layout lists nothing.
 - Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/chrome-signins-911.test.ts; exit 0; 7 passed, 0 failed, 0 skipped; commit 21982eceaf2008aa9ca4beaafc730f80cad50533
+
+<a id="mus-spec-09-911h"></a>
+#### MUS-SPEC-09-911H: Settings lists each Chrome profile and copies its sign-ins on request
+
+- Precondition: Settings shows the Browser sign-ins group on macOS. The bridge fakes `browser.signins` with two profiles (one copied before, one not) and `browser.importSignins` with a summary.
+- Action: Read the rows; choose Copy sign-ins on the profile not copied yet.
+- Expected result: Each profile is a row with its name, address and what was copied (“Not copied” or sites and when); choosing Copy sends `browser.importSignins` for that profile only; the screen then says how many sign-ins were copied from it and the row shows the sites copied.
+- Test: `packages/agent-app/tests/chrome-signins-911-settings-dom.tsx::Settings lists each Chrome profile and copies its sign-ins on request, then says what was copied`
+- Environment: DOM suite (`linkedom`); the bridge is faked.
+- Known gaps: Does not open the real macOS permission prompt or read a real Chrome folder.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-09-911i"></a>
+#### MUS-SPEC-09-911I: A refusal from macOS shows its words and records nothing
+
+- Precondition: The faked `browser.importSignins` rejects with macOS’s refusal message, then succeeds.
+- Action: Choose Copy sign-ins; then choose it again.
+- Expected result: The screen shows the refusal in plain words without the internal command prefix; the row stays “Not copied”; the next attempt clears the error and shows the summary.
+- Test: `packages/agent-app/tests/chrome-signins-911-settings-dom.tsx::when macOS refuses the key the screen shows its words and the row stays as it was`
+- Environment: DOM suite (`linkedom`); the bridge is faked.
+- Known gaps: The wording of the refusal comes from main (see 09-911F); this case checks only that the screen shows it as it is.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-09-911j"></a>
+#### MUS-SPEC-09-911J: Remove clears only one profile’s store and a computer without support says why
+
+- Precondition: Two profiles are copied; the bridge records `browser.clearData`. A second run has `browser.signins` answering that Chrome sign-ins are unavailable.
+- Action: Choose Remove on one profile; then open the group where copying is unavailable and read the Integrations section’s search keywords.
+- Expected result: Remove sends `browser.clearData` for that profile’s own store only and the other row is unchanged; where copying is unavailable the group says why instead of listing rows; the Integrations section’s search keywords include Chrome, so Settings search finds it.
+- Test: `packages/agent-app/tests/chrome-signins-911-settings-dom.tsx::Remove clears only that profile’s store, and a computer without Chrome sign-ins says why`
+- Environment: DOM suite (`linkedom`); the bridge is faked.
+- Known gaps: Whether the store’s cookies are really emptied is main’s job (see 09-911D); this case checks the command sent.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-09-911k"></a>
+#### MUS-SPEC-09-911K: A tab opens in the Chrome profile that holds a sign-in for its page
+
+- Precondition: The faked main process knows `acme.atlassian.net` is signed in under the Work profile and `mail.google.com` under Personal. A tab is mounted on the usual store with each of: a Jira page, a news page, a blank page.
+- Action: Mount each tab and read what is opened and what the toolbar says.
+- Expected result: The Jira page is opened once, in the Work store, never first in the usual store, and main is asked once with only the address; the toolbar says “Chrome · Work” and the store is remembered for the tab; the news page opens in the usual store; the blank tab asks main nothing.
+- Test: `packages/agent-app/tests/chrome-signins-911-tab-dom.tsx::a tab opens in the Chrome profile that holds a sign-in for its page, and in its usual store when none does`
+- Environment: DOM suite (`linkedom`); the bridge is faked.
+- Known gaps: Does not show a real page or real cookies. Agent-driven tabs are not routed; that needs a decision about letting agents use the person’s own sign-ins.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-09-911l"></a>
+#### MUS-SPEC-09-911L: The first address typed into a blank tab picks the store and a tab already showing a page keeps its own
+
+- Precondition: A blank tab on the usual store, and the same fake main process.
+- Action: Type a Jira address and submit; then type a Google address and submit in the same tab; in another blank tab type an address nobody has a sign-in for, then a Google address.
+- Expected result: The Jira address is opened in the Work store (the blank page in the first store is let go) rather than navigated in the wrong store; the second address in that tab is navigated in place and main is not asked again. The unknown address is navigated in the usual store, and the Google address typed after it is navigated in place too: a tab already showing a page is never moved.
+- Test: `packages/agent-app/tests/chrome-signins-911-tab-dom.tsx::the first address typed into a blank tab picks the store, and a tab already showing a page keeps its own`
+- Environment: DOM suite (`linkedom`); the bridge is faked. React’s input watching is satisfied with the key events linkedom needs.
+- Known gaps: Does not type with a real keyboard.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-09-911m"></a>
+#### MUS-SPEC-09-911M: A store the person picked is never replaced and is remembered for the site
+
+- Precondition: A tab showing a Google page on the usual store; the profile menu is open. A second tab has been put back in its usual store by the person.
+- Action: Read the profile menu; choose the Work Chrome profile; then mount the second tab on a page that has a sign-in in a Chrome profile.
+- Expected result: The menu lists each copied Chrome profile as “Chrome · <name>” with “Copied from Chrome” and leaves out the profile that was not copied; choosing Work moves the tab there and tells main the pick for that site so it wins next time; the pick is kept across a reload. The second tab opens in the store the person chose and main is not asked.
+- Test: `packages/agent-app/tests/chrome-signins-911-tab-dom.tsx::the profile menu offers the copied stores, and a store the person picked is never replaced and is remembered for the site`
+- Environment: DOM suite (`linkedom`); the bridge is faked.
+- Known gaps: Reloading is simulated by mounting a new tab with the same saved choices.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-09-911n"></a>
+#### MUS-SPEC-09-911N: When main cannot say which store fits, or the page is not a website, the tab opens where it would have
+
+- Precondition: The fake main process refuses to answer; then it answers again and tabs are mounted on a file address and a local address.
+- Action: Mount a Jira tab while main fails; mount a `file:` tab and a `localhost` tab.
+- Expected result: The Jira page still opens, in the usual store; the file address opens in the usual store and is never sent to main; the local address opens in the usual store.
+- Test: `packages/agent-app/tests/chrome-signins-911-tab-dom.tsx::when main cannot say which store fits, or the page is not a website, the tab opens where it would have`
+- Environment: DOM suite (`linkedom`); the bridge is faked.
+- Known gaps: Which store a local address belongs to is main’s answer (see 09-911E); here main knows no sign-in for it, so this case checks only where the tab opens.
+- Evidence: UNVERIFIED

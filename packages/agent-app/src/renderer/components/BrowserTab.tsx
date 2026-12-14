@@ -5,6 +5,7 @@ import {AppWindow,ArrowLeft,ArrowRight,Camera,Check,ChevronDown,Crosshair,Downlo
 import {invoke,subscribe} from '../bridge';
 import {getState,subscribeStore} from '../store';
 import {stageAttachment,runtimeMessage} from '../composerBridge';
+import {chromeStoreName,importedChromeStores,isChromeStore,markProfilePicked,profileWasPicked,routeSignin,type ImportedChromeStore} from '../chromeSignins';
 import {BROWSER_VIEWPORTS,browserAddress,browserScopeProfile,type BrowserConsoleEntry,type BrowserLogins,type BrowserProfile,type BrowserState,type BrowserViewport} from '../../shared/browser-protocol';
 import './browser-tab.css';
 import {Tip} from './Tooltip';
@@ -41,6 +42,7 @@ export function resolveBrowserProfile(owner:string,requested:string):{id:string;
 }
 export function browserProfileLabel(id:string):string {
   if(id==='personal') return 'Personal';
+  if(isChromeStore(id)) return `Chrome · ${chromeStoreName(id) ?? 'profile'}`;
   const snapshot=getState().snapshot;
   if(id.startsWith('folder-')) return snapshot?.folders.find(item=>browserScopeProfile({folderId:item.id})===id)?.name ?? 'Folder profile';
   if(id.startsWith('project-')) return snapshot?.projects.find(item=>browserScopeProfile({projectId:item.id})===id)?.name ?? 'Project profile';
@@ -79,11 +81,14 @@ function DesktopBrowserTab({owner,profileId:requestedProfile,initialUrl='about:b
   const [address,setAddress]=useState(initialUrl==='about:blank'?'':initialUrl);
   const [error,setError]=useState(''),[ready,setReady]=useState(false),[attempt,setAttempt]=useState(0);
   const [menu,setMenuState]=useState<MenuId|null>(null),[profiles,setProfiles]=useState<BrowserProfile[]>([]),[confirmClear,setConfirmClear]=useState(false);
+  const [chromeStores,setChromeStores]=useState<ImportedChromeStore[]>([]),[,nameLoaded]=useState(0);
   const [consoleOpen,setConsoleOpen]=useState(false),[consoleEntries,setConsoleEntries]=useState<BrowserConsoleEntry[]>([]);
   const [logins,setLogins]=useState<BrowserLogins|'loading'>('loading');
   const [picking,setPicking]=useState<'element'|'region'|null>(null),[flash,setFlash]=useState('');
   const host=useRef<HTMLDivElement>(null),editing=useRef(false),current=useRef<BrowserState|undefined>(undefined);
   const mountURL=useRef(initialUrl);mountURL.current=initialUrl;
+  /** The page a tab was moved to another store for: opened there instead of the address the tab was mounted with. */
+  const pendingURL=useRef<string|undefined>(undefined);
   const urlChange=useRef(onUrlChange);urlChange.current=onUrlChange;
   const apply=useRef<(state:BrowserState)=>void>(()=>{});
   const epoch=useRef(0),flashTimer=useRef(0),consoleList=useRef<HTMLOListElement>(null);
@@ -149,10 +154,19 @@ function DesktopBrowserTab({owner,profileId:requestedProfile,initialUrl='about:b
     // A tab moving to another profile drops its old page first; main never swaps a live page's storage.
     // Main's own record decides (IPC is ordered, so an earlier in-flight open is already applied),
     // which also covers a remount or a scope that resolved while the first open was pending.
-    void invoke('browser.status',{owner}).then(prior=>prior.profileId!==profileId?invoke('browser.release',{owner}):undefined,()=>undefined).then(()=>invoke('browser.open',{...surface,profileId,url:mountURL.current})).then(next=>{
+    // #911: a tab still on a default store opens in the Chrome profile that holds a sign-in for its page; a store the person chose stays.
+    void (async()=>{
+      const target=pendingURL.current??mountURL.current;
+      const routed=!isChromeStore(profileId) && !profileWasPicked(owner)?await routeSignin(target):undefined;
+      if(disposed)return;
+      if(routed){rememberProfile(owner,routed);pendingURL.current=target;setProfile({id:routed,bound:true});return;}
+      const prior=await invoke('browser.status',{owner}).then(state=>state,()=>undefined);
+      if(prior && prior.profileId!==profileId)await invoke('browser.release',{owner});
+      const next=await invoke('browser.open',{...surface,profileId,url:target});
+      pendingURL.current=undefined;
       if(disposed){void invoke('browser.hide',surface).catch(()=>{});return;}
       opened=true;setReady(true);accept(next);schedule();
-    }).catch(cause=>{if(!disposed)setError(message(cause));});
+    })().catch(cause=>{if(!disposed)setError(message(cause));});
     return()=>{
       // A pick in progress must not keep listening on a page the user can no longer see.
       if(pickingRef.current){void invoke('browser.cancelPick',{owner}).catch(()=>{});setPicking(null);}
@@ -185,8 +199,15 @@ function DesktopBrowserTab({owner,profileId:requestedProfile,initialUrl='about:b
     if(menu!=='profile')return;
     let live=true;setConfirmClear(false);
     void invoke('browser.profiles',undefined).then(list=>{if(live)setProfiles(list);}).catch(()=>{});
+    void importedChromeStores().then(list=>{if(live){setChromeStores(list);nameLoaded(count=>count+1);}});
     return()=>{live=false;};
   },[menu]);
+  // A tab in a copied Chrome profile says which one by name, not by its store id.
+  useEffect(()=>{
+    if(!isChromeStore(profileId) || chromeStoreName(profileId))return;
+    let live=true;void importedChromeStores().then(()=>{if(live)nameLoaded(count=>count+1);});
+    return()=>{live=false;};
+  },[profileId]);
 
   const guarded=async<T,>(run:()=>Promise<T>):Promise<T|undefined>=>{
     const request=epoch.current;setError('');
@@ -197,7 +218,15 @@ function DesktopBrowserTab({owner,profileId:requestedProfile,initialUrl='about:b
   };
   const navigate=async(event:React.FormEvent)=>{
     event.preventDefault();
-    const next=await guarded(()=>{const url=browserAddress(address);editing.current=false;return invoke('browser.navigate',{owner,url});});
+    const next=await guarded(async()=>{
+      const url=browserAddress(address);editing.current=false;
+      // #911: the first page of a blank tab goes to the Chrome profile that holds a sign-in for it. A tab that already shows a page keeps its store.
+      if(browser?.url==='about:blank' && !isChromeStore(profileId) && !profileWasPicked(owner)){
+        const routed=await routeSignin(url);
+        if(routed){rememberProfile(owner,routed);pendingURL.current=url;setProfile({id:routed,bound:true});setConsoleEntries([]);return undefined;}
+      }
+      return invoke('browser.navigate',{owner,url});
+    });
     if(next)apply.current(next);
   };
   const setViewport=async(preset:BrowserViewport)=>{setMenu(null);const next=await guarded(()=>invoke('browser.setViewport',{owner,preset}));if(next)apply.current(next);};
@@ -213,7 +242,9 @@ function DesktopBrowserTab({owner,profileId:requestedProfile,initialUrl='about:b
   };
   const switchProfile=(id:string)=>{
     setMenu(null);if(id===profileId)return;
-    rememberProfile(owner,id);setProfile({id,bound:true});setConsoleEntries([]);
+    rememberProfile(owner,id);markProfilePicked(owner);setProfile({id,bound:true});setConsoleEntries([]);
+    // The person's own choice for this site wins the next time two Chrome profiles fit it.
+    if(isChromeStore(id) && browser?.url)void routeSignin(browser.url,id);
   };
   const clearData=async()=>{
     if(!confirmClear){setConfirmClear(true);return;}
@@ -260,7 +291,7 @@ function DesktopBrowserTab({owner,profileId:requestedProfile,initialUrl='about:b
   const tools=ready && page && !picking && !browser?.certificateError;
   const viewport=browser?.viewport ?? 'fill';
   const pending=browser?.download;
-  const profileChoices=menu==='profile'?[...new Set([profileId,'personal',browserScopeProfile(activeScope()),...profiles.map(item=>item.id)])]:[];
+  const profileChoices=menu==='profile'?[...new Set([profileId,'personal',browserScopeProfile(activeScope()),...profiles.map(item=>item.id),...chromeStores.map(item=>item.id)])]:[];
   return <div className="browser-tab" aria-label="Embedded browser">
     <div className="browser-toolbar">
       <div className="browser-navigation" role="group" aria-label="Browser navigation">
@@ -299,7 +330,7 @@ function DesktopBrowserTab({owner,profileId:requestedProfile,initialUrl='about:b
           <div className="ui-menu-label">Browser profile</div>
           <Menu.RadioGroup value={profileId}>{profileChoices.map(id=><Menu.RadioItem key={id} value={id} closeOnClick onClick={()=>switchProfile(id)}>
             <span className="browser-menu-icon">{id===profileId?<Check size={13}/>:null}</span><span className="browser-menu-label">{browserProfileLabel(id)}</span>
-            <span className="browser-menu-detail">{id==='personal'?'All chats':id.startsWith('project-')?'Project':id.startsWith('folder-')?'Folder':''}</span>
+            <span className="browser-menu-detail">{id==='personal'?'All chats':id.startsWith('project-')?'Project':id.startsWith('folder-')?'Folder':isChromeStore(id)?'Copied from Chrome':''}</span>
           </Menu.RadioItem>)}</Menu.RadioGroup>
           <Menu.Separator className="browser-menu-separator"/>
           <Menu.Item className={confirmClear?'is-danger':''} closeOnClick={false} onClick={()=>void clearData()}>
