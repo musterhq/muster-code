@@ -92,7 +92,7 @@ const info: ProviderAdapter['info'] = () => [
   {id: 'engine-b', name: 'Engine B', available: true, bindingId: 'acct-b', identityMasked: 'b', models: [{id: 'big-model', name: 'Big', contextWindow: 1_000_000}, {id: 'small-model', name: 'Small', contextWindow: 8_000}]},
 ];
 async function until(check: () => boolean | Promise<boolean>, label = 'condition') { for (let i = 0; i < 1500; i++) { if (await check()) return; await new Promise(resolve => setTimeout(resolve, 2)); } assert.fail(`${label} not reached`); }
-function scripted(options: {resetOnRun?: number; compactOnRun?: number; failOnRun?: number} = {}) {
+function scripted(options: {resetOnRun?: number; compactOnRun?: number | number[]; failOnRun?: number} = {}) {
   const inputs: ProviderInput[] = [], seeds: Array<string | undefined> = [];
   const provider: ProviderAdapter = {info, stop: async () => true, release: async () => {}, dispose() {},
     async run(input) {
@@ -101,7 +101,7 @@ function scripted(options: {resetOnRun?: number; compactOnRun?: number; failOnRu
       if (options.resetOnRun === inputs.length) seeds.push(input.onThreadReset?.(threadId, 'missing-thread'));
       input.onThreadReady?.(threadId);
       // A provider that summarised its own thread in the middle of this turn (Codex thread/compacted, Claude Code compact_boundary).
-      if (options.compactOnRun === inputs.length) input.onEvent?.('thread/compacted', {threadId});
+      if ([options.compactOnRun ?? []].flat().includes(inputs.length)) input.onEvent?.('thread/compacted', {threadId});
       if (options.failOnRun === inputs.length) return {status: 'failed', finalMessage: '', errorMessage: 'the engine stopped', dispatchState: 'dispatched', threadId} as ProviderResult;
       const reply = `reply-${inputs.length}`; input.onDelta?.(reply);
       return {status: 'completed', finalMessage: reply, threadId, turnId: `turn-${inputs.length}`} as ProviderResult;
@@ -205,4 +205,19 @@ test('the ledger is carried again until a message that carried it completes, and
   const again = second.inputs[0]!.prompt;
   for (let n = 1; n <= 4; n++) assert.ok(again.includes(`User: ${request(n)}`), `request ${n} is carried by the retry after the restart`);
   assert.ok(!/<earlier-requests>/.test(second.inputs[1]!.prompt), 'once a message that carried it has completed, it is not carried again');
+});
+
+// Spec: MUS-SPEC-03-910U (docs/spec/clauses/03-providers-models-and-accounts.md#mus-spec-03-910u)
+test('after three compactions and a switch of engine the chat can still quote every request, and each reminder is sent once', async t => {
+  // The provider compacts during messages 2, 5 and 10: the third leaves a ledger owed just as the person switches engine.
+  const run = scripted({compactOnRun: [2, 5, 10]}), {service, chat, send} = await start(t, run, 'big-model');
+  for (let n = 1; n <= 10; n++) await send(request(n));
+  await service.invoke('chat.selectProvider', {id: chat.id, providerId: 'engine-b', model: 'big-model'});
+  await send(request(11)); await send(request(12));
+  const prompt = (n: number) => run.inputs[n - 1]!.prompt, ledgerOf = (n: number) => /<earlier-requests>[\s\S]*<\/earlier-requests>/.exec(prompt(n))?.[0];
+  for (const [n, earlier] of [[3, 2], [6, 5]] as const) for (let k = 1; k <= earlier; k++) assert.ok(ledgerOf(n)?.includes(`User: ${request(k)}`), `message ${n} reminds the engine of request ${k}`);
+  for (const n of [1, 2, 4, 5, 7, 8, 9, 10, 12]) assert.equal(ledgerOf(n), undefined, `message ${n} carries no ledger`);
+  for (let k = 1; k <= 10; k++) assert.ok(prompt(11).includes(`User: ${request(k)}`), `the new engine is told request ${k} word for word`);
+  assert.equal(ledgerOf(11), undefined, 'the handover already carries every request, so the ledger is not added on top of it');
+  assert.ok(!prompt(12).includes('<earlier-conversation>'), 'and neither is repeated on the message after');
 });

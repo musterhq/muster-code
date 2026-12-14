@@ -114,6 +114,7 @@ Boundaries:
 | [MUS-SPEC-03-910R](03-providers-models-and-accounts.md#mus-spec-03-910r) | All 60 requests are quoted word for word and in order, with no reply, no tool output and no "left out" line. | [`the asks ledger quotes every earlier request word for word, in order, with no replies and no tool output, and is empty for a chat with no requests`](../../../packages/agent-app/tests/handover-910.test.ts) |
 | [MUS-SPEC-03-910S](03-providers-models-and-accounts.md#mus-spec-03-910s) | Messages 1 to 6 and 8 and 9 carry no ledger. | [`after the provider compacts its own thread the next message carries every earlier request once, and no other message does`](../../../packages/agent-app/tests/handover-910.test.ts) |
 | [MUS-SPEC-03-910T](03-providers-models-and-accounts.md#mus-spec-03-910t) | Message 3 carries no ledger. | [`the ledger is carried again until a message that carried it completes, and it survives a restart`](../../../packages/agent-app/tests/handover-910.test.ts) |
+| [MUS-SPEC-03-910U](03-providers-models-and-accounts.md#mus-spec-03-910u) | Messages 3 and 6 carry the ledger of earlier requests; message 11, on the new engine, carries all ten earlier requests word for word and no ledger; messages 12 and every other message carry neither. | [`after three compactions and a switch of engine the chat can still quote every request, and each reminder is sent once`](../../../packages/agent-app/tests/handover-910.test.ts) |
 | [MUS-SPEC-03-914A](03-providers-models-and-accounts.md#mus-spec-03-914a) | The merged catalog adds entries only for the launch's chat and sub-agent models and stays within the source size plus two entries; catalog models are unchanged; added entries keep freeform apply_patch, direct tools and the person's 300K window. | [`a listing of 300 router models gives a merged catalog about the size of the source: only the chat and sub-agent models are added`](../../../packages/agent-app/tests/catalog-size-914.test.ts) |
 | [MUS-SPEC-03-914B](03-providers-models-and-accounts.md#mus-spec-03-914b) | After every launch the folder holds at most four catalog files, the one in use among them; the 50 MB copies go at the first launch; a reused file counts as recent; files not named like Muster's catalogs stay. | [`repeated launches keep the catalog folder bounded: the current file survives, old and oversized copies go, other files stay`](../../../packages/agent-app/tests/catalog-size-914.test.ts) |
 | [MUS-SPEC-03-914C](03-providers-models-and-accounts.md#mus-spec-03-914c) | A running launch's catalog survives six later launches; once that launcher is killed, the next launch clears its claim and removes its file. | [`a running app-server keeps its catalog through other launches, and the claim of a killed launcher is cleared`](../../../packages/agent-app/tests/catalog-size-914.test.ts) |
@@ -1052,6 +1053,17 @@ A chat's lane (Claude Code, the router's Messages API or the Codex client) is ch
 - Environment: Node test runner; the service with a scripted provider and a real on-disk store; no network.
 - Known gaps: A compaction that happens during the very message that carried the ledger re-arms it by design; that case is read from the code, not tested.
 - Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/handover-910.test.ts; exit 0; 9 passed, 0 failed, 0 skipped; commit b0fb7181a7bb6d730a2f89bfdf7d4f5b95756297
+
+<a id="mus-spec-03-910u"></a>
+#### MUS-SPEC-03-910U: Three compactions and an engine switch lose no request
+
+- Precondition: A chat on one engine whose provider compacts its own thread during messages 2, 5 and 10.
+- Action: Send messages 1 to 10, switch the chat to the other engine, then send messages 11 and 12.
+- Expected result: Message 3 carries requests 1 and 2 and message 6 carries requests 1 to 5, each in an `<earlier-requests>` block. Message 11, the first on the new engine, carries requests 1 to 10 word for word in the handover and no `<earlier-requests>` block, although a ledger was owed from the compaction in message 10. Message 12 carries neither the handover nor a ledger.
+- Test: `packages/agent-app/tests/handover-910.test.ts::after three compactions and a switch of engine the chat can still quote every request, and each reminder is sent once`
+- Environment: Node test runner; the service with a scripted provider that reports `thread/compacted`; no network.
+- Known gaps: The compactions are reported by a scripted provider; a real Codex or Claude Code summary was not produced.
+- Evidence: UNVERIFIED
 
 ### Merged model catalogs (#914)
 
