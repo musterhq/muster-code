@@ -18,6 +18,9 @@
 .work-controls > .icon-button { width:28px; height:28px; border-radius:var(--radius-8); }
 .work-controls > .icon-button > svg { width:16px; height:16px; stroke-width:1.65; }
 .work-controls > .icon-button:is([aria-pressed="true"],[aria-expanded="true"]) { color:var(--text); background:var(--bg-active); }
+/* In a split these same commands remain in Conversation actions. Keep any focused shortcut until blur. */
+.center[data-compact-header] .work-controls > .work-shortcut:not(:focus):not([aria-pressed='true']),
+.center[data-compact-header] .chat-head .chat-head-folder { display:none; }
 .work-controls button { -webkit-app-region:no-drag; }
 
 

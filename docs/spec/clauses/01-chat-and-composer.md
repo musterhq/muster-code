@@ -15,6 +15,7 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-01-950A](01-chat-and-composer.md#mus-spec-01-950a) | A split header keeps its title and primary actions. | [`compact headers prioritize the title while keeping the conversation menu`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
 | [MUS-SPEC-01-928A](01-chat-and-composer.md#mus-spec-01-928a) | Every provider run uses the original directory; its file survives; cleanup does not offer that directory while a fork still uses it. | [`editing a scratch chat keeps its workspace through follow-ups, retry, nested forks and restart`](../../../packages/agent-app/tests/fork-edit.test.ts) |
 | [MUS-SPEC-01-928B](01-chat-and-composer.md#mus-spec-01-928b) | Every provider run uses the selected checkout; the edited conversation retains the folder binding. | [`folder-backed edits and follow-ups stay in the selected checkout`](../../../packages/agent-app/tests/fork-edit.test.ts) |
 | [MUS-SPEC-01-938A](01-chat-and-composer.md#mus-spec-01-938a) | The transcript follows the composer at wide and split widths without losing the draft. | [`the chat and composer share a reading column as the workspace resizes`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
@@ -519,3 +520,14 @@ Boundaries:
 - Environment: Real runtime and SQLite with a synthetic provider and temporary local files; no network.
 - Known gaps: No packaged-app or real-provider validation. Existing forks that already received a separate scratch directory are not moved or rewritten. Sandbox allocation is unchanged.
 - Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/fork-edit.test.ts tests/edit-restore.test.ts; exit 0; 13 passed, 0 failed, 0 skipped; commit 8cd5033b0f7508ae16ef5d276cd8aeb84fed5e61
+
+<a id="mus-spec-01-950a"></a>
+#### MUS-SPEC-01-950A: Readable titles in split headers
+
+- Precondition: A conversation with its workspace open and sidebar collapsed.
+- Action: Narrow the conversation to 480px and widen it again.
+- Expected result: The title has at least 140px without overlapping controls. Summary, conversation actions and pane toggle stay visible. The folder and quick actions return on expansion.
+- Test: `packages/agent-app/tests/finishing-919.browser.tsx::compact headers prioritize the title while keeping the conversation menu`
+- Environment: Chrome and isolated Electron.
+- Known gaps: Native menu selection is covered separately.
+- Evidence: UNVERIFIED
