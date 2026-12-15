@@ -776,7 +776,7 @@ export function createAgentService(options: { dataDir: string; onEvent(event: Ag
     // #147: a folder on an SSH host. The run's CLI works there (prepared below); nothing here ever reads a local path for it,
     // so the run's local `cwd` stays the folder's ssh:// address and never names a folder on this computer.
     const onHost = !!folder && isRemoteFolderPath(folder.path);
-    const defaultCwd = onHost ? folder!.path : folder ? canonicalFolderPath(folder.path) : join(options.dataDir, 'scratch', chatId);
+    const defaultCwd = onHost ? folder!.path : folder ? canonicalFolderPath(folder.path) : join(options.dataDir, 'scratch', store.scratchWorkspaceId(chatId));
     const cwd = onHost ? defaultCwd : await domainHooks.runEnvironment(chat, defaultCwd);
     if (onHost) { /* checked on the host when the run is prepared */ }
     else if (folder || cwd !== defaultCwd) { if (!(await fs.stat(cwd)).isDirectory()) throw new Error('Selected folder is unavailable.'); }
@@ -2314,7 +2314,7 @@ export function createAgentService(options: { dataDir: string; onEvent(event: Ag
         if (!chat.providerThreadId || !chat.providerTurnId) return {chat,resolved:false,reason:'Muster did not receive the provider turn identity. Automatic verification is unavailable; inspect the existing provider work before continuing.'};
         if (reconciliations.has(chatId)) throw new Error('This chat’s provider status is already being checked.');
         if (reconciliations.size >= 3) throw new Error('Wait for another provider status check to finish.');
-        const cwd=chat.folderId ? folderFor(chat.folderId).path : join(options.dataDir,'scratch',chatId);
+        const cwd=chat.folderId ? folderFor(chat.folderId).path : join(options.dataDir,'scratch',store.scratchWorkspaceId(chatId));
         reconciliations.add(chatId);
         try {
           const result=await (options.reconcileProvider ?? reconcileProviderTurn)({threadId:chat.providerThreadId,turnId:chat.providerTurnId,cwd,providerId:chat.providerThreadProviderId??chat.providerId,providerBindingId:chat.providerThreadBindingId,...(chat.providerThreadDriver ? {providerThreadDriver:chat.providerThreadDriver} : {})});
@@ -2473,7 +2473,7 @@ export function createAgentService(options: { dataDir: string; onEvent(event: Ag
         // the inline diff needs the whole file to place the edit. Nothing else is readable through this command.
         const chat=chatFor(text(p.chatId,'chatId')),item=store.item(text(p.itemId,'itemId'));
         if(!item||item.chatId!==chat.id||item.kind!=='tool'||item.data?.type!=='fileChange'||!['running','completed'].includes(item.status??''))throw new Error('No recorded edit in this chat.');
-        const root=chat.folderId?folderFor(chat.folderId).path:join(options.dataDir,'scratch',chat.id);
+        const root=chat.folderId?folderFor(chat.folderId).path:join(options.dataDir,'scratch',store.scratchWorkspaceId(chat.id));
         const cwd=typeof item.data.cwd==='string'?item.data.cwd:root;
         const path=resolve(cwd,text(p.path,'path'));
         const recorded=new Set<string>();

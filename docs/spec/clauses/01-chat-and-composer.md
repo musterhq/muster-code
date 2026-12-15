@@ -15,6 +15,8 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-01-928A](01-chat-and-composer.md#mus-spec-01-928a) | Every provider run uses the original directory; its file survives; cleanup does not offer that directory while a fork still uses it. | [`editing a scratch chat keeps its workspace through follow-ups, retry, nested forks and restart`](../../../packages/agent-app/tests/fork-edit.test.ts) |
+| [MUS-SPEC-01-928B](01-chat-and-composer.md#mus-spec-01-928b) | Every provider run uses the selected checkout; the edited conversation retains the folder binding. | [`folder-backed edits and follow-ups stay in the selected checkout`](../../../packages/agent-app/tests/fork-edit.test.ts) |
 | [MUS-SPEC-01-95A](01-chat-and-composer.md#mus-spec-01-95a) | An imported Codex chat and an imported Claude Code chat each record the model and provider their own session ran, in the import note. | [`an imported chat records the model and provider its own session ran`](../../../packages/agent-app/tests/conversation-import.test.ts) |
 | [MUS-SPEC-01-95B](01-chat-and-composer.md#mus-spec-01-95b) | The imported-chat note shows the session model and provider as plain text, with no control to change them. | [`the imported chat note shows the session model and provider read-only`](../../../packages/agent-app/tests/import-origin-dom.tsx) |
 | [MUS-SPEC-01-554A](01-chat-and-composer.md#mus-spec-01-554a) | The message box has `dir="auto"`, so it follows the direction of what is typed (the draft here is Arabic). | [`the message field follows the direction of what is typed`](../../../packages/agent-app/tests/composer-rtl-dom.tsx) |
@@ -480,4 +482,28 @@ Boundaries:
 - Test: `packages/agent-app/tests/follow-up-401-dom.tsx::a divider marks the message where the model or effort changed`
 - Environment: Real Timeline in a DOM suite (linkedom); no network.
 - Known gaps: Messages sent before this change carry no record, so they never get a divider. The model name comes from the provider list loaded at the time; a model no longer listed shows its id.
+- Evidence: UNVERIFIED
+
+
+<a id="mus-spec-01-928a"></a>
+#### MUS-SPEC-01-928A: editing a scratch chat keeps its workspace through follow-ups, retry, nested forks and restart
+
+- Precondition: A scratch chat has an existing file.
+- Action: Edit its prompt, send a follow-up, retry, fork again, delete the origin and restart.
+- Expected result: Every provider run uses the original directory; its file survives; cleanup does not offer that directory while a fork still uses it.
+- Test: `packages/agent-app/tests/fork-edit.test.ts::editing a scratch chat keeps its workspace through follow-ups, retry, nested forks and restart`
+- Environment: Real runtime and SQLite with a synthetic provider and temporary local files; no network.
+- Known gaps: No packaged-app or real-provider validation. Existing forks that already received a separate scratch directory are not moved or rewritten. Sandbox allocation is unchanged.
+- Evidence: UNVERIFIED
+
+
+<a id="mus-spec-01-928b"></a>
+#### MUS-SPEC-01-928B: folder-backed edits and follow-ups stay in the selected checkout
+
+- Precondition: A chat is attached to a folder.
+- Action: Send, edit and resend, then send a follow-up.
+- Expected result: Every provider run uses the selected checkout; the edited conversation retains the folder binding.
+- Test: `packages/agent-app/tests/fork-edit.test.ts::folder-backed edits and follow-ups stay in the selected checkout`
+- Environment: Real runtime and SQLite with a synthetic provider and temporary local files; no network.
+- Known gaps: No packaged-app or real-provider validation. Existing forks that already received a separate scratch directory are not moved or rewritten. Sandbox allocation is unchanged.
 - Evidence: UNVERIFIED
