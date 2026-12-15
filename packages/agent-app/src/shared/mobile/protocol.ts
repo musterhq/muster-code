@@ -140,8 +140,67 @@ export interface MobileDiffPage {
   lines: MobileDiffLine[]; from: number; total: number; next: number | null;
 }
 
+
+/** A file's Git state in words (phase 6), as the files screen shows it. */
+export type MobileFileChange = 'modified' | 'added' | 'deleted' | 'renamed' | 'conflict';
+/** One entry of a folder in the chat's folder (phase 6), by its folder-relative path. A folder says how many changed files it
+ *  holds. */
+export interface MobileFileEntry { name: string; path: string; kind: 'file' | 'directory'; change?: MobileFileChange; changed?: number }
+/** Lines one files.read page holds at most. */
+export const FILE_PAGE_LINES = 400;
+/** Match lines one files.read query answers at most. */
+export const FILE_MATCHES_MAX = 500;
+export interface MobileFilePage {
+  path: string; change?: MobileFileChange;
+  /** Binary or too large to show: no lines; open it on the computer. */
+  binary?: boolean; tooLarge?: boolean;
+  palette: Array<[string, string]>;
+  /** Lines `from` to `from + lines.length` of `total`, as coloured tokens; `next` is where the next page starts. */
+  lines: MobileToken[][]; from: number; total: number; next: number | null;
+  /** With a query: the lines (from 0) that hold it, at most FILE_MATCHES_MAX. */
+  matches?: number[]; matchesTruncated?: boolean;
+}
+/** The chat's folder in Git (phase 6): the branch, how far it is from its upstream, the files to commit, and a message the agent
+ *  wrote from the chat (its title and the last reply's first paragraph). Never the remote's address or a credential. */
+export interface MobileGitFile { path: string; previousPath?: string; change: MobileFileChange; staged: boolean }
+export interface MobileGitStatus {
+  branch: string; detached: boolean; upstream: string | null; ahead: number; behind: number;
+  files: MobileGitFile[]; truncated: boolean; conflicted: boolean;
+  /** Pass back to git.commit and git.switch: a write against an older status is refused. */
+  revision: string;
+  message: {subject: string; body: string} | null;
+}
+export interface MobileBranch { name: string; current?: boolean; ahead?: number; behind?: number }
+export interface MobilePullRequestDraft {
+  available: boolean; reason?: string; head: string; base: string; bases: string[]; title: string; body: string;
+  needsPush: boolean; existing?: {number: number; url: string; title: string};
+}
+/** A terminal of the chat on the computer (phase 6), by its title. */
+export interface MobileTerminal { id: string; title: string; running: boolean }
+/** What terminal.open answers of a terminal's earlier output at most, and what a phone is sent of new output: at most
+ *  TERMINAL_BURST_BYTES at once and TERMINAL_BYTES_PER_SECOND after it, the rest skipped and counted. */
+export const TERMINAL_OPEN_BYTES = 64 * 1024;
+export const TERMINAL_BURST_BYTES = 256 * 1024;
+export const TERMINAL_BYTES_PER_SECOND = 128 * 1024;
+export const TERMINAL_INPUT_MAX = 4096;
+
 /** Methods the phone may call. Every one is checked on the desktop against the phone's access. */
+export interface MobileProjectTask {
+  id: string;
+  title: string;
+  owner: string;
+  state: 'backlog' | 'todo' | 'running' | 'needs-input' | 'blocked' | 'review' | 'implemented' | 'verified' | 'failed' | 'cancelled';
+  blockedBy: number;
+  run: {
+    status: 'running' | 'completed' | 'failed' | 'interrupted' | 'cancelled';
+    trigger: 'user' | 'scheduler' | 'coordinator';
+    startedAt: string;
+    chatId: string | null;
+  } | null;
+}
 export interface MobileMethods {
+  'projects.list': {params: Record<string, never>; result: {projects: {id:string; name:string}[]}};
+  'projects.tasks': {params: {projectId:string}; result: {tasks: MobileProjectTask[]; truncated:boolean; checkedAt:string}};
   /** `lan`: the desktop's current direct addresses (phase 2), so the phone's record follows network changes. */
   'hello': {params: Record<string, never>; result: {desktopName: string; deviceId: string; access: MobileAccess; protocol: number; lan?: string[]}};
   /** The phone's heartbeat (phase 3): answered at once, for read-only phones too, so a dead link is noticed fast. */
@@ -182,11 +241,32 @@ export interface MobileMethods {
   'changes.undo': {params: {chatId: string; runId: string; path: string; afterHash: string; hunkId?: string}; result: {stale: boolean}};
   /** Stops the chat's running turn. */
   'chat.stop': {params: {id: string}; result: Record<string, never>};
+  /** One folder of the chat's folder (phase 6): '' or no path for its top. */
+  'files.list': {params: {chatId: string; path?: string}; result: {folder: string; path: string; entries: MobileFileEntry[]; truncated: boolean}};
+  /** One page of a file in the chat's folder, highlighted on the computer; with `query`, the lines that hold it. */
+  'files.read': {params: {chatId: string; path: string; from?: number; query?: string}; result: MobileFilePage};
+  'git.status': {params: {chatId: string}; result: MobileGitStatus};
+  /** Commits exactly `paths` (other changes stay uncommitted) with `message`; `push` pushes on the computer after. */
+  'git.commit': {params: {chatId: string; revision: string; paths: string[]; message: string; push?: boolean}; result: {status: MobileGitStatus; pushed: boolean; pushError?: string}};
+  /** Local and remote branches, how many uncommitted files a switch carries, and whether the chat runs (it pauses first). */
+  'git.branches': {params: {chatId: string}; result: {current: string | null; local: MobileBranch[]; remote: MobileBranch[]; uncommitted: number; running: boolean}};
+  /** Switches to a local branch, creates one (`create`) or checks out a remote one (`remote`); a running chat is stopped first. */
+  'git.switch': {params: {chatId: string; branch: string; create?: boolean; remote?: boolean}; result: {status: MobileGitStatus; paused: boolean}};
+  'terminal.list': {params: {chatId: string}; result: {terminals: MobileTerminal[]}};
+  /** Answers the terminal's recent output and streams `terminal` events for it to this phone until terminal.close or another
+   *  terminal.open. */
+  'terminal.open': {params: {chatId: string; id: string}; result: {text: string; running: boolean}};
+  'terminal.close': {params: Record<string, never>; result: Record<string, never>};
+  /** Writes keys to the terminal as typed (at most TERMINAL_INPUT_MAX characters). */
+  'terminal.input': {params: {chatId: string; id: string; data: string}; result: Record<string, never>};
+  'pr.draft': {params: {chatId: string}; result: MobilePullRequestDraft};
+  /** Opens a pull request on the computer with its own credentials (pushing first when needed). */
+  'pr.create': {params: {chatId: string; base: string; title: string; body: string; draft: boolean; reviewers?: string[]}; result: {number: number; url: string; title: string; draft: boolean}};
 }
 export type MobileMethod = keyof MobileMethods;
-export const MOBILE_METHODS: readonly MobileMethod[] = ['hello', 'ping', 'chats.list', 'chat.open', 'chat.close', 'chat.send', 'chat.steer', 'approval.respond', 'question.respond', 'needs.list', 'chat.options', 'chat.create', 'upload.start', 'upload.chunk', 'upload.finish', 'upload.cancel', 'upload.discard', 'changes.list', 'changes.diff', 'changes.keep', 'changes.undo', 'chat.stop'];
+export const MOBILE_METHODS: readonly MobileMethod[] = ['hello', 'ping', 'projects.list', 'projects.tasks', 'chats.list', 'chat.open', 'chat.close', 'chat.send', 'chat.steer', 'approval.respond', 'question.respond', 'needs.list', 'chat.options', 'chat.create', 'upload.start', 'upload.chunk', 'upload.finish', 'upload.cancel', 'upload.discard', 'changes.list', 'changes.diff', 'changes.keep', 'changes.undo', 'chat.stop', 'files.list', 'files.read', 'git.status', 'git.commit', 'git.branches', 'git.switch', 'pr.draft', 'pr.create', 'terminal.list', 'terminal.open', 'terminal.close', 'terminal.input'];
 /** Methods a read-only phone may not call. chat.options is only for starting a chat, so it is acting too. */
-export const ACTING_METHODS: ReadonlySet<MobileMethod> = new Set(['chat.send', 'chat.steer', 'approval.respond', 'question.respond', 'chat.options', 'chat.create', 'upload.start', 'upload.chunk', 'upload.finish', 'upload.cancel', 'upload.discard', 'changes.keep', 'changes.undo', 'chat.stop']);
+export const ACTING_METHODS: ReadonlySet<MobileMethod> = new Set(['chat.send', 'chat.steer', 'approval.respond', 'question.respond', 'chat.options', 'chat.create', 'upload.start', 'upload.chunk', 'upload.finish', 'upload.cancel', 'upload.discard', 'changes.keep', 'changes.undo', 'chat.stop', 'git.commit', 'git.switch', 'pr.create', 'terminal.input']);
 
 export type MobileEvent =
   | {type: 'chats'; chats: MobileChat[]}
@@ -196,6 +276,9 @@ export type MobileEvent =
   | {type: 'delta'; chatId: string; seq: number; ops: MobileItemOp[]}
   | {type: 'needs'; needs: MobileNeed[]}
   | {type: 'access'; access: MobileAccess}
+  /** New output of the terminal this phone has open (phase 6), coalesced; `skipped` counts characters left out to keep up,
+   *  `exited` says the shell ended. */
+  | {type: 'terminal'; id: string; data: string; skipped?: number; exited?: boolean}
   /** The desktop confirmed this phone's check code: it is paired (read-only) from now on. */
   | {type: 'paired'};
 

@@ -23,7 +23,9 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 - Wide diagrams open at a readable size in chat. Scroll to explore or choose Fit diagram for an overview. Folded activity keeps failed tool counts visible even in a split pane.
 
-- Paired phones can open project chats from Projects, grouped by project and computer. Folders with matching names stay separate. Requires updated desktop and mobile builds.
+- Paired phones can browse files, inspect source control and watch existing chat terminals. Acting devices can send terminal input and use Git. A selected commit preserves unrelated staged desktop edits.
+
+- Paired phones can browse active projects and tasks, check the owner and latest run, and open project conversations on the right computer. Folders with matching names stay separate. Requires updated desktop and mobile builds.
 
 - A streaming HTTP reply that ends before completion stays failed. Incomplete tool calls are discarded before they can change files.
 

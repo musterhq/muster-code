@@ -1,3 +1,4 @@
+import {ChatsHome} from '../src/screens/ChatsHome';
 import {act, fireEvent, render, screen} from '@testing-library/react-native';
 import {ChatsScreen} from '../src/screens/ChatsScreen';
 import {fakeConnection, layOutRows, layOutTimeline} from './fake-connection';
@@ -21,4 +22,27 @@ test('Projects opens the right computer and ignores folders with the same name',
   expect(screen.queryByText('Laptop build')).toBeNull();
   expect(screen.getByText('Studio build')).toBeTruthy();
   expect(sources.flatMap(s=>s.connection.calls.map(c=>c.method))).toEqual(['chats.list','chats.list']);
+});
+
+// Spec: MUS-SPEC-23-951B (docs/spec/clauses/23-mobile.md#mus-spec-23-951b)
+test('Projects expands tasks on the selected computer and opens the run without dispatch', async () => {
+  const source = fakeConnection({
+    'chats.list': {chats:[]},
+    'projects.list': {projects:[{id:'p', name:'Dispatch'}]},
+    'projects.tasks': {tasks:[{id:'t', title:'Count orders', state:'implemented', owner:'Rhea', blockedBy:0,
+      run:{status:'completed',chatId:'run-chat',trigger:'user',startedAt:new Date().toISOString()}}], truncated:false, checkedAt:new Date().toISOString()},
+  }, 'read-only');
+  const open=jest.fn();
+  await render(<ChatsHome projects computers={[{id:'studio',name:'Studio',connection:source,path:'relay',access:'read-only'}]}
+    selectedId="studio" showAll={false} onSelect={jest.fn()} onShowAll={jest.fn()} onPair={jest.fn()} onOpen={open}/>);
+  await fireEvent.press(await screen.findByText('Tasks'));
+  await fireEvent.press(await screen.findByText('Dispatch'));
+  await screen.findByText('Count orders');
+  expect(screen.getByText(/Rhea/)).toBeTruthy();
+  expect(screen.getByText(/Implemented/)).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button',{name:/Open run for Count orders/}));
+  expect(open).toHaveBeenCalledWith('run-chat','studio');
+  await fireEvent.press(screen.getByText('Conversations'));
+  expect(source.calls.filter(call=>call.method==='projects.list')).toHaveLength(1);
+  expect(source.calls.every(call=>['chats.list','projects.list','projects.tasks'].includes(call.method))).toBe(true);
 });

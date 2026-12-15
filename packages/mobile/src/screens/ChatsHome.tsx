@@ -11,6 +11,7 @@ import {Icon} from '../components/Icon';
 import {EdgeFade, Glass} from '../components/v3';
 import {size, space, themed, type, useTheme} from '../theme';
 import {ChatsScreen, type ChatSource} from './ChatsScreen';
+import {ProjectSwitcher, ProjectTasks} from './ProjectTasks';
 import {EmptyArt} from './Moments';
 
 export interface ComputersProps {
@@ -57,10 +58,12 @@ export function ChatsHome(props: ComputersProps & {projects?: boolean; onOpen(ch
   const {computers, selectedId, showAll, onPair, onOpen, onNew, searching} = props;
   const selected = computers.find(view => view.id === selectedId) ?? computers[0];
   const sources = (showAll ? computers : selected ? [selected] : []).map(sourceOf).filter((source): source is ChatSource => source !== null);
-  const header = <LargeTitle title={props.projects ? 'Projects' : 'Chats'} actions={onNew ? [{icon: 'compose', label: 'New chat', onPress: onNew}] : []}><ComputerHeader {...props} /></LargeTitle>;
+  const [tasks,selectTasks] = useState(false);
+  const title = <LargeTitle title={props.projects ? 'Projects' : 'Chats'} actions={onNew ? [{icon: 'compose', label: 'New chat', onPress: onNew}] : []}><ComputerHeader {...props} /></LargeTitle>;
+  const header = props.projects ? <View>{title}<ProjectSwitcher tasks={tasks} select={selectTasks}/></View> : title;
   return (
     <View style={styles.screen}>
-      {sources.length ? <ChatsScreen projects={props.projects} sources={sources} onOpen={onOpen} header={header} searching={Boolean(searching)}
+      {sources.length && props.projects && tasks ? <ProjectTasks sources={sources} header={header} onOpen={onOpen}/> : sources.length ? <ChatsScreen projects={props.projects} sources={sources} onOpen={onOpen} header={header} searching={Boolean(searching)}
         empty={props.projects ? <View style={styles.center}>
           <EmptyArt />
           <Text style={styles.emptyTitle}>No project chats to show</Text>
