@@ -59,13 +59,15 @@ function expandShorthand(input: Record<string, unknown>): Record<string, unknown
   const xType = (input.xType as string | undefined) ?? inferType(rows as ChartRow[], x);
   const yType = (input.yType as string | undefined) ?? 'quantitative';
   const series = field('color') ?? field('series');
+  const integerSteps = mark === 'line' && xType === 'quantitative' && rows.every(row => Number.isInteger(row[x]));
+  const lineScale = mark === 'line' && yType === 'quantitative' ? {scale: {zero: false, padding: 12}} : {};
   const markDef = mark === 'line' ? {type: 'line', point: true, tooltip: true, strokeWidth: 2} : {type: mark, tooltip: true, ...(mark === 'point' ? {filled: true, size: 70} : {})};
   const transform = ys.length > 1 ? [{fold: ys, as: ['series', 'value']}] : [];
   const yField = ys.length > 1 ? 'value' : ys[0]!;
   const color = ys.length > 1 ? {field: 'series', type: 'nominal', title: null} : series ? {field: series, type: 'nominal'} : undefined;
   const stack = input.stack === false ? {stack: null} : {};
   return {...title, data: {values: rows}, ...(transform.length ? {transform} : {}), mark: markDef,
-    encoding: {x: {field: x, type: xType, ...(xType === 'nominal' ? {sort: null} : {})}, y: {field: yField, type: yType, ...stack, title: ys.length > 1 ? null : ys[0]}, ...(color ? {color} : {})}};
+    encoding: {x: {field: x, type: xType, ...(integerSteps ? {axis: {tickMinStep: 1}} : {}), ...(xType === 'nominal' ? {sort: null} : {})}, y: {field: yField, type: yType, ...lineScale, ...stack, title: ys.length > 1 ? null : ys[0]}, ...(color ? {color} : {})}};
 }
 
 /** Find the rows of a spec's inline data (the table view and CSV export): the first layer/concat part that carries `values`. */
