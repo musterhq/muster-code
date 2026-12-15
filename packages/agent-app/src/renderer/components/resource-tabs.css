@@ -185,12 +185,18 @@ img.workspace-tab-favicon { border-radius: var(--radius-2); object-fit: contain;
 .workspace-head { min-height: 44px; height: 44px; align-items: center; padding: 0 6px 0 6px; gap: 2px; }
 .workspace-head > .workspace-tabs-shell { flex: 0 1 auto; align-self: stretch; }
 .workspace-tabs-shell > .workspace-tabs { min-height: 0; height: 100%; align-items: center; padding: 0 2px; scroll-padding-inline: 24px; }
-.workspace-tabs .workspace-tab { height: 30px; margin-block: 0; min-width: 64px; max-width: 196px; padding: 0 4px 0 10px; border-radius: var(--radius-8); transition: background-color 120ms ease, color 120ms ease; }
+.workspace-tabs .workspace-tab { height: 30px; flex:0 1 auto; margin-block: 0; min-width: 96px; max-width: 196px; padding: 0 4px 0 10px; border-radius: var(--radius-8); transition: background-color 120ms ease, color 120ms ease; }
 .workspace-tabs .workspace-tab + .workspace-tab { margin-left: 2px; }
 .workspace-tabs .workspace-tab-label { padding: 0; height: 100%; font-size: var(--fs-13); }
-.workspace-tabs .workspace-tab.is-active { background: var(--bg-active); color: var(--text); }
+.workspace-tabs .workspace-tab.is-active { flex-shrink:0; background: var(--bg-active); color: var(--text); }
 .workspace-tabs .workspace-tab:not(.is-active):hover { background: var(--bg-hover); color: var(--text); }
-.workspace-tab-icon { width: 14px; height: 14px; }
+.workspace-tabs .workspace-tab-label > svg.workspace-tab-icon:first-child { width:15px; height:15px; stroke-width:1.7; color:inherit; }
+.workspace-tabs .workspace-tab:not(.is-active,:hover,:focus-within) { color:var(--text-faint); }
+.workspace-tabs .workspace-tab:not(.is-active,:hover) + .workspace-tab:not(.is-active,:hover,.drop-before)::before {
+  content:''; position:absolute; left:-1px; height:14px; width:1px; background:var(--hairline); pointer-events:none;
+}
+.workspace-head .resource-add-trigger > svg { width:17px; height:17px; stroke-width:1.6; }
+.workspace-tabs .workspace-tab-close svg { width:14px; height:14px; }
 img.workspace-tab-favicon { width: 14px; height: 14px; }
 /* Close appears on hover/focus (and on the active tab), always in the same 20px slot so titles never jump. */
 .workspace-tabs .workspace-tab-close { width: 20px; height: 20px; border-radius: var(--radius-6); color: var(--text-faint); }

@@ -15,6 +15,7 @@ import {previewFilePath, previewUrl, describeLoadError} from '../../shared/previ
 
 /** What the bridge needs from the browser workspace (BrowserWorkspaceController satisfies it). */
 export interface BridgeBrowser {
+  localInputDelay?(owner:string):number;
   agentOpen(owner: string, profileId: string, url?: string): BrowserState;
   hasTab(owner: string): boolean;
   agentPage(owner: string): AgentPage;
@@ -137,7 +138,17 @@ export class BrowserBridge {
     if (typeof tool !== 'string' || !BROWSER_TOOL_NAMES.has(tool)) return Promise.resolve(textResult(`Unknown browser tool ${String(tool)}.`, true));
     const key = callSession(args, session), owner = agentBrowserOwner(chatId, key);
     const previous = this.queues.get(owner) ?? Promise.resolve();
-    const next = previous.catch(() => {}).then(() => this.execute(chatId, tool, args, key));
+    const deadline=Date.now()+timeoutMs;
+    const next = previous.catch(() => {}).then(async () => {
+      while(!this.disposed && tool!=='render_html') {
+        const wait=this.options.browser.localInputDelay?.(owner)??0;
+        if(wait<=0)break;
+        if(Date.now()+wait>=deadline)return textResult('The user is still interacting with this browser tab. Wait before trying again.',true);
+        await new Promise(resolve=>setTimeout(resolve,Math.min(250,wait)));
+      }
+      if(this.disposed || Date.now()>=deadline)return textResult('Browser action expired before it could start.',true);
+      return this.execute(chatId, tool, args, key);
+    });
     this.queues.set(owner, next);
     void next.finally(() => { if (this.queues.get(owner) === next) this.queues.delete(owner); });
     // #387: a page that hangs (a script that never returns, a frozen renderer) answers with a clear error, not a timeout.
@@ -160,6 +171,7 @@ export class BrowserBridge {
     const lease = await this.options.lease(chatId);
     if (typeof lease === 'string' ? lease === 'user' : lease.owner === 'user' && lease.reason === undefined) return textResult('The user has taken control of the browser. Stop using browser tools and wait until they hand control back.', true);
     const owner = agentBrowserOwner(chatId, session), profileId = browserScopeProfile(chat), browser = this.options.browser;
+    if((browser.localInputDelay?.(owner)??0)>0)return textResult('The user is interacting with this browser tab. Wait for idle before continuing.',true);
     if (tool === 'preview_close') {
       if (!browser.hasTab(owner)) return textResult('No preview is open.');
       browser.close?.(owner);

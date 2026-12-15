@@ -1,3 +1,4 @@
+import {linkChatPull,updateLinkedPulls} from '../chatPulls';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import ReactMarkdown from 'react-markdown';
 import {MarkdownTable} from './MarkdownTable';
@@ -9,7 +10,7 @@ import type {
 } from '../../shared/domains/github-protocol';
 import type {EditorLine} from '../diffEditorModel';
 import {invoke} from '../bridge';
-import {pinTab, selectChat, closeTab, notifyError, notifySuccess, openBrowserTab, openPullRequestTab, type WorkspaceTab} from '../store';
+import {activeChat, pinTab, selectChat, closeTab, notifyError, notifySuccess, openBrowserTab, openPullRequestTab, type WorkspaceTab} from '../store';
 import {relativeLabel} from '../relativeTime';
 import {DiffEditorView, patchEditorModel, type DiffLineExtras} from './FileDiffEditor';
 import {CheckStateIcon, GitCounts, GitStatusBadge, PrStatePill, QueuedIcon, ReviewStatePill} from './GitStatus';
@@ -98,7 +99,9 @@ function CreatePullRequest({folderId, tabId}: {folderId: string; tabId: string})
     if (busy || !title.trim()) return;
     setBusy(true); setError('');
     try {
+      const origin=activeChat();
       const pr = await invoke('github.pr.create', {folderId, base: value.base, title, body, draft: isDraft, push: true});
+      if(origin?.folderId===folderId)linkChatPull(origin.id,folderId,pr.number,pr.url,pr);
       notifySuccess(`Opened pull request #${pr.number}`);
       leaveCreate(tabId, folderId, pr.number, pr.title);
     } catch (cause) { setError(cleanIpcError(cause)); }
@@ -178,6 +181,7 @@ function PullRequestView({folderId, number, jump, tab}: {tab:WorkspaceTab; folde
     }catch(cause){notifyError(cause);}
   };
   const [threadsKey, setThreadsKey] = useState(0);
+  useEffect(()=>{if(pr.value)updateLinkedPulls(folderId,pr.value);},[folderId,pr.value]);
   const pending = !!checks.value?.summary.pending;
   // Running checks refresh every 30s (GitHub's own UI polls too). Settled ones still re-read the PR every 2 minutes,
   // so a new push (new head SHA) is picked up: the checks key follows the head, and Merge sends the head shown.

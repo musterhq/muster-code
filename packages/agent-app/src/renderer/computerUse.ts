@@ -190,6 +190,9 @@ export const hostOf = (url: string) => { try { return new URL(url).host || url; 
 // --- Per-window store -------------------------------------------------------
 const PLACEMENT_KEY = 'muster.computerPip';
 interface ComputerUiState {
+  inlineSession?: string;
+  floatingSession?: string;
+  dropPoint?: {x:number;y:number};
   frames: Record<string, PipSource>;
   /** chatId → the last few distinct pages the agent's browser pushed frames for, newest first. */
   recentFrames: Record<string, PipSource[]>;
@@ -222,6 +225,12 @@ export function setPlacement(placement: Partial<PipPlacement>): void {
   set({placement: next});
   try { localStorage.setItem(PLACEMENT_KEY, JSON.stringify(next)); } catch {}
 }
+export function inlineVisibility(key:string,visible:boolean):void {
+  if(visible && ui.inlineSession!==key)set({inlineSession:key});
+  if(!visible && ui.inlineSession===key)set({inlineSession:undefined});
+}
+export const floatSession=(key?:string,dropPoint?:{x:number;y:number})=>set({floatingSession:key,dropPoint,minimized:false});
+export const clearDropPoint=()=>set({dropPoint:undefined});
 export const setMinimized = (minimized: boolean) => set({minimized});
 /** Click on a back card: it comes to the front and the one that was in front goes behind. */
 export const raiseSession = (key: string) => set({raised: raiseKey(ui.raised, key)});

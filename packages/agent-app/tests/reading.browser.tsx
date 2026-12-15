@@ -41,6 +41,9 @@ async function run() {
     <section id="comparison" style={{width:600}}>
       <MessageBody text={'Here are the order counts.\n\n```chart\n{"type":"bar","title":"Order counts","x":"batch","y":"orders","data":[{"batch":"A","orders":3},{"batch":"B","orders":5},{"batch":"C","orders":2},{"batch":"D","orders":0}]}\n```'}/>
     </section>
+    <section id="trials" style={{width:320}}>
+      <MessageBody text={'| Build | Open |\n|---|---:|\n| Main | 1200 |\n\n```chart\n{"type":"line","x":"Trial","y":"Time","data":[{"Trial":1,"Time":330},{"Trial":2,"Time":348},{"Trial":3,"Time":335}]}\n```'}/>
+    </section>
   </main>);
   await wait(()=>document.querySelectorAll('.rich-stage > svg').length===3);
   const el=(selector:string)=>document.querySelector<HTMLElement>(selector)!;
@@ -71,6 +74,25 @@ async function run() {
       await wait(()=>el('.rich-full .rich-chart-canvas[data-ready=true] svg'));
       el('.rich-full [aria-label="Close full screen"]').click();
       await wait(()=>!el('.rich-full'));
+    }).catch(e=>errors.push(String(e)));
+    // Spec: MUS-SPEC-21-964A (docs/spec/clauses/21-visuals-and-artifacts.md#mus-spec-21-964a)
+    await check('chart data stays inline and table controls clear the headings',async()=>{
+      const host=el('#trials');
+      await wait(()=>host.querySelector('[data-ready=true] svg'));
+      el('#trials [aria-label="Copy table"]').focus();
+      const problems:string[]=[];
+      if(el('#trials .md-table-toolbar').getBoundingClientRect().top < el('#trials .md-table table').getBoundingClientRect().bottom-1) problems.push('toolbar covers data');
+      const ticks=[...host.querySelectorAll('.role-axis-label text')].map(t=>t.textContent);
+      if(!ticks.includes('2') || ticks.some(t=>/^1[.]5$/.test(t??''))) problems.push('trial labels '+ticks);
+      const radios=host.querySelectorAll<HTMLButtonElement>('[role=radio]');
+      radios[1].click();
+      await wait(()=>host.querySelector('.rich-table tbody')?.textContent==='133023483335');
+      const frame=getComputedStyle(el('#trials .rich-block'));
+      if(parseFloat(frame.borderTopWidth) || frame.backgroundColor!=='rgba(0, 0, 0, 0)') problems.push('data card');
+      if(getComputedStyle(el('#trials .rich-table td:last-child')).textAlign!=='right') problems.push('unaligned values');
+      radios[0].click();
+      await wait(()=>host.querySelector('[data-ready=true] svg'));
+      if(problems.length) throw Error(problems.join(', '));
     }).catch(e=>errors.push(String(e)));
     // Spec: MUS-SPEC-21-947A (docs/spec/clauses/21-visuals-and-artifacts.md#mus-spec-21-947a)
     await check('a short workflow reflows in a split without losing a step or its original',async()=>{

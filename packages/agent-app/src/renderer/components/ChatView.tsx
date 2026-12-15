@@ -1,3 +1,5 @@
+import {InlineSession} from './ComputerPip';
+import {followReplyPull} from '../chatPulls';
 import { ArrowUp, ChevronDown, Check, FileText, Folder, X } from 'lucide-react';
 import {CompareChip} from './CompareChip';
 import { useVirtualizer } from '@tanstack/react-virtual';
@@ -454,6 +456,7 @@ export function Timeline({ items, chatId, onScrolled, running, planMode=false }:
             {!hidden&&<AreaBoundary area="this message" scope="item" resetKey={row}><GalleryCoverage.Provider value={galleries.get(turnModel.rowTurn[v.index]??'')?.covered??NO_COVERAGE}><TimelineCard gallery={galleryByReply.get(row.id)?.paths} item={row} meta={row.kind!=='assistant'||finalReplies.has(row.id)} plan={row.kind==='assistant'&&row.id===planId} actions={actionsFor(row)} editing={editingFor(row)} tail={live&&v.index===rows.length-1} nextAt={row.kind==='reasoning'?rowStart(rows[v.index+1]):undefined}
               reveal={activeMatch?.rowIndex===v.index?activeMatch.itemId:undefined}
               turn={info&&info.complete&&info.work>0?{durationMs:info.durationMs,open:isTurnOpen(info.id),onToggle:()=>setTurn(info.id,!isTurnOpen(info.id)),summary:turnWork.get(info.id)?.summary,failed:turnWork.get(info.id)?.failed}:info&&!info.complete&&live&&info.id===turnModel.last?{live:rowStart(row)??''}:undefined}/></GalleryCoverage.Provider></AreaBoundary>}
+            {live && !hidden && v.index===rows.length-1 && <InlineSession chatId={chatId}/>}
             {(()=>{
               // Edits stay visible after a turn even when its work is folded (Codex/Cursor): one Edited row per file, full diffs.
               const turnId=turnEnds.get(v.index),end=turnId?turnModel.turns.get(turnId):undefined,work=turnId?turnWork.get(turnId):undefined;
@@ -499,6 +502,11 @@ export function ChatView(): React.ReactElement {
   const [scrolled,setScrolled]=useState(false);
   useEffect(()=>setScrolled(false),[chat?.id]);
   const liveItems=(chat&&state.timelines[chat.id]?.value)||NO_ITEMS;
+  useEffect(()=>{
+    if(!chat?.folderId || newChat.open || chat.status!=='completed')return;
+    const reply=liveItems.findLast(item=>item.kind==='assistant');
+    if(reply)return followReplyPull(chat.id,chat.folderId,reply.text);
+  },[chat?.id,chat?.folderId,chat?.status,newChat.open,liveItems]);
   // PER-14: "Reconnecting" only when the transport actually failed; a quiet provider on a healthy
   // transport is just running, and missed events resync from a snapshot instead of spinning forever.
   const stream=useStreamHealth(chat?.id,liveItems,!!chat&&chat.status==='running');

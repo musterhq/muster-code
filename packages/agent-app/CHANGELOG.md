@@ -7,6 +7,18 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 - Keep reply text aligned with the composer on systems that reserve space for scrollbars.
 
+- Refresh the checkout warning as other chats start or finish and keep your draft ready to send.
+
+- Watch browser and computer work in the reply. Drag the preview out, scroll away to float it automatically, or open the same session in the workspace. The browser automatically yields to your clicks and typing, then resumes after a short idle period.
+
+- Follow the latest linked pull request and scheduled work from the chat list, including after closing the review tab.
+
+- Distinguish navigation and resource icons, fit more tabs beside a document, and show copy choices without moving the file toolbar.
+
+- Keep the computer and branch controls aligned under the composer when opening the summary or resizing the window.
+
+- Keep chart data and tables in the reply, align numeric columns, and move copy controls clear of headings. Line charts use lighter guides and whole ticks for integer steps.
+
 - Open conversation actions from the chat title. Sort and search sit beside the sidebar heading. The resource toggle follows the outer edge. Document controls now distinguish successful copies from clipboard errors.
 
 - The window toolbar groups history beside the sidebar controls. Narrow conversations keep secondary actions in the menu to leave room for the title. Chat titles and the sidebar heading have clearer emphasis. Saved sidebar widths are unchanged.

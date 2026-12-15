@@ -39,3 +39,8 @@
 .center:has(.conversation-title) .work-controls { gap:5px; }
 .center:has(.conversation-title) .work-controls > .icon-button { color:var(--text); border-radius:50%; }
 .center:has(.conversation-title) .work-controls > .icon-button > svg { width:17px; height:17px; }
+
+/* The compact expand action occupies the same trailing slot as the pane toggle. */
+.app:has(.resource-compact-open) .work-controls { right:44px; }
+.app:has(.resource-compact-open) .work-controls .resource-toggle { display:none; }
+.app:has(.resource-compact-open) .center[data-work-controls='measured'] .chat-head.chat-head { padding-right:calc(var(--work-controls-width, 152px) + 58px); }

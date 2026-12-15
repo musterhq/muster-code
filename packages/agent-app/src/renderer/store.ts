@@ -1,3 +1,4 @@
+import {linkChatPull} from './chatPulls';
 import {endsWithTab} from './deviceSessions.ts';
 import {askStopChoice, type StopChoice} from './stopChoice';
 import type {
@@ -1166,6 +1167,7 @@ export function openAttachmentTab(chatId: string, attachmentId: string, name: st
 /** A pull request in the Git tab's Pull request segment (GIT-12). */
 /** A link in a reply or the log gets its own stable tab. The repository’s Git tab stays where it was. */
 export function openPullResource(folderId:string, number:number, title:string, url:string, chatId?:string):void {
+  if(chatId)linkChatPull(chatId,folderId,number,url);
   openTab({id:`pull:${folderId}:${number}`,kind:'pullRequest',folderId,prNumber:number,url,
     title:title.trim() || `PR #${number}`,...(chatId?{chatId}:{})});
 }

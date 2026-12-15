@@ -291,11 +291,6 @@ textarea:focus-visible {
   --text-faint: rgb(255 255 255 / 54%);
   background-image: none;
 }
-:root:not([data-theme-id]):not([data-theme='light']) .nav :is(.nav-toolbar .tool-button, .nav-footer-action) > svg {
-  width: 16px;
-  height: 16px;
-  flex: none;
-}
 :root:not([data-theme-id]):not([data-theme='light']) .nav .chat-row.is-active:not(.is-selected) {
   background: var(--selected-conversation);
   color: var(--text-strong);
@@ -391,9 +386,9 @@ textarea:focus-visible {
 .chat-row-actions .icon-button { width: 22px; height: 22px; border-radius: var(--radius-6); color: var(--text-faint); pointer-events: auto; }
 .chat-row-actions .icon-button:hover { color: var(--text); }
 .chat-row:hover .chat-row-actions,
-.chat-row:focus-within .chat-row-actions { opacity: 1; visibility: visible; transition-delay: 0s; }
+.chat-row:has(:focus-visible, .chat-row-actions:focus-within) .chat-row-actions { opacity: 1; visibility: visible; transition-delay: 0s; }
 .chat-row:hover .chat-row-age,
-.chat-row:focus-within .chat-row-age { visibility: hidden; }
+.chat-row:has(:focus-visible, .chat-row-actions:focus-within) .chat-row-age { visibility: hidden; }
 .icon-button:active { background: var(--bg-active); color: var(--text); transform: scale(.94); }
 .tool-button:active, .nav-footer-action:active, .nav-quiet-row:active { background: var(--bg-active); }
 
@@ -1011,7 +1006,7 @@ textarea:focus-visible {
 .command-source button { flex: none; }
 .composer-error { grid-column: 1 / -1; color: var(--danger); font-size: var(--fs-12); overflow-wrap: anywhere; }
 .composer-error button { text-decoration: underline; margin-left: 6px; }
-.chat-context { width: min(calc(100% - 64px), 740px); margin: 0 auto 12px; display: flex; gap: 8px; align-items: center; color: var(--text-faint); font-size: var(--font-caption); }
+.chat-context { width: min(calc(100% - 40px), 740px); margin: 0 auto 12px; display: flex; gap: 8px; align-items: center; color: var(--text-faint); font-size: var(--font-caption); }
 .chat-context .chat-folder-context { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .msg-actions { justify-content: flex-start; }
 @media (prefers-reduced-motion: reduce) { .msg-actions { transition: none; } }

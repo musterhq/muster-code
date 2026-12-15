@@ -7,7 +7,7 @@
  */
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Dialog } from '@base-ui/react/dialog';
-import { GitBranch, Hourglass, Play, TriangleAlert, X } from 'lucide-react';
+import { CheckCircle2, GitBranch, Hourglass, Play, TriangleAlert, X } from 'lucide-react';
 import type { Chat } from '../../shared/protocol';
 import { invoke } from '../bridge';
 import { createChat, getState, notifyError, notifySuccess, selectChat, setComposerDraft, subscribeStore } from '../store';
@@ -37,7 +37,7 @@ function askParallelRun(input: Omit<GuardRequest, 'resolve'>): Promise<ParallelR
 
 /** The unanswered question, if any (chat asking, chats it would collide with). */
 export function pendingParallelRun(): { chatId: string; siblingIds: string[] } | null {
-  return request ? { chatId: request.chat.id, siblingIds: request.siblings.map((chat) => chat.id) } : null;
+  return request ? { chatId: request.chat.id, siblingIds: siblingsNow(request.chat.id).map((chat) => chat.id) } : null;
 }
 /** Answers the open question as the dialog's buttons do (keyboard automation and tests). */
 export function answerParallelRun(choice: ParallelRunChoice): void { request?.resolve(choice); }
@@ -137,41 +137,56 @@ export function ParallelRunHost(): React.ReactElement | null {
 function ParallelRunDialog({ request: ask }: { request: GuardRequest }): React.ReactElement {
   const [facts, setFacts] = useState<Facts>({ owners: [], pending: null, isGitRepo: null });
   const primary = useRef<HTMLButtonElement>(null);
+  const snapshot=useSyncExternalStore(subscribeStore,()=>getState().snapshot);
+  const siblings=snapshot?checkoutSiblings(ask.chat.id,ask.chat.folderId,snapshot.chats,snapshot.folders):ask.siblings;
+  const blockers=JSON.stringify(siblings.map(chat=>chat.id));
+  const available=siblings.length===0;
+  const canSend=()=>{
+    const current=getState().snapshot?.chats.find(chat=>chat.id===ask.chat.id);
+    if(!current || current.archived || current.folderId!==ask.chat.folderId){ask.resolve('cancel');return;}
+    if(!siblingsNow(current.id).length)ask.resolve('run');
+  };
   const folderId = ask.chat.folderId!;
   useEffect(() => {
     let live = true;
+    if(available)return;
+    setFacts({owners:[],pending:null,isGitRepo:null});
     void Promise.allSettled([invoke('chat.editOwners', { folderId }), invoke('git.changes', { folderId }), invoke('git.info', { folderId })]).then(([owners, changes, info]) => {
       if (!live) return;
       setFacts({
         owners: owners.status === 'fulfilled' ? owners.value : [],
-        pending: changes.status === 'fulfilled' ? new Set(changes.value.map((file) => file.path)) : null,
+        pending: changes.status === 'fulfilled' && owners.status === 'fulfilled' ? new Set(changes.value.map((file) => file.path)) : null,
         isGitRepo: info.status === 'fulfilled',
       });
     });
     return () => { live = false; };
-  }, [folderId]);
-  const siblingIds = ask.siblings.map((chat) => chat.id);
+  }, [folderId,blockers,available]);
+  const siblingIds = siblings.map((chat) => chat.id);
   const edits = pendingEditsByChat(facts.owners, siblingIds, facts.pending);
   const overlap = overlappingPaths(facts.owners, ask.chat.id, siblingIds, facts.pending);
   const worktree = worktreeOption({ isGitRepo: facts.isGitRepo, hasHistory: ask.hasHistory, hasAttachments: ask.hasAttachments, inProject: !!ask.chat.projectId });
   const folderName = getState().snapshot?.folders.find((folder) => folder.id === folderId)?.name ?? 'this folder';
-  const others = ask.siblings.length === 1 ? `“${ask.siblings[0].title}” is` : `${ask.siblings.length} other chats are`;
+  const heading=available?'Checkout available':`Work in progress in ${folderName}`;
 
   return <Dialog.Root open onOpenChange={(open) => { if (!open) ask.resolve('cancel'); }}>
     <Dialog.Portal>
       <Dialog.Backdrop className="parallel-run-backdrop" />
-      <Dialog.Popup className="parallel-run-dialog" initialFocus={primary} aria-label="Another chat is working in this folder">
+      <Dialog.Popup className="parallel-run-dialog" initialFocus={primary} aria-label={heading}>
         <div className="parallel-run-heading">
-          <Dialog.Title><TriangleAlert size={15} aria-hidden="true" />Another chat is working in {folderName}</Dialog.Title>
-          <Dialog.Close className="icon-button" aria-label="Cancel"><X size={16} /></Dialog.Close>
+          <Dialog.Title aria-live="polite">{available?<CheckCircle2 size={16}/>:<TriangleAlert size={16}/>}{heading}</Dialog.Title>
+          <Dialog.Close className="icon-button" aria-label="Close"><X size={16} /></Dialog.Close>
         </div>
-        <Dialog.Description>{others} still running in the same checkout. Two runs editing one working tree can overwrite each other’s changes.</Dialog.Description>
-        <ul className="parallel-run-siblings" aria-label="Chats working here">
-          {ask.siblings.map((chat) => {
+        {available ? <>
+          <Dialog.Description>No other chat is running in {folderName}. Your message is ready to send.</Dialog.Description>
+          <footer><Dialog.Close>Cancel</Dialog.Close><button type="button" className="parallel-send" onClick={canSend}>Send now</button></footer>
+        </> : <>
+        <Dialog.Description>Concurrent edits can overwrite changes. Wait for the checkout or use a separate worktree.</Dialog.Description>
+        <ul className="parallel-run-siblings" aria-label="Chats working here" aria-live="polite">
+          {siblings.map((chat) => {
             const paths = edits.get(chat.id) ?? [];
             return <li key={chat.id}>
               <span className="parallel-run-sibling-title">{chat.title}</span>
-              <span className="parallel-run-sibling-edits">{paths.length ? `${paths.length} pending edit${paths.length === 1 ? '' : 's'}: ${paths.slice(0, 3).join(', ')}${paths.length > 3 ? ` +${paths.length - 3}` : ''}` : 'No pending edits yet'}</span>
+              <span className="parallel-run-sibling-edits">{paths.length ? `${paths.length} pending edit${paths.length === 1 ? '' : 's'}: ${paths.slice(0, 3).join(', ')}${paths.length > 3 ? ` +${paths.length - 3}` : ''}` : facts.pending ? 'No pending edits' : 'Edit status unavailable'}</span>
             </li>;
           })}
         </ul>
@@ -190,6 +205,7 @@ function ParallelRunDialog({ request: ask }: { request: GuardRequest }): React.R
           </button>
         </div>
         <footer><Dialog.Close>Cancel</Dialog.Close></footer>
+        </>}
       </Dialog.Popup>
     </Dialog.Portal>
   </Dialog.Root>;

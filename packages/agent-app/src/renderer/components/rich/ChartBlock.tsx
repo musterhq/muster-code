@@ -68,11 +68,15 @@ function ChartCanvas({plan, mode, onFailure, onReady}: {plan: ChartPlan; mode: R
 
 function DataTable({plan}: {plan: ChartPlan}): React.ReactElement {
   const shown = plan.rows.slice(0, TABLE_ROWS);
+  const numeric = new Set(plan.columns.filter(name =>
+    shown.some(row => typeof row[name] === 'number') &&
+    shown.every(row => row[name] == null || typeof row[name] === 'number')
+  ));
   return <div className="rich-table-wrap" tabIndex={0} role="region" aria-label="Chart data">
     <table className="rich-table">
       <caption>{plan.title || 'Chart'} data</caption>
-      <thead><tr>{plan.columns.map(name => <th key={name} scope="col">{name}</th>)}</tr></thead>
-      <tbody>{shown.map((row, index) => <tr key={index}>{plan.columns.map(name => <td key={name}>{cell(row[name])}</td>)}</tr>)}</tbody>
+      <thead><tr>{plan.columns.map(name => <th key={name} scope="col" data-number={numeric.has(name) || undefined}>{name}</th>)}</tr></thead>
+      <tbody>{shown.map((row, index) => <tr key={index}>{plan.columns.map(name => <td key={name} data-number={numeric.has(name) || undefined}>{cell(row[name])}</td>)}</tr>)}</tbody>
     </table>
     {plan.rows.length > shown.length && <p className="rich-table-note">Showing the first {shown.length.toLocaleString('en-US')} of {plan.rows.length.toLocaleString('en-US')} rows. Download the CSV for all of them.</p>}
   </div>;

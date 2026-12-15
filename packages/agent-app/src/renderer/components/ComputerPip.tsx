@@ -1,17 +1,17 @@
 /** Codex-style computer-use picture-in-picture (CUA-01/02/03/07/09) and the right-pane screenshot viewer (CUA-06). */
 import {startActiveInterval} from '../windowActivity';
 import React,{Suspense,lazy,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
-import {AppWindow,Download,ExternalLink,Eye,Globe,Hand,PanelRightOpen,Paperclip,Play,Square,X} from 'lucide-react';
+import {AppWindow,Download,ExternalLink,Eye,Globe,Pause,PictureInPicture2,PanelRightOpen,Paperclip,Play,Square,X} from 'lucide-react';
 import {invoke} from '../bridge';
-import {closeTab,getState,notifyError,notifySuccess,openTab,stopChat,type WorkspaceTab} from '../store';
+import {setResourcesHidden,closeTab,getState,notifyError,notifySuccess,openTab,stopChat,type WorkspaceTab} from '../store';
 import {useStoreSelector} from '../useStore';
 import {stageAttachment} from '../composerBridge';
 import {rememberProfile} from './BrowserTab';
 import {ImageFile} from './ImageFile';
 import type {ComputerPermissions} from '../../shared/domains/computer-protocol';
 import {handlePreviewEvent} from '../previews';
-import {deviceSources,PIP_STACK_MAX,agentBrowserBinding,bindAgentBrowser,liveViewTabId,STACK_PEEK,STACK_WIDTH,dockedSessions,formatAge,frameFreshness,hostOf,mergeSources,orderPipSources,pipPhase,type PipPhase,raiseSession,recentComputerSources,screenshotName,sessionKey,sessionTabId,setMinimized,setSnapshot,sourceKey,stackAnchor,stackHeight,stackWidth,toolImageUrl,useComputerUi,wireComputerEvents,type Box,type Freshness,type PipSource} from '../computerUse';
-import {clampPipPosition,exceedsDragThreshold,loadPipCorner,pipCornerOrigin,savePipCorner,settlePipDrop,springSettled,springStep,type PipCorner,type PipPoint,type PipRect,type PipSize,type SpringState} from '../pipLayout';
+import {clearDropPoint,inlineVisibility,floatSession,deviceSources,PIP_STACK_MAX,agentBrowserBinding,bindAgentBrowser,liveViewTabId,STACK_PEEK,STACK_WIDTH,dockedSessions,formatAge,frameFreshness,hostOf,mergeSources,orderPipSources,pipPhase,type PipPhase,raiseSession,recentComputerSources,screenshotName,sessionKey,sessionTabId,setMinimized,setSnapshot,sourceKey,stackAnchor,stackHeight,stackWidth,toolImageUrl,useComputerUi,wireComputerEvents,type Box,type Freshness,type PipSource} from '../computerUse';
+import {clampPipPosition,exceedsDragThreshold,type PipPoint,type PipRect,type PipSize} from '../pipLayout';
 import {AppGlyph} from './AppGlyph';
 import './pip.css';
 import {pipReserveFor} from '../pipReserve';
@@ -124,14 +124,14 @@ function ControlButtons({source,owner,running,compact=false}:{source:PipSource;o
   const setOwner=async(next:'agent'|'user')=>{setBusy(true);try{await invoke('computer.control',{chatId:source.chatId,owner:next});}catch(cause){notifyError(cause);}finally{setBusy(false);}};
   return <>
     {owner==='agent'
-      ?<button type="button" className="pip-action" disabled={busy} title="Pause the agent's input and drive the browser yourself" onClick={()=>void setOwner('user')}><Hand size={12}/>{compact?null:'Take control'}</button>
-      :<button type="button" className="pip-action is-primary" disabled={busy} title="Hand control back to the agent" onClick={()=>void setOwner('agent')}><Play size={12}/>{compact?null:'Hand back'}</button>}
+      ?<button type="button" className="pip-action" disabled={busy} title="Keep agent input paused until you resume it" onClick={()=>void setOwner('user')}><Pause size={12}/>{compact?null:'Pause input'}</button>
+      :<button type="button" className="pip-action is-primary" disabled={busy} title="Resume agent input" onClick={()=>void setOwner('agent')}><Play size={12}/>{compact?null:'Resume input'}</button>}
     {running&&<button type="button" className="pip-action" title="Stop this run" onClick={()=>void stopChat(source.chatId)}><Square size={12}/>{compact?null:'Stop'}</button>}
   </>;
 }
 
 /** Where the stack sits now: measured from the summary card and the conversation (see stackAnchor), or parked
- *  in the corner the user dropped it in (see pipLayout). */
+ *  where the user dropped it (see pipLayout). */
 const rectOf=(el:Element|null|undefined):Box|undefined=>{
   if(!el)return undefined;const r=el.getBoundingClientRect();
   return r.width>0&&r.height>0?{left:r.left,top:r.top,right:r.right,bottom:r.bottom,width:r.width,height:r.height}:undefined;
@@ -139,27 +139,28 @@ const rectOf=(el:Element|null|undefined):Box|undefined=>{
 const windowRect=():PipRect=>({left:0,top:0,width:window.innerWidth,height:window.innerHeight});
 /** The conversation area, inside the window: where a dropped stack parks. */
 function conversationBounds():PipRect {
-  const box=rectOf(document.querySelector('main.center')??document.querySelector('.center'));
+  const center=document.querySelector('main.center')??document.querySelector('.center');const box=rectOf(center);
   const win=windowRect();
   if(!box)return win;
-  const left=Math.max(win.left,box.left),top=Math.max(win.top,box.top),right=Math.min(win.width,box.right),bottom=Math.min(win.height,box.bottom);
+  const composer=rectOf(center?.querySelector('.composer')??null);
+  const left=Math.max(win.left,box.left),top=Math.max(win.top,box.top),right=Math.min(win.width,box.right),bottom=Math.min(win.height,box.bottom,composer?.top??win.height);
   return right-left>0&&bottom-top>0?{left,top,width:right-left,height:bottom-top}:win;
 }
-function measureStack(count:number,corner:PipCorner|undefined):{right:number;top:number;width:number} {
+function measureStack(count:number,position:PipPoint|undefined):{right:number;top:number;width:number} {
   if(typeof document==='undefined')return {right:14,top:56,width:STACK_WIDTH};
   const center=document.querySelector<HTMLElement>('main.center')??document.querySelector<HTMLElement>('.center');
   const card=rectOf(center?.querySelector('.summary-card:not([hidden])')),box=rectOf(center);
   const css=center?getComputedStyle(center):undefined;
   const px=(name:string,fallback:number)=>{const value=parseFloat(css?.getPropertyValue(name)??'');return Number.isFinite(value)?value:fallback;};
-  const width=stackWidth(card),size={width,height:stackHeight(width,count)};
-  if(corner){const origin=pipCornerOrigin(corner,size,conversationBounds());return {right:Math.max(0,window.innerWidth-origin.x-width),top:origin.y,width};}
+  const width=position?STACK_WIDTH:stackWidth(card),size={width,height:stackHeight(width,count)};
+  if(position){const origin=clampPipPosition(position,size,conversationBounds());return {right:Math.max(0,window.innerWidth-origin.x-width),top:origin.y,width};}
   return {...stackAnchor(box,card,{top:px('--summary-top',56),bottom:px('--summary-bottom',16)},size,window.innerWidth),width};
 }
-function useStackAnchor(active:boolean,count:number,corner:PipCorner|undefined,frozen:React.MutableRefObject<boolean>) {
-  const [anchor,setAnchor]=useState(()=>measureStack(count,corner));
-  useEffect(()=>{
+function useStackAnchor(active:boolean,count:number,position:PipPoint|undefined,frozen:React.MutableRefObject<boolean>) {
+  const [anchor,setAnchor]=useState(()=>measureStack(count,position));
+  useLayoutEffect(()=>{
     if(!active)return;
-    const update=()=>{if(frozen.current)return;setAnchor(prev=>{const next=measureStack(count,corner);return prev.right===next.right&&prev.top===next.top&&prev.width===next.width?prev:next;});};
+    const update=()=>{if(frozen.current)return;setAnchor(prev=>{const next=measureStack(count,position);return prev.right===next.right&&prev.top===next.top&&prev.width===next.width?prev:next;});};
     update();
     window.addEventListener('resize',update);
     // The summary card folds, grows and hides without a window resize; a light poll follows it.
@@ -168,64 +169,47 @@ function useStackAnchor(active:boolean,count:number,corner:PipCorner|undefined,f
     const observer=typeof ResizeObserver==='undefined'||!center?undefined:new ResizeObserver(update);
     if(center)observer?.observe(center);
     return()=>{window.removeEventListener('resize',update);stopPoll();observer?.disconnect();};
-  },[active,count,corner]);
+  },[active,count,position]);
   return [anchor,setAnchor] as const;
 }
 
-const reducedMotion=()=>typeof window!=='undefined'&&typeof window.matchMedia==='function'&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-/** Smooth dragging: pointer events write a transform on the stack inside requestAnimationFrame (no React renders
- *  while moving); a release clamps to the window, snaps to the nearest corner and a spring settles it there. */
-function usePipDrag(stack:React.RefObject<HTMLDivElement|null>,frozen:React.MutableRefObject<boolean>,onDrop:(corner:PipCorner,target:PipPoint,width:number)=>void) {
-  const live=useRef<{id:number;start:PipPoint;base:PipPoint;offset0:PipPoint;offset:PipPoint;size:PipSize;moved:boolean;last:{t:number;x:number;y:number};v:PipPoint}|null>(null);
-  const offset=useRef<PipPoint>({x:0,y:0}),raf=useRef(0),pending=useRef(false),dragged=useRef(false);
-  const paint=()=>{pending.current=false;const el=stack.current;if(el)el.style.transform=offset.current.x||offset.current.y?`translate3d(${offset.current.x}px,${offset.current.y}px,0)`:'';};
-  const schedule=()=>{if(pending.current)return;pending.current=true;raf.current=requestAnimationFrame(paint);};
-  useEffect(()=>()=>cancelAnimationFrame(raf.current),[]);
-  const finish=(el:HTMLElement,id:number)=>{if(el.hasPointerCapture?.(id))el.releasePointerCapture(id);};
+/** Keep the grabbed pixel under the pointer. The final frame uses the release coordinates
+ * even if a move was coalesced, and a drag never opens the underlying tab. */
+function usePipDrag(stack:React.RefObject<HTMLDivElement|null>,frozen:React.MutableRefObject<boolean>,onDrop:(target:PipPoint,width:number)=>void) {
+  const live=useRef<{id:number;start:PipPoint;box:DOMRect;bounds:PipRect}|null>(null);
+  const dragged=useRef(false);
+  const position=(event:React.PointerEvent<HTMLElement>)=>{
+    const drag=live.current;if(!drag||drag.id!==event.pointerId)return;
+    const point={x:event.clientX,y:event.clientY};
+    if(!dragged.current&&!exceedsDragThreshold(drag.start,point))return;
+    dragged.current=true;
+    return clampPipPosition({x:drag.box.left+point.x-drag.start.x,y:drag.box.top+point.y-drag.start.y},drag.box,drag.bounds);
+  };
+  const finish=()=>{
+    live.current=null;frozen.current=false;
+    const el=stack.current;if(el){el.classList.remove('is-dragging');el.style.transform='';}
+  };
   return {
     wasDrag:()=>dragged.current,
     onPointerDown:(event:React.PointerEvent<HTMLElement>)=>{
-      const el=stack.current;if(!el||event.button!==0||(event.target as HTMLElement).closest('.pip-control,.pip-open'))return;
-      cancelAnimationFrame(raf.current);pending.current=false;dragged.current=false;
-      const rect=el.getBoundingClientRect(),off={...offset.current};
-      live.current={id:event.pointerId,start:{x:event.clientX,y:event.clientY},base:{x:rect.left-off.x,y:rect.top-off.y},offset0:off,offset:off,size:{width:rect.width,height:rect.height},moved:false,last:{t:performance.now(),x:event.clientX,y:event.clientY},v:{x:0,y:0}};
-      event.currentTarget.setPointerCapture?.(event.pointerId);
+      if(!stack.current||event.button!==0||!event.isPrimary)return;
+      dragged.current=false;frozen.current=true;
+      live.current={id:event.pointerId,start:{x:event.clientX,y:event.clientY},box:stack.current.getBoundingClientRect(),bounds:conversationBounds()};
+      event.currentTarget.setPointerCapture(event.pointerId);
     },
     onPointerMove:(event:React.PointerEvent<HTMLElement>)=>{
-      const drag=live.current;if(!drag||drag.id!==event.pointerId)return;
-      const here={x:event.clientX,y:event.clientY};
-      if(!drag.moved){if(!exceedsDragThreshold(drag.start,here))return;drag.moved=true;dragged.current=true;frozen.current=true;stack.current?.classList.add('is-dragging');}
-      const wanted={x:drag.base.x+drag.offset0.x+here.x-drag.start.x,y:drag.base.y+drag.offset0.y+here.y-drag.start.y};
-      const clamped=clampPipPosition(wanted,drag.size,windowRect());
-      drag.offset={x:clamped.x-drag.base.x,y:clamped.y-drag.base.y};offset.current=drag.offset;
-      const now=performance.now(),dt=Math.max(1,now-drag.last.t);
-      drag.v={x:(here.x-drag.last.x)/dt*1000,y:(here.y-drag.last.y)/dt*1000};drag.last={t:now,x:here.x,y:here.y};
-      schedule();
+      const next=position(event),el=stack.current,drag=live.current;
+      if(!next||!el||!drag)return;
+      el.classList.add('is-dragging');
+      el.style.transform=`translate3d(${next.x-drag.box.left}px,${next.y-drag.box.top}px,0)`;
     },
     onPointerUp:(event:React.PointerEvent<HTMLElement>)=>{
-      const drag=live.current;live.current=null;finish(event.currentTarget,event.pointerId);
-      if(!drag||!drag.moved){frozen.current=false;return;}
-      const el=stack.current;if(!el){frozen.current=false;return;}
-      stack.current?.classList.remove('is-dragging');
-      const here={x:drag.base.x+drag.offset.x,y:drag.base.y+drag.offset.y};
-      const {corner,target}=settlePipDrop(here,drag.size,conversationBounds());
-      // Park the layout at the target now and keep the picture where the hand left it; the spring closes the gap.
-      el.style.top=`${target.y}px`;el.style.right=`${Math.max(0,window.innerWidth-target.x-drag.size.width)}px`;
-      offset.current={x:here.x-target.x,y:here.y-target.y};paint();
-      onDrop(corner,target,drag.size.width);
-      if(reducedMotion()){offset.current={x:0,y:0};paint();frozen.current=false;return;}
-      let state:SpringState={x:offset.current.x,y:offset.current.y,vx:Math.max(-900,Math.min(900,drag.v.x))*.35,vy:Math.max(-900,Math.min(900,drag.v.y))*.35},prev=performance.now();
-      const tick=(now:number)=>{
-        state=springStep(state,{x:0,y:0},(now-prev)/1000);prev=now;
-        if(springSettled(state,{x:0,y:0})){offset.current={x:0,y:0};paint();frozen.current=false;return;}
-        offset.current={x:state.x,y:state.y};paint();raf.current=requestAnimationFrame(tick);
-      };
-      raf.current=requestAnimationFrame(tick);
+      if(live.current?.id!==event.pointerId)return;
+      const next=position(event);
+      if(next)onDrop(next,live.current.box.width);
+      finish();
     },
-    onPointerCancel:(event:React.PointerEvent<HTMLElement>)=>{
-      live.current=null;finish(event.currentTarget,event.pointerId);
-      offset.current={x:0,y:0};paint();frozen.current=false;stack.current?.classList.remove('is-dragging');
-    },
+    onPointerCancel:finish,
   };
 }
 
@@ -241,11 +225,11 @@ function PipCard({source,depth,count,docked,freshness,owner,now,drag}:{source:Pi
   const status=ended?undefined:front&&source.failed?'failed':front&&freshness==='live'?'live':front&&(freshness==='stale'||freshness==='disconnected')?freshness:undefined;
   const tip=[title,source.failed?`Failed: ${source.failed}`:source.label,front&&age?`${ended?'Last frame':'Frame'} ${age}`:'',ended?'Session ended':''].filter(Boolean).join(' · ');
   const open=()=>openSessionTab(source);
-  const click=()=>{if(drag.wasDrag())return;if(front||count===1)open();else raiseSession(sessionKey(source));};
+  const click=(event:React.MouseEvent)=>{if(event.detail && drag.wasDrag())return;if(front||count===1)open();else raiseSession(sessionKey(source));};
   return <div className={`pip-card${front?' is-front':''}${front&&owner==='user'?' is-user':''}${docked?' is-docked':''}`} style={{'--depth':docked?0:depth,zIndex:docked?0:count-depth} as React.CSSProperties} data-session={sessionKey(source)} data-docked={docked||undefined}>
     <button type="button" className="pip-card-main" tabIndex={docked?-1:0} title={tip} data-status={status}
       aria-label={front?`Open ${title} in the sidebar: ${source.failed?`failed, ${source.failed}`:source.label}`:`Bring ${title} to the front`}
-      onPointerDown={drag.onPointerDown} onPointerMove={drag.onPointerMove} onPointerUp={drag.onPointerUp} onPointerCancel={drag.onPointerCancel} onClick={click} onDoubleClick={open}>
+      onPointerDown={drag.onPointerDown} onPointerMove={drag.onPointerMove} onPointerUp={drag.onPointerUp} onPointerCancel={drag.onPointerCancel} onLostPointerCapture={drag.onPointerCancel} onClick={click}>
       {isDevice?<Suspense fallback={<span className="pip-empty is-starting"><span className="pip-skeleton" aria-hidden="true"/></span>}><LazyDeviceThumb deviceId={source.deviceId!} active={front&&!docked}/></Suspense>
         :url?<img src={url} alt="" draggable={false} decoding="async"/>:<span className={`pip-empty${ended||imageFailed?'':' is-starting'}`} role="status">{ended||imageFailed?<span className="pip-empty-text">{imageFailed?'Preview unavailable':'No preview captured'}</span>:<><span className="pip-skeleton" aria-hidden="true"/><span className="pip-empty-text">Starting…</span></>}</span>}
       {ended&&<span className="pip-ended-badge">Ended</span>}
@@ -275,6 +259,76 @@ export function openScreenshotTab(source:PipSource):void {
 /** The sidebar tab that is on screen right now, or null when the sidebar is closed or showing something else. */
 const selectVisibleTab=(state:ReturnType<typeof getState>)=>!state.resourcesHidden&&state.rightPaneMode==='resources'&&state.screen==='work'?state.activeTabId:null;
 
+/** The virtualized live row owns this preview. Leaving the viewport or unmounting
+ * releases the same session to the floating player without starting a new page. */
+export function InlineSession({chatId}:{chatId:string}) {
+  const {source}=useChatSources(chatId);
+  const now=useNow(!!source);
+  const visibleTab=useStoreSelector(selectVisibleTab);
+  const ui=useComputerUi();
+  if(!source?.image || pipPhase(source,true,now)!=='live' || visibleTab===sessionTabId(source))return null;
+  const key=sessionKey(source);
+  if(ui.floatingSession===key)return null;
+  return <LiveFrame key={key} source={source} now={now} owner={ui.control[chatId]??'agent'}/>;
+}
+
+function LiveFrame({source,now,owner}:{source:PipSource;now:number;owner:'agent'|'user'}) {
+  const ref=useRef<HTMLElement>(null);
+  const {url,failed}=useShot(source);
+  const key=sessionKey(source);
+  useLayoutEffect(()=>{
+    const node=ref.current;
+    if(!node || typeof IntersectionObserver==='undefined')return;
+    const observer=new IntersectionObserver(([entry])=>{
+      if(entry)inlineVisibility(key,entry.isIntersecting && entry.intersectionRatio>=0.25);
+    },{root:node.closest('.timeline'),threshold:[0,0.25]});
+    observer.observe(node);
+    return ()=>{observer.disconnect();inlineVisibility(key,false);};
+  },[key]);
+  const title=source.target==='browser' && source.app && source.app!=='Browser'?source.app:sourceTitle(source);
+  const status=failed||source.failed?'failed':frameFreshness(now-source.at,true);
+  const start=useRef<{x:number;y:number;rx:number;ry:number}|undefined>(undefined);
+  const ghost=useRef<HTMLImageElement|null>(null);
+  const clearGhost=()=>{ghost.current?.remove();ghost.current=null;start.current=undefined;};
+  useEffect(()=>clearGhost,[]);
+  const moved=useRef(false);
+  const float=(point?:PipPoint)=>{raiseSession(key);floatSession(key,point);};
+  return <section className="inline-session" ref={ref} aria-label={`Live preview of ${title}`}>
+    <div className="inline-session-head">
+      <AppGlyph app={source.app} target={source.target} size={15}/>
+      <strong title={source.label}>{title}</strong>
+      <span className="inline-session-state" data-state={status}>{owner==='user'?'You have control':status==='live'?'Live':status==='failed'?'Failed':status==='stale'?'Last frame':'Disconnected'}</span>
+    </div>
+    <button className="inline-session-frame" type="button" aria-label={`Expand ${title}`} title="Drag to float or click to open"
+      onPointerDown={e=>{if(e.button!==0)return;const b=e.currentTarget.getBoundingClientRect();
+        start.current={x:e.clientX,y:e.clientY,rx:(e.clientX-b.left)/b.width,ry:(e.clientY-b.top)/b.height};
+        moved.current=false;if(e.isTrusted)e.currentTarget.setPointerCapture(e.pointerId);}}
+      onPointerMove={e=>{
+        const origin=start.current;if(!origin)return;
+        const point={x:e.clientX,y:e.clientY};
+        if(!moved.current && !exceedsDragThreshold(origin,point))return;
+        moved.current=true;
+        if(!ghost.current && url){
+          const img=new Image();img.src=url;img.className='pip-drag-preview';document.body.append(img);ghost.current=img;
+        }
+        if(ghost.current)ghost.current.style.transform=`translate3d(${point.x-origin.rx*STACK_WIDTH}px,${point.y-origin.ry*stackHeight(STACK_WIDTH,1)}px,0)`;
+      }}
+      onPointerUp={e=>{
+        const origin=start.current;clearGhost();
+        if(origin && moved.current)float({x:e.clientX+(.5-origin.rx)*STACK_WIDTH,y:e.clientY+(.5-origin.ry)*stackHeight(STACK_WIDTH,1)});
+      }}
+      onPointerCancel={clearGhost} onLostPointerCapture={clearGhost}
+      onClick={e=>{if(!e.detail||!moved.current)openSessionTab(source);}}>
+      {url?<img alt="" src={url} draggable={false} decoding="async"/>:failed?'Preview unavailable':'Loading preview…'}
+    </button>
+    <div className="inline-session-actions">
+      <ControlButtons source={source} owner={owner} running/>
+      <Tip label="Float preview"><button type="button" className="icon-button" aria-label="Float preview" onClick={()=>float()}><PictureInPicture2 size={16}/></button></Tip>
+      <Tip label="Open in sidebar"><button type="button" className="icon-button" aria-label="Open live preview in sidebar" onClick={()=>openSessionTab(source)}><PanelRightOpen size={16}/></button></Tip>
+    </div>
+  </section>;
+}
+
 /** Space to keep beside the transcript so the preview card never covers its text, or undefined when it does not
  *  overlap the (centred, max-width) column at all, or when reserving would leave the transcript too narrow to read. */
 function pipReserve(center:HTMLElement,anchor:{right:number;width:number},side:'left'|'right',minColumn?:number):{side:'left'|'right';px:number}|undefined {
@@ -288,7 +342,7 @@ function pipReserve(center:HTMLElement,anchor:{right:number;width:number},side:'
 /** Codex-style picture-in-picture: a frameless cluster of live window thumbnails at the conversation's right,
  *  under the summary card; one card per app or page the agent used lately. The user can raise any card, drag the
  *  cluster to a corner, and open a session as a sidebar tab, at which point its card steps aside. */
-export function ComputerPip({paneVisible=true}:{paneVisible?:boolean}={}) {
+export function ComputerPip({paneVisible=true,onDocked}:{paneVisible?:boolean; onDocked?:(key:string|undefined)=>void}={}) {
   const chatId=useStoreSelector(state=>state.activeChatId);
   const screen=useStoreSelector(state=>state.screen);
   const visibleTabId=useStoreSelector(selectVisibleTab);
@@ -304,18 +358,38 @@ export function ComputerPip({paneVisible=true}:{paneVisible?:boolean}={}) {
   useEffect(()=>wireDeviceEvents(),[]);
   const cards=useMemo(()=>orderPipSources(sources,ui.raised).slice(0,PIP_STACK_MAX),[sources,ui.raised]);
   const docked=useMemo(()=>dockedSessions(cards,paneVisible?visibleTabId:null),[cards,visibleTabId,paneVisible]);
-  const open=cards.filter(card=>!docked.has(sessionKey(card)));
+  const dockedKey=docked.values().next().value;
+  useLayoutEffect(()=>{onDocked?.(dockedKey);},[dockedKey,onDocked]);
+  const open=cards.filter(card=>!docked.has(sessionKey(card)) && sessionKey(card)!==ui.inlineSession);
   const source=open[0]??cards[0];
   const now=clock;
   const shown=screen==='work'&&!!source;
   const perms=usePermissions(shown&&open.some(card=>card.target==='computer'));
-  const [corner,setCorner]=useState<PipCorner|undefined>(loadPipCorner);
+  const [position,setPosition]=useState<PipPoint>();
+  useLayoutEffect(()=>{setPosition(undefined);},[chatId]);
   const frozen=useRef(false),stack=useRef<HTMLDivElement>(null);
-  const [anchor,setAnchor]=useStackAnchor(shown,ui.minimized?1:Math.max(1,open.length),corner,frozen);
+  // A blank launcher should not compete with a new live session. Never hide an open resource.
+  const lastRun=useRef<string|null>(null);
+  useEffect(()=>{
+    if(!running){lastRun.current=null;return;}
+    if(!source || lastRun.current===chatId)return;
+    lastRun.current=chatId;
+    if(!getState().tabs.length && !getState().resourcesHidden && getState().rightPaneMode==='resources')setResourcesHidden(true);
+  },[running,chatId,!!source]);
+  useLayoutEffect(()=>{
+    if(!ui.dropPoint || !source || ui.floatingSession!==sessionKey(source))return;
+    const size={width:STACK_WIDTH,height:stackHeight(STACK_WIDTH,open.length)};
+    const next=clampPipPosition({x:ui.dropPoint.x-size.width/2,y:ui.dropPoint.y-size.height/2},size,conversationBounds());
+    setPosition(next);clearDropPoint();
+  },[ui.dropPoint,ui.floatingSession,source,open.length]);
+  useEffect(()=>{
+    if(runEndedAt && !running && ui.floatingSession?.startsWith(chatId+'|'))floatSession();
+  },[running,chatId,ui.floatingSession,runEndedAt]);
+  const [anchor,setAnchor]=useStackAnchor(shown,ui.minimized?1:Math.max(1,open.length),position,frozen);
   useLayoutEffect(()=>{
     const center=document.querySelector<HTMLElement>('main.center')??document.querySelector<HTMLElement>('.center');
     if(!center)return;
-    const active=shown&&open.length&&!ui.minimized,side=corner?.endsWith('left')?'left':'right';
+    const active=shown&&open.length&&!ui.minimized&&!position,side='right';
     const reserve=active?pipReserve(center,anchor,side):undefined;
     const clear=()=>{
       delete center.dataset.pipSide;center.style.removeProperty('--pip-reserve');
@@ -337,9 +411,9 @@ export function ComputerPip({paneVisible=true}:{paneVisible?:boolean}={}) {
       }
     }
     return clear;
-  },[shown,open.length,ui.minimized,corner,anchor]);
-  const drag=usePipDrag(stack,frozen,(next,target,width)=>{
-    savePipCorner(next);setCorner(next);setAnchor({right:Math.max(0,window.innerWidth-target.x-width),top:target.y,width});
+  },[shown,open.length,ui.minimized,position,anchor]);
+  const drag=usePipDrag(stack,frozen,(target,width)=>{
+    setPosition(target);setAnchor({right:Math.max(0,window.innerWidth-target.x-width),top:target.y,width});
   });
   const [busy,setBusy]=useState(false);
   if(!shown||!source)return null;
@@ -350,6 +424,7 @@ export function ComputerPip({paneVisible=true}:{paneVisible?:boolean}={}) {
   // A device the user opened has no agent to take control from; an agent's device session has its own lease.
   const canTakeControl=!deviceSession||!!deviceSession.chatId;
   const setOwner=async(next:'agent'|'user')=>{setBusy(true);try{if(deviceSession)await invoke('devices.control',{id:deviceSession.deviceId,owner:next});else await invoke('computer.control',{chatId:source.chatId,owner:next});}catch(cause){notifyError(cause);}finally{setBusy(false);}};
+  if(!open.length && !docked.size)return null;
   if(!open.length) return <div className="pip-stack is-empty" aria-hidden="true" ref={stack} style={{top:anchor.top,right:anchor.right,width:anchor.width}}>
     <div className="pip-cards" style={{height:stackHeight(anchor.width,1)}}>{cards.map(card=><PipCard key={sourceKey(card)} source={card} depth={0} count={1} docked freshness={freshness} owner={owner} now={now} drag={drag}/>)}</div>
   </div>;
@@ -358,15 +433,16 @@ export function ComputerPip({paneVisible=true}:{paneVisible?:boolean}={}) {
   </button>;
   const peek=STACK_PEEK*(open.length-1);
   const depthOf=new Map(open.map((card,index)=>[sessionKey(card),index] as const));
-  return <div ref={stack} className={`pip-stack is-${freshness}${corner?' is-placed':''}`} style={{top:anchor.top,right:anchor.right,width:anchor.width}} role="region" aria-label={`Computer use: ${open.map(sourceTitle).join(', ')}`} data-owner={owner} data-count={open.length}>
+  return <div ref={stack} className={`pip-stack is-${freshness}${position?' is-placed':''}`} style={{top:anchor.top,right:anchor.right,width:anchor.width}} role="region" aria-label={`Computer use: ${open.map(sourceTitle).join(', ')}`} data-owner={owner} data-count={open.length}>
     <div className="pip-cards" style={{height:stackHeight(anchor.width,open.length)}}>
-      {cards.map(card=>{const key=sessionKey(card),isDocked=docked.has(key);return <PipCard key={sourceKey(card)} source={card} depth={depthOf.get(key)??0} count={open.length} docked={isDocked} freshness={freshness} owner={owner} now={now} drag={drag}/>;})}
+      {cards.map(card=>{const key=sessionKey(card),isDocked=docked.has(key)||key===ui.inlineSession;return <PipCard key={sourceKey(card)} source={card} depth={depthOf.get(key)??0} count={open.length} docked={isDocked} freshness={freshness} owner={owner} now={now} drag={drag}/>;})}
     </div>
     <div className="pip-controls" style={{top:peek+6}}>
+      {ui.floatingSession===sessionKey(source)&&running&&<Tip label="Return preview to chat"><button type="button" className="pip-control" aria-label="Return preview to chat" onClick={()=>floatSession()}><PictureInPicture2 size={14}/></button></Tip>}
       <Tip label="Hide the live view"><button type="button" className="pip-control" aria-label="Hide the live view" onClick={()=>setMinimized(true)}><X size={12} strokeWidth={2.2}/></button></Tip>
       {canTakeControl&&(owner==='agent'
-        ?<Tip label="Take control"><button type="button" className="pip-control" aria-label="Take control" disabled={busy} onClick={()=>void setOwner('user')}><Hand size={12} strokeWidth={2.2}/></button></Tip>
-        :<Tip label="Hand control back to the agent"><button type="button" className="pip-control is-user" aria-label="Hand control back" disabled={busy} onClick={()=>void setOwner('agent')}><Play size={12} strokeWidth={2.2}/></button></Tip>)}
+        ?<Tip label="Pause agent input"><button type="button" className="pip-control" aria-label="Pause agent input" disabled={busy} onClick={()=>void setOwner('user')}><Pause size={12} strokeWidth={2.2}/></button></Tip>
+        :<Tip label="Resume agent input"><button type="button" className="pip-control is-user" aria-label="Resume agent input" disabled={busy} onClick={()=>void setOwner('agent')}><Play size={12} strokeWidth={2.2}/></button></Tip>)}
     </div>
     <PermissionNotice perms={perms}/>
   </div>;

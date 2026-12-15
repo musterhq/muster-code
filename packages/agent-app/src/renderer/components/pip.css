@@ -24,7 +24,7 @@
 .pip-card:not(.is-front) .pip-card-main { filter:brightness(.82) saturate(.85); }
 .pip-card:not(.is-front) .pip-card-main:hover { filter:none; }
 .pip-card.is-front .pip-card-main:hover { box-shadow:0 0 0 1px rgb(var(--fg-rgb) / 14%), 0 14px 34px color-mix(in srgb, var(--shadow-ink) 34%, transparent), 0 2px 6px color-mix(in srgb, var(--shadow-ink) 18%, transparent); }
-.pip-card-main img { display:block; width:100%; height:100%; object-fit:cover; object-position:top center; pointer-events:none; }
+.pip-card-main img { display:block; width:100%; height:100%; object-fit:contain; object-position:center; pointer-events:none; }
 .pip-card-main:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
 .pip-card.is-user .pip-card-main { box-shadow:0 0 0 2px var(--accent), 0 10px 28px color-mix(in srgb, var(--shadow-ink) 30%, transparent); }
 /* A small "open in the sidebar" button on the back cards. */
@@ -36,7 +36,7 @@
 .pip-stack.is-disconnected .pip-card.is-front img { filter:grayscale(.7) brightness(.8); }
 .pip-stack.is-ended .pip-card.is-front img { filter:grayscale(.35); }
 .pip-card-status { position:absolute; right:8px; bottom:8px; width:8px; height:8px; border-radius:50%; background:var(--warn); box-shadow:0 0 0 2px color-mix(in srgb, var(--shadow-ink) 45%, transparent); }
-.pip-card-status.is-live { background:var(--danger); animation:pip-live 1.6s ease-in-out infinite; }
+.pip-card-status.is-live { background:var(--ok); animation:pip-live 1.6s ease-in-out infinite; }
 .pip-card-status.is-disconnected, .pip-card-status.is-failed { background:var(--danger); }
 /* Never a generic icon: a card without a picture is either "Starting…" (a shimmering skeleton) or says why it has none. */
 .pip-empty { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; background:var(--bg-raised); color:var(--text-faint); font-size:var(--fs-11); }
@@ -93,3 +93,26 @@
 .tool-shot-size { position:absolute; right:4px; bottom:4px; padding:1px 5px; border-radius:var(--radius-4); background:var(--media-scrim); color:var(--on-media); font-size:var(--fs-10); font-variant-numeric:tabular-nums; }
 .tool-row-body .tool-shots { margin-left:0; }
 .kind-computer .tool-glyph { color:var(--ok); }
+
+/* Match the reading column and reserve a stable area while frames arrive. */
+.inline-session { position:relative; width:min(100%,400px); margin:10px 0 12px; }
+.inline-session-head { display:flex; align-items:center; gap:7px; min-height:28px; color:var(--text-dim); font-size:var(--fs-13); }
+.inline-session-head strong { font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.inline-session-state { color:var(--text-faint); font-size:var(--fs-12); white-space:nowrap; }
+.inline-session-state[data-state='live'] { color:var(--ok); }
+.inline-session-state[data-state='failed'] { color:var(--danger); }
+.inline-session-frame { display:block; width:100%; padding:0; aspect-ratio:16 / 10; background:var(--media-bg); color:var(--on-media); border-radius:var(--radius-12); overflow:hidden; cursor:grab; touch-action:none; }
+.inline-session-frame:active { cursor:grabbing; z-index:3; position:relative; }
+.inline-session-frame img { display:block; width:100%; height:100%; object-fit:contain; pointer-events:none; }
+.inline-session-actions { position:absolute; bottom:8px; right:8px; display:flex; align-items:center; gap:2px; background:var(--bg-menu); box-shadow:var(--shadow-sm); padding:3px; border-radius:var(--radius-full); }
+.inline-session-actions :is(.pip-action,.icon-button) { height:28px; border:0; border-radius:var(--radius-full); font-size:var(--fs-12); }
+.inline-session-actions .icon-button { width:28px; }
+.inline-session button:focus-visible { outline:2px solid var(--focus-ring); outline-offset:-2px; }
+@media (hover:hover) {
+  .inline-session:not(:hover,:focus-within) .inline-session-actions,
+  .pip-stack:not(:hover,:focus-within) .pip-controls { opacity:0; pointer-events:none; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .inline-session-actions, .pip-controls { transition:opacity 120ms ease; }
+}
+.pip-drag-preview { position:fixed; top:0; left:0; width:280px; aspect-ratio:16/10; object-fit:contain; background:var(--media-bg); pointer-events:none; border-radius:var(--radius-12); box-shadow:var(--shadow-popover); z-index:50; }

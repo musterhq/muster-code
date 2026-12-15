@@ -161,11 +161,11 @@
    composer, changes bar and footer shift with the transcript so every column edge lines up. `translate`
    moves them without reflowing; the composer is capped so it never runs under the card. */
 .center:is([data-summary='float'], [data-summary='reserve']) .chat > :not(.chat-head, .chat-error-banner, .fork-origin, .timeline-shell, .chat-empty, .chat-loading, .chat-error) { translate: calc(var(--summary-reserve) / -2) 0; }
-.center:is([data-summary='float'], [data-summary='reserve']) .chat > :is(div.composer, .connect-model-prompt, .turn-changes, .local-servers) { max-width: calc(100% - var(--summary-reserve) - 40px); }
+.center:is([data-summary='float'], [data-summary='reserve']) .chat > :is(div.composer, .chat-context, .connect-model-prompt, .turn-changes, .local-servers) { max-width: calc(100% - var(--summary-reserve) - 40px); }
 /* The folded pill ('overlay') sits in the transcript's top-right corner: push the first message below it
    (card gap 10px + pill 32px + 8px) so it never clips the opening bubble. Scrolled content may pass
    under it. Transcript scroller only; the composer and header are untouched. */
-.center[data-summary='overlay'] .chat > .timeline-shell > .timeline { padding-top: 50px; }
+.center[data-summary='overlay'] .chat > .timeline-shell > .timeline { padding-top: 50px; clip-path:inset(50px 0 0); scroll-padding-top:50px; }
 
 @media (prefers-reduced-motion: reduce) {
   .summary-card, .summary-pulse, .summary-spin, .summary-chevron, .summary-pr-detail, .summary-row, .summary-pill, .summary-pill-dot, .summary-collapse, .summary-head-action { animation: none; transition: none; }
