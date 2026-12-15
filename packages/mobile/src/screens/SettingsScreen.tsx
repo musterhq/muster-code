@@ -13,7 +13,7 @@ import {radius, size, space, themed, type, useTheme} from '../theme';
 import {LargeTitle} from './ChatsHome';
 import {disableLocalAlerts, enableLocalAlerts, localAlertsEnabled} from '../notifications';
 
-export function SettingsScreen({computers, onUnpair, onPair, onRetry}: {onRetry?(id:string):void; computers: ComputerView[]; onUnpair(id: string): void; onPair(): void}) {
+export function SettingsScreen({computers, onUnpair, onPair, onRetry, onSignIn}: {onRetry?(id:string):void; computers: ComputerView[]; onUnpair(id: string): void; onPair(): void; onSignIn?(): void}) {
   const styles = useStyles(), c = useTheme();
   const [open, setOpen] = useState<string | null>(null);
   const [localAlerts, setLocalAlerts] = useState(false);
@@ -73,6 +73,14 @@ export function SettingsScreen({computers, onUnpair, onPair, onRetry}: {onRetry?
           </Pressable>
         </View>
       </> : null}
+      <Text style={styles.section}>Hosted workspace</Text>
+      <View style={styles.group}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Sign in to server" onPress={() => onSignIn?.()} style={styles.row}>
+          <View style={[styles.tile, {backgroundColor: c.accentTint}]}><Icon name="lock" size={19} color={c.accent} stroke={1.9} /></View>
+          <View style={styles.body}><Text style={styles.name}>Sign in to server</Text><Text style={styles.sub}>Opens the hosted workspace in its own screen</Text></View>
+          <Icon name="chevR" size={16} color={c.faint} stroke={2.4} />
+        </Pressable>
+      </View>
       <Text style={styles.footer}>Change what this phone can do on a computer, or revoke it, in Settings › Phone on that computer.</Text>
     </ScrollView>
   );

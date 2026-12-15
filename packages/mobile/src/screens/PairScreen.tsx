@@ -3,7 +3,8 @@ import {MusterMark} from '../components/MusterMark';
  *  link. One attempt at a time: while one is in flight (the desktop may already be waiting on its check code) the scanner is
  *  hidden and Pair does nothing, so a second attempt can't fail with "code already used" over the code the person needs. */
 import {useEffect, useRef, useState, type ReactNode} from 'react';
-import {ScrollView, StyleSheet, Text, TextInput, View} from 'react-native';
+import {Linking} from 'react-native';
+import {Pressable, ScrollView, StyleSheet, Text, TextInput, View} from 'react-native';
 import {groupCheckCode, MobileError, NOT_A_PAIRING_LINK, parsePairingLink, type PairedRecord, type PairingLink} from '../shared';
 import type {PairingStore} from '../connection/store';
 import {Button} from '../components/Button';
@@ -11,6 +12,7 @@ import {errorText} from '../hooks';
 import {font, radius, space, themed, type, useTheme} from '../theme';
 import {Icon} from '../components/Icon';
 import {PairedMoment} from './Moments';
+import {forgetHostedWorkspace, hostedWorkspaceOrigin, loadHostedWorkspace, saveHostedWorkspace} from '../hosted-workspace';
 
 export interface PairScreenProps {
   /** Runs the pairing handshake; `confirmed` settles when the desktop adds the phone after the owner compared check codes. */
@@ -23,15 +25,20 @@ export interface PairScreenProps {
   scanner?: (onScan: (text: string) => void) => ReactNode;
   /** A link the app was opened with (muster://pair?…): filled in and paired at once. */
   initialLink?: string;
+  onSignIn?(): void;
 }
 
-export function PairScreen({pairWith, store, onPaired, onDone, scanner, initialLink}: PairScreenProps) {
+export function PairScreen({pairWith, store, onPaired, onDone, scanner, initialLink, onSignIn}: PairScreenProps) {
   const styles = useStyles(), colors = useTheme();
   const [text, setText] = useState(initialLink ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [paired, setPaired] = useState<string | null>(null);
   const [checkCode, setCheckCode] = useState<string | null>(null);
+  const [hosted, setHosted] = useState('');
+  const [hostedError, setHostedError] = useState<string | null>(null);
+  const [savedHosted, setSavedHosted] = useState<string | null>(null);
+  useEffect(() => { let alive = true; void loadHostedWorkspace().then(origin => { if (alive && origin) { setSavedHosted(origin); setHosted(origin); } }); return () => { alive = false; }; }, []);
   // State updates land after a render; a ref closes the gap between a scan and a press on the same frame.
   const inFlight = useRef(false);
   const pair = async (value: string) => {
@@ -50,6 +57,12 @@ export function PairScreen({pairWith, store, onPaired, onDone, scanner, initialL
       onPaired?.(record);
     } catch (failure) { setError(errorText(failure)); } finally { inFlight.current = false; setBusy(false); }
   };
+  const openHosted = async () => {
+    const origin = hostedWorkspaceOrigin(hosted);
+    if (!origin) { setHostedError('Enter an HTTPS server origin, for example https://muster.example.com'); return; }
+    setHostedError(null);
+    try { await saveHostedWorkspace(origin); setSavedHosted(origin); await Linking.openURL(origin); } catch { setHostedError('Could not open this workspace in the browser.'); }
+  };
   useEffect(() => { if (initialLink) void pair(initialLink); }, [initialLink]);
   if (paired) return <View style={styles.screen}><PairedMoment name={paired} onContinue={() => onDone?.()} /></View>;
   return (
@@ -62,6 +75,21 @@ export function PairScreen({pairWith, store, onPaired, onDone, scanner, initialL
       {scanner && !busy ? <View style={styles.scanner}>{scanner(value => { if (inFlight.current) return; setText(value); void pair(value); })}</View> : null}
       <TextInput style={styles.input} placeholder="Pairing link" placeholderTextColor={colors.muted} value={text} onChangeText={setText} editable={!busy} autoCapitalize="none" autoCorrect={false} />
       <Button label={busy ? 'Pairing…' : 'Pair'} kind="primary" disabled={busy} onPress={() => void pair(text)} />
+      <View style={styles.hosted}>
+        <Text style={styles.hostedTitle}>Hosted workspace</Text>
+        <Text style={styles.muted}>Use the same server as the web app. No desktop pairing required.</Text>
+        <TextInput accessibilityLabel="Hosted workspace URL" style={styles.input} placeholder="https://muster.example.com" placeholderTextColor={colors.muted} value={hosted} onChangeText={value => { setHosted(value); setHostedError(null); }} autoCapitalize="none" autoCorrect={false} keyboardType="url" />
+        <View style={styles.hostedActions}><Pressable accessibilityRole="button" accessibilityLabel="Sign in to server" onPress={async () => {
+          if(hosted.trim()){
+            const origin=hostedWorkspaceOrigin(hosted);
+            if(!origin){setHostedError('Enter the HTTPS address of your Muster server.');return;}
+            try{await saveHostedWorkspace(origin);}catch{setHostedError('Unable to save this address.');return;}
+          }
+          onSignIn?.();
+        }} style={styles.hostedButton}><Icon name="lock" size={18} color={colors.accent} stroke={1.8} /><Text style={styles.action}>Sign in to server</Text></Pressable><Pressable accessibilityRole="button" accessibilityLabel="Open hosted workspace in browser" onPress={() => void openHosted()} style={styles.hostedButton}><Icon name="desktop" size={18} color={colors.accent} stroke={1.8} /><Text style={styles.action}>Open in browser</Text></Pressable></View>
+        {savedHosted ? <Pressable accessibilityRole="button" accessibilityLabel="Forget saved address" onPress={async () => { await forgetHostedWorkspace(); setSavedHosted(null); setHosted(''); }} style={styles.hostedButton}><Icon name="trash" size={18} color={colors.danger} stroke={1.8} /><Text style={styles.forget}>Forget saved address</Text></Pressable> : null}
+        {hostedError ? <Text style={styles.error}>{hostedError}</Text> : null}
+      </View>
       {checkCode ? <View style={styles.check} accessibilityLabel="Check code">
         <Text style={styles.checkTitle}>Check code</Text>
         <View style={styles.boxes} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{groupCheckCode(checkCode).split('').map((digit, index) => digit === ' ' ? <View key={index} style={styles.gap} /> : <View key={index} style={styles.box}><Text style={styles.digit}>{digit}</Text></View>)}</View>
@@ -90,4 +118,10 @@ const useStyles = themed(colors => StyleSheet.create({
   digit: {color: colors.text, fontSize: 28, lineHeight: 34, fontWeight: '700', fontFamily: font.mono},
   hidden: {position: 'absolute', opacity: 0, height: 1},
   error: {color: colors.danger, ...type.subhead},
+  hosted: {backgroundColor: colors.surface, borderRadius: radius.card, padding: space.l, gap: space.s},
+  hostedTitle: {color: colors.text, ...type.title3},
+  hostedButton: {flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 44},
+  hostedActions: {flexDirection: 'row', flexWrap: 'wrap', gap: space.l},
+  action: {color: colors.accent, ...type.body, fontWeight: '600'},
+  forget: {color: colors.danger, ...type.body, fontWeight: '600'},
 }));

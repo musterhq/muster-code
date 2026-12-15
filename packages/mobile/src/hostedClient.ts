@@ -1,0 +1,60 @@
+import * as SecureStore from 'expo-secure-store';
+import {hostedWorkspaceOrigin} from './hosted-workspace';
+
+const SESSION_KEY='muster.hostedAssistant.session.v1';
+export interface HostedAssistant {id:string;title:string;assistant?:true;status?:string;updatedAt?:string;model?:string}
+interface Snapshot {chats?:HostedAssistant[]}
+interface Rpc<T>{ok?:boolean;value?:T;error?:string}
+const originOf=(value:string)=>hostedWorkspaceOrigin(value)??(()=>{throw Error('Hosted assistant requires an HTTPS origin.');})();
+let session:{origin:string;token:string}|null=null;
+const secure={getItemAsync:(k:string)=>SecureStore.getItemAsync(k),setItemAsync:(k:string,v:string)=>SecureStore.setItemAsync(k,v),deleteItemAsync:(k:string)=>SecureStore.deleteItemAsync(k)};
+async function request<T>(origin:string,path:string,init:RequestInit={},token?:string):Promise<T>{
+  const response=await fetch(origin+path,{...init,redirect:'error',credentials:'omit',signal:init.signal??AbortSignal.timeout(15000),headers:{accept:'application/json','content-type':'application/json',...(token?{authorization:`Bearer ${token}`}:{}) ,...(init.headers??{})}});
+  const body=await response.json().catch(()=>({})) as Rpc<T>;
+  if(response.status===401&&token&&session?.token===token){session=null;await secure.deleteItemAsync(SESSION_KEY);}
+  if(!response.ok||body.ok!==true)throw Error(body.error??`Hosted assistant request failed (${response.status}).`);
+  return (body.value===undefined?body:body.value) as T;
+}
+async function current(){
+  if(session)return session;
+  const raw=await secure.getItemAsync(SESSION_KEY);if(!raw)return null;
+  try{const saved=JSON.parse(raw) as {origin?:string;token?:string};if(!saved.origin||!saved.token)return null;session={origin:originOf(saved.origin),token:saved.token};return session;}catch{return null;}
+}
+export async function signIn(origin:string,username:string,password:string):Promise<void>{
+  const base=originOf(origin), old=await current();
+  const result=await request<{token:string}>(base,'/api/auth/token',{method:'POST',body:JSON.stringify({username,password,name:'Muster mobile assistant',ttl:'90d'})});
+  if(!result.token)throw Error('Hosted server did not return a token.');
+  await secure.setItemAsync(SESSION_KEY,JSON.stringify({origin:base,token:result.token}));session={origin:base,token:result.token};
+  if(old&&old.token!==result.token)await revoke(old);
+}
+async function revoke(saved:{origin:string;token:string}):Promise<boolean>{
+  try{
+    const response=await fetch(saved.origin+'/api/connect/revoke-current',{
+      method:'POST',redirect:'error',credentials:'omit',
+      headers:{authorization:'Bearer '+saved.token},signal:AbortSignal.timeout(10000),
+    });
+    return response.ok||response.status===401;
+  }catch{return false;}
+}
+export async function sessionOrigin():Promise<string|null>{return (await current())?.origin??null;}
+export async function restore():Promise<boolean>{
+  const saved=await current();
+  if(!saved)return false;
+  try{
+    await request(saved.origin,'/rpc',{method:'POST',body:JSON.stringify({command:'server.me',input:{}})},saved.token);
+    return true;
+  }catch{
+    // A sleeping host or lost network does not invalidate a saved device session.
+    return session===saved;
+  }
+}
+export async function signOut():Promise<boolean>{
+  const old=await current();
+  await secure.deleteItemAsync(SESSION_KEY);
+  session=null;
+  return !old||await revoke(old);
+}
+export async function listAssistants():Promise<HostedAssistant[]>{const s=await current();if(!s)throw Error('Hosted assistant is signed out.');const snapshot=await request<Snapshot>(s.origin,'/rpc',{method:'POST',body:JSON.stringify({command:'app.snapshot',input:null})},s.token);return (snapshot.chats??[]).filter(chat=>chat.assistant===true);}
+export async function readAssistant(id:string){const s=await current();if(!s)throw Error('Hosted assistant is signed out.');return request(s.origin,'/rpc',{method:'POST',body:JSON.stringify({command:'chat.timeline',input:{id}})},s.token);}
+export async function sendAssistant(id:string,text:string){const s=await current();if(!s)throw Error('Hosted assistant is signed out.');return request(s.origin,'/rpc',{method:'POST',body:JSON.stringify({command:'chat.send',input:{id,text,requestId:`mobile-${Date.now()}-${Math.random().toString(36).slice(2)}`}})},s.token);}
+export async function createAssistant(name:string){const s=await current();if(!s)throw Error('Hosted assistant is signed out.');return request<HostedAssistant>(s.origin,'/rpc',{method:'POST',body:JSON.stringify({command:'chat.create',input:{assistantName:name}})},s.token);}
