@@ -4,7 +4,7 @@
  * direct result of an input event, so an idle stage costs nothing.
  */
 import React, {useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react';
-import {Minus, Plus, Scan} from 'lucide-react';
+import {Minus, Plus, Scan, ZoomIn} from 'lucide-react';
 import {Tip} from '../Tooltip';
 import type {RichMode} from '../RichBlock';
 
@@ -60,6 +60,7 @@ export interface SvgStageProps {
 export function SvgStage({svg, width, height, mode, label, zoom, onActivate, maxInlineHeight = 420}: SvgStageProps): React.ReactElement {
   const frame = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState({w: 0, h: 0});
+  const [overview, setOverview] = useState(false);
   const zoomable = mode !== 'inline';
   const drag = useRef<{id: number; x: number; y: number; ox: number; oy: number} | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -79,17 +80,21 @@ export function SvgStage({svg, width, height, mode, label, zoom, onActivate, max
   }, []);
 
   // Fit: the whole drawing visible. Inline never upscales and is capped in height; tab and full screen may grow it a little.
-  const fit = Math.max(0.05, zoomable
-    ? Math.min(2, Math.max(1, box.w) / width, Math.max(1, box.h) / height)
-    : Math.min(1, Math.max(1, box.w) / width, maxInlineHeight / height));
+  const fit = zoomable
+    ? Math.max(0.05, Math.min(2, Math.max(1, box.w) / width, Math.max(1, box.h) / height))
+    : Math.min(1, Math.max(1, box.w) / width, maxInlineHeight / height);
   useEffect(() => { if (zoomable && Math.abs(stateRef.current.fit - fit) > 0.001) zoomSet({fit}); }, [fit, zoomable, zoomSet]);
   useEffect(() => { if (zoomable) zoomReset(); }, [zoomable, zoomReset, svg]);
 
-  const scale = zoomable ? fit * zoom.state.k : fit;
+  // At 13px, shrinking Mermaid labels much further makes them unreadable.
+  const oversized = !zoomable && box.w > 0 && fit < 0.92;
+  const scrollable = oversized && !overview;
+  const scale = zoomable ? fit * zoom.state.k : scrollable ? 1 : fit;
   // Centre the drawing in the frame, then apply the user's pan.
-  const left = (box.w - width * scale) / 2 + (zoomable ? zoom.state.x : 0);
+  const center = (box.w - width * scale) / 2;
+  const left = zoomable ? center + zoom.state.x : Math.max(0, center);
   const top = zoomable ? (box.h - height * scale) / 2 + zoom.state.y : 0;
-  const inlineHeight = Math.round(height * fit);
+  const inlineHeight = Math.min(maxInlineHeight, Math.ceil(height * scale));
 
   // Wheel needs a non-passive listener to stop the pane from scrolling; pinch arrives as ctrl+wheel.
   useEffect(() => {
@@ -143,12 +148,21 @@ export function SvgStage({svg, width, height, mode, label, zoom, onActivate, max
     event.preventDefault();
   };
 
-  return <div ref={frame} className="rich-viewport" data-mode={mode} data-zoomable={zoomable} data-clickable={!zoomable && !!onActivate || undefined} data-dragging={dragging || undefined}
-    role="img" aria-label={label} tabIndex={zoomable || onActivate ? 0 : -1}
+  return <>
+  <div data-scrollable={scrollable || undefined} ref={frame} className="rich-viewport" data-mode={mode} data-zoomable={zoomable} data-clickable={!zoomable && !!onActivate || undefined} data-dragging={dragging || undefined}
+    role="img" aria-label={label} tabIndex={zoomable || scrollable || onActivate ? 0 : -1}
     style={zoomable ? undefined : {['--rich-stage-height' as string]: `${Math.max(80, inlineHeight)}px`}}
     onClick={!zoomable ? onActivate : undefined} onKeyDown={onKeyDown} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={endDrag} onPointerCancel={endDrag}>
     {/* Zoom changes the stage's size, not a CSS scale: Chrome keeps SVG text at the scale it first laid out under a scale() transform
         (text laid out while the frame was still unmeasured stayed invisibly small). Panning is a translate only, which is safe and cheap. */}
     {box.w > 0 && <div className="rich-stage" style={{width: width * scale, height: height * scale, transform: `translate(${left}px, ${top}px)`}} dangerouslySetInnerHTML={{__html: svg}}/>}
-  </div>;
+  </div>
+  {oversized && <div className="rich-size-row">
+    <span>{overview ? 'Overview' : 'Scroll to explore'}</span>
+    <button type="button" className="rich-action" aria-label={overview ? 'Actual size' : 'Fit diagram'} onClick={() => setOverview(value => !value)}>
+      {overview ? <ZoomIn size={14} aria-hidden="true"/> : <Scan size={14} aria-hidden="true"/>}
+      {overview ? 'Actual size' : 'Fit diagram'}
+    </button>
+  </div>}
+  </>;
 }

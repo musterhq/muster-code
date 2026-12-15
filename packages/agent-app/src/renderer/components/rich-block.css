@@ -57,7 +57,14 @@
 .rich-viewport[data-zoomable='false'][data-clickable='true'] { cursor: zoom-in; }
 .rich-stage { transform-origin: 0 0; }
 .rich-stage svg { display: block; width: 100%; height: 100%; max-width: none; overflow: visible; }
-.rich-viewport[data-mode='inline'] { height: var(--rich-stage-height, 200px); }
+.rich-viewport[data-mode='inline'] { height: var(--rich-stage-height, 200px); display: grid; align-items: center; }
+.rich-viewport[data-scrollable] { overflow: auto; touch-action: auto; align-items: start; }
+.rich-size-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 8px 4px 12px; font-size: var(--fs-12); color: var(--text-dim); }
+.rich-size-row .rich-action { height: 28px; gap: 5px; font-size: inherit; color: var(--text); }
+.rich-block[data-variant='inline'][data-kind='diagram'] .rich-head { flex-wrap: wrap; row-gap: 3px; }
+.rich-block[data-variant='inline'][data-kind='diagram'] .rich-actions { flex-wrap: wrap; flex: 0 1 auto; }
+.rich-block[data-variant='inline'][data-kind='diagram'] .rich-head .rich-action { min-width: 26px; height: 26px; }
+.rich-block[data-variant='inline'][data-kind='diagram'] .rich-head .rich-action > svg { width: 15px; height: 15px; }
 .rich-viewport[data-mode='tab'], .rich-viewport[data-mode='fullscreen'] { min-height: 240px; }
 .rich-zoom { display: inline-flex; align-items: center; gap: 1px; margin-right: 4px; }
 .rich-zoom-level { min-width: 38px; text-align: center; font-size: var(--fs-11); color: var(--text-faint); font-variant-numeric: tabular-nums; }
