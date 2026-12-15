@@ -16,6 +16,8 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-14-1015B](14-agents-skills-plugins-and-automations.md#mus-spec-14-1015b) | Explicit all-chat mode never mixes accounts or replays the same message. | [`each Gmail account and personal chat has an independent inbox cursor and message identity`](../../../packages/agent-app/tests/wave2-automations.test.ts) |
+| [MUS-SPEC-14-1015A](14-agents-skills-plugins-and-automations.md#mus-spec-14-1015a) | Reject untrusted senders and deduplicate application events. | [`allowed inbox events reach an assistant approval once across retries and restart`](../../../packages/agent-app/tests/wave2-automations.test.ts) |
 | [MUS-SPEC-14-398A](14-agents-skills-plugins-and-automations.md#mus-spec-14-398a) | Marketplace cards show their source name without a repeated runtime prefix; the full provenance stays in a tooltip. | [`marketplace cards show the source name and keep full provenance in a tooltip`](../../../packages/agent-app/tests/ui-sweep-dom.tsx) |
 | [MUS-SPEC-14-382A](14-agents-skills-plugins-and-automations.md#mus-spec-14-382a) | After 31 minutes with no report the sub-agent still reads running, the chat run is still open and Claude Code input is open; Stop then interrupts Claude Code, the sub-agent reads interrupted and the run ends as Stopped. | [`Claude Code background sub-agent: no 30 minute cut-off while it is still running`](../../../packages/agent-app/tests/claude-background-382.test.ts) |
 | [MUS-SPEC-14-480A](14-agents-skills-plugins-and-automations.md#mus-spec-14-480a) | An MCP server added mid-run stops the running chat once, re-sends its last message through the queue with the new server in its tools, leaves the queue unpaused and adds one notice. | [`an MCP server added mid-run restarts the running chat once and re-sends its prompt through the queue with the new tools`](../../../packages/agent-app/tests/plugin-reload.test.ts) |
@@ -1245,4 +1247,26 @@ An agent can hand a task to a child chat on any provider and model the user has 
 - Test: `packages/agent-app/tests/automations-once-845.test.ts::editing an automation retires the previous approval without running the replacement`
 - Environment: Local service and a controlled clock.
 - Known gaps: Remote runners have separate policies.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-1015a"></a>
+#### MUS-SPEC-14-1015A: allowed inbox events reach an assistant approval once across retries and restart
+
+- Precondition: An assistant routine has a signed loopback webhook and an approval gate.
+- Action: Submit signed message events, repeat one after restart and check the Gmail account filter.
+- Expected result: Only matching events reach review, no duplicate firing and no unsolicited response.
+- Test: `packages/agent-app/tests/wave2-automations.test.ts::allowed inbox events reach an assistant approval once across retries and restart`
+- Environment: Local agent runtime, simulated provider payloads.
+- Known gaps: Live accounts and public ingress need separate verification.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-1015b"></a>
+#### MUS-SPEC-14-1015B: each Gmail account and personal chat has an independent inbox cursor and message identity
+
+- Precondition: Two connected mailbox accounts and a personal messaging adapter.
+- Action: Import messages with overlapping IDs and retry delivery.
+- Expected result: Independent cursors, explicit scope and no self-message loops.
+- Test: `packages/agent-app/tests/wave2-automations.test.ts::each Gmail account and personal chat has an independent inbox cursor and message identity`
+- Environment: Local SQLite and simulated gateway messages.
+- Known gaps: Account sign-in is separate.
 - Evidence: UNVERIFIED

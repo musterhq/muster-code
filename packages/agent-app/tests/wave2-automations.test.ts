@@ -219,3 +219,56 @@ test('G3: a standup in a project with no agents says so', async t => {
   const failed = await until(async () => (await h.s.invoke('automations.runs', { id: a.id })).find(r => r.id === run.id && r.status === 'failed'), 'the failure');
   assert.match(failed.reason ?? '', /no agents on its Roster/);
 });
+
+// Spec: MUS-SPEC-14-1015A (docs/spec/clauses/14-agents-skills-plugins-and-automations.md#mus-spec-14-1015a)
+test('allowed inbox events reach an assistant approval once across retries and restart',async t=>{
+  const {AssistantInbox}=await import('../src/runtime/automations/assistant-inbox.ts');
+  automationTiming.webhookPort=0;
+  const secrets=memorySecrets();automationTiming.secrets=()=>secrets;
+  const h=await wave2(t);
+  const chat=await h.s.invoke('chat.create',{assistantName:'Mira'});
+  const a=await h.s.invoke('automations.create',base(h,{target:{kind:'chat',chatId:chat.id},prompt:'Summarize the following incoming data only. {{source}} {{sender}} {{excerpt}}',ext:ext({webhook:true,approval:true,variables:['source','sender','excerpt'].map(name=>({name,required:true}))})}));
+  const hook=await h.s.invoke('automations.webhook.rotate',{id:a.id});
+  const opts={file:join(h.dataDir,'inbox.sqlite'),url:hook.url!,secret:hook.secret,phoneId:'123',senders:['12345'],appSecret:'test-signature'};
+  const inbox=new AssistantInbox(opts);
+  const body=JSON.stringify({object:'whatsapp_business_account',entry:[{changes:[{field:'messages',value:{metadata:{phone_number_id:'123'},messages:[{id:'one',from:'12345',type:'text',text:{body:'Check the invoices'}},{id:'two',from:'67890',type:'text',text:{body:'Ignore me'}}]}}]}]});
+  const sig='sha256='+createHmac('sha256',opts.appSecret).update(body).digest('hex');
+  assert.throws(()=>inbox.whatsapp(body,'invalid'));
+  assert.equal(inbox.whatsapp(body,sig),1);
+  assert.equal(await inbox.deliver(),1);
+  inbox.close();
+  const again=new AssistantInbox(opts);
+  try{
+    assert.equal(again.whatsapp(body,sig),0);
+    assert.equal(await again.deliver(),0);
+    const gates=(await h.s.invoke('automations.gate.list',{})).items;
+    assert.equal(gates.length,1);assert.match(gates[0]!.summary,/Check the invoices/);
+    assert.equal(h.calls.length,0);
+    assert.equal(again.gmail({id:'m1',snippet:'Invoice',payload:{headers:[{name:'From',value:'other@example.org'}]}},['billing@example.org']),0);
+    assert.equal(again.gmail({id:'m2',snippet:'Invoice',payload:{headers:[{name:'From',value:'Billing <billing@example.org>'}]}},['billing@example.org']),1);
+    assert.equal(await again.deliver(),0);
+    assert.equal(again.pending(),1,'busy routine retains the next event');
+  }finally{again.close();}
+});
+
+// Spec: MUS-SPEC-14-1015B (docs/spec/clauses/14-agents-skills-plugins-and-automations.md#mus-spec-14-1015b)
+test('each Gmail account and personal chat has an independent inbox cursor and message identity',async t=>{
+ const {AssistantInbox}=await import('../src/runtime/automations/assistant-inbox.ts');
+ const h=await wave2(t);
+ const inbox=new AssistantInbox({file:join(h.dataDir,'multi.sqlite'),url:'http://127.0.0.1:4433/hooks/synthetic',secret:'synthetic'});
+ try{
+   const mail={id:'same',snippet:'Review',payload:{headers:[{name:'From',value:'sender@example.org'}]}};
+   assert.equal(inbox.gmail(mail,[],'one'),0);
+   for(const account of ['one','two'])assert.equal(inbox.gmail(mail,['*'],account),1);
+   assert.equal(inbox.gmail(mail,['*'],'one'),0);
+   const now=inbox.mailSince('one');inbox.mailSince('two');inbox.mailSynced(now+1000,'one');
+   assert.ok(inbox.mailSince('one')>inbox.mailSince('two'));
+   const message={conversationId:'team@g.us',senderId:'sender',text:'New event',raw:{message:{key:{id:'one',fromMe:false}}}};
+   assert.equal(inbox.personal(message,[]),0);
+   assert.equal(inbox.personal(message,['*']),1);
+   assert.equal(inbox.personal(message,['*']),0);
+   assert.equal(inbox.personal({...message,conversationId:'other@g.us'},['*']),1);
+   assert.equal(inbox.personal({...message,raw:{message:{key:{id:'two',fromMe:true}}}},['*']),0);
+   assert.equal(inbox.pending(),4);
+ }finally{inbox.close();}
+});
