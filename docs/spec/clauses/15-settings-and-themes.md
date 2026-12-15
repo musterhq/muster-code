@@ -15,6 +15,7 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-15-943A](15-settings-and-themes.md#mus-spec-15-943a) | The model setup prompt stays inside the conversation when the summary takes space. | [`model setup stays aligned while the summary opens and closes`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
 | [MUS-SPEC-15-941A](15-settings-and-themes.md#mus-spec-15-941a) | Dark chat uses neutral surfaces and keeps theme changes reversible. | [`dark chat separates user bubbles, canvas, navigation and the composer`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
 | [MUS-SPEC-15-919D](15-settings-and-themes.md#mus-spec-15-919d) | Under OS or in-app reduced motion, active glyphs do not pulse and workspace controls change without animated fades or movement. | [`respect system and app motion preferences`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
 | [MUS-SPEC-15-919C](15-settings-and-themes.md#mus-spec-15-919c) | A focused close on an inactive pin is visible, the selected title and close stay inside the overflowing strip, add stays reachable and focus follows the surviving tab. | [`navigate overflowing resources and close the last tab`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
@@ -212,4 +213,15 @@ Boundaries:
 - Test: `packages/agent-app/tests/finishing-919.browser.tsx::dark chat separates user bubbles, canvas, navigation and the composer`
 - Environment: Isolated Chrome with real renderer components.
 - Known gaps: Native sidebar vibrancy varies with the desktop beneath the window.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-15-943a"></a>
+#### MUS-SPEC-15-943A: Model setup stays inside the conversation
+
+- Precondition: A chat has no runnable provider.
+- Action: Show the setup prompt above the composer, open and close the summary and narrow the chat.
+- Expected result: Prompt edges align with the composer, all three actions remain reachable and the prompt stays clear of the sidebar.
+- Test: `packages/agent-app/tests/finishing-919.browser.tsx::model setup stays aligned while the summary opens and closes`
+- Environment: Chrome with the renderer components and a test provider catalog.
+- Known gaps: No external sign-in.
 - Evidence: UNVERIFIED
