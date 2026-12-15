@@ -196,7 +196,7 @@ export function ChatScreen({connection, chatId, pickAttachment, header, path, on
   const showStop = running && !typed && canAct;
   const chips = Boolean(pickAttachment) && !offline && canAct && focused;
   return (
-    <View ref={pane.ref} onLayout={pane.onLayout} style={[styles.screen,{paddingLeft:Math.max(0,pane.inset),paddingRight:Math.max(0,-pane.inset)}]}>
+    <View ref={pane.ref} onLayout={pane.onLayout} style={[styles.screen,{paddingLeft:pane.singleStyle.paddingLeft,paddingRight:pane.singleStyle.paddingRight}]}>
       <View style={pane.top?{height:pane.top,marginBottom:pane.gap}:{flex:1}}>
       {header ? header(chat, changes) : (
         <View style={styles.header}>

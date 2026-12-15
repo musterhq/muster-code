@@ -18,6 +18,8 @@ Boundaries:
 |---|---|---|
 | [MUS-SPEC-14-1015B](14-agents-skills-plugins-and-automations.md#mus-spec-14-1015b) | Explicit all-chat mode never mixes accounts or replays the same message. | [`each Gmail account and personal chat has an independent inbox cursor and message identity`](../../../packages/agent-app/tests/wave2-automations.test.ts) |
 | [MUS-SPEC-14-1015A](14-agents-skills-plugins-and-automations.md#mus-spec-14-1015a) | Reject untrusted senders and deduplicate application events. | [`allowed inbox events reach an assistant approval once across retries and restart`](../../../packages/agent-app/tests/wave2-automations.test.ts) |
+| [MUS-SPEC-14-1031A](14-agents-skills-plugins-and-automations.md#mus-spec-14-1031a) | Connection refusal returns an event to pending, while ambiguous delivery stays held for content-free reconciliation. | [`host refusal returns an inbox event to pending for a later drain`](../../../packages/agent-app/tests/inbox-recovery.test.ts) |
+| [MUS-SPEC-14-1031B](14-agents-skills-plugins-and-automations.md#mus-spec-14-1031b) | Ambiguous delivery can be acknowledged without printing the event body. | [`an ambiguous response remains held and can be reconciled without exposing its body`](../../../packages/agent-app/tests/inbox-recovery.test.ts) |
 | [MUS-SPEC-14-1023A](14-agents-skills-plugins-and-automations.md#mus-spec-14-1023a) | Identify LinkedIn email alerts without duplicate approvals. | [`LinkedIn notices retain Gmail identity and the original sender restrictions`](../../../packages/agent-app/tests/wave2-automations.test.ts) |
 | [MUS-SPEC-14-1018C](14-agents-skills-plugins-and-automations.md#mus-spec-14-1018c) | Chrome shares only a selected site and title. | [`browser handoff rejects unknown sites and delivers only approved tab metadata`](../../../packages/agent-app/tests/wave2-automations.test.ts) |
 | [MUS-SPEC-14-1018A](14-agents-skills-plugins-and-automations.md#mus-spec-14-1018a) | X and explicitly clicked browser events stay scoped to the configured account and origin and are deduplicated. | [`X messages and an explicitly clicked Chrome tab stay scoped and deduplicated`](../../../packages/agent-app/tests/wave2-automations.test.ts) |
@@ -122,6 +124,28 @@ Boundaries:
 | [MUS-SPEC-14-44N](14-agents-skills-plugins-and-automations.md#mus-spec-14-44n) | The provider still gets the report as the wake turn's message; the transcript row carries kind delegation-report with the child id, title, state finished and the first line of the reply; the user's own message is not marked. | [`the wake-up report is marked as a delegation report in the parent's transcript, not as the user's message`](../../../packages/agent-app/tests/delegation-44.test.ts) |
 | [MUS-SPEC-14-44O](14-agents-skills-plugins-and-automations.md#mus-spec-14-44o) | The delegation tool server alone does not keep a Full access router chat on the Codex client; the Messages route drops it; a Workspace chat stays on Codex. | [`the delegation tool server does not keep a Full access router chat off its Claude route; that route drops it`](../../../packages/agent-app/tests/delegation-44.test.ts) |
 | [MUS-SPEC-14-147A](14-agents-skills-plugins-and-automations.md#mus-spec-14-147a) | Every server in the CLI’s config is the relay script in `~/.muster-remote` on the host with the forwarded port. | [`Muster’s tools reach the CLI on the host through the reverse-forwarded relay`](../../../packages/agent-app/tests/ssh-agents-147.test.ts) |
+
+<a id="mus-spec-14-1031a"></a>
+#### MUS-SPEC-14-1031A: host refusal returns an inbox event to pending for a later drain
+
+- Precondition: A watcher has queued an inbound event and the local host is unavailable.
+- Action: Drain the event.
+- Expected result: A connection refusal returns the event to pending for a later drain.
+- Test: `packages/agent-app/tests/inbox-recovery.test.ts::host refusal returns an inbox event to pending for a later drain`
+- Environment: Local SQLite inbox with a refused loopback fetch.
+- Known gaps: Hosted delivery requires an owner-configured assistant.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-1031b"></a>
+#### MUS-SPEC-14-1031B: ambiguous delivery can be acknowledged without exposing its body
+
+- Precondition: A request may have reached the host but its response was lost.
+- Action: Inspect and acknowledge the held event.
+- Expected result: The event remains held until explicit reconciliation, and the command prints only state counts.
+- Test: `packages/agent-app/tests/inbox-recovery.test.ts::an ambiguous response remains held and can be reconciled without exposing its body`
+- Environment: Local SQLite inbox with a dropped response.
+- Known gaps: Human review of the assistant routine is required before retrying.
+- Evidence: UNVERIFIED
 
 ### Claude Code background sub-agents
 

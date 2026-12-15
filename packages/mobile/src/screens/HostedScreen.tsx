@@ -35,6 +35,7 @@ export function HostedScreen(){
   },[]);
   useEffect(()=>{
     if(!signed)return;
+    let revision:number|undefined;
     let active=true,loading=false,timer:ReturnType<typeof setTimeout>;
     async function update(){
       if(!active||loading||AppState.currentState==='background')return;
@@ -42,8 +43,11 @@ export function HostedScreen(){
       loading=true;
       try{
         if(person){
-          const data=await client.readAssistant(person.id) as Thread;
-          if(active)setThread(old=>old?.revision===data.revision?old:data);
+          const data=await client.readAssistant(person.id,revision);
+          if(active&&data){
+            revision=data.revision;
+            setThread({revision:data.revision,items:data.items.map(m=>({...m,text:m.text??''}))});
+          }
         }else{
           const list=await client.listAssistants();
           if(active)setPeople(list.filter(p=>!('archived' in p&&p.archived)));

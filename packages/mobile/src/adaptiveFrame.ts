@@ -32,5 +32,11 @@ export function useAdaptiveFrame(){
     ref.current?.measureInWindow?.((x,y,w,h)=>{if(w&&h)setFrame({width:w,height:h,x,y});});
   }
   const panes=paneGeometry(frame,fold);
-  return {ref,onLayout,frame,safe,fold,...panes};
+  // A single document stays on the larger side. Two-pane views can use both.
+  const single=fold?.orientation==='vertical'&&panes.gap
+    ? (frame.width-panes.rail-panes.gap>=panes.rail?panes.rail+panes.gap:panes.rail-frame.width)
+    : panes.inset;
+  const singleStyle={paddingLeft:Math.max(safe.left,single),paddingRight:Math.max(safe.right,-single),
+    paddingTop:panes.top?panes.top+panes.gap:0};
+  return {ref,onLayout,frame,safe,fold,singleStyle,...panes};
 }

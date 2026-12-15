@@ -117,14 +117,22 @@ export class AssistantInbox {
       AND lower(json_extract(body,'$.source'))=? AND json_extract(body,'$.account')=?`).get(source,account)?.n);
   }
   pending(){return Number(this.db.prepare("SELECT count(*) AS n FROM events WHERE state='pending'").get()?.n);}
+  /** Content-free delivery ledger counts for the local reconcile command. */
+  deliveryState(){return Object.fromEntries((this.db.prepare("SELECT state,count(*) AS count FROM events GROUP BY state").all() as Array<{state:string;count:number}>).map(row=>[row.state,row.count]));}
   async deliver(){
     const next=this.db.prepare("UPDATE events SET state='sending' WHERE id=(SELECT id FROM events WHERE state='pending' ORDER BY rowid LIMIT 1) RETURNING id,body").get() as {id:string;body:string}|undefined;
     if(!next)return 0;
     const timestamp=Math.floor(Date.now()/1000);
     // A dropped response may have reached the agent. Never blindly replay an ambiguous dispatch.
-    const res=await fetch(this.options.url,{method:'POST',redirect:'error',body:next.body,signal:AbortSignal.timeout(15000),
-      headers:{'content-type':'application/json','x-muster-timestamp':String(timestamp),'x-muster-signature':signWebhook(this.options.secret,timestamp,next.body)}});
-    const result=await res.json() as {status?:string};
+    let res:Response;
+    try { res=await fetch(this.options.url,{method:'POST',redirect:'error',body:next.body,signal:AbortSignal.timeout(15000),
+      headers:{'content-type':'application/json','x-muster-timestamp':String(timestamp),'x-muster-signature':signWebhook(this.options.secret,timestamp,next.body)}}); }
+    catch(error) {
+      const cause=(error as {cause?:{code?:string}})?.cause?.code;
+      if(cause && ['ECONNREFUSED','ENETUNREACH','EHOSTUNREACH'].includes(cause)){this.db.prepare("UPDATE events SET state='pending' WHERE id=?").run(next.id);return 0;}
+      throw Error('Delivery held for review. Inspect the local ledger before retrying.');
+    }
+    let result:{status?:string}; try { result=await res.json() as {status?:string}; } catch { throw Error('Delivery held for review. Inspect the local ledger before retrying.'); }
     if(res.status===202&&['started','queued','awaiting'].includes(result.status??'')){
       this.db.prepare("UPDATE events SET state='sent',body=NULL WHERE id=?").run(next.id);
       return 1;

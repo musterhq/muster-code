@@ -85,3 +85,14 @@ test('landscape and tablet widths show the diff side by side', async () => {
   expect(within(right).getByText('return')).toBeTruthy();
   expect(within(right).getByText('40')).toBeTruthy();
 });
+
+// Spec: MUS-SPEC-23-1030A (docs/spec/clauses/23-mobile.md#mus-spec-23-1030a)
+test('diff layout stays usable across cover, phone landscape and tablet widths', async () => {
+  const page: MobileDiffPage = {...twoHunks, hunks: [twoHunks.hunks[0]!], lines: twoHunks.lines.slice(0, 3), total: 3};
+  for (const width of [320, 600, 840, 1194]) {
+    const view = await render(<DiffScreen connection={fakeConnection({'changes.diff': page})} chatId="c1" path="src/session/store.ts" width={width} />);
+    await act(async () => { fireEvent(screen.getByTestId('diff-list'), 'layout', {nativeEvent: {layout: {x: 0, y: 0, width, height: 800}}}); await new Promise(resolve => setTimeout(resolve, 20)); });
+    expect(screen.getByTestId('diff-list')).toBeTruthy();
+    await view.unmount();
+  }
+});

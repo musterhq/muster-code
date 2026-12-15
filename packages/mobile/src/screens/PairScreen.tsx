@@ -68,14 +68,20 @@ export function PairScreen({pairWith, store, onPaired, onDone, scanner, initialL
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
       <MusterMark size={40}/><Text style={styles.title} accessibilityRole="header">Pair with your computer</Text>
+      {checkCode ? <View style={styles.check} accessibilityLabel="Check code">
+        <Text style={styles.checkTitle}>Check code</Text>
+        <View style={styles.boxes} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{groupCheckCode(checkCode).split('').map((digit, index) => digit === ' ' ? <View key={index} style={styles.gap} /> : <View key={index} style={styles.box}><Text style={styles.digit}>{digit}</Text></View>)}</View>
+        <Text style={styles.hidden}>{groupCheckCode(checkCode)}</Text>
+        <Text style={styles.muted}>Make sure your computer shows the same code, then confirm it on your computer with Add phone. If the codes differ, reject it there.</Text>
+      </View> : null}
       <View style={styles.card}>
         <Icon name="qr" size={26} color={colors.accent} stroke={1.8} />
         <Text style={styles.cardText}>On your computer, open Muster › Settings › General and turn on Mobile companion. Open Phone and choose Pair a phone. Scan the code or paste your one-time link here.</Text>
       </View>
       {scanner && !busy ? <View style={styles.scanner}>{scanner(value => { if (inFlight.current) return; setText(value); void pair(value); })}</View> : null}
-      <TextInput style={styles.input} placeholder="Pairing link" placeholderTextColor={colors.muted} value={text} onChangeText={setText} editable={!busy} autoCapitalize="none" autoCorrect={false} />
+      <TextInput style={styles.input} placeholder="Pairing link" placeholderTextColor={colors.muted} value={checkCode?'':text} onChangeText={setText} editable={!busy} autoCapitalize="none" autoCorrect={false} />
       <Button label={busy ? 'Pairing…' : 'Pair'} kind="primary" disabled={busy} onPress={() => void pair(text)} />
-      <View style={styles.hosted}>
+      {!busy?<View style={styles.hosted}>
         <Text style={styles.hostedTitle}>Hosted workspace</Text>
         <Text style={styles.muted}>Use the same server as the web app. No desktop pairing required.</Text>
         <TextInput accessibilityLabel="Hosted workspace URL" style={styles.input} placeholder="https://muster.example.com" placeholderTextColor={colors.muted} value={hosted} onChangeText={value => { setHosted(value); setHostedError(null); }} autoCapitalize="none" autoCorrect={false} keyboardType="url" />
@@ -89,13 +95,7 @@ export function PairScreen({pairWith, store, onPaired, onDone, scanner, initialL
         }} style={styles.hostedButton}><Icon name="lock" size={18} color={colors.accent} stroke={1.8} /><Text style={styles.action}>Sign in to server</Text></Pressable><Pressable accessibilityRole="button" accessibilityLabel="Open hosted workspace in browser" onPress={() => void openHosted()} style={styles.hostedButton}><Icon name="desktop" size={18} color={colors.accent} stroke={1.8} /><Text style={styles.action}>Open in browser</Text></Pressable></View>
         {savedHosted ? <Pressable accessibilityRole="button" accessibilityLabel="Forget saved address" onPress={async () => { await forgetHostedWorkspace(); setSavedHosted(null); setHosted(''); }} style={styles.hostedButton}><Icon name="trash" size={18} color={colors.danger} stroke={1.8} /><Text style={styles.forget}>Forget saved address</Text></Pressable> : null}
         {hostedError ? <Text style={styles.error}>{hostedError}</Text> : null}
-      </View>
-      {checkCode ? <View style={styles.check} accessibilityLabel="Check code">
-        <Text style={styles.checkTitle}>Check code</Text>
-        <View style={styles.boxes} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{groupCheckCode(checkCode).split('').map((digit, index) => digit === ' ' ? <View key={index} style={styles.gap} /> : <View key={index} style={styles.box}><Text style={styles.digit}>{digit}</Text></View>)}</View>
-        <Text style={styles.hidden}>{groupCheckCode(checkCode)}</Text>
-        <Text style={styles.muted}>Make sure your computer shows the same code, then confirm it on your computer with Add phone. If the codes differ, reject it there.</Text>
-      </View> : null}
+      </View>:null}
       {error && !checkCode ? <Text style={styles.error}>{error}</Text> : null}
       <Text style={styles.muted}>A new phone can read your chats. To send, steer or answer from it, choose Can act for it on your computer.</Text>
     </ScrollView>

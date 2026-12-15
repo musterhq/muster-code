@@ -23,6 +23,7 @@ test('pairs from a pasted link and rejects a malformed one', async () => {
   await fireEvent.press(screen.getByText('Pair'));
   expect(await screen.findByText('123 456')).toBeTruthy();
   expect(screen.getByText(/confirm it on your computer/i)).toBeTruthy();
+  expect(screen.queryByText('Hosted workspace')).toBeNull();
   expect(pairWith).toHaveBeenCalledWith(link);
   expect(await store.load()).toBeNull();
   await act(async () => { confirm(); });

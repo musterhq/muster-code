@@ -33,6 +33,8 @@ The optional separate Business API listener uses a `whatsapp` object with `phone
 
 The delivery ledger retains an event ID after a successful delivery and clears the excerpt. A connection loss after dispatch leaves a row in `sending`. Inspect the routine’s history before reconciling that row. A skipped run remains pending. No provider credentials or example accounts ship with the app.
 
+If the host is unavailable before a connection is made, the watcher returns the event to `pending` for its next drain. Other connection failures remain `sending` because the request may have reached the host. Stop the worker before reconciliation. Inspect the content-free ledger with `node scripts/assistant-inbox-reconcile.mjs --inspect /private/mira/events.sqlite`. After checking the routine history, use `--retry ... ROW_NUMBER` to retry or `--acknowledge ... ROW_NUMBER` to close an ambiguous row. These commands never print the event body.
+
 ## Chrome
 
 Add a `browser` entry such as `{"port":47832,"origins":["https://example.org"],"tokenFile":"/private/mira/browser-token","account":"work"}`. Generate a separate private browser token with `openssl rand -hex 32`. When the WhatsApp Business listener is enabled both routes share its port. Follow [the extension setup](../extensions/muster-browser/README.md). This is a manual handoff of a tab title and origin. It does not subscribe to browser notifications.

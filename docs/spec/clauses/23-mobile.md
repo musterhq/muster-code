@@ -32,6 +32,11 @@ Boundaries:
 | [MUS-SPEC-23-1022A](23-mobile.md#mus-spec-23-1022a) | An assistant reply can be shared only after the person presses Share, through the phone's native chooser. | [`a person can share an assistant reply through the native chooser`](../../../packages/mobile/tests/chat-v3.test.tsx) |
 | [MUS-SPEC-23-1024A](23-mobile.md#mus-spec-23-1024a) | Restore a token for the same server and revoke it at sign out. | [`a hosted assistant session survives reopen and clears credentials on sign out`](../../../packages/mobile/tests/hosted-client.test.ts) |
 | [MUS-SPEC-23-1024B](23-mobile.md#mus-spec-23-1024b) | Choose an assistant, read a previous message and send a follow-up to the same thread. | [`a returning phone opens server history and sends a follow-up without a desktop`](../../../packages/mobile/tests/hosted-screen.test.tsx) |
+| [MUS-SPEC-23-1028A](23-mobile.md#mus-spec-23-1028a) | Keep the selected assistant and draft while changing available width or height. | [`a hosted draft survives cover, book, tabletop and iPad window changes`](../../../packages/mobile/tests/hosted-screen.test.tsx) |
+| [MUS-SPEC-23-1029A](23-mobile.md#mus-spec-23-1029a) | Resize the list and inspector without squeezing the conversation out of the window. | [`compact split layouts keep side panes shrinkable at foldable cover widths`](../../../packages/mobile/tests/tablet.test.tsx) |
+| [MUS-SPEC-23-1030B](23-mobile.md#mus-spec-23-1030b) | Position the two panes on opposite sides of an Android fold and account for the app header. | [`book and tabletop postures keep interactive content outside a separating fold`](../../../packages/mobile/tests/folding.test.ts) |
+| [MUS-SPEC-23-1030A](23-mobile.md#mus-spec-23-1030a) | Keep both additions and deletions readable as a narrow window expands. | [`diff layout stays usable across cover, phone landscape and tablet widths`](../../../packages/mobile/tests/diff-screen.test.tsx) |
+| [MUS-SPEC-23-1024C](23-mobile.md#mus-spec-23-1024c) | Reuse an unchanged timeline and download it only when its revision changes. | [`hosted assistant refresh checks the revision before downloading an unchanged timeline`](../../../packages/mobile/tests/hosted-client.test.ts) |
 | [MUS-SPEC-23-1025A](23-mobile.md#mus-spec-23-1025a) | Hosted workspace accepts a clean HTTPS origin, saves it separately from paired computers, opens it in the browser, and can be forgotten. | [`hosted workspace accepts only a clean HTTPS origin`](../../../packages/mobile/tests/hosted-workspace.test.ts) |
 | [MUS-SPEC-23-1016B](23-mobile.md#mus-spec-23-1016b) | An acting phone can review the actual prompt and access before confirming. | [`an assistant routine shows its prompt and offers one decision on the phone`](../../../packages/mobile/tests/needs-you-screen.test.tsx) |
 | [MUS-SPEC-23-1016A](23-mobile.md#mus-spec-23-1016a) | A phone can read pending assistant work but only acting access can decide. Replaying the decision is refused. | [`a phone reviews an assistant routine once with access rechecked`](../../../packages/agent-app/tests/wave2-automations.test.ts) |
@@ -1836,4 +1841,59 @@ Boundaries:
 - Test: `packages/mobile/tests/hosted-screen.test.tsx::a returning phone opens server history and sends a follow-up without a desktop`
 - Environment: Native component tests and a simulated HTTPS endpoint.
 - Known gaps: Live deployment requires a trusted HTTPS server.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1028a"></a>
+#### MUS-SPEC-23-1028A: a hosted draft survives cover, book, tabletop and iPad window changes
+
+- Precondition: A phone or tablet has a conversation open.
+- Action: Change the window size or folding posture.
+- Expected result: Keep the selected assistant and draft while changing available width or height.
+- Test: `packages/mobile/tests/hosted-screen.test.tsx::a hosted draft survives cover, book, tabletop and iPad window changes`
+- Environment: Native test renderer with simulated window geometry.
+- Known gaps: Physical folding hardware and iPad testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1029a"></a>
+#### MUS-SPEC-23-1029A: compact split layouts keep side panes shrinkable at foldable cover widths
+
+- Precondition: A phone or tablet has a conversation open.
+- Action: Change the window size or folding posture.
+- Expected result: Resize the list and inspector without squeezing the conversation out of the window.
+- Test: `packages/mobile/tests/tablet.test.tsx::compact split layouts keep side panes shrinkable at foldable cover widths`
+- Environment: Native test renderer with simulated window geometry.
+- Known gaps: Physical folding hardware and iPad testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1030b"></a>
+#### MUS-SPEC-23-1030B: book and tabletop postures keep interactive content outside a separating fold
+
+- Precondition: A phone or tablet has a conversation open.
+- Action: Change the window size or folding posture.
+- Expected result: Position the two panes on opposite sides of an Android fold and account for the app header.
+- Test: `packages/mobile/tests/folding.test.ts::book and tabletop postures keep interactive content outside a separating fold`
+- Environment: Native test renderer with simulated window geometry.
+- Known gaps: Physical folding hardware and iPad testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1030a"></a>
+#### MUS-SPEC-23-1030A: diff layout stays usable across cover, phone landscape and tablet widths
+
+- Precondition: A phone or tablet has a conversation open.
+- Action: Change the window size or folding posture.
+- Expected result: Keep both additions and deletions readable as a narrow window expands.
+- Test: `packages/mobile/tests/diff-screen.test.tsx::diff layout stays usable across cover, phone landscape and tablet widths`
+- Environment: Native test renderer with simulated window geometry.
+- Known gaps: Physical folding hardware and iPad testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1024c"></a>
+#### MUS-SPEC-23-1024C: hosted assistant refresh checks the revision before downloading an unchanged timeline
+
+- Precondition: A phone or tablet has a conversation open.
+- Action: Change the window size or folding posture.
+- Expected result: Reuse an unchanged timeline and download it only when its revision changes.
+- Test: `packages/mobile/tests/hosted-client.test.ts::hosted assistant refresh checks the revision before downloading an unchanged timeline`
+- Environment: Native test renderer with simulated window geometry.
+- Known gaps: Physical folding hardware and iPad testing.
 - Evidence: UNVERIFIED

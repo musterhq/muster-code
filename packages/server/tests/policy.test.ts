@@ -22,6 +22,7 @@ const denied = (fn: () => void, code = 'forbidden') => assert.throws(fn, (e: Pol
 test('classification: allowlist, desktop-only, host-level, read and write', () => {
   assert.equal(classifyCommand('app.snapshot'), 'read');
   assert.equal(classifyCommand('chat.timeline'), 'read');
+  assert.equal(classifyCommand('chat.timelineRevision'), 'read');
   assert.equal(classifyCommand('project.tasks.list'), 'read');
   assert.equal(classifyCommand('chat.send'), 'write');
   assert.equal(classifyCommand('project.create'), 'write');
@@ -62,8 +63,10 @@ test('resource checks: project and chat write needs editor or owner; viewers and
   authorizeResource(v, 'chat.send', 'write', { id: 'c-shared', text: 'hi', requestId: 'r' }, snapshot);
   authorizeResource(v, 'chat.send', 'write', { id: 'c-mine', text: 'hi', requestId: 'r' }, snapshot);
   authorizeResource(v, 'chat.timeline', 'read', { id: 'c-view' }, snapshot);
+  authorizeResource(v, 'chat.timelineRevision', 'read', { id: 'c-view' }, snapshot);
   denied(() => authorizeResource(v, 'chat.send', 'write', { id: 'c-view', text: 'x', requestId: 'r' }, snapshot));
   denied(() => authorizeResource(v, 'chat.timeline', 'read', { id: 'c-secret' }, snapshot));
+  denied(() => authorizeResource(v, 'chat.timelineRevision', 'read', { id: 'c-secret' }, snapshot));
   denied(() => authorizeResource(v, 'chat.timeline', 'read', { id: 'c-other' }, snapshot));
   denied(() => authorizeResource(v, 'project.tasks.list', 'read', { projectId: 'p-secret' }, snapshot));
   authorizeResource(v, 'project.tasks.create', 'write', { projectId: 'p-shared', title: 't', acceptance: '', dependencies: [] }, snapshot);

@@ -29,3 +29,10 @@ test('hosted assistant RPCs use the authenticated command payloads',async()=>{
  expect(calls.map(c=>JSON.parse(c[1].body).command)).toEqual(['chat.timeline','chat.send','chat.create']);
  expect(calls.every(c=>c[1].headers.authorization==='Bearer tok')).toBe(true);
 });
+// Spec: MUS-SPEC-23-1024C (docs/spec/clauses/23-mobile.md#mus-spec-23-1024c)
+test('hosted assistant refresh checks the revision before downloading an unchanged timeline',async()=>{
+ get.mockResolvedValue(JSON.stringify({origin:'https://muster.example',token:'tok'}));
+ (global.fetch as jest.Mock).mockResolvedValue({ok:true,status:200,json:async()=>({ok:true,value:{revision:4}})});
+ expect(await readAssistant('a',4)).toBeNull();
+ expect((global.fetch as jest.Mock).mock.calls).toHaveLength(1);
+});

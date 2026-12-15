@@ -12,6 +12,7 @@ import {Icon} from '../components/Icon';
 import {EdgeFade, Glass} from '../components/v3';
 import {noteOpened, recentScope} from '../recent';
 import {font, space, themed, type, useTheme} from '../theme';
+import {useAdaptiveFrame} from '../adaptiveFrame';
 
 const SIZES = {min: 11, base: 13, max: 20};
 
@@ -42,6 +43,7 @@ export function FileViewer(props: FileProps) {
 
 function FileContents({connection, chatId, path, onShowDiff, onAsk}: FileProps) {
   const styles = useStyles(), c = useTheme();
+  const pane = useAdaptiveFrame();
   const [head, setHead] = useState<MobileFilePage | null>(null);
   const [lines, setLines] = useState<MobileToken[][]>([]);
   const [next, setNext] = useState<number | null>(null);
@@ -122,7 +124,7 @@ function FileContents({connection, chatId, path, onShowDiff, onAsk}: FileProps) 
     />
   );
   return (
-    <View style={styles.screen}>
+    <View ref={pane.ref} onLayout={pane.onLayout} testID="file-frame" style={[styles.screen, pane.singleStyle]}>
       <View style={styles.findRow}>
         <Glass radius={22} style={styles.find}>
           <Icon name="search" size={17} color={c.muted} stroke={2.2} />
@@ -159,8 +161,8 @@ const useStyles = themed(c => StyleSheet.create({
   screen: {flex: 1, backgroundColor: c.background},
   findRow: {flexDirection: 'row', gap: space.s, paddingHorizontal: space.card, paddingVertical: space.s},
   find: {flex: 1, height: 44, flexDirection: 'row', alignItems: 'center', gap: space.s, paddingHorizontal: 14},
-  findInput: {flex: 1, color: c.text, ...type.body, paddingVertical: 0},
-  count: {color: c.muted, ...type.footnote},
+  findInput: {flex: 1, minWidth: 0, color: c.text, ...type.body, paddingVertical: 0},
+  count: {color: c.muted, ...type.footnote, flexShrink: 1, maxWidth: '42%'},
   arrows: {flexDirection: 'row', height: 44},
   tool: {minWidth: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center'},
   retry: {flexDirection: 'row', alignItems: 'center', paddingRight: space.margin},
@@ -168,9 +170,9 @@ const useStyles = themed(c => StyleSheet.create({
   note: {color: c.muted, ...type.body, padding: space.margin, textAlign: 'center'},
   content: {paddingBottom: 140, paddingTop: space.xs},
   wide: {minWidth: '100%'},
-  line: {flexDirection: 'row', paddingRight: space.m},
+  line: {flexDirection: 'row', paddingRight: space.m, minWidth: 0},
   number: {width: 40, paddingRight: 10, textAlign: 'right', color: c.faint, fontFamily: font.mono},
-  code: {flex: 1, color: c.text, fontFamily: font.mono},
+  code: {flex: 1, minWidth: 0, color: c.text, fontFamily: font.mono},
   nowrap: {flex: 0, flexShrink: 0},
   toolbar: {position: 'absolute', left: space.card, right: space.card, bottom: 34, height: 60, flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: space.s, zIndex: 6},
   aa: {color: c.text, fontWeight: '600'},
