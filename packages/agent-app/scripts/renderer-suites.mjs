@@ -21,6 +21,7 @@ export const split = new Set([
   'reply-file-links-837-dom',
   'browser-components',
   'browser-passwords-843-dom',
+  'chrome-signins-911-tab-dom',
   'hub-components',
   'projects-parity-components',
   'paperclip-integration-dom',

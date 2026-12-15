@@ -778,8 +778,10 @@ async function main(): Promise<void> {
         return chromeSignIns.importProfile(profileId);
       }
       case 'browser.routeSignin': {
-        const url=(input as Commands['browser.routeSignin']['input'])?.url;
-        return {profileId:typeof url==='string'?chromeSignIns.siteProfile(url)??null:null};
+        const {url,used}=(input as Partial<Commands['browser.routeSignin']['input']>|undefined)??{};
+        if(typeof url!=='string')return {profileId:null};
+        if(typeof used==='string')chromeSignIns.used(url,used);
+        return {profileId:chromeSignIns.siteProfile(url)??null};
       }
       case 'browser.closePopup': return browserWorkspace.closePopup((input as Commands['browser.closePopup']['input'])?.owner);
       case 'browser.passwords': return browserWorkspace.passwordLogins((input as Commands['browser.passwords']['input'])?.owner);
