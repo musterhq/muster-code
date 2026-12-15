@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS goal_versions(project_id TEXT NOT NULL,version INTEGE
 CREATE TABLE IF NOT EXISTS context_packets(project_id TEXT NOT NULL,version INTEGER NOT NULL,hash TEXT NOT NULL,created_at TEXT NOT NULL,PRIMARY KEY(project_id,version));
 CREATE TABLE IF NOT EXISTS coordinators(project_id TEXT PRIMARY KEY,chat_id TEXT NOT NULL,created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS group_assignments(project_id TEXT NOT NULL,chat_id TEXT NOT NULL,request_id TEXT NOT NULL,task_id TEXT PRIMARY KEY,member_id TEXT NOT NULL,name TEXT NOT NULL,fingerprint TEXT NOT NULL,delivered INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX IF NOT EXISTS group_pending ON group_assignments(task_id) WHERE delivered=0;
 CREATE INDEX IF NOT EXISTS group_request ON group_assignments(project_id,chat_id,request_id);
 CREATE TABLE IF NOT EXISTS team_plans(project_id TEXT NOT NULL,request_id TEXT NOT NULL,fingerprint TEXT NOT NULL,result TEXT NOT NULL,PRIMARY KEY(project_id,request_id));
 CREATE TABLE IF NOT EXISTS team_queue(project_id TEXT NOT NULL,task_id TEXT PRIMARY KEY,revision INTEGER NOT NULL);
@@ -110,6 +111,12 @@ export class ProjectTaskStore {
      });
      return {tasks,fresh:true};
    });
+ }
+ pendingGroupReplies(){
+   const rows=this.db.prepare(`SELECT t.id FROM group_assignments g JOIN tasks t
+     ON t.id=g.task_id AND t.project_id=g.project_id
+     WHERE g.delivered=0 AND t.run_chat_id IS NOT NULL AND t.status NOT IN ('todo','running')`).all();
+   return rows.map(row=>this.fresh(String(row.id)));
  }
  groupRecipient(task:ProjectTask){
    const r=this.db.prepare('SELECT chat_id,member_id,name,request_id FROM group_assignments WHERE task_id=? AND project_id=? AND delivered=0').get(task.id,task.projectId);

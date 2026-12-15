@@ -87,3 +87,32 @@ test('tag two project agents and get both answers in the original chat',async t=
   assert.ok(answers.every(i=>i.text.trim()&&i.data?.sourceChatId));
   assert.equal(h.calls.length,2);
 });
+
+// Spec: MUS-SPEC-12-1007A (docs/spec/clauses/12-projects-orgs-and-tasks.md#mus-spec-12-1007a)
+test('restart repairs a missing group reply without resending or duplicating committed answers',async t=>{
+  const {DatabaseSync}=await import('node:sqlite');
+  const {join}=await import('node:path');
+  const {createAgentService}=await import('../src/runtime/service.ts');
+  const h=await wave1(t),projectId=h.project.id;
+  const a=await h.member('Alex'),b=await h.member('Robin');
+  const {id}=await h.s.invoke('chat.create',{projectId,folderId:h.folder.id});
+  const result=await h.s.invoke('project.team.message',{projectId,chatId:id,requestId:'crash',text:'Count orders',memberIds:[a.id,b.id]});
+  for(const key of result.tasks)await h.settled(key,'implemented','review');
+  await h.s.dispose();
+  const tasks=new DatabaseSync(join(h.dataDir,'muster-project-tasks.sqlite'));
+  const chats=new DatabaseSync(join(h.dataDir,'muster-agent.sqlite'));
+  try{
+    assert.equal(tasks.prepare('UPDATE group_assignments SET delivered=0 WHERE chat_id=?').run(id).changes,2);
+    assert.equal(chats.prepare("DELETE FROM timeline WHERE chat_id=? AND json_extract(data,'$.agentName')='Robin'").run(id).changes,1);
+  }finally{tasks.close();chats.close();}
+  const resumed=createAgentService({dataDir:h.dataDir,provider:h.provider,onEvent(){}});
+  try{
+    const answers=(await resumed.invoke('chat.timeline',{id})).items.filter(item=>item.kind==='assistant');
+    assert.deepEqual(answers.map(item=>item.data?.agentName).sort(),['Alex','Robin']);
+    for(const reply of answers){
+      const original=await resumed.invoke('chat.timeline',{id:String(reply.data?.sourceChatId)});
+      assert.equal(reply.text,original.items.findLast(item=>item.kind==='assistant')?.text);
+    }
+    assert.equal(h.calls.length,2);
+  }finally{await resumed.dispose();}
+});

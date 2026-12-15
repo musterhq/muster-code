@@ -16,6 +16,7 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-12-1007A](12-projects-orgs-and-tasks.md#mus-spec-12-1007a) | Existing answers survive and only missing deliveries replay. | [`restart repairs a missing group reply without resending or duplicating committed answers`](../../../packages/agent-app/tests/wave1-identity.test.ts) |
 | [MUS-SPEC-12-993A](12-projects-orgs-and-tasks.md#mus-spec-12-993a) | The team runs once, unrelated tasks stay idle, and the lead receives reviewed findings only after all dependencies are verified. | [`one reviewed team plan runs only its assignments and waits for verified evidence`](../../../packages/agent-app/tests/wave1-identity.test.ts) |
 | [MUS-SPEC-12-993B](12-projects-orgs-and-tasks.md#mus-spec-12-993b) | The named lead and specialist are editable before launch. Closing the plan starts no work. | [`preview assignments on project home before starting a team`](../../../packages/agent-app/tests/projects-parity-components.tsx) |
 | [MUS-SPEC-12-997A](12-projects-orgs-and-tasks.md#mus-spec-12-997a) | Open the workspace without leaving the project. Show its folder and avoid starting an unrelated shell. | [`project workspace offers scoped review, test browsing and terminal selection`](../../../packages/agent-app/tests/projects-parity-components.tsx) |
@@ -583,4 +584,15 @@ Boundaries:
 - Test: `packages/agent-app/tests/wave1-identity.test.ts::tag two project agents and get both answers in the original chat`
 - Environment: Local project service with scripted agents.
 - Known gaps: Hosted model responses vary.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1007a"></a>
+#### MUS-SPEC-12-1007A: restart repairs a missing group reply without resending or duplicating committed answers
+
+- Precondition: Two addressed agents finish and the process exits before recording delivery.
+- Action: Restart after one committed answer and one missing answer.
+- Expected result: Both original authors appear exactly once, without another attempt.
+- Test: `packages/agent-app/tests/wave1-identity.test.ts::restart repairs a missing group reply without resending or duplicating committed answers`
+- Environment: Local service with two real SQLite databases and a scripted provider.
+- Known gaps: Simulated interruption at the persistence boundary.
 - Evidence: UNVERIFIED

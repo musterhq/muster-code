@@ -393,6 +393,19 @@ export function createAgentService(options: { dataDir: string; onEvent(event: Ag
     if(linked.status==='completed'||linked.status==='failed'||linked.status==='interrupted')projectTasks.settleRunForChat(linked.id,linked.status,linked.error,finalAssistantText(linked.id));
     else if(linked.status==='idle')projectTasks.failTaskStart({projectId:task.projectId,id:task.id,requestId:task.runRequestId,chatId:task.runChatId,reason:'The app stopped before the linked agent chat accepted its request. Open the chat to review the saved draft.'});
   }
+  // Recover only the delivery. A completed run must never be submitted a second time.
+  for (const task of projectTasks.pendingGroupReplies()) {
+    const target=projectTasks.groupRecipient(task), source=task.runChatId&&store.chat(task.runChatId);
+    if(!target||!source||source.projectId!==task.projectId||store.chat(target.chatId)?.projectId!==task.projectId)continue;
+    if(!['completed','failed','interrupted'].includes(source.status))continue;
+    if(!store.hasGroupReply(target.chatId,task.id)){
+      const answer=source.status==='completed'?finalAssistantText(source.id):'';
+      store.appendItem(target.chatId,'assistant',answer||'I could not complete this request. Open the run to check what happened.','completed',{
+        agentName:target.name,sourceChatId:source.id,groupRequestId:target.requestId,taskId:task.id
+      });
+    }
+    projectTasks.markDelivered(task.id);
+  }
   const folderFor = (folderId: unknown) => { const folder = store.folder(id(folderId)); if (!folder) throw new Error('Folder does not exist.'); return folder; };
   const workspaceMemoryRoot = (folder: {id: string; path: string}) => {
     const root = join(options.dataDir, 'workspace-memory', folder.id);

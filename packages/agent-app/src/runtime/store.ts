@@ -754,6 +754,12 @@ export class AgentStore {
     return { items: rows.map(rowToItem), revision };
   }
 
+  /** A group reply and its task receipt live in different databases. Reconcile the gap on restart. */
+  hasGroupReply(chatId:string,taskId:string):boolean {
+    return !!this.db.prepare(`SELECT 1 FROM timeline WHERE chat_id=? AND kind='assistant'
+      AND json_valid(data) AND json_extract(data,'$.taskId')=? AND json_extract(data,'$.groupRequestId') IS NOT NULL LIMIT 1`).get(chatId,taskId);
+  }
+
   appendItem(chatId: string, kind: TimelineItem['kind'], text: string, status?: string, data?: Record<string, unknown>): TimelineItem {
     if (hasLiterals()) { text = redactLiterals(chatId, text); if (data) data = redactLiteralsDeep(chatId, data); }
     if (hasKnownSecrets()) { text = redactKnownSecrets(text); if (data) data = redactKnownSecretsDeep(data); }
