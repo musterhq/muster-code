@@ -15,6 +15,8 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 - Reply text and activity now line up with the composer as you resize the workspace, even in narrow splits. Arrows show which actions can expand before you hover.
 
+- Workflow diagrams use compact spacing, rounded steps and a distinct decision fill while preserving the original direction.
+
 - Wide diagrams open at a readable size in chat. Scroll to explore or choose Fit diagram for an overview. Folded activity keeps failed tool counts visible even in a split pane.
 
 - Paired phones can open project chats from Projects, grouped by project and computer. Folders with matching names stay separate. Requires updated desktop and mobile builds.

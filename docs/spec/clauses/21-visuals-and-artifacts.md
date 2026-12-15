@@ -18,6 +18,7 @@ A PR that changes this area adds its cases here first: one row in this table, th
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-21-946B](21-visuals-and-artifacts.md#mus-spec-21-946b) | A branching workflow fits the reading column. | [`the complete order workflow fits inline with readable labels`](../../../packages/agent-app/tests/reading.browser.tsx) |
 | [MUS-SPEC-21-930A](21-visuals-and-artifacts.md#mus-spec-21-930a) | The original drawing scrolls inside the card. Fit shows every node. Restoring size leaves source and expansion available. | [`Wide diagrams stay readable in a split chat`](../../../packages/agent-app/tests/reading.browser.tsx) |
 | [MUS-SPEC-21-43A](21-visuals-and-artifacts.md#mus-spec-21-43a) | "Back to chat" on a side chat opens its parent conversation and keeps the side chat tab open. | [`Back to chat opens the parent conversation and keeps the side chat tab`](../../../packages/agent-app/tests/side-chat-back-dom.tsx) |
 | [MUS-SPEC-21-43B](21-visuals-and-artifacts.md#mus-spec-21-43b) | A side chat with no parent, or whose parent chat is gone, shows no "Back to chat" control. | [`No Back to chat control without a parent conversation`](../../../packages/agent-app/tests/side-chat-back-dom.tsx) |
@@ -1555,4 +1556,15 @@ An MCP tool can declare an interactive UI (the MCP Apps extension, spec version 
 - Test: `packages/agent-app/tests/reading.browser.tsx::Wide diagrams stay readable in a split chat`
 - Environment: Headless Chrome in both themes.
 - Known gaps: Synthetic events, no live provider.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-21-946b"></a>
+#### MUS-SPEC-21-946B: Branching workflows fit the reading column
+
+- Precondition: A reply with a five-node order workflow and a decision.
+- Action: Read the drawing at 660px and expand it.
+- Expected result: All five nodes fit without horizontal scrolling. Text remains at least 12px high, the decision is visually distinct, and the full-screen drawing remains available.
+- Test: `packages/agent-app/tests/reading.browser.tsx::the complete order workflow fits inline with readable labels`
+- Environment: Chrome with the actual diagram renderer.
+- Known gaps: Arbitrarily wide graphs still need the overview or scrolling.
 - Evidence: UNVERIFIED

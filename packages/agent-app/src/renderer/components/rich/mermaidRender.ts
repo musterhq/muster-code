@@ -16,7 +16,7 @@ export function mermaidThemeVariables(t: RichTheme): Record<string, unknown> {
   const quiet = mix(t.text, t.surface, 5), quieter = mix(t.text, t.surface, 8);
   const tint = (color: string, amount = 18) => mix(color, t.surface, amount);
   const variables: Record<string, unknown> = {
-    darkMode: t.dark, background: t.surface, dropShadow: 'none', useGradient: false, fontFamily: t.font, fontSize: '13px',
+    darkMode: t.dark, background: t.surface, dropShadow: 'none', useGradient: false, fontFamily: t.font, fontSize: '15px',
     primaryColor: t.fill, primaryTextColor: t.text, primaryBorderColor: border,
     secondaryColor: tint(p[1]!), secondaryTextColor: t.text, secondaryBorderColor: tint(p[1]!, 60),
     tertiaryColor: tint(p[2]!), tertiaryTextColor: t.text, tertiaryBorderColor: tint(p[2]!, 60),
@@ -79,7 +79,12 @@ export function renderMermaid(source: string, theme: RichTheme, signature: strin
         // in its own front matter still gets it (its chunk loads then).
         startOnLoad: false, securityLevel: 'strict', layout: 'dagre', theme: 'base', themeVariables: mermaidThemeVariables(theme), fontFamily: theme.font, darkMode: theme.dark,
         suppressErrorRendering: true, logLevel: 'fatal', maxTextSize: 100_000, maxEdges: 600,
-        flowchart: {useMaxWidth: false, htmlLabels: true}, sequence: {useMaxWidth: false}, gantt: {useMaxWidth: false}, journey: {useMaxWidth: false},
+        themeCSS: `
+          .flowchart-link { stroke-width: 1.4px; }
+          .node.default > rect.basic { rx: 8px; ry: 8px; }
+          .node.default > polygon { fill: ${mix(theme.palette[2]!,theme.surface,16)}; stroke: ${mix(theme.palette[2]!,theme.surface,70)}; }
+        `,
+        flowchart: {useMaxWidth: false, htmlLabels: true, minNodeWidth: 64, nodeSpacing: 30, rankSpacing: 42, padding: 10, diagramPadding: 18}, sequence: {useMaxWidth: false}, gantt: {useMaxWidth: false}, journey: {useMaxWidth: false},
         class: {useMaxWidth: false}, state: {useMaxWidth: false}, er: {useMaxWidth: false}, pie: {useMaxWidth: false}, mindmap: {useMaxWidth: false},
         timeline: {useMaxWidth: false}, gitGraph: {useMaxWidth: false}, quadrantChart: {useMaxWidth: false}, xyChart: {useMaxWidth: false},
         requirement: {useMaxWidth: false}, c4: {useMaxWidth: false}, sankey: {useMaxWidth: false}, block: {useMaxWidth: false}, packet: {useMaxWidth: false},
