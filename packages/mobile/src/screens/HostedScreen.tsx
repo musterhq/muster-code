@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {ActivityIndicator,AppState,FlatList,KeyboardAvoidingView,Platform,Pressable,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
 import {Button} from '../components/Button';
+import {useAdaptiveFrame} from '../adaptiveFrame';
 import {MusterMark} from '../components/MusterMark';
 import {Markdown} from '../components/Markdown';
 import {Icon} from '../components/Icon';
@@ -13,6 +14,8 @@ type Thread={revision:number;items:Message[]};
 
 export function HostedScreen(){
   const s=useStyles(),c=useTheme();
+  const pane=useAdaptiveFrame();
+  const drafts=useRef(new Map<string,string>());
   const [signed,setSigned]=useState<boolean|null>(null);
   const [url,setUrl]=useState(''),[user,setUser]=useState(''),[password,setPassword]=useState('');
   const [people,setPeople]=useState<client.HostedAssistant[]>([]);
@@ -58,11 +61,23 @@ export function HostedScreen(){
     try{await action();}catch{setError(failure);}finally{pending.current=false;setBusy(false);}
   }
   function select(next:client.HostedAssistant|null){
-    setError('');setDraft('');setThread(null);setPerson(next);
+    if(person)drafts.current.set(person.id,draft);
+    setError('');setDraft(next?drafts.current.get(next.id)??'':'');setThread(null);setPerson(next);
   }
   const warning=error?<Text accessibilityRole="alert" style={s.error}>{error}</Text>:null;
   if(signed===null)return <ActivityIndicator style={s.page}/>;
-  if(person)return <KeyboardAvoidingView style={s.page} behavior={Platform.OS==='ios'?'padding':undefined} keyboardVerticalOffset={96}>
+  if(person)return <View ref={pane.ref} onLayout={pane.onLayout} testID="hosted-frame" style={[s.frame,{
+    paddingLeft:Math.max(pane.safe.left,pane.inset),paddingRight:Math.max(pane.safe.right,-pane.inset),
+  }]}>
+    {pane.rail>0?<ScrollView testID="hosted-rail" style={[s.rail,{width:pane.rail-pane.safe.left,marginRight:pane.gap}]}>
+      <Text style={s.group}>Assistants</Text>
+      {people.map(p=><Pressable key={p.id} accessibilityRole="button" accessibilityState={{selected:p.id===person.id}}
+        disabled={busy||p.id===person.id} style={[s.entry,p.id===person.id&&{backgroundColor:c.fill}]} onPress={()=>select(p)}>
+        <Text numberOfLines={1} style={s.name}>{p.title}</Text>
+      </Pressable>)}
+    </ScrollView>:null}
+    <KeyboardAvoidingView key="thread" style={s.thread} behavior={Platform.OS==='ios'?'padding':undefined} keyboardVerticalOffset={pane.frame.y}>
+    <View style={pane.top?{height:pane.top,marginBottom:pane.gap}:s.page}>
     <View style={s.row}>
       <Button label="All assistants" disabled={busy} small kind="plain" onPress={()=>select(null)}/>
       <Text numberOfLines={1} style={s.name}>{person.title}</Text>
@@ -72,8 +87,9 @@ export function HostedScreen(){
       keyExtractor={m=>m.id} renderItem={({item})=>item.kind==='user'
         ? <Text selectable style={s.bubble}>{item.text}</Text>
         : <View style={s.reply}><Markdown text={item.text}/></View>}/>
+    </View>
     {warning}
-    <View style={s.composer}>
+    <View style={[s.composer,{marginBottom:Math.max(8,pane.safe.bottom),marginTop:pane.top?'auto':8}]}>
       <TextInput multiline editable={!busy} style={s.message} placeholderTextColor={c.muted} placeholder={'Message '+person.title}
         accessibilityLabel={'Message '+person.title} value={draft} onChangeText={setDraft}/>
       <Pressable accessibilityRole="button" accessibilityLabel="Send message" disabled={busy||!draft.trim()}
@@ -83,7 +99,7 @@ export function HostedScreen(){
         {busy?<ActivityIndicator color={c.background}/>:<Icon name="up" size={22} color={c.background}/>}
       </Pressable>
     </View>
-  </KeyboardAvoidingView>;
+  </KeyboardAvoidingView></View>;
   return <ScrollView style={s.page} keyboardShouldPersistTaps="handled" contentContainerStyle={s.content}>
     <MusterMark size={36}/>
     <Text style={s.title}>{signed?'Assistants':'Sign in to your server'}</Text>
@@ -109,13 +125,19 @@ export function HostedScreen(){
         const created=await client.createAssistant(name.trim());setName('');select(created);
       },'Could not create an assistant. Check your server permissions.')}/>
       <Button label="Sign out" kind="plain" disabled={busy} onPress={()=>void run(async()=>{
-        const revoked=await client.signOut();if(revoked===false)setError("Signed out here. Your server was unreachable. Revoke the token in server settings.");setPeople([]);setSigned(false);setUser('');setName('');
+        const revoked=await client.signOut();drafts.current.clear();if(revoked===false)setError("Signed out here. Your server was unreachable. Revoke the token in server settings.");setPeople([]);setSigned(false);setUser('');setName('');
       },'Could not clear this session.')}/>
     </>}
   </ScrollView>;
 }
 const useStyles=themed(c=>StyleSheet.create({
   page:{flex:1,backgroundColor:c.background},
+  frame:{flex:1,flexDirection:'row',backgroundColor:c.background},
+  thread:{flex:1,minWidth:0,maxWidth:760,marginHorizontal:'auto'},
+  rail:{flexGrow:0,flexShrink:0,backgroundColor:c.surface,padding:12},
+  group:{...type.headline,color:c.muted,padding:12},
+  entry:{padding:14,borderRadius:radius.well,flexDirection:'row'},
+
   content:{width:'100%',maxWidth:560,alignSelf:'center',gap:space.m,padding:space.margin,paddingTop:32},
   title:{...type.title1,color:c.text},hint:{...type.body,color:c.muted,marginBottom:8},
   field:{...type.body,color:c.text,backgroundColor:c.surface,padding:space.l,borderRadius:radius.well},
