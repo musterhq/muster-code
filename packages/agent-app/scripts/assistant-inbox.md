@@ -48,3 +48,25 @@ The first successful poll establishes a baseline. Later polls skip your own mess
 ## LinkedIn notification email
 
 Set `"labelLinkedIn":true` in a Gmail account entry to identify notices from linkedin.com and its subdomains in the review prompt. This only handles mail delivered to that inbox. A sender address is a hint for sorting and grants no authority. The existing sender filter and approval rule still apply. No LinkedIn password, session cookie or direct-message access is needed.
+
+### Outlook, IMAP and Jira Cloud
+
+The same local process accepts these additional account arrays alongside the existing hook and database settings. Give each account a stable, unique ID per service. Use a new ID when pointing at a different mailbox or site. Secret files contain just the indicated credential. The watcher rereads them each minute.
+
+```json
+{
+  "outlook": [{"id":"work","accessTokenFile":"/private/mira/graph-token","senders":["alerts@example.org"]}],
+  "imap": [{"id":"support","host":"mail.example.org","port":993,"user":"support@example.org","passwordFile":"/private/mira/imap-password","senders":["billing@example.org"]}],
+  "atlassian": [{"id":"engineering","site":"https://example.atlassian.net","email":"user@example.org","apiTokenFile":"/private/mira/jira-token"}]
+}
+```
+
+Use an OAuth client that refreshes the Graph token file and has delegated read access to the inbox. IMAP requires a TLS mailbox that accepts a password or app password. A sender list of `["*"]` includes every sender on that account. Jira checks assigned issues on the specified Cloud site. The first successful sync establishes a baseline. Check the profile for watcher health. These adapters do not post comments, send replies or mark messages read.
+
+Configure Mattermost with a dedicated read-only account and explicit channel IDs. The listener reads only the configured channels, skips the first page of existing history, ignores self-authored posts and never sends a message.
+
+```json
+{"mattermost":[{"id":"work","site":"https://chat.example.org","accessTokenFile":"/private/mira/mattermost-token","channels":["channelID"]}]}
+```
+
+Keep a separate configuration directory, account session, webhook, database and service process for every named agent. Browser sign-ins do not start a watcher. A personal WhatsApp linked-device session should have only one consumer.

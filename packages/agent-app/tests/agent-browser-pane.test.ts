@@ -143,3 +143,27 @@ test('local browser input defers the next agent action until idle without releas
     assert.equal(wc.url,'https://example.test/next');
   }finally{bridge.dispose();controller.dispose();fs.rmSync(dir,{recursive:true,force:true});}
 });
+
+// Spec: MUS-SPEC-09-1060A (docs/spec/clauses/09-browser-and-previews.md#mus-spec-09-1060a)
+test('named agents reuse only their own signed-in browser across renames and shared work folders',async()=>{
+  const {controller}=workspace();
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'muster-agent-isolation-'));
+  const chats=Array.from({length:8},(_,index)=>({id:'agent-'+index,assistant:true as const,title:'Support',mode:'agent',permissionMode:'workspace',folderId:'shared'}));
+  const bridge=new BrowserBridge({dir,browser:controller,execPath:'/usr/bin/env',script:'/x/browser-mcp.cjs',emit:()=>{},lease:async()=>'agent',
+    snapshot:async()=>({chats,folders:[],projects:[],version:1} as never)});
+  try{
+    await bridge.start();
+    for(const chat of chats){
+      const expected='assistant-'+chat.id;
+      assert.equal(browserScopeProfile(chat),expected);
+      controller.open({owner:agentBrowserOwner(chat.id),surfaceId:'pane',profileId:expected,url:'https://example.test/login'});
+      chat.title='Renamed';
+      const result=await bridge.call(chat.id,'browser_navigate',{url:'https://example.test/tasks'});
+      assert.notEqual(result.isError,true);
+      assert.equal(controller.status(agentBrowserOwner(chat.id)).profileId,expected);
+      assert.equal(agentBrowserBinding(chat.id,chat)?.profileId,expected);
+      assert.equal((await bridge.openPreview(chat.id,'https://example.test/review')).profileId,expected);
+    }
+    assert.equal(new Set(chats.map(browserScopeProfile)).size,chats.length);
+  }finally{bridge.dispose();controller.dispose();fs.rmSync(dir,{recursive:true,force:true});}
+});

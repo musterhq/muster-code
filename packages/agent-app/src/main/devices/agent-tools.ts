@@ -40,6 +40,7 @@ const AGENT_BUTTONS: Record<string, 'home' | 'back' | 'appSwitcher'> = {home: 'h
 
 /** What the tools need from main: the device manager's methods plus the chat's mode. */
 export interface DeviceToolTarget {
+  workspace?(chatId:string):import('./android-workspace.ts').AndroidWorkspace|undefined;
   agentAccess(): boolean;
   chat(chatId: string): Promise<{mode: string; permissionMode?: string} | undefined>;
   list(): Promise<{id: string; name: string; platform: string; osVersion: string; state: string; physical?: boolean}[]>;
@@ -67,6 +68,23 @@ export async function runDeviceTool(target: DeviceToolTarget, chatId: string, to
   if (!chat) return text('This device server was started for a chat that no longer exists.', true);
   if (MUTATING.has(tool) && (chat.permissionMode ?? 'workspace') === 'read-only') return text('This chat is read-only: you may list devices and take screenshots, but not open, tap or type.', true);
   try {
+    const workspace=chat.mode==='agent'&&chat.permissionMode!=='read-only'?target.workspace?.(chatId):undefined;
+    if(workspace&&tool==='device_list')return text('android-workspace · Android · selected app · live session open');
+    if(args.device==='android-workspace'){
+      if(!workspace)return text('No Android workspace is shared with this chat.',true);
+      switch(tool){
+        case 'device_open':return text('Workspace open. Take a screenshot before tapping.');
+        case 'device_close':workspace.stop();return text('Workspace stopped.');
+        case 'device_screenshot':{
+          const shot=await workspace.screenshot();
+          return {content:[{type:'image',data:shot.png.toString('base64'),mimeType:'image/png'},{type:'text',text:'Workspace '+shot.width+'×'+shot.height}]};
+        }
+        case 'device_tap':await workspace.tap(Number(args.x),Number(args.y));return text('Tapped.');
+        case 'device_type':if(typeof args.text==='string'){await workspace.type(args.text);return text('Typed.');}break;
+        case 'device_button':if(args.button==='back'){await workspace.back();return text('Back.');}break;
+      }
+      return text('This session is limited to the selected app.',true);
+    }
     if (tool === 'device_list') {
       const all = await target.list(), devices = all.filter(device => !device.physical);
       const phones = all.length > devices.length ? `\n${USB_PHONE}` : '';

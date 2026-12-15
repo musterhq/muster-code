@@ -22,6 +22,7 @@ export class AssistantInbox {
     this.options=options;
     this.db=new DatabaseSync(options.file);
     chmodSync(options.file,0o600);
+    this.db.exec('CREATE TABLE IF NOT EXISTS account_cursors(source TEXT,account TEXT,value TEXT NOT NULL,PRIMARY KEY(source,account))');
     this.db.exec('CREATE TABLE IF NOT EXISTS x_sync (account TEXT PRIMARY KEY,identity TEXT,cursor TEXT,initialized INTEGER NOT NULL DEFAULT 0)');
 
     this.db.exec("CREATE TABLE IF NOT EXISTS events (id TEXT PRIMARY KEY,body TEXT, state TEXT DEFAULT 'pending', created INTEGER); CREATE TABLE IF NOT EXISTS source_health (source TEXT NOT NULL, account TEXT NOT NULL, state TEXT NOT NULL, success_at TEXT, failure_at TEXT, queue_depth INTEGER NOT NULL DEFAULT 0, error TEXT, checked_at TEXT NOT NULL, PRIMARY KEY(source,account))");
@@ -36,6 +37,16 @@ export class AssistantInbox {
   health(): AssistantMonitoringHealth {
     const rows=this.db.prepare('SELECT source,account,state,success_at,failure_at,queue_depth,error,checked_at FROM source_health ORDER BY source,account LIMIT 16').all() as Array<{source:AssistantSource;account:string;state:AssistantSourceState;success_at:string|null;failure_at:string|null;queue_depth:number;error:string|null;checked_at:string}>;
     return {checkedAt:new Date().toISOString(),sources:rows.map(row=>({source:row.source,account:row.account,state:row.state,queueDepth:row.queue_depth,...(row.success_at?{lastSuccessAt:row.success_at}:{}),...(row.failure_at?{lastFailureAt:row.failure_at}:{}),...(row.error?{error:row.error}: {})}))};
+  }
+  cursor(source:string,account:string):string|undefined {
+    return (this.db.prepare('SELECT value FROM account_cursors WHERE source=? AND account=?').get(source,account) as {value:string}|undefined)?.value;
+  }
+  saveCursor(source:string,account:string,value:string){
+    this.db.prepare('INSERT INTO account_cursors VALUES(?,?,?) ON CONFLICT(source,account) DO UPDATE SET value=excluded.value').run(source,account,value);
+  }
+  external(source:'outlook'|'atlassian'|'imap'|'mattermost',account:string,id:string,sender:string,excerpt:string,channel?:string){
+    if(!id||!account)return 0;
+    return this.enqueue(source,JSON.stringify(channel?[account,channel,id]:[account,id]),sender,excerpt,account);
   }
   private enqueue(source:string,id:string,sender:string,excerpt:string,account=''){
     if(!id||typeof excerpt!=='string'||!excerpt.trim())return 0;

@@ -668,6 +668,13 @@ test('access and the session are checked again right before the runtime command 
   assert.deepEqual(invoked, []);
 });
 
+// Spec: MUS-SPEC-23-1052A (docs/spec/clauses/23-mobile.md#mus-spec-23-1052a)
+test('a paired phone lists stable folder ids without exposing paths', async () => {
+  const ctx={invoke:(async()=>({})) as never,snapshot:async()=>({...snapshotOf([{id:'c1'}]),folders:[{id:'f1',path:'/Users/private/work',name:'Work'},{id:'gone',path:'/tmp/gone',name:'Gone',missing:true}]}),access:()=> 'read-only' as const,alive:()=>true,desktopName:'Studio',deviceId:'p1',watch(){}};
+  const result=await handle(ctx,'folders.list',{}) as any;
+  assert.deepEqual(result,{folders:[{id:'f1',name:'Work'}]});assert.doesNotMatch(JSON.stringify(result),/Users|private/);
+});
+
 // Spec: MUS-SPEC-23-1043A (docs/spec/clauses/23-mobile.md#mus-spec-23-1043a)
 test('a phone reads a pull request only through the chat folder repository', async () => {
   const calls:string[]=[];
@@ -872,6 +879,17 @@ test('starting a chat re-checks access right before it runs and refuses unknown 
   ctx.snapshot = async () => { access = 'read-only'; return place; };
   assert.equal((await create({folderId: 'f1', providerId: 'fake', model: 'fake-model'})).code, 'read-only');
   assert.ok(!invoked.includes('chat.create') && !invoked.includes('chat.selectProvider'), `no chat was made: ${invoked}`);
+});
+
+// Spec: MUS-SPEC-23-1048A (docs/spec/clauses/23-mobile.md#mus-spec-23-1048a)
+test('a paired phone switches a chat to an available provider and refuses unavailable saved choices', async () => {
+  let selected:any=null; const chat={id:'c1',title:'Work',pinned:false,archived:false,draft:'',status:'idle',updatedAt:new Date().toISOString(),folderId:undefined,providerId:'old',model:'old',mode:'agent'};
+  const providers=[{id:'new',name:'New',available:true,models:[{id:'model-2',name:'Model 2',images:true}]}];
+  const snap=()=>({...snapshotOf([{id:'c1'}]),chats:[chat as any]});
+  const ctx={invoke:(async(command:string,input:any)=>{if(command==='providers.list')return providers;if(command==='chat.selectProvider'){selected=input;chat.providerId=input.providerId;chat.model=input.model;return chat;}throw Error('unexpected');}) as never,snapshot:async()=>snap(),access:()=> 'act' as const,alive:()=>true,desktopName:'Studio',deviceId:'p1',watch(){}};
+  const result=await handle(ctx,'chat.selectProvider',{id:'c1',providerId:'new',model:'model-2'}) as any;
+  assert.deepEqual(selected,{id:'c1',providerId:'new',model:'model-2'});assert.deepEqual({providerId:result.chat.providerId,model:result.chat.model},{providerId:'new',model:'model-2'});
+  const refused=await rejection(handle(ctx,'chat.selectProvider',{id:'c1',providerId:'missing',model:'model-2'}) as Promise<unknown>);assert.equal(refused.code,'bad-request');
 });
 
 /** A real PNG (random pixels, so it does not compress) of `side`×`side`: several upload chunks long. */
@@ -1229,6 +1247,31 @@ test('a paired phone addresses two agents with one delivery per recipient', asyn
   assert.equal((await d.service.invoke('project.work',{projectId})).tasks.items.length,2);
 });
 
+// Spec: MUS-SPEC-23-1049D (docs/spec/clauses/23-mobile.md#mus-spec-23-1049d)
+test('a paired phone reads one project agent profile and updates only that agent prompt',async t=>{
+ const d=await desktop(t,quick().provider),work=await mkdtemp(join(tmpdir(),'phone-agent-profile-'));t.after(()=>rm(work,{recursive:true,force:true}));
+ const folder=await d.service.invoke('folder.add',{path:work}),project=await d.service.invoke('project.create',{name:'Dispatch',goal:'',folderIds:[folder.id]}),chat=await d.service.invoke('chat.create',{projectId:project.id,folderId:folder.id});
+ const agent=await d.service.invoke('project.members.add',{projectId:project.id,kind:'agent',role:'agent',name:'Alex',instructions:'Old prompt',runner:{providerId:'fake',model:'fake-model'}});const {client}=await pair(t,d);
+ const profile=await client.call('chat.agentProfile',{id:chat.id,name:'Alex'});assert.deepEqual(profile,{id:agent.id,name:'Alex',instructions:'Old prompt',model:'fake-model',role:'agent'});
+ assert.equal((await rejection(client.call('chat.agentPrompt',{id:chat.id,memberId:agent.id,instructions:'New prompt'}))).code,'read-only');
+ await allowAct(d,client);await client.call('chat.agentPrompt',{id:chat.id,memberId:agent.id,instructions:'New prompt'});
+ assert.equal((await d.service.invoke('project.members.list',{projectId:project.id})).members.find(m=>m.id===agent.id)?.instructions,'New prompt');
+});
+
+// Spec: MUS-SPEC-23-1053A (docs/spec/clauses/23-mobile.md#mus-spec-23-1053a)
+test('a paired phone opens a project overview scoped to that project',async t=>{
+ const d=await desktop(t,quick().provider),work=await mkdtemp(join(tmpdir(),'phone-project-overview-'));t.after(()=>rm(work,{recursive:true,force:true}));
+ const folder=await d.service.invoke('folder.add',{path:work}),project=await d.service.invoke('project.create',{name:'Dispatch',goal:'Ship orders',folderIds:[folder.id]}),{client}=await pair(t,d);
+ const qa=await d.service.invoke('project.members.add',{projectId:project.id,kind:'agent',role:'agent',title:'Failure testing',name:'Jo',avatar:'monster',instructions:'Test private scope'});
+ const overview=await client.call('projects.overview',{projectId:project.id});
+ const row=overview.sections.roster?.find(item=>item.id===qa.id);
+ assert.equal(row?.avatar,'monster');
+ assert.equal(row?.detail,'Failure testing');
+ assert.ok(!JSON.stringify(overview).includes('Test private scope'));
+ assert.equal(overview.sections.roster?.some(item=>item.id==='agent'),false);
+ assert.equal(overview.id,project.id);assert.equal(overview.name,'Dispatch');assert.equal(overview.goal,'Ship orders');assert.ok(Array.isArray(overview.sections.roster));assert.ok(Array.isArray(overview.sections.context));
+});
+
 // Spec: MUS-SPEC-23-1009A (docs/spec/clauses/23-mobile.md#mus-spec-23-1009a)
 test('a reply outside the watched conversation sends metadata once and respects mute',async t=>{
   const d=await desktop(t,quick().provider);
@@ -1320,4 +1363,65 @@ test('paired approval for an incoming event runs the reviewed prompt and clears 
  await decide();await assert.rejects(decide());
  await until(()=>fake.prompts.length===1&&needs()?.length===0,'one run, no pending decision');
  assert.ok(fake.prompts[0]!.includes(need.routine!.prompt));
+});
+
+// Spec: MUS-SPEC-23-1066B (docs/spec/clauses/23-mobile.md#mus-spec-23-1066b)
+test('a paired phone resolves the current lead at delivery and never replays a message after leadership changes',async t=>{
+  const d=await desktop(t,quick().provider);
+  const path=await mkdtemp(join(tmpdir(),'phone-lead-'));
+  t.after(()=>rm(path,{recursive:true,force:true}));
+  const folder=await d.service.invoke('folder.add',{path});
+  const {id:projectId}=await d.service.invoke('project.create',{name:'Studio',goal:'Verify launch',folderIds:[folder.id]});
+  const {id}=await d.service.invoke('chat.create',{projectId,folderId:folder.id});
+  const add=(name:string)=>d.service.invoke('project.members.add',{projectId,kind:'agent',role:'agent',name,runner:{providerId:'fake',model:'fake-model'}});
+  const first=await add('Lead A'),second=await add('Lead B');
+  const {client}=await pair(t,d);
+  const message={id,text:'Check the handoff',requestId:'lead-switch',memberIds:[]};
+  assert.equal((await rejection(client.call('chat.group',message))).code,'read-only');
+  await allowAct(d,client);
+  await d.service.invoke('project.team.lead.set',{projectId,memberId:first.id});
+  assert.equal((await client.call('chat.agents',{id})).lead?.id,first.id);
+  await d.service.invoke('project.team.lead.set',{projectId,memberId:second.id});
+  assert.equal((await client.call('chat.group',message)).count,1);
+  await until(async()=>(await client.call('chat.open',{id})).items.some(i=>i.groupRequestId==='lead-switch'&&i.agentMemberId===second.id),'second lead reports');
+  await d.service.invoke('project.team.lead.set',{projectId,memberId:first.id});
+  assert.equal((await client.call('chat.group',message)).count,1);
+  assert.equal((await d.service.invoke('project.work',{projectId})).tasks.items.length,1);
+});
+
+// Spec: MUS-SPEC-23-1067B (docs/spec/clauses/23-mobile.md#mus-spec-23-1067b)
+test('a read-only phone opens a ticket’s recorded patch after another edit and rejects unrelated scopes',async t=>{
+  const {execFileSync}=await import('node:child_process');
+  const path=await mkdtemp(join(tmpdir(),'ticket-phone-'));t.after(()=>rm(path,{recursive:true,force:true}));
+  const filename=join(path,'checkout.ts');
+  const git=(...args:string[])=>execFileSync('git',['-C',path,...args]);
+  git('init','-q');await writeFile(filename,'export const retries = 2;\n');git('add','.');git('-c','user.name=Sample','-c','user.email=sample@example.invalid','commit','-qm','Baseline');
+  const d=await desktop(t,scripted(async input=>{
+    input.onTurnAccepted?.({threadId:'test',turnId:'run',dispatchState:'dispatched'});
+    await delay(300);
+    await writeFile(filename,'export const retries = 1;\n');
+    return {status:'completed',finalMessage:'Changed the retry count.'};
+  }).provider);
+  const folder=await d.service.invoke('folder.add',{path});
+  const {id:projectId}=await d.service.invoke('project.create',{name:'Payments',goal:'Private',folderIds:[folder.id]});
+  const {id:taskId}=await d.service.invoke('project.tasks.create',{projectId,title:'Retry policy',acceptance:'Private handoff',dependencies:[]});
+  const {chatId}=await d.service.invoke('project.tasks.start',{projectId,id:taskId,revision:0,requestId:'desktop-test',folderId:folder.id});
+  const {client}=await pair(t,d);
+  assert.equal(client.access,'read-only');
+  const ticket=()=>client.call('projects.evidence',{projectId,taskId});
+  await until(async()=>Boolean((await ticket()).runs[0]?.files?.length),'receipt available');
+  const result=await ticket(),run=result.runs[0]!;
+  assert.doesNotMatch(JSON.stringify(result),/Private handoff|muster-phone|ticket-phone/);
+  assert.equal(run.chatId,chatId);
+  assert.equal(run.files?.[0]?.path,'checkout.ts');
+  await writeFile(filename,'export const retries = 999;\n');
+  const params={projectId,taskId,chatId,runId:run.runId,path:'checkout.ts'};
+  const page=await client.call('projects.diff',params);
+  assert.ok(page.palette.length>0);assert.match(JSON.stringify(page.lines),/retries/);
+  assert.doesNotMatch(JSON.stringify(page.lines),/999/);
+  assert.equal(page.adds,1);assert.equal(page.dels,1);
+  for(const wrong of [{taskId:'wrong'},{chatId:'wrong'},{runId:'wrong'},{projectId:'wrong'},{path:'../checkout.ts'}])
+    await rejection(client.call('projects.diff',{...params,...wrong}));
+  await d.service.invoke('project.archive',{id:projectId});
+  await rejection(ticket());await rejection(client.call('projects.diff',params));
 });

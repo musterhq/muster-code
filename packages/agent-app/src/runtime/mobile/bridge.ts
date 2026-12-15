@@ -1,5 +1,6 @@
+import {loadProjectOverview} from './project-overview.ts';
 import {builtinValues,renderTemplate,resolveVariables} from '../../shared/automation-templates.ts';
-import {DEFAULT_AGENT_ID} from '../../shared/domains/project-team-protocol.ts';
+import {DEFAULT_AGENT_ID,keyPrefixOf} from '../../shared/domains/project-team-protocol.ts';
 /**
  * What a phone may do (#326): the method allowlist, its access checks, and the mapping from the runtime's own types to the
  * slim wire types. The desktop decides everything here; nothing the phone's UI hides is trusted.
@@ -32,8 +33,9 @@ export function mobileChats(snapshot: Snapshot): MobileChat[] {
   return snapshot.chats.filter(chat => !chat.archived).map(chat => {
     const needsYou = needs.get(chat.id) ?? 0;
     const status: MobileChatStatus = needsYou ? 'waiting' : STATUSES.has(chat.status) ? chat.status as MobileChatStatus : 'idle';
-    return {id: chat.id,...(chat.assistant?{assistant:true as const}:{}), title: chat.title, status, updatedAt: chat.updatedAt, needsYou,
-      ...(chat.projectId && projects.has(chat.projectId) ? {projectId: chat.projectId} : {}),
+    return {id: chat.id,...(chat.assistant?{assistant:true as const,...(chat.assistantAvatar?{assistantAvatar:chat.assistantAvatar}: {})}:{}), title: chat.title, status, updatedAt: chat.updatedAt, needsYou,
+      ...(chat.providerId?{providerId:chat.providerId}:{}), ...(chat.model?{model:chat.model}:{}),
+      ...(chat.projectId && projects.has(chat.projectId) ? {projectId: chat.projectId} : {}), ...(chat.folderId && folders.has(chat.folderId) ? {folderId: chat.folderId} : {}),
       place: (chat.projectId && projects.get(chat.projectId)) || (chat.folderId && folders.get(chat.folderId)) || null};
   }).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 }
@@ -139,8 +141,18 @@ function questionsOf(data: Record<string, unknown> | undefined): MobileQuestion[
 export function mobileItem(item: TimelineItem, scrub: PathScrub = text => text): MobileItem {
   const out: MobileItem = {id: item.id, kind: item.kind, text: cap(scrub(item.text ?? '')), createdAt: item.createdAt};
   if (item.status) out.status = item.status;
-  if(item.kind==='assistant' && typeof item.data?.agentName==='string' && typeof item.data?.groupRequestId==='string')
+  if(typeof item.data?.groupRequestId==='string'&&/^[a-zA-Z0-9_-]{1,128}$/.test(item.data.groupRequestId)){
+    out.groupRequestId=item.data.groupRequestId;
+    for(const k of ['taskId','parentTaskId'] as const){
+      const v=item.data[k];if(typeof v==='string'&&/^[a-zA-Z0-9_-]{1,128}$/.test(v))out[k]=v;
+    }
+    const stage=item.data.groupStage;
+    if(stage==='answer'||stage==='delegate'||stage==='blocked'||stage==='summary'||stage==='working')out.groupStage=stage;
+    if(typeof item.data.groupProblem==='string')out.groupProblem=redactSecrets(scrub(item.data.groupProblem)).slice(0,240);
+  }
+  if((item.kind==='assistant'||item.kind==='notice') && typeof item.data?.agentName==='string' && typeof item.data?.groupRequestId==='string')
     out.agentName=redactSecrets(scrub(item.data.agentName)).slice(0,120);
+  if(out.agentName&&typeof item.data?.agentMemberId==='string'&&/^[a-zA-Z0-9_-]{1,128}$/.test(item.data.agentMemberId))out.agentMemberId=item.data.agentMemberId;
   if (item.kind === 'approval') { const approval = approvalOf(item.data); if (approval) out.approval = approval; }
   if (item.kind === 'question') { const questions = questionsOf(item.data); if (questions) out.questions = questions; }
   return out;
@@ -320,6 +332,58 @@ export async function handle(ctx: BridgeContext, method: unknown, rawParams: unk
           id: project.id, name: redactSecrets(ctx.scrub?.(project.name) ?? project.name).slice(0, 200),
         }))} satisfies MobileMethods['projects.list']['result'];
       }
+      case 'folders.list': {
+        const snapshot=await ctx.snapshot();
+        recheck();
+        return {folders:snapshot.folders.filter(folder=>!folder.missing).map(folder=>({id:folder.id,name:redactSecrets(ctx.scrub?.(folder.name||baseName(folder.path))??(folder.name||baseName(folder.path))).slice(0,200)}))} satisfies MobileMethods['folders.list']['result'];
+      }
+      case 'projects.overview': {
+        const overview=await loadProjectOverview(ctx,id(p.projectId,'projectId'));
+        recheck();
+        if(!overview)throw new MobileError('not-found','This project is unavailable.');
+        return overview;
+      }
+      case 'projects.evidence':
+      case 'projects.diff': {
+        const projectId=id(p.projectId,'projectId'),taskId=id(p.taskId,'taskId');
+        const visible=async()=>{
+          const snapshot=await ctx.snapshot();
+          recheck();
+          if(!snapshot.projects.some(project=>project.id===projectId&&!project.archived))
+            throw new MobileError('not-found','This project is no longer available.');
+          return new Set(snapshot.chats.filter(chat=>chat.projectId===projectId&&!chat.archived).map(chat=>chat.id));
+        };
+        await visible();
+        const task=await ctx.invoke('project.tasks.get',{projectId,id:taskId})
+          .catch(()=>{throw new MobileError('not-found','Ticket unavailable.');});
+        if(task.projectId!==projectId||task.id!==taskId)throw new MobileError('not-found','Ticket unavailable.');
+        const detail=await ctx.invoke('paperclip.task',{id:taskId});
+        if(detail.task.source!=='local'||detail.task.projectId!==projectId||detail.task.id!==taskId)
+          throw new MobileError('not-found','Ticket unavailable.');
+        const chats=await visible();
+        const allowed=detail.receipts.filter(r=>r.projectId===projectId&&r.chatId&&chats.has(r.chatId)&&
+          task.attempts.some(a=>a.chatId===r.chatId&&a.runId===r.runId));
+        const safePath=(path:string)=>path.length<=4096&&!/^(?:\/|[A-Za-z]:)|[\\\0\r\n]/.test(path)&&
+          !path.split('/').some(part=>!part||part==='..'||part==='.')&&redactSecrets(ctx.scrub?.(path)??path)===path;
+        if(m==='projects.evidence'){
+          const runs=allowed.map(r=>({runId:r.runId,chatId:r.chatId!,endedAt:r.endedAt,tests:r.tests,
+            files:r.files?.filter(file=>safePath(file.path)).map(file=>({path:file.path,status:file.status,adds:file.added,dels:file.removed}))??null}));
+          return {key:redactSecrets(detail.task.key).slice(0,80),runs} satisfies MobileMethods['projects.evidence']['result'];
+        }
+        const chatId=id(p.chatId,'chatId'),runId=id(p.runId,'runId'),path=text(p.path,'path',4096);
+        const from=p.from===undefined?0:typeof p.from==='number'&&Number.isSafeInteger(p.from)&&p.from>=0?p.from:-1;
+        if(from<0||!safePath(path))throw new MobileError('bad-request','Invalid recorded file request.');
+        const file=allowed.find(r=>r.chatId===chatId&&r.runId===runId)?.files?.find(f=>f.path===path);
+        if(!file)throw new MobileError('not-found','No recorded change for this ticket.');
+        const versions=await ctx.invoke('review.recordedFile',{projectId,chatId,runId,path})
+          .catch(()=>{throw new MobileError('not-found','This recorded file cannot be displayed. Open the original run on your computer.');});
+        const diff=builtDiff(JSON.stringify([projectId,taskId,chatId,runId,path,file.before,file.after]),()=>buildDiff(path,versions.before,versions.after));
+        const base={path,runId,status:file.status,adds:file.added??0,dels:file.removed??0,afterHash:''};
+        const page=diff?await diffPage(diff,from):null;
+        if(!(await visible()).has(chatId))throw new MobileError('not-found','The run is no longer available.');
+        if(!diff||!page)return {...base,tooLarge:true,palette:[],hunks:[],lines:[],from:0,total:0,next:null} satisfies MobileMethods['projects.diff']['result'];
+        return {...base,...page,from:Math.min(from,diff.lines.length),total:diff.lines.length,hunks:hunkInfo(diff,new Set())} satisfies MobileMethods['projects.diff']['result'];
+      }
       case 'projects.tasks': {
         const projectId = id(p.projectId, 'projectId');
         const currentProject = async () => {
@@ -338,14 +402,17 @@ export async function handle(ctx: BridgeContext, method: unknown, rawParams: unk
         ]).catch(() => { throw new MobileError('failed', 'Could not read project tasks on the computer.'); });
         const snapshot = await currentProject();
         const chats = new Set(snapshot.chats.filter(chat => chat.projectId === projectId && !chat.archived).map(chat => chat.id));
-        const owners = new Map(team.members.map(member => [member.id, member.name]));
+        const owners = new Map(team.members.map(member => [member.id, member]));
+        const prefix=team.settings?.keyPrefix??keyPrefixOf(snapshot.projects.find(project=>project.id===projectId)!.name);
         const verified = new Set(work.tasks.items.filter(task => task.state === 'verified' && !task.verificationStale).map(task => task.id));
         const display = (text:string) => redactSecrets(ctx.scrub?.(text) ?? text).slice(0, 240);
         const tasks = work.tasks.items.filter(task => task.projectId === projectId).map(task => {
           const latest = task.attempts[0];
           return {
             id: task.id, title: display(task.title), state: task.verificationStale ? 'review' as const : task.state,
-            owner: display(owners.get(task.owner.id) ?? (task.owner.kind === 'agent' ? 'Agent' : 'User')),
+            ...(task.seq?{key:prefix+'-'+task.seq}:{}),...(task.parentId?{parentId:task.parentId}:{}),
+            ...(owners.get(task.owner.id)?.avatar?{avatar:owners.get(task.owner.id)!.avatar}:{}),
+            owner: display(owners.get(task.owner.id)?.name ?? (task.owner.kind === 'agent' ? 'Agent' : 'User')),
             blockedBy: task.dependencies.filter(dep => !verified.has(dep)).length,
             run: latest ? {status: latest.status, trigger: latest.trigger, startedAt: latest.startedAt,
               chatId: chats.has(latest.chatId) ? latest.chatId : null} : null,
@@ -367,6 +434,8 @@ export async function handle(ctx: BridgeContext, method: unknown, rawParams: unk
       }
       case 'chat.close': ctx.watch(null); return {};
       case 'chat.agents':
+      case 'chat.agentProfile':
+      case 'chat.agentPrompt':
       case 'chat.group': {
         const chatId=id(p.id),snapshot=await ctx.snapshot();
         const chat=snapshot.chats.find(c=>c.id===chatId&&!c.archived);
@@ -374,15 +443,36 @@ export async function handle(ctx: BridgeContext, method: unknown, rawParams: unk
         if(!chat||!project||!chat.folderId||chat.folderId!==(project.primaryFolderId??project.folderIds[0]))
           throw new MobileError('refused','Open a conversation in the primary project folder.');
         const projectId=project.id;
+        const display=(value:string)=>redactSecrets(ctx.scrub?.(value)??value).slice(0,120);
+        if(m==='chat.agentProfile'||m==='chat.agentPrompt'){
+          const name=m==='chat.agentProfile'?text(p.name,'agent name',120):'';
+          const memberId=m==='chat.agentPrompt'||p.memberId!==undefined?id(p.memberId,'memberId'):'';
+          const {members}=await ctx.invoke('project.members.list',{projectId});
+          const found=members.filter(entry=>entry.kind==='agent'&&(memberId?entry.id===memberId:entry.name===name)&&!entry.revokedAt);
+          const member=found.length===1?found[0]:undefined;
+          if(!member)throw new MobileError('refused','That agent is not part of the selected Project.');
+          const raw=member.instructions??'';
+          const instructionsForPhone=redactSecrets(ctx.scrub?.(raw)??raw);
+          const readOnly=raw!==instructionsForPhone||raw.length>4000;
+          if(m==='chat.agentProfile'){
+            recheck();
+            return {id:member.id,name:display(member.name),...(member.avatar?{avatar:member.avatar}:{}),instructions:instructionsForPhone.slice(0,4000),...(readOnly?{readOnly:true as const}:{}),...(member.runner?.model?{model:display(member.runner.model)}:{}),...(member.role?{role:member.role}: {})} satisfies MobileMethods['chat.agentProfile']['result'];
+          }
+          if(readOnly)throw new MobileError('refused','Edit these instructions on the computer.');
+          const instructions=text(p.instructions,'instructions',4000); recheck();
+          await ctx.invoke('project.members.update',{projectId,id:member.id,instructions});
+          return {ok:true} satisfies MobileMethods['chat.agentPrompt']['result'];
+        }
         if(m==='chat.agents'){
           const {members}=await ctx.invoke('project.members.list',{projectId});
           recheck();
-          const display=(value:string)=>redactSecrets(ctx.scrub?.(value)??value).slice(0,120);
           const agents=members.filter(member=>member.projectId===projectId&&member.kind==='agent'&&member.id!==DEFAULT_AGENT_ID&&!member.revokedAt&&!member.pendingAt&&!member.pausedAt)
-            .map(member=>({id:member.id,name:display(member.name),...(member.title?{title:display(member.title)}:{})}));
-          return {agents} satisfies MobileMethods['chat.agents']['result'];
+            .map(member=>({id:member.id,name:display(member.name),...(member.avatar?{avatar:member.avatar}:{}),...(member.title?{title:display(member.title)}:{})}));
+          const route=await ctx.invoke('project.team.lead',{projectId,chatId});
+          recheck();
+          return {agents,group:route.group,...(route.lead?{lead:agents.find(a=>a.id===route.lead!.id)}:{}),...(route.reason?{reason:display(route.reason)}:{})} satisfies MobileMethods['chat.agents']['result'];
         }
-        if(!Array.isArray(p.memberIds)||!p.memberIds.length||p.memberIds.length>8||p.attachmentIds!==undefined)
+        if(!Array.isArray(p.memberIds)||p.memberIds.length>8||p.attachmentIds!==undefined)
           throw new MobileError('bad-request','Select up to eight agents and send text only.');
         const memberIds=p.memberIds.map(value=>id(value,'agent'));
         if(new Set(memberIds).size!==memberIds.length||memberIds.includes(DEFAULT_AGENT_ID))throw new MobileError('bad-request','Choose distinct project agents.');
@@ -462,6 +552,17 @@ export async function handle(ctx: BridgeContext, method: unknown, rawParams: unk
         const chat = mobileChats(await ctx.snapshot()).find(entry => entry.id === created.id);
         if (!chat) throw new MobileError('failed', 'The chat was not created.');
         return {chat} satisfies MobileMethods['chat.create']['result'];
+      }
+      case 'chat.selectProvider': {
+        const chatId=id(p.id,'chatId');
+        const chat=await chatOf(chatId), providerId=id(p.providerId,'providerId'), model=text(p.model,'model',256);
+        const offered=mobileProviders(await ctx.invoke('providers.list',{})).find(entry=>entry.id===providerId);
+        if(!offered||!offered.models.some(entry=>entry.id===model))throw new MobileError('bad-request','That provider or model is no longer available on this computer.');
+        recheck();
+        await ctx.invoke('chat.selectProvider',{id:chat.id,providerId,model});
+        const updated=mobileChats(await ctx.snapshot()).find(entry=>entry.id===chat.id);
+        if(!updated)throw new MobileError('not-found','That chat is no longer available on this computer.');
+        return {chat:updated} satisfies MobileMethods['chat.selectProvider']['result'];
       }
       case 'upload.start': {
         const uploads = uploadsOf(ctx), chatId = id(p.chatId, 'chatId'); await chatOf(chatId);

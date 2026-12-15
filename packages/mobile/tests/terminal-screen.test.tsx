@@ -64,3 +64,15 @@ test('terminal output stays with its tab and a downgrade removes input', async (
   await view.unmount();
   expect(connection.calls.at(-1)?.method).toBe('terminal.close');
 });
+
+// Spec: MUS-SPEC-23-1045C (docs/spec/clauses/23-mobile.md#mus-spec-23-1045c)
+test('terminal presents a compact session header and clears only the local output', async () => {
+ const connection=fakeConnection(answers);
+ await render(<TerminalScreen connection={connection} chatId="c1"/>);
+ await screen.findByText(/redis connected/);
+ expect(screen.getAllByText('dev server').length).toBeGreaterThan(0);
+ expect(screen.getByText('Running')).toBeTruthy();
+ await fireEvent.press(screen.getByRole('button',{name:'Clear terminal output'}));
+ expect(screen.queryByText(/redis connected/)).toBeNull();
+ expect(connection.calls.some(call=>call.method==='terminal.input')).toBe(false);
+});

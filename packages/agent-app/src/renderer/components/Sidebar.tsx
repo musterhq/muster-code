@@ -90,6 +90,7 @@ import {FolderDefaultModelSheet,requestFolderDefaultModel} from './settings/Fold
 import {useDragReorder,useReorderAutoscroll,type ItemDragProps} from './useDragReorder';
 import {compactAge,exactTime,relativeLabel} from '../relativeTime';
 import './sidebar-disclosure.css';
+import './sidebar-agent.css';
 import {useProcessSummary} from '../processSummary';
 import {isActiveProcess} from '../../shared/process-protocol';
 import {invoke} from '../bridge';
@@ -106,6 +107,7 @@ import {archiveChats,archiveSummary} from '../batchArchive';
 import { plural } from '../../shared/wording.ts';
 import { ResourceState } from './ResourceState';
 import { ProjectHoverCard } from './ProjectHoverCard';
+import { AgentPortrait } from './AgentPortrait';
 import { ConfirmProjectAction, EditProjectDialog, toProjectDetails } from './ProjectEditDialog';
 import {Tip} from './Tooltip';
 import { device } from '../../shared/device-noun.ts';
@@ -208,7 +210,7 @@ function ChatRowImpl({ chat, titleHint, now, tabbable, onFocusRow, selected, sel
             if(event.key==='ContextMenu'||(event.shiftKey&&event.key==='F10')){event.preventDefault();const rect=event.currentTarget.getBoundingClientRect();void showNativeMenu(rect.left,rect.bottom);}
             else if(event.key==='F2'){event.preventDefault();beginRename();}
           }}
-          onClick={event => { if(event.metaKey||event.ctrlKey||event.shiftKey){event.preventDefault();onRowClick(chat.id,event);return;} onRowClick(chat.id,event); closeNewChat(); if(getState().activeChatId!==chat.id)void selectChat(chat.id); }}
+          onClick={event => { if(event.metaKey||event.ctrlKey||event.shiftKey){event.preventDefault();onRowClick(chat.id,event);return;} onRowClick(chat.id,event); closeNewChat(); if(getState().activeChatId!==chat.id||getState().screen!=='work')void selectChat(chat.id); }}
           onDoubleClick={event=>{event.preventDefault();beginRename();}}
         >
           <StatusDot status={rowStatus} unread={chat.unread} />
@@ -765,17 +767,30 @@ const taskRank=(t:WorkspaceTask)=>t.live?0:t.status==='in_review'||t.status==='b
 function TaskTree({tasks}:{tasks:WorkspaceTask[]}):React.ReactElement {
   const route=useHubRoute();
   const screen=useStoreSelector(state=>state.screen);
+  const agents=useWorkspace().snapshot?.agents??[];
+  const [folded,setFolded]=useState<Set<string>>(new Set());
+  const children=new Map<string,WorkspaceTask[]>();
+  for(const task of tasks)if(task.parentId){
+    const group=children.get(task.parentId)??[];
+    group.push(task);children.set(task.parentId,group);
+  }
   const sort=(list:WorkspaceTask[])=>[...list].sort((a,b)=>taskRank(a)-taskRank(b)||b.updatedAt.localeCompare(a.updatedAt));
   const ids=new Set(tasks.map(t=>t.id));
   const row=(t:WorkspaceTask,depth:number):React.ReactNode=>{
     const active=screen==='hub'&&route.page==='task'&&route.arg===t.id;
+    const agent=agents.find(a=>a.id===t.assigneeId&&(!a.projectId||a.projectId===t.projectId));
+    const nested=children.get(t.id)??[];
     return <React.Fragment key={t.id}>
       <div className={`chat-row ws-tree-row${active?' is-active':''}`} data-depth={depth}>
+        {nested.length>0&&<button type="button" className="task-tree-fold" aria-expanded={!folded.has(t.id)} aria-label={(folded.has(t.id)?'Expand ':'Collapse ')+t.key+' · '+nested.length+' subtasks'} onClick={()=>setFolded(current=>{
+          const next=new Set(current);if(next.has(t.id))next.delete(t.id);else next.add(t.id);return next;
+        })}>{folded.has(t.id)?'›':'⌄'} {nested.length}</button>}
         <button type="button" className="chat-row-main" title={`${t.key} · ${t.title}`} onClick={()=>openHub('task',t.id)}>
           <TaskGlyph task={t}/><span className="chat-title">{t.title}</span><span className="ws-tree-agent">{t.assigneeLabel??''}</span>
         </button>
+        {agent&&<button type="button" className="ws-tree-agent-avatar" aria-label={`Open agent ${agent.name}`} title={`Open agent ${agent.name}`} onClick={()=>openHub('agent',agent.id)}><AgentPortrait name={agent.name} avatar={agent.avatar} size={22}/></button>}
       </div>
-      {sort(tasks.filter(c=>c.parentId===t.id)).map(c=>row(c,depth+1))}
+      {!folded.has(t.id)&&sort(nested).map(c=>row(c,depth+1))}
     </React.Fragment>;
   };
   const top=sort(tasks.filter(t=>!t.parentId||!ids.has(t.parentId)));
@@ -790,5 +805,5 @@ function ProjectTaskRows({projectId,chats,renderChats}:{projectId:string;chats:C
   const runChats=new Set((snapshot?.runs??[]).filter(r=>r.taskId&&tasks.some(t=>t.id===r.taskId)).map(r=>r.chatId).filter(Boolean));
   const rest=chats.filter(c=>!runChats.has(c.id));
   if(!tasks.length&&!rest.length) return <p className="nav-folder-empty">No chats</p>;
-  return <>{tasks.length>0&&<TaskTree tasks={tasks}/>}{renderChats(rest)}</>;
+  return <>{renderChats(rest)}{tasks.length>0&&<TaskTree tasks={tasks}/>}</>;
 }

@@ -20,3 +20,13 @@ test('lists chats with status and needs-you, and updates live', async () => {
   expect(screen.getByText(/^muster-code · Working/)).toBeTruthy();
   expect(screen.queryByText('Release notes')).toBeNull();
 });
+
+// Spec: MUS-SPEC-23-1045B (docs/spec/clauses/23-mobile.md#mus-spec-23-1045b)
+test('chat rows keep the title prominent, deduplicate repeated context and retain full accessible status', async () => {
+  const connection = fakeConnection({'chats.list': {chats: [chat('m', 'Muster', {place: 'Muster', status: 'completed'})]}});
+  await render(<ChatsScreen sources={[{id: 'muster', name: 'Muster', path: 'lan', connection}]} onOpen={() => undefined} />);
+  await layOutTimeline('chats-list');
+  expect(await screen.findByText('Muster')).toBeTruthy();
+  expect(screen.getByLabelText(/^Muster, Done, Muster · Done$/)).toBeTruthy();
+  expect(screen.queryByText('Muster · Muster · Done')).toBeNull();
+});

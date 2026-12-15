@@ -1,3 +1,6 @@
+import {useWindowDimensions} from 'react-native';
+import {useState} from 'react';
+import {ComputerSwitcher} from '../src/components/ComputerSwitcher';
 import type {ReactNode} from 'react';
 import {WorkspaceMenu,MenuButton,type Destination} from '../src/components/WorkspaceMenu';
 import {useNeedsCount} from '../src/hooks';
@@ -16,7 +19,9 @@ function AgentAlerts(){
 }
 
 function WorkspaceNavigation({children}:{children:ReactNode}){
-  const {selected}=useLink();
+  const link=useLink(),{selected}=link;
+  const {width}=useWindowDimensions();
+  const [switcher,setSwitcher]=useState(false);
   const router=useRouter(),path=usePathname();
   const needs=useNeedsCount(selected?.connection??null);
   function navigate(to:Destination,id?:string){
@@ -24,15 +29,21 @@ function WorkspaceNavigation({children}:{children:ReactNode}){
       case 'hosted':return router.navigate({pathname:'/hosted',params:{assistantId:id??''}});
       case 'chat':if(id&&selected)router.navigate({pathname:'/chat/[id]',params:{id,computer:selected.id}});return;
       case 'search':return router.navigate({pathname:'/',params:{search:String(Date.now())}});
-      case 'index':return router.navigate('/');
-      case 'projects':return router.navigate('/projects');
+      case 'computer':return setSwitcher(true);
+      case 'projects':return router.navigate({pathname:'/projects',params:{projectId:'',tasks:'0',computer:''}});
+      case 'project':if(selected&&id)router.navigate({pathname:'/projects',params:{projectId:id,tasks:'0',computer:selected.id}});return;
+      case 'new-folder-chat':if(selected&&id)router.push({pathname:'/new-chat',params:{folderId:id,computer:selected.id}});return;
       case 'needs-you':return router.navigate('/needs-you');
       case 'settings':return router.navigate('/settings');
-      case 'new-chat':return router.push('/new-chat');
+      case 'new-chat':return router.navigate({pathname:'/',params:{mode:'new',search:'',visit:String(Date.now())}});
       case 'pair':return router.push('/pair');
     }
   }
-  return <WorkspaceMenu selected={selected} path={path} navigate={navigate} needs={needs}>{children}</WorkspaceMenu>;
+  return <WorkspaceMenu width={width} selected={selected} path={path} navigate={navigate} needs={needs}>{children}
+    {switcher?<ComputerSwitcher visible computers={link.computers} selectedId={selected?.id??null} showAll={link.showAll}
+      onSelect={id=>{link.select(id);link.setShowAll(false);router.navigate({pathname:'/',params:{mode:'list',search:''}});}}
+      onShowAll={link.setShowAll} onPair={()=>router.push('/pair')} onClose={()=>setSwitcher(false)}/>:null}
+  </WorkspaceMenu>;
 }
 
 export default function Layout() {

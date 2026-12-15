@@ -1,10 +1,15 @@
+import * as React from 'react';
+import {AgentProfileContext} from '../components/AgentBubble';
+import {AgentAvatar} from '../components/AgentAvatar';
+import {AgentProfileSheet,type AgentProfile} from '../components/AgentProfileSheet';
 import {ReviewScope} from '../components/ReviewScope';
+import {ModelChooser, type ModelChoice} from '../components/ModelChooser';
 import {useAdaptiveFrame} from '../adaptiveFrame';
 /** One chat: its timeline streaming live in a virtualized list, approval and question cards in place, and the composer. The
  *  composer rides the keyboard. With the computer offline it shows the cached chat under a banner; messages go to the
  *  outbox and approvals wait.
  *
- *  v3: the composer is one glass row (add, field, send). Its chips (Photo, Camera, File) show only while it is focused
+ *  The composer keeps routing and send together. Attach toggles the file controls
  *  (MUS-SPEC-23-24E). While a turn runs, Send turns into Stop wrapped in a moving ring; with text typed it is Steer, and a
  *  hint says the message goes to the running turn (24D). When a turn ends while the chat is open, its live line resolves into
  *  the run's summary with a success haptic (24C). */
@@ -79,27 +84,32 @@ export function ChatScreen({connection, chatId, pickAttachment, header, path, on
   const [draft, setDraft] = useState(initialDraft ?? '');
   useEffect(() => { if (initialDraft) setDraft(initialDraft); }, [initialDraft]);
   const [sendError, setSendError] = useState<string | null>(null);
+  const [modelChoices,setModelChoices]=useState<ModelChoice[]>([]);
+  const [modelChoice,setModelChoice]=useState<ModelChoice|undefined>();
   const [files, setFiles] = useState<Draft[]>([]);
-  const [focused, setFocused] = useState(false);
+  const [attachmentsOpen, setAttachmentsOpen] = useState(false);
   const [stopping, setStopping] = useState(false);
   const running = Boolean(chat && RUNNING.has(chat.status)) && !offline;
   const steering = Boolean(chat && BUSY.has(chat.status)) && !offline;
   const [agents,setAgents]=useState<MobileAgent[]>([]);
   const [selected,setSelected]=useState<MobileAgent[]>([]);
   const [groupBusy,setGroupBusy]=useState(false);
+  const [groupMode,setGroupMode]=useState(false),[lead,setLead]=useState<MobileAgent|undefined>(),[groupReason,setGroupReason]=useState<string|undefined>();
+  useEffect(()=>{if(access!=='act'||offline)return;let live=true;void connection.call('chat.options',{}).then(result=>{if(!live)return;const choices=(result.providers??[]).flatMap(provider=>(provider.models??[]).map(model=>({providerId:provider.id,providerName:provider.name,modelId:model.id,modelName:model.name})));setModelChoices(choices);const current=choices.find(choice=>choice.providerId===(chat as (MobileChat&{providerId?:string})|null)?.providerId&&choice.modelId===(chat as (MobileChat&{model?:string})|null)?.model);setModelChoice(current??choices[0]);},()=>undefined);return()=>{live=false;};},[connection,access,offline,chat?.id,chat?.providerId,chat?.model]);
   const retry=useRef({key:'',id:''});
   const input=useRef<React.ComponentRef<typeof TextInput>>(null);
   const query=canAct&&!steering&&chat?.projectId?draft.match(/(?:^|\s)@([^@\s]*)$/)?.[1]:undefined;
   const showAgents=query!==undefined;
   useEffect(()=>{
-    if(!showAgents)return;
+    if(!chat?.projectId)return;
     let current=true;
     setAgents([]);
     void connection.call('chat.agents',{id:chatId}).then(result=>{
-      if(current)setAgents(result.agents??[]);
-    },()=>{if(current)setAgents([]);});
+      const enriched=result as typeof result & {group?:boolean;lead?:MobileAgent;reason?:string};
+      if(current){setAgents(enriched.agents??[]);setGroupMode(enriched.group===true);setLead(enriched.lead);setGroupReason(enriched.reason);}
+    },()=>{if(current){setAgents([]);setGroupMode(false);setLead(undefined);}});
     return ()=>{current=false;};
-  },[showAgents,chatId,connection]);
+  },[showAgents,chatId,connection,chat?.projectId,offline]);
   const matches=showAgents?agents.filter(a=>a.name.toLowerCase().includes(query.toLowerCase())&&!selected.some(s=>s.id===a.id)):[];
   const edit=(value:string)=>{
     setDraft(value);
@@ -150,22 +160,29 @@ export function ChatScreen({connection, chatId, pickAttachment, header, path, on
     haptics.light(); setStopping(true); setSendError(null);
     try { await connection.call('chat.stop', {id: chatId}); } catch (failure) { setStopping(false); setSendError(errorText(failure)); }
   };
+  const selectModel=async(choice:ModelChoice)=>{if(running||offline||!canAct)return;setSendError(null);try{await connection.call('chat.selectProvider',{id:chatId,providerId:choice.providerId,model:choice.modelId});setModelChoice(choice); }catch(failure){setSendError(`Could not switch model. ${errorText(failure)}`);}};
   const submit = async () => {
     const text = draft.trim();
     if (!text || !canAct || uploading) return;
     // Files go with a new message; a running turn can't take them (the desktop's rule), so Steer waits for the turn to end.
     if (steering && files.length) return;
-    if(selected.length){
+    const automatic=groupMode&&!selected.length&&!files.length&&!steering;
+    if(automatic&&!lead){
+      setSendError(groupReason??'Choose a project lead or tag a teammate.');
+      return;
+    }
+    if(automatic||selected.length){
       if(groupBusy)return;
+      // An empty recipient list asks the host to resolve the active lead at delivery.
+      const memberIds=automatic?[]:selected.map(agent=>agent.id);
       if(offline&&!files.length){
-        offline.cache.enqueue(offline.computerId,chatId,text,selected.map(a=>a.id));
+        offline.cache.enqueue(offline.computerId,chatId,text,memberIds);
         setDraft('');setSelected([]);setSendError(null);haptics.light();return;
       }
       if(offline||steering||files.length){
         setSendError('Send agent messages as text when the computer is connected and the chat is idle.');
         return;
       }
-      const memberIds=selected.map(a=>a.id);
       const key=JSON.stringify([chatId,text,memberIds]);
       if(retry.current.key!==key)retry.current={key,id:requestId()};
       setGroupBusy(true);setSendError(null);
@@ -194,8 +211,12 @@ export function ChatScreen({connection, chatId, pickAttachment, header, path, on
     } catch (failure) { setDraft(text); setFiles(attached); setSendError(errorText(failure)); }
   };
   const typed = Boolean(draft.trim());
+  const [profile,setProfile]=useState<AgentProfile|null>(null);
+  const openProfile=React.useCallback((name:string,memberId?:string)=>{
+    void connection.call('chat.agentProfile',{id:chatId,name,...(memberId?{memberId}:{})}).then(setProfile,()=>setSendError('Unable to open this agent. Check the connection.'));
+  },[connection,chatId]);
   const showStop = running && !typed && canAct;
-  const chips = Boolean(pickAttachment) && !offline && canAct && focused;
+  const chips = Boolean(pickAttachment) && !offline && canAct && attachmentsOpen;
   return (
     <ReviewScope key={chatId} chatId={chatId} connection={connection}>
     <View ref={pane.ref} onLayout={pane.onLayout} style={[styles.screen,{paddingLeft:pane.singleStyle.paddingLeft,paddingRight:pane.singleStyle.paddingRight}]}>
@@ -208,9 +229,14 @@ export function ChatScreen({connection, chatId, pickAttachment, header, path, on
       )}
       {offline ? <ConnectionBanner name={offline.name} path={path ?? 'offline'} lastSync={offline.cache.lastSync(offline.computerId)} onRetry={offline.retry} /> : null}
       {error ? <Text style={styles.error}>{error}</Text> : null}
+      <AgentProfileContext.Provider value={{open:openProfile,agents}}>
       <ChatTimeline store={store} connection={connection} canAct={canAct} running={running} {...(offline ? {offline: offline.name} : {})}
         footer={changes>0&&onDiff&&onReview&&!running&&!offline?<EditedFiles files={edits} review={onReview} diff={onDiff}/>:finished && chat ? <RunFinished took={finished.took} files={changes} {...(onReview ? {onReview} : {})} /> : null} />
+      </AgentProfileContext.Provider>
       </View>
+      {profile?<AgentProfileSheet profile={profile} onClose={()=>setProfile(null)} onSave={canAct&&!offline?async instructions=>{
+        await connection.call('chat.agentPrompt',{id:chatId,memberId:profile.id,instructions});setProfile(null);
+      }:undefined}/>:null}
       <KeyboardStickyView style={pane.top?{marginTop:'auto'}:undefined} offset={{closed: 0, opened: 0}}>
         {queued.length ? <View style={styles.queue}>
           {queued.map(entry => <View key={entry.id} style={styles.queued} accessibilityLabel={`${entry.text}, ${entry.error ? 'not sent' : 'waiting to send'}`}>
@@ -228,6 +254,7 @@ export function ChatScreen({connection, chatId, pickAttachment, header, path, on
         </View> : null}
         {steering && files.length ? <Text style={styles.note}>Photos and files go with your next message, once this turn ends.</Text> : null}
         {steering && typed && canAct ? <Text style={styles.note}>Steer: this goes to the running turn.</Text> : null}
+        {groupMode&&!selected.length?<View style={styles.lead}><AgentAvatar name={lead?.name??'Lead agent'} avatar={lead?.avatar} size={24}/><Text style={styles.note}>{lead?`Lead · ${lead.name}`:(groupReason??'No lead agent available')}</Text></View>:null}
         {canAct&&selected.length>0?<Text style={styles.note}>Read only · {selected.map(a=>a.name).join(', ')}</Text>:null}
         {matches.length>0&&selected.length<8?<ScrollView horizontal keyboardShouldPersistTaps="always" showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips} style={styles.roster}>
           {matches.map(agent=><Pressable key={agent.id} style={styles.agent} accessibilityRole="button" accessibilityLabel={'Mention '+agent.name} onPress={()=>tag(agent)}>
@@ -235,16 +262,19 @@ export function ChatScreen({connection, chatId, pickAttachment, header, path, on
             <View><Text style={styles.fileName}>{agent.name}</Text>{agent.title?<Text style={styles.muted}>{agent.title}</Text>:null}</View>
           </Pressable>)}
         </ScrollView>:null}
-        {chips ? <View style={styles.chips}>{SOURCES.map(([source, label, icon]) => <Button key={source} label={label} icon={icon} kind="tint" small onPress={() => void attach(source)} />)}</View> : null}
+        {chips ? <View style={styles.chips}>{SOURCES.map(([source, label, icon]) => <Button key={source} label={label} icon={icon} kind="tint" small onPress={() => {setAttachmentsOpen(false);void attach(source);}} />)}</View> : null}
         {!canAct ? (
           <Glass radius={26} style={styles.readOnly}><Icon name="eye" size={20} color={c.muted} stroke={1.9} /><Text style={styles.readOnlyText}>{READ_ONLY_NOTE}</Text></Glass>
         ) : (
-          <Glass radius={26} style={styles.composer}>
-            {pickAttachment && !offline ? <Pressable accessibilityRole="button" accessibilityLabel="Attach" onPress={() => setFocused(on => !on)} hitSlop={6} style={styles.add}>
+          <View style={[styles.composer,{marginBottom:Math.max(10,pane.safe.bottom+6)}]}>
+            <TextInput ref={input} editable={!groupBusy} testID="composer-input" style={styles.input} placeholder={offline ? `Queued until ${offline.name} is back…` : steering ? 'Steer the agent' : chat?.projectId ? 'Message the team' : 'Message'} placeholderTextColor={c.muted}
+              value={draft} onChangeText={edit} onFocus={() => setAttachmentsOpen(false)} multiline />
+            <View style={styles.controls} testID="composer-controls">
+            {pickAttachment && !offline ? <Pressable accessibilityRole="button" accessibilityLabel="Attach" onPress={() => setAttachmentsOpen(on => !on)} style={styles.add}>
               <Icon name="plus" size={20} color={c.text} stroke={2.2} />
             </Pressable> : null}
-            <TextInput ref={input} editable={!groupBusy} testID="composer-input" style={styles.input} placeholder={offline ? `Queued until ${offline.name} is back…` : steering ? 'Steer the agent' : chat?.projectId ? 'Message or @ an agent' : 'Message'} placeholderTextColor={c.muted}
-              value={draft} onChangeText={edit} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} multiline />
+            {chat?.projectId&&canAct&&!offline?<Pressable accessibilityRole="button" accessibilityLabel="Mention agent" onPress={()=>{setDraft(value=>value.endsWith('@')?value:value+(value.trim()?' @':'@'));input.current?.focus();}} style={styles.mention}><Text style={styles.mentionText}>@</Text></Pressable>:null}
+              <View style={styles.route}>{canAct&&!offline?<ModelChooser sourceLabel={connection.desktopName} choices={modelChoices} selectedProviderId={modelChoice?.providerId} selectedModelId={modelChoice?.modelId} onSelect={selectModel} disabled={running||groupBusy} />:null}</View>
             {showStop ? (
               <Pressable accessibilityRole="button" accessibilityLabel="Stop" accessibilityState={{busy: stopping}} onPress={() => void stop()} style={styles.stop}>
                 <View style={StyleSheet.absoluteFill} pointerEvents="none"><Spinner size={48} color={c.accent} stroke={2} /></View>
@@ -256,8 +286,10 @@ export function ChatScreen({connection, chatId, pickAttachment, header, path, on
                 <Icon name="up" size={20} color={typed ? c.onAccent : c.faint} stroke={2.4} />
               </Pressable>
             )}
-          </Glass>
+            </View>
+          </View>
         )}
+
       </KeyboardStickyView>
     </View>
     </ReviewScope>
@@ -270,13 +302,18 @@ const useStyles = themed(c => StyleSheet.create({
   muted: {color: c.muted, ...type.footnote},
   error: {color: c.danger, ...type.footnote, paddingHorizontal: space.margin, paddingTop: space.xs},
   note: {color: c.muted, ...type.footnote, paddingHorizontal: space.margin + 4, paddingTop: space.s},
-  composer: {flexDirection: 'row', alignItems: 'flex-end', gap: 6, marginHorizontal: space.card, marginTop: space.s, marginBottom: space.m, padding: 6, minHeight: 52},
+  lead:{flexDirection:'row',alignItems:'center',gap:space.s,paddingHorizontal:space.card,paddingTop:space.s},
+  composer: {marginHorizontal:space.m,marginTop:space.s,padding:7,borderRadius:24,backgroundColor:c.raised},
+  controls:{flexDirection:'row',alignItems:'center',gap:2,minHeight:44},
+  route:{flex:1,minWidth:0,alignItems:'flex-start',justifyContent:'center'},
   readOnly: {flexDirection: 'row', alignItems: 'center', gap: space.m, marginHorizontal: space.card, marginTop: space.s, marginBottom: space.m, paddingHorizontal: space.l, paddingVertical: 14},
   readOnlyText: {flex: 1, color: c.muted, ...type.subhead},
-  add: {width: 40, height: 40, borderRadius: 20, backgroundColor: c.fill, alignItems: 'center', justifyContent: 'center'},
+  add: {width: 42, height: 44, alignItems: 'center', justifyContent: 'center'},
+  mention:{width:42,height:44,alignItems:'center',justifyContent:'center'},
+  mentionText:{color:c.accent,...type.headline,fontWeight:'700'},
   circle: {width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center'},
   stop: {width: 48, height: 48, margin: -4, alignItems: 'center', justifyContent: 'center'},
-  input: {flex: 1, minHeight: 40, maxHeight: 140, color: c.text, paddingHorizontal: 4, paddingTop: 9, paddingBottom: 9, ...type.body},
+  input: {minHeight:44,maxHeight:136,color:c.text,paddingHorizontal:10,paddingVertical:9,textAlignVertical:'center',...type.body},
   edits:{marginHorizontal:space.card,marginVertical:space.m,backgroundColor:c.surface,borderRadius:18,paddingHorizontal:space.l},
   editRow:{flexDirection:'row',alignItems:'center',gap:space.s,minHeight:46,paddingVertical:space.s},
   editFile:{borderTopWidth:StyleSheet.hairlineWidth,borderTopColor:c.border},

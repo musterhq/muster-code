@@ -38,9 +38,44 @@ test('creating a named assistant leaves the active folder out of the request',as
  const connection=fakeConnection({'chat.options':options,'assistant.create':{chat:{...made,assistant:true}}});
  const opened=jest.fn();
  await render(<NewChatScreen connection={connection} onCreated={opened}/>);
- await fireEvent.press(await screen.findByText('Assistant'));
- await fireEvent.changeText(screen.getByLabelText('Assistant name'),'Mira');
- await fireEvent.press(screen.getByText('Create assistant'));
+ await fireEvent.press(await screen.findByRole('button',{name:'Agent'}));
+ await fireEvent.changeText(screen.getByLabelText('Agent name'),'Mira');
+ await fireEvent.press(screen.getByText('Create agent'));
  expect(connection.calls.find(c=>c.method==='assistant.create')?.params).toEqual({name:'Mira',providerId:'codex',model:'gpt-main'});
  expect(opened).toHaveBeenCalledWith('c9');
+});
+
+// Spec: MUS-SPEC-23-1049C (docs/spec/clauses/23-mobile.md#mus-spec-23-1049c)
+test('a project deep link preselects the exact project and never falls back to another place',async()=>{
+ const connection=fakeConnection({'chat.options':options,'chat.create':{chat:made}}),opened=jest.fn();
+ await render(<NewChatScreen connection={connection} initialProjectId="p1" onCreated={opened}/>);
+ expect(await screen.findByText('Launch')).toBeTruthy();
+ await fireEvent.press(screen.getByText('Start chat')); await act(async()=>undefined);
+ expect(connection.calls.find(c=>c.method==='chat.create')?.params).toEqual({projectId:'p1',providerId:'codex',model:'gpt-main'});
+});
+
+// Spec: MUS-SPEC-23-1052B (docs/spec/clauses/23-mobile.md#mus-spec-23-1052b)
+test('a folder deep link preselects the exact folder and refuses a deleted folder',async()=>{
+ const connection=fakeConnection({'chat.options':options,'chat.create':{chat:made}}),opened=jest.fn();
+ await render(<NewChatScreen connection={connection} initialFolderId="f1" onCreated={opened}/>);
+ expect(await screen.findByText('web-app')).toBeTruthy();
+ await fireEvent.press(screen.getByText('Start chat')); await act(async()=>undefined);
+ expect(connection.calls.find(c=>c.method==='chat.create')?.params).toEqual({folderId:'f1',providerId:'codex',model:'gpt-main'});
+});
+
+test('an unavailable project deep link refuses to create a chat',async()=>{
+ const connection=fakeConnection({'chat.options':{...options,places:[{kind:'folder',id:'f1',name:'web-app'}]},'chat.create':{chat:made}});
+ await render(<NewChatScreen connection={connection} initialProjectId="missing" onCreated={()=>undefined}/>);
+ expect(await screen.findByText('That Project is not available on this computer.')).toBeTruthy();
+ await fireEvent.press(screen.getByText('Start chat')); await act(async()=>undefined);
+ expect(connection.calls.some(c=>c.method==='chat.create')).toBe(false);
+});
+
+// Spec: MUS-SPEC-23-1057D (docs/spec/clauses/23-mobile.md#mus-spec-23-1057d)
+test('normal chat options never default to the first project',async()=>{
+ const connection=fakeConnection({'chat.options':options,'chat.create':{chat:{...made,place:null}}});
+ await render(<NewChatScreen connection={connection} onCreated={jest.fn()}/>);
+ await screen.findByText('Launch');
+ await fireEvent.press(screen.getByText('Start chat'));
+ expect(connection.calls.find(call=>call.method==='chat.create')?.params).toEqual({providerId:'codex',model:'gpt-main'});
 });

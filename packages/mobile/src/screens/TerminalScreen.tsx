@@ -49,11 +49,11 @@ export function TerminalScreen({connection,chatId}: Props) {
       </ScrollView>
       <Button small kind="plain" label="Refresh" onPress={()=>refresh(n=>n+1)}/>
     </View>
-    <Session key={selected} id={selected} chatId={chatId} connection={connection}/>
+    <Session key={selected} id={selected} chatId={chatId} connection={connection} title={tabs.find(tab=>tab.id===selected)?.title??'Terminal'}/>
   </View>;
 }
 
-function Session({connection,chatId,id}: Props & {id:string}) {
+function Session({connection,chatId,id,title}: Props & {id:string;title:string}) {
   const styles=useStyles(), c=useTheme(), insets=useSafeAreaInsets();
   const access=useAccess(connection);
   const [output,setOutput]=useState('');
@@ -97,6 +97,10 @@ function Session({connection,chatId,id}: Props & {id:string}) {
     });
   };
   return <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS==='ios'?'padding':undefined} keyboardVerticalOffset={insets.top+44}>
+    <View style={styles.sessionHeader}>
+      <View style={styles.sessionTitle}><Text style={styles.sessionName} numberOfLines={1}>{title}</Text><Text style={styles.sessionState}>{running===undefined?'Opening…':running?'Running':'Ended'}</Text></View>
+      <Pressable accessibilityRole="button" accessibilityLabel="Clear terminal output" disabled={!output} onPress={()=>setOutput('')} style={[styles.clearButton,!output&&{opacity:0.4}]}><Text style={styles.clearGlyph}>⌫</Text></Pressable>
+    </View>
     <ScrollView ref={scroll} style={styles.console} contentContainerStyle={styles.lines}
       onScroll={({nativeEvent:e})=>{atEnd.current=e.contentSize.height-e.layoutMeasurement.height-e.contentOffset.y<48;}}
       scrollEventThrottle={100} onContentSizeChange={()=>{if(atEnd.current)scroll.current?.scrollToEnd({animated:false});}}>
@@ -135,8 +139,11 @@ const useStyles=themed(c=>StyleSheet.create({
   label:{...type.subhead,color:c.text,fontWeight:'500'},
   console:{flex:1,backgroundColor:c.code},
   lines:{padding:space.m},
-  output:{...type.codeBlock,color:c.text},
-  controls:{padding:space.m,gap:space.s},
+  output:{...type.codeBlock,color:c.text,lineHeight:22},
+  sessionHeader:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',paddingHorizontal:space.m,paddingVertical:space.s,backgroundColor:c.surface,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:c.border},
+  sessionTitle:{flex:1,minWidth:0},sessionName:{...type.subhead,color:c.text,fontWeight:'600'},sessionState:{...type.caption,color:c.muted,marginTop:2},
+  clearButton:{width:touch,height:touch,borderRadius:radius.m,alignItems:'center',justifyContent:'center'},clearGlyph:{fontSize:22,color:c.muted},
+  controls:{padding:space.m,gap:space.s,backgroundColor:c.background},
   keys:{gap:space.xs},
   key:{borderRadius:radius.m,minWidth:touch,minHeight:touch,paddingHorizontal:space.s,backgroundColor:c.surface,justifyContent:'center',alignItems:'center'},
   selected:{backgroundColor:c.accentTint2},

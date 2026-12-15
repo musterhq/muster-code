@@ -1,3 +1,4 @@
+import {assistantSource} from '../../shared/assistant-monitoring.ts';
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import type { Chat, ChatPermissionMode } from '../../shared/protocol.ts';
@@ -183,7 +184,7 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
       const target = toAutomation(automation).target;
       const chat = target.kind === 'chat' ? ctx.store.chat(target.chatId) : undefined;
       const source = variables.source, account = variables.account;
-      if (!chat?.assistant || !['gmail','whatsapp','x','chrome'].includes(source) || !account) return {status:'failed',reason:'Invalid monitoring heartbeat.'};
+      if (!chat?.assistant || !assistantSource(source) || !account) return {status:'failed',reason:'Invalid monitoring heartbeat.'};
       const state = ['connected','stale','error','disconnected'].includes(variables.state) ? variables.state : 'error';
       const safeError = state==='error' ? 'Check connection' : null;
       const stamp=(v:string|undefined)=>v && Number.isFinite(Date.parse(v)) ? new Date(v).toISOString() : null;
@@ -192,7 +193,7 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
         .run(chat.id,source,account.slice(0,80),state,stamp(variables.last_success_at),stamp(variables.last_failure_at),Math.max(0,Math.min(9999,Number(variables.queue_depth)||0)),safeError,iso());
       return {status:'skipped',reason:'Monitoring heartbeat recorded.'};
     }
-    if (variables.event_id && /^(WhatsApp|Gmail|X|Chrome):/.test(variables.event_id)) {
+    if (variables.event_id && assistantSource(variables.event_id.split(':',1)[0]!.toLowerCase())) {
       const target=toAutomation(automation).target;
       if(target.kind!=='chat'||!ctx.store.chat(target.chatId)?.assistant||!extFor(id).approval)
         return {status:'failed',reason:'Inbox events require a named assistant with approval enabled.'};

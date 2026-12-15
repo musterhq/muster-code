@@ -133,3 +133,16 @@ test('a named assistant remembers its responsibilities without changing ordinary
  assert.match(sent,/Mira/);assert.ok(sent.includes(assistantInstructions));
  assert.ok(!h.calls.find(c=>c.chatId===ordinary.id)!.text.includes(assistantInstructions));
 });
+
+// Spec: MUS-SPEC-12-1063B (docs/spec/clauses/12-projects-orgs-and-tasks.md#mus-spec-12-1063b)
+test('a project reply retains the sender identity after a roster rename',async t=>{
+  const h=await wave1(t),projectId=h.project.id,member=await h.member('Design');
+  const chat=await h.s.invoke('chat.create',{projectId,folderId:h.folder.id});
+  const result=await h.s.invoke('project.team.message',{projectId,chatId:chat.id,requestId:'identity',text:'@Design Check layout',memberIds:[member.id]});
+  for(const key of result.tasks)await h.settled(key,'implemented','review');
+  await h.s.invoke('project.members.update',{projectId,id:member.id,name:'Research'});
+  const reply=(await h.s.invoke('chat.timeline',{id:chat.id})).items.find(i=>i.kind==='assistant');
+  assert.equal(reply?.data?.agentMemberId,member.id);
+  assert.equal(reply?.data?.agentName,'Design');
+  assert.ok(reply?.data?.sourceChatId);
+});

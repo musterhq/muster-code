@@ -280,3 +280,17 @@ test('named assistants retain an isolated computer across restarts while ordinar
     assert.equal(await readFile(join((await next.agentWorkspace(a)).hostPath,'orders.txt'),'utf8'),'10');
   }finally{await next.dispose();}
 });
+
+// Spec: MUS-SPEC-14-1061A (docs/spec/clauses/14-agents-skills-plugins-and-automations.md#mus-spec-14-1061a)
+test('simultaneous private computer starts respect configured capacity without changing the default',async t=>{
+  for(const limit of [undefined,3,1]){
+    const f=await fixture(t,{maxRunning:limit});
+    try{
+      const starts=await Promise.allSettled([a,b,c].map(scope=>f.manager.start(scope)));
+      const running=starts.filter(item=>item.status==='fulfilled'&&item.value.state==='running');
+      assert.equal(running.length,limit??2);
+      assert.equal(starts.filter(item=>item.status==='rejected').length,3-(limit??2));
+      assert.equal((await f.manager.inspect(a)).limits.maxRunning,limit??2);
+    }finally{await f.manager.dispose();}
+  }
+});

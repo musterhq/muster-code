@@ -1,9 +1,9 @@
 import * as SecureStore from 'expo-secure-store';
 import {hostedWorkspaceOrigin} from './hosted-workspace';
-import type {MobilePullReview} from './shared';
+import type {MobileMethods,MobilePullReview} from './shared';
 
 const SESSION_KEY='muster.hostedAssistant.session.v1';
-export interface HostedAssistant {id:string;title:string;assistant?:true;status?:string;updatedAt?:string;model?:string;folderId?:string}
+export interface HostedAssistant {id:string;title:string;assistant?:true;status?:string;updatedAt?:string;model?:string;providerId?:string;folderId?:string;assistantAvatar?:string}
 interface Snapshot {chats?:HostedAssistant[];folders?:Array<{id:string;path:string;name:string}>}
 interface Rpc<T>{ok?:boolean;value?:T;error?:string;code?:string}
 export interface HostedTimeline {revision:number;items:Array<{id:string;kind:string;text?:string;createdAt?:string;[key:string]:unknown}>}
@@ -80,10 +80,28 @@ export async function signOut():Promise<boolean>{
   session=null;
   return !old||await revoke(old);
 }
-export async function listAssistants():Promise<HostedAssistant[]>{const s=await current();if(!s)throw Error('Hosted assistant is signed out.');const snapshot=await request<Snapshot>(s.origin,'/rpc',{method:'POST',body:JSON.stringify({command:'app.snapshot',input:null})},s.token);return (snapshot.chats??[]).filter(chat=>chat.assistant===true);}
+export async function listAssistants():Promise<HostedAssistant[]>{const s=await current();if(!s)throw new HostedClientError('Hosted assistant is signed out.',undefined,'auth');try{const result=await request<{assistants?:HostedAssistant[]}>(s.origin,'/rpc',{method:'POST',body:JSON.stringify({command:'server.assistants.list',input:{}})},s.token);return (result.assistants??[]).filter(chat=>chat.assistant===undefined||chat.assistant===true);}catch(error){if(!(error instanceof HostedClientError&&error.code==='unsupported'))throw error;const snapshot=await request<Snapshot>(s.origin,'/rpc',{method:'POST',body:JSON.stringify({command:'app.snapshot',input:null})},s.token);return (snapshot.chats??[]).filter(chat=>chat.assistant===true);}}
 export async function readAssistant(id:string,knownRevision?:number):Promise<HostedTimeline|null>{const s=await current();if(!s)throw new HostedClientError('Hosted assistant is signed out.',undefined,'auth');if(knownRevision!==undefined){try{const revision=await request<{revision:number}>(s.origin,'/rpc',{method:'POST',body:JSON.stringify({command:'chat.timelineRevision',input:{id}})},s.token);if(revision.revision===knownRevision)return null;}catch(error){if(!(error instanceof HostedClientError&&error.code==='unsupported'))throw error;}}return request<HostedTimeline>(s.origin,'/rpc',{method:'POST',body:JSON.stringify({command:'chat.timeline',input:{id}})},s.token);}
 export async function sendAssistant(id:string,text:string){const s=await current();if(!s)throw Error('Hosted assistant is signed out.');return request(s.origin,'/rpc',{method:'POST',body:JSON.stringify({command:'chat.send',input:{id,text,requestId:`mobile-${Date.now()}-${Math.random().toString(36).slice(2)}`}})},s.token);}
 export async function createAssistant(name:string){const s=await current();if(!s)throw Error('Hosted assistant is signed out.');return request<HostedAssistant>(s.origin,'/rpc',{method:'POST',body:JSON.stringify({command:'chat.create',input:{assistantName:name}})},s.token);}
+export async function updateAssistant(id:string,assistantAvatar:string):Promise<HostedAssistant>{const s=await current();if(!s)throw new HostedClientError('Hosted assistant is signed out.',undefined,'auth');return request<HostedAssistant>(s.origin,'/rpc',{method:'POST',body:JSON.stringify({command:'chat.update',input:{id,assistantAvatar}})},s.token);}
+export async function hostedModels():Promise<MobileMethods['chat.options']['result']['providers']>{
+  const s=await current();if(!s)throw new HostedClientError('Hosted assistant is signed out.',undefined,'auth');
+  const result=await request<any>(s.origin,'/rpc',{method:'POST',body:JSON.stringify({command:'providers.list',input:{}})},s.token);
+  const providers=Array.isArray(result)?result:[];
+  return providers.filter((provider:any)=>provider?.available===true&&typeof provider.id==='string').map((provider:any)=>({id:provider.id,name:bounded(provider.name||provider.id,160),models:Array.isArray(provider.models)?provider.models.filter((model:any)=>model?.hiddenByDefault!==true&&typeof model.id==='string').map((model:any)=>({id:model.id,name:bounded(model.name||model.id,200),images:model.images!==false})):[]})).filter((provider:any)=>provider.models.length);
+}
+export async function selectHostedModel(id:string,providerId:string,model:string):Promise<HostedAssistant>{
+  if(!/^[A-Za-z0-9_-]{1,128}$/.test(id)||!/^[A-Za-z0-9_.:-]{1,128}$/.test(providerId)||!model.trim()||model.length>256)throw new Error('Invalid hosted model selection.');
+  const s=await current();if(!s)throw new HostedClientError('Hosted assistant is signed out.',undefined,'auth');
+  return request<HostedAssistant>(s.origin,'/rpc',{method:'POST',body:JSON.stringify({command:'chat.selectProvider',input:{id,providerId,model:model.trim()}})},s.token);
+}
+export type HostedMonitoring=import('../../agent-app/src/shared/assistant-monitoring').AssistantMonitoringHealth;
+export async function monitoring(chatId:string):Promise<HostedMonitoring>{
+  if(!/^[A-Za-z0-9_-]{1,128}$/.test(chatId))throw new Error('Invalid assistant.');
+  const s=await current();if(!s)throw new HostedClientError('Hosted assistant is signed out.',undefined,'auth');
+  return request<HostedMonitoring>(s.origin,'/rpc',{method:'POST',body:JSON.stringify({command:'automations.monitoring',input:{chatId}})},s.token);
+}
 
 const bounded=(value:unknown,max:number)=>typeof value==='string'?value.slice(0,max):'';
 const count=(value:unknown,max:number)=>Number.isFinite(Number(value))?Math.max(0,Math.min(max,Math.trunc(Number(value)))):0;

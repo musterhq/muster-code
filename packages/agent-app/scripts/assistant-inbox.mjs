@@ -12,7 +12,19 @@ const read=path=>readFileSync(path,'utf8').trim();
 const wa=config.whatsapp,accounts=config.gmail??[],personal=config.personal, xAccounts=config.x??[], browser=config.browser;
 if(!Array.isArray(accounts)||accounts.some(a=>!a.id||!a.senders?.length)||new Set(accounts.map(a=>a.id)).size!==accounts.length)throw Error('Each Gmail account needs a unique id and a sender list.');
 if(!Array.isArray(xAccounts)||xAccounts.some(a=>typeof a.id!=='string'||!a.id.trim()||!a.accessTokenFile||!Array.isArray(a.senders)||!a.senders.length)||new Set(xAccounts.map(a=>a.id)).size!==xAccounts.length)throw Error('Each X account needs a unique id, token file and a sender list.');
-if(!wa&&!accounts.length&&!personal&&!xAccounts.length&&!browser)throw Error('Configure at least one account.');
+const watchers={
+  mattermost:async a=>{const {pollMattermost}=await import('../src/runtime/automations/mattermost-poll.ts');return pollMattermost(inbox,{...a,accessToken:read(a.accessTokenFile)});},
+  outlook:async a=>{const {pollOutlook}=await import('../src/runtime/automations/outlook-poll.ts');return pollOutlook(inbox,{...a,accessToken:read(a.accessTokenFile)});},
+  atlassian:async a=>{const {pollAtlassian}=await import('../src/runtime/automations/atlassian-poll.ts');return pollAtlassian(inbox,{...a,apiToken:read(a.apiTokenFile)});},
+  imap:async a=>{const {pollImap}=await import('../src/runtime/automations/imap-poll.ts');return pollImap(inbox,{...a,password:read(a.passwordFile)});},
+};
+for(const source of Object.keys(watchers)){
+  const items=config[source]??[];
+  if(!Array.isArray(items)||items.some(a=>typeof a?.id!=='string'||!a.id.trim()||a.id.length>80||
+      (source==='mattermost'?(!Array.isArray(a.channels)||!a.channels.length):source!=='atlassian'&&(!Array.isArray(a.senders)||!a.senders.length)))||
+      new Set(items.map(a=>a.id)).size!==items.length)throw Error('Invalid account configuration for '+source);
+}
+if(!wa&&!accounts.length&&!personal&&!xAccounts.length&&!browser&&!Object.keys(watchers).some(source=>config[source]?.length))throw Error('Configure at least one account.');
 const inbox=new AssistantInbox({file:config.database,url:config.hook,secret:read(config.hookSecretFile),
   ...(wa?{phoneId:wa.phoneId,senders:wa.senders,appSecret:read(wa.appSecretFile)}:{})});
 async function report(source,account,state){
@@ -108,6 +120,7 @@ async function drain(){
   delivering=true;
   try{await inbox.deliver();}catch{console.error('Delivery uncertain. Check automation history before retrying.');}finally{delivering=false;}
 }
+for(const [source,sync] of Object.entries(watchers))for(const account of config[source]??[])watch(source,account,sync);
 for(const account of accounts)watch('gmail',account,listMail);
 for(const account of xAccounts)watch('x',account,pollX);
 void drain();setInterval(drain,30000);

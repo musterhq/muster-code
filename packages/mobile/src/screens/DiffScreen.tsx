@@ -99,14 +99,14 @@ function rowsOf(lines: MobileDiffLine[], hunks: MobileHunk[], split: boolean): R
   return rows;
 }
 
-export function DiffScreen({connection, chatId, path, width: given}: {connection: MobileConnection; chatId: string; path: string; width?: number}) {
+export function DiffScreen({connection, chatId, path, width: given, recorded}: {connection: MobileConnection; chatId: string; path: string; width?: number; recorded?: {projectId:string;taskId:string;runId:string}}) {
   const styles = useStyles(), c = useTheme();
   const pane = useAdaptiveFrame();
   const window = useWindowDimensions();
   const width = given ?? window.width;
   const book = pane.fold?.orientation==='vertical' && pane.rail>0 && pane.gap>0;
   const split = book || width - Math.abs(pane.inset) >= SPLIT_WIDTH;
-  const canAct = useAccess(connection) === 'act';
+  const canAct = useAccess(connection) === 'act' && !recorded;
   const [page, setPage] = useState<MobileDiffPage | null>(null);
   const [lines, setLines] = useState<MobileDiffLine[]>([]);
   const [next, setNext] = useState<number | null>(null);
@@ -120,7 +120,9 @@ export function DiffScreen({connection, chatId, path, width: given}: {connection
     if (loading.current) return;
     loading.current = true;
     try {
-      const result = await connection.call('changes.diff', {chatId, path, from});
+      const result = recorded
+        ? await connection.call('projects.diff',{...recorded,chatId,path,from})
+        : await connection.call('changes.diff',{chatId,path,from});
       // Each page numbers its colours from 0: shift them past the colours already held.
       const offset = from === 0 ? 0 : colours.current.length;
       colours.current = from === 0 ? result.palette : [...colours.current, ...result.palette];
@@ -130,7 +132,7 @@ export function DiffScreen({connection, chatId, path, width: given}: {connection
       setNext(result.next);
       setError(null);
     } catch (failure) { setError(errorText(failure)); } finally { loading.current = false; }
-  }, [connection, chatId, path]);
+  }, [connection, chatId, path, recorded]);
   useEffect(() => { void load(0); }, [connection, chatId, path]);
   const hunks = page?.hunks ?? [];
   const rows = useMemo(() => rowsOf(lines, hunks, split), [lines, hunks, split]);
@@ -143,7 +145,7 @@ export function DiffScreen({connection, chatId, path, width: given}: {connection
   };
   const keep = async (h = focus) => {
     const hunk = hunks[h];
-    if (!page || !hunk || busy) return;
+    if (!canAct || !page || !hunk || busy) return;
     setBusy(true);
     try {
       await connection.call('changes.keep', {chatId, runId: page.runId, path, hunkIds: [hunk.id]});
@@ -155,7 +157,7 @@ export function DiffScreen({connection, chatId, path, width: given}: {connection
   };
   const undo = async (h = focus) => {
     const hunk = hunks[h];
-    if (!page || !hunk || busy) return;
+    if (!canAct || !page || !hunk || busy) return;
     setBusy(true);
     try {
       const {stale} = await connection.call('changes.undo', {chatId, runId: page.runId, path, afterHash: page.afterHash, ...(hunk.id === '*' ? {} : {hunkId: hunk.id})});
@@ -188,6 +190,7 @@ export function DiffScreen({connection, chatId, path, width: given}: {connection
       {page ? <View style={styles.head}>
         <Stat adds={page.adds} dels={page.dels} />
         <Text style={styles.headText}>{hunks.length === 1 ? '1 change' : `${hunks.length} changes`}</Text>
+        {recorded?<Text accessibilityLabel="Recorded review" style={styles.recorded}>Recorded review · read only</Text>:null}
         <View style={styles.grow} />
         {hunks.some(hunk => hunk.state === 'kept') ? <Text style={styles.headText}>{`${hunks.filter(hunk => hunk.state === 'kept').length} kept`}</Text> : null}
       </View> : null}
@@ -216,12 +219,12 @@ export function DiffScreen({connection, chatId, path, width: given}: {connection
             </View>}
       />
       <EdgeFade edge="bottom" height={130} />
-      {hunks.length ? <Glass radius={30} style={[styles.toolbar,book?{left:pane.rail+pane.gap+space.s}:null]}>
+      {hunks.length && (!recorded || hunks.length>1) ? <Glass radius={30} style={[styles.toolbar,book?{left:pane.rail+pane.gap+space.s}:null]}>
         <Pressable accessibilityRole="button" accessibilityLabel="Previous change" disabled={focus <= 0} onPress={() => move(focus - 1)} style={styles.tool}><Icon name="chevU" size={22} color={focus <= 0 ? c.faint : c.text} stroke={2.4} /></Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel="Next change" disabled={focus >= hunks.length - 1} onPress={() => move(focus + 1)} style={styles.tool}><Icon name="chevD" size={22} color={focus >= hunks.length - 1 ? c.faint : c.text} stroke={2.4} /></Pressable>
         <Text style={styles.position}>{`${Math.min(focus, hunks.length - 1) + 1} of ${hunks.length}`}</Text>
         <View style={styles.grow} />
-        {canAct && focused && focused.state !== 'kept' ? <>
+        {canAct && !recorded && focused && focused.state !== 'kept' ? <>
           <Button label="Undo" icon="undo" small busy={busy} onPress={() => void undo()} />
           <Button label="Keep" icon="check" kind="primary" small disabled={busy} onPress={() => void keep()} />
         </> : null}
@@ -252,4 +255,5 @@ const useStyles = themed(c => StyleSheet.create({
   toolbar: {position: 'absolute', left: space.card, right: space.card, bottom: 34, height: 60, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: space.s, zIndex: 6},
   tool: {width: 44, height: 44, alignItems: 'center', justifyContent: 'center'},
   position: {color: c.muted, ...type.subhead},
+  recorded:{color:c.muted,...type.caption,fontWeight:'600'},
 }));

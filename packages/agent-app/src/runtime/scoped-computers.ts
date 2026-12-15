@@ -73,6 +73,7 @@ export interface ScopedComputerOptions {
   resolveScope:(ref:ScopedComputerRef)=>Promise<ScopedComputerRef&{label:string;assistant?:boolean}>|ScopedComputerRef&{label:string;assistant?:boolean};
   loadCore?:()=>Promise<ComputerCore>;
   /** Trusted main-process configuration only; never supplied by renderer IPC. */
+  maxRunning?:number;
   dockerHost?:string;
   dockerBin?:string;
   image?:string;
@@ -187,7 +188,10 @@ export class ScopedComputers {
   /** Latest disk measurement per computer (/workspace walk + the container's writable layer) and the watchdog timers. */
   private diskSamples=new Map<string,{at:number;bytes:number;tookMs:number}>();
   private diskWatches=new Map<string,ReturnType<typeof setTimeout>>();
+  private readonly maxRunning:number;
+  private readonly starting=new Set<string>();
   constructor(private options:ScopedComputerOptions) {
+    this.maxRunning=Number.isSafeInteger(options.maxRunning)&&options.maxRunning!>0?options.maxRunning!:SCOPED_COMPUTER_MAX_RUNNING;
     if(!isAbsolute(options.appData))throw new ComputerInputError('Computer app data must be an absolute path.');
     this.image=options.image??SANDBOX_IMAGE;
     this.dockerBin=options.dockerBin??DOCKER_CANDIDATES.find(existsSync)??'docker';
@@ -325,7 +329,7 @@ export class ScopedComputers {
   private status(context:Pick<Context,'id'|'scope'|'label'>&{descriptor?:ComputerDescriptor;assistant?:boolean;network?:ScopedComputerNetwork;limits?:ScopedComputerLimits;layers?:ScopedComputerLayer[]},state:ScopedComputerStatus['state'],reason?:string,activeExecutionId?:string,extra:Pick<ScopedComputerStatus,'problem'|'repair'>={}):ScopedComputerStatus {
     const limits=context.limits??SCOPED_COMPUTER_DEFAULT_LIMITS,generation=this.generations.get(context.id);
     return {id:context.id,scope:context.scope,label:context.label,provider:'local-docker',state,reason,activeExecutionId,workspacePreserved:true,durability:context.scope.kind==='project'||context.assistant||context.descriptor?.owner.kind==='workspace'?'durable':'scratch',image:this.image,user:SANDBOX_USER,
-      limits:{network:context.network??'none',memoryMiB:limits.memoryMiB,cpus:limits.cpus,processes:limits.processes,diskGiB:limits.diskGiB??SCOPED_COMPUTER_DEFAULT_LIMITS.diskGiB,maxRunning:SCOPED_COMPUTER_MAX_RUNNING,maxTimeoutMs:SCOPED_COMPUTER_MAX_TIMEOUT_MS},
+      limits:{network:context.network??'none',memoryMiB:limits.memoryMiB,cpus:limits.cpus,processes:limits.processes,diskGiB:limits.diskGiB??SCOPED_COMPUTER_DEFAULT_LIMITS.diskGiB,maxRunning:this.maxRunning,maxTimeoutMs:SCOPED_COMPUTER_MAX_TIMEOUT_MS},
       ...(context.layers?.length?{layers:context.layers.map(({id,label,version,target})=>({id,label,version,target}))}:{}),...(generation!==undefined?{bootGeneration:generation}:{}),...extra};
   }
   private failure(context:Pick<Context,'id'|'scope'|'label'>&{assistant?:boolean;network?:ScopedComputerNetwork},state:ScopedComputerStatus['state'],error:unknown,activeExecutionId?:string):ScopedComputerStatus {
@@ -378,7 +382,13 @@ export class ScopedComputers {
     if(old?.active)return this.status(context,'recovery-needed','An execution still owns this computer. Wait for it to finish or stop the computer first.',old.active.executionId);
     try {
       if(old?.handle&&(await context.backend.inspect(old.handle,context.descriptor)).running)return this.status(context,'running');
-      await this.admit(context);await this.ensureImage(context);
+      // Reserve a slot atomically, but let admitted containers boot concurrently.
+      await this.queue('admission',async()=>{
+        if(this.closed)throw new ComputerInputError('Scoped computers are shutting down.');
+        await this.admit(context);
+        this.starting.add(this.expectedHandle(context).id);
+      });
+      await this.ensureImage(context);
       this.progress(context,'provision','Starting the Linux container…');
       await context.core.ensureRuntime(context.descriptor);if(this.closed)throw new ComputerInputError('Scoped computers are shutting down.');const handle=await context.backend.provision(context.descriptor);const expected=this.expectedHandle(context);if(handle.id!==expected.id||handle.ownerDigest!==expected.ownerDigest)integrity();
       await this.saveRecord(context,{version:1,id:context.id,scope:context.scope,handle,receipts:old?.receipts??[]});
@@ -389,18 +399,20 @@ export class ScopedComputers {
       this.progress(context,'done','');
       return this.status(context,actual.running?'running':'stopped');
     }catch(error){this.progress(context,'done','');if(error instanceof ComputerInputError)throw error;return this.failure(context,'unavailable',error);}
+    finally {this.starting.delete(this.expectedHandle(context).id);}
   }
-  /** Global admission: at most SCOPED_COMPUTER_MAX_RUNNING of this installation's sandboxes run at once. */
+  /** Include in-flight reservations even before their records have reached disk. */
   private async admit(context:Context):Promise<void> {
+    const reserved=new Set(this.starting);
     const {root}=await this.init(),names=new Set<string>();
     for(const file of await readdir(root))if(/^computer_[0-9a-f]{32}\.json$/.test(file)&&file!==`${context.id}.json`){
       const data=await readJSON(join(root,file),64*1024,false) as RecordData|null;if(typeof data?.handle?.id==='string')names.add(data.handle.id);
     }
-    if(names.size<SCOPED_COMPUTER_MAX_RUNNING)return;
+    if(names.size+reserved.size<this.maxRunning)return;
     const result=await this.runner.docker(['ps','--filter','label=muster.sandbox=1','--format','{{.Names}}'],{timeoutMs:10_000});
     if(result.code!==0)throw dockerError(result);
     const running=result.stdout.split('\n').map(name=>name.trim()).filter(name=>names.has(name));
-    if(running.length>=SCOPED_COMPUTER_MAX_RUNNING)throw new ComputerInputError(`${SCOPED_COMPUTER_MAX_RUNNING} sandboxes are already running. Stop one before starting another.`);
+    if(new Set([...running,...reserved]).size>=this.maxRunning)throw new ComputerInputError(`${this.maxRunning} ${this.maxRunning===1?'sandbox is':'sandboxes are'} already running or starting. Stop one before starting another.`);
   }
   /** The first start downloads the pinned image with visible progress and one bounded retry. */
   private async ensureImage(context:Context):Promise<void> {

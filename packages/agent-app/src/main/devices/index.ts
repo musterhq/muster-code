@@ -8,6 +8,7 @@ import {homedir} from 'node:os';
 import type {BrowserWindow, IpcMain, IpcMainEvent} from 'electron';
 import {DEVICE_ACK_CHANNEL, DEVICE_FRAME_CHANNEL, DEVICE_INPUT_CHANNEL, DEVICE_MCP_LAUNCHER_ENV, deviceButton, parseDeviceInput, type DeviceCommands, type DeviceEvent} from '../../shared/device-protocol.ts';
 import {locateCli} from '../../runtime/adapters/shared.ts';
+import {AndroidWorkspace} from './android-workspace.ts';
 import {DeviceManager} from './manager.ts';
 import {DeviceToolHost} from './agent-tools.ts';
 import type {Run} from './discovery.ts';
@@ -33,9 +34,11 @@ export function wireDevices(input: {
   chooseApk(): Promise<string | null>;
 }): DevicesWiring {
   const home = homedir();
+  let current:{chatId:string;app:string;workspace:AndroidWorkspace}|undefined;
+  const stopWorkspace=()=>{current?.workspace.stop();current=undefined;};
   let toolHost: DeviceToolHost | undefined;
   const setAgentAccess = (enabled: boolean) => {
-    if (!enabled) { delete process.env[DEVICE_MCP_LAUNCHER_ENV]; return; }
+    if (!enabled) { stopWorkspace(); delete process.env[DEVICE_MCP_LAUNCHER_ENV]; return; }
     if (toolHost && existsSync(toolHost.launcher)) { process.env[DEVICE_MCP_LAUNCHER_ENV] = toolHost.launcher; return; }
     void startTools();
   };
@@ -61,6 +64,7 @@ export function wireDevices(input: {
     toolHost ??= new DeviceToolHost({dir: input.toolsDir, execPath: input.execPath, target: {
       agentAccess: () => manager.agentAccess,
       chat: input.chat,
+      workspace: chatId=>current?.chatId===chatId&&current.workspace.active?current.workspace:undefined,
       list: async () => (await manager.devices(true)).devices,
       session: id => manager.liveSession(id),
       open: (id, chatId) => manager.open(id, {chatId}),
@@ -96,6 +100,34 @@ export function wireDevices(input: {
   const invoke = async (command: keyof DeviceCommands, raw: unknown): Promise<unknown> => {
     const request = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
     switch (command) {
+      case 'devices.androidWorkspace': {
+        if(request.action==='stop'){stopWorkspace();return {active:false};}
+        if(request.action==='status')return current?.workspace.active?{active:true,chatId:current.chatId,app:current.app}:{active:false};
+        if(!manager.agentAccess)throw Error('Enable devices and allow agent control first.');
+        const adb=locateCli('adb',process.env,home),scrcpy=locateCli('scrcpy',process.env,home);
+        if(!adb||!scrcpy)throw Error('Install adb and scrcpy to use a separate Android workspace.');
+        const phones=(await run(adb,['devices','-l'])).split('\n').flatMap(line=>{
+          const [serial,state]=line.trim().split(/\s+/);
+          if(!serial||state!=='device'||serial.startsWith('emulator-'))return [];
+          return [{serial,name:line.match(/model:([^ ]+)/)?.[1]?.replaceAll('_',' ')||serial}];
+        });
+        if(request.action==='list'&&!request.serial)return {active:false,phones};
+        const serial=phones.find(p=>p.serial===request.serial)?.serial;
+        if(!serial)throw Error('Choose a connected Android phone.');
+        const output=await run(adb,['-s',serial,'shell','cmd','package','query-activities','--brief','-a','android.intent.action.MAIN','-c','android.intent.category.LAUNCHER']);
+        const apps=[...new Set(output.split('\n').flatMap(line=>line.trim().match(/^([a-zA-Z][\w.]+)\//)?.[1]??[]))].sort();
+        if(request.action==='list')return {active:false,apps};
+        const {app,chatId}=request;
+        if(request.action!=='start'||typeof chatId!=='string'||typeof app!=='string'||!apps.includes(app))throw Error('Choose a chat and application.');
+        const chat=await input.chat(chatId);
+        if(chat?.mode!=='agent'||chat.permissionMode==='read-only'||!manager.agentAccess)throw Error('Choose a writable agent chat.');
+        if(current?.workspace.active)throw Error('Stop the current workspace first.');
+        stopWorkspace();
+        const workspace=new AndroidWorkspace({adb,scrcpy});
+        current={chatId,app,workspace};
+        await workspace.start(serial,app);
+        return {active:workspace.active,chatId,app};
+      }
       case 'devices.setup': return manager.setup(true);
       case 'devices.configure': return manager.configure(request);
       case 'devices.installHelper': return manager.installHelper();
@@ -120,7 +152,7 @@ export function wireDevices(input: {
   return {
     manager,
     invoke: invoke as DevicesWiring['invoke'],
-    async dispose() { toolHost?.dispose(); delete process.env[DEVICE_MCP_LAUNCHER_ENV]; await manager.dispose(); },
+    async dispose() { stopWorkspace(); toolHost?.dispose(); delete process.env[DEVICE_MCP_LAUNCHER_ENV]; await manager.dispose(); },
   };
 }
 export const isDeviceCommand = (command: string): command is keyof DeviceCommands => command.startsWith('devices.');

@@ -25,7 +25,7 @@ function Choice({label, detail, selected, onPress, first}: {label: string; detai
   );
 }
 
-export function NewChatScreen({connection, onCreated}: {connection: MobileConnection; onCreated(chatId: string): void}) {
+export function NewChatScreen({connection, onCreated, initialProjectId, initialFolderId}: {connection: MobileConnection; onCreated(chatId: string): void; initialProjectId?: string; initialFolderId?: string}) {
   const styles = useStyles(), colors = useTheme();
   const access = useAccess(connection);
   const [options, setOptions] = useState<Options | null>(null);
@@ -43,13 +43,15 @@ export function NewChatScreen({connection, onCreated}: {connection: MobileConnec
     connection.call('chat.options', {}).then(result => {
       if (!live) return;
       setOptions(result);
-      setPlace(current => current ?? result.places[0] ?? null);
+      const requested = initialProjectId ? result.places.find(entry => entry.kind === 'project' && entry.id === initialProjectId) : initialFolderId ? result.places.find(entry => entry.kind === 'folder' && entry.id === initialFolderId) : undefined;
+      if (initialProjectId || initialFolderId) { setPlace(requested ?? null); if (!requested) setError(`That ${initialProjectId?'Project':'Folder'} is not available on this computer.`); }
+      else setPlace(null);
       const first = result.providers[0];
       setProviderId(current => current ?? first?.id ?? null);
       setModel(current => current ?? first?.models[0]?.id ?? null);
     }, failure => { if (live) setError(errorText(failure)); });
     return () => { live = false; };
-  }, [connection, access]);
+  }, [connection, access, initialProjectId, initialFolderId]);
   if (access !== 'act') return <View style={styles.screen}><Text style={styles.note}>{READ_ONLY_NOTE}</Text></View>;
   const provider = options?.providers.find(entry => entry.id === providerId) ?? null;
   const start = async () => {
@@ -57,6 +59,8 @@ export function NewChatScreen({connection, onCreated}: {connection: MobileConnec
     haptics.medium();
     setBusy(true); setError(null);
     try {
+      if (!assistant && initialProjectId && (!place || place.kind !== 'project' || place.id !== initialProjectId)) throw new Error('That Project is not available on this computer.');
+      if (!assistant && initialFolderId && (!place || place.kind !== 'folder' || place.id !== initialFolderId)) throw new Error('That Folder is not available on this computer.');
       const {chat} = assistant?await connection.call('assistant.create',{name:name.trim(),providerId,model}):await connection.call('chat.create', {...(place?.kind === 'folder' ? {folderId: place.id} : place?.kind === 'project' ? {projectId: place.id} : {}), providerId, model});
       // The task goes as the chat's first message.
       if (!assistant&&task.trim()) await connection.call('chat.send', {id: chat.id, text: task.trim(), requestId: requestId()});
@@ -66,12 +70,12 @@ export function NewChatScreen({connection, onCreated}: {connection: MobileConnec
   return (
     <View style={styles.screen}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <View style={styles.mode}>{['Chat','Assistant'].map((label,i)=><Pressable key={label} accessibilityRole="button" accessibilityState={{selected:assistant===!!i}} onPress={()=>setAssistant(!!i)} style={[styles.modeChoice,assistant===!!i&&{backgroundColor:colors.raised}]}><Text style={styles.choiceLabel}>{label}</Text></Pressable>)}</View>
-        {assistant?<><Text style={styles.label}>Name your assistant</Text><TextInput style={[styles.task,{minHeight:52}]} accessibilityLabel="Assistant name" placeholder="Mira" placeholderTextColor={colors.muted} value={name} onChangeText={setName} maxLength={48}/><Text style={styles.detail}>One ongoing conversation on {connection.desktopName}. Your computer must be awake to run work.</Text></>:<TextInput style={styles.task} placeholder="What should the agent do?" placeholderTextColor={colors.muted} value={task} onChangeText={setTask} multiline autoFocus={false} />}
+        <View style={styles.mode}>{['Chat','Agent'].map((label,i)=><Pressable key={label} accessibilityRole="button" accessibilityState={{selected:assistant===!!i}} onPress={()=>setAssistant(!!i)} style={[styles.modeChoice,assistant===!!i&&{backgroundColor:colors.raised}]}><Text style={styles.choiceLabel}>{label}</Text></Pressable>)}</View>
+        {assistant?<><Text style={styles.label}>Name your agent</Text><TextInput style={[styles.task,{minHeight:52}]} accessibilityLabel="Agent name" placeholder="Mira" placeholderTextColor={colors.muted} value={name} onChangeText={setName} maxLength={48}/><Text style={styles.detail}>One ongoing conversation on {connection.desktopName}. Your computer must be awake to run work.</Text></>:<TextInput style={styles.task} placeholder="What should the agent do?" placeholderTextColor={colors.muted} value={task} onChangeText={setTask} multiline autoFocus={false} />}
         {!options && !error ? <Text style={styles.muted}>Loading…</Text> : null}
         {options ? <>
           {!assistant&&<><Text style={styles.label}>Where</Text>
-          {options.places.length ? <View style={styles.group}>{options.places.map((entry, index) => <Choice key={`${entry.kind}:${entry.id}`} first={index === 0} label={entry.name} detail={entry.kind === 'project' ? 'Project' : 'Folder'} selected={place?.kind === entry.kind && place.id === entry.id} onPress={() => setPlace(entry)} />)}</View>
+          {options.places.length ? <View style={styles.group}>{!initialProjectId&&!initialFolderId&&<Choice first label="Independent chat" detail="No folder or project" selected={!place} onPress={()=>setPlace(null)}/>}{options.places.map((entry, index) => <Choice key={`${entry.kind}:${entry.id}`} first={!!(initialProjectId||initialFolderId)&&index === 0} label={entry.name} detail={entry.kind === 'project' ? 'Project' : 'Folder'} selected={place?.kind === entry.kind && place.id === entry.id} onPress={() => setPlace(entry)} />)}</View>
             : <Text style={styles.muted}>No folders or Projects on {connection.desktopName}; the chat starts without one.</Text>}</>}
           <Text style={styles.label}>Agent</Text>
           {options.providers.length ? <View style={styles.group}>{options.providers.map((entry, index) => <Choice key={entry.id} first={index === 0} label={entry.name} selected={entry.id === providerId} onPress={() => { setProviderId(entry.id); setModel(entry.models[0]?.id ?? null); }} />)}</View>
@@ -83,7 +87,7 @@ export function NewChatScreen({connection, onCreated}: {connection: MobileConnec
         </> : null}
         {error ? <Text style={styles.error}>{error}</Text> : null}
       </ScrollView>
-      {options ? <View style={styles.bottom}><Button label={busy ? 'Starting…' : assistant?'Create assistant':'Start chat'} kind="primary" busy={busy} disabled={!providerId || !model || (assistant&&!name.trim())} onPress={() => void start()} /></View> : null}
+      {options ? <View style={styles.bottom}><Button label={busy ? 'Starting…' : assistant?'Create agent':'Start chat'} kind="primary" busy={busy} disabled={!providerId || !model || (assistant&&!name.trim())} onPress={() => void start()} /></View> : null}
     </View>
   );
 }

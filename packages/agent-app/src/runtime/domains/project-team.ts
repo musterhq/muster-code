@@ -73,6 +73,7 @@ export function createProjectTeam(ctx: DomainContext, deps: ProjectTeamDeps) {
       const r = input.runner as { providerId?: unknown; model?: unknown } | null;
       out.runner = r === null ? null : r && typeof r.providerId === 'string' && typeof r.model === 'string' ? { providerId: r.providerId, model: r.model } : (() => { throw new Error('Choose a runner and a model.'); })();
     }
+    if(input.avatar!==undefined){if(typeof input.avatar!=='string')throw Error('Invalid avatar.');out.avatar=input.avatar;}
     if (input.instructions !== undefined) { if (typeof input.instructions !== 'string') throw new Error('Invalid instructions.'); out.instructions = input.instructions; }
     return out;
   };
@@ -86,6 +87,7 @@ export function createProjectTeam(ctx: DomainContext, deps: ProjectTeamDeps) {
     if (JSON.stringify(before.secrets) !== JSON.stringify(after.secrets)) out.push(after.secrets.length ? `lends ${plural(after.secrets.length, 'secret')}` : 'lends no secrets');
     if ((before.title ?? null) !== (after.title ?? null)) out.push(after.title ? `title ${after.title}` : 'no title');
     if ((before.reportsTo ?? null) !== (after.reportsTo ?? null)) out.push(after.reportsTo ? 'new reporting line' : 'reports to nobody');
+    if(before.avatar!==after.avatar)out.push('updated avatar');
     if (JSON.stringify(before.runner ?? null) !== JSON.stringify(after.runner ?? null)) out.push(after.runner ? `runs on ${after.runner.model}` : 'uses the project default model');
     if ((before.instructions ?? '') !== (after.instructions ?? '')) out.push('instructions updated');
     return out;

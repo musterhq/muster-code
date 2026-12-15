@@ -1,5 +1,5 @@
 import {ChatsHome} from '../src/screens/ChatsHome';
-import {act, fireEvent, render, screen} from '@testing-library/react-native';
+import {act, fireEvent, render, screen, waitFor} from '@testing-library/react-native';
 import {ChatsScreen} from '../src/screens/ChatsScreen';
 import {fakeConnection, layOutRows, layOutTimeline} from './fake-connection';
 
@@ -71,4 +71,25 @@ test('project decisions use only the selected computer and current run and refre
   await act(async()=>source.emit({type:'needs',needs:[]}));
   expect(await screen.findByText(/Implemented/)).toBeTruthy();
   expect(screen.queryByText('Approve')).toBeNull();
+});
+
+// Spec: MUS-SPEC-23-1067C (docs/spec/clauses/23-mobile.md#mus-spec-23-1067c)
+test('the ticket board keeps implemented work in review and opens evidence for the selected run',async()=>{
+ const source=fakeConnection({
+  'chats.list':{chats:[]},'projects.list':{projects:[{id:'proj',name:'Checkout'}]},
+  'projects.tasks':{checkedAt:new Date().toISOString(),truncated:false,tasks:[
+   {id:'a',key:'PAY-1',title:'Retry safely',owner:'Jo',avatar:'frog',state:'implemented',blockedBy:0,run:{chatId:'c1',status:'completed',trigger:'user',startedAt:new Date().toISOString()}},
+   {id:'b',key:'PAY-2',title:'Review copy',owner:'Lee',state:'verified',blockedBy:0,run:null}]},
+  'projects.evidence':{key:'PAY-1',runs:[{runId:'r1',chatId:'c1',tests:2,endedAt:new Date().toISOString(),files:[{path:'src/retry.ts',status:'modified',adds:7,dels:3}]}]},
+  'projects.diff':{path:'src/retry.ts',runId:'r1',status:'modified',adds:7,dels:3,afterHash:'',palette:[],lines:[],hunks:[],from:0,total:0,next:null}
+ },'read-only');
+ await render(<ChatsHome projects computers={[{id:'studio',name:'Studio',connection:source,path:'relay',access:'read-only'}]} selectedId="studio" showAll={false} onSelect={jest.fn()} onShowAll={jest.fn()} onPair={jest.fn()} onOpen={jest.fn()}/>);
+ await fireEvent.press(await screen.findByText('Tasks'));
+ await fireEvent.press(await screen.findByText('Checkout'));
+ await fireEvent.press(await screen.findByLabelText('In review, 1 ticket'));
+ expect(screen.queryByText('Review copy')).toBeNull();
+ await fireEvent.press(screen.getByLabelText('Open ticket PAY-1'));
+ await fireEvent.press(await screen.findByText('src/retry.ts'));
+ await waitFor(()=>expect(source.calls).toContainEqual({method:'projects.diff',params:{projectId:'proj',taskId:'a',chatId:'c1',runId:'r1',path:'src/retry.ts',from:0}}));
+ expect(screen.queryByRole('button',{name:'Keep'})).toBeNull();
 });

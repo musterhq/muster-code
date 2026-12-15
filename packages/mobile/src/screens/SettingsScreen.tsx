@@ -77,11 +77,11 @@ export function SettingsScreen({computers, onUnpair, onPair, onRetry, onSignIn}:
           </Pressable>
         </View>
       </> : null}
-      <Text style={styles.section}>Hosted workspace</Text>
+      <Text style={styles.section}>Hosted agents</Text>
       <View style={styles.group}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Sign in to server" onPress={() => onSignIn?.()} style={styles.row}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Sign in to hosted agents" onPress={() => onSignIn?.()} style={styles.row}>
           <View style={[styles.tile, {backgroundColor: c.accentTint}]}><Icon name="lock" size={19} color={c.accent} stroke={1.9} /></View>
-          <View style={styles.body}><Text style={styles.name}>Sign in to server</Text><Text style={styles.sub}>Opens the hosted workspace in its own screen</Text></View>
+          <View style={styles.body}><Text style={styles.name}>Sign in to hosted agents</Text><Text style={styles.sub}>Opens your hosted agents in their own screen</Text></View>
           <Icon name="chevR" size={16} color={c.faint} stroke={2.4} />
         </Pressable>
       </View>

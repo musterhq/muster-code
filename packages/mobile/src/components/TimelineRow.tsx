@@ -1,11 +1,13 @@
+import {AgentBubble} from './AgentBubble';
+import {GroupThread} from './GroupThread';
 /** One timeline row. It follows only its own item in the store, so a streaming token re-renders this row and no other
  *  (MUS-SPEC-23-16A). Replies render as native Markdown at 17 on 26, the streaming one ending with the accent caret; the
  *  person's messages are bubbles; approvals and questions are cards. Tool steps fold into a WorkCapsule instead. */
 import {memo} from 'react';
 import {Alert, Share, StyleSheet, Text, View, Pressable} from 'react-native';
-import type {MobileConnection} from '../shared';
+import type {MobileConnection,MobileItem} from '../shared';
 import type {TimelineStore} from '../timeline/store';
-import {useTimelineItem} from '../timeline/useTimeline';
+import {useTimelineItem,useTimelineIds} from '../timeline/useTimeline';
 import {reportRender} from '../perf';
 import {space, themed, type} from '../theme';
 import {ApprovalCard, offlineNote} from './ApprovalCard';
@@ -20,9 +22,11 @@ export const TimelineRow = memo(function TimelineRow({store, id, connection, can
   if (!item) return null;
   if (item.kind === 'approval') return <ApprovalCard connection={connection} itemId={item.id} {...(item.approval ? {approval: item.approval} : {})} {...(item.status ? {status: item.status} : {})} canAct={canAct} fallback={item.text} createdAt={item.createdAt} {...(offline ? {offline} : {})} />;
   if (item.kind === 'question') return <QuestionCard connection={connection} itemId={item.id} questions={item.questions ?? []} {...(item.status ? {status: item.status} : {})} canAct={canAct && !offline} {...(offline ? {note: offlineNote(offline)} : {})} />;
-  if (item.kind === 'user') return <View style={styles.user}><Text style={styles.userText} selectable>{item.text}</Text></View>;
+  if (item.kind === 'user') return <View style={styles.user}><Text style={styles.userText} selectable>{item.text}</Text>{item.groupRequestId?<ThreadForMessage root={item} store={store}/>:null}</View>;
   if (item.kind === 'tool' || item.kind === 'reasoning') return <Text style={styles.step} numberOfLines={2}>{item.text}</Text>;
   if (item.kind === 'notice') return <Text style={styles.notice}>{item.text}</Text>;
+
+  if(item.agentName)return <AgentBubble name={item.agentName} memberId={item.agentMemberId}>{item.groupProblem?<Text style={styles.notice}>{item.groupProblem}</Text>:null}<Markdown text={item.text}/>{live?<Caret/>:null}</AgentBubble>;
   return <View style={styles.assistant}>{item.agentName?<Text style={styles.author}>{item.agentName}</Text>:null}<Markdown text={item.text} />{live ? <Caret /> : <Pressable accessibilityRole="button" accessibilityLabel="Share reply" onPress={() => { void Share.share({message: item.text, title: item.agentName ?? 'Muster'}).catch(() => Alert.alert('Could not open sharing')); }} style={styles.share}><Text style={styles.shareText}>Share</Text></Pressable>}</View>;
 });
 const useStyles = themed(c => StyleSheet.create({
@@ -35,3 +39,9 @@ const useStyles = themed(c => StyleSheet.create({
   step: {color: c.muted, ...type.subhead},
   notice: {color: c.muted, ...type.footnote, textAlign: 'center'},
 }));
+
+function ThreadForMessage({store,root}:{store:TimelineStore;root:MobileItem}){
+  const ids=useTimelineIds(store);
+  const rows=ids.flatMap(id=>{const message=store.getItem(id);return message?.groupRequestId===root.groupRequestId&&message?[message]:[];});
+  return <GroupThread root={root} items={rows}/>;
+}

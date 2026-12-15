@@ -305,6 +305,7 @@ async function main(): Promise<void> {
   userProcessGroups = () => processes.userProcessGroups();
   userProcessTargets = () => processes.userProcessTargets();
   const computers = new ScopedComputers({
+    maxRunning:Number(process.env.MUSTER_MAX_RUNNING_COMPUTERS),
     appData:dataDir,
     resolveScope:async scope=>computerAuthority(await loaded.service.invoke('app.snapshot',undefined),scope),
     loadCore:async()=>createRequire(__filename)(path.join(__dirname,'../runtime/scoped-computer-core.cjs')),

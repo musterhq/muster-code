@@ -5,6 +5,8 @@ import * as client from '../src/hostedClient';
 jest.mock('../src/hostedClient',()=>({
  sessionOrigin:async()=>'https://studio.example.org',restore:jest.fn(async()=>true), signOut:jest.fn(async()=>{}),
  listAssistants:jest.fn(async()=>[{id:'a',title:'Mira'}]),
+ updateAssistant:jest.fn(async(id,assistantAvatar)=>({id,title:"Mira",assistantAvatar})),
+ monitoring:jest.fn(async()=>({checkedAt:new Date().toISOString(),sources:[{source:'gmail',account:'work',state:'connected',queueDepth:0}]})),
  readAssistant:jest.fn(async()=>({revision:2,items:[{kind:'user',id:'u',text:'Review batch 47'}]})),
  sendAssistant:jest.fn(async()=>({runId:'r'}))
 }));
@@ -18,9 +20,22 @@ test('a returning phone opens server history and sends a follow-up without a des
  await fireEvent.changeText(screen.getByLabelText('Message Mira'),'Check the total');
  await fireEvent.press(screen.getByLabelText('Send message'));
  await waitFor(()=>expect(client.sendAssistant).toHaveBeenCalledWith('a','Check the total'));
- await fireEvent.press(screen.getByLabelText('All assistants'));
+ await fireEvent.press(screen.getByLabelText('All agents'));
  await fireEvent.press(await screen.findByText('Sign out'));
  await waitFor(()=>expect(client.signOut).toHaveBeenCalled());
+});
+
+// Spec: MUS-SPEC-23-1058E (docs/spec/clauses/23-mobile.md#mus-spec-23-1058e)
+test('hosted assistant shows scoped connected source health with honest labels',async()=>{
+ await render(<HostedScreen/>); await fireEvent.press(await screen.findByText('Mira'));
+ await fireEvent.press(await screen.findByLabelText('Open Mira profile'));
+ expect((await screen.findAllByText('Connections')).length).toBeGreaterThan(0);
+ expect(await screen.findByText('Gmail · work')).toBeTruthy();
+ expect(screen.getByText('Connected')).toBeTruthy();
+ expect(screen.getByText('Mattermost')).toBeTruthy();
+ await fireEvent.press(screen.getByLabelText('Close connections'));
+ expect(screen.queryByText('Gmail · work')).toBeNull();
+ expect(client.monitoring).toHaveBeenCalledWith('a');
 });
 
 // Spec: MUS-SPEC-23-1028A (docs/spec/clauses/23-mobile.md#mus-spec-23-1028a)
@@ -63,4 +78,18 @@ test('a hosted assistant deep link opens the requested thread after restore, and
  await render(<HostedScreen initialAssistantId="a"/>);
  await screen.findByText('Review batch 47');
  expect(client.readAssistant).toHaveBeenCalledWith('a',undefined);
+});
+
+// Spec: MUS-SPEC-23-1062A (docs/spec/clauses/23-mobile.md#mus-spec-23-1062a)
+test('a phone changes the selected agent avatar without losing the current draft',async()=>{
+ await render(<HostedScreen/>);
+ await fireEvent.press(await screen.findByText('Mira'));
+ await fireEvent.changeText(await screen.findByLabelText('Message Mira'),'Keep this draft');
+ await fireEvent.press(screen.getByLabelText('Open Mira profile'));
+ await fireEvent.press(screen.getByLabelText('Choose avatar'));
+ await fireEvent.press(screen.getByLabelText('Choose Red panda'));
+ await waitFor(()=>expect(client.updateAssistant).toHaveBeenCalledWith('a','panda'));
+ await fireEvent.press(screen.getByLabelText('Close connections'));
+ expect(screen.getByLabelText('Message Mira').props.value).toBe('Keep this draft');
+ expect(screen.getAllByTestId('portrait-panda',{includeHiddenElements:true}).length).toBeGreaterThan(0);
 });

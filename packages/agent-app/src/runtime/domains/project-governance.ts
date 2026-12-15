@@ -971,7 +971,8 @@ export function createGovernance(ctx: DomainContext, deps: GovernanceDeps) {
       }
       // The run itself leaves the task running again when a hold or pause caught it mid-flight.
       const s = settings(projectId), facts = factsOf(chat, status), m = gov().runMeta(chat.id)!;
-      const liveness: Liveness = classifyRun(facts);
+      // A durable handoff already started the next piece of work. Do not repeat the manager's turn.
+      const liveness: Liveness = tasks().groupStage(task.id)==='delegate'?'advanced':classifyRun(facts);
       gov().upsertRunMeta(projectId, chat.id, { liveness });
       if (status === 'failed') {
         const kind = failureKind(chat.error), startError = startFailureOf(chat.error);
@@ -1428,7 +1429,7 @@ export function createGovernance(ctx: DomainContext, deps: GovernanceDeps) {
   }
   return {
     handlers: commands() as unknown as Record<string, DomainHandler>,
-    gate, preflight, release, held, dispatchFailed, identityForFolder, noteWorktree, clampAccess, beforeSend, prepareDispatch, taskLines, taskSections, runOptions, decideTool, started, settled, idle, purgeTask, purgeProject, memberGone, taskView, holdFor, evaluate: scheduleEval, armAll, dispose,
+    agentGov, gate, preflight, release, held, dispatchFailed, identityForFolder, noteWorktree, clampAccess, beforeSend, prepareDispatch, taskLines, taskSections, runOptions, decideTool, started, settled, idle, purgeTask, purgeProject, memberGone, taskView, holdFor, evaluate: scheduleEval, armAll, dispose,
     /** For tests: the stores and queues behind the commands. */
     internals: { gov, wakeQueue, heartbeatTimers, retryTimers, tick, fireMonitors, evaluateWatchdogs, evaluateChildren, readyTaskFor, recoveryItems, effectivePolicy, startStage },
   };

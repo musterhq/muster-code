@@ -86,6 +86,18 @@ test('landscape and tablet widths show the diff side by side', async () => {
   expect(within(right).getByText('40')).toBeTruthy();
 });
 
+// Spec: MUS-SPEC-23-1067A (docs/spec/clauses/23-mobile.md#mus-spec-23-1067a)
+test('recorded project review reads through the project command and hides write controls', async()=>{
+ const page:MobileDiffPage={...twoHunks,hunks:[twoHunks.hunks[0]!],lines:twoHunks.lines.slice(0,3),total:3};
+ const connection=fakeConnection({'projects.diff':page,'changes.keep':{state:'review'},'changes.undo':{stale:false}} as any);
+ await render(<DiffScreen connection={connection} chatId="c1" path="src/store.ts" width={390} recorded={{projectId:'p1',taskId:'t1',runId:'r1'}}/>);
+ await act(async()=>{fireEvent(screen.getByTestId('diff-list'),'layout',{nativeEvent:{layout:{x:0,y:0,width:390,height:800}}});await new Promise(resolve=>setTimeout(resolve,30));});
+ expect(await screen.findByLabelText('Recorded review')).toBeTruthy();
+ expect(screen.queryByTestId('swipe-hunk-h1')).toBeNull();
+ expect(connection.calls[0]).toEqual({method:'projects.diff',params:{projectId:'p1',taskId:'t1',runId:'r1',chatId:'c1',path:'src/store.ts',from:0}});
+ expect(screen.queryByRole('button',{name:'Keep'})).toBeNull();expect(screen.queryByRole('button',{name:'Undo'})).toBeNull();
+});
+
 // Spec: MUS-SPEC-23-1030A (docs/spec/clauses/23-mobile.md#mus-spec-23-1030a)
 test('diff layout stays usable across cover, phone landscape and tablet widths', async () => {
   const page: MobileDiffPage = {...twoHunks, hunks: [twoHunks.hunks[0]!], lines: twoHunks.lines.slice(0, 3), total: 3};

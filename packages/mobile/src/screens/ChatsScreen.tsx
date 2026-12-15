@@ -9,7 +9,7 @@ import {LegendList} from '@legendapp/list/react-native';
 import type {MobileChat, MobileConnection} from '../shared';
 import {errorText} from '../hooks';
 import {haptics} from '../haptics';
-import {ago} from '../time';
+import {ago, clock} from '../time';
 import {offlineOf} from '../offline/connection';
 import {ConnectionBanner} from '../components/ConnectionBanner';
 import type {LinkPath} from '../connection/link';
@@ -42,7 +42,8 @@ type Entry = {header: string; groupKey?: string} | Row;
 const ChatRow = memo(function ChatRow({row, onOpen}: {row: Row; onOpen(chatId: string, computerId: string): void}) {
   const styles = useStyles(), c = useTheme();
   const {chat} = row, kind = glyphOf(chat.status, row.offline), what = doing(chat, row.offline);
-  const rest = [row.computer, chat.place, what.text].filter(Boolean).join(' · ');
+  const context = [row.computer, chat.place, what.text].filter(Boolean).filter((value,index,all)=>all.findIndex(other=>other?.toLowerCase()===value?.toLowerCase())===index);
+  const rest = context.join(' · ');
   const line = what.lead ? [what.lead, rest].filter(Boolean).join(' · ') : rest;
   return (
     <Pressable testID={`chat-row-${chat.id}`} accessibilityRole="button" accessibilityLabel={`${chat.title}, ${GLYPH_WORD[kind]}${line && line !== GLYPH_WORD[kind] ? `, ${line}` : ''}`}
@@ -62,6 +63,12 @@ const ChatRow = memo(function ChatRow({row, onOpen}: {row: Row; onOpen(chatId: s
     </Pressable>
   );
 });
+
+function OfflineRow({name, lastSync, onRetry}: {name:string; lastSync:number|null; onRetry():void}) {
+  const s=useStyles(), [expanded,setExpanded]=useState(false);
+  const cached=lastSync?`Showing what it sent at ${clock(lastSync)}`:'Showing cached chats';
+  return <View style={s.offlineWrap}><Pressable accessibilityRole="button" accessibilityLabel={`${name} offline`} accessibilityState={{expanded}} onPress={()=>setExpanded(value=>!value)} style={s.offlineRow}><Icon name="cloud" size={18} color={useTheme().muted}/><View style={s.offlineBody}><Text style={s.offlineName} numberOfLines={1}>{`${name} offline`}</Text><Text style={s.offlineSub} numberOfLines={1}>{cached}</Text></View><Pressable accessibilityRole="button" accessibilityLabel="Retry" onPress={onRetry} style={s.retry}><Text style={s.retryText}>Retry</Text></Pressable><Icon name={expanded?'chevU':'chevD'} size={15} color={useTheme().muted}/></Pressable>{expanded?<View style={s.offlineDetail}><Text style={s.offlineSub}>Cached chats remain readable while this computer reconnects.</Text></View>:null}</View>;
+}
 
 function Header({label}: {label: string}) {
   const styles = useStyles();
@@ -140,7 +147,7 @@ export function ChatsScreen({connection, sources: given, onOpen, header, searchi
         <Icon name="search" size={18} color={c.muted} />
         <TextInput style={styles.searchInput} placeholder="Search chats" placeholderTextColor={c.muted} value={query} onChangeText={setQuery} autoFocus autoCorrect={false} returnKeyType="search" />
       </View> : null}
-      {sources.map(source => { const offline = offlineOf(source.connection); return offline ? <ConnectionBanner key={source.id} name={source.name} path={source.path ?? 'offline'} lastSync={offline.cache.lastSync(offline.computerId)} onRetry={offline.retry} /> : null; })}
+      {sources.filter(source=>offlineOf(source.connection)).map(source => { const offline = offlineOf(source.connection)!; return <OfflineRow key={source.id} name={source.name} lastSync={offline.cache.lastSync(offline.computerId)} onRetry={offline.retry} />; })}
       {error ? <Text style={styles.error}>{error}</Text> : null}
     </View>
   );
@@ -195,6 +202,10 @@ const useStyles = themed(c => StyleSheet.create({
   searchInput: {flex: 1, color: c.text, ...type.body, paddingVertical: 0},
   empty: {color: c.muted, ...type.callout, padding: space.margin, textAlign: 'center'},
   error: {color: c.danger, ...type.footnote, paddingHorizontal: space.margin},
+  offlineWrap:{marginHorizontal:space.card,marginVertical:space.s,borderRadius:18,backgroundColor:c.surface,overflow:'hidden'},
+  offlineRow:{minHeight:44,flexDirection:'row',alignItems:'center',gap:space.s,paddingHorizontal:space.m},
+  offlineBody:{flex:1,minWidth:0,gap:1},offlineName:{color:c.text,...type.subhead,fontWeight:'600'},offlineHint:{color:c.muted,...type.footnote},
+  offlineDetail:{flexDirection:'row',alignItems:'center',gap:space.m,paddingHorizontal:space.m,paddingBottom:space.m},offlineSub:{flex:1,minWidth:0,color:c.muted,...type.footnote},retry:{minHeight:36,justifyContent:'center',paddingHorizontal:space.m,borderRadius:18,backgroundColor:c.accentTint},retryText:{color:c.accent,...type.footnote,fontWeight:'600'},
   skeletonDot: {borderRadius: size.glyph / 2, backgroundColor: c.surface, width: size.glyph, height: size.glyph},
   bar: {height: 13, borderRadius: 6, backgroundColor: c.surface},
 }));

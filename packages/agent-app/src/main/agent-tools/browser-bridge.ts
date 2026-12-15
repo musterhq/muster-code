@@ -171,6 +171,11 @@ export class BrowserBridge {
     const lease = await this.options.lease(chatId);
     if (typeof lease === 'string' ? lease === 'user' : lease.owner === 'user' && lease.reason === undefined) return textResult('The user has taken control of the browser. Stop using browser tools and wait until they hand control back.', true);
     const owner = agentBrowserOwner(chatId, session), profileId = browserScopeProfile(chat), browser = this.options.browser;
+    if(browser.hasTab(owner)&&browser.status){
+      const current=browser.status(owner).profileId;
+      if(current!==profileId&&(chat.assistant||current.startsWith('assistant-')))
+        return textResult('This tab belongs to another browser profile. Close it and reopen the agent browser.',true);
+    }
     if((browser.localInputDelay?.(owner)??0)>0)return textResult('The user is interacting with this browser tab. Wait for idle before continuing.',true);
     if (tool === 'preview_close') {
       if (!browser.hasTab(owner)) return textResult('No preview is open.');

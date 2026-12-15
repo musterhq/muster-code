@@ -103,6 +103,7 @@ export interface WorkspaceTask {
 }
 export type AgentState = 'active' | 'idle' | 'running' | 'paused' | 'error' | 'pending' | 'terminated';
 export interface WorkspaceAgent {
+  avatar?:string;
   id: string; name: string; role: string; title: string | null; model: string | null; adapter: string | null; source: WorkspaceSource;
   status: AgentState; reportsTo: string | null; lastActiveAt: string | null; error: string | null;
   /** What the agent is for, in a sentence or two (Paperclip `capabilities`, a Muster project's goal). */

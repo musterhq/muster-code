@@ -77,6 +77,6 @@ export async function wave2(t: TestContext, opts: Wave2Options = {}) {
     t.after(() => { server.close(); server.closeAllConnections?.(); });
     return { requests, port };
   };
-  return { s, repo, folder, project, member, work, task, addTask, start, settled, calls, rules, sayWhen, clock, dataDir, events, eventsOf, github, until, wait };
+  return { s, provider, repo, folder, project, member, work, task, addTask, start, settled, calls, rules, sayWhen, clock, dataDir, events, eventsOf, github, until, wait };
 }
 export type Wave2 = Awaited<ReturnType<typeof wave2>>;

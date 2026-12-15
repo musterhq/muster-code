@@ -173,6 +173,7 @@ function copyRendererStatic() {
   // PER-10: full license text of every bundled package (scripts/dependency-report.mjs); Help > Third-Party Notices opens it.
   if (existsSync(path.join(root,'licenses','THIRD-PARTY-LICENSES.txt'))) cpSync(path.join(root,'licenses','THIRD-PARTY-LICENSES.txt'),dist('renderer','THIRD-PARTY-LICENSES.txt'));
   if (hasRenderer) {
+    cpSync(src('shared','avatars'),dist('renderer','avatars'),{recursive:true});
     for (const name of ['index.html', 'styles.css']) {
       if (existsSync(src('renderer', name))) cpSync(src('renderer', name), dist('renderer', name));
     }

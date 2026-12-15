@@ -5,6 +5,17 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+- Open a ticket’s recorded code from desktop or a paired phone. Changes made later stay out of the historical diff. The phone keeps implemented tasks in review until verification.
+- If a team lead becomes unavailable, forward the blocker and all parallel findings to the next manager. Recover committed replies after restart without resubmitting work.
+
+- Project group chats route plain messages to a selected lead or the head of the reporting tree. Explicit mentions still go to the named teammates.
+- Follow linked replies, open project tickets and inspect evidence from the board. Managers with assignment permission can delegate read-only work and collect results from their reports.
+- Pick an illustrated avatar for an agent. Its private browser uses the same sign-ins when opened manually or through the agent.
+
+- Open navigation and workspace tools with edge swipes in mobile chat. New conversations can start outside a folder or project.
+- Share a separate Android display with one desktop agent chat for up to 15 minutes.
+- Add Outlook, assigned Jira updates, Mattermost channels and read-only IMAP monitoring to the local inbox watcher.
+
 - Review pull request summaries, checks and files in a slide-in phone pane. Choose Open in GitHub to leave the conversation.
 
 - Open a named assistant directly from Chats and switch between conversations, projects and settings from the left sidebar on phones.

@@ -5,7 +5,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import type { Snapshot } from '../../agent-app/src/shared/protocol.ts';
-import { accessView, authorizeResource, canWriteProject, filterOutput, type AccessView } from './access.ts';
+import { accessView, authorizeResource, canSeeChat, canWriteProject, filterOutput, type AccessView } from './access.ts';
 import type { Accounts, Principal } from './auth/accounts.ts';
 import { AuthError, publicUser, RANK } from './auth/accounts.ts';
 import type { AuditLog } from './audit.ts';
@@ -148,6 +148,11 @@ async function serverCommand(ctx: RpcContext, principal: Principal, command: str
   return wrap(async () => {
     switch (command) {
       case 'server.me': return { user: publicUser(user), server: { version: ctx.version, name: ctx.orgName() }, via: principal.via };
+      case 'server.assistants.list': {
+        if (!ctx.runtime?.running) return { assistants: [] };
+        const view = await viewFor(ctx, user), snapshot = ctx.runtime.cachedSnapshot();
+        return { assistants: snapshot.chats.filter(chat => chat.assistant === true && !chat.archived && canSeeChat(view, chat)).map(chat => ({ id: chat.id, title: chat.title, status: chat.status, updatedAt: chat.updatedAt, ...(chat.assistantAvatar ? {assistantAvatar: chat.assistantAvatar} : {}), ...(chat.providerId ? {providerId: chat.providerId} : {}), ...(chat.model ? {model: chat.model} : {}) })) };
+      }
       case 'server.org.set': { need(user, 'owner', 'rename the organisation'); const name = cleanOrgName(i.name); await ctx.setOrgName(name); await ctx.audit.append({ actor: `user:${user.id}`, action: 'org.renamed', target: 'server', detail: { name } }); return { name }; }
       case 'server.password.change': await ctx.accounts.changePassword(user, str(i.current, 'current'), str(i.next, 'next')); return { ok: true };
       case 'server.status': need(user, 'admin', 'see server status'); return ctx.status();

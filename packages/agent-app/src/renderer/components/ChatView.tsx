@@ -1,3 +1,4 @@
+import {ProjectConversation,GroupReply,TeamFaces,LinkedThread} from './ProjectConversation';
 import {AssistantProfile} from './AssistantHome';
 import {InlineSession} from './ComputerPip';
 import {followReplyPull} from '../chatPulls';
@@ -137,21 +138,25 @@ function TimelineCardImpl({ item, nextAt, reveal, turn, tail=false, actions, edi
       return (
         <div className="user-message-row">
         {editing?<MessageEditor text={item.text} loadOptions={()=>invoke('chat.editOptions',{id:item.chatId,itemId:item.id})} loadRestore={()=>invoke('chat.editRestorePreview',{id:item.chatId,itemId:item.id})} onSubmit={editing.onSubmit} onCancel={editing.onCancel}/>
-          :<><UserMessage item={item} reveal={reveal===item.id}/><MessageMeta text={item.text} createdAt={item.createdAt} label="Copy message" actions={actions}/></>}
+          :<><UserMessage item={item} reveal={reveal===item.id}/><MessageMeta text={item.text} createdAt={item.createdAt} label="Copy message" actions={actions}/>
+          {typeof item.data?.groupRequestId==='string'&&<LinkedThread requestId={item.data.groupRequestId}/>}</>}
         {turn&&('live' in turn?<LiveTurnHeader since={turn.live}/>:<TurnHeader {...turn}/>)}</div>
       );
-    case 'assistant':
+    case 'assistant': {
       if (plan) return <PlanCard item={item}/>;
-      return (
+      const content = (
         <div className="msg msg-assistant">
-          {typeof item.data?.agentName==='string'&&typeof item.data?.sourceChatId==='string'&&<button type="button" className="group-author" title="Open agent run" onClick={()=>void selectChat(String(item.data?.sourceChatId))}>
-            <span aria-hidden="true">{item.data.agentName.slice(0,1)}</span>{item.data.agentName}
-          </button>}
+          {typeof item.data?.groupProblem==='string'&&<p className="group-blocker" role="status">{item.data.groupProblem}</p>}
           <MessageBody text={item.text} animate linkFiles reports chatId={item.chatId} />
           {gallery&&<TurnGallery chatId={item.chatId} paths={gallery}/>}
           {meta&&<MessageMeta text={item.text} createdAt={item.createdAt} label="Copy response" actions={actions}/>}
         </div>
       );
+      if(typeof item.data?.agentName==='string'&&typeof item.data.sourceChatId==='string'){
+        return <GroupReply taskId={typeof item.data.taskId==='string'?item.data.taskId:undefined} name={item.data.agentName} memberId={typeof item.data.agentMemberId==='string'?item.data.agentMemberId:undefined} run={item.data.sourceChatId}>{content}</GroupReply>;
+      }
+      return content;
+    }
     case 'reasoning': return <ReasoningRow item={item} nextAt={nextAt} reveal={reveal===item.id}/>;
     case 'tool': return <ToolCard item={item} reveal={reveal===item.id}/>;
     case 'approval': return <ApprovalCard item={item}/>;
@@ -527,11 +532,13 @@ export function ChatView(): React.ReactElement {
   const place = project?.name ?? folder?.name, placeTitle = project ? project.goal || project.name : folder?.path;
 
   return (
+    <ProjectConversation key={chat.id} projectId={project?.id} items={timeline.value??[]}>
     <div className={chat.assistant?'chat is-assistant':'chat'}>
       <header className="chat-head" data-scrolled={scrolled||undefined}>
         <StatusDot status={headStatus} showLabel={headStatus!=='idle'&&headStatus!=='completed'} />
         {chat.assistant?<AssistantProfile key={chat.id} chat={chat}/>:<ConversationTitle key={chat.id} chat={chat} folderPath={folder?.path}/>}
         {folder && <span className="chat-head-folder" title={folder.path}><Folder size={12} aria-hidden="true"/>{folder.name}</span>}
+        <TeamFaces/>
         <CompareChip chatId={chat.id}/>
         {(headStatus==='reconnecting'||stream.transport!=='connected')&&<ReconnectingPill/>}
       </header>
@@ -551,7 +558,7 @@ export function ChatView(): React.ReactElement {
         </div>
       ) : (timeline.value?.length ?? 0) === 0 ? (
         <div className="chat-empty chat-empty-timeline">
-          <h2 className="chat-empty-prompt">What should we build{place?<> in <u title={placeTitle}>{place}</u></>:null}?</h2>
+          <h2 className="chat-empty-prompt">{chat.assistant?'Message '+chat.title:project?'What should the team work on?':<>What should we build{place?<> in <u title={placeTitle}>{place}</u></>:null}?</>}</h2>
         </div>
       ) : (
         <Timeline key={`timeline:${chat.id}`} items={timeline.value ?? []} chatId={chat.id} onScrolled={setScrolled} running={chat.status==='running'||chat.status==='stopping'||!!state.sending[chat.id]} planMode={chat.mode==='plan'} />
@@ -561,6 +568,6 @@ export function ChatView(): React.ReactElement {
       <LocalServerCards key={`servers:${chat.id}`} chatId={chat.id}/>
       <Composer key={`composer:${chat.id}`} chat={chat} />
       <EnvironmentFooter key={`env:${chat.id}`} chat={chat} folder={folder} project={project} telemetry={state.contextTelemetry[chat.id]}/>
-    </div>
+    </div></ProjectConversation>
   );
 }

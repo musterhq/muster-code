@@ -71,7 +71,7 @@ test('while a turn runs Send becomes Stop, and Stop stops the turn on the comput
 });
 
 // Spec: MUS-SPEC-23-24E (docs/spec/clauses/23-mobile.md#mus-spec-23-24e)
-test('the composer shows its chips only while it is focused', async () => {
+test('the composer opens attachments on demand and keeps the model with send', async () => {
   const connection = fakeConnection({'chat.open': open('completed', items.slice(0, 1)), 'changes.list': {runId: null, files: [], truncated: false}});
   await render(<ChatScreen connection={connection} chatId="c1" pickAttachment={async () => null} />);
   await layOutTimeline();
@@ -80,8 +80,10 @@ test('the composer shows its chips only while it is focused', async () => {
   expect(screen.getByRole('button', {name: 'Send'})).toBeTruthy();
   for (const chip of ['Photo', 'Camera', 'File']) expect(screen.queryByRole('button', {name: chip})).toBeNull();
   await fireEvent(screen.getByTestId('composer-input'), 'focus');
+  expect(screen.queryByRole('button',{name:'Photo'})).toBeNull();
+  await press('Attach');
   for (const chip of ['Photo', 'Camera', 'File']) expect(screen.getByRole('button', {name: chip})).toBeTruthy();
-  await fireEvent(screen.getByTestId('composer-input'), 'blur');
+  await press('Attach');
   for (const chip of ['Photo', 'Camera', 'File']) expect(screen.queryByRole('button', {name: chip})).toBeNull();
 });
 
@@ -115,6 +117,22 @@ test('a person can share an assistant reply through the native chooser', async (
   await press('Share reply');
   expect(share).toHaveBeenCalledWith({message: 'The inspection is complete.', title: 'Muster'});
   share.mockRestore();
+});
+
+// Spec: MUS-SPEC-23-1049B (docs/spec/clauses/23-mobile.md#mus-spec-23-1049b)
+test('project chat mention affordance appends to the draft and groups selected agents once', async () => {
+  const project={...chat('completed'), projectId:'project-1'};
+  const connection=fakeConnection({'chat.open':{chat:project,items:[],revision:1,seq:0},'changes.list':{runId:null,files:[]},'chat.agents':{agents:[{id:'mira',name:'Mira',title:'Reviewer'}]},'chat.group':{}});
+  await render(<ChatScreen connection={connection} chatId="c1"/>);
+  await layOutTimeline();
+  await fireEvent.changeText(screen.getByTestId('composer-input'),'Review the failing test');
+  await fireEvent.press(screen.getByLabelText('Mention agent'));
+  expect(screen.getByTestId('composer-input').props.value).toBe('Review the failing test @');
+  await fireEvent.press(await screen.findByLabelText('Mention Mira'));
+  expect(screen.getByTestId('composer-input').props.value).toBe('Review the failing test @Mira ');
+  await fireEvent.press(screen.getByRole('button',{name:'Send'}));
+  expect(connection.calls.filter(call=>call.method==='chat.group')).toHaveLength(1);
+  expect(connection.calls.find(call=>call.method==='chat.group')?.params).toMatchObject({memberIds:['mira']});
 });
 
 // Spec: MUS-SPEC-23-1043D (docs/spec/clauses/23-mobile.md#mus-spec-23-1043d)

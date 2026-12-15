@@ -7,7 +7,7 @@ import {CircleCheck, CircleAlert} from 'lucide-react';
 import type {DeviceSetup, PlatformCheck} from '../../../shared/device-protocol';
 import {device as hostDevice} from '../../../shared/device-noun';
 import {invoke} from '../../bridge';
-import {closeSettings, notifyError, openTab} from '../../store';
+import {closeSettings, getState, notifyError, openTab} from '../../store';
 import {DEVICES_TAB_ID, devicesAvailable, setDeviceSetup, useDeviceUi, wireDeviceEvents} from '../../deviceSessions';
 import './devices.css';
 
@@ -25,6 +25,22 @@ function Check({label, check}: {label: string; check: PlatformCheck}) {
       {!check.available && check.fix?.length ? <ol className="device-fix">{check.fix.map(step => <li key={step}>{step}</li>)}</ol> : null}
       {!check.available && check.detail ? <span className="device-check-detail">{check.detail}</span> : null}</span>
   </li>;
+}
+function AndroidWorkspaceControl() {
+  const [phones,setPhones]=useState<Array<{serial:string;name:string}>>([]),[apps,setApps]=useState<string[]>([]),[serial,setSerial]=useState(''),[app,setApp]=useState(''),[active,setActive]=useState<{active:boolean;chatId?:string;app?:string}>({active:false}),[busy,setBusy]=useState(false);
+  const chat=getState().snapshot?.chats.find(item=>item.id===getState().activeChatId);
+  useEffect(()=>{let live=true;void invoke('devices.androidWorkspace',{action:'list'}).then(result=>{if(live)setPhones(result.phones??[]);},notifyError);return()=>{live=false;};},[]);
+  useEffect(()=>{if(!serial){setApps([]);return;}let live=true;void invoke('devices.androidWorkspace',{action:'list',serial}).then(result=>{if(live)setApps(result.apps??[]);},notifyError);return()=>{live=false;};},[serial]);
+  useEffect(()=>{let live=true;const poll=()=>void invoke('devices.androidWorkspace',{action:'status'}).then(result=>{if(live)setActive(result);},()=>undefined);poll();const timer=window.setInterval(poll,2000);return()=>{live=false;window.clearInterval(timer);};},[]);
+  const run=async(action:'start'|'stop')=>{setBusy(true);try{const result=await invoke('devices.androidWorkspace',{action,serial:serial||undefined,app:app||undefined,chatId:chat?.id});setActive(result);}catch(cause){notifyError(cause);}finally{setBusy(false);}};
+  return <div className="android-workspace-control" role="group" aria-label="Android workspace">
+    <div className="android-workspace-heading"><div><strong>Android workspace</strong><span>Share the selected phone with the active chat.</span></div><span className={`device-status ${active.active?'is-live':''}`}>{active.active?'Running':'Stopped'}</span></div>
+    <p className="android-workspace-warning">The agent can see and change app data on this phone. Choose a phone and app before starting.</p>
+    <label className="android-workspace-field">Phone<select aria-label="Android phone" value={serial} onChange={event=>{setSerial(event.target.value);setApp('');}}><option value="">Choose a phone</option>{phones.map(phone=><option key={phone.serial} value={phone.serial}>{phone.name}</option>)}</select></label>
+    <label className="android-workspace-field">App<select aria-label="Android app" value={app} onChange={event=>setApp(event.target.value)} disabled={!serial}><option value="">Choose an app</option>{apps.map(item=><option key={item} value={item}>{item}</option>)}</select></label>
+    <div className="android-workspace-chat">Active chat <strong>{chat?.title??'No chat selected'}</strong></div>
+    <div className="android-workspace-actions"><button type="button" className="pip-action is-primary" disabled={busy||active.active||!serial||!app||!chat} onClick={()=>void run('start')}>Start</button><button type="button" className="pip-action" disabled={busy||!active.active} onClick={()=>void run('stop')}>Stop</button></div>
+  </div>;
 }
 
 export function DeviceSettings(): React.ReactElement {
@@ -61,6 +77,7 @@ export function DeviceSettings(): React.ReactElement {
       <Row title="Let agents use devices" description="Agents in Agent mode can list devices, open one (you watch it live), take screenshots, tap and type. Read-only chats can only look. Project tool rules and approvals apply, and Take control pauses an agent at any time.">
         <Toggle label="Let agents use devices" checked={setup.agentControl} disabled={busy || !setup.enabled} onChange={on => void run(() => invoke('devices.configure', {agentControl: on}))}/>
       </Row>
+      {setup.enabled&&setup.agentControl?<AndroidWorkspaceControl/>:null}
       </div>
       <div className="preference-group"><Row title="Realistic device models in 3D" description={<>Downloads device models from apple.com the first time a 3D view needs one, checks each file and converts it on {noun.lower}; Muster never ships them. Off, or offline: Muster's own device shapes.{setup.appleModels && setup.models.some(model => model.state === 'failed') ? <span className="device-check-detail">{setup.models.find(model => model.state === 'failed')?.error}</span> : null}</>}>
         <Toggle label="Realistic device models in 3D" checked={setup.appleModels} disabled={busy || !setup.enabled} onChange={on => void run(() => invoke('devices.configure', {appleModels: on}))}/>

@@ -16,6 +16,16 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-14-1058G](14-agents-skills-plugins-and-automations.md#mus-spec-14-1058g) | Drop unknown services, constrain counters, and replace malformed states with a generic error. | [`an invalid watcher cannot impersonate a healthy source or display raw diagnostics`](../../../packages/agent-app/tests/assistant-monitoring.test.ts) |
+| [MUS-SPEC-14-1063A](14-agents-skills-plugins-and-automations.md#mus-spec-14-1063a) | Keep the selected character and reject unrecognized keys. | [`project roster avatar keys persist through add and update and reject unknown values`](../../../packages/agent-app/tests/project-team-avatar.test.ts) |
+| [MUS-SPEC-14-1062A](14-agents-skills-plugins-and-automations.md#mus-spec-14-1062a) | Preserve valid choices and reject arbitrary paths. | [`named assistant avatars persist, map to mobile summaries and reject unsupported values`](../../../packages/agent-app/tests/assistant-avatar.test.ts) |
+| [MUS-SPEC-14-1061A](14-agents-skills-plugins-and-automations.md#mus-spec-14-1061a) | Admit only the configured number of simultaneous computers. | [`simultaneous private computer starts respect configured capacity without changing the default`](../../../packages/agent-app/tests/scoped-computers.test.ts) |
+| [MUS-SPEC-14-1058F](14-agents-skills-plugins-and-automations.md#mus-spec-14-1058f) | Ignore history and own posts, and isolate channel cursors. | [`Mattermost polling skips history, own posts, duplicates and isolates account cursors`](../../../packages/agent-app/tests/mattermost-poll.test.ts) |
+| [MUS-SPEC-14-1058D](14-agents-skills-plugins-and-automations.md#mus-spec-14-1058d) | Reject ungated requests and deliver the approved item once. | [`external inbox updates require agent approval and reach the paired phone once after restart`](../../../packages/agent-app/tests/wave2-automations.test.ts) |
+| [MUS-SPEC-14-1058E](14-agents-skills-plugins-and-automations.md#mus-spec-14-1058e) | Preserve each account and distinguish missing services. | [`assistant sources show every supported watcher and preserve live account state`](../../../packages/agent-app/tests/assistant-home-sources.test.tsx) |
+| [MUS-SPEC-14-1058C](14-agents-skills-plugins-and-automations.md#mus-spec-14-1058c) | Read new matching messages without changing flags. | [`IMAP poll uses UIDVALIDITY, skips history, filters senders and never writes flags`](../../../packages/agent-app/tests/imap-poll.test.ts) |
+| [MUS-SPEC-14-1058B](14-agents-skills-plugins-and-automations.md#mus-spec-14-1058b) | Skip its previous state and deliver its next update. | [`Atlassian polling establishes a cursor without importing history and delivers later assigned updates`](../../../packages/agent-app/tests/atlassian-poll.test.ts) |
+| [MUS-SPEC-14-1058A](14-agents-skills-plugins-and-automations.md#mus-spec-14-1058a) | Ignore existing messages and allow only trusted continuation URLs. | [`Outlook delta polling establishes a baseline, follows safe links and deduplicates through the inbox`](../../../packages/agent-app/tests/outlook-poll.test.ts) |
 | [MUS-SPEC-14-1015B](14-agents-skills-plugins-and-automations.md#mus-spec-14-1015b) | Explicit all-chat mode never mixes accounts or replays the same message. | [`each Gmail account and personal chat has an independent inbox cursor and message identity`](../../../packages/agent-app/tests/wave2-automations.test.ts) |
 | [MUS-SPEC-14-1015A](14-agents-skills-plugins-and-automations.md#mus-spec-14-1015a) | Reject untrusted senders and deduplicate application events. | [`allowed inbox events reach an assistant approval once across retries and restart`](../../../packages/agent-app/tests/wave2-automations.test.ts) |
 | [MUS-SPEC-14-1031A](14-agents-skills-plugins-and-automations.md#mus-spec-14-1031a) | Connection refusal returns an event to pending, while ambiguous delivery stays held for content-free reconciliation. | [`host refusal returns an inbox event to pending for a later drain`](../../../packages/agent-app/tests/inbox-recovery.test.ts) |
@@ -1341,4 +1351,114 @@ An agent can hand a task to a child chat on any provider and model the user has 
 - Test: `packages/agent-app/tests/wave2-automations.test.ts::LinkedIn notices retain Gmail identity and the original sender restrictions`
 - Environment: Isolated signed listener and synthetic Gmail metadata.
 - Known gaps: Native LinkedIn inbox access requires separate authorization.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-1058a"></a>
+#### MUS-SPEC-14-1058A: Outlook delta polling establishes a baseline, follows safe links and deduplicates through the inbox
+
+- Precondition: An Outlook account has a Graph delta feed.
+- Action: Outlook delta polling establishes a baseline, follows safe links and deduplicates through the inbox.
+- Expected result: Ignore existing messages and allow only trusted continuation URLs.
+- Test: `packages/agent-app/tests/outlook-poll.test.ts::Outlook delta polling establishes a baseline, follows safe links and deduplicates through the inbox`
+- Environment: Local automated tests with controlled inputs.
+- Known gaps: Live accounts and physical hardware require separate verification.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-1058b"></a>
+#### MUS-SPEC-14-1058B: Atlassian polling establishes a cursor without importing history and delivers later assigned updates
+
+- Precondition: A Jira account has an existing assigned issue.
+- Action: Atlassian polling establishes a cursor without importing history and delivers later assigned updates.
+- Expected result: Skip its previous state and deliver its next update.
+- Test: `packages/agent-app/tests/atlassian-poll.test.ts::Atlassian polling establishes a cursor without importing history and delivers later assigned updates`
+- Environment: Local automated tests with controlled inputs.
+- Known gaps: Live accounts and physical hardware require separate verification.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-1058c"></a>
+#### MUS-SPEC-14-1058C: IMAP poll uses UIDVALIDITY, skips history, filters senders and never writes flags
+
+- Precondition: A mailbox provides stable UID values and a sender filter.
+- Action: IMAP poll uses UIDVALIDITY, skips history, filters senders and never writes flags.
+- Expected result: Read new matching messages without changing flags.
+- Test: `packages/agent-app/tests/imap-poll.test.ts::IMAP poll uses UIDVALIDITY, skips history, filters senders and never writes flags`
+- Environment: Local automated tests with controlled inputs.
+- Known gaps: Live accounts and physical hardware require separate verification.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-1058e"></a>
+#### MUS-SPEC-14-1058E: assistant sources show every supported watcher and preserve live account state
+
+- Precondition: Two accounts use the same service.
+- Action: Open agent connections.
+- Expected result: Preserve each account and distinguish missing services.
+- Test: `packages/agent-app/tests/assistant-home-sources.test.tsx::assistant sources show every supported watcher and preserve live account state`
+- Environment: Local test harness with controlled inputs.
+- Known gaps: Live accounts and packaged releases require separate testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-1058d"></a>
+#### MUS-SPEC-14-1058D: external inbox updates require agent approval and reach the paired phone once after restart
+
+- Precondition: Signed watchers feed a private named agent.
+- Action: Restart delivery, accept the request on a paired phone and read the answer.
+- Expected result: Reject ungated requests and deliver the approved item once.
+- Test: `packages/agent-app/tests/wave2-automations.test.ts::external inbox updates require agent approval and reach the paired phone once after restart`
+- Environment: Local test harness with controlled inputs.
+- Known gaps: Live accounts and packaged releases require separate testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-1058f"></a>
+#### MUS-SPEC-14-1058F: Mattermost polling skips history, own posts, duplicates and isolates account cursors
+
+- Precondition: A server has a selected channel with existing posts.
+- Action: Poll it twice and repeat under another account.
+- Expected result: Ignore history and own posts, and isolate channel cursors.
+- Test: `packages/agent-app/tests/mattermost-poll.test.ts::Mattermost polling skips history, own posts, duplicates and isolates account cursors`
+- Environment: Local test harness with controlled inputs.
+- Known gaps: Live accounts and packaged releases require separate testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-1061a"></a>
+#### MUS-SPEC-14-1061A: simultaneous private computer starts respect configured capacity without changing the default
+
+- Precondition: Several independent workspaces start together.
+- Action: Compare default, smaller and larger installation limits.
+- Expected result: Admit only the configured number of simultaneous computers.
+- Test: `packages/agent-app/tests/scoped-computers.test.ts::simultaneous private computer starts respect configured capacity without changing the default`
+- Environment: Local test harness with controlled inputs.
+- Known gaps: Live accounts and packaged releases require separate testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-1062a"></a>
+#### MUS-SPEC-14-1062A: named assistant avatars persist, map to mobile summaries and reject unsupported values
+
+- Precondition: A person creates a named agent.
+- Action: Choose a character, change it, and try an unsupported value.
+- Expected result: Preserve valid choices and reject arbitrary paths.
+- Test: `packages/agent-app/tests/assistant-avatar.test.ts::named assistant avatars persist, map to mobile summaries and reject unsupported values`
+- Environment: Local test harness with controlled inputs.
+- Known gaps: Live accounts and packaged releases require separate testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-1063a"></a>
+#### MUS-SPEC-14-1063A: project roster avatar keys persist through add and update and reject unknown values
+
+- Precondition: A project has a specialist.
+- Action: Add and update an avatar in the roster.
+- Expected result: Keep the selected character and reject unrecognized keys.
+- Test: `packages/agent-app/tests/project-team-avatar.test.ts::project roster avatar keys persist through add and update and reject unknown values`
+- Environment: Local test harness with controlled inputs.
+- Known gaps: Live accounts and packaged releases require separate testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-1058g"></a>
+#### MUS-SPEC-14-1058G: an invalid watcher cannot impersonate a healthy source or display raw diagnostics
+
+- Precondition: A monitor has malformed provider and status data.
+- Action: Render its health summary.
+- Expected result: Drop unknown services, constrain counters, and replace malformed states with a generic error.
+- Test: `packages/agent-app/tests/assistant-monitoring.test.ts::an invalid watcher cannot impersonate a healthy source or display raw diagnostics`
+- Environment: Local test harness with controlled inputs.
+- Known gaps: Live accounts and packaged releases require separate testing.
 - Evidence: UNVERIFIED

@@ -1,0 +1,5 @@
+import assert from 'node:assert/strict';import {test} from 'node:test';import {groupInstructions,parseHandoffs} from '../src/runtime/group-routing.ts';
+const members=[{id:'a',name:'Mira',title:'QA'},{id:'b',name:'Robin',title:'Backend'},{id:'c',name:'Alex'}];
+// Spec: MUS-SPEC-12-1064A (docs/spec/clauses/12-projects-orgs-and-tasks.md#mus-spec-12-1064a)
+test('final handoff lines parse only eligible agents and explicit sequential routes',()=>{const prompt=groupInstructions(members);assert.match(prompt,/Mira/);assert.deepEqual(parseHandoffs('I will coordinate.\n\n@Mira: Check tests\n@Robin → @Alex: Fix the API.',members).assignments,[{id:'a',name:'Mira',text:'Check tests'},{id:'b',name:'Robin',text:'Fix the API.',next:[{id:'c',name:'Alex'}]}]);});
+test('handoff parser ignores prose, code and quotes and rejects unknown or duplicate names',()=>{assert.deepEqual(parseHandoffs('Email @Mira: no\n```\n@Mira: code\n```',members).assignments,[]);assert.match(parseHandoffs('@Nope: task',members).error??'',/unavailable/i);assert.match(parseHandoffs('@Mira: one\n@Mira: two',members).error??'',/same agent/i);});

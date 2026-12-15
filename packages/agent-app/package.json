@@ -44,6 +44,7 @@
     "docx": "^9.15.3",
     "dompurify": "3.4.17",
     "exceljs": "^4.4.0",
+    "imapflow": "2.15.0",
     "katex": "^0.19.1",
     "lucide-react": "1.72.0",
     "mdast-util-math": "file:patched-packages/mdast-util-math",

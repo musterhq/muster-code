@@ -116,3 +116,13 @@ copied into each viewer outside React, so the view re-renders only when the pict
 rotation). `scripts/readme-shots/device-perf.mjs` measures it in headless Chrome: at 30 fps over 5 s, flat view script
 time 1.6 ms (96 ms before frames bypassed React), 3D view 49 ms (149 ms), PiP card 1.5 ms (22 ms), zero React commits per
 frame, and no animation frames or long tasks while idle.
+
+### Separate Android app display
+
+In a writable agent chat, open Settings → Integrations → Devices. With Devices and agent control enabled, choose a connected Android phone and launcher app, then Start. The desktop needs adb and scrcpy with new-display support. Close the selected app on the primary display first. The new display uses the same Android account and app data. It is not a separate user profile. Some apps may refuse secondary displays.
+
+Only the originating chat can address the workspace. Close its window or press Stop to end the session. The display expires after 15 minutes. Input and captures check the selected app and display on each operation. The normal physical phone entry remains unavailable to agent tools.
+
+### Concurrent private computers
+
+Desktop admits two running or starting sandboxes per installation by default. Set the positive integer environment variable `MUSTER_MAX_RUNNING_COMPUTERS` before launch to choose a different limit for a dedicated host. Budget memory, CPU, disk and process limits across the whole set. This is separate from project task concurrency. The private browser uses a persistent desktop browser partition for each named agent. It does not place the browser inside the Linux container.
