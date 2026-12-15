@@ -1,3 +1,4 @@
+import {DEFAULT_AGENT_ID,type ProjectMember} from '../../shared/domains/project-team-protocol';
 import { ArrowUp, AtSign, BookmarkPlus, Boxes, Brain, Check, ChevronDown, CircleAlert, CircleDot, Cpu, FilePlus, FileText, Folder, FolderKanban, Gauge, GitBranch, GitCompare, Globe, Goal, Lightbulb, LoaderCircle, MessageSquarePlus, Monitor, MessagesSquare, Mic, Paperclip, PenLine, Pencil, Plus, Search, Server, Shrink, Sparkles, Square, SquarePen, SquareTerminal, X, type LucideIcon } from 'lucide-react';
 import { MemoryRecallChip } from './MemoryRecallChip';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -327,6 +328,26 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
   const slash = popoverBlocked ? null : readSlashQuery(text, caret);
   const mention = popoverBlocked || slash || chipAtCaret ? null : readMentionQuery(text, caret);
   const mentionQuery = mention?.query ?? '';
+  const [roster,setRoster]=useState<ProjectMember[]>([]);
+  const [tags,setTags]=useState<{chatId:string;member:ProjectMember}[]>([]);
+  const groupSending=useRef(false);
+  const mentionProject=mention&&project&&!project.archived&&(project.primaryFolderId??project.folderIds[0])===chat.folderId?project.id:null;
+  useEffect(()=>{
+    let live=true;
+    if(mentionProject)void invoke('project.members.list',{projectId:mentionProject}).then(result=>{
+      if(live)setRoster((result?.members??[]).filter(m=>m.kind==='agent'&&m.id!==DEFAULT_AGENT_ID&&!m.pendingAt&&!m.revokedAt&&!m.pausedAt));
+    },()=>{if(live)setRoster([]);});
+    return ()=>{live=false;};
+  },[mentionProject]);
+  const recipients=tags.filter(t=>{
+    if(t.chatId!==chat.id||t.member.projectId!==project?.id)return false;
+    const token='@'+t.member.name;
+    for(let at=text.indexOf(token);at>=0;at=text.indexOf(token,at+token.length)){
+      if((at===0||/\s/.test(text[at-1]))&&(!text[at+token.length]||/[\s,.:!?]/.test(text[at+token.length])))return true;
+    }
+    return false;
+  });
+  const groupKey=useRef({key:'',requestId:''});
   const mentionEntries = useMentionEntries(folderId, mentionQuery, Boolean(mention));
   const readyAttachments = attachments.filter(item => item.state === 'ready' && item.ref);
   const readyIds = readyAttachments.map(item => item.ref!.id);
@@ -543,6 +564,20 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
   const submit = () => {
     // While the agent waits on a question, the composer text is its custom answer (the arrow is Next/Submit too).
     if (questionFlow && !questionFlow.collapsed) { void answerQuestion(); return; }
+    if(recipients.length&&project){
+      if(groupSending.current||composing.current||sending)return;
+      if(running||recoveryNeeded||chat.archived){flash('Wait for this chat to finish before sending to agents.');return;}
+      if(attachments.length||contextChips.length||chips.length){flash('Send agent mentions separately from files and tools.');return;}
+      const memberIds=recipients.map(t=>t.member.id);
+      const key=JSON.stringify([chat.id,text,memberIds]);
+      if(groupKey.current.key!==key)groupKey.current={key,requestId:crypto.randomUUID()};
+      groupSending.current=true;
+      void invoke('project.team.message',{projectId:project.id,chatId:chat.id,text,memberIds,requestId:groupKey.current.requestId}).then(()=>{
+        groupKey.current={key:'',requestId:''};
+        if(currentDraft.current.chatId===chat.id&&currentDraft.current.text===text){clearIfUnchanged(text);setTags([]);}
+      },notifyError).finally(()=>{groupSending.current=false;});
+      return;
+    }
     if (noProvider && !running) { setConnectAsk(true); return; }
     if (!hasPayload || composing.current || sending || modelPending.current || settingsPending.current || chat.archived || recoveryNeeded) return;
     if (staging) { flash('Waiting for attachments to finish uploading'); return; }
@@ -1004,12 +1039,19 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
     const sketchScore = q ? scoreItem('sketch', 'draw drawing', q) : null;
     const tools: MenuRow[] = sketchScore === null || chat.archived ? [] : [{ key: 'tool:sketch', section: 'Tools', label: 'Sketch', description: 'Draw a sketch', icon: <PenLine size={15} />, score: sketchScore,
       run: () => { if (mentionRange) replaceRange(mentionRange.start, mentionRange.end, ''); openSketch(); } }];
-    return buildMentionRows({
+    const agents:MenuRow[]=!mentionProject?[]:roster.filter(m=>m.projectId===mentionProject&&m.name.toLowerCase().includes(q.toLowerCase())).slice(0,8).map(member=>({
+      key:'agent:'+member.id,section:'Project agents',label:member.name,description:member.title||'Agent',icon:<AtSign size={15}/>,score:0,
+      run:()=>{if(!mentionRange)return;
+        setTags(prev=>[...prev.filter(t=>t.chatId===chat.id&&t.member.id!==member.id),{chatId:chat.id,member}]);
+        replaceRange(mentionRange.start,mentionRange.end,'@'+member.name+' ');
+      }
+    }));
+    return [...agents,...buildMentionRows({
       query: q, files: mentionEntries.entries ?? [], plugins,
       onFile: entry => insertChip({ token: chipToken(entry.kind === 'directory' ? 'folder' : 'file', entry.path), kind: entry.kind === 'directory' ? 'folder' : 'file', id: entry.path, label: baseFileName(entry.path) }, mentionRange),
       onPlugin: plugin => invokePlugin(plugin, mentionRange),
       extra: [{ title: 'Recent chats', rows: chats }, { title: 'Tools', rows: tools }],
-    });
+    })];
   })();
 
   const plusRows: MenuRow[] = menu !== 'plus' ? [] : buildAddRows({
@@ -1184,6 +1226,7 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
       <button type="button" aria-label="Discard paste" onClick={() => { setLargePaste(null); input.current?.focus(); }}><X size={12} /></button>
     </div>}
     <ContextStrip chips={shownContext} onRemove={id => { setContext(current => current.filter(chip => chip.id !== id)); requestAnimationFrame(() => input.current?.focus()); }} onOpenSource={openContextSource} />
+    {recipients.length>0&&<div className="group-recipients" role="status"><AtSign size={14}/>{recipients.map(t=>t.member.name).join(', ')} · Read only</div>}
     <div className={`composer-field${tokenRanges.length ? ' has-chips' : ''}`} onMouseMove={onFieldMouseMove} onMouseLeave={() => setChipHover(null)}>
       {tokenRanges.length > 0 && <ChipMirror text={text} ranges={tokenRanges} selected={selection} plugins={state.plugins.value ?? []} mirror={mirror} hint={promptHint || undefined} />}
       <textarea ref={input} dir="auto" data-testid="composer-input" className={`composer-input${answering && questionFlow!.question.isSecret ? ' is-secret' : ''}`} aria-label={answering ? 'Answer' : 'Message'} readOnly={chat.archived}

@@ -68,3 +68,22 @@ test('one reviewed team plan runs only its assignments and waits for verified ev
   assert.ok(h.calls.every(c=>c.permission==='read-only'));
   assert.match(h.calls[2]!.prompt,/Checked batch delta 425/);
 });
+
+// Spec: MUS-SPEC-12-999A (docs/spec/clauses/12-projects-orgs-and-tasks.md#mus-spec-12-999a)
+test('tag two project agents and get both answers in the original chat',async t=>{
+  const h=await wave1(t), projectId=h.project.id;
+  const a=await h.member('Alex'), b=await h.member('Robin');
+  await h.member('Unaddressed');
+  const chat=await h.s.invoke('chat.create',{projectId,folderId:h.folder.id});
+  const msg={projectId,chatId:chat.id,requestId:'group-one',text:'@Alex @Robin Check totals',memberIds:[a.id,b.id]};
+  await assert.rejects(h.s.invoke('project.team.message',{...msg,memberIds:[a.id,'absent']}),/active agents/);
+  const result=await h.s.invoke('project.team.message',msg);
+  assert.deepEqual(await h.s.invoke('project.team.message',msg),result);
+  for(const key of result.tasks)await h.settled(key,'implemented','review');
+  const items=(await h.s.invoke('chat.timeline',{id:chat.id})).items;
+  assert.equal(items.filter(i=>i.kind==='user'&&i.text===msg.text).length,1);
+  const answers=items.filter(i=>i.kind==='assistant');
+  assert.deepEqual(answers.map(i=>i.data?.agentName).sort(),['Alex','Robin']);
+  assert.ok(answers.every(i=>i.text.trim()&&i.data?.sourceChatId));
+  assert.equal(h.calls.length,2);
+});

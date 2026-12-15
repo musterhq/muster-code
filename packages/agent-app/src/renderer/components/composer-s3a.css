@@ -107,3 +107,8 @@ div.composer .composer-input.is-secret { -webkit-text-security: disc; }
   .composer-project:has(+ .composer-terminals) { max-width:112px; }
   .composer-project + .composer-terminals > span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
 }
+.group-recipients,.group-author { display:flex; align-items:center; gap:7px; font-size:var(--fs-13); }
+.group-recipients { padding:8px 12px 0; color:var(--text-dim); overflow-wrap:anywhere; }
+.group-author { margin:12px 0 6px; color:var(--text); font-weight:600; }
+.group-author:hover { color:var(--accent); }
+.group-author span { display:grid; place-items:center; width:24px; height:24px; border-radius:50%; background:color-mix(in srgb,var(--accent) 18%,var(--bg)); color:var(--accent); }

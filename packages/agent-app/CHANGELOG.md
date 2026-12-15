@@ -5,6 +5,7 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+- Mention project agents in chat to get named read-only responses. Toggle extra browser tools, try editable sandbox commands and read inline reports without a frame.
 - Open a code review, a test browser with separate project cookies, a project sandbox or a local terminal alongside the conversation.
 - Queue independent read-only assignments from a local project. A lead combines the findings once each result is verified.
 - Open local projects on goals, current tasks, decisions and reporting lines. Load historical charts on demand. Search project settings and expand app setup when needed.

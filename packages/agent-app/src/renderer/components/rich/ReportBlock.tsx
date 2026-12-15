@@ -26,7 +26,8 @@ export default function ReportBlock({source: original, variant, onOpenInTab, cha
   const edit = useVisualEditing({chatId, visual, original, title: originalTitle, canvasKind: 'html', variant});
   const source = edit.source ?? original;
   const title = useMemo(() => reportTitle(source), [source]);
-  const themed = useMemo(() => usesThemeVariables(source), [source]);
+  // Plain fragments inherit the reading surface. Respect authored palettes and linked styles.
+  const themed = useMemo(() => usesThemeVariables(source) || !/(?:<(?:style|link|script|canvas|svg)\b|\b(?:color|background(?:-color)?|bgcolor)\s*[:=])/i.test(source), [source]);
   const key = useMemo(() => `report:${themed ? 'themed:' : ''}${richHash(source)}`, [source, themed]);
   const [height, setHeight] = useState<number | null>(null);
   const {zoom, extras} = usePageZoom();

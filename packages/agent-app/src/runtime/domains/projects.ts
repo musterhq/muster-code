@@ -510,12 +510,25 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
     lastPacket.delete(chat.id);
     if (started) changed(chat.projectId);
   });
+  function appendGroup(chatId:string,kind:'user'|'assistant',text:string,data:Record<string,unknown>){
+    const after=ctx.store.timelineRevision(chatId);
+    ctx.store.appendItem(chatId,kind,text,'completed',data);
+    ctx.emit({type:'timelinePatch',chatId,patch:{...ctx.store.timelineChanges(chatId,after),after}});
+  }
   ctx.hooks.onRunSettled(({ chat, status }) => {
     if (!chat.projectId || disposed) return;
     const { tasks: store, scheduler: s } = open(), reason = s.takeBudgetReason(chat.id), task = store.taskByRunChat(chat.id);
     if (reason && task) store.annotateRun(task.id, reason);
     if (task || store.coordinator(chat.projectId) === chat.id) changed(chat.projectId, task?.id ?? '');
     gov.settled(chat, status);
+    const target=task&&store.groupRecipient(task);
+    if(task&&target&&ctx.store.chat(target.chatId)?.projectId===chat.projectId){
+      const answer=status==='completed'?ctx.store.lastAssistantItem(chat.id)?.text:undefined;
+      appendGroup(target.chatId,'assistant',answer||'I could not complete this request. Open the run to check what happened.',{
+        agentName:target.name,sourceChatId:chat.id,groupRequestId:target.requestId,taskId:task.id
+      });
+      store.markDelivered(task.id);
+    }
   });
 
   // ── Read model ────────────────────────────────────────────────────────────
@@ -690,6 +703,24 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
       'project.work': input => { const limit = input.activityLimit === undefined ? 100 : Number(input.activityLimit); if (!Number.isSafeInteger(limit) || limit < 1 || limit > 200) throw new Error('Invalid limit.'); return work(project(input), limit); },
       'project.tasks.get': input => view(project(input), id(input.id)),
       'project.origin.get': input => ({ firstActivity: open().tasks.firstActivity(project(input)) }),
+      'project.team.message': input => {
+        const projectId=project(input),chatId=id(input.chatId),requestId=id(input.requestId);
+        const details=toDetails(row(projectId)),chat=ctx.store.chat(chatId);
+        if(!chat||chat.projectId!==projectId||chat.archived||details.archived||!details.primaryFolderId||chat.folderId!==details.primaryFolderId)throw Error('Use an active chat in the primary project folder.');
+        if(!['idle','completed','failed','interrupted'].includes(chat.status))throw Error('Wait for this conversation to finish.');
+        const message=text(input.text,'group message',3000).trim();
+        const selected=ids(input.memberIds,'agents');
+        if(!message||!selected.length||selected.length>8||new Set(selected).size!==selected.length)throw Error('Address one to eight agents.');
+        const agents=selected.map(memberId=>{
+          const agent=team.member(projectId,memberId);
+          if(!agent||agent.kind!=='agent'||agent.revokedAt||agent.pausedAt||agent.pendingAt)throw Error('Choose active agents from this project.');
+          return {id:memberId,name:agent.name};
+        });
+        const result=open().tasks.groupMessage(projectId,chatId,requestId,message,agents);
+        if(result.fresh)appendGroup(chatId,'user',message,{groupRequestId:requestId,groupTasks:result.tasks});
+        changed(projectId,result.tasks[0]);
+        return {tasks:result.tasks};
+      },
       'project.team.launch': input => {
         const projectId = project(input), details = toDetails(row(projectId));
         if (details.archived || !details.primaryFolderId) throw Error('Choose an active project with a folder.');

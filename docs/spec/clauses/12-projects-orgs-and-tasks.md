@@ -19,6 +19,7 @@ Boundaries:
 | [MUS-SPEC-12-993A](12-projects-orgs-and-tasks.md#mus-spec-12-993a) | The team runs once, unrelated tasks stay idle, and the lead receives reviewed findings only after all dependencies are verified. | [`one reviewed team plan runs only its assignments and waits for verified evidence`](../../../packages/agent-app/tests/wave1-identity.test.ts) |
 | [MUS-SPEC-12-993B](12-projects-orgs-and-tasks.md#mus-spec-12-993b) | The named lead and specialist are editable before launch. Closing the plan starts no work. | [`preview assignments on project home before starting a team`](../../../packages/agent-app/tests/projects-parity-components.tsx) |
 | [MUS-SPEC-12-997A](12-projects-orgs-and-tasks.md#mus-spec-12-997a) | Open the workspace without leaving the project. Show its folder and avoid starting an unrelated shell. | [`project workspace offers scoped review, test browsing and terminal selection`](../../../packages/agent-app/tests/projects-parity-components.tsx) |
+| [MUS-SPEC-12-999A](12-projects-orgs-and-tasks.md#mus-spec-12-999a) | Only tagged agents run. Retrying the same message creates no duplicates and both replies retain their agent identity. | [`tag two project agents and get both answers in the original chat`](../../../packages/agent-app/tests/wave1-identity.test.ts) |
 | [MUS-SPEC-12-994A](12-projects-orgs-and-tasks.md#mus-spec-12-994a) | The task, team and reporting line appear immediately. A historical read occurs only on explicit expansion. Project settings filter to the matching section. | [`project home shows the current work and reporting line without fetching historical charts`](../../../packages/agent-app/tests/projects-parity-components.tsx) |
 | [MUS-SPEC-12-984B](12-projects-orgs-and-tasks.md#mus-spec-12-984b) | Show the file being approved. | [`file approvals show the complete path and all decision controls in a narrow task`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
 | [MUS-SPEC-12-984A](12-projects-orgs-and-tasks.md#mus-spec-12-984a) | One request across tasks and Inbox. | [`a task approval has one live identity from Inbox to decision and becomes a review`](../../../packages/agent-app/tests/project-dispatch.test.ts) |
@@ -571,4 +572,15 @@ Boundaries:
 - Test: `packages/agent-app/tests/projects-parity-components.tsx::project workspace offers scoped review, test browsing and terminal selection`
 - Environment: Project renderer.
 - Known gaps: Native views checked separately in Electron.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-999a"></a>
+#### MUS-SPEC-12-999A: tag two project agents and get both answers in the original chat
+
+- Precondition: A local project chat has two roster agents.
+- Action: Address both and reopen the original conversation.
+- Expected result: Only tagged agents run. Retrying the same message creates no duplicates and both replies retain their agent identity.
+- Test: `packages/agent-app/tests/wave1-identity.test.ts::tag two project agents and get both answers in the original chat`
+- Environment: Local project service with scripted agents.
+- Known gaps: Hosted model responses vary.
 - Evidence: UNVERIFIED

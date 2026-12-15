@@ -115,3 +115,9 @@
 .pw .pw-shell { border-top:1px solid var(--hairline); padding:6px 12px; font-size:var(--fs-12); }
 .pw .pw-shell span { flex:1; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
 .pw .pw-shell button { color:var(--text-dim); }
+.sbx-examples { display:flex; flex-wrap:wrap; gap:6px; padding:8px 12px; }
+.sbx-examples button { color:var(--text-dim); background:var(--bg-hover); border-radius:16px; padding:7px 12px; font-size:var(--fs-12); }
+.sbx-examples button:hover { background:var(--bg-active); color:var(--text); }
+.sbx .sbx-input { margin:6px 10px 12px; border:0; border-radius:16px; background:color-mix(in srgb,var(--text) 7%,var(--bg)); }
+.sbx .sbx-bar,.sbx .sbx-head { border:0; background:transparent; }
+.sbx .sbx-bar button,.sbx .sbx-run-button { border-radius:16px; padding:6px 10px; }

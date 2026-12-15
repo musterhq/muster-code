@@ -1,7 +1,7 @@
 import {DesktopOnlyState} from './DesktopOnlyState';
 import {isWebHost} from '../webHost.ts';
 import React,{useCallback,useEffect,useRef,useState,useSyncExternalStore} from 'react';
-import {AppWindow,ArrowLeft,ArrowRight,Camera,Check,ChevronDown,Crosshair,Download,ExternalLink,Globe,KeyRound,Monitor,RotateCw,Scan,Shield,ShieldAlert,Smartphone,Square,SquareTerminal,Tablet,UserRound,X} from 'lucide-react';
+import {Ellipsis,AppWindow,ArrowLeft,ArrowRight,Camera,Check,ChevronDown,Crosshair,Download,ExternalLink,Globe,KeyRound,Monitor,RotateCw,Scan,Shield,ShieldAlert,Smartphone,Square,SquareTerminal,Tablet,UserRound,X} from 'lucide-react';
 import {invoke,subscribe} from '../bridge';
 import {getState,subscribeStore} from '../store';
 import {stageAttachment,runtimeMessage} from '../composerBridge';
@@ -292,9 +292,10 @@ function DesktopBrowserTab({testSession=false,owner,profileId:requestedProfile,i
   const reportedError=error || (unreachable?undefined:browser?.error);
   const page=!!browser && browser.url!=='about:blank';
   const tools=ready && page && !picking && !browser?.certificateError;
+  const [toolsOpen,setToolsOpen]=useState(false);
   const viewport=browser?.viewport ?? 'fill';
   const pending=browser?.download;
-  const profileChoices=menu==='profile'?[...new Set([profileId,'personal',browserScopeProfile(activeScope()),...profiles.map(item=>item.id),...chromeStores.map(item=>item.id)])]:[];
+  const profileChoices=menu==='profile'?[...new Set([profileId,'personal',browserScopeProfile(activeScope()),...profiles.filter(item=>!item.id.startsWith('test-')).map(item=>item.id),...chromeStores.map(item=>item.id)])]:[];
   return <div className="browser-tab" aria-label="Embedded browser">
     <div className="browser-toolbar">
       <div className="browser-navigation" role="group" aria-label="Browser navigation">
@@ -307,7 +308,8 @@ function DesktopBrowserTab({testSession=false,owner,profileId:requestedProfile,i
         <input aria-label="Website address" placeholder="Enter a website address" value={address} spellCheck={false} autoCapitalize="off" autoCorrect="off" disabled={!ready} onFocus={()=>{editing.current=true;}} onChange={event=>setAddress(event.target.value)} onBlur={()=>{editing.current=false;}} onKeyDown={event=>{if(event.key==='Escape'){editing.current=false;setAddress(current.current?.url==='about:blank'?'':current.current?.url??'');event.currentTarget.blur();}}}/>
         <button type="submit" disabled={!ready || !address.trim()} aria-label="Navigate to website">Go</button>
       </form>
-      <div className="browser-tools" role="group" aria-label="Page tools">
+      <button type="button" className="browser-icon browser-more" aria-label="Toggle page tools" aria-expanded={toolsOpen} onClick={()=>setToolsOpen(v=>!v)}><Ellipsis size={17}/></button>
+      <div className="browser-tools" hidden={!toolsOpen} role="group" aria-label="Page tools">
         <Tip label="Pick an element and add it to the chat"><button className="browser-icon" disabled={!tools} aria-label="Pick element for chat" onClick={()=>void pickElement()}><Crosshair size={14}/></button></Tip>
         <Tip label="Drag a region to attach a screenshot (Shift-click: visible page)"><button className="browser-icon" disabled={!tools} aria-label="Capture region for chat" onClick={event=>void capture(!event.shiftKey)}><Camera size={14}/></button></Tip>
         <button className={`browser-icon${consoleOpen?' is-on':''}`} disabled={!ready} aria-pressed={consoleOpen} aria-label={`Console${browser?.consoleErrors?`, ${browser.consoleErrors} errors`:''}`} title="Console and network errors" onClick={()=>setConsoleOpen(value=>!value)}>
@@ -344,11 +346,11 @@ function DesktopBrowserTab({testSession=false,owner,profileId:requestedProfile,i
         <Tip label="Open in your default browser"><button className="browser-icon" disabled={!ready || !page} aria-label="Open in default browser" onClick={openExternal}><ExternalLink size={14}/></button></Tip>
       </div>
     </div>
-    <div className="browser-load-status" role="status" aria-live="polite">
+    {page&&<div className="browser-load-status" role="status" aria-live="polite">
       {browser?.favicon?<img className="browser-favicon" src={browser.favicon} alt="" width={14} height={14}/>:page?<Globe size={12} aria-hidden="true"/>:null}
       <span className="browser-title">{!ready && !error?'Opening browser…':browser?.loading?'Loading page…':browser?.title || (browser?.url==='about:blank'?'New browser page':'Browser')}</span>
       {viewport!=='fill' && <span className="browser-chip">{viewportLabel(viewport)}</span>}
-    </div>
+    </div>}
     {reportedError && <div className="browser-error" role="alert"><p>{reportedError}</p><div className="browser-actions"><button onClick={()=>ready?void action('browser.reload'):setAttempt(value=>value+1)}>{ready?'Retry page':'Reopen browser'}</button>{ready && page && <button onClick={openExternal}>Open in default browser</button>}</div></div>}
     {picking && <div className="browser-bar is-accent" role="status"><Scan size={13} aria-hidden="true"/><span className="browser-bar-text">{picking==='element'?'Click an element on the page to add it to the chat. Esc cancels.':'Drag over the page to capture a region. Esc cancels.'}</span><button onClick={cancelPick}>Cancel</button></div>}
     {browser?.popup && <div className="browser-bar" role="status"><AppWindow size={13} aria-hidden="true"/><span className="browser-bar-text">Sign-in window · {hostOf(browser.popup.url)}{browser.popup.title?` — ${browser.popup.title}`:''}</span><button onClick={()=>void action('browser.closePopup')}>Close</button></div>}
@@ -366,7 +368,7 @@ function DesktopBrowserTab({testSession=false,owner,profileId:requestedProfile,i
     {(flash || browser?.notice) && <p className="browser-notice" role="status">{flash || browser?.notice}</p>}
     <div ref={host} className="browser-surface" role="region" aria-label="Website content" aria-busy={browser?.loading??false}>
       {!ready && !reportedError && <div className="browser-empty" role="status"><Globe size={26} aria-hidden="true"/><p>Opening browser…</p></div>}
-      {ready && browser?.url==='about:blank' && !reportedError && <div className="browser-empty"><Globe size={26} aria-hidden="true"/><p>Browse a website</p><span>Enter an HTTP or HTTPS address above.</span></div>}
+      {ready && browser?.url==='about:blank' && !reportedError && <div className="browser-empty browser-start"><button type="button" onClick={event=>event.currentTarget.closest('.browser-tab')?.querySelector<HTMLInputElement>('.browser-address-form input')?.focus()}><Globe size={26} aria-hidden="true"/>Browse a website</button><span>{testSession?'Separate cookies for this project':'Type a URL in the address bar'}</span></div>}
       {unreachable && <PreviewUnreachable url={unreachable.url} code={unreachable.code} description={unreachable.description} onReload={()=>void action('browser.reload')} onOpenExternal={openExternal}/>}
       {browser?.certificateError && <div className="browser-interstitial" role="alert">
         <ShieldAlert size={28} aria-hidden="true"/>
