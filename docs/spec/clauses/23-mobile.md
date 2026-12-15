@@ -38,6 +38,13 @@ Boundaries:
 | [MUS-SPEC-23-1030A](23-mobile.md#mus-spec-23-1030a) | Keep both additions and deletions readable as a narrow window expands. | [`diff layout stays usable across cover, phone landscape and tablet widths`](../../../packages/mobile/tests/diff-screen.test.tsx) |
 | [MUS-SPEC-23-1024C](23-mobile.md#mus-spec-23-1024c) | Reuse an unchanged timeline and download it only when its revision changes. | [`hosted assistant refresh checks the revision before downloading an unchanged timeline`](../../../packages/mobile/tests/hosted-client.test.ts) |
 | [MUS-SPEC-23-1034A](23-mobile.md#mus-spec-23-1034a) | Resume the saved connection on an exact confirmed link and still allow a fresh pairing invitation. | [`recreating a paired activity reconnects instead of consuming its one-time link again`](../../../packages/mobile/tests/pair-screen.test.tsx) |
+| [MUS-SPEC-23-1035A](23-mobile.md#mus-spec-23-1035a) | Reconnect in place and keep the unsent message. | [`a hosted retry keeps an unsent draft and removes the offline notice on recovery`](../../../packages/mobile/tests/hosted-screen.test.tsx) |
+| [MUS-SPEC-23-1035B](23-mobile.md#mus-spec-23-1035b) | Remove private content and prompt for a fresh sign-in when the server revokes the session. | [`a revoked hosted session returns to sign-in without stale conversation data`](../../../packages/mobile/tests/hosted-screen.test.tsx) |
+| [MUS-SPEC-23-1034B](23-mobile.md#mus-spec-23-1034b) | Refuse to repeat an unauthorized timeline request. | [`hosted refresh only falls back for an unsupported revision endpoint and surfaces auth failures`](../../../packages/mobile/tests/hosted-client.test.ts) |
+| [MUS-SPEC-23-1036A](23-mobile.md#mus-spec-23-1036a) | Persist the authenticated computer name while retaining the phone identity. | [`a paired phone updates the host label on reconnect without replacing its keys`](../../../packages/mobile/tests/computer-link.test.ts) |
+| [MUS-SPEC-23-1036B](23-mobile.md#mus-spec-23-1036b) | Show an unambiguous computer label and readable last-seen time. | [`settings distinguishes duplicate computer names and says just now for a fresh offline cache`](../../../packages/mobile/tests/computers-v3.test.tsx) |
+| [MUS-SPEC-23-1039A](23-mobile.md#mus-spec-23-1039a) | Render list text, markers, checked items, inline code and table cells in the active palette. | [`native release review lists and tables follow the active text palette`](../../../packages/mobile/tests/markdown.test.tsx) |
+| [MUS-SPEC-23-1040A](23-mobile.md#mus-spec-23-1040a) | Open the matching GitHub page in the system handler and reject unsafe schemes. | [`pressing an inline PR opens the exact GitHub URL and rejects unsafe protocols`](../../../packages/mobile/tests/markdown.test.tsx) |
 | [MUS-SPEC-23-1025A](23-mobile.md#mus-spec-23-1025a) | Hosted workspace accepts a clean HTTPS origin, saves it separately from paired computers, opens it in the browser, and can be forgotten. | [`hosted workspace accepts only a clean HTTPS origin`](../../../packages/mobile/tests/hosted-workspace.test.ts) |
 | [MUS-SPEC-23-1016B](23-mobile.md#mus-spec-23-1016b) | An acting phone can review the actual prompt and access before confirming. | [`an assistant routine shows its prompt and offers one decision on the phone`](../../../packages/mobile/tests/needs-you-screen.test.tsx) |
 | [MUS-SPEC-23-1016A](23-mobile.md#mus-spec-23-1016a) | A phone can read pending assistant work but only acting access can decide. Replaying the decision is refused. | [`a phone reviews an assistant routine once with access rechecked`](../../../packages/agent-app/tests/wave2-automations.test.ts) |
@@ -1908,4 +1915,81 @@ Boundaries:
 - Test: `packages/mobile/tests/pair-screen.test.tsx::recreating a paired activity reconnects instead of consuming its one-time link again`
 - Environment: Native test renderer with simulated window geometry.
 - Known gaps: Physical folding hardware and iPad testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1035a"></a>
+#### MUS-SPEC-23-1035A: a hosted retry keeps an unsent draft and removes the offline notice on recovery
+
+- Precondition: A phone has a session with a hosted assistant.
+- Action: Interrupt and resume the hosted connection.
+- Expected result: Reconnect in place and keep the unsent message.
+- Test: `packages/mobile/tests/hosted-screen.test.tsx::a hosted retry keeps an unsent draft and removes the offline notice on recovery`
+- Environment: Native mobile tests with controlled server responses.
+- Known gaps: Physical network changes require separate device verification.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1035b"></a>
+#### MUS-SPEC-23-1035B: a revoked hosted session returns to sign-in without stale conversation data
+
+- Precondition: A phone has a session with a hosted assistant.
+- Action: Interrupt and resume the hosted connection.
+- Expected result: Remove private content and prompt for a fresh sign-in when the server revokes the session.
+- Test: `packages/mobile/tests/hosted-screen.test.tsx::a revoked hosted session returns to sign-in without stale conversation data`
+- Environment: Native mobile tests with controlled server responses.
+- Known gaps: Physical network changes require separate device verification.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1034b"></a>
+#### MUS-SPEC-23-1034B: hosted refresh only falls back for an unsupported revision endpoint and surfaces auth failures
+
+- Precondition: A phone has a session with a hosted assistant.
+- Action: Interrupt and resume the hosted connection.
+- Expected result: Refuse to repeat an unauthorized timeline request.
+- Test: `packages/mobile/tests/hosted-client.test.ts::hosted refresh only falls back for an unsupported revision endpoint and surfaces auth failures`
+- Environment: Native mobile tests with controlled server responses.
+- Known gaps: Physical network changes require separate device verification.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1036a"></a>
+#### MUS-SPEC-23-1036A: a paired phone updates the host label on reconnect without replacing its keys
+
+- Precondition: A phone has a session with a hosted assistant.
+- Action: Reconnect a paired computer that changed its name.
+- Expected result: Persist the authenticated computer name while retaining the phone identity.
+- Test: `packages/mobile/tests/computer-link.test.ts::a paired phone updates the host label on reconnect without replacing its keys`
+- Environment: Native mobile tests with controlled server responses.
+- Known gaps: Physical network changes require separate device verification.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1036b"></a>
+#### MUS-SPEC-23-1036B: settings distinguishes duplicate computer names and says just now for a fresh offline cache
+
+- Precondition: A phone has a session with a hosted assistant.
+- Action: Open Settings with two hosts of the same name and one recent disconnect.
+- Expected result: Show an unambiguous computer label and readable last-seen time.
+- Test: `packages/mobile/tests/computers-v3.test.tsx::settings distinguishes duplicate computer names and says just now for a fresh offline cache`
+- Environment: Native mobile tests with controlled server responses.
+- Known gaps: Physical network changes require separate device verification.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1039a"></a>
+#### MUS-SPEC-23-1039A: native release review lists and tables follow the active text palette
+
+- Precondition: A phone has a session with a hosted assistant.
+- Action: Open a bulleted release review with links, code and a table in dark and light appearance.
+- Expected result: Render list text, markers, checked items, inline code and table cells in the active palette.
+- Test: `packages/mobile/tests/markdown.test.tsx::native release review lists and tables follow the active text palette`
+- Environment: Native mobile tests with controlled server responses.
+- Known gaps: Physical network changes require separate device verification.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1040a"></a>
+#### MUS-SPEC-23-1040A: pressing an inline PR opens the exact GitHub URL and rejects unsafe protocols
+
+- Precondition: A phone has a session with a hosted assistant.
+- Action: Tap the pull request in a native reply and try restricted link types.
+- Expected result: Open the matching GitHub page in the system handler and reject unsafe schemes.
+- Test: `packages/mobile/tests/markdown.test.tsx::pressing an inline PR opens the exact GitHub URL and rejects unsafe protocols`
+- Environment: Native mobile tests with controlled server responses.
+- Known gaps: Physical network changes require separate device verification.
 - Evidence: UNVERIFIED

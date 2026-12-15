@@ -34,3 +34,26 @@ test('a hosted draft survives cover, book, tabletop and iPad window changes',asy
    expect(screen.getByLabelText('Message Mira').props.value).toBe('Keep this draft');
  }
 });
+
+// Spec: MUS-SPEC-23-1035A (docs/spec/clauses/23-mobile.md#mus-spec-23-1035a)
+test('a hosted retry keeps an unsent draft and removes the offline notice on recovery',async()=>{
+ const read=jest.mocked(client.readAssistant);
+ read.mockRejectedValueOnce(new Error('network unavailable'));
+ await render(<HostedScreen/>);
+ await fireEvent.press(await screen.findByText('Mira'));
+ await fireEvent.changeText(screen.getByLabelText('Message Mira'),'Draft during outage');
+ await fireEvent.press(await screen.findByRole('button',{name:'Retry connection'}));
+ await screen.findByText('Review batch 47');
+ expect(screen.getByLabelText('Message Mira').props.value).toBe('Draft during outage');
+ expect(screen.queryByText('Retry connection')).toBeNull();
+});
+
+// Spec: MUS-SPEC-23-1035B (docs/spec/clauses/23-mobile.md#mus-spec-23-1035b)
+test('a revoked hosted session returns to sign-in without stale conversation data',async()=>{
+ jest.mocked(client.readAssistant).mockRejectedValueOnce(Object.assign(new Error('expired'),{status:401,code:'auth'}));
+ await render(<HostedScreen/>);
+ await fireEvent.press(await screen.findByText('Mira'));
+ expect(await screen.findByText('Sign in to your server')).toBeTruthy();
+ expect(screen.queryByLabelText('Message Mira')).toBeNull();
+ expect(screen.queryByText('Review batch 47')).toBeNull();
+});

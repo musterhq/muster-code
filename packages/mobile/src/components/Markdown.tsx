@@ -2,7 +2,7 @@
  *  lists, maths); code blocks are native with line numbers and Copy; Mermaid and chart fences are cards with their height
  *  reserved, opening full screen. Each block is memoised, so a streaming reply re-renders only its last block. */
 import {memo, useMemo, useRef, useState} from 'react';
-import {Modal, Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
+import {Alert, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
 import {EnrichedMarkdownText} from 'react-native-enriched-markdown';
 import * as Clipboard from 'expo-clipboard';
 import {splitBlocks, sameBlock, type Block} from '../markdown/blocks';
@@ -19,9 +19,29 @@ type Card = Extract<Block, {kind: 'card'}>;
 const markdownStyle = (c: Palette) => ({
   paragraph: {color: c.text, fontSize: type.prose.fontSize, lineHeight: type.prose.lineHeight},
   h1: {color: c.strong, fontSize: 22}, h2: {color: c.strong, fontSize: 19}, h3: {color: c.strong, fontSize: 17},
-  link: {color: c.accent}, code: {color: c.text, backgroundColor: c.inline, fontFamily: font.mono},
-  blockquote: {color: c.muted, borderColor: c.control},
+  h4:{color:c.strong}, h5:{color:c.strong}, h6:{color:c.strong},
+  list: {color:c.text,fontSize:type.prose.fontSize,lineHeight:type.prose.lineHeight,bulletColor:c.muted,markerColor:c.muted,itemSpacing:4},
+  taskList:{checkedTextColor:c.muted,checkedColor:c.accentFill,checkmarkColor:c.onAccent,borderColor:c.control},
+  strong:{color:c.strong},em:{color:c.text},underline:{color:c.text},strikethrough:{color:c.muted},
+  link: {color: c.accent},
+  code: {color:c.text, backgroundColor:c.inline, borderColor:c.border, fontFamily:font.mono},
+  codeBlock:{color:c.text,backgroundColor:c.code},
+  blockquote: {color:c.muted, borderColor:c.control,backgroundColor:c.surface},
+  table:{color:c.text,headerTextColor:c.strong,headerBackgroundColor:c.raised,
+    rowEvenBackgroundColor:c.background,rowOddBackgroundColor:c.surface,borderColor:c.border},
+  math:{color:c.text,backgroundColor:c.surface},inlineMath:{color:c.text},
 });
+
+function openReplyLink({url}:{url:string}){
+  let target:URL;
+  try{target=new URL(url);}catch{return;}
+  if(!['https:','http:'].includes(target.protocol)||target.username||target.password)return;
+  const href=target.href;
+  void Linking.openURL(href).catch(()=>Alert.alert('Could not open this link',target.hostname,[
+    {text:'Cancel',style:'cancel'},
+    {text:'Copy link',onPress:()=>{void Clipboard.setStringAsync(href);}},
+  ]));
+}
 
 function CodeBlock({lang, code}: {lang: string; code: string}) {
   const styles = useStyles();
@@ -66,7 +86,7 @@ const MdBlock = memo(function MdBlock({id, block, onOpen}: {id: string; block: B
   const style = useMemo(() => markdownStyle(c), [c]);
   if (block.kind === 'code') return <CodeBlock lang={block.lang} code={block.code} />;
   if (block.kind === 'card') return <CardBlock block={block} onOpen={onOpen} />;
-  return <EnrichedMarkdownText markdown={block.text} flavor="github" markdownStyle={style} containerStyle={styles.prose} selectable />;
+  return <EnrichedMarkdownText markdown={block.text} flavor="github" markdownStyle={style} onLinkPress={openReplyLink} containerStyle={styles.prose} selectable />;
 }, (a, b) => a.id === b.id && a.onOpen === b.onOpen && sameBlock(a.block, b.block));
 
 export const Markdown = memo(function Markdown({text}: {text: string}) {

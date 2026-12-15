@@ -42,16 +42,22 @@ test('width classes pick the layout, and an expanded window shows the sidebar, a
 
 // Spec: MUS-SPEC-23-1029A (docs/spec/clauses/23-mobile.md#mus-spec-23-1029a)
 test('compact split layouts keep side panes shrinkable at foldable cover widths', async () => {
-  const connection = fakeConnection({'chats.list': {chats: [chat]}, 'needs.list': {needs: []}});
+  const connection = fakeConnection({'chats.list': {chats: [chat]}, 'needs.list': {needs: []}, 'chat.open': {chat, items: [{id: 'a1', kind: 'assistant', text: 'Ready.', createdAt: chat.updatedAt}], revision: 1, seq: 0}});
   const computers: ComputerView[] = [{id: 'studio', name: 'Studio Mac', path: 'lan', access: 'act', connection}];
   const view = await render(<TabletShell width={1194} computers={computers} selectedId="studio" showAll={false} onSelect={() => undefined} onShowAll={() => undefined} onPair={() => undefined} />);
   const sidebar = screen.getByTestId('tablet-sidebar'), inspector = screen.getByTestId('inspector');
   expect(StyleSheet.flatten(sidebar.props.style)).toEqual(expect.objectContaining({minWidth: 0, width: 320}));
   expect(StyleSheet.flatten(inspector.props.style)).toEqual(expect.objectContaining({minWidth: 0, width: 320}));
   expect(StyleSheet.flatten(screen.getByTestId('chat-column').props.style)).toEqual(expect.objectContaining({minWidth: 0}));
+  await layOutTimeline('chats-list');
+  await layOutRows('chats-list');
+  await act(async () => { fireEvent.press(within(sidebar).getByRole('button', {name: /^Migrate session store/})); });
+  await layOutTimeline();
+  await screen.findByText('Ready.');
+  await fireEvent.changeText(screen.getByTestId('composer-input'), 'keep this unsent draft');
   await view.rerender(<TabletShell width={390} computers={computers} selectedId="studio" showAll={false} onSelect={() => undefined} onShowAll={() => undefined} onPair={() => undefined} />);
-  expect(screen.queryByTestId('tablet-sidebar')).toBeNull();
+  expect(screen.getByTestId('composer-input').props.value).toBe('keep this unsent draft');
   await view.rerender(<TabletShell width={1194} computers={computers} selectedId="studio" showAll={false} onSelect={() => undefined} onShowAll={() => undefined} onPair={() => undefined} />);
-  expect(screen.getByTestId('tablet-sidebar')).toBeTruthy();
+  expect(screen.getByTestId('composer-input').props.value).toBe('keep this unsent draft');
   await view.unmount();
 });

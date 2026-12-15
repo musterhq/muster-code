@@ -120,3 +120,40 @@ test('a mobile line chart respects uneven numeric intervals and keeps negative v
   expect(screen.queryByTestId('line-point-0')).toBeNull();
   expect(screen.getByText(JSON.stringify(grouped))).toBeTruthy();
 });
+
+import {Linking,Alert} from 'react-native';
+import {palettes} from '../src/theme';
+const releaseReview='- [PR #1033](https://github.com/musterhq/muster-code/pull/1033) connects hosted assistants.\n- **Pending:** `verify`\n\n|Check|Count|\n|---|---|\n|Passed|12|';
+
+// Spec: MUS-SPEC-23-1039A (docs/spec/clauses/23-mobile.md#mus-spec-23-1039a)
+test('native release review lists and tables follow the active text palette',async()=>{
+ const theme=jest.spyOn(require('../src/theme'),'useTheme');
+ try{
+  for(const c of [palettes.dark,palettes.light]){
+   theme.mockReturnValue(c);
+   const view=await render(<Markdown text={releaseReview}/>);
+   const style=mockProps.at(-1)?.markdownStyle;
+   expect(style).toMatchObject({
+     list:{color:c.text,bulletColor:c.muted,markerColor:c.muted},
+     strong:{color:c.strong},code:{color:c.text,borderColor:c.border},
+     taskList:{checkedTextColor:c.muted},
+     table:{color:c.text,headerTextColor:c.strong,rowEvenBackgroundColor:c.background},
+   });
+   await view.unmount();
+  }
+ }finally{theme.mockRestore();}
+});
+
+// Spec: MUS-SPEC-23-1040A (docs/spec/clauses/23-mobile.md#mus-spec-23-1040a)
+test('pressing an inline PR opens the exact GitHub URL and rejects unsafe protocols', async()=>{
+ const open=jest.spyOn(Linking,'openURL').mockResolvedValue(undefined);
+ const alert=jest.spyOn(Alert,'alert').mockImplementation(()=>{});
+ try{
+   await render(<Markdown text={releaseReview}/>);
+   await fireEvent.press(screen.getByRole('link',{name:'PR #1033'}));
+   expect(open).toHaveBeenCalledWith('https://github.com/musterhq/muster-code/pull/1033');
+   const press=mockProps.at(-1)!.onLinkPress as (event:{url:string})=>void;
+   for(const url of ['javascript:void(0)','file:///data','https://user:password@example.org/','muster://pair?code=bad'])press({url});
+   expect(open).toHaveBeenCalledTimes(1);
+ }finally{open.mockRestore();alert.mockRestore();}
+});

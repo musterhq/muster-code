@@ -24,6 +24,22 @@ export function HostedScreen(){
   const [draft,setDraft]=useState(''),[name,setName]=useState('');
   const [busy,setBusy]=useState(false),[error,setError]=useState('');
   const [refresh,setRefresh]=useState(0);
+  const [offline,setOffline]=useState(false);
+  function handleAccessFailure(failure:unknown){
+    const status=(failure as {status?:number}|null)?.status;
+    if(!signed||(status!==401&&status!==403))return false;
+    setOffline(false);
+    setThread(null);setPerson(null);setDraft('');setName('');
+    if(status===401){
+      drafts.current.clear();setSigned(false);setPeople([]);
+      setError('Your server session expired. Sign in again.');
+    }else{
+      if(person)drafts.current.delete(person.id);
+      setPeople(list=>list.filter(item=>item.id!==person?.id));
+      setError('Your account no longer has access to this request.');
+    }
+    return true;
+  }
   const pending=useRef(false);
   useEffect(()=>{
     let active=true;
@@ -52,7 +68,10 @@ export function HostedScreen(){
           const list=await client.listAssistants();
           if(active)setPeople(list.filter(p=>!('archived' in p&&p.archived)));
         }
-      }catch{if(active)setError('Unable to refresh. Check the server or sign in again.');}
+        if(active)setOffline(false);
+      }catch(failure){
+        if(active&&!handleAccessFailure(failure))setOffline(true);
+      }
       finally{loading=false;if(active)timer=setTimeout(update,person?5000:30000);}
     }
     void update();
@@ -62,13 +81,19 @@ export function HostedScreen(){
   async function run(action:()=>Promise<void>,failure:string){
     if(pending.current)return;
     pending.current=true;setBusy(true);setError('');
-    try{await action();}catch{setError(failure);}finally{pending.current=false;setBusy(false);}
+    try{await action();}catch(reason){if(!handleAccessFailure(reason))setError(failure);}finally{pending.current=false;setBusy(false);}
   }
   function select(next:client.HostedAssistant|null){
     if(person)drafts.current.set(person.id,draft);
     setError('');setDraft(next?drafts.current.get(next.id)??'':'');setThread(null);setPerson(next);
   }
-  const warning=error?<Text accessibilityRole="alert" style={s.error}>{error}</Text>:null;
+  const warning=<>
+    {error?<Text accessibilityRole="alert" style={s.error}>{error}</Text>:null}
+    {offline?<View style={s.row}>
+      <Text accessibilityRole="alert" style={[s.hint,{flex:1,marginBottom:0}]}>Connection interrupted</Text>
+      <Button label="Retry connection" small kind="tint" disabled={busy} onPress={()=>setRefresh(n=>n+1)}/>
+    </View>:null}
+  </>;
   if(signed===null)return <ActivityIndicator style={s.page}/>;
   if(person)return <View ref={pane.ref} onLayout={pane.onLayout} testID="hosted-frame" style={[s.frame,{
     paddingLeft:Math.max(pane.safe.left,pane.inset),paddingRight:Math.max(pane.safe.right,-pane.inset),
@@ -129,7 +154,7 @@ export function HostedScreen(){
         const created=await client.createAssistant(name.trim());setName('');select(created);
       },'Could not create an assistant. Check your server permissions.')}/>
       <Button label="Sign out" kind="plain" disabled={busy} onPress={()=>void run(async()=>{
-        const revoked=await client.signOut();drafts.current.clear();if(revoked===false)setError("Signed out here. Your server was unreachable. Revoke the token in server settings.");setPeople([]);setSigned(false);setUser('');setName('');
+        const revoked=await client.signOut();drafts.current.clear();setOffline(false);if(revoked===false)setError("Signed out here. Your server was unreachable. Revoke the token in server settings.");setPeople([]);setSigned(false);setUser('');setName('');
       },'Could not clear this session.')}/>
     </>}
   </ScrollView>;

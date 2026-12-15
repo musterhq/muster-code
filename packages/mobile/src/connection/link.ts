@@ -61,6 +61,9 @@ export class ComputerLink {
       this.attempt = 0;
       clearTimeout(this.offlineTimer); this.offlineTimer = undefined;
       let record = this.state.record;
+      // The authenticated welcome can rename the same computer without pairing it again.
+      const name = connection.desktopName?.trim().slice(0, 80);
+      if (name && name !== record.desktopName) record = {...record, desktopName: name};
       // The desktop's hello names its current direct addresses; keep them so the next connection on its network skips the relay.
       if (connection.lan && connection.lan.join() !== (record.lan ?? []).join()) {
         const {lan: _old, ...rest} = record;
