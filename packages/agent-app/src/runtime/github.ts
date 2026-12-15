@@ -10,7 +10,7 @@ export {configureGitHubAccounts} from './github-accounts.ts';
 import {promises as fs} from 'node:fs';
 import {githubWebUrl, gitStatus, pushGit, redactGitText} from './git-local.ts';
 import type {
-  GitHubChecks, GitHubCheck, GitHubConversation, GitHubCreateDraft, GitHubIssueComment, GitHubMergeMethod, GitHubMergeResult,
+  PullLogPage, GitHubChecks, GitHubCheck, GitHubConversation, GitHubCreateDraft, GitHubIssueComment, GitHubMergeMethod, GitHubMergeResult,
   GitHubPullFile, GitHubPullFiles, GitHubPullRequest, GitHubRepo, GitHubReview, GitHubReviewEvent, GitHubReviewThread,
 } from '../shared/domains/github-protocol.ts';
 
@@ -257,6 +257,22 @@ function text(value:unknown, label:string, max = 65_000, required = true):string
   if (required && !result) throw new GitHubError('validation', `Enter ${label}.`);
   if (result.length > max) throw new GitHubError('validation', `The ${label} is too long.`);
   return result;
+}
+
+/** Repository activity, independent of the checked-out branch. Never send PR descriptions in the list. */
+export async function pullRequestLog(root:string, page:number, refresh=false):Promise<PullLogPage> {
+  if (!Number.isSafeInteger(page) || page < 1 || page > 1000) throw new GitHubError('validation','Invalid pull request page.');
+  const real=await fs.realpath(root);
+  const remote=await slug(real);
+  const repo=`${remote.owner}/${remote.name}`;
+  return cached(real,`pull-log:${repo}:${page}`,30_000,refresh,async()=>{
+    const rows=await request<Record<string,unknown>[]>(real,{method:'GET',path:`${repoPath(remote)}/pulls?state=all&sort=updated&direction=desc&per_page=30&page=${page}`});
+    if(!Array.isArray(rows)) throw new GitHubError('unknown','Could not read the pull request list.');
+    return {repo,more:rows.length===30,items:rows.map(raw=>{
+      const {number,title,state,draft,author,headRef,headSha,baseRef,url,updatedAt}=toPullRequest(raw);
+      return {number,title,state,draft,author,headRef,headSha,baseRef,url,updatedAt};
+    })};
+  });
 }
 
 export async function getPullRequest(root:string, number:number, refresh = false):Promise<GitHubPullRequest> {

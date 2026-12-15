@@ -85,7 +85,7 @@ export interface WorkspaceTab {
   pinned?: boolean;
 }
 
-export type GitView = 'changes' | 'review' | 'history' | 'pullRequest';
+export type GitView = 'changes' | 'review' | 'pullLog' | 'history' | 'pullRequest';
 
 export type NoticeKind = 'success' | 'error' | 'info';
 export interface NoticeAction { label: string; run: () => unknown }

@@ -23,6 +23,8 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-08-957B](08-git-changes-and-review.md#mus-spec-08-957b) | Open the repository list independent of the branch, watch a request, refresh, then close and reopen. The log retains previous failures, reports the new check state once, and stops watching on request. | [`watch a pull request and retain observed check changes across closing the log`](../../../packages/agent-app/tests/resource-pane-components.tsx) |
+| [MUS-SPEC-08-957A](08-git-changes-and-review.md#mus-spec-08-957a) | The read uses the repository remote, returns titles, branches and lifecycle state including merged, omits bodies, and does not write. | [`the repository pull log reads updated open merged and closed requests without bodies`](../../../packages/agent-app/tests/github-pr.test.ts) |
 | [MUS-SPEC-08-955A](08-git-changes-and-review.md#mus-spec-08-955a) | The review tree groups changed paths, filters by current or former path, and switches the single diff without losing the Git tab. Leaving review restores the staging controls. | [`a Git review filters folders and changes the active diff without adding tabs`](../../../packages/agent-app/tests/resource-pane-components.tsx) |
 | [MUS-SPEC-08-570A](08-git-changes-and-review.md#mus-spec-08-570a) | With a tag and a branch both called "release", the current branch and the branch list say "release". | [`branch list names a branch correctly when a tag has the same name`](../../../packages/agent-app/tests/git-bughunt.test.ts) |
 | [MUS-SPEC-08-570B](08-git-changes-and-review.md#mus-spec-08-570b) | Blame on `-dash.txt` returns its one line. | [`blame accepts a file whose name starts with a dash`](../../../packages/agent-app/tests/git-bughunt.test.ts) |
@@ -840,4 +842,26 @@ Boundaries:
 - Test: `packages/agent-app/tests/resource-pane-components.tsx::a Git review filters folders and changes the active diff without adding tabs`
 - Environment: Renderer harness and separate local Electron walkthrough.
 - Known gaps: No hosted repository mutation.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-957a"></a>
+#### MUS-SPEC-08-957A: the repository pull log reads updated open merged and closed requests without bodies
+
+- Precondition: A repository with pull requests across multiple branches.
+- Action: Read repository activity, inspect watched check results and refresh.
+- Expected result: The read uses the repository remote, returns titles, branches and lifecycle state including merged, omits bodies, and does not write.
+- Test: `packages/agent-app/tests/github-pr.test.ts::the repository pull log reads updated open merged and closed requests without bodies`
+- Environment: Git fixture and controlled provider transport, or renderer harness with desktop bridge.
+- Known gaps: Observations are sampled, so changes between checks may be missed.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-957b"></a>
+#### MUS-SPEC-08-957B: watch a pull request and retain observed check changes across closing the log
+
+- Precondition: A repository with pull requests across multiple branches.
+- Action: Read repository activity, inspect watched check results and refresh.
+- Expected result: Open the repository list independent of the branch, watch a request, refresh, then close and reopen. The log retains previous failures, reports the new check state once, and stops watching on request.
+- Test: `packages/agent-app/tests/resource-pane-components.tsx::watch a pull request and retain observed check changes across closing the log`
+- Environment: Git fixture and controlled provider transport, or renderer harness with desktop bridge.
+- Known gaps: Observations are sampled, so changes between checks may be missed.
 - Evidence: UNVERIFIED

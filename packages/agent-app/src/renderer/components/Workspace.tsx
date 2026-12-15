@@ -4,6 +4,7 @@ import {
   Files as FileIcon,
   GitCompare,
   GitBranch,
+  GitPullRequest,
   ChevronRight,
   Globe,
   Pin,
@@ -285,7 +286,11 @@ function ResourceLaunchers({draft}: {draft?: {folderId?: string; projectId?: str
     </div>
     {folder && <button type="button" className="workspace-git-link" aria-label={`Open Git workspace for ${folder.name}`}
       onClick={()=>{showInDraft(`git:${folder.id}`);openGitTab(folder.id,folder.name,'review');}}>
-      <GitBranch size={17} aria-hidden="true"/><span><strong>Git workspace</strong><small>{folder.name} · Changes, history and pull requests</small></span><ChevronRight size={15} aria-hidden="true"/>
+      <GitBranch size={17} aria-hidden="true"/><span><strong>Git workspace</strong><small>{folder.name} · Review changes and commit history</small></span><ChevronRight size={15} aria-hidden="true"/>
+    </button>}
+    {folder && <button type="button" className="workspace-git-link" aria-label={`Pull requests for ${folder.name}`}
+      onClick={()=>{showInDraft(`git:${folder.id}`);openGitTab(folder.id,folder.name,'pullLog');}}>
+      <GitPullRequest size={17} aria-hidden="true"/><span><strong>Pull requests</strong><small>Watch checks, reviews and merges</small></span><ChevronRight size={15} aria-hidden="true"/>
     </button>}
     {recent.length>0 && <div className="workspace-recent"><div className="workspace-start-heading">Recently closed</div>
       {recent.map(tab=><button key={tab.id} type="button" onClick={()=>reopenClosedTab(tab)}><FileTypeIcon path={tab.path!}/><span>{tab.path}</span></button>)}

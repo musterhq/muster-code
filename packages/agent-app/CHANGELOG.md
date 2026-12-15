@@ -5,6 +5,8 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+- Follow pull requests from the Git workspace. Watch checks, reviews and status changes, and revisit timestamped observations on this computer.
+
 - Find a file or URL in the empty workspace. Git review now keeps a filterable file tree beside one active diff and stacks them in smaller panes.
 
 - Editing and resending a message in a chat without an attached folder now keeps its existing workspace instead of starting in an empty directory. Follow-ups, retries and nested forks retain the same files after restarting; storage cleanup protects workspaces still used by surviving chats.

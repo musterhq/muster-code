@@ -67,7 +67,11 @@ export interface GitHubCreateDraft {
 
 export interface GitHubMergeResult {merged:boolean; sha:string; message:string}
 
+export type PullLogItem = Pick<GitHubPullRequest, 'number'|'title'|'state'|'draft'|'author'|'headRef'|'headSha'|'baseRef'|'url'|'updatedAt'>;
+export interface PullLogPage {repo:string; items:PullLogItem[]; more:boolean; openOnly?:boolean}
+
 export interface GitHubCommands {
+  'github.pr.log': {input:{folderId:string; page:number; refresh?:boolean}; output:PullLogPage};
   'github.repo': {input:{folderId:string; refresh?:boolean}; output:GitHubRepo};
   'github.pr.draft': {input:{folderId:string; base?:string}; output:GitHubCreateDraft};
   'github.pr.create': {input:{folderId:string; base:string; title:string; body?:string; draft?:boolean; push?:boolean}; output:GitHubPullRequest};
@@ -87,7 +91,7 @@ export interface GitHubCommands {
 }
 export type GitHubEvent = never;
 export const GITHUB_COMMANDS = {
-  'github.repo': true, 'github.pr.draft': true, 'github.pr.create': true, 'github.pr.get': true, 'github.pr.checks': true,
+  'github.pr.log': true, 'github.repo': true, 'github.pr.draft': true, 'github.pr.create': true, 'github.pr.get': true, 'github.pr.checks': true,
   'github.pr.files': true, 'github.pr.threads': true, 'github.pr.conversation': true, 'github.pr.comment': true,
   'github.pr.reviewComment': true, 'github.pr.reply': true, 'github.pr.resolve': true, 'github.pr.ready': true,
   'github.pr.requestReview': true, 'github.pr.review': true, 'github.pr.merge': true,
