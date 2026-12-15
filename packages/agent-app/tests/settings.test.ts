@@ -30,7 +30,7 @@ function context(dataDir:string,options:{chats?:string[];attachments?:Record<str
   const ctx={
     dataDir,
     emit:(event:unknown)=>events.push(event),
-    store:{chat:(id:string)=>options.chats?.includes(id)?{id}:undefined},
+    store:{chat:(id:string)=>options.chats?.includes(id)?{id}:undefined,scratchWorkspaceInUse:(id:string)=>options.chats?.includes(id)??false},
     db:()=>({prepare:()=>({all:(chatId:string)=>(options.attachments?.[chatId]??[]).map(path=>({path}))})}),
   } as unknown as DomainContext;
   return {ctx,events};
