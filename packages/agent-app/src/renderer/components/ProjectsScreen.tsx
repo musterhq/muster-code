@@ -13,7 +13,7 @@ import { notifyError, selectChat } from '../store';
 import { PROJECT_STATUS_LABEL, PROJECT_STATUSES, isOverdue, type ProjectStatus } from '../../shared/domains/work-protocol';
 import { StarButton, dayLabel } from './WorkParts';
 import { Tip } from './Tooltip';
-import { useStore } from '../useStore';
+import { useStoreSelector } from '../useStore';
 import type { HubNav } from './HubPages';
 import { NewProjectForm } from './NewProjectForm';
 import { ProjectPage } from './ProjectPage';
@@ -34,7 +34,7 @@ const fromSnapshot = (p: Project): ProjectDetails => ({ ...p, primaryFolderId: p
  * (onStartChat). While it is on screen it keeps the workspace snapshot live (hubStore.useWorkspace).
  */
 export function ProjectsScreen({ onBack, onStartChat }: { onBack: () => void; onStartChat: (projectId: string, folderId?: string) => void }) {
-  const { snapshot } = useStore();
+  const snapshot = useStoreSelector(state=>state.snapshot);
   const ws = useWorkspace();
   const [details, setDetails] = useState<ProjectDetails[] | null>(null);
   const [creating, setCreating] = useState(takeNewProjectRequest);
@@ -64,7 +64,7 @@ export function ProjectsScreen({ onBack, onStartChat }: { onBack: () => void; on
   const selected = selectedId ? projects.find(p => p.id === selectedId) ?? null : null;
   const upsert = (next: ProjectDetails) => setDetails(list => list ? list.map(p => p.id === next.id ? next : p) : list);
   // An agent opened from a project's Roster keeps that project as its breadcrumb (not the hub's last page, the Inbox).
-  const nav: HubNav = { onOpenTask: id => openHub('task', id), onOpenAgent: id => openHub('agent', id, selected ? { page: 'project', arg: selected.id } : undefined), onOpenChat: id => { void selectChat(id); onBack(); } };
+  const nav: HubNav = { onOpenTask: (id,requestId) => openHub('task',id,selected?{page:'project',arg:selected.id}:undefined,requestId), onOpenAgent: id => openHub('agent', id, selected ? { page: 'project', arg: selected.id } : undefined), onOpenChat: id => { void selectChat(id); onBack(); } };
   const toList = () => { setCreating(false); setSelectedId(null); };
   // A shortcut such as "new task" lands in the project that is open.
   useEffect(() => { setCurrentProject(selected?.id ?? null); return () => setCurrentProject(null); }, [selected?.id]);
@@ -77,7 +77,7 @@ export function ProjectsScreen({ onBack, onStartChat }: { onBack: () => void; on
       <span className="ws-crumb">{selected || creating ? <><button type="button" className="ws-crumb-link" onClick={toList}>{NAMES.projects}</button><ChevronRight size={13} aria-hidden="true"/><strong>{creating ? 'New project' : selected!.name}</strong></> : <strong>{NAMES.projects}</strong>}</span></header>
     <div className="project-main pp-host">
       {creating ? <div className="project-main-inner"><NewProjectForm folders={folders} onClose={toList} onCreated={(p, guided) => { setCreating(false); setSetupFor(guided ? p.id : null); setSelectedId(p.id); }}/></div>
-        : selected ? <ProjectPage key={selected.id} snapshot={ws.snapshot} projectId={selected.id} nav={nav} startSetup={setupFor === selected.id}
+        : selected ? <ProjectPage key={selected.id} snapshot={ws.snapshot} projectId={selected.id} nav={nav} initialTab="dashboard" startSetup={setupFor === selected.id}
             muster={{ project: selected, allFolders: folders, chats: chats.filter(c => c.projectId === selected.id), onUpdated: upsert, onStartChat: folderId => onStartChat(selected.id, folderId), onOpenChat: nav.onOpenChat, onLeave: onBack, onDeleted: toList }}/>
         : selectedId && details ? <ResourceState kind="empty" message="This project no longer exists."><button type="button" className="settings-button secondary" onClick={toList}>All projects</button></ResourceState>
         : <ProjectList projects={projects} workspace={ws.snapshot?.projects ?? []} onOpen={setSelectedId} onCreate={() => setCreating(true)}/>}

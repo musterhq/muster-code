@@ -1,3 +1,4 @@
+import {check} from './dom-check.ts';
 import {createRequire} from 'node:module';
 import assert from 'node:assert/strict';
 import {setTimeout as delay} from 'node:timers/promises';
@@ -63,6 +64,18 @@ const go=(id:string)=>{(nav().find(el=>el.dataset.section===id) as HTMLButtonEle
 // and toggling one persists through the runtime settings command, not just local UI state.
 assert.match(document.body.textContent!,/Send messages with/);
 assert.match(document.body.textContent!,/Export settings/);
+// Spec: MUS-SPEC-15-995A (docs/spec/clauses/15-settings-and-themes.md#mus-spec-15-995a)
+await check('app preferences group the navigation and leave setup available on demand',async()=>{
+  assert.ok(document.querySelectorAll('.settings-nav-group').length>=3,'sections are still one flat list');
+  const setup=document.querySelector('details.settings-checklist')!;
+  assert.ok(setup && !setup.hasAttribute('open'),'setup takes over the page');
+  assert.equal(document.querySelectorAll('.settings-checklist summary').length,1);
+  assert.ok(document.querySelector('[aria-label="Check spelling"]'));
+  assert.equal(setup.querySelector('[data-testid="setup-checklist"]'),null,'no background setup probes until opened');
+  Object.defineProperty(setup,'open',{value:true,configurable:true});
+  setup.setAttribute('open','');setup.dispatchEvent(new window.Event('toggle'));await delay(50);
+  assert.ok(setup.querySelector('[data-testid="setup-checklist"]'));
+});
 const spellcheckSwitch=Array.from(document.querySelectorAll('.preference-switch')).find(el=>el.getAttribute('aria-label')==='Check spelling') as HTMLButtonElement;
 assert.equal(spellcheckSwitch.getAttribute('aria-checked'),'true','spellcheck on by default');
 spellcheckSwitch.click();await delay(10);

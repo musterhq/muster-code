@@ -13,7 +13,7 @@
  */
 import { ProjectCheckoutRow } from './OrgsCard';
 import { Menu } from '@base-ui/react/menu';
-import { Archive, ArchiveRestore, Clipboard, Download, FolderClosed, ListChecks, MoreHorizontal, Settings2, SquarePen, Trash2 } from 'lucide-react';
+import { LayoutDashboard, UsersRound, Files, ReceiptText, Wallet, Search, Archive, ArchiveRestore, Clipboard, Download, FolderClosed, ListChecks, MoreHorizontal, Settings2, SquarePen, Trash2 } from 'lucide-react';
 import React, { useEffect, useMemo, useState } from 'react';
 import type { Chat, Folder } from '../../shared/protocol';
 import type { DashboardData, WorkspaceProject, WorkspaceSnapshot } from '../../shared/domains/paperclip-protocol';
@@ -38,7 +38,8 @@ import { ChatsTab, FoldersTab, InlineText } from './ProjectParts';
 import { ProjectAgentsSection, ProjectChangesSection, ProjectEnvironmentsSection, ProjectMemorySection } from './ProjectSections';
 import { copyProjectExport, ProjectDecisionSection, ProjectTaskSection, relativeTime, saveProjectExport, useProjectWork, type TaskFilter } from './ProjectTasks';
 import { ResourceState } from './ResourceState';
-import { RosterPanel } from './RosterPanel';
+import { ProjectHome } from './ProjectHome';
+import { AgentSheet, RosterPanel } from './RosterPanel';
 import { ProjectDefaultModel } from './settings/ProjectDefaultModel';
 import { NewTaskSheet } from './HubSetup';
 import { TaskList } from './TaskList';
@@ -46,13 +47,13 @@ import { ProjectCostSummary } from './UsageCost';
 import { DashboardPage, RunActivityChart } from './DashboardPage';
 import { FeedbackSection, GoalsSection, LabelsSection, PausedBanner, ProjectStatusChips, ProjectStatusFields, StatusCards } from './WorkProject';
 import { OutputsPanel } from './WorkOutputs';
-import { ProjectSetupWizard, SetupCard } from './ProjectSetup';
-import { needsSetup } from '../setupModel';
+import { ProjectSetupWizard } from './ProjectSetup';
 import { StarButton } from './WorkParts';
 import { device } from '../../shared/device-noun.ts';
 import { serverName } from '../serverName';
 
 export type ProjectPageTab = 'dashboard' | 'tasks' | 'roster' | 'outputs' | 'ledger' | 'budget' | 'settings';
+const TAB_ICONS={dashboard:LayoutDashboard,tasks:ListChecks,roster:UsersRound,outputs:Files,ledger:ReceiptText,budget:Wallet,settings:Settings2};
 const TABS: { id: ProjectPageTab; label: string }[] = [{ id: 'dashboard', label: NAMES.dashboard }, { id: 'tasks', label: NAMES.tasks }, { id: 'roster', label: NAMES.roster }, { id: 'outputs', label: NAMES.outputs }, { id: 'ledger', label: NAMES.ledger }, { id: 'budget', label: NAMES.budget }, { id: 'settings', label: NAMES.settings }];
 type SettingsSection = 'general' | 'folders' | 'members' | 'mail' | 'chats' | 'knowledge' | 'runs' | 'governance' | 'secrets' | 'goals' | 'labels' | 'feedback' | 'activity';
 const SECTIONS: { id: SettingsSection; label: string }[] = [
@@ -71,6 +72,7 @@ export function ProjectPage({ snapshot, projectId, nav, muster, initialTab = 'ta
   const [tab, setTab] = useState<ProjectPageTab>(startSetup ? 'dashboard' : initialTab);
   const [setup, setSetup] = useState(startSetup);
   const [section, setSection] = useState<SettingsSection>('general');
+  const [addingAgent,setAddingAgent]=useState(false);
   const [creating, setCreating] = useState(false);
   const [status, setStatus] = useState('');
   const [editing, setEditing] = useState(false);
@@ -119,19 +121,27 @@ export function ProjectPage({ snapshot, projectId, nav, muster, initialTab = 'ta
     </header>
     {status && <p className="project-status" role="status">{status}</p>}
     <div className="pp-tabs" role="tablist" aria-label="Project views" onKeyDown={tabKeys}>
-      {TABS.map(t => <button key={t.id} type="button" role="tab" id={`pp-tab-${t.id}`} aria-selected={tab === t.id} aria-controls="pp-panel" tabIndex={tab === t.id ? 0 : -1} className="pp-tab" onClick={() => setTab(t.id)}>{t.label}</button>)}
+      {TABS.map(t => <button key={t.id} type="button" role="tab" id={`pp-tab-${t.id}`} aria-selected={tab === t.id} aria-controls="pp-panel" tabIndex={tab === t.id ? 0 : -1} className="pp-tab" onClick={() => setTab(t.id)}>{React.createElement(TAB_ICONS[t.id],{size:15,'aria-hidden':true})}{t.label}</button>)}
     </div>
     <div className="pp-panel" role="tabpanel" id="pp-panel" aria-labelledby={`pp-tab-${tab}`} data-tab={tab}>
       {!scoped ? <ResourceState kind="loading" label="Loading the project" rows={5}/>
         : tab === 'tasks' ? <TaskList snapshot={scoped} tasks={scoped.tasks} scope={projectId} onOpenTask={nav.onOpenTask} onNewTask={project?.archived ? undefined : () => setCreating(true)} emptyMessage={local ? 'No tasks yet. Create one, give it an owner from the Roster, and start it in its own worktree.' : 'No tasks in this project yet.'}/>
         : tab === 'roster' ? <RosterPanel snapshot={scoped} projectId={projectId} local={local} nav={nav}>{muster && <WorkingNow projectId={projectId} chats={muster.chats} onOpenChat={muster.onOpenChat}/>}</RosterPanel>
         : tab === 'outputs' ? <div className="pp-outputs"><OutputsPanel snapshot={scoped} projectId={projectId} local={local} nav={nav}/>{muster && <ProjectChangesSection folders={muster.allFolders.filter(f => muster.project.folderIds.includes(f.id))} onReview={f => { openChangesTab(f.id, f.name); muster.onLeave(); }}/>}</div>
-        : tab === 'dashboard' ? <div className="pp-stack"><PausedBanner project={summary}/>{local && project && !project.archived && needsSetup({ tasks: scoped.tasks.length, agents: scoped.agents.filter(a => a.memberId && a.memberId !== 'agent').length }) && <SetupCard onStart={() => setSetup(true)}/>}{local && <StatusCards projectId={projectId} archived={project?.archived}/>}<DashboardPage snapshot={scoped} nav={nav} projectId={projectId} onProjectTab={setTab}/></div>
+        : tab === 'dashboard' ? <div className="pp-stack"><PausedBanner project={summary}/>
+          {project && local ? <ProjectHome snapshot={scoped} nav={nav} archived={project.archived} goal={project.goal}
+            onTasks={()=>setTab('tasks')} onRoster={()=>setTab('roster')} onNew={()=>setCreating(true)}
+            onAdd={()=>setAddingAgent(true)} onSetup={()=>setSetup(true)}>
+            <DashboardPage snapshot={scoped} nav={nav} projectId={projectId} onProjectTab={setTab}/>
+            <StatusCards projectId={projectId} archived={project.archived}/>
+          </ProjectHome> : <DashboardPage snapshot={scoped} nav={nav} projectId={projectId} onProjectTab={setTab}/>}
+        </div>
         : tab === 'ledger' ? <LedgerPage snapshot={scoped} nav={nav} projectId={projectId}/>
         : tab === 'budget' ? <BudgetTab projectId={projectId} local={local} name={name}/>
         : muster ? <MusterSettings context={muster} snapshot={scoped} section={section} onSection={setSection} onEdit={() => setEditing(true)} onArchive={() => setConfirm('archive')} onDelete={() => setConfirm('delete')} onRestore={() => void restore()} onStatus={setStatus}/>
         : <PaperclipSettings snapshot={scoped}/>}
     </div>
+    {addingAgent && scoped && <AgentSheet open projectId={projectId} snapshot={scoped} onClose={()=>setAddingAgent(false)}/>}
     <NewTaskSheet open={creating} snapshot={snapshot} projectId={projectId} onClose={() => setCreating(false)} onCreated={() => undefined}/>
     {muster && project && <ProjectSetupWizard open={setup} project={project} snapshot={scoped} onClose={() => setSetup(false)} onOpenChat={muster.onOpenChat} onDone={() => setTab('tasks')}/>}
     {muster && project && <>
@@ -154,11 +164,19 @@ function MusterSettings({ context, snapshot, section, onSection, onEdit, onArchi
   const { project, allFolders, chats, onUpdated, onStartChat, onOpenChat } = context;
   const { work, error, reload } = useProjectWork(project.id);
   const [filter, setFilter] = useState<TaskFilter>('all');
+  const [search,setSearch]=useState('');
+  const visibleSections=SECTIONS.filter(s=>s.label.toLowerCase().includes(search.trim().toLowerCase()));
   const folders = useMemo(() => project.folderIds.map(id => allFolders.find(f => f.id === id)).filter((f): f is Folder => Boolean(f)), [project.folderIds, allFolders]);
   const needsWork = section === 'general' || section === 'knowledge' || section === 'runs';
   return <div className="pp-settings">
-    <nav className="pp-settings-nav" aria-label="Settings sections">{SECTIONS.map(s => <button key={s.id} type="button" className="ws-filter" aria-pressed={section === s.id} onClick={() => onSection(s.id)}>{s.label}</button>)}</nav>
-    <div className="pp-settings-body">
+    <nav className="pp-settings-nav" aria-label="Settings sections">
+      <label className="settings-search"><Search size={14}/><input type="search" aria-label="Search project settings" value={search} placeholder="Find a setting" onChange={event=>setSearch(event.target.value)} onKeyDown={event=>{
+        if(event.key==='Escape'&&search){event.preventDefault();event.stopPropagation();setSearch('');}
+        if(event.key==='Enter'&&visibleSections[0]){event.preventDefault();onSection(visibleSections[0].id);}
+      }}/></label>
+      {!visibleSections.length&&<p role="status">No matching settings</p>}
+      {visibleSections.map(s => <button key={s.id} type="button" className="ws-filter" aria-pressed={section === s.id} onClick={() => onSection(s.id)}>{s.label}</button>)}</nav>
+    <div className="pp-settings-body"><h2 className="pp-settings-title">{SECTIONS.find(s=>s.id===section)?.label}</h2>
       {needsWork && error ? <ResourceState kind="error" message="This project’s work could not be loaded." detail={error} onRetry={reload}/>
         : needsWork && !work ? <ResourceState kind="loading" label="Loading project" rows={4}/>
         : section === 'general' ? <GeneralSettings project={project} meta={snapshot.projects[0]} onUpdated={onUpdated} onEdit={onEdit} onArchive={onArchive} onDelete={onDelete} onRestore={onRestore} onOpenChat={onOpenChat}>

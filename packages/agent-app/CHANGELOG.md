@@ -5,6 +5,8 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+- Open local projects on goals, current tasks, decisions and reporting lines. Load historical charts on demand. Search project settings and expand app setup when needed.
+
 - See bar comparisons, numeric line charts and short workflows directly in phone replies. Open a chart to inspect its data or original source.
 
 - Respond to a current task’s approval or question in Projects on a paired phone. Ignore older request lists after a live event or reconnect.

@@ -13,7 +13,7 @@ import {setTerminalDock,subscribeTerminalDock,terminalDock} from '../processSumm
 import {checkForUpdates,installExplanation,installLabel,installsInPlace,installUpdate,setAutoCheckUpdates,updateSummary,useUpdateStatus} from '../updates';
 import {copyText} from '../clipboard';
 import {DEFAULT_DIFF_PREFERENCES,clearGlobalDiffPreferences,hasGlobalDiffPreferences,saveGlobalDiffPreferences,useDiffPreferences,type DiffPreferences} from '../diff-preferences';
-import {useStore,useStoreSelector} from '../useStore';
+import {useStoreSlice,useStoreSelector} from '../useStore';
 import {restoreFocus} from '../focus';
 import {ProvidersScreen} from './ProvidersScreen';
 import {PluginsScreen} from './PluginsScreen';
@@ -102,14 +102,14 @@ function GeneralSection({settings,set}:{settings:AppSettings;set:Setter}):React.
   const [confirmReset,setConfirmReset]=useState(false);
   const dock=useSyncExternalStore(subscribeTerminalDock,terminalDock);
   const [busy,setBusy]=useState<'export'|'import'|null>(null);
+  const [showSetup,setShowSetup]=useState(false);
   const exportFile=async():Promise<void>=>{setBusy('export');try{const {path}=await invoke('settings.export',{});if(path)notifySuccess(`Settings exported to ${path.split('/').pop()}`);}catch(cause){notifyError(cause,exportFile);}finally{setBusy(null);}};
   const importFile=async():Promise<void>=>{setBusy('import');try{const result=await invoke('settings.import',{});if(!result.cancelled)notifySuccess(`Imported ${result.applied.length} ${result.applied.length===1?'setting':'settings'}${result.ignored.length?` · ignored ${result.ignored.length} unknown`:''} · previous settings backed up`);}catch(cause){notifyError(cause);}finally{setBusy(null);}};
   return <>
-    <h3 className="preference-group-title">Setup checklist</h3>
-    <div className="preference-group">
-      <Row title="Setup checklist" scope={device().title+" · checked live"} description="Models, folders and optional capabilities. Reopen the guided setup at any step."/>
-      <SetupChecklist/>
-    </div>
+    <details className="settings-checklist" onToggle={event=>setShowSetup(event.currentTarget.open)}>
+      <summary>Setup checklist<span>Models, folders and permissions</span></summary>
+      {showSetup&&<SetupChecklist/>}
+    </details>
     <div className="preference-group">
       <Row setting="general.defaultModel" title="Default model" scope="New chats · a Project can override this" description="New chats start with this model and reasoning level; each chat can still switch in the composer. If its provider stops being ready, new chats use the built-in default.">
         <DefaultModelPicker label="Default model" value={settings['general.defaultModel']} emptyLabel="Built-in default" onChange={value=>set('general.defaultModel',value)}/>
@@ -327,7 +327,7 @@ function ShortcutsSection():React.ReactElement {
 }
 
 export function PreferencesScreen():React.ReactElement {
-  const state=useStore(),back=useRef<HTMLButtonElement>(null),launcher=useRef<Element|null>(null),search=useRef<HTMLInputElement>(null);
+  const state=useStoreSlice('settings','settingsSection','summaryHidden','followUpMode','snapshot'),back=useRef<HTMLButtonElement>(null),launcher=useRef<Element|null>(null),search=useRef<HTMLInputElement>(null);
   const [query,setQuery]=useState('');
   const phoneAccess=state.settings['integrations.phoneAccess']===true;
   const sections=useMemo(()=>filterSections(query,undefined,{'integrations.phoneAccess':phoneAccess}),[query,phoneAccess]);
@@ -352,11 +352,14 @@ export function PreferencesScreen():React.ReactElement {
   // Settings owns the app sidebar while open (one sidebar, Codex): its nav portals into App's slot; inline only when no slot (tests).
   const [slot,setSlot]=useState<HTMLElement|null>(null);
   useLayoutEffect(()=>{setSlot(document.getElementById('settings-sidebar-slot'));},[]);
+  const groupName=(id:string)=>['general','appearance','chat'].includes(id)?'Preferences':['providers','models','memory','plugins'].includes(id)?'Models & tools':['environments','automations','integrations'].includes(id)?'Workspace':'System';
   const settingsNav=(
       <nav className="settings-nav" aria-label="Settings sections">
         <label className="settings-search"><Search size={13} aria-hidden="true"/><input ref={search} type="search" placeholder="Search settings" aria-label="Search settings" value={query} spellCheck={false} autoComplete="off" onChange={event=>setQuery(event.target.value)} onKeyDown={event=>{if(event.key==='Escape'&&query){event.preventDefault();event.stopPropagation();setQuery('');}}}/>{query&&<button type="button" className="icon-button" aria-label="Clear search" onClick={()=>{setQuery('');search.current?.focus();}}><X size={12}/></button>}</label>
         <div className="settings-nav-list">
-          {sections.map((entry,index)=><button key={entry.id} type="button" data-section={entry.id} className="settings-nav-item" aria-current={entry.id===section?'page':undefined} tabIndex={entry.id===focusable?0:-1} onKeyDown={event=>navKey(event,index)} onClick={()=>setSettingsSection(entry.id)}>{ICONS[entry.id]}<span>{entry.label}</span></button>)}
+          {sections.map((entry,index)=><React.Fragment key={entry.id}>
+            {(!index||groupName(sections[index-1]!.id)!==groupName(entry.id))&&<h2 className="settings-nav-group">{groupName(entry.id)}</h2>}
+            <button type="button" data-section={entry.id} className="settings-nav-item" aria-current={entry.id===section?'page':undefined} tabIndex={entry.id===focusable?0:-1} onKeyDown={event=>navKey(event,index)} onClick={()=>setSettingsSection(entry.id)}>{ICONS[entry.id]}<span>{entry.label}</span></button></React.Fragment>)}
           {!sections.length&&<p className="settings-nav-empty" role="status">No settings match “{query}”.</p>}
         </div>
       </nav>

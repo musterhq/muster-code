@@ -16,6 +16,7 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-12-994A](12-projects-orgs-and-tasks.md#mus-spec-12-994a) | The task, team and reporting line appear immediately. A historical read occurs only on explicit expansion. Project settings filter to the matching section. | [`project home shows the current work and reporting line without fetching historical charts`](../../../packages/agent-app/tests/projects-parity-components.tsx) |
 | [MUS-SPEC-12-984B](12-projects-orgs-and-tasks.md#mus-spec-12-984b) | Show the file being approved. | [`file approvals show the complete path and all decision controls in a narrow task`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
 | [MUS-SPEC-12-984A](12-projects-orgs-and-tasks.md#mus-spec-12-984a) | One request across tasks and Inbox. | [`a task approval has one live identity from Inbox to decision and becomes a review`](../../../packages/agent-app/tests/project-dispatch.test.ts) |
 | [MUS-SPEC-12-983A](12-projects-orgs-and-tasks.md#mus-spec-12-983a) | Render local task reports in place. | [`local agent reports render inside task replies while user examples stay source`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
@@ -523,4 +524,15 @@ Boundaries:
 - Test: `packages/agent-app/tests/finishing-919.browser.tsx::file approvals show the complete path and all decision controls in a narrow task`
 - Environment: Real browser at desktop and reduced motion settings.
 - Known gaps: Platform-specific path display conventions.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-994a"></a>
+#### MUS-SPEC-12-994A: project home shows the current work and reporting line without fetching historical charts
+
+- Precondition: An open local workspace has a team and assigned work.
+- Action: Open the relevant section and use its navigation and disclosure controls.
+- Expected result: The task, team and reporting line appear immediately. A historical read occurs only on explicit expansion. Project settings filter to the matching section.
+- Test: `packages/agent-app/tests/projects-parity-components.tsx::project home shows the current work and reporting line without fetching historical charts`
+- Environment: Renderer workflow with a controlled workspace.
+- Known gaps: Visual fit is checked separately in Electron.
 - Evidence: UNVERIFIED

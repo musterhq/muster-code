@@ -161,3 +161,17 @@
 .theme-custom-name small { color: var(--text-faint); font-size: var(--font-caption); }
 .theme-custom-status { color: var(--text-faint); font-size: var(--font-caption); line-height: 1.5; }
 .theme-custom-status:empty { display: none; }
+.settings-nav-group { margin:14px 10px 5px; font-size:var(--fs-12); font-weight:500; color:var(--text-dim); }
+.settings-nav-list .settings-nav-item { min-height:34px; gap:10px; font-size:var(--fs-14); }
+.settings-nav-list .settings-nav-item svg { width:17px; height:17px; stroke-width:1.7; color:var(--text-dim); }
+.settings-nav .settings-search { height:34px; border-radius:var(--radius-10); }
+.settings-pane .settings-content { max-width:830px; }
+.settings-checklist { margin-top:20px; border-radius:var(--radius-12); background:var(--bg-raised); }
+.settings-checklist summary { display:flex; gap:12px; align-items:center; cursor:pointer; padding:14px 16px; font-size:var(--fs-14); font-weight:500; }
+.settings-checklist summary span { flex:1; font-size:var(--fs-12); font-weight:400; color:var(--text-dim); }
+.settings-checklist summary::after { content:''; width:6px; height:6px; border:solid var(--text-dim); border-width:0 1.5px 1.5px 0; transform:rotate(45deg); margin-left:auto; }
+.settings-checklist[open] summary::after { transform:rotate(225deg); }
+.settings-checklist .setup-checklist { padding:0 16px 16px; }
+.settings-checklist .setup-checklist li { padding:12px 0; }
+.settings-checklist summary:focus-visible { outline:2px solid var(--focus-ring); border-radius:inherit; }
+@media(max-width:880px){.settings-checklist summary span { display:none; }}

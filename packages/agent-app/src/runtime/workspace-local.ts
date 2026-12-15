@@ -94,11 +94,27 @@ export class LocalWorkspace {
   private rosterAgents(read: ProjectRead, mine: readonly WorkspaceTask[]): WorkspaceAgent[] {
     const imported = new Map(this.roster(read.project.id).map(r => [r.memberId, r]));
     const members = this.rosterMembers(read), ids = new Set(members.map(m => m.id)), paused = read.work.scheduler.paused;
-    const lastActive = (agentId: string) => read.work.tasks.items.filter(t => mine.find(x => x.id === t.id)?.assigneeId === agentId).flatMap(t => t.attempts).map(a => a.endedAt ?? a.startedAt).sort().at(-1) ?? null;
+    // Group once per project. Each member previously scanned all tasks and looked
+    // up each row again for every activity timestamp.
+    const ownedBy=new Map<string,WorkspaceTask[]>(), latest=new Map<string,string>();
+    const records=new Map(read.work.tasks.items.map(t=>[t.id,t]));
+    const failures=new Set<string>();
+    for(const item of mine){
+      if(!item.assigneeId)continue;
+      const id=item.assigneeId, group=ownedBy.get(id)??[];
+      group.push(item);ownedBy.set(id,group);
+      const record=records.get(item.id);
+      if(item.status==='blocked'&&record?.state==='failed')failures.add(id);
+      for(const attempt of record?.attempts??[]){
+        const stamp=attempt.endedAt??attempt.startedAt;
+        if(stamp>(latest.get(id)??''))latest.set(id,stamp);
+      }
+    }
+    const lastActive=(id:string)=>latest.get(id)??null;
     const out: WorkspaceAgent[] = members.map(m => {
-      const r = imported.get(m.id), id = memberAgentId(m.id), owned = mine.filter(t => t.assigneeId === id);
+      const r = imported.get(m.id), id = memberAgentId(m.id), owned = ownedBy.get(id)??[];
       const boss = m.reportsTo ?? r?.reportsToMemberId ?? null;
-      const failed = owned.some(t => t.status === 'blocked' && read.work.tasks.items.find(x => x.id === t.id)?.state === 'failed');
+      const failed = failures.has(id);
       return {
         id, name: m.name, role: r?.role ?? 'agent', title: m.title ?? r?.title ?? null, model: m.runner?.model ?? r?.runner?.model ?? null, adapter: r?.runner?.runtime ?? m.runner?.providerId ?? 'muster', source: 'local',
         status: m.pendingAt ? 'pending' : paused || m.pausedAt ? 'paused' : owned.some(t => t.live) ? 'running' : failed ? 'error' : 'idle',
