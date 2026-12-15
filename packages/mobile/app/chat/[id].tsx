@@ -21,7 +21,7 @@ export default function Chat() {
       headerTitle: () => (
         <View style={styles.title}>
           <Text style={styles.name} numberOfLines={1}>{chat?.title ?? ''}</Text>
-          <Text style={styles.place} numberOfLines={1}>{[chat?.place, view.name].filter(Boolean).join(' · ')}</Text>
+          <Text style={styles.place} numberOfLines={1}>{Array.from(new Set([chat?.place, view.name].filter(Boolean))).join(' · ')}</Text>
         </View>
       ),
       headerRight: () => (

@@ -5,6 +5,8 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+- Keep lists and tables legible in both phone themes, open pull request links in the system handler and distinguish similarly named computers.
+
 - Refresh paired computer names on reconnect, retry interrupted hosted conversations in place and return to sign-in after a revoked session.
 
 - Adapt chat, code and review panes to foldable displays and tablet windows. Keep pairing codes visible while confirming.

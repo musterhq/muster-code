@@ -43,3 +43,15 @@ test('hosted refresh only falls back for an unsupported revision endpoint and su
  await expect(readAssistant('a',4)).rejects.toMatchObject({status:403,code:'auth'});
  expect((global.fetch as jest.Mock).mock.calls).toHaveLength(1);
 });
+
+test('a slow hosted timeline cannot return private messages after sign out',async()=>{
+ get.mockResolvedValue(JSON.stringify({origin:'https://muster.example',token:'tok'}));
+ let finish!:(value:Response)=>void;
+ const held=new Promise<Response>(resolve=>{finish=resolve;});
+ (global.fetch as jest.Mock).mockReturnValueOnce(held).mockResolvedValueOnce(json({ok:true}));
+ const reading=readAssistant('a');
+ await Promise.resolve();await Promise.resolve();
+ await signOut();
+ finish(json({ok:true,value:{revision:3,items:[{id:'a1',kind:'assistant',text:'previous account'}]}}));
+ await expect(reading).rejects.toMatchObject({code:'auth'});
+});
