@@ -1,4 +1,5 @@
 import {act, fireEvent, render, screen, waitFor} from '@testing-library/react-native';
+import {Share} from 'react-native';
 import * as Haptics from 'expo-haptics';
 import {ChatScreen} from '../src/screens/ChatScreen';
 import type {MobileChat, MobileItem} from '../src/shared';
@@ -98,4 +99,20 @@ test('long work labels stay inside the mobile capsule and keep the step count vi
   const label = screen.getByText(long);
   expect(label.props.style).toEqual(expect.objectContaining({flexShrink: 1, minWidth: 0}));
   expect(screen.getByRole('button', {name: /^Worked 2s, 1 step/})).toBeTruthy();
+});
+
+// Spec: MUS-SPEC-23-1022A (docs/spec/clauses/23-mobile.md#mus-spec-23-1022a)
+test('a person can share an assistant reply through the native chooser', async () => {
+  const connection = fakeConnection({'chat.open': open('completed', [
+    {id: 'u1', kind: 'user', text: 'Inspect it', createdAt: at(0)},
+    {id: 'm1', kind: 'assistant', text: 'The inspection is complete.', createdAt: at(2)},
+  ]), 'changes.list': {runId: null, files: []}});
+  const share = jest.spyOn(Share, 'share').mockResolvedValue({action: 'sharedAction'} as never);
+  await render(<ChatScreen connection={connection} chatId="c1" />);
+  await layOutTimeline();
+  await layOutRows();
+  await screen.findByText('The inspection is complete.');
+  await press('Share reply');
+  expect(share).toHaveBeenCalledWith({message: 'The inspection is complete.', title: 'Muster'});
+  share.mockRestore();
 });

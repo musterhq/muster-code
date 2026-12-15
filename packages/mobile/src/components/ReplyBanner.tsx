@@ -1,10 +1,11 @@
 import {useEffect,useState} from 'react';
-import {Pressable,StyleSheet,Text,View} from 'react-native';
+import {AppState,Pressable,StyleSheet,Text,View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import type {ComputerView} from '../connection/computers';
 import {themed,type,space,useTheme} from '../theme';
 import {Icon} from './Icon';
 import {haptics} from '../haptics';
+import {notifyAgentReply} from '../notifications';
 
 type Reply={computer:string;chatId:string;itemId:string;name:string};
 export function ReplyBanner({views,onOpen}:{views:readonly ComputerView[];onOpen(chat:string,computer:string):void}){
@@ -13,6 +14,7 @@ export function ReplyBanner({views,onOpen}:{views:readonly ComputerView[];onOpen
   useEffect(()=>{
     const off=views.map(view=>view.connection?.on(event=>{
       if(event.type!=='agentReply')return;
+      if (AppState.currentState === 'background') void notifyAgentReply().catch(() => {});
       setQueue(prev=>prev.some(row=>row.computer===view.id&&row.itemId===event.itemId)?prev:
         [...prev.slice(-4),{computer:view.id,chatId:event.chatId,itemId:event.itemId,name:event.agentName}]);
     }));

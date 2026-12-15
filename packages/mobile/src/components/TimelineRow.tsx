@@ -2,7 +2,7 @@
  *  (MUS-SPEC-23-16A). Replies render as native Markdown at 17 on 26, the streaming one ending with the accent caret; the
  *  person's messages are bubbles; approvals and questions are cards. Tool steps fold into a WorkCapsule instead. */
 import {memo} from 'react';
-import {StyleSheet, Text, View} from 'react-native';
+import {Alert, Share, StyleSheet, Text, View, Pressable} from 'react-native';
 import type {MobileConnection} from '../shared';
 import type {TimelineStore} from '../timeline/store';
 import {useTimelineItem} from '../timeline/useTimeline';
@@ -23,13 +23,15 @@ export const TimelineRow = memo(function TimelineRow({store, id, connection, can
   if (item.kind === 'user') return <View style={styles.user}><Text style={styles.userText} selectable>{item.text}</Text></View>;
   if (item.kind === 'tool' || item.kind === 'reasoning') return <Text style={styles.step} numberOfLines={2}>{item.text}</Text>;
   if (item.kind === 'notice') return <Text style={styles.notice}>{item.text}</Text>;
-  return <View style={styles.assistant}>{item.agentName?<Text style={styles.author}>{item.agentName}</Text>:null}<Markdown text={item.text} />{live ? <Caret /> : null}</View>;
+  return <View style={styles.assistant}>{item.agentName?<Text style={styles.author}>{item.agentName}</Text>:null}<Markdown text={item.text} />{live ? <Caret /> : <Pressable accessibilityRole="button" accessibilityLabel="Share reply" onPress={() => { void Share.share({message: item.text, title: item.agentName ?? 'Muster'}).catch(() => Alert.alert('Could not open sharing')); }} style={styles.share}><Text style={styles.shareText}>Share</Text></Pressable>}</View>;
 });
 const useStyles = themed(c => StyleSheet.create({
   user: {alignSelf: 'flex-end', maxWidth: '84%', backgroundColor: c.bubble, borderRadius: 22, paddingVertical: 11, paddingHorizontal: space.l, marginVertical: space.xs},
   userText: {color: c.text, fontSize: 17, lineHeight: 23},
   author: {...type.subhead,color:c.accent,fontWeight:'600',marginBottom:space.xs},
   assistant: {paddingVertical: space.xs},
+  share: {alignSelf: 'flex-start', minHeight: 32, justifyContent: 'center', paddingHorizontal: 2},
+  shareText: {color: c.accent, ...type.footnote, fontWeight: '600'},
   step: {color: c.muted, ...type.subhead},
   notice: {color: c.muted, ...type.footnote, textAlign: 'center'},
 }));

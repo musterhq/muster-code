@@ -1,7 +1,7 @@
 /** Settings in the iOS anatomy (v3): this phone as the hero row, then its computers (an eye on a watch-only one; tap one for
  *  what it allows and Unpair), then Pair another computer. Unpairing asks first and forgets that computer's keys and
  *  everything cached from it on this phone. */
-import {useState} from 'react';
+import {useEffect, useState} from 'react';
 import {Alert, Platform, Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
 import type {ComputerView} from '../connection/computers';
 import {StatusDot} from '../components/ComputerPill';
@@ -11,10 +11,13 @@ import {TAB_BAR_SPACE} from '../components/GlassTabBar';
 import {haptics} from '../haptics';
 import {radius, size, space, themed, type, useTheme} from '../theme';
 import {LargeTitle} from './ChatsHome';
+import {disableLocalAlerts, enableLocalAlerts, localAlertsEnabled} from '../notifications';
 
 export function SettingsScreen({computers, onUnpair, onPair, onRetry}: {onRetry?(id:string):void; computers: ComputerView[]; onUnpair(id: string): void; onPair(): void}) {
   const styles = useStyles(), c = useTheme();
   const [open, setOpen] = useState<string | null>(null);
+  const [localAlerts, setLocalAlerts] = useState(false);
+  useEffect(() => { let alive = true; void localAlertsEnabled().then(value => { if (alive) setLocalAlerts(value); }).catch(() => {}); return () => { alive = false; }; }, []);
   const unpair = (view: ComputerView) => {
     haptics.warning();
     Alert.alert(`Unpair ${view.name}?`, 'This phone forgets its keys and the chats it saved from it.', [{text: 'Cancel', style: 'cancel'}, {text: 'Unpair', style: 'destructive', onPress: () => onUnpair(view.id)}]);
@@ -53,6 +56,23 @@ export function SettingsScreen({computers, onUnpair, onPair, onRetry}: {onRetry?
           <Text style={styles.action}>Pair another computer</Text>
         </Pressable>
       </View>
+      {Platform.OS === 'android' ? <>
+        <Text style={styles.section}>Alerts</Text>
+        <View style={styles.group}>
+          <Pressable accessibilityRole="switch" accessibilityLabel="Local agent reply alerts" accessibilityState={{checked: localAlerts}}
+            onPress={async () => {
+              try {
+                if (localAlerts) { await disableLocalAlerts(); setLocalAlerts(false); }
+                else if (await enableLocalAlerts()) setLocalAlerts(true);
+                else Alert.alert('Allow notifications in Android settings to receive alerts.');
+              } catch { Alert.alert('Could not update reply alerts.'); }
+            }} style={styles.row}>
+            <View style={[styles.tile, {backgroundColor: c.accentTint}]}><Icon name="alert" size={19} color={c.accent} stroke={1.9} /></View>
+            <View style={styles.body}><Text style={styles.name}>Local agent reply alerts</Text><Text style={styles.sub}>While Muster is in the background and connected</Text></View>
+            <Text style={localAlerts ? styles.action : styles.sub}>{localAlerts ? 'On' : 'Off'}</Text>
+          </Pressable>
+        </View>
+      </> : null}
       <Text style={styles.footer}>Change what this phone can do on a computer, or revoke it, in Settings › Phone on that computer.</Text>
     </ScrollView>
   );
