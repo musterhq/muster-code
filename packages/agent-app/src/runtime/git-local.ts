@@ -507,7 +507,7 @@ export async function switchBranch(root: string, input: {branch: unknown; create
 }
 
 /** Commit staged changes, optionally amending HEAD and/or pushing afterwards in the same locked operation. */
-export async function commitGit(root: string, input: {revision: string; message: unknown; amend?: boolean; push?: boolean; /** An agent's identity for this one commit (passed as -c; no config is written). */ identity?: {name: string; email: string}}): Promise<GitCommitResult> {
+export async function commitGit(root: string, input: {revision: string; message: unknown; amend?: boolean; push?: boolean; only?: unknown; /** An agent's identity for this one commit (passed as -c; no config is written). */ identity?: {name: string; email: string}}): Promise<GitCommitResult> {
   const real = await repository(root);
   return serial(real, async () => {
     const before = await snapshot(real);
@@ -525,7 +525,18 @@ export async function commitGit(root: string, input: {revision: string; message:
     } else if (!before.stagedCount) throw new Error('Stage changes before committing.');
     const author = input.identity ? ['-c', `user.name=${input.identity.name}`, '-c', `user.email=${input.identity.email}`]
       : await commitAuthorArgs(before.remoteUrl?.slice('https://github.com/'.length), args => git(real,args));
-    await git(real, [...author, 'commit', ...(input.amend ? ['--amend'] : []), '-m', message], 120000);
+    const only = new Set<string>();
+    if (input.only !== undefined) {
+      if (input.amend || !Array.isArray(input.only) || !input.only.length || input.only.length > 100) throw new Error('Choose between 1 and 100 files to commit.');
+      for (const path of input.only) {
+        const file = before.files.find(entry => entry.path === path);
+        // --only takes the working copy. Refuse any new edit since the selected files were staged.
+        if (!file?.staged || file.worktree !== ' ') throw new Error(CHANGED);
+        only.add(file.path);
+        if (file.index === 'R' && file.previousPath) only.add(file.previousPath);
+      }
+    }
+    await git(real, [...author, 'commit', ...(input.amend ? ['--amend'] : []), '-m', message, ...(only.size ? ['--only', '--', ...only] : [])], 120000);
     const committed = await snapshot(real);
     if (!input.push) return {status: committed, pushed: false};
     try { await pushLocked(real, committed); return {status: await snapshot(real), pushed: true}; }

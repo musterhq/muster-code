@@ -41,3 +41,26 @@ test('the terminal shows live output in tabs and sends keys with a ctrl latch, a
   expect(screen.queryByRole('button', {name: 'ctrl'})).toBeNull();
   expect(screen.queryByLabelText('Terminal input')).toBeNull();
 });
+
+// Spec: MUS-SPEC-23-26O (docs/spec/clauses/23-mobile.md#mus-spec-23-26o)
+test('terminal output stays with its tab and a downgrade removes input', async () => {
+  const connection = fakeConnection(answers);
+  const view = await render(<TerminalScreen connection={connection} chatId="c1"/>);
+  await screen.findByText(/redis connected/);
+  await fireEvent.changeText(screen.getByLabelText('Terminal input'), 'unsent');
+  await fireEvent.press(screen.getByRole('tab',{name:'zsh'}));
+  await screen.findByText(/zsh ready/);
+  expect(screen.getByLabelText('Terminal input').props.value).toBe('');
+  await act(async()=>{
+    connection.emit({type:'terminal',id:'t1',data:'old tab output'});
+    connection.emit({type:'terminal',id:'t2',data:'fresh output',skipped:32});
+    connection.emit({type:'access',access:'read-only'});
+  });
+  expect(await screen.findByText(/fresh output/)).toBeTruthy();
+  expect(screen.queryByText(/old tab output/)).toBeNull();
+  expect(screen.getByText(/32 characters skipped/)).toBeTruthy();
+  expect(screen.queryByLabelText('Terminal input')).toBeNull();
+  expect(inputs(connection)).toHaveLength(0);
+  await view.unmount();
+  expect(connection.calls.at(-1)?.method).toBe('terminal.close');
+});

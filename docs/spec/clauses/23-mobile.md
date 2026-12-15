@@ -139,6 +139,8 @@ Boundaries:
 | [MUS-SPEC-23-26K](23-mobile.md#mus-spec-23-26k) | The sheet says 2 uncommitted files move with you and that the agent pauses first. Typing filters the list and offers Create “fix”, which calls git.switch with create. Pressing the remote branch calls git.switch with remote. The pull request sheet reads head into base, and Open pull request calls pr.create with the title, the description, draft and the reviewer. | [`the branch sheet finds, creates and switches, and the pull request sheet opens a draft with reviewers`](../../../packages/mobile/tests/branch-and-pr.test.tsx) |
 | [MUS-SPEC-23-26L](23-mobile.md#mus-spec-23-26l) | terminal.list names both terminals by title with their status. terminal.open answers what the terminal printed so far, and the printed line reaches the phone as a terminal event for that terminal. The read-only input is refused and reaches no terminal. With act the input reaches the desktop’s terminal exactly. The input held while the phone was revoked fails and reaches no terminal. | [`a phone watches the chat’s terminals and types into one only with act`](../../../packages/agent-app/tests/mobile-terminal-326.test.ts) |
 | [MUS-SPEC-23-26M](23-mobile.md#mus-spec-23-26m) | The phone receives at most 1 MB of terminal output in total, a note that says how much was skipped, and the last line. Every ping answers in under 500 ms. | [`a runaway terminal is capped and coalesced before it reaches the phone`](../../../packages/agent-app/tests/mobile-terminal-326.test.ts) |
+| [MUS-SPEC-23-952A](23-mobile.md#mus-spec-23-952a) | A selected mobile commit preserves other staged changes. | [`a phone commit preserves a partially staged file on the desktop`](../../../packages/agent-app/tests/mobile-phase6-326.test.ts) |
+| [MUS-SPEC-23-26O](23-mobile.md#mus-spec-23-26o) | A terminal switch or downgrade keeps output and controls scoped. | [`terminal output stays with its tab and a downgrade removes input`](../../../packages/mobile/tests/terminal-screen.test.tsx) |
 | [MUS-SPEC-23-26N](23-mobile.md#mus-spec-23-26n) | Both terminals show as tabs and the first is open. The earlier output and the emitted output show without their colour codes. Ctrl then c sends the control character 0x03; tab sends a tab and up the arrow’s escape sequence; ls sends ls and a return. The second tab calls terminal.open for it. Read-only shows the output but no key row and no input line. | [`the terminal shows live output in tabs and sends keys with a ctrl latch, and only watches when read only`](../../../packages/mobile/tests/terminal-screen.test.tsx) |
 
 ### Pairing, the device registry and access
@@ -1440,4 +1442,26 @@ Boundaries:
 - Test: `packages/mobile/tests/terminal-screen.test.tsx::the terminal shows live output in tabs and sends keys with a ctrl latch, and only watches when read only`
 - Environment: jest (jest-expo preset) in Node with @testing-library/react-native; screens are given fake connections with the MobileClient interface.
 - Known gaps: Colours are taken out, not drawn; the key row riding the keyboard is checked on a device.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-26o"></a>
+#### MUS-SPEC-23-26O: Live terminal access changes and late output
+
+- Precondition: An acting phone with two open desktop shells.
+- Action: Switch tabs, receive output from both, lose write access, then close the screen.
+- Expected result: Only the selected shell shows new output, dropped output is identified, a downgrade removes input immediately, and leaving detaches the feed without killing the shell.
+- Test: `packages/mobile/tests/terminal-screen.test.tsx::terminal output stays with its tab and a downgrade removes input`
+- Environment: React Native screen harness with a synthetic bridge.
+- Known gaps: OS keyboard and network transitions need device tests.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-952a"></a>
+#### MUS-SPEC-23-952A: Leave the rest of the desktop index intact
+
+- Precondition: A phone with act access, a new file and a separate file with both staged and unstaged changes.
+- Action: Commit the new file from the phone.
+- Expected result: The commit contains only the chosen file. The unrelated staged blob and its unstaged working copy remain unchanged.
+- Test: `packages/agent-app/tests/mobile-phase6-326.test.ts::a phone commit preserves a partially staged file on the desktop`
+- Environment: Paired client, local relay and disposable Git repository.
+- Known gaps: Does not contact a remote host.
 - Evidence: UNVERIFIED

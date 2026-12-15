@@ -55,7 +55,7 @@ export interface GitCommands {
   'git.headMessage': {input:{folderId:string}; output:{message:string|null}};
   'git.switch': {input:{folderId:string; branch:string; create?:boolean; base?:string; revision:string; carry?:boolean; /** With create from a remote branch (origin/x): the new branch tracks it. */ track?:boolean}; output:GitSwitchResult};
   'git.fetch': {input:{folderId:string}; output:{status:GitLocalStatus; info:GitRepoInfo}};
-  'git.commit': {input:{folderId:string; revision:string; message:string; amend?:boolean; push?:boolean}; output:GitCommitResult};
+  'git.commit': {input:{folderId:string; revision:string; message:string; amend?:boolean; push?:boolean; only?:string[]}; output:GitCommitResult};
   'git.worktree.create': {input:{folderId:string; branch:string; base?:string}; output:{folder:Folder; path:string; branch:string}};
   'git.worktree.list': {input:{folderId:string; usage?:boolean}; output:GitWorktree[]};
   'git.worktree.remove': {input:{folderId:string; path:string}; output:GitWorktree[]};

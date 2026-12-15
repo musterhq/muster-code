@@ -299,3 +299,19 @@ test('a pull request opens through the desktop’s own GitHub commands, only wit
     ['github.pr.requestReview', {folderId, number: 471, reviewers: ['platform-team']}],
   ]);
 });
+
+// Spec: MUS-SPEC-23-952A (docs/spec/clauses/23-mobile.md#mus-spec-23-952a)
+test('a phone commit preserves a partially staged file on the desktop', async t => {
+  const d = await desktop(t);
+  const client = await pair(t, d);
+  await allowAct(d, client);
+  git(d.root,'add','src/store.ts');
+  const staged = git(d.root,'rev-parse',':src/store.ts');
+  await writeFile(join(d.root,'src/store.ts'),'export const draft = 42;\n');
+  const draft = git(d.root,'hash-object','src/store.ts');
+  const {revision} = await client.call('git.status',{chatId:d.chatId});
+  await client.call('git.commit',{chatId:d.chatId,revision,paths:['src/key.ts'],message:'Add stream key'});
+  assert.equal(git(d.root,'show','--name-only','--format=','HEAD').trim(),'src/key.ts');
+  assert.equal(git(d.root,'rev-parse',':src/store.ts'),staged);
+  assert.equal(git(d.root,'hash-object','src/store.ts'),draft);
+});

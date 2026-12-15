@@ -47,7 +47,7 @@ export function createGitDomain(context: DomainContext): DomainModule {
     'git.commit': async input => {
       const target = folder(input.folderId);
       const identity = context.hooks.commitIdentity?.(target.id) ?? undefined;
-      const result = await commitGit(target.path, {revision: revision(input.revision), message: input.message, amend: input.amend === true, push: input.push === true, ...(identity ? {identity} : {})});
+      const result = await commitGit(target.path, {revision: revision(input.revision), message: input.message, amend: input.amend === true, push: input.push === true, only: input.only, ...(identity ? {identity} : {})});
       changed(target); return result;
     },
     'git.worktree.create': async input => {

@@ -3,15 +3,16 @@ import {Pressable, StyleSheet, Text, View} from 'react-native';
 import {Icon, type IconName} from '../src/components/Icon';
 import {radius, space, themed, type, useTheme} from '../src/theme';
 
-/** The chat's tools as a short sheet: its folder's files and source control. */
+/** The chat's tools as a short sheet: files, terminals and source control. */
 export default function Tools() {
   const {chat, computer} = useLocalSearchParams<{chat: string; computer?: string}>();
   const router = useRouter();
   const styles = useStyles(), c = useTheme();
   if (!chat) return null;
-  const go = (pathname: '/files' | '/git') => { router.back(); router.push({pathname, params: {chat, ...(computer ? {computer} : {})}}); };
+  const go = (pathname: '/files' | '/git' | '/terminal') => { router.back(); router.push({pathname, params: {chat, ...(computer ? {computer} : {})}}); };
   const rows: Array<[string, string, IconName, () => void]> = [
     ['Files', 'Browse and read this chat’s folder', 'folder', () => go('/files')],
+    ['Terminal', 'Watch the terminals running in this chat', 'term', () => go('/terminal')],
     ['Source control', 'Branch, commit, push and pull requests', 'branch', () => go('/git')],
   ];
   return (

@@ -5,6 +5,8 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+- Paired phones can browse files, inspect source control and watch existing chat terminals. Acting devices can send terminal input and use Git. A selected commit preserves unrelated staged desktop edits.
+
 - Paired phones can browse active projects and tasks, check the owner and latest run, and open project conversations on the right computer. Folders with matching names stay separate. Requires updated desktop and mobile builds.
 
 - Editing and resending a message in a chat without an attached folder now keeps its existing workspace instead of starting in an empty directory. Follow-ups, retries and nested forks retain the same files after restarting; storage cleanup protects workspaces still used by surviving chats.

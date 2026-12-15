@@ -147,14 +147,10 @@ export async function gitCommit(ctx: WorkspaceContext, p: Record<string, unknown
   const listed = new Set(before.files.map(file => file.path));
   if (paths.some(path => !listed.has(path))) throw new MobileError('refused', 'A file you chose is no longer changed. Refresh and try again.');
   return write(ctx, async () => {
-    let status = before;
-    // Exactly the chosen files: others already staged on the desktop are unstaged first (their changes stay).
-    const unstage = status.files.filter(file => file.staged && !paths.includes(file.path)).map(file => file.path);
-    if (unstage.length) status = await ctx.invoke('git.mutate', {folderId, operation: 'unstage', revision: status.revision, paths: unstage});
+    // Stage only the requested files. Other index entries may contain a partial desktop edit.
+    const status = await ctx.invoke('git.mutate', {folderId, operation: 'stage', revision: before.revision, paths});
     ctx.recheck();
-    status = await ctx.invoke('git.mutate', {folderId, operation: 'stage', revision: status.revision, paths});
-    ctx.recheck();
-    const result = await ctx.invoke('git.commit', {folderId, revision: status.revision, message, push: p.push === true});
+    const result = await ctx.invoke('git.commit', {folderId, revision: status.revision, message, push: p.push === true, only: paths});
     return {status: mobileStatus(result.status, null), pushed: result.pushed, ...(result.pushError ? {pushError: noSecrets(result.pushError).slice(0, 500)} : {})};
   });
 }
