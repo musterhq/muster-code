@@ -226,6 +226,7 @@ export function createSettingsDomain(ctx: DomainContext, electron: ElectronApi |
     for (const entry of dirs) {
       if (items.length >= 500) break;
       const path = join(root, entry.name), chat = ctx.store.chat(entry.name);
+      if (category === 'scratch' && ctx.store.scratchWorkspaceInUse(entry.name)) continue;
       if (!chat) { items.push({ name: entry.name, bytes: (await usage(path)).bytes, reason: 'Chat no longer exists' }); continue; }
       if (category !== 'attachments' || !entry.isDirectory()) continue;
       const referenced = known(entry.name);
