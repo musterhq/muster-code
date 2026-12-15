@@ -1,5 +1,5 @@
 import {act, fireEvent, render, screen, waitFor} from '@testing-library/react-native';
-import {Share} from 'react-native';
+import {Linking, Share} from 'react-native';
 import * as Haptics from 'expo-haptics';
 import {ChatScreen} from '../src/screens/ChatScreen';
 import type {MobileChat, MobileItem} from '../src/shared';
@@ -115,4 +115,25 @@ test('a person can share an assistant reply through the native chooser', async (
   await press('Share reply');
   expect(share).toHaveBeenCalledWith({message: 'The inspection is complete.', title: 'Muster'});
   share.mockRestore();
+});
+
+// Spec: MUS-SPEC-23-1043D (docs/spec/clauses/23-mobile.md#mus-spec-23-1043d)
+test('a phone opens a linked PR beside its chat without navigating away or losing the draft', async()=>{
+ const external=jest.spyOn(Linking,'openURL').mockResolvedValue(undefined);
+ const text='Review [PR #1033](https://github.com/musterhq/muster-code/pull/1033).';
+ const connection=fakeConnection({
+   'chat.open':open('idle',[{id:'pr',kind:'assistant',text,createdAt:at(1)}]),
+   'pr.review':{number:1033,title:'Connect hosted assistants',body:'Changes ready.',state:'open',draft:true,author:'Sam',headRef:'mobile',baseRef:'main',additions:45,deletions:6,changedFiles:2,checks:[],files:[],truncated:false}
+ });
+ try{
+   await render(<ChatScreen connection={connection} chatId="c1"/>);
+   await layOutTimeline();await layOutRows();
+   await fireEvent.changeText(screen.getByTestId('composer-input'),'Keep this draft');
+   await fireEvent.press(await screen.findByRole('link',{name:'PR #1033'}));
+   expect(external).not.toHaveBeenCalled();
+   expect(await screen.findByText('Connect hosted assistants')).toBeTruthy();
+   expect(connection.calls.find(c=>c.method==='pr.review')?.params).toEqual({chatId:'c1',repo:'musterhq/muster-code',number:1033});
+   await press('Close pull request review');
+   expect(screen.getByTestId('composer-input').props.value).toBe('Keep this draft');
+ }finally{external.mockRestore();}
 });

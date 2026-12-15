@@ -48,6 +48,10 @@ Boundaries:
 | [MUS-SPEC-23-1041A](23-mobile.md#mus-spec-23-1041a) | Switch between the named assistant and the existing phone destinations from a left sidebar. | [`the Chats sidebar opens the signed-in assistant and keeps navigation separate from projects`](../../../packages/mobile/tests/workspace-menu.test.tsx) |
 | [MUS-SPEC-23-1041B](23-mobile.md#mus-spec-23-1041b) | Open a left drawer that fits the current window and can be dismissed. | [`workspace drawer opens with accessible content, closes from scrim or back, and tracks a left swipe`](../../../packages/mobile/tests/workspace-drawer.test.tsx) |
 | [MUS-SPEC-23-1041C](23-mobile.md#mus-spec-23-1041c) | Open the chosen assistant by its stable ID. | [`a hosted assistant deep link opens the requested thread after restore, and only opens the sole assistant in quick access mode`](../../../packages/mobile/tests/hosted-screen.test.tsx) |
+| [MUS-SPEC-23-1043D](23-mobile.md#mus-spec-23-1043d) | Use a scoped in-app review and open GitHub only on explicit request. | [`a phone opens a linked PR beside its chat without navigating away or losing the draft`](../../../packages/mobile/tests/chat-v3.test.tsx) |
+| [MUS-SPEC-23-1043A](23-mobile.md#mus-spec-23-1043a) | Check the bound repository before reading the PR and reject other repositories. | [`a phone reads a pull request only through the chat folder repository`](../../../packages/agent-app/tests/mobile-326.test.ts) |
+| [MUS-SPEC-23-1043B](23-mobile.md#mus-spec-23-1043b) | Inspect the PR, view changed files and close the pane while keeping chat mounted. | [`pull review pane loads a summary, switches files, refreshes and exposes close and external actions`](../../../packages/mobile/tests/pull-review-pane.test.tsx) |
+| [MUS-SPEC-23-1043C](23-mobile.md#mus-spec-23-1043c) | Resolve the hosted folder with the signed-in session and refuse other repositories. | [`hosted pull review uses only the assistant bound folder and authenticated GitHub runtime`](../../../packages/mobile/tests/hosted-client.test.ts) |
 | [MUS-SPEC-23-1025A](23-mobile.md#mus-spec-23-1025a) | Hosted workspace accepts a clean HTTPS origin, saves it separately from paired computers, opens it in the browser, and can be forgotten. | [`hosted workspace accepts only a clean HTTPS origin`](../../../packages/mobile/tests/hosted-workspace.test.ts) |
 | [MUS-SPEC-23-1016B](23-mobile.md#mus-spec-23-1016b) | An acting phone can review the actual prompt and access before confirming. | [`an assistant routine shows its prompt and offers one decision on the phone`](../../../packages/mobile/tests/needs-you-screen.test.tsx) |
 | [MUS-SPEC-23-1016A](23-mobile.md#mus-spec-23-1016a) | A phone can read pending assistant work but only acting access can decide. Replaying the decision is refused. | [`a phone reviews an assistant routine once with access rechecked`](../../../packages/agent-app/tests/wave2-automations.test.ts) |
@@ -2026,6 +2030,50 @@ Boundaries:
 - Action: Navigate to an assistant by ID from the signed-in workspace.
 - Expected result: Open the chosen assistant by its stable ID.
 - Test: `packages/mobile/tests/hosted-screen.test.tsx::a hosted assistant deep link opens the requested thread after restore, and only opens the sole assistant in quick access mode`
+- Environment: Native mobile tests with controlled server responses.
+- Known gaps: Physical network changes require separate device verification.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1043d"></a>
+#### MUS-SPEC-23-1043D: a phone opens a linked PR beside its chat without navigating away or losing the draft
+
+- Precondition: A phone is viewing a conversation with a pull request link.
+- Action: Select the linked pull request inside the conversation.
+- Expected result: Use a scoped in-app review and open GitHub only on explicit request.
+- Test: `packages/mobile/tests/chat-v3.test.tsx::a phone opens a linked PR beside its chat without navigating away or losing the draft`
+- Environment: Native mobile tests with controlled server responses.
+- Known gaps: Physical network changes require separate device verification.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1043a"></a>
+#### MUS-SPEC-23-1043A: a phone reads a pull request only through the chat folder repository
+
+- Precondition: A phone is viewing a conversation with a pull request link.
+- Action: Select the linked pull request inside the conversation.
+- Expected result: Check the bound repository before reading the PR and reject other repositories.
+- Test: `packages/agent-app/tests/mobile-326.test.ts::a phone reads a pull request only through the chat folder repository`
+- Environment: Native mobile tests with controlled server responses.
+- Known gaps: Physical network changes require separate device verification.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1043b"></a>
+#### MUS-SPEC-23-1043B: pull review pane loads a summary, switches files, refreshes and exposes close and external actions
+
+- Precondition: A phone is viewing a conversation with a pull request link.
+- Action: Select the linked pull request inside the conversation.
+- Expected result: Inspect the PR, view changed files and close the pane while keeping chat mounted.
+- Test: `packages/mobile/tests/pull-review-pane.test.tsx::pull review pane loads a summary, switches files, refreshes and exposes close and external actions`
+- Environment: Native mobile tests with controlled server responses.
+- Known gaps: Physical network changes require separate device verification.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1043c"></a>
+#### MUS-SPEC-23-1043C: hosted pull review uses only the assistant bound folder and authenticated GitHub runtime
+
+- Precondition: A phone is viewing a conversation with a pull request link.
+- Action: Select the linked pull request inside the conversation.
+- Expected result: Resolve the hosted folder with the signed-in session and refuse other repositories.
+- Test: `packages/mobile/tests/hosted-client.test.ts::hosted pull review uses only the assistant bound folder and authenticated GitHub runtime`
 - Environment: Native mobile tests with controlled server responses.
 - Known gaps: Physical network changes require separate device verification.
 - Evidence: UNVERIFIED

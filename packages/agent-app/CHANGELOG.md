@@ -5,6 +5,8 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+- Review pull request summaries, checks and files in a slide-in phone pane. Choose Open in GitHub to leave the conversation.
+
 - Open a named assistant directly from Chats and switch between conversations, projects and settings from the left sidebar on phones.
 
 - Keep lists and tables legible in both phone themes, open pull request links in the system handler and distinguish similarly named computers.

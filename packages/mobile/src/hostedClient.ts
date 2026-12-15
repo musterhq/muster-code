@@ -1,9 +1,10 @@
 import * as SecureStore from 'expo-secure-store';
 import {hostedWorkspaceOrigin} from './hosted-workspace';
+import type {MobilePullReview} from './shared';
 
 const SESSION_KEY='muster.hostedAssistant.session.v1';
-export interface HostedAssistant {id:string;title:string;assistant?:true;status?:string;updatedAt?:string;model?:string}
-interface Snapshot {chats?:HostedAssistant[]}
+export interface HostedAssistant {id:string;title:string;assistant?:true;status?:string;updatedAt?:string;model?:string;folderId?:string}
+interface Snapshot {chats?:HostedAssistant[];folders?:Array<{id:string;path:string;name:string}>}
 interface Rpc<T>{ok?:boolean;value?:T;error?:string;code?:string}
 export interface HostedTimeline {revision:number;items:Array<{id:string;kind:string;text?:string;createdAt?:string;[key:string]:unknown}>}
 export class HostedClientError extends Error { constructor(message:string,readonly status?:number,readonly code:'auth'|'unsupported'|'network'|'service'='service'){super(message);this.name='HostedClientError';} }
@@ -83,3 +84,26 @@ export async function listAssistants():Promise<HostedAssistant[]>{const s=await 
 export async function readAssistant(id:string,knownRevision?:number):Promise<HostedTimeline|null>{const s=await current();if(!s)throw new HostedClientError('Hosted assistant is signed out.',undefined,'auth');if(knownRevision!==undefined){try{const revision=await request<{revision:number}>(s.origin,'/rpc',{method:'POST',body:JSON.stringify({command:'chat.timelineRevision',input:{id}})},s.token);if(revision.revision===knownRevision)return null;}catch(error){if(!(error instanceof HostedClientError&&error.code==='unsupported'))throw error;}}return request<HostedTimeline>(s.origin,'/rpc',{method:'POST',body:JSON.stringify({command:'chat.timeline',input:{id}})},s.token);}
 export async function sendAssistant(id:string,text:string){const s=await current();if(!s)throw Error('Hosted assistant is signed out.');return request(s.origin,'/rpc',{method:'POST',body:JSON.stringify({command:'chat.send',input:{id,text,requestId:`mobile-${Date.now()}-${Math.random().toString(36).slice(2)}`}})},s.token);}
 export async function createAssistant(name:string){const s=await current();if(!s)throw Error('Hosted assistant is signed out.');return request<HostedAssistant>(s.origin,'/rpc',{method:'POST',body:JSON.stringify({command:'chat.create',input:{assistantName:name}})},s.token);}
+
+const bounded=(value:unknown,max:number)=>typeof value==='string'?value.slice(0,max):'';
+const count=(value:unknown,max:number)=>Number.isFinite(Number(value))?Math.max(0,Math.min(max,Math.trunc(Number(value)))):0;
+/** Read a PR only through the authenticated server runtime and only from the assistant's visible bound folder. */
+export async function reviewHostedPull(chatId:string,repo:string,number:number):Promise<MobilePullReview>{
+  if(!/^[A-Za-z0-9_-]{1,128}$/.test(chatId)||!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo)||!Number.isInteger(number)||number<1||number>1_000_000_000)throw new Error('Invalid pull request reference.');
+  const s=await current();if(!s)throw new HostedClientError('Hosted assistant is signed out.',undefined,'auth');
+  const snapshot=await request<Snapshot>(s.origin,'/rpc',{method:'POST',body:JSON.stringify({command:'app.snapshot',input:null})},s.token);
+  const chat=(snapshot.chats??[]).find(item=>item.id===chatId&&item.assistant===true);
+  if(!chat)throw new Error('That assistant is not visible in the hosted workspace.');
+  if(!chat.folderId)throw new HostedClientError('This hosted assistant has no bound folder.',undefined,'unsupported');
+  const rpc=async<T>(command:string,input:unknown)=>request<T>(s.origin,'/rpc',{method:'POST',body:JSON.stringify({command,input})},s.token);
+  const bound=(snapshot.folders??[]).some(folder=>folder.id===chat.folderId);if(!bound)throw new Error('The assistant’s bound folder is no longer visible.');
+  const repository=await rpc<{nameWithOwner:string}>('github.repo',{folderId:chat.folderId});
+  if(repository.nameWithOwner.toLowerCase()!==repo.toLowerCase())throw new Error('That repository is not bound to this assistant folder.');
+  const [pr,checks,files]=await Promise.all([
+    rpc<any>('github.pr.get',{folderId:chat.folderId,number}),
+    rpc<any>('github.pr.checks',{folderId:chat.folderId,number}),
+    rpc<any>('github.pr.files',{folderId:chat.folderId,number}),
+  ]);
+  const state=pr.state==='merged'||pr.state==='closed'?'closed':'open';
+  return {number:count(pr.number,1_000_000_000),title:bounded(pr.title,512),body:bounded(pr.body,24_000),state:pr.state==='merged'?'merged':state,draft:pr.draft===true,author:bounded(pr.author,160),headRef:bounded(pr.headRef,256),baseRef:bounded(pr.baseRef,256),additions:count(pr.additions,10_000_000),deletions:count(pr.deletions,10_000_000),changedFiles:count(pr.changedFiles,100_000),checks:Array.isArray(checks?.items)?checks.items.slice(0,200).map((item:any)=>({name:bounded(item.name,256),status:bounded(item.status,64),conclusion:item.conclusion==null?null:bounded(item.conclusion,64)})):null,files:Array.isArray(files?.items)?files.items.slice(0,500).map((item:any)=>({path:bounded(item.path,1024),additions:count(item.additions,10_000_000),deletions:count(item.deletions,10_000_000)})):null,truncated:files?.truncated===true};
+}
