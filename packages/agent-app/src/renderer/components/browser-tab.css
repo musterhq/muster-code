@@ -89,7 +89,7 @@
 @media (prefers-reduced-motion:reduce) { .browser-icon,.browser-address-form,.browser-bar button,.browser-tab .browser-actions button { transition:none; } }
 
 .browser-tab .browser-toolbar { gap:6px; padding:8px; background:transparent; border:0; }
-.browser-tab .browser-address-form { flex:1 1 0; border:0; border-radius:18px; padding:7px 12px; background:color-mix(in srgb,var(--text) 8%,var(--bg)); }
+.browser-tab .browser-address-form { flex:1 1 0; border:0; border-radius:var(--radius-full); padding:7px 12px; background:color-mix(in srgb,var(--text) 8%,var(--bg)); }
 .browser-tab .browser-address-form input { font-size:var(--fs-13); }
 .browser-address-form button:disabled { display:none; }
 .browser-tab .browser-tools[hidden] { display:none; }
