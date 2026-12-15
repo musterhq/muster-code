@@ -29,6 +29,8 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 - Project dashboards show workspace and Ledger update times. Switching projects clears old totals. Task, agent and spend cards open the matching project tab.
 
+- Open a linked pull request in its own workspace tab. Summary shows the author, branches, checks and description. Changes opens the review diff.
+
 - Follow pull requests from the Git workspace. Watch checks, reviews and status changes, and revisit timestamped observations on this computer.
 
 - Find a file or URL in the empty workspace. Git review now keeps a filterable file tree beside one active diff and stacks them in smaller panes.

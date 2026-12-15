@@ -122,6 +122,11 @@ function savedGitTab(t: Record<string, unknown>): SavedTab | null {
   if (typeof t.folderId !== 'string' || !t.folderId || t.folderId.length > 128 || typeof t.title !== 'string' || t.title.length > 4096) return null;
   const view = t.kind === 'git' ? (typeof t.gitView === 'string' && GIT_VIEWS.has(t.gitView) ? t.gitView as SavedTab['gitView'] : 'changes') : t.kind === 'changes' ? 'changes' : t.kind === 'history' ? 'history' : 'pullRequest';
   const prNumber = typeof t.prNumber === 'number' && Number.isInteger(t.prNumber) && t.prNumber > 0 && t.prNumber < 1e9 ? t.prNumber : undefined;
+  if (t.kind==='pullRequest' && prNumber && t.id===`pull:${t.folderId}:${prNumber}` && typeof t.url==='string'
+    && /^https:\/\/github\.com\/[a-z0-9_.-]+\/[a-z0-9_.-]+\/pull\/[1-9]\d*$/i.test(t.url) && t.url.endsWith('/'+prNumber)) {
+    return {id:t.id,kind:'pullRequest',title:t.title,folderId:t.folderId,prNumber,url:t.url,
+      ...(typeof t.chatId==='string' && t.chatId.length<=128 ? {chatId:t.chatId}:{}), ...(t.pinned===true?{pinned:true}:{})};
+  }
   const sha = typeof t.sha === 'string' && /^[0-9a-f]{4,64}$/i.test(t.sha) ? t.sha : undefined;
   // "Changes · Repo" / "History · Repo" keep their folder name; a PR title never named the folder.
   const named = /^(?:Git|Changes|History) · (.+)$/.exec(t.title)?.[1];

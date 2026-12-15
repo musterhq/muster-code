@@ -20,7 +20,7 @@ export interface GitHubPullRequest {
   /** GitHub's mergeable_state: clean, dirty (conflicts), blocked, behind, unstable, draft, unknown… */
   mergeableState:string;
   additions:number; deletions:number; changedFiles:number; commits:number;
-  requestedReviewers:string[]; createdAt:string; updatedAt:string;
+  labels?:string[]; requestedReviewers:string[]; createdAt:string; updatedAt:string;
 }
 
 export interface GitHubCheck {
