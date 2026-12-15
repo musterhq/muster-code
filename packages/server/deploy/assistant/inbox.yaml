@@ -1,0 +1,30 @@
+# Optional companion for a single assistant. Only the server's loopback network is shared.
+services:
+  inbox:
+    build:
+      context: ../../../agent-app
+      dockerfile: ../server/deploy/assistant/Inbox.Dockerfile
+    network_mode: service:assistant
+    depends_on:
+      assistant:
+        condition: service_healthy
+        restart: true
+    restart: unless-stopped
+    init: true
+    user: "10001:10001"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    mem_limit: 384m
+    cpus: 0.5
+    pids_limit: 64
+    volumes:
+      - inbox:/inbox
+      - type: bind
+        source: ${MUSTER_INBOX_CONFIG:?Provide a directory containing watcher.json and watcher secrets}
+        target: /config
+        read_only: true
+        bind:
+          create_host_path: false
+volumes:
+  inbox:

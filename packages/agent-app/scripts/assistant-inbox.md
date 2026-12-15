@@ -7,6 +7,7 @@ This opt-in Node 24 process feeds a named assistant through the existing signed 
 3. Set up one or more authorized Gmail accounts. The access token files must be refreshed by the account owner’s OAuth client. Use read-only mail access. The watcher rereads the files on each poll. It begins with new inbox messages and uses a separate cursor per configured account ID. Sender matching is a relevance filter only.
 4. For personal WhatsApp, link the account in Muster’s CLI gateway. Use its built `packages/gateway/dist/adapters/whatsapp.js` module and the associated session directory. Run only one consumer of a linked session at a time. The adapter consumes new text notifications only. It ignores self-messages, status broadcasts, attachments and history. The linked-device library is unofficial and carries account restriction risk.
 5. Run `node --experimental-transform-types scripts/assistant-inbox.mjs /path/to/config.json` from packages/agent-app. Monitor the process and review failed deliveries before replaying any event. The script must run beside the runtime, with its own persistent database path.
+6. X accounts use a read-only bearer token file and an account id. The watcher resolves `/2/users/me` and refuses an identity change under an existing alias. It establishes a high-water mark on first run without importing history, then polls direct-message events with pagination and sender filtering. X cursors are stored in a dedicated text table so snowflake IDs remain exact. The loopback browser handoff is separate and requires an explicit active-tab click and origin allowlist.
 
 Example configuration for all sender and chat scopes on explicitly connected accounts follows. Replace the star entries with exact email addresses or chat JIDs to narrow them. Empty lists grant nothing.
 
@@ -31,3 +32,17 @@ Example configuration for all sender and chat scopes on explicitly connected acc
 The optional separate Business API listener uses a `whatsapp` object with `phoneId`, exact `senders`, `appSecretFile`, `verifyTokenFile` and a loopback `port`. Only publish the `/whatsapp` endpoint behind an approved TLS proxy. This process does not expose it to the internet.
 
 The delivery ledger retains an event ID after a successful delivery and clears the excerpt. A connection loss after dispatch leaves a row in `sending`. Inspect the routine’s history before reconciling that row. A skipped run remains pending. No provider credentials or example accounts ship with the app.
+
+## Chrome
+
+Add a `browser` entry such as `{"port":47832,"origins":["https://example.org"],"tokenFile":"/private/mira/browser-token","account":"work"}`. Generate a separate private browser token with `openssl rand -hex 32`. When the WhatsApp Business listener is enabled both routes share its port. Follow [the extension setup](../extensions/muster-browser/README.md). This is a manual handoff of a tab title and origin. It does not subscribe to browser notifications.
+
+## X direct messages
+
+Add `"x":[{"id":"personal","accessTokenFile":"/private/mira/x-token","senders":["*"]}]` to monitor new DMs with a user-authorized token that can read the account identity and direct messages. The owner’s OAuth client must refresh the token file. Each alias binds to one X account. Use a fresh alias to switch accounts. Substitute specific sender IDs for the wildcard to narrow the watch.
+
+The first successful poll establishes a baseline. Later polls skip your own messages, stop at the saved ID and retain exact 64-bit IDs as text. A failed poll leaves the cursor in place. No outgoing DM capability is required.
+
+## LinkedIn notification email
+
+Set `"labelLinkedIn":true` in a Gmail account entry to identify notices from linkedin.com and its subdomains in the review prompt. This only handles mail delivered to that inbox. A sender address is a hint for sorting and grants no authority. The existing sender filter and approval rule still apply. No LinkedIn password, session cookie or direct-message access is needed.

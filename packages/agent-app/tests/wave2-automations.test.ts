@@ -273,6 +273,50 @@ test('each Gmail account and personal chat has an independent inbox cursor and m
  }finally{inbox.close();}
 });
 
+// Spec: MUS-SPEC-14-1018A (docs/spec/clauses/14-agents-skills-plugins-and-automations.md#mus-spec-14-1018a)
+test('X messages and an explicitly clicked Chrome tab stay scoped and deduplicated',async t=>{
+ const {AssistantInbox}=await import('../src/runtime/automations/assistant-inbox.ts');
+ const h=await wave2(t);
+ const inbox=new AssistantInbox({file:join(h.dataDir,'sources.sqlite'),url:'http://127.0.0.1:4433/hooks/synthetic',secret:'synthetic'});
+ try{
+   assert.equal(inbox.x({id:'dm-1',senderId:'alice',text:'hello'},'work',['alice']),1);
+   assert.equal(inbox.x({id:'dm-1',senderId:'alice',text:'hello'},'work',['alice']),0);
+   assert.equal(inbox.x({id:'dm-2',senderId:'bob',text:'no'},'work',['alice']),0);
+   assert.equal(inbox.browser({id:'7',url:'https://example.test/docs',title:'Docs'},['https://example.test'],'work'),1);
+   assert.equal(inbox.browser({id:'8',url:'https://evil.test/','title':'Evil'},['https://example.test'],'work'),0);
+   assert.equal(inbox.browser({id:'7',url:'https://example.test/docs',title:'Docs'},['https://example.test'],'work'),0);
+   assert.equal(inbox.pending(),2);
+ }finally{inbox.close();}
+});
+
+// Spec: MUS-SPEC-14-1018B (docs/spec/clauses/14-agents-skills-plugins-and-automations.md#mus-spec-14-1018b)
+test('X polling uses the account identity, cursor and pagination without importing history',async t=>{
+ const {AssistantInbox}=await import('../src/runtime/automations/assistant-inbox.ts');
+ const {pollXAccount}=await import('../src/runtime/automations/x-poll.ts');
+ const h=await wave2(t),inbox=new AssistantInbox({file:join(h.dataDir,'x-poll.sqlite'),url:'http://127.0.0.1:4433/hooks/synthetic',secret:'synthetic'});
+ try{
+   inbox.mailSince("work");
+   let call=0;
+   const fetchMock=async(url:RequestInfo|URL)=>{call++; if(String(url).includes('/users/me'))return new Response(JSON.stringify({data:{id:'self'}}),{status:200}); return new Response(JSON.stringify({data:[{id:'9007199254740993',sender_id:'self',text:'mine'},{id:'9007199254740992',sender_id:'alice',text:'old'}],meta:{next_token:'page'}}),{status:200});};
+   assert.equal(await pollXAccount(inbox,{id:'work',accessToken:'secret',senders:['alice']},fetchMock),0);
+   assert.equal(inbox.pending(),0);assert.equal(inbox.xSince('work'),'9007199254740993');
+   const pages:string[]=[];
+   const next=async(url:RequestInfo|URL)=>{
+     const u=new URL(String(url));
+     if(u.pathname.endsWith('/users/me'))return Response.json({data:{id:'self'}});
+     pages.push(u.searchParams.get('pagination_token')??'first');
+     if(pages.length===1)return Response.json({data:[{id:'9007199254740995',sender_id:'self',text:'mine'}],meta:{next_token:'next'}});
+     return Response.json({data:[{id:'9007199254740994',sender_id:'alice',text:'new'},{id:'9007199254740993',sender_id:'alice',text:'old'}],meta:{next_token:'older'}});
+   };
+   const account={id:'work',accessToken:'secret',senders:['alice']};
+   assert.equal(await pollXAccount(inbox,account,next),1);
+   assert.deepEqual(pages,['first','next']);
+   assert.equal(inbox.pending(),1);assert.equal(call,2);
+   assert.equal(inbox.xSince('work'),'9007199254740995');
+   await assert.rejects(pollXAccount(inbox,account,async()=>Response.json({data:{id:'different'}})),/identity changed/);
+ }finally{inbox.close();}
+});
+
 // Spec: MUS-SPEC-23-1016A (docs/spec/clauses/23-mobile.md#mus-spec-23-1016a)
 test('a phone reviews an assistant routine once with access rechecked',async t=>{
  const {handle}=await import('../src/runtime/mobile/bridge.ts');
@@ -291,4 +335,61 @@ test('a phone reviews an assistant routine once with access rechecked',async t=>
  await assert.rejects(decide(),/read only/i);access='act';
  await decide();await assert.rejects(decide());
  assert.equal((await read()).length,0);assert.equal(h.calls.length,0);
+});
+
+// Spec: MUS-SPEC-14-1018C (docs/spec/clauses/14-agents-skills-plugins-and-automations.md#mus-spec-14-1018c)
+test('browser handoff rejects unknown sites and delivers only approved tab metadata',async t=>{
+ const {spawn}=await import('node:child_process');
+ const {writeFileSync}=await import('node:fs');
+ const {createServer}=await import('node:net');
+ const h=await wave2(t), chat=await h.s.invoke('chat.create',{assistantName:'Mira'});
+ automationTiming.webhookPort=0;
+ const secrets=memorySecrets();automationTiming.secrets=()=>secrets;
+ const a=await h.s.invoke('automations.create',base(h,{target:{kind:'chat',chatId:chat.id},prompt:'Inspect {{excerpt}}',ext:ext({webhook:true,approval:true,variables:[{name:'excerpt',required:true}]})}));
+ const hook=await h.s.invoke('automations.webhook.rotate',{id:a.id});
+ const probe=createServer();await new Promise<void>(r=>probe.listen(0,'127.0.0.1',r));
+ const port=(probe.address() as {port:number}).port;await new Promise<void>(r=>probe.close(()=>r()));
+ const config=join(h.dataDir,'watch.json'),tokenFile=config+'.token',hookSecretFile=config+'.secret';
+ const token='test-only-00000000000000000000000000';
+ writeFileSync(tokenFile,token);writeFileSync(hookSecretFile,hook.secret);
+ writeFileSync(config,JSON.stringify({database:config+'.db',hook:hook.url,hookSecretFile,browser:{tokenFile,port,origins:['https://example.test']}}));
+ const child=spawn(process.execPath,['--experimental-transform-types','scripts/assistant-inbox.mjs',config],{stdio:'ignore'});
+ t.after(()=>{child.kill();});
+ const send=(origin:string,key=token)=>fetch('http://127.0.0.1:'+port+'/browser',{method:'POST',headers:{'x-muster-browser-token':key},body:JSON.stringify({id:'handoff1',title:'Orders',url:origin+'/private?secret=never'})});
+ for(let i=0;i<100;i++){
+   try{await send('https://example.test','bad');break;}catch{await new Promise(r=>setTimeout(r,25));}
+ }
+ assert.equal((await send('https://example.test','bad')).status,403);
+ assert.equal((await send('https://example.test.fake')).status,403);
+ assert.equal((await send('https://example.test')).status,202);
+ await until(async()=>Boolean((await h.s.invoke('automations.gate.list',{})).items.length),'a browser approval');
+ const [gate]= (await h.s.invoke('automations.gate.list',{})).items;
+ assert.match(gate!.summary,/Orders/);assert.doesNotMatch(JSON.stringify(gate),/never/);
+ assert.equal(h.calls.length,0);
+});
+
+// Spec: MUS-SPEC-14-1023A (docs/spec/clauses/14-agents-skills-plugins-and-automations.md#mus-spec-14-1023a)
+test('LinkedIn notices retain Gmail identity and the original sender restrictions',async t=>{
+ const {AssistantInbox}=await import('../src/runtime/automations/assistant-inbox.ts');
+ automationTiming.webhookPort=0;
+ const secrets=memorySecrets();automationTiming.secrets=()=>secrets;
+ const h=await wave2(t),chat=await h.s.invoke('chat.create',{assistantName:'Mira'});
+ const a=await h.s.invoke('automations.create',base(h,{target:{kind:'chat',chatId:chat.id},prompt:'Review {{excerpt}}',ext:ext({webhook:true,approval:true,variables:[{name:'excerpt',required:true}]})}));
+ const hook=await h.s.invoke('automations.webhook.rotate',{id:a.id});
+ const inbox=new AssistantInbox({file:join(h.dataDir,'network.sqlite'),url:hook.url!,secret:hook.secret});
+ const notice=(id:string,from:string)=>({id,snippet:'New message',payload:{headers:[{name:'From',value:from}]}});
+ try{
+   const email=notice('m1','news@updates.linkedin.com');
+   assert.equal(inbox.gmail(email,['other@example.test'],'studio',true),0);
+   assert.equal(inbox.gmail(email,['*'],'studio',true),1);
+   assert.equal(inbox.gmail(email,['*'],'studio',false),0);
+   assert.equal(await inbox.deliver(),1);
+   const [gate]=(await h.s.invoke('automations.gate.list',{})).items;
+   assert.match(gate!.summary,/LinkedIn via Gmail/);
+   await h.s.invoke('automations.gate.decide',{id:gate!.id,approve:false});
+   inbox.gmail(notice('m2','news@linkedin.com.evil.test'),['*'],'studio',true);
+   assert.equal(await inbox.deliver(),1);
+   assert.doesNotMatch((await h.s.invoke('automations.gate.list',{})).items[0]!.summary,/LinkedIn via Gmail/);
+   assert.equal(h.calls.length,0);
+ }finally{inbox.close();}
 });

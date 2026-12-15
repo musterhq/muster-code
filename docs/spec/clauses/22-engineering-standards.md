@@ -15,6 +15,8 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-22-1019A](22-engineering-standards.md#mus-spec-22-1019a) | Assistant profile health is bounded and does not expose message content. | [`assistant monitoring profile keeps account health bounded and content-free`](../../../packages/agent-app/tests/assistant-monitoring.test.ts) |
+| [MUS-SPEC-22-1019B](22-engineering-standards.md#mus-spec-22-1019b) | A signed watcher heartbeat updates the assistant profile without starting a routine. | [`a signed watcher heartbeat reaches the assistant profile without starting a routine`](../../../packages/agent-app/tests/assistant-monitoring.test.ts) |
 | [MUS-SPEC-22-1004A](22-engineering-standards.md#mus-spec-22-1004a) | A failed browser launch exits with a suite name. | [`renderer reports early browser exit without waiting for the job timeout`](../../../packages/agent-app/tests/browser-harness.test.ts) |
 | [MUS-SPEC-22-1A](22-engineering-standards.md#mus-spec-22-1a) | A case and its test that name each other pass, and the checker reports the case count. | [`a case and its test that name each other pass`](../../../packages/agent-app/tests/check-spec.test.ts) |
 | [MUS-SPEC-22-1B](22-engineering-standards.md#mus-spec-22-1b) | A case missing one of the seven fields fails and names the case and the field. | [`a case missing one of its seven fields fails and names the field`](../../../packages/agent-app/tests/check-spec.test.ts) |
@@ -38,6 +40,28 @@ Boundaries:
 | [MUS-SPEC-22-876B](22-engineering-standards.md#mus-spec-22-876b) | The Linux build job and the Ubuntu 24.04 container job both call the script for their apt packages and no longer run apt-get install themselves. | [`both Linux jobs install their apt packages through the retrying script`](../../../packages/agent-app/tests/ci-apt-install.test.ts) |
 
 ### Case format
+
+<a id="mus-spec-22-1019b"></a>
+#### MUS-SPEC-22-1019B: signed heartbeats update profile health without a run
+
+- Precondition: A named assistant has an approval-gated signed webhook.
+- Action: Post a signed account heartbeat to its loopback webhook.
+- Expected result: The assistant profile shows source health and no routine run is created.
+- Test: `packages/agent-app/tests/assistant-monitoring.test.ts::a signed watcher heartbeat reaches the assistant profile without starting a routine`
+- Environment: isolated runtime and loopback HTTP listener.
+- Known gaps: Production provider credentials and push delivery require owner setup.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-22-1019a"></a>
+#### MUS-SPEC-22-1019A: assistant profile monitoring stays content-free
+
+- Precondition: source watchers provide account-level health metadata.
+- Action: render the assistant profile health summary.
+- Expected result: source state, bounded account label, timestamps and queue depth remain visible while excerpts and credentials cannot cross into the renderer.
+- Test: `packages/agent-app/tests/assistant-monitoring.test.ts::assistant monitoring profile keeps account health bounded and content-free`
+- Environment: local runtime unit test.
+- Known gaps: live provider accounts and push credentials require owner setup.
+- Evidence: UNVERIFIED
 
 <a id="mus-spec-22-1a"></a>
 #### MUS-SPEC-22-1A: A linked case passes

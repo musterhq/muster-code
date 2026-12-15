@@ -71,7 +71,7 @@ const READ_EXACT = new Set(['org.imports.pending', 'services.previews', 'search.
   'models.policy.get', 'models.usage.chat', 'models.usage.project', 'memory.status', 'memory.config.get', 'memory.directives.list', 'memory.deletes.list',
   'memory.models.list', 'memory.models.preview', 'memory.recall.preview', 'memory.bank.preview', 'memory.import.preview', 'setup.status', 'setup.progress',
   'sandbox.chatEnvironment.get', 'sandbox.changes', 'sandbox.fileDiff', 'terminalAccess.get', 'import.sources', 'import.list', 'import.preview',
-  'automations.list', 'automations.runs', 'automations.preview', 'attachments.list', 'attachments.preview', 'attachments.info', 'attachments.read',
+  'automations.monitoring', 'automations.list', 'automations.runs', 'automations.preview', 'attachments.list', 'attachments.preview', 'attachments.info', 'attachments.read',
   'attachments.asset', 'attachments.document', 'attachments.workbook', 'files.list', 'files.search', 'files.read', 'files.asset', 'files.document',
   'files.workbook', 'files.annotations.list', 'files.runActions.list', 'files.external.inspect', 'extensions.sources.list', 'extensions.catalog',
   'extensions.inventory', 'extensions.review', 'extensions.installed', 'extensions.enablement.list', 'extensions.skills.read', 'ci.repair.list',
