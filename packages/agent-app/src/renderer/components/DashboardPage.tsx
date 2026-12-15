@@ -54,22 +54,40 @@ export function agentCards(snapshot: WorkspaceSnapshot, limit = 8): { agent: Wor
 }
 
 /** `projectId` scopes it to one project (the project page's Dashboard tab), where it renders without its own page header. */
-export function DashboardPage({ snapshot, nav, projectId }: { snapshot: WorkspaceSnapshot; nav: HubNav; projectId?: string }): React.ReactElement {
+interface DashboardProps {
+  snapshot: WorkspaceSnapshot;
+  nav: HubNav;
+  projectId?: string;
+  onProjectTab?: (tab: 'roster' | 'tasks' | 'ledger') => void;
+}
+export function DashboardPage(props: DashboardProps): React.ReactElement {
+  // A new scope must never paint the preceding project's spend, history or personal stats.
+  return <DashboardContents key={props.projectId ?? 'workspace'} {...props}/>;
+}
+
+function DashboardContents({snapshot, nav, projectId, onProjectTab}: DashboardProps): React.ReactElement {
+  const open = (tab: 'roster' | 'tasks' | 'ledger') => projectId && onProjectTab ? onProjectTab(tab) : openHub(tab);
+  const scope = projectId ? snapshot.projects.find(project => project.id === projectId)?.name ?? 'This project' : 'All projects';
   const [data, setData] = useState<DashboardData | null>(null);
   const [error, setError] = useState('');
   const [tick, setTick] = useState(0);
   // Refetched when the workspace snapshot changes (its events), never on a timer.
-  useEffect(() => { let live = true; setError(''); invoke('paperclip.dashboard', { utcOffsetMinutes: -new Date().getTimezoneOffset(), ...(projectId ? { projectId } : {}) }).then(d => { if (live) setData(d); }, e => { if (live) setError(errorText(e)); }); return () => { live = false; }; }, [snapshot.fetchedAt, tick, projectId]);
+  useEffect(() => { let live = true; setError(''); invoke('paperclip.dashboard', { utcOffsetMinutes: -new Date().getTimezoneOffset(), ...(projectId ? { projectId } : {}) }).then(d => { if (live) setData(d); }, e => { if (live) { setData(null); setError(errorText(e)); } }); return () => { live = false; }; }, [snapshot.fetchedAt, tick, projectId]);
   const tiles = dashboardTiles(snapshot, data);
   const cards = useMemo(() => agentCards(snapshot), [snapshot.runs, snapshot.agents]);
   const tasks = useMemo(() => new Map(snapshot.tasks.map(t => [t.id, t])), [snapshot.tasks]);
   const recent = useMemo(() => [...snapshot.tasks].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 10), [snapshot.tasks]);
   return <div className={`ws-page dash${projectId ? ' is-embedded' : ''}`}>
     {!projectId && <PageHeader title={NAMES.dashboard} detail="What your agents are doing, what it costs, and how the last two weeks went, across your projects and your server."/>}
+    <div className="dash-scope">
+      <strong>{scope}</strong>
+      <span>Workspace updated <time dateTime={snapshot.fetchedAt}>{exactTime(snapshot.fetchedAt)}</time></span>
+      {data && <span>Ledger updated <time dateTime={data.generatedAt}>{exactTime(data.generatedAt)}</time></span>}
+    </div>
     <section className="ws-section" aria-label="Agents">
       <h2 className="dash-label">Agents</h2>
       {cards.length === 0 ? <ResourceState kind="empty" compact icon={<Bot size={18}/>} message={snapshot.agents.some(a => a.role !== 'board') ? 'No agent has run yet. Start a task from a project and it shows here while it works.' : `No agents yet. Add one on a project’s ${NAMES.roster} tab.`}>
-          <div className="resource-state-actions"><button type="button" className="settings-button secondary" onClick={() => openHub('roster')}>Open {NAMES.roster}</button></div>
+          <div className="resource-state-actions"><button type="button" className="settings-button secondary" onClick={() => open('roster')}>Open {NAMES.roster}</button></div>
         </ResourceState>
         : <div className="dash-agents">{cards.map(({ agent, run }) => { const task = run.taskId ? tasks.get(run.taskId) : undefined; const working = run.status === 'running';
           return <article key={agent.id} className="dash-agent" data-live={working || undefined}>
@@ -78,12 +96,12 @@ export function DashboardPage({ snapshot, nav, projectId }: { snapshot: Workspac
               : <p className="dash-agent-task is-static"><span className="ws-row-title">{run.trigger ?? 'Agent run'}</span></p>}
             <footer title={exactTime(run.finishedAt ?? run.startedAt ?? run.createdAt)}>{working ? `Working now · started ${agoLabel(run.startedAt ?? run.createdAt)}` : `${run.status === 'failed' ? 'Failed' : 'Finished'} ${agoLabel(run.finishedAt ?? run.createdAt)}`}</footer>
           </article>; })}</div>}
-      {cards.length > 0 && <button type="button" className="ws-link dash-more" onClick={() => openHub('ledger')}>View all runs</button>}
+      {cards.length > 0 && <button type="button" className="ws-link dash-more" onClick={() => open('ledger')}>View all runs</button>}
     </section>
     <section className="dash-tiles" aria-label="Metrics">
-      <Tile icon={<Bot size={15}/>} label="Agents enabled" value={tiles.agents.value} detail={tiles.agents.detail} onClick={() => openHub('roster')}/>
-      <Tile icon={<CircleDot size={15}/>} label="Tasks in progress" value={tiles.tasks.value} detail={tiles.tasks.detail} onClick={() => openHub('tasks')}/>
-      <Tile icon={<DollarSign size={15}/>} label="Month spend" value={tiles.spend.value} detail={tiles.spend.detail} onClick={() => openHub('ledger')}/>
+      <Tile icon={<Bot size={15}/>} label="Agents enabled" value={tiles.agents.value} detail={tiles.agents.detail} onClick={() => open('roster')}/>
+      <Tile icon={<CircleDot size={15}/>} label="Tasks in progress" value={tiles.tasks.value} detail={tiles.tasks.detail} onClick={() => open('tasks')}/>
+      <Tile icon={<DollarSign size={15}/>} label="Month spend" value={error ? 'Unavailable' : tiles.spend.value} detail={error ? 'Could not read the Ledger' : tiles.spend.detail} onClick={() => open('ledger')}/>
       <Tile icon={<ShieldCheck size={15}/>} label="Pending approvals" value={tiles.approvals.value} detail={tiles.approvals.detail} onClick={() => openHub('inbox')}/>
     </section>
     <YouCard {...(projectId ? { projectId } : {})}/>
