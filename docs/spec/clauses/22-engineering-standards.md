@@ -15,6 +15,7 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-22-1019C](22-engineering-standards.md#mus-spec-22-1019c) | Use the same server address from a phone. | [`hosted assistant shows the same server address for phone sign-in`](../../../packages/agent-app/tests/muster-server-components.tsx) |
 | [MUS-SPEC-22-1019A](22-engineering-standards.md#mus-spec-22-1019a) | Assistant profile health is bounded and does not expose message content. | [`assistant monitoring profile keeps account health bounded and content-free`](../../../packages/agent-app/tests/assistant-monitoring.test.ts) |
 | [MUS-SPEC-22-1019B](22-engineering-standards.md#mus-spec-22-1019b) | A signed watcher heartbeat updates the assistant profile without starting a routine. | [`a signed watcher heartbeat reaches the assistant profile without starting a routine`](../../../packages/agent-app/tests/assistant-monitoring.test.ts) |
 | [MUS-SPEC-22-1004A](22-engineering-standards.md#mus-spec-22-1004a) | A failed browser launch exits with a suite name. | [`renderer reports early browser exit without waiting for the job timeout`](../../../packages/agent-app/tests/browser-harness.test.ts) |
@@ -304,4 +305,15 @@ Boundaries:
 - Test: `packages/agent-app/tests/browser-harness.test.ts::renderer reports early browser exit without waiting for the job timeout`
 - Environment: Node and a deliberately incompatible browser executable.
 - Known gaps: Hosted runner resource pressure varies.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-22-1019c"></a>
+#### MUS-SPEC-22-1019C: hosted assistant shows the same server address for phone sign-in
+
+- Precondition: The assistant is running in the hosted web app.
+- Action: Inspect the phone connection instructions.
+- Expected result: The server origin and phone sign-in entry are visible without desktop-only actions.
+- Test: `packages/agent-app/tests/muster-server-components.tsx::hosted assistant shows the same server address for phone sign-in`
+- Environment: Web renderer DOM.
+- Known gaps: A production host needs a trusted certificate.
 - Evidence: UNVERIFIED

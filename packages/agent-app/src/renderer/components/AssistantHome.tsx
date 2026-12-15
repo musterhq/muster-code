@@ -1,3 +1,5 @@
+import {isWebHost} from '../webHost';
+import {HostedAssistantLink} from './HostedAssistantLink';
 import {Popover} from '@base-ui/react/popover';
 import React,{useRef,useState} from 'react';
 import {CalendarClock,Pencil,Check,Bot,Globe,Monitor,Plus,Smartphone,ChevronDown,ArrowUpRight} from 'lucide-react';
@@ -97,9 +99,11 @@ export function AssistantProfile({chat}:{chat:Chat}){
               void invoke('chat.update',{id:chat.id,assistantInstructions:job}).then(()=>setJob(null),notifyError).finally(()=>setSaving(false));
             }}>Save</button></section>}
           <button className="assistant-link" onClick={()=>{setOpen(false);openAssistantRoutine(chat.id);}}><CalendarClock size={17}/>Schedule a routine<ArrowUpRight size={15}/></button>
+          {isWebHost()?<HostedAssistantLink origin={window.location.origin}/>:<>
           <button className="assistant-link" onClick={browser}><Globe size={17}/>Open browser<ArrowUpRight size={15}/></button>
           <button className="assistant-link" onClick={()=>{setOpen(false);openComputerTab({kind:'chat',id:chat.id},chat.title);}}><Monitor size={17}/>Local sandbox<ArrowUpRight size={15}/></button>
           <button className="assistant-link" onClick={()=>{setOpen(false);openAppSettings(getState().settings['integrations.phoneAccess']?'phone':'general');}}><Smartphone size={17}/>Connected devices<ArrowUpRight size={15}/></button>
+          </>}
         </Popover.Popup>
       </Popover.Positioner>
     </Popover.Portal>

@@ -33,3 +33,9 @@
 .assistant-source-dot { width:7px; height:7px; border-radius:50%; background:var(--text-dim); flex:none; }
 .assistant-source-dot.is-connected { background:var(--ok); }.assistant-source-dot.is-stale { background:var(--warn); }.assistant-source-dot.is-error { background:var(--danger); }
 .assistant-monitoring-empty { color:var(--text-dim); font-size:var(--fs-12); line-height:1.4; margin:2px; }
+.assistant-host {padding:12px; border-top:1px solid var(--hairline);}
+.assistant-host > div {display:flex;align-items:center;gap:8px;font-size:var(--fs-14);}
+.assistant-host p {line-height:1.5;}
+.assistant-host .assistant-link {margin-top:8px;background:var(--bg);height:auto;min-height:40px;}
+.assistant-host .assistant-link span {user-select:text;overflow-wrap:anywhere;text-align:left;font-size:var(--fs-12);}
+.assistant-host .assistant-link svg {flex:none;}
