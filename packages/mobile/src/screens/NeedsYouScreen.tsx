@@ -1,3 +1,4 @@
+import {Button} from '../components/Button';
 /** Everything waiting on the person across chats; approvals and questions are answered right here. A phone that can act
  *  swipes an approval right to approve it or left to decline it. With several computers shown together each one has its
  *  own section; a computer that is offline shows what it last asked for, to answer once it is back (#326 phase 4). */
@@ -36,6 +37,29 @@ function ApprovalRow({connection, need, canAct, offline, onAnswered}: {connectio
   );
 }
 
+function RoutineDecision({connection,need,allowed}:{connection:MobileConnection;need:MobileNeed;allowed:boolean}){
+  const styles=useStyles(),[busy,setBusy]=useState(false),[done,setDone]=useState(''),[error,setError]=useState('');
+  const lock=useRef(false);
+  const decide=async(approve:boolean)=>{
+    if(!allowed||lock.current)return;
+    lock.current=true;setBusy(true);setError('');
+    try{await connection.call('routine.respond',{id:need.itemId,approve});setDone(approve?'Approved':'Declined');}
+    catch{lock.current=false;setError('Could not confirm. Check the routine on your computer.');}
+    finally{setBusy(false);}
+  };
+  const access=need.routine?.access;
+  return <View style={styles.routine}>
+    <Text style={styles.chat}>{need.chatTitle} · {need.summary}</Text>
+    <Text style={styles.count}>{need.routine?.prompt}</Text>
+    <Text style={styles.muted}>{access==='workspace'?'Workspace':access==='read-only'?'Read only':'Auto'} · One run</Text>
+    {done?<Text style={styles.chat}>{done}</Text>:allowed?<View style={styles.actions}>
+      <Button label="Decline" grow disabled={busy} onPress={()=>void decide(false)}/>
+      <Button label="Run once" grow disabled={busy} kind="primary" onPress={()=>void decide(true)}/>
+    </View>:<Text style={styles.muted}>Review on your computer</Text>}
+    {error?<Text style={styles.error}>{error}</Text>:null}
+  </View>;
+}
+
 function NeedsSection({source, heading, needs, error, onOpen, onAnswered}: {source: NeedsSource; heading: boolean; needs: MobileNeed[] | null; error: string | null; onOpen?(chatId: string, computerId: string): void; onAnswered: Answered}) {
   const styles = useStyles();
   const {connection} = source;
@@ -49,7 +73,7 @@ function NeedsSection({source, heading, needs, error, onOpen, onAnswered}: {sour
       {heading && needs && !needs.length ? <Text style={styles.muted}>Nothing waiting.</Text> : null}
       {(needs ?? []).map(need => (
         <View key={need.itemId} style={styles.entry}>
-          {need.kind === 'approval' ? <ApprovalRow connection={connection} need={need} canAct={canAct} onAnswered={onAnswered} {...(offline ? {offline} : {})} /> : (
+          {need.kind==='routine'?<RoutineDecision connection={connection} need={need} allowed={canAct&&!offline}/>:need.kind === 'approval' ? <ApprovalRow connection={connection} need={need} canAct={canAct} onAnswered={onAnswered} {...(offline ? {offline} : {})} /> : (
             <>
               <Text style={styles.chat} onPress={onOpen ? () => onOpen(need.chatId, source.id) : undefined} accessibilityRole={onOpen ? 'link' : undefined}>{need.chatTitle}</Text>
               <QuestionCard connection={connection} itemId={need.itemId} questions={need.questions ?? []} canAct={canAct && !offline} {...(offline ? {note: offlineNote(offline)} : {})} />
@@ -98,6 +122,8 @@ const useStyles = themed(c => StyleSheet.create({
   content: {paddingBottom: TAB_BAR_SPACE},
   count: {color: c.text, ...type.subhead, fontWeight: '600'},
   countSub: {color: c.muted, fontWeight: '400'},
+  routine:{padding:space.l,gap:space.m,backgroundColor:c.surface,borderRadius:20},
+  actions:{flexDirection:'row',gap:space.s},
   cards: {paddingHorizontal: space.card, gap: 14},
   section: {gap: 14},
   computer: {color: c.muted, ...type.footnote, fontWeight: '500', paddingHorizontal: space.xs, paddingTop: space.s},

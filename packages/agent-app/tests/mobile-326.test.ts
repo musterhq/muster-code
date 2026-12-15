@@ -1279,3 +1279,33 @@ test('a direct assistant reply alerts a connected phone outside its conversation
  await delay(150);
  assert.equal(alerts().length,1);
 });
+
+// Spec: MUS-SPEC-23-1016C (docs/spec/clauses/23-mobile.md#mus-spec-23-1016c)
+test('paired approval for an incoming event runs the reviewed prompt and clears the phone feed',async t=>{
+ const {automationTiming}=await import('../src/runtime/domains/automations.ts');
+ const {signWebhook}=await import('../src/runtime/automations/webhook.ts');
+ const fake=quick(),d=await desktop(t,fake.provider);
+ const previous={port:automationTiming.webhookPort,secret:automationTiming.secrets};
+ automationTiming.webhookPort=0;automationTiming.secrets=()=>d.secrets;
+ t.after(()=>{automationTiming.webhookPort=previous.port;automationTiming.secrets=previous.secret;});
+ const chat=await d.service.invoke('chat.create',{assistantName:'Mira'});
+ const {client}=await pair(t,d);await allowAct(d,client);
+ const events=collect(client);
+ const routine=await d.service.invoke('automations.create',{name:'Invoice review',prompt:'Summarize {{excerpt}} at {{time}}',target:{kind:'chat',chatId:chat.id},permissionMode:'workspace',overlap:'skip',catchUp:'none',timezone:'UTC',schedule:{kind:'interval',minutes:60},ext:{approval:true,webhook:true,activityGate:false,variables:[{name:'excerpt',required:true}]}});
+ const {secret,url}=await d.service.invoke('automations.webhook.rotate',{id:routine.id});
+ const body=JSON.stringify({event_id:'Gmail:42',excerpt:'Invoice 42'}),timestamp=String(Math.floor(Date.now()/1000));
+ const response=await fetch(url!,{method:'POST',body,headers:{'x-muster-signature':signWebhook(secret,timestamp,body),'x-muster-timestamp':timestamp}});
+ assert.equal(response.status,202);
+ const needs=()=>events.flatMap(e=>e.type==='needs'?[e.needs]:[]).at(-1);
+ await until(()=>Boolean(needs()?.some(n=>n.kind==='routine')),'routine alert');
+ const need=needs()!.find(n=>n.kind==='routine')!;
+ assert.match(need.routine!.prompt,/^Summarize Invoice 42 at \d\d:\d\d$/);
+ const now=automationTiming.now;
+ t.after(()=>{automationTiming.now=now;});
+ automationTiming.now=()=>now()+120000;
+ assert.equal(fake.prompts.length,0);
+ const decide=()=>client.call('routine.respond',{id:need.itemId,approve:true});
+ await decide();await assert.rejects(decide());
+ await until(()=>fake.prompts.length===1&&needs()?.length===0,'one run, no pending decision');
+ assert.ok(fake.prompts[0]!.includes(need.routine!.prompt));
+});

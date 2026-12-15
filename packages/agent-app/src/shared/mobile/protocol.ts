@@ -96,7 +96,7 @@ export interface MobileItem {
  *  `remove` (phase 4) takes an item away (deleted on the desktop). A phone that does not know an op reopens the chat. */
 export type MobileItemOp = {id: string; append?: string; status?: string} | {item: MobileItem} | {remove: string};
 export interface MobileNeed {
-  chatId: string; chatTitle: string; itemId: string; kind: 'approval' | 'question'; summary: string; createdAt: string;
+  chatId: string; chatTitle: string; itemId: string; kind: 'approval' | 'question' | 'routine'; routine?:{prompt:string;access:string}; summary: string; createdAt: string;
   approval?: MobileApproval; questions?: MobileQuestion[];
 }
 
@@ -222,6 +222,7 @@ export interface MobileMethods {
   /** One request only; approving for a whole session is desktop-only. */
   'approval.respond': {params: {itemId: string; decision: 'accept' | 'decline'}; result: Record<string, never>};
   'question.respond': {params: {itemId: string; answers: Record<string, string[]>}; result: Record<string, never>};
+  'routine.respond': {params:{id:string;approve:boolean};result:{ok:true}};
   'needs.list': {params: Record<string, never>; result: {needs: MobileNeed[]}};
   /** What a new chat can start in and with: folders and Projects by name, the desktop's ready providers and their models. */
   'chat.options': {params: Record<string, never>; result: {places: MobilePlace[]; providers: MobileProvider[]}};
@@ -270,9 +271,9 @@ export interface MobileMethods {
   'pr.create': {params: {chatId: string; base: string; title: string; body: string; draft: boolean; reviewers?: string[]}; result: {number: number; url: string; title: string; draft: boolean}};
 }
 export type MobileMethod = keyof MobileMethods;
-export const MOBILE_METHODS: readonly MobileMethod[] = ['hello', 'ping', 'projects.list', 'projects.tasks', 'chats.list', 'chat.open', 'chat.close', 'chat.agents', 'chat.group', 'chat.send', 'chat.steer', 'approval.respond', 'question.respond', 'needs.list', 'chat.options', 'assistant.create', 'chat.create', 'upload.start', 'upload.chunk', 'upload.finish', 'upload.cancel', 'upload.discard', 'changes.list', 'changes.diff', 'changes.keep', 'changes.undo', 'chat.stop', 'files.list', 'files.read', 'git.status', 'git.commit', 'git.branches', 'git.switch', 'pr.draft', 'pr.create', 'terminal.list', 'terminal.open', 'terminal.close', 'terminal.input'];
+export const MOBILE_METHODS: readonly MobileMethod[] = ['hello', 'ping', 'projects.list', 'projects.tasks', 'chats.list', 'chat.open', 'chat.close', 'chat.agents', 'chat.group', 'chat.send', 'chat.steer', 'routine.respond', 'approval.respond', 'question.respond', 'needs.list', 'chat.options', 'assistant.create', 'chat.create', 'upload.start', 'upload.chunk', 'upload.finish', 'upload.cancel', 'upload.discard', 'changes.list', 'changes.diff', 'changes.keep', 'changes.undo', 'chat.stop', 'files.list', 'files.read', 'git.status', 'git.commit', 'git.branches', 'git.switch', 'pr.draft', 'pr.create', 'terminal.list', 'terminal.open', 'terminal.close', 'terminal.input'];
 /** Methods a read-only phone may not call. chat.options is only for starting a chat, so it is acting too. */
-export const ACTING_METHODS: ReadonlySet<MobileMethod> = new Set(['chat.agents', 'chat.group', 'chat.send', 'chat.steer', 'approval.respond', 'question.respond', 'chat.options', 'assistant.create', 'chat.create', 'upload.start', 'upload.chunk', 'upload.finish', 'upload.cancel', 'upload.discard', 'changes.keep', 'changes.undo', 'chat.stop', 'git.commit', 'git.switch', 'pr.create', 'terminal.input']);
+export const ACTING_METHODS: ReadonlySet<MobileMethod> = new Set(['chat.agents', 'chat.group', 'chat.send', 'chat.steer', 'routine.respond', 'approval.respond', 'question.respond', 'chat.options', 'assistant.create', 'chat.create', 'upload.start', 'upload.chunk', 'upload.finish', 'upload.cancel', 'upload.discard', 'changes.keep', 'changes.undo', 'chat.stop', 'git.commit', 'git.switch', 'pr.create', 'terminal.input']);
 
 export type MobileEvent =
   | {type:'agentReply';chatId:string;itemId:string;agentName:string}

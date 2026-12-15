@@ -272,3 +272,23 @@ test('each Gmail account and personal chat has an independent inbox cursor and m
    assert.equal(inbox.pending(),4);
  }finally{inbox.close();}
 });
+
+// Spec: MUS-SPEC-23-1016A (docs/spec/clauses/23-mobile.md#mus-spec-23-1016a)
+test('a phone reviews an assistant routine once with access rechecked',async t=>{
+ const {handle}=await import('../src/runtime/mobile/bridge.ts');
+ automationTiming.webhookPort=0;
+ const secrets=memorySecrets();automationTiming.secrets=()=>secrets;
+ const h=await wave2(t),chat=await h.s.invoke('chat.create',{assistantName:'Mira'});
+ const a=await h.s.invoke('automations.create',base(h,{target:{kind:'chat',chatId:chat.id},prompt:'Review {{ticket}}',ext:ext({webhook:true,approval:true,variables:[{name:'ticket',required:true}]})}));
+ const hook=await h.s.invoke('automations.webhook.rotate',{id:a.id});
+ await post(hook.url!,hook.secret,JSON.stringify({ticket:'INV-42'}));
+ let access='read-only';
+ const ctx={access:()=>access,alive:()=>true,invoke:h.s.invoke.bind(h.s),snapshot:()=>h.s.invoke('app.snapshot',undefined)} as any;
+ const read=async()=>((await handle(ctx,'needs.list',{})) as any).needs;
+ const [need]=await read();assert.equal(need.chatId,chat.id);
+ assert.equal(need.routine.prompt,'Review INV-42');assert.equal(need.routine.access,'workspace');
+ const decide=()=>handle(ctx,'routine.respond',{id:need.itemId,approve:false});
+ await assert.rejects(decide(),/read only/i);access='act';
+ await decide();await assert.rejects(decide());
+ assert.equal((await read()).length,0);assert.equal(h.calls.length,0);
+});

@@ -1,3 +1,4 @@
+import {builtinValues,renderTemplate,resolveVariables} from '../../shared/automation-templates.ts';
 import {DEFAULT_AGENT_ID} from '../../shared/domains/project-team-protocol.ts';
 /**
  * What a phone may do (#326): the method allowlist, its access checks, and the mapping from the runtime's own types to the
@@ -223,6 +224,27 @@ function builtDiff(key: string, make: () => BuiltDiff | null): BuiltDiff | null 
   return value;
 }
 
+async function assistantNeeds(invoke:DomainContext['invoke'],snapshot:Snapshot,scrub:PathScrub=text=>text):Promise<MobileNeed[]>{
+  const assistants=new Map(snapshot.chats.filter(chat=>chat.assistant&&!chat.archived).map(chat=>[chat.id,chat]));
+  if(!assistants.size)return [];
+  const {items}=await invoke('automations.gate.list',{});
+  if(!items.length)return [];
+  const routines=new Map((await invoke('automations.list',undefined)).map(r=>[r.id,r]));
+  const result:MobileNeed[]=[];
+  for(const item of items){
+    const routine=routines.get(item.automationId);
+    if(!routine||routine.target.kind!=='chat'||routine.paused||routine.permissionMode==='full')continue;
+    const chat=assistants.get(routine.target.chatId);
+    if(!chat)continue;
+    const {values,missing}=resolveVariables(routine.ext.variables,item.variables,builtinValues(routine.name,new Date(item.createdAt),routine.timezone));
+    const prompt=renderTemplate(routine.prompt,values);
+    if(missing.length||prompt.length>4000)continue;
+    result.push({kind:'routine',itemId:item.id,chatId:chat.id,chatTitle:scrub(chat.title),summary:scrub(routine.name),
+      routine:{prompt:scrub(redactSecrets(prompt)),access:routine.permissionMode},createdAt:item.createdAt});
+  }
+  return result;
+}
+
 export async function needsList(invoke: DomainContext['invoke'], snapshot: Snapshot, scrub?: PathScrub): Promise<MobileNeed[]> {
   const out: MobileNeed[] = [];
   for (const entry of snapshot.attention?.chats ?? []) {
@@ -236,6 +258,7 @@ export async function needsList(invoke: DomainContext['invoke'], snapshot: Snaps
         ...(item.approval ? {approval: item.approval} : {}), ...(item.questions ? {questions: item.questions} : {})});
     }
   }
+  out.push(...await assistantNeeds(invoke,snapshot,scrub).catch(()=>[]));
   return out;
 }
 
@@ -386,6 +409,15 @@ export async function handle(ctx: BridgeContext, method: unknown, rawParams: unk
         recheck();
         const result = await ctx.invoke('chat.steer', {id: chatId, text: message, requestId});
         return {steered: result.steered, ...(result.reason ? {reason: result.reason} : {})} satisfies MobileMethods['chat.steer']['result'];
+      }
+      case 'routine.respond': {
+        const gate=id(p.id);
+        if(typeof p.approve!=='boolean')throw new MobileError('bad-request','Choose a decision.');
+        const pending=await assistantNeeds(ctx.invoke,await ctx.snapshot(),ctx.scrub);
+        if(!pending.some(entry=>entry.itemId===gate))throw new MobileError('refused','This routine is no longer waiting for you.');
+        recheck();
+        await ctx.invoke('automations.gate.decide',{id:gate,approve:p.approve});
+        return {ok:true};
       }
       case 'approval.respond': {
         const itemId = id(p.itemId, 'itemId');

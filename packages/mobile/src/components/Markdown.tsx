@@ -39,7 +39,7 @@ function CodeBlock({lang, code}: {lang: string; code: string}) {
         <Pressable accessibilityRole="button" accessibilityLabel="Copy code" onPress={copy} hitSlop={10}><Text style={styles.copy}>{copied ? 'Copied' : 'Copy'}</Text></Pressable>
       </View>
       {/* Long lines scroll sideways inside the block, not the page. */}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.codeBody}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.codeScroll} contentContainerStyle={styles.codeBody}>
         <View>{lines.map((line, index) => <View key={index} style={styles.codeLine}><Text style={styles.number}>{index + 1}</Text><Text style={styles.codeText} selectable>{line}</Text></View>)}</View>
       </ScrollView>
     </View>
@@ -94,14 +94,15 @@ const useStyles = themed(c => StyleSheet.create({
   blocks: {gap: space.s},
   preview: {paddingVertical: space.s},
   prose: {flexShrink: 1},
-  code: {backgroundColor: c.code, borderRadius: radius.well, overflow: 'hidden'},
+  code: {backgroundColor: c.code, borderRadius: radius.well, overflow: 'hidden', maxWidth: '100%'},
+  codeScroll: {maxWidth: '100%'},
   codeHead: {flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: space.m, paddingTop: space.s},
-  lang: {color: c.faint, ...type.caption, fontFamily: font.mono},
-  copy: {color: c.muted, ...type.caption, fontWeight: '600'},
+  lang: {color: c.faint, ...type.caption, fontFamily: font.mono, flexShrink: 1, minWidth: 0},
+  copy: {color: c.muted, ...type.caption, fontWeight: '600', flexShrink: 0},
   codeBody: {padding: space.m},
-  codeLine: {flexDirection: 'row', gap: space.m},
+  codeLine: {flexDirection: 'row', gap: space.m, alignItems: 'flex-start', minHeight: 21},
   number: {color: c.faint, ...type.caption, lineHeight: 21, fontFamily: font.mono, minWidth: 18, textAlign: 'right'},
-  codeText: {color: c.text, ...type.codeBlock},
+  codeText: {color: c.text, ...type.codeBlock, flexShrink: 0},
   card: {height: CARD_HEIGHT, backgroundColor: c.surface, borderRadius: radius.card, overflow: 'hidden', gap: space.s},
   cardSource: {color: c.faint, ...type.caption, fontFamily: font.mono, paddingHorizontal: space.m},
   full: {flex: 1, backgroundColor: c.background, paddingTop: space.xl + space.l, gap: space.s},
