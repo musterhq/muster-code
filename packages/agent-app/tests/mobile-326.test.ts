@@ -668,6 +668,18 @@ test('access and the session are checked again right before the runtime command 
   assert.deepEqual(invoked, []);
 });
 
+// Spec: MUS-SPEC-23-1043A (docs/spec/clauses/23-mobile.md#mus-spec-23-1043a)
+test('a phone reads a pull request only through the chat folder repository', async () => {
+  const calls:string[]=[];
+  const snap={...snapshotOf([{id:'c1'}]),folders:[{id:'f1',path:'/tmp/repo',name:'repo'}]} as Snapshot;
+  const ctx={invoke:(async(command:string,input:Record<string,unknown>)=>{calls.push(command);if(command==='github.repo')return {nameWithOwner:'acme/repo',forge:'github'};if(command==='github.pr.get')return {number:7,title:'Ship it',body:'Check **this**',state:'open',draft:false,author:'ada',headRef:'feat/x',baseRef:'main',additions:4,deletions:2,changedFiles:1};if(command==='github.pr.checks')return {items:[{name:'build',status:'completed',conclusion:'success'}]};if(command==='github.pr.files')return {items:[{path:'src/a.ts',additions:4,deletions:2}],truncated:false};throw Error('unexpected');}) as never,snapshot:async()=>({...snap,chats:[{...snap.chats[0],folderId:'f1'} as Snapshot['chats'][number]]}),access:()=> 'read-only' as const,alive:()=>true,desktopName:'Studio',deviceId:'p1',watch(){}};
+  const review=await handle(ctx,'pr.review',{chatId:'c1',repo:'acme/repo',number:7}) as any;
+  assert.equal(review.title,'Ship it');assert.deepEqual(review.checks?.[0],{name:'build',status:'completed',conclusion:'success'});assert.deepEqual(review.files?.[0],{path:'src/a.ts',additions:4,deletions:2});
+  assert.deepEqual(calls,['github.repo','github.pr.get','github.pr.checks','github.pr.files']);
+  const mismatch=await rejection(handle(ctx,'pr.review',{chatId:'c1',repo:'other/repo',number:7}) as Promise<unknown>);
+  assert.equal(mismatch.code,'refused');assert.equal(calls.length,5);
+});
+
 // Spec: MUS-SPEC-23-10D (docs/spec/clauses/23-mobile.md#mus-spec-23-10d)
 test('frames over 65,535 bytes are refused before decrypting', () => {
   let decrypts = 0;

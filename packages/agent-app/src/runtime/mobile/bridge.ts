@@ -6,7 +6,7 @@ import {DEFAULT_AGENT_ID} from '../../shared/domains/project-team-protocol.ts';
  */
 import type {ApprovalData, Chat, PendingQuestion, ProviderInfo, Snapshot, TimelineItem} from '../../shared/protocol.ts';
 import {device} from '../../shared/device-noun.ts';
-import {ACTING_METHODS, MAX_SEND_ATTACHMENTS, TERMINAL_INPUT_MAX, TERMINAL_OPEN_BYTES, MOBILE_METHODS, MOBILE_PROTOCOL_VERSION, MobileError, type MobileAccess, type MobileApproval, type MobileChange, type MobileChat, type MobileReviewState, type MobileChatStatus, type MobileItem, type MobileMethod, type MobileMethods, type MobileNeed, type MobilePlace, type MobileProvider, type MobileQuestion} from '../../shared/mobile/protocol.ts';
+import {ACTING_METHODS, MAX_SEND_ATTACHMENTS, TERMINAL_INPUT_MAX, TERMINAL_OPEN_BYTES, MOBILE_METHODS, MOBILE_PROTOCOL_VERSION, MobileError, type MobileAccess, type MobileApproval, type MobileChange, type MobileChat, type MobileReviewState, type MobileChatStatus, type MobileItem, type MobileMethod, type MobileMethods, type MobileNeed, type MobilePlace, type MobileProvider, type MobileQuestion, type MobilePullReview} from '../../shared/mobile/protocol.ts';
 import type {DomainContext} from '../domains/types.ts';
 import {redactSecrets} from '../secret-redaction.ts';
 import type {PhoneUploads} from './uploads.ts';
@@ -564,6 +564,18 @@ export async function handle(ctx: BridgeContext, method: unknown, rawParams: unk
       case 'git.branches': return gitBranches(await workspace()) satisfies Promise<MobileMethods['git.branches']['result']>;
       case 'git.switch': return gitSwitch(await workspace(), p) satisfies Promise<MobileMethods['git.switch']['result']>;
       case 'pr.draft': return prDraft(await workspace()) satisfies Promise<MobileMethods['pr.draft']['result']>;
+      case 'pr.review': {
+        const chat=await chatOf(id(p.chatId,'chatId')),snapshot=await ctx.snapshot(),folder=chat.folderId?snapshot.folders.find(entry=>entry.id===chat.folderId&&!entry.missing):undefined;
+        if(!folder)throw new MobileError('not-found','This chat has no folder on this computer.');
+        if(typeof p.repo!=='string'||!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(p.repo))throw new MobileError('bad-request','Choose a repository.');
+        if(typeof p.number!=='number'||!Number.isInteger(p.number)||p.number<1||p.number>1_000_000_000)throw new MobileError('bad-request','Choose a pull request number.');
+        const repo=await ctx.invoke('github.repo',{folderId:folder.id});
+        if(repo.forge&&repo.forge!=='github'||repo.nameWithOwner.toLowerCase()!==p.repo.toLowerCase())throw new MobileError('refused','That repository is not this chat’s folder.');
+        const [pr,checks,files]=await Promise.all([ctx.invoke('github.pr.get',{folderId:folder.id,number:p.number,refresh:true}),ctx.invoke('github.pr.checks',{folderId:folder.id,number:p.number,refresh:true}).catch(()=>null),ctx.invoke('github.pr.files',{folderId:folder.id,number:p.number,refresh:true}).catch(()=>null)]);
+        const textValue=(value:unknown,limit:number)=>typeof value==='string'?redactSecrets(value).slice(0,limit):'';
+        const out:MobilePullReview={number:p.number,title:textValue(pr.title,512),body:textValue(pr.body,MAX_MESSAGE),state:pr.state,draft:Boolean(pr.draft),author:textValue(pr.author,200),headRef:textValue(pr.headRef,256),baseRef:textValue(pr.baseRef,256),additions:Number.isInteger(pr.additions)?pr.additions:0,deletions:Number.isInteger(pr.deletions)?pr.deletions:0,changedFiles:Number.isInteger(pr.changedFiles)?pr.changedFiles:0,checks:checks?checks.items.slice(0,100).map(item=>({name:textValue(item.name,200),status:textValue(item.status,40),conclusion:item.conclusion===null?null:textValue(item.conclusion,80)})):null,files:files?files.items.slice(0,500).map(item=>({path:textValue(item.path,4096),additions:Number.isInteger(item.additions)?item.additions:0,deletions:Number.isInteger(item.deletions)?item.deletions:0})):null,truncated:Boolean(files?.truncated)||(files?.items.length??0)>500};
+        return out satisfies MobilePullReview;
+      }
       case 'pr.create': return prCreate(await workspace(), p) satisfies Promise<MobileMethods['pr.create']['result']>;
       case 'terminal.list': {
         const chat = await chatOf(id(p.chatId, 'chatId'));

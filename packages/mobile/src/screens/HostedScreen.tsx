@@ -1,3 +1,4 @@
+import {ReviewScope} from '../components/ReviewScope';
 import {useEffect,useRef,useState} from 'react';
 import {ActivityIndicator,AppState,FlatList,KeyboardAvoidingView,Platform,Pressable,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
 import {Button} from '../components/Button';
@@ -104,7 +105,7 @@ export function HostedScreen({initialAssistantId}: {initialAssistantId?: string}
     </View>:null}
   </>;
   if(signed===null)return <ActivityIndicator style={s.page}/>;
-  if(person)return <View ref={pane.ref} onLayout={pane.onLayout} testID="hosted-frame" style={[s.frame,{
+  if(person)return <ReviewScope key={person.id} chatId={person.id}><View ref={pane.ref} onLayout={pane.onLayout} testID="hosted-frame" style={[s.frame,{
     paddingLeft:Math.max(pane.safe.left,pane.inset),paddingRight:Math.max(pane.safe.right,-pane.inset),
   }]}>
     {pane.rail>0?<ScrollView testID="hosted-rail" style={[s.rail,{width:pane.rail-pane.safe.left,marginRight:pane.gap}]}>
@@ -137,7 +138,7 @@ export function HostedScreen({initialAssistantId}: {initialAssistantId?: string}
         {busy?<ActivityIndicator color={c.background}/>:<Icon name="up" size={22} color={c.background}/>}
       </Pressable>
     </View>
-  </KeyboardAvoidingView></View>;
+  </KeyboardAvoidingView></View></ReviewScope>;
   return <ScrollView style={s.page} keyboardShouldPersistTaps="handled" contentContainerStyle={s.content}>
     <MusterMark size={36}/>
     <Text style={s.title}>{signed?'Assistants':'Sign in to your server'}</Text>

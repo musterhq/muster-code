@@ -1,3 +1,4 @@
+import {ReviewScope} from '../components/ReviewScope';
 import {useAdaptiveFrame} from '../adaptiveFrame';
 /** One chat: its timeline streaming live in a virtualized list, approval and question cards in place, and the composer. The
  *  composer rides the keyboard. With the computer offline it shows the cached chat under a banner; messages go to the
@@ -196,6 +197,7 @@ export function ChatScreen({connection, chatId, pickAttachment, header, path, on
   const showStop = running && !typed && canAct;
   const chips = Boolean(pickAttachment) && !offline && canAct && focused;
   return (
+    <ReviewScope key={chatId} chatId={chatId} connection={connection}>
     <View ref={pane.ref} onLayout={pane.onLayout} style={[styles.screen,{paddingLeft:pane.singleStyle.paddingLeft,paddingRight:pane.singleStyle.paddingRight}]}>
       <View style={pane.top?{height:pane.top,marginBottom:pane.gap}:{flex:1}}>
       {header ? header(chat, changes) : (
@@ -258,6 +260,7 @@ export function ChatScreen({connection, chatId, pickAttachment, header, path, on
         )}
       </KeyboardStickyView>
     </View>
+    </ReviewScope>
   );
 }
 const useStyles = themed(c => StyleSheet.create({
