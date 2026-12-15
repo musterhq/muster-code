@@ -142,6 +142,9 @@ Boundaries:
 | [MUS-SPEC-23-952A](23-mobile.md#mus-spec-23-952a) | A selected mobile commit preserves other staged changes. | [`a phone commit preserves a partially staged file on the desktop`](../../../packages/agent-app/tests/mobile-phase6-326.test.ts) |
 | [MUS-SPEC-23-26O](23-mobile.md#mus-spec-23-26o) | A terminal switch or downgrade keeps output and controls scoped. | [`terminal output stays with its tab and a downgrade removes input`](../../../packages/mobile/tests/terminal-screen.test.tsx) |
 | [MUS-SPEC-23-26N](23-mobile.md#mus-spec-23-26n) | Both terminals show as tabs and the first is open. The earlier output and the emitted output show without their colour codes. Ctrl then c sends the control character 0x03; tab sends a tab and up the arrow’s escape sequence; ls sends ls and a return. The second tab calls terminal.open for it. Read-only shows the output but no key row and no input line. | [`the terminal shows live output in tabs and sends keys with a ctrl latch, and only watches when read only`](../../../packages/mobile/tests/terminal-screen.test.tsx) |
+| [MUS-SPEC-23-966A](23-mobile.md#mus-spec-23-966a) | Only the new file and current connection supply the visible status and content. | [`navigating during a read and reconnecting never displays a previous file`](../../../packages/mobile/tests/file-viewer.test.tsx) |
+| [MUS-SPEC-23-966B](23-mobile.md#mus-spec-23-966b) | The last search wins, capped counts show a plus, and clearing disables navigation. | [`Find keeps only the latest results and indicates capped counts`](../../../packages/mobile/tests/file-viewer.test.tsx) |
+| [MUS-SPEC-23-966C](23-mobile.md#mus-spec-23-966c) | The same file opens without the stale error or a second navigation. | [`a phone can retry an interrupted read without leaving the file`](../../../packages/mobile/tests/file-viewer.test.tsx) |
 
 ### Pairing, the device registry and access
 
@@ -1464,4 +1467,37 @@ Boundaries:
 - Test: `packages/agent-app/tests/mobile-phase6-326.test.ts::a phone commit preserves a partially staged file on the desktop`
 - Environment: Paired client, local relay and disposable Git repository.
 - Known gaps: Does not contact a remote host.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-966a"></a>
+#### MUS-SPEC-23-966A: navigating during a read and reconnecting never displays a previous file
+
+- Precondition: A paired phone opens a file with controlled desktop replies.
+- Action: Open another file while the first is pending and reconnect to the same device.
+- Expected result: Only the new file and current connection supply the visible status and content.
+- Test: `packages/mobile/tests/file-viewer.test.tsx::navigating during a read and reconnecting never displays a previous file`
+- Environment: Jest with the native screen and a simulated desktop connection.
+- Known gaps: Physical device transport.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-966b"></a>
+#### MUS-SPEC-23-966B: Find keeps only the latest results and indicates capped counts
+
+- Precondition: A paired phone opens a file with controlled desktop replies.
+- Action: Submit two searches, complete the older one last and clear the field.
+- Expected result: The last search wins, capped counts show a plus, and clearing disables navigation.
+- Test: `packages/mobile/tests/file-viewer.test.tsx::Find keeps only the latest results and indicates capped counts`
+- Environment: Jest with the native screen and a simulated desktop connection.
+- Known gaps: Physical device transport.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-966c"></a>
+#### MUS-SPEC-23-966C: a phone can retry an interrupted read without leaving the file
+
+- Precondition: A paired phone opens a file with controlled desktop replies.
+- Action: Retry a failed first page.
+- Expected result: The same file opens without the stale error or a second navigation.
+- Test: `packages/mobile/tests/file-viewer.test.tsx::a phone can retry an interrupted read without leaving the file`
+- Environment: Jest with the native screen and a simulated desktop connection.
+- Known gaps: Physical device transport.
 - Evidence: UNVERIFIED

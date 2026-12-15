@@ -27,12 +27,28 @@ const Line = memo(function Line({tokens, at, palette, dark, size, wrap, hit}: {t
   );
 });
 
-export function FileViewer({connection, chatId, path, onShowDiff, onAsk}: {connection: MobileConnection; chatId: string; path: string; onShowDiff?(path: string): void; onAsk?(path: string): void}) {
+type FileProps = {connection: MobileConnection; chatId: string; path: string; onShowDiff?(path: string): void; onAsk?(path: string): void};
+
+export function FileViewer(props: FileProps) {
+  // A reconnect may reuse both the device id and path. Never share a pending
+  // read, palette or search cursor between two connection objects.
+  const [session, setSession] = useState({connection: props.connection, version: 0});
+  if (session.connection !== props.connection) {
+    setSession({connection: props.connection, version: session.version + 1});
+    return null;
+  }
+  return <FileContents key={JSON.stringify([session.version, props.chatId, props.path])} {...props}/>;
+}
+
+function FileContents({connection, chatId, path, onShowDiff, onAsk}: FileProps) {
   const styles = useStyles(), c = useTheme();
   const [head, setHead] = useState<MobileFilePage | null>(null);
   const [lines, setLines] = useState<MobileToken[][]>([]);
   const [next, setNext] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [truncated, setTruncated] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
+  const generation = useRef(0);
   const [query, setQuery] = useState('');
   const [matches, setMatches] = useState<number[] | null>(null);
   const [current, setCurrent] = useState(0);
@@ -60,24 +76,30 @@ export function FileViewer({connection, chatId, path, onShowDiff, onAsk}: {conne
     return loading.current;
   }, [connection, chatId, path]);
   useEffect(() => { noteOpened(recentScope(connection.deviceId, chatId), path); void load(0); }, [connection, chatId, path]);
-  const jump = async (index: number, found = matches) => {
+  useEffect(() => () => { generation.current++; }, []);
+  const jump = async (index: number, found = matches, ticket = ++generation.current) => {
     const line = found?.[index];
     if (line === undefined) return;
     setCurrent(index);
     haptics.select();
     let held = loaded.current, more = next;
-    while (line >= held && more !== null) { const before = held; held = await load(held); if (held === before) break; more = held < (head?.total ?? 0) ? held : null; }
-    void list.current?.scrollToIndex({index: Math.min(line, held - 1), animated: true, viewPosition: 0.3});
+    while (ticket === generation.current && line >= held && more !== null) { const before = held; held = await load(held); if (held === before) break; more = held < (head?.total ?? 0) ? held : null; }
+    if (ticket !== generation.current || line >= held) return;
+    void list.current?.scrollToIndex({index: line, animated: true, viewPosition: 0.3});
   };
   const find = async () => {
+    const ticket = ++generation.current;
+    setSearchError(null);
     const text = query.trim();
     if (!text) { setMatches(null); return; }
     try {
       const page = await connection.call('files.read', {chatId, path, query: text});
+      if (ticket !== generation.current) return;
+      setTruncated(!!page.matchesTruncated);
       const found = page.matches ?? [];
       setMatches(found);
-      if (found.length) await jump(0, found); else setCurrent(0);
-    } catch (failure) { setError(errorText(failure)); }
+      if (found.length) await jump(0, found, ticket); else setCurrent(0);
+    } catch (failure) { if (ticket === generation.current) setSearchError(errorText(failure)); }
   };
   const hits = new Set(matches ?? []);
   const step = (by: number) => { setSize(value => Math.max(SIZES.min, Math.min(SIZES.max, value + by))); haptics.select(); };
@@ -104,16 +126,22 @@ export function FileViewer({connection, chatId, path, onShowDiff, onAsk}: {conne
       <View style={styles.findRow}>
         <Glass radius={22} style={styles.find}>
           <Icon name="search" size={17} color={c.muted} stroke={2.2} />
-          <TextInput accessibilityLabel="Find in file" placeholder="Find" placeholderTextColor={c.faint} value={query} onChangeText={setQuery} onSubmitEditing={() => void find()}
+          <TextInput accessibilityLabel="Find in file" placeholder="Find" placeholderTextColor={c.faint} value={query} onChangeText={value => { generation.current++; setMatches(null); setSearchError(null); setQuery(value); }} onSubmitEditing={() => void find()}
             returnKeyType="search" autoCapitalize="none" autoCorrect={false} style={styles.findInput} />
-          {matches ? <Text style={styles.count}>{matches.length ? `${current + 1} of ${matches.length}` : 'No matches'}</Text> : null}
+          {matches ? <Text style={styles.count}>{matches.length ? `${current + 1} of ${matches.length}${truncated ? '+' : ''}` : 'No matches'}</Text> : null}
         </Glass>
         <Glass radius={22} style={styles.arrows}>
           <Pressable accessibilityRole="button" accessibilityLabel="Previous match" disabled={!matches?.length || current <= 0} onPress={() => void jump(current - 1)} style={styles.tool}><Icon name="chevU" size={20} color={c.text} stroke={2.4} /></Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel="Next match" disabled={!matches?.length || current >= matches.length - 1} onPress={() => void jump(current + 1)} style={styles.tool}><Icon name="chevD" size={20} color={c.text} stroke={2.4} /></Pressable>
         </Glass>
       </View>
-      {error ? <Text style={styles.error}>{error}</Text> : null}
+      {error || searchError ? <View style={styles.retry}>
+        <Text accessibilityRole="alert" style={styles.error}>{error || searchError}</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel="Retry" style={styles.tool} onPress={() => {
+          if (error) void load(loaded.current);
+          else void find();
+        }}><Text style={[type.headline, {color: c.accent}]}>Retry</Text></Pressable>
+      </View> : null}
       {wrap ? body : <ScrollView horizontal contentContainerStyle={styles.wide}>{body}</ScrollView>}
       <EdgeFade edge="bottom" height={120} />
       <Glass radius={30} style={styles.toolbar}>
@@ -135,7 +163,8 @@ const useStyles = themed(c => StyleSheet.create({
   count: {color: c.muted, ...type.footnote},
   arrows: {flexDirection: 'row', height: 44},
   tool: {minWidth: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center'},
-  error: {color: c.danger, ...type.footnote, paddingHorizontal: space.margin, paddingBottom: space.s},
+  retry: {flexDirection: 'row', alignItems: 'center', paddingRight: space.margin},
+  error: {flex: 1, color: c.danger, ...type.footnote, paddingHorizontal: space.margin, paddingBottom: space.s},
   note: {color: c.muted, ...type.body, padding: space.margin, textAlign: 'center'},
   content: {paddingBottom: 140, paddingTop: space.xs},
   wide: {minWidth: '100%'},
