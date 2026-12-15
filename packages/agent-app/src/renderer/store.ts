@@ -779,13 +779,13 @@ export function flushComposerDraft(id: string): Promise<boolean> {
  */
 const pendingSends: Record<string, { requestId: string; text: string; extras: string; attachmentIds: string[] }> = {};
 /** Structured composer chips that travel beside the visible text. */
-export interface SendExtras { skillIds?: string[]; pluginIds?: string[]; effort?: ReasoningEffort }
+export interface SendExtras { skillIds?: string[]; pluginIds?: string[]; effort?: ReasoningEffort; /** #920: this chat's explicit Fast choice, sent so the runtime follows what the composer shows. */ fast?: boolean }
 
 export async function sendMessage(id: string, text: string, skill?: string | SendExtras, attachmentIds: string[] = []): Promise<boolean> {
   if (state.sending[id] || (!text.trim() && !attachmentIds.length)) return false;
   const extras: SendExtras = typeof skill === 'string' ? { skillIds: [skill] } : skill ?? {};
   const skillIds = extras.skillIds?.filter(Boolean) ?? [], pluginIds = extras.pluginIds?.filter(Boolean) ?? [];
-  const key = JSON.stringify([skillIds, pluginIds, extras.effort ?? null]);
+  const key = JSON.stringify([skillIds, pluginIds, extras.effort ?? null, extras.fast ?? null]);
   const submittedDraft = state.composerDrafts[id];
   const pending = pendingSends[id];
   const requestId =
@@ -796,7 +796,7 @@ export async function sendMessage(id: string, text: string, skill?: string | Sen
   try {
     if (!(await flushComposerDraft(id))) throw new Error('Draft could not be saved. Retry after resolving the storage error.');
     // A single skill keeps the original `skillId` field so older runtimes still accept it.
-    const payload = { id, text, requestId, ...(skillIds.length === 1 ? { skillId: skillIds[0] } : skillIds.length ? { skillIds } : {}), ...(pluginIds.length ? { pluginIds } : {}), ...(extras.effort ? { effort: extras.effort } : {}), ...(attachmentIds.length ? { attachmentIds } : {}) };
+    const payload = { id, text, requestId, ...(skillIds.length === 1 ? { skillId: skillIds[0] } : skillIds.length ? { skillIds } : {}), ...(pluginIds.length ? { pluginIds } : {}), ...(extras.effort ? { effort: extras.effort } : {}), ...(extras.fast !== undefined ? { fast: extras.fast } : {}), ...(attachmentIds.length ? { attachmentIds } : {}) };
     await invoke('chat.send', payload);
     delete pendingSends[id];
     const currentDraft = state.composerDrafts[id];

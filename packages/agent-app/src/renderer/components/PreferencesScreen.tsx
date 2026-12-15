@@ -135,6 +135,9 @@ function GeneralSection({settings,set}:{settings:AppSettings;set:Setter}):React.
       <Row setting="chats.resumeAfterRestart" title="Continue interrupted chats after a restart" scope="All chats" description="Chats that were working when Muster closed continue after the next start. A chat waiting for your approval or answer is left for you.">
         <Switch label="Continue interrupted chats after a restart" checked={settings['chats.resumeAfterRestart']} onChange={value=>set('chats.resumeAfterRestart',value)}/>
       </Row>
+      <Row setting="chats.fastByDefault" title="Use Fast when available" scope="All chats · off by default · each chat can change it" description="For models that offer faster processing, ask for it on every message. The model and reasoning stay the same. It can use more credits than standard speed, and it is used only when the selected account's credits cover it; otherwise the message runs at standard speed and says so.">
+        <Switch label="Use Fast when available" checked={settings['chats.fastByDefault']} onChange={value=>set('chats.fastByDefault',value)}/>
+      </Row>
       <Row title="Import conversations" scope="Codex CLI and desktop · Claude Code · ChatGPT export" description="Bring earlier sessions in as chats, matched to your folders by their working directory. The sources are only read; keys and tokens are redacted.">
         <button type="button" className="settings-button secondary" onClick={()=>openImportConversations()}><Download size={14}/>Import…</button>
       </Row>

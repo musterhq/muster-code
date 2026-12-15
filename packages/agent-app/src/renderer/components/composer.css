@@ -135,6 +135,8 @@ div.composer .composer-options {
 .composer-model-button > svg { flex: none; color: var(--text-faint); }
 .composer-model { min-width: 0; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .composer-effort-label { flex: none; color: var(--text-dim); }
+.composer-fast-label { flex: none; color: var(--accent); font-weight: 600; }
+.composer-fast-label.is-paused { color: var(--text-faint); font-weight: 500; }
 .composer-model-error { color: var(--danger); font-size: var(--fs-11); }
 .composer-model-picker > .composer-model-error { position: absolute; top: calc(100% + 3px); right: 0; width: max-content; max-width: 240px; }
 .composer-options button:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
@@ -233,6 +235,9 @@ div.composer .composer-send:not(:disabled):active,div.composer .composer-stop:no
 .composer-model-popover { right: -1px; display: flex; width: min(360px, 100cqw); max-height: min(420px, 60vh); padding: 0; overflow: hidden; }
 /* With a provider rail the height stays put across tabs, so the search box never jumps under the pointer. */
 .composer-model-popover:has(.model-picker.has-rail) { height: min(420px, 60vh); }
+/* #920: the Fast row adds about 90px, so the model list keeps its room. */
+.composer-model-popover:has(.model-picker-fast) { max-height: min(520px, 74vh); }
+.composer-model-popover:has(.model-picker.has-rail):has(.model-picker-fast) { height: min(520px, 74vh); }
 /* Inset indicator: an outward bar (right: -8px) overflowed the scrolling rail and caused horizontal scroll. */
 /* Raised surface (own bg + hairline ring + shadow) and bolder full-contrast text, not just a faint tint,
    so the checked segment reads clearly against the unchecked track in both themes. */
@@ -316,7 +321,7 @@ div.composer .composer-error { padding: 0 16px 10px; color: var(--danger); font-
 
 /* Compact widths (A3). */
 @container (max-width: 520px) { .composer-access-label { display: none; } .composer-project { max-width: 110px; } }
-@container (max-width: 460px) { .composer-effort-label { display: none; } .composer-model { max-width: 110px; } }
+@container (max-width: 460px) { .composer-effort-label, .composer-fast-label { display: none; } .composer-model { max-width: 110px; } }
 
 @keyframes composer-menu-in { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: translateY(0); } }
 @media (prefers-reduced-motion: reduce) {

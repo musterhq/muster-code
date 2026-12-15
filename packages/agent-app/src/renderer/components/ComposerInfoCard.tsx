@@ -9,6 +9,7 @@ import { useModelPolicy } from '../modelPolicy';
 import { modelKey } from '../../shared/model-catalog';
 import { useStoreSelector } from '../useStore';
 import { invoke } from '../bridge';
+import { creditsLine, useFastStatus } from '../fastChoice';
 import { copyText } from '../clipboard';
 import { notifyError, openPluginsScreen } from '../store';
 import { ProviderUsageMeters, reportsUsage, useProviderUsage } from './ProviderUsage';
@@ -44,12 +45,15 @@ function StatusCard({ chat, modelName, accessLabel }: { chat: Chat; modelName: s
   const providerId = chat.providerId || undefined, usage = useProviderUsage(providerId, true);
   const catalogModel = useStoreSelector(state => state.providers.value?.find(p => p.id === chat.providerId)?.models.find(m => m.id === chat.model));
   const model = withUserWindow(catalogModel, useModelPolicy().contextWindows[modelKey(chat.providerId ?? "", chat.model)]);
+  // #920: the account's credits, read only for a model with a faster tier, and kept apart from the rate-limit windows below.
+  const fastStatus = useFastStatus(chat, true);
   return <dl className="composer-info-rows">
     <div><dt>Chat ID</dt><dd><code>{chat.id}</code><Tip label="Copy chat ID"><button type="button" className="composer-info-copy" aria-label="Copy chat ID" onClick={() => void copyText(chat.id).catch(notifyError)}><Copy size={11} /></button></Tip></dd></div>
     {chat.providerThreadId && <div><dt>Provider thread</dt><dd><code>{chat.providerThreadId}</code></dd></div>}
     <div><dt>Model</dt><dd>{modelName} · {providerId}</dd></div>
     <div><dt>Access</dt><dd>{accessLabel}</dd></div>
     <div><dt>Context</dt><dd data-testid="status-context">{telemetry === undefined ? 'Reading…' : contextUsageLine(telemetry, model, modelKey(chat.providerId ?? '', chat.model))}</dd></div>
+    {fastStatus.tier && <div><dt>Credits</dt><dd data-testid="status-credits">{fastStatus.reading && !fastStatus.status ? 'Reading…' : creditsLine(fastStatus.status?.credits).replace(/^Credits: /, '').replace(/^./, letter => letter.toUpperCase())}{fastStatus.status?.checkedAt ? ` · read ${new Date(fastStatus.status.checkedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : ''}</dd></div>}
     <div className="is-block"><dt>Rate limits</dt><dd>{reportsUsage(providerId) ? <ProviderUsageMeters usage={usage.usage} loaded={usage.loaded} /> : 'This provider does not report rate limits.'}</dd></div>
   </dl>;
 }

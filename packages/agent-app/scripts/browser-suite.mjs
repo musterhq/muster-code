@@ -5,7 +5,7 @@ import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-export async function browserSuite(name, {reduce=false, capture, theme='light', extra={}}={}) {
+export async function browserSuite(name, {reduce=false, capture, theme='light', extra={}, viewport}={}) {
 await mkdir(path.join(root, 'dist'), {recursive: true});
 const outdir = await mkdtemp(path.join(root, 'dist/browser-test-'));
 const chromePath = process.env.CHROME_PATH ?? (process.platform === 'darwin' ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : 'chromium');
@@ -37,7 +37,8 @@ try {
   // A headless page is never focused, so :focus-visible would never match; emulate a focused window.
   await call('Emulation.setFocusEmulationEnabled', {enabled: true});
   if (reduce) await call('Emulation.setEmulatedMedia', {features:[{name:'prefers-reduced-motion',value:'reduce'}]});
-  if (capture) await call('Emulation.setDeviceMetricsOverride', {width:1320,height:800,deviceScaleFactor:1,mobile:false});
+  // A suite may pin the window (the app's smallest is 760x480); a capture defaults to a roomy 1320x800.
+  if (capture || viewport) await call('Emulation.setDeviceMetricsOverride', {width:viewport?.width ?? 1320,height:viewport?.height ?? 800,deviceScaleFactor:1,mobile:false});
   const query = new URLSearchParams({theme, mode:capture?'capture':'test', motion:reduce?'reduce':'normal', ...extra});
   await call('Page.navigate', {url: `http://127.0.0.1:${server.address().port}/?${query}`});
   const deadline = Date.now() + 30_000;

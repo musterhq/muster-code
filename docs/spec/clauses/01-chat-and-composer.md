@@ -55,6 +55,7 @@ Boundaries:
 | [MUS-SPEC-01-401B](01-chat-and-composer.md#mus-spec-01-401b) | Clicking the suggestion fills the composer and sends nothing; a Cmd/Ctrl-click sends the suggestion as the next message. | [`clicking the suggestion fills the composer, and a modifier-click sends it`](../../../packages/agent-app/tests/follow-up-401-dom.tsx) |
 | [MUS-SPEC-01-401C](01-chat-and-composer.md#mus-spec-01-401c) | The suggestion is gone once anything is typed, and is not shown while a turn runs. | [`the suggestion hides once you type and while a turn runs`](../../../packages/agent-app/tests/follow-up-401-dom.tsx) |
 | [MUS-SPEC-01-401D](01-chat-and-composer.md#mus-spec-01-401d) | A "Switched to <model> · <effort> effort" divider sits above each message whose turn ran a different model or effort than the turn before; none above the first message, an unchanged turn, or messages with no record. | [`a divider marks the message where the model or effort changed`](../../../packages/agent-app/tests/follow-up-401-dom.tsx) |
+| [MUS-SPEC-01-920A](01-chat-and-composer.md#mus-spec-01-920a) | With the real stylesheet, the Fast row and the model button fit the composer at the smallest window, in both themes and at narrow widths, without clipping or squeezing the model list. | [`the Fast row and the model button fit the composer in the real stylesheet`](../../../packages/agent-app/tests/fast-920.browser.tsx) |
 
 ### Imported chats keep their own model
 
@@ -495,6 +496,21 @@ Boundaries:
 - Environment: Headless Chrome with both desktop themes and reduced motion.
 - Known gaps: Synthetic chat and browser.
 - Evidence: UNVERIFIED
+
+### Fast mode in the composer (#920)
+
+The model button says Fast when the chat will ask for the faster tier and Fast paused when it asked but the account's credits do not cover it. The picker holds the switch and the credits line.
+
+<a id="mus-spec-01-920a"></a>
+#### MUS-SPEC-01-920A: The Fast row and the model button fit the composer in the real stylesheet
+
+- Precondition: The real composer stylesheet in headless Chrome at the app's smallest window (760 by 480) and at 1320 by 800; the chat's model lists a faster tier; Fast is on, paused or off.
+- Action: Open the model picker; measure the model button, the Fast row, the model list and the popover; repeat with the composer narrowed to 420 pixels, in light and dark themes.
+- Expected result: The toolbar does not scroll sideways. The model button shows Fast in the accent colour, or Fast paused muted, on one line inside the button; at the narrow width the label is hidden. The accessible name and tooltip keep the active or paused state at every width. The Fast row sits inside the popover and the popover inside the window, with no clipped text, a 32 by 18 switch that reports aria-checked, and a model list at least 96 pixels tall. The credits line is the one the account gave, and the fallback line shows only when Fast is paused.
+- Test: `packages/agent-app/tests/fast-920.browser.tsx::the Fast row and the model button fit the composer in the real stylesheet`
+- Environment: Isolated headless Chrome driven over CDP with the real stylesheet; four window and theme configurations. No network.
+- Known gaps: No native window resizing; the fixture is not the packaged app.
+- Evidence: local; node packages/agent-app/tests/run-fast-920.mjs; exit 0; 4 passed, 0 failed, 0 skipped; commit e57a765549a678e3129ab283861382e40e0d43eb
 
 
 <a id="mus-spec-01-928a"></a>

@@ -46,6 +46,9 @@ export interface AppSettings {
   'chats.resumeAfterLimit': boolean;
   /** #449: chats that were working when Muster closed continue after the next start. */
   'chats.resumeAfterRestart': boolean;
+  /** #920: new messages ask for faster processing (Fast) on models that offer it, when the account's credits cover it. Off: Fast is
+   *  opt-in per chat. On does not skip the credit check; it can use more of the account's credits than standard speed. */
+  'chats.fastByDefault': boolean;
   /** AUT-05: OS notifications when a run finishes out of sight. 'failures' keeps only failed runs; 'off' silences them. */
   'notifications.runs': RunNotifications;
   /** AUT-05: dock badge and bounce for approvals and questions waiting on you. */
@@ -96,6 +99,7 @@ export const SETTING_DEFAULTS: AppSettings = {
   'chats.autoArchiveDays': 0,
   'chats.resumeAfterLimit': true,
   'chats.resumeAfterRestart': true,
+  'chats.fastByDefault': false,
   'notifications.runs': 'all',
   'notifications.attention': true,
   'notifications.mutedUntil': null,
@@ -143,6 +147,7 @@ const CHECKS: { [K in SettingKey]: { valid(value: unknown): value is AppSettings
   'approvals.autoAllow': { valid: (value): value is string[] => Array.isArray(value) && value.length <= 200 && value.every(entry => typeof entry === 'string' && entry.trim().length > 0 && entry.length <= 512 && !/[\x00-\x1f]/.test(entry)), expected: 'a list of at most 200 command prefixes' },
   'chats.resumeAfterLimit': { valid: bool, expected: 'true or false' },
   'chats.resumeAfterRestart': { valid: bool, expected: 'true or false' },
+  'chats.fastByDefault': { valid: bool, expected: 'true or false' },
   'chats.autoArchiveDays': { valid: (value): value is AutoArchiveDays => typeof value === 'number' && (AUTO_ARCHIVE_DAYS as readonly number[]).includes(value), expected: `one of ${AUTO_ARCHIVE_DAYS.join(', ')} (days; 0 = never)` },
 };
 
