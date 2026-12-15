@@ -1,25 +1,15 @@
-import {StyleSheet, Text, View} from 'react-native';
-import {LargeTitle} from '../../src/screens/ChatsHome';
-import {EmptyArt} from '../../src/screens/Moments';
-import {space, themed, type} from '../../src/theme';
+import {useRouter} from 'expo-router';
+import {useLink} from '../../src/connection/ConnectionProvider';
+import {ChatsHome} from '../../src/screens/ChatsHome';
 
-/** Projects (tasks, runs and the Inbox) arrive in a later phase of #326; the tab is in place so the navigation does not move. */
+/** Use the same computer selection, offline banners and chat route as Chats. */
 export default function Projects() {
-  const styles = useStyles();
+  const link = useLink();
+  const router = useRouter();
+  if (link.phase === 'loading') return null;
   return (
-    <View style={styles.screen}>
-      <LargeTitle title="Projects" />
-      <View style={styles.center}>
-        <EmptyArt />
-        <Text style={styles.title}>Projects are coming</Text>
-        <Text style={styles.body}>Tasks, runs and the Inbox from your computer will show here in a later update.</Text>
-      </View>
-    </View>
+    <ChatsHome projects computers={link.computers} selectedId={link.selected?.id ?? null} showAll={link.showAll}
+      onSelect={link.select} onShowAll={link.setShowAll} onPair={() => router.push('/pair')}
+      onOpen={(id, computer) => router.push({pathname: '/chat/[id]', params: {id, computer}})} />
   );
 }
-const useStyles = themed(c => StyleSheet.create({
-  screen: {flex: 1, backgroundColor: c.background},
-  center: {flex: 1, alignItems: 'center', justifyContent: 'center', padding: space.xl, gap: space.s, paddingBottom: 120},
-  title: {color: c.text, ...type.title2, marginTop: space.l},
-  body: {color: c.muted, ...type.body, lineHeight: 24, textAlign: 'center'},
-}));

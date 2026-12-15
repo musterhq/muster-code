@@ -37,7 +37,7 @@ function doing(chat: MobileChat, offline: boolean): {lead?: string; text: string
 /** One computer's chats, as the screen gets them. `path` is how the phone reaches it (for the banner). */
 export interface ChatSource { id: string; name: string; connection: MobileConnection; path?: LinkPath }
 interface Row { key: string; chat: MobileChat; computerId: string; computer: string | null; offline: boolean }
-type Entry = {header: string} | Row;
+type Entry = {header: string; groupKey?: string} | Row;
 
 const ChatRow = memo(function ChatRow({row, onOpen}: {row: Row; onOpen(chatId: string, computerId: string): void}) {
   const styles = useStyles(), c = useTheme();
@@ -65,7 +65,7 @@ const ChatRow = memo(function ChatRow({row, onOpen}: {row: Row; onOpen(chatId: s
 
 function Header({label}: {label: string}) {
   const styles = useStyles();
-  return <View accessibilityRole="header" accessibilityLabel={label} style={styles.header}><Text style={styles.headerText}>{label}</Text></View>;
+  return <View accessible accessibilityRole="header" accessibilityLabel={label} style={styles.header}><Text style={styles.headerText}>{label}</Text></View>;
 }
 
 const tags = new WeakMap<MobileConnection, number>();
@@ -92,7 +92,7 @@ function useChatsFrom(sources: ChatSource[]) {
 }
 
 /** `header`: the screen's large title, scrolled with the list. `searching`: show the search field (from the tab bar). */
-export function ChatsScreen({connection, sources: given, onOpen, header, searching = false, empty}: {connection?: MobileConnection; sources?: ChatSource[]; onOpen(chatId: string, computerId: string): void; header?: ReactElement; searching?: boolean; empty?: ReactElement}) {
+export function ChatsScreen({connection, sources: given, onOpen, header, searching = false, empty, projects = false}: {projects?: boolean; connection?: MobileConnection; sources?: ChatSource[]; onOpen(chatId: string, computerId: string): void; header?: ReactElement; searching?: boolean; empty?: ReactElement}) {
   const styles = useStyles(), c = useTheme();
   const sources = given ?? (connection ? [{id: '', name: connection.desktopName, connection}] : []);
   const {lists, error, refresh} = useChatsFrom(sources);
@@ -104,17 +104,33 @@ export function ChatsScreen({connection, sources: given, onOpen, header, searchi
   // A row moving into Active gives one selection tick (not on the first load).
   const active = useRef<Set<string> | null>(null);
   useEffect(() => {
-    if (!rows) return;
+    if (!rows || projects) return;
     const now = new Set(rows.filter(row => isActive(row.chat)).map(row => row.key));
     if (active.current && [...now].some(key => !active.current!.has(key))) haptics.select();
     active.current = now;
-  }, [rows]);
+  }, [rows, projects]);
   const entries = useMemo((): Entry[] => {
     const needle = searching ? query.trim().toLowerCase() : '';
-    const shown = (rows ?? []).filter(row => !needle || row.chat.title.toLowerCase().includes(needle) || (row.chat.place ?? '').toLowerCase().includes(needle));
+    const shown = needle ? (rows ?? []).filter(row => row.chat.title.toLowerCase().includes(needle) || (row.chat.place ?? '').toLowerCase().includes(needle)) : rows ?? [];
+    if (projects) {
+      // Preserve recency within each project. A folder and a project can have the same name.
+      const groups = new Map<string, Row[]>();
+      for (const row of shown) {
+        if (!row.chat.projectId) continue;
+        const key = JSON.stringify([row.computerId, row.chat.projectId]);
+        const group = groups.get(key);
+        if (group) group.push(row);
+        else groups.set(key, [row]);
+      }
+      return Array.from(groups, ([groupKey, group]) => {
+        const first = group[0]!;
+        const header = [first.chat.place || 'Untitled project', first.computer].filter(Boolean).join(' · ');
+        return [{header, groupKey}, ...group];
+      }).flat();
+    }
     const now = shown.filter(row => isActive(row.chat)), earlier = shown.filter(row => !isActive(row.chat));
     return [...(now.length ? [{header: 'Active'}, ...now] : []), ...(earlier.length ? [{header: 'Earlier'}, ...earlier] : [])];
-  }, [rows, query, searching]);
+  }, [rows, query, searching, projects]);
   const pull = () => { setRefreshing(true); void refresh().finally(() => setRefreshing(false)); };
   const top = (
     <View>
@@ -132,7 +148,7 @@ export function ChatsScreen({connection, sources: given, onOpen, header, searchi
       <LegendList
         testID="chats-list"
         data={entries}
-        keyExtractor={entry => 'header' in entry ? `h:${entry.header}` : entry.key}
+        keyExtractor={entry => 'header' in entry ? `h:${entry.groupKey ?? entry.header}` : entry.key}
         getItemType={entry => 'header' in entry ? 'header' : 'row'}
         estimatedItemSize={size.chatRow}
         recycleItems={false}

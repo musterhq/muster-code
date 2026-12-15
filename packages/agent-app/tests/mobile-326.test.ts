@@ -801,6 +801,7 @@ function twoModels() {
 }
 const snapshot = (d: Desktop) => d.service.invoke('app.snapshot', undefined);
 
+// Spec: MUS-SPEC-23-933B (docs/spec/clauses/23-mobile.md#mus-spec-23-933b)
 // Spec: MUS-SPEC-23-11A (docs/spec/clauses/23-mobile.md#mus-spec-23-11a)
 test('a phone starts a new chat in a folder or project with the chosen provider and model, and it appears on the desktop', async t => {
   const {provider, models} = twoModels();
@@ -833,6 +834,9 @@ test('a phone starts a new chat in a folder or project with the chosen provider 
   const inProject = (await snapshot(d)).chats.find(entry => entry.id === second.chat.id);
   assert.deepEqual({projectId: inProject?.projectId, model: inProject?.model}, {projectId: project.id, model: 'fake-model'});
   assert.equal(second.chat.place, 'Launch');
+  const {chats} = await client.call('chats.list', {});
+  assert.equal(chats.find(row => row.id === second.chat.id)?.projectId, project.id);
+  assert.equal(chats.find(row => row.id === chat.id)?.projectId, undefined);
 });
 
 // Spec: MUS-SPEC-23-11B (docs/spec/clauses/23-mobile.md#mus-spec-23-11b)

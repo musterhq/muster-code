@@ -26,6 +26,8 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-23-933B](23-mobile.md#mus-spec-23-933b) | The phone receives project identity on project chats only, without using a display name as a key. | [`a phone starts a new chat in a folder or project with the chosen provider and model, and it appears on the desktop`](../../../packages/agent-app/tests/mobile-326.test.ts) |
+| [MUS-SPEC-23-933A](23-mobile.md#mus-spec-23-933a) | The phone groups live project chats by computer and project, excludes folders and opens the selected conversation with read-only access. | [`Projects opens the right computer and ignores folders with the same name`](../../../packages/mobile/tests/projects.test.tsx) |
 | [MUS-SPEC-23-1A](23-mobile.md#mus-spec-23-1a) | A Pair a phone on the desktop returns a link; a phone pairing with it through the relay, once confirmed on the desktop, is listed by mobile.status as read-only and its hello reports read-only. | [`a phone pairs with the QR link through the relay and is listed read-only`](../../../packages/agent-app/tests/mobile-326.test.ts) |
 | [MUS-SPEC-23-1B](23-mobile.md#mus-spec-23-1b) | Reusing a used code (told it was already used), using an expired code and using a wrong code all fail, and none of them adds a device. | [`a pairing code works once, expires, and a wrong code stores nothing`](../../../packages/agent-app/tests/mobile-326.test.ts) |
 | [MUS-SPEC-23-1C](23-mobile.md#mus-spec-23-1c) | Revoke closes the phone's live session and its next connection with the saved record fails. | [`revoking a phone closes its session and refuses its next connection`](../../../packages/agent-app/tests/mobile-326.test.ts) |
@@ -1217,4 +1219,26 @@ Boundaries:
 - Test: `packages/agent-app/tests/phone-access-off.test.ts::phone access off by default: no relay link, no same-network listener, pairing refused, records kept`
 - Environment: Node test runner; the real agent service and settings and phone domains with a test secret store; the listener is limited to loopback; the relay address points nowhere; no network.
 - Known gaps: Does not connect a phone; the existing phone tests run with phone access on.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-933a"></a>
+#### MUS-SPEC-23-933A: Projects opens the right computer and ignores folders with the same name
+
+- Precondition: A paired computer has project and folder chats.
+- Action: Open the chat list and inspect the project conversations.
+- Expected result: The phone groups live project chats by computer and project, excludes folders and opens the selected conversation with read-only access.
+- Test: `packages/mobile/tests/projects.test.tsx::Projects opens the right computer and ignores folders with the same name`
+- Environment: Node with a paired desktop fixture or React Native screen harness.
+- Known gaps: Physical devices and store distribution.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-933b"></a>
+#### MUS-SPEC-23-933B: a phone starts a new chat in a folder or project with the chosen provider and model, and it appears on the desktop
+
+- Precondition: A paired computer has project and folder chats.
+- Action: Open the chat list and inspect the project conversations.
+- Expected result: The phone receives project identity on project chats only, without using a display name as a key.
+- Test: `packages/agent-app/tests/mobile-326.test.ts::a phone starts a new chat in a folder or project with the chosen provider and model, and it appears on the desktop`
+- Environment: Node with a paired desktop fixture or React Native screen harness.
+- Known gaps: Physical devices and store distribution.
 - Evidence: UNVERIFIED
