@@ -1,3 +1,4 @@
+import {MusterMark} from '../components/MusterMark';
 /** Pair this phone with a computer: scan the QR from Settings › Phone, paste its link, or open a muster://pair
  *  link. One attempt at a time: while one is in flight (the desktop may already be waiting on its check code) the scanner is
  *  hidden and Pair does nothing, so a second attempt can't fail with "code already used" over the code the person needs. */
@@ -53,7 +54,7 @@ export function PairScreen({pairWith, store, onPaired, onDone, scanner, initialL
   if (paired) return <View style={styles.screen}><PairedMoment name={paired} onContinue={() => onDone?.()} /></View>;
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-      <Text style={styles.title} accessibilityRole="header">Pair with your computer</Text>
+      <MusterMark size={40}/><Text style={styles.title} accessibilityRole="header">Pair with your computer</Text>
       <View style={styles.card}>
         <Icon name="qr" size={26} color={colors.accent} stroke={1.8} />
         <Text style={styles.cardText}>On your computer, open Muster › Settings › General and turn on Mobile companion. Open Phone and choose Pair a phone. Scan the code or paste your one-time link here.</Text>

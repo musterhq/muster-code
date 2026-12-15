@@ -33,6 +33,8 @@ export function NewChatScreen({connection, onCreated}: {connection: MobileConnec
   const [providerId, setProviderId] = useState<string | null>(null);
   const [model, setModel] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [assistant,setAssistant]=useState(false);
+  const [name,setName]=useState('');
   const [task, setTask] = useState('');
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -55,21 +57,22 @@ export function NewChatScreen({connection, onCreated}: {connection: MobileConnec
     haptics.medium();
     setBusy(true); setError(null);
     try {
-      const {chat} = await connection.call('chat.create', {...(place?.kind === 'folder' ? {folderId: place.id} : place?.kind === 'project' ? {projectId: place.id} : {}), providerId, model});
+      const {chat} = assistant?await connection.call('assistant.create',{name:name.trim(),providerId,model}):await connection.call('chat.create', {...(place?.kind === 'folder' ? {folderId: place.id} : place?.kind === 'project' ? {projectId: place.id} : {}), providerId, model});
       // The task goes as the chat's first message.
-      if (task.trim()) await connection.call('chat.send', {id: chat.id, text: task.trim(), requestId: requestId()});
+      if (!assistant&&task.trim()) await connection.call('chat.send', {id: chat.id, text: task.trim(), requestId: requestId()});
       onCreated(chat.id);
     } catch (failure) { setError(errorText(failure)); } finally { setBusy(false); }
   };
   return (
     <View style={styles.screen}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <TextInput style={styles.task} placeholder="What should the agent do?" placeholderTextColor={colors.muted} value={task} onChangeText={setTask} multiline autoFocus={false} />
+        <View style={styles.mode}>{['Chat','Assistant'].map((label,i)=><Pressable key={label} accessibilityRole="button" accessibilityState={{selected:assistant===!!i}} onPress={()=>setAssistant(!!i)} style={[styles.modeChoice,assistant===!!i&&{backgroundColor:colors.raised}]}><Text style={styles.choiceLabel}>{label}</Text></Pressable>)}</View>
+        {assistant?<><Text style={styles.label}>Name your assistant</Text><TextInput style={[styles.task,{minHeight:52}]} accessibilityLabel="Assistant name" placeholder="Mira" placeholderTextColor={colors.muted} value={name} onChangeText={setName} maxLength={48}/><Text style={styles.detail}>One ongoing conversation on {connection.desktopName}. Your computer must be awake to run work.</Text></>:<TextInput style={styles.task} placeholder="What should the agent do?" placeholderTextColor={colors.muted} value={task} onChangeText={setTask} multiline autoFocus={false} />}
         {!options && !error ? <Text style={styles.muted}>Loading…</Text> : null}
         {options ? <>
-          <Text style={styles.label}>Where</Text>
+          {!assistant&&<><Text style={styles.label}>Where</Text>
           {options.places.length ? <View style={styles.group}>{options.places.map((entry, index) => <Choice key={`${entry.kind}:${entry.id}`} first={index === 0} label={entry.name} detail={entry.kind === 'project' ? 'Project' : 'Folder'} selected={place?.kind === entry.kind && place.id === entry.id} onPress={() => setPlace(entry)} />)}</View>
-            : <Text style={styles.muted}>No folders or Projects on {connection.desktopName}; the chat starts without one.</Text>}
+            : <Text style={styles.muted}>No folders or Projects on {connection.desktopName}; the chat starts without one.</Text>}</>}
           <Text style={styles.label}>Agent</Text>
           {options.providers.length ? <View style={styles.group}>{options.providers.map((entry, index) => <Choice key={entry.id} first={index === 0} label={entry.name} selected={entry.id === providerId} onPress={() => { setProviderId(entry.id); setModel(entry.models[0]?.id ?? null); }} />)}</View>
             : <Text style={styles.muted}>No provider is ready on {connection.desktopName}. Connect one in Muster on your computer.</Text>}
@@ -80,12 +83,14 @@ export function NewChatScreen({connection, onCreated}: {connection: MobileConnec
         </> : null}
         {error ? <Text style={styles.error}>{error}</Text> : null}
       </ScrollView>
-      {options ? <View style={styles.bottom}><Button label={busy ? 'Starting…' : 'Start chat'} kind="primary" busy={busy} disabled={!providerId || !model} onPress={() => void start()} /></View> : null}
+      {options ? <View style={styles.bottom}><Button label={busy ? 'Starting…' : assistant?'Create assistant':'Start chat'} kind="primary" busy={busy} disabled={!providerId || !model || (assistant&&!name.trim())} onPress={() => void start()} /></View> : null}
     </View>
   );
 }
 const useStyles = themed(colors => StyleSheet.create({
   screen: {flex: 1, backgroundColor: colors.background},
+  mode:{flexDirection:'row',padding:4,borderRadius:22,backgroundColor:colors.surface},
+  modeChoice:{flex:1,alignItems:'center',paddingVertical:10,borderRadius:18},
   content: {padding: space.card, gap: space.s, paddingBottom: space.xl},
   task: {minHeight: 96, backgroundColor: colors.surface, borderRadius: radius.card, padding: space.l, color: colors.text, ...type.body, textAlignVertical: 'top'},
   label: {color: colors.muted, ...type.footnote, fontWeight: '500', paddingHorizontal: space.l, marginTop: space.l},

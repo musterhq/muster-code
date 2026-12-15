@@ -47,7 +47,7 @@ const ChatRow = memo(function ChatRow({row, onOpen}: {row: Row; onOpen(chatId: s
   return (
     <Pressable testID={`chat-row-${chat.id}`} accessibilityRole="button" accessibilityLabel={`${chat.title}, ${GLYPH_WORD[kind]}${line && line !== GLYPH_WORD[kind] ? `, ${line}` : ''}`}
       onPress={() => onOpen(chat.id, row.computerId)} style={({pressed}) => [styles.row, pressed && styles.pressed]}>
-      <View style={styles.lead}><StatusGlyph kind={kind} /></View>
+      <View style={styles.lead}>{chat.assistant?<View style={{width:36,height:36,borderRadius:18,backgroundColor:c.accentTint,alignItems:'center',justifyContent:'center'}}><Text style={{color:c.accent,fontWeight:'600',fontSize:18}}>{chat.title.slice(0,1)}</Text></View>:<StatusGlyph kind={kind} />}</View>
       <View style={styles.body}>
         <View style={styles.top}>
           <Text style={styles.title} numberOfLines={1}>{chat.title}</Text>
@@ -128,8 +128,9 @@ export function ChatsScreen({connection, sources: given, onOpen, header, searchi
         return [{header, groupKey}, ...group];
       }).flat();
     }
-    const now = shown.filter(row => isActive(row.chat)), earlier = shown.filter(row => !isActive(row.chat));
-    return [...(now.length ? [{header: 'Active'}, ...now] : []), ...(earlier.length ? [{header: 'Earlier'}, ...earlier] : [])];
+    const assistants=shown.filter(row=>row.chat.assistant);
+    const now = shown.filter(row => !row.chat.assistant&&isActive(row.chat)), earlier = shown.filter(row => !row.chat.assistant&&!isActive(row.chat));
+    return [...(assistants.length?[{header:'Assistants'},...assistants]:[]),...(now.length ? [{header: 'Active'}, ...now] : []), ...(earlier.length ? [{header: 'Earlier'}, ...earlier] : [])];
   }, [rows, query, searching, projects]);
   const pull = () => { setRefreshing(true); void refresh().finally(() => setRefreshing(false)); };
   const top = (

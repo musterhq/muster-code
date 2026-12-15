@@ -1241,3 +1241,24 @@ test('a reply outside the watched conversation sends metadata once and respects 
   await delay(150);
   assert.equal(alerts().length,1);
 });
+
+// Spec: MUS-SPEC-23-1010A (docs/spec/clauses/23-mobile.md#mus-spec-23-1010a)
+test('a named assistant keeps its identity outside projects and folders across messages',async t=>{
+ const d=await desktop(t,quick().provider);
+ const {client}=await pair(t,d);
+ const params={name:'Mira',providerId:'fake',model:'fake-model'};
+ assert.equal((await rejection(client.call('assistant.create',params))).code,'read-only');
+ await allowAct(d,client);
+ const {chat}=await client.call('assistant.create',params);
+ assert.equal(chat.assistant,true);
+ assert.equal(chat.title,'Mira');
+ await client.call('chat.send',{id:chat.id,text:'Count orders',requestId:'count-orders'});
+ await until(async()=>(await snapshot(d)).chats.some(c=>c.id===chat.id&&c.status==='completed'),'assistant replied');
+ const saved=(await snapshot(d)).chats.find(c=>c.id===chat.id)!;
+ assert.ok(saved.assistant&&!saved.folderId&&!saved.projectId);
+ assert.equal(saved.title,'Mira');
+ const again=await pair(t,d,'Another phone');
+ const listed=(await again.client.call('chats.list',{})).chats.find(c=>c.id===chat.id);
+ assert.equal(listed?.assistant,true);
+ assert.equal(listed?.title,'Mira');
+});

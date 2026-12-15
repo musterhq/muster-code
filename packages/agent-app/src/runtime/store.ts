@@ -59,6 +59,7 @@ ${SUBAGENT_ITEMS_SQL}
 `;
 
 interface ChatRow {
+  assistant?:number;
   id: string; folder_id: string | null; project_id: string | null; title: string;
   pinned: number; pin_order: number | null; archived: number; draft: string; status: string; updated_at: string;
   provider_id: string; provider_binding_id: string | null; provider_thread_provider_id: string | null; provider_thread_binding_id: string | null; provider_thread_driver?: string | null; provider_thread_model?: string | null; provider_thread_id: string | null; provider_turn_id: string | null; recovery: string | null; model: string; mode: string; permission_mode: string | null; error: string | null;
@@ -73,6 +74,7 @@ interface TimelineRow {
 
 function rowToChat(row: ChatRow): Chat {
   return {
+    ...(row.assistant?{assistant:true as const}:{}),
     id: row.id,
     ...(row.folder_id ? { folderId: row.folder_id } : {}),
     ...(row.project_id ? { projectId: row.project_id } : {}),
@@ -197,6 +199,7 @@ export class AgentStore {
     // #928: forks share the existing scratch workspace, independently of the origin chat's lifetime.
     if (!chatColumns.some(c=>c.name==='scratch_workspace_id')) this.db.exec('ALTER TABLE chats ADD COLUMN scratch_workspace_id TEXT');
     // 1 while the next send must seed a fresh provider conversation with the visible history (a fork, or an edit that replaced turns).
+    if (!chatColumns.some(c=>c.name==='assistant')) this.db.exec('ALTER TABLE chats ADD COLUMN assistant INTEGER NOT NULL DEFAULT 0');
     if (!chatColumns.some(c=>c.name==='resume_digest')) this.db.exec('ALTER TABLE chats ADD COLUMN resume_digest INTEGER NOT NULL DEFAULT 0');
     // #910: 1 after the provider compacted its own thread, until a message that carried the ledger of earlier requests completes.
     if (!chatColumns.some(c=>c.name==='asks_due')) this.db.exec('ALTER TABLE chats ADD COLUMN asks_due INTEGER NOT NULL DEFAULT 0');
@@ -396,7 +399,7 @@ export class AgentStore {
     });
   }
 
-  createChat(input: { folderId?: string; projectId?: string; model: string; providerId?: string; mode: Chat['mode']; permissionMode?: Chat['permissionMode'] }): Chat {
+  createChat(input: { assistantName?:string; folderId?: string; projectId?: string; model: string; providerId?: string; mode: Chat['mode']; permissionMode?: Chat['permissionMode'] }): Chat {
     return this.tx(() => {
       if (input.folderId && !this.folder(input.folderId)) throw new Error(`Unknown folder: ${input.folderId}`);
       if (input.projectId) {
@@ -411,8 +414,8 @@ export class AgentStore {
       }
       const id = randomUUID();
       this.db.prepare(
-        "INSERT INTO chats (id, folder_id, project_id, title, updated_at, model, mode, permission_mode, provider_id, title_source) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'default')",
-      ).run(id, input.folderId ?? null, input.projectId ?? null, DEFAULT_CHAT_TITLE, now(), input.model, input.mode, input.permissionMode ?? null, input.providerId ?? '');
+        "INSERT INTO chats (id, folder_id, project_id, title, updated_at, model, mode, permission_mode, provider_id, title_source, assistant) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      ).run(id, input.folderId ?? null, input.projectId ?? null, input.assistantName??DEFAULT_CHAT_TITLE, now(), input.model, input.mode, input.permissionMode ?? null, input.providerId ?? '',input.assistantName?'user':'default',input.assistantName?1:0);
       this.db.prepare("INSERT INTO meta (key, value) VALUES ('activeChatId', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(id);
       this.bumpVersion();
       return this.chat(id)!;

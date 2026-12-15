@@ -58,3 +58,9 @@ test('a named reply opens its own computer and conversation',async()=>{
   expect(open).toHaveBeenCalledWith('c2','air');
   expect(screen.queryByText('Robin replied')).toBeNull();
 });
+
+// Spec: MUS-SPEC-23-1013A (docs/spec/clauses/23-mobile.md#mus-spec-23-1013a)
+test('the desktop mark identifies the phone pairing screen',async()=>{
+  await render(<PairScreen pairWith={jest.fn()} store={createPairingStore(memorySecureStore())}/>);
+  expect(screen.getByTestId('muster-mark')).toBeTruthy();
+});

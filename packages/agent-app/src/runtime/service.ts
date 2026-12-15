@@ -1947,6 +1947,8 @@ export function createAgentService(options: { dataDir: string; onEvent(event: Ag
     switch (command) {
       case 'folder.add': { const path = await fs.realpath(text(p.path, 'folder path')); if (!(await fs.stat(path)).isDirectory()) throw new Error('Choose a folder.'); const result = store.addFolder(path, basename(path)); state(); return result; }
       case 'chat.create': {
+        const assistantName=p.assistantName===undefined?undefined:text(p.assistantName,'assistant name',48).trim();
+        if(assistantName!==undefined&&(!assistantName||/[\r\n]/.test(assistantName)||p.folderId||p.projectId||p.inheritFrom))throw Error('Choose an assistant name without a project or folder.');
         const folderId = p.folderId === undefined ? undefined : id(p.folderId), projectId = p.projectId === undefined ? undefined : id(p.projectId);
         // A chat created before the first provider probe settles would otherwise skip every default (no provider reads as available yet).
         await firstProviderProbe();
@@ -1972,7 +1974,7 @@ export function createAgentService(options: { dataDir: string; onEvent(event: Ag
         const permissionMode = defaults.permissionMode && ['read-only','workspace','auto','full'].includes(defaults.permissionMode) ? defaults.permissionMode : legacyAsk ? 'read-only' : undefined;
         // Nothing chosen anywhere: the first ready provider. Nothing ready: an unbound chat that shows "Connect a model".
         const initial = defaults.providerId && defaults.model?.trim() ? {providerId: defaults.providerId, model: defaults.model.trim()} : firstReadyModel(provider.info());
-        let result = store.createChat({folderId, projectId, model: initial.model, ...(initial.providerId ? {providerId: initial.providerId} : {}), mode, ...(permissionMode ? {permissionMode} : {})});
+        let result = store.createChat({assistantName,folderId, projectId, model: initial.model, ...(initial.providerId ? {providerId: initial.providerId} : {}), mode, ...(permissionMode ? {permissionMode} : {})});
         if (initial.providerId && /^[a-zA-Z0-9_-]{1,128}$/.test(initial.providerId)) {
           // Bind the default provider exactly as chat.selectProvider would, so the first send needs no reselection.
           let bindingId: string | undefined;

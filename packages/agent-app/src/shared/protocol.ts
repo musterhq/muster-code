@@ -40,7 +40,7 @@ export interface AttachmentRef {id:string; chatId:string; name:string; mime:stri
 export const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024;
 export const MAX_ATTACHMENTS_PER_MESSAGE = 10;
 export const ATTACHMENT_IMAGE_MIMES = ['image/png','image/jpeg','image/gif','image/webp'] as const;
-export interface Chat { id: string; folderId?: string; projectId?: string; title: string; pinned: boolean; pinOrder?: number; archived: boolean; draft: string; status: ChatStatus; updatedAt: string; providerId?: string; providerBindingId?: string; providerThreadProviderId?: string; providerThreadBindingId?: string; /** #688: the lane that made the thread when it is not the route's own driver (the Messages lane); absent for Codex. */ providerThreadDriver?: string; /** #910: the model the provider thread was made with (later turns on it keep the thread's lane); absent on older threads. */ providerThreadModel?: string; providerThreadId?: string; providerTurnId?: string; recovery?: ChatRecovery; model: string; unread?: boolean; lastViewedAt?: string; mode: 'ask' | 'plan' | 'agent'; permissionMode?: ChatPermissionMode; error?: string; queue?: QueuedMessage[]; queuePaused?: QueuePause; autoResume?: ChatAutoResume; /** #448: opt-in fallback models (off when absent). */ fallbacks?: ChatFallback[]; goal?: ChatGoal;
+export interface Chat { assistant?:true; id: string; folderId?: string; projectId?: string; title: string; pinned: boolean; pinOrder?: number; archived: boolean; draft: string; status: ChatStatus; updatedAt: string; providerId?: string; providerBindingId?: string; providerThreadProviderId?: string; providerThreadBindingId?: string; /** #688: the lane that made the thread when it is not the route's own driver (the Messages lane); absent for Codex. */ providerThreadDriver?: string; /** #910: the model the provider thread was made with (later turns on it keep the thread's lane); absent on older threads. */ providerThreadModel?: string; providerThreadId?: string; providerTurnId?: string; recovery?: ChatRecovery; model: string; unread?: boolean; lastViewedAt?: string; mode: 'ask' | 'plan' | 'agent'; permissionMode?: ChatPermissionMode; error?: string; queue?: QueuedMessage[]; queuePaused?: QueuePause; autoResume?: ChatAutoResume; /** #448: opt-in fallback models (off when absent). */ fallbacks?: ChatFallback[]; goal?: ChatGoal;
   /** 'default' until the first exchange names it, 'generated' after, 'user' once renamed (never overwritten). */
   titleSource?: ChatTitleSource;
   /** Set on a fork: the chat and item it branched from. */
@@ -159,7 +159,7 @@ export interface Commands extends DomainCommands, BrowserCommands, ScopedCompute
  'app.snapshot': { input: undefined; output: Snapshot };
  'folder.add': { input: {path: string}; output: Folder };
  'folder.pick': { input: undefined; output: Folder | null };
- 'chat.create': { input: {folderId?: string; projectId?: string; inheritFrom?: string}; output: Chat };
+ 'chat.create': { input: {folderId?: string; projectId?: string; inheritFrom?: string;assistantName?:string}; output: Chat };
  'chat.select': { input: {id: string}; output: TimelineItem[] };
  /** Native chat menu (sidebar row and header ⋯). Main performs data actions itself (pin, unread, archive, delete, move, copy, export)
   *  and returns only the actions the renderer owns. `surface:'header'` adds the header-only entries. */
