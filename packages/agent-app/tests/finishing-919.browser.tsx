@@ -17,11 +17,13 @@ const chats = ['Review the browser flow', 'Release checklist', 'Keyboard navigat
   updatedAt:new Date(Date.now()-(i+1)*3600000).toISOString(), archived:false, draft:'', model:'fixture', mode:'agent',
 }));
 const chat = chats[0];
-let contextMenuChat = '';
+let contextMenuChat = '', pullState='open';
 window.muster = {
   subscribe:()=>()=>{},
   invoke:(async (command:string,input:any) => {
     switch(command) {
+      case 'github.pr.get': return {number:42,url:'https://github.com/example/studio/pull/42',state:pullState,draft:false};
+      case 'automations.list': return [{id:'daily',name:'Daily report',target:{kind:'chat',chatId:'chat-1'},paused:false}];
       case 'chat.contextMenu': contextMenuChat=input.id; return null;
       case 'app.snapshot': return {version:1,chats,folders:[folder],projects:[],activeChatId:chat.id};
       case 'chat.timeline': return {items:[],revision:0};
@@ -512,7 +514,26 @@ async function run() {
       expect(!host.querySelector<HTMLElement>('.work-controls [aria-label="Conversation actions"]')?.offsetWidth,'duplicate menu');
     } finally {root.unmount();host.remove();}
   });
-  (globalThis as any).testResult = {ok:failures.length === 0 && faults.length === 0 && passed.length === 14, passed:passed.length, failures, faults, motion:reduced() ? (html.dataset.motion === 'reduce' ? 'app' : 'system') : 'normal', theme:html.dataset.theme};
+  // Spec: MUS-SPEC-15-971A (docs/spec/clauses/15-settings-and-themes.md#mus-spec-15-971a)
+  await check('a linked chat follows pull request changes and scheduled work without marking its neighbors',async()=>{
+    await store.loadAutomations(true);
+    store.openPullResource(folder.id,42,'Review','https://github.com/example/studio/pull/42',chat.id);
+    store.closeTab('pull:demo:42');
+    await settle();
+    const row=(id:number)=>el('[data-chat-id="chat-'+id+'"] .chat-row-trail');
+    expect(!!row(1).querySelector('[aria-label*="Daily report"]'),'missing schedule');
+    const colors=new Set<string>();
+    for(const state of ['open','closed','merged']){
+      pullState=state;
+      window.dispatchEvent(new Event('focus'));await settle();
+      const glyph=row(0).querySelector('[data-pr-state="'+state+'"]');
+      expect(!!glyph?.getAttribute('aria-label'),'missing '+state+' label');
+      colors.add(getComputedStyle(glyph!).color);
+      expect(!row(2).querySelector('[data-pr-state]'),'unrelated chat marked');
+    }
+    expect(colors.size===3,'indistinguishable PR states');
+  });
+  (globalThis as any).testResult = {ok:failures.length === 0 && faults.length === 0 && passed.length === 15, passed:passed.length, failures, faults, motion:reduced() ? (html.dataset.motion === 'reduce' ? 'app' : 'system') : 'normal', theme:html.dataset.theme};
 }
 const rect = (node:Element) => node.getBoundingClientRect();
 run().catch(error => { (globalThis as any).testResult = {ok:false, failures, faults, error:String(error?.stack ?? error)}; });

@@ -5,6 +5,8 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+- Follow the latest linked pull request and scheduled work from the chat list, including after closing the review tab.
+
 - Distinguish navigation and resource icons, fit more tabs beside a document, and show copy choices without moving the file toolbar.
 
 - Keep the computer and branch controls aligned under the composer when opening the summary or resizing the window.

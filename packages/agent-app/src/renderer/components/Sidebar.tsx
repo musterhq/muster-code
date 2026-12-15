@@ -1,3 +1,7 @@
+import {observeChatPulls,useChatPull} from '../chatPulls';
+import {PrStateIcon} from './GitStatus';
+import {Clock3, CirclePause} from 'lucide-react';
+import {loadAutomations} from '../store';
 import { openHub, useHubRoute, useInboxBadge, useInboxDismissals, useWorkspace, type HubPage } from '../hubStore';
 import {CompareRowAction} from './CompareChip';
 import {imeComposing} from '../ime';
@@ -132,6 +136,10 @@ function ChatRowImpl({ chat, titleHint, now, tabbable, onFocusRow, selected, sel
   // Timeline items are only kept live for the active chat (and a couple of open-tab edge cases);
   // everywhere else this stays undefined and the row just shows the chat's plain status.
   const rowStatus = useStoreSelector(state => { const items = state.timelines[chat.id]?.value; return items ? displayStatus(chat, items) : chat.autoResume ? displayStatus(chat, []) : chat.status; });
+  const pull=useChatPull(chat.id);
+  const automation=useStoreSelector(state=>state.automations.value?.find(a=>a.activeRun?.chatId===chat.id ||
+    (a.target.kind==='chat' && a.target.chatId===chat.id) || a.lastRun?.chatId===chat.id));
+  const schedule=automation && automation.name+' · '+(automation.activeRun?.status ?? (automation.paused?'Paused':automation.nextRunAt?exactTime(automation.nextRunAt):'Scheduled'));
   const age=compactAge(chat.updatedAt,now),exact=exactTime(chat.updatedAt),updated=relativeLabel(chat.updatedAt,now);
   const togglePin=()=>void updateChat(chat.id,{pinned:!chat.pinned});
   const snoozed=isSnoozed(chat),wakes=snoozed?snoozeLabel(chat,new Date(now)):'';
@@ -218,6 +226,10 @@ function ChatRowImpl({ chat, titleHint, now, tabbable, onFocusRow, selected, sel
       {!renaming&&<span className="chat-row-trail">
         {snoozed
           ? <span className="chat-row-wake" title={wakes}><AlarmClock size={11} aria-hidden="true"/> {chat.snoozedUntil?compactAge(chat.snoozedUntil,now)||'soon':'activity'}</span>
+          : pull || schedule ? <span className="chat-row-age chat-work-signals">
+            {automation && <span role="img" aria-label={schedule} title={schedule}>{automation.paused?<CirclePause size={14}/>:<Clock3 size={14}/>}</span>}
+            {pull && <span title={`#${pull.number} · ${pull.draft && pull.state==='open'?'Draft':pull.state}`}><PrStateIcon state={pull.state} draft={pull.draft} size={15}/></span>}
+          </span>
           : age&&<time className="chat-row-age" dateTime={chat.updatedAt} title={exact}>{age}</time>}
         <span className="chat-row-actions">
           {snoozed
@@ -296,6 +308,7 @@ function useMinuteClock():number {
 }
 
 export function Sidebar(): React.ReactElement {
+  useEffect(()=>{void loadAutomations();return observeChatPulls();},[]);
   const state = useStoreSlice('activeChatId','automations','screen','snapshot');
   // Rows are memoised, so the click handler they receive must keep its identity; it reads the latest closure.
   const rowClickRef=useRef<(id:string,event:React.MouseEvent)=>void>(()=>{});

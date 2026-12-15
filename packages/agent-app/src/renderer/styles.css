@@ -386,9 +386,9 @@ textarea:focus-visible {
 .chat-row-actions .icon-button { width: 22px; height: 22px; border-radius: var(--radius-6); color: var(--text-faint); pointer-events: auto; }
 .chat-row-actions .icon-button:hover { color: var(--text); }
 .chat-row:hover .chat-row-actions,
-.chat-row:focus-within .chat-row-actions { opacity: 1; visibility: visible; transition-delay: 0s; }
+.chat-row:has(:focus-visible, .chat-row-actions:focus-within) .chat-row-actions { opacity: 1; visibility: visible; transition-delay: 0s; }
 .chat-row:hover .chat-row-age,
-.chat-row:focus-within .chat-row-age { visibility: hidden; }
+.chat-row:has(:focus-visible, .chat-row-actions:focus-within) .chat-row-age { visibility: hidden; }
 .icon-button:active { background: var(--bg-active); color: var(--text); transform: scale(.94); }
 .tool-button:active, .nav-footer-action:active, .nav-quiet-row:active { background: var(--bg-active); }
 

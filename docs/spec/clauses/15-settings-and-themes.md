@@ -15,6 +15,7 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-15-971A](15-settings-and-themes.md#mus-spec-15-971a) | Linked work updates in the chat list. | [`a linked chat follows pull request changes and scheduled work without marking its neighbors`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
 | [MUS-SPEC-15-969A](15-settings-and-themes.md#mus-spec-15-969a) | Navigation glyphs and document tabs stay legible. | [`sidebar and resource icons stay legible and inactive tabs share the available width`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
 | [MUS-SPEC-15-967A](15-settings-and-themes.md#mus-spec-15-967a) | The environment footer clears the sidebar. | [`the environment row stays inside the composer edges as the summary resizes`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
 | [MUS-SPEC-15-962A](15-settings-and-themes.md#mus-spec-15-962a) | The title opens the current chat’s actions and simplifies its toolbar. | [`the conversation title opens its own menu and leaves primary tools visible`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
@@ -284,4 +285,15 @@ Boundaries:
 - Test: `packages/agent-app/tests/finishing-919.browser.tsx::sidebar and resource icons stay legible and inactive tabs share the available width`
 - Environment: Chrome with both themes and reduced motion.
 - Known gaps: Native application icons depend on the installed file handlers.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-15-971a"></a>
+#### MUS-SPEC-15-971A: Display linked activity in its own chat
+
+- Precondition: Three chats share a folder. One is a scheduled target.
+- Action: Open a verified pull request from the first chat, close its tab and change its state.
+- Expected result: Open, closed and merged glyphs have separate colors and labels. The scheduled chat shows a clock and its neighbor remains clear.
+- Test: `packages/agent-app/tests/finishing-919.browser.tsx::a linked chat follows pull request changes and scheduled work without marking its neighbors`
+- Environment: Chrome with controlled repository and automation replies.
+- Known gaps: No remote writes during the test.
 - Evidence: UNVERIFIED

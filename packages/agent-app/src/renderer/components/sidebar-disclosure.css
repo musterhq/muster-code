@@ -113,3 +113,6 @@
 .nav-toolbar .tool-button, .nav-footer-action { gap:10px; border-radius:var(--radius-8); }
 .nav-toolbar .tool-button > svg, .nav-footer-action > svg { flex:none; width:17px; height:17px; stroke-width:1.7; }
 .nav .chat-row { border-radius:var(--radius-8); }
+
+.chat-work-signals, .chat-work-signals > span { display:inline-flex; align-items:center; gap:5px; }
+.chat-work-signals { color:var(--text-dim); }
