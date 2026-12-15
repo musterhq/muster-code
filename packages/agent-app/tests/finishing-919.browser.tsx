@@ -18,8 +18,9 @@ const chats = ['Review the browser flow', 'Release checklist', 'Keyboard navigat
 }));
 const chat = chats[0];
 let contextMenuChat = '', pullState='open';
+const listeners=new Set<(event:any)=>void>();
 window.muster = {
-  subscribe:()=>()=>{},
+  subscribe:listener=>{listeners.add(listener);return ()=>{listeners.delete(listener);};},
   invoke:(async (command:string,input:any) => {
     switch(command) {
       case 'github.pr.get': return {number:42,url:'https://github.com/example/studio/pull/42',state:pullState,draft:false};
@@ -31,6 +32,7 @@ window.muster = {
       case 'chat.contextTelemetry': return {usedTokens:null,windowTokens:null,source:null,compacted:false,updatedAt:null};
       case 'providers.list': return [{id:'fixture',name:'Fixture',available:true,models:[{id:'fixture',name:'Fixture'}]}];
       case 'artifacts.sideChat.list': return {sideChats:[]};
+      case 'chat.editOwners': case 'git.changes': return [];
       case 'checkout.leases': return {leases:[]};
       case 'processes.list': case 'processes.attach': return {sessions:[]};
       case 'browser.status': case 'browser.open': return {owner:input.owner,profileId:'personal',url:'about:blank',title:'Browser',loading:false};
@@ -127,9 +129,24 @@ async function run() {
   }
   createRoot(document.getElementById('root')!).render(<Page/>);
   await settle(); await settle();
+  const guard=await import('../src/renderer/components/ParallelRunGuard');
+  const changeBlocker=(index:number)=>{
+    const snapshot={...store.getState().snapshot!,chats:chats.map((row,i)=>({...row,status:i===index?'running':i===1?'interrupted':'completed'}))};
+    for(const listener of listeners)listener({type:'snapshot',snapshot});
+  };
+  const mountGuard=()=>{
+    const host=document.createElement('div');document.body.appendChild(host);
+    const root=createRoot(host);root.render(<guard.ParallelRunHost/>);
+    return ()=>{root.unmount();host.remove();};
+  };
   if (capture) {
     // Review captures (scripts pass mode=capture): one state per shot, no assertions.
     const shot = params.get('shot');
+    if(shot==='checkout'){
+      mountGuard();changeBlocker(1);
+      void guard.sendWithCheckoutGuard(chat.id,{hasAttachments:false},async()=>true);
+      await atRest();await new Promise(resolve=>setTimeout(resolve,350));
+    }
     if (shot === 'reading' || palette) {
       el('.center').style.flex = `0 0 ${params.get('width')}px`;
       el('.workspace').style.flex = '1';
@@ -598,7 +615,26 @@ async function run() {
       ui.floatSession();
     }finally{root.unmount();host.remove();}
   });
-  (globalThis as any).testResult = {ok:failures.length === 0 && faults.length === 0 && passed.length === 17, passed:passed.length, failures, faults, motion:reduced() ? (html.dataset.motion === 'reduce' ? 'app' : 'system') : 'normal', theme:html.dataset.theme};
+  // Spec: MUS-SPEC-01-974A (docs/spec/clauses/01-chat-and-composer.md#mus-spec-01-974a)
+  await check('the checkout warning follows the current run and waits for confirmation when the checkout becomes free',async()=>{
+    const cleanup=mountGuard();let sent=0;
+    const dialog=()=>el('.parallel-run-dialog');
+    try{
+      changeBlocker(1);
+      const result=guard.sendWithCheckoutGuard(chat.id,{hasAttachments:false},async()=>{sent++;return true;});
+      await atRest();
+      expect(dialog().innerText.includes(chats[1].title),'missing active sibling');
+      changeBlocker(-1);await settle();
+      expect(dialog().innerText.includes('Send now')&&!dialog().innerText.includes(chats[1].title)&&!sent,'stale run after interruption');
+      changeBlocker(2);await settle();
+      expect(dialog().innerText.includes(chats[2].title)&&!dialog().innerText.includes('Send now')&&!sent,'new blocker ignored');
+      changeBlocker(-1);await settle();
+      const send=[...dialog().querySelectorAll('button')].find(button=>button.innerText==='Send now');
+      expect(!!send,'missing confirmation');send!.click();
+      expect(await result && sent===1,'wrong send count');
+    }finally{guard.answerParallelRun('cancel');cleanup();changeBlocker(-1);}
+  });
+  (globalThis as any).testResult = {ok:failures.length === 0 && faults.length === 0 && passed.length === 18, passed:passed.length, failures, faults, motion:reduced() ? (html.dataset.motion === 'reduce' ? 'app' : 'system') : 'normal', theme:html.dataset.theme};
 }
 const rect = (node:Element) => node.getBoundingClientRect();
 run().catch(error => { (globalThis as any).testResult = {ok:false, failures, faults, error:String(error?.stack ?? error)}; });

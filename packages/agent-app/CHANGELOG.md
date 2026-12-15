@@ -5,6 +5,8 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+- Refresh the checkout warning as other chats start or finish and keep your draft ready to send.
+
 - Watch browser and computer work in the reply. Drag the preview out, scroll away to float it automatically, or open the same session in the workspace. The browser automatically yields to your clicks and typing, then resumes after a short idle period.
 
 - Follow the latest linked pull request and scheduled work from the chat list, including after closing the review tab.
