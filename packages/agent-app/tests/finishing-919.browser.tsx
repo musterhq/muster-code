@@ -3,6 +3,7 @@ import {createRoot} from 'react-dom/client';
 import {check as domCheck} from './dom-check.ts';
 import {applyThemeTokens, MUSTER_DARK, MUSTER_LIGHT} from '../src/shared/theme';
 import '../src/renderer/styles.css';
+import '../src/renderer/app-shell.css';
 import '../src/renderer/components/summary-card.css';
 
 const params = new URLSearchParams(location.search);
@@ -74,6 +75,7 @@ async function run() {
   const {Sidebar} = await import('../src/renderer/components/Sidebar');
   const {Workspace} = await import('../src/renderer/components/Workspace');
   const {ConnectModelPrompt} = await import('../src/renderer/components/SetupGuide');
+  const {WorkControls} = await import('../src/renderer/components/WorkControls');
   const {Composer} = await import('../src/renderer/components/Composer');
   const {Timeline} = await import('../src/renderer/components/ChatView');
   const {ActivityGroup} = await import('../src/renderer/components/ActivityGroup');
@@ -284,6 +286,34 @@ async function run() {
     } finally { center.style.flex = prior; brand.blur(); await atRest(); }
   });
 
+  // Spec: MUS-SPEC-01-950A (docs/spec/clauses/01-chat-and-composer.md#mus-spec-01-950a)
+  await check('compact headers prioritize the title while keeping the conversation menu', async () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    try {
+      root.render(<div className="app" data-nav-hidden="true" style={{position:'fixed',inset:0}}>
+        <main className="center" style={{flex:'none',width:480}}>
+          <header className="chat-head"><span className="chat-head-title">Workflow · four stages</span><span className="chat-head-folder">Dispatch examples</span></header>
+          <WorkControls/>
+        </main>
+      </div>);
+      await atRest();
+      const center = host.querySelector<HTMLElement>('.center')!;
+      const title = rect(center.querySelector('.chat-head-title')!);
+      const controls = rect(center.querySelector('.work-controls')!);
+      expect(title.width >= 140 && title.right <= controls.left,`Only ${title.width}px for title`);
+      for (const selector of ['.summary-toggle','[aria-label="Conversation actions"]','[aria-label$="resource pane"]']) {
+        expect(rect(center.querySelector(selector)!).width >= 24, 'Missing '+selector);
+      }
+      center.style.width='820px';
+      await atRest();
+      for(const selector of ['.chat-head-folder','[aria-label="Fork conversation"]','[aria-label="Copy local chat link"]']) {
+        expect(rect(center.querySelector(selector)!).width > 0,'Missing after widening: '+selector);
+      }
+    } finally { root.unmount(); host.remove(); }
+  });
+
   // Spec: MUS-SPEC-15-919A (docs/spec/clauses/15-settings-and-themes.md#mus-spec-15-919a)
   await check('expand mixed activity and inspect a browser step', async () => {
     const group = el('.activity-group');
@@ -401,7 +431,7 @@ async function run() {
       expect(moving.some(entry => entry.startsWith('.workspace-tab-close')), 'without a preference the close button should fade');
     }
   });
-  (globalThis as any).testResult = {ok:failures.length === 0 && faults.length === 0 && passed.length === 9, passed:passed.length, failures, faults, motion:reduced() ? (html.dataset.motion === 'reduce' ? 'app' : 'system') : 'normal', theme:html.dataset.theme};
+  (globalThis as any).testResult = {ok:failures.length === 0 && faults.length === 0 && passed.length === 10, passed:passed.length, failures, faults, motion:reduced() ? (html.dataset.motion === 'reduce' ? 'app' : 'system') : 'normal', theme:html.dataset.theme};
 }
 const rect = (node:Element) => node.getBoundingClientRect();
 run().catch(error => { (globalThis as any).testResult = {ok:false, failures, faults, error:String(error?.stack ?? error)}; });
