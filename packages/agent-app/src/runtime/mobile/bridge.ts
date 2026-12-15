@@ -6,6 +6,7 @@ import type {ApprovalData, Chat, PendingQuestion, ProviderInfo, Snapshot, Timeli
 import {device} from '../../shared/device-noun.ts';
 import {ACTING_METHODS, MAX_SEND_ATTACHMENTS, MOBILE_METHODS, MOBILE_PROTOCOL_VERSION, MobileError, type MobileAccess, type MobileApproval, type MobileChange, type MobileChat, type MobileReviewState, type MobileChatStatus, type MobileItem, type MobileMethod, type MobileMethods, type MobileNeed, type MobilePlace, type MobileProvider, type MobileQuestion} from '../../shared/mobile/protocol.ts';
 import type {DomainContext} from '../domains/types.ts';
+import {redactSecrets} from '../secret-redaction.ts';
 import type {PhoneUploads} from './uploads.ts';
 import type {ReviewBaselineInfo, ReviewChange, ReviewMark} from '../../shared/domains/review-protocol.ts';
 import {buildDiff, diffPage, hunkInfo, type BuiltDiff} from './diff.ts';
@@ -268,6 +269,46 @@ export async function handle(ctx: BridgeContext, method: unknown, rawParams: unk
     switch (m) {
       case 'ping': return {} satisfies MobileMethods['ping']['result'];
       case 'hello': return {desktopName: ctx.desktopName, deviceId: ctx.deviceId, access: ctx.access(), protocol: MOBILE_PROTOCOL_VERSION, lan: ctx.lan?.() ?? []} satisfies MobileMethods['hello']['result'];
+      case 'projects.list': {
+        const snapshot = await ctx.snapshot();
+        recheck();
+        return {projects: snapshot.projects.filter(project => !project.archived).map(project => ({
+          id: project.id, name: redactSecrets(ctx.scrub?.(project.name) ?? project.name).slice(0, 200),
+        }))} satisfies MobileMethods['projects.list']['result'];
+      }
+      case 'projects.tasks': {
+        const projectId = id(p.projectId, 'projectId');
+        const currentProject = async () => {
+          const snapshot = await ctx.snapshot();
+          recheck();
+          if (!snapshot.projects.some(project => project.id === projectId && !project.archived)) {
+            throw new MobileError('not-found', 'This project is no longer available on the computer.');
+          }
+          return snapshot;
+        };
+        await currentProject();
+        // Read the same local task states as the desktop. Never forward a work packet, roster or raw error.
+        const [work, team] = await Promise.all([
+          ctx.invoke('project.work', {projectId, activityLimit:1}),
+          ctx.invoke('project.members.list', {projectId}),
+        ]).catch(() => { throw new MobileError('failed', 'Could not read project tasks on the computer.'); });
+        const snapshot = await currentProject();
+        const chats = new Set(snapshot.chats.filter(chat => chat.projectId === projectId && !chat.archived).map(chat => chat.id));
+        const owners = new Map(team.members.map(member => [member.id, member.name]));
+        const verified = new Set(work.tasks.items.filter(task => task.state === 'verified' && !task.verificationStale).map(task => task.id));
+        const display = (text:string) => redactSecrets(ctx.scrub?.(text) ?? text).slice(0, 240);
+        const tasks = work.tasks.items.filter(task => task.projectId === projectId).map(task => {
+          const latest = task.attempts[0];
+          return {
+            id: task.id, title: display(task.title), state: task.verificationStale ? 'review' as const : task.state,
+            owner: display(owners.get(task.owner.id) ?? (task.owner.kind === 'agent' ? 'Agent' : 'User')),
+            blockedBy: task.dependencies.filter(dep => !verified.has(dep)).length,
+            run: latest ? {status: latest.status, trigger: latest.trigger, startedAt: latest.startedAt,
+              chatId: chats.has(latest.chatId) ? latest.chatId : null} : null,
+          };
+        });
+        return {tasks, truncated:work.tasks.truncated, checkedAt:new Date().toISOString()} satisfies MobileMethods['projects.tasks']['result'];
+      }
       case 'chats.list': return {chats: mobileChats(await ctx.snapshot())} satisfies MobileMethods['chats.list']['result'];
       case 'chat.open': {
         const chatId = id(p.id), deltas = p.deltas === true && Boolean(ctx.streamFrom);

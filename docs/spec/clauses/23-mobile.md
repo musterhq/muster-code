@@ -26,6 +26,8 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-23-951B](23-mobile.md#mus-spec-23-951b) | Tasks load on demand with owner, status and run outcome. Opening a run uses its source computer. Conversations remain accessible. Expanding a project does not reload the list. No action request is sent. | [`Projects expands tasks on the selected computer and opens the run without dispatch`](../../../packages/mobile/tests/projects.test.tsx) |
+| [MUS-SPEC-23-951A](23-mobile.md#mus-spec-23-951a) | The phone sees a project before its first conversation. A task run started on desktop opens on the phone. The response omits local paths and private task data. Archived projects are no longer available. | [`a read-only phone browses a local task and opens its latest run without starting work`](../../../packages/agent-app/tests/mobile-326.test.ts) |
 | [MUS-SPEC-23-933B](23-mobile.md#mus-spec-23-933b) | The phone receives project identity on project chats only, without using a display name as a key. | [`a phone starts a new chat in a folder or project with the chosen provider and model, and it appears on the desktop`](../../../packages/agent-app/tests/mobile-326.test.ts) |
 | [MUS-SPEC-23-933A](23-mobile.md#mus-spec-23-933a) | The phone groups live project chats by computer and project, excludes folders and opens the selected conversation with read-only access. | [`Projects opens the right computer and ignores folders with the same name`](../../../packages/mobile/tests/projects.test.tsx) |
 | [MUS-SPEC-23-1A](23-mobile.md#mus-spec-23-1a) | A Pair a phone on the desktop returns a link; a phone pairing with it through the relay, once confirmed on the desktop, is listed by mobile.status as read-only and its hello reports read-only. | [`a phone pairs with the QR link through the relay and is listed read-only`](../../../packages/agent-app/tests/mobile-326.test.ts) |
@@ -1241,4 +1243,26 @@ Boundaries:
 - Test: `packages/agent-app/tests/mobile-326.test.ts::a phone starts a new chat in a folder or project with the chosen provider and model, and it appears on the desktop`
 - Environment: Node with a paired desktop fixture or React Native screen harness.
 - Known gaps: Physical devices and store distribution.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-951a"></a>
+#### MUS-SPEC-23-951A: a read-only phone browses a local task and opens its latest run without starting work
+
+- Precondition: A read-only phone paired to a local workspace with a project.
+- Action: Browse tasks and inspect a run started on the computer.
+- Expected result: The phone sees a project before its first conversation. A task run started on desktop opens on the phone. The response omits local paths and private task data. Archived projects are no longer available.
+- Test: `packages/agent-app/tests/mobile-326.test.ts::a read-only phone browses a local task and opens its latest run without starting work`
+- Environment: Paired Node client and desktop over the test relay, or the React Native screen harness.
+- Known gaps: No store build or physical phone.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-951b"></a>
+#### MUS-SPEC-23-951B: Projects expands tasks on the selected computer and opens the run without dispatch
+
+- Precondition: A read-only phone paired to a local workspace with a project.
+- Action: Browse tasks and inspect a run started on the computer.
+- Expected result: Tasks load on demand with owner, status and run outcome. Opening a run uses its source computer. Conversations remain accessible. Expanding a project does not reload the list. No action request is sent.
+- Test: `packages/mobile/tests/projects.test.tsx::Projects expands tasks on the selected computer and opens the run without dispatch`
+- Environment: Paired Node client and desktop over the test relay, or the React Native screen harness.
+- Known gaps: No store build or physical phone.
 - Evidence: UNVERIFIED

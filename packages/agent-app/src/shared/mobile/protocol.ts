@@ -141,7 +141,22 @@ export interface MobileDiffPage {
 }
 
 /** Methods the phone may call. Every one is checked on the desktop against the phone's access. */
+export interface MobileProjectTask {
+  id: string;
+  title: string;
+  owner: string;
+  state: 'backlog' | 'todo' | 'running' | 'needs-input' | 'blocked' | 'review' | 'implemented' | 'verified' | 'failed' | 'cancelled';
+  blockedBy: number;
+  run: {
+    status: 'running' | 'completed' | 'failed' | 'interrupted' | 'cancelled';
+    trigger: 'user' | 'scheduler' | 'coordinator';
+    startedAt: string;
+    chatId: string | null;
+  } | null;
+}
 export interface MobileMethods {
+  'projects.list': {params: Record<string, never>; result: {projects: {id:string; name:string}[]}};
+  'projects.tasks': {params: {projectId:string}; result: {tasks: MobileProjectTask[]; truncated:boolean; checkedAt:string}};
   /** `lan`: the desktop's current direct addresses (phase 2), so the phone's record follows network changes. */
   'hello': {params: Record<string, never>; result: {desktopName: string; deviceId: string; access: MobileAccess; protocol: number; lan?: string[]}};
   /** The phone's heartbeat (phase 3): answered at once, for read-only phones too, so a dead link is noticed fast. */
@@ -184,7 +199,7 @@ export interface MobileMethods {
   'chat.stop': {params: {id: string}; result: Record<string, never>};
 }
 export type MobileMethod = keyof MobileMethods;
-export const MOBILE_METHODS: readonly MobileMethod[] = ['hello', 'ping', 'chats.list', 'chat.open', 'chat.close', 'chat.send', 'chat.steer', 'approval.respond', 'question.respond', 'needs.list', 'chat.options', 'chat.create', 'upload.start', 'upload.chunk', 'upload.finish', 'upload.cancel', 'upload.discard', 'changes.list', 'changes.diff', 'changes.keep', 'changes.undo', 'chat.stop'];
+export const MOBILE_METHODS: readonly MobileMethod[] = ['hello', 'ping', 'projects.list', 'projects.tasks', 'chats.list', 'chat.open', 'chat.close', 'chat.send', 'chat.steer', 'approval.respond', 'question.respond', 'needs.list', 'chat.options', 'chat.create', 'upload.start', 'upload.chunk', 'upload.finish', 'upload.cancel', 'upload.discard', 'changes.list', 'changes.diff', 'changes.keep', 'changes.undo', 'chat.stop'];
 /** Methods a read-only phone may not call. chat.options is only for starting a chat, so it is acting too. */
 export const ACTING_METHODS: ReadonlySet<MobileMethod> = new Set(['chat.send', 'chat.steer', 'approval.respond', 'question.respond', 'chat.options', 'chat.create', 'upload.start', 'upload.chunk', 'upload.finish', 'upload.cancel', 'upload.discard', 'changes.keep', 'changes.undo', 'chat.stop']);
 
