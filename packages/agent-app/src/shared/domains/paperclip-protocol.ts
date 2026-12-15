@@ -168,7 +168,7 @@ export interface WorkspaceSnapshot {
   fetchedAt: string;
 }
 /** `runId`: the agent turn that wrote it, so the thread can show that turn's Receipt under the message. */
-export interface WorkspaceComment { id: string; author: { kind: 'agent' | 'user' | 'system'; id: string | null; label: string }; body: string; createdAt: string; runId?: string | null }
+export interface WorkspaceComment { /** Only set on the actual local run reply. */ runChatId?:string; id: string; author: { kind: 'agent' | 'user' | 'system'; id: string | null; label: string }; body: string; createdAt: string; runId?: string | null }
 
 /** One agent turn in the Ledger. Muster entries are hash-chained (`prevHash` → `hash`); Paperclip runs carry Paperclip's own usage and no chain.
  *  `history` entries are imported history (#190): turns that ran before the Ledger existed, rebuilt from saved chats and
@@ -476,7 +476,7 @@ export interface PaperclipCommands {
   /** `owners`: for a project the plan marked `ask`, whether it is `mine` (left alone) or `made` by the earlier import (updated). An unanswered one is skipped, never guessed. */
   'paperclip.import': { input: { mode?: PaperclipMode; baseUrl?: string; token?: string; companyId?: string; targets?: ImportTargets; owners?: Record<string, 'mine' | 'made'> }; output: PaperclipImportReport };
   /** Starts a Muster task's first run on its Roster agent's runner, in a new worktree of the project's folder (never the checkout itself). */
-  'paperclip.task.start': { input: { taskId: string }; output: TaskStartResult };
+  'paperclip.task.start': { input: { taskId: string; reviewedRevision?:number }; output: TaskStartResult };
 }
 /** Coalesced: at most one per second while watched (every 5 s otherwise, for the badge). `taskIds` lets an open thread refetch only when it changed. */
 export type PaperclipEvent = { type: 'projectsWorkspaceChanged'; scopes: ('tasks' | 'runs' | 'agents' | 'inbox' | 'config')[]; taskIds: string[] };

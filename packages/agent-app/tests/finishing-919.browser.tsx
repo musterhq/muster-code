@@ -18,11 +18,28 @@ const chats = ['Review the browser flow', 'Release checklist', 'Keyboard navigat
 }));
 const chat = chats[0];
 let contextMenuChat = '', pullState='open';
+const reviewTask={id:'review-42',key:'OPS-42',title:'Check dispatch totals',source:'local',projectId:'dispatch',status:'todo',priority:'medium',blockedByIds:[],live:false,assigneeId:'member:editor',assigneeLabel:'Editor',createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()};
+const reviewProject={id:'dispatch',name:'Dispatch',source:'local',cwd:'/studio/dispatch',description:'Verify every batch before shipping.'};
+const reviewAgents=['editor','reviewer'].map(id=>({id,projectId:'dispatch',kind:'agent',name:id==='editor'?'Editor':'Reviewer',title:'Quality engineer',role:'agent',runner:{providerId:'local',model:'review-model'}}));
+let reviewRecord={...reviewTask,owner:{kind:'agent',id:'editor'},revision:7,dependencies:[],acceptance:'Confirm all three batches.',budgetMinutes:15,permissionMode:'read-only',ready:true};
+const reviewWrites:string[]=[];
+let withReports=false;
+const reportExample={body:'```html-report\n<h1>Order counts</h1>\n```',createdAt:reviewTask.createdAt};
 const listeners=new Set<(event:any)=>void>();
 window.muster = {
   subscribe:listener=>{listeners.add(listener);return ()=>{listeners.delete(listener);};},
   invoke:(async (command:string,input:any) => {
     switch(command) {
+      case 'paperclip.task': return {task:reviewTask,runs:withReports?[{id:'r1',chatId:'c1',status:'succeeded',source:'local',createdAt:reviewTask.createdAt}]:[],receipts:[],description:'',cards:[],comments:withReports?[
+        {...reportExample,id:'user',author:{kind:'user',label:'You'}},
+        {...reportExample,id:'run:r1:item',author:{kind:'agent',label:'Reviewer'},runChatId:'c1'},
+      ]:[],mentionable:[],blocking:[],subtasks:[],addressee:null};
+      case 'work.votes.list': return {votes:[]};
+      case 'project.tasks.get': return reviewRecord;
+      case 'project.members.list': return {members:reviewAgents,access:{editor:{active:true,canDispatch:true,permissionMode:'workspace'},reviewer:{active:true,canDispatch:true,permissionMode:'workspace'}}};
+      case 'project.work': return {scheduler:{paused:false,permissionMode:'workspace',budgetMinutes:30}};
+      case 'project.tasks.edit': reviewWrites.push('assign:'+input.patch.owner.id); return reviewRecord={...reviewRecord,owner:input.patch.owner,revision:8};
+      case 'paperclip.task.start': reviewWrites.push('start:'+input.reviewedRevision);return {chatId:'run-1',branch:'muster/ops-42'};
       case 'github.pr.get': return {number:42,url:'https://github.com/example/studio/pull/42',state:pullState,draft:false};
       case 'automations.list': return [{id:'daily',name:'Daily report',target:{kind:'chat',chatId:'chat-1'},paused:false}];
       case 'chat.contextMenu': contextMenuChat=input.id; return null;
@@ -139,9 +156,23 @@ async function run() {
     const root=createRoot(host);root.render(<guard.ParallelRunHost/>);
     return ()=>{root.unmount();host.remove();};
   };
+  const mountTask=async()=>{
+    const {TaskView}=await import('../src/renderer/components/HubTask');
+    const host=document.createElement('div');document.body.appendChild(host);
+    const root=createRoot(host);
+    host.style.cssText='position:fixed;inset:0;display:flex;flex-direction:column;background:var(--bg);z-index:3';
+    const snapshot={projects:[reviewProject],tasks:[reviewTask],goals:[],agents:[],runs:[],inbox:[]};
+    root.render(<TaskView taskId={reviewTask.id} snapshot={snapshot as any} onOpenTask={()=>{}} onOpenAgent={()=>{}}/>);
+    await atRest();
+    return ()=>{root.unmount();host.remove();};
+  };
   if (capture) {
     // Review captures (scripts pass mode=capture): one state per shot, no assertions.
     const shot = params.get('shot');
+    if(shot==='delegate'){
+      await mountTask();
+      document.querySelector<HTMLButtonElement>('.ws-delegate')?.click();await atRest();
+    }
     if(shot==='checkout'){
       mountGuard();changeBlocker(1);
       void guard.sendWithCheckoutGuard(chat.id,{hasAttachments:false},async()=>true);
@@ -679,7 +710,48 @@ async function run() {
       expect(await result && sent===1,'wrong send count');
     }finally{guard.answerParallelRun('cancel');cleanup();changeBlocker(-1);}
   });
-  (globalThis as any).testResult = {ok:failures.length === 0 && faults.length === 0 && passed.length === 20, passed:passed.length, failures, faults, motion:reduced() ? (html.dataset.motion === 'reduce' ? 'app' : 'system') : 'normal', theme:html.dataset.theme};
+  // Spec: MUS-SPEC-12-982A (docs/spec/clauses/12-projects-orgs-and-tasks.md#mus-spec-12-982a)
+  await check('a local task delegation separates draft, assignment and start',async()=>{
+    const cleanup=await mountTask();
+    try {
+      const launch=document.querySelector<HTMLButtonElement>('.ws-delegate');
+      expect(!!launch,'task has no delegation review');
+      launch!.click();await atRest();
+      const sheet=()=>el('[role=dialog].task-delegate');
+      const action=(name:string)=>[...sheet().querySelectorAll('button')].find(button=>button.innerText===name)!;
+      for(const label of ['Dispatch','Confirm all three batches.','review-model','15 min','Read only','/studio/dispatch'])expect(sheet().innerText.includes(label),'missing '+label);
+      const owner=sheet().querySelector('select')!;
+      owner.value='reviewer';owner.dispatchEvent(new Event('change',{bubbles:true}));await settle();
+      expect(action('Start').disabled,'unassigned owner can start');
+      action('Save draft').click();await settle();
+      expect(!document.querySelector('.task-delegate')&&!reviewWrites.length,'draft mutated task');
+      launch!.click();await atRest();
+      expect(sheet().querySelector('select')!.value==='reviewer','lost owner draft');
+      action('Assign').click();await settle();
+      expect(reviewWrites.join()==='assign:reviewer','assignment dispatched work');
+      action('Start').click();await settle();
+      expect(reviewWrites.join()==='assign:reviewer,start:8'&&!document.querySelector('.task-delegate'),'wrong revision or duplicate start');
+    }finally{cleanup();}
+  });
+  // Spec: MUS-SPEC-12-983A (docs/spec/clauses/12-projects-orgs-and-tasks.md#mus-spec-12-983a)
+  await check('local agent reports render inside task replies while user examples stay source',async()=>{
+    withReports=true;
+    const cleanup=await mountTask();
+    try {
+      const deadline=performance.now()+3000;
+      while(!document.querySelector('.ws-message-body [aria-label="Open in tab"]') && performance.now()<deadline)await frame();
+      const messages=[...document.querySelectorAll('.ws-message-body')];
+      expect(messages.length===2,'expected two task messages, saw '+messages.length);
+      expect(!!messages[0].querySelector('pre')&&!messages[0].querySelector('[data-markdown-rich]'),'user example became a report');
+      expect(!!messages[1].querySelector('[data-markdown-rich]'),'linked report rendered as source');
+      const open=messages[1].querySelector<HTMLButtonElement>('[aria-label="Open in tab"]');
+      expect(!!open,'no evidence action');open!.click();await atRest();
+      expect(!!el('.ws-evidence .rich-block') && messages[1].isConnected,'missing adjacent evidence');
+      el('.ws-evidence [aria-label="Close evidence"]').click();await atRest();
+      expect(!document.querySelector('.ws-evidence')&&messages[1].isConnected,'task lost on return');
+    }finally{cleanup();withReports=false;}
+  });
+  (globalThis as any).testResult = {ok:failures.length === 0 && faults.length === 0 && passed.length === 22, passed:passed.length, failures, faults, motion:reduced() ? (html.dataset.motion === 'reduce' ? 'app' : 'system') : 'normal', theme:html.dataset.theme};
 }
 const rect = (node:Element) => node.getBoundingClientRect();
 run().catch(error => { (globalThis as any).testResult = {ok:false, failures, faults, error:String(error?.stack ?? error)}; });

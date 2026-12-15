@@ -344,3 +344,12 @@ button.ws-row:disabled { cursor: default; }
 .ws-import-report p { display: flex; align-items: flex-start; gap: 6px; margin: 0; color: var(--text-dim); line-height: 1.45; }
 .ws-import-report svg { flex: none; margin-top: 2px; color: var(--ok); }
 .ws-start-run { margin-top: 8px; width: 100%; }
+
+.ws-task.has-evidence { position:relative; grid-template-columns:minmax(0,1fr) minmax(320px,44%); }
+.ws-evidence { display:flex; flex-direction:column; min-width:0; min-height:0; background:var(--bg); border-left:1px solid var(--hairline); }
+.ws-evidence > header { display:flex; justify-content:space-between; align-items:center; min-height:44px; padding-inline:16px; border-bottom:1px solid var(--hairline); }
+.ws-evidence > .rich-block { flex:1; min-height:0; }
+@media(max-width:1040px) {
+  .ws-task.has-evidence { grid-template-columns:minmax(0,1fr); }
+  .ws-evidence { position:absolute; inset:0; z-index:5; border:0; }
+}

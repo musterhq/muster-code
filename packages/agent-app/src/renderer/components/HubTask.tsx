@@ -6,18 +6,21 @@
  * Comments render with the app's own Markdown; the thread is virtualised.
  */
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { ArrowDown, ArrowRight, ArrowUp, Brain, CircleHelp, FileText, GitBranch, PanelRight, Play, ShieldCheck, Waypoints, X } from 'lucide-react';
+import { ArrowDown, ArrowRight, ArrowUp, Brain, CircleHelp, FileText, GitBranch, PanelRight, ShieldCheck, Waypoints, X } from 'lucide-react';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { LedgerEntry, PaperclipQuestion, ThreadCard, WorkspaceComment, WorkspaceMemory, WorkspacePriority, WorkspaceSnapshot, WorkspaceStatus, WorkspaceTaskDetail } from '../../shared/domains/paperclip-protocol';
 import type { Vote } from '../../shared/domains/work-protocol';
 import { buildPaperclipAnswer, PRIORITY_NAME, STATUS_LABEL, WORKSPACE_PRIORITIES, WORKSPACE_STATUSES } from '../../shared/domains/paperclip-protocol';
 import { NAMES } from '../../shared/workspace-names';
 import { invoke } from '../bridge';
+import { TaskDelegation } from './TaskDelegation';
 import { onTasksChanged } from '../hubStore';
 import { agoLabel, exactTime } from '../relativeTime';
 import { closeSettings, notifyError, notifySuccess, selectChat } from '../store';
 import { ApprovalActions, LiveCount, Monogram, Receipt, RUN_STATE_LABEL, StateChip, TaskStatusIcon, duration, explainRunError, runTone } from './HubParts';
 import { ApprovalCard } from './ApprovalCard';
+import {richTabId} from '../../shared/rich-fence';
+import {RichFence, TaskVisualContext, type TaskVisual} from './RichFence';
 import { MessageBody } from './MessageBody';
 import { PendingQuestion } from './PendingQuestion';
 import { ServerDecision, ToolActionView } from './ServerDecision';
@@ -50,6 +53,16 @@ export function TaskView({ taskId, snapshot, onOpenTask, onOpenAgent, onOpenRun 
   const [error, setError] = useState('');
   const [tick, setTick] = useState(0);
   const [propertiesOpen, setPropertiesOpen] = useState(true);
+  const [visual,setVisual]=useState<TaskVisual|null>(null);
+  const previousFocus=useRef<HTMLElement|null>(null);
+  const showVisual=useCallback((item:TaskVisual)=>{
+    previousFocus.current=document.activeElement as HTMLElement|null;
+    setVisual(item);
+  },[]);
+  const dismissVisual=()=>{
+    setVisual(null);
+    requestAnimationFrame(()=>previousFocus.current?.focus({preventScroll:true}));
+  };
   // `]` shows or hides the properties (C3).
   useEffect(() => { const on = () => setPropertiesOpen(v => !v); window.addEventListener('muster:toggle-properties', on); return () => window.removeEventListener('muster:toggle-properties', on); }, []);
   const summary = snapshot.tasks.find(t => t.id === taskId || t.key === taskId);
@@ -65,9 +78,17 @@ export function TaskView({ taskId, snapshot, onOpenTask, onOpenAgent, onOpenRun 
   const votes = useWorkLoad(projectId, ['votes'], () => projectId ? invoke('work.votes.list', { projectId, taskId: detail!.task.id }).then(r => r.votes) : Promise.resolve([]), [detail?.task.id, projectId]);
   if (error && !detail) return <ResourceState kind="error" message="This task could not be loaded." detail={error} onRetry={() => setTick(n => n + 1)}/>;
   if (!detail) return <ResourceState kind="loading" label="Loading task" rows={5}/>;
-  return <div className={`ws-task${propertiesOpen ? ' has-properties' : ''}`}>
+  return <div className={`ws-task${visual?' has-evidence':propertiesOpen ? ' has-properties' : ''}`}>
+    <TaskVisualContext.Provider value={showVisual}>
     <Thread detail={detail} snapshot={snapshot} onChanged={() => setTick(n => n + 1)} onOpenTask={onOpenTask} onOpenAgent={onOpenAgent} propertiesOpen={propertiesOpen} onToggleProperties={() => setPropertiesOpen(v => !v)} votes={votes.data ?? []} onVotesChanged={votes.reload}/>
-    {propertiesOpen && <Properties detail={detail} snapshot={snapshot} onOpenTask={onOpenTask} onOpenRun={onOpenRun} onClose={() => setPropertiesOpen(false)} onChanged={() => setTick(n => n + 1)} votes={votes.data ?? []} onVotesChanged={votes.reload}/>}
+    </TaskVisualContext.Provider>
+    {visual && <aside className="ws-evidence" aria-label="Task evidence" onKeyDown={e=>{if(e.key==='Escape'&&!e.defaultPrevented){e.stopPropagation();dismissVisual();}}}>
+      <header><button type="button" autoFocus className="ws-link" onClick={dismissVisual}>Back to {detail.task.key}</button>
+        <button type="button" className="icon-button" aria-label="Close evidence" onClick={dismissVisual}><X size={16}/></button>
+      </header>
+      <RichFence key={richTabId(visual.kind,visual.source)} {...visual} variant="tab"/>
+    </aside>}
+    {propertiesOpen && !visual && <Properties detail={detail} snapshot={snapshot} onOpenTask={onOpenTask} onOpenRun={onOpenRun} onClose={() => setPropertiesOpen(false)} onChanged={() => setTick(n => n + 1)} votes={votes.data ?? []} onVotesChanged={votes.reload}/>}
   </div>;
 }
 
@@ -99,6 +120,8 @@ function Thread({ detail, snapshot, onChanged, onOpenTask, onOpenAgent, properti
       <TaskStatusIcon status={task.status} size={16}/><h1 className="ws-thread-title">{task.title}</h1><span className="ws-key">{task.key}</span><LabelChips labels={task.labels}/>{task.live && <LiveCount count={1}/>}{task.removedInPaperclip && <StateChip tone="warn">Removed in Paperclip</StateChip>}{detail.governance?.hold && <StateChip tone={detail.governance.hold.mode === 'cancel' ? 'danger' : 'warn'}>{detail.governance.hold.mode === 'cancel' ? 'Cancelled with parent' : 'On hold'}</StateChip>}
       {task.source === 'paperclip' && <span className="ws-source">{serverName()}</span>}
       <WorkLocallyBar detail={detail}/>
+      {task.source==='local' && task.projectId && !task.live && task.status!=='done' && task.status!=='cancelled' &&
+        <TaskDelegation projectId={task.projectId} taskId={task.id} snapshot={snapshot} onChanged={onChanged}/>}
       {!propertiesOpen && <Tip label="Show properties"><button type="button" className="icon-button ws-thread-toggle" aria-label="Show properties" onClick={onToggleProperties}><PanelRight size={15}/></button></Tip>}
     </div>
     <CheckoutNotes detail={detail}/>
@@ -113,7 +136,8 @@ function Thread({ detail, snapshot, onChanged, onOpenTask, onOpenAgent, properti
                   {!e.comment.body && <span className="ws-message-turn">ran a turn</span>}
                   <time className="ws-message-time" dateTime={e.at} title={exactTime(e.at)}>{new Date(e.at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })} · {agoLabel(e.at)}</time>
                   {task.source === 'local' && task.projectId && e.comment.author.kind === 'agent' && e.comment.body && <VoteButtons projectId={task.projectId} taskId={task.id} subject="message" subjectId={e.comment.id} excerpt={e.comment.body.slice(0, 200)} votes={votes} onChanged={onVotesChanged}/>}</header>
-                {e.comment.body && <div className="ws-message-body"><MessageBody text={e.comment.body}/></div>}
+                {e.comment.body && <div className="ws-message-body"><MessageBody text={e.comment.body}
+                  reports={task.source==='local' && e.comment.author.kind==='agent' && !!e.comment.runChatId && detail.runs.some(run=>run.chatId===e.comment.runChatId && run.source==='local')}/></div>}
                 {e.receipt && <Receipt entry={e.receipt}/>}
               </article>}
         </div>; })}
@@ -350,7 +374,6 @@ function Properties({ detail, snapshot, onOpenTask, onOpenRun, onClose, onChange
         <Row label="Runs">{detail.runs.length || <span className="ws-faint">None</span>}</Row>
       </dl>
       <CheckoutProperties detail={detail}/>
-      {task.source === 'local' && task.assigneeId !== 'user:local' && !task.live && task.status !== 'done' && task.status !== 'cancelled' && <StartRun taskId={task.id} owner={task.assigneeLabel} onStarted={onChanged}/>}
       {task.source === 'local' && task.projectId && detail.governance && <GovernanceProperties task={task} governance={detail.governance} projectId={task.projectId} onChanged={onChanged}/>}
       <h3 className="ws-prop-group">About</h3>
       <dl>
@@ -384,19 +407,6 @@ export function MemorySection({ taskId }: { taskId: string }): React.ReactElemen
   </section>;
 }
 
-/** Muster tasks start only when you start them: on the owner's runner, in a new worktree of the project's folder. */
-function StartRun({ taskId, owner, onStarted }: { taskId: string; owner: string | null; onStarted: () => void }): React.ReactElement {
-  const [busy, setBusy] = useState(false);
-  const start = async () => {
-    setBusy(true);
-    try {
-      const run = await invoke('paperclip.task.start', { taskId });
-      notifySuccess(`${owner ?? 'The agent'} started on ${run.branch} in its own worktree.`, { label: 'Open chat', run: () => { void selectChat(run.chatId); closeSettings(); } });
-      onStarted();
-    } catch (cause) { notifyError(cause); } finally { setBusy(false); }
-  };
-  return <Tip label="Runs on the owner’s runner in a new worktree of the project folder; your checkout is never touched."><button type="button" className="settings-button ws-start-run" disabled={busy} onClick={() => void start()}><Play size={13}/>{busy ? 'Starting…' : `Start ${owner ?? 'the agent'} in a worktree`}</button></Tip>;
-}
 
 /** Every run of this task, newest first; each opens its own page. */
 function TaskRuns({ detail, onOpenRun }: { detail: WorkspaceTaskDetail; onOpenRun?: (id: string) => void }): React.ReactElement {

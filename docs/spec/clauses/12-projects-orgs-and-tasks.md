@@ -16,6 +16,9 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-12-983A](12-projects-orgs-and-tasks.md#mus-spec-12-983a) | Render local task reports in place. | [`local agent reports render inside task replies while user examples stay source`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
+| [MUS-SPEC-12-982A](12-projects-orgs-and-tasks.md#mus-spec-12-982a) | Opening and saving a draft do not assign or start. Assignment saves the owner, then an explicit start uses the reviewed revision. | [`a local task delegation separates draft, assignment and start`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
+| [MUS-SPEC-12-982B](12-projects-orgs-and-tasks.md#mus-spec-12-982b) | An old review cannot create a run. A fresh review starts one run in a separate worktree. | [`a reviewed task cannot start after its owner changed`](../../../packages/agent-app/tests/project-dispatch.test.ts) |
 | [MUS-SPEC-12-948B](12-projects-orgs-and-tasks.md#mus-spec-12-948b) | The previous spend and history disappear before the next project responds. Failed requests display Unavailable and let the reader retry. | [`switching dashboards never shows another project’s ledger results`](../../../packages/agent-app/tests/projects-parity-components.tsx) |
 | [MUS-SPEC-12-948A](12-projects-orgs-and-tasks.md#mus-spec-12-948a) | The cards show the project scope and the checked time. The roster and task tiles open the matching project tab. | [`project dashboard tiles open the current project roster and tasks`](../../../packages/agent-app/tests/projects-parity-components.tsx) |
 | [MUS-SPEC-12-398A](12-projects-orgs-and-tasks.md#mus-spec-12-398a) | The row shows zero tasks without an in-progress badge. | [`a project with zero tasks does not claim work is in progress`](../../../packages/agent-app/tests/ui-sweep-dom.tsx) |
@@ -463,4 +466,37 @@ Boundaries:
 - Test: `packages/agent-app/tests/projects-parity-components.tsx::switching dashboards never shows another project’s ledger results`
 - Environment: Renderer with a controlled desktop bridge.
 - Known gaps: No remote server requests.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-982a"></a>
+#### MUS-SPEC-12-982A: a local task delegation separates draft, assignment and start
+
+- Precondition: An existing local task can be assigned to one of two active agents.
+- Action: Review the task, change its owner and start the reviewed revision.
+- Expected result: Opening and saving a draft do not assign or start. Assignment saves the owner, then an explicit start uses the reviewed revision.
+- Test: `packages/agent-app/tests/finishing-919.browser.tsx::a local task delegation separates draft, assignment and start`
+- Environment: Chrome with a controlled task and roster.
+- Known gaps: Hosted execution is independent of local delegation.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-982b"></a>
+#### MUS-SPEC-12-982B: a reviewed task cannot start after its owner changed
+
+- Precondition: An existing local task can be assigned to one of two active agents.
+- Action: Review the task, change its owner and start the reviewed revision.
+- Expected result: An old review cannot create a run. A fresh review starts one run in a separate worktree.
+- Test: `packages/agent-app/tests/project-dispatch.test.ts::a reviewed task cannot start after its owner changed`
+- Environment: Local service and a temporary Git repository with a scripted provider.
+- Known gaps: Hosted execution is independent of local delegation.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-983a"></a>
+#### MUS-SPEC-12-983A: Render local task reports in place
+
+- Precondition: A local task has a report fence in a user example and in a linked run response.
+- Action: Open its conversation.
+- Expected result: Only the linked answer uses the report renderer. The user example remains a code block.
+- Test: `packages/agent-app/tests/finishing-919.browser.tsx::local agent reports render inside task replies while user examples stay source`
+- Environment: Browser with controlled task data.
+- Known gaps: Page contents are verified separately in Electron.
 - Evidence: UNVERIFIED
