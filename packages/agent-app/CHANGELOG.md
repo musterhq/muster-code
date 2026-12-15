@@ -5,6 +5,7 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+- Queue independent read-only assignments from a local project. A lead combines the findings once each result is verified.
 - Open local projects on goals, current tasks, decisions and reporting lines. Load historical charts on demand. Search project settings and expand app setup when needed.
 
 - See bar comparisons, numeric line charts and short workflows directly in phone replies. Open a chart to inspect its data or original source.

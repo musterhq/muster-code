@@ -254,6 +254,18 @@ await check('project home shows the current work and reporting line without fetc
   await click(document.querySelector('.pp-settings-nav button'));
   assert.equal(document.querySelector('.pp-settings-nav button')?.getAttribute('aria-pressed'),'true');
 });
+// Spec: MUS-SPEC-12-993B (docs/spec/clauses/12-projects-orgs-and-tasks.md#mus-spec-12-993b)
+await check('preview assignments on project home before starting a team',async()=>{
+  await click(document.querySelector('#pp-tab-dashboard'));
+  const start=document.querySelector('.ph-delegate');
+  assert.ok(start);
+  await click(start);
+  assert.ok(document.querySelector('[aria-label="Team lead"]'));
+  assert.ok(document.querySelector('[aria-label="Assignment for QA"]'));
+  await click(document.querySelector('.ph-cancel'));
+  assert.equal(document.querySelector('.ph-plan'),null);
+  assert.equal(calls.filter(c=>c.command==='project.team.launch').length,0);
+});
 // Spec: MUS-SPEC-12-948A (docs/spec/clauses/12-projects-orgs-and-tasks.md#mus-spec-12-948a)
 await check('project dashboard tiles open the current project roster and tasks', async()=>{
   for(const [index,tab] of [[0,'roster'],[1,'tasks']] as const) {

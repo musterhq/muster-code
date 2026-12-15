@@ -74,3 +74,24 @@
   .pp .pp-settings-nav .ws-filter { flex:none; }
   .pp-settings-body .pp-fields > div { grid-template-columns:1fr; gap:6px; }
 }
+.ph-actions,.ph-plan header,.ph-plan footer,.ph-plan footer span,.ph-lead { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+.ph-actions { flex:none; }
+.ph-plan { padding:20px 22px; border:1px solid var(--hairline); border-radius:20px; background:color-mix(in srgb,var(--text) 4%,var(--bg)); }
+.ph-plan header,.ph-plan footer { justify-content:space-between; }
+.ph-plan header { font-size:var(--fs-18); font-weight:580; letter-spacing:-.02em; }
+.ph-cancel { padding:6px; border-radius:50%; display:grid; color:var(--text-dim); }
+.ph-cancel:hover { background:var(--hover); }
+.ph-plan textarea,.ph-plan input,.ph-plan select { border:0; color:var(--text); background:transparent; font:inherit; min-width:0; }
+.ph-plan textarea { display:block; width:100%; padding:8px 0; resize:vertical; line-height:1.5; font-size:var(--fs-15); }
+.ph-plan fieldset { min-width:0; margin:6px 0 16px; padding:0; border:0; border-block:1px solid var(--hairline); }
+.ph-lead,.ph-plan footer span { color:var(--text-dim); font-size:var(--fs-13); }
+.ph-lead { padding:12px 0; }
+.ph-lead select,.ph-plan input { padding:9px 12px; background:var(--bg); border-radius:10px; max-width:100%; }
+.ph-assignment { display:grid; grid-template-columns:auto minmax(100px,22%) 1fr; gap:10px; align-items:center; padding:10px 0; border-top:1px solid var(--hairline); }
+.ph-plan button:disabled { opacity:.5; }
+@container project (max-width:600px){
+ .ph-assignment { grid-template-columns:auto 1fr; }
+ .ph-assignment input { grid-column:1/-1; }
+ .ph-plan { padding:14px; }
+ .ph-intro { flex-wrap:wrap; }
+}

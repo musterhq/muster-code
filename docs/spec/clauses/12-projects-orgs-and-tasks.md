@@ -16,6 +16,8 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-12-993A](12-projects-orgs-and-tasks.md#mus-spec-12-993a) | The team runs once, unrelated tasks stay idle, and the lead receives reviewed findings only after all dependencies are verified. | [`one reviewed team plan runs only its assignments and waits for verified evidence`](../../../packages/agent-app/tests/wave1-identity.test.ts) |
+| [MUS-SPEC-12-993B](12-projects-orgs-and-tasks.md#mus-spec-12-993b) | The named lead and specialist are editable before launch. Closing the plan starts no work. | [`preview assignments on project home before starting a team`](../../../packages/agent-app/tests/projects-parity-components.tsx) |
 | [MUS-SPEC-12-994A](12-projects-orgs-and-tasks.md#mus-spec-12-994a) | The task, team and reporting line appear immediately. A historical read occurs only on explicit expansion. Project settings filter to the matching section. | [`project home shows the current work and reporting line without fetching historical charts`](../../../packages/agent-app/tests/projects-parity-components.tsx) |
 | [MUS-SPEC-12-984B](12-projects-orgs-and-tasks.md#mus-spec-12-984b) | Show the file being approved. | [`file approvals show the complete path and all decision controls in a narrow task`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
 | [MUS-SPEC-12-984A](12-projects-orgs-and-tasks.md#mus-spec-12-984a) | One request across tasks and Inbox. | [`a task approval has one live identity from Inbox to decision and becomes a review`](../../../packages/agent-app/tests/project-dispatch.test.ts) |
@@ -535,4 +537,26 @@ Boundaries:
 - Test: `packages/agent-app/tests/projects-parity-components.tsx::project home shows the current work and reporting line without fetching historical charts`
 - Environment: Renderer workflow with a controlled workspace.
 - Known gaps: Visual fit is checked separately in Electron.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-993a"></a>
+#### MUS-SPEC-12-993A: one reviewed team plan runs only its assignments and waits for verified evidence
+
+- Precondition: A local project has a lead, two specialists and independent pending work. Automatic dispatch is off.
+- Action: Queue two assignments, retry the request and verify each result in turn.
+- Expected result: The team runs once, unrelated tasks stay idle, and the lead receives reviewed findings only after all dependencies are verified.
+- Test: `packages/agent-app/tests/wave1-identity.test.ts::one reviewed team plan runs only its assignments and waits for verified evidence`
+- Environment: Local project service and scripted agent.
+- Known gaps: Live model quality varies.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-993b"></a>
+#### MUS-SPEC-12-993B: preview assignments on project home before starting a team
+
+- Precondition: A project has a lead and a report.
+- Action: Open the team plan and cancel.
+- Expected result: The named lead and specialist are editable before launch. Closing the plan starts no work.
+- Test: `packages/agent-app/tests/projects-parity-components.tsx::preview assignments on project home before starting a team`
+- Environment: Project renderer.
+- Known gaps: Device layout checked separately.
 - Evidence: UNVERIFIED

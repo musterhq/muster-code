@@ -37,11 +37,12 @@ export class ProjectScheduler {
   /** Tasks this tick would start, in order, without starting them. */
   plan(projectId: string): ProjectTask[] {
     const { tasks } = this.deps, s = tasks.schedule(projectId);
-    if (!s.autoDispatch || s.paused || tasks.isSuspended(projectId) || !this.deps.runnable(projectId)) return [];
+    const selected = s.autoDispatch ? null : tasks.queued(projectId);
+    if (selected?.size === 0 || s.paused || tasks.isSuspended(projectId) || !this.deps.runnable(projectId)) return [];
     const all = tasks.listTasks(projectId).items, byId = new Map(all.map(t => [t.id, t])), leased = new Set(tasks.leasedTasks(projectId, this.now()));
     const active = all.filter(t => t.state === 'running' || t.state === 'needs-input' || (leased.has(t.id) && t.state !== 'verified')).length;
     const slots = Math.max(0, s.concurrency - active);
-    return all.filter(t => t.owner.kind === 'agent' && t.state === 'todo' && !leased.has(t.id) && isReady(t, byId) && !this.deps.held?.(t))
+    return all.filter(t => (!selected || selected.has(t.id)) && t.owner.kind === 'agent' && t.state === 'todo' && !leased.has(t.id) && isReady(t, byId) && !this.deps.held?.(t))
       .sort((a, b) => a.priority - b.priority || a.createdAt.localeCompare(b.createdAt)).slice(0, slots);
   }
 

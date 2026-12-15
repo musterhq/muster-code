@@ -39,3 +39,32 @@ test('C12: in the main checkout nothing is written either', async t => {
   assert.equal(execFileSync('git', ['-C', h.repo, 'config', 'user.email'], { encoding: 'utf8' }).trim(), 'founder@example.com');
   const none = await h.s.invoke('project.agent.gov.set', { projectId: h.project.id, memberId: cto.id, gitIdentity: null }); assert.equal(none.gitIdentity, null);
 });
+
+// Spec: MUS-SPEC-12-993A (docs/spec/clauses/12-projects-orgs-and-tasks.md#mus-spec-12-993a)
+test('one reviewed team plan runs only its assignments and waits for verified evidence', async t => {
+  const h = await wave1(t), projectId = h.project.id;
+  const lead = await h.member('Lead'), a = await h.member('Analyst'), b = await h.member('Reviewer');
+  const other = await h.addTask('Outside plan', {kind:'agent',id:a.id});
+  const plan = { projectId, requestId:'plan-1234', title:'Report', leadId:lead.id,
+    assignments:[{memberId:a.id,title:'Count orders'},{memberId:b.id,title:'Review invoices'}] };
+  await h.s.invoke('project.scheduler.set',{projectId,paused:true,concurrency:1});
+  await assert.rejects(h.s.invoke('project.team.launch',{...plan,leadId:a.id}),/distinct/);
+  assert.equal((await h.work()).tasks.items.length,1);
+  const result = await h.s.invoke('project.team.launch',plan);
+  assert.deepEqual(await h.s.invoke('project.team.launch',plan),result);
+  assert.equal((await h.work()).tasks.items.length,4);
+  assert.equal(h.calls.length,0);
+  await h.s.invoke('project.scheduler.set',{projectId,paused:false});
+  for(const id of result.children) {
+    await h.settled(id,'implemented','review');
+    assert.equal(await h.state(result.parent),'todo');
+    const task = await h.task(id);
+    assert.equal(task.parentId,result.parent);
+    await h.s.invoke('project.tasks.verify',{projectId,id,revision:task.revision,kind:'manual',notes:'Checked batch delta 425'});
+  }
+  await h.settled(result.parent,'implemented','review');
+  assert.equal(await h.state(other.id),'todo');
+  assert.equal(h.calls.length,3);
+  assert.ok(h.calls.every(c=>c.permission==='read-only'));
+  assert.match(h.calls[2]!.prompt,/Checked batch delta 425/);
+});

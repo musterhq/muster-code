@@ -113,7 +113,7 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
     // Project row writes (rename, goal, folders, delete) are mirrored to Codex's native projects (CR-21).
     if (snapshot) void codexSync.sync();
     ctx.emit({ type: 'projectChanged', projectId, taskId });
-    if (scheduler && open().tasks.schedule(projectId).autoDispatch) void scheduler.tick(projectId);
+    if (scheduler && (open().tasks.schedule(projectId).autoDispatch || open().tasks.queued(projectId).size)) void scheduler.tick(projectId);
   };
   const folderName = (folderId: string) => ctx.store.folder(folderId)?.name ?? 'a folder';
   const tx = <T>(fn: () => T): T => { const d = open().db; d.exec('BEGIN IMMEDIATE'); try { const v = fn(); d.exec('COMMIT'); return v; } catch (e) { d.exec('ROLLBACK'); throw e; } };
@@ -690,6 +690,22 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
       'project.work': input => { const limit = input.activityLimit === undefined ? 100 : Number(input.activityLimit); if (!Number.isSafeInteger(limit) || limit < 1 || limit > 200) throw new Error('Invalid limit.'); return work(project(input), limit); },
       'project.tasks.get': input => view(project(input), id(input.id)),
       'project.origin.get': input => ({ firstActivity: open().tasks.firstActivity(project(input)) }),
+      'project.team.launch': input => {
+        const projectId = project(input), details = toDetails(row(projectId));
+        if (details.archived || !details.primaryFolderId) throw Error('Choose an active project with a folder.');
+        const requestId = id(input.requestId), title = text(input.title,'outcome',500).trim(), lead = id(input.leadId);
+        if (!title || !Array.isArray(input.assignments) || input.assignments.length < 1 || input.assignments.length > 8) throw Error('Add an outcome and one to eight assignments.');
+        const assignments = input.assignments.map(item => ({memberId:id(item?.memberId),title:text(item?.title,'assignment',500).trim()}));
+        const members = [lead,...assignments.map(a=>a.memberId)];
+        if (new Set(members).size !== members.length || assignments.some(a=>!a.title)) throw Error('Choose distinct agents and fill in each assignment.');
+        for (const memberId of members) {
+          const m = team.member(projectId,memberId);
+          if (!m || m.kind !== 'agent' || m.revokedAt || m.pausedAt || m.pendingAt) throw Error('Choose active agents from this project.');
+        }
+        const plan = open().tasks.launchPlan(projectId, requestId, title, lead, assignments);
+        changed(projectId,plan.parent);
+        return plan;
+      },
       'project.tasks.add': input => {
         const projectId = project(input);
         const t = open().tasks.createTask({ projectId, title: text(input.title, 'task title', 500), acceptance: text(input.acceptance ?? '', 'acceptance criteria', 4000), dependencies: ids(input.dependencies ?? [], 'dependencies'), ...(input.owner !== undefined ? { owner: owner(input.owner) } : {}), ...(input.priority !== undefined ? { priority: priority(input.priority) } : {}), ...(input.permissionMode != null ? { permissionMode: mode(input.permissionMode) } : {}), ...(input.budgetMinutes != null ? { budgetMinutes: budget(input.budgetMinutes) } : {}), ...(input.parentId ? { parentId: id(input.parentId, 'parent task id') } : {}) }, actorOf(input));

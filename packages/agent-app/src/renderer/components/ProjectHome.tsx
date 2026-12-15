@@ -1,3 +1,5 @@
+import {TeamPlan} from './TeamPlan';
+import {DEFAULT_AGENT_ID} from '../../shared/domains/project-team-protocol';
 import React,{useMemo,useState} from 'react';
 import {ArrowUpRight, ChartNoAxesCombined, ChevronDown, ChevronRight, CircleAlert, ListChecks, Plus, UserRoundPlus, UsersRound} from 'lucide-react';
 import {STATUS_LABEL,type WorkspaceAgent,type WorkspaceSnapshot,type WorkspaceTask} from '../../shared/domains/paperclip-protocol';
@@ -42,6 +44,8 @@ function outline(snapshot:WorkspaceSnapshot) {
 
 export function ProjectHome({snapshot,goal,archived,nav,onRoster,onTasks,onNew,onAdd,onSetup,children}:Props){
   const model=useMemo(()=>outline(snapshot),[snapshot]);
+  const [planning,setPlanning]=useState(false);
+  const people=model.team.filter(a=>a.memberId&&a.memberId!==DEFAULT_AGENT_ID&&['active','idle','running'].includes(a.status));
   const [insights,setInsights]=useState(false);
   const [folded,setFolded]=useState<Set<string>>(()=>new Set());
   const toggle=(id:string)=>setFolded(prev=>{const next=new Set(prev);if(!next.delete(id))next.add(id);return next;});
@@ -63,10 +67,11 @@ export function ProjectHome({snapshot,goal,archived,nav,onRoster,onTasks,onNew,o
     </React.Fragment>;
   };
   return <section className="project-home">
-    <div className="ph-intro">
+    {planning&&!archived?<TeamPlan key={snapshot.projects[0].id} projectId={snapshot.projects[0].id} goal={goal} people={people} close={()=>setPlanning(false)}/>:<div className="ph-intro">
       <div className="ph-goal"><h2>Project goal</h2>{goal?<p>{goal}</p>:!archived?<button className="ws-link" onClick={onSetup}>Set the goal for your team</button>:<p>No goal set.</p>}</div>
-      {!archived&&<button className="ph-primary" onClick={onNew}><Plus size={16}/>New task</button>}
-    </div>
+      {!archived&&<div className="ph-actions"><button className={people.length>=2?'ph-more':'ph-primary'} onClick={onNew}><Plus size={16}/>New task</button>
+        {people.length>=2&&<button className="ph-primary ph-delegate" onClick={()=>setPlanning(true)}><UsersRound size={16}/>Delegate to team</button>}</div>}
+    </div>}
     <div className="ph-facts">
       <button type="button" className="dash-tile" onClick={onRoster}><UsersRound size={15}/>{model.team.length} {model.team.length===1?'agent':'agents'}</button>
       <button type="button" className="dash-tile" onClick={onTasks}><ListChecks size={15}/>{model.open} open</button>

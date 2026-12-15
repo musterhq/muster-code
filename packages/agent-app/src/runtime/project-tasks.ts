@@ -33,6 +33,9 @@ CREATE TABLE IF NOT EXISTS instructions(project_id TEXT NOT NULL,version INTEGER
 CREATE TABLE IF NOT EXISTS goal_versions(project_id TEXT NOT NULL,version INTEGER NOT NULL,goal TEXT NOT NULL,created_at TEXT NOT NULL,PRIMARY KEY(project_id,version));
 CREATE TABLE IF NOT EXISTS context_packets(project_id TEXT NOT NULL,version INTEGER NOT NULL,hash TEXT NOT NULL,created_at TEXT NOT NULL,PRIMARY KEY(project_id,version));
 CREATE TABLE IF NOT EXISTS coordinators(project_id TEXT PRIMARY KEY,chat_id TEXT NOT NULL,created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS team_plans(project_id TEXT NOT NULL,request_id TEXT NOT NULL,fingerprint TEXT NOT NULL,result TEXT NOT NULL,PRIMARY KEY(project_id,request_id));
+CREATE TABLE IF NOT EXISTS team_queue(project_id TEXT NOT NULL,task_id TEXT PRIMARY KEY,revision INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS team_by_project ON team_queue(project_id);
 CREATE TABLE IF NOT EXISTS suggestion_task_keys(project_id TEXT NOT NULL,client_key TEXT NOT NULL,task_id TEXT NOT NULL,PRIMARY KEY(project_id,client_key));
 CREATE TABLE IF NOT EXISTS task_seq(project_id TEXT PRIMARY KEY,last INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS coordinator_marks(project_id TEXT NOT NULL,key TEXT NOT NULL,state TEXT NOT NULL,error TEXT,created_at TEXT NOT NULL,PRIMARY KEY(project_id,key));`;
@@ -82,7 +85,33 @@ export class ProjectTaskStore {
  /** Latest task linked to this chat, whatever its state. */
  taskByRunChat(chatId:string):ProjectTask|undefined{const r=this.db.prepare('SELECT * FROM tasks WHERE run_chat_id=? ORDER BY updated_at DESC LIMIT 1').get(chatId) as Record<string,unknown>|undefined;return r?this.task(r):undefined}
  /** Projects whose scheduler is on and not paused. */
- autoProjects():string[]{return (this.db.prepare('SELECT project_id FROM schedules WHERE auto_dispatch=1 AND paused=0').all() as {project_id:string}[]).map(r=>r.project_id)}
+ // A plan authorizes the reviewed revision once. Reopening or reassigning cannot restart a job.
+ queued(projectId:string){
+   const rows=this.db.prepare("SELECT t.id FROM team_queue q JOIN tasks t ON t.id=q.task_id AND t.revision=q.revision WHERE q.project_id=? AND t.status='todo'").all(projectId);
+   return new Set(rows.map(r=>String(r.id)));
+ }
+ launchPlan(projectId:string,requestId:string,title:string,leadId:string,assignments:{memberId:string;title:string}[]){
+   return this.tx(()=>{
+     const fingerprint=createHash('sha256').update(JSON.stringify([title,leadId,assignments])).digest('hex');
+     const prior=this.db.prepare('SELECT fingerprint,result FROM team_plans WHERE project_id=? AND request_id=?').get(projectId,requestId);
+     if(prior){
+       if(prior.fingerprint!==fingerprint)throw Error('This request was already used for another plan.');
+       return JSON.parse(String(prior.result)) as {parent:string;children:string[]};
+     }
+     const make=(title:string,memberId:string,acceptance:string,parentId?:string)=>this.createTask({
+       projectId,title,acceptance,dependencies:[],owner:{kind:'agent',id:memberId},permissionMode:'read-only',parentId
+     });
+     const root=make(title,leadId,'Combine the verified findings into one answer. Cite the evidence, flag disagreements and list unresolved questions.');
+     const children=assignments.map(a=>make(a.title,a.memberId,'Project deliverable: '+title+'. Return your findings with evidence and identify any gaps.',root.id));
+     const result={parent:root.id,children:children.map(t=>t.id)};
+     const lead=this.editTask({projectId,id:root.id,revision:root.revision,patch:{dependencies:result.children}});
+     const queue=this.db.prepare('INSERT INTO team_queue VALUES(?,?,?)');
+     for(const t of [lead,...children]) queue.run(projectId,t.id,t.revision);
+     this.db.prepare('INSERT INTO team_plans VALUES(?,?,?,?)').run(projectId,requestId,fingerprint,JSON.stringify(result));
+     return result;
+   });
+ }
+ autoProjects():string[]{return (this.db.prepare('SELECT project_id FROM schedules WHERE auto_dispatch=1 AND paused=0 UNION SELECT q.project_id FROM team_queue q JOIN tasks t ON t.id=q.task_id AND t.revision=q.revision').all() as {project_id:string}[]).map(r=>r.project_id)}
  recoverUnlinkedRuns():ProjectTask[]{return this.tx(()=>{const rows=this.db.prepare("SELECT * FROM tasks WHERE status IN ('running','needs-input') AND run_request_id IS NOT NULL AND run_chat_id IS NULL LIMIT 1000").all() as Record<string,unknown>[];return rows.map(row=>{const t=this.task(row),reason='The app stopped before this task could be linked to its agent chat. Review the Project activity, then reopen the task before starting again.';this.write(t,{status:'blocked',run_error:reason});this.log(t.projectId,'system','task.run-recovered',reason,t.id);return this.fresh(t.id)})})}
  listDecisions(projectId:string):BoundedList<ProjectDecision>{const rows=this.db.prepare('SELECT * FROM decisions WHERE project_id=? ORDER BY created_at,id LIMIT ?').all(projectId,MAX_ROWS+1) as Record<string,unknown>[];return bounded(rows.map(decision),MAX_ROWS)}
  /** PRJ-11: filtered, keyset-paged activity. Categories use ACTIVITY_CATEGORY_SQL, the SQL twin of activityCategory(). */
@@ -190,6 +219,6 @@ export class ProjectTaskStore {
  coordinatorMarks(projectId:string):Map<string,{state:'applied'|'dismissed';error?:string}>{return new Map((this.db.prepare('SELECT key,state,error FROM coordinator_marks WHERE project_id=?').all(projectId) as {key:string;state:'applied'|'dismissed';error:string|null}[]).map(r=>[r.key,{state:r.state,...(r.error?{error:r.error}:{})}]))}
  markProposal(projectId:string,key:string,state:'applied'|'dismissed'){this.db.prepare('INSERT OR REPLACE INTO coordinator_marks VALUES(?,?,?,?,?)').run(projectId,key,state,null,now())}
  /** Removes every task, decision, activity row and suspension for a deleted Project. */
- purgeProject(projectId:string){this.tx(()=>{for(const table of ['suggestion_task_keys','tasks','decisions','activity','suspended_projects','attempts','schedules','leases','instructions','goal_versions','context_packets','coordinators','coordinator_marks'])this.db.prepare(`DELETE FROM ${table} WHERE project_id=?`).run(projectId)})}
+ purgeProject(projectId:string){this.tx(()=>{for(const table of ['team_queue','team_plans','suggestion_task_keys','tasks','decisions','activity','suspended_projects','attempts','schedules','leases','instructions','goal_versions','context_packets','coordinators','coordinator_marks'])this.db.prepare(`DELETE FROM ${table} WHERE project_id=?`).run(projectId)})}
  close(){this.db.close()}
 }
