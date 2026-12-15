@@ -21,19 +21,40 @@ try {
   await build({entryPoints: [path.join(root, `tests/${name}.browser.tsx`)], outfile: path.join(outdir, 'test.js'), bundle: true, platform: 'browser', format: 'esm', jsx: 'automatic', loader: {'.woff2': 'file', '.woff': 'file', '.ttf': 'file'}, define: {'process.env.NODE_ENV': '"production"'}, banner: {js: 'globalThis.process ??= {stdout: {write: text => console.log(String(text).trimEnd())}};'}, logLevel: 'warning'});
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   chrome = spawn(chromePath, ['--headless=new', '--no-sandbox', '--disable-gpu', '--no-first-run', '--remote-debugging-port=0', `--user-data-dir=${path.join(outdir, 'profile')}`, 'about:blank'], {stdio: ['ignore', 'ignore', 'pipe']});
+  console.log(name,theme,reduce?'reduced':'normal','starting');
   const endpoint = await new Promise((resolve, reject) => {
     let stderr = '';
     const timeout = setTimeout(() => reject(new Error('Chrome startup timed out')), 15_000);
-    chrome.on('error', reject);
+    chrome.once('error', error=>{clearTimeout(timeout);reject(error);});
+    chrome.once('exit',(code,signal)=>{clearTimeout(timeout);reject(new Error(`${name}: browser exited before startup (${signal??code})`));});
     chrome.stderr.on('data', chunk => {stderr += chunk; const match = stderr.match(/DevTools listening on (ws:\/\/\S+)/); if (match) {clearTimeout(timeout); resolve(match[1]);}});
   });
-  const pages = await (await fetch(`http://127.0.0.1:${new URL(endpoint).port}/json/list`)).json();
+  const pages = await (await fetch(`http://127.0.0.1:${new URL(endpoint).port}/json/list`,{signal:AbortSignal.timeout(15000)})).json();
   ws = new WebSocket(pages.find(page => page.type === 'page').webSocketDebuggerUrl);
-  await new Promise(resolve => ws.addEventListener('open', resolve, {once: true}));
-  let id = 0;
   const pending = new Map();
-  ws.addEventListener('message', event => {const message = JSON.parse(event.data); if (typeof message.id !== 'number') return; const done = pending.get(message.id); pending.delete(message.id); if (typeof done === 'function') done(message);});
-  const call = (method, params = {}) => new Promise(resolve => {pending.set(++id, resolve); ws.send(JSON.stringify({id, method, params}));});
+  const disconnected=()=>{
+    for(const {fail} of pending.values())fail(new Error(name+': browser disconnected'));
+  };
+  ws.addEventListener('close',disconnected);
+  ws.addEventListener('error',disconnected);
+  let id=0;
+  function bounded(method,start,ms=45000){
+    return new Promise((resolve,reject)=>{
+      const key=++id;
+      const finish=(fn,value)=>{clearTimeout(timer);pending.delete(key);fn(value);};
+      const fail=error=>finish(reject,error);
+      const timer=setTimeout(()=>fail(Error(name+': timeout waiting for '+method)),ms);
+      const done=value=>finish(resolve,value);
+      pending.set(key,{done,fail});
+      try{start(key,done);}catch(error){fail(error);}
+    });
+  }
+  await bounded('connection',(_,done)=>ws.addEventListener('open',done,{once:true}),15000);
+  ws.addEventListener('message',event=>{
+    const message=JSON.parse(event.data);
+    pending.get(message.id)?.done(message);
+  });
+  const call=(method,params={})=>bounded(method,id=>ws.send(JSON.stringify({id,method,params})));
   // A headless page is never focused, so :focus-visible would never match; emulate a focused window.
   await call('Emulation.setFocusEmulationEnabled', {enabled: true});
   if (reduce) await call('Emulation.setEmulatedMedia', {features:[{name:'prefers-reduced-motion',value:'reduce'}]});
@@ -58,7 +79,14 @@ try {
   console.log(`${name}: ${capture?'captured':'PASS'}`, JSON.stringify(value));
 } finally {
   ws?.close();
-  if (chrome) {chrome.kill(); await new Promise(resolve => chrome.once('exit', resolve));}
+  if(chrome?.pid && chrome.exitCode===null && chrome.signalCode===null){
+    await new Promise(resolve=>{
+      const force=setTimeout(()=>chrome.kill('SIGKILL'),3000);
+      chrome.once('exit',()=>{clearTimeout(force);resolve();});
+      chrome.kill();
+    });
+  }
+  server.closeAllConnections();
   server.close();
   await rm(outdir, {recursive: true, force: true, maxRetries: 4, retryDelay: 100});
 }
