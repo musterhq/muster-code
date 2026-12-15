@@ -27,6 +27,8 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-23-1005B](23-mobile.md#mus-spec-23-1005b) | Retry the selected computer without removing it or reconnecting other devices. | [`reconnect a single offline computer from phone settings`](../../../packages/mobile/tests/computers-v3.test.tsx) |
+| [MUS-SPEC-23-1005A](23-mobile.md#mus-spec-23-1005a) | Choose Phone after enabling access and inspect pairing without unrelated server controls. | [`an enabled phone opens directly without browsing server settings`](../../../packages/agent-app/tests/phone-access-off-dom.tsx) |
 | [MUS-SPEC-23-951B](23-mobile.md#mus-spec-23-951b) | Tasks load on demand with owner, status and run outcome. Opening a run uses its source computer. Conversations remain accessible. Expanding a project does not reload the list. No action request is sent. | [`Projects expands tasks on the selected computer and opens the run without dispatch`](../../../packages/mobile/tests/projects.test.tsx) |
 | [MUS-SPEC-23-951A](23-mobile.md#mus-spec-23-951a) | The phone sees a project before its first conversation. A task run started on desktop opens on the phone. The response omits local paths and private task data. Archived projects are no longer available. | [`a read-only phone browses a local task and opens its latest run without starting work`](../../../packages/agent-app/tests/mobile-326.test.ts) |
 | [MUS-SPEC-23-933B](23-mobile.md#mus-spec-23-933b) | The phone receives project identity on project chats only, without using a display name as a key. | [`a phone starts a new chat in a folder or project with the chosen provider and model, and it appears on the desktop`](../../../packages/agent-app/tests/mobile-326.test.ts) |
@@ -142,6 +144,16 @@ Boundaries:
 | [MUS-SPEC-23-952A](23-mobile.md#mus-spec-23-952a) | A selected mobile commit preserves other staged changes. | [`a phone commit preserves a partially staged file on the desktop`](../../../packages/agent-app/tests/mobile-phase6-326.test.ts) |
 | [MUS-SPEC-23-26O](23-mobile.md#mus-spec-23-26o) | A terminal switch or downgrade keeps output and controls scoped. | [`terminal output stays with its tab and a downgrade removes input`](../../../packages/mobile/tests/terminal-screen.test.tsx) |
 | [MUS-SPEC-23-26N](23-mobile.md#mus-spec-23-26n) | Both terminals show as tabs and the first is open. The earlier output and the emitted output show without their colour codes. Ctrl then c sends the control character 0x03; tab sends a tab and up the arrow’s escape sequence; ls sends ls and a return. The second tab calls terminal.open for it. Read-only shows the output but no key row and no input line. | [`the terminal shows live output in tabs and sends keys with a ctrl latch, and only watches when read only`](../../../packages/mobile/tests/terminal-screen.test.tsx) |
+| [MUS-SPEC-23-989C](23-mobile.md#mus-spec-23-989c) | Reject stale decisions over the phone link. | [`a paired project decision clears even when the initial attention snapshot was late`](../../../packages/agent-app/tests/mobile-326.test.ts) |
+| [MUS-SPEC-23-989D](23-mobile.md#mus-spec-23-989d) | Custom answers survive transport errors. | [`a custom phone answer is sent once until a reply arrives and can retry a failed send`](../../../packages/mobile/tests/needs-you-screen.test.tsx) |
+| [MUS-SPEC-23-991C](23-mobile.md#mus-spec-23-991c) | Preserve numeric line scales on mobile. | [`a mobile line chart respects uneven numeric intervals and keeps negative values available in its table`](../../../packages/mobile/tests/markdown.test.tsx) |
+| [MUS-SPEC-23-1002A](23-mobile.md#mus-spec-23-1002a) | The computer checks access and returns two named replies once across retries. | [`a paired phone addresses two agents with one delivery per recipient`](../../../packages/agent-app/tests/mobile-326.test.ts) |
+| [MUS-SPEC-23-1002B](23-mobile.md#mus-spec-23-1002b) | The picker addresses only selected agents and attribution survives in the conversation. | [`the project composer tags agents and shows named replies`](../../../packages/mobile/tests/chat-screen.test.tsx) |
+| [MUS-SPEC-23-1002C](23-mobile.md#mus-spec-23-1002c) | Group messages stay addressed after reconnect. | [`offline mentions keep their recipients and retry with one request id`](../../../packages/mobile/tests/outbox.test.tsx) |
+| [MUS-SPEC-23-991A](23-mobile.md#mus-spec-23-991a) | Bars are proportional including zero and the table and source preserve every value. | [`mobile bar comparisons render the actual data and open the full table after the fence closes`](../../../packages/mobile/tests/markdown.test.tsx) |
+| [MUS-SPEC-23-991B](23-mobile.md#mus-spec-23-991b) | Both branch labels, destinations and the return step remain visible. Unsupported syntax keeps its original text. | [`mobile workflow shows both outcomes and the retry destination without changing unsupported sources`](../../../packages/mobile/tests/markdown.test.tsx) |
+| [MUS-SPEC-23-989A](23-mobile.md#mus-spec-23-989a) | The live run only displays its own requests and respects access changes. Resolving a request refreshes the task. | [`project decisions use only the selected computer and current run and refresh after approval`](../../../packages/mobile/tests/projects.test.tsx) |
+| [MUS-SPEC-23-989B](23-mobile.md#mus-spec-23-989b) | Only the current connection and latest event can supply actionable requests. | [`a late initial list cannot restore an answered request or carry access to a new connection`](../../../packages/mobile/tests/needs-you-screen.test.tsx) |
 | [MUS-SPEC-23-966A](23-mobile.md#mus-spec-23-966a) | Only the new file and current connection supply the visible status and content. | [`navigating during a read and reconnecting never displays a previous file`](../../../packages/mobile/tests/file-viewer.test.tsx) |
 | [MUS-SPEC-23-966B](23-mobile.md#mus-spec-23-966b) | The last search wins, capped counts show a plus, and clearing disables navigation. | [`Find keeps only the latest results and indicates capped counts`](../../../packages/mobile/tests/file-viewer.test.tsx) |
 | [MUS-SPEC-23-966C](23-mobile.md#mus-spec-23-966c) | The same file opens without the stale error or a second navigation. | [`a phone can retry an interrupted read without leaving the file`](../../../packages/mobile/tests/file-viewer.test.tsx) |
@@ -1500,4 +1512,136 @@ Boundaries:
 - Test: `packages/mobile/tests/file-viewer.test.tsx::a phone can retry an interrupted read without leaving the file`
 - Environment: Jest with the native screen and a simulated desktop connection.
 - Known gaps: Physical device transport.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-989a"></a>
+#### MUS-SPEC-23-989A: project decisions use only the selected computer and current run and refresh after approval
+
+- Precondition: A paired phone has one current task run and another unrelated conversation.
+- Action: Observe live requests, change access and resolve an approval or reconnect.
+- Expected result: The live run only displays its own requests and respects access changes. Resolving a request refreshes the task.
+- Test: `packages/mobile/tests/projects.test.tsx::project decisions use only the selected computer and current run and refresh after approval`
+- Environment: Native screen tests with a controlled mobile connection.
+- Known gaps: No physical phone or production relay.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-989b"></a>
+#### MUS-SPEC-23-989B: a late initial list cannot restore an answered request or carry access to a new connection
+
+- Precondition: A paired phone has one current task run and another unrelated conversation.
+- Action: Observe live requests, change access and resolve an approval or reconnect.
+- Expected result: Only the current connection and latest event can supply actionable requests.
+- Test: `packages/mobile/tests/needs-you-screen.test.tsx::a late initial list cannot restore an answered request or carry access to a new connection`
+- Environment: Native screen tests with a controlled mobile connection.
+- Known gaps: No physical phone or production relay.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-989c"></a>
+#### MUS-SPEC-23-989C: Reject stale decisions over the phone link
+
+- Precondition: A project run has an approval on the computer.
+- Action: Pair a phone, read the task and request, try to approve read-only, then allow and approve. Deliver the old attention snapshot after completion.
+- Expected result: Only the authorized approval reaches the run. No settled request is offered again.
+- Test: `packages/agent-app/tests/mobile-326.test.ts::a paired project decision clears even when the initial attention snapshot was late`
+- Environment: Local desktop service, relay and Node phone client.
+- Known gaps: Physical phone and production network.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-989d"></a>
+#### MUS-SPEC-23-989D: Custom answers survive transport errors
+
+- Precondition: A paired phone can act on a question that accepts a custom answer.
+- Action: Type a filename, press send twice, fail the connection and retry successfully.
+- Expected result: One request is sent per attempt. The answer survives the error and a receipt replaces the controls on success.
+- Test: `packages/mobile/tests/needs-you-screen.test.tsx::a custom phone answer is sent once until a reply arrives and can retry a failed send`
+- Environment: React Native test renderer with a delayed connection.
+- Known gaps: Physical device keyboard.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-991a"></a>
+#### MUS-SPEC-23-991A: mobile bar comparisons render the actual data and open the full table after the fence closes
+
+- Precondition: A phone receives a reply with a rich fence.
+- Action: Read the reply and inspect the chart data or branching workflow.
+- Expected result: Bars are proportional including zero and the table and source preserve every value.
+- Test: `packages/mobile/tests/markdown.test.tsx::mobile bar comparisons render the actual data and open the full table after the fence closes`
+- Environment: React Native screen tests.
+- Known gaps: Visual inspection on a physical phone.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-991b"></a>
+#### MUS-SPEC-23-991B: mobile workflow shows both outcomes and the retry destination without changing unsupported sources
+
+- Precondition: A phone receives a reply with a rich fence.
+- Action: Read the reply and inspect the chart data or branching workflow.
+- Expected result: Both branch labels, destinations and the return step remain visible. Unsupported syntax keeps its original text.
+- Test: `packages/mobile/tests/markdown.test.tsx::mobile workflow shows both outcomes and the retry destination without changing unsupported sources`
+- Environment: React Native screen tests.
+- Known gaps: Visual inspection on a physical phone.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-991c"></a>
+#### MUS-SPEC-23-991C: Preserve numeric line scales on mobile
+
+- Precondition: The reply contains an unsorted numeric series with a negative value.
+- Action: Read the line, open its data table and switch to an unsupported multi-series spec.
+- Expected result: Positions preserve distances, the table contains all values and unsupported input shows source.
+- Test: `packages/mobile/tests/markdown.test.tsx::a mobile line chart respects uneven numeric intervals and keeps negative values available in its table`
+- Environment: React Native test renderer.
+- Known gaps: Physical phone rendering.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1002a"></a>
+#### MUS-SPEC-23-1002A: a paired phone addresses two agents with one delivery per recipient
+
+- Precondition: A project conversation has a local agent roster.
+- Action: Pick recipients on a phone and send a text request.
+- Expected result: The computer checks access and returns two named replies once across retries.
+- Test: `packages/agent-app/tests/mobile-326.test.ts::a paired phone addresses two agents with one delivery per recipient`
+- Environment: Paired service or native component test.
+- Known gaps: Physical device validation.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1002b"></a>
+#### MUS-SPEC-23-1002B: the project composer tags agents and shows named replies
+
+- Precondition: A project conversation has a local agent roster.
+- Action: Pick recipients on a phone and send a text request.
+- Expected result: The picker addresses only selected agents and attribution survives in the conversation.
+- Test: `packages/mobile/tests/chat-screen.test.tsx::the project composer tags agents and shows named replies`
+- Environment: Paired service or native component test.
+- Known gaps: Physical device validation.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1002c"></a>
+#### MUS-SPEC-23-1002C: offline mentions keep their recipients and retry with one request id
+
+- Precondition: A phone has seen the project roster and loses its connection.
+- Action: Tag an agent, reconnect twice after a lost response and wipe the device cache.
+- Expected result: Only the group command runs with the same recipient and request id. The roster is removed on wipe.
+- Test: `packages/mobile/tests/outbox.test.tsx::offline mentions keep their recipients and retry with one request id`
+- Environment: Native test renderer and SQLite.
+- Known gaps: Physical radio handoff.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1005a"></a>
+#### MUS-SPEC-23-1005A: an enabled phone opens directly without browsing server settings
+
+- Precondition: Desktop settings are open.
+- Action: Choose Phone after enabling access and inspect pairing without unrelated server controls.
+- Expected result: Choose Phone after enabling access and inspect pairing without unrelated server controls.
+- Test: `packages/agent-app/tests/phone-access-off-dom.tsx::an enabled phone opens directly without browsing server settings`
+- Environment: Desktop renderer.
+- Known gaps: Hardware and operating system permissions vary.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1005b"></a>
+#### MUS-SPEC-23-1005B: reconnect a single offline computer from phone settings
+
+- Precondition: Settings are open.
+- Action: Retry the selected computer without removing it or reconnecting other devices.
+- Expected result: Retry the selected computer without removing it or reconnecting other devices.
+- Test: `packages/mobile/tests/computers-v3.test.tsx::reconnect a single offline computer from phone settings`
+- Environment: Renderer test.
+- Known gaps: Native hardware.
 - Evidence: UNVERIFIED

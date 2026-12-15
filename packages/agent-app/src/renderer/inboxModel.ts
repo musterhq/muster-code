@@ -16,7 +16,7 @@ import { decisionOverdue, type InboxMeta } from '../shared/domains/work-protocol
 import { isRoutineTrigger } from './runsModel.ts';
 
 export type InboxBucket = keyof typeof INBOX_BUCKETS;
-export type InboxAction = { kind: 'chat'; chatId: string } | { kind: 'task'; taskId: string } | { kind: 'agent'; agentId: string } | { kind: 'none' };
+export type InboxAction = { kind: 'chat'; chatId: string } | { kind: 'task'; taskId: string; requestId?:string } | { kind: 'agent'; agentId: string } | { kind: 'none' };
 export interface ActivityItem {
   id: string; bucket: InboxBucket; title: string; why: string; at: string; group: string; unread: boolean;
   source: 'chat' | 'muster' | 'paperclip'; kind: string; action: InboxAction;
@@ -66,7 +66,7 @@ export function buildActivity(app: Pick<Snapshot, 'chats' | 'folders' | 'project
     items.push({ id: `ws:${item.id}`, bucket: KIND_BUCKET[item.kind], title: item.title, why: item.why, at: item.at, group: item.group ?? workspace?.paperclip?.company?.name ?? 'Muster', unread: item.severity === 'high',
       source: item.source === 'paperclip' ? 'paperclip' : 'muster', kind: item.kind, projectId: item.projectId ?? null, taskId: item.taskId, agentId: item.agentId, ...(item.org ? { org: item.org } : {}), ...(item.approvalId ? { approval: { id: item.approvalId, verbs: item.approvalVerbs ?? ['approve', 'reject', 'request_revision'] } } : {}), ...(item.checkout ? { checkout: item.checkout } : {}),
       ...(item.runId && isRoutineTrigger(runTrigger.get(item.runId)) ? { routine: true } : {}),
-      action: item.taskId ? { kind: 'task', taskId: item.taskId } : item.agentId ? { kind: 'agent', agentId: item.agentId } : { kind: 'none' } });
+      action: item.taskId ? { kind: 'task', taskId: item.taskId, ...(item.requestId?{requestId:item.requestId}:{}) } : item.agentId ? { kind: 'agent', agentId: item.agentId } : { kind: 'none' } });
   }
   return items.filter(i => dismissed.get(i.id) !== i.at).sort((a, b) => Number(b.unread) - Number(a.unread) || b.at.localeCompare(a.at));
 }

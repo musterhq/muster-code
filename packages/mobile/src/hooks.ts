@@ -11,9 +11,12 @@ export const requestId = (): string => `m-${Date.now().toString(36)}-${Math.rand
 export const errorText = (error: unknown): string => (error as Error)?.message || 'That did not work.';
 
 export function useAccess(connection: MobileConnection): MobileAccess {
-  const [access, setAccess] = useState(connection.access);
-  useEffect(() => connection.on(event => { if (event.type === 'access') setAccess(event.access); }), [connection]);
-  return access;
+  const [seen, setSeen] = useState({connection, access: connection.access});
+  useEffect(() => {
+    setSeen({connection, access: connection.access});
+    return connection.on(event => { if (event.type === 'access') setSeen({connection, access: event.access}); });
+  }, [connection]);
+  return seen.connection === connection ? seen.access : connection.access;
 }
 
 /**
@@ -74,15 +77,26 @@ export function useChat(connection: MobileConnection, chatId: string) {
   return {chat, store, error};
 }
 
-export function useNeeds(connection: MobileConnection) {
-  const [needs, setNeeds] = useState<MobileNeed[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+export function useNeeds(connection: MobileConnection, enabled = true) {
+  const [source, setSource] = useState<{connection: MobileConnection; needs: MobileNeed[] | null; error: string | null}>();
   useEffect(() => {
-    const off = connection.on(event => { if (event.type === 'needs') setNeeds(event.needs); });
-    connection.call('needs.list', {}).then(result => setNeeds(result.needs), failure => setError(errorText(failure)));
-    return off;
-  }, [connection]);
-  return {needs, error};
+    setSource(undefined);
+    if (!enabled) return;
+    let current = true, receivedEvent = false;
+    const off = connection.on(event => {
+      if (event.type !== 'needs' || !current) return;
+      receivedEvent = true;
+      setSource({connection, needs: event.needs, error: null});
+    });
+    connection.call('needs.list', {}).then(result => {
+      if (current && !receivedEvent) setSource({connection, needs: result.needs, error: null});
+    }, failure => {
+      if (current && !receivedEvent) setSource({connection, needs: null, error: errorText(failure)});
+    });
+    return () => { current = false; off(); };
+  }, [connection, enabled]);
+  const visible = enabled && source?.connection === connection ? source : undefined;
+  return {needs: visible?.needs ?? null, error: visible?.error ?? null};
 }
 
 /** How many approvals and questions wait across chats, for the Needs you tab's badge (0 while not connected). */

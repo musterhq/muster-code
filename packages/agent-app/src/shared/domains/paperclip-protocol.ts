@@ -139,7 +139,7 @@ export interface WorkspaceRun {
 export type InboxKind = 'review' | 'blocked' | 'approval' | 'question' | 'failed_run' | 'agent_error' | 'mention' | 'mail' | 'budget' | 'checkout' | 'other';
 /** `group` is the project it belongs to (the Inbox groups by it); `source` says whether it came from Paperclip or Muster. */
 /** `chatIds`: a Muster task's run chats. The Inbox lists and counts the task, not those chats again. */
-export interface WorkspaceInboxItem { id: string; kind: InboxKind; /** The org (company) a server item belongs to, so one Inbox over several orgs can tag each row. */ org?: { id: string; name: string }; /** A Paperclip approval this row stands for: decided from the row. */ approvalId?: string; approvalVerbs?: ApprovalDecision[]; /** A check-out of this Mac that has sat idle for days: the row offers Hand back, Release and Keep (`taskId` is the task). */ checkout?: { days: number }; title: string; why: string; severity: 'critical' | 'high' | 'medium' | 'low'; at: string; taskId: string | null; agentId: string | null; runId: string | null; group?: string; source?: WorkspaceSource; projectId?: string | null; chatIds?: string[]; /** Listed by the server's own attention feed, which already limits it to what the signed-in board user may act on. */ scoped?: boolean }
+export interface WorkspaceInboxItem { /** Live local request, distinct from a server approval. */ requestId?:string; id: string; kind: InboxKind; /** The org (company) a server item belongs to, so one Inbox over several orgs can tag each row. */ org?: { id: string; name: string }; /** A Paperclip approval this row stands for: decided from the row. */ approvalId?: string; approvalVerbs?: ApprovalDecision[]; /** A check-out of this Mac that has sat idle for days: the row offers Hand back, Release and Keep (`taskId` is the task). */ checkout?: { days: number }; title: string; why: string; severity: 'critical' | 'high' | 'medium' | 'low'; at: string; taskId: string | null; agentId: string | null; runId: string | null; group?: string; source?: WorkspaceSource; projectId?: string | null; chatIds?: string[]; /** Listed by the server's own attention feed, which already limits it to what the signed-in board user may act on. */ scoped?: boolean }
 export interface WorkspaceGoal { id: string; title: string; status: string; level: string | null; parentId?: string | null; ownerAgentId?: string | null }
 /** A Paperclip approval waiting on the board (a hire, a CEO strategy, a budget override, a board request). Decided only by you. */
 export interface WorkspaceApproval {
@@ -168,7 +168,7 @@ export interface WorkspaceSnapshot {
   fetchedAt: string;
 }
 /** `runId`: the agent turn that wrote it, so the thread can show that turn's Receipt under the message. */
-export interface WorkspaceComment { id: string; author: { kind: 'agent' | 'user' | 'system'; id: string | null; label: string }; body: string; createdAt: string; runId?: string | null }
+export interface WorkspaceComment { /** Only set on the actual local run reply. */ runChatId?:string; id: string; author: { kind: 'agent' | 'user' | 'system'; id: string | null; label: string }; body: string; createdAt: string; runId?: string | null }
 
 /** One agent turn in the Ledger. Muster entries are hash-chained (`prevHash` → `hash`); Paperclip runs carry Paperclip's own usage and no chain.
  *  `history` entries are imported history (#190): turns that ran before the Ledger existed, rebuilt from saved chats and
@@ -476,7 +476,7 @@ export interface PaperclipCommands {
   /** `owners`: for a project the plan marked `ask`, whether it is `mine` (left alone) or `made` by the earlier import (updated). An unanswered one is skipped, never guessed. */
   'paperclip.import': { input: { mode?: PaperclipMode; baseUrl?: string; token?: string; companyId?: string; targets?: ImportTargets; owners?: Record<string, 'mine' | 'made'> }; output: PaperclipImportReport };
   /** Starts a Muster task's first run on its Roster agent's runner, in a new worktree of the project's folder (never the checkout itself). */
-  'paperclip.task.start': { input: { taskId: string }; output: TaskStartResult };
+  'paperclip.task.start': { input: { taskId: string; reviewedRevision?:number }; output: TaskStartResult };
 }
 /** Coalesced: at most one per second while watched (every 5 s otherwise, for the badge). `taskIds` lets an open thread refetch only when it changed. */
 export type PaperclipEvent = { type: 'projectsWorkspaceChanged'; scopes: ('tasks' | 'runs' | 'agents' | 'inbox' | 'config')[]; taskIds: string[] };

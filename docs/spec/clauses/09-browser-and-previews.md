@@ -16,6 +16,7 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-09-1000A](09-browser-and-previews.md#mus-spec-09-1000a) | A blank page omits the raw page title. One button reveals page tools without navigating. | [`blank browser keeps secondary tools behind one disclosure`](../../../packages/agent-app/tests/browser-components.tsx) |
 | [MUS-SPEC-09-942A](09-browser-and-previews.md#mus-spec-09-942a) | The address and page tools fit a narrow pane. | [`browser controls reflow without losing the website address`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
 | [MUS-SPEC-09-611A](09-browser-and-previews.md#mus-spec-09-611a) | A newly opened browser tab's view is given a white background colour. | [`web pages use a white background independent of the app theme`](../../../packages/agent-app/tests/browser-workspace.test.ts) |
 | [MUS-SPEC-09-629A](09-browser-and-previews.md#mus-spec-09-629a) | With a live browser preview card on screen, either the card clears the transcript text or the conversation pane has a reserve on that side; a reserve exists only when the card would otherwise cover text. | [`the visible browser preview never covers transcript text`](../../../packages/agent-app/tests/pip-components.tsx) |
@@ -511,4 +512,15 @@ Boundaries:
 - Test: `packages/agent-app/tests/finishing-919.browser.tsx::a manually dragged preview stays at the release point beyond the chat column`
 - Environment: Real browser in both themes with a controlled frame.
 - Known gaps: Positioning outside the application window.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-09-1000a"></a>
+#### MUS-SPEC-09-1000A: blank browser keeps secondary tools behind one disclosure
+
+- Precondition: A blank browser is open.
+- Action: Toggle page tools.
+- Expected result: A blank page omits the raw page title. One button reveals page tools without navigating.
+- Test: `packages/agent-app/tests/browser-components.tsx::blank browser keeps secondary tools behind one disclosure`
+- Environment: Renderer with browser bridge.
+- Known gaps: Native view composition tested separately.
 - Evidence: UNVERIFIED

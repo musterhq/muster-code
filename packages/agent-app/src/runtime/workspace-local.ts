@@ -94,11 +94,27 @@ export class LocalWorkspace {
   private rosterAgents(read: ProjectRead, mine: readonly WorkspaceTask[]): WorkspaceAgent[] {
     const imported = new Map(this.roster(read.project.id).map(r => [r.memberId, r]));
     const members = this.rosterMembers(read), ids = new Set(members.map(m => m.id)), paused = read.work.scheduler.paused;
-    const lastActive = (agentId: string) => read.work.tasks.items.filter(t => mine.find(x => x.id === t.id)?.assigneeId === agentId).flatMap(t => t.attempts).map(a => a.endedAt ?? a.startedAt).sort().at(-1) ?? null;
+    // Group once per project. Each member previously scanned all tasks and looked
+    // up each row again for every activity timestamp.
+    const ownedBy=new Map<string,WorkspaceTask[]>(), latest=new Map<string,string>();
+    const records=new Map(read.work.tasks.items.map(t=>[t.id,t]));
+    const failures=new Set<string>();
+    for(const item of mine){
+      if(!item.assigneeId)continue;
+      const id=item.assigneeId, group=ownedBy.get(id)??[];
+      group.push(item);ownedBy.set(id,group);
+      const record=records.get(item.id);
+      if(item.status==='blocked'&&record?.state==='failed')failures.add(id);
+      for(const attempt of record?.attempts??[]){
+        const stamp=attempt.endedAt??attempt.startedAt;
+        if(stamp>(latest.get(id)??''))latest.set(id,stamp);
+      }
+    }
+    const lastActive=(id:string)=>latest.get(id)??null;
     const out: WorkspaceAgent[] = members.map(m => {
-      const r = imported.get(m.id), id = memberAgentId(m.id), owned = mine.filter(t => t.assigneeId === id);
+      const r = imported.get(m.id), id = memberAgentId(m.id), owned = ownedBy.get(id)??[];
       const boss = m.reportsTo ?? r?.reportsToMemberId ?? null;
-      const failed = owned.some(t => t.status === 'blocked' && read.work.tasks.items.find(x => x.id === t.id)?.state === 'failed');
+      const failed = failures.has(id);
       return {
         id, name: m.name, role: r?.role ?? 'agent', title: m.title ?? r?.title ?? null, model: m.runner?.model ?? r?.runner?.model ?? null, adapter: r?.runner?.runtime ?? m.runner?.providerId ?? 'muster', source: 'local',
         status: m.pendingAt ? 'pending' : paused || m.pausedAt ? 'paused' : owned.some(t => t.live) ? 'running' : failed ? 'error' : 'idle',
@@ -305,10 +321,10 @@ export function localInbox(reads: readonly { project: ProjectDetails; work: Proj
   for (const read of reads) for (const task of read.work.tasks.items) {
     const view = byId.get(task.id);
     if (!view) continue;
-    const kind = task.state === 'needs-input' ? 'question' : task.state === 'review' || task.state === 'implemented' ? 'review' : task.state === 'blocked' ? 'blocked' : task.state === 'failed' ? 'failed_run' : null;
+    const kind = task.state === 'needs-input' ? task.waitingRequest?.kind ?? 'question' : task.state === 'review' || task.state === 'implemented' ? 'review' : task.state === 'blocked' ? 'blocked' : task.state === 'failed' ? 'failed_run' : null;
     if (!kind) continue;
-    const why = kind === 'question' ? 'The agent is waiting for your answer.' : kind === 'review' ? 'Ready for your review and verification.' : kind === 'failed_run' ? task.runError || task.attempts[0]?.error || 'The last run failed.' : 'Blocked until a dependency or you unblock it.';
-    items.push({ id: `task:${task.id}`, kind, title: `${view.key} · ${task.title}`, why, severity: kind === 'question' || task.priority <= 1 ? 'high' : 'medium', at: task.updatedAt, taskId: task.id, agentId: view.assigneeId, runId: runs.find(r => r.taskId === task.id)?.id ?? null, projectId: read.project.id, group: read.project.name, source: 'local', chatIds: [...new Set(task.attempts.map(a => a.chatId).filter(Boolean))] });
+    const why = kind === 'approval' ? 'Review the requested action before the agent continues.' : kind === 'question' ? 'The agent is waiting for your answer.' : kind === 'review' ? 'Ready for your review and verification.' : kind === 'failed_run' ? task.runError || task.attempts[0]?.error || 'The last run failed.' : 'Blocked until a dependency or you unblock it.';
+    items.push({ id: `task:${task.id}`, ...(task.waitingRequest?{requestId:task.waitingRequest.id}:{}), kind, title: `${view.key} · ${task.title}`, why, severity: kind === 'approval' || kind === 'question' || task.priority <= 1 ? 'high' : 'medium', at: task.updatedAt, taskId: task.id, agentId: view.assigneeId, runId: runs.find(r => r.taskId === task.id)?.id ?? null, projectId: read.project.id, group: read.project.name, source: 'local', chatIds: [...new Set(task.attempts.map(a => a.chatId).filter(Boolean))] });
   }
   items.push(...mailInbox(mail, new Map(reads.map(r => [r.project.id, r.project.name]))));
   const rank = { critical: -1, high: 0, medium: 1, low: 2 } as const;

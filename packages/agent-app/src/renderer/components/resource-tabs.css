@@ -257,3 +257,19 @@ img.workspace-tab-favicon { width: 14px; height: 14px; }
 .files-explorer .tree-row[aria-current] { background: var(--bg-active); color: var(--text); }
 .changes-tab .change-row { min-height: 28px; border-radius: var(--radius-6); }
 @media (prefers-reduced-motion: reduce) { .workspace-tabs .workspace-tab, .workspace-tabs .workspace-tab-close, .workspace-tabs-shell::before, .workspace-tabs-shell::after, .resource-separator { transition: none; } }
+
+/* Keep the selected title legible when all four project tools are open. */
+@container (max-width:600px) {
+  .workspace-tabs:has(.workspace-tab:nth-child(4)) .workspace-tab:not(.is-active) {
+    flex:0 0 38px; min-width:38px; padding:0 11px;
+  }
+  .workspace-tabs:has(.workspace-tab:nth-child(4)) .workspace-tab:not(.is-active) :is(.workspace-tab-title,.workspace-tab-close) {
+    position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%);
+  }
+  .workspace-tabs:has(.workspace-tab:nth-child(4)) .workspace-tab.is-active { min-width:128px; }
+}
+@container (max-width:600px) {
+  .workspace-tabs:has(.workspace-tab:nth-child(4)) .workspace-tab:not(.is-active) .workspace-tab-close:focus-visible {
+    position:absolute; inset:5px auto auto 9px; width:20px; height:20px; clip-path:none; background:var(--bg);
+  }
+}

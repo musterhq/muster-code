@@ -8,6 +8,9 @@ on:
     paths:
       - "packages/mobile/**"
       - "packages/agent-app/src/shared/mobile/**"
+      - "packages/agent-app/src/shared/rich-block.ts"
+      - "packages/agent-app/src/shared/rich-fence.ts"
+      - "packages/agent-app/src/shared/inline-workflow.ts"
       - ".github/workflows/mobile-android-apk.yml"
   workflow_dispatch:
 

@@ -6,6 +6,7 @@ import {Modal, Pressable, ScrollView, StyleSheet, Text, View} from 'react-native
 import {EnrichedMarkdownText} from 'react-native-enriched-markdown';
 import * as Clipboard from 'expo-clipboard';
 import {splitBlocks, sameBlock, type Block} from '../markdown/blocks';
+import {InlineVisual, VisualDetail, visualFor} from './InlineVisual';
 import {haptics} from '../haptics';
 import {reportRender} from '../perf';
 import {font, radius, space, themed, touch, type, useTheme, type Palette} from '../theme';
@@ -48,6 +49,9 @@ function CodeBlock({lang, code}: {lang: string; code: string}) {
 function CardBlock({block, onOpen}: {block: Card; onOpen(block: Card): void}) {
   const styles = useStyles();
   const title = CARD_TITLE[block.card];
+  const visual=useMemo(()=>visualFor(block),[block]);
+  if(visual)return <Pressable accessibilityRole="button" accessibilityLabel={`${title}, open full screen`} accessibilityHint={visual.description}
+    onPress={()=>onOpen(block)} style={styles.preview}><InlineVisual visual={visual}/></Pressable>;
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={`${title}, open full screen`} disabled={block.open} onPress={() => onOpen(block)} style={styles.card}>
       <View style={styles.codeHead}><Text style={styles.lang}>{title}</Text><Text style={styles.copy}>{block.open ? 'Writing…' : '⤢'}</Text></View>
@@ -79,8 +83,7 @@ export const Markdown = memo(function Markdown({text}: {text: string}) {
               <Text style={styles.fullTitle}>{CARD_TITLE[full.card]}</Text>
               <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={() => setFull(null)} hitSlop={10} style={styles.close}><Text style={styles.copy}>Done</Text></Pressable>
             </View>
-            <Text style={styles.note}>{`The ${CARD_TITLE[full.card].toLowerCase()}'s source, as the agent wrote it (${full.lang}).`}</Text>
-            <ScrollView horizontal contentContainerStyle={styles.codeBody}><ScrollView><Text style={styles.codeText} selectable>{full.code}</Text></ScrollView></ScrollView>
+            <VisualDetail block={full}/>
           </View>
         </Modal>
       ) : null}
@@ -89,6 +92,7 @@ export const Markdown = memo(function Markdown({text}: {text: string}) {
 });
 const useStyles = themed(c => StyleSheet.create({
   blocks: {gap: space.s},
+  preview: {paddingVertical: space.s},
   prose: {flexShrink: 1},
   code: {backgroundColor: c.code, borderRadius: radius.well, overflow: 'hidden'},
   codeHead: {flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: space.m, paddingTop: space.s},

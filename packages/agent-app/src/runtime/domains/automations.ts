@@ -17,7 +17,6 @@ import { device } from '../../shared/device-noun.ts';
 
 /** Scheduler clock; tests shorten the tick and move `now`. */
 export const automationTiming = { tickMs: 30_000, firstTickMs: 1_000, now: () => Date.now(), graceMs: 150_000, watchCooldownMs: AUTOMATION_WATCH_COOLDOWN_MS, watchQuietMs: 5_000, repoPollMs: AUTOMATION_REPO_POLL_MS, repoMaxBackoffMs: AUTOMATION_REPO_MAX_BACKOFF_MS, /** The webhook listener's preferred loopback port (0: any free one; tests use 0). */ webhookPort: 47831, /** Tests only: a secret store override. */ secrets: undefined as (() => { secureStorage(): boolean; set(id: string, value: unknown): unknown; get(id: string): string | undefined; clear(id: string): unknown }) | undefined };
-const ACTIVE: readonly AutomationRunStatus[] = ['queued', 'awaiting', 'running'];
 const MODES: readonly ChatPermissionMode[] = ['read-only', 'workspace', 'full'];
 const PASSED = 'That time has already passed. Choose a time in the future.';
 const ID = /^[a-zA-Z0-9_-]{1,128}$/;
@@ -212,10 +211,27 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
     }
     return out;
   }
+  // A pending decision belongs to the occurrence and the config that produced it.
+  // Retire stale decisions on edit and on startup (including older persisted gates).
+  function retireChangedRuns(automationId:string):void {
+    const automation=row(automationId);
+    if(!automation)return;
+    for(const run of activeRuns(automationId)){
+      if(run.status==='running'||run.version===automation.version)continue;
+      db.prepare(`UPDATE automation_gates SET status='superseded',decided_at=? WHERE run_id=? AND status='pending'`).run(iso(),run.id);
+      finish(run.id,'skipped','Automation changed before this run started.');
+      if(run.status==='awaiting')ctx.emit({type:'workChanged',projectId:null,scopes:['inbox']});
+    }
+  }
   async function decideGate(gateId: string, approve: boolean): Promise<{ ok: true; run?: AutomationRun }> {
     const g = gateRow(gateId);
     if (!g) throw new Error('That approval was already decided.');
     const automation = row(g.automation_id), run = runRow(g.run_id);
+    if(automation && run && run.version!==automation.version){
+      retireChangedRuns(automation.id);
+      throw new Error('This automation changed. The previous request is no longer active.');
+    }
+    if(run && run.status!=='awaiting')throw new Error('That approval was already decided.');
     db.prepare(`UPDATE automation_gates SET status = ?, decided_at = ? WHERE id = ?`).run(approve ? 'approved' : 'declined', iso(), g.id);
     ctx.emit({ type: 'workChanged', projectId: null, scopes: ['inbox'] });
     if (!automation || !run) { if (run) finish(run.id, 'skipped', 'The automation was deleted.'); broadcast(); return { ok: true }; }
@@ -292,14 +308,16 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
 
   function view(automation: AutomationRow): AutomationView {
     const value = toAutomation(automation), now = automationTiming.now();
-    const recent = db.prepare('SELECT * FROM automation_runs WHERE automation_id = ? ORDER BY scheduled_for DESC LIMIT 8').all(automation.id) as unknown as RunRow[];
-    const live = (run: RunRow) => run.status === 'queued' || run.status === 'running';
-    const active = recent.find(live), last = recent.find(run => !ACTIVE.includes(run.status as AutomationRunStatus));
+    // Skips can accumulate while a decision is pending. Never infer liveness from a page of history.
+    const current=activeRuns(automation.id);
+    const active=current.find(r=>r.status==='running') ?? current.find(r=>r.status==='awaiting') ?? current[0];
+    const last=db.prepare(`SELECT * FROM automation_runs WHERE automation_id=? AND status NOT IN ('queued','awaiting','running')
+      ORDER BY scheduled_for DESC LIMIT 1`).get(automation.id) as RunRow|undefined;
     let next: number | null = null;
     if (!value.paused) try { next = nextOccurrence(value.schedule, value.timezone, Math.max(now, automation.cursor), automation.anchor); } catch { next = null; }
     let issues: string[] = [];
     try { issues = issuesFor(value.target, value.permissionMode, value.schedule); } catch { issues = []; }
-    const ext = extFor(automation.id), awaiting = Number((db.prepare(`SELECT COUNT(*) AS n FROM automation_runs WHERE automation_id = ? AND status = 'awaiting'`).get(automation.id) as { n: number }).n);
+    const ext = extFor(automation.id), awaiting = current.filter(run=>run.status==='awaiting').length;
     // #845: once the scheduler has passed a once time (it ran, or was recorded as missed) the automation is done, not gone.
     let done = false;
     if (value.schedule.kind === 'once' && !active) try { done = nextOccurrence(value.schedule, value.timezone, automation.cursor) === null; } catch { done = false; }
@@ -390,6 +408,27 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
   }
 
   interface RunExtra { vars?: Record<string, string>; fp?: string | null }
+  /** Store the run and its decision together, including when the same queued
+   * occurrence is promoted after a restart. Never create a second occurrence. */
+  function holdForApproval(automation:AutomationRow, create:()=>RunRow|undefined):RunRow|undefined {
+    db.exec('SAVEPOINT hold_automation');
+    let held:RunRow|undefined;
+    try{
+      held=create();
+      if(held)db.prepare(`INSERT INTO automation_gates (id,automation_id,run_id,trigger,vars,status,created_at,decided_at)
+        VALUES (?,?,?,?,?,'pending',?,NULL)`).run(randomUUID(),automation.id,held.id,held.trigger,runExtOf(held.id)?.vars??'{}',iso());
+      db.exec('RELEASE hold_automation');
+    }catch(error){
+      db.exec('ROLLBACK TO hold_automation; RELEASE hold_automation');
+      throw error;
+    }
+    if(held){
+      const target=toAutomation(automation).target;
+      broadcast();
+      ctx.emit({type:'workChanged',projectId:target.kind==='task'||target.kind==='new'?target.projectId??null:null,scopes:['inbox']});
+    }
+    return held;
+  }
   /** Starts (or skips, or queues, or holds for approval) one occurrence. Returns undefined when that occurrence already has a run. */
   function start(automation: AutomationRow, scheduledFor: number, trigger: AutomationTrigger, reason?: string, extra?: RunExtra): RunRow | undefined {
     const value = toAutomation(automation), active = activeRuns(automation.id);
@@ -405,9 +444,7 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
     }
     // The approval gate holds every automatic firing; Run now is you, so it needs no approval.
     if (trigger !== 'manual' && extFor(automation.id).approval) {
-      const held = keep(insertRun(automation, scheduledFor, trigger, 'awaiting', reason ?? 'Waiting for your approval.'));
-      if (held) { db.prepare('INSERT INTO automation_gates (id, automation_id, run_id, trigger, vars, status, created_at, decided_at) VALUES (?, ?, ?, ?, ?, ?, ?, NULL)').run(randomUUID(), automation.id, held.id, trigger, JSON.stringify(extra?.vars ?? {}), 'pending', iso()); broadcast(); ctx.emit({ type: 'workChanged', projectId: value.target.kind === 'task' || value.target.kind === 'new' ? value.target.projectId ?? null : null, scopes: ['inbox'] }); }
-      return held;
+      return holdForApproval(automation,()=>keep(insertRun(automation,scheduledFor,trigger,'awaiting',reason??'Waiting for your approval.')));
     }
     const run = keep(insertRun(automation, scheduledFor, trigger, 'running', reason));
     if (run) void dispatch(automation, run);
@@ -429,10 +466,19 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
     const automation = row(automationId);
     if (!automation) return;
     const active = activeRuns(automationId), queued = active.find(run => run.status === 'queued');
-    if (!queued || active.some(run => run.status === 'running')) return;
+    if (!queued || active.some(run => run.status === 'running' || run.status === 'awaiting')) return;
+    if(queued.version!==automation.version){finish(queued.id,'skipped','Automation changed before the queued run started.');return;}
     const target = toAutomation(automation).target;
     if (target.kind === 'chat' && busy(target.chatId)) return;
-    db.prepare(`UPDATE automation_runs SET status = 'running' WHERE id = ?`).run(queued.id);
+    if(queued.trigger!=='manual' && extFor(automation.id).approval){
+      holdForApproval(automation,()=>{
+        const changed=db.prepare(`UPDATE automation_runs SET status='awaiting',reason=? WHERE id=? AND status='queued'`)
+          .run('Waiting for your approval.',queued.id).changes;
+        return changed?runRow(queued.id):undefined;
+      });
+      return;
+    }
+    if(!db.prepare(`UPDATE automation_runs SET status='running',started_at=? WHERE id=? AND status='queued'`).run(iso(),queued.id).changes)return;
     void dispatch(automation, { ...queued, status: 'running' });
   }
 
@@ -493,6 +539,7 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
     timer.unref?.();
   };
   // Leftovers of a previous process are settled once, here, before the first tick: never by a tick that could see a live run.
+  for(const a of rows())retireChangedRuns(a.id);
   reconcile();
   loop(automationTiming.firstTickMs);
 
@@ -630,6 +677,7 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
         // A new schedule starts counting from now: no backfill of occurrences the old one would have had.
         const rescheduled = current.schedule !== JSON.stringify(input.schedule) || current.timezone !== input.timezone;
         save({ ...current, ...(rescheduled ? { anchor: now, cursor: now } : {}) }, input, raw.acknowledgeFullAccess === true, current.version + 1);
+        retireChangedRuns(current.id);
         return view(row(current.id)!);
       },
       'automations.delete': raw => {

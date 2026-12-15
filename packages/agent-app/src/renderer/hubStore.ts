@@ -15,15 +15,16 @@ import { invoke, subscribe } from './bridge';
 import { openHubScreen } from './store';
 
 export type HubPage = 'mywork' | 'inbox' | 'ledger' | 'agent' | 'task' | 'project' | 'dashboard' | 'tasks' | 'roster' | 'outputs' | 'run';
-export interface HubRoute { page: HubPage; arg: string | null; from: HubPage | null; fromArg: string | null }
+export interface HubRoute { requestId?:string; page: HubPage; arg: string | null; from: HubPage | null; fromArg: string | null }
 
 // --- route ---------------------------------------------------------------------------------------------------------
 let route: HubRoute = { page: 'inbox', arg: null, from: null, fromArg: null };
 const routeListeners = new Set<() => void>();
 /** `from`: where the page was opened from when that is not the current hub page (a project's page on the Projects
  *  screen), so the breadcrumb leads back there. */
-export function openHub(page: HubPage, arg: string | null = null, from?: { page: HubPage; arg: string | null }): void {
+export function openHub(page: HubPage, arg: string | null = null, from?: { page: HubPage; arg: string | null },requestId?:string): void {
   route = from ? { page, arg, from: from.page, fromArg: from.arg } : route.page === page ? { page, arg, from: route.from, fromArg: route.fromArg } : { page, arg, from: route.page, fromArg: route.arg };
+  if(page==='task' && requestId)route={...route,requestId};
   for (const l of routeListeners) l();
   openHubScreen();
 }

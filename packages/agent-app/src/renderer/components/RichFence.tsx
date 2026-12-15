@@ -67,11 +67,16 @@ export function RichPreload({kind}: {kind: RichKind}): null {
   return null;
 }
 
+/** A task thread has its own adjacent pane. The chat workspace is suspended there. */
+export type TaskVisual = {kind: RichKind; source: string; chatId?: string};
+export const TaskVisualContext = React.createContext<((visual:TaskVisual)=>void)|null>(null);
+
 export const RichFence = React.memo(function RichFence({kind, source, variant = 'inline', chatId}: {kind: RichKind; source: string; variant?: 'inline' | 'tab'; chatId?: string}): React.ReactElement {
   const [, setGeneration] = React.useState(0);
   const retryLoad = React.useCallback(() => setGeneration(value => value + 1), []);
   const Body = bodyOf(kind);
-  const open = React.useMemo(() => variant === 'tab' ? undefined : () => openRichTab(kind, source), [kind, source, variant]);
+  const showInTask=React.useContext(TaskVisualContext);
+  const open = React.useMemo(() => variant === 'tab' ? undefined : () => showInTask ? showInTask({kind,source,chatId}) : openRichTab(kind, source), [kind, source, variant, showInTask, chatId]);
   const title = React.useMemo(() => richTitleOf(kind, source), [kind, source]);
   if (!Body) return <RichBlock kind={kind} title={title} status="error" variant={variant} source={source} error={{message: `This app cannot show a ${kind} yet`}}>{null}</RichBlock>;
   return <AreaBoundary area={`this ${kind}`} scope="item" resetKey={source}>

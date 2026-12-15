@@ -101,3 +101,14 @@ div.composer .composer-input.is-secret { -webkit-text-security: disc; }
 .composer-follow-up .composer-ghost-hint { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .composer-follow-up kbd { flex: none; height: 18px; padding: 0 4px; border: 1px solid var(--hairline); border-radius: var(--radius-6); color: var(--text-faint); font: var(--fs-11)/16px var(--ui); }
 .composer-follow-up:hover .composer-ghost-hint { opacity: .7; }
+
+/* Keep the terminal control whole when a project and a model share the row. */
+@container (max-width:760px) {
+  .composer-project:has(+ .composer-terminals) { max-width:112px; }
+  .composer-project + .composer-terminals > span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+}
+.group-recipients,.group-author { display:flex; align-items:center; gap:7px; font-size:var(--fs-13); }
+.group-recipients { padding:8px 12px 0; color:var(--text-dim); overflow-wrap:anywhere; }
+.group-author { margin:12px 0 6px; color:var(--text); font-weight:600; }
+.group-author:hover { color:var(--accent); }
+.group-author span { display:grid; place-items:center; width:24px; height:24px; border-radius:50%; background:color-mix(in srgb,var(--accent) 18%,var(--bg)); color:var(--accent); }

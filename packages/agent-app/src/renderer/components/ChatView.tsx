@@ -143,6 +143,9 @@ function TimelineCardImpl({ item, nextAt, reveal, turn, tail=false, actions, edi
       if (plan) return <PlanCard item={item}/>;
       return (
         <div className="msg msg-assistant">
+          {typeof item.data?.agentName==='string'&&typeof item.data?.sourceChatId==='string'&&<button type="button" className="group-author" title="Open agent run" onClick={()=>void selectChat(String(item.data?.sourceChatId))}>
+            <span aria-hidden="true">{item.data.agentName.slice(0,1)}</span>{item.data.agentName}
+          </button>}
           <MessageBody text={item.text} animate linkFiles reports chatId={item.chatId} />
           {gallery&&<TurnGallery chatId={item.chatId} paths={gallery}/>}
           {meta&&<MessageMeta text={item.text} createdAt={item.createdAt} label="Copy response" actions={actions}/>}

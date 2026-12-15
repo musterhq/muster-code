@@ -54,13 +54,13 @@ export const LAN_OPEN_MS = 1500;
 export const LAN_SESSION_MS = 3000;
 export const phoneUrl = (relayUrl: string, route: string): string => `${relayUrl.replace(/\/+$/, '')}/v1/phone/${route}`;
 
-export const CODE_ALREADY_USED = 'This pairing code was already used by another phone. On your computer, check Settings › Integrations › Phone: if a phone you don’t recognise is waiting or listed, reject or revoke it, then start pairing again.';
+export const CODE_ALREADY_USED = 'This pairing code was already used by another phone. On your computer, check Settings › Phone: if a phone you don’t recognise is waiting or listed, reject or revoke it, then start pairing again.';
 export const closeError = (code: number, reason: string, mode: ChannelMode): MobileError => {
   const kind = CLOSE_REASON[code];
   if (kind === 'pairing-failed' && reason === 'code-used') return new MobileError('pairing-failed', CODE_ALREADY_USED);
   if (kind === 'pairing-failed' && reason === 'rejected') return new MobileError('pairing-failed', 'Pairing was rejected on your computer.');
   if (kind === 'pairing-failed' || (mode === 'pair' && kind !== 'offline' && kind !== undefined)) return new MobileError('pairing-failed', 'Pairing failed: the code has expired or does not match. Start pairing again on your computer.');
-  if (kind === 'revoked') return new MobileError('revoked', 'This phone is no longer paired with that computer. Pair it again from Settings › Integrations › Phone.');
+  if (kind === 'revoked') return new MobileError('revoked', 'This phone is no longer paired with that computer. Pair it again from Settings › Phone.');
   if (kind === 'offline') return new MobileError('offline', 'Your computer is not connected right now. Make sure Muster is open on it.');
   return new MobileError('closed', reason || 'The connection closed.');
 };

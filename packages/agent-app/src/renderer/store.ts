@@ -69,6 +69,7 @@ export interface WorkspaceTab {
   scope?:ScopedComputerRef;
   /** kind: 'git' (History) — a commit to select when the view opens (a blame gutter click). */
   sha?: string;
+  projectShell?: boolean;
   browserProfileId?: string;
   url?: string;
   folderId?: string;
@@ -104,7 +105,7 @@ export interface Notice {
   /** A live countdown: the message is re-rendered every second from `format(secondsLeft)` until `endsAt` (ms since epoch). */
   countdown?: { endsAt: number; format: (seconds: number) => string };
 }
-export type SettingsSection = 'general' | 'appearance' | 'chat' | 'providers' | 'models' | 'memory' | 'plugins' | 'environments' | 'automations' | 'integrations' | 'shortcuts' | 'diagnostics' | 'storage' | 'server';
+export type SettingsSection = 'phone' | 'general' | 'appearance' | 'chat' | 'providers' | 'models' | 'memory' | 'plugins' | 'environments' | 'automations' | 'integrations' | 'shortcuts' | 'diagnostics' | 'storage' | 'server';
 
 export type FileBody = {native?: boolean; text: string; truncated: boolean; revision?: string; encodingWarning?: boolean; asset?: Commands['files.asset']['output']; document?:Commands['files.document']['output']; workbook?:Commands['files.workbook']['output']};
 

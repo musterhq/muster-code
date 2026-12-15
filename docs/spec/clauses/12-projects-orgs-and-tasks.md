@@ -16,6 +16,17 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-12-1007A](12-projects-orgs-and-tasks.md#mus-spec-12-1007a) | Existing answers survive and only missing deliveries replay. | [`restart repairs a missing group reply without resending or duplicating committed answers`](../../../packages/agent-app/tests/wave1-identity.test.ts) |
+| [MUS-SPEC-12-993A](12-projects-orgs-and-tasks.md#mus-spec-12-993a) | The team runs once, unrelated tasks stay idle, and the lead receives reviewed findings only after all dependencies are verified. | [`one reviewed team plan runs only its assignments and waits for verified evidence`](../../../packages/agent-app/tests/wave1-identity.test.ts) |
+| [MUS-SPEC-12-993B](12-projects-orgs-and-tasks.md#mus-spec-12-993b) | The named lead and specialist are editable before launch. Closing the plan starts no work. | [`preview assignments on project home before starting a team`](../../../packages/agent-app/tests/projects-parity-components.tsx) |
+| [MUS-SPEC-12-997A](12-projects-orgs-and-tasks.md#mus-spec-12-997a) | Open the workspace without leaving the project. Show its folder and avoid starting an unrelated shell. | [`project workspace offers scoped review, test browsing and terminal selection`](../../../packages/agent-app/tests/projects-parity-components.tsx) |
+| [MUS-SPEC-12-999A](12-projects-orgs-and-tasks.md#mus-spec-12-999a) | Only tagged agents run. Retrying the same message creates no duplicates and both replies retain their agent identity. | [`tag two project agents and get both answers in the original chat`](../../../packages/agent-app/tests/wave1-identity.test.ts) |
+| [MUS-SPEC-12-994A](12-projects-orgs-and-tasks.md#mus-spec-12-994a) | The task, team and reporting line appear immediately. A historical read occurs only on explicit expansion. Project settings filter to the matching section. | [`project home shows the current work and reporting line without fetching historical charts`](../../../packages/agent-app/tests/projects-parity-components.tsx) |
+| [MUS-SPEC-12-984B](12-projects-orgs-and-tasks.md#mus-spec-12-984b) | Show the file being approved. | [`file approvals show the complete path and all decision controls in a narrow task`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
+| [MUS-SPEC-12-984A](12-projects-orgs-and-tasks.md#mus-spec-12-984a) | One request across tasks and Inbox. | [`a task approval has one live identity from Inbox to decision and becomes a review`](../../../packages/agent-app/tests/project-dispatch.test.ts) |
+| [MUS-SPEC-12-983A](12-projects-orgs-and-tasks.md#mus-spec-12-983a) | Render local task reports in place. | [`local agent reports render inside task replies while user examples stay source`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
+| [MUS-SPEC-12-982A](12-projects-orgs-and-tasks.md#mus-spec-12-982a) | Opening and saving a draft do not assign or start. Assignment saves the owner, then an explicit start uses the reviewed revision. | [`a local task delegation separates draft, assignment and start`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
+| [MUS-SPEC-12-982B](12-projects-orgs-and-tasks.md#mus-spec-12-982b) | An old review cannot create a run. A fresh review starts one run in a separate worktree. | [`a reviewed task cannot start after its owner changed`](../../../packages/agent-app/tests/project-dispatch.test.ts) |
 | [MUS-SPEC-12-948B](12-projects-orgs-and-tasks.md#mus-spec-12-948b) | The previous spend and history disappear before the next project responds. Failed requests display Unavailable and let the reader retry. | [`switching dashboards never shows another project’s ledger results`](../../../packages/agent-app/tests/projects-parity-components.tsx) |
 | [MUS-SPEC-12-948A](12-projects-orgs-and-tasks.md#mus-spec-12-948a) | The cards show the project scope and the checked time. The roster and task tiles open the matching project tab. | [`project dashboard tiles open the current project roster and tasks`](../../../packages/agent-app/tests/projects-parity-components.tsx) |
 | [MUS-SPEC-12-398A](12-projects-orgs-and-tasks.md#mus-spec-12-398a) | The row shows zero tasks without an in-progress badge. | [`a project with zero tasks does not claim work is in progress`](../../../packages/agent-app/tests/ui-sweep-dom.tsx) |
@@ -463,4 +474,125 @@ Boundaries:
 - Test: `packages/agent-app/tests/projects-parity-components.tsx::switching dashboards never shows another project’s ledger results`
 - Environment: Renderer with a controlled desktop bridge.
 - Known gaps: No remote server requests.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-982a"></a>
+#### MUS-SPEC-12-982A: a local task delegation separates draft, assignment and start
+
+- Precondition: An existing local task can be assigned to one of two active agents.
+- Action: Review the task, change its owner and start the reviewed revision.
+- Expected result: Opening and saving a draft do not assign or start. Assignment saves the owner, then an explicit start uses the reviewed revision.
+- Test: `packages/agent-app/tests/finishing-919.browser.tsx::a local task delegation separates draft, assignment and start`
+- Environment: Chrome with a controlled task and roster.
+- Known gaps: Hosted execution is independent of local delegation.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-982b"></a>
+#### MUS-SPEC-12-982B: a reviewed task cannot start after its owner changed
+
+- Precondition: An existing local task can be assigned to one of two active agents.
+- Action: Review the task, change its owner and start the reviewed revision.
+- Expected result: An old review cannot create a run. A fresh review starts one run in a separate worktree.
+- Test: `packages/agent-app/tests/project-dispatch.test.ts::a reviewed task cannot start after its owner changed`
+- Environment: Local service and a temporary Git repository with a scripted provider.
+- Known gaps: Hosted execution is independent of local delegation.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-983a"></a>
+#### MUS-SPEC-12-983A: Render local task reports in place
+
+- Precondition: A local task has a report fence in a user example and in a linked run response.
+- Action: Open its conversation.
+- Expected result: Only the linked answer uses the report renderer. The user example remains a code block.
+- Test: `packages/agent-app/tests/finishing-919.browser.tsx::local agent reports render inside task replies while user examples stay source`
+- Environment: Browser with controlled task data.
+- Known gaps: Page contents are verified separately in Electron.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-984a"></a>
+#### MUS-SPEC-12-984A: Keep one live decision across tasks and Inbox
+
+- Precondition: A local project agent requests command approval.
+- Action: Open its Inbox entry and task, respond once and wait for completion.
+- Expected result: The Inbox shows one approval bound to the task request. The task names the waiting chat. After the decision both release the pending request and the task enters review.
+- Test: `packages/agent-app/tests/project-dispatch.test.ts::a task approval has one live identity from Inbox to decision and becomes a review`
+- Environment: Local runtime, scripted provider, temporary repository.
+- Known gaps: Remote hosts have their own approval actions.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-984b"></a>
+#### MUS-SPEC-12-984B: Show the file being approved
+
+- Precondition: A file request carries a long worktree path.
+- Action: View the request at 320px.
+- Expected result: The full path, including the final filename, fits without horizontal clipping. Every decision is visible.
+- Test: `packages/agent-app/tests/finishing-919.browser.tsx::file approvals show the complete path and all decision controls in a narrow task`
+- Environment: Real browser at desktop and reduced motion settings.
+- Known gaps: Platform-specific path display conventions.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-994a"></a>
+#### MUS-SPEC-12-994A: project home shows the current work and reporting line without fetching historical charts
+
+- Precondition: An open local workspace has a team and assigned work.
+- Action: Open the relevant section and use its navigation and disclosure controls.
+- Expected result: The task, team and reporting line appear immediately. A historical read occurs only on explicit expansion. Project settings filter to the matching section.
+- Test: `packages/agent-app/tests/projects-parity-components.tsx::project home shows the current work and reporting line without fetching historical charts`
+- Environment: Renderer workflow with a controlled workspace.
+- Known gaps: Visual fit is checked separately in Electron.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-993a"></a>
+#### MUS-SPEC-12-993A: one reviewed team plan runs only its assignments and waits for verified evidence
+
+- Precondition: A local project has a lead, two specialists and independent pending work. Automatic dispatch is off.
+- Action: Queue two assignments, retry the request and verify each result in turn.
+- Expected result: The team runs once, unrelated tasks stay idle, and the lead receives reviewed findings only after all dependencies are verified.
+- Test: `packages/agent-app/tests/wave1-identity.test.ts::one reviewed team plan runs only its assignments and waits for verified evidence`
+- Environment: Local project service and scripted agent.
+- Known gaps: Live model quality varies.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-993b"></a>
+#### MUS-SPEC-12-993B: preview assignments on project home before starting a team
+
+- Precondition: A project has a lead and a report.
+- Action: Open the team plan and cancel.
+- Expected result: The named lead and specialist are editable before launch. Closing the plan starts no work.
+- Test: `packages/agent-app/tests/projects-parity-components.tsx::preview assignments on project home before starting a team`
+- Environment: Project renderer.
+- Known gaps: Device layout checked separately.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-997a"></a>
+#### MUS-SPEC-12-997A: project workspace offers scoped review, test browsing and terminal selection
+
+- Precondition: A local project has a folder with no chats.
+- Action: Open the tool picker on the dashboard, inspect its conversation target, then dismiss it.
+- Expected result: Open the workspace without leaving the project. Show its folder and avoid starting an unrelated shell.
+- Test: `packages/agent-app/tests/projects-parity-components.tsx::project workspace offers scoped review, test browsing and terminal selection`
+- Environment: Project renderer.
+- Known gaps: Native views checked separately in Electron.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-999a"></a>
+#### MUS-SPEC-12-999A: tag two project agents and get both answers in the original chat
+
+- Precondition: A local project chat has two roster agents.
+- Action: Address both and reopen the original conversation.
+- Expected result: Only tagged agents run. Retrying the same message creates no duplicates and both replies retain their agent identity.
+- Test: `packages/agent-app/tests/wave1-identity.test.ts::tag two project agents and get both answers in the original chat`
+- Environment: Local project service with scripted agents.
+- Known gaps: Hosted model responses vary.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1007a"></a>
+#### MUS-SPEC-12-1007A: restart repairs a missing group reply without resending or duplicating committed answers
+
+- Precondition: Two addressed agents finish and the process exits before recording delivery.
+- Action: Restart after one committed answer and one missing answer.
+- Expected result: Both original authors appear exactly once, without another attempt.
+- Test: `packages/agent-app/tests/wave1-identity.test.ts::restart repairs a missing group reply without resending or duplicating committed answers`
+- Environment: Local service with two real SQLite databases and a scripted provider.
+- Known gaps: Simulated interruption at the persistence boundary.
 - Evidence: UNVERIFIED

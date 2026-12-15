@@ -87,3 +87,22 @@
 .browser-profile > span:last-child { margin-left:auto; }
 @media (max-width:600px) { .browser-toolbar { gap:4px; padding:7px; } .browser-profile > span:last-child, .browser-profile-name { display:none; } }
 @media (prefers-reduced-motion:reduce) { .browser-icon,.browser-address-form,.browser-bar button,.browser-tab .browser-actions button { transition:none; } }
+
+.browser-tab .browser-toolbar { gap:6px; padding:8px; background:transparent; border:0; }
+.browser-tab .browser-address-form { flex:1 1 0; border:0; border-radius:var(--radius-full); padding:7px 12px; background:color-mix(in srgb,var(--text) 8%,var(--bg)); }
+.browser-tab .browser-address-form input { font-size:var(--fs-13); }
+.browser-address-form button:disabled { display:none; }
+.browser-tab .browser-tools[hidden] { display:none; }
+.browser-tab .browser-tools { flex:1 0 100%; justify-content:flex-start; gap:4px; }
+.browser-tab .browser-more { border-radius:50%; }
+.browser-more[aria-expanded=true] { background:var(--bg-active); }
+.browser-tab .browser-load-status,.browser-tab .browser-profile { border:0; background:transparent; }
+.browser-tab .browser-start button { display:grid; gap:14px; justify-items:center; padding:10px 20px; font-size:var(--fs-16); color:var(--text); }
+.browser-start button svg { color:var(--accent); transition:transform 150ms ease; }
+@media(prefers-reduced-motion:no-preference){.browser-start button:hover svg { transform:rotate(-15deg) scale(1.12); }}
+/* Reserve enough room to edit the URL beside navigation at the smallest split. */
+.browser-tab { container: browser-pane / inline-size; }
+@container browser-pane (max-width:320px) {
+  .browser-tab .browser-toolbar { gap:3px; padding-inline:5px; }
+  .browser-tab .browser-address-form { gap:4px; padding-inline:8px; }
+}

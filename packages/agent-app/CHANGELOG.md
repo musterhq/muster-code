@@ -5,6 +5,26 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+- Restore a completed agent reply after a restart without restarting the agent or duplicating a delivered message.
+- Find phone pairing in Settings after enabling Mobile companion. Preview the active light and dark themes, inspect setting details on demand and reconnect one computer from your phone.
+- On a paired phone, type @ to address project agents. Named replies appear together, and queued messages retain their recipients after reconnecting.
+- Mention project agents in chat to get named read-only responses. Toggle extra browser tools, try editable sandbox commands and read inline reports without a frame.
+- Open a code review, a test browser with separate project cookies, a project sandbox or a local terminal alongside the conversation.
+- Queue independent read-only assignments from a local project. A lead combines the findings once each result is verified.
+- Open local projects on goals, current tasks, decisions and reporting lines. Load historical charts on demand. Search project settings and expand app setup when needed.
+
+- See bar comparisons, numeric line charts and short workflows directly in phone replies. Open a chart to inspect its data or original source.
+
+- Respond to a current task’s approval or question in Projects on a paired phone. Ignore older request lists after a live event or reconnect.
+
+- Keep scheduled approvals visible after restart and give each queued automatic occurrence its own decision before dispatch. Editing an automation invalidates outstanding approvals for the previous version.
+
+- Open a pending local approval from the Inbox at the matching task request and distinguish it from a question.
+
+- Read sandboxed reports from local runs in their task thread and open charts, diagrams and reports beside the task.
+
+- Review the local task owner, worktree, access and budget before starting. Save an assignment draft or assign separately. A changed task needs another review.
+
 - Let a live preview move over the sidebar or composer and stay at the release point as new frames arrive.
 
 - Keep reply text aligned with the composer on systems that reserve space for scrollbars.

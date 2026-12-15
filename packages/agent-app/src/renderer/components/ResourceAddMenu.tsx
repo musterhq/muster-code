@@ -1,3 +1,4 @@
+import {toolsForProject,openProjectTool} from './ProjectWorkspace';
 import React, {useEffect, useId, useMemo, useRef, useState} from 'react';
 import {imeComposing} from '../ime';
 import {Popover} from '@base-ui/react/popover';
@@ -33,6 +34,7 @@ export function reopenClosedTab(tab: WorkspaceTab): void {
   const index = closed.findIndex(item => item.id === tab.id);
   if (index >= 0) closed.splice(index, 1);
   if (tab.kind === 'file' && tab.folderId && tab.path) void openFile(tab.folderId, tab.path, tab.line);
+  else if (tab.kind === 'browser' && tab.browserProfileId?.startsWith('test-')) openTab(tab);
   else if (tab.kind === 'browser') openBrowserTab(tab.url);
   else openTab(tab);
 }
@@ -83,6 +85,7 @@ function ResourceAddContent({close}: {close: () => void}): React.ReactElement {
     for (const entry of search.result?.entries.slice(0, 8) ?? []) list.push({id: `file:${entry.path}`, group: 'files', label: entry.name, detail: entry.path, icon: <FileTypeIcon path={entry.path}/>, run: act(() => void openFile(folder!.id, entry.path))});
     if (address) list.push({id: 'url', group: 'files', label: `Open ${address}`, detail: 'Browser', icon: <Globe size={14} aria-hidden="true"/>, run: act(() => openBrowserTab(address))});
     const kinds: Option[] = [
+      ...(chat?.projectId&&!chat.archived?toolsForProject.map(([label,Icon])=>({id:'project-'+label,group:'new' as const,label,detail:'Project',icon:<Icon size={14}/>,run:act(()=>openProjectTool(label))})):[]),
       {id: 'browser', group: 'new', label: 'Browser', icon: <Globe size={14} aria-hidden="true"/>, run: act(() => openBrowserTab())},
       {id: 'terminal', group: 'new', label: 'Terminal', detail: chat ? undefined : 'Starts with the chat', icon: <SquareTerminal size={14} aria-hidden="true"/>, disabled: !chat, run: act(() => chat && openTerminalTab(chat.id, 'Terminal', 'terminals'))},
       {id: 'files', group: 'new', label: 'Files', detail: folder ? folder.name : 'Choose a folder…', icon: <FileIcon size={14} aria-hidden="true"/>, run: act(() => folder ? openFilesTab(folder.id, folder.name) : void pickFolder())},
@@ -99,7 +102,7 @@ function ResourceAddContent({close}: {close: () => void}): React.ReactElement {
       // #363: simulators and emulators (desktop app only).
       ...(devicesAvailable() ? [{id: 'devices', group: 'new' as const, label: 'Devices', detail: 'iOS Simulators and Android Emulators', icon: <Smartphone size={14} aria-hidden="true"/>, run: act(() => openTab({id: DEVICES_TAB_ID, kind: 'device', title: 'Devices'}))}] : []),
     ];
-    list.push(...kinds.filter(option => !needle || option.label.toLowerCase().includes(needle)));
+    list.push(...kinds.filter(option => !(option.id==='terminal'&&chat?.projectId&&!chat.archived)&&(!needle||option.label.toLowerCase().includes(needle))));
     for (const tab of recentlyClosedTabs()) {
       if (needle && !`${tab.title} ${tab.path ?? ''} ${tab.url ?? ''}`.toLowerCase().includes(needle)) continue;
       list.push({id: `recent:${tab.id}`, group: 'recent', label: tab.title, detail: tab.kind === 'file' ? tab.path : tab.kind === 'browser' && tab.url !== 'about:blank' ? tab.url : undefined, icon: <ResourceTabIcon tab={tab} className="resource-add-icon"/>, run: act(() => reopenClosedTab(tab))});

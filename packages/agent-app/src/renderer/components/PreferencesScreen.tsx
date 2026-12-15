@@ -2,7 +2,7 @@ import {PhoneSettings} from './settings/PhoneSettings';
 import {DeviceSettings} from './devices/DeviceSettings';
 import React,{useEffect,useId,useLayoutEffect,useMemo,useRef,useState,useSyncExternalStore} from 'react';
 import {createPortal} from 'react-dom';
-import {Activity,ArrowLeft,ShieldCheck,Boxes,Link2,Brain,CalendarClock,Cpu,Download,HardDrive,Keyboard,MessageSquare,Palette,Puzzle,RotateCcw,Search,Server,SlidersHorizontal,Upload,X} from 'lucide-react';
+import {Info,Smartphone,Activity,ArrowLeft,ShieldCheck,Boxes,Link2,Brain,CalendarClock,Cpu,Download,HardDrive,Keyboard,MessageSquare,Palette,Puzzle,RotateCcw,Search,Server,SlidersHorizontal,Upload,X} from 'lucide-react';
 import {AUTO_ARCHIVE_DAYS,CHAT_TEXT_SIZES,TERMINAL_SHELL_NAMES,TEXT_SIZES,type AccessibilityOverride,type ChatTextSize,type AppSettings,type SettingKey,type TerminalShellOption} from '../../shared/domains/settings-protocol';
 import type {MemoryAutoRetain,MemoryConfigView} from '../../shared/domains/memory-protocol';
 import type {DictationConfigInput,DictationConfigView} from '../../shared/domains/dictation-protocol';
@@ -13,7 +13,7 @@ import {setTerminalDock,subscribeTerminalDock,terminalDock} from '../processSumm
 import {checkForUpdates,installExplanation,installLabel,installsInPlace,installUpdate,setAutoCheckUpdates,updateSummary,useUpdateStatus} from '../updates';
 import {copyText} from '../clipboard';
 import {DEFAULT_DIFF_PREFERENCES,clearGlobalDiffPreferences,hasGlobalDiffPreferences,saveGlobalDiffPreferences,useDiffPreferences,type DiffPreferences} from '../diff-preferences';
-import {useStore,useStoreSelector} from '../useStore';
+import {useStoreSlice,useStoreSelector} from '../useStore';
 import {restoreFocus} from '../focus';
 import {ProvidersScreen} from './ProvidersScreen';
 import {PluginsScreen} from './PluginsScreen';
@@ -42,7 +42,7 @@ import { device, deviceNoun } from '../../shared/device-noun.ts';
 import {ThemeRows} from './settings/ThemePicker';
 import './preferences-screen.css';
 
-const ICONS:Record<SettingsSection,React.ReactNode>={general:<SlidersHorizontal size={15}/>,appearance:<Palette size={15}/>,chat:<MessageSquare size={15}/>,providers:<Server size={15}/>,models:<Cpu size={15}/>,memory:<Brain size={15}/>,plugins:<Puzzle size={15}/>,environments:<Boxes size={15}/>,automations:<CalendarClock size={15}/>,integrations:<Link2 size={15}/>,shortcuts:<Keyboard size={15}/>,server:<ShieldCheck size={15}/>,diagnostics:<Activity size={15}/>,storage:<HardDrive size={15}/>};
+const ICONS:Record<SettingsSection,React.ReactNode>={phone:<Smartphone size={16}/>,general:<SlidersHorizontal size={15}/>,appearance:<Palette size={15}/>,chat:<MessageSquare size={15}/>,providers:<Server size={15}/>,models:<Cpu size={15}/>,memory:<Brain size={15}/>,plugins:<Puzzle size={15}/>,environments:<Boxes size={15}/>,automations:<CalendarClock size={15}/>,integrations:<Link2 size={15}/>,shortcuts:<Keyboard size={15}/>,server:<ShieldCheck size={15}/>,diagnostics:<Activity size={15}/>,storage:<HardDrive size={15}/>};
 const MAC=typeof navigator!=='undefined'&&/Mac/.test(navigator.platform||navigator.userAgent||'');
 
 const resetSetting=(key:SettingKey)=>{void invoke('settings.reset',{keys:[key]}).catch(cause=>notifyError(cause));};
@@ -54,8 +54,9 @@ function SettingProvenance({setting,title}:{setting:SettingKey;title:string}):Re
 
 function Row({title,description,scope,setting,children}:{title:string;description?:React.ReactNode;scope:string;setting?:SettingKey;children?:React.ReactNode}):React.ReactElement {
   const id=useId();
+  const [details,showDetails]=useState(false);
   return <div className="preference-row" role="group" aria-labelledby={id}>
-    <span className="preference-copy"><strong id={id}>{title}</strong>{description&&<span>{description}</span>}<span className="preference-scope">{scope}{setting&&<SettingProvenance setting={setting} title={title}/>}</span></span>
+    <span className="preference-copy"><span className="pref-title-line"><strong id={id}>{title}</strong><button type="button" className="pref-info" aria-label={'Details for '+title} aria-expanded={details} onClick={()=>showDetails(!details)}><Info size={14}/></button></span>{description&&<span>{description}</span>}{details&&<span className="preference-scope">{scope}{setting&&<SettingProvenance setting={setting} title={title}/>}</span>}</span>
     {children&&<span className="preference-control">{children}</span>}
   </div>;
 }
@@ -102,31 +103,40 @@ function GeneralSection({settings,set}:{settings:AppSettings;set:Setter}):React.
   const [confirmReset,setConfirmReset]=useState(false);
   const dock=useSyncExternalStore(subscribeTerminalDock,terminalDock);
   const [busy,setBusy]=useState<'export'|'import'|null>(null);
+  const [showSetup,setShowSetup]=useState(false);
   const exportFile=async():Promise<void>=>{setBusy('export');try{const {path}=await invoke('settings.export',{});if(path)notifySuccess(`Settings exported to ${path.split('/').pop()}`);}catch(cause){notifyError(cause,exportFile);}finally{setBusy(null);}};
   const importFile=async():Promise<void>=>{setBusy('import');try{const result=await invoke('settings.import',{});if(!result.cancelled)notifySuccess(`Imported ${result.applied.length} ${result.applied.length===1?'setting':'settings'}${result.ignored.length?` · ignored ${result.ignored.length} unknown`:''} · previous settings backed up`);}catch(cause){notifyError(cause);}finally{setBusy(null);}};
   return <>
-    <h3 className="preference-group-title">Setup checklist</h3>
+    <h3 className="preference-group-title">Messages</h3>
     <div className="preference-group">
-      <Row title="Setup checklist" scope={device().title+" · checked live"} description="Models, folders and optional capabilities. Reopen the guided setup at any step."/>
-      <SetupChecklist/>
-    </div>
-    <div className="preference-group">
-      <Row setting="general.defaultModel" title="Default model" scope="New chats · a Project can override this" description="New chats start with this model and reasoning level; each chat can still switch in the composer. If its provider stops being ready, new chats use the built-in default.">
+      <Row setting="general.defaultModel" title="Default model" scope="New chats · a Project can override this" description="Used for new chats unless the project chooses another model.">
         <DefaultModelPicker label="Default model" value={settings['general.defaultModel']} emptyLabel="Built-in default" onChange={value=>set('general.defaultModel',value)}/>
       </Row>
       <Row setting="general.sendKey" title="Send messages with" scope={device().title+" · message field"} description={settings['general.sendKey']==='enter'?'Enter sends. Shift+Enter starts a new line.':`${MAC?'⌘':'Ctrl+'}Enter sends (and steers a running turn). Enter starts a new line.`}>
         <Segmented label="Send messages with" value={settings['general.sendKey']} options={[{value:'enter',label:'Enter'},{value:'mod-enter',label:MAC?'⌘ Enter':'Ctrl+Enter'}]} onChange={value=>set('general.sendKey',value)}/>
       </Row>
-      <Row setting="general.spellcheck" title="Check spelling" scope={device().title+" · text you type"} description="Underline misspelled words in the message field and other text boxes.">
+      <Row setting="general.spellcheck" title="Check spelling" scope={device().title+" · text you type"} description="Underline misspelled words as you type.">
         <Switch label="Check spelling" checked={settings['general.spellcheck']} onChange={value=>set('general.spellcheck',value)}/>
       </Row>
-      <Row title="Default terminal location" scope={device().title+" · all chats"} description={`Choose where ${MAC?'⌘':'Ctrl+'}J and terminal actions open terminal tabs.`}>
+    </div>
+    <h3 className="preference-group-title">Terminal</h3>
+    <div className="preference-group">
+      <Row title="Default terminal location" scope={device().title+" · all chats"} description={`Open the terminal with ${MAC?'⌘':'Ctrl+'}J.`}>
         <Segmented label="Default terminal location" value={dock.placement} options={[{value:'pane',label:'Right'},{value:'panel',label:'Bottom'}]} onChange={value=>setTerminalDock(value==='panel'?{placement:'panel'}:{placement:'pane',open:false})}/>
       </Row>
-      <Row setting="terminal.shell" title="Integrated terminal shell" scope={device().title+" · new terminals"} description="The shell new terminal tabs start. A missing shell falls back to your login shell.">
+      <Row setting="terminal.shell" title="Integrated terminal shell" scope={device().title+" · new terminals"} description="New tabs use this shell when available.">
         <TerminalShellPicker value={settings['terminal.shell']} onChange={value=>set('terminal.shell',value)}/>
       </Row>
     </div>
+    {!isWebHost()&&<>
+      <h3 className="preference-group-title">Connected devices</h3>
+      <div className="preference-group">
+        <Row title="Mobile companion" scope="This computer" setting="integrations.phoneAccess" description={settings['integrations.phoneAccess']?'Turn off to disconnect all phones. Pairings are kept.':'Connect the Muster app on your phone. Each new device starts with read-only access.'}>
+          {settings['integrations.phoneAccess']&&<button type="button" className="settings-button secondary" onClick={()=>setSettingsSection('phone')}>Manage</button>}
+          <Switch label="Enable mobile companion" checked={!!settings['integrations.phoneAccess']} onChange={value=>set('integrations.phoneAccess',value)}/>
+        </Row>
+      </div>
+    </>}
     <NotificationsGroup settings={settings} set={set}/>
     <h3 className="preference-group-title">Conversations</h3>
     <div className="preference-group">
@@ -143,6 +153,10 @@ function GeneralSection({settings,set}:{settings:AppSettings;set:Setter}):React.
         <button type="button" className="settings-button secondary" onClick={()=>openImportConversations()}><Download size={14}/>Import…</button>
       </Row>
     </div>
+    <details className="settings-checklist" onToggle={event=>setShowSetup(event.currentTarget.open)}>
+      <summary>Setup checklist<span>Models, folders and permissions</span></summary>
+      {showSetup&&<SetupChecklist/>}
+    </details>
     <h3 className="preference-group-title">Settings file</h3>
     <div className="preference-group">
       <Row title="Export settings" scope="Non-secret preferences only" description="Save these preferences as JSON to move them to another Mac. Sign-ins, API keys and memory are never included.">
@@ -326,13 +340,18 @@ function ShortcutsSection():React.ReactElement {
   </table>;
 }
 
+const PHONE={id:'phone' as const,label:'Phone',description:'Connect the mobile app and manage what each device can do.',keywords:'mobile app pairing pair qr code relay iphone android revoke'};
 export function PreferencesScreen():React.ReactElement {
-  const state=useStore(),back=useRef<HTMLButtonElement>(null),launcher=useRef<Element|null>(null),search=useRef<HTMLInputElement>(null);
+  const state=useStoreSlice('settings','settingsSection','summaryHidden','followUpMode','snapshot'),back=useRef<HTMLButtonElement>(null),launcher=useRef<Element|null>(null),search=useRef<HTMLInputElement>(null);
   const [query,setQuery]=useState('');
-  const phoneAccess=state.settings['integrations.phoneAccess']===true;
-  const sections=useMemo(()=>filterSections(query,undefined,{'integrations.phoneAccess':phoneAccess}),[query,phoneAccess]);
-  const section=state.settingsSection;
-  const current=SETTINGS_SECTIONS.find(entry=>entry.id===section)??SETTINGS_SECTIONS[0]!;
+  const phoneAccess=!isWebHost()&&state.settings['integrations.phoneAccess']===true;
+  const sections=useMemo(()=>{
+    const entries=filterSections(query,undefined,{'integrations.phoneAccess':phoneAccess});
+    if(phoneAccess&&filterSections(query,[PHONE]).length)entries.splice(Math.max(0,entries.findIndex(e=>e.id==='integrations')),0,PHONE);
+    return entries;
+  },[query,phoneAccess]);
+  const section=state.settingsSection==='phone'&&!phoneAccess?'general':state.settingsSection;
+  const current=section==='phone'?PHONE:SETTINGS_SECTIONS.find(entry=>entry.id===section)??SETTINGS_SECTIONS[0]!;
   useEffect(()=>{launcher.current=document.activeElement;back.current?.focus();},[]);
   // Search follows the best match so the page always shows something the query describes.
   useEffect(()=>{if(query&&sections.length&&!sections.some(entry=>entry.id===section))setSettingsSection(sections[0]!.id);},[query,sections,section]);
@@ -352,11 +371,14 @@ export function PreferencesScreen():React.ReactElement {
   // Settings owns the app sidebar while open (one sidebar, Codex): its nav portals into App's slot; inline only when no slot (tests).
   const [slot,setSlot]=useState<HTMLElement|null>(null);
   useLayoutEffect(()=>{setSlot(document.getElementById('settings-sidebar-slot'));},[]);
+  const groupName=(id:string)=>['general','appearance','chat'].includes(id)?'Preferences':['providers','models','memory','plugins'].includes(id)?'Models & tools':['environments','automations','phone','integrations'].includes(id)?'Workspace':'System';
   const settingsNav=(
       <nav className="settings-nav" aria-label="Settings sections">
         <label className="settings-search"><Search size={13} aria-hidden="true"/><input ref={search} type="search" placeholder="Search settings" aria-label="Search settings" value={query} spellCheck={false} autoComplete="off" onChange={event=>setQuery(event.target.value)} onKeyDown={event=>{if(event.key==='Escape'&&query){event.preventDefault();event.stopPropagation();setQuery('');}}}/>{query&&<button type="button" className="icon-button" aria-label="Clear search" onClick={()=>{setQuery('');search.current?.focus();}}><X size={12}/></button>}</label>
         <div className="settings-nav-list">
-          {sections.map((entry,index)=><button key={entry.id} type="button" data-section={entry.id} className="settings-nav-item" aria-current={entry.id===section?'page':undefined} tabIndex={entry.id===focusable?0:-1} onKeyDown={event=>navKey(event,index)} onClick={()=>setSettingsSection(entry.id)}>{ICONS[entry.id]}<span>{entry.label}</span></button>)}
+          {sections.map((entry,index)=><React.Fragment key={entry.id}>
+            {(!index||groupName(sections[index-1]!.id)!==groupName(entry.id))&&<h2 className="settings-nav-group">{groupName(entry.id)}</h2>}
+            <button type="button" data-section={entry.id} className="settings-nav-item" aria-current={entry.id===section?'page':undefined} tabIndex={entry.id===focusable?0:-1} onKeyDown={event=>navKey(event,index)} onClick={()=>setSettingsSection(entry.id)}>{ICONS[entry.id]}<span>{entry.label}</span></button></React.Fragment>)}
           {!sections.length&&<p className="settings-nav-empty" role="status">No settings match “{query}”.</p>}
         </div>
       </nav>
@@ -365,14 +387,18 @@ export function PreferencesScreen():React.ReactElement {
     // Embedded Providers owns Escape on window: it closes its Add form first, then leaves.
     if(event.key==='Escape'&&!event.defaultPrevented&&section!=='providers'){event.preventDefault();leave();}
   }}>
-    <header className="settings-topbar">{!slot&&<button ref={back} type="button" className="settings-back" onClick={leave}><ArrowLeft size={15}/>Back to app</button>}<span>Settings</span></header>
+    <header className="settings-topbar">{!slot&&<button ref={back} type="button" className="settings-back" onClick={leave}><ArrowLeft size={15}/>Back to app</button>}<span>Settings</span>
+        <select className="prefs-jump" aria-label="Settings section" value={section} onChange={e=>{setQuery('');setSettingsSection(e.target.value as SettingsSection);}}>
+          {sections.map(entry=><option key={entry.id} value={entry.id}>{entry.label}</option>)}
+        </select></header>
     {slot&&createPortal(<div className="settings-sidebar-inner"><button ref={back} type="button" className="settings-back settings-sidebar-back" onClick={leave}><ArrowLeft size={15}/>Back to app</button>{settingsNav}</div>,slot)}
     <div className="settings-shell">
       {!slot&&settingsNav}
       <div className="settings-pane" data-section={section}>
         {embedded?<div className={`settings-embed settings-embed-${section}`} key={section}>{section==='providers'?<ProvidersScreen/>:section==='automations'?<AutomationsScreen/>:<PluginsScreen/>}</div>
-        :<div className="settings-scroll"><div className="settings-content" key={section}>
-          <div className="settings-title"><div><h1>{current.label}</h1><p>{current.description}</p></div></div>
+        :<div className="settings-scroll" key={section}><div className="settings-content">
+          <div className="settings-title"><div><h1>{current.label}</h1>{section!=='general'&&<p>{current.description}</p>}</div></div>
+          {section==='phone'&&phoneAccess&&<PhoneSettings/>}
           {section==='general'&&<GeneralSection settings={settings} set={set}/>}
           {section==='appearance'&&<div className="preference-group">
             <Row setting="appearance.theme" title="Theme" scope={device().title+" · whole window"} description={`System follows your ${device().os} appearance and switches with it.`}>

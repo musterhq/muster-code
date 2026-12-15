@@ -179,3 +179,13 @@
     &:not(:hover,:focus-within,:has([data-popup-open])) .rich-head { opacity:0; }
   }
 }
+
+.rich-block[data-variant='inline'][data-kind='report'][data-status='ready']:has(.rich-report):not(:has(.rich-edit)) {
+  background:transparent; border:0; box-shadow:none; border-radius:0;
+  & .rich-head { order:1; border:0; padding:0; justify-content:flex-end; }
+  & .rich-head > :not(.rich-actions) { display:none; }
+  & .rich-report[data-themed='true'] { background:transparent; }
+  @media (hover:hover) {
+    &:not(:hover,:focus-within) .rich-head { opacity:0; }
+  }
+}

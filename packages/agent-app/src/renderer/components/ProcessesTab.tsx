@@ -308,9 +308,25 @@ export function TerminalsPanel(props:{chatId:string;active:boolean;actions?:Reac
 
 function DesktopTerminalsPanel({chatId,active,actions}:{chatId:string;active:boolean;actions?:React.ReactNode}) {
   const shells=useTerminals(chatId,active,true),{terminals,current,creating,archived}=shells;
+  const strip=useRef<HTMLDivElement>(null);
+  useLayoutEffect(()=>{
+    const node=strip.current;
+    const selected=node?.querySelector<HTMLElement>('.terminal-chip.is-active');
+    if(!node||!selected)return;
+    const reveal=()=>{
+      const outer=node.getBoundingClientRect(),inner=selected.getBoundingClientRect();
+      if(inner.right>outer.right)node.scrollLeft+=inner.right-outer.right;
+      else if(inner.left<outer.left)node.scrollLeft-=outer.left-inner.left;
+    };
+    reveal();
+    if(typeof ResizeObserver==='undefined')return;
+    const observer=new ResizeObserver(reveal);
+    observer.observe(node);
+    return ()=>observer.disconnect();
+  },[current?.id,terminals.length,active]);
   return <div className="terminal-panel">
     <div className="terminal-strip">
-      <div className="terminal-chips" role="tablist" aria-label="Terminals">
+      <div ref={strip} className="terminal-chips" role="tablist" aria-label="Terminals">
         {terminals.map(row=>{const label=shells.labelOf(row);return <div key={row.id} className={`terminal-chip is-${row.status}${row.id===current?.id?' is-active':''}`}>
           <button type="button" role="tab" aria-selected={row.id===current?.id} title={`${row.cwd}${row.status==='running'?'':row.status==='ended'?' · ended when Muster quit':` · exited ${row.exitCode??''}`}`} onClick={()=>shells.select(row.id)}>
             <SquareTerminal size={12} aria-hidden="true"/><span>{label}</span>{row.status!=='running'&&<span className="terminal-chip-state">{row.status==='ended'?'Ended':'Exited'}</span>}
@@ -384,14 +400,14 @@ function ShellRow({row,label,selected,ports,onSelect,onClose}:{row:TerminalInfo;
 
 /** S3-E: the right-pane Terminal is ONE level — a compact list of shells, your commands, and the agent's
  * commands and servers (owner, status, listening ports, actions), with the selected shell below it. */
-export function ProcessesTab(props:{chatId:string;active?:boolean}) {
+export function ProcessesTab(props:{chatId:string;active?:boolean;embedded?:boolean}) {
   return isWebHost()?<DesktopOnlyState feature="Running commands on the host"/>:<DesktopProcessesTab {...props}/>;
 }
 
-function DesktopProcessesTab({chatId,active=true}:{chatId:string;active?:boolean}) {
+function DesktopProcessesTab({chatId,active=true,embedded=false}:{chatId:string;active?:boolean;embedded?:boolean}) {
   const focus=useSyncExternalStore(subscribeTerminalPaneView,()=>terminalPaneView(chatId));
   const dock=useSyncExternalStore(subscribeTerminalDock,terminalDock);
-  const inPane=dock.placement==='pane';
+  const inPane=embedded||dock.placement==='pane';
   const shells=useTerminals(chatId,active,inPane);
   const commands=useOwnedCommands(chatId,active);
   const items=useStoreSelector(state=>state.timelines[chatId]?.value);
@@ -417,7 +433,7 @@ function DesktopProcessesTab({chatId,active=true}:{chatId:string;active?:boolean
         <Tip label={shells.archived?'Restore this conversation to open a terminal':'New shell'}><button type="button" className="terminal-tool" aria-label="New terminal" disabled={shells.creating||shells.archived} onClick={newShell}><Plus size={13}/></button></Tip>
         <Tip label="Run a command with captured output"><button type="button" className="terminal-tool" aria-label="Run a command" aria-expanded={launcher} onClick={()=>setLauncher(value=>!value)}><Play size={13}/></button></Tip>
         <Tip label="Refresh commands and ports"><button type="button" className="terminal-tool" aria-label="Refresh" disabled={commands.loading} onClick={()=>{commands.retry();void refreshListeningPorts(chatId);}}><RefreshCw size={13}/></button></Tip>
-        {inPane?<Tip label="Move shells to the bottom panel" shortcut="⌃`"><button type="button" className="terminal-tool" aria-label="Move terminals to the bottom panel" onClick={()=>setTerminalDock({placement:'panel',open:true})}><PanelBottom size={13}/></button></Tip>
+        {embedded?null:inPane?<Tip label="Move shells to the bottom panel" shortcut="⌃`"><button type="button" className="terminal-tool" aria-label="Move terminals to the bottom panel" onClick={()=>setTerminalDock({placement:'panel',open:true})}><PanelBottom size={13}/></button></Tip>
           :<Tip label="Show shells here instead of the bottom panel"><button type="button" className="terminal-tool" aria-label="Show terminals here" onClick={()=>setTerminalDock({placement:'pane',open:false})}><PanelRight size={13}/></button></Tip>}
       </div>
     </header>

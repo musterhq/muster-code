@@ -41,7 +41,7 @@ export function HubScreen(): React.ReactElement {
   useEffect(() => { launcher.current = document.activeElement; back.current?.focus({ focusVisible: false } as FocusOptions); }, []);
   const leave = () => { closeSettings(); restoreFocus(launcher.current); };
   const nav: HubNav = {
-    onOpenTask: id => openHub('task', id),
+    onOpenTask: (id,requestId) => openHub('task', id,undefined,requestId),
     onOpenAgent: id => openHub('agent', id),
     onOpenRun: id => openHub('run', id),
     onOpenChat: id => { void selectChat(id); closeSettings(); },

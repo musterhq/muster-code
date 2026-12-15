@@ -6,5 +6,5 @@ export default function Settings() {
   const link = useLink();
   const router = useRouter();
   if (link.phase === 'loading') return null;
-  return <SettingsScreen computers={link.computers} onPair={() => router.push('/pair')} onUnpair={id => void link.unpair(id).then(() => { if (link.computers.length <= 1) router.replace('/pair'); })} />;
+  return <SettingsScreen onRetry={id=>link.retry(id)} computers={link.computers} onPair={() => router.push('/pair')} onUnpair={id => void link.unpair(id).then(() => { if (link.computers.length <= 1) router.replace('/pair'); })} />;
 }

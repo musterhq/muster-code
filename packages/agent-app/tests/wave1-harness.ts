@@ -144,6 +144,6 @@ export async function wave1(t: TestContext, opts: Wave1Options = {}) {
   const activity = async (kind?: string) => (await work()).activity.items.filter(a => !kind || a.kind === kind);
   const gov = () => s.invoke('project.gov.state', { projectId: project.id });
   const idle = (ms = 150) => wait(ms);
-  return { s, repo, folder, project, member, work, task, state, addTask, start, settled, activity, gov, calls, clock, dataDir, secrets, until, wait, idle, assert };
+  return { s, provider, repo, folder, project, member, work, task, state, addTask, start, settled, activity, gov, calls, clock, dataDir, secrets, until, wait, idle, assert };
 }
 export type Wave1 = Awaited<ReturnType<typeof wave1>>;

@@ -1,3 +1,4 @@
+import {check} from './dom-check.ts';
 import {createRequire} from 'node:module';
 import assert from 'node:assert/strict';
 import {setTimeout as delay} from 'node:timers/promises';
@@ -63,6 +64,29 @@ const go=(id:string)=>{(nav().find(el=>el.dataset.section===id) as HTMLButtonEle
 // and toggling one persists through the runtime settings command, not just local UI state.
 assert.match(document.body.textContent!,/Send messages with/);
 assert.match(document.body.textContent!,/Export settings/);
+// Spec: MUS-SPEC-15-995A (docs/spec/clauses/15-settings-and-themes.md#mus-spec-15-995a)
+await check('app preferences group the navigation and leave setup available on demand',async()=>{
+  assert.ok(document.querySelectorAll('.settings-nav-group').length>=3,'sections are still one flat list');
+  const setup=document.querySelector('details.settings-checklist')!;
+  assert.ok(setup && !setup.hasAttribute('open'),'setup takes over the page');
+  assert.equal(document.querySelectorAll('.settings-checklist summary').length,1);
+  assert.ok(document.querySelector('[aria-label="Check spelling"]'));
+  assert.equal(setup.querySelector('[data-testid="setup-checklist"]'),null,'no background setup probes until opened');
+  Object.defineProperty(setup,'open',{value:true,configurable:true});
+  setup.setAttribute('open','');setup.dispatchEvent(new window.Event('toggle'));await delay(50);
+  assert.ok(setup.querySelector('[data-testid="setup-checklist"]'));
+});
+// Spec: MUS-SPEC-15-1005A (docs/spec/clauses/15-settings-and-themes.md#mus-spec-15-1005a)
+await check('general preferences reveal scope on demand and offer compact navigation',async()=>{
+  const info=document.querySelector<HTMLButtonElement>('[aria-label="Details for Check spelling"]');
+  assert.ok(info);
+  assert.equal(info.getAttribute('aria-expanded'),'false');
+  info.click();await delay(20);
+  assert.equal(info.getAttribute('aria-expanded'),'true');
+  assert.match(info.closest('.preference-row')!.textContent!,/Built-in default/);
+  assert.ok(document.querySelector('select[aria-label="Settings section"]'));
+  assert.ok(document.querySelector('[aria-label="Enable mobile companion"]'));
+});
 const spellcheckSwitch=Array.from(document.querySelectorAll('.preference-switch')).find(el=>el.getAttribute('aria-label')==='Check spelling') as HTMLButtonElement;
 assert.equal(spellcheckSwitch.getAttribute('aria-checked'),'true','spellcheck on by default');
 spellcheckSwitch.click();await delay(10);
@@ -116,6 +140,18 @@ assert.equal(store.get('muster.summaryHidden'),'true','the toggle persists throu
 summarySwitch.click();await delay(10);
 assert.equal(store.get('muster.summaryHidden'),'false');
 
+
+// Spec: MUS-SPEC-15-1005B (docs/spec/clauses/15-settings-and-themes.md#mus-spec-15-1005b)
+await check('appearance previews the selected themes before opening the palette',async()=>{
+  const previews=document.querySelectorAll('details.pref-palette');
+  assert.equal(previews.length,2);
+  assert.match(previews[0].querySelector('summary')!.textContent!,/Muster Light/);
+  assert.match(previews[1].querySelector('summary')!.textContent!,/Muster Dark/);
+  assert.ok(!previews[1].hasAttribute('open'));
+  previews[1].setAttribute('open','');
+  assert.ok(previews[1].querySelector('.theme-option[aria-checked=true]'));
+  previews[1].removeAttribute('open');
+});
 // #324 colour themes: a swatch picker per appearance, wired to settings.set; stock Muster Light/Dark are the defaults.
 const picker=(label:string)=>document.querySelector(`.theme-picker[aria-label="${label}"]`) as HTMLElement;
 const names=(label:string)=>Array.from(picker(label).querySelectorAll('.theme-option-name')).map(el=>el.textContent);

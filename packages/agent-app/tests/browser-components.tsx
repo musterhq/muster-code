@@ -65,6 +65,17 @@ assert.match(document.querySelector('.browser-profile')!.textContent!,/muster-fi
 assert.equal(JSON.parse(storage.get('muster.browserProfiles')!)['browser:one'],'folder-repo');
 assert.equal(calls.filter(call=>call.command==='browser.position').length,0,'blank page does not cover the empty address hint');
 assert.equal((document.querySelector('[aria-label="Go back"]') as HTMLButtonElement).disabled,true);
+import {check} from './dom-check';
+// Spec: MUS-SPEC-09-1000A (docs/spec/clauses/09-browser-and-previews.md#mus-spec-09-1000a)
+await check('blank browser keeps secondary tools behind one disclosure',async()=>{
+  const toggle=document.querySelector<HTMLButtonElement>('[aria-label="Toggle page tools"]');
+  assert.ok(toggle);
+  assert.equal(toggle.getAttribute('aria-expanded'),'false');
+  assert.ok(!document.querySelector('.browser-load-status'));
+  toggle.click();await delay(30);
+  assert.equal(toggle.getAttribute('aria-expanded'),'true');
+  assert.ok(!document.querySelector('.browser-tools')?.hasAttribute('hidden'));
+});
 emit({url:'https://example.test/',title:'Example',loading:false,canGoBack:true});await delay(40);
 assert.deepEqual(persisted,['https://example.test/']);
 emit({title:'Example title update'});await delay(20);

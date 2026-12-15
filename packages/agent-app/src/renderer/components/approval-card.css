@@ -9,8 +9,10 @@
 .approval-diffs { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
 .approval-diff { border: 1px solid var(--hairline); border-radius: var(--radius); overflow: hidden; }
 .approval-diff .fde-scroll { max-height: 280px; }
-.approval-diff-path { display: flex; gap: 6px; padding: 4px 8px; border-bottom: 1px solid var(--hairline); font: var(--fs-11) var(--mono); color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.approval-diff-path span { color: var(--text-faint); text-transform: capitalize; }
+.approval-diff-path { display: flex; gap: 6px; padding: 4px 8px; border-bottom: 1px solid var(--hairline); font: var(--fs-12)/1.5 var(--mono); color: var(--text-dim); }
+.approval-diff-path span { color: var(--text-faint); text-transform: capitalize; flex:none; }
+.approval-diff-path bdi { min-width:0; overflow-wrap:anywhere; white-space:pre-wrap; user-select:text; }
+.approval-card .approval-actions { flex-wrap:wrap; }
 .approval-actions button:disabled { opacity: .55; cursor: default; }
 .approval-card .approval-resolved { text-transform: none; }
 .approval-error { margin: 8px 0 0; color: var(--danger); font-size: var(--fs-11); }

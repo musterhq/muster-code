@@ -15,7 +15,9 @@ export function flushOutbox(connection: MobileConnection, cache: OfflineCache, c
     for (const entry of cache.outbox(computer)) {
       if (entry.error) continue;
       try {
-        await connection.call('chat.send', {id: entry.chatId, text: entry.text, requestId: entry.id});
+        const message={id:entry.chatId,text:entry.text,requestId:entry.id};
+        if(entry.memberIds)await connection.call('chat.group',{...message,memberIds:entry.memberIds});
+        else await connection.call('chat.send',message);
         cache.sent(entry.id);
       } catch (failure) {
         if (failure instanceof MobileError && TRANSIENT.has(failure.code)) return;

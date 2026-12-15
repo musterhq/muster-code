@@ -23,6 +23,6 @@
 .git-review-content .diff-view { height:100%; }
 .git-review-content .diff-head { flex-wrap:wrap; height:auto; }
 @container (max-width: 640px) {
-  .git-review-columns { grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(110px,32%) minmax(0,1fr); }
+  .git-review-columns { grid-template-columns:minmax(0,1fr); grid-template-rows:fit-content(32%) minmax(0,1fr); }
   .git-review-columns > nav { border-right:0; border-bottom:1px solid var(--hairline); }
 }

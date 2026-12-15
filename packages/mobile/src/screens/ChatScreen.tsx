@@ -7,10 +7,10 @@
  *  hint says the message goes to the running turn (24D). When a turn ends while the chat is open, its live line resolves into
  *  the run's summary with a success haptic (24C). */
 import {useEffect, useRef, useState, type ReactNode} from 'react';
-import {Pressable, StyleSheet, Text, TextInput, View} from 'react-native';
+import {Pressable, ScrollView, StyleSheet, Text, TextInput, View} from 'react-native';
 import {KeyboardStickyView} from 'react-native-keyboard-controller';
 import {sha256} from '@noble/hashes/sha2.js';
-import {uploadAttachment, type MobileAttachment, type MobileChat, type MobileConnection} from '../shared';
+import {uploadAttachment, type MobileAgent, type MobileAttachment, type MobileChat, type MobileConnection} from '../shared';
 import type {AttachSource, PickAttachment} from '../attachments';
 import {errorText, READ_ONLY_NOTE, requestId, useAccess, useChat, useOutbox} from '../hooks';
 import {cacheScopeOf, offlineOf} from '../offline/connection';
@@ -62,6 +62,33 @@ export function ChatScreen({connection, chatId, pickAttachment, header, path, on
   const [stopping, setStopping] = useState(false);
   const running = Boolean(chat && RUNNING.has(chat.status)) && !offline;
   const steering = Boolean(chat && BUSY.has(chat.status)) && !offline;
+  const [agents,setAgents]=useState<MobileAgent[]>([]);
+  const [selected,setSelected]=useState<MobileAgent[]>([]);
+  const [groupBusy,setGroupBusy]=useState(false);
+  const retry=useRef({key:'',id:''});
+  const input=useRef<React.ComponentRef<typeof TextInput>>(null);
+  const query=canAct&&!steering&&chat?.projectId?draft.match(/(?:^|\s)@([^@\s]*)$/)?.[1]:undefined;
+  const showAgents=query!==undefined;
+  useEffect(()=>{
+    if(!showAgents)return;
+    let current=true;
+    setAgents([]);
+    void connection.call('chat.agents',{id:chatId}).then(result=>{
+      if(current)setAgents(result.agents??[]);
+    },()=>{if(current)setAgents([]);});
+    return ()=>{current=false;};
+  },[showAgents,chatId,connection]);
+  const matches=showAgents?agents.filter(a=>a.name.toLowerCase().includes(query.toLowerCase())&&!selected.some(s=>s.id===a.id)):[];
+  const edit=(value:string)=>{
+    setDraft(value);
+    if(!selected.length)return;
+    setSelected(old=>old.filter(a=>value.split('@'+a.name).some((rest,i)=>i>0&&(!rest||/^[\s.,:!?]/.test(rest)))));
+  };
+  const tag=(agent:MobileAgent)=>{
+    setDraft(draft.slice(0,draft.lastIndexOf('@'))+'@'+agent.name+' ');
+    setSelected(old=>[...old,agent]);
+    input.current?.focus();
+  };
   const changes = useChangeCount(connection, chatId, chat ? `${chat.status}:${RUNNING.has(chat.status)}` : undefined);
   // A turn that ends while the chat is open resolves into its summary, once, with a success haptic.
   const [finished, setFinished] = useState<{took: string | null} | null>(null);
@@ -105,6 +132,27 @@ export function ChatScreen({connection, chatId, pickAttachment, header, path, on
     if (!text || !canAct || uploading) return;
     // Files go with a new message; a running turn can't take them (the desktop's rule), so Steer waits for the turn to end.
     if (steering && files.length) return;
+    if(selected.length){
+      if(groupBusy)return;
+      if(offline&&!files.length){
+        offline.cache.enqueue(offline.computerId,chatId,text,selected.map(a=>a.id));
+        setDraft('');setSelected([]);setSendError(null);haptics.light();return;
+      }
+      if(offline||steering||files.length){
+        setSendError('Send agent messages as text when the computer is connected and the chat is idle.');
+        return;
+      }
+      const memberIds=selected.map(a=>a.id);
+      const key=JSON.stringify([chatId,text,memberIds]);
+      if(retry.current.key!==key)retry.current={key,id:requestId()};
+      setGroupBusy(true);setSendError(null);
+      try{
+        await connection.call('chat.group',{id:chatId,text,memberIds,requestId:retry.current.id});
+        setDraft('');setSelected([]);retry.current={key:'',id:''};haptics.light();
+      }catch(failure){setSendError(errorText(failure));}
+      finally{setGroupBusy(false);}
+      return;
+    }
     if (offline) {
       // Offline: the message waits in the outbox and goes out, once, when the computer is back.
       const scope = cacheScopeOf(connection)!;
@@ -154,6 +202,13 @@ export function ChatScreen({connection, chatId, pickAttachment, header, path, on
         </View> : null}
         {steering && files.length ? <Text style={styles.note}>Photos and files go with your next message, once this turn ends.</Text> : null}
         {steering && typed && canAct ? <Text style={styles.note}>Steer: this goes to the running turn.</Text> : null}
+        {canAct&&selected.length>0?<Text style={styles.note}>Read only · {selected.map(a=>a.name).join(', ')}</Text>:null}
+        {matches.length>0&&selected.length<8?<ScrollView horizontal keyboardShouldPersistTaps="always" showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips} style={styles.roster}>
+          {matches.map(agent=><Pressable key={agent.id} style={styles.agent} accessibilityRole="button" accessibilityLabel={'Mention '+agent.name} onPress={()=>tag(agent)}>
+            <Text style={styles.initial}>{agent.name.slice(0,1)}</Text>
+            <View><Text style={styles.fileName}>{agent.name}</Text>{agent.title?<Text style={styles.muted}>{agent.title}</Text>:null}</View>
+          </Pressable>)}
+        </ScrollView>:null}
         {chips ? <View style={styles.chips}>{SOURCES.map(([source, label, icon]) => <Button key={source} label={label} icon={icon} kind="tint" small onPress={() => void attach(source)} />)}</View> : null}
         {!canAct ? (
           <Glass radius={26} style={styles.readOnly}><Icon name="eye" size={20} color={c.muted} stroke={1.9} /><Text style={styles.readOnlyText}>{READ_ONLY_NOTE}</Text></Glass>
@@ -162,15 +217,15 @@ export function ChatScreen({connection, chatId, pickAttachment, header, path, on
             {pickAttachment && !offline ? <Pressable accessibilityRole="button" accessibilityLabel="Attach" onPress={() => setFocused(on => !on)} hitSlop={6} style={styles.add}>
               <Icon name="plus" size={20} color={c.text} stroke={2.2} />
             </Pressable> : null}
-            <TextInput testID="composer-input" style={styles.input} placeholder={offline ? `Queued until ${offline.name} is back…` : steering ? 'Steer the agent' : 'Message'} placeholderTextColor={c.muted}
-              value={draft} onChangeText={setDraft} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} multiline />
+            <TextInput ref={input} editable={!groupBusy} testID="composer-input" style={styles.input} placeholder={offline ? `Queued until ${offline.name} is back…` : steering ? 'Steer the agent' : chat?.projectId ? 'Message or @ an agent' : 'Message'} placeholderTextColor={c.muted}
+              value={draft} onChangeText={edit} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} multiline />
             {showStop ? (
               <Pressable accessibilityRole="button" accessibilityLabel="Stop" accessibilityState={{busy: stopping}} onPress={() => void stop()} style={styles.stop}>
                 <View style={StyleSheet.absoluteFill} pointerEvents="none"><Spinner size={48} color={c.accent} stroke={2} /></View>
                 <View style={[styles.circle, {backgroundColor: c.text}]}><Icon name="stop" size={16} color={c.background} /></View>
               </Pressable>
             ) : (
-              <Pressable accessibilityRole="button" accessibilityLabel={steering ? 'Steer' : 'Send'} accessibilityState={{disabled: !typed || uploading}} disabled={!typed || uploading || (steering && files.length > 0)} onPress={() => void submit()}
+              <Pressable accessibilityRole="button" accessibilityLabel={steering ? 'Steer' : 'Send'} accessibilityState={{disabled: !typed || uploading || groupBusy}} disabled={!typed || uploading || groupBusy || (steering && files.length > 0)} onPress={() => void submit()}
                 style={[styles.circle, {backgroundColor: typed ? c.accentFill : c.fill}]}>
                 <Icon name="up" size={20} color={typed ? c.onAccent : c.faint} stroke={2.4} />
               </Pressable>
@@ -195,6 +250,9 @@ const useStyles = themed(c => StyleSheet.create({
   circle: {width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center'},
   stop: {width: 48, height: 48, margin: -4, alignItems: 'center', justifyContent: 'center'},
   input: {flex: 1, minHeight: 40, maxHeight: 140, color: c.text, paddingHorizontal: 4, paddingTop: 9, paddingBottom: 9, ...type.body},
+  roster: {flexGrow:0,maxHeight:68},
+  agent: {minHeight:46,flexDirection:'row',alignItems:'center',gap:space.s,paddingHorizontal:space.m,borderRadius:18,backgroundColor:c.surface},
+  initial: {color:c.accent,...type.body,fontWeight:'600'},
   chips: {flexDirection: 'row', gap: space.s, paddingHorizontal: space.card, paddingTop: space.s},
   files: {flexDirection: 'row', flexWrap: 'wrap', gap: space.s, paddingHorizontal: space.card, paddingTop: space.s},
   file: {flexDirection: 'row', alignItems: 'center', gap: space.s, maxWidth: '100%', borderRadius: 18, backgroundColor: c.surface, paddingHorizontal: space.m, height: 36},

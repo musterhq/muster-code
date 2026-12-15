@@ -21,6 +21,8 @@ const time = (iso: string, now = Date.now()) => {
 };
 /** One short state per row: running, paused, blocked, next run, or the trigger. */
 export function scheduledDetail(automation: AutomationView, now = Date.now()): string {
+  if (automation.activeRun?.status==='awaiting' || automation.awaiting) return 'Waiting for approval';
+  if (automation.activeRun?.status==='queued') return 'Queued';
   if (automation.activeRun) return 'Running';
   if (automation.paused) return 'Paused';
   if (automation.done) return 'Done';

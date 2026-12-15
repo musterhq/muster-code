@@ -23,11 +23,12 @@ export const TimelineRow = memo(function TimelineRow({store, id, connection, can
   if (item.kind === 'user') return <View style={styles.user}><Text style={styles.userText} selectable>{item.text}</Text></View>;
   if (item.kind === 'tool' || item.kind === 'reasoning') return <Text style={styles.step} numberOfLines={2}>{item.text}</Text>;
   if (item.kind === 'notice') return <Text style={styles.notice}>{item.text}</Text>;
-  return <View style={styles.assistant}><Markdown text={item.text} />{live ? <Caret /> : null}</View>;
+  return <View style={styles.assistant}>{item.agentName?<Text style={styles.author}>{item.agentName}</Text>:null}<Markdown text={item.text} />{live ? <Caret /> : null}</View>;
 });
 const useStyles = themed(c => StyleSheet.create({
   user: {alignSelf: 'flex-end', maxWidth: '84%', backgroundColor: c.bubble, borderRadius: 22, paddingVertical: 11, paddingHorizontal: space.l, marginVertical: space.xs},
   userText: {color: c.text, fontSize: 17, lineHeight: 23},
+  author: {...type.subhead,color:c.accent,fontWeight:'600',marginBottom:space.xs},
   assistant: {paddingVertical: space.xs},
   step: {color: c.muted, ...type.subhead},
   notice: {color: c.muted, ...type.footnote, textAlign: 'center'},

@@ -552,7 +552,7 @@ export function createPaperclipDomain(context: DomainContext, options: Paperclip
       const last = [...items].reverse().find(i => i.kind === 'assistant' && i.text.trim());
       if (!last) continue;
       const receipt = receipts.filter(r => r.chatId === run.chatId).sort((a, b) => b.endedAt.localeCompare(a.endedAt))[0];
-      comments.push({ id: `run:${run.id}:${last.id}`, author: { kind: 'agent', id: run.agentId, label: detail.task.assigneeLabel ?? 'Agent' }, body: last.text, createdAt: last.createdAt, runId: receipt?.runId ?? null });
+      comments.push({ id: `run:${run.id}:${last.id}`, runChatId:run.chatId, author: { kind: 'agent', id: run.agentId, label: detail.task.assigneeLabel ?? 'Agent' }, body: last.text, createdAt: last.createdAt, runId: receipt?.runId ?? null });
     }
     comments.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
     // Governance: the review stage card, hold, policy, why runs started, follow-up check, stopped-subtree finding.
@@ -771,8 +771,9 @@ export function createPaperclipDomain(context: DomainContext, options: Paperclip
     if (gathered) importedHistory.write(worktree.path, gathered.history, continuedFrom);
     return { worktree, source, undo };
   };
-  const startTask = async (taskId: string) => {
+  const startTask = async (taskId: string, reviewedRevision?:number) => {
     if (await owner('task', taskId) === 'paperclip') {
+      if(reviewedRevision!==undefined)throw new Error('This local task changed. Review the task again.');
       // A Muster Server runs its own agents: starting is its command. Any other server's tasks run there.
       const c = api();
       if (!c.startTask) throw new Error('This task runs on the server. Import it first to run it here.');
@@ -781,6 +782,10 @@ export function createPaperclipDomain(context: DomainContext, options: Paperclip
       return started;
     }
     const { project, view: task } = await local.projectFor(taskId);
+    const checkReview=(revision:number)=>{
+      if(reviewedRevision!==undefined && reviewedRevision!==revision)throw new Error('The task changed since your review. Reopen Delegate to review the current owner and scope.');
+    };
+    if(reviewedRevision!==undefined)checkReview((await context.invoke('project.tasks.get',{projectId:project.id,id:taskId})).revision);
     // Paused means nothing new starts until you resume, by hand or by the scheduler.
     if ((await context.invoke('project.work', { projectId: project.id, activityLimit: 1 })).scheduler.paused) throw new Error(`${project.name} is paused, so nothing new starts. Resume its agents first.`);
     const held = task.assigneeId?.startsWith('member:') ? (await context.invoke('project.members.list', { projectId: project.id })).members.find(m => m.id === task.assigneeId!.slice(7) && m.pausedAt) : undefined;
@@ -791,6 +796,7 @@ export function createPaperclipDomain(context: DomainContext, options: Paperclip
       // The run uses its owner's runner and model (set on the Roster member); the project's default model is left alone.
       const fresh = (await context.invoke('project.work', { projectId: project.id, activityLimit: 1 })).tasks.items.find(t => t.id === taskId);
       if (!fresh) throw new Error('That task no longer exists.');
+      checkReview(fresh.revision);
       const run = await context.invoke('project.tasks.dispatch', { projectId: project.id, id: taskId, revision: fresh.revision, folderId: worktree.folder.id });
       queueEmit(['tasks', 'runs'], taskId);
       return { ...run, worktree: worktree.path, branch: worktree.branch };
@@ -1118,7 +1124,11 @@ export function createPaperclipDomain(context: DomainContext, options: Paperclip
         if (!store) throw new Error('The import store is unavailable.');
         return { restored: store.restore(input.kind, id(input.id)) };
       },
-      'paperclip.task.start': input => startTask(id(input.taskId)),
+      'paperclip.task.start': input => {
+        const revision=input.reviewedRevision;
+        if(revision!==undefined && (typeof revision!=='number'||!Number.isSafeInteger(revision)||revision<0))throw new Error('Invalid reviewed task revision.');
+        return startTask(id(input.taskId),revision);
+      },
       'paperclip.dashboard': input => dashboard(typeof input.utcOffsetMinutes === 'number' ? Math.max(-840, Math.min(840, input.utcOffsetMinutes)) : 0, typeof input.projectId === 'string' && input.projectId ? id(input.projectId) : undefined),
       'paperclip.import.plan': async input => {
         const { reader, onThisMac } = await importSource(input);

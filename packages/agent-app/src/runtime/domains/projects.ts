@@ -113,7 +113,7 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
     // Project row writes (rename, goal, folders, delete) are mirrored to Codex's native projects (CR-21).
     if (snapshot) void codexSync.sync();
     ctx.emit({ type: 'projectChanged', projectId, taskId });
-    if (scheduler && open().tasks.schedule(projectId).autoDispatch) void scheduler.tick(projectId);
+    if (scheduler && (open().tasks.schedule(projectId).autoDispatch || open().tasks.queued(projectId).size)) void scheduler.tick(projectId);
   };
   const folderName = (folderId: string) => ctx.store.folder(folderId)?.name ?? 'a folder';
   const tx = <T>(fn: () => T): T => { const d = open().db; d.exec('BEGIN IMMEDIATE'); try { const v = fn(); d.exec('COMMIT'); return v; } catch (e) { d.exec('ROLLBACK'); throw e; } };
@@ -510,20 +510,44 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
     lastPacket.delete(chat.id);
     if (started) changed(chat.projectId);
   });
+  function appendGroup(chatId:string,kind:'user'|'assistant',text:string,data:Record<string,unknown>){
+    const after=ctx.store.timelineRevision(chatId);
+    ctx.store.appendItem(chatId,kind,text,'completed',data);
+    ctx.emit({type:'timelinePatch',chatId,patch:{...ctx.store.timelineChanges(chatId,after),after}});
+  }
   ctx.hooks.onRunSettled(({ chat, status }) => {
     if (!chat.projectId || disposed) return;
     const { tasks: store, scheduler: s } = open(), reason = s.takeBudgetReason(chat.id), task = store.taskByRunChat(chat.id);
     if (reason && task) store.annotateRun(task.id, reason);
     if (task || store.coordinator(chat.projectId) === chat.id) changed(chat.projectId, task?.id ?? '');
     gov.settled(chat, status);
+    const target=task&&store.groupRecipient(task);
+    if(task&&target&&ctx.store.chat(target.chatId)?.projectId===chat.projectId){
+      const answer=status==='completed'?ctx.store.lastAssistantItem(chat.id)?.text:undefined;
+      appendGroup(target.chatId,'assistant',answer||'I could not complete this request. Open the run to check what happened.',{
+        agentName:target.name,sourceChatId:chat.id,groupRequestId:target.requestId,taskId:task.id
+      });
+      store.markDelivered(task.id);
+    }
   });
 
   // ── Read model ────────────────────────────────────────────────────────────
   /** Chats with a live pending approval or question. */
-  function waitingChats(chatIds: string[]): Set<string> {
-    if (!chatIds.length) return new Set();
-    const rows = open().db.prepare(`SELECT DISTINCT t.chat_id AS id FROM timeline t JOIN chats c ON c.id = t.chat_id WHERE t.chat_id IN (${chatIds.map(() => '?').join(',')}) AND t.kind IN ('approval','question') AND t.status = 'pending' AND c.status IN ('running','stopping')`).all(...chatIds) as { id: string }[];
-    return new Set(rows.map(r => r.id));
+  function waitingChats(chatIds: string[]) {
+    const pending=new Map<string,NonNullable<ProjectTaskView['waitingRequest']>>();
+    if(!chatIds.length)return pending;
+    // Use one deterministic destination per task. An approval takes precedence over
+    // a question and the oldest request of that kind is the first one to resolve.
+    const rows=open().db.prepare(`SELECT t.chat_id,t.id,t.kind FROM timeline t JOIN chats c ON c.id=t.chat_id
+      WHERE t.chat_id IN (${chatIds.map(()=>'?').join(',')}) AND t.kind IN ('approval','question')
+      AND t.status='pending' AND c.status IN ('running','stopping') ORDER BY t.kind,t.created_at,t.id`)
+      .all(...chatIds) as {chat_id:string;id:string;kind:'approval'|'question'}[];
+    for(const row of rows)if(!pending.has(row.chat_id))pending.set(row.chat_id,{id:row.id,kind:row.kind});
+    return pending;
+  }
+  function waitingFields(task:ProjectTask,waiting:ReturnType<typeof waitingChats>){
+    const request=task.runChatId?waiting.get(task.runChatId):undefined;
+    return request?{waitingChatId:task.runChatId!,waitingRequest:request}:{waitingChatId:null};
   }
   /** Moves running tasks with a pending approval or question to needs-input (and back once answered). */
   function reconcileInput(projectId: string): boolean {
@@ -557,7 +581,7 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
     for (const folderId of new Set(list.items.flatMap(t => t.verification?.commitSha ? [t.verification.folderId ?? details.primaryFolderId ?? ''] : []))) shas.set(folderId, await head(folderId));
     const tasksView: ProjectTaskView[] = list.items.map(t => {
       const v = t.verification, current = v?.commitSha ? shas.get(v.folderId ?? details.primaryFolderId ?? '') : null;
-      return { ...t, ready: isReady(t, byId), verificationStale: t.state === 'verified' && Boolean(v?.commitSha && current && current !== v.commitSha), waitingChatId: t.runChatId && waiting.has(t.runChatId) ? t.runChatId : null };
+      return { ...t, ready: isReady(t, byId), verificationStale: t.state === 'verified' && Boolean(v?.commitSha && current && current !== v.commitSha), ...waitingFields(t,waiting) };
     });
     const { summary } = await projectContext(projectId);
     return { tasks: { items: tasksView, truncated: list.truncated }, decisions: store.listDecisions(projectId), activity: store.listActivity(projectId, activityLimit), scheduler: store.schedule(projectId), instructions: store.instructions(projectId), context: summary, coordinator: coordinatorState(projectId), dispatching: store.leasedTasks(projectId), eventSeq };
@@ -568,7 +592,7 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
     const { tasks: store } = open(), t = store.assertTaskProject(projectId, taskId);
     const deps = new Map<string, ProjectTask>();
     for (const dep of t.dependencies) { const d = store.getTask(dep); if (d) deps.set(dep, d); }
-    return { ...t, ready: isReady(t, deps), verificationStale: false, waitingChatId: null };
+    return { ...t, ready: isReady(t, deps), verificationStale: false, ...waitingFields(t,waitingChats(t.runChatId && (t.state==='running'||t.state==='needs-input')?[t.runChatId]:[])) };
   };
   const actorOf = (input: Record<string, unknown>): Actor => input.actor === 'import' ? 'import' : 'user';
   const project = (input: Record<string, unknown>) => { const projectId = id(input.projectId, 'project id'); row(projectId); return projectId; };
@@ -679,6 +703,40 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
       'project.work': input => { const limit = input.activityLimit === undefined ? 100 : Number(input.activityLimit); if (!Number.isSafeInteger(limit) || limit < 1 || limit > 200) throw new Error('Invalid limit.'); return work(project(input), limit); },
       'project.tasks.get': input => view(project(input), id(input.id)),
       'project.origin.get': input => ({ firstActivity: open().tasks.firstActivity(project(input)) }),
+      'project.team.message': input => {
+        const projectId=project(input),chatId=id(input.chatId),requestId=id(input.requestId);
+        const details=toDetails(row(projectId)),chat=ctx.store.chat(chatId);
+        if(!chat||chat.projectId!==projectId||chat.archived||details.archived||!details.primaryFolderId||chat.folderId!==details.primaryFolderId)throw Error('Use an active chat in the primary project folder.');
+        if(!['idle','completed','failed','interrupted'].includes(chat.status))throw Error('Wait for this conversation to finish.');
+        const message=text(input.text,'group message',3000).trim();
+        const selected=ids(input.memberIds,'agents');
+        if(!message||!selected.length||selected.length>8||new Set(selected).size!==selected.length)throw Error('Address one to eight agents.');
+        const agents=selected.map(memberId=>{
+          const agent=team.member(projectId,memberId);
+          if(!agent||agent.kind!=='agent'||agent.revokedAt||agent.pausedAt||agent.pendingAt)throw Error('Choose active agents from this project.');
+          return {id:memberId,name:agent.name};
+        });
+        const result=open().tasks.groupMessage(projectId,chatId,requestId,message,agents);
+        if(result.fresh)appendGroup(chatId,'user',message,{groupRequestId:requestId,groupTasks:result.tasks});
+        changed(projectId,result.tasks[0]);
+        return {tasks:result.tasks};
+      },
+      'project.team.launch': input => {
+        const projectId = project(input), details = toDetails(row(projectId));
+        if (details.archived || !details.primaryFolderId) throw Error('Choose an active project with a folder.');
+        const requestId = id(input.requestId), title = text(input.title,'outcome',500).trim(), lead = id(input.leadId);
+        if (!title || !Array.isArray(input.assignments) || input.assignments.length < 1 || input.assignments.length > 8) throw Error('Add an outcome and one to eight assignments.');
+        const assignments = input.assignments.map(item => ({memberId:id(item?.memberId),title:text(item?.title,'assignment',500).trim()}));
+        const members = [lead,...assignments.map(a=>a.memberId)];
+        if (new Set(members).size !== members.length || assignments.some(a=>!a.title)) throw Error('Choose distinct agents and fill in each assignment.');
+        for (const memberId of members) {
+          const m = team.member(projectId,memberId);
+          if (!m || m.kind !== 'agent' || m.revokedAt || m.pausedAt || m.pendingAt) throw Error('Choose active agents from this project.');
+        }
+        const plan = open().tasks.launchPlan(projectId, requestId, title, lead, assignments);
+        changed(projectId,plan.parent);
+        return plan;
+      },
       'project.tasks.add': input => {
         const projectId = project(input);
         const t = open().tasks.createTask({ projectId, title: text(input.title, 'task title', 500), acceptance: text(input.acceptance ?? '', 'acceptance criteria', 4000), dependencies: ids(input.dependencies ?? [], 'dependencies'), ...(input.owner !== undefined ? { owner: owner(input.owner) } : {}), ...(input.priority !== undefined ? { priority: priority(input.priority) } : {}), ...(input.permissionMode != null ? { permissionMode: mode(input.permissionMode) } : {}), ...(input.budgetMinutes != null ? { budgetMinutes: budget(input.budgetMinutes) } : {}), ...(input.parentId ? { parentId: id(input.parentId, 'parent task id') } : {}) }, actorOf(input));

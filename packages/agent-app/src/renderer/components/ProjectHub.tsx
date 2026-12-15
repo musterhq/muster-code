@@ -31,7 +31,7 @@ export function scopeToProject(snapshot: WorkspaceSnapshot, projectId: string): 
   };
 }
 
-const defaultNav: HubNav = { onOpenTask: id => openHub('task', id), onOpenAgent: id => openHub('agent', id), onOpenChat: id => { void selectChat(id); closeSettings(); } };
+const defaultNav: HubNav = { onOpenTask: (id,requestId) => openHub('task', id,undefined,requestId), onOpenAgent: id => openHub('agent', id), onOpenChat: id => { void selectChat(id); closeSettings(); } };
 
 /** Project › Roster: this project's org graph and its Pulse. */
 export function ProjectRoster({ projectId, nav = defaultNav }: { projectId: string; nav?: HubNav }): React.ReactElement {

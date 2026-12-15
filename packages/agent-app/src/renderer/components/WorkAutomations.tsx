@@ -99,7 +99,7 @@ export function RunNowDialog({ automation, onClose, onRun }: { automation: Autom
 /** Runs held at the approval gate, on the automation's row: approve to start, decline to skip. */
 export function GateBar({ automation }: { automation: AutomationView }): React.ReactElement | null {
   const [gates, setGates] = useState<AutomationGate[]>([]), [busy, setBusy] = useState(false);
-  useEffect(() => { let live = true; if (!automation.awaiting) { setGates([]); return; } invoke('automations.gate.list', {}).then(r => { if (live) setGates(r.items.filter(g => g.automationId === automation.id)); }, () => undefined); return () => { live = false; }; }, [automation.id, automation.awaiting]);
+  useEffect(() => { let live = true; if (!automation.awaiting) { setGates([]); return; } invoke('automations.gate.list', {}).then(r => { if (live) setGates(r.items.filter(g => g.automationId === automation.id)); }, () => undefined); return () => { live = false; }; }, [automation.id, automation.awaiting, automation.activeRun?.id]);
   if (!gates.length) return null;
   const decide = async (g: AutomationGate, approve: boolean) => { setBusy(true); try { await invoke('automations.gate.decide', { id: g.id, approve }); notifySuccess(approve ? 'Approved. The run is starting.' : 'Declined. Nothing was started.'); setGates(list => list.filter(x => x.id !== g.id)); } catch (cause) { notifyError(cause); } finally { setBusy(false); } };
   return <div className="work-gate-bar" role="group" aria-label="Waiting for your approval">{gates.map(g => <div key={g.id} className="work-gate-line"><span>{g.summary}</span>

@@ -65,3 +65,58 @@ test('while a reply streams only its last block re-renders, and an unclosed fenc
   expect(mockProps.at(-1)!.markdown).toBe('Now writing the migration.');
   expect(renders.get('0')).toBeUndefined();
 });
+
+// Spec: MUS-SPEC-23-991A (docs/spec/clauses/23-mobile.md#mus-spec-23-991a)
+test('mobile bar comparisons render the actual data and open the full table after the fence closes',async()=>{
+  const data=[{batch:'A',orders:3},{batch:'B',orders:5},{batch:'C',orders:2},{batch:'D',orders:0}];
+  const body=JSON.stringify({type:'bar',title:'Dispatch totals',data,x:'batch',y:'orders'});
+  const start='Check the manifest.\n\n```chart\n'+body;
+  const view=await render(<Markdown text={start}/>);
+  expect(screen.queryByTestId('bar-0')).toBeNull();
+  await view.rerender(<Markdown text={start+'\n```\n\nBatch B leads.'}/>);
+  expect(screen.queryByText(body)).toBeNull();
+  for(const [i,row] of data.entries()){
+    expect(screen.getByText(row.batch)).toBeTruthy();
+    expect(screen.getByText(String(row.orders))).toBeTruthy();
+    expect(StyleSheet.flatten(screen.getByTestId('bar-'+i).props.style).width).toBe(row.orders*20+'%');
+  }
+  await fireEvent.press(screen.getByLabelText('Chart, open full screen'));
+  await fireEvent.press(screen.getByRole('tab',{name:'Table'}));
+  expect(screen.getByText('batch')).toBeTruthy();expect(screen.getByText('orders')).toBeTruthy();
+  await fireEvent.press(screen.getByRole('tab',{name:'Source'}));
+  expect(screen.getByText(body)).toBeTruthy();
+  await fireEvent.press(screen.getByLabelText('Close'));
+  expect(screen.queryByTestId('rich-full-screen')).toBeNull();
+});
+
+// Spec: MUS-SPEC-23-991B (docs/spec/clauses/23-mobile.md#mus-spec-23-991b)
+test('mobile workflow shows both outcomes and the retry destination without changing unsupported sources',async()=>{
+  const graph='flowchart LR\nA[Receive] --> B[Count orders] --> C{Verified?}\nC -->|Yes| D[Dispatch]\nC -->|No| E[Review]\nE --> B';
+  const block=(text:string)=>'```mermaid\n'+text+'\n```';
+  const view=await render(<Markdown text={block(graph)}/>);
+  for(const text of ['Receive','Count orders','Verified?','Yes','Dispatch','No','Review','Return to Count orders'])expect(screen.getByText(text)).toBeTruthy();
+  expect(screen.queryByText(graph)).toBeNull();
+  const other='sequenceDiagram\nA->>B: Hello';
+  await view.rerender(<Markdown text={block(other)}/>);
+  expect(screen.getByText(other)).toBeTruthy();
+  expect(screen.queryByText('Dispatch')).toBeNull();
+});
+
+// Spec: MUS-SPEC-23-991C (docs/spec/clauses/23-mobile.md#mus-spec-23-991c)
+test('a mobile line chart respects uneven numeric intervals and keeps negative values available in its table',async()=>{
+  const chart={type:'line',title:'Delta',x:'trial',y:'change',data:[{trial:5,change:4},{trial:1,change:-2},{trial:2,change:1}]};
+  const reply=(data:object)=>'```chart\n'+JSON.stringify(data)+'\n```';
+  const view=await render(<Markdown text={reply(chart)}/>);
+  const points=screen.getAllByTestId(/^line-point-/).map(node=>node.props);
+  expect(points.length).toBe(3);
+  expect((points[1].cx-points[0].cx)/(points[2].cx-points[0].cx)).toBeCloseTo(.25);
+  expect(points[0].cy).toBeGreaterThan(points[1].cy);
+  await fireEvent.press(screen.getByLabelText('Chart, open full screen'));
+  await fireEvent.press(screen.getByRole('tab',{name:'Table'}));
+  expect(screen.getAllByText('-2').length).toBeGreaterThan(0);
+  await fireEvent.press(screen.getByLabelText('Close'));
+  const grouped={...chart,series:'team'};
+  await view.rerender(<Markdown text={reply(grouped)}/>);
+  expect(screen.queryByTestId('line-point-0')).toBeNull();
+  expect(screen.getByText(JSON.stringify(grouped))).toBeTruthy();
+});

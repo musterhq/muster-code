@@ -233,6 +233,51 @@ assert.equal((document.getElementById('pp-token-budget-input') as HTMLInputEleme
 assert.deepEqual(calls.filter(c=>c.command==='paperclip.dashboard').at(-1)!.input.projectId,'p1');
 assert.equal(text('.pp-budget-grid .dash-value')[0],'Unpriced');
 assert.ok(!text('.pp-budget').join(' ').includes('$0.00'),'no fake $0');
+// Spec: MUS-SPEC-12-994A (docs/spec/clauses/12-projects-orgs-and-tasks.md#mus-spec-12-994a)
+await check('project home shows the current work and reporting line without fetching historical charts',async()=>{
+  const before=calls.filter(c=>c.command==='paperclip.dashboard').length;
+  await click(document.querySelector('#pp-tab-dashboard'));
+  const home=document.querySelector('.project-home');
+  assert.ok(home,'missing local project home');
+  assert.match(home.textContent??'',/Migration wizard/);
+  assert.match(home.textContent??'',/QA/);
+  assert.match(home.textContent??'',/Reports to CTO/);
+  assert.match(home.textContent??'',/Designer/);
+  assert.equal(calls.filter(c=>c.command==='paperclip.dashboard').length,before);
+  await click(home.querySelector('[aria-label="Show project insights"]'));
+  assert.equal(calls.filter(c=>c.command==='paperclip.dashboard').length,before+1);
+  await click(document.querySelector('#pp-tab-settings'));
+  const search=document.querySelector<HTMLInputElement>('[aria-label="Search project settings"]')!;
+  assert.ok(search);
+  await setValue(search,'verification');
+  assert.deepEqual(text('.pp-settings-nav button'),['Runs & verification']);
+  await click(document.querySelector('.pp-settings-nav button'));
+  assert.equal(document.querySelector('.pp-settings-nav button')?.getAttribute('aria-pressed'),'true');
+});
+// Spec: MUS-SPEC-12-993B (docs/spec/clauses/12-projects-orgs-and-tasks.md#mus-spec-12-993b)
+await check('preview assignments on project home before starting a team',async()=>{
+  await click(document.querySelector('#pp-tab-dashboard'));
+  const start=document.querySelector('.ph-delegate');
+  assert.ok(start);
+  await click(start);
+  assert.ok(document.querySelector('[aria-label="Team lead"]'));
+  assert.ok(document.querySelector('[aria-label="Assignment for QA"]'));
+  await click(document.querySelector('.ph-cancel'));
+  assert.equal(document.querySelector('.ph-plan'),null);
+  assert.equal(calls.filter(c=>c.command==='project.team.launch').length,0);
+});
+// Spec: MUS-SPEC-12-997A (docs/spec/clauses/12-projects-orgs-and-tasks.md#mus-spec-12-997a)
+await check('project workspace offers scoped review, test browsing and terminal selection',async()=>{
+  const toggle=document.querySelector('.pp-work-toggle');
+  assert.ok(toggle);
+  await click(toggle);
+  assert.ok(document.querySelector('.project-home'),'keep project visible while selecting a tool');
+  assert.deepEqual(text('.pw-tools button'),['Code review','Test browser','Sandbox','Terminal']);
+  assert.match(document.querySelector('.pw-picker')?.textContent??'',/redis-automation/);
+  assert.equal(calls.filter(c=>c.command==='terminal.create').length,0);
+  await click(toggle);
+  assert.ok(document.querySelector('.project-home'));
+});
 // Spec: MUS-SPEC-12-948A (docs/spec/clauses/12-projects-orgs-and-tasks.md#mus-spec-12-948a)
 await check('project dashboard tiles open the current project roster and tasks', async()=>{
   for(const [index,tab] of [[0,'roster'],[1,'tasks']] as const) {

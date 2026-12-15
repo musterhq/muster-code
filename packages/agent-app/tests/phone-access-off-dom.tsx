@@ -51,5 +51,14 @@ await check('Settings has no Phone section until phone access is turned on',asyn
   assert.ok(found('phone').includes('integrations'),'"phone" finds Integrations again');
   assert.deepEqual(found('pair'),['integrations']);
 });
+// Spec: MUS-SPEC-23-1005A (docs/spec/clauses/23-mobile.md#mus-spec-23-1005a)
+await check('an enabled phone opens directly without browsing server settings',async()=>{
+  const direct=host.querySelector<HTMLButtonElement>('[data-section="phone"]');
+  assert.ok(direct);
+  await act(async()=>{direct.click();});await settle();
+  assert.match(text(),/Pair a phone/);
+  assert.doesNotMatch(text(),/Git hosts/);
+  assert.ok(host.querySelector('[aria-label="Connection status"]'));
+});
 await act(async()=>{root.unmount();});
 console.log('phone-access-off-dom: ok');

@@ -15,6 +15,9 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-15-1005B](15-settings-and-themes.md#mus-spec-15-1005b) | Open and close the dark palette. Both selected themes remain identifiable. | [`appearance previews the selected themes before opening the palette`](../../../packages/agent-app/tests/settings-shell.tsx) |
+| [MUS-SPEC-15-1005A](15-settings-and-themes.md#mus-spec-15-1005a) | Reveal the spelling source and locate the compact section selector and mobile opt-in. | [`general preferences reveal scope on demand and offer compact navigation`](../../../packages/agent-app/tests/settings-shell.tsx) |
+| [MUS-SPEC-15-995A](15-settings-and-themes.md#mus-spec-15-995a) | The full navigation remains grouped. The setup checklist can be expanded without hiding everyday preferences. | [`app preferences group the navigation and leave setup available on demand`](../../../packages/agent-app/tests/settings-shell.tsx) |
 | [MUS-SPEC-15-971A](15-settings-and-themes.md#mus-spec-15-971a) | Linked work updates in the chat list. | [`a linked chat follows pull request changes and scheduled work without marking its neighbors`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
 | [MUS-SPEC-15-969A](15-settings-and-themes.md#mus-spec-15-969a) | Navigation glyphs and document tabs stay legible. | [`sidebar and resource icons stay legible and inactive tabs share the available width`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
 | [MUS-SPEC-15-967A](15-settings-and-themes.md#mus-spec-15-967a) | The environment footer clears the sidebar. | [`the environment row stays inside the composer edges as the summary resizes`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
@@ -296,4 +299,37 @@ Boundaries:
 - Test: `packages/agent-app/tests/finishing-919.browser.tsx::a linked chat follows pull request changes and scheduled work without marking its neighbors`
 - Environment: Chrome with controlled repository and automation replies.
 - Known gaps: No remote writes during the test.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-15-995a"></a>
+#### MUS-SPEC-15-995A: app preferences group the navigation and leave setup available on demand
+
+- Precondition: An open local workspace has a team and assigned work.
+- Action: Open the relevant section and use its navigation and disclosure controls.
+- Expected result: The full navigation remains grouped. The setup checklist can be expanded without hiding everyday preferences.
+- Test: `packages/agent-app/tests/settings-shell.tsx::app preferences group the navigation and leave setup available on demand`
+- Environment: Renderer workflow with a controlled workspace.
+- Known gaps: Visual fit is checked separately in Electron.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-15-1005a"></a>
+#### MUS-SPEC-15-1005A: general preferences reveal scope on demand and offer compact navigation
+
+- Precondition: Desktop settings are open.
+- Action: Reveal the spelling source and locate the compact section selector and mobile opt-in.
+- Expected result: Reveal the spelling source and locate the compact section selector and mobile opt-in.
+- Test: `packages/agent-app/tests/settings-shell.tsx::general preferences reveal scope on demand and offer compact navigation`
+- Environment: Desktop renderer.
+- Known gaps: Hardware and operating system permissions vary.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-15-1005b"></a>
+#### MUS-SPEC-15-1005B: appearance previews the selected themes before opening the palette
+
+- Precondition: Settings are open.
+- Action: Open and close the dark palette. Both selected themes remain identifiable.
+- Expected result: Open and close the dark palette. Both selected themes remain identifiable.
+- Test: `packages/agent-app/tests/settings-shell.tsx::appearance previews the selected themes before opening the palette`
+- Environment: Renderer test.
+- Known gaps: Native hardware.
 - Evidence: UNVERIFIED

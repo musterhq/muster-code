@@ -31,7 +31,7 @@ cd packages/relay && npm start                       # ws://127.0.0.1:7480, loop
 cloudflared tunnel --url http://localhost:7480       # prints https://<random>.trycloudflare.com
 ```
 
-1. On the computer, open Muster › Settings › Integrations › Phone and set the relay address to the tunnel's address with
+1. On the computer, open Muster Agent › Settings › General and enable Mobile companion. Open Settings › Phone and set the relay address to the tunnel's address with
    `wss://` in place of `https://` (for example `wss://<random>.trycloudflare.com`).
 2. Press Pair a phone. In the app, scan the QR (or paste its link). The QR carries the relay address, so the app needs no
    relay setting of its own.

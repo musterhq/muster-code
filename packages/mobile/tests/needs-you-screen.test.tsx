@@ -22,3 +22,39 @@ test('the needs-you feed answers a question without opening the chat', async () 
   expect(screen.queryByText('Naming')).toBeNull();
   expect(screen.getByText(/Deploy/)).toBeTruthy();
 });
+
+// Spec: MUS-SPEC-23-989B (docs/spec/clauses/23-mobile.md#mus-spec-23-989b)
+test('a late initial list cannot restore an answered request or carry access to a new connection',async()=>{
+  let release!:(value:{needs:MobileNeed[]})=>void;
+  const first=fakeConnection({'needs.list':()=>new Promise(resolve=>{release=resolve;})});
+  const view=await render(<NeedsYouScreen connection={first}/>);
+  await act(async()=>first.emit({type:'needs',needs:[]}));
+  await act(async()=>release({needs:[deploy]}));
+  expect(screen.queryByText('make deploy')).toBeNull();
+  const next=fakeConnection({'needs.list':{needs:[deploy]}},'read-only');
+  await view.rerender(<NeedsYouScreen connection={next}/>);
+  expect(await screen.findByText('make deploy')).toBeTruthy();
+  expect(screen.queryByText('Approve')).toBeNull();
+});
+
+// Spec: MUS-SPEC-23-989D (docs/spec/clauses/23-mobile.md#mus-spec-23-989d)
+test('a custom phone answer is sent once until a reply arrives and can retry a failed send',async()=>{
+  const ask={...naming,questions:[{id:'name',header:'Report',question:'Choose a name',options:[],allowCustomAnswer:true,multiSelect:false}]};
+  let complete!:(value:unknown)=>void,fail!:(err:Error)=>void;
+  const source=fakeConnection({'needs.list':{needs:[ask]},'question.respond':()=>new Promise((resolve,reject)=>{complete=resolve;fail=reject;})});
+  await render(<NeedsYouScreen connection={source}/>);
+  const field=await screen.findByPlaceholderText('Your own answer');
+  await fireEvent.changeText(field,'  orders.md  ');
+  const submit=screen.getByText('Send answers');
+  await fireEvent.press(submit);await fireEvent.press(submit);
+  const sent=()=>source.calls.filter(c=>c.method==='question.respond');
+  expect(sent()).toHaveLength(1);
+  expect(sent()[0]?.params).toEqual({itemId:'q-item',answers:{name:['orders.md']}});
+  await act(async()=>fail(new Error('Disconnected')));
+  expect(await screen.findByText('Disconnected')).toBeTruthy();
+  await fireEvent.press(screen.getByText('Send answers'));
+  await act(async()=>complete({}));
+  expect(sent()).toHaveLength(2);
+  expect(await screen.findByText('Answered')).toBeTruthy();
+  expect(screen.queryByText('Send answers')).toBeNull();
+});

@@ -291,7 +291,7 @@ function AutomationRow({ automation, open, now, onToggle, onEdit }: { automation
     finally { setBusy(null); setConfirming(false); }
   };
   const active = automation.activeRun, state = automation.paused ? 'paused' : active ? active.status : automation.done ? 'done' : automation.issues.length ? 'issue' : 'scheduled';
-  const when = automation.paused ? 'Paused' : active?.status === 'running' ? 'Running now' : active?.status === 'queued' ? 'Queued' : automation.done ? 'Done' : automation.nextRunAt ? `Next ${untilLabel(automation.nextRunAt, now)}` : automation.schedule.kind === 'watch' ? 'Watching for changes' : automation.schedule.kind === 'repo' ? 'Watching the repository' : 'Not scheduled';
+  const when = active?.status === 'awaiting' || automation.awaiting ? 'Waiting for approval' : automation.paused ? 'Paused' : active?.status === 'running' ? 'Running now' : active?.status === 'queued' ? 'Queued' : automation.done ? 'Done' : automation.nextRunAt ? `Next ${untilLabel(automation.nextRunAt, now)}` : automation.schedule.kind === 'watch' ? 'Watching for changes' : automation.schedule.kind === 'repo' ? 'Watching the repository' : 'Not scheduled';
   return (
     <li className="automation-item" data-open={open || undefined} data-state={state}>
       <div className="automation-item-head">

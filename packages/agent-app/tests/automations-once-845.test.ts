@@ -137,3 +137,66 @@ test('once times are wall-clock times in their zone, DST included, and malformed
   for (const bad of ['2026-09-21','2026-09-21T24:00','2026-13-01T09:00','2026-02-29T09:00','',' 2026-09-21T09:00']) assert.throws(()=>validateSchedule(once(bad)),/date and time/,bad);
   assert.doesNotThrow(()=>validateSchedule(once('2028-02-29T09:00')));
 });
+
+const approval={variables:[],webhook:false,approval:true,activityGate:false};
+// Spec: MUS-SPEC-14-987A (docs/spec/clauses/14-agents-skills-plugins-and-automations.md#mus-spec-14-987a)
+test('a once run stays awaiting approval across restart and dispatches once after the decision',async t=>{
+  clock=at('2026-09-18T10:00:00Z');
+  const dataDir=await directory(t), fake=fakeProvider();
+  const first=createAgentService({dataDir,provider:fake.provider,onEvent(){}});
+  const created=await first.invoke('automations.create',once('2026-09-18T15:00',{ext:approval}));
+  clock=at('2026-09-18T19:00:05Z');
+  await until(async()=>!!(await first.invoke('automations.gate.list',{})).items.length);
+  const gate=(await first.invoke('automations.gate.list',{})).items[0]!;
+  await first.dispose();
+  const second=createAgentService({dataDir,provider:fake.provider,onEvent(){}});t.after(()=>second.dispose());
+  await settle();
+  const view=(await second.invoke('automations.list',undefined)).find(a=>a.id===created.id)!;
+  assert.equal(view.activeRun?.status,'awaiting');assert.ok(!view.done);
+  assert.equal(scheduledDetail(view,clock),'Waiting for approval');
+  assert.equal(fake.inputs.length,0);
+  await second.invoke('automations.gate.decide',{id:gate.id,approve:true});
+  await until(async()=>(await second.invoke('automations.list',undefined))[0]?.lastRun?.status==='completed');
+  assert.equal(fake.inputs.length,1);
+  await assert.rejects(second.invoke('automations.gate.decide',{id:gate.id,approve:true}),/already decided/);
+});
+
+// Spec: MUS-SPEC-14-987B (docs/spec/clauses/14-agents-skills-plugins-and-automations.md#mus-spec-14-987b)
+test('queued automatic occurrences wait for separate approvals even beyond eight later skips',async t=>{
+  clock=at('2026-09-18T10:00:00Z');
+  const dataDir=await directory(t),fake=fakeProvider();
+  const s=createAgentService({dataDir,provider:fake.provider,onEvent(){}});t.after(()=>s.dispose());
+  const a=await s.invoke('automations.create',once('',{schedule:{kind:'interval',minutes:5},ext:approval,overlap:'queue'}));
+  const gates=async()=>(await s.invoke('automations.gate.list',{})).items;
+  const runs=()=>s.invoke('automations.runs',{id:a.id});
+  clock+=300000;await until(async()=>!!(await gates()).length);
+  const gate=(await gates())[0]!;
+  for(let i=2;i<=11;i++){clock+=300000;await until(async()=>(await runs()).length>=i);}
+  assert.equal(fake.inputs.length,0,'no automatic action may bypass the outstanding gate');
+  assert.equal((await s.invoke('automations.list',undefined))[0]?.activeRun?.status,'awaiting');
+  assert.equal((await runs()).filter(r=>r.status==='queued').length,1);
+  await s.invoke('automations.gate.decide',{id:gate.id,approve:false});
+  await until(async()=>!!(await gates()).length,'queued occurrence now needs its own approval');
+  const next=(await gates())[0]!;assert.notEqual(next.id,gate.id);assert.equal(fake.inputs.length,0);
+  await s.invoke('automations.gate.decide',{id:next.id,approve:true});
+  await until(async()=>(await runs()).some(r=>r.status==='completed'));
+  assert.equal(fake.inputs.length,1);assert.equal((await gates()).length,0);
+});
+
+// Spec: MUS-SPEC-14-987D (docs/spec/clauses/14-agents-skills-plugins-and-automations.md#mus-spec-14-987d)
+test('editing an automation retires the previous approval without running the replacement',async t=>{
+  clock=at('2026-09-18T10:00:00Z');
+  const dataDir=await directory(t),fake=fakeProvider();
+  const s=createAgentService({dataDir,provider:fake.provider,onEvent(){}});t.after(()=>s.dispose());
+  const config=once('',{schedule:{kind:'interval',minutes:5},ext:approval});
+  const a=await s.invoke('automations.create',config);
+  const gates=async()=>(await s.invoke('automations.gate.list',{})).items;
+  clock+=300000;await until(async()=>!!(await gates()).length);
+  const gate=(await gates())[0]!;
+  await s.invoke('automations.update',{...config,id:a.id,prompt:'Different instructions.'});
+  await assert.rejects(s.invoke('automations.gate.decide',{id:gate.id,approve:true}),/already decided|changed/i);
+  assert.equal((await gates()).length,0);
+  assert.equal(fake.inputs.length,0);
+  const runs=await s.invoke('automations.runs',{id:a.id});
+  assert.equal(runs[0]?.status,'skipped');assert.match(runs[0]?.reason??'',/changed/i);
+});

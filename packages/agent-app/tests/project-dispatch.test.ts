@@ -32,3 +32,49 @@ test('project.tasks.dispatch never exceeds the Project scheduler permission mode
  const chatStricter=(await service.invoke('app.snapshot',undefined)).chats.find(c=>c.id===dispatchedStricter.chatId)!;
  assert.equal(chatStricter.permissionMode,'read-only','a stricter task-level override is never loosened by the Project mode');
 });
+
+// Spec: MUS-SPEC-12-982B (docs/spec/clauses/12-projects-orgs-and-tasks.md#mus-spec-12-982b)
+test('a reviewed task cannot start after its owner changed',async t=>{
+  const {wave1}=await import('./wave1-harness.ts');
+  const h=await wave1(t), first=await h.member('Editor'), second=await h.member('Reviewer');
+  const task=await h.addTask('Check release notes',{kind:'agent',id:first.id});
+  const changed=await h.s.invoke('project.tasks.edit',{projectId:h.project.id,id:task.id,revision:task.revision,patch:{owner:{kind:'agent',id:second.id}}});
+  await assert.rejects(h.s.invoke('paperclip.task.start',{taskId:task.id,reviewedRevision:task.revision}),/changed/i);
+  assert.equal(h.calls.length,0);
+  const run=await h.s.invoke('paperclip.task.start',{taskId:task.id,reviewedRevision:changed.revision});
+  await h.settled(task.id);
+  assert.notEqual(run.worktree,h.repo);
+  assert.equal(h.calls.length,1);
+  assert.equal((await h.task(task.id)).runChatId,run.chatId);
+});
+
+// Spec: MUS-SPEC-12-984A (docs/spec/clauses/12-projects-orgs-and-tasks.md#mus-spec-12-984a)
+test('a task approval has one live identity from Inbox to decision and becomes a review',async t=>{
+  const {wave1}=await import('./wave1-harness.ts');
+  const {buildActivity}=await import('../src/renderer/inboxModel.ts');
+  const h=await wave1(t), agent=await h.member('Reviewer');
+  const task=await h.addTask('W1-APPROVE: echo check',{kind:'agent',id:agent.id});
+  const run=await h.start(task.id);
+  const timeline=async()=> (await h.s.invoke('chat.timeline',{id:run.chatId})).items;
+  const request=await h.until(async()=> (await timeline()).find(i=>i.kind==='approval'&&i.status==='pending'),'approval');
+  const snapshot=await h.s.invoke('paperclip.snapshot',{refresh:true});
+  const row=snapshot.inbox.find(i=>i.taskId===task.id)!;
+  assert.equal(row.kind,'approval');
+  assert.equal(row.requestId,request.id);
+  assert.equal(row.approvalId,undefined,'local decisions never use the server approval action');
+  const activity=buildActivity(await h.s.invoke('app.snapshot',undefined),snapshot).filter(i=>i.taskId===task.id||i.action.kind==='chat'&&i.action.chatId===run.chatId);
+  assert.equal(activity.length,1);
+  assert.deepEqual(activity[0].action,{kind:'task',taskId:task.id,requestId:request.id});
+  const get=()=>h.s.invoke('project.tasks.get',{projectId:h.project.id,id:task.id});
+  assert.equal((await get()).waitingChatId,run.chatId);
+  const card=(await h.s.invoke('paperclip.task',{id:task.id})).cards.find(c=>c.kind==='needs'&&c.pending?.id===request.id);
+  assert.ok(card && card.id==='needs:'+request.id);
+  await h.s.invoke('approval.respond',{id:request.id,approved:true});
+  await h.settled(task.id);
+  assert.equal((await get()).waitingChatId,null);
+  const after=(await h.s.invoke('paperclip.snapshot',{refresh:true})).inbox.filter(i=>i.taskId===task.id);
+  assert.equal(after.length,1);
+  assert.equal(after[0].kind,'review');
+  assert.equal(after[0].requestId,undefined);
+  assert.equal((await timeline()).filter(i=>i.kind==='approval'&&i.status==='pending').length,0);
+});

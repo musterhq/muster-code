@@ -1,0 +1,13 @@
+.ws-thread-head .ws-delegate { display:inline-flex; align-items:center; gap:6px; flex:none; }
+.composer-access-dialog.task-delegate { width:min(470px,calc(100vw - 32px)); max-height:calc(100vh - 40px); overflow:auto; }
+.task-delegate .delegate-project { color:var(--text-dim); font-size:var(--fs-12); margin:18px 0 4px; }
+.task-delegate h3 { margin:0; font-size:var(--fs-18); font-weight:600; overflow-wrap:anywhere; }
+.task-delegate .delegate-goal { margin:6px 0 18px; line-height:1.5; color:var(--text-dim); white-space:pre-wrap; overflow-wrap:anywhere; }
+.task-delegate label, .task-delegate dl { display:grid; align-items:baseline; grid-template-columns:104px minmax(0,1fr); gap:12px; color:var(--text-dim); font-size:var(--fs-13); }
+.task-delegate dl { margin:18px 0; }
+.task-delegate dd { margin:0; color:var(--text); overflow-wrap:anywhere; }
+.task-delegate dd svg { vertical-align:middle; }
+.task-delegate .delegate-note { color:var(--warn); }
+.task-delegate > div { flex-wrap:wrap; padding-top:12px; border-top:1px solid var(--hairline); }
+.task-delegate .delegate-start:not(:disabled) { color:var(--bg); background:var(--text); }
+.task-delegate button:disabled { opacity:.48; cursor:not-allowed; }

@@ -167,6 +167,9 @@ function SandboxView({scope}:{scope:ScopedComputerRef}) {
       </div>
       {filesOpen&&<FilesPane files={files} busy={!!busy} onOpen={path=>void loadFiles(path)} onImport={()=>void act('import',()=>invoke('computer.files.import',{scope,into:files.path}),()=>void loadFiles())} onExport={path=>void act('export',()=>invoke('computer.files.export',{scope,path}))}/>}
     </div>
+    {state==='running'&&!active&&!command&&<div className="sbx-examples" aria-label="Example commands">
+      {Object.entries({'Explore files':'ls -lah','Check runtime':'node --version','Check isolation':'pwd && id && cat /etc/os-release'}).map(([label,value])=><button key={label} title={value} onClick={()=>{setCommand(value);input.current?.focus();}}>{label}</button>)}
+    </div>}
     <form className={`sbx-input${active?' is-stdin':''}`} onSubmit={event=>{event.preventDefault();void run();}}>
       <span className="sbx-prompt" aria-hidden="true">{active?'›':'$'}</span>
       <textarea ref={input} rows={1} aria-label={active?'Input for the running command':'Sandbox command'} spellCheck={false} autoComplete="off" value={command} disabled={!active&&state!=='running'}

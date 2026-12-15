@@ -96,6 +96,10 @@ Boundaries:
 | [MUS-SPEC-14-845C](14-agents-skills-plugins-and-automations.md#mus-spec-14-845c) | After a restart past the time, catch-up on runs once with trigger catch-up and a "Ran late. It was due …" reason; catch-up off records one missed entry and sends nothing; both read done. | [`closed at the set time: it runs once at the next start and says it ran late, or records one missed entry when catch-up is off`](../../../packages/agent-app/tests/automations-once-845.test.ts) |
 | [MUS-SPEC-14-845D](14-agents-skills-plugins-and-automations.md#mus-spec-14-845d) | Editing the target from chat A to chat B keeps the set time; at that time the run goes to chat B only and chat A gets nothing. | [`a scheduled once automation moved to another chat before its time runs in the new chat only, at the same time`](../../../packages/agent-app/tests/automations-once-845.test.ts) |
 | [MUS-SPEC-14-845E](14-agents-skills-plugins-and-automations.md#mus-spec-14-845e) | Kolkata, New York summer and winter, a DST-skipped 02:30 (runs 03:30) and a repeated 01:30 (runs the first) all resolve; nothing after the time; summaries name the zone; malformed and impossible dates are refused. | [`once times are wall-clock times in their zone, DST included, and malformed ones are refused`](../../../packages/agent-app/tests/automations-once-845.test.ts) |
+| [MUS-SPEC-14-987D](14-agents-skills-plugins-and-automations.md#mus-spec-14-987d) | Approvals stay bound to the reviewed version. | [`editing an automation retires the previous approval without running the replacement`](../../../packages/agent-app/tests/automations-once-845.test.ts) |
+| [MUS-SPEC-14-987A](14-agents-skills-plugins-and-automations.md#mus-spec-14-987a) | The original approval survives restart without claiming completion and one acceptance dispatches once. | [`a once run stays awaiting approval across restart and dispatches once after the decision`](../../../packages/agent-app/tests/automations-once-845.test.ts) |
+| [MUS-SPEC-14-987B](14-agents-skills-plugins-and-automations.md#mus-spec-14-987b) | Pending work stays visible beyond eight skips and a queued automatic run requires its own approval. | [`queued automatic occurrences wait for separate approvals even beyond eight later skips`](../../../packages/agent-app/tests/automations-once-845.test.ts) |
+| [MUS-SPEC-14-987C](14-agents-skills-plugins-and-automations.md#mus-spec-14-987c) | The automation list reads Waiting for approval before opening the history. | [`an approval is visible before opening the automation history`](../../../packages/agent-app/tests/automations-once-845-dom.tsx) |
 | [MUS-SPEC-14-845F](14-agents-skills-plugins-and-automations.md#mus-spec-14-845f) | Repeat lists "Once at a date and time"; picking it shows a date and time control (9:00 tomorrow) and the time zone; the preview says "Runs at"; a refused past time shows in the editor; the save sends the once schedule; a run once automation reads Done with its chat linked. | [`#845 the editor schedules a once run with a date and time in a named zone, and a run once automation reads Done with its chat linked`](../../../packages/agent-app/tests/automations-once-845-dom.tsx) |
 | [MUS-SPEC-14-44A](14-agents-skills-plugins-and-automations.md#mus-spec-14-44a) | The tool answers with the child's status ("finished" on Beta One) and its final reply; the child chat is on beta/beta-1, titled as asked, in the parent's folder with Workspace access, and got the prompt; it reads "Started by Planner"; the parent shows "Started Summarise README on Beta One" then "Summarise README finished"; the parent has no extra turn. | [`delegate_task with wait starts a child chat on another provider in the parent's folder and returns its final reply`](../../../packages/agent-app/tests/delegation-44.test.ts) |
 | [MUS-SPEC-14-44B](14-agents-skills-plugins-and-automations.md#mus-spec-14-44b) | With the parent idle, the first child's finish starts one parent turn whose prompt says a delegated chat finished, with its reply and id; with the parent busy, the second report waits in the parent's queue and starts one turn after the parent's turn; each result wakes the parent once; both "finished" rows show. | [`an idle parent wakes with the child's result when an async child finishes; a busy parent gets it after its turn`](../../../packages/agent-app/tests/delegation-44.test.ts) |
@@ -1197,4 +1201,48 @@ An agent can hand a task to a child chat on any provider and model the user has 
 - Test: `packages/agent-app/tests/ssh-agents-147.test.ts::Muster’s tools reach the CLI on the host through the reverse-forwarded relay`
 - Environment: Node test runner with the real agent service (Claude Code, Codex and ACP routes whose local binaries do not exist), a temp data folder and a temp HOME; a stand-in `ssh` on PATH (`tests/fixtures/fake-ssh/`) that runs the remote commands under /bin/sh on this machine with a host PATH of its own, relays reverse forwards over real 127.0.0.1 sockets, and starts each session in its own process group; the fake Claude Code (`fake-ssh/fake-claude.cjs`), the fake Codex app-server and the fake ACP agent "installed on the host". No network, no real host.
 - Known gaps: Claude Code passing its environment (or expanding `${MUSTER_RELAY_TOKEN}`) to MCP servers is assumed from its documentation and needs a check against the real CLI.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-987a"></a>
+#### MUS-SPEC-14-987A: a once run stays awaiting approval across restart and dispatches once after the decision
+
+- Precondition: An automation requires approval before an automatic run.
+- Action: A once run stays awaiting approval across restart and dispatches once after the decision.
+- Expected result: The original approval survives restart without claiming completion and one acceptance dispatches once.
+- Test: `packages/agent-app/tests/automations-once-845.test.ts::a once run stays awaiting approval across restart and dispatches once after the decision`
+- Environment: Local service with a controlled clock or a renderer fixture.
+- Known gaps: No physical sleep or remote runner.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-987b"></a>
+#### MUS-SPEC-14-987B: queued automatic occurrences wait for separate approvals even beyond eight later skips
+
+- Precondition: An automation requires approval before an automatic run.
+- Action: Queued automatic occurrences wait for separate approvals even beyond eight later skips.
+- Expected result: Pending work stays visible beyond eight skips and a queued automatic run requires its own approval.
+- Test: `packages/agent-app/tests/automations-once-845.test.ts::queued automatic occurrences wait for separate approvals even beyond eight later skips`
+- Environment: Local service with a controlled clock or a renderer fixture.
+- Known gaps: No physical sleep or remote runner.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-987c"></a>
+#### MUS-SPEC-14-987C: an approval is visible before opening the automation history
+
+- Precondition: An automation requires approval before an automatic run.
+- Action: An approval is visible before opening the automation history.
+- Expected result: The automation list reads Waiting for approval before opening the history.
+- Test: `packages/agent-app/tests/automations-once-845-dom.tsx::an approval is visible before opening the automation history`
+- Environment: Local service with a controlled clock or a renderer fixture.
+- Known gaps: No physical sleep or remote runner.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-987d"></a>
+#### MUS-SPEC-14-987D: Approvals stay bound to the reviewed version
+
+- Precondition: A scheduled run is waiting for approval.
+- Action: Change the prompt and submit the previous approval.
+- Expected result: The previous occurrence is skipped with a reason and the replacement prompt never runs under an old decision.
+- Test: `packages/agent-app/tests/automations-once-845.test.ts::editing an automation retires the previous approval without running the replacement`
+- Environment: Local service and a controlled clock.
+- Known gaps: Remote runners have separate policies.
 - Evidence: UNVERIFIED

@@ -15,7 +15,7 @@ export class MobileError extends Error {
   constructor(readonly code: MobileErrorCode, message: string) { super(message); this.name = 'MobileError'; }
 }
 export type MobileErrorCode = 'bad-link' | 'pairing-failed' | 'pending' | 'revoked' | 'offline' | 'closed' | 'timeout' | 'read-only' | 'refused' | 'not-found' | 'bad-request' | 'failed';
-export const NOT_A_PAIRING_LINK = 'This is not a Muster pairing link. On your computer, open Settings › Integrations › Phone and press Pair a phone.';
+export const NOT_A_PAIRING_LINK = 'This is not a Muster pairing link. On your computer, open Settings › Phone and press Pair a phone.';
 
 const B64URL = /^[A-Za-z0-9_-]+$/;
 /** Loopback and private-network hosts, the only ones a relay may be reached on without TLS. Literal addresses only: a name that
@@ -84,7 +84,9 @@ export interface MobileChat {
 export type MobileItemKind = 'user' | 'assistant' | 'reasoning' | 'tool' | 'approval' | 'question' | 'notice';
 export interface MobileApproval { kind: 'command' | 'fileChange' | 'mcp'; command?: string; cwd?: string; reason?: string; files?: string[]; server?: string; tool?: string }
 export interface MobileQuestion { id: string; header: string; question: string; options: Array<{label: string; description?: string}>; allowCustomAnswer: boolean; multiSelect: boolean; secret?: boolean }
+export interface MobileAgent {id:string; name:string; title?:string}
 export interface MobileItem {
+  agentName?:string;
   id: string; kind: MobileItemKind; text: string; status?: string; createdAt: string;
   approval?: MobileApproval; questions?: MobileQuestion[];
 }
@@ -212,6 +214,8 @@ export interface MobileMethods {
   'chat.open': {params: {id: string; deltas?: boolean}; result: {chat: MobileChat; items: MobileItem[]; revision: number; seq?: number}};
   'chat.close': {params: {id: string}; result: Record<string, never>};
   /** `attachmentIds`: attachments this phone uploaded to this chat (upload.finish). */
+  'chat.agents': {params:{id:string}; result:{agents:MobileAgent[]}};
+  'chat.group': {params:{id:string;memberIds:string[];text:string;requestId:string}; result:{count:number}};
   'chat.send': {params: {id: string; text: string; requestId: string; attachmentIds?: string[]}; result: {runId: string}};
   'chat.steer': {params: {id: string; text: string; requestId: string}; result: {steered: boolean; reason?: string}};
   /** One request only; approving for a whole session is desktop-only. */
@@ -264,9 +268,9 @@ export interface MobileMethods {
   'pr.create': {params: {chatId: string; base: string; title: string; body: string; draft: boolean; reviewers?: string[]}; result: {number: number; url: string; title: string; draft: boolean}};
 }
 export type MobileMethod = keyof MobileMethods;
-export const MOBILE_METHODS: readonly MobileMethod[] = ['hello', 'ping', 'projects.list', 'projects.tasks', 'chats.list', 'chat.open', 'chat.close', 'chat.send', 'chat.steer', 'approval.respond', 'question.respond', 'needs.list', 'chat.options', 'chat.create', 'upload.start', 'upload.chunk', 'upload.finish', 'upload.cancel', 'upload.discard', 'changes.list', 'changes.diff', 'changes.keep', 'changes.undo', 'chat.stop', 'files.list', 'files.read', 'git.status', 'git.commit', 'git.branches', 'git.switch', 'pr.draft', 'pr.create', 'terminal.list', 'terminal.open', 'terminal.close', 'terminal.input'];
+export const MOBILE_METHODS: readonly MobileMethod[] = ['hello', 'ping', 'projects.list', 'projects.tasks', 'chats.list', 'chat.open', 'chat.close', 'chat.agents', 'chat.group', 'chat.send', 'chat.steer', 'approval.respond', 'question.respond', 'needs.list', 'chat.options', 'chat.create', 'upload.start', 'upload.chunk', 'upload.finish', 'upload.cancel', 'upload.discard', 'changes.list', 'changes.diff', 'changes.keep', 'changes.undo', 'chat.stop', 'files.list', 'files.read', 'git.status', 'git.commit', 'git.branches', 'git.switch', 'pr.draft', 'pr.create', 'terminal.list', 'terminal.open', 'terminal.close', 'terminal.input'];
 /** Methods a read-only phone may not call. chat.options is only for starting a chat, so it is acting too. */
-export const ACTING_METHODS: ReadonlySet<MobileMethod> = new Set(['chat.send', 'chat.steer', 'approval.respond', 'question.respond', 'chat.options', 'chat.create', 'upload.start', 'upload.chunk', 'upload.finish', 'upload.cancel', 'upload.discard', 'changes.keep', 'changes.undo', 'chat.stop', 'git.commit', 'git.switch', 'pr.create', 'terminal.input']);
+export const ACTING_METHODS: ReadonlySet<MobileMethod> = new Set(['chat.agents', 'chat.group', 'chat.send', 'chat.steer', 'approval.respond', 'question.respond', 'chat.options', 'chat.create', 'upload.start', 'upload.chunk', 'upload.finish', 'upload.cancel', 'upload.discard', 'changes.keep', 'changes.undo', 'chat.stop', 'git.commit', 'git.switch', 'pr.create', 'terminal.input']);
 
 export type MobileEvent =
   | {type: 'chats'; chats: MobileChat[]}
