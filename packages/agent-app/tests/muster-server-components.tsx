@@ -139,5 +139,17 @@ const root4=createRoot(host4);
 await act(async()=>{root4.render(<DesktopOnlyState feature="The built-in browser"/>);});await settle();
 assert.match(text(host4),/Desktop only.*The built-in browser runs on your own computer, so it is available in the Muster desktop app/);
 await act(async()=>{root4.unmount();});
+import {check} from './dom-check';
+// Spec: MUS-SPEC-22-1019C (docs/spec/clauses/22-engineering-standards.md#mus-spec-22-1019c)
+await check('hosted assistant shows the same server address for phone sign-in',async()=>{
+  const {HostedAssistantLink}=await import('../src/renderer/components/HostedAssistantLink');
+  const host=document.createElement('div');document.body.appendChild(host);
+  const root=createRoot(host);
+  await act(async()=>{root.render(<HostedAssistantLink origin="https://studio.example.test"/>);});
+  assert.match(text(host),/studio.example.test/);
+  assert.match(text(host),/Sign in to server/);
+  assert.doesNotMatch(text(host),/Local sandbox|Open browser/);
+  await act(async()=>root.unmount());
+});
 console.log('muster-server-components: ok');
 process.exit(0);

@@ -1,5 +1,6 @@
 /** Automations domain contract: recurring agent work (Codex "Scheduled"). Runs happen only while this Mac is awake and the app is open. */
 import type { ChatPermissionMode } from '../protocol.ts';
+import type { AssistantMonitoringHealth } from '../assistant-monitoring.ts';
 import { device } from '../device-noun.ts';
 
 export type AutomationMode = 'ask' | 'plan' | 'agent';
@@ -116,6 +117,7 @@ export const PERMISSION_RANK: Record<ChatPermissionMode, number> = { 'read-only'
 export const AUTOMATION_AWAKE_NOTE = 'Runs only while '+device().lower+' is awake and Muster is open. Missed runs follow the catch-up setting.';
 
 export interface AutomationsCommands {
+  'automations.monitoring': { input: { chatId: string }; output: AssistantMonitoringHealth };
   'automations.list': { input: undefined; output: AutomationView[] };
   /** Full access needs `acknowledgeFullAccess` on every save. */
   'automations.create': { input: AutomationSaveInput; output: AutomationView };
@@ -136,4 +138,4 @@ export interface AutomationsCommands {
   'automations.runs': { input: { id: string; limit?: number }; output: AutomationRun[] };
 }
 export type AutomationsEvent = { type: 'automationsChanged'; automations: AutomationView[] };
-export const AUTOMATIONS_COMMANDS = { 'automations.list': true, 'automations.create': true, 'automations.update': true, 'automations.delete': true, 'automations.pause': true, 'automations.resume': true, 'automations.runNow': true, 'automations.preview': true, 'automations.runs': true, 'automations.gate.list': true, 'automations.gate.decide': true, 'automations.webhook.rotate': true, 'automations.templates': true } as const satisfies Record<keyof AutomationsCommands, true>;
+export const AUTOMATIONS_COMMANDS = { 'automations.monitoring': true, 'automations.list': true, 'automations.create': true, 'automations.update': true, 'automations.delete': true, 'automations.pause': true, 'automations.resume': true, 'automations.runNow': true, 'automations.preview': true, 'automations.runs': true, 'automations.gate.list': true, 'automations.gate.decide': true, 'automations.webhook.rotate': true, 'automations.templates': true } as const satisfies Record<keyof AutomationsCommands, true>;

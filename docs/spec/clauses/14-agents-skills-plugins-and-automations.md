@@ -18,6 +18,10 @@ Boundaries:
 |---|---|---|
 | [MUS-SPEC-14-1015B](14-agents-skills-plugins-and-automations.md#mus-spec-14-1015b) | Explicit all-chat mode never mixes accounts or replays the same message. | [`each Gmail account and personal chat has an independent inbox cursor and message identity`](../../../packages/agent-app/tests/wave2-automations.test.ts) |
 | [MUS-SPEC-14-1015A](14-agents-skills-plugins-and-automations.md#mus-spec-14-1015a) | Reject untrusted senders and deduplicate application events. | [`allowed inbox events reach an assistant approval once across retries and restart`](../../../packages/agent-app/tests/wave2-automations.test.ts) |
+| [MUS-SPEC-14-1023A](14-agents-skills-plugins-and-automations.md#mus-spec-14-1023a) | Identify LinkedIn email alerts without duplicate approvals. | [`LinkedIn notices retain Gmail identity and the original sender restrictions`](../../../packages/agent-app/tests/wave2-automations.test.ts) |
+| [MUS-SPEC-14-1018C](14-agents-skills-plugins-and-automations.md#mus-spec-14-1018c) | Chrome shares only a selected site and title. | [`browser handoff rejects unknown sites and delivers only approved tab metadata`](../../../packages/agent-app/tests/wave2-automations.test.ts) |
+| [MUS-SPEC-14-1018A](14-agents-skills-plugins-and-automations.md#mus-spec-14-1018a) | X and explicitly clicked browser events stay scoped to the configured account and origin and are deduplicated. | [`X messages and an explicitly clicked Chrome tab stay scoped and deduplicated`](../../../packages/agent-app/tests/wave2-automations.test.ts) |
+| [MUS-SPEC-14-1018B](14-agents-skills-plugins-and-automations.md#mus-spec-14-1018b) | X polling resolves the account identity, advances a durable cursor, paginates and skips initial history and self messages. | [`X polling uses the account identity, cursor and pagination without importing history`](../../../packages/agent-app/tests/wave2-automations.test.ts) |
 | [MUS-SPEC-14-398A](14-agents-skills-plugins-and-automations.md#mus-spec-14-398a) | Marketplace cards show their source name without a repeated runtime prefix; the full provenance stays in a tooltip. | [`marketplace cards show the source name and keep full provenance in a tooltip`](../../../packages/agent-app/tests/ui-sweep-dom.tsx) |
 | [MUS-SPEC-14-382A](14-agents-skills-plugins-and-automations.md#mus-spec-14-382a) | After 31 minutes with no report the sub-agent still reads running, the chat run is still open and Claude Code input is open; Stop then interrupts Claude Code, the sub-agent reads interrupted and the run ends as Stopped. | [`Claude Code background sub-agent: no 30 minute cut-off while it is still running`](../../../packages/agent-app/tests/claude-background-382.test.ts) |
 | [MUS-SPEC-14-480A](14-agents-skills-plugins-and-automations.md#mus-spec-14-480a) | An MCP server added mid-run stops the running chat once, re-sends its last message through the queue with the new server in its tools, leaves the queue unpaused and adds one notice. | [`an MCP server added mid-run restarts the running chat once and re-sends its prompt through the queue with the new tools`](../../../packages/agent-app/tests/plugin-reload.test.ts) |
@@ -1249,6 +1253,28 @@ An agent can hand a task to a child chat on any provider and model the user has 
 - Known gaps: Remote runners have separate policies.
 - Evidence: UNVERIFIED
 
+<a id="mus-spec-14-1018a"></a>
+#### MUS-SPEC-14-1018A: X and explicitly clicked browser events stay scoped to the configured account and origin and are deduplicated
+
+- Precondition: An assistant has an opted-in X account and browser origin.
+- Action: Submit a direct message and active-tab handoff, then replay and use a different sender or origin.
+- Expected result: Allowed events enqueue once. Other senders and origins are ignored.
+- Test: `packages/agent-app/tests/wave2-automations.test.ts::X messages and an explicitly clicked Chrome tab stay scoped and deduplicated`
+- Environment: Isolated local inbox.
+- Known gaps: Production X credentials and browser extension installation remain user-configured.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-1018b"></a>
+#### MUS-SPEC-14-1018B: X polling uses the account identity, cursor and pagination without importing history
+
+- Precondition: An assistant has an X bearer token and sender allowlist.
+- Action: Poll the account twice with a paginated response.
+- Expected result: The first poll establishes a high-water mark, self messages are skipped, later pages and new messages are delivered once.
+- Test: `packages/agent-app/tests/wave2-automations.test.ts::X polling uses the account identity, cursor and pagination without importing history`
+- Environment: Mock X API responses with real `sender_id` and `meta.next_token` fields.
+- Known gaps: Production X credentials and webhook delivery remain user-configured.
+- Evidence: UNVERIFIED
+
 <a id="mus-spec-14-1015a"></a>
 #### MUS-SPEC-14-1015A: allowed inbox events reach an assistant approval once across retries and restart
 
@@ -1269,4 +1295,26 @@ An agent can hand a task to a child chat on any provider and model the user has 
 - Test: `packages/agent-app/tests/wave2-automations.test.ts::each Gmail account and personal chat has an independent inbox cursor and message identity`
 - Environment: Local SQLite and simulated gateway messages.
 - Known gaps: Account sign-in is separate.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-1018c"></a>
+#### MUS-SPEC-14-1018C: browser handoff rejects unknown sites and delivers only approved tab metadata
+
+- Precondition: A local browser watcher has one allowed site and a private token.
+- Action: Send unauthorized and authorized browser events to the watcher.
+- Expected result: Only the approved site reaches the pending decision. The URL query stays private.
+- Test: `packages/agent-app/tests/wave2-automations.test.ts::browser handoff rejects unknown sites and delivers only approved tab metadata`
+- Environment: Node 24, child process, loopback and isolated assistant.
+- Known gaps: Browser installation is separate.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-1023a"></a>
+#### MUS-SPEC-14-1023A: LinkedIn notices retain Gmail identity and the original sender restrictions
+
+- Precondition: A connected mailbox opts into LinkedIn notification labels.
+- Action: Submit a LinkedIn notice, replay it and submit a similarly named domain.
+- Expected result: A single gated event identifies the notice as email. Other domains cannot claim the label or bypass sender restrictions.
+- Test: `packages/agent-app/tests/wave2-automations.test.ts::LinkedIn notices retain Gmail identity and the original sender restrictions`
+- Environment: Isolated signed listener and synthetic Gmail metadata.
+- Known gaps: Native LinkedIn inbox access requires separate authorization.
 - Evidence: UNVERIFIED

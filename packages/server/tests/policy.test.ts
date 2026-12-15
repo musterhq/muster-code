@@ -303,3 +303,11 @@ test('phone pairing commands are desktop only on Muster Server, even for the own
     for (const role of ['owner', 'admin', 'member', 'viewer'] as const) assert.throws(() => authorizeCommand(command, role), (error: unknown) => error instanceof PolicyError && error.code === 'desktop-only', `${command} as ${role}`);
   }
 });
+
+test('only authorized assistant chats expose read-only monitoring state',()=>{
+  const view=accessView(user('member'),grants,owners);
+  assert.equal(authorizeCommand('automations.monitoring','member'),'read');
+  authorizeResource(view,'automations.monitoring','read',{chatId:'c-mine'},snapshot);
+  denied(()=>authorizeResource(view,'automations.monitoring','read',{chatId:'c-other'},snapshot));
+  denied(()=>authorizeResource(view,'automations.monitoring','read',{chatId:'c-secret'},snapshot));
+});
