@@ -494,7 +494,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/fork-edit.test.ts::editing a scratch chat keeps its workspace through follow-ups, retry, nested forks and restart`
 - Environment: Real runtime and SQLite with a synthetic provider and temporary local files; no network.
 - Known gaps: No packaged-app or real-provider validation. Existing forks that already received a separate scratch directory are not moved or rewritten. Sandbox allocation is unchanged.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/fork-edit.test.ts tests/edit-restore.test.ts; exit 0; 13 passed, 0 failed, 0 skipped; commit 8cd5033b0f7508ae16ef5d276cd8aeb84fed5e61
 
 
 <a id="mus-spec-01-928b"></a>
@@ -506,4 +506,4 @@ Boundaries:
 - Test: `packages/agent-app/tests/fork-edit.test.ts::folder-backed edits and follow-ups stay in the selected checkout`
 - Environment: Real runtime and SQLite with a synthetic provider and temporary local files; no network.
 - Known gaps: No packaged-app or real-provider validation. Existing forks that already received a separate scratch directory are not moved or rewritten. Sandbox allocation is unchanged.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/fork-edit.test.ts tests/edit-restore.test.ts; exit 0; 13 passed, 0 failed, 0 skipped; commit 8cd5033b0f7508ae16ef5d276cd8aeb84fed5e61
