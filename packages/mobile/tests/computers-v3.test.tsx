@@ -1,4 +1,4 @@
-import {act, render, screen} from '@testing-library/react-native';
+import {act, fireEvent, render, screen} from '@testing-library/react-native';
 import * as Haptics from 'expo-haptics';
 import {ComputerSwitcher} from '../src/components/ComputerSwitcher';
 import {SettingsScreen} from '../src/screens/SettingsScreen';
@@ -35,4 +35,15 @@ test('a watch-only computer carries an eye in the switcher and Settings, and pai
   expect(screen.getByRole('button', {name: 'Continue'})).toBeTruthy();
   await act(async () => undefined);
   expect(Haptics.notificationAsync).toHaveBeenCalledWith('success');
+});
+
+// Spec: MUS-SPEC-23-1005B (docs/spec/clauses/23-mobile.md#mus-spec-23-1005b)
+test('reconnect a single offline computer from phone settings',async()=>{
+  const retry=jest.fn(),unpair=jest.fn();
+  await render(<SettingsScreen computers={[...views,{id:'air',name:'MacBook Air',path:'offline',access:'act',connection:null}]} onPair={()=>undefined} onRetry={retry} onUnpair={unpair}/>);
+  await fireEvent.press(screen.getByRole('button',{name:'MacBook Air'}));
+  await fireEvent.press(screen.getByRole('button',{name:'Reconnect MacBook Air'}));
+  expect(retry).toHaveBeenCalledTimes(1);
+  expect(retry).toHaveBeenCalledWith('air');
+  expect(unpair).not.toHaveBeenCalled();
 });

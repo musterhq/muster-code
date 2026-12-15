@@ -15,7 +15,7 @@ export class MobileError extends Error {
   constructor(readonly code: MobileErrorCode, message: string) { super(message); this.name = 'MobileError'; }
 }
 export type MobileErrorCode = 'bad-link' | 'pairing-failed' | 'pending' | 'revoked' | 'offline' | 'closed' | 'timeout' | 'read-only' | 'refused' | 'not-found' | 'bad-request' | 'failed';
-export const NOT_A_PAIRING_LINK = 'This is not a Muster pairing link. On your computer, open Settings › Integrations › Phone and press Pair a phone.';
+export const NOT_A_PAIRING_LINK = 'This is not a Muster pairing link. On your computer, open Settings › Phone and press Pair a phone.';
 
 const B64URL = /^[A-Za-z0-9_-]+$/;
 /** Loopback and private-network hosts, the only ones a relay may be reached on without TLS. Literal addresses only: a name that

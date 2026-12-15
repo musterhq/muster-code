@@ -81,7 +81,7 @@ export function ApprovalCard({connection, itemId, approval, status, canAct, fall
           </View>
           <Text style={styles.quiet}>Approving for the whole chat is a desktop setting</Text>
         </>
-      ) : <Text style={styles.note}>{`Watch only. Answer this on ${connection.desktopName}, or let this phone act in Settings › Integrations › Phone there.`}</Text>}
+      ) : <Text style={styles.note}>{`Watch only. Answer this on ${connection.desktopName}, or let this phone act in Settings › Phone there.`}</Text>}
       {error ? <Text style={styles.error}>{error}</Text> : null}
     </Animated.View>
   );

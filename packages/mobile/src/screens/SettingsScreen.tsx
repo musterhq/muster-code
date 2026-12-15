@@ -12,7 +12,7 @@ import {haptics} from '../haptics';
 import {radius, size, space, themed, type, useTheme} from '../theme';
 import {LargeTitle} from './ChatsHome';
 
-export function SettingsScreen({computers, onUnpair, onPair}: {computers: ComputerView[]; onUnpair(id: string): void; onPair(): void}) {
+export function SettingsScreen({computers, onUnpair, onPair, onRetry}: {onRetry?(id:string):void; computers: ComputerView[]; onUnpair(id: string): void; onPair(): void}) {
   const styles = useStyles(), c = useTheme();
   const [open, setOpen] = useState<string | null>(null);
   const unpair = (view: ComputerView) => {
@@ -42,7 +42,8 @@ export function SettingsScreen({computers, onUnpair, onPair}: {computers: Comput
               <Icon name={open === view.id ? 'chevD' : 'chevR'} size={16} color={c.faint} stroke={2.4} />
             </Pressable>
             {open === view.id ? <View style={styles.detail}>
-              <Text style={styles.sub}>{view.access === 'act' ? 'This phone can read, send, steer and answer here.' : view.access === 'read-only' ? 'Watch only: this phone can read. To send, steer and answer, choose Can act for it in Settings › Integrations › Phone on the computer.' : 'Connecting…'}</Text>
+              <Text style={styles.sub}>{view.access === 'act' ? 'This phone can read, send, steer and answer here.' : view.access === 'read-only' ? 'Watch only: this phone can read. To send, steer and answer, choose Can act for it in Settings › Phone on the computer.' : 'Connecting…'}</Text>
+              {onRetry&&(view.path==='offline'||view.path==='reconnecting')?<Pressable accessibilityRole="button" accessibilityLabel={`Reconnect ${view.name}`} style={styles.unpair} onPress={()=>{haptics.select();onRetry(view.id);}}><Text style={styles.action}>Reconnect</Text></Pressable>:null}
               <Pressable accessibilityRole="button" accessibilityLabel={`Unpair ${view.name}`} onPress={() => unpair(view)} style={styles.unpair}><Text style={styles.danger}>{`Unpair ${view.name}`}</Text></Pressable>
             </View> : null}
           </View>
@@ -52,7 +53,7 @@ export function SettingsScreen({computers, onUnpair, onPair}: {computers: Comput
           <Text style={styles.action}>Pair another computer</Text>
         </Pressable>
       </View>
-      <Text style={styles.footer}>Change what this phone can do on a computer, or revoke it, in Settings › Integrations › Phone on that computer.</Text>
+      <Text style={styles.footer}>Change what this phone can do on a computer, or revoke it, in Settings › Phone on that computer.</Text>
     </ScrollView>
   );
 }

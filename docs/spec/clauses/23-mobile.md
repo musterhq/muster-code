@@ -27,6 +27,8 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-23-1005B](23-mobile.md#mus-spec-23-1005b) | Retry the selected computer without removing it or reconnecting other devices. | [`reconnect a single offline computer from phone settings`](../../../packages/mobile/tests/computers-v3.test.tsx) |
+| [MUS-SPEC-23-1005A](23-mobile.md#mus-spec-23-1005a) | Choose Phone after enabling access and inspect pairing without unrelated server controls. | [`an enabled phone opens directly without browsing server settings`](../../../packages/agent-app/tests/phone-access-off-dom.tsx) |
 | [MUS-SPEC-23-951B](23-mobile.md#mus-spec-23-951b) | Tasks load on demand with owner, status and run outcome. Opening a run uses its source computer. Conversations remain accessible. Expanding a project does not reload the list. No action request is sent. | [`Projects expands tasks on the selected computer and opens the run without dispatch`](../../../packages/mobile/tests/projects.test.tsx) |
 | [MUS-SPEC-23-951A](23-mobile.md#mus-spec-23-951a) | The phone sees a project before its first conversation. A task run started on desktop opens on the phone. The response omits local paths and private task data. Archived projects are no longer available. | [`a read-only phone browses a local task and opens its latest run without starting work`](../../../packages/agent-app/tests/mobile-326.test.ts) |
 | [MUS-SPEC-23-933B](23-mobile.md#mus-spec-23-933b) | The phone receives project identity on project chats only, without using a display name as a key. | [`a phone starts a new chat in a folder or project with the chosen provider and model, and it appears on the desktop`](../../../packages/agent-app/tests/mobile-326.test.ts) |
@@ -1620,4 +1622,26 @@ Boundaries:
 - Test: `packages/mobile/tests/outbox.test.tsx::offline mentions keep their recipients and retry with one request id`
 - Environment: Native test renderer and SQLite.
 - Known gaps: Physical radio handoff.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1005a"></a>
+#### MUS-SPEC-23-1005A: an enabled phone opens directly without browsing server settings
+
+- Precondition: Desktop settings are open.
+- Action: Choose Phone after enabling access and inspect pairing without unrelated server controls.
+- Expected result: Choose Phone after enabling access and inspect pairing without unrelated server controls.
+- Test: `packages/agent-app/tests/phone-access-off-dom.tsx::an enabled phone opens directly without browsing server settings`
+- Environment: Desktop renderer.
+- Known gaps: Hardware and operating system permissions vary.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1005b"></a>
+#### MUS-SPEC-23-1005B: reconnect a single offline computer from phone settings
+
+- Precondition: Settings are open.
+- Action: Retry the selected computer without removing it or reconnecting other devices.
+- Expected result: Retry the selected computer without removing it or reconnecting other devices.
+- Test: `packages/mobile/tests/computers-v3.test.tsx::reconnect a single offline computer from phone settings`
+- Environment: Renderer test.
+- Known gaps: Native hardware.
 - Evidence: UNVERIFIED

@@ -1,5 +1,5 @@
 import React,{useId,useRef,useState} from 'react';
-import {Download,Trash2,Upload} from 'lucide-react';
+import {ChevronDown,Download,Trash2,Upload} from 'lucide-react';
 import type {AppSettings} from '../../../shared/domains/settings-protocol';
 import {BUILT_IN_THEMES,MAX_CUSTOM_THEMES,ThemeImportError,effectiveTokens,exportTheme,importThemeFile,type Theme,type ThemeBase} from '../../../shared/theme.ts';
 import {notifyError} from '../../store';
@@ -79,12 +79,22 @@ export function ThemeRows({settings,set}:{settings:AppSettings;set:Setter}):Reac
     if(settings['appearance.darkTheme']===theme.id)choose('dark','muster-dark');
   };
   return <>
-    <ThemeRow title="Light theme" description={`The colours used when the window is light, including when Theme is System and ${device().os} is light.`}>
-      <Picker label="Light theme" base="light" themes={all} value={settings['appearance.lightTheme']} onSelect={id=>choose('light',id)}/>
-    </ThemeRow>
-    <ThemeRow title="Dark theme" description={`The colours used when the window is dark, including when Theme is System and ${device().os} is dark.`}>
-      <Picker label="Dark theme" base="dark" themes={all} value={settings['appearance.darkTheme']} onSelect={id=>choose('dark',id)}/>
-    </ThemeRow>
+    {(['light','dark'] as const).map(base=>{
+      const label=base==='light'?'Light theme':'Dark theme';
+      const value=base==='light'?settings['appearance.lightTheme']:settings['appearance.darkTheme'];
+      const chosen=all.find(theme=>theme.id===value&&theme.base===base)??all.find(theme=>theme.base===base)!;
+      const t=effectiveTokens(chosen);
+      return <details key={base} className="pref-palette">
+        <summary>
+          <span className="pref-mini" aria-hidden="true" style={{background:t.bg,borderColor:t.hairline}}>
+            <span style={{background:t['nav-solid'],borderColor:t.hairline}}/>
+            <i style={{background:t.accent}}/><i style={{background:t.text}}/><i style={{background:t.text}}/>
+          </span>
+          <span>{label}</span><span>{chosen.name}</span><ChevronDown size={15}/>
+        </summary>
+        <Picker label={label} base={base} themes={all} value={chosen.id} onSelect={id=>choose(base,id)}/>
+      </details>;
+    })}
     <ThemeRow title="Custom themes" description={`Import a VS Code colour theme (.json) or a theme exported from Muster. Themes stay on ${device().lower}.`}>
       <span className="theme-custom">
         <span className="theme-custom-actions">

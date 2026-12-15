@@ -173,7 +173,7 @@ export function createMobileDomain(context: DomainContext): DomainModule {
   const secure = () => Boolean(secrets()?.secureStorage());
   const changed = () => { if (!disposed) context.emit({type: 'mobileChanged'}); };
   const saveDevices = () => writeJson(devicesPath, {version: 1, devices});
-  const unreadable = () => `Muster can’t read the key phones trust from ${device().secretStore}, so it won’t make a new one over it (that would unpair every phone without telling you). If ${device().secretStoreShort} was reset or moved, use Reset phone access in Settings › Integrations › Phone to start over.`;
+  const unreadable = () => `Muster can’t read the key phones trust from ${device().secretStore}, so it won’t make a new one over it (that would unpair every phone without telling you). If ${device().secretStoreShort} was reset or moved, use Reset phone access in Settings › Phone to start over.`;
 
   /** This computer's keys. `create` makes them when there are none; an entry that exists but can't be read always throws. */
   function identity(create: boolean): Identity | null {
@@ -597,7 +597,7 @@ export function createMobileDomain(context: DomainContext): DomainModule {
         pending.session.pending = false;
         endPairing('used');
         sendEvent(pending.session, {type: 'paired'});
-        context.emit({type: 'notice', message: `A phone named ${pending.device.name} paired at ${time(pending.device.pairedAt)}. If that wasn’t you, revoke it in Settings › Integrations › Phone.`});
+        context.emit({type: 'notice', message: `A phone named ${pending.device.name} paired at ${time(pending.device.pairedAt)}. If that wasn’t you, revoke it in Settings › Phone.`});
         changed();
         return status();
       },
