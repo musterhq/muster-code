@@ -5,6 +5,8 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+- Keep scheduled approvals visible after restart and give each queued automatic occurrence its own decision before dispatch. Editing an automation invalidates outstanding approvals for the previous version.
+
 - Open a pending local approval from the Inbox at the matching task request and distinguish it from a question.
 
 - Read sandboxed reports from local runs in their task thread and open charts, diagrams and reports beside the task.

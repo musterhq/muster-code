@@ -105,3 +105,6 @@
   .automation-history li { grid-template-columns: 72px minmax(0, 1fr); }
   .automation-history li > :last-child:not(.automation-run-main) { grid-column: 2; justify-self: start; }
 }
+
+.automation-state[data-state=awaiting] { background:var(--warn); }
+.automation-item[data-state=awaiting] .automation-item-when { color:var(--warn); }

@@ -18,11 +18,11 @@ const TZ=Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC';
 const run={id:'r1',automationId:'a1',scheduledFor:'2026-09-18T19:00:00.000Z',trigger:'schedule',status:'completed',startedAt:'2026-09-18T19:00:01.000Z',endedAt:'2026-09-18T19:00:31.000Z',chatId:'c1',version:1};
 const done={id:'a1',name:'Ship notes',prompt:'Write the release notes.',target:{kind:'new',mode:'agent'},schedule:{kind:'once',at:'2026-09-18T15:00'},timezone:'America/New_York',permissionMode:'workspace',overlap:'skip',catchUp:'one',paused:false,createdAt:'',updatedAt:'',version:1,summary:'Once on Fri, Sep 18, 2026 at 3:00 PM (America/New_York)',issues:[],ext:{variables:[],approval:false,activityGate:false,webhook:false},awaiting:0,lastRun:run,done:true};
 const calls:{command:string;input:any}[]=[];
-let refuse='';
+let refuse='',held=false;
 (window as any).muster={subscribe(){return()=>{};},async invoke(command:string,input:any){
   calls.push({command,input});
   if(command==='app.snapshot')return {chats:[{id:'c1',title:'Release notes chat',folderId:null,projectId:null,archived:false,status:'completed',mode:'agent'}],folders:[],projects:[],version:1,activeChatId:null};
-  if(command==='automations.list')return [done];
+  if(command==='automations.list')return held?[{...done,done:false,awaiting:1,activeRun:{...run,status:'awaiting'},lastRun:undefined}]:[done];
   if(command==='automations.runs')return [run];
   if(command==='automations.preview')return input.schedule.kind==='once'?{next:['2026-12-01T14:00:00.000Z'],summary:'Once',issues:[]}:{next:[],summary:'',issues:[]};
   if(command==='automations.create'){if(refuse)throw new Error(`automations.create: ${refuse}`);return {...done,id:'a2',name:input.name,schedule:input.schedule,done:undefined,lastRun:undefined,nextRunAt:'2026-12-01T14:00:00.000Z'};}
@@ -79,5 +79,10 @@ await check('#845 the editor schedules a once run with a date and time in a name
   assert.deepEqual(created.schedule,{kind:'once',at:'2026-12-01T09:00'});assert.equal(created.timezone,TZ);
   assert.equal(document.querySelector('.automation-editor'),null,'the editor closes on save');
   assert.deepEqual(errors,[]);
+});
+// Spec: MUS-SPEC-14-987C (docs/spec/clauses/14-agents-skills-plugins-and-automations.md#mus-spec-14-987c)
+await check('an approval is visible before opening the automation history',async()=>{
+  held=true;await store.loadAutomations(true);await delay(50);
+  assert.equal(document.querySelector('.automation-item-when')?.textContent,'Waiting for approval');
 });
 root.unmount();
