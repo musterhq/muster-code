@@ -63,7 +63,7 @@ interface ChatRow {
   pinned: number; pin_order: number | null; archived: number; draft: string; status: string; updated_at: string;
   provider_id: string; provider_binding_id: string | null; provider_thread_provider_id: string | null; provider_thread_binding_id: string | null; provider_thread_driver?: string | null; provider_thread_model?: string | null; provider_thread_id: string | null; provider_turn_id: string | null; recovery: string | null; model: string; mode: string; permission_mode: string | null; error: string | null;
   unread?: number | null; last_viewed_at?: string | null;
-  title_source?: string | null; origin_chat_id?: string | null; origin_item_id?: string | null;
+  title_source?: string | null; origin_chat_id?: string | null; origin_item_id?: string | null; scratch_workspace_id?: string | null;
   snoozed_until?: string | null; snooze_activity?: number | null;
 }
 interface TimelineRow {
@@ -194,8 +194,12 @@ export class AgentStore {
     for (const column of ['provider_binding_id','provider_thread_provider_id','provider_thread_binding_id','provider_thread_driver','provider_thread_model','last_viewed_at']) if (!chatColumns.some(c=>c.name===column)) this.db.exec(`ALTER TABLE chats ADD COLUMN ${column} TEXT`);
     if (!chatColumns.some(c=>c.name==='unread')) this.db.exec('ALTER TABLE chats ADD COLUMN unread INTEGER NOT NULL DEFAULT 0');
     for (const column of ['title_source','origin_chat_id','origin_item_id']) if (!chatColumns.some(c=>c.name===column)) this.db.exec(`ALTER TABLE chats ADD COLUMN ${column} TEXT`);
+    // #928: forks share the existing scratch workspace, independently of the origin chat's lifetime.
+    if (!chatColumns.some(c=>c.name==='scratch_workspace_id')) this.db.exec('ALTER TABLE chats ADD COLUMN scratch_workspace_id TEXT');
     // 1 while the next send must seed a fresh provider conversation with the visible history (a fork, or an edit that replaced turns).
     if (!chatColumns.some(c=>c.name==='resume_digest')) this.db.exec('ALTER TABLE chats ADD COLUMN resume_digest INTEGER NOT NULL DEFAULT 0');
+    // #910: 1 after the provider compacted its own thread, until a message that carried the ledger of earlier requests completes.
+    if (!chatColumns.some(c=>c.name==='asks_due')) this.db.exec('ALTER TABLE chats ADD COLUMN asks_due INTEGER NOT NULL DEFAULT 0');
     // CHAT-15 snooze: an absolute wake instant and/or "until new activity".
     if (!chatColumns.some(c=>c.name==='snoozed_until')) this.db.exec('ALTER TABLE chats ADD COLUMN snoozed_until TEXT');
     if (!chatColumns.some(c=>c.name==='snooze_activity')) this.db.exec('ALTER TABLE chats ADD COLUMN snooze_activity INTEGER NOT NULL DEFAULT 0');
@@ -418,6 +422,18 @@ export class AgentStore {
   chat(id: string): Chat | undefined {
     const row = this.db.prepare('SELECT * FROM chats WHERE id = ?').get(id) as ChatRow | undefined;
     return row ? rowToChat(row) : undefined;
+  }
+
+  /** A scratch workspace is stable across conversation forks. Never derive it from a provider thread or a turn. */
+  scratchWorkspaceId(id: string): string {
+    const row = this.db.prepare('SELECT scratch_workspace_id FROM chats WHERE id = ?').get(id) as {scratch_workspace_id: string | null} | undefined;
+    if (!row) throw new Error('Chat does not exist.');
+    return row.scratch_workspace_id || id;
+  }
+
+  /** A deleted origin's scratch folder still belongs to any surviving fork. */
+  scratchWorkspaceInUse(id: string): boolean {
+    return !!this.db.prepare('SELECT 1 FROM chats WHERE COALESCE(scratch_workspace_id, id) = ? LIMIT 1').get(id);
   }
 
   updateChat(id: string, patch: Partial<Pick<Chat, 'title' | 'titleSource' | 'pinned' | 'archived' | 'draft' | 'model' | 'mode' | 'permissionMode' | 'status' | 'providerId' | 'providerBindingId'>> & {providerThreadId?:string|null; providerThreadProviderId?:string|null; providerThreadBindingId?:string|null; providerThreadDriver?:string|null; providerThreadModel?:string|null; providerTurnId?: string | null; recovery?: ChatRecovery | null; error?: string | null}): Chat {
@@ -879,8 +895,8 @@ export class AgentStore {
       }
       const id = randomUUID(), source = titleSource(origin);
       this.db.prepare(
-        'INSERT INTO chats (id, folder_id, project_id, title, updated_at, model, mode, permission_mode, provider_id, title_source, origin_chat_id, origin_item_id, resume_digest) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)',
-      ).run(id, origin.folder_id, origin.project_id, origin.title, now(), origin.model, origin.mode, origin.permission_mode, origin.provider_id ?? '', source, originId, fromItemId ?? null);
+        'INSERT INTO chats (id, folder_id, project_id, title, updated_at, model, mode, permission_mode, provider_id, title_source, origin_chat_id, origin_item_id, scratch_workspace_id, resume_digest) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)',
+      ).run(id, origin.folder_id, origin.project_id, origin.title, now(), origin.model, origin.mode, origin.permission_mode, origin.provider_id ?? '', source, originId, fromItemId ?? null, origin.scratch_workspace_id || originId);
       const rows = this.db.prepare('SELECT * FROM timeline WHERE chat_id = ? AND seq <= ? ORDER BY seq').all(originId, through) as unknown as TimelineRow[];
       const insert = this.db.prepare('INSERT INTO timeline (id, chat_id, kind, text, status, created_at, data) VALUES (?, ?, ?, ?, ?, ?, ?)');
       for (const row of rows) {
@@ -919,6 +935,10 @@ export class AgentStore {
   /** The next send starts a fresh provider conversation seeded with the visible history. */
   requireDigest(chatId: string): void { this.db.prepare('UPDATE chats SET resume_digest = 1 WHERE id = ?').run(chatId); }
   clearDigest(chatId: string): void { this.db.prepare('UPDATE chats SET resume_digest = 0 WHERE id = ?').run(chatId); }
+  /** #910: the provider compacted its own thread, so the next message must carry every earlier request (see `askLedger`). */
+  requireAsks(chatId: string): void { this.db.prepare('UPDATE chats SET asks_due = 1 WHERE id = ?').run(chatId); }
+  needsAsks(chatId: string): boolean { return (this.db.prepare('SELECT asks_due FROM chats WHERE id = ?').get(chatId) as { asks_due: number } | undefined)?.asks_due === 1; }
+  clearAsks(chatId: string): void { this.db.prepare('UPDATE chats SET asks_due = 0 WHERE id = ?').run(chatId); }
 
   private updateChatRaw(id: string, sets: Record<string, unknown>): void {
     const columns: Record<string, string> = { status: 'status', draft: 'draft', error: 'error', title: 'title', providerTurnId:'provider_turn_id', recovery:'recovery' };

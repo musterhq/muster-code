@@ -26,7 +26,7 @@ Boundaries:
 | [MUS-SPEC-03-1D](03-providers-models-and-accounts.md#mus-spec-03-1d) | 502 naming ECONNREFUSED, with no credentials or address in it. | [`router bridge: when the router cannot be reached the 502 says why, without the address or credentials`](../../../packages/agent-app/tests/responses-compat.test.ts) |
 | [MUS-SPEC-03-588A](03-providers-models-and-accounts.md#mus-spec-03-588a) | A ChatGPT route with an older profile catalog also offers the newer models in Codex's own account cache, after the catalog's models, each once. | [`a stale profile catalog does not hide the newer models the account cache lists`](../../../packages/agent-app/tests/codex-catalog-merge-588.test.ts) |
 | [MUS-SPEC-03-588B](03-providers-models-and-accounts.md#mus-spec-03-588b) | Models the cache or the profile catalog marks hidden, and ids that are not OpenAI's, are not added; a gateway profile catalog is not extended. | [`hidden models and non-OpenAI ids stay out of the merged list, and a gateway catalog is not extended`](../../../packages/agent-app/tests/codex-catalog-merge-588.test.ts) |
-| [MUS-SPEC-03-463A](03-providers-models-and-accounts.md#mus-spec-03-463a) | After a busy turn full of tool rows, the digest for the new provider still holds the first request, the last five user messages, the last assistant summary and the folder's branch and changes; the repo's own hook does not run. | [`digest on a busy turn still leads with the task: first request, last 5 user messages, last summary and git state`](../../../packages/agent-app/tests/fork-edit.test.ts) |
+| [MUS-SPEC-03-463A](03-providers-models-and-accounts.md#mus-spec-03-463a) | After a busy turn full of tool rows, the digest for the new provider still holds the first request, every later user message, the last assistant summary and the folder's branch and changes; the repo's own hook does not run. | [`digest on a busy turn still leads with the task: first request, every user message, last summary and git state`](../../../packages/agent-app/tests/fork-edit.test.ts) |
 | [MUS-SPEC-03-567A](03-providers-models-and-accounts.md#mus-spec-03-567a) | The Gemini arguments carry the whole message in `--prompt=…` or as a token that does not start with "-". | [`Gemini: a prompt starting with a dash is never a separate argv token after --prompt`](../../../packages/agent-app/tests/cli-dash-prompt.test.ts) |
 | [MUS-SPEC-03-567B](03-providers-models-and-accounts.md#mus-spec-03-567b) | For the message "--version is wrong in package.json, fix it" the OpenCode argument holding it does not start with a dash. | [`OpenCode: a message starting with dashes is not passed as a flag`](../../../packages/agent-app/tests/cli-dash-prompt.test.ts) |
 | [MUS-SPEC-03-568A](03-providers-models-and-accounts.md#mus-spec-03-568a) | About 90 KB of three-byte characters from run_command comes back with no "�" and in the right order. | [`run_command output keeps multi-byte characters that straddle pipe chunks`](../../../packages/agent-app/tests/http-tools-encoding.test.ts) |
@@ -105,6 +105,16 @@ Boundaries:
 | [MUS-SPEC-03-910I](03-providers-models-and-accounts.md#mus-spec-03-910i) | The goal's kickoff turn resumes the chat's Claude Code session; the Codex client never runs; no notice is written; Muster's own goal loop sees the goal reported complete. | [`a goal set on a Claude Code chat runs in that chat’s Claude Code session`](../../../packages/agent-app/tests/sticky-lane-910.test.ts) |
 | [MUS-SPEC-03-910J](03-providers-models-and-accounts.md#mus-spec-03-910j) | The connector turn runs on the Codex client in a fresh thread seeded with a summary of the earlier messages; its notice keeps its text and records `connectors`. The next turn continues that Codex thread with no second notice. | [`a connector request on a Claude Code chat moves it to the Codex client, records why, and the chat stays there`](../../../packages/agent-app/tests/sticky-lane-910.test.ts) |
 | [MUS-SPEC-03-910K](03-providers-models-and-accounts.md#mus-spec-03-910k) | The core's thread-reset callback gets the old thread id and `missing-thread`. | [`the Codex client reports a thread it cannot resume as a missing thread`](../../../packages/agent-app/tests/codex-lifecycle-380.test.ts) |
+| [MUS-SPEC-03-910L](03-providers-models-and-accounts.md#mus-spec-03-910l) | All 120 requests appear in full, word for word and in order, after the first. The newest reply and the newest tool steps appear (tools as their label only). No tool output appears. No line says anything was left out, because nothing was. The handover stays inside its budget. | [`a handover quotes every request in a long chat word for word, in order, with the replies and no tool output`](../../../packages/agent-app/tests/handover-910.test.ts) |
+| [MUS-SPEC-03-910M](03-providers-models-and-accounts.md#mus-spec-03-910m) | In the first, the ordinary requests are quoted whole and the pasted log keeps its start and its end with a line saying how many characters were left out of the message. In the second, the first request and the newest are kept, a line says how many earlier requests were left out, and the requests quoted plus that count make 3,000. Both handovers stay inside the budget. | [`when the budget cannot hold everything, requests are shortened last and the digest says what it left out`](../../../packages/agent-app/tests/handover-910.test.ts) |
+| [MUS-SPEC-03-910N](03-providers-models-and-accounts.md#mus-spec-03-910n) | All 40 requests are carried. The newest reply is carried, cut to 4 KB. Older replies are carried newest first, each cut to 4 KB, until the budget is full; the oldest are the first to go and one line says how many earlier replies were left out. The handover stays inside the budget. | [`replies fill what the requests leave, newest first and shortened to 4 KB, and the newest reply is always carried`](../../../packages/agent-app/tests/handover-910.test.ts) |
+| [MUS-SPEC-03-910O](03-providers-models-and-accounts.md#mus-spec-03-910o) | Small, unknown and invalid windows get 24 KB. 128,000 tokens gets 102,400 bytes and 272,000 gets 217,600, a fifth of the window at four bytes a token. 2,000,000 tokens is capped at 256 KB. | [`the handover budget follows the new model’s window: a fifth of it at four bytes a token, never under 24 KB or over 256 KB`](../../../packages/agent-app/tests/handover-910.test.ts) |
+| [MUS-SPEC-03-910P](03-providers-models-and-accounts.md#mus-spec-03-910p) | The first message on the new engine carries all 30 requests word for word for the large-window model. For the small-window model it carries the first and the newest request, is under half the size of the other and stays near the 24 KB floor. | [`after an engine switch the first message there carries every earlier request word for word, sized by the new model’s window`](../../../packages/agent-app/tests/handover-910.test.ts) |
+| [MUS-SPEC-03-910Q](03-providers-models-and-accounts.md#mus-spec-03-910q) | The text the callback returns holds all 40 earlier requests word for word and does not repeat the request being sent. | [`a thread that went missing is reseeded with every earlier request, not the one being sent`](../../../packages/agent-app/tests/handover-910.test.ts) |
+| [MUS-SPEC-03-910R](03-providers-models-and-accounts.md#mus-spec-03-910r) | All 60 requests are quoted word for word and in order, with no reply, no tool output and no "left out" line. | [`the asks ledger quotes every earlier request word for word, in order, with no replies and no tool output, and is empty for a chat with no requests`](../../../packages/agent-app/tests/handover-910.test.ts) |
+| [MUS-SPEC-03-910S](03-providers-models-and-accounts.md#mus-spec-03-910s) | Messages 1 to 6 and 8 and 9 carry no ledger. | [`after the provider compacts its own thread the next message carries every earlier request once, and no other message does`](../../../packages/agent-app/tests/handover-910.test.ts) |
+| [MUS-SPEC-03-910T](03-providers-models-and-accounts.md#mus-spec-03-910t) | Message 3 carries no ledger. | [`the ledger is carried again until a message that carried it completes, and it survives a restart`](../../../packages/agent-app/tests/handover-910.test.ts) |
+| [MUS-SPEC-03-910U](03-providers-models-and-accounts.md#mus-spec-03-910u) | Messages 3 and 6 carry the ledger of earlier requests; message 11, on the new engine, carries all ten earlier requests word for word and no ledger; messages 12 and every other message carry neither. | [`after three compactions and a switch of engine the chat can still quote every request, and each reminder is sent once`](../../../packages/agent-app/tests/handover-910.test.ts) |
 | [MUS-SPEC-03-914A](03-providers-models-and-accounts.md#mus-spec-03-914a) | The merged catalog adds entries only for the launch's chat and sub-agent models and stays within the source size plus two entries; catalog models are unchanged; added entries keep freeform apply_patch, direct tools and the person's 300K window. | [`a listing of 300 router models gives a merged catalog about the size of the source: only the chat and sub-agent models are added`](../../../packages/agent-app/tests/catalog-size-914.test.ts) |
 | [MUS-SPEC-03-914B](03-providers-models-and-accounts.md#mus-spec-03-914b) | After every launch the folder holds at most four catalog files, the one in use among them; the 50 MB copies go at the first launch; a reused file counts as recent; files not named like Muster's catalogs stay. | [`repeated launches keep the catalog folder bounded: the current file survives, old and oversized copies go, other files stay`](../../../packages/agent-app/tests/catalog-size-914.test.ts) |
 | [MUS-SPEC-03-914C](03-providers-models-and-accounts.md#mus-spec-03-914c) | A running launch's catalog survives six later launches; once that launcher is killed, the next launch clears its claim and removes its file. | [`a running app-server keeps its catalog through other launches, and the claim of a killed launcher is cleared`](../../../packages/agent-app/tests/catalog-size-914.test.ts) |
@@ -212,11 +222,11 @@ Boundaries:
 
 - Precondition: A chat has a first request, eight user messages, an assistant summary and then 30 more tool rows, in a folder that is a git repo on branch `feature-x` with one untracked file.
 - Action: Build the digest the new provider receives when the chat is switched to it.
-- Expected result: The digest holds the first request, the last five user messages (not older ones), the last assistant summary, the branch name and the changed file. The task comes before the late tool rows and the digest stays inside its size cap. A repo hook set as `core.fsmonitor` does not run.
-- Test: `packages/agent-app/tests/fork-edit.test.ts::digest on a busy turn still leads with the task: first request, last 5 user messages, last summary and git state`
+- Expected result: The digest holds the first request, every later user message (the handover keeps all of them; see 910L), the last assistant summary, the branch name and the changed file. The task comes before the late tool rows and the digest stays inside its size cap. A repo hook set as `core.fsmonitor` does not run.
+- Test: `packages/agent-app/tests/fork-edit.test.ts::digest on a busy turn still leads with the task: first request, every user message, last summary and git state`
 - Environment: Node test runner; a temporary git repo and the `git` binary; no provider or network.
 - Known gaps: Calls the digest builder directly, not through a provider switch in a running chat.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/fork-edit.test.ts; exit 0; 8 passed, 0 failed, 0 skipped; commit a60b720fcc91546815699b31d12242bed9e42986
 
 ### Messages that start with a dash
 
@@ -970,6 +980,116 @@ A chat's lane (Claude Code, the router's Messages API or the Codex client) is ch
 - Environment: Node test runner; the real bundled core over stdio against a fake app-server; skipped when the core bundle is not built.
 - Known gaps: None known.
 - Evidence: UNVERIFIED
+
+<a id="mus-spec-03-910l"></a>
+#### MUS-SPEC-03-910L: A handover carries every request, word for word
+
+- Precondition: A chat of 120 requests, each followed by a tool step that produced output and an assistant reply.
+- Action: Build the handover for a model with a 128,000-token window (a budget of 102,400 bytes).
+- Expected result: All 120 requests appear in full, word for word and in order, after the first. The newest reply and the newest tool steps appear (tools as their label only). No tool output appears. No line says anything was left out, because nothing was. The handover stays inside its budget.
+- Test: `packages/agent-app/tests/handover-910.test.ts::a handover quotes every request in a long chat word for word, in order, with the replies and no tool output`
+- Environment: Node test runner; no provider, no network.
+- Known gaps: The digest builder is called directly. Bytes stand in for tokens at four bytes a token; a model that tokenises a language poorly may still use more of its window than that.
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/handover-910.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit a60b720fcc91546815699b31d12242bed9e42986
+
+<a id="mus-spec-03-910m"></a>
+#### MUS-SPEC-03-910M: Requests are shortened last, and what is left out is counted
+
+- Precondition: A budget of 24 KB. One chat holds a 660 KB pasted log among 21 ordinary requests; another holds 3,000 requests of about 400 bytes.
+- Action: Build the handover for each chat.
+- Expected result: In the first, the ordinary requests are quoted whole and the pasted log keeps its start and its end with a line saying how many characters were left out of the message. In the second, the first request and the newest are kept, a line says how many earlier requests were left out, and the requests quoted plus that count make 3,000. Both handovers stay inside the budget.
+- Test: `packages/agent-app/tests/handover-910.test.ts::when the budget cannot hold everything, requests are shortened last and the digest says what it left out`
+- Environment: Node test runner; no provider, no network.
+- Known gaps: The cut for a long request keeps 70% head and 30% tail; whether the middle mattered is not judged.
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/handover-910.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit a60b720fcc91546815699b31d12242bed9e42986
+
+<a id="mus-spec-03-910n"></a>
+#### MUS-SPEC-03-910N: Replies fill what the requests leave
+
+- Precondition: A budget of 24 KB. A chat of 40 short requests, each answered by a 10 KB reply.
+- Action: Build the handover.
+- Expected result: All 40 requests are carried. The newest reply is carried, cut to 4 KB. Older replies are carried newest first, each cut to 4 KB, until the budget is full; the oldest are the first to go and one line says how many earlier replies were left out. The handover stays inside the budget.
+- Test: `packages/agent-app/tests/handover-910.test.ts::replies fill what the requests leave, newest first and shortened to 4 KB, and the newest reply is always carried`
+- Environment: Node test runner; no provider, no network.
+- Known gaps: Replies are cut by their start; the end of a long reply (often its conclusion) is not kept.
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/handover-910.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit a60b720fcc91546815699b31d12242bed9e42986
+
+<a id="mus-spec-03-910o"></a>
+#### MUS-SPEC-03-910O: The budget follows the model that will read it
+
+- Precondition: None.
+- Action: Ask for the handover budget for windows of 8,000, unknown, not-a-number, 128,000, 272,000 and 2,000,000 tokens.
+- Expected result: Small, unknown and invalid windows get 24 KB. 128,000 tokens gets 102,400 bytes and 272,000 gets 217,600, a fifth of the window at four bytes a token. 2,000,000 tokens is capped at 256 KB.
+- Test: `packages/agent-app/tests/handover-910.test.ts::the handover budget follows the new model’s window: a fifth of it at four bytes a token, never under 24 KB or over 256 KB`
+- Environment: Node test runner.
+- Known gaps: The four bytes a token and the fifth are estimates, not measurements of any one tokenizer.
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/handover-910.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit a60b720fcc91546815699b31d12242bed9e42986
+
+<a id="mus-spec-03-910p"></a>
+#### MUS-SPEC-03-910P: An engine switch carries the earlier requests
+
+- Precondition: Two chats of 30 requests of about 2.6 KB each (about 78 KB), one on a model with a 1,000,000-token window and one on a model with an 8,000-token window, then each is switched to the other engine.
+- Action: Send the next message in each chat.
+- Expected result: The first message on the new engine carries all 30 requests word for word for the large-window model. For the small-window model it carries the first and the newest request, is under half the size of the other and stays near the 24 KB floor.
+- Test: `packages/agent-app/tests/handover-910.test.ts::after an engine switch the first message there carries every earlier request word for word, sized by the new model’s window`
+- Environment: Node test runner; the service with a scripted provider; no network.
+- Known gaps: A scripted provider stands in for the engines; what a real model does with the handover is not tested.
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/handover-910.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit a60b720fcc91546815699b31d12242bed9e42986
+
+<a id="mus-spec-03-910q"></a>
+#### MUS-SPEC-03-910Q: A missing thread is reseeded with every earlier request
+
+- Precondition: A chat of 40 requests on one engine whose provider then reports that its saved thread is gone.
+- Action: Send a 41st request; the provider calls the thread-reset callback while starting the turn.
+- Expected result: The text the callback returns holds all 40 earlier requests word for word and does not repeat the request being sent.
+- Test: `packages/agent-app/tests/handover-910.test.ts::a thread that went missing is reseeded with every earlier request, not the one being sent`
+- Environment: Node test runner; the service with a scripted provider; no network.
+- Known gaps: The reset is triggered by the scripted provider, not by a real expired thread.
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/handover-910.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit a60b720fcc91546815699b31d12242bed9e42986
+
+<a id="mus-spec-03-910r"></a>
+#### MUS-SPEC-03-910R: The ledger of earlier requests is exact and bounded
+
+- Precondition: The `askLedger` function given a 60-request chat with replies and tool output, then 3000 long requests, then a chat with no request.
+- Action: Build the ledger with the budget for a 128K-token window.
+- Expected result: All 60 requests are quoted word for word and in order, with no reply, no tool output and no "left out" line. The 3000-request chat keeps the first and the newest request and states how many it left out, so quoted plus left-out is 3000, inside the budget. A chat with no request gives an empty string. The ledger budget is smaller than a full handover and is 12 KB for an unknown window.
+- Test: `packages/agent-app/tests/handover-910.test.ts::the asks ledger quotes every earlier request word for word, in order, with no replies and no tool output, and is empty for a chat with no requests`
+- Environment: Node test runner; a pure function; no network.
+- Known gaps: The "decisions" a person made in replies are not extracted: that needs a model. The provider's own summary holds them.
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/handover-910.test.ts; exit 0; 9 passed, 0 failed, 0 skipped; commit b0fb7181a7bb6d730a2f89bfdf7d4f5b95756297
+
+<a id="mus-spec-03-910s"></a>
+#### MUS-SPEC-03-910S: The next message after a provider compaction carries every earlier request once
+
+- Precondition: A chat of nine messages on one engine whose provider reports `thread/compacted` while it runs the sixth.
+- Action: Send the nine messages one after the other.
+- Expected result: Messages 1 to 6 and 8 and 9 carry no ledger. Message 7 carries an `<earlier-requests>` block quoting requests 1 to 6 word for word, not request 7, and still ends with `Current user request:` and its own text.
+- Test: `packages/agent-app/tests/handover-910.test.ts::after the provider compacts its own thread the next message carries every earlier request once, and no other message does`
+- Environment: Node test runner; the service with a scripted provider; no network.
+- Known gaps: The compaction is reported by the scripted provider; a real Codex or Claude Code compaction was not run (it spends a paid session).
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/handover-910.test.ts; exit 0; 9 passed, 0 failed, 0 skipped; commit b0fb7181a7bb6d730a2f89bfdf7d4f5b95756297
+
+<a id="mus-spec-03-910t"></a>
+#### MUS-SPEC-03-910T: The ledger is owed until a message that carried it completes, and it survives a restart
+
+- Precondition: A chat on one engine whose provider compacts during message 3, then fails message 4 after the engine took it, then the app is closed and reopened.
+- Action: Send messages 1 to 4, restart the service on the same data directory, then send messages 5 and 6.
+- Expected result: Message 3 carries no ledger. Message 4 carries requests 1 to 3 and fails. After the restart message 5 carries requests 1 to 4 (the ledger was still owed) and completes. Message 6 carries no ledger.
+- Test: `packages/agent-app/tests/handover-910.test.ts::the ledger is carried again until a message that carried it completes, and it survives a restart`
+- Environment: Node test runner; the service with a scripted provider and a real on-disk store; no network.
+- Known gaps: A compaction that happens during the very message that carried the ledger re-arms it by design; that case is read from the code, not tested.
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/handover-910.test.ts; exit 0; 9 passed, 0 failed, 0 skipped; commit b0fb7181a7bb6d730a2f89bfdf7d4f5b95756297
+
+<a id="mus-spec-03-910u"></a>
+#### MUS-SPEC-03-910U: Three compactions and an engine switch lose no request
+
+- Precondition: A chat on one engine whose provider compacts its own thread during messages 2, 5 and 10.
+- Action: Send messages 1 to 10, switch the chat to the other engine, then send messages 11 and 12.
+- Expected result: Message 3 carries requests 1 and 2 and message 6 carries requests 1 to 5, each in an `<earlier-requests>` block. Message 11, the first on the new engine, carries requests 1 to 10 word for word in the handover and no `<earlier-requests>` block, although a ledger was owed from the compaction in message 10. Message 12 carries neither the handover nor a ledger.
+- Test: `packages/agent-app/tests/handover-910.test.ts::after three compactions and a switch of engine the chat can still quote every request, and each reminder is sent once`
+- Environment: Node test runner; the service with a scripted provider that reports `thread/compacted`; no network.
+- Known gaps: The compactions are reported by a scripted provider; a real Codex or Claude Code summary was not produced.
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/handover-910.test.ts; exit 0; 10 passed, 0 failed, 0 skipped; commit 0b05929a3e302bc165b14f98c7cb1f75532bb34b
 
 ### Merged model catalogs (#914)
 
