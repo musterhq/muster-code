@@ -1,7 +1,7 @@
 import {act, fireEvent, render, screen} from '@testing-library/react-native';
 import {ChatScreen} from '../src/screens/ChatScreen';
 import {OfflineCache} from '../src/offline/cache';
-import {offlineConnection} from '../src/offline/connection';
+import {cachingConnection, offlineConnection} from '../src/offline/connection';
 import {flushOutbox} from '../src/offline/outbox';
 import {MobileError, type MobileChat, type MobileItem} from '../src/shared';
 import {fakeConnection, layOutTimeline} from './fake-connection';
@@ -50,4 +50,32 @@ test('messages written offline are queued, go out in order once on reconnect, an
   expect(live.calls.map(call => call.params)).toEqual(queued.map(entry => ({id: 'c1', text: entry.text, requestId: entry.id})));
   expect((flaky.calls[0]!.params as {requestId: string}).requestId).toBe(queued[0]!.id);
   expect(cache.outbox('studio')).toEqual([]);
+});
+
+// Spec: MUS-SPEC-23-1002C (docs/spec/clauses/23-mobile.md#mus-spec-23-1002c)
+test('offline mentions keep their recipients and retry with one request id',async()=>{
+  const db=nodeSqlite();
+  db.exec("CREATE TABLE outbox (id TEXT PRIMARY KEY, computer TEXT NOT NULL, chat TEXT NOT NULL, text TEXT NOT NULL, created INTEGER NOT NULL, error TEXT); INSERT INTO outbox VALUES('old','other','c1','Existing draft',1,NULL);");
+  const cache=new OfflineCache(db);
+  expect(cache.outbox('other')[0]?.text).toBe('Existing draft');
+  const scope={computerId:'studio',name:'Studio Mac',cache,retry:()=>undefined};
+  cache.saveChat('studio',{...chat,projectId:'p'},[],at);
+  await cachingConnection(fakeConnection({'chat.agents':{agents:[{name:'Robin',id:'b'}]}}),scope).call('chat.agents',{id:'c1'});
+  await render(<ChatScreen connection={offlineConnection(scope)} chatId="c1" />);
+  await layOutTimeline();
+  const field=screen.getByTestId('composer-input');
+  await fireEvent.changeText(field,'@Ro');
+  await fireEvent.press(await screen.findByRole('button',{name:'Mention Robin'}));
+  await fireEvent.changeText(field,'@Robin Count orders');
+  await fireEvent.press(screen.getByRole('button',{name:'Send'}));
+  const queued=new OfflineCache(db);
+  const flaky=fakeConnection({'chat.group':()=>{throw new MobileError('closed','Lost connection');}});
+  await flushOutbox(flaky,queued,'studio');
+  expect(flaky.calls[0]).toMatchObject({method:'chat.group',params:{memberIds:['b'],text:'@Robin Count orders'}});
+  const live=fakeConnection({'chat.group':{count:1}});
+  await flushOutbox(live,queued,'studio');
+  expect(live.calls).toEqual(flaky.calls);
+  expect(queued.outbox('studio')).toHaveLength(0);
+  await act(async()=>cache.wipe('studio'));
+  expect(cache.list('studio','agents:c1')).toBeNull();
 });

@@ -1184,3 +1184,35 @@ test('a paired project decision clears even when the initial attention snapshot 
   const {needsList}=await import('../src/runtime/mobile/bridge.ts');
   assert.deepEqual(await needsList(d.service.invoke.bind(d.service),before),[],'an old snapshot cannot re-offer the settled card');
 });
+
+// Spec: MUS-SPEC-23-1002A (docs/spec/clauses/23-mobile.md#mus-spec-23-1002a)
+test('a paired phone addresses two agents with one delivery per recipient', async t => {
+  const d = await desktop(t, quick().provider);
+  const work = await mkdtemp(join(tmpdir(), 'phone-team-'));
+  t.after(() => rm(work, {recursive:true,force:true}));
+  const folder = await d.service.invoke('folder.add',{path:work});
+  const {id:projectId} = await d.service.invoke('project.create',{name:'Dispatch',goal:'Count orders',folderIds:[folder.id]});
+  const {id} = await d.service.invoke('chat.create',{projectId,folderId:folder.id});
+  const add = (name:string)=>d.service.invoke('project.members.add',{projectId,kind:'agent',role:'agent',name,instructions:'Private instructions',runner:{providerId:'fake',model:'fake-model'}});
+  const a=await add('Alex'),b=await add('Robin');
+  const {client}=await pair(t,d);
+  const params={id,text:'@Alex @Robin Count orders',memberIds:[a.id,b.id],requestId:'phone-team-1'};
+  assert.equal((await rejection(client.call('chat.group',params))).code,'read-only');
+  await allowAct(d,client);
+  const roster=await client.call('chat.agents',{id});
+  assert.deepEqual(roster.agents.map(agent=>agent.name).sort(),['Alex','Robin']);
+  assert.ok(!JSON.stringify(roster).includes('Private instructions'));
+  await rejection(client.call('chat.group',{...params,memberIds:[a.id,'missing']}));
+  const events=collect(client);
+  await client.call('chat.open',{id,deltas:true});
+  const result=await client.call('chat.group',params);
+  assert.equal(result.count,2);
+  assert.deepEqual(await client.call('chat.group',params),result);
+  const received=()=>events.flatMap(event=>event.type==='delta'&&event.chatId===id?event.ops.flatMap(op=>'item' in op&&op.item.agentName?[op.item.agentName]:[]):[]);
+  await until(async()=>received().length>=2,'live phone receives attributed replies without reopening');
+  assert.deepEqual(received().sort(),['Alex','Robin']);
+  const answers=async()=>(await client.call('chat.open',{id})).items.filter(i=>i.kind==='assistant');
+  await until(async()=>(await answers()).length===2,'two replies arrive in the group');
+  assert.deepEqual((await answers()).map(i=>i.agentName).sort(),['Alex','Robin']);
+  assert.equal((await d.service.invoke('project.work',{projectId})).tasks.items.length,2);
+});

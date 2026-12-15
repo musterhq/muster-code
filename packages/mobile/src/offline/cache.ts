@@ -8,8 +8,8 @@ import type {SqlDb} from './db';
 
 /** Chats kept per computer (the most recently synced). */
 export const CACHED_CHATS = 40;
-export interface OutboxEntry { id: string; chatId: string; text: string; createdAt: number; error: string | null }
-type ListKey = 'chats' | 'needs' | 'access' | 'prefs';
+export interface OutboxEntry { memberIds?:string[]; id: string; chatId: string; text: string; createdAt: number; error: string | null }
+type ListKey = `agents:${string}` | 'chats' | 'needs' | 'access' | 'prefs';
 
 export class OfflineCache {
   private readonly listeners = new Set<() => void>();
@@ -17,7 +17,8 @@ export class OfflineCache {
     db.exec(`PRAGMA journal_mode = WAL;
       CREATE TABLE IF NOT EXISTS lists (computer TEXT NOT NULL, key TEXT NOT NULL, json TEXT NOT NULL, synced INTEGER NOT NULL, PRIMARY KEY (computer, key));
       CREATE TABLE IF NOT EXISTS chat_items (computer TEXT NOT NULL, chat TEXT NOT NULL, json TEXT NOT NULL, synced INTEGER NOT NULL, PRIMARY KEY (computer, chat));
-      CREATE TABLE IF NOT EXISTS outbox (id TEXT PRIMARY KEY, computer TEXT NOT NULL, chat TEXT NOT NULL, text TEXT NOT NULL, created INTEGER NOT NULL, error TEXT);`);
+      CREATE TABLE IF NOT EXISTS outbox (id TEXT PRIMARY KEY, computer TEXT NOT NULL, chat TEXT NOT NULL, text TEXT NOT NULL, created INTEGER NOT NULL, error TEXT, recipients TEXT);`);
+    if(!db.all<{name:string}>('PRAGMA table_info(outbox)').some(col=>col.name==='recipients'))db.exec('ALTER TABLE outbox ADD COLUMN recipients TEXT');
   }
   /** Called when the outbox changes, so queued bubbles update. */
   subscribe(listener: () => void): () => void { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; }
@@ -44,17 +45,17 @@ export class OfflineCache {
     return row ? {...(JSON.parse(row.json) as {chat: MobileChat; items: MobileItem[]}), synced: row.synced} : null;
   }
 
-  enqueue(computer: string, chatId: string, text: string): OutboxEntry {
-    const entry: OutboxEntry = {id: `o-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`, chatId, text, createdAt: Date.now(), error: null};
-    this.db.run('INSERT INTO outbox (id, computer, chat, text, created, error) VALUES (?, ?, ?, ?, ?, NULL)', entry.id, computer, chatId, text, entry.createdAt);
+  enqueue(computer: string, chatId: string, text: string, memberIds?:string[]): OutboxEntry {
+    const entry: OutboxEntry = {...(memberIds?{memberIds}:{}),id: `o-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`, chatId, text, createdAt: Date.now(), error: null};
+    this.db.run('INSERT INTO outbox (id, computer, chat, text, created, error, recipients) VALUES (?, ?, ?, ?, ?, NULL, ?)', entry.id, computer, chatId, text, entry.createdAt,memberIds?JSON.stringify(memberIds):null);
     this.changed();
     return entry;
   }
   /** Waiting messages in the order they were written. */
   outbox(computer: string, chatId?: string): OutboxEntry[] {
-    const rows = this.db.all<{id: string; chat: string; text: string; created: number; error: string | null}>(
-      `SELECT id, chat, text, created, error FROM outbox WHERE computer = ?${chatId ? ' AND chat = ?' : ''} ORDER BY created, rowid`, ...(chatId ? [computer, chatId] : [computer]));
-    return rows.map(row => ({id: row.id, chatId: row.chat, text: row.text, createdAt: row.created, error: row.error}));
+    const rows = this.db.all<{recipients:string|null; id: string; chat: string; text: string; created: number; error: string | null}>(
+      `SELECT id, chat, text, created, error, recipients FROM outbox WHERE computer = ?${chatId ? ' AND chat = ?' : ''} ORDER BY created, rowid`, ...(chatId ? [computer, chatId] : [computer]));
+    return rows.map(row => ({...(row.recipients?{memberIds:JSON.parse(row.recipients) as string[]}:{}),id: row.id, chatId: row.chat, text: row.text, createdAt: row.created, error: row.error}));
   }
   sent(id: string): void { this.db.run('DELETE FROM outbox WHERE id = ?', id); this.changed(); }
   failed(id: string, error: string): void { this.db.run('UPDATE outbox SET error = ? WHERE id = ?', error, id); this.changed(); }

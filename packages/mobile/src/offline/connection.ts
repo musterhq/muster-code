@@ -27,6 +27,7 @@ export function cachingConnection(live: MobileConnection, scope: CacheScope): Mo
     on: listener => live.on(listener), onClose: listener => live.onClose(listener), close: () => live.close(),
     call: (async (method, params) => {
       const result = await live.call(method, params);
+      if(method==='chat.agents'&&live.access==='act'&&!live.closed)cache.saveList(computerId,`agents:${(params as {id:string}).id}`,result);
       if (method === 'chats.list') cache.saveList(computerId, 'chats', (result as {chats: MobileChat[]}).chats);
       else if (method === 'needs.list') cache.saveList(computerId, 'needs', (result as {needs: MobileNeed[]}).needs);
       return result;
@@ -43,6 +44,7 @@ export function offlineConnection(info: OfflineInfo): MobileConnection {
     desktopName: name, deviceId: '', closed: true, via: 'relay', lan: [],
     get access() { return cache.list<MobileAccess>(computerId, 'access')?.value ?? 'read-only'; },
     async call(method, params) {
+      if(method==='chat.agents'&&connection.access==='act')return (cache.list(computerId,`agents:${(params as {id:string}).id}`)?.value??{agents:[]}) as never;
       if (method === 'chats.list') return {chats: cache.list<MobileChat[]>(computerId, 'chats')?.value ?? []} as never;
       if (method === 'needs.list') return {needs: cache.list<MobileNeed[]>(computerId, 'needs')?.value ?? []} as never;
       if (method === 'chat.close') return {} as never;

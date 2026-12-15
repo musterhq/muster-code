@@ -145,6 +145,9 @@ Boundaries:
 | [MUS-SPEC-23-989C](23-mobile.md#mus-spec-23-989c) | Reject stale decisions over the phone link. | [`a paired project decision clears even when the initial attention snapshot was late`](../../../packages/agent-app/tests/mobile-326.test.ts) |
 | [MUS-SPEC-23-989D](23-mobile.md#mus-spec-23-989d) | Custom answers survive transport errors. | [`a custom phone answer is sent once until a reply arrives and can retry a failed send`](../../../packages/mobile/tests/needs-you-screen.test.tsx) |
 | [MUS-SPEC-23-991C](23-mobile.md#mus-spec-23-991c) | Preserve numeric line scales on mobile. | [`a mobile line chart respects uneven numeric intervals and keeps negative values available in its table`](../../../packages/mobile/tests/markdown.test.tsx) |
+| [MUS-SPEC-23-1002A](23-mobile.md#mus-spec-23-1002a) | The computer checks access and returns two named replies once across retries. | [`a paired phone addresses two agents with one delivery per recipient`](../../../packages/agent-app/tests/mobile-326.test.ts) |
+| [MUS-SPEC-23-1002B](23-mobile.md#mus-spec-23-1002b) | The picker addresses only selected agents and attribution survives in the conversation. | [`the project composer tags agents and shows named replies`](../../../packages/mobile/tests/chat-screen.test.tsx) |
+| [MUS-SPEC-23-1002C](23-mobile.md#mus-spec-23-1002c) | Group messages stay addressed after reconnect. | [`offline mentions keep their recipients and retry with one request id`](../../../packages/mobile/tests/outbox.test.tsx) |
 | [MUS-SPEC-23-991A](23-mobile.md#mus-spec-23-991a) | Bars are proportional including zero and the table and source preserve every value. | [`mobile bar comparisons render the actual data and open the full table after the fence closes`](../../../packages/mobile/tests/markdown.test.tsx) |
 | [MUS-SPEC-23-991B](23-mobile.md#mus-spec-23-991b) | Both branch labels, destinations and the return step remain visible. Unsupported syntax keeps its original text. | [`mobile workflow shows both outcomes and the retry destination without changing unsupported sources`](../../../packages/mobile/tests/markdown.test.tsx) |
 | [MUS-SPEC-23-989A](23-mobile.md#mus-spec-23-989a) | The live run only displays its own requests and respects access changes. Resolving a request refreshes the task. | [`project decisions use only the selected computer and current run and refresh after approval`](../../../packages/mobile/tests/projects.test.tsx) |
@@ -1584,4 +1587,37 @@ Boundaries:
 - Test: `packages/mobile/tests/markdown.test.tsx::a mobile line chart respects uneven numeric intervals and keeps negative values available in its table`
 - Environment: React Native test renderer.
 - Known gaps: Physical phone rendering.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1002a"></a>
+#### MUS-SPEC-23-1002A: a paired phone addresses two agents with one delivery per recipient
+
+- Precondition: A project conversation has a local agent roster.
+- Action: Pick recipients on a phone and send a text request.
+- Expected result: The computer checks access and returns two named replies once across retries.
+- Test: `packages/agent-app/tests/mobile-326.test.ts::a paired phone addresses two agents with one delivery per recipient`
+- Environment: Paired service or native component test.
+- Known gaps: Physical device validation.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1002b"></a>
+#### MUS-SPEC-23-1002B: the project composer tags agents and shows named replies
+
+- Precondition: A project conversation has a local agent roster.
+- Action: Pick recipients on a phone and send a text request.
+- Expected result: The picker addresses only selected agents and attribution survives in the conversation.
+- Test: `packages/mobile/tests/chat-screen.test.tsx::the project composer tags agents and shows named replies`
+- Environment: Paired service or native component test.
+- Known gaps: Physical device validation.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1002c"></a>
+#### MUS-SPEC-23-1002C: offline mentions keep their recipients and retry with one request id
+
+- Precondition: A phone has seen the project roster and loses its connection.
+- Action: Tag an agent, reconnect twice after a lost response and wipe the device cache.
+- Expected result: Only the group command runs with the same recipient and request id. The roster is removed on wipe.
+- Test: `packages/mobile/tests/outbox.test.tsx::offline mentions keep their recipients and retry with one request id`
+- Environment: Native test renderer and SQLite.
+- Known gaps: Physical radio handoff.
 - Evidence: UNVERIFIED

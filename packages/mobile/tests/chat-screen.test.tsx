@@ -81,3 +81,22 @@ test('attaches a photo from the composer, uploads it in chunks and sends it with
   expect(connection.calls.find(call => call.method === 'chat.send')?.params).toMatchObject({id: 'c1', text: 'what is this?', attachmentIds: ['att-1']});
   expect(screen.queryByText('IMG_0042.jpg')).toBeNull();
 });
+
+// Spec: MUS-SPEC-23-1002B (docs/spec/clauses/23-mobile.md#mus-spec-23-1002b)
+test('the project composer tags agents and shows named replies',async()=>{
+  const connection=fakeConnection({'chat.open':{chat:{...chat(),projectId:'p'},items:[],revision:1},
+    'chat.agents':{agents:[{id:'a',name:'Alex'},{id:'b',name:'Robin'}]},'chat.group':{count:2}});
+  await render(<ChatScreen connection={connection} chatId="c1"/>);
+  await layOutTimeline();
+  const input=screen.getByTestId('composer-input');
+  await fireEvent.changeText(input,'@Al');
+  await fireEvent.press(await screen.findByRole('button',{name:'Mention Alex'}));
+  await fireEvent.changeText(input,'@Alex @Ro');
+  await fireEvent.press(await screen.findByRole('button',{name:'Mention Robin'}));
+  await fireEvent.changeText(input,'@Alex @Robin Count orders');
+  await fireEvent.press(screen.getByRole('button',{name:'Send'}));
+  expect(connection.calls.find(c=>c.method==='chat.group')?.params).toMatchObject({id:'c1',text:'@Alex @Robin Count orders',memberIds:['a','b']});
+  expect(connection.calls.some(c=>c.method==='chat.send')).toBe(false);
+  await act(async()=>connection.emit({type:'items',chatId:'c1',revision:2,items:[{id:'reply',kind:'assistant',createdAt:at,agentName:'Robin',text:'Ten orders.'}]}));
+  expect(await screen.findByText('Robin')).toBeTruthy();
+});

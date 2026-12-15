@@ -1,3 +1,4 @@
+import {DEFAULT_AGENT_ID} from '../../shared/domains/project-team-protocol.ts';
 /**
  * What a phone may do (#326): the method allowlist, its access checks, and the mapping from the runtime's own types to the
  * slim wire types. The desktop decides everything here; nothing the phone's UI hides is trusted.
@@ -99,6 +100,7 @@ export class MobileItemMapper {
     if (next > cut) { head += scrub(text.slice(cut, next)); cut = next; }
     if (this.rows.size >= MAX_MAPPED_ROWS) this.rows.clear();
     const out = mobileItem({...item, text: head + scrub(text.slice(cut))});
+    if(out.agentName)out.agentName=scrub(out.agentName);
     this.rows.set(item.id, {text, status: item.status, cut, head, out});
     return out;
   }
@@ -136,6 +138,8 @@ function questionsOf(data: Record<string, unknown> | undefined): MobileQuestion[
 export function mobileItem(item: TimelineItem, scrub: PathScrub = text => text): MobileItem {
   const out: MobileItem = {id: item.id, kind: item.kind, text: cap(scrub(item.text ?? '')), createdAt: item.createdAt};
   if (item.status) out.status = item.status;
+  if(item.kind==='assistant' && typeof item.data?.agentName==='string' && typeof item.data?.groupRequestId==='string')
+    out.agentName=redactSecrets(scrub(item.data.agentName)).slice(0,120);
   if (item.kind === 'approval') { const approval = approvalOf(item.data); if (approval) out.approval = approval; }
   if (item.kind === 'question') { const questions = questionsOf(item.data); if (questions) out.questions = questions; }
   return out;
@@ -339,6 +343,32 @@ export async function handle(ctx: BridgeContext, method: unknown, rawParams: unk
         return {chat, items, revision: timeline.revision, ...(seq === undefined ? {} : {seq})} satisfies MobileMethods['chat.open']['result'];
       }
       case 'chat.close': ctx.watch(null); return {};
+      case 'chat.agents':
+      case 'chat.group': {
+        const chatId=id(p.id),snapshot=await ctx.snapshot();
+        const chat=snapshot.chats.find(c=>c.id===chatId&&!c.archived);
+        const project=snapshot.projects.find(entry=>entry.id===chat?.projectId&&!entry.archived);
+        if(!chat||!project||!chat.folderId||chat.folderId!==(project.primaryFolderId??project.folderIds[0]))
+          throw new MobileError('refused','Open a conversation in the primary project folder.');
+        const projectId=project.id;
+        if(m==='chat.agents'){
+          const {members}=await ctx.invoke('project.members.list',{projectId});
+          recheck();
+          const display=(value:string)=>redactSecrets(ctx.scrub?.(value)??value).slice(0,120);
+          const agents=members.filter(member=>member.projectId===projectId&&member.kind==='agent'&&member.id!==DEFAULT_AGENT_ID&&!member.revokedAt&&!member.pendingAt&&!member.pausedAt)
+            .map(member=>({id:member.id,name:display(member.name),...(member.title?{title:display(member.title)}:{})}));
+          return {agents} satisfies MobileMethods['chat.agents']['result'];
+        }
+        if(!Array.isArray(p.memberIds)||!p.memberIds.length||p.memberIds.length>8||p.attachmentIds!==undefined)
+          throw new MobileError('bad-request','Select up to eight agents and send text only.');
+        const memberIds=p.memberIds.map(value=>id(value,'agent'));
+        if(new Set(memberIds).size!==memberIds.length||memberIds.includes(DEFAULT_AGENT_ID))throw new MobileError('bad-request','Choose distinct project agents.');
+        const message=text(p.text,'message',3000),requestId=id(p.requestId,'requestId');
+        recheck();
+        const result=await ctx.invoke('project.team.message',{projectId,chatId,memberIds,text:message,requestId})
+          .catch(()=>{throw new MobileError('refused','Check the project roster and chat status on your computer before retrying.');});
+        return {count:result.tasks.length} satisfies MobileMethods['chat.group']['result'];
+      }
       case 'chat.send': {
         const chatId = id(p.id); await chatOf(chatId);
         const message = text(p.text, 'message'), requestId = id(p.requestId, 'requestId');
