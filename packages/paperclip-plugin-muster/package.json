@@ -25,8 +25,8 @@
   ],
   "author": "Muster",
   "devDependencies": {
-    "@paperclipai/plugin-sdk": "^2026.1117.0",
-    "@types/node": "^26.6.11",
+    "@paperclipai/plugin-sdk": "^2026.1207.0",
+    "@types/node": "^26.6.12",
     "@types/react": "^19.3.3",
     "esbuild": "^0.28.2",
     "react": "^19.3.1",
