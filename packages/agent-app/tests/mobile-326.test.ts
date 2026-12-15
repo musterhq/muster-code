@@ -1262,3 +1262,20 @@ test('a named assistant keeps its identity outside projects and folders across m
  assert.equal(listed?.assistant,true);
  assert.equal(listed?.title,'Mira');
 });
+
+// Spec: MUS-SPEC-23-1009C (docs/spec/clauses/23-mobile.md#mus-spec-23-1009c)
+test('a direct assistant reply alerts a connected phone outside its conversation without repeating inside it',async t=>{
+ const d=await desktop(t,quick().provider);
+ const chat=await d.service.invoke('chat.create',{assistantName:'Mira'});
+ const {client}=await pair(t,d),events=collect(client);
+ const alerts=()=>events.filter(event=>event.type==='agentReply');
+ const send=async(requestId:string)=>d.service.invoke('chat.send',{id:chat.id,text:'Compare batches',requestId});
+ await send('first');
+ await until(()=>alerts().length===1,'assistant alert',2500);
+ const opened=await client.call('chat.open',{id:chat.id});
+ assert.deepEqual(alerts(),[{type:'agentReply',agentName:'Mira',chatId:chat.id,itemId:opened.items.findLast(i=>i.kind==='assistant')!.id}]);
+ await send('second');
+ await until(async()=>(await d.service.invoke('chat.timeline',{id:chat.id})).items.filter(i=>i.kind==='assistant').length===2,'second reply');
+ await delay(150);
+ assert.equal(alerts().length,1);
+});

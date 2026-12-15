@@ -27,6 +27,7 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-23-1009C](23-mobile.md#mus-spec-23-1009c) | Suppress alerts while reading the assistant. | [`a direct assistant reply alerts a connected phone outside its conversation without repeating inside it`](../../../packages/agent-app/tests/mobile-326.test.ts) |
 | [MUS-SPEC-23-1013A](23-mobile.md#mus-spec-23-1013a) | The pairing screen carries the app mark. | [`the desktop mark identifies the phone pairing screen`](../../../packages/mobile/tests/computers-v3.test.tsx) |
 | [MUS-SPEC-23-1010B](23-mobile.md#mus-spec-23-1010b) | The assistant has a name and a model without inheriting the selected coding folder. | [`creating a named assistant leaves the active folder out of the request`](../../../packages/mobile/tests/new-chat-screen.test.tsx) |
 | [MUS-SPEC-23-1010A](23-mobile.md#mus-spec-23-1010a) | Name and assistant identity survive a turn and a new mobile connection without a folder or project. | [`a named assistant keeps its identity outside projects and folders across messages`](../../../packages/agent-app/tests/mobile-326.test.ts) |
@@ -1716,4 +1717,15 @@ Boundaries:
 - Test: `packages/mobile/tests/computers-v3.test.tsx::the desktop mark identifies the phone pairing screen`
 - Environment: Native component renderer.
 - Known gaps: Launcher masks vary.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1009c"></a>
+#### MUS-SPEC-23-1009C: a direct assistant reply alerts a connected phone outside its conversation without repeating inside it
+
+- Precondition: A phone is paired and a named assistant exists.
+- Action: Run two turns on the computer, opening the chat on the phone between them.
+- Expected result: Exactly one metadata-only alert, for the first reply.
+- Test: `packages/agent-app/tests/mobile-326.test.ts::a direct assistant reply alerts a connected phone outside its conversation without repeating inside it`
+- Environment: Real relay with scripted provider.
+- Known gaps: Background push delivery.
 - Evidence: UNVERIFIED

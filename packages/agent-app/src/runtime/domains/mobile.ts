@@ -539,6 +539,12 @@ export function createMobileDomain(context: DomainContext): DomainModule {
     }).catch(() => undefined);
   }
   const offEvents = context.hooks.onAgentEvent?.(fanOut);
+  const offAssistant=context.hooks.onRunSettled(({chat,status})=>{
+    if(disposed||!chat.assistant||chat.archived||status!=='completed'||!ready().length)return;
+    const reply=context.store.lastTurnItems(chat.id).findLast(item=>item.kind==='assistant'&&item.text.trim());
+    if(!reply)return;
+    fanOut({type:'groupReply',chatId:chat.id,itemId:reply.id,agentName:chat.title,failed:false});
+  });
 
   // A computer with paired phones reconnects to the relay on start (only while phone access is on).
   syncLink();
@@ -665,7 +671,7 @@ export function createMobileDomain(context: DomainContext): DomainModule {
     },
     dispose() {
       disposed = true;
-      offEvents?.(); offSettings?.();
+      offEvents?.(); offAssistant(); offSettings?.();
       if (pairing) clearTimeout(pairing.timer);
       for (const session of [...sessions.values()]) drop(session, CLOSE.gone, 'closed');
       stopLink();
