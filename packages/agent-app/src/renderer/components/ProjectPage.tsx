@@ -13,7 +13,7 @@
  */
 import { ProjectCheckoutRow } from './OrgsCard';
 import { Menu } from '@base-ui/react/menu';
-import { LayoutDashboard, UsersRound, Files, ReceiptText, Wallet, Search, Archive, ArchiveRestore, Clipboard, Download, FolderClosed, ListChecks, MoreHorizontal, Settings2, SquarePen, Trash2 } from 'lucide-react';
+import { PanelsTopLeft, LayoutDashboard, UsersRound, Files, ReceiptText, Wallet, Search, Archive, ArchiveRestore, Clipboard, Download, FolderClosed, ListChecks, MoreHorizontal, Settings2, SquarePen, Trash2 } from 'lucide-react';
 import React, { useEffect, useMemo, useState } from 'react';
 import type { Chat, Folder } from '../../shared/protocol';
 import type { DashboardData, WorkspaceProject, WorkspaceSnapshot } from '../../shared/domains/paperclip-protocol';
@@ -68,7 +68,9 @@ export interface MusterProjectContext {
   onUpdated: (p: ProjectDetails) => void; onStartChat: (folderId?: string) => void; onOpenChat: (id: string) => void; onLeave: () => void; onDeleted: () => void;
 }
 
+import Workspace from './ProjectWorkspace';
 export function ProjectPage({ snapshot, projectId, nav, muster, initialTab = 'tasks', startSetup = false }: { snapshot: WorkspaceSnapshot | null; projectId: string; nav: HubNav; muster?: MusterProjectContext; initialTab?: ProjectPageTab; startSetup?: boolean }): React.ReactElement {
+  const [working,setWorking]=useState(false);
   const [tab, setTab] = useState<ProjectPageTab>(startSetup ? 'dashboard' : initialTab);
   const [setup, setSetup] = useState(startSetup);
   const [section, setSection] = useState<SettingsSection>('general');
@@ -102,6 +104,7 @@ export function ProjectPage({ snapshot, projectId, nav, muster, initialTab = 'ta
         {summary?.source === 'local' && summary.org && <p className="project-edit-hint pp-imported-note">Imported copy from {summary.org}. Paperclip changes arrive when you import again; edits here, including a task's priority or owner, stay in Muster.</p>}
       </div>
       {muster && project && <div className="pp-actions">
+        {!project.archived&&<button className="settings-button secondary pp-work-toggle" aria-pressed={working} onClick={()=>setWorking(v=>!v)}><PanelsTopLeft size={15}/>Workspace</button>}
         <StarButton starred={Boolean(summary?.starred)} label={project.name} onToggle={() => void invoke('work.star.set', { kind: 'project', id: project.id, starred: !summary?.starred }).then(() => refreshWorkspace(), notifyError)}/>
         {!project.archived && <button type="button" className="settings-button secondary" onClick={() => muster.onStartChat(project.folderIds[0])}><SquarePen size={14}/>New chat</button>}
         <Menu.Root>
@@ -120,6 +123,7 @@ export function ProjectPage({ snapshot, projectId, nav, muster, initialTab = 'ta
       </div>}
     </header>
     {status && <p className="project-status" role="status">{status}</p>}
+    {working&&muster&&!project?.archived&&<Workspace key={projectId} context={muster}/>}
     <div className="pp-tabs" role="tablist" aria-label="Project views" onKeyDown={tabKeys}>
       {TABS.map(t => <button key={t.id} type="button" role="tab" id={`pp-tab-${t.id}`} aria-selected={tab === t.id} aria-controls="pp-panel" tabIndex={tab === t.id ? 0 : -1} className="pp-tab" onClick={() => setTab(t.id)}>{React.createElement(TAB_ICONS[t.id],{size:15,'aria-hidden':true})}{t.label}</button>)}
     </div>

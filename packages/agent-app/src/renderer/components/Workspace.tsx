@@ -57,7 +57,7 @@ import {ConflictTab} from './ConflictTab';
 import {GitTab} from './GitTab';
 import {LazyBoundary,LazyPullRequestTab,LazyDeviceTab,LazyScopedComputerTab} from '../lazyScreens';
 import {AreaBoundary} from './AreaBoundary';
-import {ProcessesTab, openTerminalTab} from './ProcessesTab';
+import {ProcessesTab, TerminalsPanel, openTerminalTab} from './ProcessesTab';
 import {BrowserTab} from './BrowserTab';
 import {LiveViewTab} from './ComputerPip';
 import {SubagentsTab} from './SubagentsTab';
@@ -194,15 +194,28 @@ function FilesTab({tab}: {tab: WorkspaceTab}): React.ReactElement {
 // ---------------------------------------------------------------------------
 // Shell
 
+function ProjectShell({chatId,active}:{chatId:string;active:boolean}){
+  const [commands,setCommands]=React.useState(false);
+  const {snapshot}=useStoreSlice('snapshot');
+  const chat=snapshot?.chats.find(c=>c.id===chatId);
+  const folder=snapshot?.folders.find(f=>f.id===chat?.folderId);
+  return <section className="pw" aria-label="Project terminal">
+    {commands?<ProcessesTab chatId={chatId} active={active} embedded/>:<TerminalsPanel chatId={chatId} active={active}/>}
+    <footer className="pw-shell"><span title={folder?.path}>{folder?.name} · Local shell · System access</span>
+      <button aria-pressed={commands} onClick={()=>setCommands(v=>!v)}>{commands?'Back to shells':'Commands & ports'}</button>
+    </footer>
+  </section>;
+}
+
 function TabBody({ tab, visible, onToggleResourceMaximize, resourceMaximized }: { tab: WorkspaceTab; visible:boolean; onToggleResourceMaximize?:()=>void; resourceMaximized?:boolean }): React.ReactElement {
   useEffect(() => hydrateTab(tab), [tab.id]);
   switch (tab.kind) {
     case 'computer':
       return <LazyBoundary label="sandbox"><LazyScopedComputerTab scope={tab.scope!}/></LazyBoundary>;
     case 'processes':
-      return <ProcessesTab chatId={tab.chatId!} active={visible}/>;
+      return tab.projectShell?<ProjectShell key={tab.id} chatId={tab.chatId!} active={visible}/>:<ProcessesTab chatId={tab.chatId!} active={visible}/>;
     case 'browser':
-      return <BrowserTab owner={tab.id} profileId={tab.browserProfileId ?? 'personal'} initialUrl={tab.url} active={visible} onUrlChange={url=>updateBrowserTabUrl(tab.id,url)}/>;
+      return <BrowserTab testSession={tab.browserProfileId?.startsWith('test-')} owner={tab.id} profileId={tab.browserProfileId ?? 'personal'} initialUrl={tab.url} active={visible} onUrlChange={url=>updateBrowserTabUrl(tab.id,url)}/>;
     case 'files':
       return <FilesTab tab={tab} />;
     case 'pullRequest':
@@ -242,6 +255,7 @@ function TabBody({ tab, visible, onToggleResourceMaximize, resourceMaximized }: 
 
 /** Every terminal surface is called "Terminal" (tab, tile, + menu, summary), whatever older saved titles say. */
 export function resourceTabTitle(tab: WorkspaceTab, folderName?: string): string {
+  if (tab.kind === 'browser' && tab.browserProfileId?.startsWith('test-')) return 'Test browser';
   if (tab.kind === 'pullRequest' && tab.id.startsWith('pull:')) return tab.title;
   if (tab.kind === 'git' || tab.kind === 'changes' || tab.kind === 'history' || tab.kind === 'pullRequest') return `Git · ${folderName ?? tab.title.replace(/^(?:Git|Changes|History) · /, '')}`;
   return tab.kind === 'processes' ? 'Terminal' : tab.title;

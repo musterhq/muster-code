@@ -266,6 +266,18 @@ await check('preview assignments on project home before starting a team',async()
   assert.equal(document.querySelector('.ph-plan'),null);
   assert.equal(calls.filter(c=>c.command==='project.team.launch').length,0);
 });
+// Spec: MUS-SPEC-12-997A (docs/spec/clauses/12-projects-orgs-and-tasks.md#mus-spec-12-997a)
+await check('project workspace offers scoped review, test browsing and terminal selection',async()=>{
+  const toggle=document.querySelector('.pp-work-toggle');
+  assert.ok(toggle);
+  await click(toggle);
+  assert.ok(document.querySelector('.project-home'),'keep project visible while selecting a tool');
+  assert.deepEqual(text('.pw-tools button'),['Code review','Test browser','Sandbox','Terminal']);
+  assert.match(document.querySelector('.pw-picker')?.textContent??'',/redis-automation/);
+  assert.equal(calls.filter(c=>c.command==='terminal.create').length,0);
+  await click(toggle);
+  assert.ok(document.querySelector('.project-home'));
+});
 // Spec: MUS-SPEC-12-948A (docs/spec/clauses/12-projects-orgs-and-tasks.md#mus-spec-12-948a)
 await check('project dashboard tiles open the current project roster and tasks', async()=>{
   for(const [index,tab] of [[0,'roster'],[1,'tasks']] as const) {

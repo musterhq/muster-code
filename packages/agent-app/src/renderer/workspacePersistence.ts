@@ -12,6 +12,7 @@ export interface SavedTab {
   pluginId?: string;
   appName?: string;
   scope?:ScopedComputerRef;
+  projectShell?: boolean;
   browserProfileId?: string;
   url?: string;
   folderId?: string;
@@ -61,7 +62,7 @@ export function readWorkspace(storage: Pick<Storage, 'getItem'>, scope = 'person
           const scope:ScopedComputerRef={kind:t.scope.kind,id:t.scope.id}, id=`computer:${scope.kind}:${scope.id}`;
           if(!tabs.some(tab=>tab.id===id))tabs.push({id,kind:'computer',scope,title:t.title,...pinned});
         }else if(t.kind==='processes' && validId(t.chatId)){
-          const id=`processes:${t.chatId}`;if(!tabs.some(tab=>tab.id===id))tabs.push({id,kind:'processes',chatId:t.chatId,title:'Terminal',...pinned}); // S3-E: older saves said "Commands · …"
+          const id=`processes:${t.chatId}`;if(!tabs.some(tab=>tab.id===id))tabs.push({id,kind:'processes',chatId:t.chatId,title:'Terminal',...(t.projectShell===true?{projectShell:true}:{}),...pinned}); // S3-E: older saves said "Commands · …"
         }
         continue;
       }

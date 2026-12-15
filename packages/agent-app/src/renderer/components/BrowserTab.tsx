@@ -14,7 +14,7 @@ import {Menu,MenuPopup} from './AppMenu';
 import { device } from '../../shared/device-noun.ts';
 import {OVERLAY_SELECTOR,observeOverlayChanges,sameBounds,type Bounds} from '../overlayObserver';
 
-export interface BrowserTabProps {owner:string;profileId:string;profileName?:string;initialUrl?:string;active?:boolean;onUrlChange?:(url:string)=>void}
+export interface BrowserTabProps {testSession?:boolean;owner:string;profileId:string;profileName?:string;initialUrl?:string;active?:boolean;onUrlChange?:(url:string)=>void}
 
 /** Which profile each browser tab was bound to. The store still records 'personal' for
  * every tab, so the scoped binding lives here and survives reloads. */
@@ -41,6 +41,7 @@ export function resolveBrowserProfile(owner:string,requested:string):{id:string;
   return {id:browserScopeProfile(activeScope()),bound:!!getState().snapshot};
 }
 export function browserProfileLabel(id:string):string {
+  if(id.startsWith('test-'))return 'Project test';
   if(id==='personal') return 'Personal';
   if(isChromeStore(id)) return `Chrome · ${chromeStoreName(id) ?? 'profile'}`;
   const snapshot=getState().snapshot;
@@ -72,8 +73,8 @@ export function BrowserTab(props:BrowserTabProps) {
   return isWebHost()?<DesktopOnlyState feature="The built-in browser"/>:<DesktopBrowserTab {...props}/>;
 }
 
-function DesktopBrowserTab({owner,profileId:requestedProfile,initialUrl='about:blank',active=true,onUrlChange}:BrowserTabProps) {
-  const [profile,setProfile]=useState(()=>resolveBrowserProfile(owner,requestedProfile));
+function DesktopBrowserTab({testSession=false,owner,profileId:requestedProfile,initialUrl='about:blank',active=true,onUrlChange}:BrowserTabProps) {
+  const [profile,setProfile]=useState(()=>testSession?{id:requestedProfile,bound:true}:resolveBrowserProfile(owner,requestedProfile));
   const profileId=profile.id;
   // A primitive snapshot: the tab re-renders on a folder/Project rename, not on every store change.
   const profileLabel=useSyncExternalStore(subscribeStore,()=>browserProfileLabel(profileId));
@@ -157,11 +158,13 @@ function DesktopBrowserTab({owner,profileId:requestedProfile,initialUrl='about:b
     // #911: a tab still on a default store opens in the Chrome profile that holds a sign-in for its page; a store the person chose stays.
     void (async()=>{
       const target=pendingURL.current??mountURL.current;
-      const routed=!isChromeStore(profileId) && !profileWasPicked(owner)?await routeSignin(target):undefined;
+      const routed=!testSession && !isChromeStore(profileId) && !profileWasPicked(owner)?await routeSignin(target):undefined;
       if(disposed)return;
       if(routed){rememberProfile(owner,routed);pendingURL.current=target;setProfile({id:routed,bound:true});return;}
       const prior=await invoke('browser.status',{owner}).then(state=>state,()=>undefined);
+      if(disposed)return;
       if(prior && prior.profileId!==profileId)await invoke('browser.release',{owner});
+      if(disposed)return;
       const next=await invoke('browser.open',{...surface,profileId,url:target});
       pendingURL.current=undefined;
       if(disposed){void invoke('browser.hide',surface).catch(()=>{});return;}
@@ -221,7 +224,7 @@ function DesktopBrowserTab({owner,profileId:requestedProfile,initialUrl='about:b
     const next=await guarded(async()=>{
       const url=browserAddress(address);editing.current=false;
       // #911: the first page of a blank tab goes to the Chrome profile that holds a sign-in for it. A tab that already shows a page keeps its store.
-      if(browser?.url==='about:blank' && !isChromeStore(profileId) && !profileWasPicked(owner)){
+      if(browser?.url==='about:blank' && !testSession && !isChromeStore(profileId) && !profileWasPicked(owner)){
         const routed=await routeSignin(url);
         if(routed){rememberProfile(owner,routed);pendingURL.current=url;setProfile({id:routed,bound:true});setConsoleEntries([]);return undefined;}
       }
@@ -310,7 +313,7 @@ function DesktopBrowserTab({owner,profileId:requestedProfile,initialUrl='about:b
         <button className={`browser-icon${consoleOpen?' is-on':''}`} disabled={!ready} aria-pressed={consoleOpen} aria-label={`Console${browser?.consoleErrors?`, ${browser.consoleErrors} errors`:''}`} title="Console and network errors" onClick={()=>setConsoleOpen(value=>!value)}>
           <SquareTerminal size={14}/>{!!browser?.consoleErrors && <span className="browser-badge" aria-hidden="true">{browser.consoleErrors>99?'99+':browser.consoleErrors}</span>}
         </button>
-        <ToolbarMenu id="passwords" open={menu} onOpen={setMenu} label="Fill a login from 1Password" button={<KeyRound size={14}/>}>
+        {!testSession&&<ToolbarMenu id="passwords" open={menu} onOpen={setMenu} label="Fill a login from 1Password" button={<KeyRound size={14}/>}>
           <div className="ui-menu-label">Logins for {hostOf(browser?.url??'')||'this page'}</div>
           {logins==='loading'?<p className="browser-menu-note" role="status">Asking 1Password…</p>
             :!logins.available?<p className="browser-menu-note" role="status">{logins.message}</p>
@@ -320,13 +323,13 @@ function DesktopBrowserTab({owner,profileId:requestedProfile,initialUrl='about:b
               {login.username && <span className="browser-menu-detail">{login.username}</span>}
             </Menu.Item>)}
           <p className="browser-menu-note">Muster types the login into this page and keeps no copy. Agents never see the password.</p>
-        </ToolbarMenu>
+        </ToolbarMenu>}
         <ToolbarMenu id="viewport" open={menu} onOpen={setMenu} label={`Viewport: ${viewportLabel(viewport)}`} button={VIEWPORT_ICON[viewport]}>
           <Menu.RadioGroup value={viewport}>{(['fill','mobile','tablet','desktop'] as const).map(preset=><Menu.RadioItem key={preset} value={preset} closeOnClick disabled={!ready} onClick={()=>void setViewport(preset)}>
             <span className="browser-menu-icon">{VIEWPORT_ICON[preset]}</span><span className="browser-menu-label">{viewportLabel(preset)}</span>{viewport===preset && <Check size={13} className="browser-menu-check"/>}
           </Menu.RadioItem>)}</Menu.RadioGroup>
         </ToolbarMenu>
-        <ToolbarMenu id="profile" open={menu} onOpen={setMenu} label={`Browser profile: ${profileLabel}`} button={<><UserRound size={14}/><span className="browser-profile-name">{profileLabel}</span><ChevronDown size={11}/></>}>
+        {!testSession&&<ToolbarMenu id="profile" open={menu} onOpen={setMenu} label={`Browser profile: ${profileLabel}`} button={<><UserRound size={14}/><span className="browser-profile-name">{profileLabel}</span><ChevronDown size={11}/></>}>
           <div className="ui-menu-label">Browser profile</div>
           <Menu.RadioGroup value={profileId}>{profileChoices.map(id=><Menu.RadioItem key={id} value={id} closeOnClick onClick={()=>switchProfile(id)}>
             <span className="browser-menu-icon">{id===profileId?<Check size={13}/>:null}</span><span className="browser-menu-label">{browserProfileLabel(id)}</span>
@@ -337,7 +340,7 @@ function DesktopBrowserTab({owner,profileId:requestedProfile,initialUrl='about:b
             <span className="browser-menu-icon"><X size={13}/></span><span className="browser-menu-label">{confirmClear?`Sign out of every site in ${profileLabel}`:'Clear site data…'}</span>
           </Menu.Item>
           <p className="browser-menu-note">Sign-ins and cookies stay in <code>{profileId}</code>. Other profiles can't read them. Switching reloads this tab in the chosen profile.</p>
-        </ToolbarMenu>
+        </ToolbarMenu>}
         <Tip label="Open in your default browser"><button className="browser-icon" disabled={!ready || !page} aria-label="Open in default browser" onClick={openExternal}><ExternalLink size={14}/></button></Tip>
       </div>
     </div>

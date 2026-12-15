@@ -69,6 +69,7 @@ export interface WorkspaceTab {
   scope?:ScopedComputerRef;
   /** kind: 'git' (History) — a commit to select when the view opens (a blame gutter click). */
   sha?: string;
+  projectShell?: boolean;
   browserProfileId?: string;
   url?: string;
   folderId?: string;

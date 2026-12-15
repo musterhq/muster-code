@@ -74,7 +74,7 @@ function open(entry:Live,readOnly:boolean):Promise<void> {
   return entry.opening??=loadXterm().then(async({Terminal,FitAddon,SearchAddon,WebLinksAddon})=>{
     if(entry.disposed)return;
     const term=new Terminal({
-      fontFamily:css('--mono','ui-monospace, Menlo, monospace'),fontSize:12,lineHeight:1.25,scrollback:5000,
+      fontFamily:css('--mono','ui-monospace, Menlo, monospace'),fontSize:entry.host.closest?.(".pw")?14:12,lineHeight:entry.host.closest?.(".pw")?1.4:1.25,scrollback:5000,
       cursorBlink:true,allowProposedApi:true,macOptionIsMeta:true,disableStdin:entry.readOnly,
       theme:terminalTheme(),
     });
