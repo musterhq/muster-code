@@ -27,6 +27,9 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-23-1011A](23-mobile.md#mus-spec-23-1011a) | Read-only and acting phones can inspect the last changed files and open the full review. | [`an ordinary reopened conversation opens the selected diff without losing the draft`](../../../packages/mobile/tests/chat-screen.test.tsx) |
+| [MUS-SPEC-23-1009B](23-mobile.md#mus-spec-23-1009b) | The banner routes to the sending computer and disappears on opening. | [`a named reply opens its own computer and conversation`](../../../packages/mobile/tests/computers-v3.test.tsx) |
+| [MUS-SPEC-23-1009A](23-mobile.md#mus-spec-23-1009a) | One encrypted alert reaches a connected phone without the reply text. Muted replies stay silent. | [`a reply outside the watched conversation sends metadata once and respects mute`](../../../packages/agent-app/tests/mobile-326.test.ts) |
 | [MUS-SPEC-23-1005B](23-mobile.md#mus-spec-23-1005b) | Retry the selected computer without removing it or reconnecting other devices. | [`reconnect a single offline computer from phone settings`](../../../packages/mobile/tests/computers-v3.test.tsx) |
 | [MUS-SPEC-23-1005A](23-mobile.md#mus-spec-23-1005a) | Choose Phone after enabling access and inspect pairing without unrelated server controls. | [`an enabled phone opens directly without browsing server settings`](../../../packages/agent-app/tests/phone-access-off-dom.tsx) |
 | [MUS-SPEC-23-951B](23-mobile.md#mus-spec-23-951b) | Tasks load on demand with owner, status and run outcome. Opening a run uses its source computer. Conversations remain accessible. Expanding a project does not reload the list. No action request is sent. | [`Projects expands tasks on the selected computer and opens the run without dispatch`](../../../packages/mobile/tests/projects.test.tsx) |
@@ -1644,4 +1647,37 @@ Boundaries:
 - Test: `packages/mobile/tests/computers-v3.test.tsx::reconnect a single offline computer from phone settings`
 - Environment: Renderer test.
 - Known gaps: Native hardware.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1009a"></a>
+#### MUS-SPEC-23-1009A: a reply outside the watched conversation sends metadata once and respects mute
+
+- Precondition: An agent is addressed from a project conversation on another screen.
+- Action: Let the agent finish while a phone is connected.
+- Expected result: One encrypted alert reaches a connected phone without the reply text. Muted replies stay silent.
+- Test: `packages/agent-app/tests/mobile-326.test.ts::a reply outside the watched conversation sends metadata once and respects mute`
+- Environment: Local relay or native component test.
+- Known gaps: Background push requires separate delivery infrastructure.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1009b"></a>
+#### MUS-SPEC-23-1009B: a named reply opens its own computer and conversation
+
+- Precondition: An agent is addressed from a project conversation on another screen.
+- Action: Let the agent finish while a phone is connected.
+- Expected result: The banner routes to the sending computer and disappears on opening.
+- Test: `packages/mobile/tests/computers-v3.test.tsx::a named reply opens its own computer and conversation`
+- Environment: Local relay or native component test.
+- Known gaps: Background push requires separate delivery infrastructure.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1011a"></a>
+#### MUS-SPEC-23-1011A: an ordinary reopened conversation opens the selected diff without losing the draft
+
+- Precondition: A completed chat contains five file edits, one undone.
+- Action: Open a file directly from chat and choose the complete review.
+- Expected result: The three-row preview excludes undone files, opens the exact path and keeps the unsent draft.
+- Test: `packages/mobile/tests/chat-screen.test.tsx::an ordinary reopened conversation opens the selected diff without losing the draft`
+- Environment: Mobile component renderer.
+- Known gaps: Physical device gestures.
 - Evidence: UNVERIFIED

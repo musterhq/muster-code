@@ -273,6 +273,7 @@ export const MOBILE_METHODS: readonly MobileMethod[] = ['hello', 'ping', 'projec
 export const ACTING_METHODS: ReadonlySet<MobileMethod> = new Set(['chat.agents', 'chat.group', 'chat.send', 'chat.steer', 'approval.respond', 'question.respond', 'chat.options', 'chat.create', 'upload.start', 'upload.chunk', 'upload.finish', 'upload.cancel', 'upload.discard', 'changes.keep', 'changes.undo', 'chat.stop', 'git.commit', 'git.switch', 'pr.create', 'terminal.input']);
 
 export type MobileEvent =
+  | {type:'agentReply';chatId:string;itemId:string;agentName:string}
   | {type: 'chats'; chats: MobileChat[]}
   | {type: 'items'; chatId: string; items: MobileItem[]; revision: number}
   /** The open chat's changes, numbered one after another from chat.open's `seq`: a skipped number means the phone missed one

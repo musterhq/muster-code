@@ -5,6 +5,7 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+- Review changed files right from a phone conversation and open an agent reply from a connected phone banner.
 - Restore a completed agent reply after a restart without restarting the agent or duplicating a delivered message.
 - Find phone pairing in Settings after enabling Mobile companion. Preview the active light and dark themes, inspect setting details on demand and reconnect one computer from your phone.
 - On a paired phone, type @ to address project agents. Named replies appear together, and queued messages retain their recipients after reconnecting.

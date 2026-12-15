@@ -100,3 +100,23 @@ test('the project composer tags agents and shows named replies',async()=>{
   await act(async()=>connection.emit({type:'items',chatId:'c1',revision:2,items:[{id:'reply',kind:'assistant',createdAt:at,agentName:'Robin',text:'Ten orders.'}]}));
   expect(await screen.findByText('Robin')).toBeTruthy();
 });
+
+// Spec: MUS-SPEC-23-1011A (docs/spec/clauses/23-mobile.md#mus-spec-23-1011a)
+test('an ordinary reopened conversation opens the selected diff without losing the draft',async()=>{
+  for(const access of ['act','read-only'] as const){
+    const files=['old.ts','src/app.ts','src/ui/app.ts','src/lib.ts','src/test.ts'].map((path,i)=>({path,status:'modified',adds:3,dels:1,state:i?'review':'undone'}));
+    const connection=fakeConnection({'chat.open':{chat:chat('completed'),items:[{id:'ok',kind:'assistant',text:'Done',createdAt:at}],revision:1},'changes.list':{runId:'r1',files,truncated:false}},access);
+    const review=jest.fn(),diff=jest.fn();
+    const view=await render(<ChatScreen chatId="c1" connection={connection} onReview={review} onDiff={diff}/>);
+    await layOutTimeline();
+    if(access==='act')await fireEvent.changeText(screen.getByTestId('composer-input'),'Keep this draft');
+    await fireEvent.press(await screen.findByLabelText('Review src/ui/app.ts'));
+    expect(diff).toHaveBeenCalledWith('src/ui/app.ts');
+    expect(screen.queryByLabelText('Review old.ts')).toBeNull();
+    expect(screen.queryByLabelText('Review src/test.ts')).toBeNull();
+    await fireEvent.press(screen.getByLabelText('Review all 4 files'));
+    expect(review).toHaveBeenCalledTimes(1);
+    if(access==='act')expect(screen.getByTestId('composer-input').props.value).toBe('Keep this draft');
+    await view.unmount();
+  }
+});

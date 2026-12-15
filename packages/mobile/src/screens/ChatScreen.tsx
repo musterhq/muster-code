@@ -10,7 +10,7 @@ import {useEffect, useRef, useState, type ReactNode} from 'react';
 import {Pressable, ScrollView, StyleSheet, Text, TextInput, View} from 'react-native';
 import {KeyboardStickyView} from 'react-native-keyboard-controller';
 import {sha256} from '@noble/hashes/sha2.js';
-import {uploadAttachment, type MobileAgent, type MobileAttachment, type MobileChat, type MobileConnection} from '../shared';
+import {uploadAttachment, type MobileChange, type MobileAgent, type MobileAttachment, type MobileChat, type MobileConnection} from '../shared';
 import type {AttachSource, PickAttachment} from '../attachments';
 import {errorText, READ_ONLY_NOTE, requestId, useAccess, useChat, useOutbox} from '../hooks';
 import {cacheScopeOf, offlineOf} from '../offline/connection';
@@ -22,6 +22,7 @@ import {Icon} from '../components/Icon';
 import {ChatTimeline, lastWorkSpan} from '../components/ChatTimeline';
 import {took} from '../components/WorkCapsule';
 import {Glass, Spinner} from '../components/v3';
+import {fileName,folderOf,Stat} from './ChangesScreen';
 import {RunFinished} from './Moments';
 import {space, themed, type, useTheme} from '../theme';
 
@@ -32,22 +33,40 @@ const RUNNING = new Set(['running', 'stopping']);
 interface Draft { key: string; name: string; size: number; sent: number; attachment: MobileAttachment | null }
 const SOURCES: Array<[AttachSource, string, 'image' | 'camera' | 'file']> = [['photo', 'Photo', 'image'], ['camera', 'Camera', 'camera'], ['file', 'File', 'file']];
 
-/** How many files the chat's latest turn changed (0 when none, or the computer can't say). */
-export function useChangeCount(connection: MobileConnection, chatId: string, stamp: string | undefined): number {
-  const [count, setCount] = useState(0);
-  useEffect(() => {
-    if (offlineOf(connection)) return;
-    let live = true;
-    connection.call('changes.list', {chatId}).then(result => { if (live) setCount((result.files ?? []).filter(file => file.state !== "undone").length); }, () => undefined);
-    return () => { live = false; };
-  }, [connection, chatId, stamp]);
-  return count;
+function useEditedFiles(connection:MobileConnection,chatId:string,stamp:string|undefined){
+  const [files,setFiles]=useState<MobileChange[]>([]);
+  useEffect(()=>{
+    let live=true;
+    setFiles([]);
+    if(!stamp||offlineOf(connection))return;
+    void connection.call('changes.list',{chatId}).then(result=>{
+      if(live)setFiles((result.files??[]).filter(file=>file.state!=='undone'));
+    },()=>undefined);
+    return ()=>{live=false;};
+  },[connection,chatId,stamp]);
+  return files;
+}
+
+function EditedFiles({files,review,diff}:{files:MobileChange[];review():void;diff(path:string):void}){
+  const styles=useStyles(),c=useTheme();
+  const count=files.length;
+  return <View style={styles.edits}>
+    <Pressable accessibilityRole="button" accessibilityLabel={'Review all '+count+' files'} onPress={review} style={styles.editRow}>
+      <Icon name="diff" size={18} color={c.muted}/><Text style={[styles.fileName,{flex:1,fontWeight:'600'}]}>{count} {count===1?'file':'files'} changed</Text>
+      <Text style={{color:c.accent}}>Review</Text><Icon name="chevR" size={14} color={c.accent}/>
+    </Pressable>
+    {files.slice(0,3).map(file=><Pressable key={file.path} accessibilityRole="button" accessibilityLabel={'Review '+file.path} onPress={()=>diff(file.path)} style={[styles.editRow,styles.editFile]}>
+      <Icon name="file" size={16} color={c.muted}/><View style={{flex:1}}><Text style={styles.fileName} numberOfLines={1}>{fileName(file.path)}</Text>
+      {folderOf(file.path)?<Text numberOfLines={1} ellipsizeMode="middle" style={styles.muted}>{folderOf(file.path)}</Text>:null}</View>
+      <Stat adds={file.adds} dels={file.dels}/>
+    </Pressable>)}
+  </View>;
 }
 
 /** `header`: how the chat's title is shown. A stack route passes one that sets its native header (one bar, no second header
  *  in the body); a tablet pane or a test leaves it out and the title shows at the top of the screen. `onReview` opens the
  *  turn's changes. */
-export function ChatScreen({connection, chatId, pickAttachment, header, path, onReview, initialDraft}: {connection: MobileConnection; chatId: string; pickAttachment?: PickAttachment; header?: (chat: MobileChat | null, changes: number) => ReactNode; path?: LinkPath; onReview?(): void; /** Text the composer starts with (Ask about this from a file). */ initialDraft?: string}) {
+export function ChatScreen({connection, chatId, pickAttachment, header, path, onReview, onDiff, initialDraft}: {connection: MobileConnection; chatId: string; pickAttachment?: PickAttachment; header?: (chat: MobileChat | null, changes: number) => ReactNode; path?: LinkPath; onReview?(): void; onDiff?(path:string):void; /** Text the composer starts with (Ask about this from a file). */ initialDraft?: string}) {
   const {chat, store, error} = useChat(connection, chatId);
   const styles = useStyles(), c = useTheme();
   const access = useAccess(connection);
@@ -89,7 +108,8 @@ export function ChatScreen({connection, chatId, pickAttachment, header, path, on
     setSelected(old=>[...old,agent]);
     input.current?.focus();
   };
-  const changes = useChangeCount(connection, chatId, chat ? `${chat.status}:${RUNNING.has(chat.status)}` : undefined);
+  const edits = useEditedFiles(connection, chatId, chat ? `${chat.status}:${RUNNING.has(chat.status)}` : undefined);
+  const changes=edits.length;
   // A turn that ends while the chat is open resolves into its summary, once, with a success haptic.
   const [finished, setFinished] = useState<{took: string | null} | null>(null);
   const was = useRef<string | null>(null);
@@ -184,7 +204,7 @@ export function ChatScreen({connection, chatId, pickAttachment, header, path, on
       {offline ? <ConnectionBanner name={offline.name} path={path ?? 'offline'} lastSync={offline.cache.lastSync(offline.computerId)} onRetry={offline.retry} /> : null}
       {error ? <Text style={styles.error}>{error}</Text> : null}
       <ChatTimeline store={store} connection={connection} canAct={canAct} running={running} {...(offline ? {offline: offline.name} : {})}
-        footer={finished && chat ? <RunFinished took={finished.took} files={changes} {...(onReview ? {onReview} : {})} /> : null} />
+        footer={changes>0&&onDiff&&onReview&&!running&&!offline?<EditedFiles files={edits} review={onReview} diff={onDiff}/>:finished && chat ? <RunFinished took={finished.took} files={changes} {...(onReview ? {onReview} : {})} /> : null} />
       <KeyboardStickyView offset={{closed: 0, opened: 0}}>
         {queued.length ? <View style={styles.queue}>
           {queued.map(entry => <View key={entry.id} style={styles.queued} accessibilityLabel={`${entry.text}, ${entry.error ? 'not sent' : 'waiting to send'}`}>
@@ -250,6 +270,9 @@ const useStyles = themed(c => StyleSheet.create({
   circle: {width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center'},
   stop: {width: 48, height: 48, margin: -4, alignItems: 'center', justifyContent: 'center'},
   input: {flex: 1, minHeight: 40, maxHeight: 140, color: c.text, paddingHorizontal: 4, paddingTop: 9, paddingBottom: 9, ...type.body},
+  edits:{marginHorizontal:space.card,marginVertical:space.m,backgroundColor:c.surface,borderRadius:18,paddingHorizontal:space.l},
+  editRow:{flexDirection:'row',alignItems:'center',gap:space.s,minHeight:46,paddingVertical:space.s},
+  editFile:{borderTopWidth:StyleSheet.hairlineWidth,borderTopColor:c.border},
   roster: {flexGrow:0,maxHeight:68},
   agent: {minHeight:46,flexDirection:'row',alignItems:'center',gap:space.s,paddingHorizontal:space.m,borderRadius:18,backgroundColor:c.surface},
   initial: {color:c.accent,...type.body,fontWeight:'600'},

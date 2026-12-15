@@ -16,7 +16,7 @@ export default function Chat() {
   if (!connection || !view || !id) return null;
   const review = () => router.push({pathname: '/changes', params: {chat: id, computer: view.id}});
   const tools = () => router.push({pathname: '/tools', params: {chat: id, computer: view.id}});
-  return <ChatScreen connection={connection} chatId={id} path={view.path} pickAttachment={pickAttachment} onReview={review} {...(draft ? {initialDraft: draft} : {})} header={(chat, changes) => (
+  return <ChatScreen connection={connection} chatId={id} path={view.path} pickAttachment={pickAttachment} onReview={review} onDiff={path=>router.push({pathname:'/diff',params:{chat:id,computer:view.id,path}})} {...(draft ? {initialDraft: draft} : {})} header={(chat, changes) => (
     <Stack.Screen options={{
       headerTitle: () => (
         <View style={styles.title}>
