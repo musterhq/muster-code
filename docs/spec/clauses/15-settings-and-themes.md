@@ -15,6 +15,7 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-15-946A](15-settings-and-themes.md#mus-spec-15-946a) | Navigation and conversation titles stay distinct across splits. | [`sidebar identity and chat title stay legible when the workspace narrows`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
 | [MUS-SPEC-15-943A](15-settings-and-themes.md#mus-spec-15-943a) | The model setup prompt stays inside the conversation when the summary takes space. | [`model setup stays aligned while the summary opens and closes`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
 | [MUS-SPEC-15-941A](15-settings-and-themes.md#mus-spec-15-941a) | Dark chat uses neutral surfaces and keeps theme changes reversible. | [`dark chat separates user bubbles, canvas, navigation and the composer`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
 | [MUS-SPEC-15-919D](15-settings-and-themes.md#mus-spec-15-919d) | Under OS or in-app reduced motion, active glyphs do not pulse and workspace controls change without animated fades or movement. | [`respect system and app motion preferences`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
@@ -224,4 +225,15 @@ Boundaries:
 - Test: `packages/agent-app/tests/finishing-919.browser.tsx::model setup stays aligned while the summary opens and closes`
 - Environment: Chrome with the renderer components and a test provider catalog.
 - Known gaps: No external sign-in.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-15-946a"></a>
+#### MUS-SPEC-15-946A: Clear chat and navigation hierarchy
+
+- Precondition: An open chat and expanded navigation.
+- Action: Read the brand and chat heading at wide and split widths, then move keyboard focus to the home action.
+- Expected result: The brand is visibly larger than the navigation labels. The chat title has semibold weight and a flat background, stays within the header and retains visible home focus.
+- Test: `packages/agent-app/tests/finishing-919.browser.tsx::sidebar identity and chat title stay legible when the workspace narrows`
+- Environment: Headless Chrome and isolated Electron.
+- Known gaps: The native window controls are outside the renderer.
 - Evidence: UNVERIFIED
