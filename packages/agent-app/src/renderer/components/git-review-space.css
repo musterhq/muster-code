@@ -1,0 +1,28 @@
+.git-review-space { container-type:inline-size; display:flex; flex-direction:column; min-height:0; height:100%; color:var(--text); font-size:var(--fs-13); }
+.git-review-space > header, .git-review-space nav label, .git-review-space summary, .git-review-space nav button, .git-review-space > header > button { display:flex; align-items:center; gap:7px; min-width:0; }
+.git-review-space > header { flex:none; justify-content:space-between; gap:8px; flex-wrap:wrap; padding:6px 10px; border-bottom:1px solid var(--hairline); }
+.git-review-space > header > button { min-height:28px; color:var(--text-dim); }
+.git-review-columns { display:grid; flex:1; grid-template-columns:clamp(210px,28%,320px) minmax(0,1fr); grid-template-rows:minmax(0,1fr); min-height:0; }
+.git-review-columns > nav { display:flex; flex-direction:column; min-height:0; padding:10px 8px; border-right:1px solid var(--hairline); background:var(--bg-sunken); }
+.git-review-columns nav label { flex:none; padding:0 8px; height:32px; border-radius:var(--radius-8); background:var(--bg-raised); border:1px solid var(--hairline); color:var(--text-dim); }
+.git-review-columns input { min-width:0; flex:1; background:none; border:0; outline:0; font:inherit; color:var(--text); }
+.git-review-count { font-size:var(--fs-12); padding:9px 6px 6px; color:var(--text-dim); }
+.git-review-folders { overflow:auto; min-height:0; }
+.git-review-space summary { cursor:pointer; padding:6px 2px; list-style:none; color:var(--text-dim); }
+.git-review-space summary::-webkit-details-marker { display:none; }
+.git-review-space details[open] > summary > svg:first-child { transform:rotate(90deg); }
+.git-review-nested { margin-left:8px; padding-left:5px; border-left:1px solid var(--hairline); }
+.git-review-file { width:100%; min-height:30px; border-radius:var(--radius-6); padding:4px 6px; text-align:left; }
+.git-review-file > span:not(:last-child), .git-review-space summary span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.git-review-file > svg, .git-review-space summary svg { flex:none; }
+.git-review-file .change-counts { margin-left:auto; flex:none; }
+.git-review-file:hover, .git-review-space summary:hover { background:var(--bg-hover); }
+.git-review-file[aria-current] { background:var(--bg-active); color:var(--text-strong); }
+.git-review-space :is(button,summary):focus-visible, .git-review-space nav label:focus-within { outline:2px solid var(--focus-ring); outline-offset:-2px; }
+.git-review-content { min-height:0; min-width:0; overflow:hidden; }
+.git-review-content .diff-view { height:100%; }
+.git-review-content .diff-head { flex-wrap:wrap; height:auto; }
+@container (max-width: 640px) {
+  .git-review-columns { grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(110px,32%) minmax(0,1fr); }
+  .git-review-columns > nav { border-right:0; border-bottom:1px solid var(--hairline); }
+}

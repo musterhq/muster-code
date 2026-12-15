@@ -4,7 +4,7 @@ import {MAX_SAVED_RICH_SOURCE, richTabId, type RichKind} from '../shared/rich-fe
 export interface SavedTab {
   id: string;
   kind: 'files' | 'git' | 'changes' | 'file' | 'diff' | 'subagents' | 'browser' | 'computer' | 'processes' | 'attachment' | 'pullRequest' | 'history' | 'conflict' | 'canvas' | 'sideChat' | 'pluginUi' | 'inbox' | 'liveView' | 'rich' | 'device';
-  gitView?: 'changes' | 'history' | 'pullRequest';
+  gitView?: 'changes' | 'review' | 'history' | 'pullRequest';
   sha?: string;
   canvasId?: string;
   richKind?: RichKind;
@@ -116,7 +116,7 @@ export function readWorkspace(storage: Pick<Storage, 'getItem'>, scope = 'person
   } catch { return empty(); }
 }
 
-const GIT_VIEWS = new Set(['changes', 'history', 'pullRequest']);
+const GIT_VIEWS = new Set(['changes', 'review', 'history', 'pullRequest']);
 /** A Git tab (or a legacy Changes / History / Pull request tab) as the folder's one Git tab reference. */
 function savedGitTab(t: Record<string, unknown>): SavedTab | null {
   if (typeof t.folderId !== 'string' || !t.folderId || t.folderId.length > 128 || typeof t.title !== 'string' || t.title.length > 4096) return null;

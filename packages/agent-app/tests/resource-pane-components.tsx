@@ -1,6 +1,7 @@
 /** Run with npm run test:renderer (suite resource-pane-components): file tree keyboard + retained expansion, '+' menu, and the one
  *  Git tab (Changes · History · Pull request): staged/unstaged sections, colour classes per status, segment navigation,
  *  CI and conflict banner routing. */
+import {check} from './dom-check.ts';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {setTimeout as delay} from 'node:timers/promises';
@@ -128,6 +129,26 @@ root=createRoot(host);
 root.render(<Workspace/>);
 await delay(50);
 assert.deepEqual(Array.from(host.querySelectorAll('.resource-launchers button')).map(button=>button.textContent),['Changes','Browser','Terminal','Files'],'the Terminal tile opens a real PTY terminal (W2-C), so it is labelled Terminal');
+const reviewFailures:unknown[]=[];
+const typeQuery=(input:HTMLInputElement,value:string)=>{
+  Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,'value')!.set!.call(input,value);
+  input.dispatchEvent(new window.Event('input',{bubbles:true}));
+};
+const waitForReview=async(test:()=>unknown)=>{for(let i=0;i<100;i++){if(test())return;await delay(25);}assert.fail(String(test));};
+// Spec: MUS-SPEC-07-954A (docs/spec/clauses/07-files-editor-and-search.md#mus-spec-07-954a)
+await check('a new workspace searches files and URLs and exposes Git before opening a tab',async()=>{
+  const input=host.querySelector<HTMLInputElement>('.resource-empty input[aria-label="Open file or URL"]');
+  assert.ok(input,'missing direct file and URL search');
+  typeQuery(input,'app.tsx');
+  await waitForReview(()=>host.querySelector('.resource-empty [role="option"]')?.textContent?.includes('app.tsx'));
+  typeQuery(input,'localhost:5173');
+  await waitForReview(()=>host.querySelector('.resource-empty [role="option"]')?.textContent?.includes('http://localhost:5173'));
+  key(input,'Escape');await waitForReview(()=>input.value==='');
+  const git=host.querySelector<HTMLButtonElement>('[aria-label="Open Git workspace for Repo"]');
+  assert.ok(git);git.click();
+  await waitForReview(()=>store.getState().activeTabId==='git:f');
+  await waitForReview(()=>host.querySelector('.git-review-space'));
+}).catch(error=>reviewFailures.push(error));
 store.openChangesTab('f','Repo');
 await delay(150);
 assert.ok(host.querySelector('.workspace-head > .resource-add-trigger'),'a + trigger follows the tab strip once tabs are open');
@@ -142,6 +163,27 @@ assert.equal(host.querySelector('.git-tab-branch .git-ref')?.className,'git-ref 
 assert.equal(host.querySelector('.git-tab-branch .git-ref')?.textContent,'feat/x');
 assert.equal(host.querySelector('.git-tab-branch .git-sync')?.getAttribute('data-sync'),'diverged','↑2 ↓1 reads as diverged');
 assert.match(host.querySelector('.git-tab-branch .git-sync')?.textContent??'',/↑2.*↓1/);
+// Spec: MUS-SPEC-08-955A (docs/spec/clauses/08-git-changes-and-review.md#mus-spec-08-955a)
+await check('a Git review filters folders and changes the active diff without adding tabs',async()=>{
+  const start=host.querySelector<HTMLButtonElement>('[aria-label="Review files"]');
+  assert.ok(start,'missing in-place Git review');
+  start.click();
+  await waitForReview(()=>host.querySelector('.git-review-space .diff-view'));
+  const search=host.querySelector<HTMLInputElement>('[aria-label="Filter changed files"]')!;
+  assert.ok(host.querySelector('.git-review-space summary')?.textContent);
+  typeQuery(search,'docs/old');
+  await waitForReview(()=>host.querySelectorAll('.git-review-file').length===1);
+  assert.match(host.querySelector('.git-review-file')!.textContent!,/new.md/);
+  await waitForReview(()=>calls.some(c=>c.command==='review.fileDiff' && c.input.path==='docs/new.md'));
+  key(search,'Escape');await waitForReview(()=>host.querySelectorAll('.git-review-file').length===5);
+  host.querySelector<HTMLButtonElement>('.git-review-file[title="src/app.tsx"]')!.click();
+  await waitForReview(()=>host.querySelector('.git-review-space .diff-head .file-path')?.textContent?.includes('src/app.tsx'));
+  assert.equal(host.querySelectorAll('.git-review-space .diff-view').length,1);
+  assert.deepEqual(store.getState().tabs.map(tab=>tab.id),['git:f']);
+  host.querySelector<HTMLButtonElement>('[aria-label="Back to changes"]')!.click();
+  await waitForReview(()=>host.querySelector('[data-testid="git-section-staged"]'));
+}).catch(error=>reviewFailures.push(error));
+assert.deepEqual(reviewFailures,[]);
 // Staged and not-staged sections, visually distinct, each row coloured by its status.
 const section=(side:string)=>host.querySelector<HTMLElement>(`[data-testid="git-section-${side}"]`);
 assert.ok(section('staged')?.classList.contains('is-staged'),'a Staged section');

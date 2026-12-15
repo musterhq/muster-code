@@ -62,7 +62,7 @@ function CiFailingBanner({folderId, number, checks, chatId, onViewChecks, sigil 
   </section>;
 }
 
-const VIEW_LABEL: Record<GitView, string> = {changes: 'Changes', history: 'History', pullRequest: 'Pull request'};
+const VIEW_LABEL: Record<GitView, string> = {changes: 'Changes', review: 'Review', history: 'History', pullRequest: 'Pull request'};
 
 /**
  * The one Git surface per folder, in the right pane: a compact segmented header (Changes · History ·
@@ -123,7 +123,7 @@ export function GitTab({tab}: {tab: WorkspaceTab}): React.ReactElement {
       {checks && prNumber && <CiFailingBanner folderId={folderId} number={prNumber} checks={checks} chatId={chatId} sigil={terms.sigil} onViewChecks={() => { setPrSection(value => ({section: 'checks', n: (value?.n ?? 0) + 1})); go('pullRequest'); }}/>}
     </div>
     <div className="git-tab-body" role="tabpanel" aria-labelledby={`git-segment-${folderId}-${current}`}>
-      {current === 'changes' && <ChangesView folderId={folderId} repo={repo}/>}
+      {current === 'changes' && <ChangesView folderId={folderId} repo={repo} reviewing={view==='review'} onReview={active=>go(active?'review':'changes')}/>}
       {current === 'history' && <LazyBoundary label="history"><LazyGitHistoryTab tab={tab} embedded/></LazyBoundary>}
       {current === 'pullRequest' && <LazyBoundary label="pull request"><LazyPullRequestTab tab={{...tab, prNumber}} section={prSection}/></LazyBoundary>}
     </div>
