@@ -11,6 +11,8 @@ export * from './rich-fence.ts';
 
 export type ChartRow = Record<string, unknown>;
 export interface ChartPlan {
+  /** Only plain bar shorthand, without user-defined transforms or series. */
+  inlineBars?: Array<{label:string; value:number}>;
   /** A complete Vega-Lite spec (data inline). */
   spec: Record<string, unknown>;
   title: string;
@@ -57,13 +59,15 @@ function expandShorthand(input: Record<string, unknown>): Record<string, unknown
   const xType = (input.xType as string | undefined) ?? inferType(rows as ChartRow[], x);
   const yType = (input.yType as string | undefined) ?? 'quantitative';
   const series = field('color') ?? field('series');
+  const integerSteps = mark === 'line' && xType === 'quantitative' && rows.every(row => Number.isInteger(row[x]));
+  const lineScale = mark === 'line' && yType === 'quantitative' ? {scale: {zero: false, padding: 12}} : {};
   const markDef = mark === 'line' ? {type: 'line', point: true, tooltip: true, strokeWidth: 2} : {type: mark, tooltip: true, ...(mark === 'point' ? {filled: true, size: 70} : {})};
   const transform = ys.length > 1 ? [{fold: ys, as: ['series', 'value']}] : [];
   const yField = ys.length > 1 ? 'value' : ys[0]!;
   const color = ys.length > 1 ? {field: 'series', type: 'nominal', title: null} : series ? {field: series, type: 'nominal'} : undefined;
   const stack = input.stack === false ? {stack: null} : {};
   return {...title, data: {values: rows}, ...(transform.length ? {transform} : {}), mark: markDef,
-    encoding: {x: {field: x, type: xType, ...(xType === 'nominal' ? {sort: null} : {})}, y: {field: yField, type: yType, ...stack, title: ys.length > 1 ? null : ys[0]}, ...(color ? {color} : {})}};
+    encoding: {x: {field: x, type: xType, ...(integerSteps ? {axis: {tickMinStep: 1}} : {}), ...(xType === 'nominal' ? {sort: null} : {})}, y: {field: yField, type: yType, ...lineScale, ...stack, title: ys.length > 1 ? null : ys[0]}, ...(color ? {color} : {})}};
 }
 
 /** Find the rows of a spec's inline data (the table view and CSV export): the first layer/concat part that carries `values`. */
@@ -135,7 +139,18 @@ export function parseChartSource(source: string): ChartParse {
   for (const row of rows.slice(0, 200)) for (const key of Object.keys(row)) if (!columns.includes(key)) columns.push(key);
   // The shorthand's title is a string; Vega-Lite wants the same. The view's own size is decided by the container.
   const { $schema: _schema, ...rest } = keepDataOrder(spec);
-  return {ok: true, plan: {spec: rest, title: chartTitle(spec), rows, columns}};
+  const plan: ChartPlan = {spec:rest, title:chartTitle(spec), rows, columns};
+  if (spec !== value && value.type === 'bar' && typeof value.x === 'string' && typeof value.y === 'string'
+    && !value.color && !value.series && !value.xType && !value.yType && rows.length > 0 && rows.length <= 10) {
+    const x = value.x, y = value.y;
+    const pairs = rows.map(row => ({label:row[x],value:row[y]}));
+    if (pairs.every(row => typeof row.label === 'string' && row.label.trim() && row.label.length <= 10
+      && typeof row.value === 'number' && Number.isFinite(row.value) && row.value >= 0 && String(row.value).length <= 12)
+      && new Set(pairs.map(row=>row.label)).size === rows.length) {
+      plan.inlineBars = pairs.map(row=>({label:String(row.label),value:Number(row.value)}));
+    }
+  }
+  return {ok:true, plan};
 }
 
 const CATEGORY_CHANNELS = ['x', 'y', 'color', 'xOffset', 'yOffset', 'row', 'column'];

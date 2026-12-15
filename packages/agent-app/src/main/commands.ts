@@ -41,6 +41,8 @@ const COMMANDS = {
   'chat.setPermissionMode': true,
   'chat.selectProvider': true,
   'chat.movePin': true,
+  'chat.setFast': true,
+  'chat.fastStatus': true,
   'chat.reorderPins': true,
   'chat.snooze': true,
   'chat.wake': true,

@@ -18,6 +18,24 @@ function writeFavorites(value: string[]): void {
   try { window.localStorage.setItem(MODEL_FAVORITES_KEY, JSON.stringify(value)); } catch { /* kept for this session only */ }
 }
 
+/** #920: the Fast row under the model list. Shown only for a model that offers a faster tier. */
+export interface ModelPickerFast {
+  /** The provider's name for the tier ("Fast") and the speed it quotes ("1.5x"). */
+  label: string;
+  speed?: string;
+  /** The tier uses more of the account's usage or credits. */
+  extraUsage: boolean;
+  /** What the next message asks for. */
+  enabled: boolean;
+  /** A choice is being saved. */
+  pending?: boolean;
+  /** The account's credits, apart from its rate limits. */
+  credits: string;
+  /** Why standard speed would be used now; empty when Fast would be used. */
+  fallback?: string;
+  error?: string;
+}
+
 export interface ModelPickerProps {
   /** Providers whose models can be chosen (the host passes only ready ones). */
   providers: readonly ProviderInfo[];
@@ -41,6 +59,9 @@ export interface ModelPickerProps {
   effort?: ReasoningEffort;
   onEffort?: (effort: ReasoningEffort) => void;
   effortLabel?: string;
+  /** #920: the Fast row, with the choice's handler. Absent for a model with no faster tier. */
+  fast?: ModelPickerFast;
+  onFast?: (on: boolean) => void;
   /** Extra notes above the reasoning control. */
   notes?: React.ReactNode;
   /** Where focus lands on open: the search box (typing filters straight away) or the current option (roving focus). */
@@ -56,7 +77,7 @@ export interface ModelPickerProps {
  */
 export function ModelPicker(props: ModelPickerProps): React.ReactElement {
   const { providers, selected, onSelect, phase = 'ready', error, label = 'Available models', listId, emptyOption, optionDisabled, optionTitle,
-    onManageHidden, efforts = [], effort, onEffort, effortLabel = 'Reasoning effort', notes, initialFocus = 'search', onTabOut } = props;
+    onManageHidden, efforts = [], effort, onEffort, effortLabel = 'Reasoning effort', fast, onFast, notes, initialFocus = 'search', onTabOut } = props;
   const policy = useModelPolicy();
   const usage = useSharedProviderUsage(providers.some(reportsUsage));
   const exhausted = new Set([...usage.values()].filter(row => exhaustedUsage(row)).map(row => row.providerId));
@@ -152,6 +173,16 @@ export function ModelPicker(props: ModelPickerProps): React.ReactElement {
       </div>
       {hidden.length > 0 && <p className="model-picker-note model-picker-hidden">{hidden.length} hidden by your model settings{onManageHidden && <> · <button type="button" onClick={onManageHidden}>Manage</button></>}</p>}
       {notes}
+      {fast && onFast && <div className="model-picker-fast" data-testid="model-picker-fast">
+        <div className="model-picker-fast-head">
+          <span className="model-picker-effort-title">{fast.label}{fast.speed ? ` · ${fast.speed} speed` : ''}</span>
+          <button type="button" role="switch" className="model-picker-switch" aria-label={`Use ${fast.label} when available`} aria-checked={fast.enabled} disabled={fast.pending} onClick={() => onFast(!fast.enabled)}><span /></button>
+        </div>
+        <p className="model-picker-fast-text">Same model and reasoning.{fast.extraUsage ? ' Can use more credits than standard speed.' : ''} Used only when this account’s credits cover it.</p>
+        <p className="model-picker-fast-credits" data-testid="model-picker-fast-credits">{fast.credits}</p>
+        {fast.fallback && <p className="model-picker-fast-fallback" role="status" data-testid="model-picker-fast-fallback">{fast.fallback}</p>}
+        {fast.error && <p className="model-picker-fast-fallback is-error" role="alert">{fast.error}</p>}
+      </div>}
       {efforts.length > 0 && onEffort && <div className="model-picker-effort">
         <span className="model-picker-effort-title">Reasoning</span>
         <div className="model-picker-segments" role="radiogroup" aria-label={effortLabel}>

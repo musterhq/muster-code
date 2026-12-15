@@ -203,6 +203,23 @@
   line-height: 1.55;
   box-shadow: none;
 }
+/* Neutral stock bubbles keep the accent available for links and selection. */
+:root:not([data-theme-id]):not([data-theme='light']) .timeline-row .msg-user {
+  background: var(--chat-bubble);
+  font-size: var(--chat-font-size);
+  line-height: 1.6;
+  color: var(--text-strong);
+  border-radius: var(--radius-21);
+  padding-block: 10px;
+  max-width: min(100%, max(70%, 310px));
+}
+:root:not([data-theme-id]):not([data-theme='light']) .timeline-row .msg-assistant {
+  color: color-mix(in srgb, var(--text-strong) 96%, var(--bg));
+}
+:root:not([data-theme-id]):not([data-theme='light']) .timeline-row .md-table tbody td {
+  color: var(--text);
+  padding-block: 11px;
+}
 .timeline-row .msg-user .msg-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 /* F18: a sent @file mention renders as the same chip the composer showed, not dead "@path" text. */
 /* Same tint, ring and radius as the composer's .token-chip (composer.css); only the button chrome is reset
@@ -212,7 +229,6 @@
 .mention-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (max-width: 620px) {
   .timeline-row .msg-user { max-width: 92%; }
-  .timeline-row .msg-assistant { padding-inline: 2px; }
 }
 @media (prefers-reduced-motion: reduce) { .msg-actions, .md-copy { transition: none; } }
 

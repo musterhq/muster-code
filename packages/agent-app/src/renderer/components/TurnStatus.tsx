@@ -1,5 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {ChevronRight} from 'lucide-react';
+import {CircleAlert,ChevronRight} from 'lucide-react';
 import type {TimelineItem} from '../../shared/protocol';
 import {announcements,createThrottledAnnouncer,formatDuration,retryLabel,tailStatus,time,type AnnounceState} from './turnStatusModel';
 import './turn-status.css';
@@ -48,11 +48,16 @@ export function LiveTurnHeader({since}:{since:string}) {
   </div>;
 }
 
+export function FailedTools({count}:{count:number}) {
+  return count>0?<span className="failed-tools"><CircleAlert size={14} aria-hidden="true"/>{count} failed</span>:null;
+}
+
 /** "Worked for 26s ›": folds a completed turn's activity and reasoning. Folded, it says what the work was. */
-export function TurnHeader({durationMs,open,onToggle,summary}:{durationMs:number|null;open:boolean;onToggle:()=>void;summary?:string}) {
+export function TurnHeader({durationMs,open,onToggle,summary,failed=0}:{durationMs:number|null;open:boolean;onToggle:()=>void;summary?:string;failed?:number}) {
   return <button type="button" className="turn-worked" aria-expanded={open} title={open?'Hide this turn’s activity':'Show this turn’s activity'} onClick={onToggle}>
     <span>{durationMs!=null?`Worked for ${formatDuration(durationMs)}`:'Worked'}</span>
     {!open&&summary&&<span className="turn-worked-summary"> · {summary}</span>}
+    <FailedTools count={failed}/>
     <ChevronRight className="turn-worked-chevron" size={12} aria-hidden="true"/>
   </button>;
 }

@@ -21,7 +21,7 @@ const MAC=typeof navigator!=='undefined'&&/Mac/.test(navigator.platform);
 function TerminalToggle({chatId,title}:{chatId:string;title:string}){
  const dock=useSyncExternalStore(subscribeTerminalDock,terminalDock);
  const open=dock.placement==='panel'&&dock.open,label=open?'Hide terminal':'Show terminal';
- return <Tip label={label} shortcut={MAC?'⌘J':'Ctrl+J'}><button className="icon-button" aria-label={label} aria-pressed={dock.placement==='panel'?open:undefined} onClick={()=>toggleTerminal(chatId,title)}><PanelBottom size={16}/></button></Tip>;
+ return <Tip label={label} shortcut={MAC?'⌘J':'Ctrl+J'}><button className="icon-button work-shortcut work-secondary" aria-label={label} aria-pressed={dock.placement==='panel'?open:undefined} onClick={()=>toggleTerminal(chatId,title)}><PanelBottom size={16}/></button></Tip>;
 }
 
 /**
@@ -57,11 +57,14 @@ export function WorkControls(){
  useEffect(()=>{
   const element=root.current,center=element?.parentElement;
   if(!element||!center)return;
-  const apply=()=>{center.style.setProperty('--work-controls-width',`${Math.ceil(element.getBoundingClientRect().width)}px`);center.dataset.workControls='measured';};
+  const apply=()=>{
+   center.toggleAttribute('data-compact-header', center.clientWidth < 600);
+   center.style.setProperty('--work-controls-width',`${Math.ceil(element.getBoundingClientRect().width)}px`);center.dataset.workControls='measured';};
   apply();
   const observer=typeof ResizeObserver==='undefined'?undefined:new ResizeObserver(apply);
   observer?.observe(element);
-  return()=>{observer?.disconnect();center.style.removeProperty('--work-controls-width');delete center.dataset.workControls;};
+  observer?.observe(center);
+  return()=>{observer?.disconnect();center.style.removeProperty('--work-controls-width');delete center.dataset.workControls;center.removeAttribute('data-compact-header');};
  },[]);
  const copyLink=async()=>{if(!chat)return;try{await invoke('clipboard.write',{text:`muster://chat/${encodeURIComponent(chat.id)}`});setNotice('Local chat link copied');setTimeout(()=>setNotice(''),2200);}catch(error){notifyError(error);}};
  /** Branch the whole conversation into a new chat (Codex ⋯ › Fork); per-message forks live on each message. */
@@ -77,12 +80,15 @@ export function WorkControls(){
  return <div ref={root} className="work-controls">
   <PendingAttention/>
   {notice&&<span className="work-control-notice" role="status">{notice}</span>}
-  {chat&&<Tip label="Copy local chat link"><button className="icon-button" aria-label="Copy local chat link" aria-description={"Opens this chat on "+device().lower+"; use Conversation actions › Export Conversation… to share with someone else"} onClick={()=>void copyLink()}><Share2 size={16}/></button></Tip>}
+  {chat&&<Tip label="Copy local chat link"><button className="icon-button work-shortcut" aria-label="Copy local chat link" aria-description={"Opens this chat on "+device().lower+"; use Conversation actions › Export Conversation… to share with someone else"} onClick={()=>void copyLink()}><Share2 size={16}/></button></Tip>}
   {chat&&<SummaryToggle/>}
-  {chat&&<Tip label="Fork into a new chat" disabledReason="Forking…"><button className="icon-button" aria-label="Fork conversation" disabled={forking} aria-busy={forking||undefined} onClick={()=>void fork()}>{forking?<LoaderCircle size={16}/>:<GitBranch size={16}/>}</button></Tip>}
-  {chat&&<Tip label="Conversation actions"><button ref={trigger} className="icon-button" aria-label="Conversation actions" aria-haspopup="menu" aria-expanded={menuOpen} onClick={()=>void openMenu()} onKeyDown={event=>{if(event.key==='ArrowDown'){event.preventDefault();void openMenu();}}}><MoreHorizontal size={17}/></button></Tip>}
+  {chat&&<Tip label="Fork into a new chat" disabledReason="Forking…"><button className="icon-button work-shortcut work-secondary" aria-label="Fork conversation" disabled={forking} aria-busy={forking||undefined} onClick={()=>void fork()}>{forking?<LoaderCircle size={16}/>:<GitBranch size={16}/>}</button></Tip>}
+  {chat&&<Tip label="Conversation actions"><button ref={trigger} className="icon-button work-secondary" aria-label="Conversation actions" aria-haspopup="menu" aria-expanded={menuOpen} onClick={()=>void openMenu()} onKeyDown={event=>{if(event.key==='ArrowDown'){event.preventDefault();void openMenu();}}}><MoreHorizontal size={17}/></button></Tip>}
   {chat&&<TerminalToggle chatId={chat.id} title={chat.title}/>}
-  <Tip label={state.resourcesHidden?'Show resource pane':'Hide resource pane'}><button className="icon-button" aria-label={state.resourcesHidden?'Show resource pane':'Hide resource pane'} aria-pressed={!state.resourcesHidden} onClick={()=>{transitionLayout(()=>setResourcesHidden(!getState().resourcesHidden));}}><PanelRight size={16}/></button></Tip>
+  <Tip label={state.resourcesHidden?'Show resource pane':'Hide resource pane'}><button className="icon-button resource-toggle" aria-label={state.resourcesHidden?'Show resource pane':'Hide resource pane'} aria-pressed={!state.resourcesHidden} onClick={()=>{transitionLayout(()=>{
+    setResourcesHidden(!getState().resourcesHidden);
+    requestAnimationFrame(()=>document.querySelector<HTMLButtonElement>('.workspace:not([hidden]) .resource-close-pane, .resource-compact-open')?.focus({preventScroll:true}));
+  });}}><PanelRight size={16}/></button></Tip>
   {renaming&&<form className="work-rename" onSubmit={event=>{event.preventDefault();void saveRename();}} data-native-preview-overlay>
    <label htmlFor="work-rename-title">Rename chat</label>
    <div><input ref={renameInput} id="work-rename-title" value={title} maxLength={256} onChange={event=>setTitle(event.target.value)} onKeyDown={event=>{if(event.key==='Escape'){event.preventDefault();setRenaming(false);trigger.current?.focus();}}}/><button type="button" className="icon-button" aria-label="Cancel rename" onClick={()=>setRenaming(false)}><X size={14}/></button><button type="submit" className="icon-button" aria-label="Save chat name"><Check size={14}/></button></div>

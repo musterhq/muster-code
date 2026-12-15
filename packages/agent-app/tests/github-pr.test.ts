@@ -7,7 +7,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {afterEach, test} from 'node:test';
 import {
-  GitHubError, addComment, addReviewComment, conversation, createDraft, createPullRequest, getPullRequest, listChecks, listFiles, listThreads,
+  pullRequestLog, GitHubError, addComment, addReviewComment, conversation, createDraft, createPullRequest, getPullRequest, listChecks, listFiles, listThreads,
   markReady, mergePullRequest, parseIncluded, replyToThread, repoInfo, requestReviewers, resolveThread, responseError, setGitHubTransport, submitReview,
   type GitHubRequest, type GitHubResponse,
 } from '../src/runtime/github.ts';
@@ -329,4 +329,21 @@ test('checks: workflows are only looked up when a name is shared across suites, 
   const checks = await listChecks(dir, 7, true);
   assert.equal(denied.filter(call => call.path.includes('/actions/runs')).length, 1);
   assert.deepEqual(checks.summary, {passed: 1, failed: 1, pending: 0, skipped: 0}, 'each suite counts on its own: the failure is not hidden');
+});
+
+// Spec: MUS-SPEC-08-957A (docs/spec/clauses/08-git-changes-and-review.md#mus-spec-08-957a)
+test('the repository pull log reads updated open merged and closed requests without bodies',async()=>{
+  const {repo:dir}=await repo();
+  const calls=mockGitHub(on('GET',/^repos\/acme\/widgets\/pulls\?state=all&sort=updated&direction=desc&per_page=30&page=1$/,()=>ok([
+    pull(),pull({number:8,state:'closed',merged_at:'2026-12-01T00:00:00Z'}),pull({number:9,state:'closed'}),
+  ])));
+  const log=await pullRequestLog(dir,1);
+  assert.equal(log.repo,'acme/widgets');
+  assert.deepEqual(log.items.map(row=>row.state),['open','merged','closed']);
+  assert.equal(log.items[0]?.headRef,'feature/widget');
+  assert.equal(log.items[0]?.title,'Add widget');
+  assert.ok(!('body' in log.items[0]!));
+  assert.equal(calls.length,1);
+  await assert.rejects(pullRequestLog(dir,-1));
+  assert.equal(calls.length,1);
 });

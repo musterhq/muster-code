@@ -2,6 +2,7 @@ import React, {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { ArrowRight, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ChevronsDownUp, ChevronsUpDown, FileText, MessageSquarePlus, Minus, Plus, TriangleAlert, Undo2, SlidersHorizontal } from 'lucide-react';
 import {computeDiffModel, expandFolds, hashRevision, layerSpans, mergeExpansion, EXPAND_STEP, WORD_PAIR_BUDGET, type DiffModel, type DiffRow, type FoldExpansion, type FoldRow, type Token} from '../diffModel';
 import {DiffWorkerError, requestDiff} from '../diffWorkerClient';
+import type {ChangedFile} from '../../shared/protocol';
 import {closeTab, openTab, openDiff, openFile, type WorkspaceTab} from '../store';
 import {invoke} from '../bridge';
 import type {ReviewBaseline, ReviewFileDiff, ReviewWriteResult} from '../../shared/domains/review-protocol';
@@ -97,7 +98,7 @@ function FoldBar({row,columns,onExpand}:{row:FoldRow;columns:number;onExpand:(an
   </div></td>;
 }
 
-export const DiffView = React.memo(function DiffView({tab}:{tab:WorkspaceTab}) {
+export const DiffView = React.memo(function DiffView({tab,review}:{tab:WorkspaceTab;review?:{files:ChangedFile[];select(path:string):void;close():void}}) {
   const diff = useStoreSelector(state=>state.diffs[tab.id]);
   const folderId = tab.folderId!, path = tab.path!;
   const baseline = tab.reviewBaseline ?? reviewBaselineFor(folderId);
@@ -114,7 +115,7 @@ export const DiffView = React.memo(function DiffView({tab}:{tab:WorkspaceTab}) {
   useEffect(()=>onWorkspaceChanged(folderId,()=>setReload(value=>value+1)),[folderId]);
   const current = remote?.key===requestKey ? remote : undefined;
   const reviewed = current?.value;
-  const legacy = baseline==='head' && !reviewed;
+  const legacy = !review && baseline==='head' && !reviewed;
   const before = reviewed ? reviewed.before : legacy ? diff?.value?.before : undefined;
   const after = reviewed ? reviewed.after : legacy ? diff?.value?.after : undefined;
   const truncated = reviewed ? reviewed.truncated : diff?.value?.truncated;
@@ -125,8 +126,8 @@ export const DiffView = React.memo(function DiffView({tab}:{tab:WorkspaceTab}) {
   const kept = keptFor(useRunMarks(runId),path);
   const gitList = useStoreSelector(state=>state.gitChanges[folderId]?.value);
   const gitError = useStoreSelector(state=>state.gitChanges[folderId]?.error);
-  const reviewList = useReviewChanges(folderId,baseline).value?.files;
-  const siblings = reviewList ?? (baseline==='head' ? gitList : undefined) ?? [];
+  const reviewList = useReviewChanges(review ? undefined : folderId,baseline).value?.files;
+  const siblings = review?.files ?? reviewList ?? (baseline==='head' ? gitList : undefined) ?? [];
   const fileStatus = reviewed?.status ?? siblings.find(file=>file.path===path)?.status;
   const [busy,setBusy] = useState(false);
   const [problem,setProblem] = useState<{message:string;hunkId?:string;relocatable?:boolean}>();
@@ -237,7 +238,7 @@ export const DiffView = React.memo(function DiffView({tab}:{tab:WorkspaceTab}) {
     if(destination!==currentPage)setPage(destination);else{scroll.current?.querySelector(`tr[data-hunk="${ids[next]}"]`)?.scrollIntoView({block:'center'});pendingHunk.current=null;}
   };
   const fileIndex = siblings.findIndex(file=>file.path===path);
-  const goFile=(delta:number)=>{const target=siblings[fileIndex+delta];if(!target)return;void openDiff(folderId,target.path,baseline);closeTab(tab.id);};
+  const goFile=(delta:number)=>{const target=siblings[fileIndex+delta];if(!target)return;if(review){review.select(target.path);return;}void openDiff(folderId,target.path,baseline);closeTab(tab.id);};
   // DIF-06: Alt+↑/↓ (or [ / ]) step through the changed files without leaving the keyboard.
   const onFileKey=(event:React.KeyboardEvent<HTMLElement>)=>{const step=diffFileStep(event,isEditableTarget(event.target));if(step===undefined)return;const target=siblings[fileIndex+step];if(!target)return;event.preventDefault();goFile(step);};
   const settle=(result:ReviewWriteResult|void,hunkId?:string)=>{
@@ -292,7 +293,7 @@ export const DiffView = React.memo(function DiffView({tab}:{tab:WorkspaceTab}) {
   },[rows,currentPage,preferences.fontSize,preferences.wrap]);
   const changePage = (next:number) => {setPage(next);scroll.current?.scrollTo({top:0});};
   const failure = legacy ? (diff?.phase === 'error' ? diff.error : error) : current?.error ?? error;
-  const baselineControl = <ReviewBaselineMenu folderId={folderId} value={baseline} onChange={setBaseline}/>;
+  const baselineControl = review ? null : <ReviewBaselineMenu folderId={folderId} value={baseline} onChange={setBaseline}/>;
   // No repository: no HEAD to compare with. Show the agent's edits (same model as the transcript) instead of the whole file as "added vs HEAD".
   if (isNotGitRepository(current?.error) || isNotGitRepository(gitError) || isNotGitRepository(diff?.phase === 'error' ? diff.error : undefined)) return <AgentEditDiff folderId={folderId} path={path}/>;
   if (failure) return <div className="diff-view"><header className="diff-head"><span className="file-path" title={path}>{path}</span>{baselineControl}</header><div className="pane-error"><p>{failure}</p><button onClick={() => {if (legacy && diff?.phase === 'error') void openDiff(folderId,path);else {setRetry(value=>value+1);setReload(value=>value+1);}}}>Retry</button><button onClick={() => void openFile(folderId,path)}>Open file</button></div></div>;
@@ -321,7 +322,7 @@ export const DiffView = React.memo(function DiffView({tab}:{tab:WorkspaceTab}) {
     const clean=cleanDiffMessage(baseline);
     return <div className="diff-view" onKeyDown={onFileKey}>{head}{notice}<div className="diff-clean" role="status">
       <Check size={18} aria-hidden="true"/><strong>{clean.title}</strong><span>{clean.detail}</span>
-      <div className="diff-clean-actions"><button type="button" onClick={()=>void openFile(folderId,path)}><FileText size={12} aria-hidden="true"/>Open file</button><button type="button" onClick={()=>closeTab(tab.id)}>Close tab</button></div>
+      <div className="diff-clean-actions"><button type="button" onClick={()=>void openFile(folderId,path)}><FileText size={12} aria-hidden="true"/>Open file</button><button type="button" onClick={()=>review?review.close():closeTab(tab.id)}>{review?'Back to changes':'Close tab'}</button></div>
     </div></div>;
   }
   if (!model || modelTab.current!==tab.id) return <div className="diff-view" onKeyDown={onFileKey}>{head}<div className="pane-loading" role="status">Computing diff…</div></div>;

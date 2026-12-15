@@ -13,7 +13,8 @@ import { createHash } from 'node:crypto';
 import { promises as fs, existsSync, mkdirSync, copyFileSync, statSync } from 'node:fs';
 import { basename, dirname, join, resolve, relative } from 'node:path';
 import { rescanProviderListings, setProviderListingStore } from './provider-instances.ts';
-import type { AgentEvent, ApprovalData, ApprovalDecision, Chat, ChatRecovery, Commands, PendingQuestion, PendingQuestionData, ProviderInfo, QueuedMessage, ChatFallback, TimelineItem, WakeReason } from '../shared/protocol.ts';
+import type { FastDecision } from '../shared/fast-mode.ts';
+import type { AgentEvent, ApprovalData, ApprovalDecision, Chat, ChatRecovery, Commands, PendingQuestion, PendingQuestionData, ProviderInfo, QueuedMessage, ChatFallback, TimelineItem, WakeReason, FastStatusReport } from '../shared/protocol.ts';
 import { CONTEXT_OVERFLOW, REQUEST_TOO_LARGE, effectiveContextWindow, musterCompactAt, reportedWindowFor, withUserWindow } from '../shared/context-window.ts';
 import { modelKey } from '../shared/model-catalog.ts';
 import type { PendingAttentionSummary, AttentionRequest } from '../shared/attention-protocol.ts';
@@ -222,6 +223,14 @@ export function createAgentService(options: { dataDir: string; onEvent(event: Ag
   const providerSelections = new Set<string>();
   /** Reasoning effort last chosen in the composer, per chat; applied to queued follow-ups too. */
   const efforts = new Map<string, ReasoningEffort>();
+  /** #920: the Fast choice made in each chat's composer. Not stored with the chat: a chat with no choice follows the Settings default. */
+  const fasts = new Map<string, boolean>();
+  /** #920: chats that asked for the faster tier in this run of the app. A provider keeps a turn's tier for the turns after it, so a
+   *  turn the app-server starts by itself (its native queue) could still carry a tier the person has since turned off. Those chats
+   *  dispatch their queue from Muster, which states the tier on every turn. */
+  const fastChats = new Set<string>();
+  /** #920: what the newest Fast request in each chat came to, for the composer and for saying it in the transcript only once. */
+  const fastOutcomes = new Map<string, {status: FastDecision['status']; reason: string; at: string}>();
   const approvals = new Map<string, PendingApproval>();
   const questions = new Map<string, PendingQuestionRequest>();
   const questionsByProviderKey = new Map<string, string>();
@@ -967,7 +976,7 @@ export function createAgentService(options: { dataDir: string; onEvent(event: Ag
           producedAssistant = false; attemptActivity = false; lastWasTool = false; assistantText = ''; lastAssistantText = '';
           return run.stopped ? Promise.resolve(stoppedBeforeDispatch) : provider.run({ chat: {...(continuationPrompt ? store.chat(chatId)! : chat),providerTurnId:undefined,recovery:undefined}, cwd, ...(run.remote ? {remote: run.remote.run} : {}), prompt: continuationPrompt ?? contextualPrompt,
           contextWindow,
-          ...(images.length ? {images} : {}), ...(effort ?? runOptions.reasoningEffort ? {reasoningEffort: effort ?? runOptions.reasoningEffort} : {}), ...(requestsConnectors(prompt) || pluginReloads.wantsConnectors(chatId) ? {connectorsRequested: true, connectorNames: [...requestedConnectorNames(prompt), ...pluginReloads.connectorNames(chatId)]} : {}),
+          ...(images.length ? {images} : {}), ...(effort ?? runOptions.reasoningEffort ? {reasoningEffort: effort ?? runOptions.reasoningEffort} : {}), ...(fastChoice(chatId) ? {fast: true} : {}), onFastDecision: decision => noteFastDecision(chatId, decision), ...(requestsConnectors(prompt) || pluginReloads.wantsConnectors(chatId) ? {connectorsRequested: true, connectorNames: [...requestedConnectorNames(prompt), ...pluginReloads.connectorNames(chatId)]} : {}),
           ...(runOptions.configOverrides ? {configOverrides: runOptions.configOverrides as Record<string, string | number | boolean | string[]>} : {}), ...(runOptions.developerInstructions ? {developerInstructions: runOptions.developerInstructions} : {}),
           ...(!continuationPrompt && claudeCommand ? {claudeCommand} : {}),
           ...(engineWindow ? {engineWindow} : {}), ...(userContextWindow ? {userContextWindow} : {}),
@@ -1452,6 +1461,42 @@ export function createAgentService(options: { dataDir: string; onEvent(event: Ag
  const shutdownRecovery = (continues: boolean): ChatRecovery => ({kind:'cancelled', retryable:false, reason: continues && settingOn('chats.resumeAfterRestart') ? 'Muster quit while this was working. It continues when Muster starts again.' : 'Muster quit while this was working. Send a message to continue.'});
   const resumeTimers = new Map<string, ReturnType<typeof setTimeout>>();
   /** Settings are read live (sync handler); anything unreadable keeps the default, on. */
+  /** #920: off unless the person turned Fast on as their default. Read live; unreadable means off. */
+  const fastDefault = (): boolean => {
+    try { const result = domains.handlers.get('settings.get')?.({}) as {values?: Record<string, unknown>} | undefined; return result?.values?.['chats.fastByDefault'] === true; } catch { return false; }
+  };
+  /** #920: whether the next message in this chat asks for Fast: the chat's own choice, else the Settings default (off). */
+  const fastChoice = (chatId: string): boolean => fasts.get(chatId) ?? fastDefault();
+  /** #920: Fast was asked for. Its queue goes back under Muster's own dispatch the first time (see fastChats). */
+  function markFastChat(chatId: string) {
+    if (fastChats.has(chatId)) return;
+    fastChats.add(chatId);
+    void nativeQueue.unmirrorAll(chatId).catch(() => undefined);
+  }
+  /** #920: the provider's verdict on one message. Saying "standard speed" in the transcript is for a message that asked for Fast and
+   *  did not get it, once per reason, so a run of messages does not repeat it. */
+  function noteFastDecision(chatId: string, decision: FastDecision) {
+    const previous = fastOutcomes.get(chatId);
+    fastOutcomes.set(chatId, {status: decision.status, reason: decision.reason, at: new Date().toISOString()});
+    if (decision.request) markFastChat(chatId);
+    if (disposed || decision.request || decision.status === 'off' || previous?.reason === decision.reason) return;
+    store.appendItem(chatId, 'notice', decision.reason, 'completed', {kind: 'fast-standard', status: decision.status});
+    timeline(chatId);
+  }
+  function setFast(chatId: string, on: boolean) {
+    fasts.set(chatId, on);
+    if (on) markFastChat(chatId);
+  }
+  /** #920: what the composer shows. Reads the account's credits (no model call); a failed read is "not confirmed", never a guess. */
+  async function fastStatusFor(chatId: string): Promise<FastStatusReport> {
+    const chat = chatFor(chatId), folder = chat.folderId ? store.folder(chat.folderId) : undefined;
+    const enabled = fastChoice(chatId), defaultOn = fastDefault(), last = fastOutcomes.get(chatId);
+    const base = {enabled, defaultOn, ...(last ? {last} : {})};
+    if (!chat.providerId || !chat.model) return {...base, supported: false};
+    if (folder && isRemoteFolderPath(folder.path)) return {...base, supported: false};
+    const report = await provider.fastStatus?.({providerId: chat.providerId, model: chat.model, cwd: options.dataDir}).catch(() => undefined);
+    return report ? {...base, ...report, supported: !!report.tier} : {...base, supported: false};
+  }
   /** #401: off unless the user turned it on (it costs a small extra request per turn on every route that offers it). */
   const suggestionsOn = (): boolean => {
     try { const result = domains.handlers.get('settings.get')?.({}) as {values?: Record<string, unknown>} | undefined; return result?.values?.['chat.suggestFollowUps'] === true; } catch { return false; }
@@ -1792,7 +1837,7 @@ export function createAgentService(options: { dataDir: string; onEvent(event: Ag
     try { domains.handlers.get('goals.clear')?.({chatId}); } catch { /* no goal */ }
     const timer = timers.get(chatId); if (timer) clearTimeout(timer); timers.delete(chatId);
     store.deleteChat(chatId);
-    publishedTimelineRevisions.delete(chatId); efforts.delete(chatId);
+    publishedTimelineRevisions.delete(chatId); efforts.delete(chatId); fasts.delete(chatId); fastChats.delete(chatId); fastOutcomes.delete(chatId);
     await fs.rm(join(options.dataDir, 'attachments', chatId), {recursive: true, force: true});
     await provider.release?.(chatId).catch(() => undefined);
     state();
@@ -2071,6 +2116,12 @@ export function createAgentService(options: { dataDir: string; onEvent(event: Ag
       case 'folder.reorder': {
         store.reorderFolders(order(p.folderIds)); state(); return;
       }
+      case 'chat.setFast': {
+        const chatId = id(p.id); chatFor(chatId);
+        if (typeof p.fast !== 'boolean') throw new Error('Invalid Fast choice.');
+        setFast(chatId, p.fast); state(); return;
+      }
+      case 'chat.fastStatus': return fastStatusFor(id(p.id));
       case 'chat.movePin': {
         const chatId = id(p.id); chatFor(chatId);
         if (p.direction !== 'up' && p.direction !== 'down') throw new Error('Invalid direction.');
@@ -2084,6 +2135,7 @@ export function createAgentService(options: { dataDir: string; onEvent(event: Ag
         if (p.effort !== undefined && !REASONING_EFFORTS.includes(p.effort as ReasoningEffort)) throw new Error('Invalid reasoning effort.');
         // The chosen effort also applies to follow-ups dispatched from the queue.
         if (p.effort !== undefined) efforts.set(chatId, p.effort as ReasoningEffort);
+        if (p.fast !== undefined) { if (typeof p.fast !== 'boolean') throw new Error('Invalid Fast choice.'); setFast(chatId, p.fast); }
         // A message the user sends by hand resumes a paused queue once its turn completes (Codex); goal turns do not.
         const requestId = id(p.requestId);
         if (!requestId.startsWith('goal-') && queue.paused(chatId)) { queue.resume(chatId); state(); }
@@ -2616,7 +2668,7 @@ export function createAgentService(options: { dataDir: string; onEvent(event: Ag
     runStarted: (chat, runId) => { void domainHooks.runStarted({chat, runId, cwd: ''}).catch(() => undefined); },
     runSettled: (chat, runId, status) => domainHooks.runSettled({chat, runId, status}),
     afterRun: (chatId, status) => afterRun(chatId, status)});
-  const nativeQueue = createNativeQueueMirror({queue, native, changed: () => state()});
+  const nativeQueue = createNativeQueueMirror({queue, native, changed: () => state(), dispatchedByMuster: chatId => fastChats.has(chatId) || fastChoice(chatId)});
   const offIdleEvents = provider.onIdleEvent?.((chatId, method, params) => { if (!disposed && !closing) nativeTurns.event(chatId, method, params); });
   const offQueueEvents = domainHooks.hooks.onProviderEvent(({chat, method}) => { if (method === 'thread/queue/changed' && !disposed) void nativeQueue.reconcile(chat.id); });
   const domains = createDomains({

@@ -410,6 +410,8 @@ export async function listBranches(root: string): Promise<GitBranches> {
     currentBranch(real),
     git(real, ['reflog', 'show', '--format=%gs', '-n', '300', 'HEAD']).catch(() => ''),
   ]);
+  const remoteRefs = await git(real, ['for-each-ref', '--sort=-committerdate', `--count=${BRANCH_LIMIT + 1}`, '--format=%(refname:lstrip=2)', 'refs/remotes']).catch(() => '');
+  const remote = remoteRefs.split('\n').map(line => line.trim()).filter(name => name && !name.endsWith('/HEAD') && name.includes('/'));
   const fields = refs.split('\0');
   const local: GitBranch[] = [];
   for (let at = 0; at + 5 <= fields.length; at += 5) {
@@ -435,7 +437,7 @@ export async function listBranches(root: string): Promise<GitBranches> {
     for (const name of [moved[2], moved[1]]) if (name !== current && names.has(name) && !recent.includes(name)) recent.push(name);
     if (recent.length >= 5) break;
   }
-  return {current, detached: !current, local: local.slice(0, BRANCH_LIMIT), recent: recent.slice(0, 5), truncated: local.length > BRANCH_LIMIT};
+  return {current, detached: !current, local: local.slice(0, BRANCH_LIMIT), recent: recent.slice(0, 5), truncated: local.length > BRANCH_LIMIT, remote: remote.slice(0, BRANCH_LIMIT)};
 }
 
 /** Cheap, network-free facts for the summary: current branch, last fetch time, worktree-ness. */
@@ -475,7 +477,7 @@ export async function fetchGit(root: string): Promise<{status: GitLocalStatus; i
 }
 
 /** Switch (or create and switch). Tracked local changes hold the switch until `carry` confirms; git itself still refuses a conflicting carry. */
-export async function switchBranch(root: string, input: {branch: unknown; create?: boolean; base?: unknown; revision: string; carry?: boolean}): Promise<GitSwitchResult> {
+export async function switchBranch(root: string, input: {branch: unknown; create?: boolean; base?: unknown; revision: string; carry?: boolean; track?: boolean}): Promise<GitSwitchResult> {
   const real = await repository(root);
   return serial(real, async () => {
     const before = await snapshot(real);
@@ -494,6 +496,10 @@ export async function switchBranch(root: string, input: {branch: unknown; create
     // result may leave unmerged files, which the caller routes into the conflict surfaces.
     const merge = changed.length && input.carry ? ['-m'] : [];
     await git(real, input.create ? ['switch', ...merge, '-c', name, ...(base ? [base] : [])] : ['switch', '--no-guess', ...merge, name], 60000);
+    // A branch made from a remote branch tracks it, as `git switch <name>` would set it up.
+    if (input.create && input.track && typeof input.base === 'string' && await git(real, ['show-ref', '--verify', '--quiet', `refs/remotes/${input.base}`]).then(() => true, () => false)) {
+      await git(real, ['branch', `--set-upstream-to=refs/remotes/${input.base}`, name]).catch(() => undefined);
+    }
     const after = await snapshot(real);
     const conflicts = after.files.filter(file => file.conflict).map(file => file.path);
     return {blocked: false, status: after, ...(conflicts.length ? {conflicts} : {})};
@@ -501,7 +507,7 @@ export async function switchBranch(root: string, input: {branch: unknown; create
 }
 
 /** Commit staged changes, optionally amending HEAD and/or pushing afterwards in the same locked operation. */
-export async function commitGit(root: string, input: {revision: string; message: unknown; amend?: boolean; push?: boolean; /** An agent's identity for this one commit (passed as -c; no config is written). */ identity?: {name: string; email: string}}): Promise<GitCommitResult> {
+export async function commitGit(root: string, input: {revision: string; message: unknown; amend?: boolean; push?: boolean; only?: unknown; /** An agent's identity for this one commit (passed as -c; no config is written). */ identity?: {name: string; email: string}}): Promise<GitCommitResult> {
   const real = await repository(root);
   return serial(real, async () => {
     const before = await snapshot(real);
@@ -519,7 +525,18 @@ export async function commitGit(root: string, input: {revision: string; message:
     } else if (!before.stagedCount) throw new Error('Stage changes before committing.');
     const author = input.identity ? ['-c', `user.name=${input.identity.name}`, '-c', `user.email=${input.identity.email}`]
       : await commitAuthorArgs(before.remoteUrl?.slice('https://github.com/'.length), args => git(real,args));
-    await git(real, [...author, 'commit', ...(input.amend ? ['--amend'] : []), '-m', message], 120000);
+    const only = new Set<string>();
+    if (input.only !== undefined) {
+      if (input.amend || !Array.isArray(input.only) || !input.only.length || input.only.length > 100) throw new Error('Choose between 1 and 100 files to commit.');
+      for (const path of input.only) {
+        const file = before.files.find(entry => entry.path === path);
+        // --only takes the working copy. Refuse any new edit since the selected files were staged.
+        if (!file?.staged || file.worktree !== ' ') throw new Error(CHANGED);
+        only.add(file.path);
+        if (file.index === 'R' && file.previousPath) only.add(file.previousPath);
+      }
+    }
+    await git(real, [...author, 'commit', ...(input.amend ? ['--amend'] : []), '-m', message, ...(only.size ? ['--only', '--', ...only] : [])], 120000);
     const committed = await snapshot(real);
     if (!input.push) return {status: committed, pushed: false};
     try { await pushLocked(real, committed); return {status: await snapshot(real), pushed: true}; }

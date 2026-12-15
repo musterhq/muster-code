@@ -16,6 +16,8 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-12-948B](12-projects-orgs-and-tasks.md#mus-spec-12-948b) | The previous spend and history disappear before the next project responds. Failed requests display Unavailable and let the reader retry. | [`switching dashboards never shows another project’s ledger results`](../../../packages/agent-app/tests/projects-parity-components.tsx) |
+| [MUS-SPEC-12-948A](12-projects-orgs-and-tasks.md#mus-spec-12-948a) | The cards show the project scope and the checked time. The roster and task tiles open the matching project tab. | [`project dashboard tiles open the current project roster and tasks`](../../../packages/agent-app/tests/projects-parity-components.tsx) |
 | [MUS-SPEC-12-398A](12-projects-orgs-and-tasks.md#mus-spec-12-398a) | The row shows zero tasks without an in-progress badge. | [`a project with zero tasks does not claim work is in progress`](../../../packages/agent-app/tests/ui-sweep-dom.tsx) |
 | [MUS-SPEC-12-683A](12-projects-orgs-and-tasks.md#mus-spec-12-683a) | When the hand-back countdown runs out, the timer callback finishes only once the hand-back has gone through, however long reading the chat takes. | [`#683 plain folder: the countdown's timer callback finishes only when the hand-back is done`](../../../packages/agent-app/tests/checkout-service.test.ts) |
 | [MUS-SPEC-12-462A](12-projects-orgs-and-tasks.md#mus-spec-12-462a) | The run carries a protocol that limits stopping to user-only decisions, tells the agent to poll running work and no longer says not to wait. | [`G40: task runs get the muster_tasks MCP server; the host refuses callers without the token`](../../../packages/agent-app/tests/wave4-task-tools.test.ts) |
@@ -439,4 +441,26 @@ Boundaries:
 - Test: `packages/agent-app/tests/multica-labels-dom.tsx::a Paperclip-backed connection keeps the Muster Server name`
 - Environment: DOM suite (linkedom) rendering the real components with a stubbed bridge.
 - Known gaps: A Muster Server connection uses the same default and is not opened separately.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-948a"></a>
+#### MUS-SPEC-12-948A: project dashboard tiles open the current project roster and tasks
+
+- Precondition: An open dashboard and a workspace snapshot with tasks, agents and unpriced turns.
+- Action: Navigate through the dashboard, change scope and refresh the ledger.
+- Expected result: The cards show the project scope and the checked time. The roster and task tiles open the matching project tab.
+- Test: `packages/agent-app/tests/projects-parity-components.tsx::project dashboard tiles open the current project roster and tasks`
+- Environment: Renderer with a controlled desktop bridge.
+- Known gaps: No remote server requests.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-948b"></a>
+#### MUS-SPEC-12-948B: switching dashboards never shows another project’s ledger results
+
+- Precondition: An open dashboard and a workspace snapshot with tasks, agents and unpriced turns.
+- Action: Navigate through the dashboard, change scope and refresh the ledger.
+- Expected result: The previous spend and history disappear before the next project responds. Failed requests display Unavailable and let the reader retry.
+- Test: `packages/agent-app/tests/projects-parity-components.tsx::switching dashboards never shows another project’s ledger results`
+- Environment: Renderer with a controlled desktop bridge.
+- Known gaps: No remote server requests.
 - Evidence: UNVERIFIED

@@ -15,6 +15,14 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-15-971A](15-settings-and-themes.md#mus-spec-15-971a) | Linked work updates in the chat list. | [`a linked chat follows pull request changes and scheduled work without marking its neighbors`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
+| [MUS-SPEC-15-969A](15-settings-and-themes.md#mus-spec-15-969a) | Navigation glyphs and document tabs stay legible. | [`sidebar and resource icons stay legible and inactive tabs share the available width`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
+| [MUS-SPEC-15-967A](15-settings-and-themes.md#mus-spec-15-967a) | The environment footer clears the sidebar. | [`the environment row stays inside the composer edges as the summary resizes`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
+| [MUS-SPEC-15-962A](15-settings-and-themes.md#mus-spec-15-962a) | The title opens the current chat’s actions and simplifies its toolbar. | [`the conversation title opens its own menu and leaves primary tools visible`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
+| [MUS-SPEC-15-959A](15-settings-and-themes.md#mus-spec-15-959a) | Both pane headers keep their controls reachable. | [`the resource toggle follows the outer edge and keeps the selected tab and draft`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
+| [MUS-SPEC-15-946A](15-settings-and-themes.md#mus-spec-15-946a) | Navigation and conversation titles stay distinct across splits. | [`sidebar identity and chat title stay legible when the workspace narrows`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
+| [MUS-SPEC-15-943A](15-settings-and-themes.md#mus-spec-15-943a) | The model setup prompt stays inside the conversation when the summary takes space. | [`model setup stays aligned while the summary opens and closes`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
+| [MUS-SPEC-15-941A](15-settings-and-themes.md#mus-spec-15-941a) | Dark chat uses neutral surfaces and keeps theme changes reversible. | [`dark chat separates user bubbles, canvas, navigation and the composer`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
 | [MUS-SPEC-15-919D](15-settings-and-themes.md#mus-spec-15-919d) | Under OS or in-app reduced motion, active glyphs do not pulse and workspace controls change without animated fades or movement. | [`respect system and app motion preferences`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
 | [MUS-SPEC-15-919C](15-settings-and-themes.md#mus-spec-15-919c) | A focused close on an inactive pin is visible, the selected title and close stay inside the overflowing strip, add stays reachable and focus follows the surviving tab. | [`navigate overflowing resources and close the last tab`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
 | [MUS-SPEC-15-919B](15-settings-and-themes.md#mus-spec-15-919b) | Toolbar and footer icons and labels line up, the folder row shows a visible focus ring, and Browse files opens that folder in the workspace. | [`open folder files from the focused sidebar`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
@@ -201,3 +209,91 @@ Boundaries:
 - Environment: Isolated Chromium with emulated media and renderer preferences.
 - Known gaps: Native window animations are outside the renderer.
 - Evidence: local; node packages/agent-app/tests/run-finishing-919.mjs; exit 0; 12 passed, 0 failed, 0 skipped; commit 3b0f5694388cedd2bf1f77426a1fa74c43545d13
+
+<a id="mus-spec-15-941a"></a>
+#### MUS-SPEC-15-941A: Dark chat separates user bubbles, canvas, navigation and the composer
+
+- Precondition: A conversation with a user turn, reply, sidebar and composer.
+- Action: Read a message, type a draft, and switch between stock dark, a custom palette and light.
+- Expected result: Stock dark has a near-black canvas, lighter sidebar, warm charcoal messages, bright text and a neutral send action. Sent and received text follow the chat size preference. The draft remains intact and neither alternate palette inherits the stock dark bubble.
+- Test: `packages/agent-app/tests/finishing-919.browser.tsx::dark chat separates user bubbles, canvas, navigation and the composer`
+- Environment: Isolated Chrome with real renderer components.
+- Known gaps: Native sidebar vibrancy varies with the desktop beneath the window.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-15-943a"></a>
+#### MUS-SPEC-15-943A: Model setup stays inside the conversation
+
+- Precondition: A chat has no runnable provider.
+- Action: Show the setup prompt above the composer, open and close the summary and narrow the chat.
+- Expected result: Prompt edges align with the composer, all three actions remain reachable and the prompt stays clear of the sidebar.
+- Test: `packages/agent-app/tests/finishing-919.browser.tsx::model setup stays aligned while the summary opens and closes`
+- Environment: Chrome with the renderer components and a test provider catalog.
+- Known gaps: No external sign-in.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-15-946a"></a>
+#### MUS-SPEC-15-946A: Clear chat and navigation hierarchy
+
+- Precondition: An open chat and expanded navigation.
+- Action: Read the brand and chat heading at wide and split widths, then move keyboard focus to the home action.
+- Expected result: The brand is visibly larger than the navigation labels. The chat title has semibold weight and a flat background, stays within the header and retains visible home focus.
+- Test: `packages/agent-app/tests/finishing-919.browser.tsx::sidebar identity and chat title stay legible when the workspace narrows`
+- Environment: Headless Chrome and isolated Electron.
+- Known gaps: The native window controls are outside the renderer.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-15-959a"></a>
+#### MUS-SPEC-15-959A: Consistent navigation on both sides
+
+- Precondition: A conversation, sidebar and a resource pane with multiple open tabs.
+- Action: Inspect the brand actions, enter a draft, close the resource pane from its outer edge and reopen it.
+- Expected result: Sort and search are reachable beside the brand. The active tab and unsent draft survive. The toggle moves to the chat header while the pane is closed.
+- Test: `packages/agent-app/tests/finishing-919.browser.tsx::the resource toggle follows the outer edge and keeps the selected tab and draft`
+- Environment: Chromium with the real pane components.
+- Known gaps: Native window traffic lights require a macOS check.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-15-962a"></a>
+#### MUS-SPEC-15-962A: The chat title is a keyboard menu trigger
+
+- Precondition: A chat with a named folder and the resource pane beside it.
+- Action: Focus the title and press ArrowDown, then close the menu.
+- Expected result: The menu targets the visible chat. The title and folder do not collide with the primary actions. The redundant overflow button is absent from the visible row.
+- Test: `packages/agent-app/tests/finishing-919.browser.tsx::the conversation title opens its own menu and leaves primary tools visible`
+- Environment: Browser renderer and isolated Electron.
+- Known gaps: The browser uses a controlled native menu response.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-15-967a"></a>
+#### MUS-SPEC-15-967A: Keep the footer in the conversation
+
+- Precondition: An open chat has its environment selector under the composer.
+- Action: Resize between floating, reserved and overlay summary layouts.
+- Expected result: Both footer edges follow the composer and the environment button stays inside the conversation.
+- Test: `packages/agent-app/tests/finishing-919.browser.tsx::the environment row stays inside the composer edges as the summary resizes`
+- Environment: Chrome in both themes and reduced motion.
+- Known gaps: OS-specific window decoration.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-15-969a"></a>
+#### MUS-SPEC-15-969A: Consistent sidebar and document glyphs
+
+- Precondition: The sidebar and a workspace with three resources are visible.
+- Action: Read the navigation and file icons, focus the active tab and inspect the strip at a constrained width.
+- Expected result: The navigation uses consistent 17px icons. Resource icons are 15px, follow the selection color and remain visible beside the selected tab.
+- Test: `packages/agent-app/tests/finishing-919.browser.tsx::sidebar and resource icons stay legible and inactive tabs share the available width`
+- Environment: Chrome with both themes and reduced motion.
+- Known gaps: Native application icons depend on the installed file handlers.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-15-971a"></a>
+#### MUS-SPEC-15-971A: Display linked activity in its own chat
+
+- Precondition: Three chats share a folder. One is a scheduled target.
+- Action: Open a verified pull request from the first chat, close its tab and change its state.
+- Expected result: Open, closed and merged glyphs have separate colors and labels. The scheduled chat shows a clock and its neighbor remains clear.
+- Test: `packages/agent-app/tests/finishing-919.browser.tsx::a linked chat follows pull request changes and scheduled work without marking its neighbors`
+- Environment: Chrome with controlled repository and automation replies.
+- Known gaps: No remote writes during the test.
+- Evidence: UNVERIFIED

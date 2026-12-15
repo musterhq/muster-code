@@ -108,9 +108,12 @@ export function subagentRowLabel(row:{event:SubagentLifecycleEvent;agents:{name:
   return `${namesLabel(row.agents.map(agent=>agent.name))} ${row.event==='started'?'started working':row.event}`;
 }
 export function summarizeActivity(items:readonly TimelineItem[]):string {
+  return activitySummary(items).label;
+}
+export function activitySummary(items:readonly TimelineItem[]) {
   const unique=[...new Map(items.map(item=>[item.id,item])).values()];
   const running=unique.findLast(item=>item.status==='running'&&!executionDenied(item.data));
-  if(running){const p=classifyTool(running.data);return `${awaitingApproval(running)?APPROVAL_WAIT_LABEL:p.runningVerb}${p.subject?' '+p.subject:''}`;}
+  if(running){const p=classifyTool(running.data);const label=`${awaitingApproval(running)?APPROVAL_WAIT_LABEL:p.runningVerb}${p.subject?' '+p.subject:''}`;return {label,detail:label,failed:0};}
   const read=new Set<string>(),edited=new Set<string>(),viewed=new Set<string>(),used=new Set<string>(),invoked=new Set<string>();let searches=0,commands=0,tools=0,agents=0;
   for(const item of unique.filter(item=>item.status==='completed'&&!executionDenied(item.data))){
     const p=classifyTool(item.data);
@@ -132,9 +135,11 @@ export function summarizeActivity(items:readonly TimelineItem[]):string {
   for(const item of unique){if(executionDenied(item.data))denied++;else if(item.status==='failed')failed++;else if(item.status==='interrupted')interrupted++;else if(item.status==='cancelled')cancelled++;}
   if(denied)parts.push(`${denied} not run`);
   if(cancelled)parts.push(`${cancelled} cancelled`);
-  if(failed)parts.push(`${failed} failed`);if(interrupted)parts.push(`${interrupted} stopped`);
-  const summary=parts.join(', ');
-  return summary?summary[0].toUpperCase()+summary.slice(1):'Activity';
+  const stopped=interrupted?[`${interrupted} stopped`]:[];
+  const sentence=(words:string[])=>{const text=words.join(', ');return text?text[0].toUpperCase()+text.slice(1):'';};
+  const detail=sentence([...parts,...stopped]);
+  const label=failed?sentence([...parts,`${failed} failed`,...stopped]):detail||'Activity';
+  return {label,detail:failed?detail:label,failed};
 }
 
 /** Glyph for a group's summary row: the most significant thing it did (edits, then reads, …). */

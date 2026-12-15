@@ -54,6 +54,9 @@
 .setup-checklist li[data-state='todo'] > svg { color: var(--warn); }
 .setup-checklist li > svg { flex: none; color: var(--text-faint); }
 .connect-model-prompt { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 8px; padding: 10px 12px; border: 1px solid var(--hairline); border-radius: var(--radius-12); background: var(--bg-raised); }
+/* In a conversation the prompt and composer share the same column, including summary-card space. */
+.chat > .connect-model-prompt { flex: none; width: min(calc(100% - 40px), 740px); margin-inline: auto; }
+.chat > .connect-model-prompt .connect-model-copy { min-width: min(200px, 100%); overflow-wrap: anywhere; }
 .connect-model-prompt[data-emphasis] { border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
 .connect-model-copy { flex: 1; min-width: 200px; display: flex; flex-direction: column; gap: 2px; }
 .connect-model-copy strong { font-size: var(--fs-13); font-weight: 550; }

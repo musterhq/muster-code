@@ -164,6 +164,8 @@ button.dash-agent-task:hover { background: var(--bg-hover); }
 .dash-agent-task .ws-row-title { flex: 1; }
 .dash-agent footer { align-self: flex-end; color: var(--text-faint); font-size: var(--fs-12); }
 .dash-more { align-self: flex-end; font-size: var(--fs-12); }
+.dash-scope { display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 16px; color:var(--text-dim); font-size:var(--fs-12); font-variant-numeric:tabular-nums; }
+.dash-scope strong { color:var(--text); font-weight:550; overflow-wrap:anywhere; }
 .dash-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; flex: none; }
 .dash-tile { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; padding: 14px 16px; border: 1px solid var(--hairline); border-radius: var(--radius-10); text-align: left; }
 .dash-tile:hover { background: var(--bg-hover); }

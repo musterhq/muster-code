@@ -11,14 +11,15 @@ What the user can do:
 - start a new chat from the phone in a folder or Project with a provider and model, and send photos and files (phase 2);
 - connect straight to the desktop when both are on the same network, with the relay as the fallback (phase 2);
 - pair several computers and switch between them or see all at once, read the last known state with no connection, write messages that go out on reconnect, read replies as native Markdown, and use the app on tablets and in landscape (phase 4);
-- review a chat’s changed files and their diffs and keep or undo each file or change, and stop a running turn (phase 5).
+- review a chat’s changed files and their diffs and keep or undo each file or change, and stop a running turn (phase 5);
+- browse and read the chat’s folder, see its branch and commit, push, switch branches and open a pull request, and watch and type into its terminals (phase 6).
 
 Boundaries:
 - The phone talks to the desktop through a relay, or directly on the same network, with end-to-end encryption (Noise IK) either way; the relay and the network see only ciphertext.
 - A new phone is read-only. The phone can never raise a chat's access level or approve for a whole session.
 - Pairing needs secure storage on the desktop and a one-time code that expires.
 - Each computer keeps its own keys and its own cached data; the phone caches only what it was shown and wipes a computer’s cache when that computer revokes it or is unpaired. Approvals are never queued offline.
-- Keeping, undoing and stopping need act access, checked again right before the desktop runs them; the phone sees folder-relative paths only and gets diffs already highlighted, in pages.
+- Keeping, undoing, stopping, committing, pushing, switching branches, opening pull requests and typing into a terminal need act access, checked again right before the desktop runs them; the phone sees folder-relative paths only and gets diffs already highlighted, in pages.
 - Production relay hosting, push notifications, Projects and dictation are later phases (see the design).
 - Phone access is off until the phone app ships: a setting (`integrations.phoneAccess`, off by default) turns it on. While it is off, Settings shows no Phone section, the relay link and the same-network listener never start, and pairing commands refuse. Phones paired earlier keep their records.
 
@@ -26,6 +27,10 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-23-951B](23-mobile.md#mus-spec-23-951b) | Tasks load on demand with owner, status and run outcome. Opening a run uses its source computer. Conversations remain accessible. Expanding a project does not reload the list. No action request is sent. | [`Projects expands tasks on the selected computer and opens the run without dispatch`](../../../packages/mobile/tests/projects.test.tsx) |
+| [MUS-SPEC-23-951A](23-mobile.md#mus-spec-23-951a) | The phone sees a project before its first conversation. A task run started on desktop opens on the phone. The response omits local paths and private task data. Archived projects are no longer available. | [`a read-only phone browses a local task and opens its latest run without starting work`](../../../packages/agent-app/tests/mobile-326.test.ts) |
+| [MUS-SPEC-23-933B](23-mobile.md#mus-spec-23-933b) | The phone receives project identity on project chats only, without using a display name as a key. | [`a phone starts a new chat in a folder or project with the chosen provider and model, and it appears on the desktop`](../../../packages/agent-app/tests/mobile-326.test.ts) |
+| [MUS-SPEC-23-933A](23-mobile.md#mus-spec-23-933a) | The phone groups live project chats by computer and project, excludes folders and opens the selected conversation with read-only access. | [`Projects opens the right computer and ignores folders with the same name`](../../../packages/mobile/tests/projects.test.tsx) |
 | [MUS-SPEC-23-1A](23-mobile.md#mus-spec-23-1a) | A Pair a phone on the desktop returns a link; a phone pairing with it through the relay, once confirmed on the desktop, is listed by mobile.status as read-only and its hello reports read-only. | [`a phone pairs with the QR link through the relay and is listed read-only`](../../../packages/agent-app/tests/mobile-326.test.ts) |
 | [MUS-SPEC-23-1B](23-mobile.md#mus-spec-23-1b) | Reusing a used code (told it was already used), using an expired code and using a wrong code all fail, and none of them adds a device. | [`a pairing code works once, expires, and a wrong code stores nothing`](../../../packages/agent-app/tests/mobile-326.test.ts) |
 | [MUS-SPEC-23-1C](23-mobile.md#mus-spec-23-1c) | Revoke closes the phone's live session and its next connection with the saved record fails. | [`revoking a phone closes its session and refuses its next connection`](../../../packages/agent-app/tests/mobile-326.test.ts) |
@@ -121,6 +126,25 @@ Boundaries:
 | [MUS-SPEC-23-24P](23-mobile.md#mus-spec-23-24p) | At 390 the diff is inline (one column). At 844 it is split: the removed line on the left with its old number and the added line on the right with its new number, in the same row. | [`landscape and tablet widths show the diff side by side`](../../../packages/mobile/tests/diff-screen.test.tsx) |
 | [MUS-SPEC-23-25A](23-mobile.md#mus-spec-23-25a) | With default settings, Settings › Integrations has no Phone section, never asks for phone status, and searching Settings for "phone" or "pair" does not lead to Integrations; with phone access on, the section and its search terms are back. | [`Settings has no Phone section until phone access is turned on`](../../../packages/agent-app/tests/phone-access-off-dom.tsx) |
 | [MUS-SPEC-23-25B](23-mobile.md#mus-spec-23-25b) | With a relay saved, a paired phone on record and default settings, the runtime starts no relay link and no same-network listener, and pairing commands refuse with a plain sentence; the phone's record stays; turning phone access on starts the listener. | [`phone access off by default: no relay link, no same-network listener, pairing refused, records kept`](../../../packages/agent-app/tests/phone-access-off.test.ts) |
+| [MUS-SPEC-23-26A](23-mobile.md#mus-spec-23-26a) | The first answer names the folder by its name, lists src before README.md, and marks src as holding 2 changes. The second lists key.ts as added, store.ts as modified and types.ts unchanged, each with its folder-relative path. Neither answer holds the folder’s absolute path, and a read-only phone is allowed to read. | [`a phone browses the chat’s folder one level at a time with each file’s Git state`](../../../packages/agent-app/tests/mobile-phase6-326.test.ts) |
+| [MUS-SPEC-23-26B](23-mobile.md#mus-spec-23-26b) | The first page holds lines 1 to 400 split into coloured tokens from a palette of [dark, light] pairs, says 1,000 lines in total and names 400 as where the next page starts; the next page starts at line 401. The query answers the match lines 9, 499 and 989 (counted from 0). | [`a phone reads a file highlighted, in pages, and finds the lines that match`](../../../packages/agent-app/tests/mobile-phase6-326.test.ts) |
+| [MUS-SPEC-23-26C](23-mobile.md#mus-spec-23-26c) | Every path out of the folder is refused, no answer holds the secret’s text or the folder’s absolute path, and the link entries are not listed. The binary file answers binary with no lines and the large file answers too large with no lines. | [`paths stay inside the chat’s folder, and binary and large files are named, not sent`](../../../packages/agent-app/tests/mobile-phase6-326.test.ts) |
+| [MUS-SPEC-23-26D](23-mobile.md#mus-spec-23-26d) | The title is atlas-api and src shows 2 modified. Pressing src asks files.list for src, the title becomes src and the subtitle reads atlas-api › src. Changed lists the two changed files with Modified and Added in words. Recent and the Opened recently cards show the file opened before. | [`the files screen drills down one folder at a time and filters to changed and recent files`](../../../packages/mobile/tests/files-screen.test.tsx) |
+| [MUS-SPEC-23-26E](23-mobile.md#mus-spec-23-26e) | Each line shows its number. Find calls files.read with the query and reads 1 of 2, then 2 of 2 after next. Wrap off and a larger text size change the code style. Show diff and Ask about this call their handlers with the file’s path. The binary file says to open it on Studio Mac and shows no lines. | [`the file viewer numbers lines, finds with a count, wraps, sizes text and opens the diff or the chat`](../../../packages/mobile/tests/file-viewer.test.tsx) |
+| [MUS-SPEC-23-26F](23-mobile.md#mus-spec-23-26f) | The answer names the branch, its upstream, 1 ahead and 0 behind, and lists src/key.ts as added and src/store.ts as modified. Its message has the chat’s title as the subject and the first paragraph of the reply as the body. Nothing in the answer holds the token, the remote address or the folder’s absolute path. | [`a phone reads the branch, the files to commit and the agent’s message, and never the remote’s token`](../../../packages/agent-app/tests/mobile-phase6-326.test.ts) |
+| [MUS-SPEC-23-26G](23-mobile.md#mus-spec-23-26g) | The read-only call is refused as read only and the revoked one fails; neither makes a commit. The old revision is refused and makes no commit. The last commit holds only src/key.ts with the given message, src/store.ts stays modified and uncommitted, the push lands in the bare repository, and the answer says pushed with 0 ahead. | [`commit and push run on the desktop with only the chosen files; read-only, a revoke mid-commit or an old revision commit nothing`](../../../packages/agent-app/tests/mobile-phase6-326.test.ts) |
+| [MUS-SPEC-23-26H](23-mobile.md#mus-spec-23-26h) | git.branches lists both local branches with the current one marked, the remote branch, and how many uncommitted files move with a switch. Each switch lands on the named branch, the remote one as a local branch tracking it. While the turn runs the switch first stops the turn, then switches, and answers that the agent was paused. | [`switching branches finds, creates and checks out remote branches, and pauses a running agent first`](../../../packages/agent-app/tests/mobile-phase6-326.test.ts) |
+| [MUS-SPEC-23-26I](23-mobile.md#mus-spec-23-26i) | The draft gives the head, the base and the title and holds no token. The read-only create is refused and reaches no GitHub command. The create calls the desktop’s github.pr.create for the chat’s folder with the title, description, draft and push, then github.pr.requestReview with the reviewer, and answers the pull request’s number and address. | [`a pull request opens through the desktop’s own GitHub commands, only with act and with no token sent`](../../../packages/agent-app/tests/mobile-phase6-326.test.ts) |
+| [MUS-SPEC-23-26J](23-mobile.md#mus-spec-23-26j) | The branch line reads feat/session-streams and 2 ahead, To commit reads 3 of 3 and then 2 of 3, and the message shows Written by the agent. Commit and push calls git.commit with the revision, the two ticked paths, the edited message and push. Read-only shows the files and the message but no Commit buttons. | [`source control chooses files, edits the agent’s message and commits and pushes, and hides commit when read only`](../../../packages/mobile/tests/source-control.test.tsx) |
+| [MUS-SPEC-23-26K](23-mobile.md#mus-spec-23-26k) | The sheet says 2 uncommitted files move with you and that the agent pauses first. Typing filters the list and offers Create “fix”, which calls git.switch with create. Pressing the remote branch calls git.switch with remote. The pull request sheet reads head into base, and Open pull request calls pr.create with the title, the description, draft and the reviewer. | [`the branch sheet finds, creates and switches, and the pull request sheet opens a draft with reviewers`](../../../packages/mobile/tests/branch-and-pr.test.tsx) |
+| [MUS-SPEC-23-26L](23-mobile.md#mus-spec-23-26l) | terminal.list names both terminals by title with their status. terminal.open answers what the terminal printed so far, and the printed line reaches the phone as a terminal event for that terminal. The read-only input is refused and reaches no terminal. With act the input reaches the desktop’s terminal exactly. The input held while the phone was revoked fails and reaches no terminal. | [`a phone watches the chat’s terminals and types into one only with act`](../../../packages/agent-app/tests/mobile-terminal-326.test.ts) |
+| [MUS-SPEC-23-26M](23-mobile.md#mus-spec-23-26m) | The phone receives at most 1 MB of terminal output in total, a note that says how much was skipped, and the last line. Every ping answers in under 500 ms. | [`a runaway terminal is capped and coalesced before it reaches the phone`](../../../packages/agent-app/tests/mobile-terminal-326.test.ts) |
+| [MUS-SPEC-23-952A](23-mobile.md#mus-spec-23-952a) | A selected mobile commit preserves other staged changes. | [`a phone commit preserves a partially staged file on the desktop`](../../../packages/agent-app/tests/mobile-phase6-326.test.ts) |
+| [MUS-SPEC-23-26O](23-mobile.md#mus-spec-23-26o) | A terminal switch or downgrade keeps output and controls scoped. | [`terminal output stays with its tab and a downgrade removes input`](../../../packages/mobile/tests/terminal-screen.test.tsx) |
+| [MUS-SPEC-23-26N](23-mobile.md#mus-spec-23-26n) | Both terminals show as tabs and the first is open. The earlier output and the emitted output show without their colour codes. Ctrl then c sends the control character 0x03; tab sends a tab and up the arrow’s escape sequence; ls sends ls and a return. The second tab calls terminal.open for it. Read-only shows the output but no key row and no input line. | [`the terminal shows live output in tabs and sends keys with a ctrl latch, and only watches when read only`](../../../packages/mobile/tests/terminal-screen.test.tsx) |
+| [MUS-SPEC-23-966A](23-mobile.md#mus-spec-23-966a) | Only the new file and current connection supply the visible status and content. | [`navigating during a read and reconnecting never displays a previous file`](../../../packages/mobile/tests/file-viewer.test.tsx) |
+| [MUS-SPEC-23-966B](23-mobile.md#mus-spec-23-966b) | The last search wins, capped counts show a plus, and clearing disables navigation. | [`Find keeps only the latest results and indicates capped counts`](../../../packages/mobile/tests/file-viewer.test.tsx) |
+| [MUS-SPEC-23-966C](23-mobile.md#mus-spec-23-966c) | The same file opens without the stale error or a second navigation. | [`a phone can retry an interrupted read without leaving the file`](../../../packages/mobile/tests/file-viewer.test.tsx) |
 
 ### Pairing, the device registry and access
 
@@ -1217,4 +1241,263 @@ Boundaries:
 - Test: `packages/agent-app/tests/phone-access-off.test.ts::phone access off by default: no relay link, no same-network listener, pairing refused, records kept`
 - Environment: Node test runner; the real agent service and settings and phone domains with a test secret store; the listener is limited to loopback; the relay address points nowhere; no network.
 - Known gaps: Does not connect a phone; the existing phone tests run with phone access on.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-933a"></a>
+#### MUS-SPEC-23-933A: Projects opens the right computer and ignores folders with the same name
+
+- Precondition: A paired computer has project and folder chats.
+- Action: Open the chat list and inspect the project conversations.
+- Expected result: The phone groups live project chats by computer and project, excludes folders and opens the selected conversation with read-only access.
+- Test: `packages/mobile/tests/projects.test.tsx::Projects opens the right computer and ignores folders with the same name`
+- Environment: Node with a paired desktop fixture or React Native screen harness.
+- Known gaps: Physical devices and store distribution.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-933b"></a>
+#### MUS-SPEC-23-933B: a phone starts a new chat in a folder or project with the chosen provider and model, and it appears on the desktop
+
+- Precondition: A paired computer has project and folder chats.
+- Action: Open the chat list and inspect the project conversations.
+- Expected result: The phone receives project identity on project chats only, without using a display name as a key.
+- Test: `packages/agent-app/tests/mobile-326.test.ts::a phone starts a new chat in a folder or project with the chosen provider and model, and it appears on the desktop`
+- Environment: Node with a paired desktop fixture or React Native screen harness.
+- Known gaps: Physical devices and store distribution.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-951a"></a>
+#### MUS-SPEC-23-951A: a read-only phone browses a local task and opens its latest run without starting work
+
+- Precondition: A read-only phone paired to a local workspace with a project.
+- Action: Browse tasks and inspect a run started on the computer.
+- Expected result: The phone sees a project before its first conversation. A task run started on desktop opens on the phone. The response omits local paths and private task data. Archived projects are no longer available.
+- Test: `packages/agent-app/tests/mobile-326.test.ts::a read-only phone browses a local task and opens its latest run without starting work`
+- Environment: Paired Node client and desktop over the test relay, or the React Native screen harness.
+- Known gaps: No store build or physical phone.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-951b"></a>
+#### MUS-SPEC-23-951B: Projects expands tasks on the selected computer and opens the run without dispatch
+
+- Precondition: A read-only phone paired to a local workspace with a project.
+- Action: Browse tasks and inspect a run started on the computer.
+- Expected result: Tasks load on demand with owner, status and run outcome. Opening a run uses its source computer. Conversations remain accessible. Expanding a project does not reload the list. No action request is sent.
+- Test: `packages/mobile/tests/projects.test.tsx::Projects expands tasks on the selected computer and opens the run without dispatch`
+- Environment: Paired Node client and desktop over the test relay, or the React Native screen harness.
+- Known gaps: No store build or physical phone.
+- Evidence: UNVERIFIED
+
+### Files (phase 6)
+
+<a id="mus-spec-23-26a"></a>
+#### MUS-SPEC-23-26A: A phone browses the chat’s folder one level at a time
+
+- Precondition: A desktop with a folder that is a Git repository holding src/store.ts, src/types.ts and README.md, with src/store.ts changed and src/key.ts added since the last commit, and a chat in that folder; a paired read-only phone.
+- Action: From the phone call files.list for the chat with no path, then with the path src.
+- Expected result: The first answer names the folder by its name, lists src before README.md, and marks src as holding 2 changes. The second lists key.ts as added, store.ts as modified and types.ts unchanged, each with its folder-relative path. Neither answer holds the folder’s absolute path, and a read-only phone is allowed to read.
+- Test: `packages/agent-app/tests/mobile-phase6-326.test.ts::a phone browses the chat’s folder one level at a time with each file’s Git state`
+- Environment: Node test runner; the real agent service with a fake provider in a temporary Git repository, the dev relay from packages/relay on 127.0.0.1, and Node phones built from the same MobileClient and Noise code the app uses, with Node crypto.
+- Known gaps: Listings stop at the desktop’s own cap of 2,000 entries a folder.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-26b"></a>
+#### MUS-SPEC-23-26B: A phone reads a file highlighted, in pages, and finds in it
+
+- Precondition: The folder of 25A with a TypeScript file of 1,000 lines, where lines 10, 500 and 990 hold the word needle.
+- Action: From the phone call files.read for the file, then for its next page, then with the query needle.
+- Expected result: The first page holds lines 1 to 400 split into coloured tokens from a palette of [dark, light] pairs, says 1,000 lines in total and names 400 as where the next page starts; the next page starts at line 401. The query answers the match lines 9, 499 and 989 (counted from 0).
+- Test: `packages/agent-app/tests/mobile-phase6-326.test.ts::a phone reads a file highlighted, in pages, and finds the lines that match`
+- Environment: Node test runner; the real agent service with a fake provider in a temporary Git repository, the dev relay from packages/relay on 127.0.0.1, and Node phones built from the same MobileClient and Noise code the app uses, with Node crypto.
+- Known gaps: Each page is highlighted on its own, so a comment or string that starts on an earlier page is coloured from where the page starts.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-26c"></a>
+#### MUS-SPEC-23-26C: Paths stay inside the chat’s folder, and binary and large files are named, not sent
+
+- Precondition: The folder of 25A, a secret file next to it outside the folder, a link inside the folder to that file and a link to the folder’s parent, a binary file and a 600 KB text file in the folder.
+- Action: From the phone call files.read with ../secret.txt, with the secret file’s absolute path, with ~/secret.txt, with the link to the file and through the link to the parent, and files.list with .. and through the link to the parent; then files.read for the binary file and the large file.
+- Expected result: Every path out of the folder is refused, no answer holds the secret’s text or the folder’s absolute path, and the link entries are not listed. The binary file answers binary with no lines and the large file answers too large with no lines.
+- Test: `packages/agent-app/tests/mobile-phase6-326.test.ts::paths stay inside the chat’s folder, and binary and large files are named, not sent`
+- Environment: Node test runner; the real agent service with a fake provider in a temporary Git repository, the dev relay from packages/relay on 127.0.0.1, and Node phones built from the same MobileClient and Noise code the app uses, with Node crypto.
+- Known gaps: Windows junctions are covered by the desktop’s own path checks, not exercised here.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-26d"></a>
+#### MUS-SPEC-23-26D: The files screen drills down, filters to changed and recent files, and shows recent cards
+
+- Precondition: The files screen with a fake connection whose files.list answers the folder atlas-api and its src folder, and whose git.status answers two changed files; one file opened before.
+- Action: Render it; press src; choose Changed, then Recent.
+- Expected result: The title is atlas-api and src shows 2 modified. Pressing src asks files.list for src, the title becomes src and the subtitle reads atlas-api › src. Changed lists the two changed files with Modified and Added in words. Recent and the Opened recently cards show the file opened before.
+- Test: `packages/mobile/tests/files-screen.test.tsx::the files screen drills down one folder at a time and filters to changed and recent files`
+- Environment: jest (jest-expo preset) in Node with @testing-library/react-native; screens are given fake connections with the MobileClient interface.
+- Known gaps: The push and the collapsing title are checked on a device.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-26e"></a>
+#### MUS-SPEC-23-26E: The file viewer numbers lines, finds, wraps, sizes text and hands off to the diff and the chat
+
+- Precondition: The file viewer with a fake connection whose files.read answers a changed file of three lines, two of which hold xadd, then a binary file.
+- Action: Render the first file; type xadd in find and press next; turn wrap off; make the text larger; press Show diff and Ask about this; render the binary file.
+- Expected result: Each line shows its number. Find calls files.read with the query and reads 1 of 2, then 2 of 2 after next. Wrap off and a larger text size change the code style. Show diff and Ask about this call their handlers with the file’s path. The binary file says to open it on Studio Mac and shows no lines.
+- Test: `packages/mobile/tests/file-viewer.test.tsx::the file viewer numbers lines, finds with a count, wraps, sizes text and opens the diff or the chat`
+- Environment: jest (jest-expo preset) in Node with @testing-library/react-native; screens are given fake connections with the MobileClient interface.
+- Known gaps: Pinch to resize is checked on a device; the buttons step the size.
+- Evidence: UNVERIFIED
+
+### Git (phase 6)
+
+<a id="mus-spec-23-26f"></a>
+#### MUS-SPEC-23-26F: A phone reads the branch, the files to commit and the agent’s message
+
+- Precondition: The folder of 25A on a branch that tracks a bare repository and is one commit ahead of it, whose remote address carries a token; a chat whose last turn ended with a reply; a paired read-only phone.
+- Action: From the phone call git.status for the chat.
+- Expected result: The answer names the branch, its upstream, 1 ahead and 0 behind, and lists src/key.ts as added and src/store.ts as modified. Its message has the chat’s title as the subject and the first paragraph of the reply as the body. Nothing in the answer holds the token, the remote address or the folder’s absolute path.
+- Test: `packages/agent-app/tests/mobile-phase6-326.test.ts::a phone reads the branch, the files to commit and the agent’s message, and never the remote’s token`
+- Environment: Node test runner; the real agent service with a fake provider in a temporary Git repository with a bare repository as its remote, the dev relay from packages/relay on 127.0.0.1, and Node phones built from the same MobileClient and Noise code the app uses, with Node crypto.
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-26g"></a>
+#### MUS-SPEC-23-26G: Commit and push run on the desktop, only with act, and only the chosen files
+
+- Precondition: The folder of 25F with a bare repository as its remote; a paired phone, first read-only; a gate that holds a write after its reads.
+- Action: While read-only, call git.commit. Allow the phone to act; hold a commit of src/key.ts at the gate, revoke the phone on the desktop and release it. Pair again with act; commit src/key.ts with an old revision; then commit only src/key.ts with push.
+- Expected result: The read-only call is refused as read only and the revoked one fails; neither makes a commit. The old revision is refused and makes no commit. The last commit holds only src/key.ts with the given message, src/store.ts stays modified and uncommitted, the push lands in the bare repository, and the answer says pushed with 0 ahead.
+- Test: `packages/agent-app/tests/mobile-phase6-326.test.ts::commit and push run on the desktop with only the chosen files; read-only, a revoke mid-commit or an old revision commit nothing`
+- Environment: Node test runner; the real agent service with a fake provider in a temporary Git repository with a bare repository as its remote, the dev relay from packages/relay on 127.0.0.1, and Node phones built from the same MobileClient and Noise code the app uses, with Node crypto.
+- Known gaps: Pushing to a host that asks for a password is the desktop’s credential helper’s business and is not exercised.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-26h"></a>
+#### MUS-SPEC-23-26H: Switching branches finds, creates and pauses a running agent first
+
+- Precondition: The folder of 25F with a second local branch and a remote branch; a chat whose fake provider runs a turn until stopped; a paired phone with act.
+- Action: Call git.branches; switch to the local branch; create a new branch; switch to the remote branch; start the turn and switch back to the first branch while it runs.
+- Expected result: git.branches lists both local branches with the current one marked, the remote branch, and how many uncommitted files move with a switch. Each switch lands on the named branch, the remote one as a local branch tracking it. While the turn runs the switch first stops the turn, then switches, and answers that the agent was paused.
+- Test: `packages/agent-app/tests/mobile-phase6-326.test.ts::switching branches finds, creates and checks out remote branches, and pauses a running agent first`
+- Environment: Node test runner; the real agent service with a fake provider in a temporary Git repository with a bare repository as its remote, the dev relay from packages/relay on 127.0.0.1, and Node phones built from the same MobileClient and Noise code the app uses, with Node crypto.
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-26i"></a>
+#### MUS-SPEC-23-26I: A pull request opens through the desktop’s own GitHub commands
+
+- Precondition: The folder of 25F, with the desktop’s GitHub commands answered by a stand-in that records its calls and puts a token into the draft’s compare address; a paired phone, first read-only.
+- Action: Call pr.draft; call pr.create while read-only; allow the phone to act and call pr.create with a title, a Markdown description, draft on and a reviewer.
+- Expected result: The draft gives the head, the base and the title and holds no token. The read-only create is refused and reaches no GitHub command. The create calls the desktop’s github.pr.create for the chat’s folder with the title, description, draft and push, then github.pr.requestReview with the reviewer, and answers the pull request’s number and address.
+- Test: `packages/agent-app/tests/mobile-phase6-326.test.ts::a pull request opens through the desktop’s own GitHub commands, only with act and with no token sent`
+- Environment: Node test runner; the real agent service with a fake provider in a temporary Git repository, the desktop’s GitHub commands answered by a recording stand-in, the dev relay from packages/relay on 127.0.0.1, and Node phones built from the same MobileClient and Noise code the app uses, with Node crypto.
+- Known gaps: Labels are not set yet: the desktop has no label command to reuse. The real GitHub call is the desktop’s own, tested with its domain.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-26j"></a>
+#### MUS-SPEC-23-26J: Source control chooses files, edits the agent’s message and commits and pushes
+
+- Precondition: The source control screen with a fake connection whose git.status answers branch feat/session-streams 2 ahead, three files and a message written by the agent; access act, then read-only.
+- Action: Render it; untick one file; edit the message; press Commit and push; render it read-only.
+- Expected result: The branch line reads feat/session-streams and 2 ahead, To commit reads 3 of 3 and then 2 of 3, and the message shows Written by the agent. Commit and push calls git.commit with the revision, the two ticked paths, the edited message and push. Read-only shows the files and the message but no Commit buttons.
+- Test: `packages/mobile/tests/source-control.test.tsx::source control chooses files, edits the agent’s message and commits and pushes, and hides commit when read only`
+- Environment: jest (jest-expo preset) in Node with @testing-library/react-native; screens are given fake connections with the MobileClient interface.
+- Known gaps: The two-step progress in the button is checked on a device.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-26k"></a>
+#### MUS-SPEC-23-26K: The branch sheet finds or creates a branch and the pull request sheet opens one
+
+- Precondition: The switch-branch sheet with a fake connection whose git.branches answers two local branches, one remote branch and 2 uncommitted files, with the chat running; then the pull request sheet with a draft.
+- Action: Type fix in the find field; press Create fix; open the sheet again and press the remote branch. Then fill the pull request sheet, turn Draft on, add a reviewer and press Open pull request.
+- Expected result: The sheet says 2 uncommitted files move with you and that the agent pauses first. Typing filters the list and offers Create “fix”, which calls git.switch with create. Pressing the remote branch calls git.switch with remote. The pull request sheet reads head into base, and Open pull request calls pr.create with the title, the description, draft and the reviewer.
+- Test: `packages/mobile/tests/branch-and-pr.test.tsx::the branch sheet finds, creates and switches, and the pull request sheet opens a draft with reviewers`
+- Environment: jest (jest-expo preset) in Node with @testing-library/react-native; screens are given fake connections with the MobileClient interface.
+- Known gaps: Sheet detents are checked on a device.
+- Evidence: UNVERIFIED
+
+### Terminal (phase 6)
+
+<a id="mus-spec-23-26l"></a>
+#### MUS-SPEC-23-26L: A phone watches the chat’s terminals and types into one only with act
+
+- Precondition: A desktop chat with two terminals in the desktop’s terminal sessions (stood in for by a recording host), one of which has printed a line; a paired phone, first read-only; a gate that holds a write after its reads.
+- Action: Call terminal.list and terminal.open for the first terminal; print a line on it; call terminal.input while read-only; allow the phone to act and send ls and a return; hold another input at the gate, revoke the phone and release it.
+- Expected result: terminal.list names both terminals by title with their status. terminal.open answers what the terminal printed so far, and the printed line reaches the phone as a terminal event for that terminal. The read-only input is refused and reaches no terminal. With act the input reaches the desktop’s terminal exactly. The input held while the phone was revoked fails and reaches no terminal.
+- Test: `packages/agent-app/tests/mobile-terminal-326.test.ts::a phone watches the chat’s terminals and types into one only with act`
+- Environment: Node test runner; the real agent service with a fake provider, the desktop’s terminal sessions stood in for by a recording host registered the way the desktop registers its own, the dev relay from packages/relay on 127.0.0.1, and Node phones built from the same MobileClient and Noise code the app uses, with Node crypto.
+- Known gaps: The desktop app’s own terminal sessions are wired to the same host in the main process; that wiring is checked by the type checker and on a device, not here.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-26m"></a>
+#### MUS-SPEC-23-26M: A runaway terminal does not flood the phone
+
+- Precondition: The phone of 25L watching a terminal.
+- Action: Print 8 MB on the terminal as fast as the host can, then one last line; ping the desktop meanwhile.
+- Expected result: The phone receives at most 1 MB of terminal output in total, a note that says how much was skipped, and the last line. Every ping answers in under 500 ms.
+- Test: `packages/agent-app/tests/mobile-terminal-326.test.ts::a runaway terminal is capped and coalesced before it reaches the phone`
+- Environment: Node test runner; the real agent service with a fake provider, the desktop’s terminal sessions stood in for by a recording host registered the way the desktop registers its own, the dev relay from packages/relay on 127.0.0.1, and Node phones built from the same MobileClient and Noise code the app uses, with Node crypto.
+- Known gaps: Times are measured on the CI runner.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-26n"></a>
+#### MUS-SPEC-23-26N: The terminal screen shows live output in tabs with a key row that latches ctrl
+
+- Precondition: The terminal screen with a fake connection whose terminal.list answers two terminals and whose terminal.open answers earlier output with colour codes; access act, then read-only.
+- Action: Render it; emit output for the open terminal; press ctrl, then type c in the input line; press tab and the up arrow; type ls and send; switch to the second tab; render it read-only.
+- Expected result: Both terminals show as tabs and the first is open. The earlier output and the emitted output show without their colour codes. Ctrl then c sends the control character 0x03; tab sends a tab and up the arrow’s escape sequence; ls sends ls and a return. The second tab calls terminal.open for it. Read-only shows the output but no key row and no input line.
+- Test: `packages/mobile/tests/terminal-screen.test.tsx::the terminal shows live output in tabs and sends keys with a ctrl latch, and only watches when read only`
+- Environment: jest (jest-expo preset) in Node with @testing-library/react-native; screens are given fake connections with the MobileClient interface.
+- Known gaps: Colours are taken out, not drawn; the key row riding the keyboard is checked on a device.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-26o"></a>
+#### MUS-SPEC-23-26O: Live terminal access changes and late output
+
+- Precondition: An acting phone with two open desktop shells.
+- Action: Switch tabs, receive output from both, lose write access, then close the screen.
+- Expected result: Only the selected shell shows new output, dropped output is identified, a downgrade removes input immediately, and leaving detaches the feed without killing the shell.
+- Test: `packages/mobile/tests/terminal-screen.test.tsx::terminal output stays with its tab and a downgrade removes input`
+- Environment: React Native screen harness with a synthetic bridge.
+- Known gaps: OS keyboard and network transitions need device tests.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-952a"></a>
+#### MUS-SPEC-23-952A: Leave the rest of the desktop index intact
+
+- Precondition: A phone with act access, a new file and a separate file with both staged and unstaged changes.
+- Action: Commit the new file from the phone.
+- Expected result: The commit contains only the chosen file. The unrelated staged blob and its unstaged working copy remain unchanged.
+- Test: `packages/agent-app/tests/mobile-phase6-326.test.ts::a phone commit preserves a partially staged file on the desktop`
+- Environment: Paired client, local relay and disposable Git repository.
+- Known gaps: Does not contact a remote host.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-966a"></a>
+#### MUS-SPEC-23-966A: navigating during a read and reconnecting never displays a previous file
+
+- Precondition: A paired phone opens a file with controlled desktop replies.
+- Action: Open another file while the first is pending and reconnect to the same device.
+- Expected result: Only the new file and current connection supply the visible status and content.
+- Test: `packages/mobile/tests/file-viewer.test.tsx::navigating during a read and reconnecting never displays a previous file`
+- Environment: Jest with the native screen and a simulated desktop connection.
+- Known gaps: Physical device transport.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-966b"></a>
+#### MUS-SPEC-23-966B: Find keeps only the latest results and indicates capped counts
+
+- Precondition: A paired phone opens a file with controlled desktop replies.
+- Action: Submit two searches, complete the older one last and clear the field.
+- Expected result: The last search wins, capped counts show a plus, and clearing disables navigation.
+- Test: `packages/mobile/tests/file-viewer.test.tsx::Find keeps only the latest results and indicates capped counts`
+- Environment: Jest with the native screen and a simulated desktop connection.
+- Known gaps: Physical device transport.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-966c"></a>
+#### MUS-SPEC-23-966C: a phone can retry an interrupted read without leaving the file
+
+- Precondition: A paired phone opens a file with controlled desktop replies.
+- Action: Retry a failed first page.
+- Expected result: The same file opens without the stale error or a second navigation.
+- Test: `packages/mobile/tests/file-viewer.test.tsx::a phone can retry an interrupted read without leaving the file`
+- Environment: Jest with the native screen and a simulated desktop connection.
+- Known gaps: Physical device transport.
 - Evidence: UNVERIFIED

@@ -76,6 +76,12 @@ export interface CodexAppServerRunInput {
   /** Codex collaboration mode for the turn: plan mode is `{ mode: "plan", settings: { model, reasoning_effort } }`. */
   readonly collaborationMode?: CodexCollaborationMode;
   /**
+   * Muster (#920): the service tier for this turn (turn/start `serviceTier`). A tier id asks for faster processing; an
+   * explicit `null` states standard speed, which clears an earlier turn's override (the app-server keeps a turn's tier for
+   * later turns); undefined sends no field, for a model that has no faster tier or an app-server that predates the field.
+   */
+  readonly serviceTier?: string | null;
+  /**
    * The persisted `threadId` could not be resumed and a fresh provider thread starts instead. Returns text to
    * prepend to this turn's prompt (a digest of the earlier conversation) so the fresh thread does not start blind.
    * `reason` says why (the host records it): the app-server has no saved thread with that id.
@@ -292,9 +298,10 @@ export async function callCodexConversation(
 export async function queryCodexAppServer(
   method: string,
   params: Record<string, unknown> = {},
-  options: { readonly cwd?: string; readonly command?: string; readonly timeoutMs?: number } = {},
+  options: { readonly cwd?: string; readonly command?: string; readonly timeoutMs?: number; readonly env?: Record<string, string> } = {},
 ): Promise<Record<string, unknown>> {
-  const client = new CodexAppServerClient({ command: resolveCodexCommand(options.command), cwd: options.cwd ?? process.cwd() });
+  // Muster (#920): the route's own environment (its Codex home) selects the account the query reads.
+  const client = new CodexAppServerClient({ command: resolveCodexCommand(options.command), cwd: options.cwd ?? process.cwd(), ...(options.env ? { env: options.env } : {}) });
   try {
     await client.initialize();
     return await client.call(method, params, options.timeoutMs ?? 15_000);
@@ -430,6 +437,7 @@ export async function runCodexAppServer(input: CodexAppServerRunInput): Promise<
       ...(input.approvalPolicy ? { approvalPolicy: input.approvalPolicy } : {}),
       ...(input.images?.length ? { images: input.images } : {}),
       ...(input.collaborationMode ? { collaborationMode: input.collaborationMode } : {}),
+      ...(input.serviceTier !== undefined ? { serviceTier: input.serviceTier } : {}),
       timeoutMs: input.timeoutMs ?? 180_000,
       ...(input.budgets ? { budgets: input.budgets } : {}),
       ...(input.signal ? { signal: input.signal } : {}),
@@ -1022,6 +1030,7 @@ class CodexAppServerClient {
     readonly approvalPolicy?: "untrusted" | "on-request" | "never";
     readonly images?: readonly string[];
     readonly collaborationMode?: CodexCollaborationMode;
+    readonly serviceTier?: string | null;
   }): Promise<{
     readonly finalMessage: string;
     readonly firstDeltaMs?: number;
@@ -1045,6 +1054,7 @@ class CodexAppServerClient {
       input: [{ type: "text", text: input.prompt }, ...(input.images ?? []).map((path) => ({ type: "localImage", path }))],
       ...(input.approvalPolicy ? { approvalPolicy: input.approvalPolicy } : {}),
       ...(input.collaborationMode ? { collaborationMode: input.collaborationMode } : {}),
+      ...(input.serviceTier !== undefined ? { serviceTier: input.serviceTier } : {}),
       ...(input.applicationContext
         ? {
             additionalContext: {

@@ -1,4 +1,4 @@
-.work-controls { position:absolute; top:8px; right:12px; z-index:4; display:flex; gap:6px; -webkit-app-region:no-drag; }
+.work-controls { position:absolute; top:8px; right:10px; z-index:4; display:flex; gap:2px; -webkit-app-region:no-drag; }
 .center { position:relative; }
 /* F25: reserves room for .work-controls' floating icons (up to 5 × 24px + 4 × 6px gap = 144px, plus
    its own 12px right offset = 156px) so the header's title/folder chip never renders underneath them.
@@ -15,6 +15,32 @@
 .work-rename input { flex:1; min-width:0; height:32px; padding:6px 8px; border:1px solid var(--hairline); border-radius:var(--radius-8); background:var(--bg); color:var(--text); font:inherit; }
 .work-rename input:focus { outline:1px solid color-mix(in srgb, var(--accent) 68%, transparent); outline-offset:-1px; }
 
+.work-controls > .icon-button { width:28px; height:28px; border-radius:var(--radius-8); }
+.work-controls > .icon-button > svg { width:16px; height:16px; stroke-width:1.65; }
+.work-controls > .icon-button:is([aria-pressed="true"],[aria-expanded="true"]) { color:var(--text); background:var(--bg-active); }
+/* In a split these same commands remain in Conversation actions. Keep any focused shortcut until blur. */
+.center[data-compact-header] .work-controls > .work-shortcut:not(:focus):not([aria-pressed='true']),
+.center[data-compact-header] .chat-head .chat-head-folder { display:none; }
 .work-controls button { -webkit-app-region:no-drag; }
 
 
+.app:has(.workspace:not([hidden]) .resource-close-pane) .work-controls .resource-toggle { display:none; }
+.workspace-head .resource-close-pane { flex:none; width:28px; height:28px; border-radius:50%; color:var(--text); background:var(--bg-active); }
+.workspace-head .resource-close-pane:hover { color:var(--text-strong); background:var(--bg-hover); }
+
+/* The title owns the native chat menu. Secondary actions remain in that menu and
+   retain their shortcuts; other surfaces without a title keep their toolbar. */
+.center:has(.conversation-title) .work-controls > .work-secondary:not(:focus):not([aria-pressed='true']) { display:none; }
+.conversation-title { position:relative; display:inline-flex; align-items:center; min-width:0; height:30px; padding:0 7px; margin-left:-7px; gap:7px; border-radius:var(--radius-8); }
+.conversation-title > svg { flex:none; color:var(--text-dim); }
+.conversation-title:hover, .conversation-title[aria-expanded='true'] { background:var(--bg-hover); }
+.conversation-title:focus-visible { outline:2px solid var(--focus-ring); outline-offset:1px; }
+.chat-head .conversation-title .chat-head-title { font-weight:550; }
+.center:has(.conversation-title) .work-controls { gap:5px; }
+.center:has(.conversation-title) .work-controls > .icon-button { color:var(--text); border-radius:50%; }
+.center:has(.conversation-title) .work-controls > .icon-button > svg { width:17px; height:17px; }
+
+/* The compact expand action occupies the same trailing slot as the pane toggle. */
+.app:has(.resource-compact-open) .work-controls { right:44px; }
+.app:has(.resource-compact-open) .work-controls .resource-toggle { display:none; }
+.app:has(.resource-compact-open) .center[data-work-controls='measured'] .chat-head.chat-head { padding-right:calc(var(--work-controls-width, 152px) + 58px); }

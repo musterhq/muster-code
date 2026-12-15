@@ -1,3 +1,4 @@
+import {linkChatPull} from './chatPulls';
 import {endsWithTab} from './deviceSessions.ts';
 import {askStopChoice, type StopChoice} from './stopChoice';
 import type {
@@ -85,7 +86,7 @@ export interface WorkspaceTab {
   pinned?: boolean;
 }
 
-export type GitView = 'changes' | 'history' | 'pullRequest';
+export type GitView = 'changes' | 'review' | 'pullLog' | 'history' | 'pullRequest';
 
 export type NoticeKind = 'success' | 'error' | 'info';
 export interface NoticeAction { label: string; run: () => unknown }
@@ -181,7 +182,7 @@ try { settingsCacheMissing = !localStorage.getItem(SETTINGS_CACHE); } catch {}
 function readLocal(key: string): string | null {
   try { return localStorage.getItem(key); } catch { return null; }
 }
-export const NAV_DEFAULT = 224;
+export const NAV_DEFAULT = 280;
 export const NAV_MIN = 180;
 export const NAV_MAX = 320;
 
@@ -779,13 +780,13 @@ export function flushComposerDraft(id: string): Promise<boolean> {
  */
 const pendingSends: Record<string, { requestId: string; text: string; extras: string; attachmentIds: string[] }> = {};
 /** Structured composer chips that travel beside the visible text. */
-export interface SendExtras { skillIds?: string[]; pluginIds?: string[]; effort?: ReasoningEffort }
+export interface SendExtras { skillIds?: string[]; pluginIds?: string[]; effort?: ReasoningEffort; /** #920: this chat's explicit Fast choice, sent so the runtime follows what the composer shows. */ fast?: boolean }
 
 export async function sendMessage(id: string, text: string, skill?: string | SendExtras, attachmentIds: string[] = []): Promise<boolean> {
   if (state.sending[id] || (!text.trim() && !attachmentIds.length)) return false;
   const extras: SendExtras = typeof skill === 'string' ? { skillIds: [skill] } : skill ?? {};
   const skillIds = extras.skillIds?.filter(Boolean) ?? [], pluginIds = extras.pluginIds?.filter(Boolean) ?? [];
-  const key = JSON.stringify([skillIds, pluginIds, extras.effort ?? null]);
+  const key = JSON.stringify([skillIds, pluginIds, extras.effort ?? null, extras.fast ?? null]);
   const submittedDraft = state.composerDrafts[id];
   const pending = pendingSends[id];
   const requestId =
@@ -796,7 +797,7 @@ export async function sendMessage(id: string, text: string, skill?: string | Sen
   try {
     if (!(await flushComposerDraft(id))) throw new Error('Draft could not be saved. Retry after resolving the storage error.');
     // A single skill keeps the original `skillId` field so older runtimes still accept it.
-    const payload = { id, text, requestId, ...(skillIds.length === 1 ? { skillId: skillIds[0] } : skillIds.length ? { skillIds } : {}), ...(pluginIds.length ? { pluginIds } : {}), ...(extras.effort ? { effort: extras.effort } : {}), ...(attachmentIds.length ? { attachmentIds } : {}) };
+    const payload = { id, text, requestId, ...(skillIds.length === 1 ? { skillId: skillIds[0] } : skillIds.length ? { skillIds } : {}), ...(pluginIds.length ? { pluginIds } : {}), ...(extras.effort ? { effort: extras.effort } : {}), ...(extras.fast !== undefined ? { fast: extras.fast } : {}), ...(attachmentIds.length ? { attachmentIds } : {}) };
     await invoke('chat.send', payload);
     delete pendingSends[id];
     const currentDraft = state.composerDrafts[id];
@@ -1120,7 +1121,7 @@ export function openGitTab(folderId: string, folderName: string, view: GitView =
   // form) clears it, and Changes/History leave it alone so the Pull request segment keeps its target.
   if (view === 'pullRequest') tab.prNumber = extra.prNumber;
   openTab(tab);
-  if (view === 'changes') void loadGitChanges(folderId);
+  if (view === 'changes' || view === 'review') void loadGitChanges(folderId);
 }
 /** Switch the Git tab's segment in place (the segmented header). */
 export function setGitView(tabId: string, view: GitView): void {
@@ -1164,6 +1165,12 @@ export function openAttachmentTab(chatId: string, attachmentId: string, name: st
 }
 
 /** A pull request in the Git tab's Pull request segment (GIT-12). */
+/** A link in a reply or the log gets its own stable tab. The repository’s Git tab stays where it was. */
+export function openPullResource(folderId:string, number:number, title:string, url:string, chatId?:string):void {
+  if(chatId)linkChatPull(chatId,folderId,number,url);
+  openTab({id:`pull:${folderId}:${number}`,kind:'pullRequest',folderId,prNumber:number,url,
+    title:title.trim() || `PR #${number}`,...(chatId?{chatId}:{})});
+}
 export function openPullRequestTab(folderId: string, number: number, title?: string): void {
   void title;
   openGitTab(folderId, folderName(folderId), 'pullRequest', {prNumber: number});

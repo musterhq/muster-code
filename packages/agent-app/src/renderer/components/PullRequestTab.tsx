@@ -1,15 +1,16 @@
+import {linkChatPull,updateLinkedPulls} from '../chatPulls';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import ReactMarkdown from 'react-markdown';
 import {MarkdownTable} from './MarkdownTable';
 import remarkGfm from 'remark-gfm';
-import {ArrowUpRight, ChevronDown, ChevronRight, GitPullRequest, Loader2, MessageSquare, RefreshCw} from 'lucide-react';
+import {ArrowRight, Check, CircleDot, Link2, Pin, Tag, Users, ArrowUpRight, ChevronDown, ChevronRight, GitPullRequest, Loader2, MessageSquare, RefreshCw} from 'lucide-react';
 import type {
   GitHubCheck, GitHubChecks, GitHubConversation, GitHubCreateDraft, GitHubMergeMethod, GitHubPullFile, GitHubPullFiles,
   GitHubPullRequest, GitHubRepo, GitHubReviewEvent, GitHubReviewThread,
 } from '../../shared/domains/github-protocol';
 import type {EditorLine} from '../diffEditorModel';
 import {invoke} from '../bridge';
-import {closeTab, notifyError, notifySuccess, openBrowserTab, openPullRequestTab, type WorkspaceTab} from '../store';
+import {activeChat, pinTab, selectChat, closeTab, notifyError, notifySuccess, openBrowserTab, openPullRequestTab, type WorkspaceTab} from '../store';
 import {relativeLabel} from '../relativeTime';
 import {DiffEditorView, patchEditorModel, type DiffLineExtras} from './FileDiffEditor';
 import {CheckStateIcon, GitCounts, GitStatusBadge, PrStatePill, QueuedIcon, ReviewStatePill} from './GitStatus';
@@ -67,7 +68,7 @@ function duration(ms?: number): string {
  *  section (the CI banner's "View checks"); each new request carries a fresh `n`. */
 export function PullRequestTab({tab, section}: {tab: WorkspaceTab; section?: {section: Section; n: number}}): React.ReactElement {
   const folderId = tab.folderId!;
-  return <div className="pr-tab">{tab.prNumber ? <PullRequestView folderId={folderId} number={tab.prNumber} jump={section}/> : <CreatePullRequest folderId={folderId} tabId={tab.id}/>}</div>;
+  return <div className="pr-tab">{tab.prNumber ? <PullRequestView key={tab.id+tab.prNumber} tab={tab} folderId={folderId} number={tab.prNumber} jump={section}/> : <CreatePullRequest folderId={folderId} tabId={tab.id}/>}</div>;
 }
 /** Leaving the create form: the PR opens in the same Git tab (a legacy standalone tab closes). */
 function leaveCreate(tabId: string, folderId: string, number: number, title: string): void {
@@ -98,7 +99,9 @@ function CreatePullRequest({folderId, tabId}: {folderId: string; tabId: string})
     if (busy || !title.trim()) return;
     setBusy(true); setError('');
     try {
+      const origin=activeChat();
       const pr = await invoke('github.pr.create', {folderId, base: value.base, title, body, draft: isDraft, push: true});
+      if(origin?.folderId===folderId)linkChatPull(origin.id,folderId,pr.number,pr.url,pr);
       notifySuccess(`Opened pull request #${pr.number}`);
       leaveCreate(tabId, folderId, pr.number, pr.title);
     } catch (cause) { setError(cleanIpcError(cause)); }
@@ -147,24 +150,38 @@ function mergeability(pr: GitHubPullRequest): {label: string; tone: 'ok' | 'warn
   if (pr.mergeable === null) return {label: 'Checking mergeability…', tone: 'muted'};
   if (pr.mergeable === false || pr.mergeableState === 'dirty') return {label: 'Has conflicts with the base branch', tone: 'bad'};
   switch (pr.mergeableState) {
-    case 'clean': return {label: 'No conflicts, ready to merge', tone: 'ok'};
+    case 'clean': return pr.draft ? {label:'Draft · Not ready to merge', tone:'muted'} : {label: 'No conflicts, ready to merge', tone: 'ok'};
     case 'blocked': return {label: 'Blocked by required reviews or checks', tone: 'warn'};
     case 'behind': return {label: 'Behind the base branch', tone: 'warn'};
-    case 'unstable': return {label: 'No conflicts; some checks are failing', tone: 'warn'};
+    case 'unstable': return {label: 'No merge conflicts', tone: 'muted'};
     case 'draft': return {label: 'Draft: mark ready to merge', tone: 'muted'};
     default: return {label: 'No conflicts', tone: 'ok'};
   }
 }
 const METHOD_LABEL: Record<GitHubMergeMethod, string> = {merge: 'Create a merge commit', squash: 'Squash and merge', rebase: 'Rebase and merge'};
 
-function PullRequestView({folderId, number, jump}: {folderId: string; number: number; jump?: {section: Section; n: number}}): React.ReactElement {
+function PullRequestView({folderId, number, jump, tab}: {tab:WorkspaceTab; folderId: string; number: number; jump?: {section: Section; n: number}}): React.ReactElement {
   const pr = useQuery<GitHubPullRequest>(`pr:${folderId}:${number}`, refresh => invoke('github.pr.get', {folderId, number, refresh}));
   const repo = useQuery<GitHubRepo>(`repo:${folderId}`, refresh => invoke('github.repo', {folderId, refresh}));
   const terms = forgeTerms(repo.value?.forge);
   const checks = useQuery<GitHubChecks>(`checks:${folderId}:${number}:${pr.value?.headSha ?? ''}`, refresh => invoke('github.pr.checks', {folderId, number, refresh}));
   const [section, setSection] = useState<Section>(jump?.section ?? 'conversation');
   useEffect(() => { if (jump) setSection(jump.section); }, [jump?.n]);
+  const [actions,showActions]=useState<'review'|'reviewers'|null>(null);
+  const [copied,setCopied]=useState(false);
+  const timer=useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(()=>()=>clearTimeout(timer.current),[]);
+  const origin=useStoreSelector(state=>state.snapshot?.chats.find(chat=>chat.id===tab.chatId));
+  const copyLink=async()=>{
+    if(!pr.value)return;
+    try {
+      await invoke('clipboard.write',{text:pr.value.url});
+      clearTimeout(timer.current);setCopied(true);
+      timer.current=setTimeout(()=>setCopied(false),1600);
+    }catch(cause){notifyError(cause);}
+  };
   const [threadsKey, setThreadsKey] = useState(0);
+  useEffect(()=>{if(pr.value)updateLinkedPulls(folderId,pr.value);},[folderId,pr.value]);
   const pending = !!checks.value?.summary.pending;
   // Running checks refresh every 30s (GitHub's own UI polls too). Settled ones still re-read the PR every 2 minutes,
   // so a new push (new head SHA) is picked up: the checks key follows the head, and Merge sends the head shown.
@@ -187,7 +204,55 @@ function PullRequestView({folderId, number, jump}: {folderId: string; number: nu
   if (!pr.value) return pr.error ? <ResourceState kind="error" message={pr.error} onRetry={() => void pr.reload()}/> : <ResourceState kind="loading" label={`Loading ${terms.noun}`} rows={5}/>;
   const value = pr.value;
   const merge = mergeability(value);
-  const summary = checks.value?.summary;
+  const summary = checksHead===prHead ? checks.value?.summary : undefined;
+  if (tab.id.startsWith('pull:')) {
+    if (value.url.toLowerCase() !== tab.url?.toLowerCase()) return <ResourceState kind="error" message="This folder now points to another repository.">
+      <button type="button" onClick={()=>tab.url && openBrowserTab(tab.url)}>Open original link</button>
+    </ResourceState>;
+    return <div className="pr-view pr-detail">
+      <header className="pr-detail-bar">
+        <nav className="pr-detail-sections" role="tablist" aria-label="Pull request sections">
+          <button type="button" role="tab" aria-selected={section==='conversation'} onClick={()=>setSection('conversation')}>Summary</button>
+          <button type="button" role="tab" aria-selected={section==='files'} onClick={()=>setSection('files')}>Changes <GitCounts adds={value.additions} dels={value.deletions}/></button>
+        </nav>
+        <div className="pr-detail-tools">
+          <Tip label={tab.pinned?'Unpin tab':'Pin tab'}><button type="button" aria-label={tab.pinned?'Unpin tab':'Pin tab'} aria-pressed={!!tab.pinned} onClick={()=>pinTab(tab.id,!tab.pinned)}><Pin size={15}/></button></Tip>
+          <Tip label={copied?'Link copied':'Copy pull request link'}><button type="button" aria-label={copied?'Link copied':'Copy pull request link'} onClick={()=>void copyLink()}>{copied?<Check size={15}/>:<Link2 size={15}/>}</button></Tip>
+          <Tip label="Open on GitHub"><button type="button" aria-label="Open on GitHub" onClick={()=>openBrowserTab(value.url)}><ArrowUpRight size={16}/></button></Tip>
+          <Tip label="Refresh"><button type="button" aria-label="Refresh pull request" disabled={pr.loading} onClick={refreshAll}><RefreshCw size={14}/></button></Tip>
+        </div>
+        {value.state==='open' && <button type="button" aria-expanded={!!actions} className="pr-detail-review" onClick={()=>showActions(actions ? null : 'review')}>Review <ChevronDown size={13}/></button>}
+      </header>
+      {pr.error && <p className="pr-error" role="alert">{pr.error}</p>}
+      {actions && <div className="pr-detail-panel"><PullRequestActions key={actions} initialPanel={actions} folderId={folderId} pr={value} repo={repo.value} terms={terms} checks={checks.value} onChanged={refreshAll}/></div>}
+      <div className="pr-section-body" role="tabpanel">
+        {section==='conversation' && <>
+          <div className="pr-detail-identity"><PrStatePill state={value.state} draft={value.draft}/><span>{repo.value?.nameWithOwner ?? 'GitHub'} #{number}</span></div>
+          <h2 className="pr-title">{value.title}</h2>
+          <div className="pr-detail-byline">
+            <span className="pr-avatar" aria-hidden="true">{value.author.slice(0,1).toUpperCase()}</span>
+            <strong>{value.author}</strong><span>{when(value.createdAt)}</span>
+            <span title={value.headRef}>{value.headRef}</span><ArrowRight size={14}/><span title={value.baseRef}>{value.baseRef}</span>
+          </div>
+          <div className="pr-detail-facts">
+            {origin && <button type="button" onClick={()=>void selectChat(origin.id)}><MessageSquare size={15}/>{origin.title}</button>}
+            {value.state==='open' && <button type="button" onClick={()=>showActions('reviewers')}><Users size={15}/>{value.requestedReviewers.length?'Review requested from '+value.requestedReviewers.join(', '):'Request review'}</button>}
+            <button type="button" onClick={()=>setSection('checks')}>
+              <CircleDot size={15}/>{checks.error?'Checks unavailable':checksHead && checksHead!==prHead?'Checks updating':!summary?'Loading checks…':!checks.value?.items.length?'No checks':[
+                summary.failed && `${summary.failed} failing`,summary.pending && `${summary.pending} running`,summary.passed && `${summary.passed} passed`,summary.skipped && `${summary.skipped} skipped`
+              ].filter(Boolean).join(' · ')}
+              <ChevronRight size={14}/>
+            </button>
+            {value.labels && <div><Tag size={15}/>{value.labels.length ? value.labels.join(' · ') : 'No labels'}</div>}
+            <div><GitPullRequest size={15}/>{merge.label}</div>
+          </div>
+          <ConversationSection folderId={folderId} pr={value}/>
+        </>}
+        {section==='checks' && <><button type="button" className="pr-link" onClick={()=>setSection('conversation')}>Back to summary</button><ChecksSection checks={checks} folderId={folderId} pr={value}/></>}
+        {section==='files' && <FilesSection key={threadsKey} folderId={folderId} pr={value} terms={terms} threadsSupported={forgeFeatures(repo.value?.forge).reviewThreads}/>}
+      </div>
+    </div>;
+  }
   return <div className="pr-view">
     <header className="pr-header">
       <div className="pr-title-row">
@@ -218,12 +283,12 @@ function PullRequestView({folderId, number, jump}: {folderId: string; number: nu
   </div>;
 }
 
-function PullRequestActions({folderId, pr, repo, checks, onChanged, terms}: {folderId: string; pr: GitHubPullRequest; repo?: GitHubRepo; checks?: GitHubChecks; onChanged: (pr?: GitHubPullRequest) => void; terms: ForgeTerms}): React.ReactElement | null {
+function PullRequestActions({folderId, pr, repo, checks, onChanged, terms, initialPanel}: {initialPanel?:'review'|'reviewers'; folderId: string; pr: GitHubPullRequest; repo?: GitHubRepo; checks?: GitHubChecks; onChanged: (pr?: GitHubPullRequest) => void; terms: ForgeTerms}): React.ReactElement | null {
   const features = forgeFeatures(repo?.forge);
   const [busy, setBusy] = useState<string>();
-  const [panel, setPanel] = useState<'review' | 'reviewers' | null>(null);
+  const [panel, setPanel] = useState<'review' | 'reviewers' | null>(initialPanel ?? null);
   const [reviewers, setReviewers] = useState('');
-  const [reviewEvent, setReviewEvent] = useState<GitHubReviewEvent>('APPROVE');
+  const [reviewEvent, setReviewEvent] = useState<GitHubReviewEvent>(initialPanel ? 'COMMENT' : 'APPROVE');
   const [reviewBody, setReviewBody] = useState('');
   const methods = repo?.mergeMethods ?? ['merge', 'squash', 'rebase'];
   const [method, setMethod] = useState<GitHubMergeMethod>();

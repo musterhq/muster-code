@@ -185,12 +185,18 @@ img.workspace-tab-favicon { border-radius: var(--radius-2); object-fit: contain;
 .workspace-head { min-height: 44px; height: 44px; align-items: center; padding: 0 6px 0 6px; gap: 2px; }
 .workspace-head > .workspace-tabs-shell { flex: 0 1 auto; align-self: stretch; }
 .workspace-tabs-shell > .workspace-tabs { min-height: 0; height: 100%; align-items: center; padding: 0 2px; scroll-padding-inline: 24px; }
-.workspace-tabs .workspace-tab { height: 30px; margin-block: 0; min-width: 64px; max-width: 168px; padding: 0 2px 0 9px; border-radius: var(--radius-8); transition: background-color 120ms ease, color 120ms ease; }
+.workspace-tabs .workspace-tab { height: 30px; flex:0 1 auto; margin-block: 0; min-width: 96px; max-width: 196px; padding: 0 4px 0 10px; border-radius: var(--radius-8); transition: background-color 120ms ease, color 120ms ease; }
 .workspace-tabs .workspace-tab + .workspace-tab { margin-left: 2px; }
 .workspace-tabs .workspace-tab-label { padding: 0; height: 100%; font-size: var(--fs-13); }
-.workspace-tabs .workspace-tab.is-active { background: var(--bg-active); color: var(--text); }
+.workspace-tabs .workspace-tab.is-active { flex-shrink:0; background: var(--bg-active); color: var(--text); }
 .workspace-tabs .workspace-tab:not(.is-active):hover { background: var(--bg-hover); color: var(--text); }
-.workspace-tab-icon { width: 14px; height: 14px; }
+.workspace-tabs .workspace-tab-label > svg.workspace-tab-icon:first-child { width:15px; height:15px; stroke-width:1.7; color:inherit; }
+.workspace-tabs .workspace-tab:not(.is-active,:hover,:focus-within) { color:var(--text-faint); }
+.workspace-tabs .workspace-tab:not(.is-active,:hover) + .workspace-tab:not(.is-active,:hover,.drop-before)::before {
+  content:''; position:absolute; left:-1px; height:14px; width:1px; background:var(--hairline); pointer-events:none;
+}
+.workspace-head .resource-add-trigger > svg { width:17px; height:17px; stroke-width:1.6; }
+.workspace-tabs .workspace-tab-close svg { width:14px; height:14px; }
 img.workspace-tab-favicon { width: 14px; height: 14px; }
 /* Close appears on hover/focus (and on the active tab), always in the same 20px slot so titles never jump. */
 .workspace-tabs .workspace-tab-close { width: 20px; height: 20px; border-radius: var(--radius-6); color: var(--text-faint); }
@@ -205,11 +211,31 @@ img.workspace-tab-favicon { width: 14px; height: 14px; }
 .workspace[data-resizing='true'] .resource-separator { background: color-mix(in srgb, var(--accent) 45%, transparent); }
 .workspace[data-resizing='true'] iframe, .workspace[data-resizing='true'] webview { pointer-events: none; }
 
-/* Empty pane: Codex's 2x2 tiles, centred, with one quiet line for anything unavailable. */
-.resource-empty { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px 16px; }
-.resource-empty .resource-launchers { flex: none; padding: 0; grid-template-columns: repeat(2, 122px); grid-auto-rows: 98px; gap: 14px; }
-.resource-empty .resource-launchers[data-count='1'] { grid-template-columns: 122px; }
-.resource-empty .resource-launchers button { gap: 12px; border-radius: var(--radius-12); font-size: var(--fs-13); }
+/* The empty workspace responds to its own pane, independent of window size. */
+.workspace-head.workspace-head-empty { justify-content:flex-start; gap:6px; padding-inline:12px; }
+.workspace-start-title { flex:1; font-size:var(--fs-13); font-weight:550; color:var(--text); }
+.resource-empty { flex:1; min-height:0; display:flex; overflow:auto; padding:24px 16px; container-type:inline-size; }
+.workspace-start { width:min(100%,560px); margin:auto; display:flex; flex-direction:column; gap:12px; min-width:0; }
+.workspace-start-heading { margin:12px 0 0 3px; color:var(--text-dim); font-size:var(--fs-13); font-weight:550; }
+.workspace-search > label { display:flex; align-items:center; gap:10px; min-height:46px; padding:0 14px; border:1px solid var(--hairline); border-radius:var(--radius-full); background:color-mix(in srgb,var(--text) 9%,var(--bg)); color:var(--text-dim); }
+.workspace-search input { min-width:0; width:100%; flex:1; background:transparent; padding:0; border:0; font:inherit; color:var(--text); outline:none; }
+.workspace-search > label:focus-within, .workspace-start button:focus-visible { outline:2px solid var(--focus-ring); outline-offset:2px; }
+.workspace-search [role=listbox] { margin-top:8px; max-height:180px; overflow:auto; }
+.workspace-search-message { padding:10px; color:var(--text-dim); font-size:var(--fs-12); }
+.workspace-search button, .workspace-recent button, .workspace-git-link { display:flex; align-items:center; gap:10px; width:100%; padding:9px; text-align:left; border-radius:var(--radius-8); color:var(--text-dim); }
+.workspace-search label button { width:24px; padding:4px; }
+.workspace-start button:is(:hover,[aria-selected=true]) { color:var(--text); background:var(--bg-hover); }
+.workspace-start svg { flex:none; }
+.workspace-start button span, .workspace-git-link small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.workspace-git-link { margin-top:4px; border:1px solid var(--hairline); padding:13px; border-radius:var(--radius-12); }
+.workspace-git-link span { display:grid; flex:1; gap:4px; }
+.workspace-git-link strong { font-size:var(--fs-13); color:var(--text); font-weight:550; }
+.workspace-git-link small { color:var(--text-dim); font-size:var(--fs-12); }
+.resource-empty .resource-launchers { flex:none; padding:0; grid-template-columns:repeat(2,minmax(0,1fr)); grid-auto-rows:84px; gap:10px; align-content:initial; }
+.resource-empty .resource-launchers button { align-items:flex-start; justify-content:space-between; padding:14px; background:color-mix(in srgb,var(--text) 5%,var(--bg)); border:1px solid transparent; color:var(--text); border-radius:var(--radius-12); font-size:var(--fs-13); }
+.resource-empty .resource-launchers button svg { color:var(--text-dim); }
+.resource-empty .resource-launchers button:hover { background:var(--bg-active); border-color:var(--hairline); }
+@container (min-width:440px) { .resource-empty .resource-launchers { grid-template-columns:repeat(4,minmax(0,1fr)); grid-auto-rows:100px; } }
 .resource-launchers-attach { margin: 2px 0 0; padding: 4px 10px; border: 1px solid var(--hairline); border-radius: var(--radius); background: transparent; color: var(--text-dim); font: inherit; font-size: var(--font-caption); cursor: default; }
 .resource-launchers-attach:hover { color: var(--text); background: var(--bg-hover); }
 .resource-launchers-attach:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

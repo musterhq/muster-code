@@ -16,6 +16,7 @@ import {RichBlock, type RichExport} from '../RichBlock';
 import {copyPngImage, downloadBlob, downloadText, standaloneSvg, svgToPngBlob} from './exports';
 import {HighlightedCode} from '../HighlightedCode';
 import {Tip} from '../Tooltip';
+import {InlineWorkflow, inlineWorkflow} from './InlineWorkflow';
 import {SvgStage, useZoom, ZoomControls} from './SvgStage';
 import {useVisualEditing, type PreviewReport} from './VisualEdit';
 import {visualKey} from '../../visualEdits';
@@ -79,6 +80,7 @@ export default function MermaidBlock({source: original, variant, onOpenInTab, ch
 
   const title = meta.title || meta.type;
   const { result } = state;
+  const workflow = useMemo(() => inlineWorkflow(source), [source]);
   const status = edit.editing ? 'ready' : state.error ? 'error' : result ? 'ready' : 'loading';
   const exports: RichExport[] = result ? [
     {id: 'svg', label: 'Download SVG', run: () => downloadText(standaloneSvg(result.svg, readRichTheme().surface), exportFileName(title, 'svg'), 'image/svg+xml')},
@@ -114,8 +116,8 @@ export default function MermaidBlock({source: original, variant, onOpenInTab, ch
     </>}
   >
     {context => edit.editing && context.mode === 'inline' ? edit.editor((draft, report) => <MermaidPreview source={draft} report={report}/>) : result && <>
-      {!showCode && <SvgStage svg={result.svg} width={result.width} height={result.height} mode={context.mode} zoom={zoom} label={`${meta.type}: ${title}`}
-        {...(context.openFullscreen ? {onActivate: context.openFullscreen} : {})}/>}
+      {!showCode && (workflow && context.mode === 'inline' && context.openFullscreen ? <InlineWorkflow graph={workflow} onExpand={context.openFullscreen}/> : <SvgStage svg={result.svg} width={result.width} height={result.height} mode={context.mode} zoom={zoom} label={`${meta.type}: ${title}`}
+        {...(context.openFullscreen ? {onActivate: context.openFullscreen} : {})}/>)}
       {/* Always mounted: hidden only visually while the drawing shows, so Find in chat and screen readers still reach the source. */}
       <pre className={showCode ? 'rich-source rich-code' : 'rich-sr'} data-rich-source="" data-mode={context.mode} tabIndex={showCode ? 0 : -1} aria-label="Mermaid source">
         {showCode ? <HighlightedCode source={source} language="mermaid"/> : <code>{source}</code>}

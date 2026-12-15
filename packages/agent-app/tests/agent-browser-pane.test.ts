@@ -114,3 +114,32 @@ test('the pane binds a browser session to the chat\'s agent tab for every chat t
   assert.notEqual(agentBrowserOwner(long,'s1'),agentBrowserOwner(long,'s2'));
   assert.equal(agentBrowserOwner('c1','reviewer'),'browser:agent-c1--reviewer');assert.equal(agentBrowserOwner('c1','bad key!'),'browser:agent-c1');
 });
+
+// Spec: MUS-SPEC-09-975A (docs/spec/clauses/09-browser-and-previews.md#mus-spec-09-975a)
+test('local browser input defers the next agent action until idle without releasing a manual pause', async()=>{
+  const {controller,views}=workspace();
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'muster-handoff-'));
+  const owner=agentBrowserOwner('c1'),chat={id:'c1',folderId:'f1',mode:'agent',permissionMode:'full'};
+  let paused=false;
+  const bridge=new BrowserBridge({dir,browser:controller,execPath:'/usr/bin/env',script:'/x/browser-mcp.cjs',emit:()=>{},lease:async()=>paused?'user':'agent',
+    snapshot:async()=>({chats:[chat],folders:[],projects:[],version:1} as never)});
+  try{
+    controller.agentOpen(owner,browserScopeProfile(chat),'https://example.test/start');
+    controller.open({owner,surfaceId:'pane',profileId:browserScopeProfile(chat)});
+    controller.position({owner,surfaceId:'pane',bounds:{x:900,y:60,width:480,height:700}});
+    const wc=views[0]!.webContents;
+    wc.emit('before-mouse-event',{},{type:'mouseDown'});
+    wc.emit('before-mouse-event',{},{type:'mouseUp'});
+    const next=bridge.call('c1','browser_navigate',{url:'https://example.test/next'});
+    await new Promise(resolve=>setTimeout(resolve,180));
+    assert.equal(wc.url,'https://example.test/start');
+    wc.emit('before-input-event',{},{type:'keyDown'});
+    assert.notEqual((await next).isError,true);
+    assert.equal(wc.url,'https://example.test/next');
+    wc.emit('before-input-event',{},{type:'keyDown'});
+    const blocked=bridge.call('c1','browser_navigate',{url:'https://example.test/blocked'});
+    await new Promise(resolve=>setTimeout(resolve,100));paused=true;
+    assert.equal((await blocked).isError,true);
+    assert.equal(wc.url,'https://example.test/next');
+  }finally{bridge.dispose();controller.dispose();fs.rmSync(dir,{recursive:true,force:true});}
+});

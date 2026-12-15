@@ -1,3 +1,7 @@
+import {observeChatPulls,useChatPull} from '../chatPulls';
+import {PrStateIcon} from './GitStatus';
+import {Clock3, CirclePause} from 'lucide-react';
+import {loadAutomations} from '../store';
 import { openHub, useHubRoute, useInboxBadge, useInboxDismissals, useWorkspace, type HubPage } from '../hubStore';
 import {CompareRowAction} from './CompareChip';
 import {imeComposing} from '../ime';
@@ -12,10 +16,10 @@ import {
   AlarmClockOff,
   Archive,
   ArchiveRestore,
-  ArrowDownWideNarrow,
-  Blocks,
-  Brain,
-  CalendarClock,
+  ListFilter,
+  Puzzle,
+  BookOpen,
+  Zap,
   Check,
   ChevronRight,
   Files,
@@ -31,7 +35,7 @@ import {
   PinOff,
   Plus,
   Search,
-  Settings2,
+  CircleUserRound,
   SlidersHorizontal,
   SquarePen,
   Trash2,
@@ -39,7 +43,7 @@ import {
   X,
   ArrowDownCircle,
   Inbox as InboxIcon,
-  History as LedgerIcon,
+  ReceiptText as LedgerIcon,
   Check as CheckIcon,
 } from 'lucide-react';
 import {installLabel,installsInPlace,installUpdate,updateSummary,useUpdateStatus} from '../updates';
@@ -132,6 +136,10 @@ function ChatRowImpl({ chat, titleHint, now, tabbable, onFocusRow, selected, sel
   // Timeline items are only kept live for the active chat (and a couple of open-tab edge cases);
   // everywhere else this stays undefined and the row just shows the chat's plain status.
   const rowStatus = useStoreSelector(state => { const items = state.timelines[chat.id]?.value; return items ? displayStatus(chat, items) : chat.autoResume ? displayStatus(chat, []) : chat.status; });
+  const pull=useChatPull(chat.id);
+  const automation=useStoreSelector(state=>state.automations.value?.find(a=>a.activeRun?.chatId===chat.id ||
+    (a.target.kind==='chat' && a.target.chatId===chat.id) || a.lastRun?.chatId===chat.id));
+  const schedule=automation && automation.name+' · '+(automation.activeRun?.status ?? (automation.paused?'Paused':automation.nextRunAt?exactTime(automation.nextRunAt):'Scheduled'));
   const age=compactAge(chat.updatedAt,now),exact=exactTime(chat.updatedAt),updated=relativeLabel(chat.updatedAt,now);
   const togglePin=()=>void updateChat(chat.id,{pinned:!chat.pinned});
   const snoozed=isSnoozed(chat),wakes=snoozed?snoozeLabel(chat,new Date(now)):'';
@@ -218,6 +226,10 @@ function ChatRowImpl({ chat, titleHint, now, tabbable, onFocusRow, selected, sel
       {!renaming&&<span className="chat-row-trail">
         {snoozed
           ? <span className="chat-row-wake" title={wakes}><AlarmClock size={11} aria-hidden="true"/> {chat.snoozedUntil?compactAge(chat.snoozedUntil,now)||'soon':'activity'}</span>
+          : pull || schedule ? <span className="chat-row-age chat-work-signals">
+            {automation && <span role="img" aria-label={schedule} title={schedule}>{automation.paused?<CirclePause size={14}/>:<Clock3 size={14}/>}</span>}
+            {pull && <span title={`#${pull.number} · ${pull.draft && pull.state==='open'?'Draft':pull.state}`}><PrStateIcon state={pull.state} draft={pull.draft} size={15}/></span>}
+          </span>
           : age&&<time className="chat-row-age" dateTime={chat.updatedAt} title={exact}>{age}</time>}
         <span className="chat-row-actions">
           {snoozed
@@ -296,6 +308,7 @@ function useMinuteClock():number {
 }
 
 export function Sidebar(): React.ReactElement {
+  useEffect(()=>{void loadAutomations();return observeChatPulls();},[]);
   const state = useStoreSlice('activeChatId','automations','screen','snapshot');
   // Rows are memoised, so the click handler they receive must keep its identity; it reads the latest closure.
   const rowClickRef=useRef<(id:string,event:React.MouseEvent)=>void>(()=>{});
@@ -534,10 +547,14 @@ export function Sidebar(): React.ReactElement {
   return (
     <div className="nav-inner">
       <CloneRepositorySheet/>
+      <div className="nav-brand-row">
       <button type="button" className="nav-brand" aria-label="Muster home" title="Home" onClick={newChatHere}>
-        <BrandMark size={18} />
+        <BrandMark size={20} />
         <span className="nav-brand-word">Muster</span>
       </button>
+        <Menu.Root><Tip label={`Sort chats: ${sort==='recent'?'Recent activity':sort==='name'?'Name':'Active first'}`}><Menu.Trigger className="icon-button nav-sort-trigger" aria-label="Sort chats"><ListFilter size={14}/></Menu.Trigger></Tip><Menu.Portal><Menu.Positioner side="bottom" align="end" sideOffset={4} className="chat-menu-positioner"><Menu.Popup className="ui-menu chat-menu"><Menu.RadioGroup value={sort} onValueChange={value=>{if(isChatSort(value))setSort(value);}}>{([['recent','Recent activity'],['name','Name'],['active','Active first']] as const).map(([value,label])=><Menu.RadioItem key={value} value={value}><span className="chat-sort-check">{sort===value&&<Check size={14}/>}</span><span>{label}</span></Menu.RadioItem>)}</Menu.RadioGroup></Menu.Popup></Menu.Positioner></Menu.Portal></Menu.Root>
+        <Tip label="Search chats" shortcut="⌘K"><button className="icon-button" aria-label="Search chats" type="button" onClick={()=>openSpotlightSearch()}><Search size={16}/></button></Tip>
+      </div>
       <div className="nav-toolbar">
         <SidebarInbox screen={state.screen}/>
         <button type="button" className={`tool-button${draft.open&&state.screen==='work'?' is-active':''}`} title={activeFolder?`New chat in ${activeFolder.name} (⌘N)`:'New chat (⌘N)'} aria-keyshortcuts="Meta+N Control+N" aria-current={draft.open&&state.screen==='work'?'page':undefined} onClick={newChatHere}>
@@ -546,8 +563,8 @@ export function Sidebar(): React.ReactElement {
         <button type="button" className="tool-button" title="Search chats (⌘K)" aria-keyshortcuts="Meta+K Control+K" onClick={() => openSpotlightSearch()} aria-haspopup="dialog">
           <Search size={15} /><span>Search chats</span>
         </button>
-        <button type="button" className={`tool-button${state.screen==='memory'?' is-active':''}`} aria-current={state.screen==='memory'?'page':undefined} title="Memory for the current folder" onClick={() => openMemoryScreen(activeChat()?.folderId)}><Brain size={15}/><span>Memory</span></button>
-        <button type="button" className={`tool-button${state.screen==='automations'?' is-active':''}`} title="Scheduled and file-triggered agent runs" aria-current={state.screen==='automations'?'page':undefined} onClick={openAutomationsScreen}><CalendarClock size={15}/><span>Automations</span>{runningAutomations>0&&<span className="nav-tool-count" aria-label={`${runningAutomations} running`}>{runningAutomations}</span>}</button>
+        <button type="button" className={`tool-button${state.screen==='memory'?' is-active':''}`} aria-current={state.screen==='memory'?'page':undefined} title="Memory for the current folder" onClick={() => openMemoryScreen(activeChat()?.folderId)}><BookOpen size={15}/><span>Memory</span></button>
+        <button type="button" className={`tool-button${state.screen==='automations'?' is-active':''}`} title="Scheduled and file-triggered agent runs" aria-current={state.screen==='automations'?'page':undefined} onClick={openAutomationsScreen}><Zap size={15}/><span>Automations</span>{runningAutomations>0&&<span className="nav-tool-count" aria-label={`${runningAutomations} running`}>{runningAutomations}</span>}</button>
         <HubEntry screen={state.screen} page="ledger" icon={<LedgerIcon size={15}/>} label={NAMES.ledger} title="Every agent turn: receipts, timeline and costs"/>
 
       </div>
@@ -584,7 +601,6 @@ export function Sidebar(): React.ReactElement {
         <section className="nav-block" aria-label="Folders" {...folderDrag.containerProps}>
           <div className="nav-heading">
             <span className="nav-heading-title">Folders</span>
-            <Menu.Root><Tip label={`Sort chats: ${sort==='recent'?'Recent activity':sort==='name'?'Name':'Active first'}`}><Menu.Trigger className="icon-button nav-sort-trigger" aria-label="Sort chats"><ArrowDownWideNarrow size={14}/></Menu.Trigger></Tip><Menu.Portal><Menu.Positioner side="bottom" align="end" sideOffset={4} className="chat-menu-positioner"><Menu.Popup className="ui-menu chat-menu"><Menu.RadioGroup value={sort} onValueChange={value=>{if(isChatSort(value))setSort(value);}}>{([['recent','Recent activity'],['name','Name'],['active','Active first']] as const).map(([value,label])=><Menu.RadioItem key={value} value={value}><span className="chat-sort-check">{sort===value&&<Check size={14}/>}</span><span>{label}</span></Menu.RadioItem>)}</Menu.RadioGroup></Menu.Popup></Menu.Positioner></Menu.Portal></Menu.Root>
             <Tip label="Clone repository…"><button type="button" className="icon-button" aria-label="Clone repository" onClick={() => openCloneSheet()}><GitBranch size={14} strokeWidth={1.75} /></button></Tip>
             <Tip label="Add folder"><button type="button" className="icon-button" aria-label="Add folder" onClick={() => void addFolderToDraft()}><Plus size={15} strokeWidth={1.75} /></button></Tip>
           </div>
@@ -660,10 +676,10 @@ export function Sidebar(): React.ReactElement {
           <SlidersHorizontal size={15} aria-hidden="true"/><span>Settings</span>
         </button>
         <button type="button" className="nav-footer-action" onClick={()=>openPluginsScreen('skills')}>
-          <Blocks size={15} aria-hidden="true"/><span>Skills &amp; plugins</span>
+          <Puzzle size={15} aria-hidden="true"/><span>Skills &amp; plugins</span>
         </button>
         <button type="button" className="nav-footer-action" onClick={openProvidersTab}>
-          <Settings2 size={15} aria-hidden="true"/><span>Accounts &amp; providers</span>
+          <CircleUserRound size={15} aria-hidden="true"/><span>Accounts &amp; providers</span>
         </button>
       </footer>
       {editedProject&&<EditProjectDialog project={toProjectDetails(editedProject)} allFolders={snapshot.folders} open={projectEdit?.mode==='edit'||projectEdit?.mode==='rename'} selectName={projectEdit?.mode==='rename'}

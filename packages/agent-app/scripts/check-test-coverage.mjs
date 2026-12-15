@@ -14,7 +14,9 @@ const {suites, runners} = discoverRenderer(root);
 const renderer = new Set([...suites.map(name => `tests/${name}.tsx`), ...runners]);
 const support = {
   'tests/device-noun-dom-body.tsx': 'shared by both platform DOM entry points',
+  'tests/reading.browser.tsx': 'driven by tests/run-reading.mjs',
   'tests/finishing-919.browser.tsx': 'driven by tests/run-finishing-919.mjs',
+  'tests/fast-920.browser.tsx': 'driven by tests/run-fast-920.mjs',
   'tests/virtual-file-source.browser.tsx': 'driven by tests/run-virtual-file-source.mjs',
   'tests/sidebar-chrome-403.browser.tsx': 'browser review fixture served by tests/serve-sidebar-chrome-403.mjs',
   'tests/serve-sidebar-chrome-403.mjs': 'manual screenshot server for the sidebar chrome review',

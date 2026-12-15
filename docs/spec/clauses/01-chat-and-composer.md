@@ -15,8 +15,12 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-01-978A](01-chat-and-composer.md#mus-spec-01-978a) | System scrollbars preserve alignment. | [`a reserved scrollbar keeps the reply aligned with the draft`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
+| [MUS-SPEC-01-974A](01-chat-and-composer.md#mus-spec-01-974a) | Refresh the checkout warning as runs settle. | [`the checkout warning follows the current run and waits for confirmation when the checkout becomes free`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
+| [MUS-SPEC-01-950A](01-chat-and-composer.md#mus-spec-01-950a) | A split header keeps its title and primary actions. | [`compact headers prioritize the title while keeping the conversation menu`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
 | [MUS-SPEC-01-928A](01-chat-and-composer.md#mus-spec-01-928a) | Every provider run uses the original directory; its file survives; cleanup does not offer that directory while a fork still uses it. | [`editing a scratch chat keeps its workspace through follow-ups, retry, nested forks and restart`](../../../packages/agent-app/tests/fork-edit.test.ts) |
 | [MUS-SPEC-01-928B](01-chat-and-composer.md#mus-spec-01-928b) | Every provider run uses the selected checkout; the edited conversation retains the folder binding. | [`folder-backed edits and follow-ups stay in the selected checkout`](../../../packages/agent-app/tests/fork-edit.test.ts) |
+| [MUS-SPEC-01-938A](01-chat-and-composer.md#mus-spec-01-938a) | The transcript follows the composer at wide and split widths without losing the draft. | [`the chat and composer share a reading column as the workspace resizes`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
 | [MUS-SPEC-01-95A](01-chat-and-composer.md#mus-spec-01-95a) | An imported Codex chat and an imported Claude Code chat each record the model and provider their own session ran, in the import note. | [`an imported chat records the model and provider its own session ran`](../../../packages/agent-app/tests/conversation-import.test.ts) |
 | [MUS-SPEC-01-95B](01-chat-and-composer.md#mus-spec-01-95b) | The imported-chat note shows the session model and provider as plain text, with no control to change them. | [`the imported chat note shows the session model and provider read-only`](../../../packages/agent-app/tests/import-origin-dom.tsx) |
 | [MUS-SPEC-01-554A](01-chat-and-composer.md#mus-spec-01-554a) | The message box has `dir="auto"`, so it follows the direction of what is typed (the draft here is Arabic). | [`the message field follows the direction of what is typed`](../../../packages/agent-app/tests/composer-rtl-dom.tsx) |
@@ -54,6 +58,7 @@ Boundaries:
 | [MUS-SPEC-01-401B](01-chat-and-composer.md#mus-spec-01-401b) | Clicking the suggestion fills the composer and sends nothing; a Cmd/Ctrl-click sends the suggestion as the next message. | [`clicking the suggestion fills the composer, and a modifier-click sends it`](../../../packages/agent-app/tests/follow-up-401-dom.tsx) |
 | [MUS-SPEC-01-401C](01-chat-and-composer.md#mus-spec-01-401c) | The suggestion is gone once anything is typed, and is not shown while a turn runs. | [`the suggestion hides once you type and while a turn runs`](../../../packages/agent-app/tests/follow-up-401-dom.tsx) |
 | [MUS-SPEC-01-401D](01-chat-and-composer.md#mus-spec-01-401d) | A "Switched to <model> · <effort> effort" divider sits above each message whose turn ran a different model or effort than the turn before; none above the first message, an unchanged turn, or messages with no record. | [`a divider marks the message where the model or effort changed`](../../../packages/agent-app/tests/follow-up-401-dom.tsx) |
+| [MUS-SPEC-01-920A](01-chat-and-composer.md#mus-spec-01-920a) | With the real stylesheet, the Fast row and the model button fit the composer at the smallest window, in both themes and at narrow widths, without clipping or squeezing the model list. | [`the Fast row and the model button fit the composer in the real stylesheet`](../../../packages/agent-app/tests/fast-920.browser.tsx) |
 
 ### Imported chats keep their own model
 
@@ -484,6 +489,32 @@ Boundaries:
 - Known gaps: Messages sent before this change carry no record, so they never get a divider. The model name comes from the provider list loaded at the time; a model no longer listed shows its id.
 - Evidence: UNVERIFIED
 
+<a id="mus-spec-01-938a"></a>
+#### MUS-SPEC-01-938A: The chat and composer share a reading column as the workspace resizes
+
+- Precondition: A chat with a reply and a draft beside an open workspace.
+- Action: Resize the conversation between 400, 780 and 960 pixels.
+- Expected result: Reply text aligns with the composer input text, the draft survives, and the input remains editable. Collapsed activity and its individual actions show disclosure arrows before hover.
+- Test: `packages/agent-app/tests/finishing-919.browser.tsx::the chat and composer share a reading column as the workspace resizes`
+- Environment: Headless Chrome with both desktop themes and reduced motion.
+- Known gaps: Synthetic chat and browser.
+- Evidence: UNVERIFIED
+
+### Fast mode in the composer (#920)
+
+The model button says Fast when the chat will ask for the faster tier and Fast paused when it asked but the account's credits do not cover it. The picker holds the switch and the credits line.
+
+<a id="mus-spec-01-920a"></a>
+#### MUS-SPEC-01-920A: The Fast row and the model button fit the composer in the real stylesheet
+
+- Precondition: The real composer stylesheet in headless Chrome at the app's smallest window (760 by 480) and at 1320 by 800; the chat's model lists a faster tier; Fast is on, paused or off.
+- Action: Open the model picker; measure the model button, the Fast row, the model list and the popover; repeat with the composer narrowed to 420 pixels, in light and dark themes.
+- Expected result: The toolbar does not scroll sideways. The model button shows Fast in the accent colour, or Fast paused muted, on one line inside the button; at the narrow width the label is hidden. The accessible name and tooltip keep the active or paused state at every width. The Fast row sits inside the popover and the popover inside the window, with no clipped text, a 32 by 18 switch that reports aria-checked, and a model list at least 96 pixels tall. The credits line is the one the account gave, and the fallback line shows only when Fast is paused.
+- Test: `packages/agent-app/tests/fast-920.browser.tsx::the Fast row and the model button fit the composer in the real stylesheet`
+- Environment: Isolated headless Chrome driven over CDP with the real stylesheet; four window and theme configurations. No network.
+- Known gaps: No native window resizing; the fixture is not the packaged app.
+- Evidence: local; node packages/agent-app/tests/run-fast-920.mjs; exit 0; 4 passed, 0 failed, 0 skipped; commit e57a765549a678e3129ab283861382e40e0d43eb
+
 
 <a id="mus-spec-01-928a"></a>
 #### MUS-SPEC-01-928A: editing a scratch chat keeps its workspace through follow-ups, retry, nested forks and restart
@@ -507,3 +538,36 @@ Boundaries:
 - Environment: Real runtime and SQLite with a synthetic provider and temporary local files; no network.
 - Known gaps: No packaged-app or real-provider validation. Existing forks that already received a separate scratch directory are not moved or rewritten. Sandbox allocation is unchanged.
 - Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/fork-edit.test.ts tests/edit-restore.test.ts; exit 0; 13 passed, 0 failed, 0 skipped; commit 8cd5033b0f7508ae16ef5d276cd8aeb84fed5e61
+
+<a id="mus-spec-01-950a"></a>
+#### MUS-SPEC-01-950A: Readable titles in split headers
+
+- Precondition: A conversation with its workspace open and sidebar collapsed.
+- Action: Narrow the conversation to 480px and widen it again.
+- Expected result: The title has at least 140px without overlapping controls. Summary, conversation actions and pane toggle stay visible. The folder and quick actions return on expansion.
+- Test: `packages/agent-app/tests/finishing-919.browser.tsx::compact headers prioritize the title while keeping the conversation menu`
+- Environment: Chrome and isolated Electron.
+- Known gaps: Native menu selection is covered separately.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-01-978a"></a>
+#### MUS-SPEC-01-978A: System scrollbars preserve alignment
+
+- Precondition: An open conversation with a draft and a non-overlay scrollbar.
+- Action: Force a 15px scrollbar and resize the conversation.
+- Expected result: Reply text starts at the input text edge across the reading widths.
+- Test: `packages/agent-app/tests/finishing-919.browser.tsx::a reserved scrollbar keeps the reply aligned with the draft`
+- Environment: Real Chromium, dark and light themes.
+- Known gaps: System scaling can round fractional pixels.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-01-974a"></a>
+#### MUS-SPEC-01-974A: Refresh the checkout warning as runs settle
+
+- Precondition: A second chat tries to send in a busy folder.
+- Action: Interrupt the blocker, start a different sibling, finish it and confirm Send now.
+- Expected result: Only current blockers appear. The draft never sends silently, and confirmation sends exactly once.
+- Test: `packages/agent-app/tests/finishing-919.browser.tsx::the checkout warning follows the current run and waits for confirmation when the checkout becomes free`
+- Environment: Browser with simulated runtime snapshots.
+- Known gaps: Simultaneous writes from unrelated applications cannot be detected.
+- Evidence: UNVERIFIED

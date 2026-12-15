@@ -14,6 +14,7 @@ export interface BrowserPickedElement {url:string; selector:string; tag:string; 
 export interface BrowserCapture {dataUrl:string; width:number; height:number; url:string; title:string}
 export interface BrowserProfile {id:string; label:string; tabs:number}
 export interface BrowserState extends BrowserOwner {
+  localInputActive?:boolean;
   profileId:string;
   revision:number;
   url:string;
@@ -78,8 +79,8 @@ export interface BrowserCommands {
   'browser.signins': {input:void; output:BrowserChromeStatus};
   /** #911: copy one Chrome profile's sign-ins into its own store. macOS asks the person to allow the read. */
   'browser.importSignins': {input:{profileId:string}; output:BrowserChromeImport};
-  /** #911: the store whose copied sign-in fits a page, or null when none does. */
-  'browser.routeSignin': {input:{url:string}; output:{profileId:string|null}};
+  /** #911: the store whose copied sign-in fits a page, or null when none does. `used` is the store the person chose for this page, so it wins the next time two stores fit it. */
+  'browser.routeSignin': {input:{url:string; used?:string}; output:{profileId:string|null}};
 }
 export const BROWSER_COMMANDS = {'browser.open':true, 'browser.navigate':true, 'browser.back':true, 'browser.forward':true, 'browser.reload':true, 'browser.stop':true, 'browser.status':true, 'browser.position':true, 'browser.hide':true, 'browser.close':true, 'browser.release':true, 'browser.openExternal':true, 'browser.console':true, 'browser.setViewport':true, 'browser.capture':true, 'browser.pickElement':true, 'browser.cancelPick':true, 'browser.profiles':true, 'browser.clearData':true, 'browser.download':true, 'browser.closePopup':true, 'browser.passwords':true, 'browser.fillLogin':true, 'browser.signins':true, 'browser.importSignins':true, 'browser.routeSignin':true} as const satisfies Record<keyof BrowserCommands, true>;
 

@@ -1,4 +1,6 @@
-import { ArrowUp, Check, FileText, Folder, X } from 'lucide-react';
+import {InlineSession} from './ComputerPip';
+import {followReplyPull} from '../chatPulls';
+import { ArrowUp, ChevronDown, Check, FileText, Folder, X } from 'lucide-react';
 import {CompareChip} from './CompareChip';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import React, {
@@ -9,7 +11,9 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import type { EditResendMode, TimelineItem } from '../../shared/protocol';
+import {openChatMenu} from '../chatMenu';
+import {requestRename} from '../menuActions';
+import type { Chat, EditResendMode, TimelineItem } from '../../shared/protocol';
 import {
   activeChat,
   getState,
@@ -40,7 +44,7 @@ import { StatusDot } from './StatusDot';
 import { ToolCard, TurnGallery } from './ToolCard';
 import { GalleryCoverage } from './ImageGallery';
 import { ActivityGroup } from './ActivityGroup';
-import { summarizeActivity, viewedImages, type TranscriptEntry } from './activityGrouping';
+import { activitySummary, viewedImages, type TranscriptEntry } from './activityGrouping';
 import { MessageBody, localImagePath } from './MessageBody';
 import {LiveAnnouncer,LiveTurnHeader,TurnHeader,WorkingTail} from './TurnStatus';
 import {ReasoningRow} from './ReasoningRow';
@@ -119,7 +123,7 @@ function UserMessage({item,reveal}:{item:TimelineItem;reveal:boolean}) {
   </>;
 }
 
-interface TurnHeaderProps {durationMs:number|null;open:boolean;onToggle:()=>void;summary?:string}
+interface TurnHeaderProps {durationMs:number|null;open:boolean;onToggle:()=>void;summary?:string;failed?:number}
 /** A live turn's header: "Working for …" since its user message. */
 interface LiveTurnProps {live:string}
 interface EditingProps {onSubmit:(text:string,mode:EditResendMode,restoreFiles?:Array<{path:string;afterHash:string}>)=>Promise<boolean>;onCancel:()=>void}
@@ -157,7 +161,7 @@ function TimelineCardImpl({ item, nextAt, reveal, turn, tail=false, actions, edi
 
 /** Row callbacks are rebuilt every render but only close over ids that are part of the row; compare what they expose. */
 const sameKeys=(a?:object,b?:object)=>a===b||(!!a&&!!b&&Object.keys(a).join()===Object.keys(b).join());
-const sameTurn=(a?:TurnHeaderProps|LiveTurnProps,b?:TurnHeaderProps|LiveTurnProps)=>a===b||(!!a&&!!b&&('live' in a?'live' in b&&a.live===b.live:!('live' in b)&&a.durationMs===b.durationMs&&a.open===b.open&&a.summary===b.summary));
+const sameTurn=(a?:TurnHeaderProps|LiveTurnProps,b?:TurnHeaderProps|LiveTurnProps)=>a===b||(!!a&&!!b&&('live' in a?'live' in b&&a.live===b.live:!('live' in b)&&a.durationMs===b.durationMs&&a.open===b.open&&a.summary===b.summary&&a.failed===b.failed));
 /** Finished rows skip re-rendering while the tail streams. */
 const TimelineCard=React.memo(TimelineCardImpl,(a,b)=>a.item===b.item&&a.nextAt===b.nextAt&&a.reveal===b.reveal&&a.tail===b.tail&&a.plan===b.plan&&a.meta===b.meta&&a.gallery===b.gallery&&sameKeys(a.actions,b.actions)&&!a.editing===!b.editing&&sameTurn(a.turn,b.turn));
 
@@ -221,10 +225,11 @@ export function Timeline({ items, chatId, onScrolled, running, planMode=false }:
   const editHistory=useMemo(()=>laterEdits(items),[items]);
   // Per turn: its tool items, a Codex summary for the folded header, and whether it edited files.
   const turnWork=useMemo(()=>{
-    const map=new Map<string,{items:TimelineItem[];summary:string;edits:boolean}>();
+    const map=new Map<string,{items:TimelineItem[];summary:string;failed:number;edits:boolean}>();
     for(const [id,info] of turnModel.turns){
       const items:TimelineItem[]=[];for(let index=info.row+1;index<=info.end;index++){const row=rows[index];if(row?.kind==='activity')items.push(...row.items);}
-      map.set(id,{items,summary:items.length?summarizeActivity(items):'',edits:items.some(item=>item.data?.type==='fileChange')});
+      const summary=items.length?activitySummary(items):undefined;
+      map.set(id,{items,summary:summary?.detail??'',failed:summary?.failed??0,edits:items.some(item=>item.data?.type==='fileChange')});
     }
     return map;
   },[rows,turnModel]);
@@ -450,7 +455,8 @@ export function Timeline({ items, chatId, onScrolled, running, planMode=false }:
             {!hidden&&modelMarks.has(v.index)&&<ModelDivider ran={modelMarks.get(v.index)!}/>}
             {!hidden&&<AreaBoundary area="this message" scope="item" resetKey={row}><GalleryCoverage.Provider value={galleries.get(turnModel.rowTurn[v.index]??'')?.covered??NO_COVERAGE}><TimelineCard gallery={galleryByReply.get(row.id)?.paths} item={row} meta={row.kind!=='assistant'||finalReplies.has(row.id)} plan={row.kind==='assistant'&&row.id===planId} actions={actionsFor(row)} editing={editingFor(row)} tail={live&&v.index===rows.length-1} nextAt={row.kind==='reasoning'?rowStart(rows[v.index+1]):undefined}
               reveal={activeMatch?.rowIndex===v.index?activeMatch.itemId:undefined}
-              turn={info&&info.complete&&info.work>0?{durationMs:info.durationMs,open:isTurnOpen(info.id),onToggle:()=>setTurn(info.id,!isTurnOpen(info.id)),summary:turnWork.get(info.id)?.summary}:info&&!info.complete&&live&&info.id===turnModel.last?{live:rowStart(row)??''}:undefined}/></GalleryCoverage.Provider></AreaBoundary>}
+              turn={info&&info.complete&&info.work>0?{durationMs:info.durationMs,open:isTurnOpen(info.id),onToggle:()=>setTurn(info.id,!isTurnOpen(info.id)),summary:turnWork.get(info.id)?.summary,failed:turnWork.get(info.id)?.failed}:info&&!info.complete&&live&&info.id===turnModel.last?{live:rowStart(row)??''}:undefined}/></GalleryCoverage.Provider></AreaBoundary>}
+            {live && !hidden && v.index===rows.length-1 && <InlineSession chatId={chatId}/>}
             {(()=>{
               // Edits stay visible after a turn even when its work is folded (Codex/Cursor): one Edited row per file, full diffs.
               const turnId=turnEnds.get(v.index),end=turnId?turnModel.turns.get(turnId):undefined,work=turnId?turnWork.get(turnId):undefined;
@@ -469,6 +475,26 @@ export function Timeline({ items, chatId, onScrolled, running, planMode=false }:
 
 
 const NO_ITEMS:TimelineItem[]=[];
+function ConversationTitle({chat,folderPath}:{chat:Chat;folderPath?:string}) {
+  const [open,setOpen]=useState(false);
+  async function show(button:HTMLButtonElement) {
+    if(open)return;
+    const rect=button.getBoundingClientRect();
+    setOpen(true);
+    try { await openChatMenu(chat,rect.left,rect.bottom+4,'header',()=>requestRename(chat.id)); }
+    finally {
+      setOpen(false);
+      if(button.isConnected && document.activeElement===document.body)button.focus({preventScroll:true});
+    }
+  }
+  return <button type="button" className="conversation-title" title={folderPath?`${chat.title} — ${folderPath}`:chat.title}
+    aria-label={`Conversation actions for ${chat.title}`} aria-haspopup="menu" aria-expanded={open}
+    onClick={event=>void show(event.currentTarget)}
+    onKeyDown={event=>{if(event.key==='ArrowDown'){event.preventDefault();void show(event.currentTarget);}}}>
+    <span className="chat-head-title" dir="auto">{chat.title}</span><ChevronDown size={14} aria-hidden="true"/>
+  </button>;
+}
+
 export function ChatView(): React.ReactElement {
   const state = useStoreSlice('contextTelemetry','sending','showInlineFileDiffs','snapshot','timelines');
   const chat = activeChat();
@@ -476,6 +502,11 @@ export function ChatView(): React.ReactElement {
   const [scrolled,setScrolled]=useState(false);
   useEffect(()=>setScrolled(false),[chat?.id]);
   const liveItems=(chat&&state.timelines[chat.id]?.value)||NO_ITEMS;
+  useEffect(()=>{
+    if(!chat?.folderId || newChat.open || chat.status!=='completed')return;
+    const reply=liveItems.findLast(item=>item.kind==='assistant');
+    if(reply)return followReplyPull(chat.id,chat.folderId,reply.text);
+  },[chat?.id,chat?.folderId,chat?.status,newChat.open,liveItems]);
   // PER-14: "Reconnecting" only when the transport actually failed; a quiet provider on a healthy
   // transport is just running, and missed events resync from a snapshot instead of spinning forever.
   const stream=useStreamHealth(chat?.id,liveItems,!!chat&&chat.status==='running');
@@ -495,9 +526,7 @@ export function ChatView(): React.ReactElement {
     <div className="chat">
       <header className="chat-head" data-scrolled={scrolled||undefined}>
         <StatusDot status={headStatus} showLabel={headStatus!=='idle'&&headStatus!=='completed'} />
-        <span className="chat-head-title" dir="auto" title={folder ? `${chat.title} — ${folder.path}` : chat.title}>
-          {chat.title}
-        </span>
+        <ConversationTitle key={chat.id} chat={chat} folderPath={folder?.path}/>
         {folder && <span className="chat-head-folder" title={folder.path}><Folder size={12} aria-hidden="true"/>{folder.name}</span>}
         <CompareChip chatId={chat.id}/>
         {(headStatus==='reconnecting'||stream.transport!=='connected')&&<ReconnectingPill/>}

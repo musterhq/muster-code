@@ -3,6 +3,9 @@ import {
   MessagesSquare,
   Files as FileIcon,
   GitCompare,
+  GitBranch,
+  GitPullRequest,
+  ChevronRight,
   Globe,
   Pin,
   PinOff,
@@ -27,6 +30,7 @@ import {
   openDiff,
   openBrowserTab,
   openChangesTab,
+  openGitTab,
   openFile,
   openFilesTab,
   notifyError,
@@ -51,7 +55,7 @@ import {AttachmentTab} from './AttachmentTab';
 import {DiffView} from './DiffView';
 import {ConflictTab} from './ConflictTab';
 import {GitTab} from './GitTab';
-import {LazyBoundary,LazyDeviceTab,LazyScopedComputerTab} from '../lazyScreens';
+import {LazyBoundary,LazyPullRequestTab,LazyDeviceTab,LazyScopedComputerTab} from '../lazyScreens';
 import {AreaBoundary} from './AreaBoundary';
 import {ProcessesTab, openTerminalTab} from './ProcessesTab';
 import {BrowserTab} from './BrowserTab';
@@ -63,6 +67,7 @@ import {SideChatTab} from './SideChatTab';
 import {PluginUiTab} from './PluginUiTab';
 import {RichTab} from './RichTab';
 import {ensureArtifactSync, openSideChat, selectedText, sideChatBindingForTab} from '../artifacts';
+import {WorkspaceSearch} from './WorkspaceSearch';
 import {QuickOpenHost} from './QuickOpen';
 import type {FileContentMatch} from '../../shared/domains/files-protocol';
 import {Tip} from './Tooltip';
@@ -200,10 +205,12 @@ function TabBody({ tab, visible, onToggleResourceMaximize, resourceMaximized }: 
       return <BrowserTab owner={tab.id} profileId={tab.browserProfileId ?? 'personal'} initialUrl={tab.url} active={visible} onUrlChange={url=>updateBrowserTabUrl(tab.id,url)}/>;
     case 'files':
       return <FilesTab tab={tab} />;
+    case 'pullRequest':
+      if (tab.id.startsWith('pull:')) return <LazyBoundary label="pull request"><LazyPullRequestTab tab={tab}/></LazyBoundary>;
+      return <GitTab tab={tab}/>;
     case 'git':
     case 'changes':
     case 'history':
-    case 'pullRequest':
       // One Git surface per folder; older in-memory kinds render the same tab on their segment.
       return <GitTab tab={tab} />;
     case 'file':
@@ -235,13 +242,14 @@ function TabBody({ tab, visible, onToggleResourceMaximize, resourceMaximized }: 
 
 /** Every terminal surface is called "Terminal" (tab, tile, + menu, summary), whatever older saved titles say. */
 export function resourceTabTitle(tab: WorkspaceTab, folderName?: string): string {
+  if (tab.kind === 'pullRequest' && tab.id.startsWith('pull:')) return tab.title;
   if (tab.kind === 'git' || tab.kind === 'changes' || tab.kind === 'history' || tab.kind === 'pullRequest') return `Git · ${folderName ?? tab.title.replace(/^(?:Git|Changes|History) · /, '')}`;
   return tab.kind === 'processes' ? 'Terminal' : tab.title;
 }
 
 type Launcher = {label: string; icon: React.ReactNode; run: () => void};
 /**
- * Empty pane: Codex's four centred tiles (Changes, Browser, Terminal, Files), scoped to the chat or
+ * Workspace home with file and address search and shortcuts scoped to the chat or
  * the new-chat draft. A tile that cannot work here is left out and one line says why; nothing is inert.
  */
 function ResourceLaunchers({draft}: {draft?: {folderId?: string; projectId?: string}}): React.ReactElement {
@@ -272,13 +280,27 @@ function ResourceLaunchers({draft}: {draft?: {folderId?: string; projectId?: str
     try { await invoke('chat.update', {id: chat.id, folderId: picked.id}); notifySuccess(`${picked.name} attached · the next message runs there`); }
     catch (cause) { notifyError(cause); }
   };
-  return <div className="resource-empty">
+  const recent = folder && !draft ? recentlyClosedTabs().filter(tab=>tab.folderId===folder.id && tab.kind==='file').slice(0,4) : [];
+  return <div className="resource-empty"><div className="workspace-start">
+    <WorkspaceSearch key={folder?.id??'url'} folderId={folder?.id}/>
+    <div className="workspace-start-heading">Open</div>
     <div className="resource-launchers" role="group" aria-label="Open a resource" data-count={tiles.length}>
       {tiles.map(tile => <button key={tile.label} type="button" onClick={tile.run}>{tile.icon}<span>{tile.label}</span></button>)}
     </div>
+    {folder && <button type="button" className="workspace-git-link" aria-label={`Open Git workspace for ${folder.name}`}
+      onClick={()=>{showInDraft(`git:${folder.id}`);openGitTab(folder.id,folder.name,'review');}}>
+      <GitBranch size={17} aria-hidden="true"/><span><strong>Git workspace</strong><small>{folder.name} · Review changes and commit history</small></span><ChevronRight size={15} aria-hidden="true"/>
+    </button>}
+    {folder && <button type="button" className="workspace-git-link" aria-label={`Pull requests for ${folder.name}`}
+      onClick={()=>{showInDraft(`git:${folder.id}`);openGitTab(folder.id,folder.name,'pullLog');}}>
+      <GitPullRequest size={17} aria-hidden="true"/><span><strong>Pull requests</strong><small>Watch checks, reviews and merges</small></span><ChevronRight size={15} aria-hidden="true"/>
+    </button>}
+    {recent.length>0 && <div className="workspace-recent"><div className="workspace-start-heading">Recently closed</div>
+      {recent.map(tab=><button key={tab.id} type="button" onClick={()=>reopenClosedTab(tab)}><FileTypeIcon path={tab.path!}/><span>{tab.path}</span></button>)}
+    </div>}
     {reasons.length > 0 && <p className="resource-launchers-note">{reasons.join(' ')}</p>}
     {canAttach && <button type="button" className="resource-launchers-attach" onClick={() => void attach()}>Attach Folder…</button>}
-  </div>;
+  </div></div>;
 }
 
 /** Tabs that belonged to the chat on screen when New chat was pressed; the draft never shows them. */
@@ -361,7 +383,7 @@ export function Workspace({headerAction, onToggleResourceMaximize, resourceMaxim
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
-  if (tabs.length === 0) return <><div className="workspace-head workspace-head-empty">{headerAction}</div><ResourceLaunchers draft={draft.open ? draft.target : undefined}/><QuickOpenHost/></>;
+  if (tabs.length === 0) return <><div className="workspace-head workspace-head-empty"><span className="workspace-start-title">New tab</span><ResourceAddMenu/>{headerAction}</div><ResourceLaunchers draft={draft.open ? draft.target : undefined}/><QuickOpenHost/></>;
   const active = tabs.find((t) => t.id === state.activeTabId) ?? tabs[0];
   const folderNames = new Map((state.snapshot?.folders ?? []).map(folder => [folder.id, folder.name] as const));
   const titleOf = (tab: WorkspaceTab) => resourceTabTitle(tab, tab.folderId ? folderNames.get(tab.folderId) : undefined);

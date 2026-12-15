@@ -5,9 +5,57 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+- Keep reply text aligned with the composer on systems that reserve space for scrollbars.
+
+- Refresh the checkout warning as other chats start or finish and keep your draft ready to send.
+
+- Watch browser and computer work in the reply. Drag the preview out, scroll away to float it automatically, or open the same session in the workspace. The browser automatically yields to your clicks and typing, then resumes after a short idle period.
+
+- Follow the latest linked pull request and scheduled work from the chat list, including after closing the review tab.
+
+- Distinguish navigation and resource icons, fit more tabs beside a document, and show copy choices without moving the file toolbar.
+
+- Keep the computer and branch controls aligned under the composer when opening the summary or resizing the window.
+
+- Keep chart data and tables in the reply, align numeric columns, and move copy controls clear of headings. Line charts use lighter guides and whole ticks for integer steps.
+
+- On a paired phone, reconnect without stale file data, retry interrupted reads and show only the latest Find results.
+
+- Open conversation actions from the chat title. Sort and search sit beside the sidebar heading. The resource toggle follows the outer edge. Document controls now distinguish successful copies from clipboard errors.
+
+- The window toolbar groups history beside the sidebar controls. Narrow conversations keep secondary actions in the menu to leave room for the title. Chat titles and the sidebar heading have clearer emphasis. Saved sidebar widths are unchanged.
+
+- Muster Dark has warmer message bubbles, a lighter sidebar, brighter replies and a neutral composer. Sent messages now follow the chat text size in this theme.
+
+- The model setup prompt stays above the composer without covering the sidebar when the chat summary opens.
+
+- In narrow browser panes, page tools move below the address instead of squeezing it out.
+
+- Reply text and activity now line up with the composer as you resize the workspace, even in narrow splits. Arrows show which actions can expand before you hover.
+
+- Simple bar comparisons render directly in replies, with proportional bars and visible values. Hover or use the keyboard to reach the table, editor and downloads.
+
+- Short workflows appear directly in chat as colored steps and arrows. They reflow in splits. Expand to inspect the original diagram, edit the source or export it.
+
+- Wide diagrams open at a readable size in chat. Scroll to explore or choose Fit diagram for an overview. Folded activity keeps failed tool counts visible even in a split pane.
+
+- Paired phones can browse files, inspect source control and watch existing chat terminals. Acting devices can send terminal input and use Git. A selected commit preserves unrelated staged desktop edits.
+
+- Paired phones can browse active projects and tasks, check the owner and latest run, and open project conversations on the right computer. Folders with matching names stay separate. Requires updated desktop and mobile builds.
+
+- A streaming HTTP reply that ends before completion stays failed. Incomplete tool calls are discarded before they can change files.
+
+- Project dashboards show workspace and Ledger update times. Switching projects clears old totals. Task, agent and spend cards open the matching project tab.
+
+- Open a linked pull request in its own workspace tab. Summary shows the author, branches, checks and description. Changes opens the review diff.
+
+- Follow pull requests from the Git workspace. Watch checks, reviews and status changes, and revisit timestamped observations on this computer.
+
+- Find a file or URL in the empty workspace. Git review now keeps a filterable file tree beside one active diff and stacks them in smaller panes.
+
 - Editing and resending a message in a chat without an attached folder now keeps its existing workspace instead of starting in an empty directory. Follow-ups, retries and nested forks retain the same files after restarting; storage cleanup protects workspaces still used by surviving chats.
 
-- **The in-app browser can copy your Chrome sign-ins (macOS).** Each Chrome profile is copied into its own store in Muster, so two accounts on the same site never share a cookie jar, and a page opens in the store that holds a sign-in for it. macOS asks once whether Muster may read Chrome’s sign-in key; if you say no, nothing is copied. Cookie values are written straight into the store and never kept, logged or shown; only host names are remembered. This part adds the copying and the routing behind it; the Settings screen to start a copy comes next.
+- **The in-app browser can copy your Chrome sign-ins (macOS).** Each Chrome profile is copied into its own store in Muster, so two accounts on the same site never share a cookie jar, and a page opens in the store that holds a sign-in for it. macOS asks once whether Muster may read Chrome’s sign-in key; if you say no, nothing is copied. Cookie values are written straight into the store and never kept, logged or shown; only host names are remembered. Start a copy from Settings → Integrations → Browser sign-ins (Copy sign-ins, Copy again, Remove). A browser tab then opens in the Chrome profile that holds a sign-in for its page, the first address typed into a blank tab does the same, and a store you pick from the profile menu is never replaced; that menu lists each copied profile as “Chrome · <name>”. Tabs opened by agents are not moved yet.
 
 - `git push`, `git fetch`, `gh` and commit authors in agent shells and the terminal now use the GitHub account that can reach the repository's owner, with gh's active account left unchanged. A refused push names the account and the next try uses another one. Your own git config is never edited.
 
@@ -23,6 +71,7 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 - **Router chats keep the way they run.** A chat stays on Claude Code, the router's Messages API or the Codex client from its first turn, so a router that is slow to answer, or a combo that moves to another model, no longer restarts the conversation from a summary. It moves only when you pick a model that runs another way, or when its way can no longer run the turn (for example, Claude Code was removed). A goal set on a Claude Code chat now runs in that chat's Claude Code session.
 - **Router model catalogs stay small.** For a router chat on the Codex client, Muster now adds catalog entries only for the chat's model and its sub-agent model, not for every model the router lists. Each copy stays close to the size of your own catalog instead of about 50 MB. Old copies are removed too: Muster keeps the ones in use and a few recent ones (#914).
 - **Sidebar, tabs and activity look finished.** Tool steps in a chat's activity use small unboxed marks, the sidebar's toolbar and footer line up, folder rows show a focus ring from the keyboard, a pinned tab's close button shows when it has focus, and reduced motion now reaches the workspace tabs under the system setting too.
+- **Fast mode, only when your credits cover it.** Models that offer a faster tier now have a Use Fast when available switch in the model picker, and a default for all chats in Settings › General. It is off until you turn it on, keeps the model and reasoning level, and can use more credits than standard speed. Muster asks for Fast only when the chat's own account reports credits and the reading is recent; otherwise the message goes at standard speed and the composer says why, and a sent message is never resent to change speed. The status card shows credits apart from rate limits, and the model button says Fast or Fast paused.
 
 ## 0.3.20
 

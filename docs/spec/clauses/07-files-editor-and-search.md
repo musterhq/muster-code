@@ -16,6 +16,8 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-07-954A](07-files-editor-and-search.md#mus-spec-07-954a) | The address field resolves local file matches and URLs. Escape clears the query. Git opens the current folder directly in review and existing launches remain available. | [`a new workspace searches files and URLs and exposes Git before opening a tab`](../../../packages/agent-app/tests/resource-pane-components.tsx) |
+| [MUS-SPEC-07-959B](07-files-editor-and-search.md#mus-spec-07-959b) | Copy feedback reports the actual clipboard outcome. | [`the document copy glyph confirms only a successful clipboard write`](../../../packages/agent-app/tests/file-viewer-parity.tsx) |
 | [MUS-SPEC-07-630A](07-files-editor-and-search.md#mus-spec-07-630a) | After "Load full file" on a 21,184-line file, fewer than 100 rows and 500 elements are on the page, rows keep their height, the table reports every row to assistive tech, a scrollbar jump paints rows in the same frame, and no task runs longer than 50ms. | [`a 21,184-line file loads in full with bounded rows, and selection, copy and find still work`](../../../packages/agent-app/tests/virtual-file-source.browser.tsx) |
 | [MUS-SPEC-07-630B](07-files-editor-and-search.md#mus-spec-07-630b) | Copy returns the exact source text, including lines that are not on the page, for forward, backward and spacer-ending selections and Select All; "Add to chat" keeps the text and line bounds. | [`a 21,184-line file loads in full with bounded rows, and selection, copy and find still work`](../../../packages/agent-app/tests/virtual-file-source.browser.tsx) |
 | [MUS-SPEC-07-630C](07-files-editor-and-search.md#mus-spec-07-630c) | Find counts matches in the whole file, Next and Previous scroll to an off-screen match (up and sideways) and the page stays at fewer than 100 rows. | [`a 21,184-line file loads in full with bounded rows, and selection, copy and find still work`](../../../packages/agent-app/tests/virtual-file-source.browser.tsx) |
@@ -547,4 +549,26 @@ Boundaries:
 - Test: `packages/agent-app/tests/ssh-workspaces-147.test.ts::a dropped connection shows offline, fails fast and reconnects`
 - Environment: Node test runner with the real agent service, a temp data folder and a temp HOME; a stand-in `ssh` and `ssh-keyscan` on PATH (`tests/fixtures/fake-ssh/`) that run the remote commands under /bin/sh on this machine. No network, no real host.
 - Known gaps: The automatic retry timer is not waited for; reconnecting on the next call is what is checked.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-07-954a"></a>
+#### MUS-SPEC-07-954A: a new workspace searches files and URLs and exposes Git before opening a tab
+
+- Precondition: A chat in a repository with a modified source file and renamed documentation.
+- Action: Open the resource pane, search, then inspect Git changes.
+- Expected result: The address field resolves local file matches and URLs. Escape clears the query. Git opens the current folder directly in review and existing launches remain available.
+- Test: `packages/agent-app/tests/resource-pane-components.tsx::a new workspace searches files and URLs and exposes Git before opening a tab`
+- Environment: Renderer harness and separate local Electron walkthrough.
+- Known gaps: No hosted repository mutation.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-07-959b"></a>
+#### MUS-SPEC-07-959B: Clipboard feedback on a rendered file
+
+- Precondition: A Markdown document in the workspace.
+- Action: Copy the document once successfully, then with a clipboard failure.
+- Expected result: The confirmation check appears only after a successful copy. Failure has a distinct accessible message and no success check.
+- Test: `packages/agent-app/tests/file-viewer-parity.tsx::the document copy glyph confirms only a successful clipboard write`
+- Environment: Renderer and a controlled clipboard bridge.
+- Known gaps: No global clipboard changes.
 - Evidence: UNVERIFIED

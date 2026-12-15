@@ -16,6 +16,7 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-02-931A](02-turns-streaming-and-queue.md#mus-spec-02-931a) | The duration and failure count remain readable in a narrow chat. Both disclosures open to the individual events. | [`Folded work keeps the failure count visible`](../../../packages/agent-app/tests/reading.browser.tsx) |
 | [MUS-SPEC-02-386A](02-turns-streaming-and-queue.md#mus-spec-02-386a) | Each failure has a notice. A live countdown precedes each of two continuations on the saved thread; the original request is not resent. After the third failure it stops without arming another retry system. | [`mid-turn 429 and 5xx show failure and countdown then continue the same thread, at most twice`](../../../packages/agent-app/tests/mid-turn-recovery-386.test.ts) |
 | [MUS-SPEC-02-386B](02-turns-streaming-and-queue.md#mus-spec-02-386b) | The countdown is cancelled, the chat is interrupted, and the provider receives no continuation. | [`Stop cancels a mid-turn continuation countdown and does not resend`](../../../packages/agent-app/tests/mid-turn-recovery-386.test.ts) |
 | [MUS-SPEC-02-386C](02-turns-streaming-and-queue.md#mus-spec-02-386c) | One continuation on the saved thread asks for a reply; its final answer is saved even though an earlier attempt streamed commentary. The transcript has one original user message. | [`a tool-only completion gets one finish-up continuation and the new final answer is saved`](../../../packages/agent-app/tests/mid-turn-recovery-386.test.ts) |
@@ -977,4 +978,15 @@ Boundaries:
 - Test: `packages/agent-app/tests/ssh-agents-147.test.ts::a dropped connection interrupts the run with a sentence, and the next run ends what was left on the host`
 - Environment: Node test runner with the real agent service (Claude Code, Codex and ACP routes whose local binaries do not exist), a temp data folder and a temp HOME; a stand-in `ssh` on PATH (`tests/fixtures/fake-ssh/`) that runs the remote commands under /bin/sh on this machine with a host PATH of its own, relays reverse forwards over real 127.0.0.1 sockets, and starts each session in its own process group; the fake Claude Code (`fake-ssh/fake-claude.cjs`), the fake Codex app-server and the fake ACP agent "installed on the host". No network, no real host.
 - Known gaps: A CLI left running on a host whose connection never comes back is only ended by the next run of that chat.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-02-931a"></a>
+#### MUS-SPEC-02-931A: Folded work keeps the failure count visible
+
+- Precondition: A desktop reply in a split chat, with a wide chat alongside for comparison.
+- Action: Expand a completed turn containing several kinds of work and one failed command, then open its activity.
+- Expected result: The duration and failure count remain readable in a narrow chat. Both disclosures open to the individual events.
+- Test: `packages/agent-app/tests/reading.browser.tsx::Folded work keeps the failure count visible`
+- Environment: Headless Chrome in both themes.
+- Known gaps: Synthetic events, no live provider.
 - Evidence: UNVERIFIED

@@ -6,6 +6,7 @@
  *  - Budget and the Dashboard, which never show a fake $0;
  *  - the import mapping step.
  *  No intervals anywhere. Never pass DOM nodes to assert.equal. */
+import {check} from './dom-check.ts';
 import {createRequire} from 'node:module';
 import assert from 'node:assert/strict';
 import {setTimeout as delay} from 'node:timers/promises';
@@ -50,10 +51,11 @@ const project={id:'p1',name:'OSSMANAGER',goal:'',folderIds:['f1'],primaryFolderI
 const work={tasks:{items:[],truncated:false},decisions:{items:[],truncated:false},activity:{items:[],truncated:false},scheduler:{autoDispatch:false,paused:false,concurrency:2,budgetMinutes:30,permissionMode:'workspace',updatedAt:null},instructions:{version:0,text:'',updatedAt:null},context:{version:1,goalVersion:1,instructionsVersion:0,decisions:0,headSha:null,label:'goal v1'},coordinator:{chatId:null,proposals:[]},dispatching:[]};
 let teamSettings={requireHireApproval:false,keyPrefix:null as string|null,monthlyBudgetUsd:null as number|null};
 const calls:{command:string;input:any}[]=[];
+let ledgerRead: (()=>Promise<typeof dashboard>) | undefined;
 (window as any).muster={subscribe(){return()=>{};},async invoke(command:string,input:any){calls.push({command,input});
   if(command==='paperclip.snapshot')return snapshot;
   if(command==='paperclip.watch')return {live:'events'};
-  if(command==='paperclip.dashboard')return dashboard;
+  if(command==='paperclip.dashboard')return ledgerRead ? ledgerRead() : dashboard;
   if(command==='paperclip.task.create')return {...task('t9','OSS-4',input.title,'todo'),started:input.start?{chatId:'c9',runId:'r9',worktree:'/w',branch:'muster/oss-4'}:undefined};
   if(command==='paperclip.list')return {kind:input.kind,rows:[],note:''};
   if(command==='project.members.add')return {id:'m-new',projectId:'p1',name:input.name,kind:'agent',role:'agent',maxPermission:null,folderIds:null,secrets:[],revokedAt:null,local:false,createdAt:now,updatedAt:now,title:input.title,reportsTo:input.reportsTo,runner:input.runner,instructions:input.instructions,pendingAt:null};
@@ -231,6 +233,17 @@ assert.equal((document.getElementById('pp-token-budget-input') as HTMLInputEleme
 assert.deepEqual(calls.filter(c=>c.command==='paperclip.dashboard').at(-1)!.input.projectId,'p1');
 assert.equal(text('.pp-budget-grid .dash-value')[0],'Unpriced');
 assert.ok(!text('.pp-budget').join(' ').includes('$0.00'),'no fake $0');
+// Spec: MUS-SPEC-12-948A (docs/spec/clauses/12-projects-orgs-and-tasks.md#mus-spec-12-948a)
+await check('project dashboard tiles open the current project roster and tasks', async()=>{
+  for(const [index,tab] of [[0,'roster'],[1,'tasks']] as const) {
+    await click(document.querySelector('#pp-tab-dashboard'));
+    assert.match(text('.dash-scope')[0]??'',/OSSMANAGER/);
+    const stamp=document.querySelector('.dash-scope time');
+    assert.equal(stamp?.getAttribute('dateTime')??stamp?.getAttribute('datetime'),now);
+    await click(document.querySelectorAll('.dash-tile')[index]);
+    assert.equal(document.querySelector('#pp-tab-'+tab)?.getAttribute('aria-selected'),'true');
+  }
+});
 root.unmount();
 
 // --- Dashboard -----------------------------------------------------------------------------------------------------------------------
@@ -248,6 +261,21 @@ assert.ok(document.querySelectorAll('.dash-bar rect[data-tone="ok"]').length>=2,
 assert.deepEqual(text('.dash-legend li').slice(0,3),['Succeeded','Failed','Other']);
 assert.equal(text('.dash-activity .ws-row-title')[0],'Added CTO as Chief Technology Officer');
 assert.equal(text('.dash-task .ws-key').length,3);
+// Spec: MUS-SPEC-12-948B (docs/spec/clauses/12-projects-orgs-and-tasks.md#mus-spec-12-948b)
+await check('switching dashboards never shows another project’s ledger results',async()=>{
+  const read=Promise.withResolvers<typeof dashboard>();
+  ledgerRead=()=>read.promise;
+  root2.render(<DashboardPage snapshot={snapshot as any} projectId="p1" nav={nav}/>);
+  await delay(60);
+  assert.equal(text('.dash-tile .dash-value')[2],'…');
+  assert.equal(text('.dash-activity .ws-row-title').length,0);
+  read.reject(new Error('Ledger offline'));
+  await delay(60);
+  assert.equal(text('.dash-tile .dash-value')[2],'Unavailable');
+  ledgerRead=undefined;
+  await click([...document.querySelectorAll('.dash button')].find(button=>/retry|try again/i.test(button.textContent??'')));
+  assert.equal(text('.dash-tile .dash-value')[2],'Unpriced');
+});
 root2.unmount();
 
 // --- Import mapping --------------------------------------------------------------------------------------------------------------------

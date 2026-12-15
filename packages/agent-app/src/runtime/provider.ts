@@ -35,6 +35,8 @@ import {claudeLaneAllowed, LANE_DROPPED_SERVERS, withoutUnavailableToolNotes} fr
 import {SANDBOX_MCP_SERVER} from '../shared/sandbox-routes.ts';
 import {routeSandboxNote} from './sandbox-note.ts';
 import {shellAccountEnvironment} from './git-shell-accounts.ts';
+import {fastDecision, fastReport, serviceTierForTurn, type FastDecision, type FastReport} from '../shared/fast-mode.ts';
+import {fastCoverageFor, noteAccountEvent, type CoverageQuery} from './fast-coverage.ts';
 
 /** Identity of the test-only route `createProviderAdapter({available})` builds. */
 export const FIXTURE_PROVIDER = {id: 'fixture', bindingId: 'fixture-binding', model: 'fixture-model'} as const;
@@ -75,6 +77,11 @@ export interface ProviderInput {
   /** #910: your own window for the chat's model (Settings › Models). With the catalog or listing window it is what an engine
    *  that does not know the model is told (Claude Code's window variables, Codex's window and catalog entry). */
   userContextWindow?: number;
+  /** #920: the person turned Fast on for this message. Only a Codex route whose model lists a faster tier and whose own account
+   *  confirms credits asks for it; every other route or state runs at standard speed. Never changes the model or reasoning. */
+  fast?: boolean;
+  /** #920: what the Fast check decided before dispatch (also when Fast is off for a model that has the tier). */
+  onFastDecision?(decision: FastDecision): void;
   /** The user's request names a ChatGPT connector; Codex apps stay loaded for this chat from then on. */
   connectorsRequested?: boolean;
   /** #756: the connectors this turn named (see requestedConnectorNames); only these load on a model without tool search. */
@@ -130,6 +137,9 @@ export interface ProviderAdapter {
   nativeThread?(chatId: string): {threadId: string; providerId: string; bindingId: string} | undefined;
   /** Calls a method on the chat's live Codex session. Throws NativeUnavailableError when none holds the thread. */
   nativeCall?(chatId: string, method: string, params: Record<string, unknown>, timeoutMs?: number): Promise<Record<string, unknown>>;
+  /** #920: whether Fast applies to this model on this provider's current account, with the account's credits. Reads credits from
+   *  the route's own account (no model call, nothing is sent to a model) and never throws. Undefined when the provider has no route. */
+  fastStatus?(input: {providerId: string; model: string; cwd: string}): Promise<FastReport | undefined>;
   /** Host-level app-server call not tied to a chat (project/*), through a one-shot process. */
   nativeQuery?(method: string, params: Record<string, unknown>, timeoutMs?: number): Promise<Record<string, unknown>>;
   /** Events the chat's live session reports while Muster has no run in flight: turns the app-server starts
@@ -528,6 +538,20 @@ export function createProviderAdapter(options: { core?: CoreClient; available?: 
         const commands=new Map<string,{params:Record<string,unknown>;item:Record<string,unknown>;turnId:string;output:string}>();
         const model = model0;
         const reasoning = input.reasoningEffort ?? 'medium';
+        // #920: faster processing is opt-in and confirmed against this route's own account before the turn is dispatched. The
+        // check never throws and never delays a turn that did not ask for Fast. Nothing here retries a dispatched turn.
+        const fastModel = input.remote ? undefined : route.info.models.find(entry => entry.id === model0)?.fast;
+        const fastQuery = client().queryCodexAppServer as CoverageQuery | undefined;
+        const fastRoute = {providerId: route.info.id, bindingId};
+        // The snapshot is read first: its age is measured against the time of the decision, after the read.
+        const fastCoverage = input.fast && fastModel && !input.remote && typeof fastQuery === 'function'
+          ? await fastCoverageFor({...fastRoute, command: route.command, env: {MUSTER_PROVIDER_NODE: node.node, ...node.env, ...routeEnv}, cwd: input.cwd}, fastQuery)
+          : undefined;
+        const fastCheck: FastDecision = input.remote && input.fast
+          ? {request: false, status: 'unsupported', reason: 'Fast reads credits from a local account, so it is not used on a remote host. This message uses standard speed.'}
+          : fastDecision({enabled: !!input.fast, model: fastModel, route: fastRoute, coverage: fastCoverage, now: Date.now()});
+        const serviceTier = serviceTierForTurn(fastModel, fastCheck);
+        if (input.fast || serviceTier !== undefined) input.onFastDecision?.(fastCheck);
         const developerInstructions = runInstructions(input.chat.mode, input.developerInstructions, true, providerAccessPolicy(input.chat).permissionMode);
         const split = splitSecretOverrides(input.configOverrides);
         const extraOverrides = Object.entries(split.args).filter(([name]) => /^[A-Za-z0-9_.-]{1,128}$/.test(name) && !/^(sandbox|approval_policy)/.test(name)).map(([name, value]) => `${name}=${JSON.stringify(value)}`);
@@ -584,6 +608,7 @@ export function createProviderAdapter(options: { core?: CoreClient; available?: 
               && (!session.threadId || !params.threadId || params.threadId === session.threadId)) {
               if (itemEvent) reconnect.progress(); else reconnect.observe(params);
             }
+            if (method.startsWith('account/')) noteAccountEvent(route.info.id, bindingId, method, params);
             input.onEvent(method,params);
             const item=params.item as Record<string,unknown>|undefined;
             if(method==='item/completed'&&item?.type==='commandExecution'&&typeof item.id==='string'&&typeof params.turnId==='string'){
@@ -614,6 +639,7 @@ export function createProviderAdapter(options: { core?: CoreClient; available?: 
           // #910: the core names why (a thread the app-server cannot find); an older core names nothing, and means the same.
           ...(input.onThreadReset ? { onThreadReset: (previousThreadId: string, reason?: 'missing-thread') => lateCancellation() ? undefined : input.onThreadReset?.(previousThreadId, reason ?? 'missing-thread') } : {}),
           keepAlive: true, threadId,
+          ...(serviceTier !== undefined ? {serviceTier} : {}),
           // Codex keeps a turn's collaboration mode for later turns and for sub-agents spawned
           // in them. Leaving Plan must reset it explicitly, or "Execute plan" workers stay in
           // Plan mode and can only describe patches (F53).
@@ -676,6 +702,20 @@ export function createProviderAdapter(options: { core?: CoreClient; available?: 
         if (session.retired && !session.stop && sessions.get(input.chat.id) === session) sessions.delete(input.chat.id);
         session.finish();
       }
+    },
+    async fastStatus({providerId, model, cwd}) {
+      if (disposed) return undefined;
+      const route = instances().find(instance => instance.info.id === providerId && instance.info.available);
+      if (!route) return undefined;
+      const tier = route.info.models.find(entry => entry.id === model)?.fast;
+      const bindingId = route.info.bindingId ?? route.info.id, routeKey = {providerId: route.info.id, bindingId};
+      let coverage;
+      const query = tier ? client().queryCodexAppServer as CoverageQuery | undefined : undefined;
+      if (tier && typeof query === 'function') {
+        const node = providerNode();
+        coverage = await fastCoverageFor({...routeKey, command: route.command, env: {MUSTER_PROVIDER_NODE: node.node, ...node.env, ...route.env}, cwd}, query);
+      }
+      return fastReport({model: tier, route: routeKey, coverage, now: Date.now()});
     },
     nativeThread(id) {
       const session = sessions.get(id);

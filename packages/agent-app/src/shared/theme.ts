@@ -29,8 +29,8 @@ export interface Theme { id: string; name: string; base: ThemeBase; tokens: Them
  *  a custom theme can be exported complete. */
 export const BASE_TOKENS: Record<ThemeBase, Record<TokenKey, string>> = {
   dark: {
-    'bg': '#0e0e0e', 'bg-raised': '#161616', 'bg-hover': 'rgb(255 255 255 / 5.5%)', 'bg-active': 'rgb(255 255 255 / 8%)',
-    'hairline': 'rgb(255 255 255 / 6%)', 'nav-material': 'rgb(8 8 8 / 74%)', 'nav-solid': '#0c0c0c',
+    'bg': '#111111', 'bg-raised': '#161616', 'bg-hover': 'rgb(255 255 255 / 5.5%)', 'bg-active': 'rgb(255 255 255 / 8%)',
+    'hairline': 'rgb(255 255 255 / 6%)', 'nav-material': 'rgb(24 24 24 / 90%)', 'nav-solid': '#181818',
     'text': '#e8e8e8', 'text-strong': '#ffffff', 'text-dim': 'rgb(232 232 232 / 72%)', 'text-faint': 'rgb(232 232 232 / 48%)',
     'accent': '#91abc2', 'link': '#7cb7ff',
     'file-blue': '#6aa8ff', 'file-yellow': '#e6c35c', 'file-green': '#8fd16a', 'file-red': '#f07a6b', 'file-purple': '#c79bf2', 'file-teal': '#5cc8c4',

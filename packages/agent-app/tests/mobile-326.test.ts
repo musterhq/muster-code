@@ -801,6 +801,7 @@ function twoModels() {
 }
 const snapshot = (d: Desktop) => d.service.invoke('app.snapshot', undefined);
 
+// Spec: MUS-SPEC-23-933B (docs/spec/clauses/23-mobile.md#mus-spec-23-933b)
 // Spec: MUS-SPEC-23-11A (docs/spec/clauses/23-mobile.md#mus-spec-23-11a)
 test('a phone starts a new chat in a folder or project with the chosen provider and model, and it appears on the desktop', async t => {
   const {provider, models} = twoModels();
@@ -833,6 +834,9 @@ test('a phone starts a new chat in a folder or project with the chosen provider 
   const inProject = (await snapshot(d)).chats.find(entry => entry.id === second.chat.id);
   assert.deepEqual({projectId: inProject?.projectId, model: inProject?.model}, {projectId: project.id, model: 'fake-model'});
   assert.equal(second.chat.place, 'Launch');
+  const {chats} = await client.call('chats.list', {});
+  assert.equal(chats.find(row => row.id === second.chat.id)?.projectId, project.id);
+  assert.equal(chats.find(row => row.id === chat.id)?.projectId, undefined);
 });
 
 // Spec: MUS-SPEC-23-11B (docs/spec/clauses/23-mobile.md#mus-spec-23-11b)
@@ -1117,4 +1121,34 @@ test('the LAN listener binds only private-network addresses, and the link carrie
     assert.equal(parsePairingLink(formatPairingLink({...base, lan: bad})).lan, undefined, `${bad} is dropped`);
   }
   assert.equal(parsePairingLink(formatPairingLink({...base, lan: Array.from({length: 6}, (_, i) => `10.0.0.${i + 1}:7481`)})).lan?.length, 4, 'at most four addresses');
+});
+
+// Spec: MUS-SPEC-23-951A (docs/spec/clauses/23-mobile.md#mus-spec-23-951a)
+test('a read-only phone browses a local task and opens its latest run without starting work', async t => {
+  const d = await desktop(t, quick().provider);
+  const work = await mkdtemp(join(tmpdir(), 'muster-phone-tasks-'));
+  t.after(() => rm(work, {recursive: true, force: true}));
+  const folder = await d.service.invoke('folder.add', {path: work});
+  const project = await d.service.invoke('project.create', {name: 'Dispatch', goal: 'Private goal', folderIds: [folder.id]});
+  const task = await d.service.invoke('project.tasks.create', {projectId: project.id, title: 'Count orders', acceptance: 'Private checklist', dependencies: []});
+  const {client} = await pair(t, d);
+  assert.equal(client.access, 'read-only');
+  const list = await client.call('projects.list', {});
+  assert.deepEqual(list.projects, [{id:project.id, name:'Dispatch'}]);
+  const load = () => client.call('projects.tasks', {projectId:project.id});
+  const initial = await load();
+  assert.equal(initial.tasks[0]?.title, 'Count orders');
+  assert.equal(initial.tasks[0]?.run, null);
+  assert.equal((await snapshot(d)).chats.length, 0);
+  const started = await d.service.invoke('project.tasks.start', {projectId:project.id, id:task.id, revision:0, requestId:'desktop-initiated', folderId:folder.id});
+  await until(async () => (await load()).tasks[0]?.run?.status === 'completed', 'desktop run finished');
+  const result = await load();
+  assert.equal(result.tasks[0]?.run?.chatId, started.chatId);
+  assert.equal(result.tasks[0]?.state, 'implemented');
+  assert.equal((await client.call('chat.open', {id:started.chatId})).chat.id, started.chatId);
+  assert.equal(JSON.stringify([list,initial,result]).includes(work),false);
+  assert.doesNotMatch(JSON.stringify(result), /Private checklist|Private goal/);
+  await d.service.invoke('project.archive', {id:project.id});
+  assert.equal((await rejection(load())).code,'not-found');
+  assert.equal((await client.call('projects.list',{})).projects.length,0);
 });

@@ -244,12 +244,14 @@ export function openAICompatibleAdapter(options: HttpOptions & {tools?: boolean}
   }, async (response, emit) => {
     let usage: Record<string, unknown> | undefined;
     const pending = new Map<number, ToolCall>();
-    let argumentBytes = 0;
+    let argumentBytes = 0, complete = false;
     for await (const {data} of sseEvents(response.body!)) {
-      if (data === '[DONE]') break;
-      let chunk: {choices?: Array<{delta?: {content?: unknown; reasoning_content?: unknown; reasoning?: unknown; tool_calls?: Array<{index?: number; id?: string; function?: {name?: string; arguments?: string}}>}}>; usage?: {prompt_tokens?: unknown; completion_tokens?: unknown; total_tokens?: unknown}; error?: {message?: unknown}};
+      if (data === '[DONE]') { complete = true; break; }
+      let chunk: {choices?: Array<{finish_reason?: string | null; delta?: {content?: unknown; reasoning_content?: unknown; reasoning?: unknown; tool_calls?: Array<{index?: number; id?: string; function?: {name?: string; arguments?: string}}>}}>; usage?: {prompt_tokens?: unknown; completion_tokens?: unknown; total_tokens?: unknown}; error?: {message?: unknown}};
       try { chunk = JSON.parse(data); } catch { continue; }
       if (chunk.error) throw new Error(`${options.label} error: ${typeof chunk.error.message === 'string' ? chunk.error.message.slice(0, 300) : 'stream failed'}`);
+      const reason = chunk.choices?.[0]?.finish_reason;
+      if (reason === 'stop' || reason === 'tool_calls' || reason === 'function_call') complete = true;
       const delta = chunk.choices?.[0]?.delta;
       if (typeof delta?.content === 'string' && delta.content) emit(delta.content);
       const reasoning = delta?.reasoning_content ?? delta?.reasoning;
@@ -264,8 +266,11 @@ export function openAICompatibleAdapter(options: HttpOptions & {tools?: boolean}
         if (call.arguments.length > 1024 * 1024 || argumentBytes > MAX_ARGUMENT_BYTES_PER_STREAM || (!pending.has(index) && pending.size >= MAX_PENDING_CALLS)) throw new Error(`${options.label} sent too many or oversized tool calls.`);
         pending.set(index, call);
       }
+      if (reason === 'length' || reason === 'content_filter') throw new Error('The provider cut the reply short before completion. Review the partial output before retrying.');
       if (chunk.usage) usage = {inputTokens: chunk.usage.prompt_tokens, outputTokens: chunk.usage.completion_tokens, totalTokens: chunk.usage.total_tokens};
     }
+    // A clean socket close can still truncate a reply, even after syntactically valid tool arguments.
+    if (!complete) throw new Error('The stream ended before completion. The provider may have received the request. Review the partial output before retrying.');
     const calls = [...pending.entries()].sort((a, b) => a[0] - b[0]).map(([, call], position) => ({...call, id: call.id || `call_${position}_${randomUUID().slice(0, 8)}`})).filter(call => call.name);
     return {usage, calls};
   }, options.tools === false ? undefined : {endpoint: options.endpoint}), ask(input.model)); }};
@@ -295,7 +300,7 @@ export function anthropicAdapter(options: Omit<HttpOptions, 'endpoint' | 'label'
       headers: {'content-type': 'application/json', accept: 'text/event-stream', 'x-api-key': options.apiKey() ?? '', 'anthropic-version': '2023-06-01'},
       body: body()});
   }, async (response, emit) => {
-    let input_tokens: unknown, output_tokens: unknown;
+    let input_tokens: unknown, output_tokens: unknown, complete = false;
     for await (const {event, data} of sseEvents(response.body!)) {
       let payload: {type?: string; delta?: {type?: string; text?: unknown; thinking?: unknown}; message?: {usage?: {input_tokens?: unknown; output_tokens?: unknown}}; usage?: {output_tokens?: unknown}; error?: {message?: unknown}};
       try { payload = JSON.parse(data); } catch { continue; }
@@ -305,8 +310,9 @@ export function anthropicAdapter(options: Omit<HttpOptions, 'endpoint' | 'label'
       if (type === 'content_block_delta' && payload.delta?.type === 'text_delta' && typeof payload.delta.text === 'string') emit(payload.delta.text);
       if (type === 'content_block_delta' && payload.delta?.type === 'thinking_delta' && typeof payload.delta.thinking === 'string') input.onReasoning(payload.delta.thinking);
       if (type === 'message_delta' && payload.usage?.output_tokens !== undefined) output_tokens = payload.usage.output_tokens;
-      if (type === 'message_stop') break;
+      if (type === 'message_stop') { complete = true; break; }
     }
+    if (!complete) throw new Error('The stream ended before completion. The provider may have received the request. Review the partial output before retrying.');
     return typeof input_tokens === 'number' ? {usage: {inputTokens: input_tokens, outputTokens: typeof output_tokens === 'number' ? output_tokens : 0}} : undefined;
   }), ask(input.model)); }};
 }

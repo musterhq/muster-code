@@ -281,3 +281,19 @@
 .office-live-status[data-state=failed] {color:var(--text-dim);}
 .file-view .office-live-status {padding:4px 12px;}
 .native-preview-toolbar .office-live-status {padding:0;margin-left:auto;}
+
+/* Keep the location and document tools on the same baseline as the workspace tabs. */
+.file-view .file-head { gap:6px; padding:7px 9px; min-height:46px; flex-wrap:wrap; }
+.file-view .file-breadcrumbs-row, .file-view .file-view-switch button, .file-view .file-head .icon-button, .file-view .file-head .open-in {
+  height:32px; border-radius:var(--radius-full); background:color-mix(in srgb,var(--text) 7%,var(--bg)); color:var(--text-dim);
+}
+.file-view .file-breadcrumbs-row { min-width:min(145px,100%); padding-right:8px; }
+.file-view .file-head .icon-button { width:32px; }
+.file-view .file-head .icon-button.file-copy-path { width:54px; gap:7px; }
+.file-view .file-head .icon-button svg { stroke-width:1.75; }
+.file-view .file-breadcrumbs svg { transform:rotate(-28deg); }
+.file-view .file-breadcrumbs .crumb-current { flex:0 1 auto; min-width:4ch; }
+.file-view .file-breadcrumbs .crumb:not(.crumb-fold) { flex-shrink:4; }
+.file-view .file-view-switch button { padding:0 12px; color:var(--text); }
+.file-view .file-head :is(.icon-button,.file-view-toggle,.open-in):hover { color:var(--text-strong); background:var(--bg-active); }
+.file-view .file-copy-status { max-width:100%; overflow:hidden; text-overflow:ellipsis; }

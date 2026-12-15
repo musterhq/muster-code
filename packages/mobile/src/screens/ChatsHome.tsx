@@ -11,6 +11,7 @@ import {Icon} from '../components/Icon';
 import {EdgeFade, Glass} from '../components/v3';
 import {size, space, themed, type, useTheme} from '../theme';
 import {ChatsScreen, type ChatSource} from './ChatsScreen';
+import {ProjectSwitcher, ProjectTasks} from './ProjectTasks';
 import {EmptyArt} from './Moments';
 
 export interface ComputersProps {
@@ -52,16 +53,22 @@ export function LargeTitle({title, children, actions}: {title: string; children?
   );
 }
 
-export function ChatsHome(props: ComputersProps & {onOpen(chatId: string, computerId: string): void; onNew?(): void; searching?: boolean}) {
+export function ChatsHome(props: ComputersProps & {projects?: boolean; onOpen(chatId: string, computerId: string): void; onNew?(): void; searching?: boolean}) {
   const styles = useStyles();
   const {computers, selectedId, showAll, onPair, onOpen, onNew, searching} = props;
   const selected = computers.find(view => view.id === selectedId) ?? computers[0];
   const sources = (showAll ? computers : selected ? [selected] : []).map(sourceOf).filter((source): source is ChatSource => source !== null);
-  const header = <LargeTitle title="Chats" actions={onNew ? [{icon: 'compose', label: 'New chat', onPress: onNew}] : []}><ComputerHeader {...props} /></LargeTitle>;
+  const [tasks,selectTasks] = useState(false);
+  const title = <LargeTitle title={props.projects ? 'Projects' : 'Chats'} actions={onNew ? [{icon: 'compose', label: 'New chat', onPress: onNew}] : []}><ComputerHeader {...props} /></LargeTitle>;
+  const header = props.projects ? <View>{title}<ProjectSwitcher tasks={tasks} select={selectTasks}/></View> : title;
   return (
     <View style={styles.screen}>
-      {sources.length ? <ChatsScreen sources={sources} onOpen={onOpen} header={header} searching={Boolean(searching)}
-        empty={<View style={styles.center}>
+      {sources.length && props.projects && tasks ? <ProjectTasks sources={sources} header={header} onOpen={onOpen}/> : sources.length ? <ChatsScreen projects={props.projects} sources={sources} onOpen={onOpen} header={header} searching={Boolean(searching)}
+        empty={props.projects ? <View style={styles.center}>
+          <EmptyArt />
+          <Text style={styles.emptyTitle}>No project chats to show</Text>
+          <Text style={styles.text}>Chats started in a project appear here. Older desktop versions may only show them in Chats.</Text>
+        </View> : <View style={styles.center}>
           <EmptyArt />
           <Text style={styles.emptyTitle}>Start your first chat</Text>
           <Text style={styles.text}>{`It runs on ${selected?.name ?? 'your computer'}. Chats you start on the computer appear here live.`}</Text>

@@ -77,6 +77,9 @@ interface Entry {
   frozen?:boolean;
   /** Last time an agent tool drove this tab; it is exempt from freeze/discard while recent. */
   agentUsedAt?:number;
+  localInputUntil?:number;
+  localInputTimer?:ReturnType<typeof setTimeout>;
+  sendingAgentInput?:boolean;
   /** #843: a login was filled here; its history is saved without page (form) state. */
   secretFilled?:boolean;
 }
@@ -236,6 +239,7 @@ export class BrowserWorkspaceController {
       canGoForward:contents?contents.navigationHistory.canGoForward():!!history && history.index<history.entries.length-1,
       visible:entry.attached,viewport:entry.viewport,consoleCount:entry.consoleTotal,consoleErrors:entry.consoleErrors,
       ...(entry.favicon?{favicon:entry.favicon}:{}),...(entry.error?{error:entry.error}:{}),...(entry.loadError?{loadError:{...entry.loadError}}:{}),...(entry.certificateError?{certificateError:{...entry.certificateError}}:{}),
+      ...(entry.localInputUntil && entry.localInputUntil>this.now()?{localInputActive:true}:{}),
       ...(entry.notice?{notice:entry.notice}:{}),...(entry.download?{download:{...entry.download.info}}:{}),...(entry.popup?{popup:{url:entry.popup.url,title:entry.popup.title.slice(0,256)}}:{})};
   }
   private publish(entry:Entry):void {
@@ -302,6 +306,21 @@ export class BrowserWorkspaceController {
     contents.on('will-redirect',rejectNavigation);
     contents.on('will-attach-webview',event=>event.preventDefault());
     contents.setWindowOpenHandler(details=>this.windowOpen(entry,view,details));
+    // Only input delivered to this visible agent tab pauses it. Keyboard and
+    // mouse contents are never stored, just a short idle deadline.
+    const interacting=()=>{
+      if(!current() || !entry.attached || entry.sendingAgentInput || !entry.owner.startsWith('browser:agent-'))return;
+      const active=this.localInputDelay(entry.owner)>0;
+      entry.localInputUntil=this.now()+2500;
+      clearTimeout(entry.localInputTimer);
+      entry.localInputTimer=setTimeout(()=>{entry.localInputUntil=undefined;this.publish(entry);},2500);
+      entry.localInputTimer.unref?.();
+      if(!active)this.publish(entry);
+    };
+    contents.on('before-mouse-event',(_event,input)=>{
+      if(input.type==='mouseDown'||input.type==='mouseUp'||input.type==='mouseWheel')interacting();
+    });
+    contents.on('before-input-event',(_event,input)=>{if(input.type==='keyDown')interacting();});
     contents.on('input-event',(_event,input)=>{if(/^(mouseDown|rawKeyDown|keyDown|touchStart|gestureTap)$/.test(input.type))entry.lastGesture=this.now();});
     contents.on('console-message',(...args:unknown[])=>{
       if(!current())return;
@@ -618,6 +637,7 @@ export class BrowserWorkspaceController {
   /** Parent calls this before switching resources or presenting native overlays. */
   hideAll(revokeSurfaces=false):void {for(const entry of this.entries.values()){if(revokeSurfaces) entry.surfaceId='';this.detach(entry);}}
   private forget(entry:Entry):void {
+    clearTimeout(entry.localInputTimer);
     this.detach(entry);
     if(entry.popup) this.closePopupView(entry,entry.popup);
     this.clearDownload(entry);clearTimeout(entry.consoleTimer);entry.consoleTimer=undefined;
@@ -699,10 +719,20 @@ export class BrowserWorkspaceController {
     return this.snapshot(entry);
   }
   hasTab(owner:string):boolean {return this.entries.has(owner);}
+  localInputDelay(owner:string):number {
+    return Math.max(0,(this.entries.get(owner)?.localInputUntil??0)-this.now());
+  }
   /** The live page for agent input; a discarded tab is recreated first. */
-  agentPage(owner:string):{contents:WebContents;attached:boolean;fill:boolean;state:()=>BrowserState} {
+  agentPage(owner:string):{contents:WebContents;attached:boolean;fill:boolean;state:()=>BrowserState;sendAgentInput:WebContents['sendInputEvent'];assertIdle:()=>void} {
     const entry=this.entry(owner);entry.agentUsedAt=this.now();
-    return {contents:entry.view.webContents,attached:entry.attached,fill:entry.viewport==='fill',state:()=>this.snapshot(entry)};
+    const assertIdle=()=>{
+      if(this.localInputDelay(owner)>0)throw new Error('The user started interacting with the page. Check the page again before continuing.');
+    };
+    return {assertIdle,sendAgentInput:event=>{
+      assertIdle();
+      entry.sendingAgentInput=true;
+      try {entry.view.webContents.sendInputEvent(event);} finally {entry.sendingAgentInput=false;}
+    },contents:entry.view.webContents,attached:entry.attached,fill:entry.viewport==='fill',state:()=>this.snapshot(entry)};
   }
   /** A small JPEG of the visible page for the live PiP; undefined while the page cannot be painted. */
   async frame(owner:string,width=640):Promise<{dataUrl:string;width:number;height:number;url:string;title:string}|undefined> {

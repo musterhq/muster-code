@@ -16,6 +16,8 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-03-944B](03-providers-models-and-accounts.md#mus-spec-03-944b) | No tool runs and no follow-up is sent when the stream closes after a tool delta or reports a length cutoff. | [`a truncated HTTP tool call cannot write a file`](../../../packages/agent-app/tests/http-router-384.test.ts) |
+| [MUS-SPEC-03-944A](03-providers-models-and-accounts.md#mus-spec-03-944a) | Both adapters show the partial text, report a failed dispatched attempt and do not resend. A final stop reason or explicit end marker succeeds. | [`HTTP replies require a completion signal before reporting success`](../../../packages/agent-app/tests/http-router-384.test.ts) |
 | [MUS-SPEC-03-398B](03-providers-models-and-accounts.md#mus-spec-03-398b) | A gateway reports non-chat exclusions alongside its live chat list. | [`a gateway catalog reports the non-chat models omitted from its live list`](../../../packages/agent-app/tests/codex-catalog-merge-588.test.ts) |
 | [MUS-SPEC-03-398A](03-providers-models-and-accounts.md#mus-spec-03-398a) | The card says Not checked yet, labels chat models, and reports the excluded models. | [`an unprobed gateway says not checked yet and explains its model count`](../../../packages/agent-app/tests/ui-sweep-dom.tsx) |
 | [MUS-SPEC-03-721H](03-providers-models-and-accounts.md#mus-spec-03-721h) | With no Codex, npm, Node or other app on the machine, installing Codex gives a managed copy that reports its version, and chats run that native binary. | [`MUS-SPEC-03-721H: on a machine with no Codex, npm or Node, one click installs a Codex that runs`](../../../packages/agent-app/tests/cli-maintenance.test.ts) |
@@ -118,6 +120,32 @@ Boundaries:
 | [MUS-SPEC-03-914A](03-providers-models-and-accounts.md#mus-spec-03-914a) | The merged catalog adds entries only for the launch's chat and sub-agent models and stays within the source size plus two entries; catalog models are unchanged; added entries keep freeform apply_patch, direct tools and the person's 300K window. | [`a listing of 300 router models gives a merged catalog about the size of the source: only the chat and sub-agent models are added`](../../../packages/agent-app/tests/catalog-size-914.test.ts) |
 | [MUS-SPEC-03-914B](03-providers-models-and-accounts.md#mus-spec-03-914b) | After every launch the folder holds at most four catalog files, the one in use among them; the 50 MB copies go at the first launch; a reused file counts as recent; files not named like Muster's catalogs stay. | [`repeated launches keep the catalog folder bounded: the current file survives, old and oversized copies go, other files stay`](../../../packages/agent-app/tests/catalog-size-914.test.ts) |
 | [MUS-SPEC-03-914C](03-providers-models-and-accounts.md#mus-spec-03-914c) | A running launch's catalog survives six later launches; once that launcher is killed, the next launch clears its claim and removes its file. | [`a running app-server keeps its catalog through other launches, and the claim of a killed launcher is cleared`](../../../packages/agent-app/tests/catalog-size-914.test.ts) |
+| [MUS-SPEC-03-920A](03-providers-models-and-accounts.md#mus-spec-03-920a) | A turn asks for the faster tier only with Fast on, a model that lists it and credits confirmed on the account; every other case, including unknown coverage, does not ask. | [`Fast asks for the faster tier only when it is on, supported and the account confirms credits`](../../../packages/agent-app/tests/fast-mode-920.test.ts) |
+| [MUS-SPEC-03-920B](03-providers-models-and-accounts.md#mus-spec-03-920b) | A snapshot older than the age limit, dated in the future, unreadable or taken for another account or route is stale or account-changed and never asks for the tier. | [`a snapshot that is old, from the future or for another account never covers a turn`](../../../packages/agent-app/tests/fast-mode-920.test.ts) |
+| [MUS-SPEC-03-920C](03-providers-models-and-accounts.md#mus-spec-03-920c) | A model with a faster tier sends an explicit standard-speed value whenever it does not ask; a model without one sends no tier field. | [`a model with a faster tier states standard speed explicitly, a model without one sends nothing`](../../../packages/agent-app/tests/fast-mode-920.test.ts) |
+| [MUS-SPEC-03-920D](03-providers-models-and-accounts.md#mus-spec-03-920d) | The available reason states the higher potential spend; every reason that does not ask says the message uses standard speed. | [`the composer wording names the fallback and the higher spend, and never repeats a raw provider error`](../../../packages/agent-app/tests/fast-mode-920.test.ts) |
+| [MUS-SPEC-03-920E](03-providers-models-and-accounts.md#mus-spec-03-920e) | The catalog's priority tier becomes the model's Fast tier with its speed and higher-usage flag; other tiers and malformed entries give none. | [`the catalog gives the Fast tier of a model and ignores other tiers and malformed entries`](../../../packages/agent-app/tests/fast-mode-920.test.ts) |
+| [MUS-SPEC-03-920F](03-providers-models-and-accounts.md#mus-spec-03-920f) | turn/start carries the chosen tier, an explicit null for standard speed, and no field when none was given; model and effort are untouched. | [`turn/start carries the tier the caller chose, an explicit null for standard speed, and nothing when none was given`](../../../packages/agent-app/tests/fast-core-920.test.ts) |
+| [MUS-SPEC-03-920G](03-providers-models-and-accounts.md#mus-spec-03-920g) | An account query runs the app-server with the route's own environment, so it reads that route's account. | [`a read-only account query runs the provider with the route’s own environment`](../../../packages/agent-app/tests/fast-core-920.test.ts) |
+| [MUS-SPEC-03-920H](03-providers-models-and-accounts.md#mus-spec-03-920h) | Credits are read from the account's credit fields only; the rate-limit windows neither block nor allow Fast. | [`credits come from the account snapshot only: a full rate window does not block Fast and an empty one does not allow it`](../../../packages/agent-app/tests/fast-coverage-920.test.ts) |
+| [MUS-SPEC-03-920I](03-providers-models-and-accounts.md#mus-spec-03-920i) | API-key, signed-out and other accounts and blocked spend never ask for the tier; an ordinary rate limit does not count as a credit shortage. | [`an API-key account, a signed-out one and a blocked spend never get a tier request`](../../../packages/agent-app/tests/fast-coverage-920.test.ts) |
+| [MUS-SPEC-03-920J](03-providers-models-and-accounts.md#mus-spec-03-920j) | Account reads use the route's environment, are shared between concurrent callers, are reused for thirty seconds and are never shared across bindings. | [`the read uses the route’s own environment, is shared between callers and is reused for a short time`](../../../packages/agent-app/tests/fast-coverage-920.test.ts) |
+| [MUS-SPEC-03-920K](03-providers-models-and-accounts.md#mus-spec-03-920k) | A failed read is unknown and never throws; an earlier snapshot is kept only as evidence that the decision calls stale once it is old. | [`a read that fails is unknown, an old snapshot is kept only as stale evidence, and nothing throws`](../../../packages/agent-app/tests/fast-coverage-920.test.ts) |
+| [MUS-SPEC-03-920L](03-providers-models-and-accounts.md#mus-spec-03-920l) | A credit-exhausted notice downgrades the snapshot at once; a sparse notice cannot restore credits; an account update forces a fresh read. | [`a live credit-exhausted notice downgrades the snapshot, a sparse update never upgrades it, and an account update drops it`](../../../packages/agent-app/tests/fast-coverage-920.test.ts) |
+| [MUS-SPEC-03-920M](03-providers-models-and-accounts.md#mus-spec-03-920m) | A Fast turn on a covered account sends the priority tier; the model and the reasoning level are the same as without Fast. | [`Fast on with credits on the selected account asks for the faster tier and changes nothing else`](../../../packages/agent-app/tests/fast-dispatch-920.test.ts) |
+| [MUS-SPEC-03-920N](03-providers-models-and-accounts.md#mus-spec-03-920n) | A turn without Fast sends an explicit standard-speed tier and makes no account read. | [`Fast off states standard speed for a model with a faster tier and reads no account`](../../../packages/agent-app/tests/fast-dispatch-920.test.ts) |
+| [MUS-SPEC-03-920O](03-providers-models-and-accounts.md#mus-spec-03-920o) | A model without a faster tier and a remote-host run send no tier field and make no account read. | [`a model without a faster tier and a remote run send no tier and read no account`](../../../packages/agent-app/tests/fast-dispatch-920.test.ts) |
+| [MUS-SPEC-03-920P](03-providers-models-and-accounts.md#mus-spec-03-920p) | No credits, a blocked spend, a failed read, an API-key account or unreported credits send standard speed and give the reason. | [`no credits, a failed read, an API-key account or a blocked spend run at standard speed with the reason`](../../../packages/agent-app/tests/fast-dispatch-920.test.ts) |
+| [MUS-SPEC-03-920Q](03-providers-models-and-accounts.md#mus-spec-03-920q) | After switching account, the next Fast turn reads the new account and does not use the old account's credits. | [`switching to another account reads that account and never reuses the first one’s credits`](../../../packages/agent-app/tests/fast-dispatch-920.test.ts) |
+| [MUS-SPEC-03-920R](03-providers-models-and-accounts.md#mus-spec-03-920r) | A credit-exhausted notice stops the next turn from asking for Fast, without a new read. | [`credits that run out mid-session stop the next turn from asking, without another read`](../../../packages/agent-app/tests/fast-dispatch-920.test.ts) |
+| [MUS-SPEC-03-920S](03-providers-models-and-accounts.md#mus-spec-03-920s) | A failed or refused Fast turn is sent once and never retried at another speed. | [`a turn is dispatched once: a failed Fast turn is not resent at standard speed`](../../../packages/agent-app/tests/fast-dispatch-920.test.ts) |
+| [MUS-SPEC-03-920T](03-providers-models-and-accounts.md#mus-spec-03-920t) | Fast is off by default; the Settings default applies until a chat makes its own choice, and a choice belongs to its chat. | [`Fast is off until chosen; the Settings default applies until the chat makes its own choice`](../../../packages/agent-app/tests/fast-service-920.test.ts) |
+| [MUS-SPEC-03-920U](03-providers-models-and-accounts.md#mus-spec-03-920u) | A queued message is sent with the choice in force at dispatch, so turning Fast off applies to it. | [`a queued message follows the choice in force when it is sent, so turning Fast off stops it for the next one`](../../../packages/agent-app/tests/fast-service-920.test.ts) |
+| [MUS-SPEC-03-920V](03-providers-models-and-accounts.md#mus-spec-03-920v) | A fallback to standard speed adds one transcript note per reason; a used Fast and a deliberate Fast off add none. | [`a message that asked for Fast and ran at standard speed says why once per reason; a used or declined Fast adds no note`](../../../packages/agent-app/tests/fast-service-920.test.ts) |
+| [MUS-SPEC-03-920W](03-providers-models-and-accounts.md#mus-spec-03-920w) | The Fast status is read for the chat's own account and model, and a provider that cannot report is treated as not supported. | [`the Fast status is read for the chat’s current account and model, and says so when it cannot be read`](../../../packages/agent-app/tests/fast-service-920.test.ts) |
+| [MUS-SPEC-03-920X](03-providers-models-and-accounts.md#mus-spec-03-920x) | After Fast has been asked for, the chat's queued messages are sent by Muster with the choice in force and are not left to the app-server. | [`once Fast has been asked for, the chat’s queue is sent by Muster, not by the app-server that would keep the tier`](../../../packages/agent-app/tests/fast-service-920.test.ts) |
+| [MUS-SPEC-03-920Y](03-providers-models-and-accounts.md#mus-spec-03-920y) | The picker shows Fast with the account credits; the choice shows on the model button, travels with the message, pauses when credits run out and is absent for models without a faster tier. | [`the picker offers Fast with the account credits, a choice shows on the model button and travels with the message, and a model without a faster tier shows none`](../../../packages/agent-app/tests/composer-fast-920-dom.tsx) |
+| [MUS-SPEC-03-920Z](03-providers-models-and-accounts.md#mus-spec-03-920z) | Settings has Use Fast when available, off by default, with the higher-spend text; a chat with its own choice keeps it and any other follows the default. | [`Settings › Conversations has Use Fast when available, off by default, and saves the default`](../../../packages/agent-app/tests/composer-fast-920-dom.tsx) |
 
 ### Configured routers
 
@@ -1102,6 +1130,296 @@ When a router serves models the person's Codex catalog lacks, Muster's launcher 
 - Known gaps: A Codex client started by an earlier Muster version holds no claim, so its catalog is kept only while it is among the newest four. If two launches clean up at the same moment, a file touched between one launch's last check and its removal can still go; that window is one system call.
 - Evidence: UNVERIFIED
 
+### Fast mode (#920)
+
+Some models list a faster tier (Fast). It is off until the person turns it on, for a chat in the model picker or for all chats in Settings. It keeps the model and the reasoning level and can use more credits than standard speed. The decision is made when a message is sent, from the credits the chat's own account reports: Fast is requested only when the account is a ChatGPT account whose credits are confirmed, from a reading that is recent and for that account. Rate-limit windows are shown separately. When Fast is not requested the message goes at standard speed and the composer says why. A dispatched turn is never sent again to change speed.
+
+<a id="mus-spec-03-920a"></a>
+#### MUS-SPEC-03-920A: Fast asks for the faster tier only when it is on, supported and the account confirms credits
+
+- Precondition: A model lists a faster tier (Fast, 1.5x speed, can use more credits). A ChatGPT-account snapshot read one second ago shows a balance of 12.
+- Action: Decide a turn with Fast on; with Fast off; with a model that has no faster tier; with no snapshot; with credits unknown, none and unlimited; with an API-key account and another account type; and with a snapshot where the backend says spend is blocked or credits are depleted.
+- Expected result: Only Fast on with a balance or unlimited credits asks for the tier (status available). Off gives off, a model without the tier gives unsupported, no snapshot or unknown credits gives unknown, an API-key account gives unsupported, and no credits or a blocked spend gives insufficient. None of those ask.
+- Test: `packages/agent-app/tests/fast-mode-920.test.ts::Fast asks for the faster tier only when it is on, supported and the account confirms credits`
+- Environment: Node test runner; pure functions; no network and no provider.
+- Known gaps: What a provider does with the tier is outside this check.
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/fast-mode-920.test.ts tests/fast-core-920.test.ts tests/fast-coverage-920.test.ts tests/fast-dispatch-920.test.ts tests/fast-service-920.test.ts; exit 0; 24 passed, 0 failed, 0 skipped; commit e57a765549a678e3129ab283861382e40e0d43eb
+
+<a id="mus-spec-03-920b"></a>
+#### MUS-SPEC-03-920B: A snapshot that is old, from the future or for another account never covers a turn
+
+- Precondition: As 920A.
+- Action: Decide with a snapshot exactly at the age limit, one millisecond older, dated in the future, with an unreadable date, older than a limit the caller set, and taken for another account or another route.
+- Expected result: A snapshot at the limit still covers the turn. An older, future-dated, unreadable or over-limit one is stale. One for another account or route is account-changed. None of the stale or changed ones ask for the tier.
+- Test: `packages/agent-app/tests/fast-mode-920.test.ts::a snapshot that is old, from the future or for another account never covers a turn`
+- Environment: Node test runner; pure functions; no network and no provider.
+- Known gaps: The age limit is five minutes; there is no setting for it.
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/fast-mode-920.test.ts tests/fast-core-920.test.ts tests/fast-coverage-920.test.ts tests/fast-dispatch-920.test.ts tests/fast-service-920.test.ts; exit 0; 24 passed, 0 failed, 0 skipped; commit e57a765549a678e3129ab283861382e40e0d43eb
+
+<a id="mus-spec-03-920c"></a>
+#### MUS-SPEC-03-920C: A model with a faster tier states standard speed explicitly, a model without one sends nothing
+
+- Precondition: As 920A.
+- Action: Work out the tier a turn sends for a model with a faster tier when Fast is off, when credits are none and when there is no snapshot; then for a model without a faster tier, with Fast on and off.
+- Expected result: The model with a faster tier sends an explicit null (standard speed) in each case where it does not ask. The model without one sends no tier field at all.
+- Test: `packages/agent-app/tests/fast-mode-920.test.ts::a model with a faster tier states standard speed explicitly, a model without one sends nothing`
+- Environment: Node test runner; pure functions; no network and no provider.
+- Known gaps: Whether a real app-server treats an explicit null as clearing an earlier tier is UNVERIFIED (see 920F).
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/fast-mode-920.test.ts tests/fast-core-920.test.ts tests/fast-coverage-920.test.ts tests/fast-dispatch-920.test.ts tests/fast-service-920.test.ts; exit 0; 24 passed, 0 failed, 0 skipped; commit e57a765549a678e3129ab283861382e40e0d43eb
+
+<a id="mus-spec-03-920d"></a>
+#### MUS-SPEC-03-920D: The composer wording names the fallback and the higher spend, and never repeats a raw provider error
+
+- Precondition: As 920A.
+- Action: Read the reason text for an available decision, for a tier flagged as using no extra credits, and for no snapshot, no credits, another account, a stale snapshot and an unsupported model.
+- Expected result: The available reason says Fast can use more of the person's credits; a tier not flagged as using more says no such thing. Every reason that does not ask says the message uses standard speed.
+- Test: `packages/agent-app/tests/fast-mode-920.test.ts::the composer wording names the fallback and the higher spend, and never repeats a raw provider error`
+- Environment: Node test runner; pure functions; no network and no provider.
+- Known gaps: The wording is English only.
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/fast-mode-920.test.ts tests/fast-core-920.test.ts tests/fast-coverage-920.test.ts tests/fast-dispatch-920.test.ts tests/fast-service-920.test.ts; exit 0; 24 passed, 0 failed, 0 skipped; commit e57a765549a678e3129ab283861382e40e0d43eb
+
+<a id="mus-spec-03-920e"></a>
+#### MUS-SPEC-03-920E: The catalog gives the Fast tier of a model and ignores other tiers and malformed entries
+
+- Precondition: Model catalog entries in the Codex app-server's shape, with `service_tiers` or `serviceTiers`.
+- Action: Read the Fast tier from an entry with a priority tier described as 1.5x speed with increased usage, one described as 2x speed, one with only another tier, empty and non-array lists, an entry with only `additional_speed_tiers`, an empty entry, and a list holding null, a number and a bare id.
+- Expected result: The priority tier becomes Fast with its speed and a flag for higher usage (set only when the description says so). Another tier, empty or malformed lists and `additional_speed_tiers` give no Fast tier. A bare priority id still gives Fast with no speed.
+- Test: `packages/agent-app/tests/fast-mode-920.test.ts::the catalog gives the Fast tier of a model and ignores other tiers and malformed entries`
+- Environment: Node test runner; pure functions; no network and no provider.
+- Known gaps: Only a tier whose id is priority counts; its label is the name the catalog gives, or Fast when it gives none.
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/fast-mode-920.test.ts tests/fast-core-920.test.ts tests/fast-coverage-920.test.ts tests/fast-dispatch-920.test.ts tests/fast-service-920.test.ts; exit 0; 24 passed, 0 failed, 0 skipped; commit e57a765549a678e3129ab283861382e40e0d43eb
+
+<a id="mus-spec-03-920f"></a>
+#### MUS-SPEC-03-920F: turn/start carries the tier the caller chose, an explicit null for standard speed, and nothing when none was given
+
+- Precondition: A stand-in app-server that records every request it gets and ends the turn at once. It never reaches a model.
+- Action: Run a turn through the vendored core client with serviceTier priority, with null, and with no serviceTier option.
+- Expected result: turn/start carries serviceTier priority, then an explicit serviceTier null, then no serviceTier field. No turn carries a model or an effort field.
+- Test: `packages/agent-app/tests/fast-core-920.test.ts::turn/start carries the tier the caller chose, an explicit null for standard speed, and nothing when none was given`
+- Environment: Node test runner; the real vendored client against a stand-in server in a child process. No network.
+- Known gaps: UNVERIFIED against a real provider: that a null clears a tier the app-server kept from an earlier turn needs a paid call, and none was made. The stand-in only shows what Muster sends.
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/fast-mode-920.test.ts tests/fast-core-920.test.ts tests/fast-coverage-920.test.ts tests/fast-dispatch-920.test.ts tests/fast-service-920.test.ts; exit 0; 24 passed, 0 failed, 0 skipped; commit e57a765549a678e3129ab283861382e40e0d43eb
+
+<a id="mus-spec-03-920g"></a>
+#### MUS-SPEC-03-920G: A read-only account query runs the provider with the route's own environment
+
+- Precondition: The same stand-in app-server; its answer depends on an environment variable.
+- Action: Query account/read once with the route's environment and once without it.
+- Expected result: The first answer shows the route's variable and the second does not, so the account read runs with the route's own Codex home and not the app's.
+- Test: `packages/agent-app/tests/fast-core-920.test.ts::a read-only account query runs the provider with the route’s own environment`
+- Environment: As 920F.
+- Known gaps: None.
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/fast-mode-920.test.ts tests/fast-core-920.test.ts tests/fast-coverage-920.test.ts tests/fast-dispatch-920.test.ts tests/fast-service-920.test.ts; exit 0; 24 passed, 0 failed, 0 skipped; commit e57a765549a678e3129ab283861382e40e0d43eb
+
+<a id="mus-spec-03-920h"></a>
+#### MUS-SPEC-03-920H: Credits come from the account snapshot only: a full rate window does not block Fast and an empty one does not allow it
+
+- Precondition: Account and rate-limit reads shaped like the app-server's real answers, with the primary rate window at 100% used.
+- Action: Build a snapshot from credits of a 42 balance, no credits with both windows at 0%, unlimited, missing or malformed credits, an absent rate-limit result, and a balance that is not a number.
+- Expected result: A 42 balance is a balance and Fast is still allowed with the window full. No credits is none and Fast is insufficient with the windows empty. Unlimited is unlimited. Missing or malformed credits are unknown and do not ask. A balance that is not a number is kept as available but not shown.
+- Test: `packages/agent-app/tests/fast-coverage-920.test.ts::credits come from the account snapshot only: a full rate window does not block Fast and an empty one does not allow it`
+- Environment: Node test runner; pure functions; no network and no provider.
+- Known gaps: The balance is shown as the app-server reports it; no currency conversion.
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/fast-mode-920.test.ts tests/fast-core-920.test.ts tests/fast-coverage-920.test.ts tests/fast-dispatch-920.test.ts tests/fast-service-920.test.ts; exit 0; 24 passed, 0 failed, 0 skipped; commit e57a765549a678e3129ab283861382e40e0d43eb
+
+<a id="mus-spec-03-920i"></a>
+#### MUS-SPEC-03-920I: An API-key account, a signed-out one and a blocked spend never get a tier request
+
+- Precondition: As 920H.
+- Action: Build snapshots for an API-key account, a signed-out account, another account type, a ChatGPT account with spend control reached, one whose limit type says workspace credits are depleted, and one whose limit type is an ordinary rate limit.
+- Expected result: The API-key account is unsupported. The signed-out and other account types do not ask. Spend control reached and depleted workspace credits are insufficient. A reached rate window is not a credit shortage, so Fast is still allowed.
+- Test: `packages/agent-app/tests/fast-coverage-920.test.ts::an API-key account, a signed-out one and a blocked spend never get a tier request`
+- Environment: Node test runner; pure functions; no network and no provider.
+- Known gaps: Other account types are never asked for Fast until their coverage is understood.
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/fast-mode-920.test.ts tests/fast-core-920.test.ts tests/fast-coverage-920.test.ts tests/fast-dispatch-920.test.ts tests/fast-service-920.test.ts; exit 0; 24 passed, 0 failed, 0 skipped; commit e57a765549a678e3129ab283861382e40e0d43eb
+
+<a id="mus-spec-03-920j"></a>
+#### MUS-SPEC-03-920J: The read uses the route's own environment, is shared between callers and is reused for a short time
+
+- Precondition: A fake query function that records each call and its environment.
+- Action: Read the same route twice at once; read again just inside and just outside the reuse window; then read a route with another binding.
+- Expected result: The two callers share one account read and one rate-limit read, both run with the route's Codex home. A read inside the window is reused; one outside it reads again. The other binding gets its own reads with its own home, never the first one's snapshot.
+- Test: `packages/agent-app/tests/fast-coverage-920.test.ts::the read uses the route’s own environment, is shared between callers and is reused for a short time`
+- Environment: Node test runner; pure functions; no network and no provider.
+- Known gaps: The reuse window is thirty seconds.
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/fast-mode-920.test.ts tests/fast-core-920.test.ts tests/fast-coverage-920.test.ts tests/fast-dispatch-920.test.ts tests/fast-service-920.test.ts; exit 0; 24 passed, 0 failed, 0 skipped; commit e57a765549a678e3129ab283861382e40e0d43eb
+
+<a id="mus-spec-03-920k"></a>
+#### MUS-SPEC-03-920K: A read that fails is unknown, an old snapshot is kept only as stale evidence, and nothing throws
+
+- Precondition: A fake query function that can time out on either read.
+- Action: Read with the account read failing, then with the rate-limit read failing; read successfully, then fail ten minutes later; forget the account; read an API-key account whose rate-limit read fails.
+- Expected result: A failed read gives no snapshot and does not throw. The earlier snapshot is returned after a later failure, and the decision calls it stale once it is old, but still allows it a second later. After the account is forgotten nothing is returned. An API-key account keeps its account type though its credit read fails.
+- Test: `packages/agent-app/tests/fast-coverage-920.test.ts::a read that fails is unknown, an old snapshot is kept only as stale evidence, and nothing throws`
+- Environment: Node test runner; pure functions; no network and no provider.
+- Known gaps: None.
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/fast-mode-920.test.ts tests/fast-core-920.test.ts tests/fast-coverage-920.test.ts tests/fast-dispatch-920.test.ts tests/fast-service-920.test.ts; exit 0; 24 passed, 0 failed, 0 skipped; commit e57a765549a678e3129ab283861382e40e0d43eb
+
+<a id="mus-spec-03-920l"></a>
+#### MUS-SPEC-03-920L: A live credit-exhausted notice downgrades the snapshot, a sparse update never upgrades it, and an account update drops it
+
+- Precondition: A funded snapshot for one account and the app-server's rate-limit and account notices for it.
+- Action: Send an update with only window figures; one with no credits; one with credits restored; an account update; an update for another account; and one with spend control reached.
+- Expected result: A window-only update changes nothing. A no-credits update makes the snapshot none and Fast insufficient. A later update claiming credits cannot restore them. An account update makes the next turn read the account again. Another account's update changes nothing here. Spend control reached marks the spend as blocked.
+- Test: `packages/agent-app/tests/fast-coverage-920.test.ts::a live credit-exhausted notice downgrades the snapshot, a sparse update never upgrades it, and an account update drops it`
+- Environment: Node test runner; pure functions; no network and no provider.
+- Known gaps: None.
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/fast-mode-920.test.ts tests/fast-core-920.test.ts tests/fast-coverage-920.test.ts tests/fast-dispatch-920.test.ts tests/fast-service-920.test.ts; exit 0; 24 passed, 0 failed, 0 skipped; commit e57a765549a678e3129ab283861382e40e0d43eb
+
+<a id="mus-spec-03-920m"></a>
+#### MUS-SPEC-03-920M: Fast on with credits on the selected account asks for the faster tier and changes nothing else
+
+- Precondition: A fake core client that records each turn and each account query; the chat's model lists a faster tier; its account has a balance.
+- Action: Send a turn with Fast on, then another with Fast not asked for.
+- Expected result: The Fast turn carries the priority tier and the available reason, after one account read and one rate-limit read with the route's home. Apart from the tier and per-turn plumbing, the two turns carry identical arguments, so the model and the reasoning level are unchanged.
+- Test: `packages/agent-app/tests/fast-dispatch-920.test.ts::Fast on with credits on the selected account asks for the faster tier and changes nothing else`
+- Environment: Node test runner; the real provider adapter with a fake core. Nothing reaches a provider and nothing is spent.
+- Known gaps: The fake core shows what Muster sends, not what the provider does with it.
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/fast-mode-920.test.ts tests/fast-core-920.test.ts tests/fast-coverage-920.test.ts tests/fast-dispatch-920.test.ts tests/fast-service-920.test.ts; exit 0; 24 passed, 0 failed, 0 skipped; commit e57a765549a678e3129ab283861382e40e0d43eb
+
+<a id="mus-spec-03-920n"></a>
+#### MUS-SPEC-03-920N: Fast off states standard speed for a model with a faster tier and reads no account
+
+- Precondition: As 920M.
+- Action: Send a turn without asking for Fast.
+- Expected result: The turn carries an explicit null tier, the decision is off, and no account or rate-limit read is made.
+- Test: `packages/agent-app/tests/fast-dispatch-920.test.ts::Fast off states standard speed for a model with a faster tier and reads no account`
+- Environment: As 920M.
+- Known gaps: None.
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/fast-mode-920.test.ts tests/fast-core-920.test.ts tests/fast-coverage-920.test.ts tests/fast-dispatch-920.test.ts tests/fast-service-920.test.ts; exit 0; 24 passed, 0 failed, 0 skipped; commit e57a765549a678e3129ab283861382e40e0d43eb
+
+<a id="mus-spec-03-920o"></a>
+#### MUS-SPEC-03-920O: A model without a faster tier and a remote run send no tier and read no account
+
+- Precondition: As 920M, plus a model with no faster tier.
+- Action: Ask for Fast on that model; then ask for Fast on a run that goes to a remote host.
+- Expected result: Neither turn carries a tier field. The first decision is unsupported; the second says the run is on a remote host. No account is read for either.
+- Test: `packages/agent-app/tests/fast-dispatch-920.test.ts::a model without a faster tier and a remote run send no tier and read no account`
+- Environment: As 920M.
+- Known gaps: Fast on a remote host is not offered: Muster cannot read the remote account.
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/fast-mode-920.test.ts tests/fast-core-920.test.ts tests/fast-coverage-920.test.ts tests/fast-dispatch-920.test.ts tests/fast-service-920.test.ts; exit 0; 24 passed, 0 failed, 0 skipped; commit e57a765549a678e3129ab283861382e40e0d43eb
+
+<a id="mus-spec-03-920p"></a>
+#### MUS-SPEC-03-920P: No credits, a failed read, an API-key account or a blocked spend run at standard speed with the reason
+
+- Precondition: As 920M, with five accounts: no credits, spend blocked, a read that times out, an API-key account, and credits not reported.
+- Action: Ask for Fast on each in turn.
+- Expected result: Each turn carries an explicit null tier. The decisions are insufficient, insufficient, unknown, unsupported and unknown, and each reason says the message uses standard speed.
+- Test: `packages/agent-app/tests/fast-dispatch-920.test.ts::no credits, a failed read, an API-key account or a blocked spend run at standard speed with the reason`
+- Environment: As 920M.
+- Known gaps: The reason is for the composer; the raw provider error is never shown.
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/fast-mode-920.test.ts tests/fast-core-920.test.ts tests/fast-coverage-920.test.ts tests/fast-dispatch-920.test.ts tests/fast-service-920.test.ts; exit 0; 24 passed, 0 failed, 0 skipped; commit e57a765549a678e3129ab283861382e40e0d43eb
+
+<a id="mus-spec-03-920q"></a>
+#### MUS-SPEC-03-920Q: Switching to another account reads that account and never reuses the first one's credits
+
+- Precondition: As 920M with two accounts: the first funded, the second without credits.
+- Action: Send a Fast turn on the first account, switch the chat's route to the second binding, then send another Fast turn.
+- Expected result: The first turn asks for the tier. The second reads the second account's own home, finds no credits, and sends standard speed. The two rate-limit reads name different homes.
+- Test: `packages/agent-app/tests/fast-dispatch-920.test.ts::switching to another account reads that account and never reuses the first one’s credits`
+- Environment: As 920M.
+- Known gaps: None.
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/fast-mode-920.test.ts tests/fast-core-920.test.ts tests/fast-coverage-920.test.ts tests/fast-dispatch-920.test.ts tests/fast-service-920.test.ts; exit 0; 24 passed, 0 failed, 0 skipped; commit e57a765549a678e3129ab283861382e40e0d43eb
+
+<a id="mus-spec-03-920r"></a>
+#### MUS-SPEC-03-920R: Credits that run out mid-session stop the next turn from asking, without another read
+
+- Precondition: As 920M; a first Fast turn has run and its session is still open.
+- Action: The app-server reports that the credit balance is gone, then the next Fast turn is sent.
+- Expected result: The next turn sends standard speed with an insufficient decision and makes no further account read: the recent snapshot was downgraded by the notice.
+- Test: `packages/agent-app/tests/fast-dispatch-920.test.ts::credits that run out mid-session stop the next turn from asking, without another read`
+- Environment: As 920M.
+- Known gaps: None.
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/fast-mode-920.test.ts tests/fast-core-920.test.ts tests/fast-coverage-920.test.ts tests/fast-dispatch-920.test.ts tests/fast-service-920.test.ts; exit 0; 24 passed, 0 failed, 0 skipped; commit e57a765549a678e3129ab283861382e40e0d43eb
+
+<a id="mus-spec-03-920s"></a>
+#### MUS-SPEC-03-920S: A turn is dispatched once: a failed Fast turn is not resent at standard speed
+
+- Precondition: As 920M; the core fails the turn after dispatch, or refuses it before dispatch.
+- Action: Send a Fast turn against each failure.
+- Expected result: The turn that failed after dispatch ran once, with the priority tier, and is reported as failed. The refused one also ran once. Neither is sent again at another speed.
+- Test: `packages/agent-app/tests/fast-dispatch-920.test.ts::a turn is dispatched once: a failed Fast turn is not resent at standard speed`
+- Environment: As 920M.
+- Known gaps: The person can send the message again; nothing does that for them.
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/fast-mode-920.test.ts tests/fast-core-920.test.ts tests/fast-coverage-920.test.ts tests/fast-dispatch-920.test.ts tests/fast-service-920.test.ts; exit 0; 24 passed, 0 failed, 0 skipped; commit e57a765549a678e3129ab283861382e40e0d43eb
+
+<a id="mus-spec-03-920t"></a>
+#### MUS-SPEC-03-920T: Fast is off until chosen; the Settings default applies until the chat makes its own choice
+
+- Precondition: A fake provider whose models list a faster tier; the Settings default is off.
+- Action: Send a message; turn the default on and send; send with Fast off; send again; turn the default off and send; choose Fast for the chat and send; then send in a new chat. Also set the choice and send with values that are not booleans.
+- Expected result: The turns ask in the order: no, yes, no, no, no, yes. A choice made with a message stays for the next ones, and the default decides only while the chat has made no choice. A new chat does not inherit the choice. A non-boolean choice is rejected with "Invalid Fast choice".
+- Test: `packages/agent-app/tests/fast-service-920.test.ts::Fast is off until chosen; the Settings default applies until the chat makes its own choice`
+- Environment: Node test runner; the real service with a fake provider. No network.
+- Known gaps: The choice is held by the runtime only while it runs; the composer stores it and puts it back (see 920Y).
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/fast-mode-920.test.ts tests/fast-core-920.test.ts tests/fast-coverage-920.test.ts tests/fast-dispatch-920.test.ts tests/fast-service-920.test.ts; exit 0; 24 passed, 0 failed, 0 skipped; commit e57a765549a678e3129ab283861382e40e0d43eb
+
+<a id="mus-spec-03-920u"></a>
+#### MUS-SPEC-03-920U: A queued message follows the choice in force when it is sent, so turning Fast off stops it for the next one
+
+- Precondition: As 920T; a long Fast turn is running.
+- Action: Queue a message while Fast is on, turn Fast off, and let the long turn finish.
+- Expected result: The long turn asked for Fast. The queued message is sent afterwards at standard speed.
+- Test: `packages/agent-app/tests/fast-service-920.test.ts::a queued message follows the choice in force when it is sent, so turning Fast off stops it for the next one`
+- Environment: As 920T.
+- Known gaps: None.
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/fast-mode-920.test.ts tests/fast-core-920.test.ts tests/fast-coverage-920.test.ts tests/fast-dispatch-920.test.ts tests/fast-service-920.test.ts; exit 0; 24 passed, 0 failed, 0 skipped; commit e57a765549a678e3129ab283861382e40e0d43eb
+
+<a id="mus-spec-03-920v"></a>
+#### MUS-SPEC-03-920V: A message that asked for Fast and ran at standard speed says why once per reason; a used or declined Fast adds no note
+
+- Precondition: As 920T; the chat has chosen Fast; the provider reports a decision for each turn.
+- Action: Send two messages that fall back for the same reason; one that uses Fast; another that falls back; and one with Fast off.
+- Expected result: The transcript holds one note with the reason after the first two, a second note after Fast was used and fell back again, and no note for Fast off. The chat's Fast status reports the newest outcome.
+- Test: `packages/agent-app/tests/fast-service-920.test.ts::a message that asked for Fast and ran at standard speed says why once per reason; a used or declined Fast adds no note`
+- Environment: As 920T.
+- Known gaps: None.
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/fast-mode-920.test.ts tests/fast-core-920.test.ts tests/fast-coverage-920.test.ts tests/fast-dispatch-920.test.ts tests/fast-service-920.test.ts; exit 0; 24 passed, 0 failed, 0 skipped; commit e57a765549a678e3129ab283861382e40e0d43eb
+
+<a id="mus-spec-03-920w"></a>
+#### MUS-SPEC-03-920W: The Fast status is read for the chat's current account and model, and says so when it cannot be read
+
+- Precondition: As 920T with two accounts, one funded and one without credits, and a model without a faster tier.
+- Action: Read the chat's Fast status; switch the chat to the second account and read; switch to the model without a tier and read; and read through a provider that cannot report.
+- Expected result: The first status is supported and available with the balance, the second is insufficient, and each read names that chat's own account and model. The model without a tier is not supported and has no tier. A provider that cannot report is not assumed to cover Fast.
+- Test: `packages/agent-app/tests/fast-service-920.test.ts::the Fast status is read for the chat’s current account and model, and says so when it cannot be read`
+- Environment: As 920T.
+- Known gaps: The status is a reading at one moment; the decision is made again when a message is sent.
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/fast-mode-920.test.ts tests/fast-core-920.test.ts tests/fast-coverage-920.test.ts tests/fast-dispatch-920.test.ts tests/fast-service-920.test.ts; exit 0; 24 passed, 0 failed, 0 skipped; commit e57a765549a678e3129ab283861382e40e0d43eb
+
+<a id="mus-spec-03-920x"></a>
+#### MUS-SPEC-03-920X: Once Fast has been asked for, the chat's queue is sent by Muster, not by the app-server that would keep the tier
+
+- Precondition: As 920T; the chat holds a live app-server thread.
+- Action: Queue a message in a chat that never used Fast, then choose Fast and queue another; finish the turn; then turn Fast off, start another long turn and queue a third.
+- Expected result: The first message is mirrored to the app-server's queue, then taken back when Fast is chosen. The second is not mirrored. Muster sends each queued message itself with the choice in force, and never asks the app-server to start a row. After Fast is turned off the third is still not mirrored and is sent at standard speed.
+- Test: `packages/agent-app/tests/fast-service-920.test.ts::once Fast has been asked for, the chat’s queue is sent by Muster, not by the app-server that would keep the tier`
+- Environment: As 920T.
+- Known gaps: A goal the app-server continues by itself after Fast was turned off may inherit the last tier, because the protocol has no request to change a thread's tier. This is a known limit, not tested.
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/fast-mode-920.test.ts tests/fast-core-920.test.ts tests/fast-coverage-920.test.ts tests/fast-dispatch-920.test.ts tests/fast-service-920.test.ts; exit 0; 24 passed, 0 failed, 0 skipped; commit e57a765549a678e3129ab283861382e40e0d43eb
+
+<a id="mus-spec-03-920y"></a>
+#### MUS-SPEC-03-920Y: The picker offers Fast with the account credits, a choice shows on the model button and travels with the message, and a model without a faster tier shows none
+
+- Precondition: A composer on a chat whose model lists a faster tier; the runtime is a fake that answers the Fast status and records what it is sent. Nothing is spent.
+- Action: Open the model picker; turn Fast on and send; let the credits run out; turn Fast off and send; open the status card; make the runtime refuse a choice; switch to a model without a faster tier.
+- Expected result: The picker shows a Fast row with the higher-spend text and a credits line. Turning it on sends the choice to the runtime, the model button says Fast and the message carries fast true. When credits run out the button says Fast paused and the picker explains the fallback while the switch stays on. Off sends fast false. The status card has a Credits row apart from its Rate limits row. A refused choice shows an alert and the switch stays off. A model without a tier shows no row, no label and makes no status read.
+- Test: `packages/agent-app/tests/composer-fast-920-dom.tsx::the picker offers Fast with the account credits, a choice shows on the model button and travels with the message, and a model without a faster tier shows none`
+- Environment: Real Composer, ModelPicker and status card in a DOM suite (linkedom); a fake runtime. No network.
+- Known gaps: The very first message of a new chat has no Fast control; the Settings default applies to it, and the chat gets its own control afterwards.
+- Evidence: local; node packages/agent-app/dist/tests/composer-fast-920-dom.mjs; exit 0; 2 passed, 0 failed, 0 skipped; commit e57a765549a678e3129ab283861382e40e0d43eb
+
+<a id="mus-spec-03-920z"></a>
+#### MUS-SPEC-03-920Z: Settings › Conversations has Use Fast when available, off by default, and saves the default
+
+- Precondition: The Settings screen, General section; the runtime is a fake.
+- Action: Open General in Settings; read the Fast row; turn it on; show a chat that had chosen standard speed; then clear that chat's own choice and show it again.
+- Expected result: The row is off by default and says Fast can use more credits than standard speed and is used only when the account's credits cover it. Turning it on saves chats.fastByDefault. A chat that chose standard speed keeps it. A chat with no choice of its own follows the default.
+- Test: `packages/agent-app/tests/composer-fast-920-dom.tsx::Settings › Conversations has Use Fast when available, off by default, and saves the default`
+- Environment: Real Settings screen and Composer in a DOM suite (linkedom); a fake runtime. No network.
+- Known gaps: None.
+- Evidence: local; node packages/agent-app/dist/tests/composer-fast-920-dom.mjs; exit 0; 2 passed, 0 failed, 0 skipped; commit e57a765549a678e3129ab283861382e40e0d43eb
+
 ### ACP agents (#160)
 
 Any agent that speaks the Agent Client Protocol (JSON-RPC over stdio) can be added in Settings › Providers and runs as a route: Muster streams its updates into the chat, answers its permission requests through the approval flow, and serves its file reads and writes inside the chat folder.
@@ -1271,4 +1589,26 @@ Any agent that speaks the Agent Client Protocol (JSON-RPC over stdio) can be add
 - Test: `packages/agent-app/tests/ssh-agents-147.test.ts::Codex and an ACP agent run on the host too, with the host’s own config and files`
 - Environment: Node test runner with the real agent service (Claude Code, Codex and ACP routes whose local binaries do not exist), a temp data folder and a temp HOME; a stand-in `ssh` on PATH (`tests/fixtures/fake-ssh/`) that runs the remote commands under /bin/sh on this machine with a host PATH of its own, relays reverse forwards over real 127.0.0.1 sockets, and starts each session in its own process group; the fake Claude Code (`fake-ssh/fake-claude.cjs`), the fake Codex app-server and the fake ACP agent "installed on the host". No network, no real host.
 - Known gaps: The fake Codex completes a turn without text; a real Codex turn with tool calls on a host is not driven.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-03-944a"></a>
+#### MUS-SPEC-03-944A: HTTP replies require a completion signal before reporting success
+
+- Precondition: An HTTP provider streams a reply over a loopback connection.
+- Action: End the response after a delta and compare the result to a clean stop.
+- Expected result: Both adapters show the partial text, report a failed dispatched attempt and do not resend. A final stop reason or explicit end marker succeeds.
+- Test: `packages/agent-app/tests/http-router-384.test.ts::HTTP replies require a completion signal before reporting success`
+- Environment: Node and a temporary workspace.
+- Known gaps: No hosted account or paid request.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-03-944b"></a>
+#### MUS-SPEC-03-944B: a truncated HTTP tool call cannot write a file
+
+- Precondition: An HTTP provider streams a reply over a loopback connection.
+- Action: End the response after a delta and compare the result to a clean stop.
+- Expected result: No tool runs and no follow-up is sent when the stream closes after a tool delta or reports a length cutoff.
+- Test: `packages/agent-app/tests/http-router-384.test.ts::a truncated HTTP tool call cannot write a file`
+- Environment: Node and a temporary workspace.
+- Known gaps: No hosted account or paid request.
 - Evidence: UNVERIFIED

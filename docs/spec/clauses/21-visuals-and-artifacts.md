@@ -18,6 +18,11 @@ A PR that changes this area adds its cases here first: one row in this table, th
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-21-964A](21-visuals-and-artifacts.md#mus-spec-21-964a) | Charts and tables share the reading column. | [`chart data stays inline and table controls clear the headings`](../../../packages/agent-app/tests/reading.browser.tsx) |
+| [MUS-SPEC-21-956A](21-visuals-and-artifacts.md#mus-spec-21-956a) | Simple comparisons render in the reply without a surrounding card. | [`bar values read directly in the reply and keep exact proportions after resizing`](../../../packages/agent-app/tests/reading.browser.tsx) |
+| [MUS-SPEC-21-947A](21-visuals-and-artifacts.md#mus-spec-21-947a) | Short workflows reflow as labeled icons and preserve the original graph. | [`a short workflow reflows in a split without losing a step or its original`](../../../packages/agent-app/tests/reading.browser.tsx) |
+| [MUS-SPEC-21-946B](21-visuals-and-artifacts.md#mus-spec-21-946b) | A branching workflow fits the reading column. | [`the complete order workflow fits inline with readable labels`](../../../packages/agent-app/tests/reading.browser.tsx) |
+| [MUS-SPEC-21-930A](21-visuals-and-artifacts.md#mus-spec-21-930a) | The original drawing scrolls inside the card. Fit shows every node. Restoring size leaves source and expansion available. | [`Wide diagrams stay readable in a split chat`](../../../packages/agent-app/tests/reading.browser.tsx) |
 | [MUS-SPEC-21-43A](21-visuals-and-artifacts.md#mus-spec-21-43a) | "Back to chat" on a side chat opens its parent conversation and keeps the side chat tab open. | [`Back to chat opens the parent conversation and keeps the side chat tab`](../../../packages/agent-app/tests/side-chat-back-dom.tsx) |
 | [MUS-SPEC-21-43B](21-visuals-and-artifacts.md#mus-spec-21-43b) | A side chat with no parent, or whose parent chat is gone, shows no "Back to chat" control. | [`No Back to chat control without a parent conversation`](../../../packages/agent-app/tests/side-chat-back-dom.tsx) |
 | [MUS-SPEC-21-789A](21-visuals-and-artifacts.md#mus-spec-21-789a) | A LibreOffice the user installed (standard location or on PATH) is used, even when Muster also downloaded one, and ensuring the runtime makes no request. | [`a LibreOffice the user installed is used and nothing is downloaded`](../../../packages/agent-app/tests/office-runtime-789.test.ts) |
@@ -1543,4 +1548,59 @@ An MCP tool can declare an interactive UI (the MCP Apps extension, spec version 
 - Test: `packages/agent-app/tests/mcp-apps-844-dom.tsx::an MCP app row draws in the scripts-only sandbox and answers the app over the bridge`
 - Environment: DOM suite (linkedom) with a stubbed bridge and a fake frame window.
 - Known gaps: linkedom has no layout and runs no frame: a real MCP Apps server is checked by hand in the app.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-21-930a"></a>
+#### MUS-SPEC-21-930A: Wide diagrams stay readable in a split chat
+
+- Precondition: A desktop reply in a split chat, with a wide chat alongside for comparison.
+- Action: Read a wide flowchart, fit it to the chat and restore its original size.
+- Expected result: The original drawing scrolls inside the card. Fit shows every node. Restoring size leaves source and expansion available.
+- Test: `packages/agent-app/tests/reading.browser.tsx::Wide diagrams stay readable in a split chat`
+- Environment: Headless Chrome in both themes.
+- Known gaps: Synthetic events, no live provider.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-21-946b"></a>
+#### MUS-SPEC-21-946B: Branching workflows fit the reading column
+
+- Precondition: A reply with a five-node order workflow and a decision.
+- Action: Read the drawing at 660px and expand it.
+- Expected result: All five nodes fit without horizontal scrolling. Text remains at least 12px high, the decision is visually distinct, and the full-screen drawing remains available.
+- Test: `packages/agent-app/tests/reading.browser.tsx::the complete order workflow fits inline with readable labels`
+- Environment: Chrome with the actual diagram renderer.
+- Known gaps: Arbitrarily wide graphs still need the overview or scrolling.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-21-947a"></a>
+#### MUS-SPEC-21-947A: Short workflows read directly in a reply
+
+- Precondition: A simple workflow and a decision with a return path.
+- Action: Narrow the conversation, inspect the steps and branch labels, then show code and expand.
+- Expected result: All steps have legible labels and colored icons. The workflow has no card border or horizontal clipping. Both outcomes and the return path remain present. The original source and full diagram are reachable.
+- Test: `packages/agent-app/tests/reading.browser.tsx::a short workflow reflows in a split without losing a step or its original`
+- Environment: Chromium, real diagram engine and both themes.
+- Known gaps: Complex or styled graphs retain their authored diagram.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-21-956a"></a>
+#### MUS-SPEC-21-956A: Inline comparisons are part of the reply
+
+- Precondition: A single-series comparison of A, B, C and a zero row.
+- Action: Read the values at 600 and 320 pixels, switch to the table and back, and open full screen.
+- Expected result: No enclosing card, axes or persistent toolbar. Values are printed next to horizontal bars. Widths are proportional at both sizes, zero stays zero, the table agrees, and full screen is available.
+- Test: `packages/agent-app/tests/reading.browser.tsx::bar values read directly in the reply and keep exact proportions after resizing`
+- Environment: Real Chrome in both themes.
+- Known gaps: Complex charts keep their authored encodings.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-21-964a"></a>
+#### MUS-SPEC-21-964A: Charts and tables share the reading column
+
+- Precondition: A reply contains a Markdown table and a line chart with integer trials.
+- Action: Focus the copy button, inspect the axis and switch from the plot to the data at narrow width.
+- Expected result: No fractional trial labels, covered header or data card. Numeric values align to the right. Chart mode remains available.
+- Test: `packages/agent-app/tests/reading.browser.tsx::chart data stays inline and table controls clear the headings`
+- Environment: Chrome in light and dark themes.
+- Known gaps: User-defined scales stay under the author's control.
 - Evidence: UNVERIFIED
