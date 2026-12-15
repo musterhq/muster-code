@@ -289,6 +289,10 @@ async function run() {
   await check('browser controls reflow without losing the website address', async () => {
     const pane = el('.workspace'), previous = pane.style.cssText;
     const input = el('.browser-address-form input') as HTMLInputElement;
+    const disclosure=el('.browser-more') as HTMLButtonElement;
+    expect(disclosure.getAttribute('aria-expanded')==='false' && rect(el('.browser-tools')).height===0,'tools visible before opening');
+    disclosure.click();
+    await atRest();
     const url = 'https://studio.test/review';
     input.focus();
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(input,url);
@@ -300,10 +304,11 @@ async function run() {
         await atRest();
         const bar = rect(el('.browser-toolbar')), tools = rect(el('.browser-tools')), address = rect(el('.browser-address-form'));
         expect(rect(input).width >= 72 && input.value === url && !input.disabled, `address field at ${width}px is ${rect(input).width}px wide or lost its value`);
-        expect(inside(tools,bar) && inside(address,bar) && inside(rect(el('.browser-navigation')),bar), 'browser controls clipped');
+        expect(tools.height>0 && inside(tools,bar) && inside(address,bar) && inside(rect(el('.browser-navigation')),bar), 'browser controls clipped');
         expect(tools.left >= address.right || tools.top >= address.bottom, 'page tools overlap address');
       }
     } finally {
+      disclosure.click();
       pane.style.cssText = previous;
       input.blur();
       await atRest();

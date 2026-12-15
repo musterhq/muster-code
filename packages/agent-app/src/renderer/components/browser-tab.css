@@ -100,3 +100,9 @@
 .browser-tab .browser-start button { display:grid; gap:14px; justify-items:center; padding:10px 20px; font-size:var(--fs-16); color:var(--text); }
 .browser-start button svg { color:var(--accent); transition:transform 150ms ease; }
 @media(prefers-reduced-motion:no-preference){.browser-start button:hover svg { transform:rotate(-15deg) scale(1.12); }}
+/* Reserve enough room to edit the URL beside navigation at the smallest split. */
+.browser-tab { container: browser-pane / inline-size; }
+@container browser-pane (max-width:320px) {
+  .browser-tab .browser-toolbar { gap:3px; padding-inline:5px; }
+  .browser-tab .browser-address-form { gap:4px; padding-inline:8px; }
+}
