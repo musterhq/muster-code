@@ -23,7 +23,7 @@ function Reply({width}:{width:number}) {
   return <section style={{width,minWidth:0,flexShrink:0}}>
     <TurnHeader durationMs={98000} open={open} onToggle={()=>setOpen(!open)} summary={summary.detail} failed={summary.failed}/>
     {open && <ActivityGroup items={items}/>}
-    <MessageBody text={'The build failed during review. The release is on hold.\n\n```mermaid\nflowchart LR\n A[Request] --> B[Plan changes] --> C[Run checks] --> D[Review build] --> E[Publish]\n```'}/>
+    <MessageBody text={'The build failed during review. The release is on hold.\n\n```mermaid\nflowchart LR\n A[Request] --> B[Plan changes] --> C[Run checks] --> D[Review build] --> E[Publish]\n classDef finish fill:#247;\n class E finish;\n```'}/>
   </section>;
 }
 const wait = async (fn:()=>unknown) => {
@@ -35,11 +35,39 @@ async function run() {
     <Reply width={340}/><section id="workflow" style={{width:660}}>
       <MessageBody text={'```mermaid\nflowchart LR\n A[Receive] --> B[Count orders] --> C{Verified?}\n C -->|Yes| D[Dispatch]\n C -->|No| E[Review]\n E --> B\n```'}/>
     </section>
+    <section id="steps" style={{width:620}}>
+      <MessageBody text={'```mermaid\nflowchart LR\n A[Request] --> B[Plan] --> C[Execute] --> D[Review]\n```'}/>
+    </section>
   </main>);
-  await wait(()=>document.querySelectorAll('.rich-stage svg').length===2);
+  await wait(()=>document.querySelectorAll('.rich-stage > svg').length===3);
   const el=(selector:string)=>document.querySelector<HTMLElement>(selector)!;
   const errors:string[]=[];
   if(params.get('mode')!=='capture') {
+    // Spec: MUS-SPEC-21-947A (docs/spec/clauses/21-visuals-and-artifacts.md#mus-spec-21-947a)
+    await check('a short workflow reflows in a split without losing a step or its original',async()=>{
+      const section=el('#steps'), frame=el('#steps .rich-viewport');
+      const icons=frame.querySelectorAll('g.node svg');
+      if(icons.length!==4 || new Set([...icons].map(icon=>getComputedStyle(icon).color)).size<3) throw Error('Expected distinct colored steps');
+      if(parseFloat(getComputedStyle(el('#steps .rich-block')).borderTopWidth)) throw Error('Heavy card');
+      for(const id of ['#steps','#workflow']) {
+        const host=el(id), before=host.style.width;
+        host.style.width='320px';
+        await wait(()=>el(id+' .rich-stage > svg').getAttribute('width')==='320');
+        const rect=host.getBoundingClientRect();
+        for(const label of host.querySelectorAll('.nodeLabel')) {
+          const box=label.getBoundingClientRect();
+          if(box.left<rect.left || box.right>rect.right || box.height<12) throw Error('Clipped '+label.textContent);
+        }
+        host.style.width=before;
+        await wait(()=>el(id+' .rich-stage > svg').getAttribute('width')===String(host.clientWidth));
+      }
+      const graph=el('#workflow .rich-viewport');
+      if(!graph.textContent?.includes('Yes') || !graph.textContent.includes('No') || !graph.querySelector('[data-return]')) throw Error('Lost a branch or return path');
+      el('#steps [aria-label="Show code"]').click();
+      await wait(()=>section.querySelector('.rich-source')?.textContent?.includes('A[Request] --> B[Plan]'));
+      el('#steps [aria-label="Show diagram"]').click();
+      await wait(()=>section.querySelector('.rich-viewport'));
+    }).catch(e=>errors.push(String(e)));
     // Spec: MUS-SPEC-21-946B (docs/spec/clauses/21-visuals-and-artifacts.md#mus-spec-21-946b)
     await check('the complete order workflow fits inline with readable labels',async()=>{
       const frame=el('#workflow .rich-viewport');
@@ -53,7 +81,7 @@ async function run() {
         const label=node.querySelector('.nodeLabel')!;
         if(parseFloat(getComputedStyle(label).fontSize)*node.getScreenCTM()!.a<12) throw Error('Tiny label '+node.textContent);
       }
-      const shape=(name:string)=>nodes.find(n=>n.textContent?.includes(name))!.querySelector('rect,polygon,path')!;
+      const shape=(name:string)=>nodes.find(n=>n.textContent?.includes(name))!.querySelector('circle,rect,polygon,path')!;
       if(getComputedStyle(shape('Verified')).fill===getComputedStyle(shape('Receive')).fill) throw Error('Decision has no distinct fill');
       frame.click();
       await wait(()=>el('.rich-full .rich-stage svg'));
