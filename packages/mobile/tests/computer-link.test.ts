@@ -49,3 +49,17 @@ test('a computer’s link reads LAN, Relay, Reconnecting and Offline, and turns 
   expect(seen).toEqual(['connecting', 'lan', 'reconnecting', 'offline', 'relay', 'revoked']);
   link.stop();
 });
+
+// Spec: MUS-SPEC-23-1036A (docs/spec/clauses/23-mobile.md#mus-spec-23-1036a)
+test('a paired phone updates the host label on reconnect without replacing its keys',async()=>{
+  const old=closable('lan'), renamed=closable('relay');
+  Object.assign(renamed.connection,{desktopName:'Muster',lan:['ws://192.168.1.10:7480']});
+  const onRecord=jest.fn();
+  const connect=jest.fn().mockResolvedValueOnce(old.connection).mockResolvedValueOnce(renamed.connection);
+  const link=new ComputerLink(record,{connect,onRecord,heartbeat:false});
+  link.start();await jest.advanceTimersByTimeAsync(0);
+  old.close();await jest.advanceTimersByTimeAsync(1000);
+  expect(link.state.record).toEqual({...record,desktopName:'Muster',lan:renamed.connection.lan});
+  expect(onRecord).toHaveBeenCalledWith(link.state.record);
+  link.stop();
+});

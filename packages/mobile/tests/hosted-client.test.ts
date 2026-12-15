@@ -36,3 +36,10 @@ test('hosted assistant refresh checks the revision before downloading an unchang
  expect(await readAssistant('a',4)).toBeNull();
  expect((global.fetch as jest.Mock).mock.calls).toHaveLength(1);
 });
+// Spec: MUS-SPEC-23-1034B (docs/spec/clauses/23-mobile.md#mus-spec-23-1034b)
+test('hosted refresh only falls back for an unsupported revision endpoint and surfaces auth failures',async()=>{
+ get.mockResolvedValue(JSON.stringify({origin:'https://muster.example',token:'tok'}));
+ (global.fetch as jest.Mock).mockResolvedValueOnce({ok:false,status:403,json:async()=>({ok:false,error:'forbidden'})});
+ await expect(readAssistant('a',4)).rejects.toMatchObject({status:403,code:'auth'});
+ expect((global.fetch as jest.Mock).mock.calls).toHaveLength(1);
+});

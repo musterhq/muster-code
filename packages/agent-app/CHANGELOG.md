@@ -5,6 +5,8 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+- Refresh paired computer names on reconnect, retry interrupted hosted conversations in place and return to sign-in after a revoked session.
+
 - Adapt chat, code and review panes to foldable displays and tablet windows. Keep pairing codes visible while confirming.
 - Skip unchanged hosted timelines on refresh and retry local inbox deliveries when the host is unreachable before connection.
 

@@ -6,16 +6,18 @@ export interface HostedAssistant {id:string;title:string;assistant?:true;status?
 interface Snapshot {chats?:HostedAssistant[]}
 interface Rpc<T>{ok?:boolean;value?:T;error?:string}
 export interface HostedTimeline {revision:number;items:Array<{id:string;kind:string;text?:string;createdAt?:string;[key:string]:unknown}>}
+export class HostedClientError extends Error { constructor(message:string,readonly status?:number,readonly code:'auth'|'unsupported'|'network'|'service'='service'){super(message);this.name='HostedClientError';} }
 const originOf=(value:string)=>hostedWorkspaceOrigin(value)??(()=>{throw Error('Hosted assistant requires an HTTPS origin.');})();
 let session:{origin:string;token:string}|null=null;
 const secure={getItemAsync:(k:string)=>SecureStore.getItemAsync(k),setItemAsync:(k:string,v:string)=>SecureStore.setItemAsync(k,v),deleteItemAsync:(k:string)=>SecureStore.deleteItemAsync(k)};
 function timeout(ms:number){const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),ms);return {signal:controller.signal,clear:()=>clearTimeout(timer)};}
 async function request<T>(origin:string,path:string,init:RequestInit={},token?:string):Promise<T>{
   const clock=init.signal?null:timeout(15000);
-  try{const response=await fetch(origin+path,{...init,redirect:'error',credentials:'omit',signal:init.signal??clock!.signal,headers:{accept:'application/json','content-type':'application/json',...(token?{authorization:`Bearer ${token}`}:{}) ,...(init.headers??{})}});
+  try{let response:Response;try{response=await fetch(origin+path,{...init,redirect:'error',credentials:'omit',signal:init.signal??clock!.signal,headers:{accept:'application/json','content-type':'application/json',...(token?{authorization:`Bearer ${token}`}:{}) ,...(init.headers??{})}});}catch(error){throw new HostedClientError(error instanceof Error?error.message:'Network request failed.',undefined,'network');}
   const body=await response.json().catch(()=>({})) as Rpc<T>;
   if(response.status===401&&token&&session?.token===token){session=null;await secure.deleteItemAsync(SESSION_KEY);}
-  if(!response.ok||body.ok!==true)throw Error(body.error??`Hosted assistant request failed (${response.status}).`);
+  if(!response.ok||body.ok!==true)throw new HostedClientError(body.error??`Hosted assistant request failed (${response.status}).`,response.status,response.status===400||response.status===404?'unsupported':response.status===401||response.status===403?'auth':'service');
+  if(token&&session&&session.token!==token)throw new HostedClientError('Hosted assistant session changed while the request was running.',undefined,'auth');
   return (body.value===undefined?body:body.value) as T;}finally{clock?.clear();}
 }
 async function current(){
@@ -59,6 +61,6 @@ export async function signOut():Promise<boolean>{
   return !old||await revoke(old);
 }
 export async function listAssistants():Promise<HostedAssistant[]>{const s=await current();if(!s)throw Error('Hosted assistant is signed out.');const snapshot=await request<Snapshot>(s.origin,'/rpc',{method:'POST',body:JSON.stringify({command:'app.snapshot',input:null})},s.token);return (snapshot.chats??[]).filter(chat=>chat.assistant===true);}
-export async function readAssistant(id:string,knownRevision?:number):Promise<HostedTimeline|null>{const s=await current();if(!s)throw Error('Hosted assistant is signed out.');if(knownRevision!==undefined){try{const revision=await request<{revision:number}>(s.origin,'/rpc',{method:'POST',body:JSON.stringify({command:'chat.timelineRevision',input:{id}})},s.token);if(revision.revision===knownRevision)return null;}catch{/* Older servers do not expose the lightweight revision command. */}}return request<HostedTimeline>(s.origin,'/rpc',{method:'POST',body:JSON.stringify({command:'chat.timeline',input:{id}})},s.token);}
+export async function readAssistant(id:string,knownRevision?:number):Promise<HostedTimeline|null>{const s=await current();if(!s)throw new HostedClientError('Hosted assistant is signed out.',undefined,'auth');if(knownRevision!==undefined){try{const revision=await request<{revision:number}>(s.origin,'/rpc',{method:'POST',body:JSON.stringify({command:'chat.timelineRevision',input:{id}})},s.token);if(revision.revision===knownRevision)return null;}catch(error){if(!(error instanceof HostedClientError&&error.code==='unsupported'))throw error;}}return request<HostedTimeline>(s.origin,'/rpc',{method:'POST',body:JSON.stringify({command:'chat.timeline',input:{id}})},s.token);}
 export async function sendAssistant(id:string,text:string){const s=await current();if(!s)throw Error('Hosted assistant is signed out.');return request(s.origin,'/rpc',{method:'POST',body:JSON.stringify({command:'chat.send',input:{id,text,requestId:`mobile-${Date.now()}-${Math.random().toString(36).slice(2)}`}})},s.token);}
 export async function createAssistant(name:string){const s=await current();if(!s)throw Error('Hosted assistant is signed out.');return request<HostedAssistant>(s.origin,'/rpc',{method:'POST',body:JSON.stringify({command:'chat.create',input:{assistantName:name}})},s.token);}
