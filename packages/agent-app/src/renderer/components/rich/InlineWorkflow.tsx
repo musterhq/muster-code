@@ -60,7 +60,7 @@ export function InlineWorkflow({graph,onExpand}:{graph:Workflow;onExpand:()=>voi
   const marker=useId().replace(/:/g,'');
   useLayoutEffect(()=>{
     const host=ref.current!;
-    const measure=()=>setWidth(host.clientWidth);
+    const measure=()=>setWidth(Math.round(host.getBoundingClientRect().width));
     measure();
     const observer=new ResizeObserver(measure);
     observer.observe(host);
