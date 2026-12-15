@@ -37,6 +37,7 @@ Boundaries:
 | [MUS-SPEC-23-1030B](23-mobile.md#mus-spec-23-1030b) | Position the two panes on opposite sides of an Android fold and account for the app header. | [`book and tabletop postures keep interactive content outside a separating fold`](../../../packages/mobile/tests/folding.test.ts) |
 | [MUS-SPEC-23-1030A](23-mobile.md#mus-spec-23-1030a) | Keep both additions and deletions readable as a narrow window expands. | [`diff layout stays usable across cover, phone landscape and tablet widths`](../../../packages/mobile/tests/diff-screen.test.tsx) |
 | [MUS-SPEC-23-1024C](23-mobile.md#mus-spec-23-1024c) | Reuse an unchanged timeline and download it only when its revision changes. | [`hosted assistant refresh checks the revision before downloading an unchanged timeline`](../../../packages/mobile/tests/hosted-client.test.ts) |
+| [MUS-SPEC-23-1034A](23-mobile.md#mus-spec-23-1034a) | Resume the saved connection on an exact confirmed link and still allow a fresh pairing invitation. | [`recreating a paired activity reconnects instead of consuming its one-time link again`](../../../packages/mobile/tests/pair-screen.test.tsx) |
 | [MUS-SPEC-23-1025A](23-mobile.md#mus-spec-23-1025a) | Hosted workspace accepts a clean HTTPS origin, saves it separately from paired computers, opens it in the browser, and can be forgotten. | [`hosted workspace accepts only a clean HTTPS origin`](../../../packages/mobile/tests/hosted-workspace.test.ts) |
 | [MUS-SPEC-23-1016B](23-mobile.md#mus-spec-23-1016b) | An acting phone can review the actual prompt and access before confirming. | [`an assistant routine shows its prompt and offers one decision on the phone`](../../../packages/mobile/tests/needs-you-screen.test.tsx) |
 | [MUS-SPEC-23-1016A](23-mobile.md#mus-spec-23-1016a) | A phone can read pending assistant work but only acting access can decide. Replaying the decision is refused. | [`a phone reviews an assistant routine once with access rechecked`](../../../packages/agent-app/tests/wave2-automations.test.ts) |
@@ -1894,6 +1895,17 @@ Boundaries:
 - Action: Change the window size or folding posture.
 - Expected result: Reuse an unchanged timeline and download it only when its revision changes.
 - Test: `packages/mobile/tests/hosted-client.test.ts::hosted assistant refresh checks the revision before downloading an unchanged timeline`
+- Environment: Native test renderer with simulated window geometry.
+- Known gaps: Physical folding hardware and iPad testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1034a"></a>
+#### MUS-SPEC-23-1034A: recreating a paired activity reconnects instead of consuming its one-time link again
+
+- Precondition: A phone or tablet has a conversation open.
+- Action: Change the window size or folding posture.
+- Expected result: Resume the saved connection on an exact confirmed link and still allow a fresh pairing invitation.
+- Test: `packages/mobile/tests/pair-screen.test.tsx::recreating a paired activity reconnects instead of consuming its one-time link again`
 - Environment: Native test renderer with simulated window geometry.
 - Known gaps: Physical folding hardware and iPad testing.
 - Evidence: UNVERIFIED

@@ -48,11 +48,16 @@ export function PairScreen({pairWith, store, onPaired, onDone, scanner, initialL
     inFlight.current = true;
     setError(null); setBusy(true);
     try {
+      if(initialLink===value){
+        const saved=await store.confirmedLink?.(link);
+        if(saved){onPaired?.(saved);onDone?.();return;}
+      }
       const {record, checkCode: code, confirmed} = await pairWith(link);
       // Nothing is stored until the owner confirms the same code on the computer.
       setCheckCode(code);
       try { await confirmed; } finally { setCheckCode(null); }
       await store.save(record);
+      await store.rememberLink?.(link).catch(()=>{});
       setPaired(record.desktopName);
       onPaired?.(record);
     } catch (failure) { setError(errorText(failure)); } finally { inFlight.current = false; setBusy(false); }
@@ -79,7 +84,7 @@ export function PairScreen({pairWith, store, onPaired, onDone, scanner, initialL
         <Text style={styles.cardText}>On your computer, open Muster › Settings › General and turn on Mobile companion. Open Phone and choose Pair a phone. Scan the code or paste your one-time link here.</Text>
       </View>
       {scanner && !busy ? <View style={styles.scanner}>{scanner(value => { if (inFlight.current) return; setText(value); void pair(value); })}</View> : null}
-      <TextInput style={styles.input} placeholder="Pairing link" placeholderTextColor={colors.muted} value={checkCode?'':text} onChangeText={setText} editable={!busy} autoCapitalize="none" autoCorrect={false} />
+      <TextInput style={styles.input} placeholder="Pairing link" placeholderTextColor={colors.muted} value={text} secureTextEntry={busy||!!initialLink} onChangeText={setText} editable={!busy} autoCapitalize="none" autoCorrect={false} />
       <Button label={busy ? 'Pairing…' : 'Pair'} kind="primary" disabled={busy} onPress={() => void pair(text)} />
       {!busy?<View style={styles.hosted}>
         <Text style={styles.hostedTitle}>Hosted workspace</Text>
