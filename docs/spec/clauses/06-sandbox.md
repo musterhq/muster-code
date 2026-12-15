@@ -18,6 +18,7 @@ A PR that changes this area adds its cases here first: one row in this table, th
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-06-1010A](06-sandbox.md#mus-spec-06-1010a) | Assistant ownership follows the trusted record. | [`named assistants retain an isolated computer across restarts while ordinary chats stay scratch`](../../../packages/agent-app/tests/scoped-computers.test.ts) |
 | [MUS-SPEC-06-742A](06-sandbox.md#mus-spec-06-742a) | A restored command with a recorded process group is cancelled precisely while its sandbox keeps running. | [`history keeps the last runs with output tails and shows interrupted work as ended after restart`](../../../packages/agent-app/tests/scoped-computers.test.ts) |
 | [MUS-SPEC-06-665A](06-sandbox.md#mus-spec-06-665a) | The route check says which providers can be sandboxed: Codex, Claude Code, OpenCode and Grok yes; HTTP chat, Anthropic, Gemini CLI and Cursor CLI no; an unknown provider is not refused. | [`#652 route gating: only routes that load the sandbox tools can be sandboxed`](../../../packages/agent-app/tests/sandbox-honesty.test.ts) |
 | [MUS-SPEC-06-665B](06-sandbox.md#mus-spec-06-665b) | The sandbox domain rejects "sandbox" for a Gemini CLI chat with the unsupported-route message and changes nothing, then accepts it for a Claude Code chat. | [`#652 the runtime refuses to sandbox a chat whose model cannot load the sandbox tools`](../../../packages/agent-app/tests/sandbox-honesty.test.ts) |
@@ -175,4 +176,15 @@ A PR that changes this area adds its cases here first: one row in this table, th
 - Test: `packages/agent-app/tests/scoped-computers.test.ts::history keeps the last runs with output tails and shows interrupted work as ended after restart`
 - Environment: Node test runner with an in-memory sandbox backend and durable temporary records.
 - Known gaps: This does not exercise a real Docker process group.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-06-1010a"></a>
+#### MUS-SPEC-06-1010A: named assistants retain an isolated computer across restarts while ordinary chats stay scratch
+
+- Precondition: An assistant and a normal chat share one installation.
+- Action: Start their computers, restart the manager and inspect their identities.
+- Expected result: Only the named assistant uses a durable workspace. It keeps its identity and files.
+- Test: `packages/agent-app/tests/scoped-computers.test.ts::named assistants retain an isolated computer across restarts while ordinary chats stay scratch`
+- Environment: Scoped computer service and a controlled Docker backend.
+- Known gaps: Live Docker verified separately.
 - Evidence: UNVERIFIED

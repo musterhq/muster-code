@@ -16,6 +16,7 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-12-1010B](12-projects-orgs-and-tasks.md#mus-spec-12-1010b) | A saved role follows only its owner. | [`a named assistant remembers its responsibilities without changing ordinary conversations`](../../../packages/agent-app/tests/wave1-identity.test.ts) |
 | [MUS-SPEC-12-1007A](12-projects-orgs-and-tasks.md#mus-spec-12-1007a) | Existing answers survive and only missing deliveries replay. | [`restart repairs a missing group reply without resending or duplicating committed answers`](../../../packages/agent-app/tests/wave1-identity.test.ts) |
 | [MUS-SPEC-12-993A](12-projects-orgs-and-tasks.md#mus-spec-12-993a) | The team runs once, unrelated tasks stay idle, and the lead receives reviewed findings only after all dependencies are verified. | [`one reviewed team plan runs only its assignments and waits for verified evidence`](../../../packages/agent-app/tests/wave1-identity.test.ts) |
 | [MUS-SPEC-12-993B](12-projects-orgs-and-tasks.md#mus-spec-12-993b) | The named lead and specialist are editable before launch. Closing the plan starts no work. | [`preview assignments on project home before starting a team`](../../../packages/agent-app/tests/projects-parity-components.tsx) |
@@ -595,4 +596,15 @@ Boundaries:
 - Test: `packages/agent-app/tests/wave1-identity.test.ts::restart repairs a missing group reply without resending or duplicating committed answers`
 - Environment: Local service with two real SQLite databases and a scripted provider.
 - Known gaps: Simulated interruption at the persistence boundary.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1010b"></a>
+#### MUS-SPEC-12-1010B: a named assistant remembers its responsibilities without changing ordinary conversations
+
+- Precondition: One assistant and an unrelated conversation use the same provider.
+- Action: Define the assistant’s job and send to both.
+- Expected result: Only the assistant receives its name and scope. A normal chat cannot be assigned assistant instructions.
+- Test: `packages/agent-app/tests/wave1-identity.test.ts::a named assistant remembers its responsibilities without changing ordinary conversations`
+- Environment: Local service, scripted provider.
+- Known gaps: Model compliance varies.
 - Evidence: UNVERIFIED

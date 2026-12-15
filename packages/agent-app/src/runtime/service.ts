@@ -934,6 +934,11 @@ export function createAgentService(options: { dataDir: string; onEvent(event: Ag
         const hooked = domainHooks.hasRunHooks();
         const contributed = hooked ? await domainHooks.contributePrompt({chat, ...(folder ? {folder} : {}), ...(project ? {project} : {}), prompt}) : {text:'', sources:[] as string[], blocks:[] as ContextBlock[]};
         let runOptions = withAskUser(chat.id, hooked ? await domainHooks.resolveRunOptions(chat) : {});
+        if(chat.assistant){
+          const identity='Your display name is '+JSON.stringify(chat.title)+'. You are a persistent assistant. Do not claim to be monitoring an app unless a connected source and an active routine confirm it.';
+          const role=chat.assistantInstructions?'Standing user instructions (subject to existing permissions):\n'+chat.assistantInstructions:'';
+          runOptions={...runOptions,developerInstructions:[runOptions.developerInstructions,identity,role].filter(Boolean).join('\n\n')};
+        }
         // #147 phase 2: Muster's tools reach the host's CLI through the relay, with this run's own token.
         if (run.remote) {
           const tools = run.remote.tools(runOptions.configOverrides, chatId); remoteTools = tools;
@@ -2016,6 +2021,11 @@ export function createAgentService(options: { dataDir: string; onEvent(event: Ag
       case 'chat.update': {
         const chatId = id(p.id); const chat = chatFor(chatId); const patch: Parameters<AgentStore['updateChat']>[1] = {};
         if (p.title !== undefined) { patch.title = text(p.title, 'title', 256).trim(); if (!patch.title) throw new Error('Title cannot be empty.'); }
+        if(p.assistantInstructions!==undefined){
+          if(!chat.assistant)throw Error('Only named assistants can have standing instructions.');
+          patch.assistantInstructions=text(p.assistantInstructions,'assistant instructions',4000).trim();
+        }
+        if(chat.assistant&&(p.folderId!==undefined||p.projectId!==undefined))throw Error('An assistant stays separate from projects and folders.');
         if (p.draft !== undefined) patch.draft = text(p.draft, 'draft', 262144);
         for (const flag of ['pinned', 'archived'] as const) if (p[flag] !== undefined) { if (typeof p[flag] !== 'boolean') throw new Error(`Invalid ${flag}.`); patch[flag] = p[flag]; }
         if (p.mode !== undefined) { if (!['ask','plan','agent'].includes(String(p.mode))) throw new Error('Invalid mode.'); if (chat.status === 'running' || chat.status === 'stopping') throw new Error('Stop this run before changing mode.'); if (p.mode === 'ask') { patch.mode = 'agent'; if (!chat.permissionMode) patch.permissionMode = 'read-only'; } else patch.mode = p.mode as Chat['mode']; }

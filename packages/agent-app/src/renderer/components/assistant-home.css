@@ -21,3 +21,6 @@
 .assistant-profile strong { font-size:var(--fs-16); display:block; overflow-wrap:anywhere; }
 .assistant-profile p { color:var(--text-dim); font-size:var(--fs-12); margin:4px 0 0; }
 .assistant-profile .assistant-avatar { width:44px; height:44px; font-size:var(--fs-22); }
+.assistant-job { padding:10px; font-size:var(--fs-13); }
+.assistant-job textarea { width:100%; resize:vertical; background:var(--bg); color:var(--text); font:inherit; border:1px solid var(--hairline); border-radius:var(--radius-10); padding:10px; margin-block:8px; }
+.assistant-job button { margin-right:8px; }

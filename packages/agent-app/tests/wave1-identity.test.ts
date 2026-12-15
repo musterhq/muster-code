@@ -116,3 +116,20 @@ test('restart repairs a missing group reply without resending or duplicating com
     assert.equal(h.calls.length,2);
   }finally{await resumed.dispose();}
 });
+
+// Spec: MUS-SPEC-12-1010B (docs/spec/clauses/12-projects-orgs-and-tasks.md#mus-spec-12-1010b)
+test('a named assistant remembers its responsibilities without changing ordinary conversations',async t=>{
+ const h=await wave1(t);
+ const assistant=await h.s.invoke('chat.create',{assistantName:'Mira'});
+ const ordinary=await h.s.invoke('chat.create',{});
+ const assistantInstructions='Track weekly inventory and flag shortages.';
+ await h.s.invoke('chat.update',{id:assistant.id,assistantInstructions});
+ await assert.rejects(h.s.invoke('chat.update',{id:ordinary.id,assistantInstructions}),/assistant/i);
+ for(const id of [assistant.id,ordinary.id]){
+   await h.s.invoke('chat.send',{id,requestId:'scope-'+id,text:'What needs attention?'});
+   await h.until(()=>h.calls.some(c=>c.chatId===id),'provider called');
+ }
+ const sent=h.calls.find(c=>c.chatId===assistant.id)!.text;
+ assert.match(sent,/Mira/);assert.ok(sent.includes(assistantInstructions));
+ assert.ok(!h.calls.find(c=>c.chatId===ordinary.id)!.text.includes(assistantInstructions));
+});

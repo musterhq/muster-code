@@ -1,10 +1,10 @@
 import {Popover} from '@base-ui/react/popover';
 import React,{useRef,useState} from 'react';
-import {Pencil,Check,Bot,Globe,Monitor,Plus,Smartphone,ChevronDown,ArrowUpRight} from 'lucide-react';
+import {CalendarClock,Pencil,Check,Bot,Globe,Monitor,Plus,Smartphone,ChevronDown,ArrowUpRight} from 'lucide-react';
 import type {Chat} from '../../shared/protocol';
 import {invoke} from '../bridge';
 import {closeNewChat} from '../newChatDraft';
-import {updateChat,selectChat,openComputerTab,openTab,activateTab,getState,notifyError,openAppSettings} from '../store';
+import {openAssistantRoutine,updateChat,selectChat,openComputerTab,openTab,activateTab,getState,notifyError,openAppSettings} from '../store';
 import {ModalSheet} from './ModalSheet';
 import './assistant-home.css';
 
@@ -43,13 +43,15 @@ export function AssistantHome({people,current}:{people:Chat[];current?:string|nu
 export function AssistantProfile({chat}:{chat:Chat}){
   const [open,setOpen]=useState(false);
   const [name,setName]=useState<string|null>(null);
+  const [job,setJob]=useState<string|null>(null);
+  const [saving,setSaving]=useState(false);
   const browser=()=>{
     const profile='assistant-'+chat.id,id='browser:'+profile;
     if(getState().tabs.some(tab=>tab.id===id))activateTab(id);
     else openTab({id,kind:'browser',title:chat.title+'’s browser',browserProfileId:profile,url:'about:blank'});
     setOpen(false);
   };
-  return <Popover.Root open={open} onOpenChange={value=>{setOpen(value);setName(null);}}>
+  return <Popover.Root open={open} onOpenChange={value=>{setOpen(value);setName(null);setJob(null);}}>
     <Popover.Trigger className="assistant-profile-trigger"><Avatar name={chat.title}/><span>{chat.title}</span><ChevronDown size={14}/></Popover.Trigger>
     <Popover.Portal>
       <Popover.Positioner side="bottom" align="center" sideOffset={8} className="resource-add-positioner">
@@ -65,6 +67,14 @@ export function AssistantProfile({chat}:{chat:Chat}){
             </div>
             {name===null&&<button className="icon-button" aria-label="Rename assistant" onClick={()=>setName(chat.title)}><Pencil size={15}/></button>}
           </header>
+          {job===null?<button className="assistant-link" onClick={()=>setJob(chat.assistantInstructions??'')}><Pencil size={16}/>{chat.assistantInstructions?'Edit responsibilities':'Set responsibilities'}</button>:
+            <section className="assistant-job"><label>Responsibilities<textarea autoFocus value={job} rows={4} maxLength={4000} placeholder="What should I look after?" onChange={e=>setJob(e.target.value)}/></label>
+            <button type="button" className="settings-button secondary" onClick={()=>setJob(null)}>Cancel</button>
+            <button type="button" className="settings-button" disabled={saving} onClick={()=>{
+              setSaving(true);
+              void invoke('chat.update',{id:chat.id,assistantInstructions:job}).then(()=>setJob(null),notifyError).finally(()=>setSaving(false));
+            }}>Save</button></section>}
+          <button className="assistant-link" onClick={()=>{setOpen(false);openAssistantRoutine(chat.id);}}><CalendarClock size={17}/>Schedule a routine<ArrowUpRight size={15}/></button>
           <button className="assistant-link" onClick={browser}><Globe size={17}/>Open browser<ArrowUpRight size={15}/></button>
           <button className="assistant-link" onClick={()=>{setOpen(false);openComputerTab({kind:'chat',id:chat.id},chat.title);}}><Monitor size={17}/>Local sandbox<ArrowUpRight size={15}/></button>
           <button className="assistant-link" onClick={()=>{setOpen(false);openAppSettings(getState().settings['integrations.phoneAccess']?'phone':'general');}}><Smartphone size={17}/>Connected devices<ArrowUpRight size={15}/></button>
