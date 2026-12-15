@@ -18,6 +18,7 @@ import {GitCounts, GitStatusBadge} from './GitStatus';
 import {Tip} from './Tooltip';
 import {gitErrorMessage, isNotGitRepository} from './resourceErrors';
 import {groupChanges, type ChangeRow} from './changeGrouping';
+import {GitReviewSpace} from './GitReviewSpace';
 import {ChangeOwnerChip, ChangeOwnersProvider, useChangeOwners} from './ChangeOwners';
 
 /** Calm, non-alarming state for a folder without Git: no raw IPC text, no compare picker, no counts. */
@@ -151,7 +152,7 @@ function StatusSection({side, files, children, action}: {side: Side; files: GitL
  * client: Conflicts, Staged and Not staged, each row with its own Stage / Unstage, and the commit box on
  * top. "Compare against" switches to a read-only list of what differs from a branch, commit or agent turn.
  */
-export function ChangesView({folderId, repo}: {folderId: string; repo: GitRepository}): React.ReactElement {
+export function ChangesView({folderId, repo, reviewing, onReview}: {folderId: string; repo: GitRepository; reviewing?:boolean; onReview?(active:boolean):void}): React.ReactElement {
   const state = useStoreSlice('gitChanges');
   const [baseline, setBaseline] = useReviewBaseline(folderId);
   // HEAD keeps the store's list (shared with the rest of the app); every baseline also reads the review host, which adds
@@ -203,6 +204,9 @@ export function ChangesView({folderId, repo}: {folderId: string; repo: GitReposi
   const underDir = (dir: string) => (changes?.value ?? []).filter(file => file.path.startsWith(dir));
   const clean = sectioned ? status!.files.length === 0 : (changes?.value?.length ?? 0) === 0;
 
+  if (reviewing && onReview) return <GitReviewSpace folderId={folderId} files={changes?.value??[]} baseline={baseline} onBaseline={setBaseline}
+    onClose={()=>onReview(false)} onRetry={refresh} loading={!changes?.value && changes?.phase!=='error'}
+    error={review.error ?? changes?.error} truncated={review.value?.truncated}/>;
   return <div className="files-tab changes-tab" aria-busy={disabled || undefined}>
     <header className="git-toolbar">
       <ReviewBaselineMenu folderId={folderId} value={baseline} onChange={setBaseline}/>
@@ -212,6 +216,7 @@ export function ChangesView({folderId, repo}: {folderId: string; repo: GitReposi
       {groups.length > 0 && !sectioned && <Tip label={anyOpen ? 'Collapse all folders' : 'Expand all folders'}><button type="button" className="icon-button" aria-label={anyOpen ? 'Collapse all' : 'Expand all'} onClick={() => setAllGroups(!anyOpen)}>
         {anyOpen ? <ListCollapse size={12}/> : <ListTree size={12}/>}
       </button></Tip>}
+      {!!total && onReview && <button type="button" className="git-head-action" aria-label="Review files" onClick={()=>onReview(true)}><ListTree size={14}/>Review</button>}
       <Tip label="Refresh changes"><button type="button" className="icon-button" aria-label="Refresh changes" onClick={refresh}><RefreshCw size={12}/></button></Tip>
     </header>
     {repo.error && !repo.notRepo && <p className="git-action-error" role="alert">{gitErrorMessage(repo.error) ?? 'Repository status unavailable.'}</p>}

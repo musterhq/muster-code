@@ -1,6 +1,7 @@
 /** Run with npm run test:renderer (suite resource-pane-components): file tree keyboard + retained expansion, '+' menu, and the one
  *  Git tab (Changes · History · Pull request): staged/unstaged sections, colour classes per status, segment navigation,
  *  CI and conflict banner routing. */
+import {check} from './dom-check.ts';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {setTimeout as delay} from 'node:timers/promises';
@@ -25,6 +26,8 @@ const gitStatus={branch:'feat/x',detached:false,unborn:false,revision:'r1',files
   file('src/app.tsx',' ','M'),file('docs/new.md','R',' ',{previousPath:'docs/old.md'}),file('logo.png','A',' '),file('gone.txt',' ','D'),file('new.txt','?','?'),
 ],truncated:false,stagedCount:2,conflicted:false,upstream:'origin/feat/x',ahead:2,behind:1,remoteUrl:'https://github.com/o/r',pushRemote:'origin'};
 let prs:any[]=[];
+let watchChecksPassed=false;
+const logRow={number:57,title:'Review dispatch',author:'Lee',state:'open',draft:false,headSha:'checksha',headRef:'other-branch',baseRef:'main',url:'https://github.com/o/r/pull/57',updatedAt:'2026-12-14T08:00:00Z'};
 let trashFails=false;
 const conflictStatus={...gitStatus,files:[file('src/merge.ts','U','U',{conflict:true,staged:false})],stagedCount:0,conflicted:true};
 const sha=(n:number)=>String(n).padStart(40,'b');
@@ -48,6 +51,9 @@ window.muster={subscribe(){return()=>{};},async invoke(command:string,input:any)
   if(command==='git.info')return {branch:'feat/x',detached:false,fetchedAt:null,hasRemote:true,worktree:null};
   if(command==='git.log')return {commits,hasMore:false,skip:0};
   if(command==='git.branches')return {current:'feat/x',detached:false,local:[{name:'feat/x'},{name:'main'}],recent:[],truncated:false};
+  if(command==='github.pr.log')return {repo:'o/r',items:[logRow,{...logRow,number:58,state:'merged',title:'Finished work'}],more:false};
+  if(command==='github.pr.get'&&input.number===57)return logRow;
+  if(command==='github.pr.checks'&&input.number===57)return {headSha:'checksha',items:[],summary:{passed:watchChecksPassed?3:2,failed:watchChecksPassed?0:1,pending:0,skipped:0}};
   if(command==='github.pr.checks')return {headSha:'h1',items:[{id:'c1',name:'build',kind:'check',status:'completed',conclusion:'failure'},{id:'c2',name:'lint',kind:'check',status:'completed',conclusion:'success'},{id:'c3',name:'e2e',kind:'check',status:'in_progress',conclusion:null}],summary:{passed:1,failed:1,pending:1,skipped:0}};
   if(command==='github.pr.get')return {number:9,nodeId:'n',title:'Ship it',body:'',url:'https://github.com/o/r/pull/9',state:'open',draft:false,author:'ada',headRef:'feat/x',headSha:'h1',baseRef:'main',mergeable:true,mergeableState:'unstable',additions:4,deletions:2,changedFiles:1,commits:2,requestedReviewers:[],createdAt:'',updatedAt:''};
   if(command==='github.repo')return {nameWithOwner:'o/r',url:'',defaultBranch:'main',mergeMethods:['squash'],viewerCanPush:true};
@@ -128,6 +134,26 @@ root=createRoot(host);
 root.render(<Workspace/>);
 await delay(50);
 assert.deepEqual(Array.from(host.querySelectorAll('.resource-launchers button')).map(button=>button.textContent),['Changes','Browser','Terminal','Files'],'the Terminal tile opens a real PTY terminal (W2-C), so it is labelled Terminal');
+const reviewFailures:unknown[]=[];
+const typeQuery=(input:HTMLInputElement,value:string)=>{
+  Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,'value')!.set!.call(input,value);
+  input.dispatchEvent(new window.Event('input',{bubbles:true}));
+};
+const waitForReview=async(test:()=>unknown)=>{for(let i=0;i<100;i++){if(test())return;await delay(25);}assert.fail(String(test));};
+// Spec: MUS-SPEC-07-954A (docs/spec/clauses/07-files-editor-and-search.md#mus-spec-07-954a)
+await check('a new workspace searches files and URLs and exposes Git before opening a tab',async()=>{
+  const input=host.querySelector<HTMLInputElement>('.resource-empty input[aria-label="Open file or URL"]');
+  assert.ok(input,'missing direct file and URL search');
+  typeQuery(input,'app.tsx');
+  await waitForReview(()=>host.querySelector('.resource-empty [role="option"]')?.textContent?.includes('app.tsx'));
+  typeQuery(input,'localhost:5173');
+  await waitForReview(()=>host.querySelector('.resource-empty [role="option"]')?.textContent?.includes('http://localhost:5173'));
+  key(input,'Escape');await waitForReview(()=>input.value==='');
+  const git=host.querySelector<HTMLButtonElement>('[aria-label="Open Git workspace for Repo"]');
+  assert.ok(git);git.click();
+  await waitForReview(()=>store.getState().activeTabId==='git:f');
+  await waitForReview(()=>host.querySelector('.git-review-space'));
+}).catch(error=>reviewFailures.push(error));
 store.openChangesTab('f','Repo');
 await delay(150);
 assert.ok(host.querySelector('.workspace-head > .resource-add-trigger'),'a + trigger follows the tab strip once tabs are open');
@@ -142,6 +168,50 @@ assert.equal(host.querySelector('.git-tab-branch .git-ref')?.className,'git-ref 
 assert.equal(host.querySelector('.git-tab-branch .git-ref')?.textContent,'feat/x');
 assert.equal(host.querySelector('.git-tab-branch .git-sync')?.getAttribute('data-sync'),'diverged','↑2 ↓1 reads as diverged');
 assert.match(host.querySelector('.git-tab-branch .git-sync')?.textContent??'',/↑2.*↓1/);
+// Spec: MUS-SPEC-08-955A (docs/spec/clauses/08-git-changes-and-review.md#mus-spec-08-955a)
+await check('a Git review filters folders and changes the active diff without adding tabs',async()=>{
+  const start=host.querySelector<HTMLButtonElement>('[aria-label="Review files"]');
+  assert.ok(start,'missing in-place Git review');
+  start.click();
+  await waitForReview(()=>host.querySelector('.git-review-space .diff-view'));
+  const search=host.querySelector<HTMLInputElement>('[aria-label="Filter changed files"]')!;
+  assert.ok(host.querySelector('.git-review-space summary')?.textContent);
+  typeQuery(search,'docs/old');
+  await waitForReview(()=>host.querySelectorAll('.git-review-file').length===1);
+  assert.match(host.querySelector('.git-review-file')!.textContent!,/new.md/);
+  await waitForReview(()=>calls.some(c=>c.command==='review.fileDiff' && c.input.path==='docs/new.md'));
+  key(search,'Escape');await waitForReview(()=>host.querySelectorAll('.git-review-file').length===5);
+  host.querySelector<HTMLButtonElement>('.git-review-file[title="src/app.tsx"]')!.click();
+  await waitForReview(()=>host.querySelector('.git-review-space .diff-head .file-path')?.textContent?.includes('src/app.tsx'));
+  assert.equal(host.querySelectorAll('.git-review-space .diff-view').length,1);
+  assert.deepEqual(store.getState().tabs.map(tab=>tab.id),['git:f']);
+  host.querySelector<HTMLButtonElement>('[aria-label="Back to changes"]')!.click();
+  await waitForReview(()=>host.querySelector('[data-testid="git-section-staged"]'));
+}).catch(error=>reviewFailures.push(error));
+assert.deepEqual(reviewFailures,[]);
+// Spec: MUS-SPEC-08-957B (docs/spec/clauses/08-git-changes-and-review.md#mus-spec-08-957b)
+await check('watch a pull request and retain observed check changes across closing the log',async()=>{
+  const press=async(label:string)=>{
+    const button=host.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
+    assert.ok(button,label);button.click();await delay(40);
+  };
+  await press('Pull requests');
+  await waitForReview(()=>host.textContent?.includes('Review dispatch'));
+  assert.match(host.textContent!,/Finished work/);
+  await press('Watch #57');
+  await waitForReview(()=>host.querySelector('.pr-observations')?.textContent?.includes('1 failed'));
+  watchChecksPassed=true;
+  await press('Refresh pull requests');
+  await waitForReview(()=>host.querySelector('.pr-observations')?.textContent?.includes('3 passed'));
+  await press('Refresh pull requests');
+  await press('Pull requests');
+  await press('Pull requests');
+  await waitForReview(()=>host.querySelector('.pr-observations')?.textContent?.includes('1 failed'));
+  assert.equal(host.querySelectorAll('.pr-observations li').length,2);
+  await press('Stop watching #57');
+  assert.ok(host.querySelector('[aria-label="Watch #57"]'));
+  await press('Pull requests');
+});
 // Staged and not-staged sections, visually distinct, each row coloured by its status.
 const section=(side:string)=>host.querySelector<HTMLElement>(`[data-testid="git-section-${side}"]`);
 assert.ok(section('staged')?.classList.contains('is-staged'),'a Staged section');

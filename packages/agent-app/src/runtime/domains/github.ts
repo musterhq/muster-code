@@ -1,4 +1,5 @@
 import type {Folder} from '../../shared/protocol.ts';
+import {pullRequestLog} from '../github.ts';
 import {forgeFor} from '../forge/index.ts';
 import {resetPullRequestCache} from '../git-local.ts';
 import type {DomainContext, DomainModule} from './types.ts';
@@ -18,6 +19,16 @@ export function createGitHubDomain(context: DomainContext): DomainModule {
   /** The folder and its forge. */
   const at = async (input: Record<string, unknown>) => { const target = folder(input.folderId); return {target, path: target.path, forge: await forgeFor(target.path)}; };
   return {handlers: {
+    'github.pr.log': async input => {
+      const {path,forge}=await at(input);
+      if(forge.kind==='github') return pullRequestLog(path,Number(input.page),refresh(input));
+      const [repo,rows]=await Promise.all([forge.repo(path,refresh(input)),forge.list(path)]);
+      if(!rows.available) throw new Error(rows.reason || 'Could not read open requests.');
+      return {repo:repo.nameWithOwner,more:false,openOnly:true,items:rows.items.map(row=>({
+        number:row.number,title:row.title,url:row.url,state:'open' as const,draft:row.isDraft,headRef:row.headRefName,
+        author:'',headSha:'',baseRef:'',updatedAt:'',
+      }))};
+    },
     'github.repo': async input => { const {path, forge} = await at(input); return forge.repo(path, refresh(input)); },
     'github.pr.draft': async input => { const {path, forge} = await at(input); return forge.draft(path, input.base); },
     'github.pr.create': async input => {

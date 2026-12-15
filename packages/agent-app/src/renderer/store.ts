@@ -85,7 +85,7 @@ export interface WorkspaceTab {
   pinned?: boolean;
 }
 
-export type GitView = 'changes' | 'history' | 'pullRequest';
+export type GitView = 'changes' | 'review' | 'pullLog' | 'history' | 'pullRequest';
 
 export type NoticeKind = 'success' | 'error' | 'info';
 export interface NoticeAction { label: string; run: () => unknown }
@@ -1120,7 +1120,7 @@ export function openGitTab(folderId: string, folderName: string, view: GitView =
   // form) clears it, and Changes/History leave it alone so the Pull request segment keeps its target.
   if (view === 'pullRequest') tab.prNumber = extra.prNumber;
   openTab(tab);
-  if (view === 'changes') void loadGitChanges(folderId);
+  if (view === 'changes' || view === 'review') void loadGitChanges(folderId);
 }
 /** Switch the Git tab's segment in place (the segmented header). */
 export function setGitView(tabId: string, view: GitView): void {
