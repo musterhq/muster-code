@@ -534,10 +534,14 @@ export function Sidebar(): React.ReactElement {
   return (
     <div className="nav-inner">
       <CloneRepositorySheet/>
+      <div className="nav-brand-row">
       <button type="button" className="nav-brand" aria-label="Muster home" title="Home" onClick={newChatHere}>
         <BrandMark size={20} />
         <span className="nav-brand-word">Muster</span>
       </button>
+        <Menu.Root><Tip label={`Sort chats: ${sort==='recent'?'Recent activity':sort==='name'?'Name':'Active first'}`}><Menu.Trigger className="icon-button nav-sort-trigger" aria-label="Sort chats"><ArrowDownWideNarrow size={14}/></Menu.Trigger></Tip><Menu.Portal><Menu.Positioner side="bottom" align="end" sideOffset={4} className="chat-menu-positioner"><Menu.Popup className="ui-menu chat-menu"><Menu.RadioGroup value={sort} onValueChange={value=>{if(isChatSort(value))setSort(value);}}>{([['recent','Recent activity'],['name','Name'],['active','Active first']] as const).map(([value,label])=><Menu.RadioItem key={value} value={value}><span className="chat-sort-check">{sort===value&&<Check size={14}/>}</span><span>{label}</span></Menu.RadioItem>)}</Menu.RadioGroup></Menu.Popup></Menu.Positioner></Menu.Portal></Menu.Root>
+        <Tip label="Search chats" shortcut="⌘K"><button className="icon-button" aria-label="Search chats" type="button" onClick={()=>openSpotlightSearch()}><Search size={16}/></button></Tip>
+      </div>
       <div className="nav-toolbar">
         <SidebarInbox screen={state.screen}/>
         <button type="button" className={`tool-button${draft.open&&state.screen==='work'?' is-active':''}`} title={activeFolder?`New chat in ${activeFolder.name} (⌘N)`:'New chat (⌘N)'} aria-keyshortcuts="Meta+N Control+N" aria-current={draft.open&&state.screen==='work'?'page':undefined} onClick={newChatHere}>
@@ -584,7 +588,6 @@ export function Sidebar(): React.ReactElement {
         <section className="nav-block" aria-label="Folders" {...folderDrag.containerProps}>
           <div className="nav-heading">
             <span className="nav-heading-title">Folders</span>
-            <Menu.Root><Tip label={`Sort chats: ${sort==='recent'?'Recent activity':sort==='name'?'Name':'Active first'}`}><Menu.Trigger className="icon-button nav-sort-trigger" aria-label="Sort chats"><ArrowDownWideNarrow size={14}/></Menu.Trigger></Tip><Menu.Portal><Menu.Positioner side="bottom" align="end" sideOffset={4} className="chat-menu-positioner"><Menu.Popup className="ui-menu chat-menu"><Menu.RadioGroup value={sort} onValueChange={value=>{if(isChatSort(value))setSort(value);}}>{([['recent','Recent activity'],['name','Name'],['active','Active first']] as const).map(([value,label])=><Menu.RadioItem key={value} value={value}><span className="chat-sort-check">{sort===value&&<Check size={14}/>}</span><span>{label}</span></Menu.RadioItem>)}</Menu.RadioGroup></Menu.Popup></Menu.Positioner></Menu.Portal></Menu.Root>
             <Tip label="Clone repository…"><button type="button" className="icon-button" aria-label="Clone repository" onClick={() => openCloneSheet()}><GitBranch size={14} strokeWidth={1.75} /></button></Tip>
             <Tip label="Add folder"><button type="button" className="icon-button" aria-label="Add folder" onClick={() => void addFolderToDraft()}><Plus size={15} strokeWidth={1.75} /></button></Tip>
           </div>

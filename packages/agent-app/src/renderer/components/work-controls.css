@@ -24,3 +24,6 @@
 .work-controls button { -webkit-app-region:no-drag; }
 
 
+.app:has(.workspace:not([hidden]) .resource-close-pane) .work-controls .resource-toggle { display:none; }
+.workspace-head .resource-close-pane { flex:none; width:28px; height:28px; border-radius:50%; color:var(--text); background:var(--bg-active); }
+.workspace-head .resource-close-pane:hover { color:var(--text-strong); background:var(--bg-hover); }

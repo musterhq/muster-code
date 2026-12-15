@@ -1,6 +1,7 @@
 import {transitionLayout} from '../layoutMotion';
-import { Maximize2, Minimize2 } from 'lucide-react';
+import { Maximize2, Minimize2, PanelRight } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
+import {setResourcesHidden} from '../store';
 import {useStoreSlice} from '../useStore';
 import { Workspace } from './Workspace';
 import { ComputerPip } from './ComputerPip';
@@ -52,8 +53,12 @@ export function ResourcePane({suspended=false}:{suspended?:boolean}) {
       onDoubleClick={()=>{latest.current=Math.round(viewport/3);setWidth(latest.current);persist();}}
       onKeyDown={e=>{if(e.key!=='ArrowLeft'&&e.key!=='ArrowRight')return;e.preventDefault();const delta=(e.shiftKey?32:8)*(e.key==='ArrowLeft'?1:-1);const value=Math.min(maxWidth,Math.max(280,effectiveWidth+delta));latest.current=value;setWidth(value);persist();}} />}
     <div className="right-pane-content">
-      {<Workspace onToggleResourceMaximize={toggleMaximized} resourceMaximized={maximized} headerAction={<Tip label={maximized?'Restore':'Maximize'}><button className="icon-button resource-maximize" aria-label={maximized?'Restore resource pane':'Maximize resource pane'} aria-pressed={maximized} onClick={toggleMaximized}>
-        {maximized?<Minimize2 size={14}/>:<Maximize2 size={14}/>}</button></Tip>} />}
+      {<Workspace onToggleResourceMaximize={toggleMaximized} resourceMaximized={maximized} headerAction={<><Tip label={maximized?'Restore':'Maximize'}><button className="icon-button resource-maximize" aria-label={maximized?'Restore resource pane':'Maximize resource pane'} aria-pressed={maximized} onClick={toggleMaximized}>
+        {maximized?<Minimize2 size={14}/>:<Maximize2 size={14}/>}</button></Tip>
+      <Tip label="Hide resource pane"><button type="button" className="icon-button resource-close-pane" aria-label="Hide resource pane" aria-expanded={!hidden}
+        onClick={()=>transitionLayout(()=>{setMaximized(false);setResourcesHidden(true);
+          requestAnimationFrame(()=>document.querySelector<HTMLButtonElement>('.work-controls .resource-toggle')?.focus({preventScroll:true}));
+        })}><PanelRight size={16}/></button></Tip></>} />}
     </div>
   </aside></>;
 }

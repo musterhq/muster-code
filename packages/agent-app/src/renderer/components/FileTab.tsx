@@ -41,10 +41,20 @@ const MARKDOWN_LIMIT = 64 * 1024;
 const SCROLLERS = '.code-scroll, .file-markdown, .html-preview, .notebook-scroll';
 
 /** A short-lived confirmation for copy actions. */
-function useCopied(): [string, (text: string, label: string) => void] {
+function useCopied(): [string, (text: string, label: string) => void, boolean] {
   const [copied, setCopied] = useState('');
+  const [failed, setFailed] = useState(false);
+  const copyAttempt = useRef(0);
   useEffect(() => { if (!copied) return; const timer = setTimeout(() => setCopied(''), 1600); return () => clearTimeout(timer); }, [copied]);
-  return [copied, (text, label) => void invoke('clipboard.write', {text}).then(() => setCopied(label), error => setCopied(friendlyFileError(error)))];
+  return [copied, (text, label) => {
+    const attempt = ++copyAttempt.current;
+    setCopied('');
+    void invoke('clipboard.write', {text}).then(() => {
+      if (attempt === copyAttempt.current) { setFailed(false); setCopied(label); }
+    }, error => {
+      if (attempt === copyAttempt.current) { setFailed(true); setCopied('Copy failed · '+friendlyFileError(error)); }
+    });
+  }, Boolean(copied && failed)];
 }
 
 /** Root › first › … › parent › file: the filename never scrolls away; the fold opens on hover, focus or click. Every folder opens in the navigator. */
@@ -70,12 +80,12 @@ function FileBreadcrumbs({folderName, folderPath, path, onBrowse}: {folderName: 
 
 /** Copy menu beside the view toggle: the path either way, or the file's text when it is loaded in full. */
 function FileCopyMenu({folderPath, path, contents}: {folderPath?: string; path: string; contents?: string}): React.ReactElement {
-  const [copied, copy] = useCopied();
+  const [copied, copy, failed] = useCopied();
   const absolute = folderPath ? `${folderPath.replace(/[\\/]+$/, '')}/${path}` : '';
   return <>
     {copied && <span className="file-copy-status" role="status">{copied}</span>}
     <Menu.Root>
-      <Tip label="Copy"><Menu.Trigger className="icon-button file-copy-path" aria-label="Copy path or contents"><Copy size={14}/></Menu.Trigger></Tip>
+      <Tip label={copied || 'Copy'}><Menu.Trigger className="icon-button file-copy-path" aria-label="Copy path or contents">{failed?<TriangleAlert size={15}/>:copied?<Check size={15}/>:<Copy size={15}/>}</Menu.Trigger></Tip>
       <Menu.Portal><Menu.Positioner side="bottom" align="end" sideOffset={4} className="file-action-positioner"><Menu.Popup className="ui-menu file-action-menu">
         <Menu.Item onClick={() => copy(path, 'Relative path copied')}>Copy relative path</Menu.Item>
         <Menu.Item disabled={!absolute} onClick={() => copy(absolute, 'Absolute path copied')}>Copy absolute path</Menu.Item>
@@ -96,9 +106,9 @@ function previewLabel(kind: string): [label: string, title: string] {
 
 /** Codex's floating copy control on a rendered document: copies the Markdown source. */
 function DocumentCopyButton({text}: {text: string}): React.ReactElement {
-  const [copied, copy] = useCopied();
-  return <Tip label="Copy document"><button type="button" className="icon-button file-markdown-copy" aria-label={copied ? copied : 'Copy document'} onClick={() => copy(text, 'Copied')}>
-    {copied ? <Check size={14}/> : <Copy size={14}/>}
+  const [copied, copy, failed] = useCopied();
+  return <Tip label={copied || 'Copy document'}><button type="button" className="icon-button file-markdown-copy" aria-label={copied ? copied : 'Copy document'} onClick={() => copy(text, 'Copied')}>
+    {failed ? <TriangleAlert size={15}/> : copied ? <Check size={15}/> : <Copy size={15}/>}
   </button></Tip>;
 }
 

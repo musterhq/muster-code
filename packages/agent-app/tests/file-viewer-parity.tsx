@@ -1,3 +1,4 @@
+import {check} from './dom-check.ts';
 // Right-pane file viewer parity with Codex: single "View source" toggle, floating document copy,
 // "Open ⌄" in an installed app, clickable breadcrumbs and real favicons on browser tabs.
 // Never pass DOM nodes to assert.equal/deepEqual (util.inspect of linkedom graphs allocates GBs).
@@ -14,6 +15,7 @@ window.HTMLElement.prototype.scrollIntoView = () => {};
 
 const listeners = new Set<(event: any) => void>();
 const emit = (event: any) => { for (const listener of listeners) listener(event); };
+let clipboardFails=false;
 const calls: Array<{command: string; input: any}> = [];
 const guide = '# Blog Archive\n\n**Purpose:** Capability-led narratives\n\n## Editorial Position\n\n- one\n- two\n\n| Date | Engine |\n| --- | --- |\n| 05 Feb | MongoDB |';
 const browserState = (owner: string, favicon?: string) => ({owner, profileId: 'personal', revision: 1, url: 'https://example.com/', title: 'Example', loading: false, canGoBack: false, canGoForward: false, visible: true, ...(favicon ? {favicon} : {})});
@@ -23,6 +25,7 @@ window.muster = {
     calls.push({command, input});
     if (command === 'files.read') return {path: input.path, text: input.path.endsWith('.md') ? guide : input.path.endsWith('.json') ? '{"compilerOptions": {"strict": true}}\n' : 'export const a = 1;\n', truncated: false};
     if (command === 'files.openWith.apps') return {apps: [{id: 'vscode', name: 'VS Code', icon: 'data:image/png;base64,iVBORw0KGgo='}, {id: 'cursor', name: 'Cursor'}, {id: 'finder', name: 'Finder'}]};
+    if (command==='clipboard.write' && clipboardFails) throw Error('Clipboard unavailable');
     if (command === 'files.openWith' || command === 'clipboard.write') return;
     if (command === 'files.annotations.list') return [];
     if (command === 'files.list') return [];
@@ -48,6 +51,17 @@ const copyDoc = document.querySelector<HTMLButtonElement>('.file-markdown-copy')
 assert.ok(copyDoc, 'a floating copy button sits on the rendered document');
 copyDoc!.click(); await delay(10);
 assert.equal(calls.filter(call => call.command === 'clipboard.write').at(-1)?.input.text, guide, 'the floating copy copies the Markdown source');
+
+// Spec: MUS-SPEC-07-959B (docs/spec/clauses/07-files-editor-and-search.md#mus-spec-07-959b)
+await check('the document copy glyph confirms only a successful clipboard write',async()=>{
+  await until(()=>!!copyDoc?.querySelector('.lucide-check'),'successful copy');
+  clipboardFails=true;
+  copyDoc!.click();
+  await until(()=>copyDoc?.getAttribute('aria-label')!=='Copied','failure announced');
+  assert.equal(copyDoc!.querySelectorAll('.lucide-check').length,0);
+  assert.match(copyDoc!.getAttribute('aria-label')!,/failed|unavailable/i);
+  clipboardFails=false;
+});
 
 // One toggle, as in Codex: "View source" while rendered, "View preview" while raw.
 const toggle = () => document.querySelector<HTMLButtonElement>('.file-view-switch .file-view-toggle');

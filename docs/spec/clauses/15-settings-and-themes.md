@@ -15,6 +15,7 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-15-959A](15-settings-and-themes.md#mus-spec-15-959a) | Both pane headers keep their controls reachable. | [`the resource toggle follows the outer edge and keeps the selected tab and draft`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
 | [MUS-SPEC-15-946A](15-settings-and-themes.md#mus-spec-15-946a) | Navigation and conversation titles stay distinct across splits. | [`sidebar identity and chat title stay legible when the workspace narrows`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
 | [MUS-SPEC-15-943A](15-settings-and-themes.md#mus-spec-15-943a) | The model setup prompt stays inside the conversation when the summary takes space. | [`model setup stays aligned while the summary opens and closes`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
 | [MUS-SPEC-15-941A](15-settings-and-themes.md#mus-spec-15-941a) | Dark chat uses neutral surfaces and keeps theme changes reversible. | [`dark chat separates user bubbles, canvas, navigation and the composer`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
@@ -236,4 +237,15 @@ Boundaries:
 - Test: `packages/agent-app/tests/finishing-919.browser.tsx::sidebar identity and chat title stay legible when the workspace narrows`
 - Environment: Headless Chrome and isolated Electron.
 - Known gaps: The native window controls are outside the renderer.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-15-959a"></a>
+#### MUS-SPEC-15-959A: Consistent navigation on both sides
+
+- Precondition: A conversation, sidebar and a resource pane with multiple open tabs.
+- Action: Inspect the brand actions, enter a draft, close the resource pane from its outer edge and reopen it.
+- Expected result: Sort and search are reachable beside the brand. The active tab and unsent draft survive. The toggle moves to the chat header while the pane is closed.
+- Test: `packages/agent-app/tests/finishing-919.browser.tsx::the resource toggle follows the outer edge and keeps the selected tab and draft`
+- Environment: Chromium with the real pane components.
+- Known gaps: Native window traffic lights require a macOS check.
 - Evidence: UNVERIFIED

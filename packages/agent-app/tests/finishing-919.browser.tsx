@@ -75,6 +75,7 @@ async function run() {
   const {Sidebar} = await import('../src/renderer/components/Sidebar');
   const {Workspace} = await import('../src/renderer/components/Workspace');
   const {ConnectModelPrompt} = await import('../src/renderer/components/SetupGuide');
+  const {ResourcePane} = await import('../src/renderer/components/ResourcePane');
   const {WorkControls} = await import('../src/renderer/components/WorkControls');
   const {Composer} = await import('../src/renderer/components/Composer');
   const {Timeline} = await import('../src/renderer/components/ChatView');
@@ -431,7 +432,32 @@ async function run() {
       expect(moving.some(entry => entry.startsWith('.workspace-tab-close')), 'without a preference the close button should fade');
     }
   });
-  (globalThis as any).testResult = {ok:failures.length === 0 && faults.length === 0 && passed.length === 10, passed:passed.length, failures, faults, motion:reduced() ? (html.dataset.motion === 'reduce' ? 'app' : 'system') : 'normal', theme:html.dataset.theme};
+  // Spec: MUS-SPEC-15-959A (docs/spec/clauses/15-settings-and-themes.md#mus-spec-15-959a)
+  await check('the resource toggle follows the outer edge and keeps the selected tab and draft',async()=>{
+    const home=el('.nav-brand-row');
+    expect(!!home.querySelector('[aria-label="Sort chats"]') && !!home.querySelector('[aria-label="Search chats"]'),'brand actions missing');
+    const editor=el('.composer-input') as HTMLTextAreaElement;
+    const draft=editor.value;
+    const testHost=document.createElement('div'); document.body.appendChild(testHost);
+    const root=createRoot(testHost);
+    const original=store.getState().resourcesHidden, originalNav=store.getState().navHidden;
+    try {
+      store.setNavHidden(true,{persist:false});store.setResourcesHidden(false);
+      store.activateTab('files:demo');
+      root.render(<div className="app" style={{position:'fixed',inset:0,display:'flex'}}><main className="center"><WorkControls/></main><ResourcePane/></div>);
+      await atRest();
+      const find=(s:string)=>testHost.querySelector<HTMLButtonElement>(s)!;
+      const close=find('.workspace-head [aria-label="Hide resource pane"]');
+      expect(close && rect(close).width>=24 && rect(close).right>rect(find('.resource-maximize')).right,'outer toggle missing');
+      close.click();await settle();await atRest();
+      const show=find('.work-controls [aria-label="Show resource pane"]');
+      expect(show && rect(show).width>=24,'open action not reachable');
+      show.click();await settle();await atRest();
+      expect(!store.getState().resourcesHidden && store.getState().activeTabId==='files:demo','tab lost');
+      expect(editor.value===draft && !!draft,'draft lost');
+    }finally{root.unmount();testHost.remove();store.setResourcesHidden(original);store.setNavHidden(originalNav,{persist:false});}
+  });
+  (globalThis as any).testResult = {ok:failures.length === 0 && faults.length === 0 && passed.length === 11, passed:passed.length, failures, faults, motion:reduced() ? (html.dataset.motion === 'reduce' ? 'app' : 'system') : 'normal', theme:html.dataset.theme};
 }
 const rect = (node:Element) => node.getBoundingClientRect();
 run().catch(error => { (globalThis as any).testResult = {ok:false, failures, faults, error:String(error?.stack ?? error)}; });

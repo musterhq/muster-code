@@ -205,11 +205,11 @@
 }
 /* Neutral stock bubbles keep the accent available for links and selection. */
 :root:not([data-theme-id]):not([data-theme='light']) .timeline-row .msg-user {
-  background: #2e2e2d;
+  background: var(--chat-bubble);
   font-size: var(--chat-font-size);
   line-height: 1.6;
   color: var(--text-strong);
-  border-radius: 21px;
+  border-radius: var(--radius-21);
   padding-block: 10px;
   max-width: min(100%, max(70%, 310px));
 }
