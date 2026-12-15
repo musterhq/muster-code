@@ -1142,6 +1142,7 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
   // another machine or a removed gateway): say so on the pill instead of pretending a model is selected.
   const providerMissing = Boolean(chat.providerId) && state.providers.phase !== 'loading' && Array.isArray(state.providers.value) && !state.providers.value.some(entry => entry.id === chat.providerId);
   const modelName = !chat.providerId ? 'Connect a model' : providerMissing ? 'Not on '+device().lower+' · pick a model' : selectedModel?.name ?? humanizeModel(chat.model);
+  const speedLabel = fast.tier && fast.enabled ? (fast.willUse ? fast.tier.label : `${fast.tier.label} paused`) : '';
   const modelTitle = !chat.providerId ? 'No model is connected for this chat yet. Pick one, or connect a provider in Settings › Providers.' : providerMissing ? `The provider “${chat.providerId}” this chat used is not available on ${device().lower}. Pick another model to continue.` : 'Select model';
   const primaryDisabled = !hasPayload || staging || sending || modelChanging || settingsChanging || chat.archived || recoveryNeeded;
   const answering = Boolean(questionFlow && !questionFlow.collapsed);
@@ -1265,9 +1266,9 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
         {running && <LoaderCircle size={14} className="composer-run-spinner composer-spin" aria-label="Working" />}
         <div className="composer-model-picker">
           <ProviderUsageHover providerId={chat.providerId || undefined}>
-          <button ref={modelTrigger} data-testid="composer-model" type="button" className="composer-model-button" aria-label={`Model: ${modelName}`} aria-haspopup="dialog" aria-expanded={modelOpen} disabled={state.providers.phase === 'loading' && !modelOptions.length}
-            title={modelTitle} data-provider-missing={providerMissing || !chat.providerId ? 'true' : undefined} onClick={() => { setMenu(null); setModelError(''); setModelOpen(value => !value); }}>
-            <span className="composer-model">{modelName}</span>{modelEfforts.length > 0 && <span className="composer-effort-label">{EFFORT_LABELS[effort]}</span>}{fast.tier && fast.enabled && <span className={`composer-fast-label${fast.willUse ? '' : ' is-paused'}`} data-testid="composer-fast-label">{fast.willUse ? fast.tier.label : `${fast.tier.label} paused`}</span>}<ChevronDown size={12} aria-hidden="true" />
+          <button ref={modelTrigger} data-testid="composer-model" type="button" className="composer-model-button" aria-label={[`Model: ${modelName}`, speedLabel].filter(Boolean).join(', ')} aria-haspopup="dialog" aria-expanded={modelOpen} disabled={state.providers.phase === 'loading' && !modelOptions.length}
+            title={[modelTitle, speedLabel].filter(Boolean).join(' · ')} data-provider-missing={providerMissing || !chat.providerId ? 'true' : undefined} onClick={() => { setMenu(null); setModelError(''); setModelOpen(value => !value); }}>
+            <span className="composer-model">{modelName}</span>{modelEfforts.length > 0 && <span className="composer-effort-label">{EFFORT_LABELS[effort]}</span>}{speedLabel && <span className={`composer-fast-label${fast.willUse ? '' : ' is-paused'}`} data-testid="composer-fast-label">{speedLabel}</span>}<ChevronDown size={12} aria-hidden="true" />
           </button>
           </ProviderUsageHover>
           {modelError && <span className="composer-model-error" role="alert">{modelError}</span>}

@@ -88,6 +88,11 @@ async function run() {
     const toolbar = el('.composer-options');
     expect(toolbar.scrollWidth <= toolbar.clientWidth + 1, `the toolbar overflows sideways (${toolbar.scrollWidth} > ${toolbar.clientWidth})`);
     const label = document.querySelector<HTMLElement>('[data-testid="composer-fast-label"]');
+    const trigger = el('[data-testid="composer-model"]');
+    for (const attribute of ['aria-label', 'title']) {
+      const value = trigger.getAttribute(attribute) ?? '';
+      expect(state === 'off' ? !value.includes('Fast') : value.endsWith(state === 'paused' ? 'Fast paused' : 'Fast'), `Missing speed state in ${attribute}: ${value}`);
+    }
     const narrow = width > 0 && width <= 460;
     if (state === 'off') expect(!label, 'a chat that did not choose Fast shows a Fast label');
     else if (narrow) expect(!label || getComputedStyle(label).display === 'none', 'the Fast label should give way at a narrow width, like the reasoning label');
