@@ -181,6 +181,21 @@ async function run() {
     }
   });
 
+  // Spec: MUS-SPEC-01-978A (docs/spec/clauses/01-chat-and-composer.md#mus-spec-01-978a)
+  await check('a reserved scrollbar keeps the reply aligned with the draft',async()=>{
+    const style=document.createElement('style');
+    style.textContent='.timeline { overflow-y:scroll!important; scrollbar-width:auto!important; } .timeline::-webkit-scrollbar { width:15px!important; }';
+    const center=el('.center'),previous=center.style.flex,input=el('.composer-input');
+    document.head.appendChild(style);
+    try{
+      for(const width of [400,780,960]){
+        center.style.flex='0 0 '+width+'px';await atRest();
+        const inset=rect(el('.timeline-row .msg-assistant .md-body')).left-rect(input).left-parseFloat(getComputedStyle(input).paddingLeft);
+        expect(near(inset,0),'scrollbar offset '+inset+' at '+width);
+      }
+    }finally{style.remove();center.style.flex=previous;await atRest();}
+  });
+
   // Spec: MUS-SPEC-15-941A (docs/spec/clauses/15-settings-and-themes.md#mus-spec-15-941a)
   await check('dark chat separates user bubbles, canvas, navigation and the composer', async () => {
     const original = html.dataset.theme;
@@ -476,7 +491,7 @@ async function run() {
       expect(!host.querySelector<HTMLElement>('.work-controls [aria-label="Conversation actions"]')?.offsetWidth,'duplicate menu');
     } finally {root.unmount();host.remove();}
   });
-  (globalThis as any).testResult = {ok:failures.length === 0 && faults.length === 0 && passed.length === 12, passed:passed.length, failures, faults, motion:reduced() ? (html.dataset.motion === 'reduce' ? 'app' : 'system') : 'normal', theme:html.dataset.theme};
+  (globalThis as any).testResult = {ok:failures.length === 0 && faults.length === 0 && passed.length === 13, passed:passed.length, failures, faults, motion:reduced() ? (html.dataset.motion === 'reduce' ? 'app' : 'system') : 'normal', theme:html.dataset.theme};
 }
 const rect = (node:Element) => node.getBoundingClientRect();
 run().catch(error => { (globalThis as any).testResult = {ok:false, failures, faults, error:String(error?.stack ?? error)}; });

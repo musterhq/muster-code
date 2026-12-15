@@ -15,6 +15,7 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-01-978A](01-chat-and-composer.md#mus-spec-01-978a) | System scrollbars preserve alignment. | [`a reserved scrollbar keeps the reply aligned with the draft`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
 | [MUS-SPEC-01-950A](01-chat-and-composer.md#mus-spec-01-950a) | A split header keeps its title and primary actions. | [`compact headers prioritize the title while keeping the conversation menu`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
 | [MUS-SPEC-01-928A](01-chat-and-composer.md#mus-spec-01-928a) | Every provider run uses the original directory; its file survives; cleanup does not offer that directory while a fork still uses it. | [`editing a scratch chat keeps its workspace through follow-ups, retry, nested forks and restart`](../../../packages/agent-app/tests/fork-edit.test.ts) |
 | [MUS-SPEC-01-928B](01-chat-and-composer.md#mus-spec-01-928b) | Every provider run uses the selected checkout; the edited conversation retains the folder binding. | [`folder-backed edits and follow-ups stay in the selected checkout`](../../../packages/agent-app/tests/fork-edit.test.ts) |
@@ -546,4 +547,15 @@ The model button says Fast when the chat will ask for the faster tier and Fast p
 - Test: `packages/agent-app/tests/finishing-919.browser.tsx::compact headers prioritize the title while keeping the conversation menu`
 - Environment: Chrome and isolated Electron.
 - Known gaps: Native menu selection is covered separately.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-01-978a"></a>
+#### MUS-SPEC-01-978A: System scrollbars preserve alignment
+
+- Precondition: An open conversation with a draft and a non-overlay scrollbar.
+- Action: Force a 15px scrollbar and resize the conversation.
+- Expected result: Reply text starts at the input text edge across the reading widths.
+- Test: `packages/agent-app/tests/finishing-919.browser.tsx::a reserved scrollbar keeps the reply aligned with the draft`
+- Environment: Real Chromium, dark and light themes.
+- Known gaps: System scaling can round fractional pixels.
 - Evidence: UNVERIFIED

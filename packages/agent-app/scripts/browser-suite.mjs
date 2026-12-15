@@ -60,6 +60,6 @@ try {
   ws?.close();
   if (chrome) {chrome.kill(); await new Promise(resolve => chrome.once('exit', resolve));}
   server.close();
-  await rm(outdir, {recursive: true, force: true});
+  await rm(outdir, {recursive: true, force: true, maxRetries: 4, retryDelay: 100});
 }
 }
