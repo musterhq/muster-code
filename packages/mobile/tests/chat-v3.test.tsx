@@ -83,3 +83,19 @@ test('the composer shows its chips only while it is focused', async () => {
   await fireEvent(screen.getByTestId('composer-input'), 'blur');
   for (const chip of ['Photo', 'Camera', 'File']) expect(screen.queryByRole('button', {name: chip})).toBeNull();
 });
+
+// Spec: MUS-SPEC-23-24Q (docs/spec/clauses/23-mobile.md#mus-spec-23-24q)
+test('long work labels stay inside the mobile capsule and keep the step count visible', async () => {
+  const long = 'Read the very long generated source path without moving the capsule outside the chat column';
+  const connection = fakeConnection({'chat.open': open('completed', [
+    {id: 'u1', kind: 'user', text: 'Inspect it', createdAt: at(0)},
+    {id: 't1', kind: 'tool', text: long, status: 'completed', createdAt: at(2)},
+  ]), 'changes.list': {runId: null, files: []}});
+  await render(<ChatScreen connection={connection} chatId="c1" />);
+  await layOutTimeline();
+  await layOutRows();
+  await press(/^Worked/);
+  const label = screen.getByText(long);
+  expect(label.props.style).toEqual(expect.objectContaining({flexShrink: 1, minWidth: 0}));
+  expect(screen.getByRole('button', {name: /^Worked 2s, 1 step/})).toBeTruthy();
+});

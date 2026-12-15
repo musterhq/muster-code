@@ -1291,7 +1291,7 @@ test('paired approval for an incoming event runs the reviewed prompt and clears 
  const chat=await d.service.invoke('chat.create',{assistantName:'Mira'});
  const {client}=await pair(t,d);await allowAct(d,client);
  const events=collect(client);
- const routine=await d.service.invoke('automations.create',{name:'Invoice review',prompt:'Summarize {{excerpt}}',target:{kind:'chat',chatId:chat.id},permissionMode:'workspace',overlap:'skip',catchUp:'none',timezone:'UTC',schedule:{kind:'interval',minutes:60},ext:{approval:true,webhook:true,activityGate:false,variables:[{name:'excerpt',required:true}]}});
+ const routine=await d.service.invoke('automations.create',{name:'Invoice review',prompt:'Summarize {{excerpt}} at {{time}}',target:{kind:'chat',chatId:chat.id},permissionMode:'workspace',overlap:'skip',catchUp:'none',timezone:'UTC',schedule:{kind:'interval',minutes:60},ext:{approval:true,webhook:true,activityGate:false,variables:[{name:'excerpt',required:true}]}});
  const {secret,url}=await d.service.invoke('automations.webhook.rotate',{id:routine.id});
  const body=JSON.stringify({event_id:'Gmail:42',excerpt:'Invoice 42'}),timestamp=String(Math.floor(Date.now()/1000));
  const response=await fetch(url!,{method:'POST',body,headers:{'x-muster-signature':signWebhook(secret,timestamp,body),'x-muster-timestamp':timestamp}});
@@ -1299,7 +1299,10 @@ test('paired approval for an incoming event runs the reviewed prompt and clears 
  const needs=()=>events.flatMap(e=>e.type==='needs'?[e.needs]:[]).at(-1);
  await until(()=>Boolean(needs()?.some(n=>n.kind==='routine')),'routine alert');
  const need=needs()!.find(n=>n.kind==='routine')!;
- assert.equal(need.routine!.prompt,'Summarize Invoice 42');
+ assert.match(need.routine!.prompt,/^Summarize Invoice 42 at \d\d:\d\d$/);
+ const now=automationTiming.now;
+ t.after(()=>{automationTiming.now=now;});
+ automationTiming.now=()=>now()+120000;
  assert.equal(fake.prompts.length,0);
  const decide=()=>client.call('routine.respond',{id:need.itemId,approve:true});
  await decide();await assert.rejects(decide());

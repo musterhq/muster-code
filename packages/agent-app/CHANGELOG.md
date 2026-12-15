@@ -5,6 +5,8 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+- Keep long activity labels and code controls inside narrow mobile chats. Preserve the time shown on a pending approval when it runs.
+
 - Review pending assistant routines on a connected phone and approve or decline an eligible run once.
 - Route approved inbox events into named assistant routines using an optional local listener.
 - Save responsibilities for each assistant, open its routine editor and keep its private Docker workspace across restarts.

@@ -242,7 +242,7 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
     if (!automation || !run) { if (run) finish(run.id, 'skipped', 'The automation was deleted.'); broadcast(); return { ok: true }; }
     if (!approve) { finish(run.id, 'skipped', 'Declined by you.'); return { ok: true }; }
     db.prepare(`UPDATE automation_runs SET status = 'running', started_at = ?, reason = ? WHERE id = ? AND status = 'awaiting'`).run(iso(), 'Approved by you.', run.id);
-    void dispatch(automation, { ...run, status: 'running' });
+    void dispatch(automation, { ...run, status: 'running' }, new Date(g.created_at));
     await new Promise(resolve => setImmediate(resolve));
     broadcast();
     return { ok: true, run: runView(runRow(run.id) ?? run) };
@@ -359,7 +359,7 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
   /** The requestId is a pure function of the occurrence: a second dispatch of it is answered from the send receipt. */
   const requestIdFor = (automationId: string, scheduledFor: number) => `auto-${automationId}-${scheduledFor}`;
 
-  async function dispatch(automation: AutomationRow, run: RunRow): Promise<void> {
+  async function dispatch(automation: AutomationRow, run: RunRow, approvedAt?: Date): Promise<void> {
     if (dispatching.has(run.id)) return;
     dispatching.add(run.id);
     try {
@@ -368,7 +368,7 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
       if (issues.length) { finish(run.id, 'failed', issues[0]); return; }
       if (value.permissionMode === 'full' && automation.full_access_version !== automation.version) { finish(run.id, 'failed', 'Full access was not re-confirmed for this version. Edit the automation and confirm it.'); return; }
       // Variables: built-ins, then the values given for this firing, then the defaults. A required one with no value stops the run.
-      const given = runExtOf(run.id), builtins = builtinValues(value.name, new Date(automationTiming.now()), value.timezone);
+      const given = runExtOf(run.id), builtins = builtinValues(value.name, approvedAt ?? new Date(automationTiming.now()), value.timezone);
       let provided: Record<string, string> | undefined; try { provided = given?.vars ? JSON.parse(given.vars) as Record<string, string> : undefined; } catch { provided = undefined; }
       const { values, missing } = resolveVariables(ext.variables, provided, builtins);
       if (missing.length) { finish(run.id, 'failed', `This run needs a value for ${missing.join(', ')}. Use Run now and fill it in, or give it a default.`); return; }

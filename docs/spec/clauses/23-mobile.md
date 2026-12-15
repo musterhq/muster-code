@@ -125,6 +125,7 @@ Boundaries:
 | [MUS-SPEC-23-24C](23-mobile.md#mus-spec-23-24c) | The reasoning and tool rows are one capsule reading Working and 4 steps, not four rows; opening it lists each step. The live line under the reply names the running tool, and the reply ends with the accent caret. After the turn ends the live line is gone, the caret is gone, the capsule reads Worked with its duration and 4 steps, and a summary card says the run finished, 1 file changed, with Review; the phone gives one success haptic. | [`a turn’s steps fold into one capsule, the live line names the running step, and a finished run shows its summary`](../../../packages/mobile/tests/chat-v3.test.tsx) |
 | [MUS-SPEC-23-24D](23-mobile.md#mus-spec-23-24d) | With an empty field the composer shows Stop (with its moving ring) and no floating Working pill; pressing it calls chat.stop for the chat and gives a light haptic. With text typed it shows Steer and the hint that the message goes to the running turn. | [`while a turn runs Send becomes Stop, and Stop stops the turn on the computer with a light tap`](../../../packages/mobile/tests/chat-v3.test.tsx) |
 | [MUS-SPEC-23-24E](23-mobile.md#mus-spec-23-24e) | Before focus the composer is one row (add, field, send) with no chips. Focused, it shows the Photo, Camera and File chips above the field. Blurred with nothing typed, the chips go again. | [`the composer shows its chips only while it is focused`](../../../packages/mobile/tests/chat-v3.test.tsx) |
+| [MUS-SPEC-23-24Q](23-mobile.md#mus-spec-23-24q) | Long work labels shrink inside the capsule while the step count remains visible. | [`long work labels stay inside the mobile capsule and keep the step count visible`](../../../packages/mobile/tests/chat-v3.test.tsx) |
 | [MUS-SPEC-23-24F](23-mobile.md#mus-spec-23-24f) | The card’s title is the question Run this command?, then the command in a code well, then the reason; Approve is the one filled action and Decline is plain; one quiet line says approving for the whole chat is a desktop setting. Pressing Approve calls approval.respond with accept and settles into an Approved receipt with a success haptic. The watch-only card keeps its question and command but has no buttons and says where to answer it. | [`an approval reads as its question, the command, one line of why and one filled Approve, and a watch-only phone is told where to answer`](../../../packages/mobile/tests/approval-v3.test.tsx) |
 | [MUS-SPEC-23-24G](23-mobile.md#mus-spec-23-24g) | The header counts 1 waiting before. After the answer the screen shows All clear, the answered request as a receipt under Just answered, and exactly one success haptic for the moment. | [`answering the last request shows All clear with one success haptic`](../../../packages/mobile/tests/needs-you-v3.test.tsx) |
 | [MUS-SPEC-23-24H](23-mobile.md#mus-spec-23-24h) | Four tabs show with Chats selected and a badge of 2 on Needs you; search is a separate button. Pressing Needs you goes to that tab with a selection haptic; pressing search opens Chats with its search field. | [`the glass tab bar shows four tabs and the Needs you count, with search as its own circle`](../../../packages/mobile/tests/tabbar.test.tsx) |
@@ -1118,6 +1119,17 @@ Boundaries:
 - Known gaps: Keyboard-sticky motion is checked on a device.
 - Evidence: UNVERIFIED
 
+<a id="mus-spec-23-24q"></a>
+#### MUS-SPEC-23-24Q: Long work labels stay within the capsule
+
+- Precondition: A completed turn contains a long tool label.
+- Action: Expand the work capsule on a narrow phone.
+- Expected result: The label can shrink and the step count remains visible inside the chat column.
+- Test: `packages/mobile/tests/chat-v3.test.tsx::long work labels stay inside the mobile capsule and keep the step count visible`
+- Environment: React Native mobile renderer.
+- Known gaps: Physical device verification remains part of the release run.
+- Evidence: UNVERIFIED
+
 <a id="mus-spec-23-24f"></a>
 #### MUS-SPEC-23-24F: An approval reads as its question, the command and one filled action
 
@@ -1760,7 +1772,7 @@ Boundaries:
 
 - Precondition: A phone can act and an assistant has an approval-gated incoming routine.
 - Action: Submit a signed event, inspect the alert, approve and try to replay.
-- Expected result: A live decision arrives, exactly one reviewed prompt runs, and the alert clears.
+- Expected result: A live decision arrives, exactly one reviewed prompt runs with its original time even after a delay, and the alert clears.
 - Test: `packages/agent-app/tests/mobile-326.test.ts::paired approval for an incoming event runs the reviewed prompt and clears the phone feed`
 - Environment: Encrypted relay, native runtime and scripted provider.
 - Known gaps: Physical device push.

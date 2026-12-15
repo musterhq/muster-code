@@ -236,7 +236,7 @@ async function assistantNeeds(invoke:DomainContext['invoke'],snapshot:Snapshot,s
     if(!routine||routine.target.kind!=='chat'||routine.paused||routine.permissionMode==='full')continue;
     const chat=assistants.get(routine.target.chatId);
     if(!chat)continue;
-    const {values,missing}=resolveVariables(routine.ext.variables,item.variables,builtinValues(routine.name,new Date(),routine.timezone));
+    const {values,missing}=resolveVariables(routine.ext.variables,item.variables,builtinValues(routine.name,new Date(item.createdAt),routine.timezone));
     const prompt=renderTemplate(routine.prompt,values);
     if(missing.length||prompt.length>4000)continue;
     result.push({kind:'routine',itemId:item.id,chatId:chat.id,chatTitle:scrub(chat.title),summary:scrub(routine.name),
