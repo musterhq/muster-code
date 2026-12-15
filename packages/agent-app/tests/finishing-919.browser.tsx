@@ -17,10 +17,12 @@ const chats = ['Review the browser flow', 'Release checklist', 'Keyboard navigat
   updatedAt:new Date(Date.now()-(i+1)*3600000).toISOString(), archived:false, draft:'', model:'fixture', mode:'agent',
 }));
 const chat = chats[0];
+let contextMenuChat = '';
 window.muster = {
   subscribe:()=>()=>{},
   invoke:(async (command:string,input:any) => {
     switch(command) {
+      case 'chat.contextMenu': contextMenuChat=input.id; return null;
       case 'app.snapshot': return {version:1,chats,folders:[folder],projects:[],activeChatId:chat.id};
       case 'chat.timeline': return {items:[],revision:0};
       case 'chat.defaults': return {providerId:'fixture',model:'fixture',source:'runtime'};
@@ -78,7 +80,7 @@ async function run() {
   const {ResourcePane} = await import('../src/renderer/components/ResourcePane');
   const {WorkControls} = await import('../src/renderer/components/WorkControls');
   const {Composer} = await import('../src/renderer/components/Composer');
-  const {Timeline} = await import('../src/renderer/components/ChatView');
+  const {Timeline, ChatView} = await import('../src/renderer/components/ChatView');
   const {ActivityGroup} = await import('../src/renderer/components/ActivityGroup');
   const {AppGlyph} = await import('../src/renderer/components/AppGlyph');
   const appMotion = params.get('appMotion');
@@ -457,7 +459,24 @@ async function run() {
       expect(editor.value===draft && !!draft,'draft lost');
     }finally{root.unmount();testHost.remove();store.setResourcesHidden(original);store.setNavHidden(originalNav,{persist:false});}
   });
-  (globalThis as any).testResult = {ok:failures.length === 0 && faults.length === 0 && passed.length === 11, passed:passed.length, failures, faults, motion:reduced() ? (html.dataset.motion === 'reduce' ? 'app' : 'system') : 'normal', theme:html.dataset.theme};
+  // Spec: MUS-SPEC-15-962A (docs/spec/clauses/15-settings-and-themes.md#mus-spec-15-962a)
+  await check('the conversation title opens its own menu and leaves primary tools visible',async()=>{
+    const host=document.createElement('div');document.body.appendChild(host);
+    const root=createRoot(host);
+    try {
+      root.render(<div className="app" style={{position:'fixed',inset:0}}><main style={{width:640,flex:'none'}} className="center"><ChatView/><WorkControls/></main></div>);
+      await atRest();
+      const trigger=host.querySelector<HTMLButtonElement>('.chat-head button[aria-haspopup="menu"]');
+      if(!trigger)throw Error('Title has no menu');
+      trigger.focus();trigger.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true,cancelable:true}));
+      await settle();
+      expect(contextMenuChat===chat.id,'menu opened for another chat');
+      expect(rect(trigger).right<rect(host.querySelector('.work-controls')!).left,'title overlaps tools');
+      expect(rect(host.querySelector('.summary-toggle')!).width>=24,'summary missing');
+      expect(!host.querySelector<HTMLElement>('.work-controls [aria-label="Conversation actions"]')?.offsetWidth,'duplicate menu');
+    } finally {root.unmount();host.remove();}
+  });
+  (globalThis as any).testResult = {ok:failures.length === 0 && faults.length === 0 && passed.length === 12, passed:passed.length, failures, faults, motion:reduced() ? (html.dataset.motion === 'reduce' ? 'app' : 'system') : 'normal', theme:html.dataset.theme};
 }
 const rect = (node:Element) => node.getBoundingClientRect();
 run().catch(error => { (globalThis as any).testResult = {ok:false, failures, faults, error:String(error?.stack ?? error)}; });

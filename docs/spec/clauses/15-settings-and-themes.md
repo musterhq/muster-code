@@ -15,6 +15,7 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-15-962A](15-settings-and-themes.md#mus-spec-15-962a) | The title opens the current chat’s actions and simplifies its toolbar. | [`the conversation title opens its own menu and leaves primary tools visible`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
 | [MUS-SPEC-15-959A](15-settings-and-themes.md#mus-spec-15-959a) | Both pane headers keep their controls reachable. | [`the resource toggle follows the outer edge and keeps the selected tab and draft`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
 | [MUS-SPEC-15-946A](15-settings-and-themes.md#mus-spec-15-946a) | Navigation and conversation titles stay distinct across splits. | [`sidebar identity and chat title stay legible when the workspace narrows`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
 | [MUS-SPEC-15-943A](15-settings-and-themes.md#mus-spec-15-943a) | The model setup prompt stays inside the conversation when the summary takes space. | [`model setup stays aligned while the summary opens and closes`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
@@ -248,4 +249,15 @@ Boundaries:
 - Test: `packages/agent-app/tests/finishing-919.browser.tsx::the resource toggle follows the outer edge and keeps the selected tab and draft`
 - Environment: Chromium with the real pane components.
 - Known gaps: Native window traffic lights require a macOS check.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-15-962a"></a>
+#### MUS-SPEC-15-962A: The chat title is a keyboard menu trigger
+
+- Precondition: A chat with a named folder and the resource pane beside it.
+- Action: Focus the title and press ArrowDown, then close the menu.
+- Expected result: The menu targets the visible chat. The title and folder do not collide with the primary actions. The redundant overflow button is absent from the visible row.
+- Test: `packages/agent-app/tests/finishing-919.browser.tsx::the conversation title opens its own menu and leaves primary tools visible`
+- Environment: Browser renderer and isolated Electron.
+- Known gaps: The browser uses a controlled native menu response.
 - Evidence: UNVERIFIED

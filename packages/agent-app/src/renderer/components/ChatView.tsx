@@ -1,4 +1,4 @@
-import { ArrowUp, Check, FileText, Folder, X } from 'lucide-react';
+import { ArrowUp, ChevronDown, Check, FileText, Folder, X } from 'lucide-react';
 import {CompareChip} from './CompareChip';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import React, {
@@ -9,7 +9,9 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import type { EditResendMode, TimelineItem } from '../../shared/protocol';
+import {openChatMenu} from '../chatMenu';
+import {requestRename} from '../menuActions';
+import type { Chat, EditResendMode, TimelineItem } from '../../shared/protocol';
 import {
   activeChat,
   getState,
@@ -469,6 +471,26 @@ export function Timeline({ items, chatId, onScrolled, running, planMode=false }:
 
 
 const NO_ITEMS:TimelineItem[]=[];
+function ConversationTitle({chat,folderPath}:{chat:Chat;folderPath?:string}) {
+  const [open,setOpen]=useState(false);
+  async function show(button:HTMLButtonElement) {
+    if(open)return;
+    const rect=button.getBoundingClientRect();
+    setOpen(true);
+    try { await openChatMenu(chat,rect.left,rect.bottom+4,'header',()=>requestRename(chat.id)); }
+    finally {
+      setOpen(false);
+      if(button.isConnected && document.activeElement===document.body)button.focus({preventScroll:true});
+    }
+  }
+  return <button type="button" className="conversation-title" title={folderPath?`${chat.title} — ${folderPath}`:chat.title}
+    aria-label={`Conversation actions for ${chat.title}`} aria-haspopup="menu" aria-expanded={open}
+    onClick={event=>void show(event.currentTarget)}
+    onKeyDown={event=>{if(event.key==='ArrowDown'){event.preventDefault();void show(event.currentTarget);}}}>
+    <span className="chat-head-title" dir="auto">{chat.title}</span><ChevronDown size={14} aria-hidden="true"/>
+  </button>;
+}
+
 export function ChatView(): React.ReactElement {
   const state = useStoreSlice('contextTelemetry','sending','showInlineFileDiffs','snapshot','timelines');
   const chat = activeChat();
@@ -495,9 +517,7 @@ export function ChatView(): React.ReactElement {
     <div className="chat">
       <header className="chat-head" data-scrolled={scrolled||undefined}>
         <StatusDot status={headStatus} showLabel={headStatus!=='idle'&&headStatus!=='completed'} />
-        <span className="chat-head-title" dir="auto" title={folder ? `${chat.title} — ${folder.path}` : chat.title}>
-          {chat.title}
-        </span>
+        <ConversationTitle key={chat.id} chat={chat} folderPath={folder?.path}/>
         {folder && <span className="chat-head-folder" title={folder.path}><Folder size={12} aria-hidden="true"/>{folder.name}</span>}
         <CompareChip chatId={chat.id}/>
         {(headStatus==='reconnecting'||stream.transport!=='connected')&&<ReconnectingPill/>}

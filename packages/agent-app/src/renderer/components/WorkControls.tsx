@@ -21,7 +21,7 @@ const MAC=typeof navigator!=='undefined'&&/Mac/.test(navigator.platform);
 function TerminalToggle({chatId,title}:{chatId:string;title:string}){
  const dock=useSyncExternalStore(subscribeTerminalDock,terminalDock);
  const open=dock.placement==='panel'&&dock.open,label=open?'Hide terminal':'Show terminal';
- return <Tip label={label} shortcut={MAC?'⌘J':'Ctrl+J'}><button className="icon-button work-shortcut" aria-label={label} aria-pressed={dock.placement==='panel'?open:undefined} onClick={()=>toggleTerminal(chatId,title)}><PanelBottom size={16}/></button></Tip>;
+ return <Tip label={label} shortcut={MAC?'⌘J':'Ctrl+J'}><button className="icon-button work-shortcut work-secondary" aria-label={label} aria-pressed={dock.placement==='panel'?open:undefined} onClick={()=>toggleTerminal(chatId,title)}><PanelBottom size={16}/></button></Tip>;
 }
 
 /**
@@ -82,8 +82,8 @@ export function WorkControls(){
   {notice&&<span className="work-control-notice" role="status">{notice}</span>}
   {chat&&<Tip label="Copy local chat link"><button className="icon-button work-shortcut" aria-label="Copy local chat link" aria-description={"Opens this chat on "+device().lower+"; use Conversation actions › Export Conversation… to share with someone else"} onClick={()=>void copyLink()}><Share2 size={16}/></button></Tip>}
   {chat&&<SummaryToggle/>}
-  {chat&&<Tip label="Fork into a new chat" disabledReason="Forking…"><button className="icon-button work-shortcut" aria-label="Fork conversation" disabled={forking} aria-busy={forking||undefined} onClick={()=>void fork()}>{forking?<LoaderCircle size={16}/>:<GitBranch size={16}/>}</button></Tip>}
-  {chat&&<Tip label="Conversation actions"><button ref={trigger} className="icon-button" aria-label="Conversation actions" aria-haspopup="menu" aria-expanded={menuOpen} onClick={()=>void openMenu()} onKeyDown={event=>{if(event.key==='ArrowDown'){event.preventDefault();void openMenu();}}}><MoreHorizontal size={17}/></button></Tip>}
+  {chat&&<Tip label="Fork into a new chat" disabledReason="Forking…"><button className="icon-button work-shortcut work-secondary" aria-label="Fork conversation" disabled={forking} aria-busy={forking||undefined} onClick={()=>void fork()}>{forking?<LoaderCircle size={16}/>:<GitBranch size={16}/>}</button></Tip>}
+  {chat&&<Tip label="Conversation actions"><button ref={trigger} className="icon-button work-secondary" aria-label="Conversation actions" aria-haspopup="menu" aria-expanded={menuOpen} onClick={()=>void openMenu()} onKeyDown={event=>{if(event.key==='ArrowDown'){event.preventDefault();void openMenu();}}}><MoreHorizontal size={17}/></button></Tip>}
   {chat&&<TerminalToggle chatId={chat.id} title={chat.title}/>}
   <Tip label={state.resourcesHidden?'Show resource pane':'Hide resource pane'}><button className="icon-button resource-toggle" aria-label={state.resourcesHidden?'Show resource pane':'Hide resource pane'} aria-pressed={!state.resourcesHidden} onClick={()=>{transitionLayout(()=>{
     setResourcesHidden(!getState().resourcesHidden);
