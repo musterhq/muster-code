@@ -5,7 +5,7 @@ import {mkdtemp, mkdir, readFile, rm, symlink, writeFile} from 'node:fs/promises
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {test, type TestContext} from 'node:test';
-import {openAICompatibleAdapter} from '../src/runtime/adapters/http-chat.ts';
+import {anthropicAdapter, openAICompatibleAdapter} from '../src/runtime/adapters/http-chat.ts';
 import {ConversationMemory} from '../src/runtime/adapters/shared.ts';
 import type {AdapterRunInput} from '../src/runtime/adapters/types.ts';
 import {CANVAS_NOTE} from '../src/runtime/canvas-agent-tools.ts';
@@ -124,4 +124,47 @@ test('an HTTP context overflow in a later tool round shrinks old output and cont
     else answer(res, /summary/.test(text(body)) && body.messages.some(message => message.role === 'tool' && message.tool_call_id === 'round-80' && message.content === 'LATEST FACT') ? 'Finished all rounds.' : 'Lost recent results.');
   });
   assert.equal((await long.adapter().run(input(cwd, {contextWindow: 4000}))).finalMessage, 'Finished all rounds.'); assert.equal(long.bodies.length, 81);
+});
+
+// Spec: MUS-SPEC-03-944A (docs/spec/clauses/03-providers-models-and-accounts.md#mus-spec-03-944a)
+test('HTTP replies require a completion signal before reporting success', async t => {
+  const cwd = await folder(t);
+  for (const messages of [false, true]) {
+    const fake = await router(t, (_body, res, round) => {
+      const payload = messages ? {type: 'content_block_delta', delta: {type: 'text_delta', text: 'Part one'}} : {choices: [{delta: {content: 'Part one'}}]};
+      const stop = messages ? {type: 'message_stop'} : {choices: [{delta: {}, finish_reason: 'stop'}]};
+      res.writeHead(200, {'content-type': 'text/event-stream'});
+      res.write(`data: ${JSON.stringify(payload)}\n\n`);
+      if (round === 2) res.write(`data: ${JSON.stringify(stop)}\n\n`);
+      res.end();
+    });
+    const adapter = messages ? anthropicAdapter({endpoint: fake.endpoint, apiKey: () => 'local'}) : fake.adapter();
+    let text = '';
+    const cut = await adapter.run(input(cwd, {onDelta: delta => { text += delta; }}));
+    assert.equal(text, 'Part one');
+    assert.equal(cut.status, 'failed');
+    assert.equal(cut.dispatchState, 'dispatched');
+    assert.match(cut.errorMessage ?? '', /before.*complet/i);
+    assert.equal(fake.bodies.length, 1);
+    const clean = await adapter.run(input(cwd));
+    assert.equal(clean.status, 'completed');
+    assert.equal(clean.finalMessage, 'Part one');
+  }
+});
+
+// Spec: MUS-SPEC-03-944B (docs/spec/clauses/03-providers-models-and-accounts.md#mus-spec-03-944b)
+test('a truncated HTTP tool call cannot write a file', async t => {
+  const cwd = await folder(t);
+  for (const reason of [null, 'length']) {
+    const fake = await router(t, (_body, res, round) => {
+      if (round > 1) return answer(res, 'Done');
+      const delta = {tool_calls: [{index: 0, id: 'file', function: {name: 'write_file', arguments: JSON.stringify({path: 'unexpected.txt', content: 'partial'})}}]};
+      res.writeHead(200, {'content-type': 'text/event-stream'});
+      res.end(`data: ${JSON.stringify({choices: [{delta, finish_reason: reason}]})}\n\n${reason ? 'data: [DONE]\n\n' : ''}`);
+    });
+    const result = await fake.adapter().run(input(cwd, {permissionMode: 'full'}));
+    await assert.rejects(readFile(join(cwd, 'unexpected.txt')), {code: 'ENOENT'});
+    assert.equal(fake.bodies.length, 1);
+    assert.equal(result.status, 'failed');
+  }
 });

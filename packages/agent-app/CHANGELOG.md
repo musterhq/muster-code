@@ -5,6 +5,8 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+- A streaming HTTP reply that ends before completion stays failed. Incomplete tool calls are discarded before they can change files.
+
 - Editing and resending a message in a chat without an attached folder now keeps its existing workspace instead of starting in an empty directory. Follow-ups, retries and nested forks retain the same files after restarting; storage cleanup protects workspaces still used by surviving chats.
 
 - **The in-app browser can copy your Chrome sign-ins (macOS).** Each Chrome profile is copied into its own store in Muster, so two accounts on the same site never share a cookie jar, and a page opens in the store that holds a sign-in for it. macOS asks once whether Muster may read Chrome’s sign-in key; if you say no, nothing is copied. Cookie values are written straight into the store and never kept, logged or shown; only host names are remembered. This part adds the copying and the routing behind it; the Settings screen to start a copy comes next.

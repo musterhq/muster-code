@@ -16,6 +16,8 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-03-944B](03-providers-models-and-accounts.md#mus-spec-03-944b) | No tool runs and no follow-up is sent when the stream closes after a tool delta or reports a length cutoff. | [`a truncated HTTP tool call cannot write a file`](../../../packages/agent-app/tests/http-router-384.test.ts) |
+| [MUS-SPEC-03-944A](03-providers-models-and-accounts.md#mus-spec-03-944a) | Both adapters show the partial text, report a failed dispatched attempt and do not resend. A final stop reason or explicit end marker succeeds. | [`HTTP replies require a completion signal before reporting success`](../../../packages/agent-app/tests/http-router-384.test.ts) |
 | [MUS-SPEC-03-398B](03-providers-models-and-accounts.md#mus-spec-03-398b) | A gateway reports non-chat exclusions alongside its live chat list. | [`a gateway catalog reports the non-chat models omitted from its live list`](../../../packages/agent-app/tests/codex-catalog-merge-588.test.ts) |
 | [MUS-SPEC-03-398A](03-providers-models-and-accounts.md#mus-spec-03-398a) | The card says Not checked yet, labels chat models, and reports the excluded models. | [`an unprobed gateway says not checked yet and explains its model count`](../../../packages/agent-app/tests/ui-sweep-dom.tsx) |
 | [MUS-SPEC-03-721H](03-providers-models-and-accounts.md#mus-spec-03-721h) | With no Codex, npm, Node or other app on the machine, installing Codex gives a managed copy that reports its version, and chats run that native binary. | [`MUS-SPEC-03-721H: on a machine with no Codex, npm or Node, one click installs a Codex that runs`](../../../packages/agent-app/tests/cli-maintenance.test.ts) |
@@ -1271,4 +1273,26 @@ Any agent that speaks the Agent Client Protocol (JSON-RPC over stdio) can be add
 - Test: `packages/agent-app/tests/ssh-agents-147.test.ts::Codex and an ACP agent run on the host too, with the host’s own config and files`
 - Environment: Node test runner with the real agent service (Claude Code, Codex and ACP routes whose local binaries do not exist), a temp data folder and a temp HOME; a stand-in `ssh` on PATH (`tests/fixtures/fake-ssh/`) that runs the remote commands under /bin/sh on this machine with a host PATH of its own, relays reverse forwards over real 127.0.0.1 sockets, and starts each session in its own process group; the fake Claude Code (`fake-ssh/fake-claude.cjs`), the fake Codex app-server and the fake ACP agent "installed on the host". No network, no real host.
 - Known gaps: The fake Codex completes a turn without text; a real Codex turn with tool calls on a host is not driven.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-03-944a"></a>
+#### MUS-SPEC-03-944A: HTTP replies require a completion signal before reporting success
+
+- Precondition: An HTTP provider streams a reply over a loopback connection.
+- Action: End the response after a delta and compare the result to a clean stop.
+- Expected result: Both adapters show the partial text, report a failed dispatched attempt and do not resend. A final stop reason or explicit end marker succeeds.
+- Test: `packages/agent-app/tests/http-router-384.test.ts::HTTP replies require a completion signal before reporting success`
+- Environment: Node and a temporary workspace.
+- Known gaps: No hosted account or paid request.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-03-944b"></a>
+#### MUS-SPEC-03-944B: a truncated HTTP tool call cannot write a file
+
+- Precondition: An HTTP provider streams a reply over a loopback connection.
+- Action: End the response after a delta and compare the result to a clean stop.
+- Expected result: No tool runs and no follow-up is sent when the stream closes after a tool delta or reports a length cutoff.
+- Test: `packages/agent-app/tests/http-router-384.test.ts::a truncated HTTP tool call cannot write a file`
+- Environment: Node and a temporary workspace.
+- Known gaps: No hosted account or paid request.
 - Evidence: UNVERIFIED

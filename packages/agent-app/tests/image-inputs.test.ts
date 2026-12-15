@@ -73,7 +73,7 @@ test('OpenCode attaches images with --file after the message, and a build withou
 test('HTTP adapters send image parts: OpenAI image_url and Anthropic image blocks',async t=>{
   const path=await imageFile(t),data=png().toString('base64');
   let body:Record<string,unknown>={};
-  const openai=openAICompatibleAdapter({endpoint:'https://llm.example/v1',apiKey:()=>'k',label:'Example',fetch:async(_u,init)=>{body=JSON.parse(String(init?.body));return sse([{choices:[{delta:{content:'ok'}}]}]);}});
+  const openai=openAICompatibleAdapter({endpoint:'https://llm.example/v1',apiKey:()=>'k',label:'Example',fetch:async(_u,init)=>{body=JSON.parse(String(init?.body));return sse([{choices:[{delta:{content:'ok'},finish_reason:'stop'}]}]);}});
   await openai.run(capture({images:[path]}));
   const user=(body.messages as Array<{role:string;content:Array<Record<string,unknown>>}>).at(-1)!;
   assert.equal(user.content[1]?.type,'image_url');assert.equal((user.content[1]?.image_url as {url:string}).url,`data:image/png;base64,${data}`);
