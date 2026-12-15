@@ -35,6 +35,7 @@ const profiles: Array<{id: string; name: string; email?: string; imported?: Impo
   {id: 'chrome-profile-1', name: 'Work', email: 'me@acme.example'},
 ];
 const calls: {command: string; input: any}[] = [];
+const removal = Promise.withResolvers<void>();
 let refuse = false, available = true;
 (window as any).muster = {subscribe() { return () => {}; }, async invoke(command: string, input: any) {
   calls.push({command, input});
@@ -45,7 +46,7 @@ let refuse = false, available = true;
     profile.imported = {at: Date.now(), sites: 31, cookies: 214};
     return {profileId: profile.id, cookies: 214, sites: 31, skipped: 9, undecryptable: 4};
   }
-  if (command === 'browser.clearData') { const profile = profiles.find(item => item.id === input.profileId)!; delete profile.imported; return undefined; }
+  if (command === 'browser.clearData') { await removal.promise; const profile = profiles.find(item => item.id === input.profileId)!; delete profile.imported; return undefined; }
   return undefined;
 }};
 
@@ -84,6 +85,9 @@ await check('when macOS refuses the key the screen shows its words and the row s
 await check('Remove clears only that profile’s store, and a computer without Chrome sign-ins says why', async () => {
   const clears = () => calls.filter(call => call.command === 'browser.clearData').map(call => call.input);
   await click(host.querySelector('button[aria-label="Remove the sign-ins copied from Chrome · Work"]'));
+  assert.match(rows()[1]!, /Removing…/);
+  await act(async () => { removal.resolve(); });
+  await settle();
   assert.deepEqual(clears(), [{profileId: 'chrome-profile-1'}], 'one store, named by its id; Chrome is untouched');
   assert.deepEqual(rows(), ['Chrome · Personal · me@example.org 31 sites · just now Copy again Remove', 'Chrome · Work · me@acme.example Not copied Copy sign-ins']);
   available = false;

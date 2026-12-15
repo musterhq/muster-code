@@ -25,37 +25,37 @@ export function importSummary(done: BrowserChromeImport, name: string): string {
 
 export function ChromeSignIns(): React.ReactElement {
   const [view, setView] = useState<BrowserChromeStatus>();
-  const [busy, setBusy] = useState('');
+  const [busy, setBusy] = useState<{id: string; label: 'Copying…' | 'Removing…'}>();
   const [error, setError] = useState('');
   const [result, setResult] = useState<{id: string; text: string}>();
   const refresh = useCallback(async () => { try { setView(await invoke('browser.signins', undefined)); } catch (cause) { setError(cleanIpcError(cause)); } }, []);
   useEffect(() => { void refresh(); }, [refresh]);
   const copy = async (id: string, name: string) => {
     if (busy) return;
-    setBusy(id); setError(''); setResult(undefined);
+    setBusy({id, label: 'Copying…'}); setError(''); setResult(undefined);
     try {
       const done = await invoke('browser.importSignins', {profileId: id});
       const text = importSummary(done, name);
       setResult({id, text}); if (done.cookies) notifySuccess(text);
       await refresh();
     } catch (cause) { setError(cleanIpcError(cause)); }
-    finally { setBusy(''); }
+    finally { setBusy(undefined); }
   };
   const remove = async (id: string, name: string) => {
     if (busy) return;
-    setBusy(id); setError(''); setResult(undefined);
+    setBusy({id, label: 'Removing…'}); setError(''); setResult(undefined);
     try { await invoke('browser.clearData', {profileId: id}); notifySuccess(`Removed the sign-ins copied from ${name}.`); await refresh(); }
     catch (cause) { setError(cleanIpcError(cause)); }
-    finally { setBusy(''); }
+    finally { setBusy(undefined); }
   };
   return <section className="forge-accounts chrome-signins" aria-label="Browser sign-ins">
     {view && !view.available && <p className="forge-note">{view.reason}</p>}
     <ul className="forge-account-list" role="list">
       {view?.profiles.map(profile => {
-        const label = `Chrome · ${profile.name}`, working = busy === profile.id;
+        const label = `Chrome · ${profile.name}`, progress = busy?.id === profile.id ? busy.label : undefined;
         return <li key={profile.id} className="forge-account">
           <span className="forge-account-host">{label}{profile.email ? ` · ${profile.email}` : ''}</span>
-          <span className="forge-account-meta">{working ? 'Copying…' : profile.imported ? `${plural(profile.imported.sites, 'site')} · ${agoLabel(profile.imported.at)}` : 'Not copied'}</span>
+          <span className="forge-account-meta">{progress ?? (profile.imported ? `${plural(profile.imported.sites, 'site')} · ${agoLabel(profile.imported.at)}` : 'Not copied')}</span>
           <button type="button" className="forge-button" disabled={!!busy} onClick={() => void copy(profile.id, profile.name)} aria-label={`${profile.imported ? 'Copy again' : 'Copy'} sign-ins from ${label}`}>{profile.imported ? 'Copy again' : 'Copy sign-ins'}</button>
           {profile.imported && <button type="button" className="forge-button" disabled={!!busy} onClick={() => void remove(profile.id, profile.name)} aria-label={`Remove the sign-ins copied from ${label}`}>Remove</button>}
         </li>;
