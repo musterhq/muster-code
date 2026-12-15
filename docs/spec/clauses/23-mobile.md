@@ -144,6 +144,9 @@ Boundaries:
 | [MUS-SPEC-23-26N](23-mobile.md#mus-spec-23-26n) | Both terminals show as tabs and the first is open. The earlier output and the emitted output show without their colour codes. Ctrl then c sends the control character 0x03; tab sends a tab and up the arrow’s escape sequence; ls sends ls and a return. The second tab calls terminal.open for it. Read-only shows the output but no key row and no input line. | [`the terminal shows live output in tabs and sends keys with a ctrl latch, and only watches when read only`](../../../packages/mobile/tests/terminal-screen.test.tsx) |
 | [MUS-SPEC-23-989C](23-mobile.md#mus-spec-23-989c) | Reject stale decisions over the phone link. | [`a paired project decision clears even when the initial attention snapshot was late`](../../../packages/agent-app/tests/mobile-326.test.ts) |
 | [MUS-SPEC-23-989D](23-mobile.md#mus-spec-23-989d) | Custom answers survive transport errors. | [`a custom phone answer is sent once until a reply arrives and can retry a failed send`](../../../packages/mobile/tests/needs-you-screen.test.tsx) |
+| [MUS-SPEC-23-991C](23-mobile.md#mus-spec-23-991c) | Preserve numeric line scales on mobile. | [`a mobile line chart respects uneven numeric intervals and keeps negative values available in its table`](../../../packages/mobile/tests/markdown.test.tsx) |
+| [MUS-SPEC-23-991A](23-mobile.md#mus-spec-23-991a) | Bars are proportional including zero and the table and source preserve every value. | [`mobile bar comparisons render the actual data and open the full table after the fence closes`](../../../packages/mobile/tests/markdown.test.tsx) |
+| [MUS-SPEC-23-991B](23-mobile.md#mus-spec-23-991b) | Both branch labels, destinations and the return step remain visible. Unsupported syntax keeps its original text. | [`mobile workflow shows both outcomes and the retry destination without changing unsupported sources`](../../../packages/mobile/tests/markdown.test.tsx) |
 | [MUS-SPEC-23-989A](23-mobile.md#mus-spec-23-989a) | The live run only displays its own requests and respects access changes. Resolving a request refreshes the task. | [`project decisions use only the selected computer and current run and refresh after approval`](../../../packages/mobile/tests/projects.test.tsx) |
 | [MUS-SPEC-23-989B](23-mobile.md#mus-spec-23-989b) | Only the current connection and latest event can supply actionable requests. | [`a late initial list cannot restore an answered request or carry access to a new connection`](../../../packages/mobile/tests/needs-you-screen.test.tsx) |
 | [MUS-SPEC-23-966A](23-mobile.md#mus-spec-23-966a) | Only the new file and current connection supply the visible status and content. | [`navigating during a read and reconnecting never displays a previous file`](../../../packages/mobile/tests/file-viewer.test.tsx) |
@@ -1548,4 +1551,37 @@ Boundaries:
 - Test: `packages/mobile/tests/needs-you-screen.test.tsx::a custom phone answer is sent once until a reply arrives and can retry a failed send`
 - Environment: React Native test renderer with a delayed connection.
 - Known gaps: Physical device keyboard.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-991a"></a>
+#### MUS-SPEC-23-991A: mobile bar comparisons render the actual data and open the full table after the fence closes
+
+- Precondition: A phone receives a reply with a rich fence.
+- Action: Read the reply and inspect the chart data or branching workflow.
+- Expected result: Bars are proportional including zero and the table and source preserve every value.
+- Test: `packages/mobile/tests/markdown.test.tsx::mobile bar comparisons render the actual data and open the full table after the fence closes`
+- Environment: React Native screen tests.
+- Known gaps: Visual inspection on a physical phone.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-991b"></a>
+#### MUS-SPEC-23-991B: mobile workflow shows both outcomes and the retry destination without changing unsupported sources
+
+- Precondition: A phone receives a reply with a rich fence.
+- Action: Read the reply and inspect the chart data or branching workflow.
+- Expected result: Both branch labels, destinations and the return step remain visible. Unsupported syntax keeps its original text.
+- Test: `packages/mobile/tests/markdown.test.tsx::mobile workflow shows both outcomes and the retry destination without changing unsupported sources`
+- Environment: React Native screen tests.
+- Known gaps: Visual inspection on a physical phone.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-991c"></a>
+#### MUS-SPEC-23-991C: Preserve numeric line scales on mobile
+
+- Precondition: The reply contains an unsorted numeric series with a negative value.
+- Action: Read the line, open its data table and switch to an unsupported multi-series spec.
+- Expected result: Positions preserve distances, the table contains all values and unsupported input shows source.
+- Test: `packages/mobile/tests/markdown.test.tsx::a mobile line chart respects uneven numeric intervals and keeps negative values available in its table`
+- Environment: React Native test renderer.
+- Known gaps: Physical phone rendering.
 - Evidence: UNVERIFIED
