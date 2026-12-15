@@ -11,7 +11,7 @@ export interface AgentContents {
   isLoading(): boolean;
   getZoomFactor(): number;
 }
-export interface AgentPage { contents: AgentContents; attached: boolean; fill: boolean; state(): BrowserState }
+export interface AgentPage { assertIdle?():void; sendAgentInput?:AgentContents['sendInputEvent']; contents: AgentContents; attached: boolean; fill: boolean; state(): BrowserState }
 /** One chat's agent browser tab as main exposes it to the bridge. */
 export interface AgentBrowserHost {
   has(): boolean;
@@ -35,12 +35,16 @@ async function snapshotText(page: AgentPage): Promise<string> {
   catch (error) { return `The page could not be read: ${error instanceof Error ? error.message : String(error)}`; }
 }
 const failed = (value: unknown): string | undefined => { const row = toolArgs(value); return typeof row.error === 'string' ? row.error : undefined; };
+function sendAgentInput(page:AgentPage,event:MouseInputEvent|KeyboardInputEvent):void {
+  if(page.sendAgentInput)page.sendAgentInput(event);
+  else page.contents.sendInputEvent(event);
+}
 function key(page: AgentPage, name: string): void {
   const keyCode = electronKey(name);
   if (!keyCode) throw new Error(`Unknown key ${name}.`);
-  page.contents.sendInputEvent({type: 'keyDown', keyCode});
-  if (keyCode.length === 1 || keyCode === 'Enter') page.contents.sendInputEvent({type: 'char', keyCode: keyCode === 'Enter' ? '\r' : keyCode});
-  page.contents.sendInputEvent({type: 'keyUp', keyCode});
+  sendAgentInput(page, {type: 'keyDown', keyCode});
+  if (keyCode.length === 1 || keyCode === 'Enter') sendAgentInput(page, {type: 'char', keyCode: keyCode === 'Enter' ? '\r' : keyCode});
+  sendAgentInput(page, {type: 'keyUp', keyCode});
 }
 const watched = (page: AgentPage) => page.attached && page.fill;
 /** #721: in a page the person can see, the agent's cursor travels to the target first. Never blocks or fails the action. */
@@ -55,10 +59,10 @@ async function click(page: AgentPage, ref: string, selector: string, double: boo
     if (typeof point.error === 'string') return point.error;
     await showCursor(page, ref, selector, double ? 'double' : 'click');
     const zoom = page.contents.getZoomFactor() || 1, x = Math.round(Number(point.x) * zoom), y = Math.round(Number(point.y) * zoom);
-    page.contents.sendInputEvent({type: 'mouseMove', x, y});
+    sendAgentInput(page, {type: 'mouseMove', x, y});
     for (let count = 1; count <= (double ? 2 : 1); count++) {
-      page.contents.sendInputEvent({type: 'mouseDown', x, y, button: 'left', clickCount: count});
-      page.contents.sendInputEvent({type: 'mouseUp', x, y, button: 'left', clickCount: count});
+      sendAgentInput(page, {type: 'mouseDown', x, y, button: 'left', clickCount: count});
+      sendAgentInput(page, {type: 'mouseUp', x, y, button: 'left', clickCount: count});
     }
     return undefined;
   }
@@ -111,7 +115,7 @@ export async function runBrowserTool(host: AgentBrowserHost, tool: string, rawAr
         if (typeof point.error === 'string') return {result: textResult(point.error, true), action: ''};
         await showCursor(page, ref, selector, 'hover');
         const zoom = page.contents.getZoomFactor() || 1;
-        page.contents.sendInputEvent({type: 'mouseMove', x: Math.round(Number(point.x) * zoom), y: Math.round(Number(point.y) * zoom)});
+        sendAgentInput(page, {type: 'mouseMove', x: Math.round(Number(point.x) * zoom), y: Math.round(Number(point.y) * zoom)});
       } else { const error = failed(await run(page, elementScript(ref, selector, HOVER_BODY))); if (error) return {result: textResult(error, true), action: ''}; }
       await sleep(200);
       return {result: textResult(await snapshotText(page)), action: `Hovered “${element}”`};
@@ -125,6 +129,7 @@ export async function runBrowserTool(host: AgentBrowserHost, tool: string, rawAr
         secret ||= focused.password === true;
         await showCursor(page, ref, selector, 'type');
       }
+      page.assertIdle?.();
       await page.contents.insertText(text);
       if (args.submit === true) key(page, 'Enter');
       await settle(page, args.submit === true ? 8000 : 1000);

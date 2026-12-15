@@ -14,6 +14,7 @@ export interface BrowserPickedElement {url:string; selector:string; tag:string; 
 export interface BrowserCapture {dataUrl:string; width:number; height:number; url:string; title:string}
 export interface BrowserProfile {id:string; label:string; tabs:number}
 export interface BrowserState extends BrowserOwner {
+  localInputActive?:boolean;
   profileId:string;
   revision:number;
   url:string;

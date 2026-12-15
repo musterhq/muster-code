@@ -1,3 +1,4 @@
+import {InlineSession} from './ComputerPip';
 import {followReplyPull} from '../chatPulls';
 import { ArrowUp, ChevronDown, Check, FileText, Folder, X } from 'lucide-react';
 import {CompareChip} from './CompareChip';
@@ -455,6 +456,7 @@ export function Timeline({ items, chatId, onScrolled, running, planMode=false }:
             {!hidden&&<AreaBoundary area="this message" scope="item" resetKey={row}><GalleryCoverage.Provider value={galleries.get(turnModel.rowTurn[v.index]??'')?.covered??NO_COVERAGE}><TimelineCard gallery={galleryByReply.get(row.id)?.paths} item={row} meta={row.kind!=='assistant'||finalReplies.has(row.id)} plan={row.kind==='assistant'&&row.id===planId} actions={actionsFor(row)} editing={editingFor(row)} tail={live&&v.index===rows.length-1} nextAt={row.kind==='reasoning'?rowStart(rows[v.index+1]):undefined}
               reveal={activeMatch?.rowIndex===v.index?activeMatch.itemId:undefined}
               turn={info&&info.complete&&info.work>0?{durationMs:info.durationMs,open:isTurnOpen(info.id),onToggle:()=>setTurn(info.id,!isTurnOpen(info.id)),summary:turnWork.get(info.id)?.summary,failed:turnWork.get(info.id)?.failed}:info&&!info.complete&&live&&info.id===turnModel.last?{live:rowStart(row)??''}:undefined}/></GalleryCoverage.Provider></AreaBoundary>}
+            {live && !hidden && v.index===rows.length-1 && <InlineSession chatId={chatId}/>}
             {(()=>{
               // Edits stay visible after a turn even when its work is folded (Codex/Cursor): one Edited row per file, full diffs.
               const turnId=turnEnds.get(v.index),end=turnId?turnModel.turns.get(turnId):undefined,work=turnId?turnWork.get(turnId):undefined;

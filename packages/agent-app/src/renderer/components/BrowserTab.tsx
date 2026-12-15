@@ -382,6 +382,6 @@ function DesktopBrowserTab({owner,profileId:requestedProfile,initialUrl='about:b
         {entry.source && <span className="browser-console-source" title={entry.source}>{entry.source.split('/').pop()||entry.source}{entry.line?`:${entry.line}`:''}</span>}
       </li>)}</ol>:<p className="browser-console-empty">No console messages or failed requests yet.</p>}
     </section>}
-    <footer className="browser-profile" title={`${profileLabel} profile (${profileId}). Tabs with this profile share site sign-ins. Other profiles are isolated. Site data survives restarts; back/forward history ends when this tab closes.`}><Shield size={12} aria-hidden="true"/><span>{profileLabel} profile</span><span>History lasts for this tab</span></footer>
+    <footer className="browser-profile" title={`${profileLabel} profile (${profileId}). Tabs with this profile share site sign-ins. Other profiles are isolated. Site data survives restarts; back/forward history ends when this tab closes.`}><Shield size={12} aria-hidden="true"/><span>{profileLabel} profile</span><span role="status">{browser?.localInputActive?'You’re in control · resumes when idle':'History lasts for this tab'}</span></footer>
   </div>;
 }

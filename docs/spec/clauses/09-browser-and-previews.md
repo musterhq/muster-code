@@ -20,6 +20,9 @@ Boundaries:
 | [MUS-SPEC-09-611A](09-browser-and-previews.md#mus-spec-09-611a) | A newly opened browser tab's view is given a white background colour. | [`web pages use a white background independent of the app theme`](../../../packages/agent-app/tests/browser-workspace.test.ts) |
 | [MUS-SPEC-09-629A](09-browser-and-previews.md#mus-spec-09-629a) | With a live browser preview card on screen, either the card clears the transcript text or the conversation pane has a reserve on that side; a reserve exists only when the card would otherwise cover text. | [`the visible browser preview never covers transcript text`](../../../packages/agent-app/tests/pip-components.tsx) |
 | [MUS-SPEC-09-629B](09-browser-and-previews.md#mus-spec-09-629b) | When a card overlaps the text column, the calculated reserve makes the text end one gap short of the card, in a wide pane and in a pane narrower than the column. | [`the smallest reserve that clears the card: the text ends at the card minus the gap`](../../../packages/agent-app/tests/pip-reserve.test.ts) |
+| [MUS-SPEC-09-972B](09-browser-and-previews.md#mus-spec-09-972b) | Live work follows the reader. | [`the browser follows the reader out of the reply and returns inline on scroll back`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
+| [MUS-SPEC-09-975A](09-browser-and-previews.md#mus-spec-09-975a) | Browser input automatically yields and resumes. | [`local browser input defers the next agent action until idle without releasing a manual pause`](../../../packages/agent-app/tests/agent-browser-pane.test.ts) |
+| [MUS-SPEC-09-972A](09-browser-and-previews.md#mus-spec-09-972a) | Minimize the current session without cropping its frame. | [`minimizing the agent browser keeps the complete live frame and reopens the same tab`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
 | [MUS-SPEC-09-637A](09-browser-and-previews.md#mus-spec-09-637a) | At 1180px with the sidebar and a tall summary visible, the transcript viewport sits below the preview rather than shrinking below 440px; widening restores its height. | [`a narrow window keeps the transcript below the preview without squeezing its text`](../../../packages/agent-app/tests/pip-components.tsx) |
 | [MUS-SPEC-09-465A](09-browser-and-previews.md#mus-spec-09-465a) | Taking a picture of a frozen tab wakes it first; a tab whose page was dropped to save memory is recreated; an unknown tab gives nothing. | [`frame() on a frozen tab thaws it and on a discarded tab recreates it`](../../../packages/agent-app/tests/browser-workspace-memory.test.ts) |
 | [MUS-SPEC-09-465B](09-browser-and-previews.md#mus-spec-09-465b) | A tab an agent tool is using is not frozen when the panel closes and is not discarded to make room; once the agent is done it can be frozen and discarded again. | [`a tab an agent tool is using is neither frozen nor discarded by the memory paths`](../../../packages/agent-app/tests/browser-workspace-memory.test.ts) |
@@ -463,4 +466,37 @@ Boundaries:
 - Test: `packages/agent-app/tests/finishing-919.browser.tsx::browser controls reflow without losing the website address`
 - Environment: Headless Chrome with a browser bridge fixture.
 - Known gaps: Does not load an external site.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-09-972a"></a>
+#### MUS-SPEC-09-972A: Watch a browser session while it works
+
+- Precondition: A chat receives a portrait browser frame.
+- Action: Open its live tab and minimize the view. Send a second frame and reopen it.
+- Expected result: Both ends of the frame stay visible, one action minimizes the pane, and the updated preview returns to the same tab.
+- Test: `packages/agent-app/tests/finishing-919.browser.tsx::minimizing the agent browser keeps the complete live frame and reopens the same tab`
+- Environment: Chrome in two themes with controlled browser frames.
+- Known gaps: Native view bounds and clicks are checked separately in Electron.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-09-972b"></a>
+#### MUS-SPEC-09-972B: Float the session only while the live card is out of sight
+
+- Precondition: The current turn has a live browser frame and enough text to scroll.
+- Action: Read the current reply, scroll away and return.
+- Expected result: A compact card of at most 420px reveals controls on hover or keyboard focus and hands the session to the floating preview while out of sight. Returning restores the inline card without reopening a page. Dragging leaves the picture at the release point.
+- Test: `packages/agent-app/tests/finishing-919.browser.tsx::the browser follows the reader out of the reply and returns inline on scroll back`
+- Environment: Real browser layout with injected browser events.
+- Known gaps: The host OS may throttle frames for a background window.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-09-975a"></a>
+#### MUS-SPEC-09-975A: Yield to direct browser input
+
+- Precondition: A live agent page is open in the pane.
+- Action: Click and type during an agent navigation. Explicitly pause during a second navigation.
+- Expected result: The first action waits for idle. The second action cannot override manual control.
+- Test: `packages/agent-app/tests/agent-browser-pane.test.ts::local browser input defers the next agent action until idle without releasing a manual pause`
+- Environment: Real browser controller and tool bridge with a local content double.
+- Known gaps: Operating system input devices.
 - Evidence: UNVERIFIED

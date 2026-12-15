@@ -533,7 +533,72 @@ async function run() {
     }
     expect(colors.size===3,'indistinguishable PR states');
   });
-  (globalThis as any).testResult = {ok:failures.length === 0 && faults.length === 0 && passed.length === 15, passed:passed.length, failures, faults, motion:reduced() ? (html.dataset.motion === 'reduce' ? 'app' : 'system') : 'normal', theme:html.dataset.theme};
+  // Spec: MUS-SPEC-09-972A (docs/spec/clauses/09-browser-and-previews.md#mus-spec-09-972a)
+  await check('minimizing the agent browser keeps the complete live frame and reopens the same tab',async()=>{
+    const ui=await import('../src/renderer/computerUse');
+    const host=document.createElement('div');document.body.appendChild(host);
+    const root=createRoot(host);
+    const owner='browser:agent-'+chat.id;
+    const send=(title:string)=>{
+      const dataUrl='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="200" height="480"><text y="470">'+title+'</text></svg>');
+      ui.applyComputerEvent({type:'computerFrame',frame:{chatId:chat.id,owner,profileId:'personal',dataUrl,width:200,height:480,url:'https://studio.test/',title,action:title,at:Date.now()}});
+      return dataUrl;
+    };
+    try {
+      store.setNavHidden(true,{persist:false});store.setResourcesHidden(true);
+      root.render(<div className="app" style={{position:'fixed',inset:0,display:'flex'}}><main className="center"><WorkControls/></main><ResourcePane/></div>);
+      send('Review');await atRest();
+      const preview=()=>host.querySelector<HTMLButtonElement>('.pip-card.is-front .pip-card-main')!;
+      const contained=getComputedStyle(preview().querySelector('img')!).objectFit==='contain';
+      preview().click();await atRest();
+      const minimize=host.querySelector<HTMLButtonElement>('[aria-label="Minimize to live preview"]');
+      expect(!!minimize && contained,'missing minimize action or cropped live frame');
+      minimize!.click();await atRest();
+      const next=send('Verified');await atRest();
+      expect(store.getState().resourcesHidden && preview().querySelector('img')?.getAttribute('src')===next,'preview stopped updating');
+      preview().click();await atRest();
+      expect(!store.getState().resourcesHidden && store.getState().activeTabId===owner && store.getState().tabs.filter(t=>t.id===owner).length===1,'lost live tab');
+    } finally {root.unmount();host.remove();store.closeTab(owner);ui.floatSession();}
+  });
+  // Spec: MUS-SPEC-09-972B (docs/spec/clauses/09-browser-and-previews.md#mus-spec-09-972b)
+  await check('the browser follows the reader out of the reply and returns inline on scroll back',async()=>{
+    const ui=await import('../src/renderer/computerUse');
+    const host=document.createElement('div');document.body.prepend(host);
+    const root=createRoot(host);
+    const example=Array.from({length:32},(_,i)=>step(i,{kind:'assistant',text:'Check the latest dispatch totals. '.repeat(6)}));
+    const observe=async()=>{await settle();await new Promise(resolve=>setTimeout(resolve,220));};
+    try {
+      store.setResourcesHidden(true);
+      root.render(<div className="app" style={{position:'fixed',inset:0,display:'flex'}}><main className="center"><div className="chat"><Timeline chatId={chat.id} items={example} running/></div></main><ResourcePane/></div>);
+      ui.applyComputerEvent({type:'computerFrame',frame:{chatId:chat.id,owner:'browser:agent-'+chat.id,profileId:'personal',dataUrl:'data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="500" height="300"/>'),width:500,height:300,url:'https://studio.test/',title:'Orders',action:'Checking orders',at:Date.now()}});
+      await observe();
+      const timeline=host.querySelector<HTMLElement>('.timeline')!;
+      timeline.scrollTop=timeline.scrollHeight;await observe();
+      const inline=()=>host.querySelector('.timeline .inline-session img');
+      const floating=()=>host.querySelector('.pip-stack:not(.is-empty) .pip-card.is-front');
+      expect(!!inline()&&!floating(),'inline='+!!inline()+' floating='+!!floating()+' scroll='+[timeline.clientHeight,timeline.scrollHeight,timeline.scrollTop]+' bounds='+JSON.stringify(inline()?.getBoundingClientRect())+' state='+ui.computerUi().inlineSession);
+      const preview=host.querySelector<HTMLElement>('.inline-session')!;
+      expect(rect(preview).width<=420,'preview takes over the reading column');
+      const actions=preview.querySelector<HTMLElement>('.inline-session-actions')!;
+      if(matchMedia('(hover:hover)').matches&&!preview.matches(':hover'))expect(getComputedStyle(actions).opacity==='0','actions visible at rest');
+      actions.querySelector('button')!.focus({preventScroll:true});await atRest();
+      expect(getComputedStyle(actions).opacity==='1','keyboard focus did not reveal actions');
+      actions.querySelector('button')!.blur();
+      timeline.scrollTop=0;await observe();
+      expect(!!floating(),'no floating frame while reading earlier messages');
+      timeline.scrollTop=timeline.scrollHeight;await observe();
+      expect(!!inline()&&!floating(),'session did not return to the reply');
+      const surface=host.querySelector<HTMLButtonElement>('.inline-session-frame')!;
+      const b=rect(surface);
+      const fire=(type:string,x:number,y:number)=>surface.dispatchEvent(new PointerEvent(type,{clientX:x,clientY:y,bubbles:true}));
+      fire('pointerdown',b.left+b.width/2,b.top+b.height/2);
+      fire('pointermove',365,195);fire('pointerup',365,195);await observe();
+      const box=rect(floating()!);
+      expect(Math.abs((box.left+box.right)/2-365)<3 && Math.abs((box.top+box.bottom)/2-195)<3,'drag jumped '+JSON.stringify(box)+' center '+JSON.stringify(rect(el('main.center'))));
+      ui.floatSession();
+    }finally{root.unmount();host.remove();}
+  });
+  (globalThis as any).testResult = {ok:failures.length === 0 && faults.length === 0 && passed.length === 17, passed:passed.length, failures, faults, motion:reduced() ? (html.dataset.motion === 'reduce' ? 'app' : 'system') : 'normal', theme:html.dataset.theme};
 }
 const rect = (node:Element) => node.getBoundingClientRect();
 run().catch(error => { (globalThis as any).testResult = {ok:false, failures, faults, error:String(error?.stack ?? error)}; });
