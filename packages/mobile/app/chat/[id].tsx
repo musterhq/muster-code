@@ -1,3 +1,4 @@
+import {MenuButton} from '../../src/components/WorkspaceMenu';
 import {Stack, useLocalSearchParams, useRouter} from 'expo-router';
 import {Pressable, StyleSheet, Text, View} from 'react-native';
 import {useComputerConnection} from '../../src/connection/ConnectionProvider';
@@ -24,6 +25,8 @@ export default function Chat() {
           <Text style={styles.place} numberOfLines={1}>{Array.from(new Set([chat?.place, view.name].filter(Boolean))).join(' · ')}</Text>
         </View>
       ),
+      headerBackVisible:true,
+      headerLeft:()=> <MenuButton/>,
       headerRight: () => (
         <View style={styles.right}>
           {changes ? <Glass radius={size.glassCircle / 2}>

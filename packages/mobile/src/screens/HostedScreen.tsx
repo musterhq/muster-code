@@ -12,7 +12,7 @@ import {radius,space,themed,type,useTheme} from '../theme';
 type Message={id:string;kind:string;text:string};
 type Thread={revision:number;items:Message[]};
 
-export function HostedScreen(){
+export function HostedScreen({initialAssistantId}: {initialAssistantId?: string} = {}){
   const s=useStyles(),c=useTheme();
   const pane=useAdaptiveFrame();
   const drafts=useRef(new Map<string,string>());
@@ -25,6 +25,14 @@ export function HostedScreen(){
   const [busy,setBusy]=useState(false),[error,setError]=useState('');
   const [refresh,setRefresh]=useState(0);
   const [offline,setOffline]=useState(false);
+  const openedInitial=useRef(false);
+  useEffect(()=>{
+    openedInitial.current=false;
+    if(!initialAssistantId||!person)return;
+    const target=initialAssistantId==='only'?(people.length===1?people[0]:undefined):people.find(p=>p.id===initialAssistantId);
+    if(target){openedInitial.current=true;if(target.id!==person.id)select(target);}
+    else select(null);
+  },[initialAssistantId]);
   function handleAccessFailure(failure:unknown){
     const status=(failure as {status?:number}|null)?.status;
     if(!signed||(status!==401&&status!==403))return false;
@@ -66,7 +74,8 @@ export function HostedScreen(){
           }
         }else{
           const list=await client.listAssistants();
-          if(active)setPeople(list.filter(p=>!('archived' in p&&p.archived)));
+          const visible=list.filter(p=>!('archived' in p&&p.archived));
+          if(active){setPeople(visible);if(!openedInitial.current&&initialAssistantId){const chosen=initialAssistantId==='only'?(visible.length===1?visible[0]:undefined):visible.find(p=>p.id===initialAssistantId);if(chosen){openedInitial.current=true;select(chosen);}}}
         }
         if(active)setOffline(false);
       }catch(failure){
@@ -77,7 +86,7 @@ export function HostedScreen(){
     void update();
     const sub=AppState.addEventListener('change',state=>{if(state==='active')void update();});
     return ()=>{active=false;sub.remove();clearTimeout(timer);};
-  },[signed,person,refresh]);
+  },[signed,person,refresh,initialAssistantId]);
   async function run(action:()=>Promise<void>,failure:string){
     if(pending.current)return;
     pending.current=true;setBusy(true);setError('');
