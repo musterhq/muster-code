@@ -5,6 +5,8 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+- Workflow diagrams use compact spacing, rounded steps and a distinct decision fill while preserving the original direction.
+
 - Wide diagrams open at a readable size in chat. Scroll to explore or choose Fit diagram for an overview. Folded activity keeps failed tool counts visible even in a split pane.
 
 - Editing and resending a message in a chat without an attached folder now keeps its existing workspace instead of starting in an empty directory. Follow-ups, retries and nested forks retain the same files after restarting; storage cleanup protects workspaces still used by surviving chats.

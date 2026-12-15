@@ -86,8 +86,8 @@ export function SvgStage({svg, width, height, mode, label, zoom, onActivate, max
   useEffect(() => { if (zoomable && Math.abs(stateRef.current.fit - fit) > 0.001) zoomSet({fit}); }, [fit, zoomable, zoomSet]);
   useEffect(() => { if (zoomable) zoomReset(); }, [zoomable, zoomReset, svg]);
 
-  // At 13px, shrinking Mermaid labels much further makes them unreadable.
-  const oversized = !zoomable && box.w > 0 && fit < 0.92;
+  // Keep default 15px Mermaid labels at 12px or larger unless the reader asks for an overview.
+  const oversized = !zoomable && box.w > 0 && fit < 0.8;
   const scrollable = oversized && !overview;
   const scale = zoomable ? fit * zoom.state.k : scrollable ? 1 : fit;
   // Centre the drawing in the frame, then apply the user's pan.
