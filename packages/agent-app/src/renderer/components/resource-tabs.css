@@ -185,7 +185,7 @@ img.workspace-tab-favicon { border-radius: var(--radius-2); object-fit: contain;
 .workspace-head { min-height: 44px; height: 44px; align-items: center; padding: 0 6px 0 6px; gap: 2px; }
 .workspace-head > .workspace-tabs-shell { flex: 0 1 auto; align-self: stretch; }
 .workspace-tabs-shell > .workspace-tabs { min-height: 0; height: 100%; align-items: center; padding: 0 2px; scroll-padding-inline: 24px; }
-.workspace-tabs .workspace-tab { height: 30px; margin-block: 0; min-width: 64px; max-width: 168px; padding: 0 2px 0 9px; border-radius: var(--radius-8); transition: background-color 120ms ease, color 120ms ease; }
+.workspace-tabs .workspace-tab { height: 30px; margin-block: 0; min-width: 64px; max-width: 196px; padding: 0 4px 0 10px; border-radius: var(--radius-8); transition: background-color 120ms ease, color 120ms ease; }
 .workspace-tabs .workspace-tab + .workspace-tab { margin-left: 2px; }
 .workspace-tabs .workspace-tab-label { padding: 0; height: 100%; font-size: var(--fs-13); }
 .workspace-tabs .workspace-tab.is-active { background: var(--bg-active); color: var(--text); }

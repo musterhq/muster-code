@@ -20,7 +20,7 @@
   --send-fg: #111;
 }
 :root:not([data-theme-id]):not([data-theme='light']) div.composer {
-  border-radius: 20px;
+  border-radius: var(--radius-20);
   margin-bottom: 16px;
 }
 :root:not([data-theme-id]):not([data-theme='light']) .composer-plus:not(:hover):not([aria-expanded='true']) {

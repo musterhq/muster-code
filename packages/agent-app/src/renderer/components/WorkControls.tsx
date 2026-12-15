@@ -85,7 +85,10 @@ export function WorkControls(){
   {chat&&<Tip label="Fork into a new chat" disabledReason="Forking…"><button className="icon-button work-shortcut" aria-label="Fork conversation" disabled={forking} aria-busy={forking||undefined} onClick={()=>void fork()}>{forking?<LoaderCircle size={16}/>:<GitBranch size={16}/>}</button></Tip>}
   {chat&&<Tip label="Conversation actions"><button ref={trigger} className="icon-button" aria-label="Conversation actions" aria-haspopup="menu" aria-expanded={menuOpen} onClick={()=>void openMenu()} onKeyDown={event=>{if(event.key==='ArrowDown'){event.preventDefault();void openMenu();}}}><MoreHorizontal size={17}/></button></Tip>}
   {chat&&<TerminalToggle chatId={chat.id} title={chat.title}/>}
-  <Tip label={state.resourcesHidden?'Show resource pane':'Hide resource pane'}><button className="icon-button" aria-label={state.resourcesHidden?'Show resource pane':'Hide resource pane'} aria-pressed={!state.resourcesHidden} onClick={()=>{transitionLayout(()=>setResourcesHidden(!getState().resourcesHidden));}}><PanelRight size={16}/></button></Tip>
+  <Tip label={state.resourcesHidden?'Show resource pane':'Hide resource pane'}><button className="icon-button resource-toggle" aria-label={state.resourcesHidden?'Show resource pane':'Hide resource pane'} aria-pressed={!state.resourcesHidden} onClick={()=>{transitionLayout(()=>{
+    setResourcesHidden(!getState().resourcesHidden);
+    requestAnimationFrame(()=>document.querySelector<HTMLButtonElement>('.workspace:not([hidden]) .resource-close-pane, .resource-compact-open')?.focus({preventScroll:true}));
+  });}}><PanelRight size={16}/></button></Tip>
   {renaming&&<form className="work-rename" onSubmit={event=>{event.preventDefault();void saveRename();}} data-native-preview-overlay>
    <label htmlFor="work-rename-title">Rename chat</label>
    <div><input ref={renameInput} id="work-rename-title" value={title} maxLength={256} onChange={event=>setTitle(event.target.value)} onKeyDown={event=>{if(event.key==='Escape'){event.preventDefault();setRenaming(false);trigger.current?.focus();}}}/><button type="button" className="icon-button" aria-label="Cancel rename" onClick={()=>setRenaming(false)}><X size={14}/></button><button type="submit" className="icon-button" aria-label="Save chat name"><Check size={14}/></button></div>

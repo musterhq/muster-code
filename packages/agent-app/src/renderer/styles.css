@@ -77,6 +77,8 @@
   --radius-10: 10px;
   --radius-12: 12px;
   --radius-16: 16px;
+  --radius-20: 20px;
+  --radius-21: 21px;
   --radius-full: 999px;
   /* UX-19 colour roles that components used to hard-code. */
   --focus-ring: color-mix(in srgb, var(--accent) 90%, #fff);
@@ -280,6 +282,10 @@ textarea:focus-visible {
 
 
 /* Keep the stock sidebar one step above the canvas. Custom themes supply their own tint. */
+:root:not([data-theme-id]):not([data-theme='light']) {
+  --chat-bubble: #2e2e2d;
+  --selected-conversation: #282828;
+}
 :root:not([data-theme-id]):not([data-theme='light']) .nav {
   --text-dim: rgb(255 255 255 / 78%);
   --text-faint: rgb(255 255 255 / 54%);
@@ -293,7 +299,7 @@ textarea:focus-visible {
   flex: none;
 }
 :root:not([data-theme-id]):not([data-theme='light']) .nav .chat-row.is-active:not(.is-selected) {
-  background: #282828;
+  background: var(--selected-conversation);
   color: var(--text-strong);
   box-shadow: none;
 }
@@ -885,7 +891,8 @@ textarea:focus-visible {
 .chat-head::before { content:''; position:absolute; top:0; bottom:0; left:0; right:100px; -webkit-app-region:drag; }
 .app { position:relative; }
 .nav[hidden] { display:none; }
-.nav-toggle { position:absolute; top:10px; z-index:20; -webkit-app-region:no-drag; }
+.nav-toggle.icon-button { width:28px; height:28px; border-radius:var(--radius-8); }
+.nav-toggle { position:absolute; top:8px; z-index:20; -webkit-app-region:no-drag; }
 .app[data-nav-hidden='true'] .chat-head { padding-left:140px; }
 .app[data-nav-hidden='true'] .chat-head::before { left:140px; }
 .app[data-nav-hidden='true'] .settings-topbar { padding-left:140px; -webkit-app-region:no-drag; }
