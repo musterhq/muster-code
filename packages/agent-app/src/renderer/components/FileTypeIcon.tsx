@@ -1,5 +1,5 @@
 import React from 'react';
-import {AppWindow, Box, ChartColumn, Smartphone, Workflow, Inbox, MessagesSquare, NotebookPen, Bot, Braces, File, FileArchive, FileAudio, FileCode, FileImage, FileLock, FileSpreadsheet, FileText, FileType, FileVideo, Files, Folder, FolderOpen, GitBranch, GitCompare, GitMerge, GitPullRequest, Globe, History, Monitor, PictureInPicture2, Presentation, SquareTerminal, type LucideIcon} from 'lucide-react';
+import {AppWindow, Box, ChartColumn, Smartphone, Workflow, Inbox, MessagesSquare, NotebookPen, Bot, Braces, File, FileArchive, FileAudio, FileCode, FileImage, Image, FileLock, FileSpreadsheet, FileText, FileType, FileVideo, Files, Folder, FolderOpen, GitBranch, GitCompare, GitMerge, GitPullRequest, Globe, History, Monitor, PictureInPicture2, Presentation, SquareTerminal, type LucideIcon} from 'lucide-react';
 import type {WorkspaceTab} from '../store';
 import type {RichKind} from '../../shared/rich-fence';
 import {fileIcon, type FileIconKind} from './filePresentation';
@@ -32,7 +32,11 @@ const RICH_GLYPHS: Record<RichKind, LucideIcon> = {diagram: Workflow, chart: Cha
 /** 13px glyph for a resource tab or a recently closed resource: kind glyph, or the file-type icon (also used for an
  * attachment tab, whose `path` carries its file name so it gets the same extension-based glyph as a workspace file). */
 export function ResourceTabIcon({tab, className = 'workspace-tab-icon'}: {tab: Pick<WorkspaceTab, 'kind' | 'path' | 'title'> & Partial<Pick<WorkspaceTab, 'richKind'>>; className?: string}): React.ReactElement {
-  if (tab.kind === 'file' || tab.kind === 'attachment') return <FileTypeIcon path={tab.path ?? tab.title} className={className}/>;
+  if (tab.kind === 'file' || tab.kind === 'attachment') {
+    const {kind} = fileIcon(tab.path ?? tab.title);
+    const Glyph = kind === 'image' ? Image : kind === 'markdown' || kind === 'text' ? File : GLYPHS[kind];
+    return <Glyph size={15} className={className} aria-hidden="true" data-kind={kind}/>;
+  }
   const Glyph = tab.kind === 'rich' && tab.richKind ? RICH_GLYPHS[tab.richKind] : KIND_GLYPHS[tab.kind];
   return <Glyph size={14} aria-hidden="true" className={className}/>;
 }

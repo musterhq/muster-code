@@ -379,6 +379,22 @@ async function run() {
     expect(document.querySelector('#resource-tab-files\\:demo')?.getAttribute('aria-selected') === 'true', 'the folder files tab is not the selected tab');
   });
 
+  // Spec: MUS-SPEC-15-969A (docs/spec/clauses/15-settings-and-themes.md#mus-spec-15-969a)
+  await check('sidebar and resource icons stay legible and inactive tabs share the available width',async()=>{
+    const icons=[...document.querySelectorAll('.nav-toolbar .tool-button > svg, .nav-footer-action > svg')];
+    expect(icons.length>=8 && icons.every(icon=>near(rect(icon).width,17) && near(rect(icon).height,17)), 'uneven or undersized navigation symbols');
+    const strip=el('.workspace-tabs'), prior=strip.style.width;
+    try {
+      strip.style.width='360px';
+      const active=el('.workspace-tab.is-active .workspace-tab-label');
+      active.focus();await atRest();
+      const glyphs=[...strip.querySelectorAll('.workspace-tab-label > svg:first-child')];
+      expect(glyphs.length>=3 && glyphs.every(icon=>near(rect(icon).width,15)), 'resource glyphs are too small');
+      expect(getComputedStyle(active.querySelector('svg')!).color===getComputedStyle(active).color,'selected icon has a separate tint');
+      if(glyphs.length===3 && rect(strip).width>=350) expect(glyphs.every(icon=>inside(rect(icon),rect(strip))), 'three tab icons should fit');
+    } finally {strip.style.width=prior;}
+  });
+
   // Spec: MUS-SPEC-15-919C (docs/spec/clauses/15-settings-and-themes.md#mus-spec-15-919c)
   await check('navigate overflowing resources and close the last tab', async () => {
     const strip = el('.workspace-tabs');
@@ -496,7 +512,7 @@ async function run() {
       expect(!host.querySelector<HTMLElement>('.work-controls [aria-label="Conversation actions"]')?.offsetWidth,'duplicate menu');
     } finally {root.unmount();host.remove();}
   });
-  (globalThis as any).testResult = {ok:failures.length === 0 && faults.length === 0 && passed.length === 13, passed:passed.length, failures, faults, motion:reduced() ? (html.dataset.motion === 'reduce' ? 'app' : 'system') : 'normal', theme:html.dataset.theme};
+  (globalThis as any).testResult = {ok:failures.length === 0 && faults.length === 0 && passed.length === 14, passed:passed.length, failures, faults, motion:reduced() ? (html.dataset.motion === 'reduce' ? 'app' : 'system') : 'normal', theme:html.dataset.theme};
 }
 const rect = (node:Element) => node.getBoundingClientRect();
 run().catch(error => { (globalThis as any).testResult = {ok:false, failures, faults, error:String(error?.stack ?? error)}; });

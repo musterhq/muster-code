@@ -91,7 +91,7 @@
 /* Chats inside a folder or project sit under its name (Codex): indented, and settled chats carry no glyph.
    The glyph keeps its box, so a spinner, unread dot or failure icon still lines up when one appears. */
 .nav-group-panel.is-nested-chats .chat-row-main { padding-left: 22px; }
-.nav-group-panel.is-nested-chats .status-dot:is(.status-idle, .status-completed):not(.is-unread) { visibility: hidden; }
+.nav .chat-row-main .status-dot > svg { width:15px; height:15px; stroke-width:1.7; }
 
 /* Titles use the row's width at rest: only the age ("now", "3d") is reserved. The hover actions
    (66px) claim their room only while they are visible, as in Codex. */
@@ -111,5 +111,5 @@
 .nav-brand-row .icon-button { flex:none; width:28px; height:28px; border-radius:var(--radius-8); }
 .nav-brand-row .icon-button svg { width:16px; height:16px; stroke-width:1.65; }
 .nav-toolbar .tool-button, .nav-footer-action { gap:10px; border-radius:var(--radius-8); }
-.nav-toolbar .tool-button > svg, .nav-footer-action > svg { flex:none; stroke-width:1.7; }
+.nav-toolbar .tool-button > svg, .nav-footer-action > svg { flex:none; width:17px; height:17px; stroke-width:1.7; }
 .nav .chat-row { border-radius:var(--radius-8); }

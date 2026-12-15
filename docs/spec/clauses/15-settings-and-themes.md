@@ -15,6 +15,7 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-15-969A](15-settings-and-themes.md#mus-spec-15-969a) | Navigation glyphs and document tabs stay legible. | [`sidebar and resource icons stay legible and inactive tabs share the available width`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
 | [MUS-SPEC-15-967A](15-settings-and-themes.md#mus-spec-15-967a) | The environment footer clears the sidebar. | [`the environment row stays inside the composer edges as the summary resizes`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
 | [MUS-SPEC-15-962A](15-settings-and-themes.md#mus-spec-15-962a) | The title opens the current chat’s actions and simplifies its toolbar. | [`the conversation title opens its own menu and leaves primary tools visible`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
 | [MUS-SPEC-15-959A](15-settings-and-themes.md#mus-spec-15-959a) | Both pane headers keep their controls reachable. | [`the resource toggle follows the outer edge and keeps the selected tab and draft`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
@@ -272,4 +273,15 @@ Boundaries:
 - Test: `packages/agent-app/tests/finishing-919.browser.tsx::the environment row stays inside the composer edges as the summary resizes`
 - Environment: Chrome in both themes and reduced motion.
 - Known gaps: OS-specific window decoration.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-15-969a"></a>
+#### MUS-SPEC-15-969A: Consistent sidebar and document glyphs
+
+- Precondition: The sidebar and a workspace with three resources are visible.
+- Action: Read the navigation and file icons, focus the active tab and inspect the strip at a constrained width.
+- Expected result: The navigation uses consistent 17px icons. Resource icons are 15px, follow the selection color and remain visible beside the selected tab.
+- Test: `packages/agent-app/tests/finishing-919.browser.tsx::sidebar and resource icons stay legible and inactive tabs share the available width`
+- Environment: Chrome with both themes and reduced motion.
+- Known gaps: Native application icons depend on the installed file handlers.
 - Evidence: UNVERIFIED

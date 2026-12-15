@@ -5,6 +5,8 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+- Distinguish navigation and resource icons, fit more tabs beside a document, and show copy choices without moving the file toolbar.
+
 - Keep the computer and branch controls aligned under the composer when opening the summary or resizing the window.
 
 - Keep chart data and tables in the reply, align numeric columns, and move copy controls clear of headings. Line charts use lighter guides and whole ticks for integer steps.

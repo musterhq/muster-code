@@ -291,11 +291,6 @@ textarea:focus-visible {
   --text-faint: rgb(255 255 255 / 54%);
   background-image: none;
 }
-:root:not([data-theme-id]):not([data-theme='light']) .nav :is(.nav-toolbar .tool-button, .nav-footer-action) > svg {
-  width: 16px;
-  height: 16px;
-  flex: none;
-}
 :root:not([data-theme-id]):not([data-theme='light']) .nav .chat-row.is-active:not(.is-selected) {
   background: var(--selected-conversation);
   color: var(--text-strong);

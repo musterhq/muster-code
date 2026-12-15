@@ -12,10 +12,10 @@ import {
   AlarmClockOff,
   Archive,
   ArchiveRestore,
-  ArrowDownWideNarrow,
-  Blocks,
-  Brain,
-  CalendarClock,
+  ListFilter,
+  Puzzle,
+  BookOpen,
+  Zap,
   Check,
   ChevronRight,
   Files,
@@ -31,7 +31,7 @@ import {
   PinOff,
   Plus,
   Search,
-  Settings2,
+  CircleUserRound,
   SlidersHorizontal,
   SquarePen,
   Trash2,
@@ -39,7 +39,7 @@ import {
   X,
   ArrowDownCircle,
   Inbox as InboxIcon,
-  History as LedgerIcon,
+  ReceiptText as LedgerIcon,
   Check as CheckIcon,
 } from 'lucide-react';
 import {installLabel,installsInPlace,installUpdate,updateSummary,useUpdateStatus} from '../updates';
@@ -539,7 +539,7 @@ export function Sidebar(): React.ReactElement {
         <BrandMark size={20} />
         <span className="nav-brand-word">Muster</span>
       </button>
-        <Menu.Root><Tip label={`Sort chats: ${sort==='recent'?'Recent activity':sort==='name'?'Name':'Active first'}`}><Menu.Trigger className="icon-button nav-sort-trigger" aria-label="Sort chats"><ArrowDownWideNarrow size={14}/></Menu.Trigger></Tip><Menu.Portal><Menu.Positioner side="bottom" align="end" sideOffset={4} className="chat-menu-positioner"><Menu.Popup className="ui-menu chat-menu"><Menu.RadioGroup value={sort} onValueChange={value=>{if(isChatSort(value))setSort(value);}}>{([['recent','Recent activity'],['name','Name'],['active','Active first']] as const).map(([value,label])=><Menu.RadioItem key={value} value={value}><span className="chat-sort-check">{sort===value&&<Check size={14}/>}</span><span>{label}</span></Menu.RadioItem>)}</Menu.RadioGroup></Menu.Popup></Menu.Positioner></Menu.Portal></Menu.Root>
+        <Menu.Root><Tip label={`Sort chats: ${sort==='recent'?'Recent activity':sort==='name'?'Name':'Active first'}`}><Menu.Trigger className="icon-button nav-sort-trigger" aria-label="Sort chats"><ListFilter size={14}/></Menu.Trigger></Tip><Menu.Portal><Menu.Positioner side="bottom" align="end" sideOffset={4} className="chat-menu-positioner"><Menu.Popup className="ui-menu chat-menu"><Menu.RadioGroup value={sort} onValueChange={value=>{if(isChatSort(value))setSort(value);}}>{([['recent','Recent activity'],['name','Name'],['active','Active first']] as const).map(([value,label])=><Menu.RadioItem key={value} value={value}><span className="chat-sort-check">{sort===value&&<Check size={14}/>}</span><span>{label}</span></Menu.RadioItem>)}</Menu.RadioGroup></Menu.Popup></Menu.Positioner></Menu.Portal></Menu.Root>
         <Tip label="Search chats" shortcut="⌘K"><button className="icon-button" aria-label="Search chats" type="button" onClick={()=>openSpotlightSearch()}><Search size={16}/></button></Tip>
       </div>
       <div className="nav-toolbar">
@@ -550,8 +550,8 @@ export function Sidebar(): React.ReactElement {
         <button type="button" className="tool-button" title="Search chats (⌘K)" aria-keyshortcuts="Meta+K Control+K" onClick={() => openSpotlightSearch()} aria-haspopup="dialog">
           <Search size={15} /><span>Search chats</span>
         </button>
-        <button type="button" className={`tool-button${state.screen==='memory'?' is-active':''}`} aria-current={state.screen==='memory'?'page':undefined} title="Memory for the current folder" onClick={() => openMemoryScreen(activeChat()?.folderId)}><Brain size={15}/><span>Memory</span></button>
-        <button type="button" className={`tool-button${state.screen==='automations'?' is-active':''}`} title="Scheduled and file-triggered agent runs" aria-current={state.screen==='automations'?'page':undefined} onClick={openAutomationsScreen}><CalendarClock size={15}/><span>Automations</span>{runningAutomations>0&&<span className="nav-tool-count" aria-label={`${runningAutomations} running`}>{runningAutomations}</span>}</button>
+        <button type="button" className={`tool-button${state.screen==='memory'?' is-active':''}`} aria-current={state.screen==='memory'?'page':undefined} title="Memory for the current folder" onClick={() => openMemoryScreen(activeChat()?.folderId)}><BookOpen size={15}/><span>Memory</span></button>
+        <button type="button" className={`tool-button${state.screen==='automations'?' is-active':''}`} title="Scheduled and file-triggered agent runs" aria-current={state.screen==='automations'?'page':undefined} onClick={openAutomationsScreen}><Zap size={15}/><span>Automations</span>{runningAutomations>0&&<span className="nav-tool-count" aria-label={`${runningAutomations} running`}>{runningAutomations}</span>}</button>
         <HubEntry screen={state.screen} page="ledger" icon={<LedgerIcon size={15}/>} label={NAMES.ledger} title="Every agent turn: receipts, timeline and costs"/>
 
       </div>
@@ -663,10 +663,10 @@ export function Sidebar(): React.ReactElement {
           <SlidersHorizontal size={15} aria-hidden="true"/><span>Settings</span>
         </button>
         <button type="button" className="nav-footer-action" onClick={()=>openPluginsScreen('skills')}>
-          <Blocks size={15} aria-hidden="true"/><span>Skills &amp; plugins</span>
+          <Puzzle size={15} aria-hidden="true"/><span>Skills &amp; plugins</span>
         </button>
         <button type="button" className="nav-footer-action" onClick={openProvidersTab}>
-          <Settings2 size={15} aria-hidden="true"/><span>Accounts &amp; providers</span>
+          <CircleUserRound size={15} aria-hidden="true"/><span>Accounts &amp; providers</span>
         </button>
       </footer>
       {editedProject&&<EditProjectDialog project={toProjectDetails(editedProject)} allFolders={snapshot.folders} open={projectEdit?.mode==='edit'||projectEdit?.mode==='rename'} selectName={projectEdit?.mode==='rename'}
