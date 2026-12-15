@@ -1,0 +1,31 @@
+# One Compose project per assistant. Do not share volumes, profiles or secrets between projects.
+services:
+  assistant:
+    image: ${MUSTER_IMAGE:?Set MUSTER_IMAGE to the tested Muster Server image}
+    restart: unless-stopped
+    init: true
+    user: "10001:10001"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1536m
+    cpus: 1.5
+    pids_limit: 256
+    stop_grace_period: 45s
+    environment:
+      MUSTER_SERVER_OWNER: admin
+      MUSTER_SERVER_OWNER_PASSWORD_FILE: /run/secrets/owner
+      MUSTER_SERVER_ALLOWED_HOSTS: localhost,127.0.0.1
+      HOME: /data
+    ports: ["127.0.0.1:${MUSTER_PORT:-7470}:7470"]
+    volumes: ["state:/data"]
+    secrets: [owner]
+    healthcheck:
+      test: ["CMD","node","-e","fetch('http://127.0.0.1:7470/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+secrets:
+  owner:
+    file: ${MUSTER_PASSWORD_FILE:?Provide a file readable by UID 10001}
+volumes:
+  state:

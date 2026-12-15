@@ -12,3 +12,12 @@
 .assistant-dialog p { color:var(--text-dim); line-height:1.5; font-size:var(--fs-13); }
 .assistant-dialog form button { justify-self:end; border-radius:var(--radius-full); }
 .chat.is-assistant .msg-assistant { background:var(--bg-raised); border-radius:var(--radius-16); padding:12px 16px; width:fit-content; max-width:100%; }
+.assistant-profile-trigger span:nth-child(2) { overflow:hidden; text-overflow:ellipsis; }
+.assistant-profile { width:min(320px,calc(100vw - 32px)); padding:10px; border:1px solid var(--hairline); border-radius:var(--radius-16); background:var(--bg-raised); box-shadow:0 10px 36px var(--hairline); color:var(--text); }
+.assistant-profile header,.assistant-profile form { display:flex; align-items:center; gap:10px; min-width:0; }
+.assistant-profile header { padding:10px 10px 16px; border-bottom:1px solid var(--hairline); margin-bottom:6px; }
+.assistant-profile header > div { min-width:0; flex:1; }
+.assistant-profile form input { min-width:0; flex:1; }
+.assistant-profile strong { font-size:var(--fs-16); display:block; overflow-wrap:anywhere; }
+.assistant-profile p { color:var(--text-dim); font-size:var(--fs-12); margin:4px 0 0; }
+.assistant-profile .assistant-avatar { width:44px; height:44px; font-size:var(--fs-22); }

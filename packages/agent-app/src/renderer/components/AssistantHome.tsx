@@ -1,9 +1,10 @@
+import {Popover} from '@base-ui/react/popover';
 import React,{useRef,useState} from 'react';
-import {Bot,Globe,Monitor,Plus,Smartphone,ChevronDown,ArrowUpRight} from 'lucide-react';
+import {Pencil,Check,Bot,Globe,Monitor,Plus,Smartphone,ChevronDown,ArrowUpRight} from 'lucide-react';
 import type {Chat} from '../../shared/protocol';
 import {invoke} from '../bridge';
 import {closeNewChat} from '../newChatDraft';
-import {selectChat,openComputerTab,openTab,activateTab,getState,notifyError,openAppSettings} from '../store';
+import {updateChat,selectChat,openComputerTab,openTab,activateTab,getState,notifyError,openAppSettings} from '../store';
 import {ModalSheet} from './ModalSheet';
 import './assistant-home.css';
 
@@ -41,19 +42,34 @@ export function AssistantHome({people,current}:{people:Chat[];current?:string|nu
 
 export function AssistantProfile({chat}:{chat:Chat}){
   const [open,setOpen]=useState(false);
+  const [name,setName]=useState<string|null>(null);
   const browser=()=>{
     const profile='assistant-'+chat.id,id='browser:'+profile;
     if(getState().tabs.some(tab=>tab.id===id))activateTab(id);
     else openTab({id,kind:'browser',title:chat.title+'’s browser',browserProfileId:profile,url:'about:blank'});
     setOpen(false);
   };
-  return <>
-    <button className="assistant-profile-trigger" type="button" aria-expanded={open} onClick={()=>setOpen(true)}><Avatar name={chat.title}/>{chat.title}<ChevronDown size={14}/></button>
-    <ModalSheet open={open} title={chat.title} className="composer-access-dialog assistant-dialog" onClose={()=>setOpen(false)}>
-      <p>{chat.status==='running'?'Working now':'Last activity '+new Date(chat.updatedAt).toLocaleString()}</p>
-      <button className="assistant-link" onClick={browser}><Globe size={17}/>Open browser<ArrowUpRight size={15}/></button>
-      <button className="assistant-link" onClick={()=>{setOpen(false);openComputerTab({kind:'chat',id:chat.id},chat.title);}}><Monitor size={17}/>Local sandbox<ArrowUpRight size={15}/></button>
-      <button className="assistant-link" onClick={()=>{setOpen(false);openAppSettings(getState().settings['integrations.phoneAccess']?'phone':'general');}}><Smartphone size={17}/>Connected devices<ArrowUpRight size={15}/></button>
-    </ModalSheet>
-  </>;
+  return <Popover.Root open={open} onOpenChange={value=>{setOpen(value);setName(null);}}>
+    <Popover.Trigger className="assistant-profile-trigger"><Avatar name={chat.title}/><span>{chat.title}</span><ChevronDown size={14}/></Popover.Trigger>
+    <Popover.Portal>
+      <Popover.Positioner side="bottom" align="center" sideOffset={8} className="resource-add-positioner">
+        <Popover.Popup className="assistant-profile" data-native-preview-overlay aria-label="Assistant profile">
+          <header>
+            <Avatar name={chat.title}/>
+            <div>{name===null?<strong>{chat.title}</strong>:<form onSubmit={event=>{
+              event.preventDefault();if(!name.trim())return;
+              void updateChat(chat.id,{title:name.trim()}).then(()=>setName(null),notifyError);
+            }}><input className="ws-input" aria-label="New assistant name" autoFocus maxLength={48} value={name} onChange={e=>setName(e.target.value)}/>
+              <button type="submit" className="icon-button" aria-label="Save name" disabled={!name.trim()}><Check size={16}/></button></form>}
+              <p>{chat.status==='running'?'Working now':'Last active '+new Date(chat.updatedAt).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}</p>
+            </div>
+            {name===null&&<button className="icon-button" aria-label="Rename assistant" onClick={()=>setName(chat.title)}><Pencil size={15}/></button>}
+          </header>
+          <button className="assistant-link" onClick={browser}><Globe size={17}/>Open browser<ArrowUpRight size={15}/></button>
+          <button className="assistant-link" onClick={()=>{setOpen(false);openComputerTab({kind:'chat',id:chat.id},chat.title);}}><Monitor size={17}/>Local sandbox<ArrowUpRight size={15}/></button>
+          <button className="assistant-link" onClick={()=>{setOpen(false);openAppSettings(getState().settings['integrations.phoneAccess']?'phone':'general');}}><Smartphone size={17}/>Connected devices<ArrowUpRight size={15}/></button>
+        </Popover.Popup>
+      </Popover.Positioner>
+    </Popover.Portal>
+  </Popover.Root>;
 }
