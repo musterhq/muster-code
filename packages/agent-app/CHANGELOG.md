@@ -5,6 +5,8 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+- Open a linked pull request in its own workspace tab. Summary shows the author, branches, checks and description. Changes opens the review diff.
+
 - Follow pull requests from the Git workspace. Watch checks, reviews and status changes, and revisit timestamped observations on this computer.
 
 - Find a file or URL in the empty workspace. Git review now keeps a filterable file tree beside one active diff and stacks them in smaller panes.

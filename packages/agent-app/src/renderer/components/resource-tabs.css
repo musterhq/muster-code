@@ -211,7 +211,7 @@ img.workspace-tab-favicon { width: 14px; height: 14px; }
 .resource-empty { flex:1; min-height:0; display:flex; overflow:auto; padding:24px 16px; container-type:inline-size; }
 .workspace-start { width:min(100%,560px); margin:auto; display:flex; flex-direction:column; gap:12px; min-width:0; }
 .workspace-start-heading { margin:12px 0 0 3px; color:var(--text-dim); font-size:var(--fs-13); font-weight:550; }
-.workspace-search > label { display:flex; align-items:center; gap:10px; min-height:46px; padding:0 14px; border:1px solid var(--hairline); border-radius:24px; background:color-mix(in srgb,var(--text) 9%,var(--bg)); color:var(--text-dim); }
+.workspace-search > label { display:flex; align-items:center; gap:10px; min-height:46px; padding:0 14px; border:1px solid var(--hairline); border-radius:var(--radius-full); background:color-mix(in srgb,var(--text) 9%,var(--bg)); color:var(--text-dim); }
 .workspace-search input { min-width:0; width:100%; flex:1; background:transparent; padding:0; border:0; font:inherit; color:var(--text); outline:none; }
 .workspace-search > label:focus-within, .workspace-start button:focus-visible { outline:2px solid var(--focus-ring); outline-offset:2px; }
 .workspace-search [role=listbox] { margin-top:8px; max-height:180px; overflow:auto; }

@@ -55,7 +55,7 @@ import {AttachmentTab} from './AttachmentTab';
 import {DiffView} from './DiffView';
 import {ConflictTab} from './ConflictTab';
 import {GitTab} from './GitTab';
-import {LazyBoundary,LazyDeviceTab,LazyScopedComputerTab} from '../lazyScreens';
+import {LazyBoundary,LazyPullRequestTab,LazyDeviceTab,LazyScopedComputerTab} from '../lazyScreens';
 import {AreaBoundary} from './AreaBoundary';
 import {ProcessesTab, openTerminalTab} from './ProcessesTab';
 import {BrowserTab} from './BrowserTab';
@@ -205,10 +205,12 @@ function TabBody({ tab, visible, onToggleResourceMaximize, resourceMaximized }: 
       return <BrowserTab owner={tab.id} profileId={tab.browserProfileId ?? 'personal'} initialUrl={tab.url} active={visible} onUrlChange={url=>updateBrowserTabUrl(tab.id,url)}/>;
     case 'files':
       return <FilesTab tab={tab} />;
+    case 'pullRequest':
+      if (tab.id.startsWith('pull:')) return <LazyBoundary label="pull request"><LazyPullRequestTab tab={tab}/></LazyBoundary>;
+      return <GitTab tab={tab}/>;
     case 'git':
     case 'changes':
     case 'history':
-    case 'pullRequest':
       // One Git surface per folder; older in-memory kinds render the same tab on their segment.
       return <GitTab tab={tab} />;
     case 'file':
@@ -240,6 +242,7 @@ function TabBody({ tab, visible, onToggleResourceMaximize, resourceMaximized }: 
 
 /** Every terminal surface is called "Terminal" (tab, tile, + menu, summary), whatever older saved titles say. */
 export function resourceTabTitle(tab: WorkspaceTab, folderName?: string): string {
+  if (tab.kind === 'pullRequest' && tab.id.startsWith('pull:')) return tab.title;
   if (tab.kind === 'git' || tab.kind === 'changes' || tab.kind === 'history' || tab.kind === 'pullRequest') return `Git · ${folderName ?? tab.title.replace(/^(?:Git|Changes|History) · /, '')}`;
   return tab.kind === 'processes' ? 'Terminal' : tab.title;
 }

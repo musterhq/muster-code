@@ -23,6 +23,7 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-08-958A](08-git-changes-and-review.md#mus-spec-08-958a) | A reply opens a verified PR in a dedicated review tab. | [`a linked pull request opens beside chat with summary changes and copy feedback`](../../../packages/agent-app/tests/resource-pane-components.tsx) |
 | [MUS-SPEC-08-957B](08-git-changes-and-review.md#mus-spec-08-957b) | Open the repository list independent of the branch, watch a request, refresh, then close and reopen. The log retains previous failures, reports the new check state once, and stops watching on request. | [`watch a pull request and retain observed check changes across closing the log`](../../../packages/agent-app/tests/resource-pane-components.tsx) |
 | [MUS-SPEC-08-957A](08-git-changes-and-review.md#mus-spec-08-957a) | The read uses the repository remote, returns titles, branches and lifecycle state including merged, omits bodies, and does not write. | [`the repository pull log reads updated open merged and closed requests without bodies`](../../../packages/agent-app/tests/github-pr.test.ts) |
 | [MUS-SPEC-08-955A](08-git-changes-and-review.md#mus-spec-08-955a) | The review tree groups changed paths, filters by current or former path, and switches the single diff without losing the Git tab. Leaving review restores the staging controls. | [`a Git review filters folders and changes the active diff without adding tabs`](../../../packages/agent-app/tests/resource-pane-components.tsx) |
@@ -864,4 +865,15 @@ Boundaries:
 - Test: `packages/agent-app/tests/resource-pane-components.tsx::watch a pull request and retain observed check changes across closing the log`
 - Environment: Git fixture and controlled provider transport, or renderer harness with desktop bridge.
 - Known gaps: Observations are sampled, so changes between checks may be missed.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-958a"></a>
+#### MUS-SPEC-08-958A: Dedicated pull request resources
+
+- Precondition: A reply links to a pull request in the chat repository and another repository.
+- Action: Open the matching link, copy the URL, inspect Changes and return to Summary. Open the other link.
+- Expected result: The matching request gets a dedicated tab with its rendered description, counts, reviewer and checks. The Git tab stays open. Copy reports success only after the bridge writes the URL. A foreign repository is never opened as a local PR with the same number.
+- Test: `packages/agent-app/tests/resource-pane-components.tsx::a linked pull request opens beside chat with summary changes and copy feedback`
+- Environment: Renderer fixture and isolated Electron.
+- Known gaps: No review submission or merge against a hosted repository.
 - Evidence: UNVERIFIED

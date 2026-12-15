@@ -55,8 +55,10 @@ window.muster={subscribe(){return()=>{};},async invoke(command:string,input:any)
   if(command==='github.pr.get'&&input.number===57)return logRow;
   if(command==='github.pr.checks'&&input.number===57)return {headSha:'checksha',items:[],summary:{passed:watchChecksPassed?3:2,failed:watchChecksPassed?0:1,pending:0,skipped:0}};
   if(command==='github.pr.checks')return {headSha:'h1',items:[{id:'c1',name:'build',kind:'check',status:'completed',conclusion:'failure'},{id:'c2',name:'lint',kind:'check',status:'completed',conclusion:'success'},{id:'c3',name:'e2e',kind:'check',status:'in_progress',conclusion:null}],summary:{passed:1,failed:1,pending:1,skipped:0}};
-  if(command==='github.pr.get')return {number:9,nodeId:'n',title:'Ship it',body:'',url:'https://github.com/o/r/pull/9',state:'open',draft:false,author:'ada',headRef:'feat/x',headSha:'h1',baseRef:'main',mergeable:true,mergeableState:'unstable',additions:4,deletions:2,changedFiles:1,commits:2,requestedReviewers:[],createdAt:'',updatedAt:''};
+  if(command==='github.pr.get')return {number:9,nodeId:'n',title:'Ship it',body:'## Verification\n\nPassed **12 tests**.',url:'https://github.com/o/r/pull/9',state:'open',draft:false,author:'ada',headRef:'feat/x',headSha:'h1',baseRef:'main',mergeable:true,mergeableState:'unstable',additions:4,deletions:2,changedFiles:1,commits:2,requestedReviewers:[],createdAt:'',updatedAt:''};
   if(command==='github.repo')return {nameWithOwner:'o/r',url:'',defaultBranch:'main',mergeMethods:['squash'],viewerCanPush:true};
+  if(command==='github.pr.files')return {headSha:'h1',items:[],truncated:false};
+  if(command==='github.pr.threads')return {items:[]};
   if(command==='github.pr.conversation')return {comments:[],reviews:[{id:1,author:'bob',state:'APPROVED',body:'',submittedAt:''},{id:2,author:'cy',state:'CHANGES_REQUESTED',body:'Fix it',submittedAt:''}]};
   if(command==='ci.repair.list')return [];
   if(command==='chat.editOwners')return [];
@@ -211,6 +213,36 @@ await check('watch a pull request and retain observed check changes across closi
   await press('Stop watching #57');
   assert.ok(host.querySelector('[aria-label="Watch #57"]'));
   await press('Pull requests');
+});
+// Spec: MUS-SPEC-08-958A (docs/spec/clauses/08-git-changes-and-review.md#mus-spec-08-958a)
+await check('a linked pull request opens beside chat with summary changes and copy feedback',async()=>{
+  const {MessageBody}=await import('../src/renderer/components/MessageBody');
+  const container=document.createElement('div');document.body.appendChild(container);
+  const reply=createRoot(container);
+  reply.render(<MessageBody text="[PR #9](https://github.com/o/r/pull/9) and [Other](https://github.com/other/r/pull/9)"/>);
+  await waitForReview(()=>container.querySelectorAll('a').length===2);
+  const links=container.querySelectorAll('a');
+  links[0].click();
+  await waitForReview(()=>host.querySelector('.pr-detail .pr-title'));
+  assert.equal(store.getState().activeTabId,'pull:f:9');
+  assert.ok(store.getState().tabs.some(t=>t.id==='git:f'));
+  assert.match(host.querySelector('.pr-detail .pr-title')!.textContent!,/Ship it/);
+  assert.equal(host.querySelector('.pr-detail .pr-markdown strong')?.textContent,'12 tests');
+  assert.match(host.querySelector('.pr-detail')!.textContent!,/1 failing/);
+  const copy=host.querySelector<HTMLButtonElement>('[aria-label="Copy pull request link"]')!;
+  copy.click();
+  await waitForReview(()=>copy.getAttribute('aria-label')==='Link copied');
+  assert.equal(calls.filter(c=>c.command==='clipboard.write').at(-1)?.input.text,'https://github.com/o/r/pull/9');
+  const tabs=host.querySelectorAll<HTMLButtonElement>('.pr-detail [role=tab]');
+  assert.match(tabs[1].textContent!,/Changes.*\+4.*−2/);
+  tabs[1].click();await waitForReview(()=>tabs[1].getAttribute('aria-selected')==='true');
+  tabs[0].click();await waitForReview(()=>host.querySelector('.pr-detail .pr-markdown strong'));
+  links[1].click();
+  await waitForReview(()=>store.getState().tabs.some(t=>t.kind==='browser'&&t.url?.includes('other/r/pull/9')));
+  assert.equal(store.getState().tabs.filter(t=>t.kind==='pullRequest').length,1);
+  for(const tab of store.getState().tabs.filter(t=>t.kind==='browser'||t.kind==='pullRequest'))store.closeTab(tab.id);
+  reply.unmount();container.remove();
+  await waitForReview(()=>host.querySelector('[data-testid="git-section-staged"]'));
 });
 // Staged and not-staged sections, visually distinct, each row coloured by its status.
 const section=(side:string)=>host.querySelector<HTMLElement>(`[data-testid="git-section-${side}"]`);

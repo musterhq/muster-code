@@ -243,6 +243,7 @@ export function toPullRequest(raw:Record<string, unknown>):GitHubPullRequest {
     headRef: str(head.ref), headSha: str(head.sha), baseRef: str(base.ref),
     mergeable: typeof raw.mergeable === 'boolean' ? raw.mergeable : null, mergeableState: str(raw.mergeable_state, 'unknown'),
     additions: num(raw.additions), deletions: num(raw.deletions), changedFiles: num(raw.changed_files), commits: num(raw.commits),
+    ...(Array.isArray(raw.labels) ? {labels:raw.labels.map(label=>str(label?.name)).filter(Boolean)} : {}),
     requestedReviewers: Array.isArray(raw.requested_reviewers) ? raw.requested_reviewers.map(login) : [],
     createdAt: str(raw.created_at), updatedAt: str(raw.updated_at),
   };

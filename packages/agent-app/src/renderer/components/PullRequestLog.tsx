@@ -2,7 +2,7 @@ import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {Bell, BellRing, ChevronLeft, ChevronRight, RefreshCw, Search} from 'lucide-react';
 import type {GitHubChecks, GitHubConversation, PullLogItem, PullLogPage} from '../../shared/domains/github-protocol';
 import {invoke} from '../bridge';
-import {openPullRequestTab} from '../store';
+import {openPullRequestTab,openPullResource} from '../store';
 import {startActiveInterval} from '../windowActivity';
 import {exactTime} from '../relativeTime';
 import {PrStateIcon} from './GitStatus';
@@ -153,7 +153,7 @@ function RepositoryLog({folderId,data,revision}:{folderId:string;data:PullLogPag
       const label=watch?`Stop watching #${item.number}`:`Watch #${item.number}`;
       return <article key={item.number} className="pr-log-item">
         <div className="pr-log-entry">
-          <button type="button" className="pr-log-open" onClick={()=>openPullRequestTab(folderId,item.number,item.title)}>
+          <button type="button" className="pr-log-open" onClick={()=>data.openOnly ? openPullRequestTab(folderId,item.number,item.title) : openPullResource(folderId,item.number,item.title,item.url)}>
             <PrStateIcon state={item.state} draft={item.draft} size={17}/>
             <span><strong>{item.title}</strong><small>#{item.number} · {stateOf(item)}{item.author && ' · '+item.author}</small>
             <small title={item.headRef}>{item.headRef}{item.baseRef && ' → '+item.baseRef}</small></span>

@@ -1,13 +1,13 @@
 import React,{useEffect,useState} from 'react';
 import {PreviewCard} from '@base-ui/react/preview-card';
 import {Menu} from '@base-ui/react/menu';
-import {Braces, Copy, Eye, ExternalLink, FileCode2, FileImage, FileSpreadsheet, FileText, FolderOpen, FolderPlus, Presentation, Settings2, SquareTerminal} from 'lucide-react';
+import {Braces, GitPullRequest, Copy, Eye, ExternalLink, FileCode2, FileImage, FileSpreadsheet, FileText, FolderOpen, FolderPlus, Presentation, Settings2, SquareTerminal} from 'lucide-react';
 import {ArtifactViewer} from './ArtifactViewer';
 import type {ExternalFileInfo, OpenWithApp} from '../../shared/domains/files-protocol';
 import type {Folder} from '../../shared/protocol';
 import {notifyError, notifySuccess} from '../store';
 import './resource-link.css';
-import {activeChat,openFile,openBrowserTab} from '../store';
+import {activeChat,openFile,openBrowserTab,openPullResource} from '../store';
 import {invoke} from '../bridge';
 import {useStoreSlice} from '../useStore';
 import {externalReference, resourceReference} from './resourceReference';
@@ -29,6 +29,26 @@ export function ResourceLink({href,children,context,auto=false}:{href?:string;ch
  }} title="Jump to this section">{children}</a>;
  const ref=href?resourceReference(href,folders,context?.folderId??chat?.folderId,context?.path):null;
  if(ref)return <FileReference key={`${ref.folderId}:${ref.path}:${ref.line??0}`} reference={ref}>{children}</FileReference>;
+ const pull=href?.match(/^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/([1-9]\d{0,8})\/?$/i);
+ if(href && pull && folders.length) {
+  const open=async()=>{
+   const target=pull[1].toLowerCase(), number=Number(pull[2]);
+   for(const folder of folders) {
+    if(folder.missing)continue;
+    try {
+     const repo=await invoke('github.repo',{folderId:folder.id});
+     if(activeChat()?.id!==chat?.id)return;
+     if(repo.forge && repo.forge!=='github' || repo.nameWithOwner.toLowerCase()!==target)continue;
+     openPullResource(folder.id,number,`#${number} · ${repo.nameWithOwner.split('/')[1]}`,href.replace(/\/$/,''),chat?.id);
+     return;
+    }catch{ /* Unavailable repository reads fall through to the exact URL. */ }
+   }
+   if(activeChat()?.id===chat?.id)openBrowserTab(href);
+  };
+  return <a className="md-pull-link" href={href} title={href} rel="noreferrer noopener" onClick={e=>{e.preventDefault();void open();}}>
+   <GitPullRequest size={14} aria-hidden="true"/>{children===href?`PR #${pull[2]}`:children}
+  </a>;
+ }
  if(href&&/^(https?|mailto):/i.test(href))return <a href={href} title={href} onClick={e=>{if(/^https?:/i.test(href)){e.preventDefault();openBrowserTab(href);}}} rel="noreferrer noopener">{children}</a>;
  const outside=href?externalReference(href):null;
  if(outside)return <ExternalFileReference key={outside.path} path={outside.path} line={outside.line} chatId={chat?.id}>{children}</ExternalFileReference>;
