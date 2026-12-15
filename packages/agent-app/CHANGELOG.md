@@ -5,6 +5,8 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+- Let a live preview move over the sidebar or composer and stay at the release point as new frames arrive.
+
 - Keep reply text aligned with the composer on systems that reserve space for scrollbars.
 
 - Refresh the checkout warning as other chats start or finish and keep your draft ready to send.
