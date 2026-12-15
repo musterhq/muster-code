@@ -16,6 +16,7 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-09-942A](09-browser-and-previews.md#mus-spec-09-942a) | The address and page tools fit a narrow pane. | [`browser controls reflow without losing the website address`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
 | [MUS-SPEC-09-611A](09-browser-and-previews.md#mus-spec-09-611a) | A newly opened browser tab's view is given a white background colour. | [`web pages use a white background independent of the app theme`](../../../packages/agent-app/tests/browser-workspace.test.ts) |
 | [MUS-SPEC-09-629A](09-browser-and-previews.md#mus-spec-09-629a) | With a live browser preview card on screen, either the card clears the transcript text or the conversation pane has a reserve on that side; a reserve exists only when the card would otherwise cover text. | [`the visible browser preview never covers transcript text`](../../../packages/agent-app/tests/pip-components.tsx) |
 | [MUS-SPEC-09-629B](09-browser-and-previews.md#mus-spec-09-629b) | When a card overlaps the text column, the calculated reserve makes the text end one gap short of the card, in a wide pane and in a pane narrower than the column. | [`the smallest reserve that clears the card: the text ends at the card minus the gap`](../../../packages/agent-app/tests/pip-reserve.test.ts) |
@@ -452,3 +453,14 @@ Boundaries:
 - Environment: DOM suite (`linkedom`); the bridge is faked.
 - Known gaps: Which store a local address belongs to is main’s answer (see 09-911E); here main knows no sign-in for it, so this case checks only where the tab opens.
 - Evidence: local; node packages/agent-app/dist/tests/chrome-signins-911-tab-dom/chrome-signins-911-tab-dom.mjs; exit 0; 4 passed, 0 failed, 0 skipped; commit 22c5b5f9eda37cc76fdc6c60a8081ecc6b6f1f24
+
+<a id="mus-spec-09-942a"></a>
+#### MUS-SPEC-09-942A: Browser controls reflow without losing the website address
+
+- Precondition: An open Browser tab beside a chat.
+- Action: Enter an address and resize the workspace from wide to narrow and back.
+- Expected result: The address stays editable and retains its value. The navigation, address and tools do not overlap or spill outside the toolbar.
+- Test: `packages/agent-app/tests/finishing-919.browser.tsx::browser controls reflow without losing the website address`
+- Environment: Headless Chrome with a browser bridge fixture.
+- Known gaps: Does not load an external site.
+- Evidence: UNVERIFIED

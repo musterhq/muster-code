@@ -15,6 +15,7 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-15-941A](15-settings-and-themes.md#mus-spec-15-941a) | Dark chat uses neutral surfaces and keeps theme changes reversible. | [`dark chat separates user bubbles, canvas, navigation and the composer`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
 | [MUS-SPEC-15-919D](15-settings-and-themes.md#mus-spec-15-919d) | Under OS or in-app reduced motion, active glyphs do not pulse and workspace controls change without animated fades or movement. | [`respect system and app motion preferences`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
 | [MUS-SPEC-15-919C](15-settings-and-themes.md#mus-spec-15-919c) | A focused close on an inactive pin is visible, the selected title and close stay inside the overflowing strip, add stays reachable and focus follows the surviving tab. | [`navigate overflowing resources and close the last tab`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
 | [MUS-SPEC-15-919B](15-settings-and-themes.md#mus-spec-15-919b) | Toolbar and footer icons and labels line up, the folder row shows a visible focus ring, and Browse files opens that folder in the workspace. | [`open folder files from the focused sidebar`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
@@ -201,3 +202,14 @@ Boundaries:
 - Environment: Isolated Chromium with emulated media and renderer preferences.
 - Known gaps: Native window animations are outside the renderer.
 - Evidence: local; node packages/agent-app/tests/run-finishing-919.mjs; exit 0; 12 passed, 0 failed, 0 skipped; commit 3b0f5694388cedd2bf1f77426a1fa74c43545d13
+
+<a id="mus-spec-15-941a"></a>
+#### MUS-SPEC-15-941A: Dark chat separates user bubbles, canvas, navigation and the composer
+
+- Precondition: A conversation with a user turn, reply, sidebar and composer.
+- Action: Read a message, type a draft, and switch between stock dark, a custom palette and light.
+- Expected result: Stock dark has a near-black canvas, lighter sidebar, warm charcoal messages, bright text and a neutral send action. Sent and received text follow the chat size preference. The draft remains intact and neither alternate palette inherits the stock dark bubble.
+- Test: `packages/agent-app/tests/finishing-919.browser.tsx::dark chat separates user bubbles, canvas, navigation and the composer`
+- Environment: Isolated Chrome with real renderer components.
+- Known gaps: Native sidebar vibrancy varies with the desktop beneath the window.
+- Evidence: UNVERIFIED

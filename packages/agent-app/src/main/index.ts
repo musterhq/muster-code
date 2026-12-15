@@ -361,7 +361,7 @@ async function main(): Promise<void> {
     trafficLightPosition: isMac ? { x: 18, y: 18 } : undefined,
     ...(wantsVibrancy
       ? { vibrancy: 'sidebar' as const, visualEffectState: 'active' as const, transparent: false }
-      : { backgroundColor: '#0e0e0e' }),
+      : { backgroundColor: '#111111' }),
     webPreferences: {
       sandbox: true,
       contextIsolation: true,
@@ -467,7 +467,7 @@ async function main(): Promise<void> {
     if (!reduce && reducedTransparency) window.setBackgroundColor('#00000000');
     reducedTransparency = reduce;
     window.setVibrancy(reduce ? null : 'sidebar');
-    if (reduce) window.setBackgroundColor('#0e0e0e');
+    if (reduce) window.setBackgroundColor('#111111');
   };
   syncTransparency();
   nativeTheme.on('updated', syncTransparency);

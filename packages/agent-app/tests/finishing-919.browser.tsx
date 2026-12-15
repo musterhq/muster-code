@@ -96,6 +96,12 @@ async function run() {
     ...tools,
     {kind:'assistant',text:'The preview opened. All 12 navigation tests passed, including moving between tabs and restoring focus after closing one.'},
   ].map((item, i) => step(i, item));
+  const palette = params.get('shot') === 'palette';
+  if (palette) {
+    items[0].text = 'Review the new navigation in a narrow window. Check keyboard shortcuts and make sure switching tabs keeps my draft.';
+    items[1].text = 'I’ll open the preview, check the focus order and run the navigation tests.';
+    items[5].text = 'All **12 navigation tests passed**. Switching tabs kept the draft intact.\n\n| Check | Result |\n| --- | --- |\n| Keyboard navigation | Passed |\n| Restore focus | Passed |\n| Preserve draft | Passed |';
+  }
   const wide = params.get('wide') === '1';
   function Page() {
     return <div className="app" style={{display:'flex',height:'100vh'}}>
@@ -115,11 +121,18 @@ async function run() {
   if (capture) {
     // Review captures (scripts pass mode=capture): one state per shot, no assertions.
     const shot = params.get('shot');
-    if (shot === 'reading') {
+    if (shot === 'reading' || palette) {
       el('.center').style.flex = `0 0 ${params.get('width')}px`;
       el('.workspace').style.flex = '1';
+      el('.workspace').style.maxWidth = 'none';
+      el('.workspace').style.minWidth = '0';
       el('#standalone-mark').hidden = el('#running-activity').hidden = true;
       await atRest();
+      if (palette) {
+        const input = el('.composer-input');
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value')!.set!.call(input,'Check the split view too');
+        input.dispatchEvent(new Event('input',{bubbles:true}));
+      }
       if (el('.turn-worked').getAttribute('aria-expanded') === 'false') el('.turn-worked').click();
     }
     if (shot === 'activity') el('.activity-group .activity-summary').click();
@@ -157,6 +170,70 @@ async function run() {
       }
     } finally {
       center.style.flex = previous;
+      await atRest();
+    }
+  });
+
+  // Spec: MUS-SPEC-15-941A (docs/spec/clauses/15-settings-and-themes.md#mus-spec-15-941a)
+  await check('dark chat separates user bubbles, canvas, navigation and the composer', async () => {
+    const original = html.dataset.theme;
+    const bubble = '.timeline-row .msg-user';
+    const background = (selector:string) => getComputedStyle(el(selector)).backgroundColor;
+    const input = el('.composer-input') as HTMLTextAreaElement;
+    const originalSize = html.dataset.chatText;
+    const draft = 'Keep the design review draft';
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value')!.set!.call(input,draft);
+    input.dispatchEvent(new Event('input',{bubbles:true}));
+    try {
+      html.dataset.theme = 'dark';
+      applyThemeTokens(html, MUSTER_DARK);
+      await atRest();
+      for (const [selector,colour] of [
+        [bubble,'rgb(46, 46, 45)'], ['.center','rgb(17, 17, 17)'], ['div.composer','rgb(42, 42, 43)'],
+        ['.composer-send','rgb(255, 255, 255)'],
+      ] as const) expect(background(selector) === colour, `${selector} is ${background(selector)}, expected ${colour}`);
+      expect(getComputedStyle(el('.nav')).getPropertyValue('--nav-solid').trim() === '#181818','wrong sidebar surface');
+      expect(getComputedStyle(el(bubble)).color === 'rgb(255, 255, 255)','low emphasis user text');
+      html.dataset.chatText = '16';
+      expect(getComputedStyle(el(bubble)).fontSize === getComputedStyle(el('.msg-assistant .md-body')).fontSize, 'bubble ignores the chat text size');
+      applyThemeTokens(html, {...MUSTER_DARK, id:'custom-test', tokens:{bg:'#142030',accent:'#33ccbb'}});
+      await atRest();
+      expect(background('.center') === 'rgb(20, 32, 48)' && background(bubble) !== 'rgb(46, 46, 45)', 'custom theme lost its colours');
+      html.dataset.theme = 'light';
+      applyThemeTokens(html, MUSTER_LIGHT);
+      await atRest();
+      expect(background(bubble) !== 'rgb(46, 46, 45)' && background('div.composer') !== 'rgb(42, 42, 43)', 'dark surfaces leaked into light');
+      expect(draft && input.value === draft,'lost the draft on theme change');
+    } finally {
+      if (originalSize === undefined) delete html.dataset.chatText;
+      else html.dataset.chatText = originalSize;
+      html.dataset.theme = original;
+      applyThemeTokens(html, original === 'dark' ? MUSTER_DARK : MUSTER_LIGHT);
+      await atRest();
+    }
+  });
+
+  // Spec: MUS-SPEC-09-942A (docs/spec/clauses/09-browser-and-previews.md#mus-spec-09-942a)
+  await check('browser controls reflow without losing the website address', async () => {
+    const pane = el('.workspace'), previous = pane.style.cssText;
+    const input = el('.browser-address-form input') as HTMLInputElement;
+    const url = 'https://studio.test/review';
+    input.focus();
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(input,url);
+    input.dispatchEvent(new Event('input',{bubbles:true}));
+    try {
+      for (const width of [520,316,280,520]) {
+        pane.style.width = width+'px';
+        pane.style.minWidth = '0';
+        await atRest();
+        const bar = rect(el('.browser-toolbar')), tools = rect(el('.browser-tools')), address = rect(el('.browser-address-form'));
+        expect(rect(input).width >= 72 && input.value === url && !input.disabled, `address field at ${width}px is ${rect(input).width}px wide or lost its value`);
+        expect(inside(tools,bar) && inside(address,bar) && inside(rect(el('.browser-navigation')),bar), 'browser controls clipped');
+        expect(tools.left >= address.right || tools.top >= address.bottom, 'page tools overlap address');
+      }
+    } finally {
+      pane.style.cssText = previous;
+      input.blur();
       await atRest();
     }
   });
@@ -278,7 +355,7 @@ async function run() {
       expect(moving.some(entry => entry.startsWith('.workspace-tab-close')), 'without a preference the close button should fade');
     }
   });
-  (globalThis as any).testResult = {ok:failures.length === 0 && faults.length === 0 && passed.length === 5, passed:passed.length, failures, faults, motion:reduced() ? (html.dataset.motion === 'reduce' ? 'app' : 'system') : 'normal', theme:html.dataset.theme};
+  (globalThis as any).testResult = {ok:failures.length === 0 && faults.length === 0 && passed.length === 7, passed:passed.length, failures, faults, motion:reduced() ? (html.dataset.motion === 'reduce' ? 'app' : 'system') : 'normal', theme:html.dataset.theme};
 }
 const rect = (node:Element) => node.getBoundingClientRect();
 run().catch(error => { (globalThis as any).testResult = {ok:false, failures, faults, error:String(error?.stack ?? error)}; });

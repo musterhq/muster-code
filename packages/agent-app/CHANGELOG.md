@@ -5,6 +5,10 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+- Muster Dark has warmer message bubbles, a lighter sidebar, brighter replies and a neutral composer. Sent messages now follow the chat text size in this theme.
+
+- In narrow browser panes, page tools move below the address instead of squeezing it out.
+
 - Reply text and activity now line up with the composer as you resize the workspace, even in narrow splits. Arrows show which actions can expand before you hover.
 
 - Wide diagrams open at a readable size in chat. Scroll to explore or choose Fit diagram for an overview. Folded activity keeps failed tool counts visible even in a split pane.

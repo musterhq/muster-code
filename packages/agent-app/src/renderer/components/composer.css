@@ -13,6 +13,20 @@
   --mention: #1f6fd1;
 }
 
+/* The stock dark input is slightly quieter than a sent message. */
+:root:not([data-theme-id]):not([data-theme='light']) {
+  --composer-bg: #2a2a2b;
+  --send: #fff;
+  --send-fg: #111;
+}
+:root:not([data-theme-id]):not([data-theme='light']) div.composer {
+  border-radius: 20px;
+  margin-bottom: 16px;
+}
+:root:not([data-theme-id]):not([data-theme='light']) .composer-plus:not(:hover):not([aria-expanded='true']) {
+  background: transparent;
+}
+
 /* Card ------------------------------------------------------------------- */
 div.composer {
   container-type: inline-size;

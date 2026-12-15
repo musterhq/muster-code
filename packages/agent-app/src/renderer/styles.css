@@ -10,13 +10,13 @@
      installed Cursor Dark palette; native material supplies sidebar blur. */
   /* The transcript column's widest size; ComputerPip reads it to keep the preview card off the text. */
   --timeline-max: 804px;
-  --bg: #0e0e0e;
+  --bg: #111111;
   --bg-raised: #161616;
   --bg-hover: rgb(255 255 255 / 5.5%);
   --bg-active: rgb(255 255 255 / 8%);
   --hairline: rgb(255 255 255 / 6%);
-  --nav-material: rgb(8 8 8 / 74%);
-  --nav-solid: #0c0c0c;
+  --nav-material: rgb(24 24 24 / 90%);
+  --nav-solid: #181818;
   --text: #e8e8e8;
   --text-strong: #ffffff;
   --text-dim: rgb(232 232 232 / 72%);
@@ -278,6 +278,25 @@ textarea:focus-visible {
   border-left: 1px solid rgb(var(--fg-rgb) / 5%);
 }
 
+
+/* Keep the stock sidebar one step above the canvas. Custom themes supply their own tint. */
+:root:not([data-theme-id]):not([data-theme='light']) .nav {
+  --text-dim: rgb(255 255 255 / 78%);
+  --text-faint: rgb(255 255 255 / 54%);
+  --sidebar-font: var(--fs-14);
+  --sidebar-row-h: 32px;
+  background-image: none;
+}
+:root:not([data-theme-id]):not([data-theme='light']) .nav :is(.nav-toolbar .tool-button, .nav-footer-action) > svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+:root:not([data-theme-id]):not([data-theme='light']) .nav .chat-row.is-active:not(.is-selected) {
+  background: #282828;
+  color: var(--text-strong);
+  box-shadow: none;
+}
 
 /* Sidebar ----------------------------------------------------------------- */
 
