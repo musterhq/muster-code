@@ -40,7 +40,7 @@ import { StatusDot } from './StatusDot';
 import { ToolCard, TurnGallery } from './ToolCard';
 import { GalleryCoverage } from './ImageGallery';
 import { ActivityGroup } from './ActivityGroup';
-import { summarizeActivity, viewedImages, type TranscriptEntry } from './activityGrouping';
+import { activitySummary, viewedImages, type TranscriptEntry } from './activityGrouping';
 import { MessageBody, localImagePath } from './MessageBody';
 import {LiveAnnouncer,LiveTurnHeader,TurnHeader,WorkingTail} from './TurnStatus';
 import {ReasoningRow} from './ReasoningRow';
@@ -119,7 +119,7 @@ function UserMessage({item,reveal}:{item:TimelineItem;reveal:boolean}) {
   </>;
 }
 
-interface TurnHeaderProps {durationMs:number|null;open:boolean;onToggle:()=>void;summary?:string}
+interface TurnHeaderProps {durationMs:number|null;open:boolean;onToggle:()=>void;summary?:string;failed?:number}
 /** A live turn's header: "Working for …" since its user message. */
 interface LiveTurnProps {live:string}
 interface EditingProps {onSubmit:(text:string,mode:EditResendMode,restoreFiles?:Array<{path:string;afterHash:string}>)=>Promise<boolean>;onCancel:()=>void}
@@ -157,7 +157,7 @@ function TimelineCardImpl({ item, nextAt, reveal, turn, tail=false, actions, edi
 
 /** Row callbacks are rebuilt every render but only close over ids that are part of the row; compare what they expose. */
 const sameKeys=(a?:object,b?:object)=>a===b||(!!a&&!!b&&Object.keys(a).join()===Object.keys(b).join());
-const sameTurn=(a?:TurnHeaderProps|LiveTurnProps,b?:TurnHeaderProps|LiveTurnProps)=>a===b||(!!a&&!!b&&('live' in a?'live' in b&&a.live===b.live:!('live' in b)&&a.durationMs===b.durationMs&&a.open===b.open&&a.summary===b.summary));
+const sameTurn=(a?:TurnHeaderProps|LiveTurnProps,b?:TurnHeaderProps|LiveTurnProps)=>a===b||(!!a&&!!b&&('live' in a?'live' in b&&a.live===b.live:!('live' in b)&&a.durationMs===b.durationMs&&a.open===b.open&&a.summary===b.summary&&a.failed===b.failed));
 /** Finished rows skip re-rendering while the tail streams. */
 const TimelineCard=React.memo(TimelineCardImpl,(a,b)=>a.item===b.item&&a.nextAt===b.nextAt&&a.reveal===b.reveal&&a.tail===b.tail&&a.plan===b.plan&&a.meta===b.meta&&a.gallery===b.gallery&&sameKeys(a.actions,b.actions)&&!a.editing===!b.editing&&sameTurn(a.turn,b.turn));
 
@@ -221,10 +221,11 @@ export function Timeline({ items, chatId, onScrolled, running, planMode=false }:
   const editHistory=useMemo(()=>laterEdits(items),[items]);
   // Per turn: its tool items, a Codex summary for the folded header, and whether it edited files.
   const turnWork=useMemo(()=>{
-    const map=new Map<string,{items:TimelineItem[];summary:string;edits:boolean}>();
+    const map=new Map<string,{items:TimelineItem[];summary:string;failed:number;edits:boolean}>();
     for(const [id,info] of turnModel.turns){
       const items:TimelineItem[]=[];for(let index=info.row+1;index<=info.end;index++){const row=rows[index];if(row?.kind==='activity')items.push(...row.items);}
-      map.set(id,{items,summary:items.length?summarizeActivity(items):'',edits:items.some(item=>item.data?.type==='fileChange')});
+      const summary=items.length?activitySummary(items):undefined;
+      map.set(id,{items,summary:summary?.detail??'',failed:summary?.failed??0,edits:items.some(item=>item.data?.type==='fileChange')});
     }
     return map;
   },[rows,turnModel]);
@@ -450,7 +451,7 @@ export function Timeline({ items, chatId, onScrolled, running, planMode=false }:
             {!hidden&&modelMarks.has(v.index)&&<ModelDivider ran={modelMarks.get(v.index)!}/>}
             {!hidden&&<AreaBoundary area="this message" scope="item" resetKey={row}><GalleryCoverage.Provider value={galleries.get(turnModel.rowTurn[v.index]??'')?.covered??NO_COVERAGE}><TimelineCard gallery={galleryByReply.get(row.id)?.paths} item={row} meta={row.kind!=='assistant'||finalReplies.has(row.id)} plan={row.kind==='assistant'&&row.id===planId} actions={actionsFor(row)} editing={editingFor(row)} tail={live&&v.index===rows.length-1} nextAt={row.kind==='reasoning'?rowStart(rows[v.index+1]):undefined}
               reveal={activeMatch?.rowIndex===v.index?activeMatch.itemId:undefined}
-              turn={info&&info.complete&&info.work>0?{durationMs:info.durationMs,open:isTurnOpen(info.id),onToggle:()=>setTurn(info.id,!isTurnOpen(info.id)),summary:turnWork.get(info.id)?.summary}:info&&!info.complete&&live&&info.id===turnModel.last?{live:rowStart(row)??''}:undefined}/></GalleryCoverage.Provider></AreaBoundary>}
+              turn={info&&info.complete&&info.work>0?{durationMs:info.durationMs,open:isTurnOpen(info.id),onToggle:()=>setTurn(info.id,!isTurnOpen(info.id)),summary:turnWork.get(info.id)?.summary,failed:turnWork.get(info.id)?.failed}:info&&!info.complete&&live&&info.id===turnModel.last?{live:rowStart(row)??''}:undefined}/></GalleryCoverage.Provider></AreaBoundary>}
             {(()=>{
               // Edits stay visible after a turn even when its work is folded (Codex/Cursor): one Edited row per file, full diffs.
               const turnId=turnEnds.get(v.index),end=turnId?turnModel.turns.get(turnId):undefined,work=turnId?turnWork.get(turnId):undefined;

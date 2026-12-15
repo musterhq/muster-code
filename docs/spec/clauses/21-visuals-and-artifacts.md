@@ -18,6 +18,7 @@ A PR that changes this area adds its cases here first: one row in this table, th
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-21-930A](21-visuals-and-artifacts.md#mus-spec-21-930a) | The original drawing scrolls inside the card. Fit shows every node. Restoring size leaves source and expansion available. | [`Wide diagrams stay readable in a split chat`](../../../packages/agent-app/tests/reading.browser.tsx) |
 | [MUS-SPEC-21-43A](21-visuals-and-artifacts.md#mus-spec-21-43a) | "Back to chat" on a side chat opens its parent conversation and keeps the side chat tab open. | [`Back to chat opens the parent conversation and keeps the side chat tab`](../../../packages/agent-app/tests/side-chat-back-dom.tsx) |
 | [MUS-SPEC-21-43B](21-visuals-and-artifacts.md#mus-spec-21-43b) | A side chat with no parent, or whose parent chat is gone, shows no "Back to chat" control. | [`No Back to chat control without a parent conversation`](../../../packages/agent-app/tests/side-chat-back-dom.tsx) |
 | [MUS-SPEC-21-789A](21-visuals-and-artifacts.md#mus-spec-21-789a) | A LibreOffice the user installed (standard location or on PATH) is used, even when Muster also downloaded one, and ensuring the runtime makes no request. | [`a LibreOffice the user installed is used and nothing is downloaded`](../../../packages/agent-app/tests/office-runtime-789.test.ts) |
@@ -1543,4 +1544,15 @@ An MCP tool can declare an interactive UI (the MCP Apps extension, spec version 
 - Test: `packages/agent-app/tests/mcp-apps-844-dom.tsx::an MCP app row draws in the scripts-only sandbox and answers the app over the bridge`
 - Environment: DOM suite (linkedom) with a stubbed bridge and a fake frame window.
 - Known gaps: linkedom has no layout and runs no frame: a real MCP Apps server is checked by hand in the app.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-21-930a"></a>
+#### MUS-SPEC-21-930A: Wide diagrams stay readable in a split chat
+
+- Precondition: A desktop reply in a split chat, with a wide chat alongside for comparison.
+- Action: Read a wide flowchart, fit it to the chat and restore its original size.
+- Expected result: The original drawing scrolls inside the card. Fit shows every node. Restoring size leaves source and expansion available.
+- Test: `packages/agent-app/tests/reading.browser.tsx::Wide diagrams stay readable in a split chat`
+- Environment: Headless Chrome in both themes.
+- Known gaps: Synthetic events, no live provider.
 - Evidence: UNVERIFIED

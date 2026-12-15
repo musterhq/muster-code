@@ -68,6 +68,7 @@ export const split = new Set([
 export const excluded = {
   'sidebar-chrome-403.browser': 'isolated browser review fixture served by tests/serve-sidebar-chrome-403.mjs; DOM workflows run in sidebar-chrome-403-dom',
   'ui-sweep.browser': 'browser-only visual fixture served by scripts/ui-sweep-preview.mjs',
+  'reading.browser': 'real layout in tests/run-reading.mjs',
   'finishing-919.browser': 'real focus, layout and motion in tests/run-finishing-919.mjs',
   'fast-920.browser': 'real-Chrome layout of the composer\'s Fast row and the model list, built and run by tests/run-fast-920.mjs',
   'virtual-file-source.browser': 'needs real Chrome layout (scroll and row heights): built and run by tests/run-virtual-file-source.mjs, not by the linkedom renderer suites',
