@@ -15,6 +15,7 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-15-967A](15-settings-and-themes.md#mus-spec-15-967a) | The environment footer clears the sidebar. | [`the environment row stays inside the composer edges as the summary resizes`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
 | [MUS-SPEC-15-962A](15-settings-and-themes.md#mus-spec-15-962a) | The title opens the current chat’s actions and simplifies its toolbar. | [`the conversation title opens its own menu and leaves primary tools visible`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
 | [MUS-SPEC-15-959A](15-settings-and-themes.md#mus-spec-15-959a) | Both pane headers keep their controls reachable. | [`the resource toggle follows the outer edge and keeps the selected tab and draft`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
 | [MUS-SPEC-15-946A](15-settings-and-themes.md#mus-spec-15-946a) | Navigation and conversation titles stay distinct across splits. | [`sidebar identity and chat title stay legible when the workspace narrows`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
@@ -260,4 +261,15 @@ Boundaries:
 - Test: `packages/agent-app/tests/finishing-919.browser.tsx::the conversation title opens its own menu and leaves primary tools visible`
 - Environment: Browser renderer and isolated Electron.
 - Known gaps: The browser uses a controlled native menu response.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-15-967a"></a>
+#### MUS-SPEC-15-967A: Keep the footer in the conversation
+
+- Precondition: An open chat has its environment selector under the composer.
+- Action: Resize between floating, reserved and overlay summary layouts.
+- Expected result: Both footer edges follow the composer and the environment button stays inside the conversation.
+- Test: `packages/agent-app/tests/finishing-919.browser.tsx::the environment row stays inside the composer edges as the summary resizes`
+- Environment: Chrome in both themes and reduced motion.
+- Known gaps: OS-specific window decoration.
 - Evidence: UNVERIFIED

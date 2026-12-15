@@ -459,6 +459,26 @@ async function run() {
       expect(editor.value===draft && !!draft,'draft lost');
     }finally{root.unmount();testHost.remove();store.setResourcesHidden(original);store.setNavHidden(originalNav,{persist:false});}
   });
+  // Spec: MUS-SPEC-15-967A (docs/spec/clauses/15-settings-and-themes.md#mus-spec-15-967a)
+  await check('the environment row stays inside the composer edges as the summary resizes',async()=>{
+    const host=document.createElement('div');document.body.appendChild(host);
+    const root=createRoot(host);
+    try {
+      root.render(<main className="center" style={{position:'fixed',left:280,top:0,height:700}}><ChatView/></main>);
+      await atRest();
+      const center=host.querySelector<HTMLElement>('.center')!;
+      for(const [mode,width,reserve] of [['float',1215,324],['reserve',930,310],['reserve',820,310],['overlay',360,0],['float',1170,324]] as const){
+        center.style.width=width+'px';
+        center.style.setProperty('--summary-reserve',reserve+'px');
+        center.dataset.summary=mode;
+        await atRest();
+        const composer=rect(center.querySelector('.composer')!), footer=rect(center.querySelector('.env-footer')!);
+        const trigger=rect(center.querySelector('.env-footer-trigger')!);
+        expect(near(footer.left,composer.left) && near(footer.right,composer.right) && inside(trigger,footer) && trigger.left>=rect(center).left,
+          mode+' at '+width+': footer starts at '+footer.left+', composer at '+composer.left);
+      }
+    } finally {root.unmount();host.remove();}
+  });
   // Spec: MUS-SPEC-15-962A (docs/spec/clauses/15-settings-and-themes.md#mus-spec-15-962a)
   await check('the conversation title opens its own menu and leaves primary tools visible',async()=>{
     const host=document.createElement('div');document.body.appendChild(host);
@@ -476,7 +496,7 @@ async function run() {
       expect(!host.querySelector<HTMLElement>('.work-controls [aria-label="Conversation actions"]')?.offsetWidth,'duplicate menu');
     } finally {root.unmount();host.remove();}
   });
-  (globalThis as any).testResult = {ok:failures.length === 0 && faults.length === 0 && passed.length === 12, passed:passed.length, failures, faults, motion:reduced() ? (html.dataset.motion === 'reduce' ? 'app' : 'system') : 'normal', theme:html.dataset.theme};
+  (globalThis as any).testResult = {ok:failures.length === 0 && faults.length === 0 && passed.length === 13, passed:passed.length, failures, faults, motion:reduced() ? (html.dataset.motion === 'reduce' ? 'app' : 'system') : 'normal', theme:html.dataset.theme};
 }
 const rect = (node:Element) => node.getBoundingClientRect();
 run().catch(error => { (globalThis as any).testResult = {ok:false, failures, faults, error:String(error?.stack ?? error)}; });

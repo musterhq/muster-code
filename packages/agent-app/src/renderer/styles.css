@@ -1011,7 +1011,7 @@ textarea:focus-visible {
 .command-source button { flex: none; }
 .composer-error { grid-column: 1 / -1; color: var(--danger); font-size: var(--fs-12); overflow-wrap: anywhere; }
 .composer-error button { text-decoration: underline; margin-left: 6px; }
-.chat-context { width: min(calc(100% - 64px), 740px); margin: 0 auto 12px; display: flex; gap: 8px; align-items: center; color: var(--text-faint); font-size: var(--font-caption); }
+.chat-context { width: min(calc(100% - 40px), 740px); margin: 0 auto 12px; display: flex; gap: 8px; align-items: center; color: var(--text-faint); font-size: var(--font-caption); }
 .chat-context .chat-folder-context { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .msg-actions { justify-content: flex-start; }
 @media (prefers-reduced-motion: reduce) { .msg-actions { transition: none; } }
