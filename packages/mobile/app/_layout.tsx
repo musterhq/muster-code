@@ -1,9 +1,16 @@
-import {Stack} from 'expo-router';
+import {ReplyBanner} from '../src/components/ReplyBanner';
+import {useLink} from '../src/connection/ConnectionProvider';
+import {Stack,useRouter} from 'expo-router';
 import {StatusBar} from 'expo-status-bar';
 import {GestureHandlerRootView} from 'react-native-gesture-handler';
 import {KeyboardProvider} from 'react-native-keyboard-controller';
 import {ConnectionProvider} from '../src/connection/ConnectionProvider';
 import {useTheme} from '../src/theme';
+
+function AgentAlerts(){
+  const {computers}=useLink(),router=useRouter();
+  return <ReplyBanner views={computers} onOpen={(id,computer)=>router.push({pathname:'/chat/[id]',params:{id,computer}})}/>;
+}
 
 export default function Layout() {
   const c = useTheme();
@@ -27,6 +34,7 @@ export default function Layout() {
             <Stack.Screen name="branch" options={{title: 'Switch branch', presentation: 'formSheet', sheetGrabberVisible: true, sheetAllowedDetents: [0.6, 1], sheetCornerRadius: 38}} />
             <Stack.Screen name="pull-request" options={{title: 'Pull request', presentation: 'formSheet', sheetGrabberVisible: true, sheetAllowedDetents: [1], sheetCornerRadius: 38}} />
           </Stack>
+          <AgentAlerts/>
         </ConnectionProvider>
       </KeyboardProvider>
     </GestureHandlerRootView>

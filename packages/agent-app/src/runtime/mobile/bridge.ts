@@ -31,7 +31,7 @@ export function mobileChats(snapshot: Snapshot): MobileChat[] {
   return snapshot.chats.filter(chat => !chat.archived).map(chat => {
     const needsYou = needs.get(chat.id) ?? 0;
     const status: MobileChatStatus = needsYou ? 'waiting' : STATUSES.has(chat.status) ? chat.status as MobileChatStatus : 'idle';
-    return {id: chat.id, title: chat.title, status, updatedAt: chat.updatedAt, needsYou,
+    return {id: chat.id,...(chat.assistant?{assistant:true as const}:{}), title: chat.title, status, updatedAt: chat.updatedAt, needsYou,
       ...(chat.projectId && projects.has(chat.projectId) ? {projectId: chat.projectId} : {}),
       place: (chat.projectId && projects.get(chat.projectId)) || (chat.folderId && folders.get(chat.folderId)) || null};
   }).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
@@ -411,7 +411,10 @@ export async function handle(ctx: BridgeContext, method: unknown, rawParams: unk
         const [snapshot, providers] = [await ctx.snapshot(), await ctx.invoke('providers.list', {})];
         return {places: mobilePlaces(snapshot), providers: mobileProviders(providers)} satisfies MobileMethods['chat.options']['result'];
       }
+      case 'assistant.create':
       case 'chat.create': {
+        const assistantName=m==='assistant.create'?text(p.name,'assistant name',48).trim():undefined;
+        if(assistantName&&(p.folderId||p.projectId))throw new MobileError('bad-request','An assistant is independent of a project or folder.');
         const folderId = p.folderId === undefined ? undefined : id(p.folderId, 'folderId'), projectId = p.projectId === undefined ? undefined : id(p.projectId, 'projectId');
         if (folderId && projectId) throw new MobileError('bad-request', 'Choose a folder or a Project, not both.');
         const providerId = id(p.providerId, 'providerId'), model = text(p.model, 'model', 256);
@@ -421,7 +424,7 @@ export async function handle(ctx: BridgeContext, method: unknown, rawParams: unk
         const offered = mobileProviders(await ctx.invoke('providers.list', {})).find(entry => entry.id === providerId);
         if (!offered || !offered.models.some(entry => entry.id === model)) throw new MobileError('bad-request', 'That model is not available on this computer.');
         recheck();
-        const created = await ctx.invoke('chat.create', {...(folderId ? {folderId} : {}), ...(projectId ? {projectId} : {})});
+        const created = await ctx.invoke('chat.create', {...(assistantName?{assistantName}:{}),...(folderId ? {folderId} : {}), ...(projectId ? {projectId} : {})});
         try { await ctx.invoke('chat.selectProvider', {id: created.id, providerId, model}); }
         catch (error) { await ctx.invoke('chat.delete', {id: created.id, force: true}).catch(() => undefined); throw error; }
         const chat = mobileChats(await ctx.snapshot()).find(entry => entry.id === created.id);

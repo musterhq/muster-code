@@ -482,6 +482,20 @@ export function createMobileDomain(context: DomainContext): DomainModule {
     if (disposed) return;
     const live = ready();
     if (!live.length) return;
+    if (event.type==='groupReply') {
+      // Alert once at publication, never on history reads or reconciliation. No message body crosses here.
+      const eligible=live.filter(session=>session.watching!==event.chatId);
+      if(!eligible.length)return;
+      void context.invoke('settings.get',{}).then(({values})=>{
+        const runs=values['notifications.runs'],until=values['notifications.mutedUntil'];
+        if(disposed||runs==='off'||(runs==='failures'&&!event.failed)||(until&&Date.parse(until)>Date.now()))return;
+        const current=new Set(ready());
+        for(const session of eligible)if(current.has(session)&&session.watching!==event.chatId){
+          sendEvent(session,{type:'agentReply',chatId:event.chatId,itemId:event.itemId,agentName:scrub(event.agentName).slice(0,120)});
+        }
+      }).catch(()=>{});
+      return;
+    }
     if (event.type === 'snapshot') {
       scrubberFor(event.snapshot.folders);
       const chats = mobileChats(event.snapshot), json = JSON.stringify(chats);
@@ -525,6 +539,12 @@ export function createMobileDomain(context: DomainContext): DomainModule {
     }).catch(() => undefined);
   }
   const offEvents = context.hooks.onAgentEvent?.(fanOut);
+  const offAssistant=context.hooks.onRunSettled(({chat,status})=>{
+    if(disposed||!chat.assistant||chat.archived||status!=='completed'||!ready().length)return;
+    const reply=context.store.lastTurnItems(chat.id).findLast(item=>item.kind==='assistant'&&item.text.trim());
+    if(!reply)return;
+    fanOut({type:'groupReply',chatId:chat.id,itemId:reply.id,agentName:chat.title,failed:false});
+  });
 
   // A computer with paired phones reconnects to the relay on start (only while phone access is on).
   syncLink();
@@ -651,7 +671,7 @@ export function createMobileDomain(context: DomainContext): DomainModule {
     },
     dispose() {
       disposed = true;
-      offEvents?.(); offSettings?.();
+      offEvents?.(); offAssistant(); offSettings?.();
       if (pairing) clearTimeout(pairing.timer);
       for (const session of [...sessions.values()]) drop(session, CLOSE.gone, 'closed');
       stopLink();

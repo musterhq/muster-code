@@ -47,3 +47,20 @@ test('reconnect a single offline computer from phone settings',async()=>{
   expect(retry).toHaveBeenCalledWith('air');
   expect(unpair).not.toHaveBeenCalled();
 });
+
+// Spec: MUS-SPEC-23-1009B (docs/spec/clauses/23-mobile.md#mus-spec-23-1009b)
+test('a named reply opens its own computer and conversation',async()=>{
+  const {ReplyBanner}=require('../src/components/ReplyBanner');
+  const connection=fakeConnection({}),open=jest.fn();
+  await render(<ReplyBanner views={[...views,{id:'air',name:'MacBook Air',connection,access:'act',path:'lan'}]} onOpen={open}/>);
+  await act(async()=>connection.emit({type:'agentReply',agentName:'Robin',chatId:'c2',itemId:'i1'}));
+  await fireEvent.press(screen.getByRole('button',{name:'Open reply from Robin on MacBook Air'}));
+  expect(open).toHaveBeenCalledWith('c2','air');
+  expect(screen.queryByText('Robin replied')).toBeNull();
+});
+
+// Spec: MUS-SPEC-23-1013A (docs/spec/clauses/23-mobile.md#mus-spec-23-1013a)
+test('the desktop mark identifies the phone pairing screen',async()=>{
+  await render(<PairScreen pairWith={jest.fn()} store={createPairingStore(memorySecureStore())}/>);
+  expect(screen.getByTestId('muster-mark')).toBeTruthy();
+});

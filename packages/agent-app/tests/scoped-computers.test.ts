@@ -259,3 +259,24 @@ test('files: list without following links, import via main dialog, export via do
   const cleared=await f.manager.workspaceDelete(a,true);assert.equal(cleared.state,'running');assert.deepEqual(await readdir(workspace),[]);
   const disposed=await f.manager.workspaceDelete(a,true,true);assert.equal(disposed.state,'not-created');assert.match(disposed.reason!,/disposed/);await f.manager.dispose();
 });
+
+// Spec: MUS-SPEC-06-1010A (docs/spec/clauses/06-sandbox.md#mus-spec-06-1010a)
+test('named assistants retain an isolated computer across restarts while ordinary chats stay scratch',async t=>{
+  const {computerAuthority}=await import('../src/main/desktop-workspaces.ts');
+  const snapshot={chats:[{id:'a',title:'Mira',assistant:true},{id:'c',title:'Draft'}],projects:[]} as any;
+  const f=await fixture(t,{resolveScope:scope=>computerAuthority(snapshot,scope)});
+  const regular={kind:'chat' as const,id:'c',assistant:true};
+  const first=await f.manager.start(a);
+  assert.equal(first.durability,'durable');
+  assert.equal((await f.manager.inspect(regular)).durability,'scratch');
+  const ws=await f.manager.agentWorkspace(a);
+  await writeFile(join(ws.hostPath,'orders.txt'),'10');
+  await f.manager.dispose();
+  const next=new ScopedComputers(f.options);
+  try{
+    const after=await next.inspect(a);
+    assert.equal(after.id,first.id);
+    assert.equal(after.durability,'durable');
+    assert.equal(await readFile(join((await next.agentWorkspace(a)).hostPath,'orders.txt'),'utf8'),'10');
+  }finally{await next.dispose();}
+});

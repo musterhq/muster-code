@@ -176,6 +176,11 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
   async function fireWebhook(id: string, variables: Record<string, string>): Promise<{ status: 'started' | 'queued' | 'awaiting' | 'skipped' | 'failed'; reason?: string }> {
     const automation = row(id);
     if (!automation || automation.paused) return { status: 'skipped', reason: 'This automation is paused.' };
+    if (variables.event_id && /^(WhatsApp|Gmail):/.test(variables.event_id)) {
+      const target=toAutomation(automation).target;
+      if(target.kind!=='chat'||!ctx.store.chat(target.chatId)?.assistant||!extFor(id).approval)
+        return {status:'failed',reason:'Inbox events require a named assistant with approval enabled.'};
+    }
     const at = Math.max(automationTiming.now(), (lastHook.get(id) ?? 0) + 1); lastHook.set(id, at);
     const run = await fireRun(automation, at, 'webhook', 'Webhook', variables);
     if (!run) return { status: 'skipped', reason: 'A run for this moment already exists.' };

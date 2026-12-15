@@ -164,6 +164,7 @@ export interface AppState {
   /** Runtime-persisted preferences (dataDir/settings.json), cached locally for first paint. */
   settings: AppSettings;
   settingsSection: SettingsSection;
+  routineAssistantId?:string;
 }
 
 const NAV_KEY = 'muster.navWidth';
@@ -1207,7 +1208,8 @@ export function openProvidersTab(): void {
   void loadProviders(true);
 }
 export function openProjectsScreen(): void { set({ screen: 'projects', revealed: {} }); }
-export function openAutomationsScreen(): void { set({ screen: 'automations', revealed: {} }); void loadAutomations(true); }
+export function openAutomationsScreen(): void { openAssistantRoutine(); }
+export function openAssistantRoutine(assistantId?:string): void { set({ screen: 'automations', routineAssistantId:assistantId, revealed: {} }); void loadAutomations(true); }
 /** Inbox, Roster, Ledger, Outputs and task threads (#115). Which one is on screen lives in hubStore. */
 export function openHubScreen(): void { set({ screen: 'hub', revealed: {} }); }
 /** #175: runs of one prompt on several agents, side by side. */

@@ -512,8 +512,9 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
   });
   function appendGroup(chatId:string,kind:'user'|'assistant',text:string,data:Record<string,unknown>){
     const after=ctx.store.timelineRevision(chatId);
-    ctx.store.appendItem(chatId,kind,text,'completed',data);
+    const item=ctx.store.appendItem(chatId,kind,text,'completed',data);
     ctx.emit({type:'timelinePatch',chatId,patch:{...ctx.store.timelineChanges(chatId,after),after}});
+    return item.id;
   }
   ctx.hooks.onRunSettled(({ chat, status }) => {
     if (!chat.projectId || disposed) return;
@@ -524,10 +525,11 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
     const target=task&&store.groupRecipient(task);
     if(task&&target&&ctx.store.chat(target.chatId)?.projectId===chat.projectId){
       const answer=status==='completed'?ctx.store.lastAssistantItem(chat.id)?.text:undefined;
-      appendGroup(target.chatId,'assistant',answer||'I could not complete this request. Open the run to check what happened.',{
+      const itemId=appendGroup(target.chatId,'assistant',answer||'I could not complete this request. Open the run to check what happened.',{
         agentName:target.name,sourceChatId:chat.id,groupRequestId:target.requestId,taskId:task.id
       });
       store.markDelivered(task.id);
+      ctx.emit({type:'groupReply',chatId:target.chatId,itemId,agentName:redactSecrets(target.name),failed:!answer});
     }
   });
 

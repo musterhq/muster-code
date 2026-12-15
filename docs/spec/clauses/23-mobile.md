@@ -27,6 +27,13 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-23-1009C](23-mobile.md#mus-spec-23-1009c) | Suppress alerts while reading the assistant. | [`a direct assistant reply alerts a connected phone outside its conversation without repeating inside it`](../../../packages/agent-app/tests/mobile-326.test.ts) |
+| [MUS-SPEC-23-1013A](23-mobile.md#mus-spec-23-1013a) | The pairing screen carries the app mark. | [`the desktop mark identifies the phone pairing screen`](../../../packages/mobile/tests/computers-v3.test.tsx) |
+| [MUS-SPEC-23-1010B](23-mobile.md#mus-spec-23-1010b) | The assistant has a name and a model without inheriting the selected coding folder. | [`creating a named assistant leaves the active folder out of the request`](../../../packages/mobile/tests/new-chat-screen.test.tsx) |
+| [MUS-SPEC-23-1010A](23-mobile.md#mus-spec-23-1010a) | Name and assistant identity survive a turn and a new mobile connection without a folder or project. | [`a named assistant keeps its identity outside projects and folders across messages`](../../../packages/agent-app/tests/mobile-326.test.ts) |
+| [MUS-SPEC-23-1011A](23-mobile.md#mus-spec-23-1011a) | Read-only and acting phones can inspect the last changed files and open the full review. | [`an ordinary reopened conversation opens the selected diff without losing the draft`](../../../packages/mobile/tests/chat-screen.test.tsx) |
+| [MUS-SPEC-23-1009B](23-mobile.md#mus-spec-23-1009b) | The banner routes to the sending computer and disappears on opening. | [`a named reply opens its own computer and conversation`](../../../packages/mobile/tests/computers-v3.test.tsx) |
+| [MUS-SPEC-23-1009A](23-mobile.md#mus-spec-23-1009a) | One encrypted alert reaches a connected phone without the reply text. Muted replies stay silent. | [`a reply outside the watched conversation sends metadata once and respects mute`](../../../packages/agent-app/tests/mobile-326.test.ts) |
 | [MUS-SPEC-23-1005B](23-mobile.md#mus-spec-23-1005b) | Retry the selected computer without removing it or reconnecting other devices. | [`reconnect a single offline computer from phone settings`](../../../packages/mobile/tests/computers-v3.test.tsx) |
 | [MUS-SPEC-23-1005A](23-mobile.md#mus-spec-23-1005a) | Choose Phone after enabling access and inspect pairing without unrelated server controls. | [`an enabled phone opens directly without browsing server settings`](../../../packages/agent-app/tests/phone-access-off-dom.tsx) |
 | [MUS-SPEC-23-951B](23-mobile.md#mus-spec-23-951b) | Tasks load on demand with owner, status and run outcome. Opening a run uses its source computer. Conversations remain accessible. Expanding a project does not reload the list. No action request is sent. | [`Projects expands tasks on the selected computer and opens the run without dispatch`](../../../packages/mobile/tests/projects.test.tsx) |
@@ -1644,4 +1651,81 @@ Boundaries:
 - Test: `packages/mobile/tests/computers-v3.test.tsx::reconnect a single offline computer from phone settings`
 - Environment: Renderer test.
 - Known gaps: Native hardware.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1009a"></a>
+#### MUS-SPEC-23-1009A: a reply outside the watched conversation sends metadata once and respects mute
+
+- Precondition: An agent is addressed from a project conversation on another screen.
+- Action: Let the agent finish while a phone is connected.
+- Expected result: One encrypted alert reaches a connected phone without the reply text. Muted replies stay silent.
+- Test: `packages/agent-app/tests/mobile-326.test.ts::a reply outside the watched conversation sends metadata once and respects mute`
+- Environment: Local relay or native component test.
+- Known gaps: Background push requires separate delivery infrastructure.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1009b"></a>
+#### MUS-SPEC-23-1009B: a named reply opens its own computer and conversation
+
+- Precondition: An agent is addressed from a project conversation on another screen.
+- Action: Let the agent finish while a phone is connected.
+- Expected result: The banner routes to the sending computer and disappears on opening.
+- Test: `packages/mobile/tests/computers-v3.test.tsx::a named reply opens its own computer and conversation`
+- Environment: Local relay or native component test.
+- Known gaps: Background push requires separate delivery infrastructure.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1011a"></a>
+#### MUS-SPEC-23-1011A: an ordinary reopened conversation opens the selected diff without losing the draft
+
+- Precondition: A completed chat contains five file edits, one undone.
+- Action: Open a file directly from chat and choose the complete review.
+- Expected result: The three-row preview excludes undone files, opens the exact path and keeps the unsent draft.
+- Test: `packages/mobile/tests/chat-screen.test.tsx::an ordinary reopened conversation opens the selected diff without losing the draft`
+- Environment: Mobile component renderer.
+- Known gaps: Physical device gestures.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1010a"></a>
+#### MUS-SPEC-23-1010A: a named assistant keeps its identity outside projects and folders across messages
+
+- Precondition: The phone has act access and an available model.
+- Action: Create an assistant named Mira.
+- Expected result: Name and assistant identity survive a turn and a new mobile connection without a folder or project.
+- Test: `packages/agent-app/tests/mobile-326.test.ts::a named assistant keeps its identity outside projects and folders across messages`
+- Environment: Local relay or native component test.
+- Known gaps: Device-specific display.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1010b"></a>
+#### MUS-SPEC-23-1010B: creating a named assistant leaves the active folder out of the request
+
+- Precondition: The phone has act access and an available model.
+- Action: Create an assistant named Mira.
+- Expected result: The assistant has a name and a model without inheriting the selected coding folder.
+- Test: `packages/mobile/tests/new-chat-screen.test.tsx::creating a named assistant leaves the active folder out of the request`
+- Environment: Local relay or native component test.
+- Known gaps: Device-specific display.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1013a"></a>
+#### MUS-SPEC-23-1013A: the desktop mark identifies the phone pairing screen
+
+- Precondition: A new phone is unpaired.
+- Action: Open pairing.
+- Expected result: The app mark is visible before entering a link.
+- Test: `packages/mobile/tests/computers-v3.test.tsx::the desktop mark identifies the phone pairing screen`
+- Environment: Native component renderer.
+- Known gaps: Launcher masks vary.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1009c"></a>
+#### MUS-SPEC-23-1009C: a direct assistant reply alerts a connected phone outside its conversation without repeating inside it
+
+- Precondition: A phone is paired and a named assistant exists.
+- Action: Run two turns on the computer, opening the chat on the phone between them.
+- Expected result: Exactly one metadata-only alert, for the first reply.
+- Test: `packages/agent-app/tests/mobile-326.test.ts::a direct assistant reply alerts a connected phone outside its conversation without repeating inside it`
+- Environment: Real relay with scripted provider.
+- Known gaps: Background push delivery.
 - Evidence: UNVERIFIED

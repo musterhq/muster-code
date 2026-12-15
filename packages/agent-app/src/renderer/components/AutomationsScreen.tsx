@@ -113,11 +113,16 @@ function useNow(): number {
 }
 const openChat = (chatId: string) => void selectChat(chatId).then(() => focusComposer());
 
-function Editor({ editing, onDone, projectId }: { editing: AutomationView | null; onDone: (saved?: AutomationView) => void; projectId?: string | null }): React.ReactElement {
+function Editor({ editing, onDone, projectId,assistantId }: {assistantId?:string; editing: AutomationView | null; onDone: (saved?: AutomationView) => void; projectId?: string | null }): React.ReactElement {
   const state = useStore(), snapshot = state.snapshot;
   const folders = snapshot?.folders ?? [], projects = (snapshot?.projects ?? []).filter(project => !project.archived);
   const chats = (snapshot?.chats ?? []).filter(chat => !chat.archived);
-  const [draft, setDraft] = useState<Draft>(() => editing ? draftOf(editing) : projectId ? blankDraft(projects.find(p => p.id === projectId)?.folderIds[0] ?? folders[0]?.id ?? '', projectId) : blankDraft(folders[0]?.id ?? ''));
+  const assistant=assistantId?chats.find(c=>c.assistant&&c.id===assistantId):undefined;
+  const [draft, setDraft] = useState<Draft>(() => editing ? draftOf(editing) : assistant ? {
+    ...blankDraft(),targetKind:'chat',chatId:assistant.id,
+    permissionMode:assistant.mode==='agent'?assistant.permissionMode??'workspace':'read-only',
+    approval:assistant.permissionMode!=='full',
+  } : projectId ? blankDraft(projects.find(p => p.id === projectId)?.folderIds[0] ?? folders[0]?.id ?? '', projectId) : blankDraft(folders[0]?.id ?? ''));
   const [preview, setPreview] = useState<AutomationPreview | null>(null);
   const [previewError, setPreviewError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -135,7 +140,7 @@ function Editor({ editing, onDone, projectId }: { editing: AutomationView | null
     }, 200);
     return () => { live = false; clearTimeout(timer); };
   }, [previewKey]);
-  const chatAccessNote = draft.targetKind === 'chat' && draft.chatId ? (() => { const chat = chats.find(entry => entry.id === draft.chatId); return chat ? `Runs continue “${chat.title}” in its folder with its model.` : ''; })() : '';
+  const chatAccessNote = draft.targetKind === 'chat' && draft.chatId ? (() => { const chat = chats.find(entry => entry.id === draft.chatId); return chat?.assistant ? `Updates appear in ${chat.title}’s conversation. This host must be awake.` : chat ? `Runs continue “${chat.title}” in its folder with its model.` : ''; })() : '';
   const ready = draft.name.trim() && draft.prompt.trim() && (draft.targetKind !== 'chat' || draft.chatId) && (draft.targetKind !== 'task' || draft.projectId) && (draft.repeat !== 'daily' || draft.days.length) && (draft.repeat !== 'once' || draft.onceAt) && (draft.repeat !== 'watch' || draft.watchFolderId) && (draft.repeat !== 'repo' || (draft.watchFolderId && draft.repoEvents.length)) && (draft.permissionMode !== 'full' || draft.acknowledged) && !previewError;
   const save = async () => {
     if (!ready || busy) return;
@@ -345,7 +350,8 @@ export function automationInProject(automation: AutomationView, project: { id: s
  *  Routines page scopes it to one Project (`projectId`), and new automations start in that Project. */
 export function AutomationsPanel({ projectId = null, extra, header }: { projectId?: string | null; extra?: React.ReactNode; header: (newButton: React.ReactNode) => React.ReactNode }): React.ReactElement {
   const state = useStore(), now = useNow();
-  const [editing, setEditing] = useState<AutomationView | 'new' | null>(null);
+  const [assistantId]=useState(()=>!projectId&&state.screen==='automations'?state.snapshot?.chats.find(c=>c.assistant&&!c.archived&&c.id===state.routineAssistantId)?.id:undefined);
+  const [editing, setEditing] = useState<AutomationView | 'new' | null>(assistantId?'new':null);
   const [open, setOpen] = useState<string | null>(null);
   useEffect(() => { void loadAutomations(); }, []);
   const project = projectId ? state.snapshot?.projects.find(p => p.id === projectId) : undefined;
@@ -357,7 +363,7 @@ export function AutomationsPanel({ projectId = null, extra, header }: { projectI
   };
   return <>
     {header(editing === null ? <button className="settings-button" onClick={() => setEditing('new')}><Plus size={14} />New automation</button> : null)}
-    {editing !== null && <Editor key={editing === 'new' ? 'new' : editing.id} editing={editing === 'new' ? null : editing} onDone={done} projectId={projectId} />}
+    {editing !== null && <Editor key={editing === 'new' ? 'new' : editing.id} editing={editing === 'new' ? null : editing} onDone={done} projectId={projectId} assistantId={assistantId} />}
     {state.automations.phase === 'error' && !automations.length
       ? <ResourceState kind="error" message="Automations could not be loaded." detail={state.automations.error} onRetry={() => void loadAutomations(true)}/>
       : state.automations.phase !== 'ready' && !automations.length ? <ResourceState kind="loading" label="Loading automations"/>

@@ -41,7 +41,7 @@ async function terminalCwd(snapshot:Snapshot,appData:string,chat:Snapshot['chats
 export function computerAuthority(snapshot:Snapshot,scope:ScopedComputerRef) {
   const record=scope.kind==='project'?snapshot.projects.find(item=>item.id===scope.id):scope.kind==='chat'?snapshot.chats.find(item=>item.id===scope.id):undefined;
   if(!record)throw new Error('This computer scope no longer exists.');
-  return {...scope,label:'name' in record?record.name:record.title};
+  return {kind:scope.kind,id:scope.id,label:'name' in record?record.name:record.title,...('assistant' in record&&record.assistant?{assistant:true}:{})};
 }
 
 /** One mutation boundary prevents permission/provider changes overtaking a

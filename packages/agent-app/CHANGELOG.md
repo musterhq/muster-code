@@ -5,6 +5,10 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+- Route approved inbox events into named assistant routines using an optional local listener.
+- Save responsibilities for each assistant, open its routine editor and keep its private Docker workspace across restarts.
+- Create a named assistant outside project and folder conversations. Mobile navigation, pairing and the launcher use the Muster mark.
+- Review changed files right from a phone conversation and open an agent reply from a connected phone banner.
 - Restore a completed agent reply after a restart without restarting the agent or duplicating a delivered message.
 - Find phone pairing in Settings after enabling Mobile companion. Preview the active light and dark themes, inspect setting details on demand and reconnect one computer from your phone.
 - On a paired phone, type @ to address project agents. Named replies appear together, and queued messages retain their recipients after reconnecting.

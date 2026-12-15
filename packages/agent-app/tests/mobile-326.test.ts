@@ -1216,3 +1216,66 @@ test('a paired phone addresses two agents with one delivery per recipient', asyn
   assert.deepEqual((await answers()).map(i=>i.agentName).sort(),['Alex','Robin']);
   assert.equal((await d.service.invoke('project.work',{projectId})).tasks.items.length,2);
 });
+
+// Spec: MUS-SPEC-23-1009A (docs/spec/clauses/23-mobile.md#mus-spec-23-1009a)
+test('a reply outside the watched conversation sends metadata once and respects mute',async t=>{
+  const d=await desktop(t,quick().provider);
+  const work=await mkdtemp(join(tmpdir(),'phone-alert-'));
+  t.after(()=>rm(work,{recursive:true,force:true}));
+  const folder=await d.service.invoke('folder.add',{path:work});
+  const {id:projectId}=await d.service.invoke('project.create',{name:'Dispatch',goal:'',folderIds:[folder.id]});
+  const {id:chatId}=await d.service.invoke('chat.create',{projectId,folderId:folder.id});
+  const member=await d.service.invoke('project.members.add',{projectId,kind:'agent',role:'agent',name:'Robin',runner:{providerId:'fake',model:'fake-model'}});
+  const {client}=await pair(t,d),events=collect(client);
+  const alerts=()=>events.filter(e=>e.type==='agentReply');
+  const send=async(requestId:string)=>{
+    await d.service.invoke('project.team.message',{projectId,chatId,requestId,memberIds:[member.id],text:'Check private orders'});
+  };
+  await send('one');
+  await until(async()=>alerts().length===1,'one group alert',3000);
+  assert.deepEqual(alerts(),[{type:'agentReply',chatId,agentName:'Robin',itemId:alerts()[0]!.itemId}]);
+  await send('one');
+  await d.service.invoke('settings.set',{key:'notifications.mutedUntil',value:new Date(Date.now()+60000).toISOString()});
+  await send('two');
+  await until(async()=>(await d.service.invoke('chat.timeline',{id:chatId})).items.filter(i=>i.kind==='assistant').length===2,'second reply');
+  await delay(150);
+  assert.equal(alerts().length,1);
+});
+
+// Spec: MUS-SPEC-23-1010A (docs/spec/clauses/23-mobile.md#mus-spec-23-1010a)
+test('a named assistant keeps its identity outside projects and folders across messages',async t=>{
+ const d=await desktop(t,quick().provider);
+ const {client}=await pair(t,d);
+ const params={name:'Mira',providerId:'fake',model:'fake-model'};
+ assert.equal((await rejection(client.call('assistant.create',params))).code,'read-only');
+ await allowAct(d,client);
+ const {chat}=await client.call('assistant.create',params);
+ assert.equal(chat.assistant,true);
+ assert.equal(chat.title,'Mira');
+ await client.call('chat.send',{id:chat.id,text:'Count orders',requestId:'count-orders'});
+ await until(async()=>(await snapshot(d)).chats.some(c=>c.id===chat.id&&c.status==='completed'),'assistant replied');
+ const saved=(await snapshot(d)).chats.find(c=>c.id===chat.id)!;
+ assert.ok(saved.assistant&&!saved.folderId&&!saved.projectId);
+ assert.equal(saved.title,'Mira');
+ const again=await pair(t,d,'Another phone');
+ const listed=(await again.client.call('chats.list',{})).chats.find(c=>c.id===chat.id);
+ assert.equal(listed?.assistant,true);
+ assert.equal(listed?.title,'Mira');
+});
+
+// Spec: MUS-SPEC-23-1009C (docs/spec/clauses/23-mobile.md#mus-spec-23-1009c)
+test('a direct assistant reply alerts a connected phone outside its conversation without repeating inside it',async t=>{
+ const d=await desktop(t,quick().provider);
+ const chat=await d.service.invoke('chat.create',{assistantName:'Mira'});
+ const {client}=await pair(t,d),events=collect(client);
+ const alerts=()=>events.filter(event=>event.type==='agentReply');
+ const send=async(requestId:string)=>d.service.invoke('chat.send',{id:chat.id,text:'Compare batches',requestId});
+ await send('first');
+ await until(()=>alerts().length===1,'assistant alert',2500);
+ const opened=await client.call('chat.open',{id:chat.id});
+ assert.deepEqual(alerts(),[{type:'agentReply',agentName:'Mira',chatId:chat.id,itemId:opened.items.findLast(i=>i.kind==='assistant')!.id}]);
+ await send('second');
+ await until(async()=>(await d.service.invoke('chat.timeline',{id:chat.id})).items.filter(i=>i.kind==='assistant').length===2,'second reply');
+ await delay(150);
+ assert.equal(alerts().length,1);
+});

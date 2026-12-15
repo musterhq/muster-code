@@ -1,3 +1,4 @@
+import {MusterMark} from '../components/MusterMark';
 /** The Chats tab (v3): the large title with the computer line under it (it opens the computer switcher) and New chat in a
  *  glass capsule, over the chat list of the chosen computer, or of every computer when Show all computers together is on. */
 import {useState, type ReactElement} from 'react';
@@ -42,7 +43,7 @@ export function LargeTitle({title, children, actions}: {title: string; children?
   const insets = useSafeAreaInsets();
   return (
     <View style={[styles.top, {paddingTop: insets.top + space.s}]}>
-      <View style={styles.bar}>
+      <View style={[styles.bar,{justifyContent:"space-between"}]}><MusterMark size={26}/>
         {actions?.length ? <Glass radius={size.glassCircle / 2} style={styles.capsule}>
           {actions.map(action => <Pressable key={action.label} accessibilityRole="button" accessibilityLabel={action.label} hitSlop={4} onPress={action.onPress} style={styles.action}><Icon name={action.icon} size={21} color={c.text} /></Pressable>)}
         </Glass> : null}

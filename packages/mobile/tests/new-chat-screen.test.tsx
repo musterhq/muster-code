@@ -32,3 +32,15 @@ test('the new chat sheet picks a folder or project, a provider and a model, and 
   expect(screen.queryByText('Start chat')).toBeNull();
   expect(reader.calls.some(call => call.method === 'chat.options')).toBe(false);
 });
+
+// Spec: MUS-SPEC-23-1010B (docs/spec/clauses/23-mobile.md#mus-spec-23-1010b)
+test('creating a named assistant leaves the active folder out of the request',async()=>{
+ const connection=fakeConnection({'chat.options':options,'assistant.create':{chat:{...made,assistant:true}}});
+ const opened=jest.fn();
+ await render(<NewChatScreen connection={connection} onCreated={opened}/>);
+ await fireEvent.press(await screen.findByText('Assistant'));
+ await fireEvent.changeText(screen.getByLabelText('Assistant name'),'Mira');
+ await fireEvent.press(screen.getByText('Create assistant'));
+ expect(connection.calls.find(c=>c.method==='assistant.create')?.params).toEqual({name:'Mira',providerId:'codex',model:'gpt-main'});
+ expect(opened).toHaveBeenCalledWith('c9');
+});

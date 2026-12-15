@@ -1,3 +1,4 @@
+import {AssistantProfile} from './AssistantHome';
 import {InlineSession} from './ComputerPip';
 import {followReplyPull} from '../chatPulls';
 import { ArrowUp, ChevronDown, Check, FileText, Folder, X } from 'lucide-react';
@@ -526,10 +527,10 @@ export function ChatView(): React.ReactElement {
   const place = project?.name ?? folder?.name, placeTitle = project ? project.goal || project.name : folder?.path;
 
   return (
-    <div className="chat">
+    <div className={chat.assistant?'chat is-assistant':'chat'}>
       <header className="chat-head" data-scrolled={scrolled||undefined}>
         <StatusDot status={headStatus} showLabel={headStatus!=='idle'&&headStatus!=='completed'} />
-        <ConversationTitle key={chat.id} chat={chat} folderPath={folder?.path}/>
+        {chat.assistant?<AssistantProfile key={chat.id} chat={chat}/>:<ConversationTitle key={chat.id} chat={chat} folderPath={folder?.path}/>}
         {folder && <span className="chat-head-folder" title={folder.path}><Folder size={12} aria-hidden="true"/>{folder.name}</span>}
         <CompareChip chatId={chat.id}/>
         {(headStatus==='reconnecting'||stream.transport!=='connected')&&<ReconnectingPill/>}

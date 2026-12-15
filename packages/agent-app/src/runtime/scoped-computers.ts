@@ -70,7 +70,7 @@ export function adaptBundledComputerCore(core:ComputerCore|BundledSandboxCore,do
 export interface ScopedComputerOptions {
   appData:string;
   /** Resolve from the service's authoritative store on EVERY call; throw for unavailable references. */
-  resolveScope:(ref:ScopedComputerRef)=>Promise<ScopedComputerRef&{label:string}>|ScopedComputerRef&{label:string};
+  resolveScope:(ref:ScopedComputerRef)=>Promise<ScopedComputerRef&{label:string;assistant?:boolean}>|ScopedComputerRef&{label:string;assistant?:boolean};
   loadCore?:()=>Promise<ComputerCore>;
   /** Trusted main-process configuration only; never supplied by renderer IPC. */
   dockerHost?:string;
@@ -227,11 +227,11 @@ export class ScopedComputers {
   private async authority(scope:ScopedComputerRef) {
     validateRef(scope);const authorized=await this.options.resolveScope({...scope});
     if(!authorized||authorized.kind!==scope.kind||authorized.id!==scope.id)throw new ComputerInputError('This computer scope is no longer available.');
-    return {...scope,label:String(authorized.label).slice(0,256)};
+    return {kind:scope.kind,id:scope.id,label:String(authorized.label).slice(0,256),assistant:authorized.assistant===true};
   }
-  private async context(scope:ScopedComputerRef,label:string):Promise<Context> {
+  private async context(scope:ScopedComputerRef,label:string,assistant=false):Promise<Context> {
     const {root,installation}=await this.init();const {core,backend}=await this.getDependency();
-    const owner:Scope={kind:scope.kind==='chat'?'session':'workspace',id:`${installation}:${scope.kind}:${scope.id}`};
+    const owner:Scope={kind:scope.kind==='chat'&&!assistant?'session':'workspace',id:`${installation}:${scope.kind}:${scope.id}`};
     const id=`computer_${hash(owner.id).slice(0,32)}`,recordPath=join(root,`${id}.json`);
     // The saved network policy is part of the descriptor's policy digest, so it is read before resolving.
     const saved=await readJSON(recordPath) as {network?:unknown;limits?:unknown;layers?:unknown}|null;
@@ -322,13 +322,13 @@ export class ScopedComputers {
     return {executionId:receipt.executionId,computerId:context.id,state:receipt.state==='running'?'recovery-needed':receipt.state,stdout:run?.stdout??'',stderr:run?.stderr??'',stdoutTruncated:run?.stdoutTruncated??false,stderrTruncated:run?.stderrTruncated??false,exitCode:receipt.exitCode,computerStopped:receipt.computerStopped,...(run?{command:run.command,startedAt:run.startedAt,...(run.endedAt?{endedAt:run.endedAt}:{})}:{}),
       reason:unresolved?'Muster closed while this command was running. End it or stop the sandbox before running more.':run?'Restored from this sandbox’s history.':'The durable execution receipt is restored. Output from the previous app session is not retained.'};
   }
-  private status(context:Pick<Context,'id'|'scope'|'label'>&{network?:ScopedComputerNetwork;limits?:ScopedComputerLimits;layers?:ScopedComputerLayer[]},state:ScopedComputerStatus['state'],reason?:string,activeExecutionId?:string,extra:Pick<ScopedComputerStatus,'problem'|'repair'>={}):ScopedComputerStatus {
+  private status(context:Pick<Context,'id'|'scope'|'label'>&{descriptor?:ComputerDescriptor;assistant?:boolean;network?:ScopedComputerNetwork;limits?:ScopedComputerLimits;layers?:ScopedComputerLayer[]},state:ScopedComputerStatus['state'],reason?:string,activeExecutionId?:string,extra:Pick<ScopedComputerStatus,'problem'|'repair'>={}):ScopedComputerStatus {
     const limits=context.limits??SCOPED_COMPUTER_DEFAULT_LIMITS,generation=this.generations.get(context.id);
-    return {id:context.id,scope:context.scope,label:context.label,provider:'local-docker',state,reason,activeExecutionId,workspacePreserved:true,durability:context.scope.kind==='chat'?'scratch':'durable',image:this.image,user:SANDBOX_USER,
+    return {id:context.id,scope:context.scope,label:context.label,provider:'local-docker',state,reason,activeExecutionId,workspacePreserved:true,durability:context.scope.kind==='project'||context.assistant||context.descriptor?.owner.kind==='workspace'?'durable':'scratch',image:this.image,user:SANDBOX_USER,
       limits:{network:context.network??'none',memoryMiB:limits.memoryMiB,cpus:limits.cpus,processes:limits.processes,diskGiB:limits.diskGiB??SCOPED_COMPUTER_DEFAULT_LIMITS.diskGiB,maxRunning:SCOPED_COMPUTER_MAX_RUNNING,maxTimeoutMs:SCOPED_COMPUTER_MAX_TIMEOUT_MS},
       ...(context.layers?.length?{layers:context.layers.map(({id,label,version,target})=>({id,label,version,target}))}:{}),...(generation!==undefined?{bootGeneration:generation}:{}),...extra};
   }
-  private failure(context:Pick<Context,'id'|'scope'|'label'>&{network?:ScopedComputerNetwork},state:ScopedComputerStatus['state'],error:unknown,activeExecutionId?:string):ScopedComputerStatus {
+  private failure(context:Pick<Context,'id'|'scope'|'label'>&{assistant?:boolean;network?:ScopedComputerNetwork},state:ScopedComputerStatus['state'],error:unknown,activeExecutionId?:string):ScopedComputerStatus {
     const {reason,problem,repair}=classify(error);return this.status(context,repair==='unregistered-container'?'not-created':state,reason,activeExecutionId,{...(problem?{problem}:{}),...(repair?{repair}:{})});
   }
   private queue<T>(key:string,action:()=>Promise<T>):Promise<T> {
@@ -336,12 +336,12 @@ export class ScopedComputers {
     const pending=prior.catch(()=>{}).then(action);
     this.locks.set(key,pending);this.pending.add(pending);void pending.finally(()=>{this.pending.delete(pending);if(this.locks.get(key)===pending)this.locks.delete(key);}).catch(()=>{});return pending;
   }
-  private withScope<T>(scope:ScopedComputerRef,action:(authorized:ScopedComputerRef&{label:string})=>Promise<T>):Promise<T> {
+  private withScope<T>(scope:ScopedComputerRef,action:(authorized:ScopedComputerRef&{label:string;assistant?:boolean})=>Promise<T>):Promise<T> {
     if(this.closed)return Promise.reject(new ComputerInputError('Scoped computers are shutting down.'));
     validateRef(scope);
     return this.queue(refKey(scope),async()=>{
       if(this.closed)throw new ComputerInputError('Scoped computers are shutting down.');
-      let authority:ScopedComputerRef&{label:string};
+      let authority:ScopedComputerRef&{label:string;assistant?:boolean};
       try {authority=await this.authority(scope);}catch {throw new ComputerInputError('This chat or project is no longer available.');}
       if(this.closed)throw new ComputerInputError('Scoped computers are shutting down.');
       try {return await action(authority);}catch(error){if(error instanceof ComputerInputError)throw error;throw new ComputerInputError(safeReason(error));}
@@ -361,7 +361,7 @@ export class ScopedComputers {
 
   inspect(scope:ScopedComputerRef):Promise<ScopedComputerStatus> {return this.withScope(scope,async authorized=>{
     let context:Context|undefined;
-    try {context=await this.context(scope,authorized.label);const record=await this.record(context);
+    try {context=await this.context(scope,authorized.label,authorized.assistant);const record=await this.record(context);
       if(!record?.handle){
         if(await this.orphan(context))return this.status(context,'not-created','A container from an interrupted start was found. Adopt it, or remove it and create a fresh one.',undefined,{problem:'ownership',repair:'unregistered-container'});
         return this.status(context,'not-created');
@@ -369,10 +369,10 @@ export class ScopedComputers {
       if(record.active&&(!this.executions.has(record.active.executionId)||this.executions.get(record.active.executionId)?.result.state==='recovery-needed'))return this.status(context,'recovery-needed','Muster closed while a command was running. End that command or stop the sandbox before running more.',record.active.executionId);
       if(await this.workspaceMissing(context))return this.status(context,'unavailable','This sandbox’s workspace folder was deleted outside Muster. Recreate the container to continue.',record.active?.executionId,{problem:'workspace-missing',repair:'workspace-missing'});
       const state=await context.backend.inspect(record.handle,context.descriptor);return this.status(context,state.running?'running':'stopped',undefined,record.active?.executionId);
-    }catch(error){return this.failure(context??{id:'',scope,label:authorized.label},'unavailable',error);}
+    }catch(error){return this.failure(context??{id:'',scope,label:authorized.label,assistant:authorized.assistant},'unavailable',error);}
   });}
   start(scope:ScopedComputerRef):Promise<ScopedComputerStatus> {return this.withScope(scope,async authorized=>{
-    const context=await this.context(scope,authorized.label);return this.provision(context,await this.record(context));
+    const context=await this.context(scope,authorized.label,authorized.assistant);return this.provision(context,await this.record(context));
   });}
   private async provision(context:Context,old:RecordData|null):Promise<ScopedComputerStatus> {
     if(old?.active)return this.status(context,'recovery-needed','An execution still owns this computer. Wait for it to finish or stop the computer first.',old.active.executionId);
@@ -421,7 +421,7 @@ export class ScopedComputers {
   }
   async stop(scope:ScopedComputerRef):Promise<ScopedComputerStatus> {
     const {status,execution}=await this.withScope(scope,async authorized=>{
-      const status=await this.stopContext(await this.context(scope,authorized.label));
+      const status=await this.stopContext(await this.context(scope,authorized.label,authorized.assistant));
       const execution=status.activeExecutionId?this.executions.get(status.activeExecutionId):undefined;
       if(execution){execution.stopKind??='cancelled';execution.clientAbort.abort();}
       return {status,execution};
@@ -446,7 +446,7 @@ export class ScopedComputers {
     }catch(error){return this.failure(context,'unknown',error,record.active?.executionId);}
   }
   destroy(scope:ScopedComputerRef):Promise<ScopedComputerStatus> {return this.withScope(scope,async authorized=>{
-    const context=await this.context(scope,authorized.label);const record=await this.record(context);if(!record?.handle)return this.status(context,'not-created');
+    const context=await this.context(scope,authorized.label,authorized.assistant);const record=await this.record(context);if(!record?.handle)return this.status(context,'not-created');
     if(record.active)return this.status(context,'recovery-needed','Stop the active execution before removing its container.',record.active.executionId);
     try {await context.backend.destroy(record.handle,context.descriptor);record.handle=null;await this.saveRecord(context,record);return this.status(context,'not-created','Container removed. The durable workspace is retained.');}
     catch(error){return this.failure(context,'unknown',error);}
@@ -457,7 +457,7 @@ export class ScopedComputers {
     if(typeof input.requestId!=='string'||!input.requestId||input.requestId.length>128)throw new ComputerInputError('A valid execution request identity is required.');
     const timeout=input.timeoutMs??SCOPED_COMPUTER_DEFAULT_TIMEOUT_MS;if(!Number.isInteger(timeout)||timeout<100||timeout>SCOPED_COMPUTER_MAX_TIMEOUT_MS)throw new ComputerInputError('Execution timeout must be between 100 ms and 2 hours.');
     const key=refKey(input.scope),fingerprint=hash(JSON.stringify([input.command,timeout]));
-    const context=await this.context(input.scope,authorized.label),record=await this.record(context);
+    const context=await this.context(input.scope,authorized.label,authorized.assistant),record=await this.record(context);
     const replay=input.ephemeral?undefined:record?.receipts.find(receipt=>receipt.requestId===input.requestId);
     if(replay){if(replay.fingerprint!==fingerprint)throw new ComputerInputError('This request identity already belongs to a different command or timeout. Use a new request identity for new work.');return {executionId:replay.executionId};}
     if(!record?.handle)throw new ComputerInputError('Start this scoped computer before running a command.');
@@ -555,12 +555,12 @@ export class ScopedComputers {
   });}
   execution(scope:ScopedComputerRef,executionId:string):Promise<ScopedComputerExecution> {return this.withScope(scope,async authorized=>{
     const found=this.executions.get(executionId);if(found&&found.scopeKey===refKey(scope))return {...found.result};
-    const context=await this.context(scope,authorized.label),record=await this.record(context);
+    const context=await this.context(scope,authorized.label,authorized.assistant),record=await this.record(context);
     const receipt=record?.receipts.find(item=>item.executionId===executionId);if(receipt)return this.receiptResult(context,receipt,(await this.readHistory(context)).find(run=>run.executionId===executionId));
     throw new ComputerInputError('This execution is not available in the selected scope.');
   });}
   history(scope:ScopedComputerRef):Promise<ScopedComputerRun[]> {return this.withScope(scope,async authorized=>{
-    const context=await this.context(scope,authorized.label),key=refKey(scope);
+    const context=await this.context(scope,authorized.label,authorized.assistant),key=refKey(scope);
     return (await this.readHistory(context)).map(run=>{
       const live=this.executions.get(run.executionId);
       if(live&&live.scopeKey===key)return {...live.result};
@@ -572,7 +572,7 @@ export class ScopedComputers {
     const result=await this.withScope<ScopedComputerExecution>(scope,async authorized=>{
       const execution=this.executions.get(executionId);
       if(execution&&execution.scopeKey!==refKey(scope))throw new ComputerInputError('This execution is not available in the selected scope.');
-      const context=await this.context(scope,authorized.label),record=await this.record(context);
+      const context=await this.context(scope,authorized.label,authorized.assistant),record=await this.record(context);
       const receipt=record?.receipts.find(item=>item.executionId===executionId);const current=execution?.result??(receipt?this.receiptResult(context,receipt):undefined);
       if(!current)throw new ComputerInputError('This execution is not available in the selected scope.');
       // The matching persisted attempt must still own this scope under the same lifecycle lock.
@@ -601,7 +601,7 @@ export class ScopedComputers {
   setNetwork(scope:ScopedComputerRef,network:unknown,confirmed?:unknown):Promise<ScopedComputerStatus> {return this.withScope(scope,async authorized=>{
     if(network!=='none'&&network!=='egress')throw new ComputerInputError('Choose no network or internet access.');
     if(network==='egress'&&confirmed!==true)throw new ComputerInputError('Confirm internet access before enabling it for this sandbox.');
-    const context=await this.context(scope,authorized.label),record=await this.record(context);
+    const context=await this.context(scope,authorized.label,authorized.assistant),record=await this.record(context);
     if(record?.active)throw new ComputerInputError('Stop the running command before changing the network policy.');
     if(context.network===network)return record?.handle?this.status(context,(await context.backend.inspect(record.handle,context.descriptor)).running?'running':'stopped'):this.status(context,'not-created');
     let wasRunning=false;
@@ -610,12 +610,12 @@ export class ScopedComputers {
       if(record?.handle){wasRunning=(await context.backend.inspect(record.handle,context.descriptor)).running;await context.backend.destroy(record.handle,context.descriptor);record.handle=null;}
     }catch(error){return this.failure(context,'unknown',error);}
     await this.saveRecord({...context,network},record??{version:1,id:context.id,scope,handle:null,receipts:[]});
-    const reopened=await this.context(scope,authorized.label);
+    const reopened=await this.context(scope,authorized.label,authorized.assistant);
     return wasRunning?this.provision(reopened,await this.record(reopened)):this.status(reopened,'not-created',`Network set to ${network==='egress'?'internet access':'no network'}. Start the sandbox to create it with this policy.`);
   });}
   repair(scope:ScopedComputerRef,action:unknown):Promise<ScopedComputerStatus> {return this.withScope(scope,async authorized=>{
     if(action!=='adopt'&&action!=='recreate')throw new ComputerInputError('Choose Adopt or Remove and recreate.');
-    const context=await this.context(scope,authorized.label),record=await this.record(context),expected=this.expectedHandle(context);
+    const context=await this.context(scope,authorized.label,authorized.assistant),record=await this.record(context),expected=this.expectedHandle(context);
     if(record?.active)throw new ComputerInputError('Stop the running command before repairing this sandbox.');
     if(action==='adopt'){
       if(record?.handle)throw new ComputerInputError('This sandbox is already registered; nothing to adopt.');
@@ -649,7 +649,7 @@ export class ScopedComputers {
     return {absolute,relative:parts.join('/')};
   }
   filesList(scope:ScopedComputerRef,path?:unknown):Promise<{path:string;entries:ScopedComputerFile[];truncated:boolean}> {return this.withScope(scope,async authorized=>{
-    const context=await this.context(scope,authorized.label),{absolute,relative}=await this.workspaceEntry(context,path);
+    const context=await this.context(scope,authorized.label,authorized.assistant),{absolute,relative}=await this.workspaceEntry(context,path);
     let names;try {names=await readdir(absolute,{withFileTypes:true});}catch(error){if((error as NodeJS.ErrnoException).code==='ENOENT'&&!relative)return {path:'',entries:[],truncated:false};throw new ComputerInputError('That folder could not be read.');}
     const entries:ScopedComputerFile[]=[];
     for(const entry of names.slice(0,1000)){
@@ -660,10 +660,10 @@ export class ScopedComputers {
   });}
   async filesImport(scope:ScopedComputerRef,into?:unknown):Promise<{imported:string[]}> {
     if(!this.options.pickImportPaths)throw new ComputerInputError('Importing files is not available in this build.');
-    await this.withScope(scope,async authorized=>{await this.workspaceEntry(await this.context(scope,authorized.label),into);});
+    await this.withScope(scope,async authorized=>{await this.workspaceEntry(await this.context(scope,authorized.label,authorized.assistant),into);});
     const sources=await this.options.pickImportPaths();if(!sources?.length)return {imported:[]};
     return this.withScope(scope,async authorized=>{
-      const context=await this.context(scope,authorized.label),{absolute,relative}=await this.workspaceEntry(context,into);
+      const context=await this.context(scope,authorized.label,authorized.assistant),{absolute,relative}=await this.workspaceEntry(context,into);
       await mkdir(absolute,{recursive:true,mode:0o700});
       let total=0;for(const source of sources){if(!isAbsolute(source))throw new ComputerInputError('Choose files to import.');const size=await measure(source);total+=size.bytes;if(size.truncated||total>MAX_IMPORT_BYTES)throw new ComputerInputError('That selection is too large to import (limit 2 GB or 100,000 items).');}
       await this.assertDiskRoom(context,total,'import');
@@ -679,11 +679,11 @@ export class ScopedComputers {
   }
   async filesExport(scope:ScopedComputerRef,path:unknown):Promise<{savedTo:string}|null> {
     if(!this.options.pickExportPath)throw new ComputerInputError('Exporting files is not available in this build.');
-    const name=await this.withScope(scope,async authorized=>{const {relative}=await this.workspaceEntry(await this.context(scope,authorized.label),path);if(!relative)throw new ComputerInputError('Choose a file or folder to export.');return basename(relative);});
+    const name=await this.withScope(scope,async authorized=>{const {relative}=await this.workspaceEntry(await this.context(scope,authorized.label,authorized.assistant),path);if(!relative)throw new ComputerInputError('Choose a file or folder to export.');return basename(relative);});
     const destination=await this.options.pickExportPath(name);if(!destination)return null;
     if(!isAbsolute(destination))throw new ComputerInputError('Choose where to save the export.');
     return this.withScope(scope,async authorized=>{
-      const context=await this.context(scope,authorized.label),{absolute,relative}=await this.workspaceEntry(context,path),record=await this.record(context);
+      const context=await this.context(scope,authorized.label,authorized.assistant),{absolute,relative}=await this.workspaceEntry(context,path),record=await this.record(context);
       if(record?.handle)try {
         // docker cp reads inside the container's view (never following links out) after the ownership gate.
         await context.backend.inspect(record.handle,context.descriptor);
@@ -694,10 +694,10 @@ export class ScopedComputers {
       return {savedTo:destination};
     });
   }
-  workspaceSize(scope:ScopedComputerRef):Promise<{bytes:number;files:number;truncated:boolean}> {return this.withScope(scope,async authorized=>measure(this.workspacePath(await this.context(scope,authorized.label))));}
+  workspaceSize(scope:ScopedComputerRef):Promise<{bytes:number;files:number;truncated:boolean}> {return this.withScope(scope,async authorized=>measure(this.workspacePath(await this.context(scope,authorized.label,authorized.assistant))));}
   workspaceDelete(scope:ScopedComputerRef,confirmed:unknown,removeContainer?:unknown):Promise<ScopedComputerStatus> {return this.withScope(scope,async authorized=>{
     if(confirmed!==true)throw new ComputerInputError('Confirm deleting the workspace files first.');
-    const context=await this.context(scope,authorized.label),record=await this.record(context);
+    const context=await this.context(scope,authorized.label,authorized.assistant),record=await this.record(context);
     if(record?.active)throw new ComputerInputError('Stop the running command before deleting workspace files.');
     try {if(removeContainer===true&&record?.handle){await context.backend.destroy(record.handle,context.descriptor);record.handle=null;await this.saveRecord(context,record);}}
     catch(error){return this.failure(context,'unknown',error);}
@@ -722,11 +722,11 @@ export class ScopedComputers {
       if(record?.handle){wasRunning=(await context.backend.inspect(record.handle,context.descriptor)).running;this.forgetServiceRuns(context);await context.backend.destroy(record.handle,context.descriptor);record.handle=null;}
     }catch(error){return this.failure(context,'unknown',error);}
     await this.saveRecord({...context,...patch},record??{version:1,id:context.id,scope,handle:null,receipts:[]});
-    const reopened=await this.context(scope,label);
+    const reopened=await this.context(scope,label,context.descriptor.owner.kind==='workspace');
     return wasRunning?this.provision(reopened,await this.record(reopened)):this.status(reopened,'not-created',`Saved the new ${what}. Start the sandbox to create it with them.`);
   }
   setLimits(scope:ScopedComputerRef,patch:unknown):Promise<ScopedComputerStatus> {return this.withScope(scope,async authorized=>{
-    const context=await this.context(scope,authorized.label),record=await this.record(context);
+    const context=await this.context(scope,authorized.label,authorized.assistant),record=await this.record(context);
     const next=this.checked(()=>mergeLimits(context.limits,patch));
     if(next.memoryMiB===context.limits.memoryMiB&&next.cpus===context.limits.cpus&&next.processes===context.limits.processes&&next.diskGiB===context.limits.diskGiB)
       return record?.handle?this.status(context,(await context.backend.inspect(record.handle,context.descriptor)).running?'running':'stopped'):this.status(context,'not-created');
@@ -734,7 +734,7 @@ export class ScopedComputers {
   });}
   /** Live cgroup usage, read only after the ownership gate confirms this scope's container. */
   usage(scope:ScopedComputerRef):Promise<ScopedComputerUsage> {return this.withScope(scope,async authorized=>{
-    const context=await this.context(scope,authorized.label),record=await this.record(context),sampledAt=new Date().toISOString();
+    const context=await this.context(scope,authorized.label,authorized.assistant),record=await this.record(context),sampledAt=new Date().toISOString();
     const idle={computerId:context.id,running:false,memoryBytes:null,memoryLimitBytes:null,cpuPercent:null,pids:null,sampledAt,diskBytes:this.diskSamples.get(context.id)?.bytes??null,diskLimitBytes:diskLimitBytes(context.limits)};
     if(!record?.handle||!(await context.backend.inspect(record.handle,context.descriptor)).running)return idle;
     const stats=await this.runner.docker(['stats','--no-stream','--format','{{json .}}',record.handle.id],{timeoutMs:15_000});
@@ -748,7 +748,7 @@ export class ScopedComputers {
     return sources.filter(source=>LAYER_IDS.includes(source.id)&&typeof source.path==='string'&&isAbsolute(source.path));
   }
   layersSources(scope:ScopedComputerRef):Promise<{sources:ScopedComputerLayerSource[];active:ScopedComputerLayer[]}> {return this.withScope(scope,async authorized=>{
-    const context=await this.context(scope,authorized.label),found=await this.layerSourceList();
+    const context=await this.context(scope,authorized.label,authorized.assistant),found=await this.layerSourceList();
     const sources:ScopedComputerLayerSource[]=[];
     for(const id of LAYER_IDS){
       const source=found.find(item=>item.id===id);
@@ -760,7 +760,7 @@ export class ScopedComputers {
   });}
   layersSet(scope:ScopedComputerRef,ids:unknown):Promise<ScopedComputerStatus> {return this.withScope(scope,async authorized=>{
     if(!Array.isArray(ids)||ids.length>LAYER_IDS.length||ids.some(id=>!LAYER_IDS.includes(id))||new Set(ids).size!==ids.length)throw new ComputerInputError('Choose which layers to mount.');
-    const context=await this.context(scope,authorized.label),record=await this.record(context),{root}=await this.init(),found=await this.layerSourceList();
+    const context=await this.context(scope,authorized.label,authorized.assistant),record=await this.record(context),{root}=await this.init(),found=await this.layerSourceList();
     const layers:(ScopedComputerLayer&{source:string})[]=[];
     for(const id of [...ids as ScopedComputerLayerId[]].sort()){
       const source=found.find(item=>item.id===id);if(!source)throw new ComputerInputError(`No ${id} are available to mount.`);
@@ -780,7 +780,7 @@ export class ScopedComputers {
       if(!destination)return null;
       if(!isAbsolute(destination))throw new ComputerInputError('Choose where to save the export.');
       return this.withScope(scope,async authorized=>{
-        const context=await this.context(scope,authorized.label),{root}=await this.init(),workspace=this.workspacePath(context);
+        const context=await this.context(scope,authorized.label,authorized.assistant),{root}=await this.init(),workspace=this.workspacePath(context);
         const counts=await countTree(workspace);
         if(counts.truncated||counts.bytes>MAX_IMPORT_BYTES)throw new ComputerInputError('This workspace is too large to export as one archive (limit 2 GB or 100,000 items). Export folders individually.');
         await mkdir(workspace,{recursive:true,mode:0o700});
@@ -875,7 +875,7 @@ export class ScopedComputers {
         // Still armed only if nothing (stop, remove, reboot, a manual start) cancelled it meanwhile; boot sync skips armed services.
         if(this.closed||this.serviceTimers.get(key)!==timer)return;
         this.serviceTimers.delete(key);
-        const fresh=await this.context(context.scope,context.label),file=await this.readServices(fresh),current=file.services.find(item=>item.id===entry.id);
+        const fresh=await this.context(context.scope,context.label,context.descriptor.owner.kind==='workspace'),file=await this.readServices(fresh),current=file.services.find(item=>item.id===entry.id);
         if(!current||current.state!=='backoff'||current.desired!=='running')return;
         const record=await this.record(fresh);
         if(!record?.handle||!(await fresh.backend.inspect(record.handle,fresh.descriptor)).running){current.state='lost';current.reason='The sandbox stopped before the restart.';await this.writeServices(fresh,file);return;}
@@ -921,7 +921,7 @@ export class ScopedComputers {
     return record?.handle&&(await context.backend.inspect(record.handle,context.descriptor)).running?record.handle:null;
   }
   servicesList(scope:ScopedComputerRef):Promise<ScopedComputerServices> {return this.withScope(scope,async authorized=>{
-    const context=await this.context(scope,authorized.label);
+    const context=await this.context(scope,authorized.label,authorized.assistant);
     let handle:ComputerHandle|null=null;try {handle=await this.runningHandle(context);}catch {}
     return this.servicesView(context,handle?await this.syncBoot(context,handle):await this.readServices(context));
   });}
@@ -941,10 +941,10 @@ export class ScopedComputers {
   servicesRegister(scope:ScopedComputerRef,spec:unknown,start?:unknown):Promise<ScopedComputerService> {return this.withScope(scope,async authorized=>{
     const valid=this.checked(()=>validateServiceSpec(spec));
     if(valid.role==='browser')throw new ComputerInputError('Turn on the sandbox browser from the chat’s environment settings.');
-    return this.registerService(await this.context(scope,authorized.label),valid,start===true);
+    return this.registerService(await this.context(scope,authorized.label,authorized.assistant),valid,start===true);
   });}
   servicesStart(scope:ScopedComputerRef,serviceId:unknown):Promise<ScopedComputerService> {return this.withScope(scope,async authorized=>{
-    const context=await this.context(scope,authorized.label),handle=await this.runningHandle(context);
+    const context=await this.context(scope,authorized.label,authorized.assistant),handle=await this.runningHandle(context);
     if(!handle)throw new ComputerInputError('Start the sandbox before starting a service.');
     const file=await this.syncBoot(context,handle),entry=file.services.find(item=>item.id===serviceId);
     if(!entry)throw new ComputerInputError('This service is not registered in the selected sandbox.');
@@ -968,13 +968,13 @@ export class ScopedComputers {
     delete entry.pgid;
   }
   servicesStop(scope:ScopedComputerRef,serviceId:unknown):Promise<ScopedComputerService> {return this.withScope(scope,async authorized=>{
-    const context=await this.context(scope,authorized.label),file=await this.readServices(context),entry=file.services.find(item=>item.id===serviceId);
+    const context=await this.context(scope,authorized.label,authorized.assistant),file=await this.readServices(context),entry=file.services.find(item=>item.id===serviceId);
     if(!entry)throw new ComputerInputError('This service is not registered in the selected sandbox.');
     await this.stopService(context,entry);await this.writeServices(context,file);
     return this.serviceView(context,entry);
   });}
   servicesRemove(scope:ScopedComputerRef,serviceId:unknown):Promise<ScopedComputerServices> {return this.withScope(scope,async authorized=>{
-    const context=await this.context(scope,authorized.label),file=await this.readServices(context),entry=file.services.find(item=>item.id===serviceId);
+    const context=await this.context(scope,authorized.label,authorized.assistant),file=await this.readServices(context),entry=file.services.find(item=>item.id===serviceId);
     if(!entry)throw new ComputerInputError('This service is not registered in the selected sandbox.');
     await this.stopService(context,entry);
     file.services=file.services.filter(item=>item.id!==entry.id);
@@ -984,7 +984,7 @@ export class ScopedComputers {
   });}
   /** SBX-11: runs (or removes) the headless browser service inside this scope's container. */
   browserService(scope:ScopedComputerRef,enabled:boolean):Promise<{state:ScopedComputerService['state']|'not-registered';reason?:string}> {return this.withScope(scope,async authorized=>{
-    const context=await this.context(scope,authorized.label),file=await this.readServices(context),existing=file.services.find(item=>item.role==='browser');
+    const context=await this.context(scope,authorized.label,authorized.assistant),file=await this.readServices(context),existing=file.services.find(item=>item.role==='browser');
     if(!enabled){
       if(existing){await this.stopService(context,existing);file.services=file.services.filter(item=>item!==existing);await this.writeServices(context,file);}
       return {state:'not-registered'};
@@ -998,7 +998,7 @@ export class ScopedComputers {
     return {state:service.state,...(service.reason?{reason:service.reason}:{})};
   });}
   browserServiceStatus(scope:ScopedComputerRef):Promise<{state:ScopedComputerService['state']|'not-registered';reason?:string}> {return this.withScope(scope,async authorized=>{
-    const entry=(await this.readServices(await this.context(scope,authorized.label))).services.find(item=>item.role==='browser');
+    const entry=(await this.readServices(await this.context(scope,authorized.label,authorized.assistant))).services.find(item=>item.role==='browser');
     return entry?{state:entry.state,...(entry.reason?{reason:entry.reason}:{})}:{state:'not-registered'};
   });}
   /**
@@ -1070,7 +1070,7 @@ export class ScopedComputers {
   async releaseScope(scope:ScopedComputerRef,mode:'stop'|'destroy'):Promise<void> {
     if(!(await this.hasRecord(scope)))return;
     const execution=await this.withScope(scope,async authorized=>{
-      const context=await this.context(scope,authorized.label),record=await this.record(context);
+      const context=await this.context(scope,authorized.label,authorized.assistant),record=await this.record(context);
       if(!record?.handle)return undefined;
       if(mode==='destroy')this.forgetServiceRuns(context);
       if(!record.active&&(mode==='destroy'||!(await context.backend.inspect(record.handle,context.descriptor)).running))return undefined;
@@ -1082,7 +1082,7 @@ export class ScopedComputers {
     if(execution)await execution.done.catch(()=>{});
     if(mode==='stop')return;
     await this.withScope(scope,async authorized=>{
-      const context=await this.context(scope,authorized.label),record=await this.record(context);
+      const context=await this.context(scope,authorized.label,authorized.assistant),record=await this.record(context);
       if(record?.active&&this.executions.get(record.active.executionId)?.settled===false)throw new ComputerInputError('A command is still running in this sandbox. Stop it, then try again.');
       if(record?.handle)await context.backend.destroy(record.handle,context.descriptor);
       else if(await this.orphan(context)){const removed=await this.runner.docker(['rm','-f',this.expectedHandle(context).id],{timeoutMs:30_000});if(removed.code!==0)throw dockerError(removed);}
@@ -1103,7 +1103,7 @@ export class ScopedComputers {
     return this.execution(scope,executionId);
   }
   agentWorkspace(scope:ScopedComputerRef):Promise<{hostPath:string;running:boolean;reason?:string}> {return this.withScope(scope,async authorized=>{
-    const context=await this.context(scope,authorized.label),record=await this.record(context),hostPath=this.workspacePath(context);
+    const context=await this.context(scope,authorized.label,authorized.assistant),record=await this.record(context),hostPath=this.workspacePath(context);
     if(!record?.handle)return {hostPath,running:false,reason:'The container has not been created.'};
     // SBX-13: an agent command orphaned by an app restart must not block the resumed chat's next turn.
     if(record.active)await this.resolveStaleAgentExecution(context,record).catch(()=>{});
@@ -1131,14 +1131,14 @@ export class ScopedComputers {
         return {state:result.state,exitCode:result.exitCode,stdout:result.stdout,stderr:result.stderr,truncated:result.stdoutTruncated||result.stderrTruncated,...(result.reason?{reason:result.reason}:{})};
       },
       read:path=>this.withScope(scope,async authorized=>{
-        const {absolute}=await this.workspaceEntry(await this.context(scope,authorized.label),path);
+        const {absolute}=await this.workspaceEntry(await this.context(scope,authorized.label,authorized.assistant),path);
         let file;try {file=await open(absolute,constants.O_RDONLY|constants.O_NOFOLLOW);}catch {throw new ComputerInputError('That file could not be opened.');}
         try {const stat=await file.stat();if(!stat.isFile())throw new ComputerInputError('That path is not a file.');const buffer=Buffer.alloc(Math.min(stat.size,MAX_READ));const {bytesRead}=await file.read(buffer,0,buffer.length,0);return {text:buffer.subarray(0,bytesRead).toString('utf8'),truncated:stat.size>MAX_READ};}
         finally {await file.close();}
       }),
       write:(path,content)=>this.withScope(scope,async authorized=>{
         if(Buffer.byteLength(content)>16*1024*1024)throw new ComputerInputError('Writes are limited to 16 MiB.');
-        const context=await this.context(scope,authorized.label),{absolute}=await this.workspaceTarget(context,path);
+        const context=await this.context(scope,authorized.label,authorized.assistant),{absolute}=await this.workspaceTarget(context,path);
         const replaced=await lstat(absolute).then(stat=>stat.isFile()?stat.size:0,()=>0);
         await this.assertDiskRoom(context,Buffer.byteLength(content)-replaced,'write');
         await mkdir(dirname(absolute),{recursive:true});
