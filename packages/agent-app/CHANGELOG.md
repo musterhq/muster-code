@@ -7,6 +7,8 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 - Muster Dark has warmer message bubbles, a lighter sidebar, brighter replies and a neutral composer. Sent messages now follow the chat text size in this theme.
 
+- The model setup prompt stays above the composer without covering the sidebar when the chat summary opens.
+
 - In narrow browser panes, page tools move below the address instead of squeezing it out.
 
 - Reply text and activity now line up with the composer as you resize the workspace, even in narrow splits. Arrows show which actions can expand before you hover.

@@ -3,6 +3,7 @@ import {createRoot} from 'react-dom/client';
 import {check as domCheck} from './dom-check.ts';
 import {applyThemeTokens, MUSTER_DARK, MUSTER_LIGHT} from '../src/shared/theme';
 import '../src/renderer/styles.css';
+import '../src/renderer/components/summary-card.css';
 
 const params = new URLSearchParams(location.search);
 const capture = params.get('mode') === 'capture';
@@ -72,6 +73,7 @@ async function run() {
   const store = await import('../src/renderer/store');
   const {Sidebar} = await import('../src/renderer/components/Sidebar');
   const {Workspace} = await import('../src/renderer/components/Workspace');
+  const {ConnectModelPrompt} = await import('../src/renderer/components/SetupGuide');
   const {Composer} = await import('../src/renderer/components/Composer');
   const {Timeline} = await import('../src/renderer/components/ChatView');
   const {ActivityGroup} = await import('../src/renderer/components/ActivityGroup');
@@ -238,6 +240,31 @@ async function run() {
     }
   });
 
+  // Spec: MUS-SPEC-15-943A (docs/spec/clauses/15-settings-and-themes.md#mus-spec-15-943a)
+  await check('model setup stays aligned while the summary opens and closes', async () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    try {
+      root.render(<div className="center" style={{position:'fixed',top:0,left:225,height:500}}>
+        <div className="chat"><ConnectModelPrompt/><div className="composer"/></div>
+      </div>);
+      await settle();
+      const center = host.querySelector<HTMLElement>('.center')!;
+      for (const [mode,width,reserve] of [['float',1215,324],['reserve',820,310],['overlay',360,0]] as const) {
+        center.style.width = width+'px';
+        center.style.setProperty('--summary-reserve',reserve+'px');
+        center.dataset.summary = mode;
+        await atRest();
+        const prompt = center.querySelector('.connect-model-prompt')!, box = rect(prompt);
+        const composer = rect(center.querySelector('.composer')!);
+        expect(inside(box,rect(center)) && near(box.left,composer.left) && near(box.right,composer.right), `${mode}: setup starts at ${box.left}, composer at ${composer.left}`);
+        const actions = [...prompt.querySelectorAll('button')];
+        expect(actions.length === 3 && actions.every(button=>inside(rect(button),box) && !button.disabled), 'setup action inaccessible');
+      }
+    } finally { root.unmount(); host.remove(); }
+  });
+
   // Spec: MUS-SPEC-15-919A (docs/spec/clauses/15-settings-and-themes.md#mus-spec-15-919a)
   await check('expand mixed activity and inspect a browser step', async () => {
     const group = el('.activity-group');
@@ -355,7 +382,7 @@ async function run() {
       expect(moving.some(entry => entry.startsWith('.workspace-tab-close')), 'without a preference the close button should fade');
     }
   });
-  (globalThis as any).testResult = {ok:failures.length === 0 && faults.length === 0 && passed.length === 7, passed:passed.length, failures, faults, motion:reduced() ? (html.dataset.motion === 'reduce' ? 'app' : 'system') : 'normal', theme:html.dataset.theme};
+  (globalThis as any).testResult = {ok:failures.length === 0 && faults.length === 0 && passed.length === 8, passed:passed.length, failures, faults, motion:reduced() ? (html.dataset.motion === 'reduce' ? 'app' : 'system') : 'normal', theme:html.dataset.theme};
 }
 const rect = (node:Element) => node.getBoundingClientRect();
 run().catch(error => { (globalThis as any).testResult = {ok:false, failures, faults, error:String(error?.stack ?? error)}; });
