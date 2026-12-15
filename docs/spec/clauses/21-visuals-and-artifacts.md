@@ -18,6 +18,7 @@ A PR that changes this area adds its cases here first: one row in this table, th
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-21-956A](21-visuals-and-artifacts.md#mus-spec-21-956a) | Simple comparisons render in the reply without a surrounding card. | [`bar values read directly in the reply and keep exact proportions after resizing`](../../../packages/agent-app/tests/reading.browser.tsx) |
 | [MUS-SPEC-21-947A](21-visuals-and-artifacts.md#mus-spec-21-947a) | Short workflows reflow as labeled icons and preserve the original graph. | [`a short workflow reflows in a split without losing a step or its original`](../../../packages/agent-app/tests/reading.browser.tsx) |
 | [MUS-SPEC-21-946B](21-visuals-and-artifacts.md#mus-spec-21-946b) | A branching workflow fits the reading column. | [`the complete order workflow fits inline with readable labels`](../../../packages/agent-app/tests/reading.browser.tsx) |
 | [MUS-SPEC-21-930A](21-visuals-and-artifacts.md#mus-spec-21-930a) | The original drawing scrolls inside the card. Fit shows every node. Restoring size leaves source and expansion available. | [`Wide diagrams stay readable in a split chat`](../../../packages/agent-app/tests/reading.browser.tsx) |
@@ -1579,4 +1580,15 @@ An MCP tool can declare an interactive UI (the MCP Apps extension, spec version 
 - Test: `packages/agent-app/tests/reading.browser.tsx::a short workflow reflows in a split without losing a step or its original`
 - Environment: Chromium, real diagram engine and both themes.
 - Known gaps: Complex or styled graphs retain their authored diagram.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-21-956a"></a>
+#### MUS-SPEC-21-956A: Inline comparisons are part of the reply
+
+- Precondition: A single-series comparison of A, B, C and a zero row.
+- Action: Read the values at 600 and 320 pixels, switch to the table and back, and open full screen.
+- Expected result: No enclosing card, axes or persistent toolbar. Values are printed next to horizontal bars. Widths are proportional at both sizes, zero stays zero, the table agrees, and full screen is available.
+- Test: `packages/agent-app/tests/reading.browser.tsx::bar values read directly in the reply and keep exact proportions after resizing`
+- Environment: Real Chrome in both themes.
+- Known gaps: Complex charts keep their authored encodings.
 - Evidence: UNVERIFIED

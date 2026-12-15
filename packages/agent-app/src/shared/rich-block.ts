@@ -11,6 +11,8 @@ export * from './rich-fence.ts';
 
 export type ChartRow = Record<string, unknown>;
 export interface ChartPlan {
+  /** Only plain bar shorthand, without user-defined transforms or series. */
+  inlineBars?: Array<{label:string; value:number}>;
   /** A complete Vega-Lite spec (data inline). */
   spec: Record<string, unknown>;
   title: string;
@@ -135,7 +137,18 @@ export function parseChartSource(source: string): ChartParse {
   for (const row of rows.slice(0, 200)) for (const key of Object.keys(row)) if (!columns.includes(key)) columns.push(key);
   // The shorthand's title is a string; Vega-Lite wants the same. The view's own size is decided by the container.
   const { $schema: _schema, ...rest } = keepDataOrder(spec);
-  return {ok: true, plan: {spec: rest, title: chartTitle(spec), rows, columns}};
+  const plan: ChartPlan = {spec:rest, title:chartTitle(spec), rows, columns};
+  if (spec !== value && value.type === 'bar' && typeof value.x === 'string' && typeof value.y === 'string'
+    && !value.color && !value.series && !value.xType && !value.yType && rows.length > 0 && rows.length <= 10) {
+    const x = value.x, y = value.y;
+    const pairs = rows.map(row => ({label:row[x],value:row[y]}));
+    if (pairs.every(row => typeof row.label === 'string' && row.label.trim() && row.label.length <= 10
+      && typeof row.value === 'number' && Number.isFinite(row.value) && row.value >= 0 && String(row.value).length <= 12)
+      && new Set(pairs.map(row=>row.label)).size === rows.length) {
+      plan.inlineBars = pairs.map(row=>({label:String(row.label),value:Number(row.value)}));
+    }
+  }
+  return {ok:true, plan};
 }
 
 const CATEGORY_CHANNELS = ['x', 'y', 'color', 'xOffset', 'yOffset', 'row', 'column'];
