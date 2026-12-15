@@ -32,7 +32,7 @@ export function inlineWorkflow(source:string):Workflow | null {
   if(steps.length<3 || steps.length>6) return null;
   const fork=steps.findIndex(step=>step.decision);
   if(fork>=0 && (fork!==steps.length-3 || steps.slice(fork+1).some(step=>step.decision))) return null;
-  if(fork>=0 && steps.slice(fork+1).some(step=>step.label.length>10)) return null;
+  if(fork>=0 && steps.slice(fork+1).some(step=>step.label.length>12)) return null;
   const forward=edges.filter(e=>e.to>e.from);
   if(forward.length!==steps.length-1 || forward.some((e,i)=>e.to!==i+1 || e.from!==(fork>=0?Math.min(i,fork):i) || (e.label && e.from!==fork))) return null;
   const rest=edges.filter(e=>e.to<=e.from);

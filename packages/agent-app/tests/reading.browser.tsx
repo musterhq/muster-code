@@ -33,7 +33,7 @@ const wait = async (fn:()=>unknown) => {
 async function run() {
   createRoot(document.getElementById('root')!).render(<main style={{display:'flex',flexWrap:'wrap',gap:60,padding:40,background:'var(--bg)',height:'100%'}}>
     <Reply width={340}/><section id="workflow" style={{width:660}}>
-      <MessageBody text={'```mermaid\nflowchart LR\n A[Receive] --> B[Count orders] --> C{Verified?}\n C -->|Yes| D[Dispatch]\n C -->|No| E[Review]\n E --> B\n```'}/>
+      <MessageBody text={'```mermaid\nflowchart LR\n A[Receive] --> B[Count orders] --> C{Verified?}\n C -->|Yes| D[Ship orders]\n C -->|No| E[Review]\n E --> B\n```'}/>
     </section>
     <section id="steps" style={{width:620}}>
       <MessageBody text={'```mermaid\nflowchart LR\n A[Request] --> B[Plan] --> C[Execute] --> D[Review]\n```'}/>
