@@ -1,6 +1,6 @@
 /* App shell chrome beside the traffic lights: back/forward and the menu rename form. */
 .nav-history { position: absolute; top: 10px; z-index: 20; display: flex; gap: 2px; -webkit-app-region: no-drag; view-transition-name: navigation-history; }
-.nav-history .icon-button { color: var(--text-faint); }
+.nav-history .icon-button { color: var(--text-dim); border-radius: var(--radius-6); }
 .nav-history .icon-button:not(:disabled):hover { color: var(--text); }
 .nav-history .icon-button:disabled { opacity: .38; cursor: default; background: none; transform: none; }
 /* With the sidebar hidden the toggle and history sit in the header; keep the drag region and title clear of them. */

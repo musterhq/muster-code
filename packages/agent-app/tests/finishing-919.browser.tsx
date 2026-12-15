@@ -265,6 +265,25 @@ async function run() {
     } finally { root.unmount(); host.remove(); }
   });
 
+  // Spec: MUS-SPEC-15-946A (docs/spec/clauses/15-settings-and-themes.md#mus-spec-15-946a)
+  await check('sidebar identity and chat title stay legible when the workspace narrows', async () => {
+    const brand = el('.nav-brand'), heading = el('.chat-head-title'), center = el('.center');
+    const prior = center.style.flex;
+    try {
+      expect(parseFloat(getComputedStyle(el('.nav-brand-word')).fontSize) >= parseFloat(getComputedStyle(el('.nav-toolbar .tool-button')).fontSize)+3, 'brand reads as another navigation row');
+      for (const width of [780,400]) {
+        center.style.flex = `0 0 ${width}px`;
+        await atRest();
+        const style = getComputedStyle(heading);
+        expect(parseFloat(style.fontSize) >= 14 && Number(style.fontWeight) >= 550, 'chat title lacks emphasis');
+        expect(inside(rect(heading),rect(el('.chat-head'))) && rect(heading).width > 80,'chat title clipped');
+        expect(getComputedStyle(el('.chat-head')).backgroundImage === 'none','header gradient still visible');
+      }
+      brand.focus();
+      expect(!ringProblem(brand),'home focus ring missing');
+    } finally { center.style.flex = prior; brand.blur(); await atRest(); }
+  });
+
   // Spec: MUS-SPEC-15-919A (docs/spec/clauses/15-settings-and-themes.md#mus-spec-15-919a)
   await check('expand mixed activity and inspect a browser step', async () => {
     const group = el('.activity-group');
@@ -382,7 +401,7 @@ async function run() {
       expect(moving.some(entry => entry.startsWith('.workspace-tab-close')), 'without a preference the close button should fade');
     }
   });
-  (globalThis as any).testResult = {ok:failures.length === 0 && faults.length === 0 && passed.length === 8, passed:passed.length, failures, faults, motion:reduced() ? (html.dataset.motion === 'reduce' ? 'app' : 'system') : 'normal', theme:html.dataset.theme};
+  (globalThis as any).testResult = {ok:failures.length === 0 && faults.length === 0 && passed.length === 9, passed:passed.length, failures, faults, motion:reduced() ? (html.dataset.motion === 'reduce' ? 'app' : 'system') : 'normal', theme:html.dataset.theme};
 }
 const rect = (node:Element) => node.getBoundingClientRect();
 run().catch(error => { (globalThis as any).testResult = {ok:false, failures, faults, error:String(error?.stack ?? error)}; });

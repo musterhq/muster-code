@@ -535,7 +535,7 @@ export function Sidebar(): React.ReactElement {
     <div className="nav-inner">
       <CloneRepositorySheet/>
       <button type="button" className="nav-brand" aria-label="Muster home" title="Home" onClick={newChatHere}>
-        <BrandMark size={18} />
+        <BrandMark size={20} />
         <span className="nav-brand-word">Muster</span>
       </button>
       <div className="nav-toolbar">

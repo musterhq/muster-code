@@ -5,6 +5,8 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+- The window toolbar groups history beside the sidebar controls. Chat titles and the sidebar heading have clearer emphasis. Saved sidebar widths are unchanged.
+
 - Muster Dark has warmer message bubbles, a lighter sidebar, brighter replies and a neutral composer. Sent messages now follow the chat text size in this theme.
 
 - The model setup prompt stays above the composer without covering the sidebar when the chat summary opens.
