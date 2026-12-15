@@ -45,7 +45,7 @@ test('ledger: a block whose carrying turn was trimmed out of the HTTP history go
 
 test('HTTP adapters report how many user turns the trimmed history retains', async () => {
   const memory = new ConversationMemory(64, 50);
-  const adapter = openAICompatibleAdapter({endpoint: 'https://llm.example/v1', apiKey: () => 'k', label: 'Example', memory, fetch: async () => sse([{choices: [{delta: {content: 'x'.repeat(20)}}]}])});
+  const adapter = openAICompatibleAdapter({endpoint: 'https://llm.example/v1', apiKey: () => 'k', label: 'Example', memory, fetch: async () => sse([{choices: [{delta: {content: 'x'.repeat(20)}, finish_reason: 'stop'}]}])});
   const first = capture({prompt: 'p'.repeat(20)});
   const result = await adapter.run(first.input);
   assert.deepEqual(first.events.find(([method]) => method === HISTORY_WINDOW_EVENT)?.[1].retainedUserTurns, 1);
