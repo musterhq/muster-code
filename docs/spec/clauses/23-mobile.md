@@ -45,6 +45,9 @@ Boundaries:
 | [MUS-SPEC-23-1036B](23-mobile.md#mus-spec-23-1036b) | Show an unambiguous computer label and readable last-seen time. | [`settings distinguishes duplicate computer names and says just now for a fresh offline cache`](../../../packages/mobile/tests/computers-v3.test.tsx) |
 | [MUS-SPEC-23-1039A](23-mobile.md#mus-spec-23-1039a) | Render list text, markers, checked items, inline code and table cells in the active palette. | [`native release review lists and tables follow the active text palette`](../../../packages/mobile/tests/markdown.test.tsx) |
 | [MUS-SPEC-23-1040A](23-mobile.md#mus-spec-23-1040a) | Open the matching GitHub page in the system handler and reject unsafe schemes. | [`pressing an inline PR opens the exact GitHub URL and rejects unsafe protocols`](../../../packages/mobile/tests/markdown.test.tsx) |
+| [MUS-SPEC-23-1041A](23-mobile.md#mus-spec-23-1041a) | Switch between the named assistant and the existing phone destinations from a left sidebar. | [`the Chats sidebar opens the signed-in assistant and keeps navigation separate from projects`](../../../packages/mobile/tests/workspace-menu.test.tsx) |
+| [MUS-SPEC-23-1041B](23-mobile.md#mus-spec-23-1041b) | Open a left drawer that fits the current window and can be dismissed. | [`workspace drawer opens with accessible content, closes from scrim or back, and tracks a left swipe`](../../../packages/mobile/tests/workspace-drawer.test.tsx) |
+| [MUS-SPEC-23-1041C](23-mobile.md#mus-spec-23-1041c) | Open the chosen assistant by its stable ID. | [`a hosted assistant deep link opens the requested thread after restore, and only opens the sole assistant in quick access mode`](../../../packages/mobile/tests/hosted-screen.test.tsx) |
 | [MUS-SPEC-23-1025A](23-mobile.md#mus-spec-23-1025a) | Hosted workspace accepts a clean HTTPS origin, saves it separately from paired computers, opens it in the browser, and can be forgotten. | [`hosted workspace accepts only a clean HTTPS origin`](../../../packages/mobile/tests/hosted-workspace.test.ts) |
 | [MUS-SPEC-23-1016B](23-mobile.md#mus-spec-23-1016b) | An acting phone can review the actual prompt and access before confirming. | [`an assistant routine shows its prompt and offers one decision on the phone`](../../../packages/mobile/tests/needs-you-screen.test.tsx) |
 | [MUS-SPEC-23-1016A](23-mobile.md#mus-spec-23-1016a) | A phone can read pending assistant work but only acting access can decide. Replaying the decision is refused. | [`a phone reviews an assistant routine once with access rechecked`](../../../packages/agent-app/tests/wave2-automations.test.ts) |
@@ -1990,6 +1993,39 @@ Boundaries:
 - Action: Tap the pull request in a native reply and try restricted link types.
 - Expected result: Open the matching GitHub page in the system handler and reject unsafe schemes.
 - Test: `packages/mobile/tests/markdown.test.tsx::pressing an inline PR opens the exact GitHub URL and rejects unsafe protocols`
+- Environment: Native mobile tests with controlled server responses.
+- Known gaps: Physical network changes require separate device verification.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1041a"></a>
+#### MUS-SPEC-23-1041A: the Chats sidebar opens the signed-in assistant and keeps navigation separate from projects
+
+- Precondition: A phone has a session with a hosted assistant.
+- Action: Open the sidebar, select an assistant, then return to Chats.
+- Expected result: Switch between the named assistant and the existing phone destinations from a left sidebar.
+- Test: `packages/mobile/tests/workspace-menu.test.tsx::the Chats sidebar opens the signed-in assistant and keeps navigation separate from projects`
+- Environment: Native mobile tests with controlled server responses.
+- Known gaps: Physical network changes require separate device verification.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1041b"></a>
+#### MUS-SPEC-23-1041B: workspace drawer opens with accessible content, closes from scrim or back, and tracks a left swipe
+
+- Precondition: A phone has a session with a hosted assistant.
+- Action: Open the drawer and dismiss it by touch or the system back control.
+- Expected result: Open a left drawer that fits the current window and can be dismissed.
+- Test: `packages/mobile/tests/workspace-drawer.test.tsx::workspace drawer opens with accessible content, closes from scrim or back, and tracks a left swipe`
+- Environment: Native mobile tests with controlled server responses.
+- Known gaps: Physical network changes require separate device verification.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1041c"></a>
+#### MUS-SPEC-23-1041C: a hosted assistant deep link opens the requested thread after restore, and only opens the sole assistant in quick access mode
+
+- Precondition: A phone has a session with a hosted assistant.
+- Action: Navigate to an assistant by ID from the signed-in workspace.
+- Expected result: Open the chosen assistant by its stable ID.
+- Test: `packages/mobile/tests/hosted-screen.test.tsx::a hosted assistant deep link opens the requested thread after restore, and only opens the sole assistant in quick access mode`
 - Environment: Native mobile tests with controlled server responses.
 - Known gaps: Physical network changes require separate device verification.
 - Evidence: UNVERIFIED

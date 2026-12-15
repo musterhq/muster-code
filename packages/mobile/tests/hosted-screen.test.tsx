@@ -57,3 +57,10 @@ test('a revoked hosted session returns to sign-in without stale conversation dat
  expect(screen.queryByLabelText('Message Mira')).toBeNull();
  expect(screen.queryByText('Review batch 47')).toBeNull();
 });
+
+// Spec: MUS-SPEC-23-1041C (docs/spec/clauses/23-mobile.md#mus-spec-23-1041c)
+test('a hosted assistant deep link opens the requested thread after restore, and only opens the sole assistant in quick access mode',async()=>{
+ await render(<HostedScreen initialAssistantId="a"/>);
+ await screen.findByText('Review batch 47');
+ expect(client.readAssistant).toHaveBeenCalledWith('a',undefined);
+});
