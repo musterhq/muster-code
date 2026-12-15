@@ -23,6 +23,7 @@ const withoutTitle = (spec: Record<string, unknown>): Record<string, unknown> =>
 
 function ChartCanvas({plan, mode, onFailure, onReady}: {plan: ChartPlan; mode: RichMode; onFailure(message: string): void; /** The view mounted (the editor's preview clears its error). */ onReady?(): void}): React.ReactElement {
   const signature = useRichThemeSignature();
+  const bars = mode === 'inline' ? plan.inlineBars : undefined;
   const host = useRef<HTMLDivElement>(null);
   const [mounted, setReady] = useState(false);
   const [tooltip, setTooltip] = useState<TooltipPayload | null>(null);
@@ -38,7 +39,7 @@ function ChartCanvas({plan, mode, onFailure, onReady}: {plan: ChartPlan; mode: R
     const box = () => { const rect = element.getBoundingClientRect(); return {width: Math.max(160, rect.width), height: Math.max(140, rect.height)}; };
     const cancel = whenIdle(() => {
       const size = box();
-      void mountChart({container: element, spec: withoutTitle(plan.spec), theme: readRichTheme(), width: size.width, height: size.height, onTooltip: setTooltip}).then(mounted => {
+      void mountChart({container: element, ...(bars ? {inlineBars:bars} : {}), spec: withoutTitle(plan.spec), theme: readRichTheme(), width: size.width, height: size.height, onTooltip: setTooltip}).then(mounted => {
         if (!live) { mounted.dispose(); return; }
         handle = mounted; setReady(true); ready.current?.();
         let last = size;
@@ -54,10 +55,10 @@ function ChartCanvas({plan, mode, onFailure, onReady}: {plan: ChartPlan; mode: R
       }, cause => { if (live) failure.current(libraryMessage(cause)); });
     });
     return () => { live = false; cancel(); clearTimeout(resizeTimer); observer?.disconnect(); handle?.dispose(); setReady(false); setTooltip(null); };
-  }, [plan, signature]);
+  }, [plan, signature, bars]);
 
   return <>
-    <div ref={host} className="rich-chart-canvas" data-mode={mode} data-ready={mounted} role="img" aria-label={plan.title || 'Chart'}/>
+    <div ref={host} className="rich-chart-canvas" style={bars ? {height:bars.length*46} : undefined} data-mode={mode} data-ready={mounted} role="img" aria-label={plan.title || 'Chart'}/>
     {!mounted && <div className="rich-chart-loading"><ResourceState kind="loading" label="Drawing chart…" compact rows={2}/></div>}
     {tooltip && createPortal(<div className="rich-tooltip" role="presentation" style={{left: Math.min(tooltip.x + 14, window.innerWidth - 280), top: tooltip.y + 14}}>
       <dl>{tooltip.rows.map(([name, value], index) => <React.Fragment key={index}>{name && <dt>{name}</dt>}<dd>{value}</dd></React.Fragment>)}</dl>

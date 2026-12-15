@@ -10,6 +10,7 @@ import {mix, type RichTheme} from '../../richTheme';
 
 export interface TooltipPayload {x: number; y: number; rows: Array<[string, string]>}
 export interface ChartMount {
+  inlineBars?: import('./inlineBars').BarValue[];
   container: HTMLElement;
   spec: Record<string, unknown>;
   theme: RichTheme;

@@ -20,6 +20,7 @@ export const renderMermaid: RichRenderers['mermaid'] = async (source, theme, sig
 };
 export const mountChart: RichRenderers['chart'] = async mount => {
   if (override.chart) return override.chart(mount);
+  if (mount.inlineBars) return (await import('./components/rich/inlineBars')).mountInlineBars(mount,mount.inlineBars);
   return (await import('./components/rich/chartRender')).mountChart(mount);
 };
 

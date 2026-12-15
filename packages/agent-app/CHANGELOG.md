@@ -5,6 +5,8 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+- Simple bar comparisons render directly in replies, with proportional bars and visible values. Hover or use the keyboard to reach the table, editor and downloads.
+
 - Short workflows appear directly in chat as colored steps and arrows. They reflow in splits. Expand to inspect the original diagram, edit the source or export it.
 
 - Wide diagrams open at a readable size in chat. Scroll to explore or choose Fit diagram for an overview. Folded activity keeps failed tool counts visible even in a split pane.

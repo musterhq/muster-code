@@ -38,11 +38,40 @@ async function run() {
     <section id="steps" style={{width:620}}>
       <MessageBody text={'```mermaid\nflowchart LR\n A[Request] --> B[Plan] --> C[Execute] --> D[Review]\n```'}/>
     </section>
+    <section id="comparison" style={{width:600}}>
+      <MessageBody text={'Here are the order counts.\n\n```chart\n{"type":"bar","title":"Order counts","x":"batch","y":"orders","data":[{"batch":"A","orders":3},{"batch":"B","orders":5},{"batch":"C","orders":2},{"batch":"D","orders":0}]}\n```'}/>
+    </section>
   </main>);
   await wait(()=>document.querySelectorAll('.rich-stage > svg').length===3);
   const el=(selector:string)=>document.querySelector<HTMLElement>(selector)!;
   const errors:string[]=[];
   if(params.get('mode')!=='capture') {
+    // Spec: MUS-SPEC-21-956A (docs/spec/clauses/21-visuals-and-artifacts.md#mus-spec-21-956a)
+    await check('bar values read directly in the reply and keep exact proportions after resizing',async()=>{
+      const host=el('#comparison');
+      await wait(()=>host.querySelector('[data-ready=true] svg'));
+      const card=getComputedStyle(el('#comparison .rich-block'));
+      if(parseFloat(card.borderTopWidth) || card.backgroundColor!=='rgba(0, 0, 0, 0)') throw Error('Chart still has a card');
+      const header=el('#comparison .rich-head');
+      if(matchMedia('(hover:hover)').matches && !host.matches(':hover') && getComputedStyle(header).opacity!=='0') throw Error('Toolbar still visible at rest');
+      for(const width of [600,320]){
+        host.style.width=width+'px';
+        await wait(()=>Math.abs(Number(el('#comparison svg[data-bars]')?.getAttribute('width'))-el('#comparison .rich-chart-canvas').clientWidth)<2);
+        const svg=el('#comparison svg[data-bars]');
+        const bars=[...svg.querySelectorAll('rect')].map(bar=>bar.getBoundingClientRect().width);
+        if(bars.length!==4 || Math.abs(bars[0]/bars[1]-.6)>.005 || Math.abs(bars[2]/bars[1]-.4)>.005 || bars[3]!==0) throw Error('Wrong proportions '+bars);
+        if([...svg.querySelectorAll('text')].map(text=>text.textContent).join()!=='A,3,B,5,C,2,D,0') throw Error('Missing data labels');
+        if(svg.getBoundingClientRect().right>host.getBoundingClientRect().right+1) throw Error('Overflow');
+      }
+      const radios=host.querySelectorAll<HTMLButtonElement>('[role=radio]');
+      radios[1].focus();radios[1].click();
+      await wait(()=>host.querySelector('tbody')?.textContent==='A3B5C2D0');
+      radios[0].click();await wait(()=>host.querySelector('svg[data-bars]'));
+      el('#comparison [aria-label="Full screen"]').click();
+      await wait(()=>el('.rich-full .rich-chart-canvas[data-ready=true] svg'));
+      el('.rich-full [aria-label="Close full screen"]').click();
+      await wait(()=>!el('.rich-full'));
+    }).catch(e=>errors.push(String(e)));
     // Spec: MUS-SPEC-21-947A (docs/spec/clauses/21-visuals-and-artifacts.md#mus-spec-21-947a)
     await check('a short workflow reflows in a split without losing a step or its original',async()=>{
       const section=el('#steps'), frame=el('#steps .rich-viewport');

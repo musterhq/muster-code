@@ -148,3 +148,17 @@
 .rich-edit-bar button.is-primary { background: var(--text); border-color: transparent; color: var(--bg); }
 .rich-edit-bar button.is-primary:hover:not(:disabled) { background: color-mix(in srgb, var(--text) 88%, transparent); }
 @container (max-width: 520px) { .rich-edit-split { grid-template-columns: minmax(0, 1fr); max-height: none; } .rich-edit-source { border-right: 0; border-bottom: 1px solid var(--hairline); } }
+
+/* In a message the plot sits directly on the reading surface. The same controls are
+   reachable by tab, pointer and touch. Table, editor and error states keep their chrome. */
+.rich-block[data-variant='inline'][data-kind='chart'][data-status='ready']:has(.rich-chart[data-view='chart']):not(:has(.rich-edit)) {
+  background:transparent; border:0; border-radius:0; margin-block:0;
+  & .rich-chart { padding:0; }
+  & .rich-head { order:1; border:0; padding:0; justify-content:flex-end; flex-wrap:wrap; }
+  & .rich-head > :not(.rich-actions) { display:none; }
+  & .rich-actions { flex-wrap:wrap; flex-shrink:1; justify-content:flex-end; }
+  & .rich-chart-loading { background:var(--bg); }
+  @media (hover:hover) {
+    &:not(:hover,:focus-within,:has([data-popup-open])) .rich-head { opacity:0; }
+  }
+}
