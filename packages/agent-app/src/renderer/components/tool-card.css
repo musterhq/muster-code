@@ -45,6 +45,8 @@
 
 /* Chevron follows the text (not the far edge) and appears on hover/focus/open. */
 .tool-chevron { flex: none; color: var(--text-faint); opacity: 0; transition: opacity 140ms ease, transform 180ms cubic-bezier(.2,.8,.2,1); }
+/* Keep disclosure discoverable without requiring a pointer or an open row. */
+.tool-row-head > .tool-chevron, .activity-summary > .tool-chevron { opacity: .72; }
 .tool-row-head:hover > .tool-chevron, .tool-row-head:has(.tool-row-hit:focus-visible) > .tool-chevron { opacity: .9; }
 .tool-row-card[data-open] > .tool-row-head > .tool-chevron, [aria-expanded='true'] > .tool-chevron { opacity: .9; transform: rotate(90deg); }
 @media (hover: none) { .tool-chevron { opacity: .6; } }

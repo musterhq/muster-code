@@ -5,6 +5,8 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+- Reply text and activity now line up with the composer as you resize the workspace, even in narrow splits. Arrows show which actions can expand before you hover.
+
 - **The in-app browser can copy your Chrome sign-ins (macOS).** Each Chrome profile is copied into its own store in Muster, so two accounts on the same site never share a cookie jar, and a page opens in the store that holds a sign-in for it. macOS asks once whether Muster may read Chrome’s sign-in key; if you say no, nothing is copied. Cookie values are written straight into the store and never kept, logged or shown; only host names are remembered. This part adds the copying and the routing behind it; the Settings screen to start a copy comes next.
 
 - `git push`, `git fetch`, `gh` and commit authors in agent shells and the terminal now use the GitHub account that can reach the repository's owner, with gh's active account left unchanged. A refused push names the account and the next try uses another one. Your own git config is never edited.

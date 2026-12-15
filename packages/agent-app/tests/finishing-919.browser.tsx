@@ -72,6 +72,7 @@ async function run() {
   const store = await import('../src/renderer/store');
   const {Sidebar} = await import('../src/renderer/components/Sidebar');
   const {Workspace} = await import('../src/renderer/components/Workspace');
+  const {Composer} = await import('../src/renderer/components/Composer');
   const {Timeline} = await import('../src/renderer/components/ChatView');
   const {ActivityGroup} = await import('../src/renderer/components/ActivityGroup');
   const {AppGlyph} = await import('../src/renderer/components/AppGlyph');
@@ -102,6 +103,7 @@ async function run() {
       <main className="center" style={{display:'flex',flexDirection:'column',flex:1,minWidth:0}}>
         <header className="chat-head"><span className="chat-head-title">{chat.title}</span></header>
         <Timeline chatId={chat.id} items={items}/>
+        <Composer chat={store.getState().snapshot!.chats[0]!}/>
         <div id="standalone-mark" style={{padding:8}}><AppGlyph app="Mail" target="computer"/></div>
         <div id="running-activity" style={{padding:8}}><ActivityGroup items={tools.map((tool, i) => step(10 + i, tool, i === 2 ? 'running' : 'completed'))}/></div>
       </main>
@@ -113,6 +115,13 @@ async function run() {
   if (capture) {
     // Review captures (scripts pass mode=capture): one state per shot, no assertions.
     const shot = params.get('shot');
+    if (shot === 'reading') {
+      el('.center').style.flex = `0 0 ${params.get('width')}px`;
+      el('.workspace').style.flex = '1';
+      el('#standalone-mark').hidden = el('#running-activity').hidden = true;
+      await atRest();
+      if (el('.turn-worked').getAttribute('aria-expanded') === 'false') el('.turn-worked').click();
+    }
     if (shot === 'activity') el('.activity-group .activity-summary').click();
     if (shot === 'tabs') { store.activateTab(`files:${folder.id}`); await settle(); await settle(); el('#resource-tab-browser\\:demo').parentElement!.querySelector<HTMLElement>('.workspace-tab-close')!.focus(); }
     if (shot === 'sidebar') el('[data-folder-id="demo"] .nav-disclosure').focus();
@@ -120,6 +129,37 @@ async function run() {
     (globalThis as any).testResult = {ok:true, capture:shot};
     return;
   }
+
+  // Spec: MUS-SPEC-01-938A (docs/spec/clauses/01-chat-and-composer.md#mus-spec-01-938a)
+  await check('the chat and composer share a reading column as the workspace resizes', async () => {
+    const group = el('#running-activity .activity-summary');
+    if (group.getAttribute('aria-expanded') !== 'true') group.click();
+    await atRest();
+    const arrow = el('#running-activity .tool-row-head .tool-chevron');
+    expect(Number(getComputedStyle(arrow).opacity) >= 0.6, 'tool disclosure is invisible until hover');
+    group.click();
+    await atRest();
+    expect(Number(getComputedStyle(el('#running-activity .activity-summary .tool-chevron')).opacity) >= 0.6, 'group disclosure is invisible until hover');
+    group.click();
+    await atRest();
+    const center = el('.center'), previous = center.style.flex;
+    const input = el('.composer-input') as HTMLTextAreaElement;
+    const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value')!.set!;
+    setter.call(input,'Keep this draft');
+    input.dispatchEvent(new Event('input',{bubbles:true}));
+    try {
+      for (const width of [400,780,960]) {
+        center.style.flex = `0 0 ${width}px`;
+        await atRest();
+        const inset = rect(el('.timeline-row .msg-assistant .md-body')).left - rect(input).left - parseFloat(getComputedStyle(input).paddingLeft);
+        expect(near(inset,0), `reply inset at ${width}px was ${inset}px`);
+        expect(input.value === 'Keep this draft' && !input.disabled && input.isConnected, 'draft lost on resize');
+      }
+    } finally {
+      center.style.flex = previous;
+      await atRest();
+    }
+  });
 
   // Spec: MUS-SPEC-15-919A (docs/spec/clauses/15-settings-and-themes.md#mus-spec-15-919a)
   await check('expand mixed activity and inspect a browser step', async () => {
@@ -238,7 +278,7 @@ async function run() {
       expect(moving.some(entry => entry.startsWith('.workspace-tab-close')), 'without a preference the close button should fade');
     }
   });
-  (globalThis as any).testResult = {ok:failures.length === 0 && faults.length === 0 && passed.length === 4, passed:passed.length, failures, faults, motion:reduced() ? (html.dataset.motion === 'reduce' ? 'app' : 'system') : 'normal', theme:html.dataset.theme};
+  (globalThis as any).testResult = {ok:failures.length === 0 && faults.length === 0 && passed.length === 5, passed:passed.length, failures, faults, motion:reduced() ? (html.dataset.motion === 'reduce' ? 'app' : 'system') : 'normal', theme:html.dataset.theme};
 }
 const rect = (node:Element) => node.getBoundingClientRect();
 run().catch(error => { (globalThis as any).testResult = {ok:false, failures, faults, error:String(error?.stack ?? error)}; });

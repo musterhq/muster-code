@@ -15,6 +15,7 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-01-938A](01-chat-and-composer.md#mus-spec-01-938a) | The transcript follows the composer at wide and split widths without losing the draft. | [`the chat and composer share a reading column as the workspace resizes`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
 | [MUS-SPEC-01-95A](01-chat-and-composer.md#mus-spec-01-95a) | An imported Codex chat and an imported Claude Code chat each record the model and provider their own session ran, in the import note. | [`an imported chat records the model and provider its own session ran`](../../../packages/agent-app/tests/conversation-import.test.ts) |
 | [MUS-SPEC-01-95B](01-chat-and-composer.md#mus-spec-01-95b) | The imported-chat note shows the session model and provider as plain text, with no control to change them. | [`the imported chat note shows the session model and provider read-only`](../../../packages/agent-app/tests/import-origin-dom.tsx) |
 | [MUS-SPEC-01-554A](01-chat-and-composer.md#mus-spec-01-554a) | The message box has `dir="auto"`, so it follows the direction of what is typed (the draft here is Arabic). | [`the message field follows the direction of what is typed`](../../../packages/agent-app/tests/composer-rtl-dom.tsx) |
@@ -480,4 +481,15 @@ Boundaries:
 - Test: `packages/agent-app/tests/follow-up-401-dom.tsx::a divider marks the message where the model or effort changed`
 - Environment: Real Timeline in a DOM suite (linkedom); no network.
 - Known gaps: Messages sent before this change carry no record, so they never get a divider. The model name comes from the provider list loaded at the time; a model no longer listed shows its id.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-01-938a"></a>
+#### MUS-SPEC-01-938A: The chat and composer share a reading column as the workspace resizes
+
+- Precondition: A chat with a reply and a draft beside an open workspace.
+- Action: Resize the conversation between 400, 780 and 960 pixels.
+- Expected result: Reply text aligns with the composer input text, the draft survives, and the input remains editable. Collapsed activity and its individual actions show disclosure arrows before hover.
+- Test: `packages/agent-app/tests/finishing-919.browser.tsx::the chat and composer share a reading column as the workspace resizes`
+- Environment: Headless Chrome with both desktop themes and reduced motion.
+- Known gaps: Synthetic chat and browser.
 - Evidence: UNVERIFIED

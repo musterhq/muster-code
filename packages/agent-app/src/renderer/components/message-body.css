@@ -212,7 +212,6 @@
 .mention-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (max-width: 620px) {
   .timeline-row .msg-user { max-width: 92%; }
-  .timeline-row .msg-assistant { padding-inline: 2px; }
 }
 @media (prefers-reduced-motion: reduce) { .msg-actions, .md-copy { transition: none; } }
 
