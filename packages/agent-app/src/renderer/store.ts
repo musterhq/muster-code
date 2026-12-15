@@ -181,7 +181,7 @@ try { settingsCacheMissing = !localStorage.getItem(SETTINGS_CACHE); } catch {}
 function readLocal(key: string): string | null {
   try { return localStorage.getItem(key); } catch { return null; }
 }
-export const NAV_DEFAULT = 264;
+export const NAV_DEFAULT = 280;
 export const NAV_MIN = 180;
 export const NAV_MAX = 320;
 

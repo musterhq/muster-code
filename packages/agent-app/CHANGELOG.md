@@ -5,7 +5,7 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
-- Sort and search sit beside the sidebar heading. The resource toggle follows the outer edge. Document controls now distinguish successful copies from clipboard errors.
+- Open conversation actions from the chat title. Sort and search sit beside the sidebar heading. The resource toggle follows the outer edge. Document controls now distinguish successful copies from clipboard errors.
 
 - The window toolbar groups history beside the sidebar controls. Narrow conversations keep secondary actions in the menu to leave room for the title. Chat titles and the sidebar heading have clearer emphasis. Saved sidebar widths are unchanged.
 

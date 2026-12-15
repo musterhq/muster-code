@@ -47,9 +47,9 @@
   --control-compact: 30px;
   --control-standard: 34px;
   /* Sidebar density: legible Codex-scale rows with a reserved trailing zone (age ⇄ hover actions). */
-  --sidebar-row-h: 30px;
-  --sidebar-font: var(--fs-13);
-  --sidebar-label: var(--fs-12);
+  --sidebar-row-h: 32px;
+  --sidebar-font: var(--fs-14);
+  --sidebar-label: var(--fs-13);
   --sidebar-badge: var(--fs-11);
   --sidebar-trail-w: 66px;
   /* UX-19 theme tokens: overlays are rgb(var(--fg-rgb) / a), so they invert with the theme. */
@@ -289,8 +289,6 @@ textarea:focus-visible {
 :root:not([data-theme-id]):not([data-theme='light']) .nav {
   --text-dim: rgb(255 255 255 / 78%);
   --text-faint: rgb(255 255 255 / 54%);
-  --sidebar-font: var(--fs-14);
-  --sidebar-row-h: 32px;
   background-image: none;
 }
 :root:not([data-theme-id]):not([data-theme='light']) .nav :is(.nav-toolbar .tool-button, .nav-footer-action) > svg {
@@ -956,10 +954,10 @@ textarea:focus-visible {
 .nav { padding-top: 48px; overflow: hidden; }
 .nav-inner { height: 100%; min-height: 0; }
 .nav-toolbar { flex-direction: column; align-items: stretch; gap: 2px; padding: 0 0 12px; }
-.nav-toolbar .tool-button { width: 100%; min-height: 32px; padding: 6px 10px; font-size: var(--sidebar-font); }
+.nav-toolbar .tool-button { width: 100%; min-height: 32px; gap:10px; padding: 6px 9px; font-size: var(--sidebar-font); }
 .nav-scroll { flex: 1; min-height: 0; overflow: auto; }
 .nav-footer { display: grid; gap: 2px; flex: none; padding: 10px 0 2px; border-top: 1px solid var(--hairline); }
-.nav-footer-action { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 32px; padding: 6px 10px; border-radius: var(--radius-8); color: var(--text-dim); font-size: var(--font-control); text-align: left; }
+.nav-footer-action { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 32px; padding: 6px 9px; border-radius: var(--radius-8); color: var(--text-dim); font-size: var(--sidebar-font); text-align: left; }
 .nav-footer-action span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nav-footer-update { color: var(--accent); }
 .nav-footer-update[data-phase="downloading"], .nav-footer-update[data-phase="installing"] { color: var(--text-dim); }
@@ -968,7 +966,7 @@ textarea:focus-visible {
 .chat-row { min-height: var(--sidebar-row-h); font-size: var(--sidebar-font); position: relative; }
 .chat-row-main { align-self: stretch; min-height: var(--sidebar-row-h); padding: 0 calc(var(--sidebar-trail-w) + 6px) 0 8px; border-radius: inherit; }
 .chat-row .chat-rename { margin: 0 6px; }
-.nav-block { margin-top: 14px; }
+.nav-block { margin-top: 10px; }
 .nav-heading { display: flex; align-items: center; gap: 2px; min-height: 26px; padding: 0 4px 2px 8px; color: var(--text-faint); font-size: var(--sidebar-label); font-weight: 500; }
 .nav-heading-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nav-heading .nav-sort-trigger { margin: 0; }
