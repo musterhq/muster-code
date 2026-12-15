@@ -1,0 +1,12 @@
+.inline-workflow { display:block; width:100%; padding:0; border:0; background:none; cursor:zoom-in; touch-action:manipulation; }
+.inline-workflow .rich-stage { display:block; }
+.inline-workflow .rich-stage > svg { height:auto; }
+.inline-workflow .rich-stage .node > svg { width:24px; height:24px; color:inherit; }
+.inline-workflow .nodeLabel { font:500 var(--fs-14) var(--ui); fill:var(--text); }
+.inline-workflow .workflow-edge-label { font:500 var(--fs-12) var(--ui); fill:var(--text-dim); }
+.rich-block[data-variant='inline']:has(.inline-workflow) { background:transparent; border:0; border-radius:0; }
+.rich-block[data-variant='inline']:has(.inline-workflow) .rich-head { order:1; justify-content:center; border:0; padding:0; }
+.rich-block[data-variant='inline']:has(.inline-workflow) .rich-head > :not(.rich-actions) { display:none; }
+@media (hover:hover) {
+  .rich-block[data-variant='inline']:has(.inline-workflow):not(:hover,:focus-within) .rich-head { opacity:0; }
+}

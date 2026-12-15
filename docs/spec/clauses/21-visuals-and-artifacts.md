@@ -18,6 +18,7 @@ A PR that changes this area adds its cases here first: one row in this table, th
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-21-947A](21-visuals-and-artifacts.md#mus-spec-21-947a) | Short workflows reflow as labeled icons and preserve the original graph. | [`a short workflow reflows in a split without losing a step or its original`](../../../packages/agent-app/tests/reading.browser.tsx) |
 | [MUS-SPEC-21-946B](21-visuals-and-artifacts.md#mus-spec-21-946b) | A branching workflow fits the reading column. | [`the complete order workflow fits inline with readable labels`](../../../packages/agent-app/tests/reading.browser.tsx) |
 | [MUS-SPEC-21-930A](21-visuals-and-artifacts.md#mus-spec-21-930a) | The original drawing scrolls inside the card. Fit shows every node. Restoring size leaves source and expansion available. | [`Wide diagrams stay readable in a split chat`](../../../packages/agent-app/tests/reading.browser.tsx) |
 | [MUS-SPEC-21-43A](21-visuals-and-artifacts.md#mus-spec-21-43a) | "Back to chat" on a side chat opens its parent conversation and keeps the side chat tab open. | [`Back to chat opens the parent conversation and keeps the side chat tab`](../../../packages/agent-app/tests/side-chat-back-dom.tsx) |
@@ -1567,4 +1568,15 @@ An MCP tool can declare an interactive UI (the MCP Apps extension, spec version 
 - Test: `packages/agent-app/tests/reading.browser.tsx::the complete order workflow fits inline with readable labels`
 - Environment: Chrome with the actual diagram renderer.
 - Known gaps: Arbitrarily wide graphs still need the overview or scrolling.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-21-947a"></a>
+#### MUS-SPEC-21-947A: Short workflows read directly in a reply
+
+- Precondition: A simple workflow and a decision with a return path.
+- Action: Narrow the conversation, inspect the steps and branch labels, then show code and expand.
+- Expected result: All steps have legible labels and colored icons. The workflow has no card border or horizontal clipping. Both outcomes and the return path remain present. The original source and full diagram are reachable.
+- Test: `packages/agent-app/tests/reading.browser.tsx::a short workflow reflows in a split without losing a step or its original`
+- Environment: Chromium, real diagram engine and both themes.
+- Known gaps: Complex or styled graphs retain their authored diagram.
 - Evidence: UNVERIFIED
