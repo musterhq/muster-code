@@ -15,6 +15,7 @@ import {SwipeRow} from '../components/SwipeRow';
 import {EdgeFade, Glass} from '../components/v3';
 import {font, space, themed, type, useTheme, type Palette} from '../theme';
 import {Stat} from './ChangesScreen';
+import {useAdaptiveFrame} from '../adaptiveFrame';
 
 /** Widths from this up show the split diff (a phone in landscape, a tablet). */
 export const SPLIT_WIDTH = 600;
@@ -63,12 +64,12 @@ function Line({line, at, palette}: {line: MobileDiffLine; at: number; palette: A
   );
 }
 
-function Half({line, side, palette, testID}: {line?: MobileDiffLine; side: 'old' | 'new'; palette: Array<[string, string]>; testID: string}) {
+function Half({line, side, palette, testID, paneWidth}: {paneWidth?:number; line?: MobileDiffLine; side: 'old' | 'new'; palette: Array<[string, string]>; testID: string}) {
   const styles = useStyles(), c = useTheme();
-  if (!line) return <View testID={testID} style={[styles.half, {backgroundColor: c.surface}]} />;
+  if (!line) return <View testID={testID} style={[styles.half, paneWidth?{flex:0,width:paneWidth}:null, {backgroundColor: c.surface}]} />;
   const tint = line.k === 'a' ? c.addBg : line.k === 'd' ? c.delBg : undefined;
   return (
-    <View testID={testID} style={[styles.half, tint ? {backgroundColor: tint} : null]}>
+    <View testID={testID} style={[styles.half, paneWidth?{flex:0,width:paneWidth}:null, tint ? {backgroundColor: tint} : null]}>
       <Text style={styles.number}>{String((side === 'old' ? line.old : line.n) ?? '')}</Text>
       <Code line={line} palette={palette} c={c} />
     </View>
@@ -100,9 +101,11 @@ function rowsOf(lines: MobileDiffLine[], hunks: MobileHunk[], split: boolean): R
 
 export function DiffScreen({connection, chatId, path, width: given}: {connection: MobileConnection; chatId: string; path: string; width?: number}) {
   const styles = useStyles(), c = useTheme();
+  const pane = useAdaptiveFrame();
   const window = useWindowDimensions();
   const width = given ?? window.width;
-  const split = width >= SPLIT_WIDTH;
+  const book = pane.fold?.orientation==='vertical' && pane.rail>0 && pane.gap>0;
+  const split = book || width - Math.abs(pane.inset) >= SPLIT_WIDTH;
   const canAct = useAccess(connection) === 'act';
   const [page, setPage] = useState<MobileDiffPage | null>(null);
   const [lines, setLines] = useState<MobileDiffLine[]>([]);
@@ -181,7 +184,7 @@ export function DiffScreen({connection, chatId, path, width: given}: {connection
   };
   if (page && (page.binary || page.tooLarge)) return <View style={styles.screen}><Text style={styles.note}>{page.binary ? `This is a binary file. Open it on ${connection.desktopName}.` : `Too large to show here. Open it on ${connection.desktopName}.`}</Text></View>;
   return (
-    <View style={styles.screen}>
+    <View ref={pane.ref} onLayout={pane.onLayout} testID="diff-frame" style={[styles.screen, book?null:pane.singleStyle]}>
       {page ? <View style={styles.head}>
         <Stat adds={page.adds} dels={page.dels} />
         <Text style={styles.headText}>{hunks.length === 1 ? '1 change' : `${hunks.length} changes`}</Text>
@@ -207,13 +210,13 @@ export function DiffScreen({connection, chatId, path, width: given}: {connection
         renderItem={({item: row, index}) => row.kind === 'pill' ? pill(row.h)
           : row.kind === 'line' ? <Line line={lines[row.at]!} at={row.at} palette={page?.palette ?? []} />
           : <View testID={`split-${index - rows.slice(0, index + 1).filter(entry => entry.kind === 'pill').length}`} style={styles.pair}>
-              <Half line={row.left === undefined ? undefined : lines[row.left]} side="old" palette={page?.palette ?? []} testID="split-left" />
-              <View style={styles.seam} />
+              <Half line={row.left === undefined ? undefined : lines[row.left]} side="old" palette={page?.palette ?? []} testID="split-left" paneWidth={book?pane.rail:undefined} />
+              <View style={[styles.seam,book?{width:pane.gap,backgroundColor:c.background}:null]} />
               <Half line={row.right === undefined ? undefined : lines[row.right]} side="new" palette={page?.palette ?? []} testID="split-right" />
             </View>}
       />
       <EdgeFade edge="bottom" height={130} />
-      {hunks.length ? <Glass radius={30} style={styles.toolbar}>
+      {hunks.length ? <Glass radius={30} style={[styles.toolbar,book?{left:pane.rail+pane.gap+space.s}:null]}>
         <Pressable accessibilityRole="button" accessibilityLabel="Previous change" disabled={focus <= 0} onPress={() => move(focus - 1)} style={styles.tool}><Icon name="chevU" size={22} color={focus <= 0 ? c.faint : c.text} stroke={2.4} /></Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel="Next change" disabled={focus >= hunks.length - 1} onPress={() => move(focus + 1)} style={styles.tool}><Icon name="chevD" size={22} color={focus >= hunks.length - 1 ? c.faint : c.text} stroke={2.4} /></Pressable>
         <Text style={styles.position}>{`${Math.min(focus, hunks.length - 1) + 1} of ${hunks.length}`}</Text>
@@ -238,12 +241,12 @@ const useStyles = themed(c => StyleSheet.create({
   pill: {flexDirection: 'row', alignItems: 'center', gap: 6, height: 30, borderRadius: 15, paddingHorizontal: 11},
   pillText: {fontSize: 13, lineHeight: 18, fontWeight: '600', fontFamily: font.mono},
   pillMeta: {color: c.faint, ...type.footnote},
-  line: {flexDirection: 'row', paddingRight: space.m},
+  line: {flexDirection: 'row', paddingRight: space.m, minWidth: 0},
   number: {width: 38, paddingRight: 10, textAlign: 'right', color: c.faint, fontSize: 12, lineHeight: 21, fontFamily: font.mono},
   sign: {width: 14, color: c.faint, ...type.code},
-  code: {flex: 1, color: c.text, ...type.code},
-  pair: {flexDirection: 'row'},
-  half: {flex: 1, flexDirection: 'row', paddingRight: space.s},
+  code: {flex: 1, minWidth: 0, color: c.text, ...type.code},
+  pair: {flexDirection: 'row', minWidth: 0},
+  half: {flex: 1, minWidth: 0, flexDirection: 'row', paddingRight: space.s},
   seam: {width: StyleSheet.hairlineWidth, backgroundColor: c.border},
   footer: {color: c.muted, ...type.footnote, textAlign: 'center', paddingVertical: space.m},
   toolbar: {position: 'absolute', left: space.card, right: space.card, bottom: 34, height: 60, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: space.s, zIndex: 6},

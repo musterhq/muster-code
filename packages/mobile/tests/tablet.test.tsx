@@ -18,6 +18,7 @@ test('width classes pick the layout, and an expanded window shows the sidebar, a
   const props = {computers, selectedId: 'studio', showAll: false, onSelect: () => undefined, onShowAll: () => undefined, onPair: () => undefined};
   const view = await render(<TabletShell width={1194} {...props} />);
   await layOutTimeline('chats-list');
+  await layOutRows('chats-list');
   const sidebar = within(screen.getByTestId('tablet-sidebar'));
   expect(await sidebar.findByText('Migrate session store')).toBeTruthy();
   expect(screen.getByTestId('inspector')).toBeTruthy();
@@ -31,7 +32,26 @@ test('width classes pick the layout, and an expanded window shows the sidebar, a
   expect(screen.queryByTestId('tablet-sidebar')).toBeNull();
   expect(screen.getByText('Appends now go through XADD.')).toBeTruthy();
   await view.rerender(<TabletShell width={390} {...props} />);
+  expect(screen.getByTestId('chat-column')).toBeTruthy();
+  expect(screen.getByText('Appends now go through XADD.')).toBeTruthy();
+  await fireEvent.press(screen.getByLabelText('Back to chats'));
   expect(screen.queryByTestId('chat-column')).toBeNull();
   expect(screen.queryByTestId('inspector')).toBeNull();
   expect(screen.getByLabelText(/^Computer: Studio Mac, LAN/)).toBeTruthy();
+});
+
+// Spec: MUS-SPEC-23-1029A (docs/spec/clauses/23-mobile.md#mus-spec-23-1029a)
+test('compact split layouts keep side panes shrinkable at foldable cover widths', async () => {
+  const connection = fakeConnection({'chats.list': {chats: [chat]}, 'needs.list': {needs: []}});
+  const computers: ComputerView[] = [{id: 'studio', name: 'Studio Mac', path: 'lan', access: 'act', connection}];
+  const view = await render(<TabletShell width={1194} computers={computers} selectedId="studio" showAll={false} onSelect={() => undefined} onShowAll={() => undefined} onPair={() => undefined} />);
+  const sidebar = screen.getByTestId('tablet-sidebar'), inspector = screen.getByTestId('inspector');
+  expect(StyleSheet.flatten(sidebar.props.style)).toEqual(expect.objectContaining({minWidth: 0, width: 320}));
+  expect(StyleSheet.flatten(inspector.props.style)).toEqual(expect.objectContaining({minWidth: 0, width: 320}));
+  expect(StyleSheet.flatten(screen.getByTestId('chat-column').props.style)).toEqual(expect.objectContaining({minWidth: 0}));
+  await view.rerender(<TabletShell width={390} computers={computers} selectedId="studio" showAll={false} onSelect={() => undefined} onShowAll={() => undefined} onPair={() => undefined} />);
+  expect(screen.queryByTestId('tablet-sidebar')).toBeNull();
+  await view.rerender(<TabletShell width={1194} computers={computers} selectedId="studio" showAll={false} onSelect={() => undefined} onShowAll={() => undefined} onPair={() => undefined} />);
+  expect(screen.getByTestId('tablet-sidebar')).toBeTruthy();
+  await view.unmount();
 });

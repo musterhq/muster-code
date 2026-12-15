@@ -23,6 +23,7 @@ test('pairs from a pasted link and rejects a malformed one', async () => {
   await fireEvent.press(screen.getByText('Pair'));
   expect(await screen.findByText('123 456')).toBeTruthy();
   expect(screen.getByText(/confirm it on your computer/i)).toBeTruthy();
+  expect(screen.queryByText('Hosted workspace')).toBeNull();
   expect(pairWith).toHaveBeenCalledWith(link);
   expect(await store.load()).toBeNull();
   await act(async () => { confirm(); });
@@ -65,4 +66,21 @@ test('a second scan or Pair press while pairing is in flight is ignored and neve
   expect(screen.queryByText('123 456')).toBeNull();
   expect(screen.getByText('Fake scanner')).toBeTruthy();
   expect(screen.getByText('Pair')).toBeTruthy();
+});
+
+// Spec: MUS-SPEC-23-1034A (docs/spec/clauses/23-mobile.md#mus-spec-23-1034a)
+test('recreating a paired activity reconnects instead of consuming its one-time link again',async()=>{
+ const secure=memorySecureStore(),pairWith=jest.fn(async()=>({record,checkCode:'123456',confirmed:Promise.resolve()}));
+ const initialLink=formatPairingLink(link);
+ const view=await render(<PairScreen initialLink={initialLink} store={createPairingStore(secure)} pairWith={pairWith}/>);
+ await screen.findByText('Paired with Studio Mac');
+ await view.unmount();
+ const resume=jest.fn(),done=jest.fn();
+ const restored=await render(<PairScreen initialLink={initialLink} store={createPairingStore(secure)} pairWith={pairWith} onPaired={resume} onDone={done}/>);
+ await waitFor(()=>expect(done).toHaveBeenCalled());
+ expect(resume).toHaveBeenCalledWith(record);
+ expect(pairWith).toHaveBeenCalledTimes(1);
+ await restored.unmount();
+ await render(<PairScreen initialLink={formatPairingLink({...link,code:'d'.repeat(43)})} store={createPairingStore(secure)} pairWith={pairWith}/>);
+ await waitFor(()=>expect(pairWith).toHaveBeenCalledTimes(2));
 });

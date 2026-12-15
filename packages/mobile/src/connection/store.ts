@@ -1,13 +1,19 @@
 /** Pairing records in secure storage (#326): Keychain on iOS, Keystore-backed storage on Android, via expo-secure-store,
  *  readable only while the phone is unlocked and never in backups. */
-import {cleanLanAddresses, type PairedRecord} from '../shared';
+import {sha256} from '@noble/hashes/sha2.js';
+import {bytesToHex} from '@noble/hashes/utils.js';
+import {cleanLanAddresses, type PairingLink, type PairedRecord} from '../shared';
 
 export interface SecureStoreLike {
   getItemAsync(key: string): Promise<string | null>;
   setItemAsync(key: string, value: string): Promise<void>;
   deleteItemAsync(key: string): Promise<void>;
 }
+const receiptKey=(route:string)=>'muster.confirmed.v1.'+route;
+const fingerprint=(link:PairingLink)=>bytesToHex(sha256(new TextEncoder().encode(JSON.stringify([link.route,link.desktopKey,link.relayUrl,link.code]))));
 export interface PairingStore {
+  confirmedLink?(link:PairingLink):Promise<PairedRecord|null>;
+  rememberLink?(link:PairingLink):Promise<void>;
   load(): Promise<PairedRecord | null>;
   save(record: PairedRecord): Promise<void>;
   clear(): Promise<void>;
@@ -63,10 +69,19 @@ export function createComputerStore(secure: SecureStoreLike): ComputerStore {
   });
   const remove = (id: string) => serial(async () => {
     await secure.deleteItemAsync(recordKey(id));
+    await secure.deleteItemAsync(receiptKey(id));
     await secure.setItemAsync(INDEX_KEY, JSON.stringify((await migrate()).filter(entry => entry !== id)));
   });
   return {
     list, remove,
+    async confirmedLink(link){
+      if(!SAFE_ID.test(link.route)||await secure.getItemAsync(receiptKey(link.route))!==fingerprint(link))return null;
+      const saved=(await list()).find(r=>r.route===link.route);
+      return saved?.desktopKey===link.desktopKey&&saved.relayUrl===link.relayUrl?saved:null;
+    },
+    async rememberLink(link){
+      if(SAFE_ID.test(link.route))await secure.setItemAsync(receiptKey(link.route),fingerprint(link));
+    },
     async load() { return (await list())[0] ?? null; },
     save: record => serial(async () => {
       if (!SAFE_ID.test(record.route)) throw new Error('That pairing record is not valid.');

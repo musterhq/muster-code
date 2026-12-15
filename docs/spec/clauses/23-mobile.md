@@ -28,6 +28,17 @@ Boundaries:
 | Case | What the assertions check | Test |
 |---|---|---|
 | [MUS-SPEC-23-1016C](23-mobile.md#mus-spec-23-1016c) | Approve a signed inbox event over the real relay. | [`paired approval for an incoming event runs the reviewed prompt and clears the phone feed`](../../../packages/agent-app/tests/mobile-326.test.ts) |
+| [MUS-SPEC-23-1021A](23-mobile.md#mus-spec-23-1021a) | Android local alerts are opt-in, require notification permission, and only notify for a live paired reply. | [`local Android alerts are opt-in and only schedule a generic live-session reply notice`](../../../packages/mobile/tests/notifications.test.ts) |
+| [MUS-SPEC-23-1022A](23-mobile.md#mus-spec-23-1022a) | An assistant reply can be shared only after the person presses Share, through the phone's native chooser. | [`a person can share an assistant reply through the native chooser`](../../../packages/mobile/tests/chat-v3.test.tsx) |
+| [MUS-SPEC-23-1024A](23-mobile.md#mus-spec-23-1024a) | Restore a token for the same server and revoke it at sign out. | [`a hosted assistant session survives reopen and clears credentials on sign out`](../../../packages/mobile/tests/hosted-client.test.ts) |
+| [MUS-SPEC-23-1024B](23-mobile.md#mus-spec-23-1024b) | Choose an assistant, read a previous message and send a follow-up to the same thread. | [`a returning phone opens server history and sends a follow-up without a desktop`](../../../packages/mobile/tests/hosted-screen.test.tsx) |
+| [MUS-SPEC-23-1028A](23-mobile.md#mus-spec-23-1028a) | Keep the selected assistant and draft while changing available width or height. | [`a hosted draft survives cover, book, tabletop and iPad window changes`](../../../packages/mobile/tests/hosted-screen.test.tsx) |
+| [MUS-SPEC-23-1029A](23-mobile.md#mus-spec-23-1029a) | Resize the list and inspector without squeezing the conversation out of the window. | [`compact split layouts keep side panes shrinkable at foldable cover widths`](../../../packages/mobile/tests/tablet.test.tsx) |
+| [MUS-SPEC-23-1030B](23-mobile.md#mus-spec-23-1030b) | Position the two panes on opposite sides of an Android fold and account for the app header. | [`book and tabletop postures keep interactive content outside a separating fold`](../../../packages/mobile/tests/folding.test.ts) |
+| [MUS-SPEC-23-1030A](23-mobile.md#mus-spec-23-1030a) | Keep both additions and deletions readable as a narrow window expands. | [`diff layout stays usable across cover, phone landscape and tablet widths`](../../../packages/mobile/tests/diff-screen.test.tsx) |
+| [MUS-SPEC-23-1024C](23-mobile.md#mus-spec-23-1024c) | Reuse an unchanged timeline and download it only when its revision changes. | [`hosted assistant refresh checks the revision before downloading an unchanged timeline`](../../../packages/mobile/tests/hosted-client.test.ts) |
+| [MUS-SPEC-23-1034A](23-mobile.md#mus-spec-23-1034a) | Resume the saved connection on an exact confirmed link and still allow a fresh pairing invitation. | [`recreating a paired activity reconnects instead of consuming its one-time link again`](../../../packages/mobile/tests/pair-screen.test.tsx) |
+| [MUS-SPEC-23-1025A](23-mobile.md#mus-spec-23-1025a) | Hosted workspace accepts a clean HTTPS origin, saves it separately from paired computers, opens it in the browser, and can be forgotten. | [`hosted workspace accepts only a clean HTTPS origin`](../../../packages/mobile/tests/hosted-workspace.test.ts) |
 | [MUS-SPEC-23-1016B](23-mobile.md#mus-spec-23-1016b) | An acting phone can review the actual prompt and access before confirming. | [`an assistant routine shows its prompt and offers one decision on the phone`](../../../packages/mobile/tests/needs-you-screen.test.tsx) |
 | [MUS-SPEC-23-1016A](23-mobile.md#mus-spec-23-1016a) | A phone can read pending assistant work but only acting access can decide. Replaying the decision is refused. | [`a phone reviews an assistant routine once with access rechecked`](../../../packages/agent-app/tests/wave2-automations.test.ts) |
 | [MUS-SPEC-23-1009C](23-mobile.md#mus-spec-23-1009c) | Suppress alerts while reading the assistant. | [`a direct assistant reply alerts a connected phone outside its conversation without repeating inside it`](../../../packages/agent-app/tests/mobile-326.test.ts) |
@@ -180,6 +191,39 @@ Boundaries:
 - Test: `packages/agent-app/tests/mobile-326.test.ts::a phone pairs with the QR link through the relay and is listed read-only`
 - Environment: Node test runner; the real agent service with a fake provider, the dev relay from packages/relay on 127.0.0.1, and a Node phone built from the same MobileClient and Noise code the app uses, with Node crypto.
 - Known gaps: Scanning the QR with a camera is not exercised; the phone is given the link text.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1025a"></a>
+#### MUS-SPEC-23-1025A: hosted workspace stays a browser-only saved entry
+
+- Precondition: The phone has no hosted workspace entry and may have paired computers.
+- Action: Enter an HTTPS origin, open it, reopen the Pair screen, and choose Forget hosted workspace.
+- Expected result: Only a clean HTTPS origin is accepted, the origin is saved independently of paired computers, sign-in opens in the platform browser, and Forget removes the saved entry. No WebView or native account credential is used.
+- Test: `packages/mobile/tests/hosted-workspace.test.ts::hosted workspace accepts only a clean HTTPS origin`
+- Environment: React Native Jest runtime with SecureStore and Linking represented by platform mocks.
+- Known gaps: Browser sign-in and server availability are platform and deployment dependent.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1021a"></a>
+#### MUS-SPEC-23-1021A: local Android alerts are opt-in and generic
+
+- Precondition: An Android phone is paired to a computer and the owner has not enabled local alerts.
+- Action: Enable local alerts, receive an encrypted agent-reply event, then disable the setting.
+- Expected result: Android permission is requested, one generic local notification is scheduled for the live reply, and disabling removes the local opt-in. No APNs/FCM token or hosted push registration is performed.
+- Test: `packages/mobile/tests/notifications.test.ts::local Android alerts are opt-in and only schedule a generic live-session reply notice`
+- Environment: React Native Jest runtime with mocked native notification and secure-storage modules.
+- Known gaps: Background delivery after Android kills the process still requires push credentials and a push relay.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1022a"></a>
+#### MUS-SPEC-23-1022A: sharing an assistant reply is user initiated
+
+- Precondition: A paired phone has an assistant reply visible in a chat.
+- Action: Press Share on the reply.
+- Expected result: The native phone share chooser receives the reply text. No share call occurs without the press, and Muster does not select a recipient or send automatically.
+- Test: `packages/mobile/tests/chat-v3.test.tsx::a person can share an assistant reply through the native chooser`
+- Environment: React Native Jest runtime with the OS Share module mocked.
+- Known gaps: Installed app availability and chooser appearance are platform-specific.
 - Evidence: UNVERIFIED
 
 <a id="mus-spec-23-1b"></a>
@@ -1776,4 +1820,92 @@ Boundaries:
 - Test: `packages/agent-app/tests/mobile-326.test.ts::paired approval for an incoming event runs the reviewed prompt and clears the phone feed`
 - Environment: Encrypted relay, native runtime and scripted provider.
 - Known gaps: Physical device push.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1024a"></a>
+#### MUS-SPEC-23-1024A: a hosted assistant session survives reopen and clears credentials on sign out
+
+- Precondition: A member has an authorized hosted workspace.
+- Action: Reopen the phone app and use the hosted assistant.
+- Expected result: Restore a token for the same server and revoke it at sign out.
+- Test: `packages/mobile/tests/hosted-client.test.ts::a hosted assistant session survives reopen and clears credentials on sign out`
+- Environment: Native component tests and a simulated HTTPS endpoint.
+- Known gaps: Live deployment requires a trusted HTTPS server.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1024b"></a>
+#### MUS-SPEC-23-1024B: a returning phone opens server history and sends a follow-up without a desktop
+
+- Precondition: A member has an authorized hosted workspace.
+- Action: Reopen the phone app and use the hosted assistant.
+- Expected result: Choose an assistant, read a previous message and send a follow-up to the same thread.
+- Test: `packages/mobile/tests/hosted-screen.test.tsx::a returning phone opens server history and sends a follow-up without a desktop`
+- Environment: Native component tests and a simulated HTTPS endpoint.
+- Known gaps: Live deployment requires a trusted HTTPS server.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1028a"></a>
+#### MUS-SPEC-23-1028A: a hosted draft survives cover, book, tabletop and iPad window changes
+
+- Precondition: A phone or tablet has a conversation open.
+- Action: Change the window size or folding posture.
+- Expected result: Keep the selected assistant and draft while changing available width or height.
+- Test: `packages/mobile/tests/hosted-screen.test.tsx::a hosted draft survives cover, book, tabletop and iPad window changes`
+- Environment: Native test renderer with simulated window geometry.
+- Known gaps: Physical folding hardware and iPad testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1029a"></a>
+#### MUS-SPEC-23-1029A: compact split layouts keep side panes shrinkable at foldable cover widths
+
+- Precondition: A phone or tablet has a conversation open.
+- Action: Change the window size or folding posture.
+- Expected result: Resize the list and inspector without squeezing the conversation out of the window.
+- Test: `packages/mobile/tests/tablet.test.tsx::compact split layouts keep side panes shrinkable at foldable cover widths`
+- Environment: Native test renderer with simulated window geometry.
+- Known gaps: Physical folding hardware and iPad testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1030b"></a>
+#### MUS-SPEC-23-1030B: book and tabletop postures keep interactive content outside a separating fold
+
+- Precondition: A phone or tablet has a conversation open.
+- Action: Change the window size or folding posture.
+- Expected result: Position the two panes on opposite sides of an Android fold and account for the app header.
+- Test: `packages/mobile/tests/folding.test.ts::book and tabletop postures keep interactive content outside a separating fold`
+- Environment: Native test renderer with simulated window geometry.
+- Known gaps: Physical folding hardware and iPad testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1030a"></a>
+#### MUS-SPEC-23-1030A: diff layout stays usable across cover, phone landscape and tablet widths
+
+- Precondition: A phone or tablet has a conversation open.
+- Action: Change the window size or folding posture.
+- Expected result: Keep both additions and deletions readable as a narrow window expands.
+- Test: `packages/mobile/tests/diff-screen.test.tsx::diff layout stays usable across cover, phone landscape and tablet widths`
+- Environment: Native test renderer with simulated window geometry.
+- Known gaps: Physical folding hardware and iPad testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1024c"></a>
+#### MUS-SPEC-23-1024C: hosted assistant refresh checks the revision before downloading an unchanged timeline
+
+- Precondition: A phone or tablet has a conversation open.
+- Action: Change the window size or folding posture.
+- Expected result: Reuse an unchanged timeline and download it only when its revision changes.
+- Test: `packages/mobile/tests/hosted-client.test.ts::hosted assistant refresh checks the revision before downloading an unchanged timeline`
+- Environment: Native test renderer with simulated window geometry.
+- Known gaps: Physical folding hardware and iPad testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1034a"></a>
+#### MUS-SPEC-23-1034A: recreating a paired activity reconnects instead of consuming its one-time link again
+
+- Precondition: A phone or tablet has a conversation open.
+- Action: Change the window size or folding posture.
+- Expected result: Resume the saved connection on an exact confirmed link and still allow a fresh pairing invitation.
+- Test: `packages/mobile/tests/pair-screen.test.tsx::recreating a paired activity reconnects instead of consuming its one-time link again`
+- Environment: Native test renderer with simulated window geometry.
+- Known gaps: Physical folding hardware and iPad testing.
 - Evidence: UNVERIFIED

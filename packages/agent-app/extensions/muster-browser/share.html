@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Share with Muster</title>
+<style>
+ :root{color-scheme:light dark;font:14px/1.45 system-ui}
+ body{width:304px;margin:18px;color:light-dark(#222,#f6f6f6);background:light-dark(white,#181818)}
+ h1{font-size:17px;margin:0 0 14px}strong,p{display:block;overflow-wrap:anywhere;margin:4px 0}
+ p,label,summary{font-size:13px;color:light-dark(#555,#aaa)}
+ input,button{font:inherit;box-sizing:border-box;width:100%;border:0;padding:9px 12px;border-radius:12px;margin:6px 0 10px}
+ input{background:light-dark(#eee,#303030)}button{background:CanvasText;color:Canvas;font-weight:600;cursor:pointer}
+ button:disabled{opacity:.55;cursor:default}details{margin-top:12px}summary{cursor:pointer;margin-bottom:10px}
+</style>
+<h1>Share with Muster</h1>
+<strong id="title"></strong>
+<p id="origin"></p>
+<p>Only the title and site will be shared.</p>
+<button id="send" disabled>Send to assistant</button>
+<p id="status" role="status"></p>
+<details id="settings">
+ <summary>Local connection</summary>
+ <form>
+  <label>Listener port<input id="port" type="number" min="1024" max="65535" value="47832" required></label>
+  <label>Browser token<input id="token" type="password" minlength="32" autocomplete="off" required></label>
+  <button>Save connection</button>
+ </form>
+</details>
+<script src="background.js"></script>
+</html>

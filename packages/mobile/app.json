@@ -26,6 +26,8 @@
     "plugins": [
       "expo-router",
       "expo-secure-store",
+      "expo-notifications",
+      "./plugins/withWindowManager",
       [
         "expo-camera",
         {

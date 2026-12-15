@@ -5,6 +5,14 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+- Adapt chat, code and review panes to foldable displays and tablet windows. Keep pairing codes visible while confirming.
+- Skip unchanged hosted timelines on refresh and retry local inbox deliveries when the host is unreachable before connection.
+
+- Sign in to a hosted assistant on mobile, reopen its web conversation and share completed replies through the phone chooser.
+- Opt into private local Android alerts for replies delivered during a live background session.
+- Review account status in an assistant profile. Optionally watch X messages, label LinkedIn notices delivered by Gmail and share a selected browser tab’s site and title.
+- Run an optional inbox worker beside a dedicated assistant server with its own persistent delivery queue.
+
 - Keep long activity labels and code controls inside narrow mobile chats. Preserve the time shown on a pending approval when it runs.
 
 - Review pending assistant routines on a connected phone and approve or decline an eligible run once.

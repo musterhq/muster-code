@@ -104,6 +104,7 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
     CREATE TABLE IF NOT EXISTS automation_run_ext (run_id TEXT PRIMARY KEY, vars TEXT, task_id TEXT, fp TEXT);
     CREATE TABLE IF NOT EXISTS automation_gates (id TEXT PRIMARY KEY, automation_id TEXT NOT NULL, run_id TEXT NOT NULL, trigger TEXT NOT NULL, vars TEXT NOT NULL, status TEXT NOT NULL, created_at TEXT NOT NULL, decided_at TEXT);
     CREATE TABLE IF NOT EXISTS automation_webhook_seen (sig TEXT PRIMARY KEY, at INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS assistant_monitoring (chat_id TEXT NOT NULL, source TEXT NOT NULL, account TEXT NOT NULL, state TEXT NOT NULL, success_at TEXT, failure_at TEXT, queue_depth INTEGER NOT NULL DEFAULT 0, error TEXT, checked_at TEXT NOT NULL, PRIMARY KEY(chat_id, source, account));
     CREATE TABLE IF NOT EXISTS standup_children (parent_id TEXT NOT NULL, child_id TEXT NOT NULL PRIMARY KEY, chat_id TEXT, project_id TEXT NOT NULL, automation_id TEXT NOT NULL, run_id TEXT NOT NULL, name TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0, note TEXT)`);
   let disposed = false;
   const dispatching = new Set<string>();
@@ -176,7 +177,22 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
   async function fireWebhook(id: string, variables: Record<string, string>): Promise<{ status: 'started' | 'queued' | 'awaiting' | 'skipped' | 'failed'; reason?: string }> {
     const automation = row(id);
     if (!automation || automation.paused) return { status: 'skipped', reason: 'This automation is paused.' };
-    if (variables.event_id && /^(WhatsApp|Gmail):/.test(variables.event_id)) {
+    // Watchers use the same signed loopback endpoint for content-free health heartbeats.
+    // A heartbeat updates the profile only and never creates an automation run.
+    if (variables.monitoring === 'heartbeat') {
+      const target = toAutomation(automation).target;
+      const chat = target.kind === 'chat' ? ctx.store.chat(target.chatId) : undefined;
+      const source = variables.source, account = variables.account;
+      if (!chat?.assistant || !['gmail','whatsapp','x','chrome'].includes(source) || !account) return {status:'failed',reason:'Invalid monitoring heartbeat.'};
+      const state = ['connected','stale','error','disconnected'].includes(variables.state) ? variables.state : 'error';
+      const safeError = state==='error' ? 'Check connection' : null;
+      const stamp=(v:string|undefined)=>v && Number.isFinite(Date.parse(v)) ? new Date(v).toISOString() : null;
+      db.prepare(`INSERT INTO assistant_monitoring(chat_id,source,account,state,success_at,failure_at,queue_depth,error,checked_at) VALUES(?,?,?,?,?,?,?,?,?)
+        ON CONFLICT(chat_id,source,account) DO UPDATE SET state=excluded.state,success_at=COALESCE(excluded.success_at,assistant_monitoring.success_at),failure_at=COALESCE(excluded.failure_at,assistant_monitoring.failure_at),queue_depth=excluded.queue_depth,error=excluded.error,checked_at=excluded.checked_at`)
+        .run(chat.id,source,account.slice(0,80),state,stamp(variables.last_success_at),stamp(variables.last_failure_at),Math.max(0,Math.min(9999,Number(variables.queue_depth)||0)),safeError,iso());
+      return {status:'skipped',reason:'Monitoring heartbeat recorded.'};
+    }
+    if (variables.event_id && /^(WhatsApp|Gmail|X|Chrome):/.test(variables.event_id)) {
       const target=toAutomation(automation).target;
       if(target.kind!=='chat'||!ctx.store.chat(target.chatId)?.assistant||!extFor(id).approval)
         return {status:'failed',reason:'Inbox events require a named assistant with approval enabled.'};
@@ -668,6 +684,21 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
 
   return {
     handlers: {
+      'automations.monitoring': raw => {
+        const chatId=idOf(raw.chatId);
+        if(!ctx.store.chat(chatId)?.assistant)throw Error('Choose a named assistant.');
+        const rows=db.prepare(`SELECT source,account,state,success_at,failure_at,queue_depth,checked_at
+          FROM assistant_monitoring WHERE chat_id=? ORDER BY checked_at DESC LIMIT 16`).all(chatId) as Array<{
+          source:import('../../shared/assistant-monitoring.ts').AssistantSource; account:string;
+          state:import('../../shared/assistant-monitoring.ts').AssistantSourceState;
+          success_at:string|null; failure_at:string|null; queue_depth:number; checked_at:string;
+        }>;
+        return {checkedAt:rows[0]?.checked_at??'',sources:rows.map(row=>({
+          source:row.source,account:row.account,queueDepth:row.queue_depth,
+          state:row.state==='connected' && automationTiming.now()-Date.parse(row.checked_at)>300000?'stale' as const:row.state,
+          ...(row.success_at?{lastSuccessAt:row.success_at}:{}),...(row.failure_at?{lastFailureAt:row.failure_at}:{})
+        }))};
+      },
       'automations.list': () => { ensureWatches(); return list(); },
       'automations.create': raw => {
         const input = checkedInput(raw);

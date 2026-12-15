@@ -3,20 +3,51 @@ import {createServer} from 'node:http';
 import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {AssistantInbox} from '../src/runtime/automations/assistant-inbox.ts';
+import {pollXAccount} from '../src/runtime/automations/x-poll.ts';
+import {signWebhook} from '../src/runtime/automations/webhook.ts';
 
 process.umask(0o077);
 const config=JSON.parse(readFileSync(resolve(process.argv[2]),'utf8'));
 const read=path=>readFileSync(path,'utf8').trim();
-const wa=config.whatsapp,accounts=config.gmail??[],personal=config.personal;
+const wa=config.whatsapp,accounts=config.gmail??[],personal=config.personal, xAccounts=config.x??[], browser=config.browser;
 if(!Array.isArray(accounts)||accounts.some(a=>!a.id||!a.senders?.length)||new Set(accounts.map(a=>a.id)).size!==accounts.length)throw Error('Each Gmail account needs a unique id and a sender list.');
-if(!wa&&!accounts.length&&!personal)throw Error('Configure at least one account.');
+if(!Array.isArray(xAccounts)||xAccounts.some(a=>typeof a.id!=='string'||!a.id.trim()||!a.accessTokenFile||!Array.isArray(a.senders)||!a.senders.length)||new Set(xAccounts.map(a=>a.id)).size!==xAccounts.length)throw Error('Each X account needs a unique id, token file and a sender list.');
+if(!wa&&!accounts.length&&!personal&&!xAccounts.length&&!browser)throw Error('Configure at least one account.');
 const inbox=new AssistantInbox({file:config.database,url:config.hook,secret:read(config.hookSecretFile),
   ...(wa?{phoneId:wa.phoneId,senders:wa.senders,appSecret:read(wa.appSecretFile)}:{})});
-const server=wa?createServer(async (req,res)=>{
+async function report(source,account,state){
+  const at=new Date().toISOString();
+  const queueDepth=inbox.backlog(source,account);
+  const success=state==='connected';
+  inbox.recordHealth(source,account,state,{queueDepth,...(success?{lastSuccessAt:at}:{lastFailureAt:at})});
+  const body=JSON.stringify({monitoring:'heartbeat',source,account,state,queue_depth:queueDepth,
+    ...(success?{last_success_at:at}:{last_failure_at:at})});
+  try{
+    const timestamp=Math.floor(Date.now()/1000);
+    const response=await fetch(config.hook,{method:'POST',redirect:'error',body,headers:{
+      'content-type':'application/json','x-muster-timestamp':String(timestamp),
+      'x-muster-signature':signWebhook(read(config.hookSecretFile),timestamp,body)
+    },signal:AbortSignal.timeout(5000)});
+    if(!response.ok)throw Error();
+    await response.body?.cancel();
+  }catch{console.error('Monitoring update failed for',source);}
+}
+const server=(wa||browser)?createServer(async (req,res)=>{
   const finish=(status,body='')=>{res.writeHead(status,{'content-type':'text/plain'});res.end(body);};
   try{
     const url=new URL(req.url,'http://localhost');
-    if(url.pathname!=='/whatsapp')return finish(404);
+    if(url.pathname==='/browser'&&browser){
+      const token=read(browser.tokenFile);
+      if(req.method!=='POST'||token.length<32||req.headers['x-muster-browser-token']!==token)return finish(403);
+      let size=0;const chunks=[];for await(const chunk of req){size+=chunk.length;if(size>65536)return finish(413);chunks.push(chunk);}
+      const item=JSON.parse(Buffer.concat(chunks).toString('utf8'));
+      const account=browser.account??'default'; if(!inbox.browser(item,browser.origins??[],account))return finish(403);
+      finish(202);
+      await drain();
+      await report('chrome',account,'connected');
+      return;
+    }
+    if(url.pathname!=='/whatsapp'||!wa)return finish(404);
     if(req.method==='GET'){
       if(url.searchParams.get('hub.mode')!=='subscribe'||url.searchParams.get('hub.verify_token')!==read(wa.verifyTokenFile))return finish(403);
       return finish(200,url.searchParams.get('hub.challenge')??'');
@@ -26,9 +57,15 @@ const server=wa?createServer(async (req,res)=>{
     for await(const chunk of req){size+=chunk.length;if(size>262144)return finish(413);chunks.push(chunk);}
     inbox.whatsapp(Buffer.concat(chunks).toString('utf8'),req.headers['x-hub-signature-256']??'');
     finish(200);
+    await drain();
+    await report('whatsapp',wa.phoneId,'connected');
   }catch(e){finish(e.message==='Invalid signature.'?403:500);}
 }):null;
-server?.listen(wa.port??47832,'127.0.0.1');
+server?.listen(wa?.port??browser?.port??47832,'127.0.0.1');
+
+async function pollX(account){
+  await pollXAccount(inbox,{id:account.id,accessToken:read(account.accessTokenFile),senders:account.senders});
+}
 
 async function listMail(gmail){
   const headers={authorization:'Bearer '+read(gmail.accessTokenFile)};
@@ -45,28 +82,34 @@ async function listMail(gmail){
     for(const item of result.messages??[]){
       if(!/^[a-z0-9]+$/i.test(item.id)||inbox.seen('Gmail',JSON.stringify([gmail.id,item.id])))continue;
       const mail=await request('/'+item.id+'?format=metadata&metadataHeaders=From&metadataHeaders=Subject');
-      inbox.gmail(mail,gmail.senders,gmail.id);
+      inbox.gmail(mail,gmail.senders,gmail.id,gmail.labelLinkedIn===true);
     }
     if(!result.nextPageToken){inbox.mailSynced(started,gmail.id);return;}
     query.set('pageToken',result.nextPageToken);
   }while(++pages<10);
   throw Error("Mailbox page limit reached");
 }
-let reading=false,delivering=false;
-async function poll(){
-  if(reading)return;reading=true;
-  try{
-    for(const account of accounts){
-      try{await listMail(account);}catch{console.error('Gmail sync failed for',account.id);}
-    }
-  }finally{reading=false;}
+let delivering=false;
+// No slow mailbox can block the other accounts or start overlapping reads.
+function watch(source,account,sync){
+  async function tick(){
+    try{
+      await sync(account);
+      await drain();
+      await report(source,account.id,'connected');
+    }catch{
+      await report(source,account.id,'error');
+    }finally{setTimeout(tick,60000);}
+  }
+  void tick();
 }
 async function drain(){
   if(delivering||!inbox.pending())return;
   delivering=true;
   try{await inbox.deliver();}catch{console.error('Delivery uncertain. Check automation history before retrying.');}finally{delivering=false;}
 }
-if(accounts.length){void poll();setInterval(poll,60000);}
+for(const account of accounts)watch('gmail',account,listMail);
+for(const account of xAccounts)watch('x',account,pollX);
 void drain();setInterval(drain,30000);
 
 // Receive only. Do not invoke the gateway's normal chat-and-reply loop.
@@ -78,6 +121,8 @@ if(personal){
   const baileys=await import(pathToFileURL(createRequire(entry).resolve('@whiskeysockets/baileys')).href);
   const auth=await gateway.prepareWhatsAppAuthState({account:personal.account,sessionDir:personal.sessionDir});
   if(!auth.state.creds.registered&&!auth.state.creds.me)throw Error('Link this account in Muster before starting the watcher.');
+  const alias=personal.account??'default';
+  let pulse;
   const connect=()=>{
     const socket=baileys.default({auth:auth.state,printQRInTerminal:false,markOnlineOnConnect:false,syncFullHistory:false});
     socket.ev.on('creds.update',auth.saveCreds);
@@ -89,13 +134,24 @@ if(personal){
         if(!personal.chats.includes('*')&&!personal.chats.includes(jid))continue;
         if(!item.message?.conversation&&!item.message?.extendedTextMessage?.text)continue;
         const msg=gateway.whatsAppWebMessageToSurfaceMessage(item,{account:personal.account});
-        if(msg)inbox.personal(msg,personal.chats,personal.account);
+        if(msg&&inbox.personal(msg,personal.chats,alias))void drain();
       }
     });
     socket.ev.on('connection.update',({connection,lastDisconnect})=>{
+      if(connection==='open'){
+        clearInterval(pulse);
+        void report('whatsapp',alias,'connected');
+        pulse=setInterval(()=>void report('whatsapp',alias,'connected'),120000);
+      }
       if(connection!=='close')return;
+      clearInterval(pulse);
       const code=lastDisconnect?.error?.output?.statusCode;
-      if(code===401||code===440){console.error('WhatsApp session disconnected. Check linked devices.');return;}
+      if(code===401||code===440){
+        void report('whatsapp',alias,'disconnected');
+        console.error('WhatsApp session disconnected. Check linked devices.');
+        return;
+      }
+      void report('whatsapp',alias,'stale');
       setTimeout(connect,15000);
     });
   };

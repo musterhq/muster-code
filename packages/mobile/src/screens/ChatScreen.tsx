@@ -1,3 +1,4 @@
+import {useAdaptiveFrame} from '../adaptiveFrame';
 /** One chat: its timeline streaming live in a virtualized list, approval and question cards in place, and the composer. The
  *  composer rides the keyboard. With the computer offline it shows the cached chat under a banner; messages go to the
  *  outbox and approvals wait.
@@ -67,6 +68,7 @@ function EditedFiles({files,review,diff}:{files:MobileChange[];review():void;dif
  *  in the body); a tablet pane or a test leaves it out and the title shows at the top of the screen. `onReview` opens the
  *  turn's changes. */
 export function ChatScreen({connection, chatId, pickAttachment, header, path, onReview, onDiff, initialDraft}: {connection: MobileConnection; chatId: string; pickAttachment?: PickAttachment; header?: (chat: MobileChat | null, changes: number) => ReactNode; path?: LinkPath; onReview?(): void; onDiff?(path:string):void; /** Text the composer starts with (Ask about this from a file). */ initialDraft?: string}) {
+  const pane=useAdaptiveFrame();
   const {chat, store, error} = useChat(connection, chatId);
   const styles = useStyles(), c = useTheme();
   const access = useAccess(connection);
@@ -194,7 +196,8 @@ export function ChatScreen({connection, chatId, pickAttachment, header, path, on
   const showStop = running && !typed && canAct;
   const chips = Boolean(pickAttachment) && !offline && canAct && focused;
   return (
-    <View style={styles.screen}>
+    <View ref={pane.ref} onLayout={pane.onLayout} style={[styles.screen,{paddingLeft:pane.singleStyle.paddingLeft,paddingRight:pane.singleStyle.paddingRight}]}>
+      <View style={pane.top?{height:pane.top,marginBottom:pane.gap}:{flex:1}}>
       {header ? header(chat, changes) : (
         <View style={styles.header}>
           <Text style={styles.title} numberOfLines={1}>{chat?.title ?? ''}</Text>
@@ -205,7 +208,8 @@ export function ChatScreen({connection, chatId, pickAttachment, header, path, on
       {error ? <Text style={styles.error}>{error}</Text> : null}
       <ChatTimeline store={store} connection={connection} canAct={canAct} running={running} {...(offline ? {offline: offline.name} : {})}
         footer={changes>0&&onDiff&&onReview&&!running&&!offline?<EditedFiles files={edits} review={onReview} diff={onDiff}/>:finished && chat ? <RunFinished took={finished.took} files={changes} {...(onReview ? {onReview} : {})} /> : null} />
-      <KeyboardStickyView offset={{closed: 0, opened: 0}}>
+      </View>
+      <KeyboardStickyView style={pane.top?{marginTop:'auto'}:undefined} offset={{closed: 0, opened: 0}}>
         {queued.length ? <View style={styles.queue}>
           {queued.map(entry => <View key={entry.id} style={styles.queued} accessibilityLabel={`${entry.text}, ${entry.error ? 'not sent' : 'waiting to send'}`}>
             <Text style={styles.queuedText}>{entry.text}</Text>

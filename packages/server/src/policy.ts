@@ -61,7 +61,7 @@ const READ_TAIL = new Set([
   'export', 'worktree.list', 'defaultDestination', 'terminalShells', 'select', 'watch', 'pullRequests', 'compareUrl', 'diagnose', 'editOptions', 'editRestorePreview',
   'recall', 'plan', 'dismissed', 'checkLog', 'directives', 'detect', 'archives', 'deletes', 'authorize',
 ]);
-const READ_EXACT = new Set(['org.imports.pending', 'services.previews', 'search.workspace', 'insight.costs', 'insight.profile', 'insight.reflect.inbox', 'studio.skill.fromTask', 'studio.skill.templates', 'work.overlay', 'work.project.meta', 'work.outputs.state', 'work.summaries.revision', 'work.inbox.state', 'automations.templates', 'project.gov.state', 'project.gov.task', 'project.gov.summary', 'project.agent.gov.get', 'project.secrets.list', 'project.secrets.audit', 'app.snapshot', 'chat.timeline', 'workspace.watch', 'git.status', 'git.changes', 'memory.list', 'memory.search', 'memory.inspect',
+const READ_EXACT = new Set(['org.imports.pending', 'services.previews', 'search.workspace', 'insight.costs', 'insight.profile', 'insight.reflect.inbox', 'studio.skill.fromTask', 'studio.skill.templates', 'work.overlay', 'work.project.meta', 'work.outputs.state', 'work.summaries.revision', 'work.inbox.state', 'automations.templates', 'project.gov.state', 'project.gov.task', 'project.gov.summary', 'project.agent.gov.get', 'project.secrets.list', 'project.secrets.audit', 'app.snapshot', 'chat.timeline', 'chat.timelineRevision', 'workspace.watch', 'git.status', 'git.changes', 'memory.list', 'memory.search', 'memory.inspect',
   'hindsight.status', 'hindsight.recall', 'plugins.list', 'plugins.inventory', 'providers.list', 'settings.get', 'settings.projectModel.get',
   'settings.folderModel.get', 'project.handoff.latest', 'project.work', 'paperclip.watch', 'git.info', 'git.worktree.list', 'providers.cli.status',
   'providers.secret.status', 'chat.defaults', 'project.tasks.list', 'project.decisions.list', 'project.activity.list', 'project.activity.query',
@@ -71,7 +71,7 @@ const READ_EXACT = new Set(['org.imports.pending', 'services.previews', 'search.
   'models.policy.get', 'models.usage.chat', 'models.usage.project', 'memory.status', 'memory.config.get', 'memory.directives.list', 'memory.deletes.list',
   'memory.models.list', 'memory.models.preview', 'memory.recall.preview', 'memory.bank.preview', 'memory.import.preview', 'setup.status', 'setup.progress',
   'sandbox.chatEnvironment.get', 'sandbox.changes', 'sandbox.fileDiff', 'terminalAccess.get', 'import.sources', 'import.list', 'import.preview',
-  'automations.list', 'automations.runs', 'automations.preview', 'attachments.list', 'attachments.preview', 'attachments.info', 'attachments.read',
+  'automations.monitoring', 'automations.list', 'automations.runs', 'automations.preview', 'attachments.list', 'attachments.preview', 'attachments.info', 'attachments.read',
   'attachments.asset', 'attachments.document', 'attachments.workbook', 'files.list', 'files.search', 'files.read', 'files.asset', 'files.document',
   'files.workbook', 'files.annotations.list', 'files.runActions.list', 'files.external.inspect', 'extensions.sources.list', 'extensions.catalog',
   'extensions.inventory', 'extensions.review', 'extensions.installed', 'extensions.enablement.list', 'extensions.skills.read', 'ci.repair.list',
