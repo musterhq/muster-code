@@ -76,6 +76,8 @@ export interface MobileChat {
   id: string; title: string; status: MobileChatStatus; updatedAt: string;
   /** The folder or project it belongs to, by name. */
   place: string | null;
+  /** Scoped to this computer. Older desktops and folder-only chats omit it. */
+  projectId?: string;
   /** Approvals and questions waiting on the person. */
   needsYou: number;
 }

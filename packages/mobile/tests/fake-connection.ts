@@ -36,6 +36,6 @@ export async function layOutRows(testID = 'chat-timeline'): Promise<void> {
   const {act, fireEvent, screen} = require('@testing-library/react-native') as typeof import('@testing-library/react-native');
   const list = screen.getByTestId(testID);
   const rows = list.queryAll(node => typeof node.type === 'string' && typeof node.props.onLayout === 'function' && node !== list);
-  await act(async () => { for (const row of rows) fireEvent(row, 'layout', {nativeEvent: {layout: {x: 0, y: 0, width: 390, height: 56}}}); });
+  for (const row of rows) await fireEvent(row, 'layout', {nativeEvent: {layout: {x: 0, y: 0, width: 390, height: 56}}});
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 50)); });
 }

@@ -28,6 +28,7 @@ export function mobileChats(snapshot: Snapshot): MobileChat[] {
     const needsYou = needs.get(chat.id) ?? 0;
     const status: MobileChatStatus = needsYou ? 'waiting' : STATUSES.has(chat.status) ? chat.status as MobileChatStatus : 'idle';
     return {id: chat.id, title: chat.title, status, updatedAt: chat.updatedAt, needsYou,
+      ...(chat.projectId && projects.has(chat.projectId) ? {projectId: chat.projectId} : {}),
       place: (chat.projectId && projects.get(chat.projectId)) || (chat.folderId && folders.get(chat.folderId)) || null};
   }).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 }
