@@ -149,6 +149,11 @@ await check('hosted assistant shows the same server address for phone sign-in',a
   assert.match(text(host),/studio.example.test/);
   assert.match(text(host),/Sign in to server/);
   assert.doesNotMatch(text(host),/Local sandbox|Open browser/);
+  for(const origin of ['http://127.0.0.1:17470','https://localhost:7470','http://studio.example.test','https://[::1]']){
+    await act(async()=>{root.render(<HostedAssistantLink origin={origin}/>);});
+    assert.match(text(host),/HTTPS address/);
+    assert.equal(host.querySelector('button'),null);
+  }
   await act(async()=>root.unmount());
 });
 console.log('muster-server-components: ok');
