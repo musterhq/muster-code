@@ -14,7 +14,7 @@ import { buildPaperclipAnswer, PRIORITY_NAME, STATUS_LABEL, WORKSPACE_PRIORITIES
 import { NAMES } from '../../shared/workspace-names';
 import { invoke } from '../bridge';
 import { TaskDelegation } from './TaskDelegation';
-import { onTasksChanged } from '../hubStore';
+import { hubRoute, onTasksChanged } from '../hubStore';
 import { agoLabel, exactTime } from '../relativeTime';
 import { closeSettings, notifyError, notifySuccess, selectChat } from '../store';
 import { ApprovalActions, LiveCount, Monogram, Receipt, RUN_STATE_LABEL, StateChip, TaskStatusIcon, duration, explainRunError, runTone } from './HubParts';
@@ -112,7 +112,14 @@ function Thread({ detail, snapshot, onChanged, onOpenTask, onOpenAgent, properti
   const [atEnd, setAtEnd] = useState(true);
   const first = useRef(true);
   // Open at the newest message; follow new ones only while already at the end.
-  useLayoutEffect(() => { if (entries.length && (first.current || atEnd)) { virtualizer.scrollToIndex(entries.length - 1, { align: 'end' }); first.current = false; } }, [entries.length]);
+  useLayoutEffect(() => {
+    if(!entries.length || (!first.current&&!atEnd))return;
+    const route=hubRoute();
+    const request=first.current&&route.arg===task.id?route.requestId:undefined;
+    const target=request?entries.findIndex(entry=>entry.id==='needs:'+request):-1;
+    virtualizer.scrollToIndex(target>=0?target:entries.length-1,{align:target>=0?'center':'end'});
+    first.current=false;
+  },[entries.length]);
   const onScroll = useCallback(() => { const el = scroller.current; if (el) setAtEnd(el.scrollHeight - el.scrollTop - el.clientHeight < 80); }, []);
   const who = (name: string | null) => { const id = name ? agentByName.get(name) : undefined; return id ? <button type="button" className="ws-name-link" onClick={() => onOpenAgent(id)}>{name}</button> : <span>{name ?? 'Someone'}</span>; };
   return <section className="ws-thread" aria-label={`${task.key} conversation`}>

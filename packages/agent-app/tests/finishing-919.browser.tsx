@@ -751,7 +751,23 @@ async function run() {
       expect(!document.querySelector('.ws-evidence')&&messages[1].isConnected,'task lost on return');
     }finally{cleanup();withReports=false;}
   });
-  (globalThis as any).testResult = {ok:failures.length === 0 && faults.length === 0 && passed.length === 22, passed:passed.length, failures, faults, motion:reduced() ? (html.dataset.motion === 'reduce' ? 'app' : 'system') : 'normal', theme:html.dataset.theme};
+  // Spec: MUS-SPEC-12-984B (docs/spec/clauses/12-projects-orgs-and-tasks.md#mus-spec-12-984b)
+  await check('file approvals show the complete path and all decision controls in a narrow task',async()=>{
+    const {ApprovalCard}=await import('../src/renderer/components/ApprovalCard');
+    const host=document.createElement('div');document.body.appendChild(host);
+    host.style.cssText='position:fixed;left:0;top:0;width:320px';
+    const root=createRoot(host);
+    const path='/workspace/dispatch/worktrees/'+ 'verification-'.repeat(7)+'report/dispatch-summary.md';
+    try{
+      root.render(<ApprovalCard item={{id:'review',chatId:chat.id,kind:'approval',status:'pending',text:'Approve output',createdAt:chat.updatedAt,data:{kind:'fileChange',diff:[{path,kind:'add'}]}}}/>);
+      await atRest();
+      const file=host.querySelector<HTMLElement>('.approval-diff-path')!;
+      expect(file.textContent?.includes(path)&&file.scrollWidth<=file.clientWidth+1,'path is clipped');
+      const choices=[...host.querySelectorAll('.approval-actions button')];
+      expect(choices.length===3&&choices.every(choice=>inside(rect(choice),rect(host))),'inaccessible approval choice');
+    }finally{root.unmount();host.remove();}
+  });
+  (globalThis as any).testResult = {ok:failures.length === 0 && faults.length === 0 && passed.length === 23, passed:passed.length, failures, faults, motion:reduced() ? (html.dataset.motion === 'reduce' ? 'app' : 'system') : 'normal', theme:html.dataset.theme};
 }
 const rect = (node:Element) => node.getBoundingClientRect();
 run().catch(error => { (globalThis as any).testResult = {ok:false, failures, faults, error:String(error?.stack ?? error)}; });

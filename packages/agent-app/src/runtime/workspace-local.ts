@@ -305,10 +305,10 @@ export function localInbox(reads: readonly { project: ProjectDetails; work: Proj
   for (const read of reads) for (const task of read.work.tasks.items) {
     const view = byId.get(task.id);
     if (!view) continue;
-    const kind = task.state === 'needs-input' ? 'question' : task.state === 'review' || task.state === 'implemented' ? 'review' : task.state === 'blocked' ? 'blocked' : task.state === 'failed' ? 'failed_run' : null;
+    const kind = task.state === 'needs-input' ? task.waitingRequest?.kind ?? 'question' : task.state === 'review' || task.state === 'implemented' ? 'review' : task.state === 'blocked' ? 'blocked' : task.state === 'failed' ? 'failed_run' : null;
     if (!kind) continue;
-    const why = kind === 'question' ? 'The agent is waiting for your answer.' : kind === 'review' ? 'Ready for your review and verification.' : kind === 'failed_run' ? task.runError || task.attempts[0]?.error || 'The last run failed.' : 'Blocked until a dependency or you unblock it.';
-    items.push({ id: `task:${task.id}`, kind, title: `${view.key} · ${task.title}`, why, severity: kind === 'question' || task.priority <= 1 ? 'high' : 'medium', at: task.updatedAt, taskId: task.id, agentId: view.assigneeId, runId: runs.find(r => r.taskId === task.id)?.id ?? null, projectId: read.project.id, group: read.project.name, source: 'local', chatIds: [...new Set(task.attempts.map(a => a.chatId).filter(Boolean))] });
+    const why = kind === 'approval' ? 'Review the requested action before the agent continues.' : kind === 'question' ? 'The agent is waiting for your answer.' : kind === 'review' ? 'Ready for your review and verification.' : kind === 'failed_run' ? task.runError || task.attempts[0]?.error || 'The last run failed.' : 'Blocked until a dependency or you unblock it.';
+    items.push({ id: `task:${task.id}`, ...(task.waitingRequest?{requestId:task.waitingRequest.id}:{}), kind, title: `${view.key} · ${task.title}`, why, severity: kind === 'approval' || kind === 'question' || task.priority <= 1 ? 'high' : 'medium', at: task.updatedAt, taskId: task.id, agentId: view.assigneeId, runId: runs.find(r => r.taskId === task.id)?.id ?? null, projectId: read.project.id, group: read.project.name, source: 'local', chatIds: [...new Set(task.attempts.map(a => a.chatId).filter(Boolean))] });
   }
   items.push(...mailInbox(mail, new Map(reads.map(r => [r.project.id, r.project.name]))));
   const rank = { critical: -1, high: 0, medium: 1, low: 2 } as const;

@@ -16,6 +16,8 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-12-984B](12-projects-orgs-and-tasks.md#mus-spec-12-984b) | Show the file being approved. | [`file approvals show the complete path and all decision controls in a narrow task`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
+| [MUS-SPEC-12-984A](12-projects-orgs-and-tasks.md#mus-spec-12-984a) | One request across tasks and Inbox. | [`a task approval has one live identity from Inbox to decision and becomes a review`](../../../packages/agent-app/tests/project-dispatch.test.ts) |
 | [MUS-SPEC-12-983A](12-projects-orgs-and-tasks.md#mus-spec-12-983a) | Render local task reports in place. | [`local agent reports render inside task replies while user examples stay source`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
 | [MUS-SPEC-12-982A](12-projects-orgs-and-tasks.md#mus-spec-12-982a) | Opening and saving a draft do not assign or start. Assignment saves the owner, then an explicit start uses the reviewed revision. | [`a local task delegation separates draft, assignment and start`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
 | [MUS-SPEC-12-982B](12-projects-orgs-and-tasks.md#mus-spec-12-982b) | An old review cannot create a run. A fresh review starts one run in a separate worktree. | [`a reviewed task cannot start after its owner changed`](../../../packages/agent-app/tests/project-dispatch.test.ts) |
@@ -499,4 +501,26 @@ Boundaries:
 - Test: `packages/agent-app/tests/finishing-919.browser.tsx::local agent reports render inside task replies while user examples stay source`
 - Environment: Browser with controlled task data.
 - Known gaps: Page contents are verified separately in Electron.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-984a"></a>
+#### MUS-SPEC-12-984A: Keep one live decision across tasks and Inbox
+
+- Precondition: A local project agent requests command approval.
+- Action: Open its Inbox entry and task, respond once and wait for completion.
+- Expected result: The Inbox shows one approval bound to the task request. The task names the waiting chat. After the decision both release the pending request and the task enters review.
+- Test: `packages/agent-app/tests/project-dispatch.test.ts::a task approval has one live identity from Inbox to decision and becomes a review`
+- Environment: Local runtime, scripted provider, temporary repository.
+- Known gaps: Remote hosts have their own approval actions.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-984b"></a>
+#### MUS-SPEC-12-984B: Show the file being approved
+
+- Precondition: A file request carries a long worktree path.
+- Action: View the request at 320px.
+- Expected result: The full path, including the final filename, fits without horizontal clipping. Every decision is visible.
+- Test: `packages/agent-app/tests/finishing-919.browser.tsx::file approvals show the complete path and all decision controls in a narrow task`
+- Environment: Real browser at desktop and reduced motion settings.
+- Known gaps: Platform-specific path display conventions.
 - Evidence: UNVERIFIED

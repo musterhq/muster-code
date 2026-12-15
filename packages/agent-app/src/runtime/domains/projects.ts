@@ -520,10 +520,21 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
 
   // ── Read model ────────────────────────────────────────────────────────────
   /** Chats with a live pending approval or question. */
-  function waitingChats(chatIds: string[]): Set<string> {
-    if (!chatIds.length) return new Set();
-    const rows = open().db.prepare(`SELECT DISTINCT t.chat_id AS id FROM timeline t JOIN chats c ON c.id = t.chat_id WHERE t.chat_id IN (${chatIds.map(() => '?').join(',')}) AND t.kind IN ('approval','question') AND t.status = 'pending' AND c.status IN ('running','stopping')`).all(...chatIds) as { id: string }[];
-    return new Set(rows.map(r => r.id));
+  function waitingChats(chatIds: string[]) {
+    const pending=new Map<string,NonNullable<ProjectTaskView['waitingRequest']>>();
+    if(!chatIds.length)return pending;
+    // Use one deterministic destination per task. An approval takes precedence over
+    // a question and the oldest request of that kind is the first one to resolve.
+    const rows=open().db.prepare(`SELECT t.chat_id,t.id,t.kind FROM timeline t JOIN chats c ON c.id=t.chat_id
+      WHERE t.chat_id IN (${chatIds.map(()=>'?').join(',')}) AND t.kind IN ('approval','question')
+      AND t.status='pending' AND c.status IN ('running','stopping') ORDER BY t.kind,t.created_at,t.id`)
+      .all(...chatIds) as {chat_id:string;id:string;kind:'approval'|'question'}[];
+    for(const row of rows)if(!pending.has(row.chat_id))pending.set(row.chat_id,{id:row.id,kind:row.kind});
+    return pending;
+  }
+  function waitingFields(task:ProjectTask,waiting:ReturnType<typeof waitingChats>){
+    const request=task.runChatId?waiting.get(task.runChatId):undefined;
+    return request?{waitingChatId:task.runChatId!,waitingRequest:request}:{waitingChatId:null};
   }
   /** Moves running tasks with a pending approval or question to needs-input (and back once answered). */
   function reconcileInput(projectId: string): boolean {
@@ -557,7 +568,7 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
     for (const folderId of new Set(list.items.flatMap(t => t.verification?.commitSha ? [t.verification.folderId ?? details.primaryFolderId ?? ''] : []))) shas.set(folderId, await head(folderId));
     const tasksView: ProjectTaskView[] = list.items.map(t => {
       const v = t.verification, current = v?.commitSha ? shas.get(v.folderId ?? details.primaryFolderId ?? '') : null;
-      return { ...t, ready: isReady(t, byId), verificationStale: t.state === 'verified' && Boolean(v?.commitSha && current && current !== v.commitSha), waitingChatId: t.runChatId && waiting.has(t.runChatId) ? t.runChatId : null };
+      return { ...t, ready: isReady(t, byId), verificationStale: t.state === 'verified' && Boolean(v?.commitSha && current && current !== v.commitSha), ...waitingFields(t,waiting) };
     });
     const { summary } = await projectContext(projectId);
     return { tasks: { items: tasksView, truncated: list.truncated }, decisions: store.listDecisions(projectId), activity: store.listActivity(projectId, activityLimit), scheduler: store.schedule(projectId), instructions: store.instructions(projectId), context: summary, coordinator: coordinatorState(projectId), dispatching: store.leasedTasks(projectId), eventSeq };
@@ -568,7 +579,7 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
     const { tasks: store } = open(), t = store.assertTaskProject(projectId, taskId);
     const deps = new Map<string, ProjectTask>();
     for (const dep of t.dependencies) { const d = store.getTask(dep); if (d) deps.set(dep, d); }
-    return { ...t, ready: isReady(t, deps), verificationStale: false, waitingChatId: null };
+    return { ...t, ready: isReady(t, deps), verificationStale: false, ...waitingFields(t,waitingChats(t.runChatId && (t.state==='running'||t.state==='needs-input')?[t.runChatId]:[])) };
   };
   const actorOf = (input: Record<string, unknown>): Actor => input.actor === 'import' ? 'import' : 'user';
   const project = (input: Record<string, unknown>) => { const projectId = id(input.projectId, 'project id'); row(projectId); return projectId; };

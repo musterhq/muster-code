@@ -49,7 +49,7 @@ export function ApprovalCard({item}:{item:TimelineItem}):React.ReactElement {
       ?<div className="approval-command">{data.cwd&&<div className="approval-cwd" title={data.cwd}>{data.cwd}</div>}<pre><code>$ {data.command}</code></pre></div>
       :<div className="approval-text">{item.text}</div>)}
     {data.kind==='fileChange'&&(data.diff?.length
-      ?<div className="approval-diffs">{data.diff.map(change=><div key={change.path} className="approval-diff"><div className="approval-diff-path" title={change.path}>{change.kind&&<span>{change.kind}</span>}{change.path}</div>{change.diff?<InlineDiff text={change.diff} path={change.path} maxRows={200}/>:<p className="approval-reason">No diff preview from the provider.</p>}</div>)}</div>
+      ?<div className="approval-diffs">{data.diff.map(change=><div key={change.path} className="approval-diff"><div className="approval-diff-path" title={change.path}>{change.kind&&<span>{change.kind}</span>}<bdi>{change.path}</bdi></div>{change.diff?<InlineDiff text={change.diff} path={change.path} maxRows={200}/>:<p className="approval-reason">No diff preview from the provider.</p>}</div>)}</div>
       :<div className="approval-text">{item.text}</div>)}
     {data.kind==='mcp'&&<div className="approval-command"><div className="approval-cwd">{data.tool??item.text}</div>{data.args&&<pre><code>{data.args}</code></pre>}</div>}
     {pending?<div className="approval-actions">

@@ -5,6 +5,8 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+- Open a pending local approval from the Inbox at the matching task request and distinguish it from a question.
+
 - Read sandboxed reports from local runs in their task thread and open charts, diagrams and reports beside the task.
 
 - Review the local task owner, worktree, access and budget before starting. Save an assignment draft or assign separately. A changed task needs another review.
