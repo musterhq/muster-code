@@ -1,5 +1,5 @@
-/** A provider question, answered in place. One single-choice question answers on tap; otherwise pick, then Send answers. */
-import {useState} from 'react';
+/** A provider question, answered in place. One fixed single-choice question answers on tap; otherwise pick, then Send answers. */
+import {useRef, useState} from 'react';
 import {Pressable, StyleSheet, Text, TextInput, View} from 'react-native';
 import type {MobileConnection, MobileQuestion} from '../shared';
 import {errorText, READ_ONLY_NOTE} from '../hooks';
@@ -13,18 +13,35 @@ export function QuestionCard({connection, itemId, questions, status, canAct, not
   const [picked, setPicked] = useState<Record<string, string[]>>({});
   const [custom, setCustom] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
-  const pending = !status || status === 'pending';
-  const instant = questions.length === 1 && !questions[0]!.multiSelect;
-  const send = (answers: Record<string, string[]>) => { setError(null); connection.call('question.respond', {itemId, answers}).then(() => haptics.success(), failure => setError(errorText(failure))); };
+  const [sending,setSending] = useState(false);
+  const [answered,setAnswered] = useState(false);
+  const busy=useRef(false);
+  const pending = !answered && (!status || status === 'pending');
+  const instant = questions.length === 1 && !questions[0]!.multiSelect && !questions[0]!.allowCustomAnswer;
+  const send = async (answers: Record<string,string[]>) => {
+    if (busy.current || !pending || !canAct || connection.closed || !questions.length || questions.some(q=>q.secret)) return;
+    busy.current=true;
+    setSending(true);
+    setError(null);
+    try {
+      await connection.call('question.respond',{itemId,answers});
+      setAnswered(true);
+      haptics.success();
+    } catch (failure) {
+      busy.current=false;
+      setError(errorText(failure));
+    } finally { setSending(false); }
+  };
   const choose = (question: MobileQuestion, label: string) => {
-    if (instant) return send({[question.id]: [label]});
+    if (instant) return void send({[question.id]: [label]});
+    if (!question.multiSelect) setCustom(current=>({...current,[question.id]:''}));
     setPicked(current => {
       const now = current[question.id] ?? [];
       const next = question.multiSelect ? (now.includes(label) ? now.filter(entry => entry !== label) : [...now, label]) : [label];
       return {...current, [question.id]: next};
     });
   };
-  const ready = questions.every(question => (picked[question.id]?.length ?? 0) > 0 || Boolean(custom[question.id]?.trim()));
+  const ready = questions.length>0 && !questions.some(q=>q.secret) && questions.every(question => (picked[question.id]?.length ?? 0) > 0 || Boolean(custom[question.id]?.trim()));
   return (
     <View style={styles.card}>
       {questions.map((question, index) => (
@@ -46,7 +63,7 @@ export function QuestionCard({connection, itemId, questions, status, canAct, not
                   {question.options.map(option => {
                     const on = Boolean(picked[question.id]?.includes(option.label));
                     return (
-                      <Pressable key={option.label} accessibilityRole={question.multiSelect ? 'checkbox' : 'radio'} accessibilityLabel={option.label} accessibilityState={{checked: on}}
+                      <Pressable key={option.label} accessibilityRole={question.multiSelect ? 'checkbox' : 'radio'} accessibilityLabel={option.label} disabled={sending} accessibilityState={{checked: on,disabled:sending}}
                         onPress={() => { haptics.select(); choose(question, option.label); }} style={({pressed}) => [styles.option, pressed && styles.pressed]}>
                         <View style={styles.optionText}>
                           <Text style={styles.optionLabel}>{option.label}</Text>
@@ -57,13 +74,16 @@ export function QuestionCard({connection, itemId, questions, status, canAct, not
                     );
                   })}
                 </View>
-                {question.allowCustomAnswer && !instant ? <TextInput style={styles.input} placeholder="Your own answer" placeholderTextColor={colors.muted} value={custom[question.id] ?? ''} onChangeText={text => setCustom(current => ({...current, [question.id]: text}))} /> : null}
+                {question.allowCustomAnswer ? <TextInput editable={!sending} accessibilityLabel={question.question} style={styles.input} placeholder="Your own answer" placeholderTextColor={colors.muted} value={custom[question.id] ?? ''} onChangeText={text => {
+                  if (!question.multiSelect && text.trim()) setPicked(current=>({...current,[question.id]:[]}));
+                  setCustom(current => ({...current, [question.id]: text}));
+                }} /> : null}
               </>
             ) : null}
         </View>
       ))}
-      {!pending ? <Text style={styles.muted}>{status === 'answered' ? 'Answered' : status}</Text> : !canAct ? <Text style={styles.muted}>{note}</Text> : null}
-      {pending && canAct && !instant ? <Button label="Send answers" kind="primary" disabled={!ready} onPress={() => send(Object.fromEntries(questions.map(question => [question.id, custom[question.id]?.trim() ? [custom[question.id]!.trim()] : picked[question.id] ?? []])))} /> : null}
+      {!pending ? <Text style={styles.muted}>{answered || status === 'answered' ? 'Answered' : status}</Text> : !canAct ? <Text style={styles.muted}>{note}</Text> : null}
+      {pending && canAct && !instant && !questions.some(q=>q.secret) ? <Button label="Send answers" kind="primary" disabled={!ready || sending} onPress={() => void send(Object.fromEntries(questions.map(question => [question.id, [...(picked[question.id] ?? []), ...(custom[question.id]?.trim() ? [custom[question.id]!.trim()] : [])]])))} /> : null}
       {error ? <Text style={styles.error}>{error}</Text> : null}
     </View>
   );

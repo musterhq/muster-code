@@ -2,6 +2,9 @@ import {useEffect, useState, type ReactElement} from 'react';
 import {Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
 import {TAB_BAR_SPACE} from '../components/GlassTabBar';
 import {Icon} from '../components/Icon';
+import {ApprovalCard} from '../components/ApprovalCard';
+import {QuestionCard} from '../components/QuestionCard';
+import {useAccess, useNeeds} from '../hooks';
 import {offlineOf} from '../offline/connection';
 import type {MobileMethods, MobileProjectTask} from '../shared';
 import {radius, space, themed, touch, type, useTheme} from '../theme';
@@ -47,6 +50,23 @@ function ComputerTasks({source,onOpen}:{source:ChatSource;onOpen:OpenChat}) {
   const [error,setError] = useState('');
   const [limit,setLimit] = useState(20);
   const offline = connection.closed || Boolean(offlineOf(connection));
+  const canAct = useAccess(connection) === 'act' && !offline;
+  const watching = !offline && !!result?.tasks.some(t => t.run?.chatId && (t.state === 'needs-input' || t.run.status === 'running'));
+  const decisions = useNeeds(connection, watching);
+  const [change, changed] = useState(0);
+  useEffect(() => {
+    if (!selected || offline) return;
+    // Follow status changes, not the timestamp of every streamed chunk.
+    let signature: string | undefined;
+    return connection.on(event => {
+      if (event.type === 'needs' && watching) changed(n => n + 1);
+      if (event.type === 'chats') {
+        const next = event.chats.filter(c => c.projectId === selected).map(c => c.id+'='+c.status).sort().join(',');
+        if (next !== signature) changed(n => n + 1);
+        signature = next;
+      }
+    });
+  }, [connection, watching, selected, offline]);
 
   useEffect(() => {
     let live = true;
@@ -66,12 +86,12 @@ function ComputerTasks({source,onOpen}:{source:ChatSource;onOpen:OpenChat}) {
     let live = true;
     if (offline || !selected || !list?.some(project=>project.id === selected)) return;
     void connection.call('projects.tasks', {projectId:selected}).then(response => {
-      if (live) setResult(response);
+      if (live) { setResult(response); setError(''); }
     }, () => {
       if (live) setError('Could not load tasks. Refresh to check the project on this computer.');
     });
     return () => { live = false; };
-  }, [connection, list, selected, offline]);
+  }, [connection, list, selected, offline, change]);
 
   return <View style={styles.group}>
     <View style={styles.line}>
@@ -94,6 +114,7 @@ function ComputerTasks({source,onOpen}:{source:ChatSource;onOpen:OpenChat}) {
         </Pressable>
         {expanded && !error && (!result ? <Text style={styles.note}>Loading tasks…</Text> : <>
           <Text style={styles.note}>Checked {clock(Date.parse(result.checkedAt))}</Text>
+          {decisions.error && <Text accessibilityRole="alert" style={styles.note}>Could not load pending requests. Open the run to check.</Text>}
           {!result.tasks.length && <Text style={styles.note}>No tasks yet.</Text>}
           {result.tasks.slice(0,limit).map(task=>{
             const run = task.run, chatId = run?.chatId;
@@ -103,6 +124,12 @@ function ComputerTasks({source,onOpen}:{source:ChatSource;onOpen:OpenChat}) {
               <Text style={styles.meta}><Text style={{color:attention?c.danger:c.text}}>{stateLabels[task.state]}</Text> · {task.owner}</Text>
               {!!task.blockedBy && <Text style={styles.meta}>Waiting on {task.blockedBy} {task.blockedBy===1?'dependency':'dependencies'}</Text>}
               {run && <Text style={styles.meta}>Latest run · {run.status} · {run.trigger} · {clock(Date.parse(run.startedAt))}</Text>}
+              {chatId && (task.state === 'needs-input' || run.status === 'running') && decisions.needs?.filter(need => need.chatId === chatId).map(need => (
+                need.kind === 'approval'
+                  ? <ApprovalCard key={need.itemId} connection={connection} itemId={need.itemId} canAct={canAct}
+                      fallback={need.summary} createdAt={need.createdAt} {...(need.approval ? {approval: need.approval} : {})}/>
+                  : <QuestionCard key={need.itemId} connection={connection} itemId={need.itemId} canAct={canAct} questions={need.questions ?? []}/>
+              ))}
               {chatId && <Pressable accessibilityRole="button" accessibilityLabel={'Open run for '+task.title+' on '+name}
                 onPress={()=>onOpen(chatId,id)} style={styles.action}>
                 <Text style={styles.link}>Open run</Text><Icon name="chevR" size={15} color={c.accent}/>

@@ -1152,3 +1152,35 @@ test('a read-only phone browses a local task and opens its latest run without st
   assert.equal((await rejection(load())).code,'not-found');
   assert.equal((await client.call('projects.list',{})).projects.length,0);
 });
+
+// Spec: MUS-SPEC-23-989C (docs/spec/clauses/23-mobile.md#mus-spec-23-989c)
+test('a paired project decision clears even when the initial attention snapshot was late',async t=>{
+  let answer:unknown;
+  const {provider}=scripted(async input=>{
+    answer=await input.onRequest('item/commandExecution/requestApproval',{itemId:'check',command:'node orders.mjs'});
+    return {status:'completed',finalMessage:'Checked.'};
+  });
+  const d=await desktop(t,provider);
+  const path=await mkdtemp(join(tmpdir(),'muster-project-decision-'));
+  t.after(()=>rm(path,{recursive:true,force:true}));
+  const folder=await d.service.invoke('folder.add',{path});
+  const project=await d.service.invoke('project.create',{name:'Dispatch',goal:'',folderIds:[folder.id]});
+  const task=await d.service.invoke('project.tasks.create',{projectId:project.id,title:'Count orders',acceptance:'',dependencies:[]});
+  const {client}=await pair(t,d);
+  const started=await d.service.invoke('project.tasks.start',{projectId:project.id,id:task.id,revision:0,requestId:'review-dispatch',folderId:folder.id});
+  const needs=async()=> (await client.call('needs.list',{})).needs;
+  await until(async()=>!!(await needs()).length,'approval from task run');
+  const before=await snapshot(d);
+  const load=async()=> (await client.call('projects.tasks',{projectId:project.id})).tasks[0];
+  const need=(await needs())[0]!;
+  assert.equal(need.chatId,started.chatId);
+  assert.equal((await load())?.run?.chatId,need.chatId);
+  assert.equal((await rejection(client.call('approval.respond',{itemId:need.itemId,decision:'accept'}))).code,'read-only');
+  await allowAct(d,client);
+  await client.call('approval.respond',{itemId:need.itemId,decision:'accept'});
+  await until(async()=> (await load())?.state==='implemented','task ready for review');
+  assert.deepEqual(answer,{decision:'accept'});
+  assert.deepEqual(await needs(),[]);
+  const {needsList}=await import('../src/runtime/mobile/bridge.ts');
+  assert.deepEqual(await needsList(d.service.invoke.bind(d.service),before),[],'an old snapshot cannot re-offer the settled card');
+});

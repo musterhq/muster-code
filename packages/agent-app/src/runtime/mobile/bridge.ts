@@ -226,7 +226,7 @@ export async function needsList(invoke: DomainContext['invoke'], snapshot: Snaps
     try { items = (await invoke('chat.timeline', {id: entry.chatId})).items; } catch { continue; }
     for (const request of entry.requests) {
       const found = items.find(item => item.id === request.itemId);
-      if (!found || (found.kind !== 'approval' && found.kind !== 'question')) continue;
+      if (!found || found.status !== 'pending' || found.kind !== request.kind || (found.kind !== 'approval' && found.kind !== 'question')) continue;
       const item = mobileItem(found, scrub);
       out.push({chatId: entry.chatId, chatTitle: entry.chatTitle, itemId: item.id, kind: found.kind, summary: summary(item), createdAt: request.createdAt,
         ...(item.approval ? {approval: item.approval} : {}), ...(item.questions ? {questions: item.questions} : {})});

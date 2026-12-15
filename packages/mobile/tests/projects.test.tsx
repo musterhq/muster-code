@@ -46,3 +46,29 @@ test('Projects expands tasks on the selected computer and opens the run without 
   expect(source.calls.filter(call=>call.method==='projects.list')).toHaveLength(1);
   expect(source.calls.every(call=>['chats.list','projects.list','projects.tasks'].includes(call.method))).toBe(true);
 });
+
+// Spec: MUS-SPEC-23-989A (docs/spec/clauses/23-mobile.md#mus-spec-23-989a)
+test('project decisions use only the selected computer and current run and refresh after approval', async()=>{
+  const need={chatId:'run',itemId:'request',chatTitle:'Count orders',kind:'approval' as const,summary:'Check the totals',createdAt:new Date().toISOString(),approval:{kind:'command' as const,command:'node orders.mjs'}};
+  let reviewed=false;
+  const source=fakeConnection({
+    'chats.list':{chats:[]},'projects.list':{projects:[{id:'p',name:'Dispatch'}]},
+    'projects.tasks':()=>({tasks:[{id:'t',title:'Count orders',owner:'Rhea',state:reviewed?'implemented':'needs-input',blockedBy:0,
+      run:{status:reviewed?'completed':'running',chatId:'run',trigger:'user',startedAt:new Date().toISOString()}}],truncated:false,checkedAt:new Date().toISOString()}),
+    'needs.list':()=>({needs:reviewed?[]:[need,{...need,itemId:'other',chatId:'other',approval:{kind:'command',command:'other workspace'}}]}),
+    'approval.respond':()=>{reviewed=true;return {};},
+  },'read-only');
+  await render(<ChatsHome projects computers={[{id:'studio',name:'Studio',connection:source,path:'relay',access:'read-only'}]}
+    selectedId="studio" showAll={false} onSelect={jest.fn()} onShowAll={jest.fn()} onPair={jest.fn()} onOpen={jest.fn()}/>);
+  await fireEvent.press(await screen.findByText('Tasks'));
+  await fireEvent.press(await screen.findByText('Dispatch'));
+  expect(await screen.findByText('node orders.mjs')).toBeTruthy();
+  expect(screen.queryByText('other workspace')).toBeNull();
+  expect(screen.queryByText('Approve')).toBeNull();
+  await act(async()=>source.emit({type:'access',access:'act'}));
+  await fireEvent.press(await screen.findByText('Approve'));
+  expect(source.calls.filter(c=>c.method==='approval.respond')).toEqual([{method:'approval.respond',params:{itemId:'request',decision:'accept'}}]);
+  await act(async()=>source.emit({type:'needs',needs:[]}));
+  expect(await screen.findByText(/Implemented/)).toBeTruthy();
+  expect(screen.queryByText('Approve')).toBeNull();
+});

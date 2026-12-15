@@ -5,6 +5,8 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+- Respond to a current task’s approval or question in Projects on a paired phone. Ignore older request lists after a live event or reconnect.
+
 - Keep scheduled approvals visible after restart and give each queued automatic occurrence its own decision before dispatch. Editing an automation invalidates outstanding approvals for the previous version.
 
 - Open a pending local approval from the Inbox at the matching task request and distinguish it from a question.
