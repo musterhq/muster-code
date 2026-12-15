@@ -26,7 +26,7 @@ const gitStatus={branch:'feat/x',detached:false,unborn:false,revision:'r1',files
   file('src/app.tsx',' ','M'),file('docs/new.md','R',' ',{previousPath:'docs/old.md'}),file('logo.png','A',' '),file('gone.txt',' ','D'),file('new.txt','?','?'),
 ],truncated:false,stagedCount:2,conflicted:false,upstream:'origin/feat/x',ahead:2,behind:1,remoteUrl:'https://github.com/o/r',pushRemote:'origin'};
 let prs:any[]=[];
-let watchChecksPassed=false;
+let watchChecksPassed=false,rerunning=false;
 const logRow={number:57,title:'Review dispatch',author:'Lee',state:'open',draft:false,headSha:'checksha',headRef:'other-branch',baseRef:'main',url:'https://github.com/o/r/pull/57',updatedAt:'2026-12-14T08:00:00Z'};
 let trashFails=false;
 const conflictStatus={...gitStatus,files:[file('src/merge.ts','U','U',{conflict:true,staged:false})],stagedCount:0,conflicted:true};
@@ -54,6 +54,7 @@ window.muster={subscribe(){return()=>{};},async invoke(command:string,input:any)
   if(command==='github.pr.log')return {repo:'o/r',items:[logRow,{...logRow,number:58,state:'merged',title:'Finished work'}],more:false};
   if(command==='github.pr.get'&&input.number===57)return logRow;
   if(command==='github.pr.checks'&&input.number===57)return {headSha:'checksha',items:[],summary:{passed:watchChecksPassed?3:2,failed:watchChecksPassed?0:1,pending:0,skipped:0}};
+  if(command==='github.pr.checks' && rerunning)return {headSha:'h1',items:[{id:'c1',name:'build',status:'in_progress'}],summary:{passed:0,failed:0,pending:1,skipped:0}};
   if(command==='github.pr.checks')return {headSha:'h1',items:[{id:'c1',name:'build',kind:'check',status:'completed',conclusion:'failure'},{id:'c2',name:'lint',kind:'check',status:'completed',conclusion:'success'},{id:'c3',name:'e2e',kind:'check',status:'in_progress',conclusion:null}],summary:{passed:1,failed:1,pending:1,skipped:0}};
   if(command==='github.pr.get')return {number:9,nodeId:'n',title:'Ship it',body:'## Verification\n\nPassed **12 tests**.',url:'https://github.com/o/r/pull/9',state:'open',draft:false,author:'ada',headRef:'feat/x',headSha:'h1',baseRef:'main',mergeable:true,mergeableState:'unstable',additions:4,deletions:2,changedFiles:1,commits:2,requestedReviewers:[],createdAt:'',updatedAt:''};
   if(command==='github.repo')return {nameWithOwner:'o/r',url:'',defaultBranch:'main',mergeMethods:['squash'],viewerCanPush:true};
@@ -237,6 +238,14 @@ await check('a linked pull request opens beside chat with summary changes and co
   assert.match(tabs[1].textContent!,/Changes.*\+4.*−2/);
   tabs[1].click();await waitForReview(()=>tabs[1].getAttribute('aria-selected')==='true');
   tabs[0].click();await waitForReview(()=>host.querySelector('.pr-detail .pr-markdown strong'));
+  // Spec: MUS-SPEC-08-960A (docs/spec/clauses/08-git-changes-and-review.md#mus-spec-08-960a)
+  await check('pending checks do not imply a failed pull request',async()=>{
+    rerunning=true;
+    host.querySelector<HTMLButtonElement>('[aria-label="Refresh pull request"]')!.click();
+    await waitForReview(()=>host.querySelector('.pr-detail-facts .lucide-circle-dot')?.parentElement?.textContent==='1 running');
+    assert.doesNotMatch(host.querySelector('.pr-detail-facts')!.textContent!,/failing|failed/i);
+    rerunning=false;
+  });
   links[1].click();
   await waitForReview(()=>store.getState().tabs.some(t=>t.kind==='browser'&&t.url?.includes('other/r/pull/9')));
   assert.equal(store.getState().tabs.filter(t=>t.kind==='pullRequest').length,1);

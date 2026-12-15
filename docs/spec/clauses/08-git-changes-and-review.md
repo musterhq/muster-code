@@ -23,6 +23,7 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-08-960A](08-git-changes-and-review.md#mus-spec-08-960a) | An unstable PR with running checks does not claim a failure. | [`pending checks do not imply a failed pull request`](../../../packages/agent-app/tests/resource-pane-components.tsx) |
 | [MUS-SPEC-08-958A](08-git-changes-and-review.md#mus-spec-08-958a) | A reply opens a verified PR in a dedicated review tab. | [`a linked pull request opens beside chat with summary changes and copy feedback`](../../../packages/agent-app/tests/resource-pane-components.tsx) |
 | [MUS-SPEC-08-957B](08-git-changes-and-review.md#mus-spec-08-957b) | Open the repository list independent of the branch, watch a request, refresh, then close and reopen. The log retains previous failures, reports the new check state once, and stops watching on request. | [`watch a pull request and retain observed check changes across closing the log`](../../../packages/agent-app/tests/resource-pane-components.tsx) |
 | [MUS-SPEC-08-957A](08-git-changes-and-review.md#mus-spec-08-957a) | The read uses the repository remote, returns titles, branches and lifecycle state including merged, omits bodies, and does not write. | [`the repository pull log reads updated open merged and closed requests without bodies`](../../../packages/agent-app/tests/github-pr.test.ts) |
@@ -876,4 +877,15 @@ Boundaries:
 - Test: `packages/agent-app/tests/resource-pane-components.tsx::a linked pull request opens beside chat with summary changes and copy feedback`
 - Environment: Renderer fixture and isolated Electron.
 - Known gaps: No review submission or merge against a hosted repository.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-960a"></a>
+#### MUS-SPEC-08-960A: Pending checks are distinct from failures
+
+- Precondition: A linked pull request reports an unstable merge state.
+- Action: Refresh after a check begins running again.
+- Expected result: The current checks show a running check, and the summary no longer claims that a check failed.
+- Test: `packages/agent-app/tests/resource-pane-components.tsx::pending checks do not imply a failed pull request`
+- Environment: Isolated renderer with a controlled host.
+- Known gaps: The code host can change after each read.
 - Evidence: UNVERIFIED

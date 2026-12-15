@@ -147,10 +147,10 @@ function mergeability(pr: GitHubPullRequest): {label: string; tone: 'ok' | 'warn
   if (pr.mergeable === null) return {label: 'Checking mergeability…', tone: 'muted'};
   if (pr.mergeable === false || pr.mergeableState === 'dirty') return {label: 'Has conflicts with the base branch', tone: 'bad'};
   switch (pr.mergeableState) {
-    case 'clean': return {label: 'No conflicts, ready to merge', tone: 'ok'};
+    case 'clean': return pr.draft ? {label:'Draft · Not ready to merge', tone:'muted'} : {label: 'No conflicts, ready to merge', tone: 'ok'};
     case 'blocked': return {label: 'Blocked by required reviews or checks', tone: 'warn'};
     case 'behind': return {label: 'Behind the base branch', tone: 'warn'};
-    case 'unstable': return {label: 'No conflicts; some checks are failing', tone: 'warn'};
+    case 'unstable': return {label: 'No merge conflicts', tone: 'muted'};
     case 'draft': return {label: 'Draft: mark ready to merge', tone: 'muted'};
     default: return {label: 'No conflicts', tone: 'ok'};
   }
@@ -200,7 +200,7 @@ function PullRequestView({folderId, number, jump, tab}: {tab:WorkspaceTab; folde
   if (!pr.value) return pr.error ? <ResourceState kind="error" message={pr.error} onRetry={() => void pr.reload()}/> : <ResourceState kind="loading" label={`Loading ${terms.noun}`} rows={5}/>;
   const value = pr.value;
   const merge = mergeability(value);
-  const summary = checks.value?.summary;
+  const summary = checksHead===prHead ? checks.value?.summary : undefined;
   if (tab.id.startsWith('pull:')) {
     if (value.url.toLowerCase() !== tab.url?.toLowerCase()) return <ResourceState kind="error" message="This folder now points to another repository.">
       <button type="button" onClick={()=>tab.url && openBrowserTab(tab.url)}>Open original link</button>
@@ -234,7 +234,7 @@ function PullRequestView({folderId, number, jump, tab}: {tab:WorkspaceTab; folde
             {origin && <button type="button" onClick={()=>void selectChat(origin.id)}><MessageSquare size={15}/>{origin.title}</button>}
             {value.state==='open' && <button type="button" onClick={()=>showActions('reviewers')}><Users size={15}/>{value.requestedReviewers.length?'Review requested from '+value.requestedReviewers.join(', '):'Request review'}</button>}
             <button type="button" onClick={()=>setSection('checks')}>
-              <CircleDot size={15}/>{checks.error?'Checks unavailable':!summary?'Loading checks…':checksHead!==prHead?'Checks updating':!checks.value?.items.length?'No checks':[
+              <CircleDot size={15}/>{checks.error?'Checks unavailable':checksHead && checksHead!==prHead?'Checks updating':!summary?'Loading checks…':!checks.value?.items.length?'No checks':[
                 summary.failed && `${summary.failed} failing`,summary.pending && `${summary.pending} running`,summary.passed && `${summary.passed} passed`,summary.skipped && `${summary.skipped} skipped`
               ].filter(Boolean).join(' · ')}
               <ChevronRight size={14}/>
