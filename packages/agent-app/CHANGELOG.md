@@ -5,6 +5,7 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+- Review pending assistant routines on a connected phone and approve or decline an eligible run once.
 - Route approved inbox events into named assistant routines using an optional local listener.
 - Save responsibilities for each assistant, open its routine editor and keep its private Docker workspace across restarts.
 - Create a named assistant outside project and folder conversations. Mobile navigation, pairing and the launcher use the Muster mark.

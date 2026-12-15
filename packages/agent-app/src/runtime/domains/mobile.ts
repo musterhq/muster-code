@@ -482,6 +482,10 @@ export function createMobileDomain(context: DomainContext): DomainModule {
     if (disposed) return;
     const live = ready();
     if (!live.length) return;
+    if(event.type==='automationsChanged'){
+      scheduleNeeds(context.store.snapshot());
+      return;
+    }
     if (event.type==='groupReply') {
       // Alert once at publication, never on history reads or reconciliation. No message body crosses here.
       const eligible=live.filter(session=>session.watching!==event.chatId);

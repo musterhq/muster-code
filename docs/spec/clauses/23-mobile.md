@@ -27,6 +27,9 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-23-1016C](23-mobile.md#mus-spec-23-1016c) | Approve a signed inbox event over the real relay. | [`paired approval for an incoming event runs the reviewed prompt and clears the phone feed`](../../../packages/agent-app/tests/mobile-326.test.ts) |
+| [MUS-SPEC-23-1016B](23-mobile.md#mus-spec-23-1016b) | An acting phone can review the actual prompt and access before confirming. | [`an assistant routine shows its prompt and offers one decision on the phone`](../../../packages/mobile/tests/needs-you-screen.test.tsx) |
+| [MUS-SPEC-23-1016A](23-mobile.md#mus-spec-23-1016a) | A phone can read pending assistant work but only acting access can decide. Replaying the decision is refused. | [`a phone reviews an assistant routine once with access rechecked`](../../../packages/agent-app/tests/wave2-automations.test.ts) |
 | [MUS-SPEC-23-1009C](23-mobile.md#mus-spec-23-1009c) | Suppress alerts while reading the assistant. | [`a direct assistant reply alerts a connected phone outside its conversation without repeating inside it`](../../../packages/agent-app/tests/mobile-326.test.ts) |
 | [MUS-SPEC-23-1013A](23-mobile.md#mus-spec-23-1013a) | The pairing screen carries the app mark. | [`the desktop mark identifies the phone pairing screen`](../../../packages/mobile/tests/computers-v3.test.tsx) |
 | [MUS-SPEC-23-1010B](23-mobile.md#mus-spec-23-1010b) | The assistant has a name and a model without inheriting the selected coding folder. | [`creating a named assistant leaves the active folder out of the request`](../../../packages/mobile/tests/new-chat-screen.test.tsx) |
@@ -1728,4 +1731,37 @@ Boundaries:
 - Test: `packages/agent-app/tests/mobile-326.test.ts::a direct assistant reply alerts a connected phone outside its conversation without repeating inside it`
 - Environment: Real relay with scripted provider.
 - Known gaps: Background push delivery.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1016a"></a>
+#### MUS-SPEC-23-1016A: a phone reviews an assistant routine once with access rechecked
+
+- Precondition: A named assistant has a pending routine.
+- Action: Open Needs you and review the proposed run.
+- Expected result: A phone can read pending assistant work but only acting access can decide. Replaying the decision is refused.
+- Test: `packages/agent-app/tests/wave2-automations.test.ts::a phone reviews an assistant routine once with access rechecked`
+- Environment: Local runtime or phone component renderer.
+- Known gaps: Background delivery.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1016b"></a>
+#### MUS-SPEC-23-1016B: an assistant routine shows its prompt and offers one decision on the phone
+
+- Precondition: A named assistant has a pending routine.
+- Action: Open Needs you and review the proposed run.
+- Expected result: An acting phone can review the actual prompt and access before confirming.
+- Test: `packages/mobile/tests/needs-you-screen.test.tsx::an assistant routine shows its prompt and offers one decision on the phone`
+- Environment: Local runtime or phone component renderer.
+- Known gaps: Background delivery.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1016c"></a>
+#### MUS-SPEC-23-1016C: paired approval for an incoming event runs the reviewed prompt and clears the phone feed
+
+- Precondition: A phone can act and an assistant has an approval-gated incoming routine.
+- Action: Submit a signed event, inspect the alert, approve and try to replay.
+- Expected result: A live decision arrives, exactly one reviewed prompt runs, and the alert clears.
+- Test: `packages/agent-app/tests/mobile-326.test.ts::paired approval for an incoming event runs the reviewed prompt and clears the phone feed`
+- Environment: Encrypted relay, native runtime and scripted provider.
+- Known gaps: Physical device push.
 - Evidence: UNVERIFIED

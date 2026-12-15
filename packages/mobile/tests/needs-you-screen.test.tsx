@@ -58,3 +58,14 @@ test('a custom phone answer is sent once until a reply arrives and can retry a f
   expect(await screen.findByText('Answered')).toBeTruthy();
   expect(screen.queryByText('Send answers')).toBeNull();
 });
+
+// Spec: MUS-SPEC-23-1016B (docs/spec/clauses/23-mobile.md#mus-spec-23-1016b)
+test('an assistant routine shows its prompt and offers one decision on the phone',async()=>{
+ const routine={chatId:'c1',chatTitle:'Mira',itemId:'gate1',kind:'routine',summary:'Invoice review',createdAt:at,routine:{prompt:'Review INV-42',access:'workspace'}};
+ const connection=fakeConnection({'needs.list':{needs:[routine]},'routine.respond':{ok:true}});
+ await render(<NeedsYouScreen connection={connection}/>);
+ expect(await screen.findByText('Review INV-42')).toBeTruthy();
+ expect(screen.getByText(/Workspace/)).toBeTruthy();
+ await fireEvent.press(screen.getByText('Run once'));
+ expect(connection.calls.filter(c=>c.method==='routine.respond').map(c=>c.params)).toEqual([{id:'gate1',approve:true}]);
+});
