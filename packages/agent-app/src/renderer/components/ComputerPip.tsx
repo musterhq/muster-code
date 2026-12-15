@@ -137,26 +137,21 @@ const rectOf=(el:Element|null|undefined):Box|undefined=>{
   return r.width>0&&r.height>0?{left:r.left,top:r.top,right:r.right,bottom:r.bottom,width:r.width,height:r.height}:undefined;
 };
 const windowRect=():PipRect=>({left:0,top:0,width:window.innerWidth,height:window.innerHeight});
-/** The conversation area, inside the window: where a dropped stack parks. */
-function conversationBounds():PipRect {
-  const center=document.querySelector('main.center')??document.querySelector('.center');const box=rectOf(center);
-  const win=windowRect();
-  if(!box)return win;
-  const composer=rectOf(center?.querySelector('.composer')??null);
-  const left=Math.max(win.left,box.left),top=Math.max(win.top,box.top),right=Math.min(win.width,box.right),bottom=Math.min(win.height,box.bottom,composer?.top??win.height);
-  return right-left>0&&bottom-top>0?{left,top,width:right-left,height:bottom-top}:win;
-}
-function measureStack(count:number,position:PipPoint|undefined):{right:number;top:number;width:number} {
+/** Manual placement is window-relative. Pane widths and composer height only
+ * constrain automatic placement, never a user's drop. */
+type Placement = PipPoint & {width:number};
+const keepInWindow=(point:PipPoint,size:PipSize)=>clampPipPosition(point,size,windowRect(),0,0);
+function measureStack(count:number,position:Placement|undefined):{right:number;top:number;width:number} {
   if(typeof document==='undefined')return {right:14,top:56,width:STACK_WIDTH};
   const center=document.querySelector<HTMLElement>('main.center')??document.querySelector<HTMLElement>('.center');
   const card=rectOf(center?.querySelector('.summary-card:not([hidden])')),box=rectOf(center);
   const css=center?getComputedStyle(center):undefined;
   const px=(name:string,fallback:number)=>{const value=parseFloat(css?.getPropertyValue(name)??'');return Number.isFinite(value)?value:fallback;};
-  const width=position?STACK_WIDTH:stackWidth(card),size={width,height:stackHeight(width,count)};
-  if(position){const origin=clampPipPosition(position,size,conversationBounds());return {right:Math.max(0,window.innerWidth-origin.x-width),top:origin.y,width};}
+  const width=position?.width??stackWidth(card),size={width,height:stackHeight(width,count)};
+  if(position){const origin=keepInWindow(position,size);return {right:Math.max(0,window.innerWidth-origin.x-width),top:origin.y,width};}
   return {...stackAnchor(box,card,{top:px('--summary-top',56),bottom:px('--summary-bottom',16)},size,window.innerWidth),width};
 }
-function useStackAnchor(active:boolean,count:number,position:PipPoint|undefined,frozen:React.MutableRefObject<boolean>) {
+function useStackAnchor(active:boolean,count:number,position:Placement|undefined,frozen:React.MutableRefObject<boolean>) {
   const [anchor,setAnchor]=useState(()=>measureStack(count,position));
   useLayoutEffect(()=>{
     if(!active)return;
@@ -176,14 +171,14 @@ function useStackAnchor(active:boolean,count:number,position:PipPoint|undefined,
 /** Keep the grabbed pixel under the pointer. The final frame uses the release coordinates
  * even if a move was coalesced, and a drag never opens the underlying tab. */
 function usePipDrag(stack:React.RefObject<HTMLDivElement|null>,frozen:React.MutableRefObject<boolean>,onDrop:(target:PipPoint,width:number)=>void) {
-  const live=useRef<{id:number;start:PipPoint;box:DOMRect;bounds:PipRect}|null>(null);
+  const live=useRef<{id:number;start:PipPoint;box:DOMRect}|null>(null);
   const dragged=useRef(false);
   const position=(event:React.PointerEvent<HTMLElement>)=>{
     const drag=live.current;if(!drag||drag.id!==event.pointerId)return;
     const point={x:event.clientX,y:event.clientY};
     if(!dragged.current&&!exceedsDragThreshold(drag.start,point))return;
     dragged.current=true;
-    return clampPipPosition({x:drag.box.left+point.x-drag.start.x,y:drag.box.top+point.y-drag.start.y},drag.box,drag.bounds);
+    return keepInWindow({x:drag.box.left+point.x-drag.start.x,y:drag.box.top+point.y-drag.start.y},drag.box);
   };
   const finish=()=>{
     live.current=null;frozen.current=false;
@@ -194,7 +189,7 @@ function usePipDrag(stack:React.RefObject<HTMLDivElement|null>,frozen:React.Muta
     onPointerDown:(event:React.PointerEvent<HTMLElement>)=>{
       if(!stack.current||event.button!==0||!event.isPrimary)return;
       dragged.current=false;frozen.current=true;
-      live.current={id:event.pointerId,start:{x:event.clientX,y:event.clientY},box:stack.current.getBoundingClientRect(),bounds:conversationBounds()};
+      live.current={id:event.pointerId,start:{x:event.clientX,y:event.clientY},box:stack.current.getBoundingClientRect()};
       event.currentTarget.setPointerCapture(event.pointerId);
     },
     onPointerMove:(event:React.PointerEvent<HTMLElement>)=>{
@@ -287,9 +282,12 @@ function LiveFrame({source,now,owner}:{source:PipSource;now:number;owner:'agent'
   },[key]);
   const title=source.target==='browser' && source.app && source.app!=='Browser'?source.app:sourceTitle(source);
   const status=failed||source.failed?'failed':frameFreshness(now-source.at,true);
-  const start=useRef<{x:number;y:number;rx:number;ry:number}|undefined>(undefined);
+  const start=useRef<{x:number;y:number;rx:number;ry:number;width:number}|undefined>(undefined);
   const ghost=useRef<HTMLImageElement|null>(null);
-  const clearGhost=()=>{ghost.current?.remove();ghost.current=null;start.current=undefined;};
+  const clearGhost=()=>{
+    ref.current?.removeAttribute('data-lifted');
+    ghost.current?.remove();ghost.current=null;start.current=undefined;
+  };
   useEffect(()=>clearGhost,[]);
   const moved=useRef(false);
   const float=(point?:PipPoint)=>{raiseSession(key);floatSession(key,point);};
@@ -301,7 +299,7 @@ function LiveFrame({source,now,owner}:{source:PipSource;now:number;owner:'agent'
     </div>
     <button className="inline-session-frame" type="button" aria-label={`Expand ${title}`} title="Drag to float or click to open"
       onPointerDown={e=>{if(e.button!==0)return;const b=e.currentTarget.getBoundingClientRect();
-        start.current={x:e.clientX,y:e.clientY,rx:(e.clientX-b.left)/b.width,ry:(e.clientY-b.top)/b.height};
+        start.current={x:e.clientX,y:e.clientY,width:b.width,rx:(e.clientX-b.left)/b.width,ry:(e.clientY-b.top)/b.height};
         moved.current=false;if(e.isTrusted)e.currentTarget.setPointerCapture(e.pointerId);}}
       onPointerMove={e=>{
         const origin=start.current;if(!origin)return;
@@ -309,9 +307,18 @@ function LiveFrame({source,now,owner}:{source:PipSource;now:number;owner:'agent'
         if(!moved.current && !exceedsDragThreshold(origin,point))return;
         moved.current=true;
         if(!ghost.current && url){
-          const img=new Image();img.src=url;img.className='pip-drag-preview';document.body.append(img);ghost.current=img;
+          // Move one painted image. Only scale eases, anchored to the exact grab
+          // point. Translations follow pointer events without interpolation or a timer.
+          const img=e.currentTarget.querySelector('img')!.cloneNode(false) as HTMLImageElement;
+          img.className='pip-drag-preview';
+          img.style.width=STACK_WIDTH+'px';
+          img.style.transformOrigin=`${origin.rx*100}% ${origin.ry*100}%`;
+          img.style.setProperty('--lift-scale',String(origin.width/STACK_WIDTH));
+          document.body.append(img);
+          ref.current?.setAttribute('data-lifted','');
+          ghost.current=img;
         }
-        if(ghost.current)ghost.current.style.transform=`translate3d(${point.x-origin.rx*STACK_WIDTH}px,${point.y-origin.ry*stackHeight(STACK_WIDTH,1)}px,0)`;
+        if(ghost.current)ghost.current.style.translate=`${point.x-origin.rx*STACK_WIDTH}px ${point.y-origin.ry*stackHeight(STACK_WIDTH,1)}px`;
       }}
       onPointerUp={e=>{
         const origin=start.current;clearGhost();
@@ -365,8 +372,9 @@ export function ComputerPip({paneVisible=true,onDocked}:{paneVisible?:boolean; o
   const now=clock;
   const shown=screen==='work'&&!!source;
   const perms=usePermissions(shown&&open.some(card=>card.target==='computer'));
-  const [position,setPosition]=useState<PipPoint>();
+  const [position,setPosition]=useState<Placement>();
   useLayoutEffect(()=>{setPosition(undefined);},[chatId]);
+  useLayoutEffect(()=>{if(!ui.floatingSession)setPosition(undefined);},[ui.floatingSession]);
   const frozen=useRef(false),stack=useRef<HTMLDivElement>(null);
   // A blank launcher should not compete with a new live session. Never hide an open resource.
   const lastRun=useRef<string|null>(null);
@@ -379,12 +387,12 @@ export function ComputerPip({paneVisible=true,onDocked}:{paneVisible?:boolean; o
   useLayoutEffect(()=>{
     if(!ui.dropPoint || !source || ui.floatingSession!==sessionKey(source))return;
     const size={width:STACK_WIDTH,height:stackHeight(STACK_WIDTH,open.length)};
-    const next=clampPipPosition({x:ui.dropPoint.x-size.width/2,y:ui.dropPoint.y-size.height/2},size,conversationBounds());
-    setPosition(next);clearDropPoint();
+    const next=keepInWindow({x:ui.dropPoint.x-size.width/2,y:ui.dropPoint.y-size.height/2},size);
+    setPosition({...next,width:size.width});clearDropPoint();
   },[ui.dropPoint,ui.floatingSession,source,open.length]);
   useEffect(()=>{
-    if(runEndedAt && !running && ui.floatingSession?.startsWith(chatId+'|'))floatSession();
-  },[running,chatId,ui.floatingSession,runEndedAt]);
+    if(!source && !running && ui.floatingSession?.startsWith(chatId+'|'))floatSession();
+  },[running,chatId,ui.floatingSession,source]);
   const [anchor,setAnchor]=useStackAnchor(shown,ui.minimized?1:Math.max(1,open.length),position,frozen);
   useLayoutEffect(()=>{
     const center=document.querySelector<HTMLElement>('main.center')??document.querySelector<HTMLElement>('.center');
@@ -413,7 +421,8 @@ export function ComputerPip({paneVisible=true,onDocked}:{paneVisible?:boolean; o
     return clear;
   },[shown,open.length,ui.minimized,position,anchor]);
   const drag=usePipDrag(stack,frozen,(target,width)=>{
-    setPosition(target);setAnchor({right:Math.max(0,window.innerWidth-target.x-width),top:target.y,width});
+    if(source)floatSession(sessionKey(source));
+    setPosition({...target,width});setAnchor({right:Math.max(0,window.innerWidth-target.x-width),top:target.y,width});
   });
   const [busy,setBusy]=useState(false);
   if(!shown||!source)return null;

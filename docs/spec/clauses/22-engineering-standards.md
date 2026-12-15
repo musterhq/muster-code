@@ -15,6 +15,7 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-22-1004A](22-engineering-standards.md#mus-spec-22-1004a) | A failed browser launch exits with a suite name. | [`renderer reports early browser exit without waiting for the job timeout`](../../../packages/agent-app/tests/browser-harness.test.ts) |
 | [MUS-SPEC-22-1A](22-engineering-standards.md#mus-spec-22-1a) | A case and its test that name each other pass, and the checker reports the case count. | [`a case and its test that name each other pass`](../../../packages/agent-app/tests/check-spec.test.ts) |
 | [MUS-SPEC-22-1B](22-engineering-standards.md#mus-spec-22-1b) | A case missing one of the seven fields fails and names the case and the field. | [`a case missing one of its seven fields fails and names the field`](../../../packages/agent-app/tests/check-spec.test.ts) |
 | [MUS-SPEC-22-1C](22-engineering-standards.md#mus-spec-22-1c) | A case ID whose clause number differs from its file fails. | [`a case ID whose clause number does not match its file fails`](../../../packages/agent-app/tests/check-spec.test.ts) |
@@ -268,4 +269,15 @@ Boundaries:
 - Test: `packages/agent-app/tests/ci-apt-install.test.ts::both Linux jobs install their apt packages through the retrying script`
 - Environment: Node test runner; reads the real workflow file.
 - Known gaps: Checks the wiring, not a real CI run; the PR's own CI run is the end-to-end proof.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-22-1004a"></a>
+#### MUS-SPEC-22-1004A: renderer reports early browser exit without waiting for the job timeout
+
+- Precondition: The configured browser exits before serving a page.
+- Action: Run a renderer suite in a child process.
+- Expected result: The harness exits nonzero and identifies the affected suite before the outer deadline.
+- Test: `packages/agent-app/tests/browser-harness.test.ts::renderer reports early browser exit without waiting for the job timeout`
+- Environment: Node and a deliberately incompatible browser executable.
+- Known gaps: Hosted runner resource pressure varies.
 - Evidence: UNVERIFIED

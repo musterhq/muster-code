@@ -22,6 +22,7 @@ Boundaries:
 | [MUS-SPEC-09-629B](09-browser-and-previews.md#mus-spec-09-629b) | When a card overlaps the text column, the calculated reserve makes the text end one gap short of the card, in a wide pane and in a pane narrower than the column. | [`the smallest reserve that clears the card: the text ends at the card minus the gap`](../../../packages/agent-app/tests/pip-reserve.test.ts) |
 | [MUS-SPEC-09-972B](09-browser-and-previews.md#mus-spec-09-972b) | Live work follows the reader. | [`the browser follows the reader out of the reply and returns inline on scroll back`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
 | [MUS-SPEC-09-975A](09-browser-and-previews.md#mus-spec-09-975a) | Browser input automatically yields and resumes. | [`local browser input defers the next agent action until idle without releasing a manual pause`](../../../packages/agent-app/tests/agent-browser-pane.test.ts) |
+| [MUS-SPEC-09-980A](09-browser-and-previews.md#mus-spec-09-980a) | Free placement across the workspace. | [`a manually dragged preview stays at the release point beyond the chat column`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
 | [MUS-SPEC-09-972A](09-browser-and-previews.md#mus-spec-09-972a) | Minimize the current session without cropping its frame. | [`minimizing the agent browser keeps the complete live frame and reopens the same tab`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
 | [MUS-SPEC-09-637A](09-browser-and-previews.md#mus-spec-09-637a) | At 1180px with the sidebar and a tall summary visible, the transcript viewport sits below the preview rather than shrinking below 440px; widening restores its height. | [`a narrow window keeps the transcript below the preview without squeezing its text`](../../../packages/agent-app/tests/pip-components.tsx) |
 | [MUS-SPEC-09-465A](09-browser-and-previews.md#mus-spec-09-465a) | Taking a picture of a frozen tab wakes it first; a tab whose page was dropped to save memory is recreated; an unknown tab gives nothing. | [`frame() on a frozen tab thaws it and on a discarded tab recreates it`](../../../packages/agent-app/tests/browser-workspace-memory.test.ts) |
@@ -499,4 +500,15 @@ Boundaries:
 - Test: `packages/agent-app/tests/agent-browser-pane.test.ts::local browser input defers the next agent action until idle without releasing a manual pause`
 - Environment: Real browser controller and tool bridge with a local content double.
 - Known gaps: Operating system input devices.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-09-980a"></a>
+#### MUS-SPEC-09-980A: Free placement across the workspace
+
+- Precondition: A live inline browser frame beside a sidebar and composer.
+- Action: Drag the image by an off-center point onto the sidebar near the bottom of the window, then receive another frame.
+- Expected result: Only one image moves. Its initial size matches the source when motion is enabled. The grabbed point stays under the pointer during movement and after the frame and position observer refresh.
+- Test: `packages/agent-app/tests/finishing-919.browser.tsx::a manually dragged preview stays at the release point beyond the chat column`
+- Environment: Real browser in both themes with a controlled frame.
+- Known gaps: Positioning outside the application window.
 - Evidence: UNVERIFIED

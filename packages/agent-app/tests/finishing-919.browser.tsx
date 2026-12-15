@@ -630,6 +630,36 @@ async function run() {
       ui.floatSession();
     }finally{root.unmount();host.remove();}
   });
+  // Spec: MUS-SPEC-09-980A (docs/spec/clauses/09-browser-and-previews.md#mus-spec-09-980a)
+  await check('a manually dragged preview stays at the release point beyond the chat column',async()=>{
+    const ui=await import('../src/renderer/computerUse');
+    const host=document.createElement('div');document.body.prepend(host);
+    const root=createRoot(host);
+    const {InlineSession}=await import('../src/renderer/components/ComputerPip');
+    const frame=(title:string)=>ui.applyComputerEvent({type:'computerFrame',frame:{chatId:chat.id,owner:'browser:agent-'+chat.id,profileId:'personal',dataUrl:'data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="500" height="300"><title>'+title+'</title></svg>'),width:500,height:300,url:'https://studio.test/',title,at:Date.now()}});
+    try{
+      store.setResourcesHidden(true);frame('Dispatch');
+      root.render(<div className="app" style={{position:'fixed',inset:0,display:'flex'}}><main className="center" style={{marginLeft:230}}><InlineSession chatId={chat.id}/><div className="composer"/></main><ResourcePane/></div>);
+      await atRest();
+      const surface=host.querySelector<HTMLButtonElement>('.inline-session-frame')!, b=rect(surface);
+      const move=(type:string,x:number,y:number)=>surface.dispatchEvent(new PointerEvent(type,{clientX:x,clientY:y,bubbles:true}));
+      const endY=innerHeight-64;
+      move('pointerdown',b.left+b.width/4,b.top+b.height*.75);
+      move('pointermove',b.left+b.width/4-10,b.top+b.height*.75);
+      const lifted=el('.pip-drag-preview');
+      const originalHidden=getComputedStyle(surface).opacity==='0'||getComputedStyle(surface).visibility==='hidden';
+      const pickup=rect(lifted);
+      move('pointermove',92,endY);
+      const moving=rect(lifted);
+      move('pointerup',92,endY);
+      expect(originalHidden,'two copies of the same frame when lifting');
+      if(!reduced())expect(near(pickup.width,b.width,2),'abrupt resize at pickup');
+      expect(near(moving.left+moving.width/4,92,2)&&near(moving.top+moving.height*.75,endY,2),'grab point drifted');
+      await settle();frame('Verified');await new Promise(resolve=>setTimeout(resolve,850));
+      const box=rect(host.querySelector('.pip-card.is-front')!);
+      expect(near(box.left+box.width/4,92,2)&&near(box.top+box.height*.75,endY,2),'drop shifted to '+JSON.stringify(box));
+    }finally{root.unmount();host.remove();ui.floatSession();}
+  });
   // Spec: MUS-SPEC-01-974A (docs/spec/clauses/01-chat-and-composer.md#mus-spec-01-974a)
   await check('the checkout warning follows the current run and waits for confirmation when the checkout becomes free',async()=>{
     const cleanup=mountGuard();let sent=0;
@@ -649,7 +679,7 @@ async function run() {
       expect(await result && sent===1,'wrong send count');
     }finally{guard.answerParallelRun('cancel');cleanup();changeBlocker(-1);}
   });
-  (globalThis as any).testResult = {ok:failures.length === 0 && faults.length === 0 && passed.length === 19, passed:passed.length, failures, faults, motion:reduced() ? (html.dataset.motion === 'reduce' ? 'app' : 'system') : 'normal', theme:html.dataset.theme};
+  (globalThis as any).testResult = {ok:failures.length === 0 && faults.length === 0 && passed.length === 20, passed:passed.length, failures, faults, motion:reduced() ? (html.dataset.motion === 'reduce' ? 'app' : 'system') : 'normal', theme:html.dataset.theme};
 }
 const rect = (node:Element) => node.getBoundingClientRect();
 run().catch(error => { (globalThis as any).testResult = {ok:false, failures, faults, error:String(error?.stack ?? error)}; });

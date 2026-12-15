@@ -115,4 +115,13 @@
 @media (prefers-reduced-motion:no-preference) {
   .inline-session-actions, .pip-controls { transition:opacity 120ms ease; }
 }
-.pip-drag-preview { position:fixed; top:0; left:0; width:280px; aspect-ratio:16/10; object-fit:contain; background:var(--media-bg); pointer-events:none; border-radius:var(--radius-12); box-shadow:var(--shadow-popover); z-index:50; }
+.pip-drag-preview { position:fixed; top:0; left:0; will-change:translate,scale; aspect-ratio:16/10; object-fit:contain; background:var(--media-bg); pointer-events:none; border-radius:var(--radius-12); box-shadow:var(--shadow-popover); z-index:50; }
+
+.inline-session[data-lifted] .inline-session-frame,
+.inline-session[data-lifted] .inline-session-actions,
+.pip-stack.is-dragging .pip-controls { opacity:0; transition:none; }
+.pip-stack.is-dragging .pip-card-main { cursor:grabbing; transition:none; }
+@keyframes pip-lift { from { scale:var(--lift-scale); } to { scale:1; } }
+@media (prefers-reduced-motion:no-preference) {
+  :root:not([data-motion='reduce']) .pip-drag-preview { animation:pip-lift 160ms cubic-bezier(.2,.75,.25,1); }
+}
