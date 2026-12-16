@@ -27,6 +27,7 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-23-1073A](23-mobile.md#mus-spec-23-1073a) | Reserve the Options target while the model label shrinks and remains accessible. | [`long provider names leave room for Options and keep the full model accessible`](../../../packages/mobile/tests/start-conversation.test.tsx) |
 | [MUS-SPEC-23-1072A](23-mobile.md#mus-spec-23-1072a) | Keep the relative filename and remove the full checkout path. | [`phone chat titles keep folder-relative context without exposing the host path`](../../../packages/agent-app/tests/mobile-phase3-326.test.ts) |
 | [MUS-SPEC-23-1070A](23-mobile.md#mus-spec-23-1070a) | Only the fresh acting decision succeeds once. | [`paired ticket decisions require acting access and one fresh review per stage`](../../../packages/agent-app/tests/mobile-326.test.ts) |
 | [MUS-SPEC-23-1070B](23-mobile.md#mus-spec-23-1070b) | Update controls live, require feedback for changes and send the scoped decision once. | [`ticket decisions track access, require a note for changes and confirm the current review`](../../../packages/mobile/tests/projects.test.tsx) |
@@ -2523,6 +2524,17 @@ Boundaries:
 - Action: Send the chat list to a phone.
 - Expected result: Keep the relative filename and remove the full checkout path.
 - Test: `packages/agent-app/tests/mobile-phase3-326.test.ts::phone chat titles keep folder-relative context without exposing the host path`
+- Environment: Local test harness with controlled inputs.
+- Known gaps: Live accounts and packaged releases require separate testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1073a"></a>
+#### MUS-SPEC-23-1073A: long provider names leave room for Options and keep the full model accessible
+
+- Precondition: New chat shows a long model and provider.
+- Action: Open Options and then open the model chooser.
+- Expected result: Reserve the Options target while the model label shrinks and remains accessible.
+- Test: `packages/mobile/tests/start-conversation.test.tsx::long provider names leave room for Options and keep the full model accessible`
 - Environment: Local test harness with controlled inputs.
 - Known gaps: Live accounts and packaged releases require separate testing.
 - Evidence: UNVERIFIED

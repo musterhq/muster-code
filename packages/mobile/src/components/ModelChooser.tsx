@@ -20,6 +20,8 @@ export function ModelChooser({choices,selectedProviderId,selectedModelId,onSelec
    return Array.from(map);
  },[choices,query]);
  const label=selected?[selected.providerName,selected.modelName].join(' · '):'Choose model';
+ // Keep the full provider identity in the sheet and accessibility label.
+ const displayLabel=selected?label.replace(/\s+\([^()]+\)(?= · )/,''):label;
  const close=()=>{setOpen(false);setQuery('');expand(null);};
  const choose=async(item:ModelChoice)=>{
    if(disabled||readOnly||switching)return;
@@ -30,7 +32,7 @@ export function ModelChooser({choices,selectedProviderId,selectedModelId,onSelec
   <Pressable accessibilityRole="button" accessibilityLabel={readOnly?'Model chooser, read only':'Model '+label}
     accessibilityState={{disabled:!!(disabled||readOnly||switching)}} disabled={disabled||readOnly||switching}
     onPress={()=>setOpen(true)} style={s.pill}>
-    <Text style={s.pillText} numberOfLines={1} ellipsizeMode="middle">{label}</Text>
+    <Text style={s.pillText} numberOfLines={1} ellipsizeMode="middle">{displayLabel}</Text>
     <Icon name="chevD" size={14} color={c.muted}/>
   </Pressable>
   <Modal visible={open} transparent animationType="slide" onRequestClose={close}>
@@ -70,4 +72,4 @@ export function ModelChooser({choices,selectedProviderId,selectedModelId,onSelec
   </Modal>
  </>;
 }
-const useStyles=themed(c=>StyleSheet.create({close:{width:44,height:44,alignItems:'center',justifyContent:'center'},pill:{maxWidth:'100%',minWidth:0,minHeight:42,flexDirection:'row',alignItems:'center',gap:space.xs,paddingHorizontal:space.s,borderRadius:21,backgroundColor:'transparent'},pillText:{flexShrink:1,color:c.text,...type.footnote},root:{flex:1,justifyContent:'flex-end'},scrim:{position:'absolute',top:0,bottom:0,left:0,right:0,backgroundColor:c.scrim},sheet:{maxHeight:'82%',backgroundColor:c.menu,borderTopLeftRadius:radius.sheet,borderTopRightRadius:radius.sheet,padding:space.card,gap:space.m},head:{flexDirection:'row',alignItems:'center',justifyContent:'space-between'},headBody:{flex:1,minWidth:0},title:{color:c.strong,...type.title2},source:{color:c.muted,...type.footnote},search:{height:44,borderRadius:22,paddingHorizontal:space.l,backgroundColor:c.fill,color:c.text,...type.body},provider:{flexDirection:'row',alignItems:'center',gap:space.s,minHeight:52,paddingHorizontal:space.s},providerName:{flex:1,color:c.text,...type.headline},count:{color:c.muted,...type.footnote},row:{flexDirection:'row',alignItems:'center',gap:space.m,minHeight:54,paddingHorizontal:space.l,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:c.border},body:{flex:1,minWidth:0},name:{color:c.text,...type.body},detail:{color:c.muted,...type.footnote}}));
+const useStyles=themed(c=>StyleSheet.create({close:{width:44,height:44,alignItems:'center',justifyContent:'center'},pill:{flexShrink:1,maxWidth:'100%',minWidth:0,minHeight:44,flexDirection:'row',alignItems:'center',gap:space.xs,paddingHorizontal:space.s,borderRadius:21,backgroundColor:'transparent'},pillText:{flexShrink:1,color:c.text,...type.footnote},root:{flex:1,justifyContent:'flex-end'},scrim:{position:'absolute',top:0,bottom:0,left:0,right:0,backgroundColor:c.scrim},sheet:{maxHeight:'82%',backgroundColor:c.menu,borderTopLeftRadius:radius.sheet,borderTopRightRadius:radius.sheet,padding:space.card,gap:space.m},head:{flexDirection:'row',alignItems:'center',justifyContent:'space-between'},headBody:{flex:1,minWidth:0},title:{color:c.strong,...type.title2},source:{color:c.muted,...type.footnote},search:{height:44,borderRadius:22,paddingHorizontal:space.l,backgroundColor:c.fill,color:c.text,...type.body},provider:{flexDirection:'row',alignItems:'center',gap:space.s,minHeight:52,paddingHorizontal:space.s},providerName:{flex:1,color:c.text,...type.headline},count:{color:c.muted,...type.footnote},row:{flexDirection:'row',alignItems:'center',gap:space.m,minHeight:54,paddingHorizontal:space.l,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:c.border},body:{flex:1,minWidth:0},name:{color:c.text,...type.body},detail:{color:c.muted,...type.footnote}}));

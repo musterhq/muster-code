@@ -20,3 +20,18 @@ test('start conversation lets the person choose a provider model before sending 
  await render(<StartConversation connection={connection} onCreated={created} onOptions={()=>undefined}/>);
  await screen.findByText('Executor · Fast'); await fireEvent.changeText(screen.getByLabelText('Message'),'Keep this prompt'); await fireEvent.press(screen.getByLabelText('Model Executor · Fast')); await fireEvent.changeText(screen.getByLabelText('Search models'),'Terra'); await fireEvent.press(screen.getByLabelText('Codex · Terra')); expect(screen.getByLabelText('Message').props.value).toBe('Keep this prompt');
 });
+
+// Spec: MUS-SPEC-23-1073A (docs/spec/clauses/23-mobile.md#mus-spec-23-1073a)
+test('long provider names leave room for Options and keep the full model accessible',async()=>{
+ const options=jest.fn(),name='Provider (personal account sign-in)',model='Long context coding model';
+ const connection=fakeConnection({'chat.options':{places:[],providers:[{id:'p',name,models:[{id:'m',name:model}]}]}});
+ await render(<StartConversation connection={connection} onCreated={jest.fn()} onOptions={options}/>);
+ const trigger=await screen.findByLabelText('Model '+name+' · '+model);
+ expect(trigger).toHaveStyle({flexShrink:1,minWidth:0});
+ const button=screen.getByLabelText('Conversation options');
+ expect(button).toHaveStyle({flexShrink:0,minHeight:44});
+ await fireEvent.press(button);
+ expect(options).toHaveBeenCalledTimes(1);
+ await fireEvent.press(trigger);
+ expect(await screen.findByLabelText('Search models')).toBeTruthy();
+});
