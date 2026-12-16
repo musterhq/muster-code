@@ -27,6 +27,7 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-23-1072A](23-mobile.md#mus-spec-23-1072a) | Keep the relative filename and remove the full checkout path. | [`phone chat titles keep folder-relative context without exposing the host path`](../../../packages/agent-app/tests/mobile-phase3-326.test.ts) |
 | [MUS-SPEC-23-1070A](23-mobile.md#mus-spec-23-1070a) | Only the fresh acting decision succeeds once. | [`paired ticket decisions require acting access and one fresh review per stage`](../../../packages/agent-app/tests/mobile-326.test.ts) |
 | [MUS-SPEC-23-1070B](23-mobile.md#mus-spec-23-1070b) | Update controls live, require feedback for changes and send the scoped decision once. | [`ticket decisions track access, require a note for changes and confirm the current review`](../../../packages/mobile/tests/projects.test.tsx) |
 | [MUS-SPEC-23-1067B](23-mobile.md#mus-spec-23-1067b) | Return highlighted historical code only for a matching project, task, run, chat and file. | [`a read-only phone opens a ticket’s recorded patch after another edit and rejects unrelated scopes`](../../../packages/agent-app/tests/mobile-326.test.ts) |
@@ -2511,6 +2512,17 @@ Boundaries:
 - Action: Submit a read-only, stale or duplicate decision and one valid decision.
 - Expected result: Only the fresh acting decision succeeds once.
 - Test: `packages/agent-app/tests/mobile-326.test.ts::paired ticket decisions require acting access and one fresh review per stage`
+- Environment: Local test harness with controlled inputs.
+- Known gaps: Live accounts and packaged releases require separate testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1072a"></a>
+#### MUS-SPEC-23-1072A: phone chat titles keep folder-relative context without exposing the host path
+
+- Precondition: A chat title includes a Linux checkout path.
+- Action: Send the chat list to a phone.
+- Expected result: Keep the relative filename and remove the full checkout path.
+- Test: `packages/agent-app/tests/mobile-phase3-326.test.ts::phone chat titles keep folder-relative context without exposing the host path`
 - Environment: Local test harness with controlled inputs.
 - Known gaps: Live accounts and packaged releases require separate testing.
 - Evidence: UNVERIFIED

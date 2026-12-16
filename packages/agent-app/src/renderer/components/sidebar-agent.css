@@ -1,8 +1,8 @@
 .ws-tree-row { position: relative; display: flex; align-items: center; }
 .ws-tree-row .chat-row-main { min-width: 0; flex: 1; }
-.ws-tree-agent-avatar { flex: none; display: grid; place-items: center; width: 28px; height: 28px; margin-right: 7px; border-radius: 8px; background: transparent; }
+.ws-tree-agent-avatar { flex: none; display: grid; place-items: center; width: 28px; height: 28px; margin-right: 7px; border-radius: var(--radius-8); background: transparent; }
 .ws-tree-agent-avatar:hover { background: var(--bg-hover); }
 .ws-tree-agent-avatar:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .ws-tree-agent-avatar:disabled { cursor: default; opacity: .55; }
-.ws-tree-row .task-tree-fold { min-width:32px; height:28px; font-size:var(--fs-12); color:var(--text-dim); border-radius:8px; }
+.ws-tree-row .task-tree-fold { min-width:32px; height:28px; font-size:var(--fs-12); color:var(--text-dim); border-radius:var(--radius-8); }
 .ws-tree-row .task-tree-fold:hover {background:var(--bg-hover);color:var(--text)}

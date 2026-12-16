@@ -57,8 +57,6 @@ jobs:
       - name: Server tests
         working-directory: packages/server
         run: npm test
-      - name: Unit tests
-        run: npm test
       - name: Renderer tests
         run: npm run test:renderer
 
@@ -120,6 +118,10 @@ jobs:
       # Some runtime tests load the bundled core from dist/, so build before testing.
       - name: Build
         run: npm run build
+
+      # The full suite exercises desktop Chrome, system folders and PTY process groups.
+      - name: Unit tests
+        run: npm test
 
       - name: Router workflows with the real coding client
         env:

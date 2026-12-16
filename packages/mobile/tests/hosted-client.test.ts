@@ -109,7 +109,7 @@ test('a public PR opened from a folderless assistant sends no account or convers
  expect(result.files?.[0]?.path).toBe('app.ts');
  expect(result.checks?.[0]?.name).toBe('build');
  for(const [url,options] of (global.fetch as jest.Mock).mock.calls){
-   expect(url).toMatch(/^https:\/\/api.github.com\/repos\/musterhq\/muster-code\//);
+   expect(url.startsWith('https://api.github.com/repos/musterhq/muster-code/')).toBe(true);
    expect(options.credentials).toBe('omit');
    expect(options.headers.authorization).toBeUndefined();
  }

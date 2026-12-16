@@ -173,7 +173,7 @@ export class BrowserBridge {
     const owner = agentBrowserOwner(chatId, session), profileId = browserScopeProfile(chat), browser = this.options.browser;
     if(browser.hasTab(owner)&&browser.status){
       const current=browser.status(owner).profileId;
-      if(current!==profileId&&(chat.assistant||current.startsWith('assistant-')))
+      if(current!==profileId&&(chat.assistant||current?.startsWith('assistant-')))
         return textResult('This tab belongs to another browser profile. Close it and reopen the agent browser.',true);
     }
     if((browser.localInputDelay?.(owner)??0)>0)return textResult('The user is interacting with this browser tab. Wait for idle before continuing.',true);

@@ -40,7 +40,7 @@
 .assistant-host .assistant-link {margin-top:8px;background:var(--bg);height:auto;min-height:40px;}
 .assistant-host .assistant-link span {user-select:text;overflow-wrap:anywhere;text-align:left;font-size:var(--fs-12);}
 .assistant-host .assistant-link svg {flex:none;}
-.agent-account > summary { cursor:pointer; list-style:none; min-height:30px; border-radius:8px; padding-inline:6px; }
+.agent-account > summary { cursor:pointer; list-style:none; min-height:30px; border-radius:var(--radius-8); padding-inline:6px; }
 .agent-account > summary:hover, .agent-account[open] > summary { background:var(--bg); }
 .agent-account > p { margin:4px 8px 8px 21px; font-size:var(--fs-12); line-height:1.45; color:var(--text-dim); }
 .assistant-monitoring > summary { cursor:pointer; list-style:none; padding:4px 2px; color:var(--text); font-size:var(--fs-14); }

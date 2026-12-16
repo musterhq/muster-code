@@ -1,5 +1,5 @@
 .project-team-faces,.group-person,.group-run,.project-person-row { display:flex; align-items:center; gap:8px; min-width:0; }
-.project-team-faces { padding:4px 7px; border-radius:20px; flex:none; gap:4px; font-size:var(--fs-12); color:var(--text-dim); -webkit-app-region:no-drag; }
+.project-team-faces { padding:4px 7px; border-radius:var(--radius-20); flex:none; gap:4px; font-size:var(--fs-12); color:var(--text-dim); -webkit-app-region:no-drag; }
 .project-team-faces img+img { margin-left:-9px; }
 .project-team-faces:hover,button.project-person-row:hover { background:var(--bg-hover); }
 .group-reply { width:100%; min-width:0; margin-block:8px 14px; }
@@ -8,28 +8,28 @@
 .group-person strong { font-weight:600; }
 .group-person span,.group-run { color:var(--text-dim); font-size:var(--fs-12); }
 .group-person:enabled:hover strong,.group-run:hover { color:var(--accent); }
-.group-bubble { width:fit-content; max-width:calc(100% - 36px); min-width:0; margin-left:36px; padding:11px 16px; border-radius:6px 20px 20px; background:color-mix(in srgb,var(--text) 7%,var(--bg)); overflow-wrap:anywhere; }
+.group-bubble { width:fit-content; max-width:calc(100% - 36px); min-width:0; margin-left:36px; padding:11px 16px; border-radius:var(--radius-6) var(--radius-20) var(--radius-20); background:color-mix(in srgb,var(--text) 7%,var(--bg)); overflow-wrap:anywhere; }
 .group-bubble .msg.msg-assistant { margin:0; max-width:100%; min-width:0; padding:0; }
 .group-run { padding:5px 6px; gap:3px; margin-left:40px; }
 .project-person-dialog { width:min(390px,calc(100vw - 32px)); max-height:85vh; overflow:auto; }
 .project-person-dialog p,.project-person-row small { color:var(--text-dim); font-size:var(--fs-13); line-height:1.5; }
-.project-person-row { width:100%; text-align:left; padding:8px; border-radius:12px; color:var(--text); font-size:var(--fs-14); }
+.project-person-row { width:100%; text-align:left; padding:8px; border-radius:var(--radius-12); color:var(--text); font-size:var(--fs-14); }
 .project-person-row span { flex:1; min-width:0; overflow-wrap:anywhere; }
 .project-person-row small { display:block; }
 .project-person-dialog label { display:grid; gap:8px; font-size:var(--fs-13); color:var(--text-dim); margin:8px 0 12px; }
-.project-person-dialog textarea { padding:11px 12px; border-radius:14px; font:inherit; font-size:var(--fs-14); line-height:1.5; background:var(--bg); color:var(--text); resize:vertical; }
+.project-person-dialog textarea { padding:11px 12px; border-radius:var(--radius-16); font:inherit; font-size:var(--fs-14); line-height:1.5; background:var(--bg); color:var(--text); resize:vertical; }
 .project-person-dialog [role=alert] {color:var(--danger)}
-.assistant-dialog form .agent-avatar-grid button { justify-self:stretch; border-radius:14px; }
+.assistant-dialog form .agent-avatar-grid button { justify-self:stretch; border-radius:var(--radius-16); }
 @container (max-width:470px) {
   .group-bubble {margin-left:0;max-width:100%}
   .group-run {margin-left:6px}
 }
 .group-links {display:flex;margin-left:36px;gap:4px;align-items:center}
 .group-links .group-run {margin:0}
-.group-links button:hover {background:var(--bg-hover);border-radius:8px}
+.group-links button:hover {background:var(--bg-hover);border-radius:var(--radius-8)}
 .project-person-dialog .settings-button + .settings-button {margin-left:8px}
 .chat-head .project-team-faces { pointer-events:auto; position:relative; }
-.group-lead {padding:4px 8px; border-radius:12px; color:var(--text); max-width:100%; text-align:left}
+.group-lead {padding:4px 8px; border-radius:var(--radius-12); color:var(--text); max-width:100%; text-align:left}
 .group-lead:hover {background:var(--bg-hover)}
 .group-lead small {color:var(--text-dim);font-size:var(--fs-12)}
 .project-person-dialog .message-member {margin:4px 0 8px; width:100%}

@@ -24,7 +24,7 @@ test('the APK gate rejects mixed architectures, failed signing and ambiguous out
  mkdirSync(tools,{recursive:true});
  const script=(name:string,command:string)=>writeFileSync(name,'#!/bin/sh\n'+command+'\n',{mode:0o755});
  script(join(dir,'unzip'),'cat "$2"');
- script(join(tools,'apksigner'),'echo "Signer #1 certificate DN: CN=fixture"; exit "$SIGN_RESULT"');
+ script(join(tools,'apksigner'),'test "$1" = verify || exit 2; echo "Verifies"; exit "$SIGN_RESULT"');
  const check=(abi:string,sign='0')=>{
    writeFileSync(join(dir,'app.apk'),abi);
    return spawnSync(process.execPath,[join(root,'scripts/mobile-apk-ci-verify.mjs'),dir],{env:{...process.env,PATH:dir+':'+process.env.PATH,ANDROID_HOME:dir,SIGN_RESULT:sign}}).status;

@@ -23,7 +23,10 @@ const toRef = (row: Row): AttachmentRef => ({
 export function sanitizeAttachmentName(name: string): string {
   const base = name.split(/[\\/]/).pop() ?? '';
   const clean = base.normalize('NFC').replace(/[^\p{L}\p{N}._ -]+/gu, '_').replace(/^[.\s]+/, '').trim().slice(-120);
-  return clean || 'attachment';
+  // Reserve 37 bytes for the UUID and dash. Keep the extension and whole Unicode characters.
+  const chars = Array.from(clean);
+  while (Buffer.byteLength(chars.join('')) > 218) chars.shift();
+  return chars.join('').replace(/^[.\s]+/, '') || 'attachment';
 }
 
 export function attachmentKind(mime: string): 'image' | 'file' {

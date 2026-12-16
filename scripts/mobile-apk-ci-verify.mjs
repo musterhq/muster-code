@@ -13,6 +13,6 @@ if(abis.size!==1||!abis.has('arm64-v8a'))throw new Error('Expected only arm64-v8
 const apksigner=process.env.ANDROID_HOME?join(process.env.ANDROID_HOME,'build-tools'):null;
 const candidates=apksigner?readdirSync(apksigner).sort().reverse().map(version=>join(apksigner,version,'apksigner')).filter(existsSync):[];
 if(!candidates.length)throw new Error('Android build-tools apksigner was not found.');
-const verification=execFileSync(candidates[0],['verify','--print-certs',apk],{encoding:'utf8',stdio:['ignore','pipe','pipe']});
-if(!/Signer #1 certificate DN:/.test(verification))throw new Error('APK signature verification did not report a signer.');
+// apksigner exits nonzero on an invalid or unsigned APK. Human-readable certificate labels vary by SDK.
+execFileSync(candidates[0],['verify','--verbose',apk],{stdio:'inherit'});
 console.log(JSON.stringify({apk,architecture:'arm64-v8a',signed:true}));

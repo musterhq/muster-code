@@ -1,3 +1,4 @@
+import {homedir} from 'node:os';
 import {ticketReviewToken} from '../governance/review-token.ts';
 import {loadProjectOverview} from './project-overview.ts';
 import {builtinValues,renderTemplate,resolveVariables} from '../../shared/automation-templates.ts';
@@ -27,14 +28,14 @@ const ID = /^[A-Za-z0-9_.:-]{1,128}$/;
 export const readOnlyMessage = (): string => `This phone is read only. To let it send, steer and answer, choose Can act for it in Settings › Integrations › Phone on ${device().your}.`;
 
 const STATUSES: ReadonlySet<string> = new Set(['idle', 'running', 'stopping', 'completed', 'failed', 'interrupted']);
-export function mobileChats(snapshot: Snapshot): MobileChat[] {
+export function mobileChats(snapshot: Snapshot, scrub: PathScrub = pathScrubber(snapshot.folders, homedir())): MobileChat[] {
   const needs = new Map((snapshot.attention?.chats ?? []).map(entry => [entry.chatId, entry.requests.length]));
   const folders = new Map(snapshot.folders.map(folder => [folder.id, folder.name]));
   const projects = new Map(snapshot.projects.map(project => [project.id, project.name]));
   return snapshot.chats.filter(chat => !chat.archived).map(chat => {
     const needsYou = needs.get(chat.id) ?? 0;
     const status: MobileChatStatus = needsYou ? 'waiting' : STATUSES.has(chat.status) ? chat.status as MobileChatStatus : 'idle';
-    return {id: chat.id,...(chat.assistant?{assistant:true as const,...(chat.assistantAvatar?{assistantAvatar:chat.assistantAvatar}: {})}:{}), title: chat.title, status, updatedAt: chat.updatedAt, needsYou,
+    return {id: chat.id,...(chat.assistant?{assistant:true as const,...(chat.assistantAvatar?{assistantAvatar:chat.assistantAvatar}: {})}:{}), title: /[\\/]/.test(chat.title) ? scrub(chat.title) : chat.title, status, updatedAt: chat.updatedAt, needsYou,
       ...(chat.providerId?{providerId:chat.providerId}:{}), ...(chat.model?{model:chat.model}:{}),
       ...(chat.projectId && projects.has(chat.projectId) ? {projectId: chat.projectId} : {}), ...(chat.folderId && folders.has(chat.folderId) ? {folderId: chat.folderId} : {}),
       place: (chat.projectId && projects.get(chat.projectId)) || (chat.folderId && folders.get(chat.folderId)) || null};
