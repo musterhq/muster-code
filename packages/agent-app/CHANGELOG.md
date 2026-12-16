@@ -5,6 +5,10 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+## 0.3.21
+
+- Pair the Android companion with your computer to use its folders, projects and conversations. The arm64 APK is for sideloading and uses the Android debug signing key. It contains no paired workspace. Each person must pair their own computer.
+
 - Hold project replies until the assigned reviewer finishes. Approve a ticket or request changes from a paired phone with write access. Outdated decisions are rejected.
 
 - Open a ticket’s recorded code from desktop or a paired phone. Changes made later stay out of the historical diff. The phone keeps implemented tasks in review until verification.
