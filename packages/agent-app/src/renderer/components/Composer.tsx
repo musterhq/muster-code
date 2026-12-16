@@ -344,7 +344,7 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
   },[mentionProject]);
   const [leadVersion,refreshLead]=useState(0);
   useEffect(()=>{const reload=()=>refreshLead(v=>v+1);window.addEventListener('muster:lead-changed',reload);return()=>window.removeEventListener('muster:lead-changed',reload);},[]);
-  useEffect(()=>{let live=true; if(!project||project.archived){setLead({group:false});return()=>{live=false;};} void invoke('project.team.lead',{chatId:chat.id,projectId:project.id}).then(result=>{if(live)setLead(result);},()=>{if(live)setLead({group:false});}); return()=>{live=false;};},[chat.id,project?.id,project?.archived,leadVersion]);
+  useEffect(()=>{let live=true; if(!project||project.archived){setLead({group:false});return()=>{live=false;};} void invoke('project.team.lead',{chatId:chat.id,projectId:project.id}).then(result=>{if(live)setLead(result??{group:false});},()=>{if(live)setLead({group:false});}); return()=>{live=false;};},[chat.id,project?.id,project?.archived,leadVersion]);
   const recipients=tags.filter(t=>{
     if(t.chatId!==chat.id||t.member.projectId!==project?.id)return false;
     const token='@'+t.member.name;

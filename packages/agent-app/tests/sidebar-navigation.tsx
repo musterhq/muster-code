@@ -331,16 +331,18 @@ const activeBeforeSelect=store.getState().activeChatId!;
 assert.ok(order.includes(activeBeforeSelect),'the active chat is one of the visible rows');
 const rowA=order.find(id=>id!==activeBeforeSelect)!;
 assert.ok(rowA,'a second, non-active row is visible');
-const modClick=clickEvt(main(rowA),{metaKey:true,ctrlKey:false});await delay(20);
+const macSelection=/mac/i.test(globalThis.navigator?.platform||globalThis.navigator?.userAgent||'');
+const selectionKeys={metaKey:macSelection,ctrlKey:!macSelection};
+const modClick=clickEvt(main(rowA),selectionKeys);await delay(20);
 assert.ok(modClick.defaultPrevented,'a modified click never falls through to the plain-click open behaviour');
-assert.equal(store.getState().activeChatId,activeBeforeSelect,'Cmd-click selects the row instead of opening it');
-assert.ok(document.querySelector(`[data-chat-id="${rowA}"]`)!.classList.contains('is-selected'),'Cmd-click visibly selects the row');
+assert.equal(store.getState().activeChatId,activeBeforeSelect,'Modified click selects the row instead of opening it');
+assert.ok(document.querySelector(`[data-chat-id="${rowA}"]`)!.classList.contains('is-selected'),'Modified click visibly selects the row');
 assert.equal(document.querySelector(`[data-chat-id="${rowA}"] .chat-row-main`)?.getAttribute('aria-pressed'),'true','a selected row is a pressed toggle (aria-selected is invalid on a button)');
 assert.equal(document.querySelector(`[data-chat-id="${rowA}"] .chat-row-main`)?.hasAttribute('aria-selected'),false);
 assert.equal(document.querySelector('.nav-selection-count')?.textContent,'1 selected','the count bar shows the right count');
 assert.equal(document.querySelector('[aria-live="polite"]')?.textContent,'1 chat selected','and an aria-live region announces it');
 const rowB=order.find(id=>id!==rowA)!;
-clickEvt(main(rowB),{metaKey:true,ctrlKey:false});await delay(20);
+clickEvt(main(rowB),selectionKeys);await delay(20);
 assert.equal(document.querySelector('.nav-selection-count')?.textContent,'2 selected','a second Cmd-click adds to the selection');
 assert.equal(document.querySelector('[aria-live="polite"]')?.textContent,'2 chats selected');
 const rowC=order.find(id=>id!==rowA&&id!==rowB)!;
@@ -356,7 +358,7 @@ assert.equal(selectedRowIds().length,0,'and clears the selection');
 assert.ok(!document.querySelector('.nav-selection-bar'),'the batch bar disappears with an empty selection');
 assert.equal(document.querySelector('[aria-live="polite"]')?.textContent,'','and the live region falls silent');
 // Esc clears a selection without touching the active chat.
-clickEvt(main(rowB),{metaKey:true,ctrlKey:false});await delay(20);
+clickEvt(main(rowB),selectionKeys);await delay(20);
 assert.equal(document.querySelector('.nav-selection-count')?.textContent,'1 selected');
 key(window as any,{key:'Escape'});await delay(20);
 assert.equal(selectedRowIds().length,1,'Escape outside the list (e.g. closing a dialog) keeps the selection');
@@ -364,7 +366,7 @@ key(main(rowB),{key:'Escape'});await delay(20);
 assert.equal(selectedRowIds().length,0,'Escape in the list clears the selection');
 assert.equal(store.getState().activeChatId,rowA,'Escape never touches navigation');
 // Batch Archive calls chat.update for every selected chat, then clears the selection.
-clickEvt(main(rowB),{metaKey:true,ctrlKey:false});clickEvt(main(rowC),{metaKey:true,ctrlKey:false});await delay(20);
+clickEvt(main(rowB),selectionKeys);clickEvt(main(rowC),selectionKeys);await delay(20);
 assert.equal(document.querySelector('.nav-selection-count')?.textContent,'2 selected');
 const archivedBefore=calls.filter(call=>call.command==='chat.update'&&call.input.archived===true).length;
 const noticesBefore=store.getState().notices.length;
@@ -385,13 +387,13 @@ assert.ok(!document.querySelector('.nav-selection-bar'),'and the batch bar is go
 // A selected chat deleted elsewhere (another window, the chat menu) leaves the selection: the count stays honest.
 const liveIds=()=>visibleChatIds().filter(id=>chats.some(chat=>chat.id===id&&!chat.archived));
 const [keepId,goneId]=liveIds();
-clickEvt(main(keepId!),{metaKey:true,ctrlKey:false});clickEvt(main(goneId!),{metaKey:true,ctrlKey:false});await delay(20);
+clickEvt(main(keepId!),selectionKeys);clickEvt(main(goneId!),selectionKeys);await delay(20);
 assert.equal(document.querySelector('.nav-selection-count')?.textContent,'2 selected');
 chats=chats.filter(chat=>chat.id!==goneId);listener({type:'snapshot',snapshot:snapshot()});await delay(30);
 assert.equal(document.querySelector('.nav-selection-count')?.textContent,'1 selected','the deleted chat is pruned from the selection');
 // Batch Delete with a partial failure: the chat that refused stays selected, the deleted one leaves.
 const [otherId]=liveIds().filter(id=>id!==keepId);
-clickEvt(main(otherId!),{metaKey:true,ctrlKey:false});await delay(20);
+clickEvt(main(otherId!),selectionKeys);await delay(20);
 assert.equal(document.querySelector('.nav-selection-count')?.textContent,'2 selected');
 refuseDelete=keepId!;
 (document.querySelector('[aria-label="Delete selected chats"]') as HTMLButtonElement).click();await delay(20);
