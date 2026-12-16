@@ -15,6 +15,7 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-22-1050A](22-engineering-standards.md#mus-spec-22-1050a) | Require successful results on both platforms. | [`required verify rejects failed, skipped and cancelled platform jobs`](../../../packages/agent-app/tests/release-gates.test.ts) |
 | [MUS-SPEC-22-1019C](22-engineering-standards.md#mus-spec-22-1019c) | Use the same server address from a phone. | [`hosted assistant shows the same server address for phone sign-in`](../../../packages/agent-app/tests/muster-server-components.tsx) |
 | [MUS-SPEC-22-1019A](22-engineering-standards.md#mus-spec-22-1019a) | Assistant profile health is bounded and does not expose message content. | [`assistant monitoring profile keeps account health bounded and content-free`](../../../packages/agent-app/tests/assistant-monitoring.test.ts) |
 | [MUS-SPEC-22-1019B](22-engineering-standards.md#mus-spec-22-1019b) | A signed watcher heartbeat updates the assistant profile without starting a routine. | [`a signed watcher heartbeat reaches the assistant profile without starting a routine`](../../../packages/agent-app/tests/assistant-monitoring.test.ts) |
@@ -316,4 +317,15 @@ Boundaries:
 - Test: `packages/agent-app/tests/muster-server-components.tsx::hosted assistant shows the same server address for phone sign-in`
 - Environment: Web renderer DOM.
 - Known gaps: A production host needs a trusted certificate.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-22-1050a"></a>
+#### MUS-SPEC-22-1050A: required verify rejects failed, skipped and cancelled platform jobs
+
+- Precondition: Desktop checks run on two platforms.
+- Action: Evaluate all combinations of job conclusions.
+- Expected result: Require successful results on both platforms.
+- Test: `packages/agent-app/tests/release-gates.test.ts::required verify rejects failed, skipped and cancelled platform jobs`
+- Environment: Local test harness with controlled inputs.
+- Known gaps: Live accounts and packaged releases require separate testing.
 - Evidence: UNVERIFIED

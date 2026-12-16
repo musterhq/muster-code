@@ -404,6 +404,8 @@ export function createAgentService(options: { dataDir: string; onEvent(event: Ag
     const answer=source.status==='completed'?finalAssistantText(source.id):'';
     const recoveryTeam=new RecoveryRoster(options.dataDir),policy=new RecoveryGovernance(options.dataDir);
     try{
+      const required=policy.policy(task.id)??policy.settings(task.projectId).defaultPolicy;
+      if(source.status==='completed'&&task.state!=='verified'&&required?.stages.length)continue;
       const link=projectTasks.settleGroup(task,target,answer??'',recoveryTeam.list(task.projectId),source.status!=='completed',id=>policy.agent(task.projectId,id).capabilities);
       if(!store.hasGroupReply(target.chatId,task.id)){
         store.appendItem(target.chatId,'assistant',answer||'I could not complete this request. Open the run to check what happened.','completed',{

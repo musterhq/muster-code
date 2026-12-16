@@ -1,3 +1,4 @@
+import {ticketReviewToken} from '../governance/review-token.ts';
 import {loadProjectOverview} from './project-overview.ts';
 import {builtinValues,renderTemplate,resolveVariables} from '../../shared/automation-templates.ts';
 import {DEFAULT_AGENT_ID,keyPrefixOf} from '../../shared/domains/project-team-protocol.ts';
@@ -147,7 +148,7 @@ export function mobileItem(item: TimelineItem, scrub: PathScrub = text => text):
       const v=item.data[k];if(typeof v==='string'&&/^[a-zA-Z0-9_-]{1,128}$/.test(v))out[k]=v;
     }
     const stage=item.data.groupStage;
-    if(stage==='answer'||stage==='delegate'||stage==='blocked'||stage==='summary'||stage==='working')out.groupStage=stage;
+    if(stage==='answer'||stage==='delegate'||stage==='blocked'||stage==='summary'||stage==='working'||stage==='review')out.groupStage=stage;
     if(typeof item.data.groupProblem==='string')out.groupProblem=redactSecrets(scrub(item.data.groupProblem)).slice(0,240);
   }
   if((item.kind==='assistant'||item.kind==='notice') && typeof item.data?.agentName==='string' && typeof item.data?.groupRequestId==='string')
@@ -343,6 +344,19 @@ export async function handle(ctx: BridgeContext, method: unknown, rawParams: unk
         if(!overview)throw new MobileError('not-found','This project is unavailable.');
         return overview;
       }
+      case 'projects.decide': {
+        const projectId=id(p.projectId,'projectId'),taskId=id(p.taskId,'taskId');
+        if(typeof p.token!=='string'||!/^[a-f0-9]{64}$/.test(p.token)||
+           (p.decision!=='approve'&&p.decision!=='request_changes')||typeof p.note!=='string'||
+           p.note.length>4000||(p.decision==='request_changes'&&!p.note.trim()))
+          throw new MobileError('bad-request','Check the review and include a note for requested changes.');
+        if(!(await ctx.snapshot()).projects.some(project=>project.id===projectId&&!project.archived))
+          throw new MobileError('not-found','This project is no longer available.');
+        recheck();
+        await ctx.invoke('project.tasks.decide',{projectId,id:taskId,decision:p.decision,note:p.note.trim(),expectedReview:p.token})
+          .catch(()=>{throw new MobileError('refused','This decision could not be confirmed. Reload the ticket and check its current review.');});
+        return {ok:true} satisfies MobileMethods['projects.decide']['result'];
+      }
       case 'projects.evidence':
       case 'projects.diff': {
         const projectId=id(p.projectId,'projectId'),taskId=id(p.taskId,'taskId');
@@ -368,7 +382,16 @@ export async function handle(ctx: BridgeContext, method: unknown, rawParams: unk
         if(m==='projects.evidence'){
           const runs=allowed.map(r=>({runId:r.runId,chatId:r.chatId!,endedAt:r.endedAt,tests:r.tests,
             files:r.files?.filter(file=>safePath(file.path)).map(file=>({path:file.path,status:file.status,adds:file.added,dels:file.removed}))??null}));
-          return {key:redactSecrets(detail.task.key).slice(0,80),runs} satisfies MobileMethods['projects.evidence']['result'];
+          const governance=task.state==='review'?await ctx.invoke('project.gov.task',{projectId,taskId}):undefined;
+          recheck();
+          const stage=governance?.stage,token=ticketReviewToken(task,stage,governance?.effectivePolicy);
+          const clean=(value:string)=>redactSecrets(ctx.scrub?.(value)??value).slice(0,500);
+          const last=stage?.history.at(-1);
+          const review=stage&&token?{token,stage:stage.stage+1,stages:stage.stages,kind:stage.kind,
+            ...(stage.feedback?{feedback:clean(stage.feedback)}:{}),
+            ...(last?{lastDecision:clean(last.by+' · '+(last.decision==='approved'?'Approved':'Changes requested')+(last.note?' · '+last.note:''))}:{})
+          }:undefined;
+          return {key:redactSecrets(detail.task.key).slice(0,80),runs,...(review?{review}:{})} satisfies MobileMethods['projects.evidence']['result'];
         }
         const chatId=id(p.chatId,'chatId'),runId=id(p.runId,'runId'),path=text(p.path,'path',4096);
         const from=p.from===undefined?0:typeof p.from==='number'&&Number.isSafeInteger(p.from)&&p.from>=0?p.from:-1;

@@ -16,6 +16,8 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-12-1069B](12-projects-orgs-and-tasks.md#mus-spec-12-1069b) | Escalate without using another provider. | [`a missing reviewer model escalates without substituting the project default`](../../../packages/agent-app/tests/team-review-loop.test.ts) |
+| [MUS-SPEC-12-1069A](12-projects-orgs-and-tasks.md#mus-spec-12-1069a) | Only the reviewed revision reaches the group. | [`a project specialist rejects a missed negative path and only the reviewed revision reaches the team`](../../../packages/agent-app/tests/team-review-loop.test.ts) |
 | [MUS-SPEC-12-1068B](12-projects-orgs-and-tasks.md#mus-spec-12-1068b) | Restore the missing reply without any repeated execution or duplicate ticket. | [`recovering a team after the summary commits restores missing replies without dispatching any agent twice`](../../../packages/agent-app/tests/group-delegation.test.ts) |
 | [MUS-SPEC-12-1068A](12-projects-orgs-and-tasks.md#mus-spec-12-1068a) | Both findings reach the next manager together with one blocker and no repeated assignments. | [`a paused lead returns all parallel findings and one blocker to the next manager`](../../../packages/agent-app/tests/group-delegation.test.ts) |
 | [MUS-SPEC-12-1065C](12-projects-orgs-and-tasks.md#mus-spec-12-1065c) | Return the two recorded versions only and reject unrelated chats, projects and paths. | [`ticket evidence opens the original code after later edits and refuses mismatched requests`](../../../packages/agent-app/tests/task-recorded-file.test.ts) |
@@ -785,6 +787,28 @@ Boundaries:
 - Action: Simulate a missing timeline delivery, restart the service and resend the request ID.
 - Expected result: Restore the missing reply without any repeated execution or duplicate ticket.
 - Test: `packages/agent-app/tests/group-delegation.test.ts::recovering a team after the summary commits restores missing replies without dispatching any agent twice`
+- Environment: Local test harness with controlled inputs.
+- Known gaps: Live accounts and packaged releases require separate testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1069a"></a>
+#### MUS-SPEC-12-1069A: a project specialist rejects a missed negative path and only the reviewed revision reaches the team
+
+- Precondition: A specialist and a human must review a team task.
+- Action: Reject the draft, revise, then approve both stages.
+- Expected result: Only the reviewed revision reaches the group.
+- Test: `packages/agent-app/tests/team-review-loop.test.ts::a project specialist rejects a missed negative path and only the reviewed revision reaches the team`
+- Environment: Local test harness with controlled inputs.
+- Known gaps: Live accounts and packaged releases require separate testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1069b"></a>
+#### MUS-SPEC-12-1069B: a missing reviewer model escalates without substituting the project default
+
+- Precondition: The configured reviewer model is missing.
+- Action: Submit work for review.
+- Expected result: Escalate without using another provider.
+- Test: `packages/agent-app/tests/team-review-loop.test.ts::a missing reviewer model escalates without substituting the project default`
 - Environment: Local test harness with controlled inputs.
 - Known gaps: Live accounts and packaged releases require separate testing.
 - Evidence: UNVERIFIED

@@ -534,18 +534,35 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
     if (reason && task) store.annotateRun(task.id, reason);
     if (task || store.coordinator(chat.projectId) === chat.id) changed(chat.projectId, task?.id ?? '');
     gov.settled(chat, status);
-    const target=task&&store.groupRecipient(task);
-    if(task&&target&&ctx.store.chat(target.chatId)?.projectId===chat.projectId){
-      const answer=status==='completed'?ctx.store.lastAssistantItem(chat.id)?.text:undefined;
-      const link=store.settleGroup(task,target,answer??'',team.store().list(chat.projectId),status!=='completed',id=>gov.agentGov(task.projectId,id).capabilities);
+    if(!task)return;
+    if(status==='completed'&&task.state==='implemented'&&gov.effectivePolicy(task)?.stages.length)return;
+    deliverGroup(task,status==='completed');
+  });
+
+  function teamReview(task:ProjectTask,note:string,reviewer?:string,problem=false){
+    const store=open().tasks,target=store.groupRecipient(task);
+    if(!target||ctx.store.chat(target.chatId)?.projectId!==task.projectId)return;
+    appendGroup(target.chatId,'notice',redactSecrets(note),{
+      groupRequestId:target.requestId,taskId:task.id,groupStage:problem?'blocked':'review',
+      ...(reviewer?{sourceChatId:reviewer}:{})
+    });
+  }
+
+  function deliverGroup(task:ProjectTask,completed:boolean){
+    const store=open().tasks,target=store.groupRecipient(task),source=task.runChatId&&ctx.store.chat(task.runChatId);
+    if(!target||!source||source.projectId!==task.projectId||ctx.store.chat(target.chatId)?.projectId!==task.projectId)return;
+    const answer=completed?ctx.store.lastAssistantItem(source.id)?.text:undefined;
+    const link=store.settleGroup(task,target,answer??'',team.store().list(task.projectId),!completed,id=>gov.agentGov(task.projectId,id).capabilities);
+    if(!ctx.store.hasGroupReply(target.chatId,task.id)){
       const itemId=appendGroup(target.chatId,'assistant',answer||'I could not complete this request. Open the run to check what happened.',{
-        ...link,agentName:target.name,agentMemberId:target.memberId,sourceChatId:chat.id,groupRequestId:target.requestId,taskId:task.id
+        ...link,agentName:target.name,agentMemberId:target.memberId,sourceChatId:source.id,groupRequestId:target.requestId,taskId:task.id
       });
-      store.markDelivered(task.id);
-      changed(chat.projectId,task.id);
       ctx.emit({type:'groupReply',chatId:target.chatId,itemId,agentName:redactSecrets(target.name),failed:!answer});
     }
-  });
+    store.markDelivered(task.id);
+    changed(task.projectId,task.id);
+  }
+
 
   // ── Read model ────────────────────────────────────────────────────────────
   /** Chats with a live pending approval or question. */
@@ -616,7 +633,7 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
     const chat=ctx.store.chat(chatId),details=toDetails(row(projectId));
     if(!chat||chat.projectId!==projectId||chat.archived||chat.assistant||details.archived||
        !details.primaryFolderId||chat.folderId!==details.primaryFolderId||
-       tasks.taskByRunChat(chatId)||tasks.coordinator(projectId)===chatId)return {group:false,lead:undefined,reason:undefined};
+       gov.internals.gov().runMeta(chatId)||tasks.taskByRunChat(chatId)||tasks.coordinator(projectId)===chatId)return {group:false,lead:undefined,reason:undefined};
     const members=team.store().list(projectId);
     const preferred=db.prepare('SELECT member_id FROM project_chat_leads WHERE project_id=?').get(projectId)?.member_id;
     if(!preferred&&!members.some(m=>m.kind==='agent'&&m.id!=='agent'&&!m.local&&!m.revokedAt))return {group:false,lead:undefined,reason:undefined};
@@ -688,7 +705,7 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
   };
 
   const team = createProjectTeam(ctx, { tasks: () => open().tasks, details: projectId => toDetails(row(projectId)), exists: projectId => Boolean(maybeRow(projectId)), changed });
-  const gov = createGovernance(ctx, { tasks: () => open().tasks, details: projectId => toDetails(row(projectId)), exists: projectId => Boolean(maybeRow(projectId)), team, dispatch, expectRun: (chatId, trigger) => { pendingTrigger.set(chatId, trigger); }, changed });
+  const gov = createGovernance(ctx, { teamReview, tasks: () => open().tasks, details: projectId => toDetails(row(projectId)), exists: projectId => Boolean(maybeRow(projectId)), team, dispatch, expectRun: (chatId, trigger) => { pendingTrigger.set(chatId, trigger); }, changed });
   return {
     handlers: {
       ...team.handlers,
@@ -810,6 +827,7 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
         const runFolder = current.runChatId ? ctx.store.chat(current.runChatId)?.folderId : undefined, folderId = runFolder && details.folderIds.includes(runFolder) ? runFolder : details.primaryFolderId;
         const sha = await head(folderId);
         const t = store.verifyTask({ projectId, id: taskId, revision: revision(input.revision), kind, notes: text(input.notes, 'notes', 4000), ...(input.command !== undefined ? { command: text(input.command, 'command', 1000) } : {}), ...(input.reviewer !== undefined ? { reviewer: text(input.reviewer, 'reviewer', 200) } : {}), ...(sha ? { commitSha: sha } : {}), ...(folderId ? { folderId } : {}) }, actorOf(input));
+        deliverGroup(t,true);
         changed(projectId, t.id); gov.evaluate(projectId); return view(projectId, t.id);
       },
       'project.tasks.dispatch': input => dispatch(project(input), id(input.id), revision(input.revision), 'user', input.folderId === undefined ? undefined : id(input.folderId, 'folder id'), input.reason === 'assignment' ? { reason: 'assignment' } : undefined),

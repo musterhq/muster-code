@@ -7,7 +7,7 @@ import {AgentProfileContext} from './AgentBubble';
 import {radius,space,themed,type,useTheme} from '../theme';
 
 function time(at:string){return new Date(at).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});}
-const labels={working:'Working',delegate:'Delegated',blocked:'Blocked',summary:'Reported back',answer:'Answered'};
+const labels={review:'Review',working:'Working',delegate:'Delegated',blocked:'Blocked',summary:'Reported back',answer:'Answered'};
 export function GroupThread({root,items}:{root:MobileItem;items:readonly MobileItem[]}):ReactNode{
  const c=useTheme(),s=useStyles(),[open,setOpen]=useState(false),profile=useContext(AgentProfileContext);
  if(!root.groupRequestId)return null;
@@ -37,10 +37,10 @@ export function GroupThread({root,items}:{root:MobileItem;items:readonly MobileI
          <ScrollView contentContainerStyle={s.content}>
            <View style={s.prompt}><Text style={s.user}>You · {time(root.createdAt)}</Text><Text style={s.promptText}>{root.text}</Text></View>
            {visible.map(item=>{
-             const member=lookup(item),name=member?.name??item.agentName??'Agent';
+             const member=lookup(item),name=member?.name??item.agentName??(item.kind==='notice'?'Project':'Agent');
              const parent=byTask.get(item.parentTaskId)?.agentName;
              return <View key={item.id} style={s.reply}>
-               <Pressable accessibilityRole="button" accessibilityLabel={'Open '+name+' profile'}
+               <Pressable disabled={!item.agentName} accessibilityRole="button" accessibilityLabel={'Open '+name+' profile'}
                  onPress={()=>{setOpen(false);profile?.open(name,item.agentMemberId);}} style={s.identity}>
                  <AgentAvatar name={name} avatar={member?.avatar} size={30}/>
                  <Text style={s.name}>{name}</Text>

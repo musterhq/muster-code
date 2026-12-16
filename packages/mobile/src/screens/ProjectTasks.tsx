@@ -124,7 +124,7 @@ function ComputerTasks({source,onOpen,initialProjectId}:{source:ChatSource;onOpe
           {decisions.error && <Text accessibilityRole="alert" style={styles.note}>Could not load pending requests. Open the run to check.</Text>}
           {!result.tasks.length && <Text style={styles.note}>No tasks yet.</Text>}
           {result.tasks.length>0&&<TicketLanes tasks={result.tasks} lane={lane} onSelect={next=>{setLimit(20);setLane(next);}}/>}
-          {opened&&<TicketReview key={opened.id} projectId={project.id} task={opened} connection={connection} close={()=>selectTicket(undefined)} onOpen={chatId=>onOpen(chatId,id)}/>}
+          {opened&&<TicketReview key={opened.id} projectId={project.id} task={opened} connection={connection} onDecided={()=>changed(n=>n+1)} close={()=>selectTicket(undefined)} onOpen={chatId=>onOpen(chatId,id)}/>}
           {filtered.slice(0,limit).map(task=>{
             const run = task.run, chatId = run?.chatId;
             const attention = ['blocked','needs-input','failed'].includes(task.state);

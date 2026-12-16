@@ -93,3 +93,27 @@ test('the ticket board keeps implemented work in review and opens evidence for t
  await waitFor(()=>expect(source.calls).toContainEqual({method:'projects.diff',params:{projectId:'proj',taskId:'a',chatId:'c1',runId:'r1',path:'src/retry.ts',from:0}}));
  expect(screen.queryByRole('button',{name:'Keep'})).toBeNull();
 });
+
+import {TicketReview} from '../src/components/TicketReview';
+import {Alert} from 'react-native';
+
+// Spec: MUS-SPEC-23-1070B (docs/spec/clauses/23-mobile.md#mus-spec-23-1070b)
+test('ticket decisions track access, require a note for changes and confirm the current review',async()=>{
+ const source=fakeConnection({'projects.evidence':{runs:[],review:{token:'abc',stage:2,stages:2,kind:'approval'}}},'read-only');
+ const close=jest.fn(),updated=jest.fn();
+ const confirm=jest.spyOn(Alert,'alert').mockImplementation(()=>{});
+ try {
+  await render(<TicketReview connection={source} projectId="p" task={{id:'t',key:'PAY-9',title:'Check retries',state:'review',owner:'Jo',blockedBy:0,run:null}} close={close} onOpen={jest.fn()} onDecided={updated}/>);
+  await screen.findByText(/Stage 2 of 2/);
+  expect(screen.queryByLabelText('Approve review')).toBeNull();
+  await act(async()=>source.emit({type:'access',access:'act'}));
+  expect(await screen.findByLabelText('Request changes')).toBeDisabled();
+  await fireEvent.press(screen.getByLabelText('Approve review'));
+  const decisions=()=>source.calls.filter(c=>c.method==='projects.decide');
+  expect(decisions()).toHaveLength(0);
+  await act(async()=>confirm.mock.calls[0]![2]![1]!.onPress?.());
+  expect(decisions()).toEqual([{method:'projects.decide',params:{projectId:'p',taskId:'t',token:'abc',decision:'approve',note:''}}]);
+  expect(updated).toHaveBeenCalledTimes(1);
+  expect(close).toHaveBeenCalledTimes(1);
+ } finally {confirm.mockRestore();}
+});

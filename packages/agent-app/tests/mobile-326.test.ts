@@ -1425,3 +1425,38 @@ test('a read-only phone opens a ticket’s recorded patch after another edit and
   await d.service.invoke('project.archive',{id:projectId});
   await rejection(ticket());await rejection(client.call('projects.diff',params));
 });
+
+// Spec: MUS-SPEC-23-1070A (docs/spec/clauses/23-mobile.md#mus-spec-23-1070a)
+test('paired ticket decisions require acting access and one fresh review per stage',async t=>{
+  const d=await desktop(t,quick().provider);
+  const path=await mkdtemp(join(tmpdir(),'phone-verdict-'));t.after(()=>rm(path,{recursive:true,force:true}));
+  const folder=await d.service.invoke('folder.add',{path});
+  const {id:projectId}=await d.service.invoke('project.create',{name:'Mobile review',goal:'',folderIds:[folder.id]});
+  const {id:chatId}=await d.service.invoke('chat.create',{projectId,folderId:folder.id});
+  const owner=await d.service.invoke('project.members.add',{projectId,name:'Kai',role:'agent',kind:'agent',runner:{providerId:'fake',model:'fake-model'}});
+  await d.service.invoke('project.gov.settings.set',{projectId,defaultPolicy:{stages:[
+    {kind:'review',approver:{kind:'user'}},{kind:'approval',approver:{kind:'user'}}
+  ]}});
+  const sent=await d.service.invoke('project.team.message',{projectId,chatId,memberIds:[owner.id],text:'Check checkout.',requestId:'ticket-gates'});
+  const taskId=sent.tasks[0]!,{client}=await pair(t,d);
+  const load=()=>client.call('projects.evidence',{projectId,taskId});
+  await until(async()=>!!(await load()).review,'first stage');
+  const first=(await load()).review!;
+  assert.equal(first.stage,1);assert.equal(first.kind,'review');
+  const initial={projectId,taskId,token:first.token,decision:'approve' as const,note:'Checked the first revision.'};
+  assert.equal((await rejection(client.call('projects.decide',initial))).code,'read-only');
+  await allowAct(d,client);
+  await rejection(client.call('projects.decide',{...initial,taskId:'another'}));
+  await rejection(client.call('projects.decide',{...initial,decision:'request_changes',note:' '}));
+  await client.call('projects.decide',initial);
+  const second=(await load()).review!;
+  assert.equal(second.stage,2);assert.notEqual(second.token,first.token);
+  await rejection(client.call('projects.decide',initial));
+  assert.equal((await load()).review?.token,second.token);
+  const decide=()=>client.call('projects.decide',{...initial,token:second.token,note:'Approved.'});
+  const concurrent=await Promise.allSettled([decide(),decide()]);
+  assert.equal(concurrent.filter(result=>result.status==='fulfilled').length,1);
+  assert.equal((await load()).review,undefined);
+  const answers=(await client.call('chat.open',{id:chatId})).items.filter(item=>item.kind==='assistant');
+  assert.equal(answers.length,1);
+});

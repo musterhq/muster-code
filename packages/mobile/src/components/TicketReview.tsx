@@ -1,11 +1,13 @@
-import {useEffect,useState} from 'react';
-import {ActivityIndicator,Modal,Pressable,ScrollView,StyleSheet,Text,View} from 'react-native';
+import {useEffect,useRef,useState} from 'react';
+import {ActivityIndicator,Alert,Modal,Pressable,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
-import {type MobileConnection,type MobileProjectTask,type MobileTicketRun} from '../shared';
+import {type MobileConnection,type MobileProjectTask,type MobileTicketReview,type MobileTicketRun} from '../shared';
 import {themed,type,space,useTheme} from '../theme';
 import {DiffScreen} from '../screens/DiffScreen';
 import {AgentAvatar} from './AgentAvatar';
 import {Icon} from './Icon';
+import {useAccess} from '../hooks';
+import {offlineOf} from '../offline/connection';
 
 const lanes=['All','To do','Waiting','Working','Needs you','In review','Done','Cancelled'] as const;
 export type TicketLane=typeof lanes[number];
@@ -36,18 +38,39 @@ export function TicketLanes({tasks,lane,onSelect}:{tasks:MobileProjectTask[];lan
 }
 
 interface Selection {path:string;run:MobileTicketRun}
-export function TicketReview({connection,projectId,task,close,onOpen}:{connection:MobileConnection;projectId:string;task:MobileProjectTask;close():void;onOpen(id:string):void}){
+export function TicketReview({connection,projectId,task,close,onOpen,onDecided}:{connection:MobileConnection;projectId:string;task:MobileProjectTask;close():void;onOpen(id:string):void;onDecided?():void}){
  const c=useTheme(),s=styles();
- const [runs,setRuns]=useState<MobileTicketRun[]>(),[error,setError]=useState(false),[revision,refresh]=useState(0);
+ const [runs,setRuns]=useState<MobileTicketRun[]>(),[review,setReview]=useState<MobileTicketReview>(),[error,setError]=useState(false),[revision,refresh]=useState(0),[note,setNote]=useState(''),[decisionBusy,setDecisionBusy]=useState(false),[decisionError,setDecisionError]=useState('');
  const [selection,select]=useState<Selection>();
+ const pending=useRef(false);
+ const canAct=useAccess(connection)==='act'&&!connection.closed&&!offlineOf(connection);
  const back=()=>selection?select(undefined):close();
  useEffect(()=>{
-   let live=true;setError(false);
+   let live=true;setError(false);setReview(undefined);setRuns(undefined);setDecisionError('');
    void connection.call('projects.evidence',{projectId,taskId:task.id}).then(result=>{
-     if(live)setRuns(result.runs);
+     if(live){setRuns(result.runs);setReview(result.review);}
    },()=>{if(live)setError(true);});
    return()=>{live=false;};
  },[connection,projectId,task.id,revision]);
+ async function submit(decision:'approve'|'request_changes'){
+   if(pending.current||!review||connection.closed||connection.access!=='act'||offlineOf(connection))return;
+   if(decision==='request_changes'&&!note.trim())return;
+   pending.current=true;
+   setDecisionBusy(true);
+   try{
+     await connection.call('projects.decide',{projectId,taskId:task.id,token:review.token,decision,note:note.trim()});
+     onDecided?.();
+     close();
+   }catch{
+     setDecisionError('Could not confirm your decision. Reload to check the current review.');
+   }finally{
+     pending.current=false;
+     setDecisionBusy(false);
+   }
+ }
+ const confirm=()=>Alert.alert('Approve this ticket?','This records approval for the current review.',[
+   {text:'Cancel',style:'cancel'},{text:'Approve',onPress:()=>void submit('approve')}
+ ]);
  return <Modal visible animationType="slide" onRequestClose={back}>
    <SafeAreaView style={s.page}>
      <View style={s.header}>
@@ -66,6 +89,28 @@ export function TicketReview({connection,projectId,task,close,onOpen}:{connectio
            <View style={s.body}><Text style={s.label}>{task.owner}</Text><Text style={s.meta}>{laneFor(task)}</Text></View>
            {task.run?.chatId&&<Pressable style={s.lane} accessibilityRole="button" onPress={()=>{close();onOpen(task.run!.chatId!);}}><Text style={s.accent}>Open run</Text></Pressable>}
          </View>
+         {review&&<View style={s.review}>
+           <Text style={s.label}>{review.kind==='approval'?'Approval':'Review'} · Stage {review.stage} of {review.stages}</Text>
+           {review.lastDecision&&<Text style={s.meta}>Last decision · {review.lastDecision}</Text>}
+           {review.feedback&&<Text style={s.meta}>{review.feedback}</Text>}
+           {canAct?<>
+             <TextInput accessibilityLabel="Review note" placeholder="Add a note to request changes" placeholderTextColor={c.muted}
+               multiline maxLength={4000} editable={!decisionBusy} value={note} onChangeText={setNote} style={s.noteInput}/>
+             <View style={s.decisions}>
+               <Pressable accessibilityRole="button" accessibilityLabel="Approve review" disabled={decisionBusy||!!decisionError} onPress={confirm} style={s.approve}>
+                 <Text style={s.approveText}>Approve</Text>
+               </Pressable>
+               <Pressable accessibilityRole="button" accessibilityLabel="Request changes" disabled={decisionBusy||!!decisionError||!note.trim()}
+                 onPress={()=>void submit('request_changes')} style={[s.request,!note.trim()&&{opacity:0.5}]}>
+                 <Text style={s.requestText}>Request changes</Text>
+               </Pressable>
+             </View>
+           </>:<Text style={s.meta}>Review on your computer while this phone is offline or read-only.</Text>}
+           {!!decisionError&&<View>
+             <Text accessibilityRole="alert" style={s.error}>{decisionError}</Text>
+             <Pressable accessibilityRole="button" style={s.retry} onPress={()=>refresh(n=>n+1)}><Text style={s.accent}>Reload review</Text></Pressable>
+           </View>}
+         </View>}
          <Text style={s.section}>Evidence</Text>
          {error?<View><Text style={s.meta}>Could not load recorded changes from this computer.</Text>
            <Pressable style={s.retry} accessibilityRole="button" onPress={()=>refresh(n=>n+1)}><Text style={s.accent}>Retry</Text></Pressable></View>
@@ -91,7 +136,7 @@ const styles=themed(c=>StyleSheet.create({
  lanes:{gap:6,paddingBottom:10},lane:{flexDirection:'row',alignItems:'center',gap:6,minHeight:44,paddingHorizontal:13,borderRadius:18,backgroundColor:c.fill},
  active:{backgroundColor:c.accentTint},label:{...type.subhead,fontWeight:'600',color:c.text},meta:{...type.footnote,color:c.muted},
  content:{paddingHorizontal:space.margin,paddingVertical:space.m,gap:16},body:{flex:1,minWidth:0},identity:{flexDirection:'row',alignItems:'center',gap:10},
- title:{...type.title2,color:c.strong},section:{...type.headline,color:c.text,marginTop:8},accent:{...type.subhead,color:c.accent,fontWeight:'600'},
+ title:{...type.title2,color:c.strong},section:{...type.headline,color:c.text,marginTop:8},review:{borderRadius:16,backgroundColor:c.surface,padding:12,gap:8},noteInput:{minHeight:42,borderRadius:12,backgroundColor:c.fill,color:c.text,paddingHorizontal:12,...type.subhead},decisions:{flexDirection:'row',gap:8,flexWrap:'wrap'},approve:{minHeight:40,borderRadius:20,paddingHorizontal:16,justifyContent:'center',backgroundColor:c.successTint},approveText:{color:c.success,...type.subhead,fontWeight:'600'},request:{minHeight:40,borderRadius:20,paddingHorizontal:16,justifyContent:'center',backgroundColor:c.dangerTint},requestText:{color:c.danger,...type.subhead,fontWeight:'600'},error:{color:c.danger,...type.footnote},accent:{...type.subhead,color:c.accent,fontWeight:'600'},
  receipt:{borderRadius:20,backgroundColor:c.surface,padding:16,gap:7},retry:{minHeight:44,justifyContent:'center'},
  file:{minHeight:52,flexDirection:'row',alignItems:'center',gap:8,borderTopWidth:StyleSheet.hairlineWidth,borderColor:c.border},
  path:{flex:1,...type.subhead,color:c.text},

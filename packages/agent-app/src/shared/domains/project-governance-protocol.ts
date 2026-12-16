@@ -229,7 +229,7 @@ export interface ProjectGovernanceCommands {
   'project.agent.revisions.restore': { input: { projectId: string; memberId: string; revisionId: string }; output: { files: BundleFile[]; revision: AgentRevision } };
   'project.tasks.policy.set': { input: { projectId: string; id: string; policy: PolicyInput | null }; output: { taskId: string; policy: ExecutionPolicy | null } };
   /** A review or approval decision. Request changes needs a note, wakes the owner with it, and is recorded in the task thread. */
-  'project.tasks.decide': { input: { projectId: string; id: string; decision: Decision; note?: string }; output: TaskStageState | null };
+  'project.tasks.decide': { input: { projectId: string; id: string; decision: Decision; note?: string; expectedReview?:string }; output: TaskStageState | null };
   'project.holds.create': { input: { projectId: string; taskId: string; mode: HoldMode; release?: HoldRelease; reason?: string; confirm?: string }; output: TaskHold };
   /** Resume a pause hold, or restore a cancel hold (tasks go back to the state they had). */
   'project.holds.release': { input: { projectId: string; id: string }; output: TaskHold };

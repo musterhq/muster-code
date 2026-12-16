@@ -36,7 +36,33 @@ env:
   MUSTER_SKIP_NATIVE_REBUILD: "1"
 
 jobs:
-  verify:
+  linux-tests:
+    name: Architecture-neutral tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: packages/agent-app/.nvmrc
+          cache: npm
+          cache-dependency-path: packages/agent-app/package-lock.json
+      - name: Install agent app
+        run: npm ci --no-audit --no-fund
+      - name: Install server dependencies
+        working-directory: packages/server
+        run: npm ci --no-audit --no-fund --ignore-scripts
+      - name: Build
+        run: npm run build
+      - name: Server tests
+        working-directory: packages/server
+        run: npm test
+      - name: Unit tests
+        run: npm test
+      - name: Renderer tests
+        run: npm run test:renderer
+
+  macos-tests:
     runs-on: macos-15
     timeout-minutes: 45
     steps:
@@ -95,17 +121,21 @@ jobs:
       - name: Build
         run: npm run build
 
-      - name: Server tests
-        working-directory: packages/server
-        run: npm test
-
-      - name: Unit tests
-        run: npm test
-
-      - name: Renderer tests
-        run: npm run test:renderer
-
       - name: Router workflows with the real coding client
         env:
           MUSTER_REQUIRE_CODEX_E2E: "1"
         run: npm exec --yes --package=@openai/codex@0.163.0 -- node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test tests/router-usage-workflow.test.ts
+
+  verify:
+    needs: [linux-tests, macos-tests]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Require both platform jobs
+        working-directory: .
+        env:
+          LINUX_RESULT: ${{ needs.linux-tests.result }}
+          MAC_RESULT: ${{ needs.macos-tests.result }}
+        run: |
+          test "$LINUX_RESULT" = success && test "$MAC_RESULT" = success
