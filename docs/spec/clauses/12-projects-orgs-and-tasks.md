@@ -16,6 +16,23 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-12-1069B](12-projects-orgs-and-tasks.md#mus-spec-12-1069b) | Escalate without using another provider. | [`a missing reviewer model escalates without substituting the project default`](../../../packages/agent-app/tests/team-review-loop.test.ts) |
+| [MUS-SPEC-12-1069A](12-projects-orgs-and-tasks.md#mus-spec-12-1069a) | Only the reviewed revision reaches the group. | [`a project specialist rejects a missed negative path and only the reviewed revision reaches the team`](../../../packages/agent-app/tests/team-review-loop.test.ts) |
+| [MUS-SPEC-12-1068B](12-projects-orgs-and-tasks.md#mus-spec-12-1068b) | Restore the missing reply without any repeated execution or duplicate ticket. | [`recovering a team after the summary commits restores missing replies without dispatching any agent twice`](../../../packages/agent-app/tests/group-delegation.test.ts) |
+| [MUS-SPEC-12-1068A](12-projects-orgs-and-tasks.md#mus-spec-12-1068a) | Both findings reach the next manager together with one blocker and no repeated assignments. | [`a paused lead returns all parallel findings and one blocker to the next manager`](../../../packages/agent-app/tests/group-delegation.test.ts) |
+| [MUS-SPEC-12-1065C](12-projects-orgs-and-tasks.md#mus-spec-12-1065c) | Return the two recorded versions only and reject unrelated chats, projects and paths. | [`ticket evidence opens the original code after later edits and refuses mismatched requests`](../../../packages/agent-app/tests/task-recorded-file.test.ts) |
+| [MUS-SPEC-12-1064B](12-projects-orgs-and-tasks.md#mus-spec-12-1064b) | Only matching replies appear and the sender opens by member ID. | [`group thread shows a compact reply count and expands linked stages`](../../../packages/agent-app/tests/group-thread.tsx) |
+| [MUS-SPEC-12-1066A](12-projects-orgs-and-tasks.md#mus-spec-12-1066a) | Only untagged plain text takes the automatic route. | [`untagged project chat routes plain text to its resolved lead while attachments stay normal`](../../../packages/agent-app/tests/composer-lead.tsx) |
+| [MUS-SPEC-12-1066B](12-projects-orgs-and-tasks.md#mus-spec-12-1066b) | Never choose a blocked or ambiguous identity. | [`selects an explicit or uniquely responsible active lead and skips blocked identities`](../../../packages/agent-app/tests/project-lead.test.ts) |
+| [MUS-SPEC-12-1065A](12-projects-orgs-and-tasks.md#mus-spec-12-1065a) | Route to the correct identity and baseline and distinguish test commands from tests. | [`task evidence shows real linked runs, files, tests and agent navigation`](../../../packages/agent-app/tests/task-evidence.tsx) |
+| [MUS-SPEC-12-1065B](12-projects-orgs-and-tasks.md#mus-spec-12-1065b) | Give the ticket title and the assigned agent separate targets. | [`sidebar task rows keep the ticket target separate from the validated assignee avatar control`](../../../packages/agent-app/tests/sidebar-agent-tree.test.ts) |
+| [MUS-SPEC-12-1064A](12-projects-orgs-and-tasks.md#mus-spec-12-1064a) | Recognize explicit assignments only and refuse ambiguous or cyclic targets. | [`final handoff lines parse only eligible agents and explicit sequential routes`](../../../packages/agent-app/tests/group-routing.test.ts) |
+| [MUS-SPEC-12-1063B](12-projects-orgs-and-tasks.md#mus-spec-12-1063b) | The reply remains linked by immutable roster identity. | [`a project reply retains the sender identity after a roster rename`](../../../packages/agent-app/tests/wave1-identity.test.ts) |
+| [MUS-SPEC-12-1066C](12-projects-orgs-and-tasks.md#mus-spec-12-1066c) | Dispatch to the expected owners and never duplicate a ticket. | [`an untagged team message routes to its lead while direct mentions and child runs stay independent`](../../../packages/agent-app/tests/group-delegation.test.ts) |
+| [MUS-SPEC-12-1064F](12-projects-orgs-and-tasks.md#mus-spec-12-1064f) | Skip the dependent step and report the blocker to the lead. | [`a failed worker prevents dependent review and reports a blocker to the manager`](../../../packages/agent-app/tests/group-delegation.test.ts) |
+| [MUS-SPEC-12-1064E](12-projects-orgs-and-tasks.md#mus-spec-12-1064e) | The reviewer gets the findings and applies its own negative test instructions. | [`a sequential review starts after the source result and returns to the lead`](../../../packages/agent-app/tests/group-delegation.test.ts) |
+| [MUS-SPEC-12-1064D](12-projects-orgs-and-tasks.md#mus-spec-12-1064d) | Report a blocker without creating a new assignment. | [`an agent without assignment rights cannot use a chat mention to dispatch a report`](../../../packages/agent-app/tests/group-delegation.test.ts) |
+| [MUS-SPEC-12-1064C](12-projects-orgs-and-tasks.md#mus-spec-12-1064c) | Join both returns, keep specialist instructions separate and report once to the manager. | [`a manager delegates through a lead, joins parallel work and gets a single report back`](../../../packages/agent-app/tests/group-delegation.test.ts) |
 | [MUS-SPEC-12-1010B](12-projects-orgs-and-tasks.md#mus-spec-12-1010b) | A saved role follows only its owner. | [`a named assistant remembers its responsibilities without changing ordinary conversations`](../../../packages/agent-app/tests/wave1-identity.test.ts) |
 | [MUS-SPEC-12-1007A](12-projects-orgs-and-tasks.md#mus-spec-12-1007a) | Existing answers survive and only missing deliveries replay. | [`restart repairs a missing group reply without resending or duplicating committed answers`](../../../packages/agent-app/tests/wave1-identity.test.ts) |
 | [MUS-SPEC-12-993A](12-projects-orgs-and-tasks.md#mus-spec-12-993a) | The team runs once, unrelated tasks stay idle, and the lead receives reviewed findings only after all dependencies are verified. | [`one reviewed team plan runs only its assignments and waits for verified evidence`](../../../packages/agent-app/tests/wave1-identity.test.ts) |
@@ -607,4 +624,191 @@ Boundaries:
 - Test: `packages/agent-app/tests/wave1-identity.test.ts::a named assistant remembers its responsibilities without changing ordinary conversations`
 - Environment: Local service, scripted provider.
 - Known gaps: Model compliance varies.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1064c"></a>
+#### MUS-SPEC-12-1064C: a manager delegates through a lead, joins parallel work and gets a single report back
+
+- Precondition: A lead has permission to assign tasks and two specialists.
+- Action: Delegate from a manager through the lead and retry the original message.
+- Expected result: Join both returns, keep specialist instructions separate and report once to the manager.
+- Test: `packages/agent-app/tests/group-delegation.test.ts::a manager delegates through a lead, joins parallel work and gets a single report back`
+- Environment: Local test harness with controlled inputs.
+- Known gaps: Live accounts and packaged releases require separate testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1064d"></a>
+#### MUS-SPEC-12-1064D: an agent without assignment rights cannot use a chat mention to dispatch a report
+
+- Precondition: An agent has no assignment rights.
+- Action: Return a message requesting work from a teammate.
+- Expected result: Report a blocker without creating a new assignment.
+- Test: `packages/agent-app/tests/group-delegation.test.ts::an agent without assignment rights cannot use a chat mention to dispatch a report`
+- Environment: Local test harness with controlled inputs.
+- Known gaps: Live accounts and packaged releases require separate testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1064e"></a>
+#### MUS-SPEC-12-1064E: a sequential review starts after the source result and returns to the lead
+
+- Precondition: A lead assigns research followed by review.
+- Action: Complete the research and inspect the review and manager prompts.
+- Expected result: The reviewer gets the findings and applies its own negative test instructions.
+- Test: `packages/agent-app/tests/group-delegation.test.ts::a sequential review starts after the source result and returns to the lead`
+- Environment: Local test harness with controlled inputs.
+- Known gaps: Live accounts and packaged releases require separate testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1064f"></a>
+#### MUS-SPEC-12-1064F: a failed worker prevents dependent review and reports a blocker to the manager
+
+- Precondition: A worker has a downstream reviewer.
+- Action: Simulate a worker failure.
+- Expected result: Skip the dependent step and report the blocker to the lead.
+- Test: `packages/agent-app/tests/group-delegation.test.ts::a failed worker prevents dependent review and reports a blocker to the manager`
+- Environment: Local test harness with controlled inputs.
+- Known gaps: Live accounts and packaged releases require separate testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1066c"></a>
+#### MUS-SPEC-12-1066C: an untagged team message routes to its lead while direct mentions and child runs stay independent
+
+- Precondition: The user opens a team chat.
+- Action: Send without tags, tag a specialist and switch leads, then retry.
+- Expected result: Dispatch to the expected owners and never duplicate a ticket.
+- Test: `packages/agent-app/tests/group-delegation.test.ts::an untagged team message routes to its lead while direct mentions and child runs stay independent`
+- Environment: Local test harness with controlled inputs.
+- Known gaps: Live accounts and packaged releases require separate testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1063b"></a>
+#### MUS-SPEC-12-1063B: a project reply retains the sender identity after a roster rename
+
+- Precondition: A teammate responds to a tagged task.
+- Action: Rename the member.
+- Expected result: The reply remains linked by immutable roster identity.
+- Test: `packages/agent-app/tests/wave1-identity.test.ts::a project reply retains the sender identity after a roster rename`
+- Environment: Local test harness with controlled inputs.
+- Known gaps: Live accounts and packaged releases require separate testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1064a"></a>
+#### MUS-SPEC-12-1064A: final handoff lines parse only eligible agents and explicit sequential routes
+
+- Precondition: A manager has eligible direct reports.
+- Action: Parse terminal assignment lines and quoted examples.
+- Expected result: Recognize explicit assignments only and refuse ambiguous or cyclic targets.
+- Test: `packages/agent-app/tests/group-routing.test.ts::final handoff lines parse only eligible agents and explicit sequential routes`
+- Environment: Local test harness with controlled inputs.
+- Known gaps: Live accounts and packaged releases require separate testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1065b"></a>
+#### MUS-SPEC-12-1065B: sidebar task rows keep the ticket target separate from the validated assignee avatar control
+
+- Precondition: An assigned task is visible in the project sidebar.
+- Action: Inspect the task and assignee actions.
+- Expected result: Give the ticket title and the assigned agent separate targets.
+- Test: `packages/agent-app/tests/sidebar-agent-tree.test.ts::sidebar task rows keep the ticket target separate from the validated assignee avatar control`
+- Environment: Local test harness with controlled inputs.
+- Known gaps: Live accounts and packaged releases require separate testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1065a"></a>
+#### MUS-SPEC-12-1065A: task evidence shows real linked runs, files, tests and agent navigation
+
+- Precondition: A task has a known run and a changed file.
+- Action: Open the agent, recorded file and run.
+- Expected result: Route to the correct identity and baseline and distinguish test commands from tests.
+- Test: `packages/agent-app/tests/task-evidence.tsx::task evidence shows real linked runs, files, tests and agent navigation`
+- Environment: Local test harness with controlled inputs.
+- Known gaps: Live accounts and packaged releases require separate testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1066b"></a>
+#### MUS-SPEC-12-1066B: selects an explicit or uniquely responsible active lead and skips blocked identities
+
+- Precondition: A reporting hierarchy has a manager and direct reports.
+- Action: Resolve explicit, ambiguous, paused and cyclic reporting lines.
+- Expected result: Never choose a blocked or ambiguous identity.
+- Test: `packages/agent-app/tests/project-lead.test.ts::selects an explicit or uniquely responsible active lead and skips blocked identities`
+- Environment: Local test harness with controlled inputs.
+- Known gaps: Live accounts and packaged releases require separate testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1066a"></a>
+#### MUS-SPEC-12-1066A: untagged project chat routes plain text to its resolved lead while attachments stay normal
+
+- Precondition: A project resolves a lead agent.
+- Action: Compare plain messages, explicit mentions and attached files.
+- Expected result: Only untagged plain text takes the automatic route.
+- Test: `packages/agent-app/tests/composer-lead.tsx::untagged project chat routes plain text to its resolved lead while attachments stay normal`
+- Environment: Local test harness with controlled inputs.
+- Known gaps: Live accounts and packaged releases require separate testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1064b"></a>
+#### MUS-SPEC-12-1064B: group thread shows a compact reply count and expands linked stages
+
+- Precondition: Two requests have different reply chains.
+- Action: Open the requested thread and select a sender.
+- Expected result: Only matching replies appear and the sender opens by member ID.
+- Test: `packages/agent-app/tests/group-thread.tsx::group thread shows a compact reply count and expands linked stages`
+- Environment: Local test harness with controlled inputs.
+- Known gaps: Live accounts and packaged releases require separate testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1065c"></a>
+#### MUS-SPEC-12-1065C: ticket evidence opens the original code after later edits and refuses mismatched requests
+
+- Precondition: A project task has a ledger entry with before and after Git objects.
+- Action: Modify the working file again and open the recorded file from the original ticket.
+- Expected result: Return the two recorded versions only and reject unrelated chats, projects and paths.
+- Test: `packages/agent-app/tests/task-recorded-file.test.ts::ticket evidence opens the original code after later edits and refuses mismatched requests`
+- Environment: Local test harness with controlled inputs.
+- Known gaps: Live accounts and packaged releases require separate testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1068a"></a>
+#### MUS-SPEC-12-1068A: a paused lead returns all parallel findings and one blocker to the next manager
+
+- Precondition: Two specialists are working for the same lead.
+- Action: Pause the lead before either returns.
+- Expected result: Both findings reach the next manager together with one blocker and no repeated assignments.
+- Test: `packages/agent-app/tests/group-delegation.test.ts::a paused lead returns all parallel findings and one blocker to the next manager`
+- Environment: Local test harness with controlled inputs.
+- Known gaps: Live accounts and packaged releases require separate testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1068b"></a>
+#### MUS-SPEC-12-1068B: recovering a team after the summary commits restores missing replies without dispatching any agent twice
+
+- Precondition: A team has finished work and saved a manager summary.
+- Action: Simulate a missing timeline delivery, restart the service and resend the request ID.
+- Expected result: Restore the missing reply without any repeated execution or duplicate ticket.
+- Test: `packages/agent-app/tests/group-delegation.test.ts::recovering a team after the summary commits restores missing replies without dispatching any agent twice`
+- Environment: Local test harness with controlled inputs.
+- Known gaps: Live accounts and packaged releases require separate testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1069a"></a>
+#### MUS-SPEC-12-1069A: a project specialist rejects a missed negative path and only the reviewed revision reaches the team
+
+- Precondition: A specialist and a human must review a team task.
+- Action: Reject the draft, revise, then approve both stages.
+- Expected result: Only the reviewed revision reaches the group.
+- Test: `packages/agent-app/tests/team-review-loop.test.ts::a project specialist rejects a missed negative path and only the reviewed revision reaches the team`
+- Environment: Local test harness with controlled inputs.
+- Known gaps: Live accounts and packaged releases require separate testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1069b"></a>
+#### MUS-SPEC-12-1069B: a missing reviewer model escalates without substituting the project default
+
+- Precondition: The configured reviewer model is missing.
+- Action: Submit work for review.
+- Expected result: Escalate without using another provider.
+- Test: `packages/agent-app/tests/team-review-loop.test.ts::a missing reviewer model escalates without substituting the project default`
+- Environment: Local test harness with controlled inputs.
+- Known gaps: Live accounts and packaged releases require separate testing.
 - Evidence: UNVERIFIED

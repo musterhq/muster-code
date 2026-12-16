@@ -8,18 +8,19 @@ import { chmodSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { ChatPermissionMode } from '../shared/protocol.ts';
+import {isAgentAvatar} from '../shared/agent-avatars.ts';
 import { DEFAULT_AGENT_ID, DEFAULT_TEAM_SETTINGS, LOCAL_OWNER_ID, MEMBER_ROLES, type AgentRunner, type MemberKind, type MemberRole, type ProjectMember, type TeamSettings } from '../shared/domains/project-team-protocol.ts';
 
 const SCHEMA = `CREATE TABLE IF NOT EXISTS project_members(project_id TEXT NOT NULL,id TEXT NOT NULL,name TEXT NOT NULL,kind TEXT NOT NULL,role TEXT NOT NULL,max_permission TEXT,folder_ids TEXT,secrets TEXT NOT NULL DEFAULT '[]',revoked_at TEXT,local INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL,updated_at TEXT NOT NULL,PRIMARY KEY(project_id,id));`;
 /** Roster profile columns, added in place to existing databases (older rows read as no profile). */
-const PROFILE_COLUMNS = [['title', 'TEXT'], ['reports_to', 'TEXT'], ['provider_id', 'TEXT'], ['model', 'TEXT'], ['instructions', "TEXT NOT NULL DEFAULT ''"], ['pending_at', 'TEXT'], ['paused_at', 'TEXT']] as const;
+const PROFILE_COLUMNS = [['title', 'TEXT'], ['reports_to', 'TEXT'], ['provider_id', 'TEXT'], ['model', 'TEXT'], ['instructions', "TEXT NOT NULL DEFAULT ''"], ['pending_at', 'TEXT'], ['paused_at', 'TEXT'], ['avatar', 'TEXT']] as const;
 const SETTINGS_SCHEMA = 'CREATE TABLE IF NOT EXISTS project_team_settings(project_id TEXT PRIMARY KEY,require_hire_approval INTEGER NOT NULL DEFAULT 0,key_prefix TEXT,monthly_budget_usd REAL,updated_at TEXT NOT NULL);';
 const MODES: readonly ChatPermissionMode[] = ['read-only', 'workspace', 'full'];
 const ID = /^[a-zA-Z0-9_-]{1,128}$/;
 const now = () => new Date().toISOString();
 const list = (raw: unknown): string[] | null => { if (raw == null) return null; try { const v: unknown = JSON.parse(String(raw)); return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []; } catch { return []; } };
 
-export interface MemberPatch { name?: string; role?: MemberRole; maxPermission?: ChatPermissionMode | null; folderIds?: string[] | null; secrets?: string[]; title?: string | null; reportsTo?: string | null; runner?: AgentRunner | null; instructions?: string }
+export interface MemberPatch { name?: string; role?: MemberRole; maxPermission?: ChatPermissionMode | null; folderIds?: string[] | null; secrets?: string[]; title?: string | null; reportsTo?: string | null; runner?: AgentRunner | null; instructions?: string; avatar?: string }
 
 export class ProjectTeamStore {
   private db: DatabaseSync;
@@ -40,7 +41,7 @@ export class ProjectTeamStore {
       local: Boolean(r.local), createdAt: String(r.created_at), updatedAt: String(r.updated_at),
       title: typeof r.title === 'string' && r.title ? r.title : null, reportsTo: typeof r.reports_to === 'string' && r.reports_to ? r.reports_to : null,
       runner: typeof r.provider_id === 'string' && r.provider_id && typeof r.model === 'string' && r.model ? { providerId: r.provider_id, model: r.model } : null,
-      instructions: typeof r.instructions === 'string' ? r.instructions : '', pendingAt: typeof r.pending_at === 'string' ? r.pending_at : null, pausedAt: typeof r.paused_at === 'string' ? r.paused_at : null };
+      instructions: typeof r.instructions === 'string' ? r.instructions : '', avatar: isAgentAvatar(r.avatar) ? r.avatar : undefined, pendingAt: typeof r.pending_at === 'string' ? r.pending_at : null, pausedAt: typeof r.paused_at === 'string' ? r.paused_at : null };
   }
   /** Seeds the local owner and the default agent the first time a Project's team is read. */
   private ensure(projectId: string) {
@@ -66,6 +67,7 @@ export class ProjectTeamStore {
     if (patch.secrets !== undefined && (!Array.isArray(patch.secrets) || patch.secrets.length > 50 || patch.secrets.some(s => typeof s !== 'string' || !s.trim() || s.length > 128))) throw new Error('Invalid secret grants.');
     if (patch.title != null && (typeof patch.title !== 'string' || patch.title.length > 120)) throw new Error('A title is up to 120 characters.');
     if (patch.instructions !== undefined && (typeof patch.instructions !== 'string' || patch.instructions.length > 20_000)) throw new Error('Instructions are up to 20,000 characters.');
+    if (patch.avatar !== undefined && !isAgentAvatar(patch.avatar)) throw new Error('Choose a supported agent avatar.');
     if (patch.runner != null && (typeof patch.runner.providerId !== 'string' || !ID.test(patch.runner.providerId) || typeof patch.runner.model !== 'string' || !patch.runner.model.trim() || patch.runner.model.length > 200)) throw new Error('Choose a runner and a model.');
     if (patch.reportsTo != null && (typeof patch.reportsTo !== 'string' || !ID.test(patch.reportsTo))) throw new Error('Invalid reporting line.');
     if (patch.kind === 'agent' && patch.role !== undefined && patch.role !== 'agent') throw new Error('Agents take the Agent role.');
@@ -77,9 +79,9 @@ export class ProjectTeamStore {
     this.validate(input); this.ensure(projectId);
     const id = randomUUID(), ts = now();
     if (input.reportsTo) this.checkReportsTo(projectId, id, input.reportsTo);
-    this.db.prepare('INSERT INTO project_members(project_id,id,name,kind,role,max_permission,folder_ids,secrets,revoked_at,local,created_at,updated_at,title,reports_to,provider_id,model,instructions,pending_at) VALUES(?,?,?,?,?,?,?,?,NULL,0,?,?,?,?,?,?,?,?)')
+    this.db.prepare('INSERT INTO project_members(project_id,id,name,kind,role,max_permission,folder_ids,secrets,revoked_at,local,created_at,updated_at,title,reports_to,provider_id,model,instructions,pending_at,avatar) VALUES(?,?,?,?,?,?,?,?,NULL,0,?,?,?,?,?,?,?, ?,?)')
       .run(projectId, id, input.name.trim(), input.kind, input.role, input.maxPermission ?? null, input.folderIds == null ? null : JSON.stringify([...new Set(input.folderIds)]), JSON.stringify([...new Set((input.secrets ?? []).map(s => s.trim()))]), ts, ts,
-        input.title?.trim() || null, input.reportsTo ?? null, input.runner?.providerId ?? null, input.runner?.model.trim() ?? null, input.instructions ?? '', input.pending ? ts : null);
+        input.title?.trim() || null, input.reportsTo ?? null, input.runner?.providerId ?? null, input.runner?.model.trim() ?? null, input.instructions ?? '', input.pending ? ts : null, input.avatar ?? null);
     return this.must(projectId, id);
   }
   /** A reporting line names another member of the same project and never loops back (CTO → CEO → CTO is refused). */
@@ -141,6 +143,7 @@ export class ProjectTeamStore {
     if (patch.reportsTo !== undefined) { if (patch.reportsTo) this.checkReportsTo(projectId, id, patch.reportsTo); set.reports_to = patch.reportsTo; }
     if (patch.runner !== undefined) { set.provider_id = patch.runner?.providerId ?? null; set.model = patch.runner?.model.trim() ?? null; }
     if (patch.instructions !== undefined) set.instructions = patch.instructions;
+    if (patch.avatar !== undefined) set.avatar = patch.avatar;
     const cols = Object.keys(set);
     if (cols.length) this.db.prepare(`UPDATE project_members SET ${cols.map(c => `${c}=?`).join(',')},updated_at=? WHERE project_id=? AND id=?`).run(...cols.map(c => set[c]!), now(), projectId, id);
     return { before, after: this.must(projectId, id) };

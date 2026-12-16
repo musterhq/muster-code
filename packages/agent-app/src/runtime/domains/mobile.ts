@@ -502,7 +502,7 @@ export function createMobileDomain(context: DomainContext): DomainModule {
     }
     if (event.type === 'snapshot') {
       scrubberFor(event.snapshot.folders);
-      const chats = mobileChats(event.snapshot), json = JSON.stringify(chats);
+      const chats = mobileChats(event.snapshot, scrub), json = JSON.stringify(chats);
       for (const session of live) if (session.sentChats !== json) { session.sentChats = json; sendEvent(session, {type: 'chats', chats}); }
       const attention = JSON.stringify(event.snapshot.attention ?? null);
       if (attention !== lastAttention) { lastAttention = attention; scheduleNeeds(event.snapshot); }

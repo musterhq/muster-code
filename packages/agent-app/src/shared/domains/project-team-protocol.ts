@@ -56,7 +56,7 @@ export interface ProjectMember {
   revokedAt: string | null; local: boolean; createdAt: string; updatedAt: string;
   /** Roster profile (agents): job title, the member they report to, the runner and model their runs use, and the
    *  instructions every run of theirs receives. Absent on rows written before the Roster existed. */
-  title?: string | null; reportsTo?: string | null; runner?: AgentRunner | null; instructions?: string;
+  title?: string | null; reportsTo?: string | null; runner?: AgentRunner | null; instructions?: string; avatar?: string;
   /** Set while a hire waits for approval (the project requires approval to add agents). A pending member has no access. */
   pendingAt?: string | null;
   /** Set while this agent is paused on its own: the scheduler skips its tasks and Start refuses them until resumed. */
@@ -77,7 +77,7 @@ export function keyPrefixOf(name: string): string {
   if (words.length > 1) return words.slice(0, 3).map(w => w[0]).join('').toUpperCase();
   return words[0].slice(0, 3).toUpperCase();
 }
-export interface RosterProfileInput { title?: string | null; reportsTo?: string | null; runner?: AgentRunner | null; instructions?: string }
+export interface RosterProfileInput { title?: string | null; reportsTo?: string | null; runner?: AgentRunner | null; instructions?: string; avatar?: string }
 /** What a member (or a composition of members) may do right now inside the Project's access policy. */
 export interface MemberAccess {
   memberIds: string[]; active: boolean; canEdit: boolean; canDispatch: boolean; canAdmin: boolean;

@@ -48,6 +48,18 @@ test('reconnect a single offline computer from phone settings',async()=>{
   expect(unpair).not.toHaveBeenCalled();
 });
 
+// Spec: MUS-SPEC-23-1036B (docs/spec/clauses/23-mobile.md#mus-spec-23-1036b)
+test('settings distinguishes duplicate computer names and says just now for a fresh offline cache', async () => {
+  const now = Date.now();
+  await render(<SettingsScreen computers={[
+    {id: 'air-main', name: 'MacBook Air', path: 'offline', access: 'act', connection: null, downSince: now},
+    {id: 'air-lab2', name: 'MacBook Air', path: 'offline', access: 'act', connection: null, downSince: now},
+  ]} onPair={() => undefined} onUnpair={() => undefined} />);
+  expect(screen.getByText('MacBook Air · main')).toBeTruthy();
+  expect(screen.getByText('MacBook Air · lab2')).toBeTruthy();
+  expect(screen.getAllByText(/last seen just now/)).toHaveLength(2);
+});
+
 // Spec: MUS-SPEC-23-1009B (docs/spec/clauses/23-mobile.md#mus-spec-23-1009b)
 test('a named reply opens its own computer and conversation',async()=>{
   const {ReplyBanner}=require('../src/components/ReplyBanner');

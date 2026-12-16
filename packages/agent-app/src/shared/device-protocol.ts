@@ -123,6 +123,7 @@ export interface DeviceFrame { deviceId: string; codec: 'jpeg' | 'h264'; key: bo
 export interface DeviceBridge { onFrame(listener: (frame: DeviceFrame) => void): () => void; ack(deviceId: string): void; input(deviceId: string, input: DeviceInput): void }
 
 export interface DeviceCommands {
+  'devices.androidWorkspace': {input:{action:'list'|'status'|'start'|'stop';serial?:string;app?:string;chatId?:string};output:{active:boolean;chatId?:string;app?:string;phones?:{serial:string;name:string}[];apps?:string[]}};
   'devices.setup': { input: undefined; output: DeviceSetup };
   /** Turning devices off stops Muster's helper and every session; the user's simulators keep running. */
   'devices.configure': { input: { enabled?: boolean; agentControl?: boolean; appleModels?: boolean }; output: DeviceSetup };
@@ -157,7 +158,7 @@ export type DeviceEvent =
   | { type: 'deviceSetup'; setup: DeviceSetup }
   | { type: 'deviceList'; list: DeviceList }
   | { type: 'deviceSessions'; sessions: DeviceSession[] };
-export const DEVICE_COMMANDS = {'devices.setup': true, 'devices.configure': true, 'devices.installHelper': true, 'devices.list': true, 'devices.boot': true, 'devices.shutdown': true, 'devices.open': true, 'devices.close': true, 'devices.sessions': true, 'devices.view': true, 'devices.button': true, 'devices.rotate': true, 'devices.screenshot': true, 'devices.control': true, 'devices.streamFallback': true, 'devices.chrome': true, 'devices.model': true, 'devices.modelStore': true, 'devices.installApk': true} as const satisfies Record<keyof DeviceCommands, true>;
+export const DEVICE_COMMANDS = {'devices.androidWorkspace':true,'devices.setup': true, 'devices.configure': true, 'devices.installHelper': true, 'devices.list': true, 'devices.boot': true, 'devices.shutdown': true, 'devices.open': true, 'devices.close': true, 'devices.sessions': true, 'devices.view': true, 'devices.button': true, 'devices.rotate': true, 'devices.screenshot': true, 'devices.control': true, 'devices.streamFallback': true, 'devices.chrome': true, 'devices.model': true, 'devices.modelStore': true, 'devices.installApk': true} as const satisfies Record<keyof DeviceCommands, true>;
 
 /** IPC: main → renderer frames, renderer → main frame acknowledgements (flow control) and input. */
 export const DEVICE_FRAME_CHANNEL = 'muster:device-frame';
@@ -165,7 +166,7 @@ export const DEVICE_ACK_CHANNEL = 'muster:device-ack';
 export const DEVICE_INPUT_CHANNEL = 'muster:device-input';
 export const DEVICE_MCP = 'muster_device';
 export const DEVICE_MCP_LAUNCHER_ENV = 'MUSTER_DEVICE_MCP_LAUNCHER';
-export const DEVICE_NOTE = `Devices: this computer's iOS Simulators and Android Emulators are available through the ${DEVICE_MCP} MCP tools (device_list, device_open, device_screenshot, device_tap, device_type, device_apps, device_launch_app, device_button, device_close). Prefer them over raw simctl or adb for looking at and driving a device: device_open shows the session to the user live, then screenshot, tap at pixel coordinates of that screenshot, and screenshot again to check. To start an app, find its id with device_apps and use device_launch_app; device_button presses home, back (Android) or the app switcher. If a tool says the user has control, stop and wait.`;
+export const DEVICE_NOTE = `Devices: this computer's iOS Simulators and Android Emulators are available through the ${DEVICE_MCP} MCP tools (device_list, device_open, device_screenshot, device_tap, device_type, device_apps, device_launch_app, device_button, device_close). If device_list shows android-workspace, use it only for the chosen app. Prefer them over raw simctl or adb for looking at and driving a device: device_open shows the session to the user live, then screenshot, tap at pixel coordinates of that screenshot, and screenshot again to check. To start an app, find its id with device_apps and use device_launch_app; device_button presses home, back (Android) or the app switcher. If a tool says the user has control, stop and wait.`;
 
 const DEVICE_ID = /^(?:[A-Fa-f0-9-]{8,64}|emulator-\d{2,5}|avd:[A-Za-z0-9._-]{1,128}|[A-Za-z0-9._:-]{1,128})$/;
 /** Device ids reach simctl and adb as arguments: only plain identifiers, never flags or paths. */

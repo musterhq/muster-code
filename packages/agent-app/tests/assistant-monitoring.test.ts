@@ -46,3 +46,15 @@ test('a signed watcher heartbeat reaches the assistant profile without starting 
   assert.equal(profile.sources[0].source,'gmail'); assert.equal(profile.sources[0].queueDepth,2);
   assert.equal((await h.s.invoke('automations.runs',{id:automation.id})).length,0);
 });
+
+// Spec: MUS-SPEC-14-1058G (docs/spec/clauses/14-agents-skills-plugins-and-automations.md#mus-spec-14-1058g)
+test('an invalid watcher cannot impersonate a healthy source or display raw diagnostics',()=>{
+ const result=safeAssistantHealth({checkedAt:'2026-12-16T00:00:00Z',sources:[
+   {source:'unavailable-service',account:'personal',state:'connected',queueDepth:1},
+   {source:'gmail',account:'work',state:'server replied with private data',queueDepth:NaN,error:'private failure',lastFailureAt:'secret'},
+   {source:'outlook',account:'home',state:'connected',queueDepth:0},
+ ]} as unknown as Parameters<typeof safeAssistantHealth>[0]);
+ assert.equal(result?.sources.length,2);
+ assert.deepEqual(result?.sources[0],{source:'gmail',account:'work',state:'error',queueDepth:0,error:'Check connection'});
+ assert.doesNotMatch(JSON.stringify(result),/private|secret|unavailable-service/);
+});

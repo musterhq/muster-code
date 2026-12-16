@@ -1,0 +1,5 @@
+import assert from 'node:assert/strict';import {test} from 'node:test';import {selectProjectLead} from '../src/runtime/project-lead.ts';
+const m=(id:string,extra:Record<string,unknown>={})=>({id,projectId:'p',name:id,kind:'agent',role:'agent',maxPermission:null,folderIds:null,secrets:[],revokedAt:null,local:false,createdAt:'',updatedAt:'',...extra}) as any;
+// Spec: MUS-SPEC-12-1066B (docs/spec/clauses/12-projects-orgs-and-tasks.md#mus-spec-12-1066b)
+test('selects an explicit or uniquely responsible active lead and skips blocked identities',()=>{assert.equal(selectProjectLead([m('a',{avatar:'frog'}),m('b',{reportsTo:'a'}),m('agent'),m('owner',{kind:'person',role:'owner'})]).lead?.id,'a');assert.equal(selectProjectLead([m('a'),m('b')],'b').lead?.id,'b');assert.equal(selectProjectLead([m('a',{pausedAt:'now'}),m('b',{reportsTo:'a'})]).lead,undefined);});
+test('refuses ambiguous roots and reporting cycles',()=>{assert.match(selectProjectLead([m('a'),m('b')]).reason??'',/more than one/i);assert.match(selectProjectLead([m('a',{reportsTo:'b'}),m('b',{reportsTo:'a'})]).reason??'',/cycle/i);});

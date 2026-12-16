@@ -31,12 +31,13 @@ export function rememberProfile(owner:string,profileId:string):void {
 }
 function activeScope() {
   const state=getState(),chat=state.snapshot?.chats.find(item=>item.id===state.activeChatId);
-  return chat?{chatId:chat.id,folderId:chat.folderId,projectId:chat.projectId}:undefined;
+  return chat?{chatId:chat.id,id:chat.id,assistant:chat.assistant,folderId:chat.folderId,projectId:chat.projectId}:undefined;
 }
 /** A remembered binding wins; an explicit non-default profile is kept; otherwise the chat's scope. */
 export function resolveBrowserProfile(owner:string,requested:string):{id:string;bound:boolean} {
+  if(requested?.startsWith('assistant-'))return {id:requested,bound:true};
   const remembered=profileMap()[owner];
-  if(typeof remembered==='string' && /^[a-zA-Z0-9_-]{1,64}$/.test(remembered)) return {id:remembered,bound:true};
+  if(typeof remembered==='string' && !remembered.startsWith('assistant-') && /^[a-zA-Z0-9_-]{1,64}$/.test(remembered)) return {id:remembered,bound:true};
   if(requested && requested!=='personal') return {id:requested,bound:true};
   return {id:browserScopeProfile(activeScope()),bound:!!getState().snapshot};
 }
@@ -45,6 +46,7 @@ export function browserProfileLabel(id:string):string {
   if(id==='personal') return 'Personal';
   if(isChromeStore(id)) return `Chrome · ${chromeStoreName(id) ?? 'profile'}`;
   const snapshot=getState().snapshot;
+  if(id.startsWith('assistant-'))return snapshot?.chats.find(chat=>chat.assistant&&'assistant-'+chat.id===id)?.title??'Private agent';
   if(id.startsWith('folder-')) return snapshot?.folders.find(item=>browserScopeProfile({folderId:item.id})===id)?.name ?? 'Folder profile';
   if(id.startsWith('project-')) return snapshot?.projects.find(item=>browserScopeProfile({projectId:item.id})===id)?.name ?? 'Project profile';
   return id;
@@ -295,7 +297,7 @@ function DesktopBrowserTab({testSession=false,owner,profileId:requestedProfile,i
   const [toolsOpen,setToolsOpen]=useState(false);
   const viewport=browser?.viewport ?? 'fill';
   const pending=browser?.download;
-  const profileChoices=menu==='profile'?[...new Set([profileId,'personal',browserScopeProfile(activeScope()),...profiles.filter(item=>!item.id.startsWith('test-')).map(item=>item.id),...chromeStores.map(item=>item.id)])]:[];
+  const profileChoices=menu!=='profile'?[]:profileId.startsWith('assistant-')?[profileId]:[...new Set([profileId,'personal',browserScopeProfile(activeScope()),...profiles.filter(item=>!item.id.startsWith('test-')).map(item=>item.id),...chromeStores.map(item=>item.id)])].filter(id=>!id.startsWith('assistant-'));
   return <div className="browser-tab" aria-label="Embedded browser">
     <div className="browser-toolbar">
       <div className="browser-navigation" role="group" aria-label="Browser navigation">
@@ -341,7 +343,7 @@ function DesktopBrowserTab({testSession=false,owner,profileId:requestedProfile,i
           <Menu.Item className={confirmClear?'is-danger':''} closeOnClick={false} onClick={()=>void clearData()}>
             <span className="browser-menu-icon"><X size={13}/></span><span className="browser-menu-label">{confirmClear?`Sign out of every site in ${profileLabel}`:'Clear site data…'}</span>
           </Menu.Item>
-          <p className="browser-menu-note">Sign-ins and cookies stay in <code>{profileId}</code>. Other profiles can't read them. Switching reloads this tab in the chosen profile.</p>
+          <p className="browser-menu-note">{profileId.startsWith('assistant-')?'This browser keeps sign-ins separate for this agent.':'Switching profiles reloads this tab with the selected account data.'}</p>
         </ToolbarMenu>}
         <Tip label="Open in your default browser"><button className="browser-icon" disabled={!ready || !page} aria-label="Open in default browser" onClick={openExternal}><ExternalLink size={14}/></button></Tip>
       </div>

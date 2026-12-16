@@ -1,3 +1,5 @@
+import {GovernanceStore as RecoveryGovernance} from './governance/store.ts';
+import {ProjectTeamStore as RecoveryRoster} from './project-team.ts';
 import { applyPendingRestore } from './backups.ts';
 import {configureGitHubAccounts} from './github-accounts.ts';
 import {configureShellAccounts, refreshOwnerIdentities} from './git-shell-accounts.ts';
@@ -24,6 +26,7 @@ import { absentCliAgentRows } from './adapters/cli-agents.ts';
 import { CustomProviders } from './custom-providers.ts';
 import { AcpAgents } from './acp-agents.ts';
 import { AgentStore } from './store.ts';
+import {isAgentAvatar} from '../shared/agent-avatars.ts';
 import { applyFolderAliases, canonicalFolderPath } from './folder-merge.ts';
 import { WorkspaceWatchService } from './workspace-watch.ts';
 import {claudeChildRow,claudeChildThread} from './subagent-rows.ts';
@@ -398,12 +401,18 @@ export function createAgentService(options: { dataDir: string; onEvent(event: Ag
     const target=projectTasks.groupRecipient(task), source=task.runChatId&&store.chat(task.runChatId);
     if(!target||!source||source.projectId!==task.projectId||store.chat(target.chatId)?.projectId!==task.projectId)continue;
     if(!['completed','failed','interrupted'].includes(source.status))continue;
-    if(!store.hasGroupReply(target.chatId,task.id)){
-      const answer=source.status==='completed'?finalAssistantText(source.id):'';
-      store.appendItem(target.chatId,'assistant',answer||'I could not complete this request. Open the run to check what happened.','completed',{
-        agentName:target.name,sourceChatId:source.id,groupRequestId:target.requestId,taskId:task.id
-      });
-    }
+    const answer=source.status==='completed'?finalAssistantText(source.id):'';
+    const recoveryTeam=new RecoveryRoster(options.dataDir),policy=new RecoveryGovernance(options.dataDir);
+    try{
+      const required=policy.policy(task.id)??policy.settings(task.projectId).defaultPolicy;
+      if(source.status==='completed'&&task.state!=='verified'&&required?.stages.length)continue;
+      const link=projectTasks.settleGroup(task,target,answer??'',recoveryTeam.list(task.projectId),source.status!=='completed',id=>policy.agent(task.projectId,id).capabilities);
+      if(!store.hasGroupReply(target.chatId,task.id)){
+        store.appendItem(target.chatId,'assistant',answer||'I could not complete this request. Open the run to check what happened.','completed',{
+          ...link,agentName:target.name,agentMemberId:target.memberId,sourceChatId:source.id,groupRequestId:target.requestId,taskId:task.id
+        });
+      }
+    }finally{recoveryTeam.close();policy.close();}
     projectTasks.markDelivered(task.id);
   }
   const folderFor = (folderId: unknown) => { const folder = store.folder(id(folderId)); if (!folder) throw new Error('Folder does not exist.'); return folder; };
@@ -1953,6 +1962,8 @@ export function createAgentService(options: { dataDir: string; onEvent(event: Ag
       case 'folder.add': { const path = await fs.realpath(text(p.path, 'folder path')); if (!(await fs.stat(path)).isDirectory()) throw new Error('Choose a folder.'); const result = store.addFolder(path, basename(path)); state(); return result; }
       case 'chat.create': {
         const assistantName=p.assistantName===undefined?undefined:text(p.assistantName,'assistant name',48).trim();
+        const assistantAvatar=p.assistantAvatar===undefined?undefined:text(p.assistantAvatar,'assistant avatar',32).trim();
+        if(assistantAvatar!==undefined&&(!assistantName||!isAgentAvatar(assistantAvatar)))throw Error('Choose a supported assistant avatar.');
         if(assistantName!==undefined&&(!assistantName||/[\r\n]/.test(assistantName)||p.folderId||p.projectId||p.inheritFrom))throw Error('Choose an assistant name without a project or folder.');
         const folderId = p.folderId === undefined ? undefined : id(p.folderId), projectId = p.projectId === undefined ? undefined : id(p.projectId);
         // A chat created before the first provider probe settles would otherwise skip every default (no provider reads as available yet).
@@ -1979,7 +1990,7 @@ export function createAgentService(options: { dataDir: string; onEvent(event: Ag
         const permissionMode = defaults.permissionMode && ['read-only','workspace','auto','full'].includes(defaults.permissionMode) ? defaults.permissionMode : legacyAsk ? 'read-only' : undefined;
         // Nothing chosen anywhere: the first ready provider. Nothing ready: an unbound chat that shows "Connect a model".
         const initial = defaults.providerId && defaults.model?.trim() ? {providerId: defaults.providerId, model: defaults.model.trim()} : firstReadyModel(provider.info());
-        let result = store.createChat({assistantName,folderId, projectId, model: initial.model, ...(initial.providerId ? {providerId: initial.providerId} : {}), mode, ...(permissionMode ? {permissionMode} : {})});
+        let result = store.createChat({assistantName,...(assistantAvatar&&assistantName?{assistantAvatar}:{}),folderId, projectId, model: initial.model, ...(initial.providerId ? {providerId: initial.providerId} : {}), mode, ...(permissionMode ? {permissionMode} : {})});
         if (initial.providerId && /^[a-zA-Z0-9_-]{1,128}$/.test(initial.providerId)) {
           // Bind the default provider exactly as chat.selectProvider would, so the first send needs no reselection.
           let bindingId: string | undefined;
@@ -2025,6 +2036,7 @@ export function createAgentService(options: { dataDir: string; onEvent(event: Ag
           if(!chat.assistant)throw Error('Only named assistants can have standing instructions.');
           patch.assistantInstructions=text(p.assistantInstructions,'assistant instructions',4000).trim();
         }
+        if(p.assistantAvatar!==undefined){if(!chat.assistant)throw Error('Only named assistants can have avatars.');const avatar=text(p.assistantAvatar,'assistant avatar',32).trim();if(!isAgentAvatar(avatar))throw Error('Choose a supported assistant avatar.');patch.assistantAvatar=avatar;}
         if(chat.assistant&&(p.folderId!==undefined||p.projectId!==undefined))throw Error('An assistant stays separate from projects and folders.');
         if (p.draft !== undefined) patch.draft = text(p.draft, 'draft', 262144);
         for (const flag of ['pinned', 'archived'] as const) if (p[flag] !== undefined) { if (typeof p[flag] !== 'boolean') throw new Error(`Invalid ${flag}.`); patch[flag] = p[flag]; }

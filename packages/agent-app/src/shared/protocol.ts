@@ -50,6 +50,7 @@ export interface Chat { assistant?:true; assistantInstructions?:string; id: stri
   /** CHAT-15: snoozed until the chat has new activity (a run settles or asks for input) instead of a time. */
   snoozeUntilActivity?: boolean }
 export type ChatTitleSource = 'default' | 'generated' | 'user';
+export interface Chat { assistantAvatar?:string }
 /** What Edit can do with an earlier prompt. Forking is always offered; replacing only when nothing after it touched files. */
 export interface EditResendOptions { canReplace: boolean; replaceBlockedReason?: string; dirtyFiles: number }
 /** CHAT-18: what "Replace and restore files" would put back. `files` are the Muster-owned paths (touched by agent turns after the
@@ -159,7 +160,7 @@ export interface Commands extends DomainCommands, BrowserCommands, ScopedCompute
  'app.snapshot': { input: undefined; output: Snapshot };
  'folder.add': { input: {path: string}; output: Folder };
  'folder.pick': { input: undefined; output: Folder | null };
- 'chat.create': { input: {folderId?: string; projectId?: string; inheritFrom?: string;assistantName?:string}; output: Chat };
+ 'chat.create': { input: {folderId?: string; projectId?: string; inheritFrom?: string;assistantName?:string;assistantAvatar?:string}; output: Chat };
  'chat.select': { input: {id: string}; output: TimelineItem[] };
  /** Native chat menu (sidebar row and header ⋯). Main performs data actions itself (pin, unread, archive, delete, move, copy, export)
   *  and returns only the actions the renderer owns. `surface:'header'` adds the header-only entries. */
@@ -195,7 +196,7 @@ export interface Commands extends DomainCommands, BrowserCommands, ScopedCompute
  'chat.editOwners': { input: {folderId: string}; output: Array<{path: string; chatId: string; title: string; status: ChatStatus}> };
  /** `projectId` moves an idle chat into a Project (null leaves it); a chat with history keeps its folder, which is linked to the Project. The UI goes through project.chats.preview/transfer so the scope change is reviewed first (PRJ-17). `folderId` attaches a folder while the chat is idle;
   *  the provider thread is cleared so the next send starts fresh in the new folder. */
- 'chat.update': { input: {id: string; assistantInstructions?:string; title?: string; pinned?: boolean; archived?: boolean; /** Batch archive already confirmed running chats once: skip main's per-chat dialog. */ acknowledgeRunning?: boolean; draft?: string; mode?: Chat['mode']; model?: string; projectId?: string | null; folderId?: string}; output: Chat };
+ 'chat.update': { input: {id: string; assistantInstructions?:string; assistantAvatar?:string; title?: string; pinned?: boolean; archived?: boolean; /** Batch archive already confirmed running chats once: skip main's per-chat dialog. */ acknowledgeRunning?: boolean; draft?: string; mode?: Chat['mode']; model?: string; projectId?: string | null; folderId?: string}; output: Chat };
  'chat.selectProvider': {input: {id: string; providerId: string; model: string}; output: Chat};
  'chat.setPermissionMode': {input: {id: string; permissionMode: ChatPermissionMode; acknowledgeFullAccess?: boolean}; output: Chat};
  'chat.movePin': { input: {id: string; direction: 'up' | 'down'}; output: void };

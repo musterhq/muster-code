@@ -1,0 +1,180 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {wave2,until} from './wave2-harness.ts';
+
+// Spec: MUS-SPEC-12-1064C (docs/spec/clauses/12-projects-orgs-and-tasks.md#mus-spec-12-1064c)
+test('a manager delegates through a lead, joins parallel work and gets a single report back',async t=>{
+  const h=await wave2(t),projectId=h.project.id;
+  const cto=await h.member('CTO'),lead=await h.member('Lead',{reportsTo:cto.id});
+  for(const memberId of [cto.id,lead.id])await h.s.invoke('project.agent.gov.set',{projectId,memberId,capabilities:{canAssign:true}});
+  await h.member('Analyst',{reportsTo:lead.id,instructions:'Count only, never review.'});
+  await h.member('QA',{reportsTo:lead.id,instructions:'Exercise failed retries and cancellation.'});
+  await h.member('Finance');
+  h.sayWhen(/./,input=>{
+    const prompt=input.prompt;
+    if(prompt.includes('Project task: Report back · CTO'))return 'Final result: 42, checked.';
+    if(prompt.includes('Project task: Report back · Lead'))return 'Both checks agree on 42.';
+    if(prompt.includes('Project task: CTO'))return 'I will coordinate.\n\n@Lead: Verify the release.';
+    if(prompt.includes('Project task: Lead'))return 'Splitting the review.\n\n@Analyst: Count results.\n@QA: Check evidence.';
+    if(prompt.includes('Project task: Analyst'))return 'Counted 42 items.';
+    if(prompt.includes('Project task: QA'))return 'Checked all records.';
+    return 'Unexpected assignment';
+  },{delayMs:35});
+  const {id}=await h.s.invoke('chat.create',{projectId,folderId:h.folder.id});
+  const message={projectId,chatId:id,memberIds:[cto.id],requestId:'review',text:'@CTO Verify this release.'};
+  const first=await h.s.invoke('project.team.message',message);
+  const replies=async()=> (await h.s.invoke('chat.timeline',{id})).items.filter(i=>i.kind==='assistant');
+  await until(async()=>(await replies()).length===6,'all reports',5500);
+  const answers=await replies();
+  assert.deepEqual(answers.slice(-2).map(r=>r.data?.agentName),['Lead','CTO']);
+  assert.ok(answers.every(r=>r.data?.groupRequestId==='review'&&r.data?.sourceChatId));
+  assert.equal(answers.at(-1)?.data?.groupStage,'summary');
+  assert.match(h.calls.at(-2)!.prompt,/Counted 42 items/);
+  assert.match(h.calls.at(-2)!.prompt,/Checked all records/);
+  assert.match(h.calls.at(-1)!.prompt,/Both checks agree on 42/);
+  assert.match(h.calls.find(c=>c.prompt.includes('Project task: QA ·'))!.text,/Exercise failed retries and cancellation/);
+  assert.doesNotMatch(h.calls.find(c=>c.prompt.includes('Project task: Analyst ·'))!.text,/Exercise failed retries and cancellation/);
+  assert.ok(h.calls.every(c=>c.permission==='read-only'));
+  assert.deepEqual(await h.s.invoke('project.team.message',message),first);
+  assert.equal(h.calls.length,6);
+});
+
+// Spec: MUS-SPEC-12-1064D (docs/spec/clauses/12-projects-orgs-and-tasks.md#mus-spec-12-1064d)
+test('an agent without assignment rights cannot use a chat mention to dispatch a report',async t=>{
+ const h=await wave2(t),projectId=h.project.id;
+ const lead=await h.member('Lead');await h.member('Private',{reportsTo:lead.id});
+ const {id}=await h.s.invoke('chat.create',{projectId,folderId:h.folder.id});
+ h.sayWhen(/./,'@Private: Inspect this request.');
+ const result=await h.s.invoke('project.team.message',{projectId,chatId:id,requestId:'denied',text:'@Lead Check results',memberIds:[lead.id]});
+ await h.settled(result.tasks[0]!,'implemented','review');
+ const answer=(await h.s.invoke('chat.timeline',{id})).items.find(i=>i.kind==='assistant');
+ assert.equal(answer?.data?.groupStage,'blocked');
+ assert.equal((await h.work()).tasks.items.length,1);
+});
+
+// Spec: MUS-SPEC-12-1064E (docs/spec/clauses/12-projects-orgs-and-tasks.md#mus-spec-12-1064e)
+test('a sequential review starts after the source result and returns to the lead',async t=>{
+ const h=await wave2(t),projectId=h.project.id;
+ const lead=await h.member('Lead');
+ await h.s.invoke('project.agent.gov.set',{projectId,memberId:lead.id,capabilities:{canAssign:true}});
+ await h.member('Research',{reportsTo:lead.id});
+ await h.member('Reviewer',{reportsTo:lead.id,instructions:'Challenge success with timeout and retry tests.'});
+ const {id}=await h.s.invoke('chat.create',{projectId,folderId:h.folder.id});
+ h.sayWhen(/./,input=>{
+   if(input.prompt.includes('Project task: Report back'))return 'Hold the release until retry is safe.';
+   if(input.prompt.includes('Project task: Lead ·'))return '@Research → @Reviewer: Check the new retry behavior.';
+   if(input.prompt.includes('Project task: Research ·'))return 'Two calls returned distinct receipts A and B.';
+   return 'Retry created two orders. Negative path failed.';
+ });
+ await h.s.invoke('project.team.message',{projectId,chatId:id,requestId:'order',text:'@Lead Check the release',memberIds:[lead.id]});
+ await until(async()=>(await h.s.invoke('chat.timeline',{id})).items.some(x=>x.data?.groupStage==='summary'),'lead summary');
+ assert.equal(h.calls.length,4);
+ assert.match(h.calls[2]!.text,/Challenge success with timeout and retry tests/);
+ assert.match(h.calls[2]!.prompt,/distinct receipts A and B/);
+ assert.match(h.calls[3]!.prompt,/Negative path failed/);
+});
+
+// Spec: MUS-SPEC-12-1064F (docs/spec/clauses/12-projects-orgs-and-tasks.md#mus-spec-12-1064f)
+test('a failed worker prevents dependent review and reports a blocker to the manager',async t=>{
+ const h=await wave2(t),projectId=h.project.id,lead=await h.member('Lead');
+ await h.s.invoke('project.agent.gov.set',{projectId,memberId:lead.id,capabilities:{canAssign:true}});
+ await h.member('Worker',{reportsTo:lead.id});await h.member('Reviewer',{reportsTo:lead.id});
+ const {id}=await h.s.invoke('chat.create',{projectId,folderId:h.folder.id});
+ h.sayWhen(/Project task: Lead ·/,'@Worker → @Reviewer: Prepare the report.');
+ h.sayWhen(/Project task: Worker ·/,'',{fail:'No source files available'});
+ await h.s.invoke('project.team.message',{projectId,chatId:id,requestId:'failed',text:'@Lead Handle report',memberIds:[lead.id]});
+ await until(async()=>(await h.s.invoke('chat.timeline',{id})).items.some(x=>x.data?.groupStage==='summary'),'reported blocker');
+ assert.equal(h.calls.length,3);
+ assert.match(h.calls.at(-1)!.prompt,/Blocked/);
+ assert.ok(!h.calls.some(c=>c.prompt.includes('Project task: Reviewer ·')));
+});
+
+// Spec: MUS-SPEC-12-1066C (docs/spec/clauses/12-projects-orgs-and-tasks.md#mus-spec-12-1066c)
+test('an untagged team message routes to its lead while direct mentions and child runs stay independent',async t=>{
+ const h=await wave2(t),projectId=h.project.id;
+ const owner=await h.member('Aiko'),child=await h.member('Lucía',{reportsTo:owner.id});
+ const {id:chatId}=await h.s.invoke('chat.create',{projectId,folderId:h.folder.id});
+ const lead=await h.s.invoke('project.team.lead',{projectId,chatId});
+ assert.equal(lead.lead?.id,owner.id);
+ const msg={projectId,chatId,requestId:'untagged',text:'Review the launch plan',memberIds:[]};
+ const result=await h.s.invoke('project.team.message',msg);
+ await h.settled(result.tasks[0]!,'implemented','review');
+ const assigned=await h.task(result.tasks[0]!);
+ assert.equal(assigned.owner.id,owner.id);
+ assert.equal((await h.s.invoke('project.team.lead',{projectId,chatId:assigned.runChatId!})).group,false);
+ const direct=await h.s.invoke('project.team.message',{...msg,requestId:'direct',memberIds:[child.id],text:'@Lucía Check the copy'});
+ await h.settled(direct.tasks[0]!,'implemented','review');
+ assert.equal((await h.task(direct.tasks[0]!)).owner.id,child.id);
+ await h.s.invoke('project.team.lead.set',{projectId,memberId:child.id});
+ assert.equal((await h.s.invoke('project.team.lead',{projectId,chatId})).lead?.id,child.id);
+ assert.deepEqual(await h.s.invoke('project.team.message',msg),result);
+ assert.equal((await h.work()).tasks.items.length,2);
+});
+
+test('a project without a roster preserves ordinary conversation routing',async t=>{
+ const h=await wave2(t),projectId=h.project.id;
+ const {id:chatId}=await h.s.invoke('chat.create',{projectId,folderId:h.folder.id});
+ assert.equal((await h.s.invoke('project.team.lead',{projectId,chatId})).group,false);
+});
+
+// Spec: MUS-SPEC-12-1068A (docs/spec/clauses/12-projects-orgs-and-tasks.md#mus-spec-12-1068a)
+test('a paused lead returns all parallel findings and one blocker to the next manager',async t=>{
+  const h=await wave2(t),projectId=h.project.id;
+  const chief=await h.member('Chief'),lead=await h.member('Lead',{reportsTo:chief.id});
+  for(const memberId of [chief.id,lead.id])await h.s.invoke('project.agent.gov.set',{projectId,memberId,capabilities:{canAssign:true}});
+  await h.member('Research',{reportsTo:lead.id});
+  await h.member('QA',{reportsTo:lead.id});
+  h.sayWhen(/Project task: Chief ·/,'@Lead: Check both findings.');
+  h.sayWhen(/Project task: Lead ·/,'@Research: Check A.\n@QA: Check B.');
+  h.sayWhen(/Project task: Research ·/,'Finding one.',{delayMs:320});
+  h.sayWhen(/Project task: QA ·/,'Finding two.',{delayMs:650});
+  h.sayWhen(/Project task: Report back · Chief/,'The lead is unavailable. Holding release.');
+  const {id}=await h.s.invoke('chat.create',{projectId,folderId:h.folder.id});
+  const message={projectId,chatId:id,memberIds:[chief.id],requestId:'paused-lead',text:'Check the release.'};
+  const sent=await h.s.invoke('project.team.message',message);
+  await until(()=>h.calls.length===4,'both workers started');
+  await h.s.invoke('project.members.pause',{projectId,id:lead.id,paused:true});
+  const replies=async()=>(await h.s.invoke('chat.timeline',{id})).items.filter(i=>i.kind==='assistant');
+  await until(async()=> (await replies()).length>=5,'all workers and manager reported');
+  const reports=h.calls.filter(c=>c.prompt.includes('Project task: Report back · Chief'));
+  assert.equal(reports.length,1);
+  assert.match(reports[0]!.prompt,/Finding one/);
+  assert.match(reports[0]!.prompt,/Finding two/);
+  assert.match(reports[0]!.prompt,/manager is no longer available/);
+  assert.deepEqual(await h.s.invoke('project.team.message',message),sent);
+  assert.equal(h.calls.length,5);
+});
+
+// Spec: MUS-SPEC-12-1068B (docs/spec/clauses/12-projects-orgs-and-tasks.md#mus-spec-12-1068b)
+test('recovering a team after the summary commits restores missing replies without dispatching any agent twice',async t=>{
+  const {DatabaseSync}=await import('node:sqlite');
+  const {join}=await import('node:path');
+  const {createAgentService}=await import('../src/runtime/service.ts');
+  const h=await wave2(t),projectId=h.project.id;
+  const lead=await h.member('Lead');
+  await h.s.invoke('project.agent.gov.set',{projectId,memberId:lead.id,capabilities:{canAssign:true}});
+  await h.member('QA',{reportsTo:lead.id});
+  h.sayWhen(/Project task: Lead ·/,'@QA: Verify this scenario.');
+  h.sayWhen(/Project task: QA ·/,'The negative path passed.');
+  h.sayWhen(/Project task: Report back · Lead/,'The independent check passed.');
+  const {id:chatId}=await h.s.invoke('chat.create',{projectId,folderId:h.folder.id});
+  const message={projectId,chatId,memberIds:[],requestId:'recovery',text:'Verify the release.'};
+  const original=await h.s.invoke('project.team.message',message);
+  await until(async()=>(await h.s.invoke('chat.timeline',{id:chatId})).items.some(r=>r.data?.groupStage==='summary'),'manager response');
+  await h.s.dispose();
+  const ledger=new DatabaseSync(join(h.dataDir,'muster-project-tasks.sqlite'));
+  const chats=new DatabaseSync(join(h.dataDir,'muster-agent.sqlite'));
+  try{
+    assert.equal(ledger.prepare('UPDATE group_assignments SET delivered=0 WHERE chat_id=?').run(chatId).changes,3);
+    assert.equal(chats.prepare("DELETE FROM timeline WHERE chat_id=? AND kind='assistant' AND json_extract(data,'$.groupStage')='summary'").run(chatId).changes,1);
+  }finally{ledger.close();chats.close();}
+  const restarted=createAgentService({dataDir:h.dataDir,provider:h.provider,onEvent(){}});
+  try{
+    assert.deepEqual(await restarted.invoke('project.team.message',message),original);
+    const replies=(await restarted.invoke('chat.timeline',{id:chatId})).items.filter(item=>item.kind==='assistant');
+    assert.deepEqual(replies.map(item=>item.data?.groupStage),['delegate','answer','summary']);
+    assert.equal(replies.at(-1)?.text,'The independent check passed.');
+    assert.equal((await restarted.invoke('project.work',{projectId})).tasks.items.length,3);
+    assert.equal(h.calls.length,3);
+  }finally{await restarted.dispose();}
+});

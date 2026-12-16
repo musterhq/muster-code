@@ -1,9 +1,9 @@
+import {PhoneHome} from '../../src/screens/PhoneHome';
 import {useEffect,useState} from 'react';
 import {sessionOrigin} from '../../src/hostedClient';
 import {Redirect, useLocalSearchParams, useRouter} from 'expo-router';
-import {useWindowDimensions, View} from 'react-native';
+import {View} from 'react-native';
 import {useLink} from '../../src/connection/ConnectionProvider';
-import {TabletShell} from '../../src/screens/TabletShell';
 import {useTheme} from '../../src/theme';
 
 function WithoutDesktop(){
@@ -21,15 +21,14 @@ export default function Index() {
   const link = useLink();
   const router = useRouter();
   const c = useTheme();
-  const {width} = useWindowDimensions();
-  // The tab bar's search circle opens Chats with its search field.
-  const {search} = useLocalSearchParams<{search?: string}>();
+  const {mode,visit} = useLocalSearchParams<{mode?:string;visit?:string}>();
   if (link.phase === 'loading') return <View style={{flex: 1, backgroundColor: c.background}} />;
   if (!link.computers.length) return <WithoutDesktop />;
-  const live = link.selected && (link.selected.path === 'lan' || link.selected.path === 'relay');
-  return (
-    <TabletShell width={width} computers={link.computers} selectedId={link.selected?.id ?? null} showAll={link.showAll} onSelect={link.select} onShowAll={link.setShowAll}
-      searching={Boolean(search)} {...(live ? {onNew: () => router.push('/new-chat')} : {})}
-      onPair={() => router.push('/pair')} onOpen={(id, computer) => router.push({pathname: '/chat/[id]', params: {id, computer}})} />
-  );
+  const host=link.selected??link.computers[0];
+  if(host){
+    return <PhoneHome key={host.id+':'+(visit??'')} view={host} fresh={mode==='new'} onRetry={()=>link.retry(host.id)}
+      onOptions={()=>router.push({pathname:'/new-chat',params:{computer:host.id}})}
+      onOpen={(path,chat,file)=>router.push({pathname:file?'/diff':path,params:{chat,computer:host.id,...(file?{path:file}:{})}})}/>;
+  }
+  return null;
 }

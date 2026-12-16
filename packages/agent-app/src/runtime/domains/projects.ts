@@ -1,3 +1,4 @@
+import {selectProjectLead} from '../project-lead.ts';
 import { execFile } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
@@ -68,6 +69,7 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
   const open = () => {
     if (db && tasks && scheduler) return { db, tasks, scheduler };
     db = ctx.db();
+    db.exec('CREATE TABLE IF NOT EXISTS project_chat_leads(project_id TEXT PRIMARY KEY, member_id TEXT NOT NULL)');
     const columns = new Set((db.prepare("SELECT name FROM pragma_table_info('projects')").all() as { name: string }[]).map(c => c.name));
     for (const [name, definition] of [['primary_folder_id', 'TEXT'], ['archived', 'INTEGER NOT NULL DEFAULT 0'], ['archived_at', 'TEXT']] as const)
       if (!columns.has(name)) db.exec(`ALTER TABLE projects ADD COLUMN ${name} ${definition}`);
@@ -438,7 +440,7 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
     const grant = team.runAccess(projectId, task.owner, trigger);
     if (!grant.active || !grant.canDispatch || !grant.permissionMode) throw new Error(grant.reason ?? 'This member cannot start task runs.');
     if (!grant.folderIds.includes(target)) throw new Error(`The member requesting this run has no access to ${folderName(target)}.`);
-    const access = gov.clampAccess(projectId, task.owner, clampPermission(clampPermission(task.permissionMode, store.schedule(projectId).permissionMode), grant.permissionMode)), prompt = taskPrompt(task), actor: Actor = trigger === 'user' ? 'user' : trigger;
+    const access = gov.clampAccess(projectId, task.owner, clampPermission(clampPermission(task.permissionMode, store.schedule(projectId).permissionMode), grant.permissionMode)), prompt = taskPrompt(task)+(store.groupRecipient(task)?store.groupPrompt(task,team.store().list(projectId),id=>gov.agentGov(projectId,id).capabilities):''), actor: Actor = trigger === 'user' ? 'user' : trigger;
     // An agent imported from Paperclip with no runner Muster can map (an adapter it has no provider for, or Claude without a model) and
     // none chosen since: it never starts on the project's default model. Stop and ask for a model.
     if (held && !held.runner) {
@@ -508,9 +510,19 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
     if (handoff) { try { acknowledge(chat.projectId, handoff.packetId, chat.id, handoff.version, 'run-start'); } catch { /* a packet superseded between build and start is simply not acknowledged */ } }
     const started = open().tasks.beginAttempt({ chatId: chat.id, runId, ...(trigger ? { trigger } : {}), contextVersion: lastPacket.get(chat.id) ?? null });
     lastPacket.delete(chat.id);
-    if (started) changed(chat.projectId);
+    if(started){
+      const store=open().tasks,task=store.taskForChat(chat.id),recipient=task&&store.groupRecipient(task);
+      if(task&&recipient&&task.parentId&&ctx.store.chat(recipient.chatId)?.projectId===chat.projectId){
+        const member=team.member(chat.projectId,recipient.memberId);
+        appendGroup(recipient.chatId,'notice',recipient.name+(task.title.startsWith('Report back · ')?' is reviewing the team’s findings':' started work on '+task.title.slice(task.title.indexOf(' · ')+3)),{
+          groupStage:'working',groupRequestId:recipient.requestId,taskId:task.id,parentTaskId:task.parentId,
+          agentMemberId:recipient.memberId,agentName:recipient.name,agentAvatar:member?.avatar,sourceChatId:chat.id
+        });
+      }
+      changed(chat.projectId);
+    }
   });
-  function appendGroup(chatId:string,kind:'user'|'assistant',text:string,data:Record<string,unknown>){
+  function appendGroup(chatId:string,kind:'user'|'assistant'|'notice',text:string,data:Record<string,unknown>){
     const after=ctx.store.timelineRevision(chatId);
     const item=ctx.store.appendItem(chatId,kind,text,'completed',data);
     ctx.emit({type:'timelinePatch',chatId,patch:{...ctx.store.timelineChanges(chatId,after),after}});
@@ -522,16 +534,35 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
     if (reason && task) store.annotateRun(task.id, reason);
     if (task || store.coordinator(chat.projectId) === chat.id) changed(chat.projectId, task?.id ?? '');
     gov.settled(chat, status);
-    const target=task&&store.groupRecipient(task);
-    if(task&&target&&ctx.store.chat(target.chatId)?.projectId===chat.projectId){
-      const answer=status==='completed'?ctx.store.lastAssistantItem(chat.id)?.text:undefined;
+    if(!task)return;
+    if(status==='completed'&&task.state==='implemented'&&gov.effectivePolicy(task)?.stages.length)return;
+    deliverGroup(task,status==='completed');
+  });
+
+  function teamReview(task:ProjectTask,note:string,reviewer?:string,problem=false){
+    const store=open().tasks,target=store.groupRecipient(task);
+    if(!target||ctx.store.chat(target.chatId)?.projectId!==task.projectId)return;
+    appendGroup(target.chatId,'notice',redactSecrets(note),{
+      groupRequestId:target.requestId,taskId:task.id,groupStage:problem?'blocked':'review',
+      ...(reviewer?{sourceChatId:reviewer}:{})
+    });
+  }
+
+  function deliverGroup(task:ProjectTask,completed:boolean){
+    const store=open().tasks,target=store.groupRecipient(task),source=task.runChatId&&ctx.store.chat(task.runChatId);
+    if(!target||!source||source.projectId!==task.projectId||ctx.store.chat(target.chatId)?.projectId!==task.projectId)return;
+    const answer=completed?ctx.store.lastAssistantItem(source.id)?.text:undefined;
+    const link=store.settleGroup(task,target,answer??'',team.store().list(task.projectId),!completed,id=>gov.agentGov(task.projectId,id).capabilities);
+    if(!ctx.store.hasGroupReply(target.chatId,task.id)){
       const itemId=appendGroup(target.chatId,'assistant',answer||'I could not complete this request. Open the run to check what happened.',{
-        agentName:target.name,sourceChatId:chat.id,groupRequestId:target.requestId,taskId:task.id
+        ...link,agentName:target.name,agentMemberId:target.memberId,sourceChatId:source.id,groupRequestId:target.requestId,taskId:task.id
       });
-      store.markDelivered(task.id);
       ctx.emit({type:'groupReply',chatId:target.chatId,itemId,agentName:redactSecrets(target.name),failed:!answer});
     }
-  });
+    store.markDelivered(task.id);
+    changed(task.projectId,task.id);
+  }
+
 
   // ── Read model ────────────────────────────────────────────────────────────
   /** Chats with a live pending approval or question. */
@@ -597,6 +628,17 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
     return { ...t, ready: isReady(t, deps), verificationStale: false, ...waitingFields(t,waitingChats(t.runChatId && (t.state==='running'||t.state==='needs-input')?[t.runChatId]:[])) };
   };
   const actorOf = (input: Record<string, unknown>): Actor => input.actor === 'import' ? 'import' : 'user';
+  function chatLead(projectId:string,chatId:string){
+    const {tasks,db}=open();
+    const chat=ctx.store.chat(chatId),details=toDetails(row(projectId));
+    if(!chat||chat.projectId!==projectId||chat.archived||chat.assistant||details.archived||
+       !details.primaryFolderId||chat.folderId!==details.primaryFolderId||
+       gov.internals.gov().runMeta(chatId)||tasks.taskByRunChat(chatId)||tasks.coordinator(projectId)===chatId)return {group:false,lead:undefined,reason:undefined};
+    const members=team.store().list(projectId);
+    const preferred=db.prepare('SELECT member_id FROM project_chat_leads WHERE project_id=?').get(projectId)?.member_id;
+    if(!preferred&&!members.some(m=>m.kind==='agent'&&m.id!=='agent'&&!m.local&&!m.revokedAt))return {group:false,lead:undefined,reason:undefined};
+    return {group:true,...selectProjectLead(members,typeof preferred==='string'?preferred:null)};
+  }
   const project = (input: Record<string, unknown>) => { const projectId = id(input.projectId, 'project id'); row(projectId); return projectId; };
   const edit = (input: Record<string, unknown>): TaskEdit => {
     const p = (input.patch ?? {}) as Record<string, unknown>, out: TaskEdit = {};
@@ -663,7 +705,7 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
   };
 
   const team = createProjectTeam(ctx, { tasks: () => open().tasks, details: projectId => toDetails(row(projectId)), exists: projectId => Boolean(maybeRow(projectId)), changed });
-  const gov = createGovernance(ctx, { tasks: () => open().tasks, details: projectId => toDetails(row(projectId)), exists: projectId => Boolean(maybeRow(projectId)), team, dispatch, expectRun: (chatId, trigger) => { pendingTrigger.set(chatId, trigger); }, changed });
+  const gov = createGovernance(ctx, { teamReview, tasks: () => open().tasks, details: projectId => toDetails(row(projectId)), exists: projectId => Boolean(maybeRow(projectId)), team, dispatch, expectRun: (chatId, trigger) => { pendingTrigger.set(chatId, trigger); }, changed });
   return {
     handlers: {
       ...team.handlers,
@@ -690,6 +732,7 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
         if (impact.tasks.running) throw new Error(`Stop ${impact.tasks.running === 1 ? 'the running task' : `${impact.tasks.running} running tasks`} before deleting this Project.`);
         const detachedChats = tx(() => {
           const d = open().db, moved = Number(d.prepare('UPDATE chats SET project_id = NULL WHERE project_id = ?').run(projectId).changes);
+          d.prepare('DELETE FROM project_chat_leads WHERE project_id = ?').run(projectId);
           d.prepare('DELETE FROM projects WHERE id = ?').run(projectId);
           d.prepare('DELETE FROM project_sources WHERE project_id = ?').run(projectId);
           d.prepare('DELETE FROM project_handoffs WHERE project_id = ?').run(projectId);
@@ -705,6 +748,18 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
       'project.work': input => { const limit = input.activityLimit === undefined ? 100 : Number(input.activityLimit); if (!Number.isSafeInteger(limit) || limit < 1 || limit > 200) throw new Error('Invalid limit.'); return work(project(input), limit); },
       'project.tasks.get': input => view(project(input), id(input.id)),
       'project.origin.get': input => ({ firstActivity: open().tasks.firstActivity(project(input)) }),
+      'project.team.lead': input=>chatLead(project(input),id(input.chatId)),
+      'project.team.lead.set': input=>{
+        const projectId=project(input), {db}=open();
+        if(input.memberId===null)db.prepare('DELETE FROM project_chat_leads WHERE project_id=?').run(projectId);
+        else{
+          const selected=selectProjectLead(team.store().list(projectId),id(input.memberId));
+          if(!selected.lead)throw Error(selected.reason);
+          db.prepare('INSERT INTO project_chat_leads VALUES(?,?) ON CONFLICT(project_id) DO UPDATE SET member_id=excluded.member_id').run(projectId,selected.lead.id);
+        }
+        changed(projectId,'',true);
+        return {ok:true};
+      },
       'project.team.message': input => {
         const projectId=project(input),chatId=id(input.chatId),requestId=id(input.requestId);
         const details=toDetails(row(projectId)),chat=ctx.store.chat(chatId);
@@ -712,13 +767,19 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
         if(!['idle','completed','failed','interrupted'].includes(chat.status))throw Error('Wait for this conversation to finish.');
         const message=text(input.text,'group message',3000).trim();
         const selected=ids(input.memberIds,'agents');
+        const automatic=selected.length===0;
+        if(automatic){
+          const route=chatLead(projectId,chatId);
+          if(!route.group||!route.lead)throw Error(route.reason??'Open an active project group chat.');
+          selected.push(route.lead.id);
+        }
         if(!message||!selected.length||selected.length>8||new Set(selected).size!==selected.length)throw Error('Address one to eight agents.');
         const agents=selected.map(memberId=>{
           const agent=team.member(projectId,memberId);
           if(!agent||agent.kind!=='agent'||agent.revokedAt||agent.pausedAt||agent.pendingAt)throw Error('Choose active agents from this project.');
           return {id:memberId,name:agent.name};
         });
-        const result=open().tasks.groupMessage(projectId,chatId,requestId,message,agents);
+        const result=open().tasks.groupMessage(projectId,chatId,requestId,message,agents,automatic);
         if(result.fresh)appendGroup(chatId,'user',message,{groupRequestId:requestId,groupTasks:result.tasks});
         changed(projectId,result.tasks[0]);
         return {tasks:result.tasks};
@@ -766,6 +827,7 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
         const runFolder = current.runChatId ? ctx.store.chat(current.runChatId)?.folderId : undefined, folderId = runFolder && details.folderIds.includes(runFolder) ? runFolder : details.primaryFolderId;
         const sha = await head(folderId);
         const t = store.verifyTask({ projectId, id: taskId, revision: revision(input.revision), kind, notes: text(input.notes, 'notes', 4000), ...(input.command !== undefined ? { command: text(input.command, 'command', 1000) } : {}), ...(input.reviewer !== undefined ? { reviewer: text(input.reviewer, 'reviewer', 200) } : {}), ...(sha ? { commitSha: sha } : {}), ...(folderId ? { folderId } : {}) }, actorOf(input));
+        deliverGroup(t,true);
         changed(projectId, t.id); gov.evaluate(projectId); return view(projectId, t.id);
       },
       'project.tasks.dispatch': input => dispatch(project(input), id(input.id), revision(input.revision), 'user', input.folderId === undefined ? undefined : id(input.folderId, 'folder id'), input.reason === 'assignment' ? { reason: 'assignment' } : undefined),

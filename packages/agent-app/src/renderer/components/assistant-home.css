@@ -30,6 +30,7 @@
 .assistant-monitoring-title small,.assistant-source small { margin-left:auto; color:var(--text-dim); font-size:var(--fs-11); white-space:nowrap; }
 .assistant-source { padding:6px 2px; font-size:var(--fs-12); }
 .assistant-source span:nth-child(2) { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.assistant-source span:nth-child(2) { display:grid; gap:2px; }.assistant-source strong { font-weight:550; }.assistant-source em { color:var(--text-dim); font-style:normal; font-size:var(--fs-11); overflow:hidden; text-overflow:ellipsis; }
 .assistant-source-dot { width:7px; height:7px; border-radius:50%; background:var(--text-dim); flex:none; }
 .assistant-source-dot.is-connected { background:var(--ok); }.assistant-source-dot.is-stale { background:var(--warn); }.assistant-source-dot.is-error { background:var(--danger); }
 .assistant-monitoring-empty { color:var(--text-dim); font-size:var(--fs-12); line-height:1.4; margin:2px; }
@@ -39,3 +40,14 @@
 .assistant-host .assistant-link {margin-top:8px;background:var(--bg);height:auto;min-height:40px;}
 .assistant-host .assistant-link span {user-select:text;overflow-wrap:anywhere;text-align:left;font-size:var(--fs-12);}
 .assistant-host .assistant-link svg {flex:none;}
+.agent-account > summary { cursor:pointer; list-style:none; min-height:30px; border-radius:var(--radius-8); padding-inline:6px; }
+.agent-account > summary:hover, .agent-account[open] > summary { background:var(--bg); }
+.agent-account > p { margin:4px 8px 8px 21px; font-size:var(--fs-12); line-height:1.45; color:var(--text-dim); }
+.assistant-monitoring > summary { cursor:pointer; list-style:none; padding:4px 2px; color:var(--text); font-size:var(--fs-14); }
+.assistant-monitoring[open] > summary { margin-bottom:6px; }
+.assistant-monitoring[open] > summary svg:last-child { transform:rotate(180deg); }
+.assistant-profile .agent-computer header { border:0; padding:2px 0; }
+.assistant-profile .agent-computer strong { font-size:var(--fs-14); }
+.assistant-profile .agent-computer small { font-size:var(--fs-12); }
+.assistant-profile .agent-computer-actions button { color:var(--text); }
+.assistant-profile .agent-computer-empty { line-height:1.5; }

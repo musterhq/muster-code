@@ -1,4 +1,6 @@
-import {useEffect, useState, type ReactElement} from 'react';
+import {TicketLanes,TicketReview,ticketsIn,type TicketLane} from '../components/TicketReview';
+import {AgentAvatar} from '../components/AgentAvatar';
+import {useEffect, useRef, useState, type ReactElement} from 'react';
 import {Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
 import {TAB_BAR_SPACE} from '../components/GlassTabBar';
 import {Icon} from '../components/Icon';
@@ -32,15 +34,15 @@ export function ProjectSwitcher({tasks, select}: {tasks:boolean; select(tasks:bo
   </View>;
 }
 
-export function ProjectTasks({sources, header, onOpen}: {sources:ChatSource[]; header:ReactElement; onOpen:OpenChat}) {
+export function ProjectTasks({sources, header, onOpen, initialProjectId}: {sources:ChatSource[]; header:ReactElement; onOpen:OpenChat; initialProjectId?:string}) {
   const styles = useStyles();
   return <ScrollView contentContainerStyle={styles.page}>
     {header}
-    {sources.map(source => <ComputerTasks key={source.id} source={source} onOpen={onOpen}/>)}
+    {sources.map(source => <ComputerTasks key={source.id} source={source} onOpen={onOpen} initialProjectId={initialProjectId}/>)}
   </ScrollView>;
 }
 
-function ComputerTasks({source,onOpen}:{source:ChatSource;onOpen:OpenChat}) {
+function ComputerTasks({source,onOpen,initialProjectId}:{source:ChatSource;onOpen:OpenChat;initialProjectId?:string}) {
   const {connection,name,id} = source;
   const styles = useStyles(), c = useTheme();
   const [revision,refresh] = useState(0);
@@ -48,7 +50,12 @@ function ComputerTasks({source,onOpen}:{source:ChatSource;onOpen:OpenChat}) {
   const [list,setList] = useState<Project[]>();
   const [result,setResult] = useState<Result>();
   const [error,setError] = useState('');
+  const [lane,setLane]=useState<TicketLane>('All');
+  const [ticket,selectTicket]=useState<string>();
+  const filtered=ticketsIn(result?.tasks??[],lane);
+  const opened=result?.tasks.find(task=>task.id===ticket);
   const [limit,setLimit] = useState(20);
+  const didSelectInitial=useRef<string|undefined>(undefined);
   const offline = connection.closed || Boolean(offlineOf(connection));
   const canAct = useAccess(connection) === 'act' && !offline;
   const watching = !offline && !!result?.tasks.some(t => t.run?.chatId && (t.state === 'needs-input' || t.run.status === 'running'));
@@ -73,14 +80,14 @@ function ComputerTasks({source,onOpen}:{source:ChatSource;onOpen:OpenChat}) {
     setList(undefined); setResult(undefined); setError('');
     if (offline) return;
     void connection.call('projects.list', {}).then(({projects}) => {
-      if (live) setList(projects);
+      if (live) { setList(projects); if(initialProjectId&&didSelectInitial.current!==initialProjectId&&projects.some(project=>project.id===initialProjectId)){select(initialProjectId);didSelectInitial.current=initialProjectId;} }
     }, cause => {
       if (live) setError(cause?.code === 'bad-request'
         ? 'Update Muster on this computer to browse tasks. Conversations are still available.'
         : 'Could not load projects. Check the connection and retry.');
     });
     return () => { live = false; };
-  }, [connection, revision, offline]);
+  }, [connection, revision, offline, initialProjectId]);
 
   useEffect(() => {
     let live = true;
@@ -107,7 +114,7 @@ function ComputerTasks({source,onOpen}:{source:ChatSource;onOpen:OpenChat}) {
       const expanded = project.id === selected;
       return <View key={project.id} style={styles.card}>
         <Pressable accessibilityRole="button" accessibilityState={{expanded}} style={styles.line}
-          onPress={()=>{setResult(undefined);setError('');setLimit(20);select(expanded?null:project.id);}}>
+          onPress={()=>{setResult(undefined);setError('');setLane('All');selectTicket(undefined);setLimit(20);select(expanded?null:project.id);}}>
           <Icon name="projects" size={20} color={c.accent}/>
           <Text style={[styles.name,styles.flex]}>{project.name}</Text>
           <Icon name={expanded?'chevU':'chevD'} size={18} color={c.muted}/>
@@ -116,11 +123,20 @@ function ComputerTasks({source,onOpen}:{source:ChatSource;onOpen:OpenChat}) {
           <Text style={styles.note}>Checked {clock(Date.parse(result.checkedAt))}</Text>
           {decisions.error && <Text accessibilityRole="alert" style={styles.note}>Could not load pending requests. Open the run to check.</Text>}
           {!result.tasks.length && <Text style={styles.note}>No tasks yet.</Text>}
-          {result.tasks.slice(0,limit).map(task=>{
+          {result.tasks.length>0&&<TicketLanes tasks={result.tasks} lane={lane} onSelect={next=>{setLimit(20);setLane(next);}}/>}
+          {opened&&<TicketReview key={opened.id} projectId={project.id} task={opened} connection={connection} onDecided={()=>changed(n=>n+1)} close={()=>selectTicket(undefined)} onOpen={chatId=>onOpen(chatId,id)}/>}
+          {filtered.slice(0,limit).map(task=>{
             const run = task.run, chatId = run?.chatId;
             const attention = ['blocked','needs-input','failed'].includes(task.state);
             return <View key={task.id} style={styles.task}>
-              <Text style={styles.title}>{task.title}</Text>
+              <Pressable accessibilityRole="button" accessibilityLabel={'Open ticket '+(task.key??task.title)} onPress={()=>selectTicket(task.id)} style={styles.line}>
+                <AgentAvatar name={task.owner} avatar={task.avatar} size={32}/>
+                <View style={styles.flex}>
+                  {task.key&&<Text style={styles.meta}>{task.key}</Text>}
+                  <Text style={styles.title}>{task.title}</Text>
+                </View>
+                <Icon name="chevR" size={15} color={c.muted}/>
+              </Pressable>
               <Text style={styles.meta}><Text style={{color:attention?c.danger:c.text}}>{stateLabels[task.state]}</Text> · {task.owner}</Text>
               {!!task.blockedBy && <Text style={styles.meta}>Waiting on {task.blockedBy} {task.blockedBy===1?'dependency':'dependencies'}</Text>}
               {run && <Text style={styles.meta}>Latest run · {run.status} · {run.trigger} · {clock(Date.parse(run.startedAt))}</Text>}
@@ -136,7 +152,7 @@ function ComputerTasks({source,onOpen}:{source:ChatSource;onOpen:OpenChat}) {
               </Pressable>}
             </View>;
           })}
-          {limit<result.tasks.length && <Pressable accessibilityRole="button" style={styles.action} onPress={()=>setLimit(n=>n+20)}>
+          {limit<filtered.length && <Pressable accessibilityRole="button" style={styles.action} onPress={()=>setLimit(n=>n+20)}>
             <Text style={styles.link}>Show more tasks</Text>
           </Pressable>}
           {result.truncated && <Text style={styles.note}>More tasks are available on the computer.</Text>}

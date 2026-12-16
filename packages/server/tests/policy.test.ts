@@ -299,6 +299,18 @@ test('the organisation name: set at init, trimmed, shown by server.me; only an o
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
+// Spec: MUS-SPEC-23-1046A (docs/spec/clauses/23-mobile.md#mus-spec-23-1046a)
+test('server assistant listing is chat-scoped and omits ordinary chat data', async () => {
+  const {dispatch}=await import('../src/rpc.ts');
+  const now='2026-12-15T00:00:00.000Z';
+  const visible={id:'a-visible',title:'Mira',assistant:true,archived:false,status:'running',updatedAt:now,pinned:false,draft:'secret draft',folderId:undefined,projectId:undefined,model:'hidden',mode:'agent'};
+  const hidden={id:'a-hidden',title:'Hidden',assistant:true,archived:false,status:'idle',updatedAt:now,pinned:false,draft:'',projectId:'p-secret',model:'hidden',mode:'agent'};
+  const ordinary={id:'chat',title:'Normal',assistant:false,archived:false,status:'idle',updatedAt:now,pinned:false,draft:'',model:'hidden',mode:'agent'};
+  const ctx={runtime:{running:true,cachedSnapshot:()=>({version:1,folders:[],projects:[{id:'p-secret',name:'Secret',goal:'',folderIds:[]}],chats:[visible,hidden,ordinary]})},store:{projectAccessFor:async()=>[],chatOwners:async()=>new Map([['a-visible','member']])}};
+  const result=await dispatch(ctx as never,{user:user('member')} as never,'server.assistants.list',{}) as {assistants:unknown[]};
+  assert.deepEqual(result,{assistants:[{id:'a-visible',title:'Mira',status:'running',updatedAt:now,model:'hidden'}]});
+});
+
 // Spec: MUS-SPEC-23-3C (docs/spec/clauses/23-mobile.md#mus-spec-23-3c)
 test('phone pairing commands are desktop only on Muster Server, even for the owner', () => {
   for (const command of ['mobile.status', 'mobile.relay.set', 'mobile.pair.start', 'mobile.pair.link', 'mobile.pair.confirm', 'mobile.pair.reject', 'mobile.pair.cancel', 'mobile.lan.set', 'mobile.devices.revoke', 'mobile.devices.setAccess', 'mobile.reset']) {

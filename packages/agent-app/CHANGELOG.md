@@ -5,6 +5,31 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+## 0.3.21
+
+- Pair the Android companion with your computer to use its folders, projects and conversations. The arm64 APK is for sideloading and uses the Android debug signing key. It contains no paired workspace. Each person must pair their own computer.
+
+- Hold project replies until the assigned reviewer finishes. Approve a ticket or request changes from a paired phone with write access. Outdated decisions are rejected.
+
+- Open a ticket’s recorded code from desktop or a paired phone. Changes made later stay out of the historical diff. The phone keeps implemented tasks in review until verification.
+- If a team lead becomes unavailable, forward the blocker and all parallel findings to the next manager. Recover committed replies after restart without resubmitting work.
+
+- Project group chats route plain messages to a selected lead or the head of the reporting tree. Explicit mentions still go to the named teammates.
+- Follow linked replies, open project tickets and inspect evidence from the board. Managers with assignment permission can delegate read-only work and collect results from their reports.
+- Pick an illustrated avatar for an agent. Its private browser uses the same sign-ins when opened manually or through the agent.
+
+- Open navigation and workspace tools with edge swipes in mobile chat. New conversations can start outside a folder or project.
+- Share a separate Android display with one desktop agent chat for up to 15 minutes.
+- Add Outlook, assigned Jira updates, Mattermost channels and read-only IMAP monitoring to the local inbox watcher.
+
+- Review pull request summaries, checks and files in a slide-in phone pane. Choose Open in GitHub to leave the conversation.
+
+- Open a named assistant directly from Chats and switch between conversations, projects and settings from the left sidebar on phones.
+
+- Keep lists and tables legible in both phone themes, open pull request links in the system handler and distinguish similarly named computers.
+
+- Refresh paired computer names on reconnect, retry interrupted hosted conversations in place and return to sign-in after a revoked session.
+
 - Adapt chat, code and review panes to foldable displays and tablet windows. Keep pairing codes visible while confirming.
 - Skip unchanged hosted timelines on refresh and retry local inbox deliveries when the host is unreachable before connection.
 

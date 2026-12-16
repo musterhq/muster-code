@@ -16,6 +16,7 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-09-1060A](09-browser-and-previews.md#mus-spec-09-1060a) | Browser identity stays bound to the agent across both entry points. | [`named agents reuse only their own signed-in browser across renames and shared work folders`](../../../packages/agent-app/tests/agent-browser-pane.test.ts) |
 | [MUS-SPEC-09-1000A](09-browser-and-previews.md#mus-spec-09-1000a) | A blank page omits the raw page title. One button reveals page tools without navigating. | [`blank browser keeps secondary tools behind one disclosure`](../../../packages/agent-app/tests/browser-components.tsx) |
 | [MUS-SPEC-09-942A](09-browser-and-previews.md#mus-spec-09-942a) | The address and page tools fit a narrow pane. | [`browser controls reflow without losing the website address`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
 | [MUS-SPEC-09-611A](09-browser-and-previews.md#mus-spec-09-611a) | A newly opened browser tab's view is given a white background colour. | [`web pages use a white background independent of the app theme`](../../../packages/agent-app/tests/browser-workspace.test.ts) |
@@ -523,4 +524,15 @@ Boundaries:
 - Test: `packages/agent-app/tests/browser-components.tsx::blank browser keeps secondary tools behind one disclosure`
 - Environment: Renderer with browser bridge.
 - Known gaps: Native view composition tested separately.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-09-1060a"></a>
+#### MUS-SPEC-09-1060A: named agents reuse only their own signed-in browser across renames and shared work folders
+
+- Precondition: Several agents share a folder.
+- Action: Open and drive each private browser, then rename the agent.
+- Expected result: Browser identity stays bound to the agent across both entry points.
+- Test: `packages/agent-app/tests/agent-browser-pane.test.ts::named agents reuse only their own signed-in browser across renames and shared work folders`
+- Environment: Local test harness with controlled inputs.
+- Known gaps: Live accounts and packaged releases require separate testing.
 - Evidence: UNVERIFIED

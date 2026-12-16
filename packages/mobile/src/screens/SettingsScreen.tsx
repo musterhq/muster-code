@@ -15,6 +15,10 @@ import {disableLocalAlerts, enableLocalAlerts, localAlertsEnabled} from '../noti
 
 export function SettingsScreen({computers, onUnpair, onPair, onRetry, onSignIn}: {onRetry?(id:string):void; computers: ComputerView[]; onUnpair(id: string): void; onPair(): void; onSignIn?(): void}) {
   const styles = useStyles(), c = useTheme();
+  const counts=new Map<string,number>();
+  for(const view of computers)counts.set(view.name,(counts.get(view.name)??0)+1);
+  const label=(view:ComputerView)=>(counts.get(view.name)??0)>1
+    ? view.name+' · '+view.id.slice(-4) : view.name;
   const [open, setOpen] = useState<string | null>(null);
   const [localAlerts, setLocalAlerts] = useState(false);
   useEffect(() => { let alive = true; void localAlertsEnabled().then(value => { if (alive) setLocalAlerts(value); }).catch(() => {}); return () => { alive = false; }; }, []);
@@ -35,11 +39,11 @@ export function SettingsScreen({computers, onUnpair, onPair, onRetry, onSignIn}:
       <View style={styles.group}>
         {computers.map((view, index) => (
           <View key={view.id}>
-            <Pressable accessibilityRole="button" accessibilityLabel={view.name} accessibilityHint={computerStatus(view)} onPress={() => { haptics.select(); setOpen(current => current === view.id ? null : view.id); }}
+            <Pressable accessibilityRole="button" accessibilityLabel={label(view)} accessibilityHint={computerStatus(view)} onPress={() => { haptics.select(); setOpen(current => current === view.id ? null : view.id); }}
               style={({pressed}) => [styles.row, index > 0 && styles.divider, pressed && styles.pressed]}>
               <View style={styles.tile}><Icon name="laptop" size={20} color={c.text} stroke={1.8} /></View>
               <View style={styles.body}>
-                <View style={styles.line}><Text style={styles.name} numberOfLines={1}>{view.name}</Text>{view.access === 'read-only' ? <WatchOnly /> : null}</View>
+                <View style={styles.line}><Text style={styles.name} numberOfLines={1}>{label(view)}</Text>{view.access === 'read-only' ? <WatchOnly /> : null}</View>
                 <View style={styles.line}><StatusDot path={view.path} /><Text style={styles.sub} numberOfLines={1}>{computerStatus(view)}</Text></View>
               </View>
               <Icon name={open === view.id ? 'chevD' : 'chevR'} size={16} color={c.faint} stroke={2.4} />
@@ -73,11 +77,11 @@ export function SettingsScreen({computers, onUnpair, onPair, onRetry, onSignIn}:
           </Pressable>
         </View>
       </> : null}
-      <Text style={styles.section}>Hosted workspace</Text>
+      <Text style={styles.section}>Hosted agents</Text>
       <View style={styles.group}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Sign in to server" onPress={() => onSignIn?.()} style={styles.row}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Sign in to hosted agents" onPress={() => onSignIn?.()} style={styles.row}>
           <View style={[styles.tile, {backgroundColor: c.accentTint}]}><Icon name="lock" size={19} color={c.accent} stroke={1.9} /></View>
-          <View style={styles.body}><Text style={styles.name}>Sign in to server</Text><Text style={styles.sub}>Opens the hosted workspace in its own screen</Text></View>
+          <View style={styles.body}><Text style={styles.name}>Sign in to hosted agents</Text><Text style={styles.sub}>Opens your hosted agents in their own screen</Text></View>
           <Icon name="chevR" size={16} color={c.faint} stroke={2.4} />
         </Pressable>
       </View>
@@ -90,7 +94,7 @@ const useStyles = themed(c => StyleSheet.create({
   content: {paddingBottom: TAB_BAR_SPACE},
   group: {marginHorizontal: space.card, backgroundColor: c.surface, borderRadius: radius.group, overflow: 'hidden'},
   section: {color: c.muted, ...type.footnote, fontWeight: '500', paddingHorizontal: space.margin + 12, paddingTop: space.xl, paddingBottom: space.s},
-  row: {flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 52, paddingHorizontal: space.l, paddingVertical: 10},
+  row: {flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 52, paddingHorizontal: space.l, paddingVertical: 10, minWidth: 0},
   hero: {minHeight: 76},
   pressed: {backgroundColor: c.raised},
   divider: {borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border},

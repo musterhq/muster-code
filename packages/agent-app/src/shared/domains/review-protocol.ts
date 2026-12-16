@@ -33,6 +33,7 @@ export type ReviewMarkState = 'kept' | 'undone';
 export interface ReviewMark {runId: string; path: string; hunkId: string; state: ReviewMarkState; at: string}
 
 export interface ReviewCommands {
+  'review.recordedFile': {input:{chatId:string;projectId:string;runId:string;path:string};output:{before:string;after:string}};
   'review.baselines': {input: {chatId: string}; output: ReviewBaselineInfo[]};
   'review.changes': {input: {folderId: string; baseline: ReviewBaseline}; output: ReviewChanges};
   'review.fileDiff': {input: {folderId: string; path: string; baseline: ReviewBaseline}; output: ReviewFileDiff};
@@ -48,6 +49,7 @@ export interface ReviewCommands {
 }
 export type ReviewEvent = never;
 export const REVIEW_COMMANDS = {
+  'review.recordedFile':true,
   'review.baselines': true, 'review.changes': true, 'review.fileDiff': true, 'review.undoHunk': true, 'review.undoFile': true,
   'review.keep': true, 'review.marks': true, 'review.stageHunk': true, 'review.stageAll': true,
 } as const satisfies Record<keyof ReviewCommands, true>;

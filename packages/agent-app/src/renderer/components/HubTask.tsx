@@ -1,3 +1,4 @@
+import {AgentPortrait} from './AgentPortrait';
 /**
  * A task as a conversation between agents (#115, #123): each turn with its author ("CTO → Implementer A" when it
  * addresses someone), system cards between turns (Delegated, Handoff with the memory it carried, Needs you — answerable
@@ -36,6 +37,7 @@ import { CheckoutNotes, CheckoutProperties, WorkLocallyBar } from './CheckoutPan
 import { OwnerPicker } from './OwnerPicker';
 import { agentLabel, chipMentions, mentionMatches, ownerOptions } from '../ownerOptions';
 import { useWorkLoad } from '../workHooks';
+import {TaskEvidence} from './TaskEvidence';
 
 const errorText = (cause: unknown) => cause instanceof Error ? cause.message : String(cause);
 const when = (iso: string | null) => iso ? new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : '—';
@@ -88,7 +90,7 @@ export function TaskView({ taskId, snapshot, onOpenTask, onOpenAgent, onOpenRun 
       </header>
       <RichFence key={richTabId(visual.kind,visual.source)} {...visual} variant="tab"/>
     </aside>}
-    {propertiesOpen && !visual && <Properties detail={detail} snapshot={snapshot} onOpenTask={onOpenTask} onOpenRun={onOpenRun} onClose={() => setPropertiesOpen(false)} onChanged={() => setTick(n => n + 1)} votes={votes.data ?? []} onVotesChanged={votes.reload}/>}
+    {propertiesOpen && !visual && <Properties detail={detail} snapshot={snapshot} onOpenTask={onOpenTask} onOpenAgent={onOpenAgent} onOpenRun={onOpenRun} onClose={() => setPropertiesOpen(false)} onChanged={() => setTick(n => n + 1)} votes={votes.data ?? []} onVotesChanged={votes.reload}/>}
   </div>;
 }
 
@@ -138,7 +140,9 @@ function Thread({ detail, snapshot, onChanged, onOpenTask, onOpenAgent, properti
           {e.kind === 'fold' ? <WorkedFold receipts={e.receipts} at={e.at}/> : e.kind === 'notice' ? <NoticeRow text={e.text} at={e.at}/>
           : e.kind === 'card' ? <Card card={e.card} taskId={task.id} projectId={task.projectId ?? ''} who={who} onOpenTask={onOpenTask} onChanged={onChanged}/>
             : <article className={`ws-message${e.comment.body ? '' : ' is-quiet'}`} aria-label={`${e.comment.author.label}${e.to ? ` to ${e.to}` : ''}, ${agoLabel(e.at)}`}>
-                <header className="ws-message-head"><Monogram name={e.comment.author.label} kind={e.comment.author.kind}/>
+                <header className="ws-message-head"> {e.comment.author.kind==='agent'&&e.comment.author.id?<button type="button" className="icon-button" aria-label={'Open agent '+e.comment.author.label} onClick={()=>onOpenAgent(e.comment.author.id!)}>
+                <AgentPortrait name={e.comment.author.label} avatar={snapshot.agents.find(a=>a.id===e.comment.author.id)?.avatar} size={24}/>
+              </button>:<Monogram name={e.comment.author.label} kind={e.comment.author.kind}/>}
                   <span className="ws-message-author">{who(e.comment.author.label)}{e.to && <><ArrowRight size={12} className="ws-message-arrow" aria-hidden="true"/>{who(e.to)}</>}</span>
                   {!e.comment.body && <span className="ws-message-turn">ran a turn</span>}
                   <time className="ws-message-time" dateTime={e.at} title={exactTime(e.at)}>{new Date(e.at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })} · {agoLabel(e.at)}</time>
@@ -319,7 +323,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }):
   return <div className="ws-prop"><dt>{label}</dt><dd>{children}</dd></div>;
 }
 
-function Properties({ detail, snapshot, onOpenTask, onOpenRun, onClose, onChanged, votes, onVotesChanged }: { detail: WorkspaceTaskDetail; snapshot: WorkspaceSnapshot; onOpenTask: (id: string) => void; onOpenRun?: (id: string) => void; onClose: () => void; onChanged: () => void; votes: readonly Vote[]; onVotesChanged: () => void }): React.ReactElement {
+function Properties({ detail, snapshot, onOpenTask, onOpenAgent, onOpenRun, onClose, onChanged, votes, onVotesChanged }: { detail: WorkspaceTaskDetail; snapshot: WorkspaceSnapshot; onOpenTask: (id: string) => void; onOpenAgent: (id: string) => void; onOpenRun?: (id: string) => void; onClose: () => void; onChanged: () => void; votes: readonly Vote[]; onVotesChanged: () => void }): React.ReactElement {
   const { task } = detail;
   const [busy, setBusy] = useState(false);
   const [tab, setTab] = useState<'properties' | 'runs' | 'activity' | 'services'>('properties');
@@ -357,6 +361,7 @@ function Properties({ detail, snapshot, onOpenTask, onOpenRun, onClose, onChange
         {task.source === 'local' && task.projectId ? <><Row label="Labels"><TaskLabelsRow projectId={task.projectId} taskId={task.id} labels={task.labels ?? []} onChanged={onChanged}/></Row><Row label="Goal"><TaskGoalRow projectId={task.projectId} taskId={task.id}/></Row></> : <>{goal && <Row label="Goal">{ellipsis([goal.title, goal.parentId ? snapshot.goals.find(g => g.id === goal.parentId)?.title && `under ${snapshot.goals.find(g => g.id === goal.parentId)!.title}` : null, goal.ownerAgentId ? snapshot.agents.find(a => a.id === goal.ownerAgentId)?.name && `owner ${snapshot.agents.find(a => a.id === goal.ownerAgentId)!.name}` : null].filter(Boolean).join(' · '))}</Row>}{task.labels?.length ? <Row label="Labels"><span className="ws-chips">{task.labels.map(l => <span key={l.name} className="ws-chip" data-tone="faint" style={l.color ? { borderColor: l.color } : undefined}>{l.name}</span>)}</span></Row> : null}</>}
       </dl>
       <MemorySection taskId={task.id}/>
+      <TaskEvidence detail={detail} agents={snapshot.agents} onOpenAgent={onOpenAgent} onOpenRun={onOpenRun}/>
       <h3 className="ws-prop-group">Relationships</h3>
       <dl>
         <Row label="Parent">{task.parentId ? link(task.parentId) ?? <span className="ws-faint">Hidden</span> : <span className="ws-faint">None</span>}</Row>

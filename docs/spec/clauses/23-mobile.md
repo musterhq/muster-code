@@ -27,6 +27,43 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-23-1073A](23-mobile.md#mus-spec-23-1073a) | Reserve the Options target while the model label shrinks and remains accessible. | [`long provider names leave room for Options and keep the full model accessible`](../../../packages/mobile/tests/start-conversation.test.tsx) |
+| [MUS-SPEC-23-1072A](23-mobile.md#mus-spec-23-1072a) | Keep the relative filename and remove the full checkout path. | [`phone chat titles keep folder-relative context without exposing the host path`](../../../packages/agent-app/tests/mobile-phase3-326.test.ts) |
+| [MUS-SPEC-23-1070A](23-mobile.md#mus-spec-23-1070a) | Only the fresh acting decision succeeds once. | [`paired ticket decisions require acting access and one fresh review per stage`](../../../packages/agent-app/tests/mobile-326.test.ts) |
+| [MUS-SPEC-23-1070B](23-mobile.md#mus-spec-23-1070b) | Update controls live, require feedback for changes and send the scoped decision once. | [`ticket decisions track access, require a note for changes and confirm the current review`](../../../packages/mobile/tests/projects.test.tsx) |
+| [MUS-SPEC-23-1067B](23-mobile.md#mus-spec-23-1067b) | Return highlighted historical code only for a matching project, task, run, chat and file. | [`a read-only phone opens a ticket’s recorded patch after another edit and rejects unrelated scopes`](../../../packages/agent-app/tests/mobile-326.test.ts) |
+| [MUS-SPEC-23-1067A](23-mobile.md#mus-spec-23-1067a) | Use the ticket-specific request and keep historical review read-only. | [`recorded project review reads through the project command and hides write controls`](../../../packages/mobile/tests/diff-screen.test.tsx) |
+| [MUS-SPEC-23-1067C](23-mobile.md#mus-spec-23-1067c) | The ticket stays in review and opens its own recorded file without a write action. | [`the ticket board keeps implemented work in review and opens evidence for the selected run`](../../../packages/mobile/tests/projects.test.tsx) |
+| [MUS-SPEC-23-1066B](23-mobile.md#mus-spec-23-1066b) | Use the current eligible lead for first delivery and preserve one ticket across retries. | [`a paired phone resolves the current lead at delivery and never replays a message after leadership changes`](../../../packages/agent-app/tests/mobile-326.test.ts) |
+| [MUS-SPEC-23-1065A](23-mobile.md#mus-spec-23-1065a) | Open the linked conversation. | [`project board filters status lanes and opens actual task conversations`](../../../packages/mobile/tests/project-board.test.tsx) |
+| [MUS-SPEC-23-1066A](23-mobile.md#mus-spec-23-1066a) | Use the lead and retain an unresolved draft for correction. | [`untagged project messages use the lead and preserve drafts when no lead is available`](../../../packages/mobile/tests/chat-screen.test.tsx) |
+| [MUS-SPEC-23-1062A](23-mobile.md#mus-spec-23-1062a) | Save the avatar without losing the draft. | [`a phone changes the selected agent avatar without losing the current draft`](../../../packages/mobile/tests/hosted-screen.test.tsx) |
+| [MUS-SPEC-23-1058E](23-mobile.md#mus-spec-23-1058e) | Only the selected agent’s connection information is displayed. | [`hosted assistant shows scoped connected source health with honest labels`](../../../packages/mobile/tests/hosted-screen.test.tsx) |
+| [MUS-SPEC-23-1064A](23-mobile.md#mus-spec-23-1064a) | Show scoped replies with authors and stage indicators. | [`group thread shows scoped replies, stages, depth and agent profile actions`](../../../packages/mobile/tests/group-thread.test.tsx) |
+| [MUS-SPEC-23-1046A](23-mobile.md#mus-spec-23-1046a) | List only accessible named agents and omit private drafts. | [`server assistant listing is chat-scoped and omits ordinary chat data`](../../../packages/server/tests/policy.test.ts) |
+| [MUS-SPEC-23-1057E](23-mobile.md#mus-spec-23-1057e) | Open the matching pane only on inward horizontal edge gestures. | [`inward swipes open the corresponding chat pane and leave scroll and mid-screen gestures alone`](../../../packages/mobile/tests/chat-edges.test.tsx) |
+| [MUS-SPEC-23-1057D](23-mobile.md#mus-spec-23-1057d) | Create a standalone chat when no location was selected. | [`normal chat options never default to the first project`](../../../packages/mobile/tests/new-chat-screen.test.tsx) |
+| [MUS-SPEC-23-1057C](23-mobile.md#mus-spec-23-1057c) | Keep the draft when changing the model. | [`start conversation lets the person choose a provider model before sending without losing the prompt`](../../../packages/mobile/tests/start-conversation.test.tsx) |
+| [MUS-SPEC-23-1056C](23-mobile.md#mus-spec-23-1056c) | Reject the request before starting the display. | [`Android workspace rejects unsafe targets before starting scrcpy`](../../../packages/agent-app/tests/android-workspace.test.ts) |
+| [MUS-SPEC-23-1052A](23-mobile.md#mus-spec-23-1052a) | A paired phone lists stable folder ids without exposing paths. | [`a paired phone lists stable folder ids without exposing paths`](../../../packages/agent-app/tests/mobile-326.test.ts) |
+| [MUS-SPEC-23-1053B](23-mobile.md#mus-spec-23-1053b) | Project overview renders real sections and keeps actions reachable. | [`project overview renders real sections and keeps task, chat and new actions reachable`](../../../packages/mobile/tests/project-overview.test.tsx) |
+| [MUS-SPEC-23-1057A](23-mobile.md#mus-spec-23-1057a) | Phone navigation keeps the full conversation width. | [`phone navigation leaves the composer full width and keeps the sidebar controls reachable`](../../../packages/mobile/tests/workspace-menu.test.tsx) |
+| [MUS-SPEC-23-1057B](23-mobile.md#mus-spec-23-1057b) | Fixed New chat leaves a folder without inheriting its scope. | [`the fixed New chat button leaves a folder without inheriting its scope`](../../../packages/mobile/tests/workspace-menu.test.tsx) |
+| [MUS-SPEC-23-1048A](23-mobile.md#mus-spec-23-1048a) | A paired phone switches a chat to an available provider and refuses unavailable saved choices. | [`a paired phone switches a chat to an available provider and refuses unavailable saved choices`](../../../packages/agent-app/tests/mobile-326.test.ts) |
+| [MUS-SPEC-23-1049D](23-mobile.md#mus-spec-23-1049d) | A paired phone reads and updates one scoped project agent prompt. | [`a paired phone reads one project agent profile and updates only that agent prompt`](../../../packages/agent-app/tests/mobile-326.test.ts) |
+| [MUS-SPEC-23-1053A](23-mobile.md#mus-spec-23-1053a) | A paired phone opens only the selected project's overview. | [`a paired phone opens a project overview scoped to that project`](../../../packages/agent-app/tests/mobile-326.test.ts) |
+| [MUS-SPEC-23-1056A](23-mobile.md#mus-spec-23-1056a) | Agent avatars remain deterministic and distinct. | [`agent avatars give common agents distinct deterministic character identities at compact sizes`](../../../packages/mobile/tests/agent-avatar.test.tsx) |
+| [MUS-SPEC-23-1049B](23-mobile.md#mus-spec-23-1049b) | Project chat mentions append selected agents once. | [`project chat mention affordance appends to the draft and groups selected agents once`](../../../packages/mobile/tests/chat-v3.test.tsx) |
+| [MUS-SPEC-23-1046B](23-mobile.md#mus-spec-23-1046b) | Older hosted servers use the safe assistant listing fallback. | [`hosted assistant listing falls back only when an older server rejects the listing command`](../../../packages/mobile/tests/hosted-client.test.ts) |
+| [MUS-SPEC-23-1048C](23-mobile.md#mus-spec-23-1048c) | Hosted model selection exposes only available models. | [`hosted model selection lists only available models and updates the selected assistant`](../../../packages/mobile/tests/hosted-client.test.ts) |
+| [MUS-SPEC-23-1048B](23-mobile.md#mus-spec-23-1048b) | Model search and provider selection remain accessible. | [`model chooser searches, marks the current model and selects a new provider model`](../../../packages/mobile/tests/model-chooser.test.tsx) |
+| [MUS-SPEC-23-1054A](23-mobile.md#mus-spec-23-1054a) | The model sheet expands one provider at a time while listing all providers. | [`the model sheet presents every provider before expanding one provider at a time`](../../../packages/mobile/tests/model-chooser.test.tsx) |
+| [MUS-SPEC-23-1049C](23-mobile.md#mus-spec-23-1049c) | A project deep link selects the exact Project without fallback. | [`a project deep link preselects the exact project and never falls back to another place`](../../../packages/mobile/tests/new-chat-screen.test.tsx) |
+| [MUS-SPEC-23-1052B](23-mobile.md#mus-spec-23-1052b) | A folder deep link rejects a deleted folder. | [`a folder deep link preselects the exact folder and refuses a deleted folder`](../../../packages/mobile/tests/new-chat-screen.test.tsx) |
+| [MUS-SPEC-23-1047A](23-mobile.md#mus-spec-23-1047a) | Phone home restores the last available thread. | [`phone home returns to the last available thread without rendering another chats list`](../../../packages/mobile/tests/phone-home.test.tsx) |
+| [MUS-SPEC-23-1047B](23-mobile.md#mus-spec-23-1047b) | Start conversation loads the default model and sends its first prompt. | [`start conversation loads the default model and sends the first prompt`](../../../packages/mobile/tests/start-conversation.test.tsx) |
+| [MUS-SPEC-23-1052C](23-mobile.md#mus-spec-23-1052c) | Sidebar sections keep folders, Projects and chats separate. | [`sidebar separates folders, projects and ordinary chats even when names match`](../../../packages/mobile/tests/workspace-menu.test.tsx) |
+| [MUS-SPEC-23-1056B](23-mobile.md#mus-spec-23-1056b) | Wide windows retain a sidebar beside the conversation. | [`a wide window keeps a compact sidebar next to the conversation and folds back to a drawer`](../../../packages/mobile/tests/workspace-menu.test.tsx) |
 | [MUS-SPEC-23-1016C](23-mobile.md#mus-spec-23-1016c) | Approve a signed inbox event over the real relay. | [`paired approval for an incoming event runs the reviewed prompt and clears the phone feed`](../../../packages/agent-app/tests/mobile-326.test.ts) |
 | [MUS-SPEC-23-1021A](23-mobile.md#mus-spec-23-1021a) | Android local alerts are opt-in, require notification permission, and only notify for a live paired reply. | [`local Android alerts are opt-in and only schedule a generic live-session reply notice`](../../../packages/mobile/tests/notifications.test.ts) |
 | [MUS-SPEC-23-1022A](23-mobile.md#mus-spec-23-1022a) | An assistant reply can be shared only after the person presses Share, through the phone's native chooser. | [`a person can share an assistant reply through the native chooser`](../../../packages/mobile/tests/chat-v3.test.tsx) |
@@ -38,6 +75,23 @@ Boundaries:
 | [MUS-SPEC-23-1030A](23-mobile.md#mus-spec-23-1030a) | Keep both additions and deletions readable as a narrow window expands. | [`diff layout stays usable across cover, phone landscape and tablet widths`](../../../packages/mobile/tests/diff-screen.test.tsx) |
 | [MUS-SPEC-23-1024C](23-mobile.md#mus-spec-23-1024c) | Reuse an unchanged timeline and download it only when its revision changes. | [`hosted assistant refresh checks the revision before downloading an unchanged timeline`](../../../packages/mobile/tests/hosted-client.test.ts) |
 | [MUS-SPEC-23-1034A](23-mobile.md#mus-spec-23-1034a) | Resume the saved connection on an exact confirmed link and still allow a fresh pairing invitation. | [`recreating a paired activity reconnects instead of consuming its one-time link again`](../../../packages/mobile/tests/pair-screen.test.tsx) |
+| [MUS-SPEC-23-1035A](23-mobile.md#mus-spec-23-1035a) | Reconnect in place and keep the unsent message. | [`a hosted retry keeps an unsent draft and removes the offline notice on recovery`](../../../packages/mobile/tests/hosted-screen.test.tsx) |
+| [MUS-SPEC-23-1035B](23-mobile.md#mus-spec-23-1035b) | Remove private content and prompt for a fresh sign-in when the server revokes the session. | [`a revoked hosted session returns to sign-in without stale conversation data`](../../../packages/mobile/tests/hosted-screen.test.tsx) |
+| [MUS-SPEC-23-1034B](23-mobile.md#mus-spec-23-1034b) | Refuse to repeat an unauthorized timeline request. | [`hosted refresh only falls back for an unsupported revision endpoint and surfaces auth failures`](../../../packages/mobile/tests/hosted-client.test.ts) |
+| [MUS-SPEC-23-1036A](23-mobile.md#mus-spec-23-1036a) | Persist the authenticated computer name while retaining the phone identity. | [`a paired phone updates the host label on reconnect without replacing its keys`](../../../packages/mobile/tests/computer-link.test.ts) |
+| [MUS-SPEC-23-1036B](23-mobile.md#mus-spec-23-1036b) | Show an unambiguous computer label and readable last-seen time. | [`settings distinguishes duplicate computer names and says just now for a fresh offline cache`](../../../packages/mobile/tests/computers-v3.test.tsx) |
+| [MUS-SPEC-23-1039A](23-mobile.md#mus-spec-23-1039a) | Render list text, markers, checked items, inline code and table cells in the active palette. | [`native release review lists and tables follow the active text palette`](../../../packages/mobile/tests/markdown.test.tsx) |
+| [MUS-SPEC-23-1040A](23-mobile.md#mus-spec-23-1040a) | Open the matching GitHub page in the system handler and reject unsafe schemes. | [`pressing an inline PR opens the exact GitHub URL and rejects unsafe protocols`](../../../packages/mobile/tests/markdown.test.tsx) |
+| [MUS-SPEC-23-1041A](23-mobile.md#mus-spec-23-1041a) | Switch between the named assistant and the existing phone destinations from a left sidebar. | [`the Chats sidebar opens the signed-in assistant and keeps navigation separate from projects`](../../../packages/mobile/tests/workspace-menu.test.tsx) |
+| [MUS-SPEC-23-1041B](23-mobile.md#mus-spec-23-1041b) | Open a left drawer that fits the current window and can be dismissed. | [`workspace drawer opens with accessible content, closes from scrim or back, and tracks a left swipe`](../../../packages/mobile/tests/workspace-drawer.test.tsx) |
+| [MUS-SPEC-23-1041C](23-mobile.md#mus-spec-23-1041c) | Open the chosen assistant by its stable ID. | [`a hosted assistant deep link opens the requested thread after restore, and only opens the sole assistant in quick access mode`](../../../packages/mobile/tests/hosted-screen.test.tsx) |
+| [MUS-SPEC-23-1043D](23-mobile.md#mus-spec-23-1043d) | Use a scoped in-app review and open GitHub only on explicit request. | [`a phone opens a linked PR beside its chat without navigating away or losing the draft`](../../../packages/mobile/tests/chat-v3.test.tsx) |
+| [MUS-SPEC-23-1043A](23-mobile.md#mus-spec-23-1043a) | Check the bound repository before reading the PR and reject other repositories. | [`a phone reads a pull request only through the chat folder repository`](../../../packages/agent-app/tests/mobile-326.test.ts) |
+| [MUS-SPEC-23-1043B](23-mobile.md#mus-spec-23-1043b) | Inspect the PR, view changed files and close the pane while keeping chat mounted. | [`pull review pane loads a summary, switches files, refreshes and exposes close and external actions`](../../../packages/mobile/tests/pull-review-pane.test.tsx) |
+| [MUS-SPEC-23-1043C](23-mobile.md#mus-spec-23-1043c) | Resolve the hosted folder with the signed-in session and refuse other repositories. | [`hosted pull review uses only the assistant bound folder and authenticated GitHub runtime`](../../../packages/mobile/tests/hosted-client.test.ts) |
+| [MUS-SPEC-23-1045A](23-mobile.md#mus-spec-23-1045a) | Open the selected tool in one tap and keep direct access to the changed file list. | [`conversation tools open files, Git and terminal directly and keep the exact review count`](../../../packages/mobile/tests/thread-tools.test.tsx) |
+| [MUS-SPEC-23-1045B](23-mobile.md#mus-spec-23-1045b) | Show each context label once and keep the full row accessible. | [`chat rows keep the title prominent, deduplicate repeated context and retain full accessible status`](../../../packages/mobile/tests/chats-screen.test.tsx) |
+| [MUS-SPEC-23-1045C](23-mobile.md#mus-spec-23-1045c) | Clear local output without modifying the remote shell. | [`terminal presents a compact session header and clears only the local output`](../../../packages/mobile/tests/terminal-screen.test.tsx) |
 | [MUS-SPEC-23-1025A](23-mobile.md#mus-spec-23-1025a) | Hosted workspace accepts a clean HTTPS origin, saves it separately from paired computers, opens it in the browser, and can be forgotten. | [`hosted workspace accepts only a clean HTTPS origin`](../../../packages/mobile/tests/hosted-workspace.test.ts) |
 | [MUS-SPEC-23-1016B](23-mobile.md#mus-spec-23-1016b) | An acting phone can review the actual prompt and access before confirming. | [`an assistant routine shows its prompt and offers one decision on the phone`](../../../packages/mobile/tests/needs-you-screen.test.tsx) |
 | [MUS-SPEC-23-1016A](23-mobile.md#mus-spec-23-1016a) | A phone can read pending assistant work but only acting access can decide. Replaying the decision is refused. | [`a phone reviews an assistant routine once with access rechecked`](../../../packages/agent-app/tests/wave2-automations.test.ts) |
@@ -135,7 +189,7 @@ Boundaries:
 | [MUS-SPEC-23-24B](23-mobile.md#mus-spec-23-24b) | There are no filter chips. Active lists the running and the waiting chat, Earlier the failed and the finished one; each row shows its title and one line of what it is doing (the waiting one says Needs you, the failed one Failed) with a status glyph that names its state for screen readers. After the event the chat that started running is under Active and the phone gives one selection haptic. | [`chats show as two-line rows in Active and Earlier, and a chat that starts running moves into Active with a tick`](../../../packages/mobile/tests/chats-v3.test.tsx) |
 | [MUS-SPEC-23-24C](23-mobile.md#mus-spec-23-24c) | The reasoning and tool rows are one capsule reading Working and 4 steps, not four rows; opening it lists each step. The live line under the reply names the running tool, and the reply ends with the accent caret. After the turn ends the live line is gone, the caret is gone, the capsule reads Worked with its duration and 4 steps, and a summary card says the run finished, 1 file changed, with Review; the phone gives one success haptic. | [`a turn’s steps fold into one capsule, the live line names the running step, and a finished run shows its summary`](../../../packages/mobile/tests/chat-v3.test.tsx) |
 | [MUS-SPEC-23-24D](23-mobile.md#mus-spec-23-24d) | With an empty field the composer shows Stop (with its moving ring) and no floating Working pill; pressing it calls chat.stop for the chat and gives a light haptic. With text typed it shows Steer and the hint that the message goes to the running turn. | [`while a turn runs Send becomes Stop, and Stop stops the turn on the computer with a light tap`](../../../packages/mobile/tests/chat-v3.test.tsx) |
-| [MUS-SPEC-23-24E](23-mobile.md#mus-spec-23-24e) | Before focus the composer is one row (add, field, send) with no chips. Focused, it shows the Photo, Camera and File chips above the field. Blurred with nothing typed, the chips go again. | [`the composer shows its chips only while it is focused`](../../../packages/mobile/tests/chat-v3.test.tsx) |
+| [MUS-SPEC-23-24E](23-mobile.md#mus-spec-23-24e) | Focusing the composer does not open attachments. Attach toggles Photo, Camera and File. The model and send controls stay together. | [`the composer opens attachments on demand and keeps the model with send`](../../../packages/mobile/tests/chat-v3.test.tsx) |
 | [MUS-SPEC-23-24Q](23-mobile.md#mus-spec-23-24q) | Long work labels shrink inside the capsule while the step count remains visible. | [`long work labels stay inside the mobile capsule and keep the step count visible`](../../../packages/mobile/tests/chat-v3.test.tsx) |
 | [MUS-SPEC-23-24F](23-mobile.md#mus-spec-23-24f) | The card’s title is the question Run this command?, then the command in a code well, then the reason; Approve is the one filled action and Decline is plain; one quiet line says approving for the whole chat is a desktop setting. Pressing Approve calls approval.respond with accept and settles into an Approved receipt with a success haptic. The watch-only card keeps its question and command but has no buttons and says where to answer it. | [`an approval reads as its question, the command, one line of why and one filled Approve, and a watch-only phone is told where to answer`](../../../packages/mobile/tests/approval-v3.test.tsx) |
 | [MUS-SPEC-23-24G](23-mobile.md#mus-spec-23-24g) | The header counts 1 waiting before. After the answer the screen shows All clear, the answered request as a receipt under Just answered, and exactly one success haptic for the moment. | [`answering the last request shows All clear with one success haptic`](../../../packages/mobile/tests/needs-you-v3.test.tsx) |
@@ -1153,12 +1207,12 @@ Boundaries:
 - Evidence: UNVERIFIED
 
 <a id="mus-spec-23-24e"></a>
-#### MUS-SPEC-23-24E: The composer shows its chips only while focused
+#### MUS-SPEC-23-24E: The composer opens attachments on demand
 
 - Precondition: The chat screen with a fake connection, access act, an idle chat and a picker for attachments.
-- Action: Read the composer; focus the field; blur it.
-- Expected result: Before focus the composer is one row (add, field, send) with no chips. Focused, it shows the Photo, Camera and File chips above the field. Blurred with nothing typed, the chips go again.
-- Test: `packages/mobile/tests/chat-v3.test.tsx::the composer shows its chips only while it is focused`
+- Action: Focus the field and toggle Attach twice.
+- Expected result: Focusing the composer does not open attachments. Attach toggles Photo, Camera and File. The model and send controls stay together.
+- Test: `packages/mobile/tests/chat-v3.test.tsx::the composer opens attachments on demand and keeps the model with send`
 - Environment: jest (jest-expo preset) in Node with @testing-library/react-native; screens are given fake connections with the MobileClient interface.
 - Known gaps: Keyboard-sticky motion is checked on a device.
 - Evidence: UNVERIFIED
@@ -1908,4 +1962,579 @@ Boundaries:
 - Test: `packages/mobile/tests/pair-screen.test.tsx::recreating a paired activity reconnects instead of consuming its one-time link again`
 - Environment: Native test renderer with simulated window geometry.
 - Known gaps: Physical folding hardware and iPad testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1035a"></a>
+#### MUS-SPEC-23-1035A: a hosted retry keeps an unsent draft and removes the offline notice on recovery
+
+- Precondition: A phone has a session with a hosted assistant.
+- Action: Interrupt and resume the hosted connection.
+- Expected result: Reconnect in place and keep the unsent message.
+- Test: `packages/mobile/tests/hosted-screen.test.tsx::a hosted retry keeps an unsent draft and removes the offline notice on recovery`
+- Environment: Native mobile tests with controlled server responses.
+- Known gaps: Physical network changes require separate device verification.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1035b"></a>
+#### MUS-SPEC-23-1035B: a revoked hosted session returns to sign-in without stale conversation data
+
+- Precondition: A phone has a session with a hosted assistant.
+- Action: Interrupt and resume the hosted connection.
+- Expected result: Remove private content and prompt for a fresh sign-in when the server revokes the session.
+- Test: `packages/mobile/tests/hosted-screen.test.tsx::a revoked hosted session returns to sign-in without stale conversation data`
+- Environment: Native mobile tests with controlled server responses.
+- Known gaps: Physical network changes require separate device verification.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1034b"></a>
+#### MUS-SPEC-23-1034B: hosted refresh only falls back for an unsupported revision endpoint and surfaces auth failures
+
+- Precondition: A phone has a session with a hosted assistant.
+- Action: Interrupt and resume the hosted connection.
+- Expected result: Refuse to repeat an unauthorized timeline request.
+- Test: `packages/mobile/tests/hosted-client.test.ts::hosted refresh only falls back for an unsupported revision endpoint and surfaces auth failures`
+- Environment: Native mobile tests with controlled server responses.
+- Known gaps: Physical network changes require separate device verification.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1036a"></a>
+#### MUS-SPEC-23-1036A: a paired phone updates the host label on reconnect without replacing its keys
+
+- Precondition: A phone has a session with a hosted assistant.
+- Action: Reconnect a paired computer that changed its name.
+- Expected result: Persist the authenticated computer name while retaining the phone identity.
+- Test: `packages/mobile/tests/computer-link.test.ts::a paired phone updates the host label on reconnect without replacing its keys`
+- Environment: Native mobile tests with controlled server responses.
+- Known gaps: Physical network changes require separate device verification.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1036b"></a>
+#### MUS-SPEC-23-1036B: settings distinguishes duplicate computer names and says just now for a fresh offline cache
+
+- Precondition: A phone has a session with a hosted assistant.
+- Action: Open Settings with two hosts of the same name and one recent disconnect.
+- Expected result: Show an unambiguous computer label and readable last-seen time.
+- Test: `packages/mobile/tests/computers-v3.test.tsx::settings distinguishes duplicate computer names and says just now for a fresh offline cache`
+- Environment: Native mobile tests with controlled server responses.
+- Known gaps: Physical network changes require separate device verification.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1039a"></a>
+#### MUS-SPEC-23-1039A: native release review lists and tables follow the active text palette
+
+- Precondition: A phone has a session with a hosted assistant.
+- Action: Open a bulleted release review with links, code and a table in dark and light appearance.
+- Expected result: Render list text, markers, checked items, inline code and table cells in the active palette.
+- Test: `packages/mobile/tests/markdown.test.tsx::native release review lists and tables follow the active text palette`
+- Environment: Native mobile tests with controlled server responses.
+- Known gaps: Physical network changes require separate device verification.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1040a"></a>
+#### MUS-SPEC-23-1040A: pressing an inline PR opens the exact GitHub URL and rejects unsafe protocols
+
+- Precondition: A phone has a session with a hosted assistant.
+- Action: Tap the pull request in a native reply and try restricted link types.
+- Expected result: Open the matching GitHub page in the system handler and reject unsafe schemes.
+- Test: `packages/mobile/tests/markdown.test.tsx::pressing an inline PR opens the exact GitHub URL and rejects unsafe protocols`
+- Environment: Native mobile tests with controlled server responses.
+- Known gaps: Physical network changes require separate device verification.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1041a"></a>
+#### MUS-SPEC-23-1041A: the Chats sidebar opens the signed-in assistant and keeps navigation separate from projects
+
+- Precondition: A phone has a session with a hosted assistant.
+- Action: Open the sidebar, select an assistant, then return to Chats.
+- Expected result: Switch between the named assistant and the existing phone destinations from a left sidebar.
+- Test: `packages/mobile/tests/workspace-menu.test.tsx::the Chats sidebar opens the signed-in assistant and keeps navigation separate from projects`
+- Environment: Native mobile tests with controlled server responses.
+- Known gaps: Physical network changes require separate device verification.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1041b"></a>
+#### MUS-SPEC-23-1041B: workspace drawer opens with accessible content, closes from scrim or back, and tracks a left swipe
+
+- Precondition: A phone has a session with a hosted assistant.
+- Action: Open the drawer and dismiss it by touch or the system back control.
+- Expected result: Open a left drawer that fits the current window and can be dismissed.
+- Test: `packages/mobile/tests/workspace-drawer.test.tsx::workspace drawer opens with accessible content, closes from scrim or back, and tracks a left swipe`
+- Environment: Native mobile tests with controlled server responses.
+- Known gaps: Physical network changes require separate device verification.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1041c"></a>
+#### MUS-SPEC-23-1041C: a hosted assistant deep link opens the requested thread after restore, and only opens the sole assistant in quick access mode
+
+- Precondition: A phone has a session with a hosted assistant.
+- Action: Navigate to an assistant by ID from the signed-in workspace.
+- Expected result: Open the chosen assistant by its stable ID.
+- Test: `packages/mobile/tests/hosted-screen.test.tsx::a hosted assistant deep link opens the requested thread after restore, and only opens the sole assistant in quick access mode`
+- Environment: Native mobile tests with controlled server responses.
+- Known gaps: Physical network changes require separate device verification.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1043d"></a>
+#### MUS-SPEC-23-1043D: a phone opens a linked PR beside its chat without navigating away or losing the draft
+
+- Precondition: A phone is viewing a conversation with a pull request link.
+- Action: Select the linked pull request inside the conversation.
+- Expected result: Use a scoped in-app review and open GitHub only on explicit request.
+- Test: `packages/mobile/tests/chat-v3.test.tsx::a phone opens a linked PR beside its chat without navigating away or losing the draft`
+- Environment: Native mobile tests with controlled server responses.
+- Known gaps: Physical network changes require separate device verification.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1043a"></a>
+#### MUS-SPEC-23-1043A: a phone reads a pull request only through the chat folder repository
+
+- Precondition: A phone is viewing a conversation with a pull request link.
+- Action: Select the linked pull request inside the conversation.
+- Expected result: Check the bound repository before reading the PR and reject other repositories.
+- Test: `packages/agent-app/tests/mobile-326.test.ts::a phone reads a pull request only through the chat folder repository`
+- Environment: Native mobile tests with controlled server responses.
+- Known gaps: Physical network changes require separate device verification.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1043b"></a>
+#### MUS-SPEC-23-1043B: pull review pane loads a summary, switches files, refreshes and exposes close and external actions
+
+- Precondition: A phone is viewing a conversation with a pull request link.
+- Action: Select the linked pull request inside the conversation.
+- Expected result: Inspect the PR, view changed files and close the pane while keeping chat mounted.
+- Test: `packages/mobile/tests/pull-review-pane.test.tsx::pull review pane loads a summary, switches files, refreshes and exposes close and external actions`
+- Environment: Native mobile tests with controlled server responses.
+- Known gaps: Physical network changes require separate device verification.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1043c"></a>
+#### MUS-SPEC-23-1043C: hosted pull review uses only the assistant bound folder and authenticated GitHub runtime
+
+- Precondition: A phone is viewing a conversation with a pull request link.
+- Action: Select the linked pull request inside the conversation.
+- Expected result: Resolve the hosted folder with the signed-in session and refuse other repositories.
+- Test: `packages/mobile/tests/hosted-client.test.ts::hosted pull review uses only the assistant bound folder and authenticated GitHub runtime`
+- Environment: Native mobile tests with controlled server responses.
+- Known gaps: Physical network changes require separate device verification.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1045a"></a>
+#### MUS-SPEC-23-1045A: conversation tools open files, Git and terminal directly and keep the exact review count
+
+- Precondition: A phone has a session with a hosted assistant.
+- Action: Interrupt and resume the hosted connection.
+- Expected result: Open the selected tool in one tap and keep direct access to the changed file list.
+- Test: `packages/mobile/tests/thread-tools.test.tsx::conversation tools open files, Git and terminal directly and keep the exact review count`
+- Environment: Native mobile tests with controlled server responses.
+- Known gaps: Physical network changes require separate device verification.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1045b"></a>
+#### MUS-SPEC-23-1045B: chat rows keep the title prominent, deduplicate repeated context and retain full accessible status
+
+- Precondition: A phone has a session with a hosted assistant.
+- Action: Interrupt and resume the hosted connection.
+- Expected result: Show each context label once and keep the full row accessible.
+- Test: `packages/mobile/tests/chats-screen.test.tsx::chat rows keep the title prominent, deduplicate repeated context and retain full accessible status`
+- Environment: Native mobile tests with controlled server responses.
+- Known gaps: Physical network changes require separate device verification.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1045c"></a>
+#### MUS-SPEC-23-1045C: terminal presents a compact session header and clears only the local output
+
+- Precondition: A phone has a session with a hosted assistant.
+- Action: Interrupt and resume the hosted connection.
+- Expected result: Clear local output without modifying the remote shell.
+- Test: `packages/mobile/tests/terminal-screen.test.tsx::terminal presents a compact session header and clears only the local output`
+- Environment: Native mobile tests with controlled server responses.
+- Known gaps: Physical network changes require separate device verification.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1052a"></a>
+#### MUS-SPEC-23-1052A: folder ids remain stable and paths stay private
+- Precondition: A paired phone sees folders, including a missing folder.
+- Action: List folders over the mobile bridge.
+- Expected result: Stable ids and names are returned while absolute paths and missing folders are withheld.
+- Test: `packages/agent-app/tests/mobile-326.test.ts::a paired phone lists stable folder ids without exposing paths`
+- Environment: Paired mobile bridge test.
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1048a"></a>
+#### MUS-SPEC-23-1048A: paired phone provider switching is scoped
+- Precondition: A chat has an available and an unavailable provider choice.
+- Action: Select the available provider and attempt the unavailable choice.
+- Expected result: The available choice is selected and the unavailable one is refused.
+- Test: `packages/agent-app/tests/mobile-326.test.ts::a paired phone switches a chat to an available provider and refuses unavailable saved choices`
+- Environment: Paired mobile bridge test.
+- Known gaps: Provider credentials remain on the desktop.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1049d"></a>
+#### MUS-SPEC-23-1049D: paired phone agent profile prompt is project scoped
+- Precondition: A project chat has an active agent member.
+- Action: Read the profile and update its prompt.
+- Expected result: Only that project member changes and read-only access cannot write.
+- Test: `packages/agent-app/tests/mobile-326.test.ts::a paired phone reads one project agent profile and updates only that agent prompt`
+- Environment: Paired mobile bridge test.
+- Known gaps: No hosted project roster write is exposed yet.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1053a"></a>
+#### MUS-SPEC-23-1053A: project overview is scoped
+- Precondition: A paired phone can see one Project.
+- Action: Open its overview.
+- Expected result: Roster, context, memory, ledger, schedules and automations contain only that Project's rows.
+- Test: `packages/agent-app/tests/mobile-326.test.ts::a paired phone opens a project overview scoped to that project`
+- Environment: Paired mobile bridge test.
+- Known gaps: Physical background refresh needs device verification.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1056a"></a>
+#### MUS-SPEC-23-1056A: agent avatars are deterministic
+- Precondition: Common agent names are rendered at compact sizes.
+- Action: Render the avatar identities repeatedly.
+- Expected result: Each name maps to a stable distinct character identity.
+- Test: `packages/mobile/tests/agent-avatar.test.tsx::agent avatars give common agents distinct deterministic character identities at compact sizes`
+- Environment: Mobile component test.
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1049b"></a>
+#### MUS-SPEC-23-1049B: project chat mentions group selected agents
+- Precondition: A Project chat has agent mentions enabled.
+- Action: Select agents and send a mention.
+- Expected result: The draft includes each selected agent once and the grouped request is sent once.
+- Test: `packages/mobile/tests/chat-v3.test.tsx::project chat mention affordance appends to the draft and groups selected agents once`
+- Environment: Mobile component test.
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1046b"></a>
+#### MUS-SPEC-23-1046B: hosted assistant listing has a safe fallback
+- Precondition: A hosted server does not recognize the assistant listing command.
+- Action: Request assistants.
+- Expected result: The client falls back to a scoped snapshot.
+- Test: `packages/mobile/tests/hosted-client.test.ts::hosted assistant listing falls back only when an older server rejects the listing command`
+- Environment: Hosted client test with controlled RPC responses.
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1048c"></a>
+#### MUS-SPEC-23-1048C: hosted model selection hides unavailable choices
+- Precondition: A hosted server lists available and hidden models.
+- Action: List models and select one.
+- Expected result: Only available visible models are returned and selection uses authenticated RPC.
+- Test: `packages/mobile/tests/hosted-client.test.ts::hosted model selection lists only available models and updates the selected assistant`
+- Environment: Hosted client test with controlled RPC responses.
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1048b"></a>
+#### MUS-SPEC-23-1048B: model chooser searches provider models
+- Precondition: Multiple provider models are available.
+- Action: Search and select a model.
+- Expected result: The current model is marked and the selected provider model is returned.
+- Test: `packages/mobile/tests/model-chooser.test.tsx::model chooser searches, marks the current model and selects a new provider model`
+- Environment: Mobile component test.
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1054a"></a>
+#### MUS-SPEC-23-1054A: model sheet expands one provider
+- Precondition: More than one provider is listed.
+- Action: Open and expand a provider.
+- Expected result: All providers remain discoverable and one provider expands at a time.
+- Test: `packages/mobile/tests/model-chooser.test.tsx::the model sheet presents every provider before expanding one provider at a time`
+- Environment: Mobile component test.
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1049c"></a>
+#### MUS-SPEC-23-1049C: Project deep links do not fall back
+- Precondition: A requested Project is present or absent on the selected computer.
+- Action: Open new chat from the Project link.
+- Expected result: The exact Project is selected; absence blocks creation.
+- Test: `packages/mobile/tests/new-chat-screen.test.tsx::a project deep link preselects the exact project and never falls back to another place`
+- Environment: Mobile component test.
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1052b"></a>
+#### MUS-SPEC-23-1052B: deleted folder deep links are refused
+- Precondition: A folder deep link points to a folder missing from the selected computer.
+- Action: Open new chat.
+- Expected result: Creation is refused without selecting a different place.
+- Test: `packages/mobile/tests/new-chat-screen.test.tsx::a folder deep link preselects the exact folder and refuses a deleted folder`
+- Environment: Mobile component test.
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1047a"></a>
+#### MUS-SPEC-23-1047A: phone home restores the last thread
+- Precondition: A phone has a last available thread.
+- Action: Return to phone home.
+- Expected result: The thread opens without rendering a second chats list.
+- Test: `packages/mobile/tests/phone-home.test.tsx::phone home returns to the last available thread without rendering another chats list`
+- Environment: Mobile component test.
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1047b"></a>
+#### MUS-SPEC-23-1047B: start conversation sends the first prompt
+- Precondition: A default model is available.
+- Action: Start a conversation with an initial prompt.
+- Expected result: The default model loads and the first prompt is sent.
+- Test: `packages/mobile/tests/start-conversation.test.tsx::start conversation loads the default model and sends the first prompt`
+- Environment: Mobile component test.
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1052c"></a>
+#### MUS-SPEC-23-1052C: sidebar sections remain distinct
+- Precondition: Folder, Project and ordinary chat names overlap.
+- Action: Open the workspace sidebar.
+- Expected result: Each item remains in its correct section.
+- Test: `packages/mobile/tests/workspace-menu.test.tsx::sidebar separates folders, projects and ordinary chats even when names match`
+- Environment: Mobile component test.
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1056b"></a>
+#### MUS-SPEC-23-1056B: wide window keeps compact sidebar
+- Precondition: The phone window is wide enough for a split layout.
+- Action: Resize between wide and drawer widths.
+- Expected result: The compact sidebar stays beside the conversation when wide and folds into a drawer when narrow.
+- Test: `packages/mobile/tests/workspace-menu.test.tsx::a wide window keeps a compact sidebar next to the conversation and folds back to a drawer`
+- Environment: Mobile component test.
+- Known gaps: Physical fold hardware remains outstanding.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1053b"></a>
+#### MUS-SPEC-23-1053B: project overview keeps real actions reachable
+- Precondition: The phone receives a Project overview with roster, context and chats.
+- Action: Open its sections and activate Tasks, chat and New chat.
+- Expected result: Real sections render and each action remains reachable.
+- Test: `packages/mobile/tests/project-overview.test.tsx::project overview renders real sections and keeps task, chat and new actions reachable`
+- Environment: Mobile component test with controlled connection responses.
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1057a"></a>
+#### MUS-SPEC-23-1057A: full-width phone navigation
+- Precondition: A phone chat is rendered at compact width.
+- Action: Open the sidebar and return to the thread.
+- Expected result: The thread stays mounted beneath full-width navigation.
+- Test: `packages/mobile/tests/workspace-menu.test.tsx::phone navigation leaves the composer full width and keeps the sidebar controls reachable`
+- Environment: Mobile component test.
+- Known gaps: Physical fold hardware remains outstanding.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1057b"></a>
+#### MUS-SPEC-23-1057B: independent New chat leaves folder scope
+- Precondition: A folder is open in the workspace sidebar.
+- Action: Press the fixed New chat action.
+- Expected result: Navigation opens New chat without carrying the folder scope.
+- Test: `packages/mobile/tests/workspace-menu.test.tsx::the fixed New chat button leaves a folder without inheriting its scope`
+- Environment: Mobile component test.
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1056c"></a>
+#### MUS-SPEC-23-1056C: Android workspace rejects unsafe targets before starting scrcpy
+
+- Precondition: An Android session request contains an invalid package.
+- Action: Android workspace rejects unsafe targets before starting scrcpy.
+- Expected result: Reject the request before starting the display.
+- Test: `packages/agent-app/tests/android-workspace.test.ts::Android workspace rejects unsafe targets before starting scrcpy`
+- Environment: Local automated tests with controlled inputs.
+- Known gaps: Live accounts and physical hardware require separate verification.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1057c"></a>
+#### MUS-SPEC-23-1057C: start conversation lets the person choose a provider model before sending without losing the prompt
+
+- Precondition: The conversation has an unsent prompt and several providers.
+- Action: start conversation lets the person choose a provider model before sending without losing the prompt.
+- Expected result: Keep the draft when changing the model.
+- Test: `packages/mobile/tests/start-conversation.test.tsx::start conversation lets the person choose a provider model before sending without losing the prompt`
+- Environment: Local automated tests with controlled inputs.
+- Known gaps: Live accounts and physical hardware require separate verification.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1057d"></a>
+#### MUS-SPEC-23-1057D: normal chat options never default to the first project
+
+- Precondition: The first available place is a Project.
+- Action: normal chat options never default to the first project.
+- Expected result: Create a standalone chat when no location was selected.
+- Test: `packages/mobile/tests/new-chat-screen.test.tsx::normal chat options never default to the first project`
+- Environment: Local automated tests with controlled inputs.
+- Known gaps: Live accounts and physical hardware require separate verification.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1057e"></a>
+#### MUS-SPEC-23-1057E: inward swipes open the corresponding chat pane and leave scroll and mid-screen gestures alone
+
+- Precondition: A phone displays a conversation.
+- Action: inward swipes open the corresponding chat pane and leave scroll and mid-screen gestures alone.
+- Expected result: Open the matching pane only on inward horizontal edge gestures.
+- Test: `packages/mobile/tests/chat-edges.test.tsx::inward swipes open the corresponding chat pane and leave scroll and mid-screen gestures alone`
+- Environment: Local automated tests with controlled inputs.
+- Known gaps: Live accounts and physical hardware require separate verification.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1046a"></a>
+#### MUS-SPEC-23-1046A: scoped hosted agent list
+
+- Precondition: A member has access to one named agent and lacks access to a second.
+- Action: Request the hosted agent catalog.
+- Expected result: Only the visible agent summary returns, without draft contents or ordinary chats.
+- Test: `packages/server/tests/policy.test.ts::server assistant listing is chat-scoped and omits ordinary chat data`
+- Environment: Local server policy tests.
+- Known gaps: Hosted deployment has a separate lifecycle.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1064a"></a>
+#### MUS-SPEC-23-1064A: group thread shows scoped replies, stages, depth and agent profile actions
+
+- Precondition: A mobile timeline contains multiple requests.
+- Action: Open one group thread.
+- Expected result: Show scoped replies with authors and stage indicators.
+- Test: `packages/mobile/tests/group-thread.test.tsx::group thread shows scoped replies, stages, depth and agent profile actions`
+- Environment: Local test harness with controlled inputs.
+- Known gaps: Live accounts and packaged releases require separate testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1058e"></a>
+#### MUS-SPEC-23-1058E: hosted assistant shows scoped connected source health with honest labels
+
+- Precondition: A hosted agent reports account activity.
+- Action: Open its profile and close it.
+- Expected result: Only the selected agent’s connection information is displayed.
+- Test: `packages/mobile/tests/hosted-screen.test.tsx::hosted assistant shows scoped connected source health with honest labels`
+- Environment: Local test harness with controlled inputs.
+- Known gaps: Live accounts and packaged releases require separate testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1062a"></a>
+#### MUS-SPEC-23-1062A: a phone changes the selected agent avatar without losing the current draft
+
+- Precondition: A phone has an unsent draft.
+- Action: Select a character in the agent profile.
+- Expected result: Save the avatar without losing the draft.
+- Test: `packages/mobile/tests/hosted-screen.test.tsx::a phone changes the selected agent avatar without losing the current draft`
+- Environment: Local test harness with controlled inputs.
+- Known gaps: Live accounts and packaged releases require separate testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1066a"></a>
+#### MUS-SPEC-23-1066A: untagged project messages use the lead and preserve drafts when no lead is available
+
+- Precondition: A phone opens a team conversation.
+- Action: Send text with and without a resolved lead.
+- Expected result: Use the lead and retain an unresolved draft for correction.
+- Test: `packages/mobile/tests/chat-screen.test.tsx::untagged project messages use the lead and preserve drafts when no lead is available`
+- Environment: Local test harness with controlled inputs.
+- Known gaps: Live accounts and packaged releases require separate testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1065a"></a>
+#### MUS-SPEC-23-1065A: project board filters status lanes and opens actual task conversations
+
+- Precondition: A project has task conversations in several states.
+- Action: Filter and select a task.
+- Expected result: Open the linked conversation.
+- Test: `packages/mobile/tests/project-board.test.tsx::project board filters status lanes and opens actual task conversations`
+- Environment: Local test harness with controlled inputs.
+- Known gaps: Live accounts and packaged releases require separate testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1066b"></a>
+#### MUS-SPEC-23-1066B: a paired phone resolves the current lead at delivery and never replays a message after leadership changes
+
+- Precondition: A paired phone reads a lead before leadership changes.
+- Action: Deliver the plain message and retry it after restoring the original lead.
+- Expected result: Use the current eligible lead for first delivery and preserve one ticket across retries.
+- Test: `packages/agent-app/tests/mobile-326.test.ts::a paired phone resolves the current lead at delivery and never replays a message after leadership changes`
+- Environment: Local test harness with controlled inputs.
+- Known gaps: Live accounts and packaged releases require separate testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1067c"></a>
+#### MUS-SPEC-23-1067C: the ticket board keeps implemented work in review and opens evidence for the selected run
+
+- Precondition: A project has an implemented ticket awaiting verification.
+- Action: Filter the board by review status and open its changed file.
+- Expected result: The ticket stays in review and opens its own recorded file without a write action.
+- Test: `packages/mobile/tests/projects.test.tsx::the ticket board keeps implemented work in review and opens evidence for the selected run`
+- Environment: Local test harness with controlled inputs.
+- Known gaps: Live accounts and packaged releases require separate testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1067a"></a>
+#### MUS-SPEC-23-1067A: recorded project review reads through the project command and hides write controls
+
+- Precondition: An acting phone opens a past change.
+- Action: Review the recorded diff and check controls and swipe targets.
+- Expected result: Use the ticket-specific request and keep historical review read-only.
+- Test: `packages/mobile/tests/diff-screen.test.tsx::recorded project review reads through the project command and hides write controls`
+- Environment: Local test harness with controlled inputs.
+- Known gaps: Live accounts and packaged releases require separate testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1067b"></a>
+#### MUS-SPEC-23-1067B: a read-only phone opens a ticket’s recorded patch after another edit and rejects unrelated scopes
+
+- Precondition: An authorized read-only phone has a Git-backed project with a recorded task.
+- Action: Change the file after completion, then request the historical change and try unrelated scopes.
+- Expected result: Return highlighted historical code only for a matching project, task, run, chat and file.
+- Test: `packages/agent-app/tests/mobile-326.test.ts::a read-only phone opens a ticket’s recorded patch after another edit and rejects unrelated scopes`
+- Environment: Local test harness with controlled inputs.
+- Known gaps: Live accounts and packaged releases require separate testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1070b"></a>
+#### MUS-SPEC-23-1070B: ticket decisions track access, require a note for changes and confirm the current review
+
+- Precondition: A phone opens a ticket read-only.
+- Action: Grant acting access and confirm approval.
+- Expected result: Update controls live, require feedback for changes and send the scoped decision once.
+- Test: `packages/mobile/tests/projects.test.tsx::ticket decisions track access, require a note for changes and confirm the current review`
+- Environment: Local test harness with controlled inputs.
+- Known gaps: Live accounts and packaged releases require separate testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1070a"></a>
+#### MUS-SPEC-23-1070A: paired ticket decisions require acting access and one fresh review per stage
+
+- Precondition: A ticket is awaiting a human decision.
+- Action: Submit a read-only, stale or duplicate decision and one valid decision.
+- Expected result: Only the fresh acting decision succeeds once.
+- Test: `packages/agent-app/tests/mobile-326.test.ts::paired ticket decisions require acting access and one fresh review per stage`
+- Environment: Local test harness with controlled inputs.
+- Known gaps: Live accounts and packaged releases require separate testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1072a"></a>
+#### MUS-SPEC-23-1072A: phone chat titles keep folder-relative context without exposing the host path
+
+- Precondition: A chat title includes a Linux checkout path.
+- Action: Send the chat list to a phone.
+- Expected result: Keep the relative filename and remove the full checkout path.
+- Test: `packages/agent-app/tests/mobile-phase3-326.test.ts::phone chat titles keep folder-relative context without exposing the host path`
+- Environment: Local test harness with controlled inputs.
+- Known gaps: Live accounts and packaged releases require separate testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1073a"></a>
+#### MUS-SPEC-23-1073A: long provider names leave room for Options and keep the full model accessible
+
+- Precondition: New chat shows a long model and provider.
+- Action: Open Options and then open the model chooser.
+- Expected result: Reserve the Options target while the model label shrinks and remains accessible.
+- Test: `packages/mobile/tests/start-conversation.test.tsx::long provider names leave room for Options and keep the full model accessible`
+- Environment: Local test harness with controlled inputs.
+- Known gaps: Live accounts and packaged releases require separate testing.
 - Evidence: UNVERIFIED

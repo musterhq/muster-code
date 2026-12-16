@@ -218,3 +218,18 @@ button.dash-agent-task:hover { background: var(--bg-hover); }
 .task-saved-form .ws-input { flex: 1; min-width: 0; }
 .task-card-tags { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
 @media (min-width: 900px) { .task-filter-cols:has(> :nth-child(4)) { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.task-card-open { display:flex; flex-direction:column; align-items:stretch; text-align:left; gap:7px; color:var(--text); width:100%; padding:0; min-width:0; }
+.task-card-owner { display:inline-flex; gap:6px; align-items:center; color:var(--text-dim); font-size:var(--fs-12); padding:3px 6px 3px 0; border-radius:var(--radius-8); }
+.task-card-owner:hover { color:var(--text); background:var(--bg-hover); }
+.team-dialog.conversation-board { width:min(1360px,96vw); height:min(840px,90vh); display:flex; flex-direction:column; position:fixed; gap:12px; max-width:none; }
+.conversation-board .close-board { position:absolute; top:15px; right:18px; }
+.conversation-board .task-col:has(.task-card) {order:-1}
+.conversation-board .task-board {grid-auto-columns:minmax(265px,1fr)}
+.conversation-board .task-col {border:0;border-radius:var(--radius-16)}
+.conversation-board .task-card {padding:13px;border-radius:var(--radius-12);gap:10px;flex:none}
+.conversation-board .task-card-open {font-weight:500;font-size:var(--fs-14);line-height:1.4}
+.conversation-board .task-card-title { -webkit-line-clamp:3 }
+.conversation-board .task-col-body {gap:9px}
+.conversation-board .task-col:not(:has(.task-card)):is([data-status="backlog"],[data-status="cancelled"],[data-status="blocked"]) {display:none}
+.conversation-board .task-col:has(.task-card) {order:0}
+.conversation-board .task-col[data-status="in_review"] .task-col-head svg {color:var(--warn)}

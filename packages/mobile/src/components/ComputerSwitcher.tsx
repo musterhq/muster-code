@@ -15,7 +15,11 @@ export function computerStatus(view: ComputerView, now = Date.now()): string {
     case 'relay': return 'Connected · Relay';
     case 'connecting': return 'Connecting…';
     case 'reconnecting': return 'Reconnecting… · sends wait in the outbox';
-    case 'offline': return `Offline${view.downSince ? ` · last seen ${ago(new Date(view.downSince).toISOString(), now)} ago` : ''} · shows cached chats`;
+    case 'offline': {
+      const elapsed=view.downSince ? ago(new Date(view.downSince).toISOString(),now) : null;
+      const when=elapsed==='now'?'just now':elapsed ? elapsed+' ago' : '';
+      return 'Offline'+(when?' · last seen '+when:'')+' · shows cached chats';
+    }
     case 'revoked': return 'This phone was removed on the computer';
   }
 }

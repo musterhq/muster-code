@@ -1,4 +1,4 @@
-import {MusterMark} from '../components/MusterMark';
+import {MenuButton,AssistantShortcut} from '../components/WorkspaceMenu';
 /** The Chats tab (v3): the large title with the computer line under it (it opens the computer switcher) and New chat in a
  *  glass capsule, over the chat list of the chosen computer, or of every computer when Show all computers together is on. */
 import {useState, type ReactElement} from 'react';
@@ -43,12 +43,15 @@ export function LargeTitle({title, children, actions}: {title: string; children?
   const insets = useSafeAreaInsets();
   return (
     <View style={[styles.top, {paddingTop: insets.top + space.s}]}>
-      <View style={[styles.bar,{justifyContent:"space-between"}]}><MusterMark size={26}/>
+      <View style={[styles.bar,{justifyContent:"space-between"}]}><MenuButton/>
         {actions?.length ? <Glass radius={size.glassCircle / 2} style={styles.capsule}>
           {actions.map(action => <Pressable key={action.label} accessibilityRole="button" accessibilityLabel={action.label} hitSlop={4} onPress={action.onPress} style={styles.action}><Icon name={action.icon} size={21} color={c.text} /></Pressable>)}
         </Glass> : null}
       </View>
-      <Text style={styles.title} accessibilityRole="header">{title}</Text>
+      <View style={styles.heading}>
+        <Text style={styles.title} accessibilityRole="header">{title}</Text>
+        {title==='Chats'?<AssistantShortcut/>:null}
+      </View>
       {children ? <View style={styles.sub}>{children}</View> : null}
     </View>
   );
@@ -93,7 +96,8 @@ const useStyles = themed(c => StyleSheet.create({
   bar: {minHeight: size.glassCircle, flexDirection: 'row', justifyContent: 'flex-end'},
   capsule: {flexDirection: 'row', height: size.glassCircle, paddingHorizontal: 4},
   action: {width: 40, height: size.glassCircle, alignItems: 'center', justifyContent: 'center'},
-  title: {color: c.text, ...type.largeTitle, letterSpacing: 0.37},
+  heading:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:space.s},
+  title: {flexShrink:1,color: c.text, ...type.largeTitle, letterSpacing: 0.37},
   sub: {marginTop: 2},
   center: {flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.m, padding: space.xl, paddingTop: 48},
   emptyTitle: {color: c.text, ...type.title2, marginTop: space.l},

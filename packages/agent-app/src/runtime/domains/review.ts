@@ -1,8 +1,9 @@
+import {entryHash,type Body} from '../turn-ledger.ts';
 import { promises as fs } from 'node:fs';
 import type { Folder } from '../../shared/protocol.ts';
 import type { ReviewBaseline } from '../../shared/domains/review-protocol.ts';
 import { captureBaseline, ReviewBaselineStore } from '../review-baseline.ts';
-import { parseBaseline, reviewChanges, reviewFileDiff, stageAll, stageHunk, undoFile, undoHunk } from '../review.ts';
+import { git, parseBaseline, reviewChanges, reviewFileDiff, stageAll, stageHunk, undoFile, undoHunk } from '../review.ts';
 import type { DomainContext, DomainModule } from './types.ts';
 import { samePath } from '../../shared/path-normalize.ts';
 
@@ -86,6 +87,33 @@ export function createReviewDomain(context: DomainContext): DomainModule {
   });
   return {
     handlers: {
+      'review.recordedFile':async input=>{
+        const chatId=text(input.chatId,'chat',128),projectId=text(input.projectId,'project',128);
+        const runId=text(input.runId,'run',128),path=text(input.path,'path');
+        const chat=context.store.chat(chatId);
+        const info=baselines().get(runId);
+        if(!chat?.folderId||chat.projectId!==projectId||info?.chatId!==chatId||info.folderId!==chat.folderId)
+          throw Error('That run is not available in this project folder.');
+        const target=folder(chat.folderId);
+        const row=context.db().prepare('SELECT body,prev_hash,hash FROM turn_ledger WHERE chat_id=? AND project_id=? AND run_id=?').get(chatId,projectId,runId) as {body:string;prev_hash:string;hash:string}|undefined;
+        if(!row)throw Error('This run has no local receipt.');
+        const receipt=JSON.parse(row.body) as Body;
+        if(receipt.runId!==runId||receipt.chatId!==chatId||receipt.projectId!==projectId||entryHash(row.prev_hash,receipt)!==row.hash)
+          throw Error('Could not verify the recorded change.');
+        const file=receipt.files?.find(item=>item.path===path);
+        if(!file)throw Error('This path was not recorded for the selected run.');
+        const read=async(oid:string|null)=>{
+          if(oid===null)return '';
+          if(!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(oid))throw Error('Invalid recorded version.');
+          const result=await git(target.path,['cat-file','blob',oid]);
+          if(!result.ok)throw Error('Git no longer has this version. Open the run to see its recorded output.');
+          if(result.stdout.includes(0))throw Error('This file contains binary data.');
+          if(result.stdout.length>512*1024)throw Error('This version exceeds the 512 KB preview limit.');
+          return result.stdout.toString('utf8');
+        };
+        const [before,after]=await Promise.all([read(file.before),read(file.after)]);
+        return {before,after};
+      },
       'review.baselines': async input => { const chatId = text(input.chatId, 'chat', 128); await withChat(chatId); return baselines().list(chatId); },
       'review.changes': async input => {
         const target = folder(input.folderId), baseline = parseBaseline(input.baseline);

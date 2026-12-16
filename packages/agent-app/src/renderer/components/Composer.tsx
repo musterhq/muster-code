@@ -1,3 +1,4 @@
+import {AgentPortrait} from './AgentPortrait';
 import {DEFAULT_AGENT_ID,type ProjectMember} from '../../shared/domains/project-team-protocol';
 import { ArrowUp, AtSign, BookmarkPlus, Boxes, Brain, Check, ChevronDown, CircleAlert, CircleDot, Cpu, FilePlus, FileText, Folder, FolderKanban, Gauge, GitBranch, GitCompare, Globe, Goal, Lightbulb, LoaderCircle, MessageSquarePlus, Monitor, MessagesSquare, Mic, Paperclip, PenLine, Pencil, Plus, Search, Server, Shrink, Sparkles, Square, SquarePen, SquareTerminal, X, type LucideIcon } from 'lucide-react';
 import { MemoryRecallChip } from './MemoryRecallChip';
@@ -170,6 +171,7 @@ export function useMentionEntries(folderId: string | undefined, query: string, e
   return empty ? { entries: root && root.folderId === folderId ? root.entries : null, loading: false, error: '' } : search;
 }
 
+export function shouldRouteToProjectLead(input:{group:boolean;recipients:number;hasAttachments:boolean;hasContext:boolean;hasChips:boolean}):boolean{return input.group&&input.recipients===0&&!input.hasAttachments&&!input.hasContext&&!input.hasChips;}
 export function Composer({ chat }: { chat: Chat }): React.ReactElement {
   const state = useStoreSlice('composerDrafts','followUpMode','plugins','providers','screen','sendErrors','sending','settings','skills','snapshot');
   // The transcript streams several patches a second: read only the narrow facts the composer renders (see tests/chat-render-bounds-dom.tsx).
@@ -329,6 +331,7 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
   const mention = popoverBlocked || slash || chipAtCaret ? null : readMentionQuery(text, caret);
   const mentionQuery = mention?.query ?? '';
   const [roster,setRoster]=useState<ProjectMember[]>([]);
+  const [lead,setLead]=useState<{group:boolean;lead?:{id:string;name:string;avatar?:string};reason?:string}>({group:false});
   const [tags,setTags]=useState<{chatId:string;member:ProjectMember}[]>([]);
   const groupSending=useRef(false);
   const mentionProject=mention&&project&&!project.archived&&(project.primaryFolderId??project.folderIds[0])===chat.folderId?project.id:null;
@@ -339,6 +342,9 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
     },()=>{if(live)setRoster([]);});
     return ()=>{live=false;};
   },[mentionProject]);
+  const [leadVersion,refreshLead]=useState(0);
+  useEffect(()=>{const reload=()=>refreshLead(v=>v+1);window.addEventListener('muster:lead-changed',reload);return()=>window.removeEventListener('muster:lead-changed',reload);},[]);
+  useEffect(()=>{let live=true; if(!project||project.archived){setLead({group:false});return()=>{live=false;};} void invoke('project.team.lead',{chatId:chat.id,projectId:project.id}).then(result=>{if(live)setLead(result??{group:false});},()=>{if(live)setLead({group:false});}); return()=>{live=false;};},[chat.id,project?.id,project?.archived,leadVersion]);
   const recipients=tags.filter(t=>{
     if(t.chatId!==chat.id||t.member.projectId!==project?.id)return false;
     const token='@'+t.member.name;
@@ -381,6 +387,19 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
     setCaret(caretAfter); setSelection({ start: caretAfter, end: caretAfter });
     requestAnimationFrame(() => { if (input.current) { input.current.focus(); input.current.setSelectionRange(caretAfter, caretAfter); } });
   };
+  useEffect(()=>{
+    if(!project||project.archived)return;
+    const message=(event:Event)=>{
+      const member=(event as CustomEvent<ProjectMember>).detail;
+      if(!member||member.projectId!==project.id||member.revokedAt||member.pausedAt||member.pendingAt)return;
+      if(!recipients.some(r=>r.member.id===member.id)){
+        setTags(prev=>[...prev.filter(t=>t.chatId===chat.id&&t.member.id!==member.id),{chatId:chat.id,member}]);
+        replaceRange(0,0,'@'+member.name+' ');
+      }else input.current?.focus();
+    };
+    window.addEventListener('muster:message-member',message);
+    return()=>window.removeEventListener('muster:message-member',message);
+  },[chat.id,project?.id,project?.archived,text,tags]);
   const restoreCaret = () => {
     const saved = savedSelection.current; savedSelection.current = null;
     requestAnimationFrame(() => { const field = input.current; if (!field) return; field.focus(); if (saved) field.setSelectionRange(Math.min(saved.start, field.value.length), Math.min(saved.end, field.value.length)); });
@@ -564,7 +583,7 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
   const submit = () => {
     // While the agent waits on a question, the composer text is its custom answer (the arrow is Next/Submit too).
     if (questionFlow && !questionFlow.collapsed) { void answerQuestion(); return; }
-    if(recipients.length&&project){
+    if(project&&(recipients.length||(!text.trimStart().startsWith('/')&&!running&&text.trim()&&shouldRouteToProjectLead({group:lead.group,recipients:recipients.length,hasAttachments:!!attachments.length,hasContext:!!contextChips.length,hasChips:!!chips.length})))){
       if(groupSending.current||composing.current||sending)return;
       if(running||recoveryNeeded||chat.archived){flash('Wait for this chat to finish before sending to agents.');return;}
       if(attachments.length||contextChips.length||chips.length){flash('Send agent mentions separately from files and tools.');return;}
@@ -1040,7 +1059,7 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
     const tools: MenuRow[] = sketchScore === null || chat.archived ? [] : [{ key: 'tool:sketch', section: 'Tools', label: 'Sketch', description: 'Draw a sketch', icon: <PenLine size={15} />, score: sketchScore,
       run: () => { if (mentionRange) replaceRange(mentionRange.start, mentionRange.end, ''); openSketch(); } }];
     const agents:MenuRow[]=!mentionProject?[]:roster.filter(m=>m.projectId===mentionProject&&m.name.toLowerCase().includes(q.toLowerCase())).slice(0,8).map(member=>({
-      key:'agent:'+member.id,section:'Project agents',label:member.name,description:member.title||'Agent',icon:<AtSign size={15}/>,score:0,
+      key:'agent:'+member.id,section:'Project agents',label:member.name,description:member.title||'Agent',icon:<AgentPortrait name={member.name} avatar={member.avatar} size={22}/>,score:0,
       run:()=>{if(!mentionRange)return;
         setTags(prev=>[...prev.filter(t=>t.chatId===chat.id&&t.member.id!==member.id),{chatId:chat.id,member}]);
         replaceRange(mentionRange.start,mentionRange.end,'@'+member.name+' ');
@@ -1226,7 +1245,12 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
       <button type="button" aria-label="Discard paste" onClick={() => { setLargePaste(null); input.current?.focus(); }}><X size={12} /></button>
     </div>}
     <ContextStrip chips={shownContext} onRemove={id => { setContext(current => current.filter(chip => chip.id !== id)); requestAnimationFrame(() => input.current?.focus()); }} onOpenSource={openContextSource} />
-    {recipients.length>0&&<div className="group-recipients" role="status"><AtSign size={14}/>{recipients.map(t=>t.member.name).join(', ')} · Read only</div>}
+    {recipients.length>0&&<div className="group-recipients" role="status">{recipients.map(({member})=><React.Fragment key={member.id}><AgentPortrait name={member.name} avatar={member.avatar} size={22}/>{member.name}</React.Fragment>)} · Read only</div>}
+    {lead.group&&!recipients.length&&<button type="button" className="group-recipients group-lead" onClick={()=>window.dispatchEvent(new CustomEvent('muster:open-member',{detail:lead.lead?.id}))}>
+      <AgentPortrait name={lead.lead?.name??'Project lead'} avatar={lead.lead?.avatar} size={22}/>
+      <span>{lead.lead?'To '+lead.lead.name:'Choose a project lead'}</span>
+      {lead.lead&&<small>Project lead</small>}
+    </button>}
     <div className={`composer-field${tokenRanges.length ? ' has-chips' : ''}`} onMouseMove={onFieldMouseMove} onMouseLeave={() => setChipHover(null)}>
       {tokenRanges.length > 0 && <ChipMirror text={text} ranges={tokenRanges} selected={selection} plugins={state.plugins.value ?? []} mirror={mirror} hint={promptHint || undefined} />}
       <textarea ref={input} dir="auto" data-testid="composer-input" className={`composer-input${answering && questionFlow!.question.isSecret ? ' is-secret' : ''}`} aria-label={answering ? 'Answer' : 'Message'} readOnly={chat.archived}

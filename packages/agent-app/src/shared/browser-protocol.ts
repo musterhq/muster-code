@@ -104,8 +104,14 @@ export function browserAddress(value:string):string {
 
 /** A scoped profile keeps one folder's or Project's sign-ins away from every other scope.
  * Project wins over folder: a Project spans folders and is the identity the user works in. */
-export function browserScopeProfile(scope:{folderId?:string|null; projectId?:string|null}|null|undefined):string {
+export function browserScopeProfile(scope:{id?:string;assistant?:boolean;folderId?:string|null; projectId?:string|null}|null|undefined):string {
   const id=(prefix:string,value:string)=>`${prefix}-${value.replace(/[^a-zA-Z0-9_-]/g,'_')}`.slice(0,64);
+  // Identity never follows a rename, model switch or a shared project folder.
+  // Reject an invalid ID rather than sanitizing two private identities into one.
+  if(scope?.assistant){
+    if(!scope.id||!/^[a-zA-Z0-9_-]{1,54}$/.test(scope.id))throw Error('Invalid private agent profile.');
+    return 'assistant-'+scope.id;
+  }
   if(scope?.projectId) return id('project',scope.projectId);
   if(scope?.folderId) return id('folder',scope.folderId);
   return 'personal';

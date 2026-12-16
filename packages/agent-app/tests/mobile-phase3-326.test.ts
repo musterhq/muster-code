@@ -364,3 +364,11 @@ test('a message or steer the computer already took is answered as sent when the 
   release();
   assert.equal(steers.filter(text => text.includes('also delete them later')).length, 1, 'the steer reaches the agent once');
 });
+
+import {mobileChats} from '../src/runtime/mobile/bridge.ts';
+// Spec: MUS-SPEC-23-1072A (docs/spec/clauses/23-mobile.md#mus-spec-23-1072a)
+test('phone chat titles keep folder-relative context without exposing the host path',()=>{
+ const path='/home/runner/work/private';
+ const [chat]=mobileChats({folders:[{id:'f',path,name:'private'}],projects:[],chats:[{id:'c',folderId:'f',title:'Check '+path+'/file.ts'}]} as unknown as Parameters<typeof mobileChats>[0]);
+ assert.equal(chat?.title,'Check file.ts');
+});

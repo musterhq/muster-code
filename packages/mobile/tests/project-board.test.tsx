@@ -1,0 +1,5 @@
+import {fireEvent,render,screen} from '@testing-library/react-native';
+import {ProjectBoard} from '../src/components/ProjectBoard';
+const tasks=[{id:'w',title:'Task: Count orders',status:'running',updatedAt:new Date().toISOString(),needsYou:0},{id:'n',title:'Task: Review output',status:'waiting',updatedAt:new Date().toISOString(),needsYou:1},{id:'d',title:'Task: Ship report',status:'completed',updatedAt:new Date().toISOString(),needsYou:0}] as any;
+// Spec: MUS-SPEC-23-1065A (docs/spec/clauses/23-mobile.md#mus-spec-23-1065a)
+test('project board filters status lanes and opens actual task conversations',async()=>{const open=jest.fn();await render(<ProjectBoard tasks={tasks} onOpen={open}/>);expect(screen.getByText('Task: Count orders')).toBeTruthy();await fireEvent.press(screen.getByRole('tab',{name:'Needs you'}));expect(screen.getByText('Task: Review output')).toBeTruthy();expect(screen.queryByText('Task: Count orders')).toBeNull();await fireEvent.press(screen.getByRole('button',{name:'Open task Task: Review output'}));expect(open).toHaveBeenCalledWith('n');});

@@ -55,16 +55,18 @@ const row=(path:string)=>rows().find(el=>el.dataset.path===path)!;
 const selectedPaths=()=>rows().filter(el=>el.classList.contains('is-selected')).map(el=>el.dataset.path).sort();
 
 // Cmd-click toggles a file row into the selection instead of opening it.
-const modClick=clickEvt(row('README.md'),{metaKey:true,ctrlKey:false});await delay(20);
+const macSelection=/mac/i.test(globalThis.navigator?.platform||globalThis.navigator?.userAgent||'');
+const selectionKeys={metaKey:macSelection,ctrlKey:!macSelection};
+const modClick=clickEvt(row('README.md'),selectionKeys);await delay(20);
 assert.ok(modClick.defaultPrevented,'a modified click never falls through to the plain-click open behaviour');
-assert.ok(row('README.md').classList.contains('is-selected'),'Cmd-click visibly selects the row');
+assert.ok(row('README.md').classList.contains('is-selected'),'Modified click visibly selects the row');
 assert.equal(row('README.md').getAttribute('aria-selected'),'true');
 assert.equal(host.querySelector('.tree-selection-count')?.textContent,'1 selected');
 assert.equal(host.querySelector('[aria-live="polite"]')?.textContent,'1 file selected');
 
 // Cmd-click on a file inside the expanded subfolder adds to the SAME selection — proves it is shared
 // across the recursive FileTree instance for 'src', not local to whichever level was clicked.
-clickEvt(row('src/app.tsx'),{metaKey:true,ctrlKey:false});await delay(20);
+clickEvt(row('src/app.tsx'),selectionKeys);await delay(20);
 assert.deepEqual(selectedPaths(),['README.md','src/app.tsx'].sort(),'selection is shared across the recursive subfolder instance');
 assert.equal(host.querySelector('.tree-selection-count')?.textContent,'2 selected');
 
@@ -83,7 +85,7 @@ assert.ok(!host.querySelector('.tree-selection-bar'),'the batch bar disappears w
 assert.equal(host.querySelector('[aria-live="polite"]')?.textContent,'');
 
 // Shift+ArrowDown/Up from a focused row extends (or shrinks) the selection, moving focus with it.
-clickEvt(row('src'),{metaKey:true,ctrlKey:false});await delay(20); // anchor = src
+clickEvt(row('src'),selectionKeys);await delay(20); // anchor = src
 key(row('src'),{key:'ArrowDown',shiftKey:true});await delay(20);
 assert.deepEqual(selectedPaths(),['src','src/app.tsx'].sort(),'Shift+ArrowDown grows the range by one row');
 key(row('src/app.tsx'),{key:'ArrowDown',shiftKey:true});await delay(20);
@@ -106,7 +108,7 @@ key(row('README.md'),{key:'Escape'});await delay(20);
 assert.equal(selectedPaths().length,0);
 
 // --- Batch actions -------------------------------------------------------------------------------
-clickEvt(row('README.md'),{metaKey:true,ctrlKey:false});clickEvt(row('notes.md'),{metaKey:true,ctrlKey:false});await delay(20);
+clickEvt(row('README.md'),selectionKeys);clickEvt(row('notes.md'),selectionKeys);await delay(20);
 assert.equal(host.querySelector('.tree-selection-count')?.textContent,'2 selected');
 
 // Copy paths: clipboard.write (the same command the single-file "Copy relative path" action uses), newline-joined.
@@ -144,7 +146,7 @@ key(row('README.md'),{key:'Escape'});await delay(20);
 // A folder and a file inside it: the folder is trashed once, the nested file is not trashed separately.
 const trashes=()=>calls.filter(call=>call.command==='files.trash').map(call=>call.input.path);
 const trashedBefore=trashes().length;
-clickEvt(row('src'),{metaKey:true,ctrlKey:false});clickEvt(row('src/app.tsx'),{metaKey:true,ctrlKey:false});await delay(20);
+clickEvt(row('src'),selectionKeys);clickEvt(row('src/app.tsx'),selectionKeys);await delay(20);
 // ...but not while a file under the folder has unsaved edits: that folder is kept whole.
 store.setTabDirty('file:f:src/app.tsx',true);
 (host.querySelector('[aria-label="Delete selected files"]') as HTMLButtonElement).click();await delay(20);
@@ -159,7 +161,7 @@ assert.equal(host.querySelector('[role="tree"]')?.getAttribute('aria-multiselect
 store.setTabDirty('file:f:README.md',false);
 
 // A plain click keeps its ordinary behaviour (expand/collapse a folder) and drops any selection.
-clickEvt(row('notes.md'),{metaKey:true,ctrlKey:false});await delay(20);
+clickEvt(row('notes.md'),selectionKeys);await delay(20);
 assert.equal(host.querySelector('.tree-selection-count')?.textContent,'1 selected');
 const wasExpanded=row('src').getAttribute('aria-expanded');
 clickEvt(row('src'));await delay(40);

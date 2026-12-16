@@ -393,3 +393,46 @@ test('LinkedIn notices retain Gmail identity and the original sender restriction
    assert.equal(h.calls.length,0);
  }finally{inbox.close();}
 });
+
+// Spec: MUS-SPEC-14-1058D (docs/spec/clauses/14-agents-skills-plugins-and-automations.md#mus-spec-14-1058d)
+test('external inbox updates require agent approval and reach the paired phone once after restart',async t=>{
+  const {AssistantInbox}=await import('../src/runtime/automations/assistant-inbox.ts');
+  const {handle}=await import('../src/runtime/mobile/bridge.ts');
+  automationTiming.webhookPort=0;
+  const secrets=memorySecrets();automationTiming.secrets=()=>secrets;
+  const h=await wave2(t),chat=await h.s.invoke('chat.create',{assistantName:'Mira'});
+  const routine=async(approval:boolean)=>{
+    const automation=await h.s.invoke('automations.create',base(h,{
+      target:{kind:'chat',chatId:chat.id},prompt:'Summarize {{source}} {{account}} {{excerpt}}',
+      ext:ext({webhook:true,approval,variables:['source','account','excerpt'].map(name=>({name,required:true}))})
+    }));
+    return h.s.invoke('automations.webhook.rotate',{id:automation.id});
+  };
+  const unsafe=await routine(false);
+  for(const source of ['outlook','atlassian','imap']){
+    const res=await post(unsafe.url!,unsafe.secret,JSON.stringify({event_id:source+':12',source,account:'work',excerpt:'Release check'}));
+    assert.equal(res.status,422,source);
+  }
+  assert.equal(h.calls.length,0);
+  const hook=await routine(true);
+  const opts={file:join(h.dataDir,'inbox-1058.sqlite'),url:hook.url!,secret:hook.secret};
+  const initial=new AssistantInbox(opts);
+  try{assert.equal(initial.external('outlook','work','msg-42','team@example.test','Release check'),1);}
+  finally{initial.close();}
+  const inbox=new AssistantInbox(opts);
+  try{
+    assert.equal(await inbox.deliver(),1);
+    assert.equal(inbox.external('outlook','work','msg-42','team@example.test','Release check'),0);
+    const ctx={watch:()=>{},scrub:(value:string)=>value,access:()=> 'act',alive:()=>true,invoke:h.s.invoke.bind(h.s),snapshot:()=>h.s.invoke('app.snapshot',undefined)} as any;
+    const needs=(await handle(ctx,'needs.list',{}) as any).needs;
+    assert.equal(needs.length,1);assert.equal(needs[0].chatId,chat.id);
+    assert.match(needs[0].routine.prompt,/outlook work Release check/);
+    assert.equal(h.calls.length,0);
+    h.sayWhen(/Release check/,'Ready to review');
+    await handle(ctx,'routine.respond',{id:needs[0].itemId,approve:true});
+    await until(()=>h.calls.length===1,'approved watcher dispatch');
+    assert.equal(h.calls[0]?.chatId,chat.id);
+    await until(async()=>JSON.stringify(await handle(ctx,'chat.open',{id:chat.id,deltas:false})).includes('Ready to review'),'paired chat receives reply');
+    assert.equal(await inbox.deliver(),0);
+  }finally{inbox.close();}
+});

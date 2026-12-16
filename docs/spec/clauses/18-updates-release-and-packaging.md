@@ -14,6 +14,7 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-18-1051A](18-updates-release-and-packaging.md#mus-spec-18-1051a) | Reject mixed native architectures, failed verification and multiple packages. | [`the APK gate rejects mixed architectures, failed signing and ambiguous outputs`](../../../packages/agent-app/tests/release-gates.test.ts) |
 | [MUS-SPEC-18-479L](18-updates-release-and-packaging.md#mus-spec-18-479l) | An update never restarts Muster while a turn is running. | [`an update install waits for running work, says so once, and installs when it finishes`](../../../packages/agent-app/tests/auto-resume.test.ts) |
 | [MUS-SPEC-18-89A](18-updates-release-and-packaging.md#mus-spec-18-89a) | No package in the dependency report has the license UNKNOWN, and the license bundle records buffers as MIT with its source and the MIT terms. | [`no bundled dependency has an unknown license`](../../../packages/agent-app/tests/dependency-discipline.test.ts) |
 | [MUS-SPEC-18-561A](18-updates-release-and-packaging.md#mus-spec-18-561a) | After a failed first read a 15-second retry is scheduled, and when it runs the update status appears. | [`the update status is read again after a failed first read`](../../../packages/agent-app/tests/update-status-retry-dom.tsx) |
@@ -67,4 +68,15 @@ Boundaries:
 - Test: `packages/agent-app/tests/first-launch.test.cjs::new profiles count once through retries and updates`
 - Environment: Node, temporary profiles, SQLite on disk and a loopback HTTP server.
 - Known gaps: Clearing all app data creates a new profile. The count measures profiles, not people.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-18-1051a"></a>
+#### MUS-SPEC-18-1051A: the APK gate rejects mixed architectures, failed signing and ambiguous outputs
+
+- Precondition: A mobile testing package is ready for upload.
+- Action: Validate the architecture and signature before upload.
+- Expected result: Reject mixed native architectures, failed verification and multiple packages.
+- Test: `packages/agent-app/tests/release-gates.test.ts::the APK gate rejects mixed architectures, failed signing and ambiguous outputs`
+- Environment: Local test harness with controlled inputs.
+- Known gaps: Live accounts and packaged releases require separate testing.
 - Evidence: UNVERIFIED

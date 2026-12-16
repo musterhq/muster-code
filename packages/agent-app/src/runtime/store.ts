@@ -32,7 +32,7 @@ CREATE TABLE IF NOT EXISTS chats (
   id TEXT PRIMARY KEY, folder_id TEXT, project_id TEXT, title TEXT NOT NULL,
   pinned INTEGER NOT NULL DEFAULT 0, pin_order INTEGER, archived INTEGER NOT NULL DEFAULT 0,
   draft TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'idle',
-  updated_at TEXT NOT NULL, provider_thread_id TEXT, model TEXT NOT NULL,
+  updated_at TEXT NOT NULL, provider_thread_id TEXT, model TEXT NOT NULL, assistant_avatar TEXT,
   mode TEXT NOT NULL DEFAULT 'agent', error TEXT, provider_turn_id TEXT, recovery TEXT, permission_mode TEXT, provider_id TEXT NOT NULL DEFAULT '', provider_binding_id TEXT, provider_thread_provider_id TEXT, provider_thread_binding_id TEXT);
 CREATE TABLE IF NOT EXISTS timeline (
   seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE, chat_id TEXT NOT NULL,
@@ -59,7 +59,7 @@ ${SUBAGENT_ITEMS_SQL}
 `;
 
 interface ChatRow {
-  assistant?:number; assistant_instructions?:string;
+  assistant?:number; assistant_instructions?:string; assistant_avatar?:string;
   id: string; folder_id: string | null; project_id: string | null; title: string;
   pinned: number; pin_order: number | null; archived: number; draft: string; status: string; updated_at: string;
   provider_id: string; provider_binding_id: string | null; provider_thread_provider_id: string | null; provider_thread_binding_id: string | null; provider_thread_driver?: string | null; provider_thread_model?: string | null; provider_thread_id: string | null; provider_turn_id: string | null; recovery: string | null; model: string; mode: string; permission_mode: string | null; error: string | null;
@@ -74,7 +74,7 @@ interface TimelineRow {
 
 function rowToChat(row: ChatRow): Chat {
   return {
-    ...(row.assistant?{assistant:true as const,assistantInstructions:row.assistant_instructions??""}:{}),
+    ...(row.assistant?{assistant:true as const,assistantInstructions:row.assistant_instructions??"",...(row.assistant_avatar?{assistantAvatar:row.assistant_avatar}: {})}:{}),
     id: row.id,
     ...(row.folder_id ? { folderId: row.folder_id } : {}),
     ...(row.project_id ? { projectId: row.project_id } : {}),
@@ -201,6 +201,7 @@ export class AgentStore {
     // 1 while the next send must seed a fresh provider conversation with the visible history (a fork, or an edit that replaced turns).
     if (!chatColumns.some(c=>c.name==='assistant_instructions')) this.db.exec("ALTER TABLE chats ADD COLUMN assistant_instructions TEXT NOT NULL DEFAULT ''");
     if (!chatColumns.some(c=>c.name==='assistant')) this.db.exec('ALTER TABLE chats ADD COLUMN assistant INTEGER NOT NULL DEFAULT 0');
+    if (!chatColumns.some(c=>c.name==='assistant_avatar')) this.db.exec('ALTER TABLE chats ADD COLUMN assistant_avatar TEXT');
     if (!chatColumns.some(c=>c.name==='resume_digest')) this.db.exec('ALTER TABLE chats ADD COLUMN resume_digest INTEGER NOT NULL DEFAULT 0');
     // #910: 1 after the provider compacted its own thread, until a message that carried the ledger of earlier requests completes.
     if (!chatColumns.some(c=>c.name==='asks_due')) this.db.exec('ALTER TABLE chats ADD COLUMN asks_due INTEGER NOT NULL DEFAULT 0');
@@ -400,7 +401,7 @@ export class AgentStore {
     });
   }
 
-  createChat(input: { assistantName?:string; folderId?: string; projectId?: string; model: string; providerId?: string; mode: Chat['mode']; permissionMode?: Chat['permissionMode'] }): Chat {
+  createChat(input: { assistantName?:string; assistantAvatar?:string; folderId?: string; projectId?: string; model: string; providerId?: string; mode: Chat['mode']; permissionMode?: Chat['permissionMode'] }): Chat {
     return this.tx(() => {
       if (input.folderId && !this.folder(input.folderId)) throw new Error(`Unknown folder: ${input.folderId}`);
       if (input.projectId) {
@@ -415,8 +416,8 @@ export class AgentStore {
       }
       const id = randomUUID();
       this.db.prepare(
-        "INSERT INTO chats (id, folder_id, project_id, title, updated_at, model, mode, permission_mode, provider_id, title_source, assistant) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-      ).run(id, input.folderId ?? null, input.projectId ?? null, input.assistantName??DEFAULT_CHAT_TITLE, now(), input.model, input.mode, input.permissionMode ?? null, input.providerId ?? '',input.assistantName?'user':'default',input.assistantName?1:0);
+        "INSERT INTO chats (id, folder_id, project_id, title, updated_at, model, mode, permission_mode, provider_id, title_source, assistant, assistant_avatar) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      ).run(id, input.folderId ?? null, input.projectId ?? null, input.assistantName??DEFAULT_CHAT_TITLE, now(), input.model, input.mode, input.permissionMode ?? null, input.providerId ?? '',input.assistantName?'user':'default',input.assistantName?1:0,input.assistantAvatar??null);
       this.db.prepare("INSERT INTO meta (key, value) VALUES ('activeChatId', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(id);
       this.bumpVersion();
       return this.chat(id)!;
@@ -440,7 +441,7 @@ export class AgentStore {
     return !!this.db.prepare('SELECT 1 FROM chats WHERE COALESCE(scratch_workspace_id, id) = ? LIMIT 1').get(id);
   }
 
-  updateChat(id: string, patch: Partial<Pick<Chat, 'assistantInstructions' | 'title' | 'titleSource' | 'pinned' | 'archived' | 'draft' | 'model' | 'mode' | 'permissionMode' | 'status' | 'providerId' | 'providerBindingId'>> & {providerThreadId?:string|null; providerThreadProviderId?:string|null; providerThreadBindingId?:string|null; providerThreadDriver?:string|null; providerThreadModel?:string|null; providerTurnId?: string | null; recovery?: ChatRecovery | null; error?: string | null}): Chat {
+  updateChat(id: string, patch: Partial<Pick<Chat, 'assistantAvatar' | 'assistantInstructions' | 'title' | 'titleSource' | 'pinned' | 'archived' | 'draft' | 'model' | 'mode' | 'permissionMode' | 'status' | 'providerId' | 'providerBindingId'>> & {providerThreadId?:string|null; providerThreadProviderId?:string|null; providerThreadBindingId?:string|null; providerThreadDriver?:string|null; providerThreadModel?:string|null; providerTurnId?: string | null; recovery?: ChatRecovery | null; error?: string | null}): Chat {
     return this.tx(() => {
       const current = this.chat(id);
       if (!current) throw new Error(`Unknown chat: ${id}`);
@@ -450,7 +451,7 @@ export class AgentStore {
       const sets: string[] = activity ? ['updated_at = ?'] : [];
       const values: (string | number | null)[] = activity ? [now()] : [];
       const map: Record<string, string> = {
-        assistantInstructions:'assistant_instructions', title: 'title', draft: 'draft', model: 'model', mode: 'mode', permissionMode: 'permission_mode', status: 'status', error: 'error', providerId:'provider_id', providerBindingId:'provider_binding_id', providerThreadProviderId:'provider_thread_provider_id', providerThreadBindingId:'provider_thread_binding_id', providerThreadDriver:'provider_thread_driver', providerThreadModel:'provider_thread_model', providerThreadId: 'provider_thread_id', providerTurnId: 'provider_turn_id',
+        assistantInstructions:'assistant_instructions', assistantAvatar:'assistant_avatar', title: 'title', draft: 'draft', model: 'model', mode: 'mode', permissionMode: 'permission_mode', status: 'status', error: 'error', providerId:'provider_id', providerBindingId:'provider_binding_id', providerThreadProviderId:'provider_thread_provider_id', providerThreadBindingId:'provider_thread_binding_id', providerThreadDriver:'provider_thread_driver', providerThreadModel:'provider_thread_model', providerThreadId: 'provider_thread_id', providerTurnId: 'provider_turn_id',
       };
       for (const [key, column] of Object.entries(map)) {
         const value = (patch as Record<string, unknown>)[key];

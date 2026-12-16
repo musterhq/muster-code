@@ -11,7 +11,8 @@ import type { WorkspaceSnapshot, WorkspaceStatus, WorkspaceTask } from '../../sh
 import { PRIORITY_NAME, STATUS_LABEL, WORKSPACE_STATUSES } from '../../shared/domains/paperclip-protocol';
 import { NAMES } from '../../shared/workspace-names';
 import { invoke } from '../bridge';
-import { refreshWorkspace } from '../hubStore';
+import {AgentPortrait} from './AgentPortrait';
+import { openHub,refreshWorkspace } from '../hubStore';
 import { agoLabel, exactTime } from '../relativeTime';
 import { notifyError } from '../store';
 import { activeFilters, boardColumns, buildRows, filterTasks, GROUP_LABEL, labelOptions, loadSavedViews, loadView, MAX_SAVED_VIEWS, ownerOptions, PRIORITIES, QUICK_LABEL, saveView, SORT_LABEL, storeSavedViews, viewOf, type QuickFilter, type SavedView, type TaskGroup, type TaskRow, type TaskSort, type TaskViewState } from '../taskView';
@@ -30,13 +31,15 @@ export interface TaskListProps {
   scope: string;
   /** App-wide: tasks name their project and can be grouped by it. */
   showProject?: boolean;
+  boardFirst?:boolean;
+  onOpenAgent?:(id:string)=>void;
   onOpenTask: (id: string) => void;
   onNewTask?: () => void;
   emptyMessage?: string;
 }
 
-export function TaskList({ snapshot, tasks, scope, showProject = false, onOpenTask, onNewTask, emptyMessage }: TaskListProps): React.ReactElement {
-  const [view, setView] = useState<TaskViewState>(() => loadView(scope));
+export function TaskList({ snapshot, tasks, scope, boardFirst, onOpenAgent=id=>openHub('agent',id), showProject = false, onOpenTask, onNewTask, emptyMessage }: TaskListProps): React.ReactElement {
+  const [view, setView] = useState<TaskViewState>(() => boardFirst?{...loadView(scope),layout:'board'}:loadView(scope));
   useEffect(() => { saveView(scope, view); }, [scope, view]);
   const update = (patch: Partial<TaskViewState>) => setView(v => ({ ...v, ...patch }));
   const projectName = useMemo(() => { const names = new Map(snapshot.projects.map(p => [p.id, p.name])); return (id: string | null) => (id && names.get(id)) || ''; }, [snapshot.projects]);
@@ -118,7 +121,7 @@ export function TaskList({ snapshot, tasks, scope, showProject = false, onOpenTa
     </div>
     {visible.length === 0 ? <ResourceState kind="empty" message={emptyMessage ?? 'No tasks yet.'}>{onNewTask && <button type="button" className="settings-button" onClick={onNewTask}><Plus size={14}/>{NAMES.newTask}</button>}</ResourceState>
       : filtered.length === 0 ? <ResourceState kind="empty" compact message="No tasks match these filters."><button type="button" className="settings-button secondary" onClick={() => update(clearAll)}>Clear filters</button></ResourceState>
-      : view.layout === 'board' ? <TaskBoard tasks={filtered} sort={view.sort} showProject={showProject} projectName={projectName} onOpenTask={onOpenTask}/>
+      : view.layout === 'board' ? <TaskBoard onOpenAgent={onOpenAgent} snapshot={snapshot} tasks={filtered} sort={view.sort} showProject={showProject} projectName={projectName} onOpenTask={onOpenTask}/>
       : <TaskRows rows={buildRows(visible, filtered, view, projectName)} showProject={showProject} projectName={projectName} onOpenTask={onOpenTask} onToggle={id => update({ collapsed: toggle(view.collapsed, id) })}/>}
   </div>;
 }
@@ -155,7 +158,7 @@ function TaskRows({ rows, showProject, projectName, onOpenTask, onToggle }: { ro
 }
 
 /** Board: a column per status; drag a card to another column to move it (Muster tasks accept the moves they allow). */
-function TaskBoard({ tasks, sort, showProject, projectName, onOpenTask }: { tasks: WorkspaceTask[]; sort: TaskSort; showProject: boolean; projectName: (id: string | null) => string; onOpenTask: (id: string) => void }): React.ReactElement {
+function TaskBoard({ onOpenAgent,snapshot,tasks, sort, showProject, projectName, onOpenTask }: { onOpenAgent:(id:string)=>void;snapshot:WorkspaceSnapshot; tasks: WorkspaceTask[]; sort: TaskSort; showProject: boolean; projectName: (id: string | null) => string; onOpenTask: (id: string) => void }): React.ReactElement {
   const columns = useMemo(() => boardColumns(tasks, sort), [tasks, sort]);
   const [more, setMore] = useState<Set<WorkspaceStatus>>(new Set());
   const [over, setOver] = useState<WorkspaceStatus | null>(null);
@@ -174,12 +177,23 @@ function TaskBoard({ tasks, sort, showProject, projectName, onOpenTask }: { task
       onDrop={e => { e.preventDefault(); const id = e.dataTransfer.getData('text/x-muster-task'); if (id) void drop(col.status, id); }}>
       <h3 className="task-col-head"><TaskStatusIcon status={col.status} size={13}/><span>{STATUS_LABEL[col.status]}</span><span className="task-col-count">{col.tasks.length}</span></h3>
       <div className="task-col-body">
-        {shown.map(t => <button key={t.id} type="button" className="task-card" draggable data-moving={moving === t.id || undefined} onDragStart={e => { e.dataTransfer.setData('text/x-muster-task', t.id); e.dataTransfer.effectAllowed = 'move'; }} onClick={() => onOpenTask(t.id)}>
-          <span className="task-card-top"><span className="ws-key">{t.key}</span>{t.live && <span className="ws-live"><span className="ws-live-dot"/>live</span>}</span>
-          <span className="task-card-title">{t.title}</span>
-          {(t.labels?.length || t.pr?.total) ? <span className="task-card-tags"><LabelChips labels={t.labels} max={2}/><PrChip pr={t.pr}/></span> : null}
-          <span className="task-card-foot">{t.assigneeLabel ? <><Monogram name={t.assigneeLabel} kind={t.assigneeId === 'user:local' ? 'user' : 'agent'}/><span>{t.assigneeLabel}</span></> : <span className="ws-faint">No owner</span>}{showProject && <span className="task-row-project">{projectName(t.projectId)}</span>}</span>
-        </button>)}
+        {shown.map(t=>{
+          const agent=snapshot.agents.find(a=>a.id===t.assigneeId&&(!a.projectId||a.projectId===t.projectId));
+          return <article key={t.id} className="task-card" draggable data-moving={moving===t.id||undefined}
+            onDragStart={e=>{e.dataTransfer.setData('text/x-muster-task',t.id);e.dataTransfer.effectAllowed='move';}}>
+            <button type="button" className="task-card-open" aria-label={'Open ticket '+t.key+' '+t.title} onClick={()=>onOpenTask(t.id)}>
+              <span className="task-card-top"><span className="ws-key">{t.key}</span>{t.live&&<span className="ws-live"><span className="ws-live-dot"/>live</span>}</span>
+              <span className="task-card-title">{t.title}</span>
+              {(t.labels?.length||t.pr?.total)?<span className="task-card-tags"><LabelChips labels={t.labels} max={2}/><PrChip pr={t.pr}/></span>:null}
+            </button>
+            <span className="task-card-foot">
+              {agent?<button type="button" className="task-card-owner" aria-label={'Open agent '+agent.name} onClick={()=>onOpenAgent(agent.id)}>
+                <AgentPortrait name={agent.name} avatar={agent.avatar} size={23}/>{agent.name}</button>:
+                t.assigneeLabel?<><Monogram name={t.assigneeLabel} kind={t.assigneeId==='user:local'?'user':'agent'}/>{t.assigneeLabel}</>:<span className="ws-faint">No owner</span>}
+              {showProject&&<span className="task-row-project">{projectName(t.projectId)}</span>}
+            </span>
+          </article>;
+        })}
         {col.tasks.length > shown.length && <button type="button" className="ws-link task-col-more" onClick={() => setMore(m => new Set(m).add(col.status))}>Show {col.tasks.length - shown.length} more</button>}
       </div>
     </section>;

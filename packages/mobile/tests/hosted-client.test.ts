@@ -1,6 +1,7 @@
 jest.mock('expo-secure-store',()=>({getItemAsync:jest.fn(),setItemAsync:jest.fn(),deleteItemAsync:jest.fn()}));
 import * as SecureStore from 'expo-secure-store';
-import {createAssistant,listAssistants,readAssistant,restore,sendAssistant,signIn,signOut} from '../src/hostedClient';
+import {createAssistant,hostedModels,listAssistants,readAssistant,reviewHostedPull,restore,selectHostedModel,sendAssistant,signIn,signOut} from '../src/hostedClient';
+import {publicPull} from '../src/publicPull';
 const get=SecureStore.getItemAsync as jest.Mock, set=SecureStore.setItemAsync as jest.Mock, del=SecureStore.deleteItemAsync as jest.Mock;
 const json=(value:unknown,status=200)=>new Response(JSON.stringify(value),{status,headers:{'content-type':'application/json'}});
 beforeEach(()=>{get.mockReset().mockResolvedValue(null);set.mockReset().mockResolvedValue(undefined);del.mockReset().mockResolvedValue(undefined);global.fetch=jest.fn();});
@@ -11,7 +12,7 @@ test('a hosted assistant session survives reopen and clears credentials on sign 
  await signIn('https://muster.example/','dhairya','secret');
  expect((global.fetch as jest.Mock).mock.calls[0][0]).toBe('https://muster.example/api/auth/token');
  get.mockResolvedValue(JSON.stringify({origin:'https://muster.example',token:'tok'}));
- (global.fetch as jest.Mock).mockResolvedValueOnce(json({ok:true,value:{chats:[{id:'a',title:'Mira',assistant:true},{id:'c',title:'Chat'}]}}));
+ (global.fetch as jest.Mock).mockResolvedValueOnce(json({ok:true,value:{assistants:[{id:'a',title:'Mira',status:'running',updatedAt:'now'}]}}));
  expect((await listAssistants()).map(a=>a.id)).toEqual(['a']);
  (global.fetch as jest.Mock).mockResolvedValueOnce(json({ok:true,value:{user:{id:'u'}}}));
  expect(await restore()).toBe(true);
@@ -21,6 +22,15 @@ test('a hosted assistant session survives reopen and clears credentials on sign 
  (global.fetch as jest.Mock).mockResolvedValueOnce(json({ok:true}));
  await signOut();expect(del).toHaveBeenCalledTimes(1);
 });
+// Spec: MUS-SPEC-23-1046B (docs/spec/clauses/23-mobile.md#mus-spec-23-1046b)
+test('hosted assistant listing falls back only when an older server rejects the listing command',async()=>{
+ get.mockResolvedValue(JSON.stringify({origin:'https://muster.example',token:'tok'}));
+ (global.fetch as jest.Mock)
+   .mockResolvedValueOnce({ok:false,status:400,json:async()=>({ok:false,code:'unknown-command',error:'Unknown command'})})
+   .mockResolvedValueOnce(json({ok:true,value:{chats:[{id:'a',title:'Mira',assistant:true},{id:'c',title:'Chat'}]}}));
+ expect((await listAssistants()).map(item=>item.id)).toEqual(['a']);
+ expect((global.fetch as jest.Mock).mock.calls.map(call=>JSON.parse(call[1].body).command)).toEqual(['server.assistants.list','app.snapshot']);
+});
 test('hosted assistant RPCs use the authenticated command payloads',async()=>{
  get.mockResolvedValue(JSON.stringify({origin:'https://muster.example',token:'tok'}));
  (global.fetch as jest.Mock).mockResolvedValue({ok:true,status:200,json:async()=>({ok:true,value:{id:'a'}})});
@@ -29,10 +39,79 @@ test('hosted assistant RPCs use the authenticated command payloads',async()=>{
  expect(calls.map(c=>JSON.parse(c[1].body).command)).toEqual(['chat.timeline','chat.send','chat.create']);
  expect(calls.every(c=>c[1].headers.authorization==='Bearer tok')).toBe(true);
 });
+
+// Spec: MUS-SPEC-23-1048C (docs/spec/clauses/23-mobile.md#mus-spec-23-1048c)
+test('hosted model selection lists only available models and updates the selected assistant',async()=>{
+ get.mockResolvedValue(JSON.stringify({origin:'https://muster.example',token:'tok'}));
+ (global.fetch as jest.Mock)
+   .mockResolvedValueOnce(json({ok:true,value:[{id:'openai',name:'OpenAI',available:true,models:[{id:'gpt-5',name:'GPT-5',images:true},{id:'hidden',name:'Hidden',hiddenByDefault:true}]},{id:'offline',name:'Offline',available:false,models:[{id:'x',name:'X'}]}]}))
+   .mockResolvedValueOnce(json({ok:true,value:{id:'a',title:'Mira',assistant:true,providerId:'openai',model:'gpt-5'}}));
+ expect(await hostedModels()).toEqual([{id:'openai',name:'OpenAI',models:[{id:'gpt-5',name:'GPT-5',images:true}]}]);
+ expect(await selectHostedModel('a','openai','gpt-5')).toMatchObject({id:'a',providerId:'openai',model:'gpt-5'});
+ expect((global.fetch as jest.Mock).mock.calls.map(c=>JSON.parse(c[1].body).command)).toEqual(['providers.list','chat.selectProvider']);
+});
 // Spec: MUS-SPEC-23-1024C (docs/spec/clauses/23-mobile.md#mus-spec-23-1024c)
 test('hosted assistant refresh checks the revision before downloading an unchanged timeline',async()=>{
  get.mockResolvedValue(JSON.stringify({origin:'https://muster.example',token:'tok'}));
  (global.fetch as jest.Mock).mockResolvedValue({ok:true,status:200,json:async()=>({ok:true,value:{revision:4}})});
  expect(await readAssistant('a',4)).toBeNull();
  expect((global.fetch as jest.Mock).mock.calls).toHaveLength(1);
+});
+// Spec: MUS-SPEC-23-1034B (docs/spec/clauses/23-mobile.md#mus-spec-23-1034b)
+test('hosted refresh only falls back for an unsupported revision endpoint and surfaces auth failures',async()=>{
+ get.mockResolvedValue(JSON.stringify({origin:'https://muster.example',token:'tok'}));
+ (global.fetch as jest.Mock).mockResolvedValueOnce({ok:false,status:403,json:async()=>({ok:false,error:'forbidden'})});
+ await expect(readAssistant('a',4)).rejects.toMatchObject({status:403,code:'auth'});
+ expect((global.fetch as jest.Mock).mock.calls).toHaveLength(1);
+});
+
+test('a slow hosted timeline cannot return private messages after sign out',async()=>{
+ get.mockResolvedValue(JSON.stringify({origin:'https://muster.example',token:'tok'}));
+ let finish!:(value:Response)=>void;
+ const held=new Promise<Response>(resolve=>{finish=resolve;});
+ (global.fetch as jest.Mock).mockReturnValueOnce(held).mockResolvedValueOnce(json({ok:true}));
+ const reading=readAssistant('a');
+ await Promise.resolve();await Promise.resolve();
+ await signOut();
+ finish(json({ok:true,value:{revision:3,items:[{id:'a1',kind:'assistant',text:'previous account'}]}}));
+ await expect(reading).rejects.toMatchObject({code:'auth'});
+});
+
+// Spec: MUS-SPEC-23-1043C (docs/spec/clauses/23-mobile.md#mus-spec-23-1043c)
+test('hosted pull review uses only the assistant bound folder and authenticated GitHub runtime',async()=>{
+ get.mockResolvedValue(JSON.stringify({origin:'https://muster.example',token:'tok'}));
+ (global.fetch as jest.Mock)
+   .mockResolvedValueOnce(json({ok:true,value:{chats:[{id:'a',title:'Mira',assistant:true,folderId:'f'}],folders:[{id:'f',path:'/workspace',name:'Workspace'}]}}))
+   .mockResolvedValueOnce(json({ok:true,value:{nameWithOwner:'musterhq/muster-code'}}))
+   .mockResolvedValueOnce(json({ok:true,value:{number:7,title:'Improve review',body:'body',state:'open',draft:false,author:'Dkm0315',headRef:'feature/review',baseRef:'main',additions:12,deletions:3,changedFiles:2}}))
+   .mockResolvedValueOnce(json({ok:true,value:{items:[{name:'verify',status:'completed',conclusion:'success'}]}}))
+   .mockResolvedValueOnce(json({ok:true,value:{items:[{path:'src/a.ts',additions:10,deletions:2}],truncated:false}}));
+ const review=await reviewHostedPull('a','musterhq/muster-code',7);
+ expect(review).toMatchObject({number:7,title:'Improve review',state:'open',changedFiles:2,checks:[{name:'verify',conclusion:'success'}],files:[{path:'src/a.ts',additions:10,deletions:2}]});
+ const calls=(global.fetch as jest.Mock).mock.calls.filter(c=>c[0].endsWith('/rpc')).map(c=>JSON.parse(c[1].body));
+ expect(calls.map(c=>c.command)).toEqual(['app.snapshot','github.repo','github.pr.get','github.pr.checks','github.pr.files']);
+ expect(calls.slice(1).every(c=>c.input.folderId==='f')).toBe(true);
+});
+
+test('hosted pull review refuses an assistant without a visible bound folder',async()=>{
+ get.mockResolvedValue(JSON.stringify({origin:'https://muster.example',token:'tok'}));
+ (global.fetch as jest.Mock).mockResolvedValueOnce(json({ok:true,value:{chats:[{id:'a',title:'Mira',assistant:true}]},folders:[]}));
+ await expect(reviewHostedPull('a','musterhq/muster-code',7)).rejects.toThrow(/no bound folder/i);
+ expect((global.fetch as jest.Mock).mock.calls).toHaveLength(1);
+});
+
+test('a public PR opened from a folderless assistant sends no account or conversation credentials', async()=>{
+ (global.fetch as jest.Mock)
+  .mockResolvedValueOnce(json({number:1033,title:'Hosted assistants',user:{login:'dev'},head:{ref:'work',sha:'a'.repeat(40)},base:{ref:'main'},changed_files:1,additions:5,deletions:2,state:'open'}))
+  .mockResolvedValueOnce(json([{filename:'app.ts',additions:5,deletions:2}]))
+  .mockResolvedValueOnce(json({check_runs:[{name:'build',status:'completed',conclusion:'success'}]}));
+ const result=await publicPull('musterhq/muster-code',1033);
+ expect(result.files?.[0]?.path).toBe('app.ts');
+ expect(result.checks?.[0]?.name).toBe('build');
+ for(const [url,options] of (global.fetch as jest.Mock).mock.calls){
+   expect(url.startsWith('https://api.github.com/repos/musterhq/muster-code/')).toBe(true);
+   expect(options.credentials).toBe('omit');
+   expect(options.headers.authorization).toBeUndefined();
+ }
+ await expect(publicPull('../private',4)).rejects.toThrow();
 });

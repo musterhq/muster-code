@@ -119,6 +119,8 @@ export interface ProjectsCommands extends ProjectTeamCommands, ProjectGovernance
   /** One task by id. */
   'project.tasks.get': { input: { projectId: string; id: string }; output: ProjectTaskView };
   /** `actor: 'import'`: the change is recorded as made by an import, so it never shows up as a comment in the task's thread. */
+  'project.team.lead': {input:{projectId:string;chatId:string};output:{group:boolean;lead?:{id:string;name:string;avatar?:string};reason?:string}};
+  'project.team.lead.set': {input:{projectId:string;memberId:string|null};output:{ok:true}};
   'project.team.message': { input:{projectId:string;chatId:string;requestId:string;memberIds:string[];text:string};output:{tasks:string[]} };
   'project.team.launch': { input: {projectId:string; requestId:string; title:string; leadId:string; assignments:{memberId:string; title:string}[]}; output: {parent:string; children:string[]} };
   'project.tasks.add': { input: { projectId: string; title: string; acceptance: string; dependencies: string[]; owner?: TaskOwner; priority?: TaskPriority; permissionMode?: ChatPermissionMode | null; budgetMinutes?: number | null; parentId?: string | null; actor?: 'import' }; output: ProjectTaskView };
@@ -158,7 +160,7 @@ export interface ProjectsCommands extends ProjectTeamCommands, ProjectGovernance
 }
 export type ProjectsEvent = never;
 export const PROJECTS_COMMANDS = { ...PROJECT_TEAM_COMMANDS, ...PROJECT_GOVERNANCE_COMMANDS, ...AGENT_TOOLS_COMMANDS, 'project.list': true, 'project.update': true, 'project.linkFolder': true, 'project.unlinkFolder': true, 'project.preview': true, 'project.archive': true, 'project.restore': true, 'project.delete': true,
-  'project.work': true, 'project.tasks.get': true, 'project.origin.get': true, 'project.team.message': true, 'project.team.launch': true, 'project.tasks.add': true, 'project.stats': true, 'project.tasks.edit': true, 'project.tasks.delete': true, 'project.tasks.setState': true, 'project.tasks.verify': true, 'project.tasks.dispatch': true,
+  'project.work': true, 'project.tasks.get': true, 'project.origin.get': true, 'project.team.lead':true,'project.team.lead.set':true,'project.team.message': true, 'project.team.launch': true, 'project.tasks.add': true, 'project.stats': true, 'project.tasks.edit': true, 'project.tasks.delete': true, 'project.tasks.setState': true, 'project.tasks.verify': true, 'project.tasks.dispatch': true,
   'project.decisions.add': true, 'project.decisions.edit': true, 'project.decisions.replace': true, 'project.instructions.set': true, 'project.scheduler.set': true,
   'project.coordinator.start': true, 'project.coordinator.apply': true, 'project.coordinator.dismiss': true,
   'project.sources.list': true, 'project.sources.save': true, 'project.sources.remove': true, 'project.handoff.build': true, 'project.handoff.latest': true, 'project.handoff.ack': true, 'project.events': true } as const satisfies Record<keyof ProjectsCommands, true>;

@@ -1,5 +1,9 @@
 /** Safe, content-free health data shown in an assistant's profile. */
-export type AssistantSource = 'gmail'|'whatsapp'|'x'|'chrome';
+export const ASSISTANT_SOURCES = ['gmail','whatsapp','x','chrome','outlook','imap','atlassian','mattermost'] as const;
+export type AssistantSource = typeof ASSISTANT_SOURCES[number];
+export function assistantSource(value:string):value is AssistantSource {
+  return ASSISTANT_SOURCES.some(source=>source===value);
+}
 export type AssistantSourceState = 'connected'|'stale'|'error'|'disconnected';
 export interface AssistantSourceHealth {
   source: AssistantSource; account: string; state: AssistantSourceState;
@@ -9,9 +13,39 @@ export interface AssistantMonitoringHealth { checkedAt: string; sources: Assista
 /** Remove provider messages, tokens and unbounded error text before crossing into UI. */
 export function safeAssistantHealth(input: AssistantMonitoringHealth|undefined): AssistantMonitoringHealth|undefined {
   if (!input || !Array.isArray(input.sources)) return undefined;
-  return {checkedAt: input.checkedAt, sources: input.sources.slice(0,16).map(item => ({
-    source:item.source, account:String(item.account).slice(0,80), state:item.state,
-    ...(item.lastSuccessAt?{lastSuccessAt:item.lastSuccessAt}:{}), ...(item.lastFailureAt?{lastFailureAt:item.lastFailureAt}:{}),
-    queueDepth:Math.max(0,Math.min(9999,Math.floor(item.queueDepth))), ...(item.state==='error'?{error:'Check connection'}:{}),
-  }))};
+  const stamp=(value:unknown)=>typeof value==='string'&&Number.isFinite(Date.parse(value))?new Date(value).toISOString():undefined;
+  const sources:AssistantSourceHealth[]=[];
+  for(const item of input.sources){
+    if(!item||!assistantSource(item.source)||typeof item.account!=='string')continue;
+    const account=item.account.replace(/[\x00-\x1f\x7f]/g,'').trim().slice(0,80);
+    if(!account)continue;
+    const state=['connected','stale','error','disconnected'].includes(item.state)?item.state:'error';
+    const lastSuccessAt=stamp(item.lastSuccessAt),lastFailureAt=stamp(item.lastFailureAt);
+    sources.push({source:item.source,account,state,
+      ...(lastSuccessAt?{lastSuccessAt}:{}),...(lastFailureAt?{lastFailureAt}:{}),
+      queueDepth:Number.isFinite(item.queueDepth)?Math.max(0,Math.min(9999,Math.floor(item.queueDepth))):0,
+      ...(state==='error'?{error:'Check connection'}:{})});
+    if(sources.length===16)break;
+  }
+  return {checkedAt:stamp(input.checkedAt)??'',sources};
+}
+
+const sourceInfo:Record<AssistantSource,[string,string]>={
+  gmail:['Gmail','Set up a read-only inbox watcher. LinkedIn email alerts can be labeled here.'],
+  outlook:['Outlook','Use delegated Microsoft Graph inbox access for this account.'],
+  imap:['Other mail','Use a TLS IMAP mailbox and a read-only app password where available.'],
+  whatsapp:['WhatsApp','Link a dedicated device through the gateway and select the conversations to watch.'],
+  mattermost:['Mattermost','Choose a server and the channels this agent should read.'],
+  atlassian:['Jira Cloud','Watch assigned issue updates on an Atlassian site.'],
+  x:['X','Choose which direct messages to monitor.'],
+  chrome:['Chrome','Share a tab from an allowed site using the browser extension.'],
+};
+export function assistantSourceRows(health?:AssistantMonitoringHealth){
+  const clean=safeAssistantHealth(health);
+  return ASSISTANT_SOURCES.flatMap(source=>{
+    const [label,detail]=sourceInfo[source];
+    const matches=clean?.sources.filter(item=>item.source===source)??[];
+    const entries:AssistantSourceHealth[]=matches.length?matches:[{source,account:'',state:'disconnected',queueDepth:0}];
+    return entries.map(item=>({...item,label,detail}));
+  }).sort((a,b)=>Number(!!b.account)-Number(!!a.account)||a.label.localeCompare(b.label)||a.account.localeCompare(b.account));
 }

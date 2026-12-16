@@ -1,0 +1,17 @@
+.agent-portrait { object-fit:contain; flex:none; display:block; user-select:none; }
+.agent-avatar-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; padding:8px 0; }
+.agent-avatar-grid button { min-width:0; min-height:54px; display:grid; place-items:center; border-radius:var(--radius-16); background:color-mix(in srgb,var(--text) 4%,transparent); }
+.agent-avatar-grid img { max-width:90%; }
+.agent-avatar-grid button:hover { background:var(--bg-hover); }
+.agent-avatar-grid button[aria-pressed=true] { box-shadow:inset 0 0 0 2px var(--accent); background:color-mix(in srgb,var(--accent) 12%, transparent); }
+.agent-avatar-grid button:focus-visible,.agent-portrait-edit:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.agent-portrait-edit { position:relative; border-radius:var(--radius-16); flex:none; }
+.agent-portrait-edit > svg { position:absolute; right:-2px; bottom:0; background:var(--bg-raised); border-radius:50%; padding:3px; }
+@media(prefers-reduced-motion:no-preference){
+  .agent-avatar-grid .agent-portrait { transition:transform 150ms ease; }
+  .agent-avatar-grid button:hover .agent-portrait { transform:translateY(-2px) rotate(-4deg) scale(1.06); }
+}
+.team-dialog {position:fixed;left:50%;top:50%;translate:-50% -50%;z-index:111;padding:20px;max-height:calc(100vh - 38px);overflow:auto;border:1px solid var(--hairline);border-radius:var(--radius-20);background:var(--menu-bg);color:var(--text);box-shadow:var(--shadow-dialog)}
+.team-dialog h2 {font-size:var(--fs-16);font-weight:600;margin:0 0 10px}
+.team-dialog.assistant-dialog {width:min(390px,calc(100vw - 34px))}
+.team-dialog button:focus-visible {outline:2px solid var(--accent);outline-offset:2px}
