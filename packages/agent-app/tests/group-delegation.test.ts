@@ -2,6 +2,31 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {wave2,until} from './wave2-harness.ts';
 
+// Spec: MUS-SPEC-12-1081E (docs/spec/clauses/12-projects-orgs-and-tasks.md#mus-spec-12-1081e)
+test('a repeated invoice handoff keeps one independent review',async t=>{
+ const h=await wave2(t),projectId=h.project.id;
+ const lead=await h.member('Lead');
+ await h.s.invoke('project.agent.gov.set',{projectId,memberId:lead.id,capabilities:{canAssign:true}});
+ await h.member('Analyst',{reportsTo:lead.id});
+ await h.member('Reviewer',{reportsTo:lead.id});
+ h.sayWhen(/./,({prompt})=>{
+   if(prompt.includes('Project task: Report back'))return 'Hold four units for review.';
+   if(prompt.includes('Project task: Lead ·'))return '@Analyst → @Reviewer: Match invoice.\n@Analyst → @Reviewer: Match invoice.';
+   if(prompt.includes('Project task: Analyst ·'))return 'Received 46 units.';
+   return 'Four units missing.';
+ });
+ const {id}=await h.s.invoke('chat.create',{projectId,folderId:h.folder.id});
+ const message={projectId,chatId:id,requestId:'invoice',memberIds:[lead.id],text:'Compare the invoice.'};
+ const first=await h.s.invoke('project.team.message',message);
+ const replies=async()=> (await h.s.invoke('chat.timeline',{id})).items.filter(i=>i.kind==='assistant');
+ await until(async()=>(await replies()).some(i=>['blocked','summary'].includes(String(i.data?.groupStage))),'invoice decision');
+ assert.deepEqual(await h.s.invoke('project.team.message',message),first);
+ assert.deepEqual((await replies()).map(i=>i.data?.agentName),['Lead','Analyst','Reviewer','Lead']);
+ assert.equal(h.calls.length,4);
+ assert.match(h.calls[2]!.prompt,/Received 46 units/);
+ assert.match(h.calls[3]!.prompt,/Four units missing/);
+});
+
 // Spec: MUS-SPEC-12-1064C (docs/spec/clauses/12-projects-orgs-and-tasks.md#mus-spec-12-1064c)
 test('a manager delegates through a lead, joins parallel work and gets a single report back',async t=>{
   const h=await wave2(t),projectId=h.project.id;

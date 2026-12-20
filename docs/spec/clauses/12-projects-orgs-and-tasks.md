@@ -16,6 +16,14 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-12-1081F](12-projects-orgs-and-tasks.md#mus-spec-12-1081f) | A late start cannot link a chat. | [`a failing lease heartbeat is contained, surfaced, stops renewing and blocks the late start`](../../../packages/agent-app/tests/task-coordination.test.ts) |
+| [MUS-SPEC-12-1081G](12-projects-orgs-and-tasks.md#mus-spec-12-1081g) | No renewal after shutdown. | [`shutting down during a slow start stops the heartbeat and never touches the closed ledger`](../../../packages/agent-app/tests/task-coordination.test.ts) |
+| [MUS-SPEC-12-1081H](12-projects-orgs-and-tasks.md#mus-spec-12-1081h) | One handoff, no duplicate on retry. | [`a receipt write error after the run was accepted neither fails the start nor allows a duplicate`](../../../packages/agent-app/tests/task-coordination.test.ts) |
+| [MUS-SPEC-12-1081E](12-projects-orgs-and-tasks.md#mus-spec-12-1081e) | One analyst, one reviewer and one report. | [`a repeated invoice handoff keeps one independent review`](../../../packages/agent-app/tests/group-delegation.test.ts) |
+| [MUS-SPEC-12-1081A](12-projects-orgs-and-tasks.md#mus-spec-12-1081a) | Only one more start is allowed. | [`two dispatchers sharing one ledger never exceed the project limit or start a refund check twice`](../../../packages/agent-app/tests/task-coordination.test.ts) |
+| [MUS-SPEC-12-1081B](12-projects-orgs-and-tasks.md#mus-spec-12-1081b) | The first start remains exclusive. | [`a slow start keeps its claim while its dispatcher is alive, so a second dispatcher does not repeat the handoff`](../../../packages/agent-app/tests/task-coordination.test.ts) |
+| [MUS-SPEC-12-1081C](12-projects-orgs-and-tasks.md#mus-spec-12-1081c) | Only the replacement can link a chat. | [`a dispatcher that dies mid-start is recovered once after its claim expires and expired claims are cleared`](../../../packages/agent-app/tests/task-coordination.test.ts) |
+| [MUS-SPEC-12-1081D](12-projects-orgs-and-tasks.md#mus-spec-12-1081d) | Only failed work retries until an explicit edit. | [`a handoff the provider already accepted is not delivered again for the same revision, but a failed start can be retried`](../../../packages/agent-app/tests/task-coordination.test.ts) |
 | [MUS-SPEC-12-1069B](12-projects-orgs-and-tasks.md#mus-spec-12-1069b) | Escalate without using another provider. | [`a missing reviewer model escalates without substituting the project default`](../../../packages/agent-app/tests/team-review-loop.test.ts) |
 | [MUS-SPEC-12-1069A](12-projects-orgs-and-tasks.md#mus-spec-12-1069a) | Only the reviewed revision reaches the group. | [`a project specialist rejects a missed negative path and only the reviewed revision reaches the team`](../../../packages/agent-app/tests/team-review-loop.test.ts) |
 | [MUS-SPEC-12-1068B](12-projects-orgs-and-tasks.md#mus-spec-12-1068b) | Restore the missing reply without any repeated execution or duplicate ticket. | [`recovering a team after the summary commits restores missing replies without dispatching any agent twice`](../../../packages/agent-app/tests/group-delegation.test.ts) |
@@ -789,6 +797,96 @@ Boundaries:
 - Test: `packages/agent-app/tests/group-delegation.test.ts::recovering a team after the summary commits restores missing replies without dispatching any agent twice`
 - Environment: Local test harness with controlled inputs.
 - Known gaps: Live accounts and packaged releases require separate testing.
+- Evidence: UNVERIFIED
+
+### Task coordination and recovery (#1081)
+
+<a id="mus-spec-12-1081f"></a>
+#### MUS-SPEC-12-1081F: Heartbeat failure
+
+- Precondition: A slow start holds a claim.
+- Action: Renewal fails with a locked database.
+- Expected result: The timer stops, the failure is shown in activity and the late start is refused.
+- Test: `packages/agent-app/tests/task-coordination.test.ts::a failing lease heartbeat is contained, surfaced, stops renewing and blocks the late start`
+- Environment: Temporary SQLite store with injected failures.
+- Known gaps: Failures are injected, not produced by a real disk or lock.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1081g"></a>
+#### MUS-SPEC-12-1081G: Shutdown during start
+
+- Precondition: A slow start is in flight.
+- Action: Dispose the scheduler and close the ledger.
+- Expected result: No timer fires or writes afterwards and nothing is reported as failed.
+- Test: `packages/agent-app/tests/task-coordination.test.ts::shutting down during a slow start stops the heartbeat and never touches the closed ledger`
+- Environment: Temporary SQLite store with injected failures.
+- Known gaps: Failures are injected, not produced by a real disk or lock.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1081h"></a>
+#### MUS-SPEC-12-1081H: Receipt error
+
+- Precondition: A run was accepted.
+- Action: The receipt write fails.
+- Expected result: The start still counts and a retry sends nothing again.
+- Test: `packages/agent-app/tests/task-coordination.test.ts::a receipt write error after the run was accepted neither fails the start nor allows a duplicate`
+- Environment: Temporary SQLite store with injected failures.
+- Known gaps: Failures are injected, not produced by a real disk or lock.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1081e"></a>
+#### MUS-SPEC-12-1081E: Independent review
+
+- Precondition: A lead repeats an identical invoice route.
+- Action: Send the request and replay it.
+- Expected result: One analyst, one reviewer and one report.
+- Test: `packages/agent-app/tests/group-delegation.test.ts::a repeated invoice handoff keeps one independent review`
+- Environment: Local service and scripted provider.
+- Known gaps: Exact routes only.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1081a"></a>
+#### MUS-SPEC-12-1081A: Shared capacity
+
+- Precondition: Two project slots are available.
+- Action: A second dispatcher takes one during admission.
+- Expected result: Only one more start is allowed.
+- Test: `packages/agent-app/tests/task-coordination.test.ts::two dispatchers sharing one ledger never exceed the project limit or start a refund check twice`
+- Environment: Temporary SQLite stores.
+- Known gaps: Local scheduling only.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1081b"></a>
+#### MUS-SPEC-12-1081B: Slow start
+
+- Precondition: A start takes longer than its lease.
+- Action: A second scheduler checks the queue.
+- Expected result: The first start remains exclusive.
+- Test: `packages/agent-app/tests/task-coordination.test.ts::a slow start keeps its claim while its dispatcher is alive, so a second dispatcher does not repeat the handoff`
+- Environment: Temporary SQLite store.
+- Known gaps: Requires a responsive event loop.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1081c"></a>
+#### MUS-SPEC-12-1081C: Takeover
+
+- Precondition: An invoice claim is abandoned before chat linkage.
+- Action: Advance time and attempt a late start during takeover.
+- Expected result: Only the replacement can link a chat.
+- Test: `packages/agent-app/tests/task-coordination.test.ts::a dispatcher that dies mid-start is recovered once after its claim expires and expired claims are cleared`
+- Environment: Synthetic clock and SQLite.
+- Known gaps: Simulated process loss.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1081d"></a>
+#### MUS-SPEC-12-1081D: Acceptance
+
+- Precondition: One start succeeds and another fails before acceptance.
+- Action: Reopen the ledger and retry.
+- Expected result: Only failed work retries until an explicit edit.
+- Test: `packages/agent-app/tests/task-coordination.test.ts::a handoff the provider already accepted is not delivered again for the same revision, but a failed start can be retried`
+- Environment: Synthetic dispatch adapter.
+- Known gaps: Cannot infer unacknowledged provider effects.
 - Evidence: UNVERIFIED
 
 <a id="mus-spec-12-1069a"></a>
