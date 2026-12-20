@@ -50,6 +50,13 @@ Boundaries:
 | [MUS-SPEC-19-842K](19-security-and-redaction.md#mus-spec-19-842k) | The sudo card offers keychain storage; the 1Password reference is sent instead of a value; an answered card says Sent privately with no field; a saved-value card offers Forget; an expired card says No answer in time. | [`a sudo card, a 1Password pick and a settled card read plainly and never show a value`](../../../packages/agent-app/tests/secret-request-card-842-dom.tsx) |
 | [MUS-SPEC-19-147A](19-security-and-redaction.md#mus-spec-19-147a) | Relative paths with `..`, absolute paths, newlines and links that lead out of the folder are refused for reads and writes; names holding quotes, `;` and `$(…)` are written literally and run nothing. | [`remote file paths stay inside the folder and are never run by the shell`](../../../packages/agent-app/tests/ssh-workspaces-147.test.ts) |
 | [MUS-SPEC-19-147B](19-security-and-redaction.md#mus-spec-19-147b) | Local-only servers and local paths are left out and the chat token stays here. | [`the relay wants a live run token, binds loopback, writes no secret on the host and leaves local-only tools out`](../../../packages/agent-app/tests/ssh-agents-147.test.ts) |
+| [MUS-SPEC-19-1082A](19-security-and-redaction.md#mus-spec-19-1082a) | Hosted sessions never inherit desktop mcp access. | [`hosted sessions never inherit desktop MCP access`](../../../packages/agent-app/tests/wave1-fix-mcp-bearer.test.ts) |
+| [MUS-SPEC-19-1082B](19-security-and-redaction.md#mus-spec-19-1082b) | Connector turns require live sender and workspace grants. | [`connector turns require live sender and workspace grants`](../../../packages/server/tests/connectors.test.ts) |
+| [MUS-SPEC-19-1082C](19-security-and-redaction.md#mus-spec-19-1082c) | Connector credentials cannot follow a changed resource. | [`connector credentials cannot follow a changed resource`](../../../packages/server/tests/connectors.test.ts) |
+| [MUS-SPEC-19-1082W](19-security-and-redaction.md#mus-spec-19-1082w) | Only isolated text generation is available. | [`hosted chat cannot use ambient providers or host tools`](../../../packages/agent-app/tests/http-tools-security.test.ts) |
+| [MUS-SPEC-19-1082X](19-security-and-redaction.md#mus-spec-19-1082x) | The old thread cannot transfer to another account. | [`connector threads stay private across restart, relinking and a viewer-only employee`](../../../packages/server/tests/connectors.test.ts) |
+| [MUS-SPEC-19-1082Y](19-security-and-redaction.md#mus-spec-19-1082y) | Only the requested completion can be returned. | [`connector delivery never picks a later run from the same chat`](../../../packages/server/tests/connectors.test.ts) |
+| [MUS-SPEC-19-1082Z](19-security-and-redaction.md#mus-spec-19-1082z) | Runtime dispatch is refused for all hosted roles. | [`hosted RPC rejects the entire desktop MCP surface before runtime dispatch`](../../../packages/server/tests/policy.test.ts) |
 
 ### Known secret values
 
@@ -446,6 +453,7 @@ Boundaries:
 - Expected result: No desktop command, tool injection, plugin connection or cached data; standalone still works.
 - Test: `packages/agent-app/tests/wave1-fix-mcp-bearer.test.ts::hosted sessions never inherit desktop MCP access`
 - Environment: Node, fake accounts and in-memory storage.
+- Known gaps: Local fixtures do not establish live delegated OAuth support.
 - Evidence: UNVERIFIED
 
 <a id="mus-spec-19-1082b"></a>
@@ -456,6 +464,7 @@ Boundaries:
 - Expected result: Independent threads, no unlinked execution, no stale reply or private failure detail.
 - Test: `packages/server/tests/connectors.test.ts::connector turns require live sender and workspace grants`
 - Environment: Node, in-memory store and fake adapter.
+- Known gaps: Local fixtures do not establish live delegated OAuth support.
 - Evidence: UNVERIFIED
 
 <a id="mus-spec-19-1082c"></a>
@@ -465,6 +474,50 @@ Boundaries:
 - Action: Substitute the endpoint, workspace or secret reference, disable the adapter, or request an ambient host provider.
 - Expected result: No transferred credential, stale callback or host tools; an isolated HTTP chat remains usable.
 - Test: `packages/server/tests/connectors.test.ts::connector credentials cannot follow a changed resource`
-- Test: `packages/agent-app/tests/http-tools-security.test.ts::hosted chat cannot use ambient providers or host tools`
 - Environment: Local fakes only.
+- Known gaps: Local fixtures do not establish live delegated OAuth support.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-19-1082w"></a>
+#### MUS-SPEC-19-1082W: hosted chat cannot use ambient providers or host tools
+
+- Precondition: A hosted chat with multiple provider types available.
+- Action: Send an ordinary message and request a host tool.
+- Expected result: Only isolated text generation is available.
+- Test: `packages/agent-app/tests/http-tools-security.test.ts::hosted chat cannot use ambient providers or host tools`
+- Environment: Node with isolated local fixtures.
+- Known gaps: No live external accounts.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-19-1082x"></a>
+#### MUS-SPEC-19-1082X: connector threads stay private across restart, relinking and a viewer-only employee
+
+- Precondition: Two linked people share a single messaging integration.
+- Action: Reload the service, change the account mapping and check viewer access.
+- Expected result: The old thread cannot transfer to another account.
+- Test: `packages/server/tests/connectors.test.ts::connector threads stay private across restart, relinking and a viewer-only employee`
+- Environment: Node with isolated local fixtures.
+- Known gaps: No live external accounts.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-19-1082y"></a>
+#### MUS-SPEC-19-1082Y: connector delivery never picks a later run from the same chat
+
+- Precondition: Successive requests target the same conversation.
+- Action: Wait for a specific completion while a newer reply exists.
+- Expected result: Only the requested completion can be returned.
+- Test: `packages/server/tests/connectors.test.ts::connector delivery never picks a later run from the same chat`
+- Environment: Node with isolated local fixtures.
+- Known gaps: No live external accounts.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-19-1082z"></a>
+#### MUS-SPEC-19-1082Z: hosted RPC rejects the entire desktop MCP surface before runtime dispatch
+
+- Precondition: A hosted user requests a desktop connector.
+- Action: Check the desktop connector command family against hosted policy.
+- Expected result: Runtime dispatch is refused for all hosted roles.
+- Test: `packages/server/tests/policy.test.ts::hosted RPC rejects the entire desktop MCP surface before runtime dispatch`
+- Environment: Node with isolated local fixtures.
+- Known gaps: No live external accounts.
 - Evidence: UNVERIFIED

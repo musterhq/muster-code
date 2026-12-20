@@ -70,7 +70,7 @@ async function harness() {
   return { store, audit, accounts, owner, secrets, registry, sent, contexts, turns, runner };
 }
 
-// Spec: MUS-SPEC-19-1082C
+// Spec: MUS-SPEC-19-1082C (docs/spec/clauses/19-security-and-redaction.md#mus-spec-19-1082c)
 test('connector credentials cannot follow a changed resource', async t => {
   const h = await harness();
   t.after(() => h.registry.stopAll());
@@ -89,7 +89,7 @@ test('connector credentials cannot follow a changed resource', async t => {
   assert.equal(await h.contexts.at(-1)!.secret('botToken'), null);
 });
 
-// Spec: MUS-SPEC-19-1082B
+// Spec: MUS-SPEC-19-1082X (docs/spec/clauses/19-security-and-redaction.md#mus-spec-19-1082x)
 test('connector threads stay private across restart, relinking and a viewer-only employee', async t => {
   const h = await harness();
   const c = await h.registry.add(h.owner, { type: 'fake', name: 'shared2', secrets: { botToken: 'fixture' }, config: { defaultProjectId: 'p-general' } });
@@ -116,7 +116,7 @@ test('connector threads stay private across restart, relinking and a viewer-only
   assert.deepEqual([h.turns.at(-1)?.actor, h.turns.at(-1)?.chatId], [employee.id, null]);
 });
 
-// Spec: MUS-SPEC-19-1082B
+// Spec: MUS-SPEC-19-1082Y (docs/spec/clauses/19-security-and-redaction.md#mus-spec-19-1082y)
 test('connector delivery never picks a later run from the same chat', async () => {
   const { MusterServer } = await import('../src/server.ts');
   let busy = true;
@@ -137,7 +137,7 @@ test('connector delivery never picks a later run from the same chat', async () =
   assert.equal((await wait('chat', 2000, 'missing')).text, '');
 });
 
-// Spec: MUS-SPEC-19-1082B
+// Spec: MUS-SPEC-19-1082B (docs/spec/clauses/19-security-and-redaction.md#mus-spec-19-1082b)
 test('connector turns require live sender and workspace grants', async t => {
   const h = await harness();
   t.after(() => h.registry.stopAll());

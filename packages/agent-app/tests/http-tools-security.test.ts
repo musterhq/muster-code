@@ -15,7 +15,7 @@ import {normalizeFsPath,pathKey,isInsidePath} from '../src/shared/path-normalize
 import type {AdapterRunInput} from '../src/runtime/adapters/types.ts';
 
 const win=process.platform==='win32';
-// Spec: MUS-SPEC-19-1082C
+// Spec: MUS-SPEC-19-1082W (docs/spec/clauses/19-security-and-redaction.md#mus-spec-19-1082w)
 test('hosted chat cannot use ambient providers or host tools', async t => {
   const { createProviderAdapter } = await import('../src/runtime/provider.ts');
   const bodies: string[] = [];

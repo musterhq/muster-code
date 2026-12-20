@@ -19,7 +19,7 @@ import type { McpServer } from '../src/shared/domains/mcp-protocol.ts';
 import type { Chat } from '../src/shared/protocol.ts';
 import { MCP_COMMANDS } from '../src/shared/domains/mcp-protocol.ts';
 
-// Spec: MUS-SPEC-19-1082A
+// Spec: MUS-SPEC-19-1082A (docs/spec/clauses/19-security-and-redaction.md#mus-spec-19-1082a)
 test('hosted sessions never inherit desktop MCP access', async t => {
   const db = new DatabaseSync(':memory:');
   t.after(() => db.close());

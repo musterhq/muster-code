@@ -6,7 +6,7 @@ import { authorizeCommand, classifyCommand, PolicyError } from '../src/policy.ts
 import type { UserRecord } from '../src/store/types.ts';
 import { MCP_COMMANDS } from '../../agent-app/src/shared/domains/mcp-protocol.ts';
 
-// Spec: MUS-SPEC-19-1082A
+// Spec: MUS-SPEC-19-1082Z (docs/spec/clauses/19-security-and-redaction.md#mus-spec-19-1082z)
 test('hosted RPC rejects the entire desktop MCP surface before runtime dispatch', () => {
   for (const role of ['viewer', 'member', 'admin', 'owner'] as const) {
     for (const name of Object.keys(MCP_COMMANDS)) assert.throws(() => authorizeCommand(name, role), /desktop only/i);
