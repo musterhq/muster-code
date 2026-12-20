@@ -6,7 +6,7 @@ import https from 'node:https';
 import type { AddressInfo } from 'node:net';
 import { extname, join, normalize, sep } from 'node:path';
 import type { AgentEvent, Snapshot } from '../../agent-app/src/shared/protocol.ts';
-import { filterEvent, type AccessView } from './access.ts';
+import { filterEvent, filterSnapshot, type AccessView } from './access.ts';
 import { Accounts, AuthError, publicUser, type Principal } from './auth/accounts.ts';
 import { AuditLog } from './audit.ts';
 import { RemoteAgents, waitSeconds } from './agents/remote.ts';
@@ -15,7 +15,7 @@ import { hostAllowed, isLoopback, paths, validateBind, writeConfig, type Paths, 
 import { ConnectorRegistry, type TurnRunner } from './connectors/registry.ts';
 import { NotificationBridge } from './connectors/notify.ts';
 import { acceptUpgrade, type WsConnection } from './net/ws.ts';
-import { PolicyError } from './policy.ts';
+import { PolicyError, readTeamPolicy, ROLE_RANK } from './policy.ts';
 import { dispatch, grant, viewFor, type RpcContext } from './rpc.ts';
 import { RuntimeHost, resolveRuntimeDir } from './runtime-host.ts';
 import { createSecretBox, loadSecretKey, ServerSecrets, type SecretBox } from './secret-box.ts';
@@ -118,7 +118,7 @@ export class MusterServer {
     this.accounts.on('user-revoked', (userId: string) => this.closeClients(c => c.principal.user.id === userId, 'Your access to this Muster Server was revoked.'));
     this.accounts.on('session-revoked', (hash: string) => this.closeClients(c => c.principal.session?.idHash === hash, 'You were signed out.'));
     this.accounts.on('token-revoked', (id: string) => this.closeClients(c => c.principal.token?.id === id, 'This API token was revoked.'));
-    this.accounts.on('user-changed', () => { this.accessVersion++; void this.revalidateClients(); });
+    this.accounts.on('user-changed', () => { this.accessVersion++; void this.revalidateClients().then(() => this.schedulePush()); });
 
     const handler = (req: http.IncomingMessage, res: http.ServerResponse) => { void this.handle(req, res).catch(error => this.fail(res, error)); };
     this.http = config.tlsCert && config.tlsKey ? https.createServer({ cert: readFileSync(config.tlsCert), key: readFileSync(config.tlsKey) }, handler) : http.createServer(handler);
@@ -145,6 +145,7 @@ export class MusterServer {
     await this.registry.startAll();
     this.accessVersion++;
     await this.revalidateClients();
+    this.schedulePush();
   }
 
   async stop(): Promise<void> {
@@ -252,7 +253,8 @@ export class MusterServer {
   // ---------------------------------------------------------------- events
   private async viewOf(client: Client): Promise<AccessView> {
     if (!client.view || client.viewVersion !== this.accessVersion) {
-      const user = (await this.store.userById(client.principal.user.id)) ?? client.principal.user;
+      const user = await this.store.userById(client.principal.user.id);
+      if (!user || user.status !== 'active') throw new Error('revoked');
       client.principal = { ...client.principal, user };
       client.view = await viewFor(this.rpcContext(), user);
       client.viewVersion = this.accessVersion;
@@ -267,6 +269,30 @@ export class MusterServer {
         const out = filterEvent(view, event, snapshot);
         if (out && client.conn.isOpen) client.conn.send(JSON.stringify(out));
       }).catch(() => undefined);
+    }
+  }
+  private pushPending = false;
+  /** Coalesces access, role and team-policy changes into one push to every open connection. */
+  private schedulePush() {
+    if (this.pushPending || !this.clients.size) return;
+    this.pushPending = true;
+    setImmediate(() => { this.pushPending = false; void this.pushAccess().catch(error => this.log(`access push failed: ${(error as Error).message}`)); });
+  }
+  /**
+   * `server:policy` (#1079): sent to each open connection after the team policy, a role or a project grant changes. It carries that person's
+   * own current role and policy, and is followed by a snapshot filtered for them, so a private assistant disappears without a reload or a poll.
+   */
+  private async pushAccess() {
+    await this.revalidateClients();
+    const policy = await readTeamPolicy(this.store);
+    const snapshot = this.runtime ? await this.runtime.snapshot(true) : null;
+    for (const client of [...this.clients]) {
+      const user = await this.store.userById(client.principal.user.id);
+      if (!user || user.status !== 'active' || !client.conn.isOpen) continue;
+      client.principal = { ...client.principal, user };
+      const view = await this.viewOf(client);
+      client.conn.send(JSON.stringify({ type: 'server:policy', ...policy, canManage: ROLE_RANK[user.role] >= ROLE_RANK.admin, role: user.role }));
+      if (snapshot) client.conn.send(JSON.stringify({ type: 'snapshot', snapshot: filterSnapshot(view, snapshot) }));
     }
   }
   private closeClients(match: (c: Client) => boolean, message: string) {
@@ -292,7 +318,7 @@ export class MusterServer {
     return {
       store: this.store, accounts: this.accounts, audit: this.audit, runtime: this.runtime, registry: this.registry, agents: this.agents, notifications: this.notifications, runtimeDir: this.paths.runtime,
       version: VERSION, startedAt: this.startedAt, inviteUrl: token => `${(this.publicUrl() ?? this.url).replace(/\/+$/, '')}/invite/${token}`,
-      bumpAccess: () => { this.accessVersion++; }, status: () => this.statusSnapshot(),
+      bumpAccess: () => { this.accessVersion++; this.schedulePush(); }, status: () => this.statusSnapshot(),
       orgName: () => this.options.config.orgName ?? null,
       setOrgName: async name => { this.options.config.orgName = name; writeConfig(this.paths, this.options.config); },
     };
