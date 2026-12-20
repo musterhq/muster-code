@@ -11,6 +11,7 @@ import { completedAnswer, forkChat } from '../messageActions';
 import { runMenuAction } from '../menuActions';
 import { discardAttachment, listAttachments, previewAttachment, readFileBase64, runtimeMessage, stageAttachment } from '../composerBridge';
 import { ModelPicker } from './ModelPicker';
+import { useModelControlsVisible } from '../teamPolicy';
 import { creditsLine, useFast } from '../fastChoice';
 import { isCompactCommand } from '../../shared/compact-command';
 import { createChat, flushComposerDraft, getState, openCompareScreen, loadPlugins, loadProviders, loadSkills, refreshProvidersQuietly, notifyError, notifySuccess, openAppSettings, openBrowserTab, openFile, openPluginsScreen, openProjectsScreen, openTab, selectChat, sendMessage, setComposerDraft, setFollowUpMode, snapshotRevision, stopChat, updateChat } from '../store';
@@ -202,6 +203,7 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
   const sendError = state.sendErrors[chat.id];
   // R9: no runnable provider at all → the connect actions, not a raw send error.
   const noProvider = useNoProvider();
+  const modelControls = useModelControlsVisible();
   const [connectAsk, setConnectAsk] = useState(false);
   const project = state.snapshot?.projects.find(project => project.id === chat.projectId);
   const folderIds = project?.folderIds ?? (chat.folderId ? [chat.folderId] : []);
@@ -992,7 +994,7 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
     flash(`Saved skill $${slug} · find it under / and +`);
     requestAnimationFrame(() => input.current?.focus());
   };
-  const commandDisabled = (id: ComposerCommandId) => id === 'stop' ? !running : id === 'plan' ? choicesDisabled : id === 'model' || id === 'access' ? settingsBlocked : id === 'goal' || id === 'project' || id === 'sketch' || id === 'terminal' ? chat.archived : id === 'compact' ? (!chat.providerThreadId && !hasUserMessage) : id === 'init' || id === 'review' ? chat.archived || !chat.folderId : false;
+  const commandDisabled = (id: ComposerCommandId) => (!modelControls && (id === 'model' || id === 'reasoning')) || (id === 'stop' ? !running : id === 'plan' ? choicesDisabled : id === 'model' || id === 'access' ? settingsBlocked : id === 'goal' || id === 'project' || id === 'sketch' || id === 'terminal' ? chat.archived : id === 'compact' ? (!chat.providerThreadId && !hasUserMessage) : id === 'init' || id === 'review' ? chat.archived || !chat.folderId : false);
   const runCommand = (id: ComposerCommandId, range?: { start: number; end: number }) => {
     if (commandDisabled(id)) return;
     if (id === 'fork') {
@@ -1169,8 +1171,8 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
     if (mod && event.shiftKey && !event.altKey && event.key === 'Enter') { event.preventDefault(); if (!event.repeat) void sendFirstQueued(); return; }
     if (mod && event.shiftKey && !event.altKey) {
       const lower = event.key.toLowerCase();
-      if (lower === 'm') { event.preventDefault(); setMenu(null); setModelOpen(open => !open); return; }
-      if (lower === 'e') { event.preventDefault(); const next = nextEffort(modelEfforts, effort); chooseEffort(next); flash(`Reasoning: ${EFFORT_LABELS[next]}`); return; }
+      if (lower === 'm') { event.preventDefault(); if (!modelControls) return; setMenu(null); setModelOpen(open => !open); return; }
+      if (lower === 'e') { event.preventDefault(); if (!modelControls) return; const next = nextEffort(modelEfforts, effort); chooseEffort(next); flash(`Reasoning: ${EFFORT_LABELS[next]}`); return; }
       if (lower === 'a') { event.preventDefault(); if (!settingsBlocked) openAccess(); return; }
       if (lower === 's') { event.preventDefault(); void promptStash.stash(); return; }
     }
@@ -1348,7 +1350,7 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
     {menu === 'project' && <ProjectPicker projects={projects} currentId={chat.projectId} moves={movesToProject} onChoose={next => void chooseProject(next)}
       onCreate={() => { setMenu(null); openProjectsScreen(); }} onClose={() => { setMenu(null); restoreCaret(); }} />}
     {menu === 'capture' && <CaptureSourcePicker sources={captureSources} onCapture={chooseCapture} onClose={() => { setMenu(null); restoreCaret(); }} />}
-    {modelOpen && <div ref={modelPopover} data-testid="composer-popover" className="composer-popover composer-model-popover" data-browser-overlay aria-label="Select model" role="dialog">
+    {modelControls && modelOpen && <div ref={modelPopover} data-testid="composer-popover" className="composer-popover composer-model-popover" data-browser-overlay aria-label="Select model" role="dialog">
       <ModelPicker providers={providers} selected={chat.providerId ? { providerId: chat.providerId, model: chat.model } : null} phase={state.providers.phase} error={state.providers.error}
         onSelect={model => void chooseModel(model.id, model.providerId)}
         optionDisabled={model => modelChanging || settingsBlocked || (running && model.providerId !== currentProvider)}
@@ -1383,7 +1385,7 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
       </div>
       <div className="composer-toolbar-right">
         {running && <LoaderCircle size={14} className="composer-run-spinner composer-spin" aria-label="Working" />}
-        <div className="composer-model-picker">
+        {modelControls && <div className="composer-model-picker">
           <ProviderUsageHover providerId={chat.providerId || undefined}>
           <button ref={modelTrigger} data-testid="composer-model" type="button" className="composer-model-button" aria-label={[`Model: ${modelName}`, speedLabel].filter(Boolean).join(', ')} aria-haspopup="dialog" aria-expanded={modelOpen} disabled={state.providers.phase === 'loading' && !modelOptions.length}
             title={[modelTitle, speedLabel].filter(Boolean).join(' · ')} data-provider-missing={providerMissing || !chat.providerId ? 'true' : undefined} onClick={() => { setMenu(null); setModelError(''); setModelOpen(value => !value); }}>
@@ -1391,7 +1393,7 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
           </button>
           </ProviderUsageHover>
           {modelError && <span className="composer-model-error" role="alert">{modelError}</span>}
-        </div>
+        </div>}
         {!answer && canRecord() && (selectedModel?.audio || dictation.note) && <Tip label={dictation.note?'Finish voice note · Esc discards':'Record voice note · attaches audio without sending'}>
           <button type="button" className="composer-mic" aria-label={dictation.note?'Finish voice note':'Record voice note'} disabled={chat.archived || (dictation.active && !dictation.note)} onClick={dictation.note ? dictation.finish : dictation.startNote}>
             {dictation.note?<Square size={12}/>:<FilePlus size={15}/>}

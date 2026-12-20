@@ -22,6 +22,7 @@ import {accessOptions,FullAccessConfirm} from './FullAccessConfirm';
 import {autoApprovalSupported} from '../../shared/provider-lanes';
 import {attachmentKey,attachmentName,imageBlindModel,imageBlindWarning,chipPayload,chipToken,skillToken,COMPOSER_COMMANDS,EFFORT_LABELS,findTokenRanges,formatBytes,insertToken,MAX_ATTACHMENT_BYTES,MAX_ATTACHMENTS,readFolderAccess,readMentionQuery,readSlashQuery,saveFolderAccess,scoreItem,setFullAccessSkip,skipsFullAccessConfirm,SKILL_RECORDER_PROMPT,type ComposerAccess,type ComposerChip,type ComposerCommandId} from './composerMenus';
 import {ModelPicker} from './ModelPicker';
+import {useModelControlsVisible} from '../teamPolicy';
 import {ProviderUsageWarning} from './ProviderUsage';
 import {ProjectPicker} from './ProjectPicker';
 import {openImportConversations} from './ImportConversations';
@@ -118,6 +119,7 @@ export function NewChatScreen():React.ReactElement {
   const [capturePickerOpen,setCapturePickerOpen]=useState(false);
 
   const noProvider=useNoProvider();
+  const modelControls=useModelControlsVisible();
   const [connectAsk,setConnectAsk]=useState(false);
   const busy=draft.busy||starting;
   const canSend=!!draft.text.trim()&&!busy;
@@ -496,7 +498,7 @@ export function NewChatScreen():React.ReactElement {
       {projectPickerOpen&&<ProjectPicker projects={projects} currentId={current.target.projectId} moves={true}
         onChoose={project=>chooseProjectTarget(project)} onCreate={()=>{setProjectPickerOpen(false);}} onClose={()=>setProjectPickerOpen(false)}/>}
       {capturePickerOpen&&<CaptureSourcePicker sources={captureSources} onCapture={chooseCapture} onClose={()=>setCapturePickerOpen(false)}/>}
-      {toolMenu==='model'&&<div data-testid="composer-popover" className="composer-popover composer-model-popover" role="dialog" aria-label="Select model">
+      {modelControls&&toolMenu==='model'&&<div data-testid="composer-popover" className="composer-popover composer-model-popover" role="dialog" aria-label="Select model">
         <ModelPicker providers={providers} selected={createdModel.providerId?{providerId:createdModel.providerId,model:createdModel.id}:null} phase={state.providers.phase} error={state.providers.error}
           onSelect={model=>{setChosenModel({providerId:model.providerId,id:model.id});setEffort(null);}}
           onManageHidden={()=>{setToolMenu(null);openAppSettings('models');}}
@@ -525,12 +527,12 @@ export function NewChatScreen():React.ReactElement {
           {planMode&&<span className="composer-plan-chip"><Lightbulb size={12} aria-hidden="true"/>Plan mode</span>}
         </div>
         <div className="composer-toolbar-right">
-          <div className="composer-model-picker">
+          {modelControls&&<div className="composer-model-picker">
             <button type="button" className="composer-model-button" aria-label={`Model: ${modelName}`} aria-haspopup="dialog" aria-expanded={toolMenu==='model'} disabled={busy||(!modelOptions.length&&state.providers.phase!=='loading')}
               title="Select model" onClick={()=>setToolMenu(current=>current==='model'?null:'model')}>
               <span className="composer-model">{modelName}</span>{modelEfforts.length>0&&<span className="composer-effort-label">{EFFORT_LABELS[effort??defaultEffort]}</span>}<ChevronDown size={12} aria-hidden="true"/>
             </button>
-          </div>
+          </div>}
           {dictation.supported&&<Tip label={listening?'Stop and transcribe (Esc cancels)':transcribing?'Transcribing…':`Dictate (hold ${DICTATION_SHORTCUT_LABEL()} to talk)`}><button type="button" data-testid="composer-mic" className={`composer-mic${listening?' is-listening':''}${transcribing?' is-transcribing':''}`} aria-label={listening?'Stop dictation':transcribing?'Transcribing':'Dictate'} aria-pressed={listening} aria-keyshortcuts="Meta+Shift+D Control+Shift+D" disabled={busy||transcribing} onClick={dictation.toggle}>{transcribing?<LoaderCircle size={15} className="composer-spin"/>:<Mic size={15}/>}</button></Tip>}
           <Tip label={busy?'Starting chat…':modEnter?'Start chat (⌘Enter) · Start in background and stay here (⌥Enter)':'Start chat (Enter) · Start in background and stay here (⌥Enter)'}><button type="button" className="composer-send" aria-label={busy?'Starting chat':modEnter?'Send (⌘Enter)':'Send (Enter)'} disabled={!canSend} onClick={()=>void handleSubmit()}>
             {busy?<LoaderCircle size={15} className="composer-spin"/>:<ArrowUp size={15} strokeWidth={2.25}/>}

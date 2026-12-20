@@ -24,8 +24,13 @@ const copy = (text: string, done: string) => void navigator.clipboard.writeText(
 
 // ── G29: people on a project ────────────────────────────────────────────────────────────────────────────────────
 interface ProjectRow { id: string; name: string; role: string; canManage: boolean; members: { userId: string; username: string; displayName: string; role: string; status: string }[]; invites: { id: string; role: string; projectRole: string | null; expiresAt: string }[] }
+export function useProjectPeople(server: ServerBridge) {
+  return useServer<ProjectRow[]>(server, 'server.projects.mine');
+}
 export function ProjectPeople({ server, me }: { server: ServerBridge; me: ServerUser }): React.ReactElement | null {
-  const list = useServer<ProjectRow[]>(server, 'server.projects.mine');
+  return <ProjectPeopleView server={server} me={me} list={useProjectPeople(server)}/>;
+}
+export function ProjectPeopleView({ server, me, list }: { server: ServerBridge; me: ServerUser; list: ReturnType<typeof useProjectPeople> }): React.ReactElement | null {
   const [form, setForm] = useState<{ projectId: string; role: 'editor' | 'viewer'; expires: string } | null>(null), [link, setLink] = useState(''), [error, setError] = useState('');
   const { busy, guarded } = useServerAction();
   const act = (fn: () => Promise<unknown>, done?: string) => guarded(() => fn().then(() => { if (done) notifySuccess(done); list.reload(); }, e => setError(errorText(e))));
