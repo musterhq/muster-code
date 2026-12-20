@@ -1,7 +1,7 @@
 import {fireEvent,render,screen} from '@testing-library/react-native';
 import {WorkspaceMenu,MenuButton,AssistantShortcut} from '../src/components/WorkspaceMenu';
 jest.mock('../src/hostedClient',()=>({
- sessionOrigin:async()=>'https://studio.example.org',
+ sessionOrigin:async()=>'https://studio.example.org',teamPolicy:async()=>({personalAgents:true,showModelControls:false,canManage:false}),
  listAssistants:async()=>[{id:'m1',title:'Mira',assistant:true}],
 }));
 // Spec: MUS-SPEC-23-1041A (docs/spec/clauses/23-mobile.md#mus-spec-23-1041a)

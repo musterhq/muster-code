@@ -3,12 +3,15 @@ import * as SecureStore from 'expo-secure-store';
 
 const HOSTED_KEY = 'muster.hostedWorkspace.origin.v1';
 
+const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]']);
+/** HTTPS only; plain HTTP is accepted for a loopback address alone (a simulator or a local test server). */
 export function hostedWorkspaceOrigin(value: string): string | null {
   const raw = value.trim();
-  if (!/^https:\/\/[^/?#]+\/?$/i.test(raw) || raw.includes('\\') || /\s/.test(raw)) return null;
+  if (!/^https?:\/\/[^/?#]+\/?$/i.test(raw) || raw.includes('\\') || /\s/.test(raw)) return null;
   let url: URL;
   try { url = new URL(raw); } catch { return null; }
-  if (url.protocol !== 'https:' || url.username || url.password || url.pathname !== '/' || url.search || url.hash || !url.hostname) return null;
+  if (url.username || url.password || url.pathname !== '/' || url.search || url.hash || !url.hostname) return null;
+  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && LOOPBACK.has(url.hostname.toLowerCase()))) return null;
   return url.origin;
 }
 
@@ -17,11 +20,12 @@ export function hostedInvite(value: string): {origin: string; url: string; invit
   const raw = value.trim();
   const origin = hostedWorkspaceOrigin(raw);
   if (origin) return {origin, url: origin, invite: false};
-  if (!raw.startsWith('https://') || raw.includes('\\') || /\s/.test(raw)) return null;
+  if (!/^https?:\/\//i.test(raw) || raw.includes('\\') || /\s/.test(raw)) return null;
   let url: URL;
   try { url = new URL(raw); } catch { return null; }
-  if (url.username || url.password || url.search || url.hash || !/^\/invite\/[A-Za-z0-9_-]{10,200}$/.test(url.pathname)) return null;
-  return {origin: url.origin, url: url.origin + url.pathname, invite: true};
+  const base = hostedWorkspaceOrigin(url.origin);
+  if (!base || url.username || url.password || url.search || url.hash || !/^\/invite\/[A-Za-z0-9_-]{10,200}$/.test(url.pathname)) return null;
+  return {origin: base, url: base + url.pathname, invite: true};
 }
 
 export async function loadHostedWorkspace(): Promise<string | null> {

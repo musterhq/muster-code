@@ -1,5 +1,8 @@
-import {fireEvent,render,screen,waitFor} from '@testing-library/react-native';
-import {Linking} from 'react-native';
+import {act,fireEvent,render,screen,waitFor,within} from '@testing-library/react-native';
+import {Linking,StyleSheet} from 'react-native';
+import * as ReactNative from 'react-native';
+import {SafeAreaProvider} from 'react-native-safe-area-context';
+import {palettes} from '../src/theme';
 import {PairScreen} from '../src/screens/PairScreen';
 import {WorkspaceList,WorkspaceScreen} from '../src/screens/WorkspaceScreen';
 import {createPairingStore,memorySecureStore} from '../src/connection/store';
@@ -7,6 +10,7 @@ import * as client from '../src/hostedClient';
 
 jest.mock('expo-secure-store',()=>({getItemAsync:jest.fn(async()=>null),setItemAsync:jest.fn(async()=>undefined),deleteItemAsync:jest.fn(async()=>undefined)}));
 jest.mock('../src/hostedClient',()=>({
+ inspectInvite:jest.fn(async()=>({role:'member',project:'Finance',expiresAt:'x'})),acceptInvite:jest.fn(),sessionOrigin:jest.fn(async()=>null),
  workspaces:jest.fn(),workspaceTickets:jest.fn(),workspaceReview:jest.fn(),decideWorkspaceReview:jest.fn(),createWorkspaceRequest:jest.fn(),
 }));
 const api=client as jest.Mocked<typeof client>;
@@ -33,7 +37,9 @@ test('first-run separates a team workspace invitation from pairing a computer',a
  expect(screen.getByText(/Your team gave you an invitation/)).toBeTruthy();
  await fireEvent.changeText(screen.getByLabelText('Invitation link or server address'),'https://team.example.com/invite/abcdefghij1234');
  await fireEvent.press(screen.getByRole('button',{name:'Accept invitation'}));
- await waitFor(()=>expect(open).toHaveBeenCalledWith('https://team.example.com/invite/abcdefghij1234'));
+ expect(await screen.findByLabelText('Choose a password')).toBeTruthy();
+ expect(open).not.toHaveBeenCalled();
+ await fireEvent.press(screen.getByRole('button',{name:'Back'}));
  await fireEvent.changeText(screen.getByLabelText('Invitation link or server address'),'http://team.example.com');
  expect(screen.getByRole('button',{name:'Accept invitation'}).props.accessibilityState.disabled).toBe(true);
  await fireEvent.press(computer);
@@ -91,16 +97,153 @@ test('a hosted approval is current, confirmed once and honest when offline or re
  expect(await screen.findByText(/You’re offline/)).toBeTruthy();
 });
 
-// Layout and theme coverage for the same screens; the clause's own test is above.
-test.each([['dark',320],['dark',1024],['light',320],['light',1024]])('workspace list and first-run render in %s at %i wide with readable controls',async(scheme,width)=>{
- const {Appearance}=require('react-native');
- jest.spyOn(require('react-native/Libraries/Utilities/useColorScheme'),'default').mockReturnValue(scheme);
- jest.spyOn(Appearance,'getColorScheme').mockReturnValue(scheme);
- const {View}=require('react-native');
- const view=await render(<View style={{width}}><WorkspaceList onOpen={jest.fn()}/></View>);
- expect(await screen.findByLabelText('Finance, 1 waiting for you')).toBeTruthy();
+
+const deny=()=>Object.assign(new Error('forbidden'),{status:403,code:'auth'});
+const view=(role:'owner'|'editor'|'viewer')=>({id:'p1',name:'Finance',role,waiting:1});
+
+// Spec: MUS-SPEC-23-1078E (docs/spec/clauses/23-mobile.md#mus-spec-23-1078e)
+test('composer and review fail closed while the role is missing, read-only or revoked',async()=>{
+ // Role still loading: nothing that writes is on screen.
+ let release=(_v:client.Workspace[])=>{};
+ api.workspaces.mockReturnValueOnce(new Promise(resolve=>{release=resolve;}));
+ const first=await render(<WorkspaceScreen projectId="p1"/>);
+ expect(screen.queryByLabelText('Describe the result you want')).toBeNull();
+ expect(screen.queryByRole('button',{name:'Send request'})).toBeNull();
+ await act(async()=>{release([view('editor')]);});
+ expect(await screen.findByLabelText('Describe the result you want')).toBeTruthy();
+ // Role absent from the server answer (project missing): treated as no access.
+ await first.unmount();
+ api.workspaces.mockResolvedValue([people]);
+ const missing=await render(<WorkspaceScreen projectId="p-gone"/>);
+ expect(await screen.findByText(/access to this workspace has ended/)).toBeTruthy();
+ expect(screen.queryByLabelText('Describe the result you want')).toBeNull();
+ await missing.unmount();
+ // Revoked while a review is open: the next foreground refresh clears tickets, draft and the review.
+ const handlers:Array<(state:string)=>void>=[];
+ const listen=jest.spyOn(ReactNative.AppState,'addEventListener').mockImplementation(((_t:string,h:(s:string)=>void)=>{handlers.push(h);return {remove:()=>undefined};}) as never);
+ api.workspaces.mockResolvedValue([view('editor')]);
+ const live=await render(<WorkspaceScreen projectId="p1"/>);
+ await fireEvent.press(await screen.findByLabelText('Open Resolve a supplier invoice'));
+ await fireEvent.changeText(await screen.findByLabelText('Review note'),'draft note');
+ api.workspaces.mockResolvedValue([view('viewer')]);
+ await act(async()=>{handlers.forEach(h=>h('active'));});
+ expect(await screen.findByText(/only an editor can decide/)).toBeTruthy();
+ expect(screen.queryByLabelText('Describe the result you want')).toBeNull();
+ expect(screen.queryByRole('button',{name:'Approve'})).toBeNull();
+ api.workspaces.mockResolvedValue([]);
+ await act(async()=>{handlers.forEach(h=>h('active'));});
+ expect(await screen.findByText(/access to this workspace has ended/)).toBeTruthy();
+ expect(screen.queryByLabelText('Review note')).toBeNull();
+ expect(screen.queryByText('Resolve a supplier invoice')).toBeNull();
+ listen.mockRestore();
+ await live.unmount();
+ // A 403 on the decision itself clears everything and never retries.
+ api.workspaces.mockResolvedValue([view('editor')]);
+ api.decideWorkspaceReview.mockReset().mockRejectedValue(deny());
+ await render(<WorkspaceScreen projectId="p1"/>);
+ await fireEvent.press(await screen.findByLabelText('Open Resolve a supplier invoice'));
+ await fireEvent.press(await screen.findByRole('button',{name:'Approve'}));
+ await fireEvent.press(await screen.findByRole('button',{name:'Confirm approval'}));
+ expect(await screen.findByText(/access to this workspace has ended/)).toBeTruthy();
+ expect(api.decideWorkspaceReview).toHaveBeenCalledTimes(1);
+ expect(screen.queryByLabelText('Review note')).toBeNull();
+ expect(screen.queryByRole('button',{name:'Approve'})).toBeNull();
+ expect(screen.queryByText('Resolve a supplier invoice')).toBeNull();
+ // The server refusing a request on a 403 also revokes locally.
+});
+
+test('a request refused with 403 ends access and an offline workspace keeps requests paused',async()=>{
+ api.workspaces.mockResolvedValue([view('owner')]);
+ api.createWorkspaceRequest.mockRejectedValueOnce(deny());
+ const a=await render(<WorkspaceScreen projectId="p1"/>);
+ await fireEvent.changeText(await screen.findByLabelText('Describe the result you want'),'Do it');
+ await fireEvent.press(screen.getByRole('button',{name:'Send request'}));
+ expect(await screen.findByText(/access to this workspace has ended/)).toBeTruthy();
+ expect(screen.queryByLabelText('Describe the result you want')).toBeNull();
+ await a.unmount();
+ api.workspaceTickets.mockRejectedValueOnce(new Error('offline'));
+ await render(<WorkspaceScreen projectId="p1"/>);
+ expect(await screen.findByText(/You’re offline/)).toBeTruthy();
+ expect(screen.queryByLabelText('Describe the result you want')).toBeNull();
+ api.workspaceTickets.mockResolvedValue([ticket]);
+ await fireEvent.press(screen.getByRole('button',{name:'Retry'}));
+ expect(await screen.findByLabelText('Describe the result you want')).toBeTruthy();
+});
+
+// Spec: MUS-SPEC-23-1078G (docs/spec/clauses/23-mobile.md#mus-spec-23-1078g)
+test('an invitation signs a person up in the app over a safe origin with consent and no leaked link',async()=>{
+ const {InviteJoin}=require('../src/screens/InviteJoin');
+ const hostedSession=require('../src/hostedClient') as jest.Mocked<typeof client>;
+ const logs=['log','info','warn','error','debug'].map(k=>jest.spyOn(console,k as 'log').mockImplementation(()=>undefined));
+ const link='https://team.example.com/invite/abcdefghij1234SECRET';
+ const joined=jest.fn(),cancel=jest.fn();
+ (hostedSession.sessionOrigin as jest.Mock).mockResolvedValue('https://old.example.org');
+ const view=await render(<InviteJoin link={link} onJoined={joined} onCancel={cancel}/>);
+ expect(await screen.findByText(/invited to the Finance workspace on team.example.com/)).toBeTruthy();
+ expect(screen.queryByText(/abcdefghij1234SECRET/)).toBeNull();
+ await fireEvent.changeText(screen.getByLabelText('Choose a username'),'anika');
+ await fireEvent.changeText(screen.getByLabelText('Choose a password'),'correct horse');
+ // Different saved server: joining needs explicit consent.
+ expect(screen.getByRole('button',{name:'Join workspace'}).props.accessibilityState.disabled).toBe(true);
+ await fireEvent.press(screen.getByLabelText(/Switch from old.example.org to team.example.com/));
+ await fireEvent.press(screen.getByRole('button',{name:'Join workspace'}));
+ await waitFor(()=>expect(hostedSession.acceptInvite).toHaveBeenCalledWith(link,{username:'anika',password:'correct horse',displayName:undefined}));
+ expect(joined).toHaveBeenCalledTimes(1);
+ expect(screen.getByLabelText('Choose a password').props.value).toBe('');
+ for(const spy of logs)expect(JSON.stringify(spy.mock.calls)).not.toMatch(/SECRET|abcdefghij1234|correct horse/);
  await view.unmount();
- await render(<View style={{width}}><PairScreen pairWith={jest.fn()} store={createPairingStore(memorySecureStore())}/></View>);
- expect(screen.getByRole('tab',{name:'Team workspace'})).toBeTruthy();
- expect(screen.getByRole('tab',{name:'My computer'})).toBeTruthy();
+ // Plain HTTP is refused unless it is loopback; a link with a query or userinfo is refused too.
+ const {hostedInvite,hostedWorkspaceOrigin}=require('../src/hosted-workspace');
+ expect(hostedInvite('http://team.example.com/invite/abcdefghij1234')).toBeNull();
+ expect(hostedWorkspaceOrigin('http://team.example.com')).toBeNull();
+ expect(hostedWorkspaceOrigin('http://localhost:8787')).toBe('http://localhost:8787');
+ expect(hostedWorkspaceOrigin('http://127.0.0.1:8787')).toBe('http://127.0.0.1:8787');
+ expect(hostedInvite('https://u:p@team.example.com/invite/abcdefghij1234')).toBeNull();
+ expect(hostedInvite('https://team.example.com/invite/abcdefghij1234?next=x')).toBeNull();
+ logs.forEach(spy=>spy.mockRestore());
+});
+
+const channel=(v:number)=>{const x=v/255;return x<=0.04045?x/12.92:((x+0.055)/1.055)**2.4;};
+const lum=(hex:string)=>{const n=parseInt(hex.replace('#',''),16);return 0.2126*channel((n>>16)&255)+0.7152*channel((n>>8)&255)+0.0722*channel(n&255);};
+const ratio=(a:string,b:string)=>{const [x,y]=[lum(a),lum(b)].sort((p,q)=>q-p);return (x!+0.05)/(y!+0.05);};
+const longName='Quarterly supplier reconciliation for the north-west distribution centres and every subcontracted carrier ';
+const manyFiles=Array.from({length:60},(_,i)=>({path:`finance/very/deeply/nested/folder/structure/for/month-${i}/reconciliation-with-an-extremely-long-file-name-that-never-ends.xlsx`,status:'added'}));
+beforeEach(()=>{ReactNative.Platform.OS='ios';});
+// Spec: MUS-SPEC-23-1078I (docs/spec/clauses/23-mobile.md#mus-spec-23-1078i)
+test('the workspace screen respects safe areas and keyboard and survives long names at 320 and tablet widths in both themes',async()=>{
+ for(const [scheme,width,height] of [['dark',320,568],['dark',1024,768],['light',320,568],['light',1024,768]] as const){
+ jest.spyOn(ReactNative,'useColorScheme').mockReturnValue(scheme as 'dark');
+ const palette=palettes[scheme as 'dark'|'light'];
+ api.workspaces.mockResolvedValue([{...view('editor'),name:longName.repeat(2)}]);
+ api.workspaceTickets.mockResolvedValue([{...ticket,title:longName.repeat(3)},{id:'t2',title:longName,state:'running',revision:1,updatedAt:'x'}]);
+ api.workspaceReview.mockResolvedValue({review:review(),evidence:{summary:['60 files changed'],files:manyFiles,tests:3}});
+ const rendered=await render(<SafeAreaProvider initialMetrics={{frame:{x:0,y:0,width,height},insets:{top:47,bottom:34,left:44,right:44}}}><WorkspaceScreen projectId="p1"/></SafeAreaProvider>);
+ await fireEvent(screen.getByTestId('workspace-frame'),'layout',{nativeEvent:{layout:{width,height,x:0,y:0}}});
+ await fireEvent.press((await screen.findAllByLabelText(/^Open Quarterly/))[0]!);
+ await screen.findByText(/and 40 more/);
+ // Safe area: the composer clears the bottom and side insets.
+ const composer=StyleSheet.flatten(screen.getByTestId('workspace-composer').props.style);
+ expect(composer.marginBottom).toBeGreaterThanOrEqual(34);
+ expect(composer.marginLeft).toBeGreaterThanOrEqual(44);
+ expect(composer.marginRight).toBeGreaterThanOrEqual(44);
+ // Keyboard: the frame is wrapped in a keyboard-avoiding view.
+ // Keyboard: on iOS the composer sits inside a padding-behaviour keyboard-avoiding frame, so a keyboard lifts it.
+ let node:any=screen.getByTestId('workspace-composer').parent,avoiding=false;
+ while(node){const st=StyleSheet.flatten(node.props?.style);if(st&&'paddingBottom' in st){avoiding=true;break;}node=node.parent;}
+ expect(avoiding).toBe(true);
+ expect(screen.getByLabelText('Describe the result you want').props.multiline).toBe(true);
+ // Long text truncates rather than pushing controls off screen; evidence is capped.
+ expect(screen.getAllByLabelText(/^Open Quarterly/)[0]).toBeTruthy();
+ for(const node of screen.getAllByText(/^Quarterly supplier/))expect(node.props.numberOfLines).toBeGreaterThan(0);
+ expect(screen.getAllByText(/very\/deeply/).length).toBe(20);
+ for(const node of screen.getAllByText(/very\/deeply/))expect(node.props.numberOfLines).toBe(1);
+ // Tablet: list and detail sit side by side; phone: one column.
+ expect(Boolean(screen.queryByTestId('workspace-detail'))).toBe(width>=720);
+ if(width>=720)expect(within(screen.getByTestId('workspace-detail')).getByLabelText('Review note')).toBeTruthy();
+ // Contrast of the main text and the secondary text on the screen background.
+ const title=screen.getByRole('header'),muted=screen.getByText('Needs your review');
+ expect(ratio(StyleSheet.flatten(title.props.style).color as string,palette.background)).toBeGreaterThanOrEqual(7);
+ expect(ratio(StyleSheet.flatten(muted.props.style).color as string,palette.background)).toBeGreaterThanOrEqual(4.5);
+ await rendered.unmount();
+}
 });

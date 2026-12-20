@@ -3,7 +3,6 @@ import {MusterMark} from '../components/MusterMark';
  *  link. One attempt at a time: while one is in flight (the desktop may already be waiting on its check code) the scanner is
  *  hidden and Pair does nothing, so a second attempt can't fail with "code already used" over the code the person needs. */
 import {useEffect, useRef, useState, type ReactNode} from 'react';
-import {Linking} from 'react-native';
 import {Pressable, ScrollView, StyleSheet, Text, TextInput, View} from 'react-native';
 import {groupCheckCode, MobileError, NOT_A_PAIRING_LINK, parsePairingLink, type PairedRecord, type PairingLink} from '../shared';
 import type {PairingStore} from '../connection/store';
@@ -12,6 +11,7 @@ import {errorText} from '../hooks';
 import {font, radius, space, themed, type, useTheme} from '../theme';
 import {Icon} from '../components/Icon';
 import {PairedMoment} from './Moments';
+import {InviteJoin} from './InviteJoin';
 import {forgetHostedWorkspace, hostedInvite, hostedWorkspaceOrigin, loadHostedWorkspace, saveHostedWorkspace} from '../hosted-workspace';
 
 export interface PairScreenProps {
@@ -26,9 +26,11 @@ export interface PairScreenProps {
   /** A link the app was opened with (muster://pair?…): filled in and paired at once. */
   initialLink?: string;
   onSignIn?(): void;
+  /** The person joined a team workspace from an invitation and is signed in. */
+  onJoined?(): void;
 }
 
-export function PairScreen({pairWith, store, onPaired, onDone, scanner, initialLink, onSignIn}: PairScreenProps) {
+export function PairScreen({pairWith, store, onPaired, onDone, scanner, initialLink, onSignIn, onJoined}: PairScreenProps) {
   const styles = useStyles(), colors = useTheme();
   const [text, setText] = useState(initialLink ?? '');
   const [busy, setBusy] = useState(false);
@@ -37,6 +39,7 @@ export function PairScreen({pairWith, store, onPaired, onDone, scanner, initialL
   const [checkCode, setCheckCode] = useState<string | null>(null);
   const [path, setPath] = useState<'team' | 'computer'>('computer');
   const [hosted, setHosted] = useState('');
+  const [inviteLink, setInviteLink] = useState<string | null>(null);
   const [hostedError, setHostedError] = useState<string | null>(null);
   const [savedHosted, setSavedHosted] = useState<string | null>(null);
   useEffect(() => { let alive = true; void loadHostedWorkspace().then(origin => { if (alive && origin) { setSavedHosted(origin); setHosted(origin); } }); return () => { alive = false; }; }, []);
@@ -63,11 +66,13 @@ export function PairScreen({pairWith, store, onPaired, onDone, scanner, initialL
       onPaired?.(record);
     } catch (failure) { setError(errorText(failure)); } finally { inFlight.current = false; setBusy(false); }
   };
-  const acceptInvitation = async () => {
+  const acceptInvitation = () => {
     const found = hostedInvite(hosted);
     if (!found) { setHostedError('Paste the invitation link from your team, or the https:// address of your workspace.'); return; }
     setHostedError(null);
-    try { await saveHostedWorkspace(found.origin); setSavedHosted(found.origin); await Linking.openURL(found.url); } catch { setHostedError('Could not open this invitation.'); }
+    if (found.invite) { setInviteLink(hosted.trim()); return; }
+    // A bare address has no invitation to accept: remember it and go to sign-in.
+    void saveHostedWorkspace(found.origin).then(() => { setSavedHosted(found.origin); onSignIn?.(); }, () => setHostedError('Unable to save this address.'));
   };
   useEffect(() => { if (initialLink) void pair(initialLink); }, [initialLink]);
   if (paired) return <View style={styles.screen}><PairedMoment name={paired} onContinue={() => onDone?.()} /></View>;
@@ -92,11 +97,12 @@ export function PairScreen({pairWith, store, onPaired, onDone, scanner, initialL
       <TextInput style={styles.input} placeholder="Pairing link" placeholderTextColor={colors.muted} value={text} secureTextEntry={busy||!!initialLink} onChangeText={setText} editable={!busy} autoCapitalize="none" autoCorrect={false} />
       <Button label={busy ? 'Pairing…' : 'Pair'} kind="primary" disabled={busy} onPress={() => void pair(text)} />
       </> : null}
-      {path === 'team' && !busy ? <View style={styles.hosted}>
+      {path === 'team' && !busy && inviteLink ? <InviteJoin link={inviteLink} onCancel={() => setInviteLink(null)} onJoined={() => { setInviteLink(null); setHosted(''); onJoined?.(); }} /> : null}
+      {path === 'team' && !busy && !inviteLink ? <View style={styles.hosted}>
         <Icon name="cloud" size={26} color={colors.accent} stroke={1.8} />
         <Text style={styles.cardText}>Your team gave you an invitation to a shared workspace. Paste the link, or the address of your workspace, to join and sign in. Nothing here connects to a computer.</Text>
         <TextInput accessibilityLabel="Invitation link or server address" style={styles.input} placeholder="https://your-team.example.com/invite/…" placeholderTextColor={colors.muted} value={hosted} onChangeText={value => { setHosted(value); setHostedError(null); }} autoCapitalize="none" autoCorrect={false} keyboardType="url" />
-        <Button label="Accept invitation" kind="primary" disabled={!hostedInvite(hosted)} onPress={() => void acceptInvitation()} />
+        <Button label="Accept invitation" kind="primary" disabled={!hostedInvite(hosted)} onPress={acceptInvitation} />
         <View style={styles.hostedActions}><Pressable accessibilityRole="button" accessibilityLabel="Sign in to server" onPress={async () => {
           if (hosted.trim()) {
             const origin = hostedWorkspaceOrigin(hosted) ?? hostedInvite(hosted)?.origin;

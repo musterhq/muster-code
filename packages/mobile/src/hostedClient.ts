@@ -1,5 +1,5 @@
 import * as SecureStore from 'expo-secure-store';
-import {hostedWorkspaceOrigin} from './hosted-workspace';
+import {hostedInvite,hostedWorkspaceOrigin} from './hosted-workspace';
 import type {MobileMethods,MobilePullReview} from './shared';
 
 const SESSION_KEY='muster.hostedAssistant.session.v1';
@@ -128,7 +128,8 @@ export async function reviewHostedPull(chatId:string,repo:string,number:number):
 
 /** Team workspaces (#1078). A workspace is a server project. Every call is an existing command, scoped to one project id, and the
  *  server re-checks the signed-in person's access each time; nothing here widens what the server allows. */
-export interface Workspace {id:string;name:string;role:'owner'|'editor'|'viewer';waiting:number}
+export type WorkspaceRole='owner'|'editor'|'viewer';
+export interface Workspace {id:string;name:string;role:WorkspaceRole;waiting?:number}
 export interface WorkspaceTicket {id:string;title:string;state:string;revision:number;updatedAt:string;needsYou?:boolean}
 export interface WorkspaceReview {
   review?:{stage:number;stages:number;kind:'review'|'approval';approver:string;freshness:string;feedback?:string;lastDecision?:string};
@@ -141,15 +142,24 @@ async function rpc<T>(command:string,input:unknown):Promise<T>{
 }
 const scoped=(projectId:string,taskId?:string)=>{if(!PROJECT_ID.test(projectId)||(taskId!==undefined&&!PROJECT_ID.test(taskId)))throw new Error('Invalid workspace.');};
 const freshnessOf=(stage:any)=>[stage.updatedAt,stage.stage,stage.round,stage.status,stage.history?.length??0].join('|');
+/** The server's own answer about this person: org role from server.me, project role from server.projects.mine. Anything
+ *  missing or unrecognised is no access, and a viewer anywhere is a viewer here. */
+async function access():Promise<{role:(id:string)=>WorkspaceRole|null;projects:Array<{id:string;name:string;role:WorkspaceRole}>}>{
+  const [me,mine]=await Promise.all([rpc<any>('server.me',{}),rpc<any>('server.projects.mine',{})]);
+  const orgViewer=me?.user?.role==='viewer';
+  const projects=(Array.isArray(mine)?mine:[]).filter(p=>typeof p?.id==='string'&&PROJECT_ID.test(p.id)&&(p.role==='owner'||p.role==='editor'||p.role==='viewer'))
+    .slice(0,200).map(p=>({id:p.id as string,name:bounded(p.name,120),role:(orgViewer?'viewer':p.role) as WorkspaceRole}));
+  return {role:id=>projects.find(p=>p.id===id)?.role??null,projects};
+}
+/** The person's current role in one workspace, or null when they no longer have access. Two calls, whatever the project count. */
+export async function workspaceRole(projectId:string):Promise<WorkspaceRole|null>{scoped(projectId);return (await access()).role(projectId);}
+/** The workspace list with how many requests wait on the person: three calls in all, however many projects there are. */
 export async function workspaces():Promise<Workspace[]>{
-  const mine=await rpc<any[]>('server.projects.mine',{});
-  const list=(Array.isArray(mine)?mine:[]).filter(p=>typeof p?.id==='string'&&PROJECT_ID.test(p.id)).slice(0,50);
-  return Promise.all(list.map(async p=>{
-    const summary=await rpc<any>('project.gov.summary',{projectId:p.id}).catch(()=>null);
-    const waiting=Array.isArray(summary?.items)?summary.items.filter((i:any)=>i?.kind==='review'||i?.kind==='approval'||i?.kind==='question').length:0;
-    const role=p.role==='owner'||p.role==='editor'?p.role:'viewer';
-    return {id:p.id,name:bounded(p.name,120),role,waiting} as Workspace;
-  }));
+  const [acc,snapshot]=await Promise.all([access(),rpc<any>('paperclip.snapshot',{}).catch(()=>null)]);
+  const waiting=new Map<string,number>();
+  for(const item of Array.isArray(snapshot?.inbox)?snapshot.inbox:[])
+    if(typeof item?.projectId==='string'&&(item.kind==='review'||item.kind==='approval'||item.kind==='question'))waiting.set(item.projectId,(waiting.get(item.projectId)??0)+1);
+  return acc.projects.slice(0,50).map(p=>({...p,...(snapshot?{waiting:waiting.get(p.id)??0}:{})}));
 }
 export async function workspaceTickets(projectId:string):Promise<WorkspaceTicket[]>{
   scoped(projectId);
@@ -178,6 +188,8 @@ export async function workspaceReview(projectId:string,taskId:string):Promise<Wo
 export async function decideWorkspaceReview(projectId:string,taskId:string,input:{decision:'approve'|'request_changes';note:string;freshness:string}):Promise<void>{
   scoped(projectId,taskId);
   if(input.decision==='request_changes'&&!input.note.trim())throw new Error('Add a note for the changes you want.');
+  const role=await workspaceRole(projectId);
+  if(role!=='owner'&&role!=='editor')throw new HostedClientError('Your access changed.',403,'auth');
   const gov=await rpc<any>('project.gov.task',{projectId,taskId}),stage=gov?.stage;
   if(!stage||freshnessOf(stage)!==input.freshness||stage.approver?.kind!=='user')throw new HostedClientError('This review changed.',409,'stale');
   await rpc('project.tasks.decide',{projectId,id:taskId,decision:input.decision,note:input.note.trim().slice(0,4000)});
@@ -186,6 +198,38 @@ export async function decideWorkspaceReview(projectId:string,taskId:string,input
 export async function createWorkspaceRequest(projectId:string,text:string):Promise<void>{
   scoped(projectId);
   const body=text.trim().slice(0,3000);if(!body)throw new Error('Describe the result you want.');
+  const role=await workspaceRole(projectId);
+  if(role!=='owner'&&role!=='editor')throw new HostedClientError('Your access changed.',403,'auth');
   const task=await rpc<{id:string;revision:number}>('project.tasks.create',{projectId,title:body.split('\n')[0]!.slice(0,80),acceptance:body,dependencies:[]});
   await rpc('project.tasks.start',{projectId,id:task.id,revision:task.revision,requestId:`mobile-${Date.now()}-${Math.random().toString(36).slice(2)}`});
+}
+
+/** server.teamPolicy.get. Only the exact contract counts; a missing command, an older server or a failed read is no policy. */
+export interface TeamPolicy{personalAgents:boolean;showModelControls:boolean;canManage:boolean}
+export async function teamPolicy():Promise<TeamPolicy|null>{
+  try{
+    const v=await rpc<any>('server.teamPolicy.get',{});
+    if(!v||typeof v.personalAgents!=='boolean'||typeof v.showModelControls!=='boolean'||typeof v.canManage!=='boolean')return null;
+    return {personalAgents:v.personalAgents,showModelControls:v.showModelControls,canManage:v.canManage};
+  }catch(error){if(error instanceof HostedClientError&&error.code==='auth')throw error;return null;}
+}
+
+/** Joining from an invitation, in the app, through the server's existing invite endpoints. The link is a secret: it is used for
+ *  these two requests only, never logged, stored or put in an error message. */
+export interface InvitePreview{role:string;project:string|null;expiresAt:string}
+function inviteParts(link:string){
+  const found=hostedInvite(link);
+  if(!found||!found.invite)throw new HostedClientError('This is not an invitation link.',undefined,'service');
+  return {origin:found.origin,token:found.url.slice(found.origin.length+'/invite/'.length)};
+}
+export async function inspectInvite(link:string):Promise<InvitePreview>{
+  const {origin,token}=inviteParts(link);
+  const r=await request<any>(origin,'/api/invites/'+token,{method:'GET'});
+  return {role:bounded(r.role,20),project:typeof r.project==='string'?bounded(r.project,120):null,expiresAt:bounded(r.expiresAt,40)};
+}
+export async function acceptInvite(link:string,input:{username:string;password:string;displayName?:string}):Promise<void>{
+  const {origin,token}=inviteParts(link);
+  // The server only takes a sign-up from its own origin; a phone has no page origin, so it names the server it is talking to.
+  await request(origin,'/api/invites/'+token+'/accept',{method:'POST',headers:{origin},body:JSON.stringify({username:input.username,password:input.password,...(input.displayName?{displayName:input.displayName}:{})})});
+  await signIn(origin,input.username,input.password);
 }

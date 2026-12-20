@@ -2,7 +2,8 @@
  *  A workspace is a server project. Work appears on its tickets as Progress, Evidence and Review; there is no runs screen.
  *  Everything goes through existing server commands, and the server decides what this person may see or do. */
 import {useCallback,useEffect,useRef,useState} from 'react';
-import {ActivityIndicator,AppState,Pressable,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
+import {ActivityIndicator,AppState,KeyboardAvoidingView,Platform,Pressable,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
+import {useAdaptiveFrame} from '../adaptiveFrame';
 import {Button} from '../components/Button';
 import {Icon} from '../components/Icon';
 import {radius,space,themed,type,useTheme} from '../theme';
@@ -36,57 +37,87 @@ export function WorkspaceList({onOpen}:{onOpen(projectId:string):void}){
 
 function Offline({onRetry}:{onRetry():void}){
   const s=useStyles();
-  return <View style={s.notice}><Text accessibilityRole="alert" style={[s.muted,{flex:1}]}>You’re offline. What you see may be out of date, and approvals are paused.</Text><Button label="Retry" small kind="tint" onPress={onRetry}/></View>;
+  return <View style={s.notice}><Text accessibilityRole="alert" style={[s.muted,{flex:1}]}>You’re offline. What you see may be out of date, and requests and approvals are paused.</Text><Button label="Retry" small kind="tint" onPress={onRetry}/></View>;
 }
 
+const MAX_FILES=20;
+const isAuth=(failure:unknown)=>(failure as {code?:string}|null)?.code==='auth';
+
+/** `loading` and `none` (no access, or access ended) both mean no composer and no review controls. */
+type Access=client.WorkspaceRole|'loading'|'none';
+const canAct=(access:Access)=>access==='owner'||access==='editor';
+
 export function WorkspaceScreen({projectId}:{projectId:string}){
-  const s=useStyles(),c=useTheme();
+  const s=useStyles(),c=useTheme(),pane=useAdaptiveFrame();
   const [workspace,setWorkspace]=useState<client.Workspace|null>(null);
+  const [access,setAccess]=useState<Access>('loading');
   const [tickets,setTickets]=useState<client.WorkspaceTicket[]|null>(null);
-  const [offline,setOffline]=useState(false),[tick,setTick]=useState(0);
+  const [offline,setOffline]=useState(false),[tick,setTick]=useState(0),[ended,setEnded]=useState(false);
   const [openId,setOpenId]=useState<string|null>(null);
   const [draft,setDraft]=useState(''),[sending,setSending]=useState(false),[sendError,setSendError]=useState('');
   const sendingNow=useRef(false);
+  const revoke=useCallback(()=>{setAccess('none');setTickets(null);setOpenId(null);setDraft('');setWorkspace(null);setEnded(true);},[]);
   useEffect(()=>{
     let live=true;
-    client.workspaces().then(all=>{if(live)setWorkspace(all.find(w=>w.id===projectId)??null);},()=>undefined);
-    return()=>{live=false;};
-  },[projectId]);
-  useEffect(()=>{
-    let live=true;
-    client.workspaceTickets(projectId).then(v=>{if(live){setTickets(v);setOffline(false);}},()=>{if(live)setOffline(true);});
-    const sub=AppState.addEventListener('change',st=>{if(st==='active')setTick(n=>n+1);});
-    return()=>{live=false;sub.remove();};
-  },[projectId,tick]);
-  const canAsk=workspace?workspace.role!=='viewer':true;
+    async function refresh(){
+      try{
+        const all=await client.workspaces();
+        if(!live)return;
+        const mine=all.find(w=>w.id===projectId);
+        if(!mine){revoke();return;}
+        setWorkspace(mine);setAccess(mine.role);setEnded(false);
+        const list=await client.workspaceTickets(projectId);
+        if(live){setTickets(list);setOffline(false);}
+      }catch(failure){
+        if(!live)return;
+        if(isAuth(failure))revoke();
+        else{setOffline(true);}
+      }
+    }
+    void refresh();
+    const timer=setInterval(()=>{if(AppState.currentState!=='background')void refresh();},30000);
+    const sub=AppState.addEventListener('change',st=>{if(st==='active')void refresh();});
+    return()=>{live=false;clearInterval(timer);sub?.remove();};
+  },[projectId,tick,revoke]);
+  const acting=canAct(access)&&!offline;
   const mine=(tickets??[]).filter(t=>t.needsYou??t.state==='review');
   const rest=(tickets??[]).filter(t=>!mine.includes(t));
   async function send(){
     const text=draft.trim();
-    if(!text||sendingNow.current||offline)return;
+    if(!text||sendingNow.current||!acting)return;
     sendingNow.current=true;setSending(true);setSendError('');
     try{await client.createWorkspaceRequest(projectId,text);setDraft('');setTick(n=>n+1);}
-    catch{setSendError('Could not send this request. Check your access and try again.');}
+    catch(failure){if(isAuth(failure))revoke();else setSendError('Could not send this request. Check your access and try again.');}
     finally{sendingNow.current=false;setSending(false);}
   }
-  const open=tickets?.find(t=>t.id===openId);
-  return <View style={s.page}>
-    <ScrollView style={{flex:1}} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
-      <Text accessibilityRole="header" style={s.title} numberOfLines={1}>{workspace?.name??'Workspace'}</Text>
-      {offline?<Offline onRetry={()=>setTick(n=>n+1)}/>:null}
-      {tickets===null&&!offline?<ActivityIndicator/>:null}
-      {mine.length?<><Text style={s.section}>Needs your review</Text>{mine.map(t=><TicketRow key={t.id} ticket={t} on={openId===t.id} onPress={()=>setOpenId(openId===t.id?null:t.id)}/>)}</>:null}
-      {open&&mine.includes(open)?<Detail projectId={projectId} ticket={open} role={workspace?.role} offline={offline} onChanged={()=>setTick(n=>n+1)}/>:null}
-      {rest.length?<><Text style={s.section}>Everything else</Text>{rest.map(t=><TicketRow key={t.id} ticket={t} on={openId===t.id} onPress={()=>setOpenId(openId===t.id?null:t.id)}/>)}</>:null}
-      {open&&!mine.includes(open)?<Detail projectId={projectId} ticket={open} role={workspace?.role} offline={offline} onChanged={()=>setTick(n=>n+1)}/>:null}
-      {tickets?.length===0?<Text style={s.muted}>Nothing here yet. Describe a result below to get started.</Text>:null}
-    </ScrollView>
-    {canAsk?<View style={s.composer}>
-      <TextInput multiline accessibilityLabel="Describe the result you want" placeholder="Describe the result you want" placeholderTextColor={c.muted} value={draft} onChangeText={setDraft} editable={!sending} maxLength={3000} style={s.input}/>
-      <Pressable accessibilityRole="button" accessibilityLabel="Send request" accessibilityState={{disabled:!draft.trim()||sending||offline}} disabled={!draft.trim()||sending||offline} onPress={()=>void send()} style={[s.send,(!draft.trim()||offline)&&{opacity:.4}]}><Icon name="up" size={20} color={c.background}/></Pressable>
-    </View>:<Text style={[s.muted,s.composer]}>You can read this workspace. Ask an editor to make requests.</Text>}
+  const open=tickets?.find(t=>t.id===openId)??null;
+  const wide=pane.rail>0;
+  const detail=open?<Detail key={open.id} projectId={projectId} ticket={open} access={access} offline={offline} onChanged={()=>setTick(n=>n+1)} onRevoked={revoke}/>:null;
+  const toggle=(t:client.WorkspaceTicket)=>setOpenId(openId===t.id?null:t.id);
+  const list=<ScrollView style={wide?{width:pane.rail,flexGrow:0}:{flex:1}} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
+    <Text accessibilityRole="header" style={s.title} numberOfLines={2}>{workspace?.name??'Workspace'}</Text>
+    {ended?<Text accessibilityRole="alert" style={s.alert}>Your access to this workspace has ended. Ask the team owner if this is a mistake.</Text>:null}
+    {offline&&!ended?<Offline onRetry={()=>setTick(n=>n+1)}/>:null}
+    {tickets===null&&!offline&&!ended?<ActivityIndicator/>:null}
+    {mine.length?<><Text style={s.section}>Needs your review</Text>{mine.map(t=><TicketRow key={t.id} ticket={t} on={openId===t.id} onPress={()=>toggle(t)}/>)}</>:null}
+    {!wide&&open&&mine.includes(open)?detail:null}
+    {rest.length?<><Text style={s.section}>Everything else</Text>{rest.map(t=><TicketRow key={t.id} ticket={t} on={openId===t.id} onPress={()=>toggle(t)}/>)}</>:null}
+    {!wide&&open&&!mine.includes(open)?detail:null}
+    {tickets?.length===0?<Text style={s.muted}>Nothing here yet.{acting?' Describe a result below to get started.':''}</Text>:null}
+  </ScrollView>;
+  return <View testID="workspace-frame" ref={pane.ref} onLayout={pane.onLayout} style={s.page}><KeyboardAvoidingView style={s.page} behavior={Platform.OS==='ios'?'padding':undefined} keyboardVerticalOffset={pane.frame.y}>
+    <View style={[s.panes,{paddingLeft:pane.safe.left,paddingRight:pane.safe.right}]}>
+      {list}
+      {wide?<ScrollView testID="workspace-detail" style={{flex:1}} contentContainerStyle={s.content}>{detail??<Text style={s.muted}>Choose a ticket to see its progress, evidence and review.</Text>}</ScrollView>:null}
+    </View>
+    {access==='loading'||ended?null
+      :acting?<View testID="workspace-composer" style={[s.composer,{marginBottom:Math.max(space.m,pane.safe.bottom),marginLeft:Math.max(space.m,pane.safe.left),marginRight:Math.max(space.m,pane.safe.right)}]}>
+        <TextInput multiline accessibilityLabel="Describe the result you want" placeholder="Describe the result you want" placeholderTextColor={c.muted} value={draft} onChangeText={setDraft} editable={!sending} maxLength={3000} style={s.input}/>
+        <Pressable accessibilityRole="button" accessibilityLabel="Send request" accessibilityState={{disabled:!draft.trim()||sending}} disabled={!draft.trim()||sending} onPress={()=>void send()} style={[s.send,!draft.trim()&&{opacity:.4}]}><Icon name="up" size={20} color={c.background}/></Pressable>
+      </View>
+      :offline?null:<Text testID="workspace-composer-note" style={[s.muted,{padding:space.margin,paddingBottom:Math.max(space.margin,pane.safe.bottom)}]}>You can read this workspace. Ask an editor to make requests.</Text>}
     {sendError?<Text accessibilityRole="alert" style={[s.error,{paddingHorizontal:space.margin}]}>{sendError}</Text>:null}
-  </View>;
+  </KeyboardAvoidingView></View>;
 }
 
 function TicketRow({ticket,on,onPress}:{ticket:client.WorkspaceTicket;on:boolean;onPress():void}){
@@ -98,19 +129,19 @@ function TicketRow({ticket,on,onPress}:{ticket:client.WorkspaceTicket;on:boolean
   </Pressable>;
 }
 
-function Detail({projectId,ticket,role,offline,onChanged}:{projectId:string;ticket:client.WorkspaceTicket;role?:client.Workspace['role'];offline:boolean;onChanged():void}){
+function Detail({projectId,ticket,access,offline,onChanged,onRevoked}:{projectId:string;ticket:client.WorkspaceTicket;access:Access;offline:boolean;onChanged():void;onRevoked():void}){
   const s=useStyles(),c=useTheme();
   const [data,setData]=useState<client.WorkspaceReview|null>(null),[note,setNote]=useState(''),[confirming,setConfirming]=useState(false),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[tick,setTick]=useState(0);
   const pending=useRef(false);
   const load=useCallback(()=>setTick(n=>n+1),[]);
   useEffect(()=>{
     let live=true;
-    client.workspaceReview(projectId,ticket.id).then(v=>{if(live)setData(v);},()=>{if(live)setMessage('Could not load this ticket. Pull to retry.');});
+    client.workspaceReview(projectId,ticket.id).then(v=>{if(live)setData(v);},failure=>{if(!live)return;if(isAuth(failure))onRevoked();else setMessage('Could not load this ticket. Check your connection and reopen it.');});
     return()=>{live=false;};
   },[projectId,ticket.id,ticket.revision,tick]);
   async function decide(decision:'approve'|'request_changes'){
     const review=data?.review;
-    if(!review||pending.current||offline)return;
+    if(!review||pending.current||offline||!canAct(access))return;
     if(decision==='request_changes'&&!note.trim())return;
     pending.current=true;setBusy(true);setMessage('');
     try{
@@ -118,23 +149,26 @@ function Detail({projectId,ticket,role,offline,onChanged}:{projectId:string;tick
       setNote('');setConfirming(false);setMessage(decision==='approve'?'Approved.':'Sent back with your note.');onChanged();load();
     }catch(failure){
       setConfirming(false);
+      if(isAuth(failure)){onRevoked();return;}
       setMessage((failure as {code?:string}).code==='stale'?'This review changed while you were looking. We reloaded it; check it before deciding.':'Could not confirm your decision. Reload and check the current review.');
       load();
     }finally{pending.current=false;setBusy(false);}
   }
-  const review=data?.review,readOnly=role==='viewer';
+  const review=data?.review,readOnly=access==='viewer',unknown=access==='loading'||access==='none';
   return <View style={s.detail}>
-    <Text style={s.name}>{ticket.title}</Text>
+    <Text style={s.name} numberOfLines={3}>{ticket.title}</Text>
     <Text style={s.label}>Progress</Text>
     <Text style={s.body}>{stateLabel(ticket.state)}{review?` · ${review.kind==='approval'?'Approval':'Review'} ${review.stage} of ${review.stages}`:''}</Text>
     {review?.lastDecision?<Text style={s.muted}>{review.lastDecision}</Text>:null}
     <Text style={s.label}>Evidence</Text>
     {data===null?<ActivityIndicator/>:data.evidence.summary.length||data.evidence.files.length?<>
       {data.evidence.summary.map(line=><Text key={line} style={s.body}>{line}</Text>)}
-      {data.evidence.files.map(f=><Text key={f.path} numberOfLines={1} ellipsizeMode="middle" style={s.file}>{f.path}</Text>)}
+      {data.evidence.files.slice(0,MAX_FILES).map(f=><Text key={f.path} numberOfLines={1} ellipsizeMode="middle" style={s.file}>{f.path}</Text>)}
+      {data.evidence.files.length>MAX_FILES?<Text style={s.muted}>and {data.evidence.files.length-MAX_FILES} more</Text>:null}
     </>:<Text style={s.muted}>No evidence recorded yet.</Text>}
     <Text style={s.label}>Review</Text>
     {!review?<Text style={s.muted}>Nothing is waiting on you here.</Text>
+      :unknown?<Text style={s.muted}>Checking your access…</Text>
       :readOnly?<Text style={s.muted}>You can read this workspace, but only an editor can decide.</Text>
       :offline?<Text style={s.muted}>You’re offline. Reconnect to approve or send this back.</Text>
       :<>
@@ -149,13 +183,13 @@ function Detail({projectId,ticket,role,offline,onChanged}:{projectId:string;tick
 }
 
 const useStyles=themed(c=>StyleSheet.create({
-  page:{flex:1,backgroundColor:c.background},
+  page:{flex:1,backgroundColor:c.background},panes:{flex:1,flexDirection:'row'},alert:{...type.subhead,color:c.text,backgroundColor:c.warningTint,borderRadius:radius.well,padding:space.m},
   content:{width:'100%',maxWidth:640,alignSelf:'center',padding:space.margin,gap:space.m,paddingBottom:space.xl},
   title:{...type.title1,color:c.text},section:{...type.footnote,color:c.muted,fontWeight:'600',marginTop:space.m},
   muted:{...type.footnote,color:c.muted},body:{...type.subhead,color:c.text},error:{...type.footnote,color:c.danger},
   row:{flexDirection:'row',alignItems:'center',gap:space.m,backgroundColor:c.surface,borderRadius:radius.card,padding:space.l,minHeight:64},
   badge:{width:40,height:40,borderRadius:12,backgroundColor:c.accentTint,alignItems:'center',justifyContent:'center'},badgeText:{...type.headline,color:c.accent},
-  name:{...type.headline,color:c.text},pill:{backgroundColor:c.warningTint,borderRadius:12,paddingHorizontal:9,paddingVertical:2},pillText:{...type.footnote,color:c.warning,fontWeight:'700'},
+  name:{...type.headline,color:c.text,flexShrink:1},pill:{backgroundColor:c.warningTint,borderRadius:12,paddingHorizontal:9,paddingVertical:2},pillText:{...type.footnote,color:c.warning,fontWeight:'700'},
   notice:{flexDirection:'row',alignItems:'center',gap:space.m,backgroundColor:c.surface,borderRadius:radius.well,padding:space.m},
   ticket:{flexDirection:'row',alignItems:'center',gap:space.m,backgroundColor:c.surface,borderRadius:radius.well,padding:space.l,minHeight:56},dot:{width:8,height:8,borderRadius:4},
   detail:{backgroundColor:c.raised,borderRadius:radius.well,padding:space.l,gap:space.s},label:{...type.footnote,color:c.muted,fontWeight:'600',marginTop:space.s},
