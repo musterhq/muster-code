@@ -196,6 +196,10 @@ test('Hosted dispatch fences workers and requires independent review', async t =
     await assert.rejects(send(claim(first),admin),/assign/i);
     await assert.rejects(send({...claim(first),workerId:worker.id}),/unsupported/i);
     await assert.rejects(send({...claim(first),revision:9}),/revision/i);
+    const reassigned = await add();
+    await call('project.tasks.edit',{projectId,id:reassigned.id,revision:0,requestId:'reassign',patch:{owner:{kind:'user',id:owner.id}}});
+    await assert.rejects(send(claim(reassigned)),/revision/i);
+    await assert.rejects(send({...claim(reassigned),revision:1}),/assign/i);
     const race = await Promise.allSettled([send(claim(first),a),send(claim(first),b)]);
     const wins = race.filter(x=>x.status==='fulfilled');
     assert.equal(wins.length,1);
@@ -211,6 +215,9 @@ test('Hosted dispatch fences workers and requires independent review', async t =
     assert.equal((await send(ack,winner!)).phase,'accepted');
     const renew = {...ack,action:'heartbeat',requestId:'renew'};
     assert.equal((await send(renew,winner!)).phase,'accepted');
+    const stale = await login('worker');
+    await store.revokeSession(stale.session!.idHash,new Date().toISOString());
+    await assert.rejects(send(claim(await add()),stale),/sign in/i);
     await assert.rejects(call('project.tasks.edit',{...key,requestId:'move',patch:{owner:{kind:'user',id:owner.id}}}),/lease/i);
     const work = await call('project.work',{projectId}) as {dispatching:string[]};
     assert.deepEqual(work.dispatching,[first.id]);
@@ -234,6 +241,9 @@ test('Hosted dispatch fences workers and requires independent review', async t =
     await call('project.tasks.verify',verify);
     assert.equal((await read(child.id)).ready,true);
     const expired = await send(claim(child));
+    await assert.rejects(send({...claim(child),action:'heartbeat',leaseId:expired.leaseId}),/accept/i);
+    await db.query("UPDATE hosted_task_leases SET expires_at=clock_timestamp() WHERE task_id=$1",[child.id]);
+    await assert.rejects(send(claim(child),b),/backoff/i);
     const expire = () => db.query("UPDATE hosted_task_leases SET expires_at=clock_timestamp()-interval '10 seconds' WHERE task_id=$1",[child.id]);
     await expire();
     const replacement = await send(claim(child),b);
@@ -241,12 +251,15 @@ test('Hosted dispatch fences workers and requires independent review', async t =
     const accept = {...claim(child),action:'ack',leaseId:replacement.leaseId};
     await assert.rejects(send({...accept,leaseId:expired.leaseId}),/lease/i);
     await send(accept,b);
+    const cap = (await db.query("UPDATE hosted_task_leases SET deadline=clock_timestamp()+interval '15 seconds' WHERE task_id=$1 RETURNING deadline",[child.id])).rows[0].deadline;
+    assert.equal((await send({...accept,action:'heartbeat',requestId:'cap'},b)).expiresAt,cap.toISOString());
     await send(claim(await add()));
     await assert.rejects(send(claim(await add())),/capacity/i);
     await expire();
     await assert.rejects(send({...accept,action:'heartbeat',requestId:'late'},b),/expired/i);
     await assert.rejects(send(claim(child)),/accepted/i);
     assert.equal((await read(child.id)).state,'needs-input');
+    await assert.rejects(send(claim(await add())),/capacity/i);
   } finally { await db.end(); await store.close(); }
 });
 
@@ -335,7 +348,17 @@ test('PostgreSQL enrollment fails closed and reconciles after restart', async t 
     assert.ok(retries.every(r=>r.status===200));
     assert.equal((await db.query('SELECT 1 FROM hosted_task_history WHERE project_id=$1',[projectId])).rowCount,1);
     const user = (await server.store.userByName('alice'))!;
+    const task = (await retries[0]!.json() as {value:ProjectTaskView}).value;
+    const key = {projectId,id:task.id,revision:task.revision};
+    const claim = await creator('project.tasks.dispatch',{...key,action:'claim',requestId:'claim'});
+    assert.equal(claim.status,200);
+    const {leaseId} = (await claim.json() as {value:{leaseId:string}}).value;
+    assert.ok(leaseId);
+    const ack = {...key,leaseId,action:'ack',requestId:'accept'};
+    assert.equal((await stranger('project.tasks.dispatch',ack)).status,403);
+    assert.equal((await creator('project.tasks.dispatch',ack)).status,200);
     await server.store.removeProjectAccess(projectId,user.id);
+    assert.equal((await creator('project.tasks.dispatch',{...ack,action:'complete',entries:['late'],requestId:'complete'})).status,403);
     await server.store.hostedTasks!.reconcile([projectId]);
     assert.equal((await creator('project.tasks.list',{projectId})).status,403);
     assert.equal(existsSync(fallback),false);

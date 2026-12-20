@@ -105,7 +105,7 @@ export async function dispatch(ctx: RpcContext, principal: Principal, command: u
       return engine !== 'off' && engine === workspace.effective;
     } };
   const output = await memoryAccess.run(scope, () =>
-    projectTaskCommand(ctx.store.hostedTasks, ctx.runtime!, user.id, name, input));
+    projectTaskCommand(ctx.store.hostedTasks, ctx.runtime!, principal, name, input));
   if (name === 'project.delete' && (output as {deleted?:boolean})?.deleted === true) {
     await ctx.hostedMcp?.forgetWorkspace((input as {id:string}).id);
   }
