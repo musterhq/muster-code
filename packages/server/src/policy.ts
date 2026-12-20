@@ -10,7 +10,7 @@
  * - `write`: everything else. Members and up, subject to per-project access.
  */
 import { isCommandName } from '../../agent-app/src/main/commands.ts';
-import type { OrgRole } from './store/types.ts';
+import type { OrgRole, ServerStore } from './store/types.ts';
 
 export type CommandClass = 'read' | 'write' | 'host' | 'desktop';
 export const ROLE_RANK: Record<OrgRole, number> = { owner: 4, admin: 3, member: 2, viewer: 1 };
@@ -106,6 +106,35 @@ export function minimumRole(cls: CommandClass): OrgRole | null { return cls === 
 
 export class PolicyError extends Error {
   constructor(message: string, readonly status: number, readonly code: string) { super(message); this.name = 'PolicyError'; }
+}
+
+export interface TeamPolicy { personalAgents: boolean; showModelControls: boolean }
+export const TEAM_POLICY_KEY = 'team.policy';
+export function parseTeamPolicyInput(i: Record<string, unknown>): TeamPolicy {
+  if (Object.keys(i).length !== 2 || typeof i.personalAgents !== 'boolean' || typeof i.showModelControls !== 'boolean')
+    throw new PolicyError('Choose both personal agents and model controls.', 400, 'bad-input');
+  return { personalAgents: i.personalAgents, showModelControls: i.showModelControls };
+}
+
+export async function readTeamPolicy(store: ServerStore): Promise<TeamPolicy> {
+  const raw = await store.meta(TEAM_POLICY_KEY);
+  if (raw) {
+    try { return parseTeamPolicyInput(JSON.parse(raw)); } catch { /* An administrator can repair a malformed row. */ }
+  }
+  return { personalAgents: false, showModelControls: false };
+}
+
+const MODEL_CONTROL = /^(providers\.list|models\.policy\.get|chat\.(selectProvider|fallbacks|setFast)|settings\.(projectModel|folderModel)\.(get|set))$/;
+export function checkTeamCommand(policy: TeamPolicy, admin: boolean, name: string, input: Record<string, unknown>) {
+  if (input.actor !== undefined || input.asUserId !== undefined || input.principal !== undefined)
+    throw new PolicyError('Changes are recorded as the signed-in person.', 403, 'forbidden');
+  if (!policy.personalAgents && (input.assistantName !== undefined || input.assistantAvatar !== undefined || input.assistantInstructions !== undefined))
+    throw new PolicyError('Personal agents are turned off for this team.', 403, 'forbidden');
+  if (admin) return;
+  if (name.startsWith('providers.') && (name !== 'providers.list' || input.rescan === true))
+    throw new PolicyError('Only administrators can inspect provider accounts.', 403, 'forbidden');
+  if (!policy.showModelControls && (MODEL_CONTROL.test(name) || input.model !== undefined || input.providerId !== undefined || input.fallbacks !== undefined))
+    throw new PolicyError('Your team manages model choices.', 403, 'forbidden');
 }
 
 const DESKTOP_LABEL: Array<[RegExp, string]> = [

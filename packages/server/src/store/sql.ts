@@ -116,7 +116,11 @@ export abstract class SqlServerStore implements ServerStore {
   async projectAccessList(projectId?: string) { return (projectId ? await this.all('SELECT * FROM project_access WHERE project_id=?', projectId) : await this.all('SELECT * FROM project_access')).map(access); }
 
   async setChatOwner(chatId: string, userId: string, at: string) { await this.run('INSERT INTO chat_owners (chat_id,user_id,created_at) VALUES (?,?,?) ON CONFLICT(chat_id) DO NOTHING', chatId, userId, at); }
-  async chatOwners() { return new Map((await this.all('SELECT chat_id,user_id FROM chat_owners')).map(r => [s(r.chat_id), s(r.user_id)])); }
+  async chatOwners(userId?: string) {
+    const sql = 'SELECT chat_id,user_id FROM chat_owners';
+    const rows = userId === undefined ? await this.all(sql) : await this.all(`${sql} WHERE user_id=?`, userId);
+    return new Map(rows.map(r => [s(r.chat_id), s(r.user_id)]));
+  }
   async addTurnActor(a: Omit<TurnActorRecord, 'id'>) { await this.run('INSERT INTO turn_actors (chat_id,user_id,source,request_id,at) VALUES (?,?,?,?,?)', a.chatId, a.userId, a.source, a.requestId, a.at); }
   async turnActors(since?: string) {
     return (since ? await this.all('SELECT * FROM turn_actors WHERE at>=? ORDER BY at', since) : await this.all('SELECT * FROM turn_actors ORDER BY at'))

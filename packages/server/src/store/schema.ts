@@ -42,6 +42,13 @@ CREATE TABLE IF NOT EXISTS connector_threads (connector_id TEXT NOT NULL REFEREN
 }
 
 export const VERSION = '2';
+// Seed once inside the store-open transaction, before the first user can be created.
+// Populated pre-policy organisations keep the capabilities they already had.
+export const seedTeamPolicy = `INSERT INTO server_meta(key,value)
+  VALUES ('team.policy', CASE WHEN EXISTS (SELECT 1 FROM users)
+    THEN '{"personalAgents":true,"showModelControls":true}'
+    ELSE '{"personalAgents":false,"showModelControls":false}' END)
+  ON CONFLICT(key) DO NOTHING`;
 export function checkVersion(version: unknown): void {
   if (version != null && version !== '1' && version !== VERSION) throw new Error('Unsupported Muster Server database schema. Check your server version.');
 }

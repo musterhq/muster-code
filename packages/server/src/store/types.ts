@@ -107,7 +107,7 @@ export interface ServerStore {
   projectAccessList(projectId?: string): Promise<ProjectAccessRecord[]>;
 
   setChatOwner(chatId: string, userId: string, at: string): Promise<void>;
-  chatOwners(): Promise<Map<string, string>>;
+  chatOwners(userId?: string): Promise<Map<string, string>>;
   addTurnActor(actor: Omit<TurnActorRecord, 'id'>): Promise<void>;
   turnActors(since?: string): Promise<TurnActorRecord[]>;
 

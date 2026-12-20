@@ -1,5 +1,5 @@
 import { Pool } from 'pg';
-import { checkVersion, markMigrated, schema, VERSION } from './schema.ts';
+import { checkVersion, markMigrated, schema, seedTeamPolicy, VERSION } from './schema.ts';
 import { SqlServerStore, type Row } from './sql.ts';
 
 function bind(sql: string) {
@@ -29,6 +29,8 @@ export class PostgresServerStore extends SqlServerStore {
             ALTER TABLE invites ADD COLUMN IF NOT EXISTS project_id TEXT, ADD COLUMN IF NOT EXISTS project_role TEXT;`);
           await client.query(markMigrated);
         }
+        await client.query(seedTeamPolicy);
+        await client.query('CREATE INDEX IF NOT EXISTS chat_owners_user ON chat_owners(user_id)');
         await client.query('COMMIT');
       } catch (error) {
         await client.query('ROLLBACK').catch(() => undefined);
