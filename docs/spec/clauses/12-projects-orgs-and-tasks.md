@@ -1027,7 +1027,7 @@ Boundaries:
 
 - Precondition: A group message is queued and the app restarts.
 - Action: Send the same text with new request ids, other agents, other chats and different wording.
-- Expected result: The same agents, chat and text are one piece of work, including after restart and replay. Different scopes run.
+- Expected result: The same agents, chat and text are one piece of work, including after restart and replay. Different scopes, indentation and quoted values must stay distinct.
 - Test: `packages/agent-app/tests/project-efficiency.test.ts::a repeated message makes one paid turn across a restart while other scopes still run`
 - Environment: Real service with a fake local model.
 - Known gaps: Only repeats while work is pending are merged.

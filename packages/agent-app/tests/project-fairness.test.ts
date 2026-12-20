@@ -31,6 +31,11 @@ test('a slow project does not starve other projects and shutdown or idleness cos
     assert.ok(Date.now()-started<2000,'rounds return while the slow project is still running');
     assert.deepEqual(order.slice().sort(),['b','c','slow'],'every project got a turn while one was blocked');
     releaseSlow();await ticker.idle();
+    const many=Array.from({length:150},(_,i)=>String(i)),visited=new Set<string>();
+    const fast=new FairTicker({projects:()=>many,tick:async id=>{visited.add(id);},maxConcurrent:4,sliceMs:2000});
+    await fast.round();
+    assert.equal(visited.size,150,'do not wait 38 background intervals to check 150 idle projects');
+    fast.dispose();
     let calls=0;
     const empty=new FairTicker({projects:()=>[],tick:async()=>{calls++},maxConcurrent:2,sliceMs:20});
     await empty.round();assert.equal(calls,0,'no projects, no work');

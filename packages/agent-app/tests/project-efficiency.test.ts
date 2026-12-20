@@ -68,6 +68,13 @@ test('a repeated message makes one paid turn across a restart while other scopes
   assert.equal(calls,4);
   assert.deepEqual(await send(chat.id,'r2','  Compare   the invoice. '),first,'a replayed request id after completion is not a new turn');
   await new Promise(r=>setTimeout(r,100));assert.equal(calls,4);
+  await s.invoke('project.scheduler.set',{projectId,paused:true});
+  const q1=await send(chat.id,'q1','Look up "Alpha  Team".');
+  const q2=await send(chat.id,'q2','Look up "Alpha Team".');
+  assert.notDeepEqual(q1.tasks,q2.tasks,'preserve spaces in literal data');
+  const c1=await send(chat.id,'c1','if valid:\n    record()\nnotify()');
+  const c2=await send(chat.id,'c2','if valid:\n    record()\n    notify()');
+  assert.notDeepEqual(c1.tasks,c2.tasks,'indentation changes the program');
 });
 
 // Spec: MUS-SPEC-12-1086H (docs/spec/clauses/12-projects-orgs-and-tasks.md#mus-spec-12-1086h)

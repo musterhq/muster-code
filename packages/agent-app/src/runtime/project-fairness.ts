@@ -18,24 +18,38 @@ export class FairTicker {
   private disposed = false;
   constructor(private deps: FairTickerDeps) {}
 
-  async round(): Promise<void> {
-    if (this.disposed) return;
+  private current?: Promise<void>;
+  round(): Promise<void> {
+    if (this.disposed) return Promise.resolve();
+    return this.current ??= this.pass().finally(()=>{this.current=undefined;});
+  }
+
+  private async pass(): Promise<void> {
     const all = this.deps.projects();
-    if (!all.length) { this.cursor = 0; return; }
-    const start = this.cursor % all.length, started: Promise<void>[] = [];
-    let taken = 0;
-    for (let i = 0; i < all.length && this.inflight.size < this.deps.maxConcurrent; i++) {
-      const projectId = all[(start + i) % all.length]!;
-      if (this.inflight.has(projectId)) continue;
-      const pass = this.deps.tick(projectId).then(() => undefined, () => undefined).finally(() => { this.inflight.delete(projectId); });
-      this.inflight.set(projectId, pass); started.push(pass); taken = i + 1;
-    }
-    // A project that was skipped because the cap was full is first in line next round.
-    this.cursor = (start + Math.max(taken, 1)) % all.length;
-    if (!started.length) return;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    await Promise.race([Promise.all(started), new Promise<void>(resolve => { timer = setTimeout(resolve, this.deps.sliceMs); timer.unref?.(); })]);
-    clearTimeout(timer);
+    if (!all.length) { this.cursor=0; return; }
+    const end=performance.now()+this.deps.sliceMs;
+    let remaining=all.length;
+    const pump=async()=>{
+      while(!this.disposed && remaining>0 && performance.now()<end) {
+        remaining--;
+        const id=all[this.cursor%all.length]!;
+        this.cursor=(this.cursor+1)%all.length;
+        if(this.inflight.has(id))continue;
+        const job=Promise.resolve().then(()=>this.disposed?undefined:this.deps.tick(id))
+          .then(()=>undefined,()=>undefined).finally(()=>{this.inflight.delete(id);});
+        this.inflight.set(id,job);
+        await job;
+      }
+    };
+    const slots=Math.max(0,this.deps.maxConcurrent-this.inflight.size);
+    if(!slots)return;
+    let timer:ReturnType<typeof setTimeout>|undefined;
+    try {
+      await Promise.race([
+        Promise.all(Array.from({length:Math.min(slots,all.length)},pump)),
+        new Promise<void>(resolve=>{timer=setTimeout(resolve,this.deps.sliceMs);timer.unref?.();})
+      ]);
+    } finally { clearTimeout(timer); }
   }
   /** Resolves when every started pass has finished. */
   async idle(): Promise<void> { while (this.inflight.size) await Promise.all([...this.inflight.values()]); }
