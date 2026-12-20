@@ -4,6 +4,7 @@ import { notifySuccess } from '../../store';
 import { useServerAction, type Guarded } from './serverAction';
 import { ProjectPeopleView, RemoteAgents, Channels } from './ServerWork';
 import { TeamSetup } from './TeamSetup';
+import { useTeamPolicy } from '../../teamPolicy';
 import { useProjectPeople } from './ServerWork';
 import { serverBridge, type ServerBridge, type ServerUser } from '../../webHost.ts';
 
@@ -39,6 +40,7 @@ function act(guarded: Guarded, run: () => Promise<unknown>, done: () => void, su
 export function ServerSettings(): React.ReactElement {
   const server = serverBridge();
   const [ready, setReady] = useState(false);
+  useTeamPolicy(); // re-render when the signed-in person's policy (and so their rights) changes
   useEffect(() => { void server?.ready.then(() => setReady(true), () => undefined); }, [server]);
   if (!server) return <p className="project-edit-hint">This section is part of Muster Server’s web UI.</p>;
   if (!ready) return <p className="ws-faint">Loading…</p>;

@@ -414,3 +414,25 @@ Boundaries:
 - Environment: Renderer DOM with a local bridge fixture.
 - Known gaps: No external model call.
 - Evidence: local; tests/team-setup-dom.tsx; exit 0; 2 passed, 0 failed; red first on 31d517fc
+
+<a id="mus-spec-13-1077c"></a>
+#### MUS-SPEC-13-1077C: the team policy follows the server without polling and never crosses people (#1077)
+
+- Precondition: A hosted employee with a policy that an administrator changes elsewhere.
+- Action: The live stream reconnects or sends a snapshot, the window regains focus, then another person signs in.
+- Expected result: Overlapping refreshes make one follow-up read. Model controls appear and disappear with the policy. Another person starts with no policy and never sees the previous person's.
+- Test: `packages/agent-app/tests/team-setup-dom.tsx::policy follows server events, focus and the signed-in person without polling`
+- Environment: Renderer DOM with a local bridge fixture.
+- Known gaps: The server sends no dedicated policy event; its snapshot on reconnect is the trigger.
+- Evidence: local; tests/team-setup-dom.tsx; exit 0; 4 passed, 0 failed
+
+<a id="mus-spec-13-1077d"></a>
+#### MUS-SPEC-13-1077D: setup states are honest and accessible (#1077)
+
+- Precondition: An administrator whose workspace list cannot load, and whose policy save is denied.
+- Action: Open setup, retry, toggle a switch, then lose manager rights.
+- Expected result: Unavailable shows Retry and no Create. A denied save keeps the server value with a generic error. Disabled switches state why.
+- Test: `packages/agent-app/tests/team-setup-dom.tsx::setup shows unavailable projects with Retry, explains disabled switches and survives a denied save`
+- Environment: Renderer DOM with a local bridge fixture.
+- Known gaps: None.
+- Evidence: local; tests/team-setup-dom.tsx; exit 0; 4 passed, 0 failed
