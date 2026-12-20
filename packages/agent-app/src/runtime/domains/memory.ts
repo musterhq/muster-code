@@ -82,7 +82,7 @@ function memoryDomain(context: DomainContext, options: MemoryDomainOptions): Dom
   const env = options.env ?? process.env;
   let box: SecretBox | undefined | null = null;
   const secretBox = options.secretBox ?? (() => box === null ? box = electronSecretBox() : box);
-  const config = new MemoryConfigStore(context.dataDir, secretBox, env);
+  const config = new MemoryConfigStore(context.dataDir, secretBox, env, !!context.memoryAccess);
   const access = context.memoryAccess;
   const disabled = () => access?.().engine === 'off';
   const localOnly = () => disabled() || access?.().engine === 'local';
@@ -223,9 +223,13 @@ function memoryDomain(context: DomainContext, options: MemoryDomainOptions): Dom
   // a Project's bank is kept here instead, alongside whatever Hindsight also accepted for that bank. ---
   interface SharedRow { id: string; scope: string; text: string; kind: string; observed_at: string; provenance: string; deletable: number }
   const sharedFromRow = (row: SharedRow, scope: Scope): MemoryRecord => ({ id: row.id, source: 'local', text: row.text, kind: row.kind, observedAt: row.observed_at, scope, provenance: JSON.parse(row.provenance) as string[], deletable: row.deletable === 1 });
-  const sharedEntries = (scope: Scope): MemoryRecord[] => (db.prepare('SELECT * FROM memory_shared WHERE scope = ? ORDER BY observed_at DESC').all(scopeKey(scope)) as unknown as SharedRow[]).map(row => sharedFromRow(row, scope));
-  const addShared = (scope: Scope, text: string, kind: string, provenance: string[]): MemoryRecord => {
-    const row: SharedRow = { id: randomUUID(), scope: scopeKey(scope), text, kind, observed_at: new Date().toISOString(), provenance: JSON.stringify(provenance), deletable: 1 };
+  const publishedKey = (scope: Scope) => {
+    const current = access?.();
+    return current?.team && scope.kind === 'project' && scope.id === current.projectId ? `published:${current.team}` : null;
+  };
+  const sharedEntries = (scope: Scope): MemoryRecord[] => (db.prepare('SELECT * FROM memory_shared WHERE scope IN (?,?) ORDER BY observed_at DESC').all(scopeKey(scope),publishedKey(scope)) as unknown as SharedRow[]).map(row => sharedFromRow(row, scope));
+  const addShared = (scope: Scope, text: string, kind: string, provenance: string[], publication?:string): MemoryRecord => {
+    const row: SharedRow = { id: randomUUID(), scope: publication ?? scopeKey(scope), text, kind, observed_at: new Date().toISOString(), provenance: JSON.stringify(provenance), deletable: publication ? 0 : 1 };
     db.prepare('INSERT INTO memory_shared (id, scope, text, kind, observed_at, provenance, deletable) VALUES (?, ?, ?, ?, ?, ?, ?)').run(row.id, row.scope, row.text, row.kind, row.observed_at, row.provenance, row.deletable);
     return sharedFromRow(row, scope);
   };
@@ -488,7 +492,7 @@ function memoryDomain(context: DomainContext, options: MemoryDomainOptions): Dom
     if (!value.configured) return { connection: 'not-configured', ...(value.error ? { error: value.error } : {}) };
     return {
       connection: value.connection === 'failed' ? 'local-only' : value.connection === 'verified' ? 'connected' : 'unchecked',
-      ...(value.endpoint ? { endpoint: value.endpoint } : {}), ...(value.bankId ? { bankId: value.bankId } : {}),
+      ...(!access && value.endpoint ? { endpoint: value.endpoint } : {}), ...(value.bankId ? { bankId: value.bankId } : {}),
       ...(value.checkedAt ? { checkedAt: value.checkedAt } : {}),
       ...(value.connectionError ?? value.error ? { error: value.connectionError ?? value.error } : {}),
       ...(sharingOf(folderId) ? { sharing: sharingOf(folderId)! } : {}),
@@ -569,8 +573,10 @@ function memoryDomain(context: DomainContext, options: MemoryDomainOptions): Dom
     if (joined.length > RECALL_QUERY_MAX_CHARS) joined = joined.slice(joined.length - RECALL_QUERY_MAX_CHARS);
     return joined || current.slice(0, RECALL_QUERY_MAX_CHARS);
   };
+  /** Background work rechecks live access before it reads or writes private memory. */
+  const stillAllowed = async (chatId?: string, projectId?: string) => { const now = access?.(); return !now?.valid || now.valid(chatId, projectId); };
   const contributor: PromptContributor = async ({ chat, folder, prompt, signal }) => {
-    if (disabled()) return null;
+    if (disabled() || !(await stillAllowed(chat.id, chat.projectId))) return null;
     const query = recallQuery(chat.id, prompt);
     const folderId = chat.folderId && context.store.folder(chat.folderId) ? chat.folderId : undefined;
     // A Project chat recalls from its own folder bank and its Project's shared bank together (PRJ-X5).
@@ -595,7 +601,7 @@ function memoryDomain(context: DomainContext, options: MemoryDomainOptions): Dom
     const [decisions, repo] = anyNotes ? await Promise.all([projectDecisions(projectFolderId ? chat.projectId : undefined), repoEvidence(folder?.path ?? (folderId ? context.store.folder(folderId)?.path : undefined))]) : [[], null];
     const compiled = anyNotes ? compileRunContext({ lists, decisions, repo, maxRecords: RECALL_MAX_RECORDS, maxChars: RECALL_MAX_CHARS }) : undefined;
     const memoryText = compiled?.selected.length ? compiled.text : undefined;
-    if (!memoryText && !directiveText) return null;
+    if ((!memoryText && !directiveText) || !(await stillAllowed(chat.id, chat.projectId))) return null;
     return { label: [memoryText ? compiled!.label : null, directiveText ? directiveLabel : null].filter(Boolean).join(' + '), text: [memoryText, directiveText].filter(Boolean).join('\n\n') };
   };
   const syncContributor = () => {
@@ -608,7 +614,7 @@ function memoryDomain(context: DomainContext, options: MemoryDomainOptions): Dom
   /** One save path: the local store always (browsable, deletable), plus Hindsight when configured, with scope, tags and time.
    * A retain is tracked in the job table; an explicit operationId (MEM-14) makes a resubmit a no-op instead of a duplicate. */
   const save = async (input: { folderId?: string; text: string; kind: string; provenance: string[]; chatId?: string; runId?: string; operationId?: string }): Promise<MemorySaveResult> => {
-    if (disabled()) throw new Error('Memory is disabled.');
+    if (disabled() || !(await stillAllowed(input.chatId,access?.().projectId))) throw new Error('Memory is disabled.');
     // Secrets never reach local memory or Hindsight (MEM-08): mask before either write.
     input = { ...input, text: redactSecrets(input.text), provenance: input.provenance.map(entry => redactSecrets(entry)) };
     const scope = scopeOf(input.folderId);
@@ -624,6 +630,7 @@ function memoryDomain(context: DomainContext, options: MemoryDomainOptions): Dom
     const operationId = input.operationId ?? randomUUID();
     try {
       const job = await jobs.run({ kind: 'retain', scope: scopeKey(scope), operationId, detail: input.text.slice(0, 120) }, async () => {
+        if (!(await stillAllowed(input.chatId,access?.().projectId))) throw new Error('Memory is disabled.');
         const retained = await current.retain({
           folderId, async: false, provenance: input.provenance.slice(0, 16), operationId,
           items: [{ content: input.text, timestamp: localRecord.observedAt, documentId: input.runId ?? localRecord.id, context: input.provenance[0], tags,
@@ -638,7 +645,7 @@ function memoryDomain(context: DomainContext, options: MemoryDomainOptions): Dom
   };
 
   const removeSettled = context.hooks.onRunSettled(async ({ chat, runId, status: runStatus }) => {
-    if (disabled()) return;
+    if (disabled() || !(await stillAllowed(chat.id, chat.projectId))) return;
     const { autoRetain } = config.settings();
     if (access && autoRetain === 'ask') return;
     if (runStatus !== 'completed' || autoRetain === 'never') return;
@@ -676,7 +683,7 @@ function memoryDomain(context: DomainContext, options: MemoryDomainOptions): Dom
       catch { return { ok: false, stage: 'config', message: 'The endpoint is not a valid http(s) URL without credentials, a query or a fragment.' }; }
       const base = `${url.origin}${url.pathname}`.replace(/\/+$/, ''), started = Date.now();
       let response: Response;
-      try { response = await (options.fetch ?? fetch)(`${base}/v1/default/banks`, { headers: apiKey ? { authorization: `Bearer ${apiKey}` } : {}, signal: AbortSignal.timeout(TEST_TIMEOUT_MS) }); }
+      try { response = await (options.fetch ?? fetch)(`${base}/v1/default/banks`, { redirect:'error', headers: apiKey ? { authorization: `Bearer ${apiKey}` } : {}, signal: AbortSignal.timeout(TEST_TIMEOUT_MS) }); }
       catch (error) {
         const timedOut = error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError');
         return { ok: false, stage: 'network', message: timedOut ? `${url.host} did not answer within ${TEST_TIMEOUT_MS / 1000} seconds.` : `Could not reach ${url.host}. Check that Hindsight is running at this address.` };
@@ -1096,6 +1103,15 @@ function memoryDomain(context: DomainContext, options: MemoryDomainOptions): Dom
       if (!context.store.project(projectId)) throw new Error('Project does not exist.');
       const text = str(input.text, 'text', 8192).trim();
       if (!text) throw new Error('Give the text to share.');
+      if (access) {
+        const scope = scopeOf(`project:${projectId}`);
+        const key = publishedKey(scope);
+        if (!key || disabled() || !(await stillAllowed(undefined,projectId))) throw new Error('Workspace memory unavailable.');
+        if (redactSecrets(text) !== text || /(?:authorization|password|api[_ -]?key|token)\s*[:=]|:\/\/[^/\s]+@/i.test(text))
+          throw new Error('Remove credentials before sharing.');
+        // Publish a reviewed copy only. No private ids, provenance, embeddings or remote writes.
+        return {local:addShared(scope,text,'fact',['Published to workspace'],key),hindsight:'skipped' as const};
+      }
       const kind = str(input.kind, 'kind', 64);
       const sourceId = str(input.sourceId, 'sourceId', 256);
       const provenance = Array.isArray(input.provenance) ? input.provenance.map(value => str(value, 'provenance', 256)) : [];

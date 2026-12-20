@@ -177,3 +177,26 @@ Boundaries:
 - Environment: SQLite, real RPC and runtime host with a temporary service fixture.
 - Known gaps: No model or network calls.
 - Evidence: UNVERIFIED
+
+<a id="mus-spec-11-1088a"></a>
+#### MUS-SPEC-11-1088A: hosted workspace memory (#1088)
+
+- Precondition: Two people belong to two workspaces using one folder.
+- Action: Switch actors and workspaces, narrow policy, opt out, revoke access and restart.
+- Expected result: Persistent private banks separate tenant, workspace and actor. Only admins set organisation policy. Workspace owners can restrict but cannot override a lock. Direct calls and deferred work recheck scope. Only explicitly published, safe text is shared.
+- Test: `packages/server/tests/memory-policy.test.ts::workspace memory follows live grants and private scopes`
+- Environment: Temporary SQLite and RPC.
+
+<a id="mus-spec-11-1088b"></a>
+#### MUS-SPEC-11-1088B: hosted engine failure (#1088)
+
+- Action: Change connection after a failed request and restart.
+- Expected result: Never forward an old key or expose service errors. Revoked work cannot contribute context.
+- Test: `packages/agent-app/tests/memory-run.test.ts::hosted recall checks live access and isolates failed connections`
+
+<a id="mus-spec-11-1088c"></a>
+#### MUS-SPEC-11-1088C: workspace settings (#1088)
+
+- Action: Open hosted memory as employee and lead.
+- Expected result: Show effective private memory and only permitted workspace choices.
+- Test: `packages/agent-app/tests/server-memory-settings-dom.tsx::workspace controls follow server grants`

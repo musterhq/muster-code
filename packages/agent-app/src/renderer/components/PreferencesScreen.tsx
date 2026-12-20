@@ -272,7 +272,8 @@ const RETAIN_OPTIONS:ReadonlyArray<{value:MemoryAutoRetain;label:string}>=[{valu
 const ENGINE_TITLE = 'Memory engine (Hindsight)';
 const ENGINES = {auto: 'Automatic', local: 'Local only', hindsight: 'Remote engine', off: 'Off'};
 type Engine = keyof typeof ENGINES;
-type MemoryPreferences = {engine: Engine; locked: boolean; account: Engine | null; effective: Engine};
+type WorkspaceMemory = {projectId: string; name: string; restriction: 'local' | 'off' | null; effective: Engine; canManage: boolean};
+type MemoryPreferences = {engine: Engine; locked: boolean; account: Engine | null; effective: Engine; workspaces?: WorkspaceMemory[]};
 
 function ServerMemorySection(): React.ReactElement {
   const server = serverBridge();
@@ -295,7 +296,7 @@ function ServerMemorySection(): React.ReactElement {
   }, [server]);
   if (!server) return <p role="alert">Server memory settings are unavailable.</p>;
   if (!current || !draft) return error ? <p role="alert" className="settings-error">{error}</p> : <p>Loading memory settings…</p>;
-  const save = (command: 'server.memory.account' | 'server.memory.policy', input: Record<string, unknown>) => {
+  const save = (command: 'server.memory.account' | 'server.memory.policy' | 'server.memory.workspace', input: Record<string, unknown>) => {
     void guarded(async () => {
       try { accept(await server.invoke<MemoryPreferences>(command, input)); }
       catch (cause) {
@@ -315,6 +316,13 @@ function ServerMemorySection(): React.ReactElement {
           <option value="">Default ({ENGINES[current.engine]})</option>{options}
         </select>
       </Row>
+      {(current.workspaces ?? []).map(w => <Row key={w.projectId} title={w.name} scope="Private to you in this workspace"
+        description={`Active: ${ENGINES[w.effective]}. ${w.restriction ? 'Restricted by this workspace.' : 'Follows the organisation default.'}`}>
+        {w.canManage && <select aria-label={`${w.name} memory`} disabled={busy} value={w.restriction ?? ''}
+          onChange={e => save('server.memory.workspace', {projectId: w.projectId, engine: e.target.value || null})}>
+          <option value="">Default</option><option value="local">{ENGINES.local}</option><option value="off">{ENGINES.off}</option>
+        </select>}
+      </Row>)}
       <Row title="Memory" scope="Your account" description="Review, search, add and remove notes.">
         <button className="settings-button secondary" type="button" disabled={current.effective === 'off'} onClick={() => openMemoryScreen(folderId)}>Open Memory</button>
       </Row>

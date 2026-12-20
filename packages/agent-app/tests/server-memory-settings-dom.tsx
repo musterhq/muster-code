@@ -22,7 +22,8 @@ window.musterServer = {ready: Promise.resolve(), info: () => ({user: {role}}), a
   if (command !== 'server.memory.get') writes.push([command, input]);
   if (command === 'server.memory.account') account = input.engine as string | null;
   if (command === 'server.memory.policy') { engine = String(input.engine); locked = Boolean(input.locked); }
-  return {engine, locked, account, effective: locked ? engine : account ?? engine};
+  return {engine, locked, account, effective: locked ? engine : account ?? engine,
+    workspaces:[{projectId:'one',name:'Finance',restriction:null,effective:'auto',canManage:role==='lead'}]};
 }};
 const {openAppSettings} = await import('../src/renderer/store');
 openAppSettings('memory');
@@ -76,6 +77,19 @@ await check('server memory settings respect account overrides and organisation l
   await until(() => !field(mine)?.hasAttribute('disabled'), 'account choice available again');
   assert.match(document.body.textContent!, /Active: Remote engine/);
   assert.deepEqual(writes.pop(), ['server.memory.policy', {engine: 'off', locked: false}]);
+});
+// Spec: MUS-SPEC-11-1088C (docs/spec/clauses/11-memory.md#mus-spec-11-1088c)
+await check('workspace controls follow server grants', async () => {
+  role='member'; engine='auto'; account=null;
+  root.render(<PreferencesScreen key={role}/>);
+  await until(()=>document.body.textContent?.includes('Finance'),'assigned workspace');
+  assert.ok(!field('Finance memory'));
+  role='lead';
+  root.render(<PreferencesScreen key={role}/>);
+  await until(()=>field('Finance memory'),'lead restrictions');
+  assert.deepEqual(Array.from(field('Finance memory')!.options,o=>o.value),['','local','off']);
+  await choose('Finance memory','local');
+  assert.deepEqual(writes.pop(),['server.memory.workspace',{projectId:'one',engine:'local'}]);
   root.unmount();
 });
 process.exit(0);
