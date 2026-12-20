@@ -17,10 +17,12 @@ const localStorage={getItem:(key:string)=>memory.has(key)?memory.get(key)!:null,
 Object.assign(window,{localStorage});
 Object.assign(globalThis,{window,document:window.document,Node:window.Node,HTMLElement:window.HTMLElement,HTMLButtonElement:window.HTMLButtonElement,Element:window.Element,ShadowRoot:window.ShadowRoot,MutationObserver:window.MutationObserver,ResizeObserver:class{observe(){}disconnect(){}},localStorage,CustomEvent:window.CustomEvent,Event:window.Event,requestAnimationFrame:(callback:any)=>setTimeout(callback,0),cancelAnimationFrame:clearTimeout,getComputedStyle:()=>style});
 
+let actor='u1',reads=0,denySet=false,failProjects=false,projectCalls=0,gate:Promise<void>|null=null;
+const listeners=new Set<(e:any)=>void>(),emit=(e:any)=>listeners.forEach(l=>l(e));
 let role:'admin'|'member'='admin',policy:any|undefined={personalAgents:false,showModelControls:false,canManage:true},projects:any[]=[{id:'p1',name:'Finance',role:'owner',canManage:true,members:[{userId:'u1',username:'ana',displayName:'Ana',role:'owner',status:'active'},{userId:'u2',username:'raj',displayName:'Raj',role:'editor',status:'active'}],invites:[]}];
 const writes:any[]=[],local:string[]=[];
 const chat:any={id:'chat',title:'New',folderId:'folder',draft:'',pinned:false,archived:false,status:'completed',updatedAt:'',mode:'agent',permissionMode:'workspace',providerId:'terra',model:'terra-1'};
-(window as any).muster={host:'web',subscribe:()=>()=>{},async invoke(command:string,input:any){
+(window as any).muster={host:'web',subscribe:(l:any)=>{listeners.add(l);return()=>listeners.delete(l);},async invoke(command:string,input:any){
   local.push(command);
   if(command==='app.snapshot')return {chats:[chat],folders:[{id:'folder',name:'Workspace',path:'/workspace'}],projects:[],version:1,activeChatId:'chat'};
   if(command==='providers.list')return [{id:'terra',name:'Terra',available:true,models:[{id:'terra-1',name:'Terra One'}]}];
@@ -32,11 +34,11 @@ const chat:any={id:'chat',title:'New',folderId:'folder',draft:'',pinned:false,ar
   if(command==='settings.get')return {values:{}};
   return undefined;
 }};
-(window as any).musterServer={ready:Promise.resolve(),info:()=>({user:{id:'u1',username:'ana',displayName:'Ana',role,status:'active'},server:{version:'1',name:'Acme'}}),
+(window as any).musterServer={ready:Promise.resolve(),info:()=>({user:{id:actor,username:'ana',displayName:'Ana',role,status:'active'},server:{version:'1',name:'Acme'}}),
   async invoke(command:string,input:any){
-    if(command==='server.teamPolicy.get'){if(!policy)throw new Error('Unknown command');return policy;}
-    if(command==='server.teamPolicy.set'){writes.push(input);policy={...policy,...input};return policy;}
-    if(command==='server.projects.mine')return projects;
+    if(command==='server.teamPolicy.get'){reads++;if(gate)await gate;if(!policy)throw new Error('Unknown command');return {...policy};}
+    if(command==='server.teamPolicy.set'){if(denySet)throw new Error('Forbidden');writes.push(input);policy={...policy,...input};return policy;}
+    if(command==='server.projects.mine'){projectCalls++;if(failProjects)throw new Error('Offline');return projects;}
     if(command==='server.memory.get')return {engine:'local',locked:false,account:null,effective:'local'};
     if(command==='server.users.list')return [{id:'u1',username:'ana',displayName:'Ana',role:'admin',status:'active',activeSessions:1,projects:[]},{id:'u2',username:'raj',displayName:'Raj',role:'member',status:'active',activeSessions:0,projects:[]}];
     if(command==='server.access.list')return {projects:[],access:[]};
@@ -88,6 +90,67 @@ await check('members send with the default when policy is unavailable',async()=>
   (q('.composer-send')||q('[data-testid="composer-primary"]'))!.click();await delay(150);
   assert.ok(local.includes('chat.send'),'the message was sent');
   assert.ok(!local.includes('chat.selectProvider'),'with the existing default model');
+  view.unmount();
+  assert.deepEqual(errors,[]);
+});
+
+// Spec: MUS-SPEC-13-1077C (docs/spec/clauses/13-muster-server.md#mus-spec-13-1077c)
+await check('policy follows server events, focus and the signed-in person without polling',async()=>{
+  role='member';actor='u2';policy={personalAgents:false,showModelControls:false,canManage:false};reads=0;
+  const host=document.createElement('div');document.body.appendChild(host);
+  const view=createRoot(host);
+  view.render(<NewChatScreen/>);openNewChat();
+  await until(()=>q('textarea')&&reads>0,'composer and one policy read');
+  await delay(80);
+  assert.equal(reads,1,'one read, no polling');
+  assert.ok(!q('.composer-model-button'));
+  policy={personalAgents:false,showModelControls:true,canManage:false};
+  let release!:()=>void;gate=new Promise<void>(r=>{release=r;});
+  const before=reads;
+  emit({type:'snapshot',snapshot:{chats:[],folders:[],projects:[],version:2}});
+  emit({type:'snapshot',snapshot:{chats:[],folders:[],projects:[],version:3}});
+  window.dispatchEvent(new window.Event('focus'));await delay(30);
+  assert.equal(reads,before+1,'refreshes while one read runs collapse');
+  release();gate=null;
+  await until(()=>q('.composer-model-button'),'the picker appears when an admin turns controls on');
+  assert.equal(reads,before+2,'exactly one follow-up read');
+  policy={personalAgents:false,showModelControls:false,canManage:false};
+  emit({type:'snapshot',snapshot:{chats:[],folders:[],projects:[],version:4}});
+  await until(()=>!q('.composer-model-button'),'and disappears when they turn it off');
+  // another person on the same page: the first person's policy is not shown while the new read runs
+  policy={personalAgents:false,showModelControls:true,canManage:false};
+  actor='u3';
+  gate=new Promise<void>(r=>{release=r;});
+  emit({type:'snapshot',snapshot:{chats:[],folders:[],projects:[],version:5}});await delay(30);
+  assert.ok(!q('.composer-model-button'),'unknown until the new person policy arrives');
+  release();gate=null;
+  await until(()=>q('.composer-model-button'),'the new person gets their own policy');
+  view.unmount();
+});
+
+// Spec: MUS-SPEC-13-1077D (docs/spec/clauses/13-muster-server.md#mus-spec-13-1077d)
+await check('setup shows unavailable projects with Retry, explains disabled switches and survives a denied save',async()=>{
+  role='admin';actor='u1';policy={personalAgents:false,showModelControls:false,canManage:true};failProjects=true;projectCalls=0;projects=[{id:'p1',name:'Finance',role:'owner',canManage:true,members:[{userId:'u1',username:'ana',displayName:'Ana',role:'owner',status:'active'},{userId:'u2',username:'raj',displayName:'Raj',role:'editor',status:'active'}],invites:[]}];
+  const host=document.createElement('div');document.body.appendChild(host);
+  const view=createRoot(host);
+  view.render(<ServerSettings/>);
+  await until(()=>step('teams')?.getAttribute('data-state')==='unavailable','unavailable, not empty');
+  const names=Array.from(step('teams')!.querySelectorAll('button')).map(b=>b.textContent);
+  assert.deepEqual(names,['Retry'],'no Create while the list is unknown');
+  assert.equal(step('access')!.getAttribute('data-state'),'unavailable');
+  failProjects=false;step('teams')!.querySelector('button')!.click();
+  await until(()=>step('teams')?.getAttribute('data-state')==='done','retry recovers');
+  denySet=true;
+  q('[aria-label="Personal agents"]')!.click();
+  await until(()=>document.querySelector('[role="alert"]'),'a denied save is reported');
+  assert.equal(q('[aria-label="Personal agents"]')!.getAttribute('aria-checked'),'false','the switch keeps the server value');
+  assert.doesNotMatch(document.querySelector('[role="alert"]')!.textContent!,/Forbidden/,'no raw server text');
+  denySet=false;
+  policy={personalAgents:true,showModelControls:false,canManage:false};
+  emit({type:'snapshot',snapshot:{chats:[],folders:[],projects:[],version:9}});
+  await until(()=>q('[aria-label="Personal agents"]')?.hasAttribute('disabled'),'rights lost mid-session disable the switches');
+  assert.ok(q('[role="status"]')?.textContent?.includes('Only team managers'),'with a stated reason');
+  assert.equal(q('[aria-label="Personal agents"]')!.getAttribute('aria-describedby')!.split(' ').every(id=>document.getElementById(id)),true,'described by existing nodes');
   view.unmount();
   assert.deepEqual(errors,[]);
 });
