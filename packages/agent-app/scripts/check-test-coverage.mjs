@@ -19,6 +19,8 @@ const support = {
   'tests/fast-920.browser.tsx': 'driven by tests/run-fast-920.mjs',
   'tests/virtual-file-source.browser.tsx': 'driven by tests/run-virtual-file-source.mjs',
   'tests/sidebar-chrome-403.browser.tsx': 'browser review fixture served by tests/serve-sidebar-chrome-403.mjs',
+  'tests/sidebar-visibility-1085.browser.tsx': 'browser review fixture served by tests/serve-sidebar-visibility-1085.mjs',
+  'tests/serve-sidebar-visibility-1085.mjs': 'manual screenshot server for the sidebar visibility review',
   'tests/serve-sidebar-chrome-403.mjs': 'manual screenshot server for the sidebar chrome review',
   'tests/ui-sweep.browser.tsx': 'browser visual fixture served by scripts/ui-sweep-preview.mjs',
   'tests/ui-sweep-fixture.ts': 'shared fixture for ui-sweep-dom and the ui-sweep browser fixture',

@@ -53,6 +53,7 @@ export const split = new Set([
   'ime-enter-dom',
   'sandbox-honesty-dom',
   'sidebar-chrome-403-dom',
+  'sidebar-visibility-dom',
   'ui-sweep-dom',
   'rich-block-components',
   'mermaid-787-dom',
@@ -67,6 +68,7 @@ export const split = new Set([
 /** tests/*.tsx files that are deliberately not suites, with the reason. */
 export const excluded = {
   'sidebar-chrome-403.browser': 'isolated browser review fixture served by tests/serve-sidebar-chrome-403.mjs; DOM workflows run in sidebar-chrome-403-dom',
+  'sidebar-visibility-1085.browser': 'isolated browser review fixture served by tests/serve-sidebar-visibility-1085.mjs; DOM workflows run in sidebar-visibility-dom',
   'ui-sweep.browser': 'browser-only visual fixture served by scripts/ui-sweep-preview.mjs',
   'reading.browser': 'real layout in tests/run-reading.mjs',
   'finishing-919.browser': 'real focus, layout and motion in tests/run-finishing-919.mjs',
