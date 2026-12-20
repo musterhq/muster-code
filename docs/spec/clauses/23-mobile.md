@@ -49,7 +49,7 @@ Boundaries:
 | [MUS-SPEC-23-1065A](23-mobile.md#mus-spec-23-1065a) | Open the linked conversation. | [`project board filters status lanes and opens actual task conversations`](../../../packages/mobile/tests/project-board.test.tsx) |
 | [MUS-SPEC-23-1066A](23-mobile.md#mus-spec-23-1066a) | Use the lead and retain an unresolved draft for correction. | [`untagged project messages use the lead and preserve drafts when no lead is available`](../../../packages/mobile/tests/chat-screen.test.tsx) |
 | [MUS-SPEC-23-1062A](23-mobile.md#mus-spec-23-1062a) | Save the avatar without losing the draft. | [`a phone changes the selected agent avatar without losing the current draft`](../../../packages/mobile/tests/hosted-screen.test.tsx) |
-| [MUS-SPEC-23-1058E](23-mobile.md#mus-spec-23-1058e) | Only the selected agent’s connection information is displayed. | [`hosted assistant shows scoped connected source health with honest labels`](../../../packages/mobile/tests/hosted-screen.test.tsx) |
+| [MUS-SPEC-23-1058E](23-mobile.md#mus-spec-23-1058e) | Only the selected agent’s connection information is displayed. Revoked accounts are labeled explicitly. | [`hosted assistant shows scoped connected source health with honest labels`](../../../packages/mobile/tests/hosted-screen.test.tsx) |
 | [MUS-SPEC-23-1064A](23-mobile.md#mus-spec-23-1064a) | Show scoped replies with authors and stage indicators. | [`group thread shows scoped replies, stages, depth and agent profile actions`](../../../packages/mobile/tests/group-thread.test.tsx) |
 | [MUS-SPEC-23-1046A](23-mobile.md#mus-spec-23-1046a) | List only accessible named agents and omit private drafts. | [`server assistant listing is chat-scoped and omits ordinary chat data`](../../../packages/server/tests/policy.test.ts) |
 | [MUS-SPEC-23-1057E](23-mobile.md#mus-spec-23-1057e) | Open the matching pane only on inward horizontal edge gestures. | [`inward swipes open the corresponding chat pane and leave scroll and mid-screen gestures alone`](../../../packages/mobile/tests/chat-edges.test.tsx) |
@@ -2423,7 +2423,7 @@ Boundaries:
 
 - Precondition: A hosted agent reports account activity.
 - Action: Open its profile and close it.
-- Expected result: Only the selected agent’s connection information is displayed.
+- Expected result: Only the selected agent’s connection information is displayed. Revoked accounts are labeled explicitly.
 - Test: `packages/mobile/tests/hosted-screen.test.tsx::hosted assistant shows scoped connected source health with honest labels`
 - Environment: Local test harness with controlled inputs.
 - Known gaps: Live accounts and packaged releases require separate testing.
@@ -2654,7 +2654,7 @@ Boundaries:
 
 - Precondition: A phone sidebar lists folders, projects and ordinary chats for two computers.
 - Action: Open the eye control, switch sections off one by one, Hide all, reopen, switch computers, and search.
-- Expected result: A hidden section disappears with its header and leaves no gap; Hide all keeps search, New chat, Inbox, Settings and 24/7 agents; choices return after a restart for that computer only and defaults are all visible; invalid saved data falls back to all visible; search still finds hidden chats.
+- Expected result: Two taps before the next render both persist, even when a saved preference finishes loading late. A hidden section disappears with its header and leaves no gap; Hide all keeps search, New chat, Inbox, Settings and 24/7 agents; choices return after a restart for that computer only and defaults are all visible; invalid saved data falls back to all visible; search still finds hidden chats.
 - Test: `packages/mobile/tests/sidebar-sections.test.tsx::sidebar sections hide and show independently, persist per computer and never hide the way back`
 - Environment: Local test harness with controlled inputs.
 - Known gaps: Live accounts and packaged releases require separate testing.

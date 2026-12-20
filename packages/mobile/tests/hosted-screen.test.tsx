@@ -6,7 +6,7 @@ jest.mock('../src/hostedClient',()=>({
  sessionOrigin:async()=>'https://studio.example.org',teamPolicy:jest.fn(async()=>({personalAgents:true,showModelControls:true,canManage:false})),restore:jest.fn(async()=>true), signOut:jest.fn(async()=>{}),
  listAssistants:jest.fn(async()=>[{id:'a',title:'Mira'}]),
  updateAssistant:jest.fn(async(id,assistantAvatar)=>({id,title:"Mira",assistantAvatar})),
- monitoring:jest.fn(async()=>({checkedAt:new Date().toISOString(),sources:[{source:'gmail',account:'work',state:'connected',queueDepth:0}]})),
+ monitoring:jest.fn(async()=>({checkedAt:new Date().toISOString(),sources:[{source:'gmail',account:'work',state:'connected',queueDepth:0},{source:'gmail',account:'previous',state:'revoked',queueDepth:0}]})),
  readAssistant:jest.fn(async()=>({revision:2,items:[{kind:'user',id:'u',text:'Review batch 47'}]})),
  sendAssistant:jest.fn(async()=>({runId:'r'}))
 }));
@@ -32,6 +32,7 @@ test('hosted assistant shows scoped connected source health with honest labels',
  expect((await screen.findAllByText('Connections')).length).toBeGreaterThan(0);
  expect(await screen.findByText('Gmail · work')).toBeTruthy();
  expect(screen.getByText('Connected')).toBeTruthy();
+ expect(screen.getByText('Revoked')).toBeTruthy();
  expect(screen.getByText('Mattermost')).toBeTruthy();
  await fireEvent.press(screen.getByLabelText('Close connections'));
  expect(screen.queryByText('Gmail · work')).toBeNull();

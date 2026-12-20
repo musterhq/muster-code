@@ -1,4 +1,5 @@
-import {act,fireEvent,render,screen} from '@testing-library/react-native';
+import {useSidebarSections} from '../src/sidebarSections';
+import {act,fireEvent,render,renderHook,screen} from '@testing-library/react-native';
 import {StyleSheet} from 'react-native';
 import {WorkspaceMenu,MenuButton} from '../src/components/WorkspaceMenu';
 import {fakeConnection} from './fake-connection';
@@ -25,6 +26,15 @@ const headers=()=>screen.queryAllByRole('header').map(h=>h.props.children);
 
 // Spec: MUS-SPEC-23-1085A (docs/spec/clauses/23-mobile.md#mus-spec-23-1085a)
 test('sidebar sections hide and show independently, persist per computer and never hide the way back',async()=>{
+ const hook=await renderHook(()=>useSidebarSections('rapid'));
+ await act(async()=>{
+  hook.result.current.set('folders',false);
+  hook.result.current.set('projects',false);
+ });
+ await flush();
+ expect(hook.result.current.visible).toMatchObject({folders:false,projects:false});
+ expect(JSON.parse(mem.get('muster.sidebar.v1.rapid')!)).toMatchObject({folders:false,projects:false});
+ await hook.unmount();
  const a=pc('a'),b=pc('b');
  const ui=await open(a);
  expect(await screen.findByText('Personal notes')).toBeTruthy();

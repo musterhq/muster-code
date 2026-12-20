@@ -175,7 +175,7 @@ export function HostedScreen({initialAssistantId,onOpenWorkspaces}: {initialAssi
             <View style={s.drawerCopy}>
               <Text style={s.sourceName}>{row.label}{row.account?' · '+row.account:''}</Text>
               <Text style={s.sourceState}>{row.account?
-                ({connected:'Connected',stale:'Last seen over 5 minutes ago',error:'Check connection',disconnected:'Disconnected'})[row.state]+(row.queueDepth?' · '+row.queueDepth+' queued':'')
+                ({connected:'Connected',stale:'Last seen over 5 minutes ago',error:'Check connection',disconnected:'Disconnected',revoked:'Revoked'})[row.state]+(row.queueDepth?' · '+row.queueDepth+' queued':'')
                 :row.detail}</Text>
             </View>
           </View>)}
