@@ -7,6 +7,7 @@ import { openHub, useHubRoute, useInboxBadge, useInboxDismissals, useWorkspace, 
 import {CompareRowAction} from './CompareChip';
 import {imeComposing} from '../ime';
 import { OrgSidebar } from './OrgSidebar';
+import { activeOrgId } from '../orgStore';
 import { badgeCount, buildActivity } from '../inboxModel';
 import { NAMES } from '../../shared/workspace-names';
 import { taskWorktreeFolderIds } from '../taskWorktrees';
@@ -93,6 +94,8 @@ import {compactAge,exactTime,relativeLabel} from '../relativeTime';
 import './sidebar-disclosure.css';
 import './sidebar-agent.css';
 import {EnvironmentFilter, RecentChats, useEnvironmentFilter} from './RecentChats';
+import {SidebarVisibilityControl} from './SidebarVisibility';
+import {readVisibility, saveVisibility} from '../sidebarVisibility';
 import {useProcessSummary} from '../processSummary';
 import {isActiveProcess} from '../../shared/process-protocol';
 import {invoke} from '../bridge';
@@ -334,6 +337,12 @@ export function Sidebar(): React.ReactElement {
   const [archiveBusy,setArchiveBusy] = useState(false);
   const [collapsed, setCollapsed] = useState(() => readCollapsed(localStorage));
   const [sort,setSort]=useState<ChatSort>(()=>readChatSort(localStorage));
+  // Hosted users keep their own choice; the desktop's own preferences use the personal scope.
+  const visibilityScope=activeOrgId()?`org:${activeOrgId()}`:'personal';
+  const [shown,setShown]=useState(()=>readVisibility(localStorage,visibilityScope));
+  const shownScope=useRef(visibilityScope);
+  useEffect(()=>{if(shownScope.current!==visibilityScope){shownScope.current=visibilityScope;setShown(readVisibility(localStorage,visibilityScope));}},[visibilityScope]);
+  const changeShown=(next:typeof shown)=>{setShown(next);saveVisibility(localStorage,next,visibilityScope);};
   const nav=useRef<HTMLDivElement>(null);
   // UX-12/UX-23 pinned-chat and NAV-05 folder drag reorder; ⌥⇧↑/⌥⇧↓ is the keyboard equivalent.
   const liveChats=snapshotChats(state.snapshot);
@@ -478,10 +487,10 @@ export function Sidebar(): React.ReactElement {
   const archivedOpen = showArchived;
   // Visible row order drives roving focus; it mirrors the render order below.
   const visible=[
-    ...(isOpen('pinned')?pinned:[]),
-    ...folderGroups.flatMap(group=>isOpen(group.gid)?group.chats:[]),
-    ...projectGroups.flatMap(group=>isOpen(group.gid)?group.chats:[]),
-    ...(isOpen('chats')?orphanChats:[]),
+    ...(shown.pinned&&isOpen('pinned')?pinned:[]),
+    ...(shown.folders?folderGroups.flatMap(group=>isOpen(group.gid)?group.chats:[]):[]),
+    ...(shown.projects?projectGroups.flatMap(group=>isOpen(group.gid)?group.chats:[]):[]),
+    ...(shown.chats&&isOpen('chats')?orphanChats:[]),
     ...(isOpen('snoozed')?snoozedChats:[]),
     ...(archivedOpen?archived:[]),
   ].map(chat=>chat.id);
@@ -563,6 +572,7 @@ export function Sidebar(): React.ReactElement {
         <span className="nav-brand-word">Muster</span>
       </button>
         <EnvironmentFilter excluded={excluded} setExcluded={setExcluded}/>
+        <SidebarVisibilityControl visibility={shown} onChange={changeShown}/>
         <Menu.Root><Tip label={`Sort chats: ${sort==='recent'?'Recent activity':sort==='name'?'Name':'Active first'}`}><Menu.Trigger className="icon-button nav-sort-trigger" aria-label="Sort chats"><ListFilter size={14}/></Menu.Trigger></Tip><Menu.Portal><Menu.Positioner side="bottom" align="end" sideOffset={4} className="chat-menu-positioner"><Menu.Popup className="ui-menu chat-menu"><Menu.RadioGroup value={sort} onValueChange={value=>{if(isChatSort(value))setSort(value);}}>{([['recent','Recent activity'],['name','Name'],['active','Active first']] as const).map(([value,label])=><Menu.RadioItem key={value} value={value}><span className="chat-sort-check">{sort===value&&<Check size={14}/>}</span><span>{label}</span></Menu.RadioItem>)}</Menu.RadioGroup></Menu.Popup></Menu.Positioner></Menu.Portal></Menu.Root>
         <Tip label="Search chats" shortcut="⌘K"><button className="icon-button" aria-label="Search chats" type="button" onClick={()=>openSpotlightSearch()}><Search size={16}/></button></Tip>
       </div>
@@ -604,13 +614,13 @@ export function Sidebar(): React.ReactElement {
       <FolderDefaultModelSheet/>
       {autoscroll.rejected&&<div className="nav-drag-hint" role="status">{autoscroll.rejected}</div>}
       <div className="nav-scroll" ref={nav} tabIndex={-1} onKeyDown={onNavKey} onKeyUp={event=>{if(event.key===' '&&(event.target as HTMLElement).classList?.contains('chat-row-main'))event.preventDefault();}} onDragOver={autoscroll.onDragOver} onDragLeave={autoscroll.onDragLeave}>
-        {pinned.length > 0 && (
+        {shown.pinned && pinned.length > 0 && (
           <Collapsible.Root className="nav-section" open={isOpen('pinned')} onOpenChange={value=>toggleGroup('pinned',value)}>
             <GroupHead title="Pinned" tooltip="Pinned · drag or ⌥⇧↑/⌥⇧↓ to reorder" chats={pinned} icon={<Pin size={12}/>}/>
             <Collapsible.Panel className="nav-group-panel" {...pinDrag.containerProps}>{rows(pinned,context,pinDrag.itemProps)}</Collapsible.Panel>
           </Collapsible.Root>
         )}
-        <section className="nav-block" aria-label="Folders" {...folderDrag.containerProps}>
+        {shown.folders && <section className="nav-block" aria-label="Folders" {...folderDrag.containerProps}>
           <div className="nav-heading">
             <span className="nav-heading-title">Folders</span>
             <Tip label="Clone repository…"><button type="button" className="icon-button" aria-label="Clone repository" onClick={() => openCloneSheet()}><GitBranch size={14} strokeWidth={1.75} /></button></Tip>
@@ -640,8 +650,8 @@ export function Sidebar(): React.ReactElement {
               <p>Add a folder to start a chat grounded in real files.</p>
             </div>
           )}
-        </section>
-        <section className="nav-block" aria-label="Projects">
+        </section>}
+        {shown.projects && <section className="nav-block" aria-label="Projects">
           <div className="nav-heading">
             <span className="nav-heading-title">Projects</span>
             <span className="nav-heading-actions"><Tip label="Open projects"><button type="button" className="icon-button" aria-label="Open projects" onClick={openProjectsScreen}><LayoutGrid size={14}/></button></Tip><Tip label="New project"><button type="button" className="icon-button" aria-label="New project" onClick={()=>requestNewProject(openProjectsScreen)}><Plus size={15} strokeWidth={1.75}/></button></Tip></span>
@@ -653,15 +663,15 @@ export function Sidebar(): React.ReactElement {
           </div>)}
 
           {snapshot.projects.length === 0 && <button type="button" className="nav-quiet-row" onClick={()=>requestNewProject(openProjectsScreen)}><Layers size={14} aria-hidden="true"/><span>Create a project</span></button>}
-        </section>
+        </section>}
         <OrgSidebar/>
-        {orphanChats.length === 0 && (
+        {shown.chats && orphanChats.length === 0 && (
           <section className="nav-block" aria-label="Chats">
             <div className="nav-heading"><span className="nav-heading-title">Chats</span></div>
             <button type="button" className="nav-quiet-row" onClick={()=>openNewChat({})}><MessageCircle size={14} aria-hidden="true"/><span>Start a chat without a folder</span></button>
           </section>
         )}
-        {orphanChats.length > 0 && (
+        {shown.chats && orphanChats.length > 0 && (
           <Collapsible.Root className="nav-section" open={isOpen('chats')} onOpenChange={value=>toggleGroup('chats',value)}>
             <GroupHead title="Chats" chats={orphanChats} icon={<MessageCircle size={12}/>}>
               <Tip label="New chat without a folder"><button type="button" className="icon-button" aria-label="New chat without a folder" onClick={()=>openNewChat({})}><SquarePen size={13}/></button></Tip>
