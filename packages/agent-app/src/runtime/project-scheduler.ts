@@ -49,7 +49,8 @@ export class ProjectScheduler {
     const accepted = tasks.acceptedRevisions(projectId), all = tasks.listTasks(projectId).items, byId = new Map(all.map(t => [t.id, t])), leased = new Set(tasks.leasedTasks(projectId, this.now()));
     const active = all.filter(t => t.state === 'running' || t.state === 'needs-input' || (leased.has(t.id) && t.state !== 'verified')).length;
     const slots = Math.max(0, s.concurrency - active);
-    return all.filter(t => (!selected || selected.has(t.id)) && t.owner.kind === 'agent' && t.state === 'todo' && !leased.has(t.id) && accepted.get(t.id) !== t.revision && isReady(t, byId) && !this.deps.held?.(t))
+    const waiting = tasks.waiting(projectId, this.now());
+    return all.filter(t => (!selected || selected.has(t.id)) && t.owner.kind === 'agent' && t.state === 'todo' && waiting.get(t.id) !== t.revision && !leased.has(t.id) && accepted.get(t.id) !== t.revision && isReady(t, byId) && !this.deps.held?.(t))
       .sort((a, b) => a.priority - b.priority || a.createdAt.localeCompare(b.createdAt)).slice(0, slots);
   }
 
@@ -94,7 +95,7 @@ export class ProjectScheduler {
       catch { /* the dispatcher recorded the failure on the task and in activity */ }
       finally { clearInterval(beat); this.beats.delete(beat); }
       if (this.disposed) return;
-      // The start committed its own receipt; this one covers dispatchers that do not. A failure here is reported, never retried into a duplicate.
+      // Only successful dispatch (not linking the task) establishes acceptance.
       if (ok && !lost) { try { tasks.recordAccepted(projectId, task.id, task.revision, this.now()); } catch (error) { this.fault(projectId, `Could not record the accepted start of "${task.title}": ${error instanceof Error ? error.message : String(error)}`); } started.push(task.id); }
       try { tasks.releaseLease(task.id, this.holder); } catch (error) { this.fault(projectId, `Could not release the claim for "${task.title}": ${error instanceof Error ? error.message : String(error)}`); }
     }));

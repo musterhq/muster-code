@@ -7,6 +7,7 @@ import { redactSecrets } from '../secret-redaction.ts';
 import type { MemoryRecord } from '../../shared/domains/memory-protocol.ts';
 import { clampPermission, isReady, parseCoordinatorBlocks, PRIORITY_LABEL, TASK_STATES, type ContextSummary, type HandoffAck, type HandoffMemoryRef, type HandoffPacket, type ProjectSource, type ProjectSourceKind, type ProjectSourceRef, type ProjectSourceVersion, type CoordinatorOp, type CoordinatorProposal, type CoordinatorState, type ProjectDetails, type ProjectImpact, type ProjectTaskView, type ProjectWorkState, type TaskEdit, type TaskOwner, type TaskPriority, type TaskState, type VerificationKind } from '../../shared/domains/projects-protocol.ts';
 import { ProjectScheduler } from '../project-scheduler.ts';
+import { deliveryFence } from '../project-worker.ts';
 type StartClaim = { holder: string; now(): number; alive(): boolean };
 import { sharedResourceScheduler } from '../resource-scheduler.ts';
 import { ProjectEventLog } from '../project-event-log.ts';
@@ -80,6 +81,7 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
     db.exec("CREATE TABLE IF NOT EXISTS project_handoffs (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, task_key TEXT NOT NULL, version INTEGER NOT NULL, hash TEXT NOT NULL, task_revision INTEGER, packet TEXT NOT NULL, acks TEXT NOT NULL DEFAULT '[]', created_at TEXT NOT NULL, UNIQUE (project_id, task_key, version))");
     tasks = new ProjectTaskStore(ctx.dataDir);
     const store = tasks;
+    store.reconcileWorkers(id=>ctx.store.receipt(id));
     scheduler = new ProjectScheduler({
       tasks: store,
       dispatch: async (task, claim) => { await dispatch(task.projectId, task.id, task.revision, 'scheduler', undefined, undefined, claim); },
@@ -400,6 +402,7 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
   }
 
   // ── Dispatch ──────────────────────────────────────────────────────────────
+  let fences: ReturnType<typeof deliveryFence> | undefined;
   const taskPrompt = (t: ProjectTask) => `Project task: ${t.title}\nTask ID: ${t.id}\nAcceptance criteria:\n${t.acceptance || '(not specified)'}\n\nWork only within the selected Project folder. Implement the task, report concrete changes and relevant verification, and do not claim the task is verified. Work autonomously and do the next obvious step without asking; stop to ask only before a destructive or irreversible action, or when a choice is genuinely ambiguous. End with a short summary of what you did and what is left, not a question.`;
   /** One agent run for a task: a scoped chat at the clamped permission mode, claimed on the task before the send. */
   async function dispatch(projectId: string, taskId: string, rev: number, trigger: 'user' | 'scheduler' | 'coordinator', folderId?: string, wake?: WakeInfo, claim?: StartClaim): Promise<{ chatId: string; runId: string }> {
@@ -473,19 +476,50 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
       await ctx.invoke('chat.update', { id: chat.id, title: `Task · ${task.title}`.slice(0, 256), mode: 'agent', draft: prompt });
       await ctx.invoke('chat.setPermissionMode', { id: chat.id, permissionMode: access, ...(access === 'full' ? { acknowledgeFullAccess: true } : {}) });
     } catch (err) { await ctx.invoke('chat.update', { id: chat.id, archived: true }).catch(() => undefined); throw err; }
-    const requestId = randomUUID();
-    try { store.startTask({ projectId, id: taskId, revision: rev, requestId, chatId: chat.id }, actor, claim); }
+    const requestId = store.workerId(task);
+    const guards = fences ??= deliveryFence(ctx.db());
+    const check = () => {
+      if (disposed) throw Error('Worker stopped.');
+      if (claim) store.checkLease(taskId,claim);
+      const current = store.getTask(taskId), schedule = store.schedule(projectId);
+      if (current?.state !== 'running' || current.runChatId !== chat.id || current.revision !== rev+1 ||
+          schedule.paused || store.isSuspended(projectId) || row(projectId).archived) throw Error('Worker paused or ticket changed.');
+      const stop = gov.gate(task);
+      if (stop) throw Error(stop);
+      const owner = task.owner.kind === 'agent' ? team.member(projectId,task.owner.id) : undefined;
+      const live = team.runAccess(projectId,task.owner,trigger);
+      if (owner?.pausedAt || (held && !owner) || !live.active || !live.canDispatch || !live.permissionMode ||
+          !live.folderIds.includes(target) || !toDetails(row(projectId)).folderIds.includes(target) ||
+          gov.clampAccess(projectId,task.owner,clampPermission(clampPermission(task.permissionMode,schedule.permissionMode),live.permissionMode)) !== access)
+        throw Error('Worker access changed. Review this ticket before reopening it.');
+    };
+    try { store.startTask({ projectId, id: taskId, revision: rev, requestId, chatId: chat.id,worker:true }, actor, claim); }
     catch (err) { await ctx.invoke('chat.update', { id: chat.id, archived: true }).catch(() => undefined); throw err; }
-    pendingTrigger.set(chat.id, trigger);
-    gov.beforeSend(projectId, chat.id, task, wake, trigger);
-    await gov.prepareDispatch(task, ctx.store.folder(target)?.path ?? null).catch(() => undefined);
-    changed(projectId, taskId);
-    try { const { runId } = await ctx.invoke('chat.send', { id: chat.id, text: prompt, requestId }); return { chatId: chat.id, runId }; }
-    catch (err) {
+    guards.set(requestId,check);
+    try {
+      pendingTrigger.set(chat.id, trigger);
+      gov.beforeSend(projectId, chat.id, task, wake, trigger);
+      await gov.prepareDispatch(task, ctx.store.folder(target)?.path ?? null).catch(() => undefined);
+      changed(projectId, taskId);
+      check();
+      await ctx.invoke('chat.send', { id: chat.id, text: prompt, requestId });
+    } catch (err) {
       pendingTrigger.delete(chat.id);
-      store.failTaskStart({ projectId, id: taskId, requestId, chatId: chat.id, reason: err instanceof Error ? err.message : 'The agent run could not be dispatched.' });
-      changed(projectId, taskId); throw err;
+      if (disposed) throw err;
+      const receipt = ctx.store.receipt(requestId);
+      if (!receipt || receipt.chatId !== chat.id) {
+        store.refuseWorker(task,chat.id,requestId,err,!receipt && Boolean(claim?.alive()));
+        changed(projectId, taskId); throw err;
+      }
+    } finally { guards.delete(requestId); }
+    const receipt = ctx.store.receipt(requestId);
+    if (receipt?.chatId !== chat.id) {
+      store.refuseWorker(task,chat.id,requestId,null,false);
+      throw Error('Unconfirmed delivery. Review the linked chat before reopening this ticket.');
     }
+    try { store.confirmWorker(chat.id,requestId,receipt.runId); }
+    catch { /* The durable chat receipt is reconciled on reopen. Never undo accepted work. */ }
+    return {chatId:chat.id,runId:receipt.runId};
   }
   async function background() {
     if (disposed) return;

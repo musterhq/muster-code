@@ -149,7 +149,6 @@ test('a receipt write error after the run was accepted neither fails the start n
   assert.match(failures.join(' '),/disk full/);
   assert.deepEqual(await s.tick('finance'),[]);
   assert.equal(sent,1,'a retry never sends the handoff twice');
-  const accepted=f.store.acceptedRevisions('finance');
-  assert.equal(accepted.get(task.id),task.revision,'the receipt was committed with the start itself');
+  assert.equal(f.store.getTask(task.id)?.state,'running','the linked run stays the duplicate guard even without a receipt row');
  }finally{f.close()}
 });

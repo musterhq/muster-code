@@ -1,6 +1,7 @@
 import {GROUP_SCHEMA,groupPrompt,settleGroup,type Capabilities} from './group-workflow.ts';
 import type {ProjectMember} from '../shared/domains/project-team-protocol.ts';
 import { DatabaseSync } from 'node:sqlite';
+import {retryDelay,workerRequest} from './project-worker.ts';
 import { chmodSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
@@ -31,6 +32,14 @@ const SCHEMA=`CREATE TABLE IF NOT EXISTS tasks(id TEXT PRIMARY KEY,project_id TE
 CREATE TABLE IF NOT EXISTS attempts(id TEXT PRIMARY KEY,task_id TEXT NOT NULL,project_id TEXT NOT NULL,chat_id TEXT NOT NULL,run_id TEXT,trigger TEXT NOT NULL DEFAULT 'user',started_at TEXT NOT NULL,ended_at TEXT,status TEXT NOT NULL,context_version INTEGER,error TEXT);CREATE INDEX IF NOT EXISTS attempts_task ON attempts(task_id,started_at);CREATE INDEX IF NOT EXISTS attempts_chat ON attempts(chat_id,status);
 CREATE TABLE IF NOT EXISTS schedules(project_id TEXT PRIMARY KEY,auto_dispatch INTEGER NOT NULL DEFAULT 0,paused INTEGER NOT NULL DEFAULT 0,concurrency INTEGER NOT NULL DEFAULT 2,budget_minutes INTEGER NOT NULL DEFAULT 30,permission_mode TEXT NOT NULL DEFAULT 'workspace',updated_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS leases(task_id TEXT PRIMARY KEY,project_id TEXT NOT NULL,holder TEXT NOT NULL,expires_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS worker_delivery(
+ task_id TEXT PRIMARY KEY,project_id TEXT NOT NULL,revision INTEGER NOT NULL,request_id TEXT NOT NULL,
+ chat_id TEXT NOT NULL,phase TEXT NOT NULL,attempts INTEGER NOT NULL,due INTEGER,run_id TEXT);
+CREATE INDEX IF NOT EXISTS worker_due ON worker_delivery(project_id,phase,due);
+CREATE TRIGGER IF NOT EXISTS delete_worker AFTER DELETE ON tasks BEGIN DELETE FROM worker_delivery WHERE task_id=OLD.id; END;
+CREATE TRIGGER IF NOT EXISTS stop_worker AFTER UPDATE OF status ON tasks
+ WHEN OLD.status IN ('running','needs-input') AND NEW.status IN ('blocked','failed','cancelled')
+ BEGIN UPDATE worker_delivery SET phase='dead' WHERE task_id=OLD.id AND chat_id=OLD.run_chat_id; END;
 CREATE TABLE IF NOT EXISTS dispatch_receipts(task_id TEXT PRIMARY KEY,project_id TEXT NOT NULL,revision INTEGER NOT NULL,accepted_at INTEGER NOT NULL);CREATE INDEX IF NOT EXISTS receipts_project ON dispatch_receipts(project_id);
 CREATE TABLE IF NOT EXISTS instructions(project_id TEXT NOT NULL,version INTEGER NOT NULL,text TEXT NOT NULL,created_at TEXT NOT NULL,PRIMARY KEY(project_id,version));
 CREATE TABLE IF NOT EXISTS goal_versions(project_id TEXT NOT NULL,version INTEGER NOT NULL,goal TEXT NOT NULL,created_at TEXT NOT NULL,PRIMARY KEY(project_id,version));
@@ -208,10 +217,81 @@ export class ProjectTaskStore {
   if(!changes.length)return t;this.write(t,set);this.log(i.projectId,actor,'task.edit',`Edited "${String(set.title??t.title)}": ${changes.join(', ')}`,t.id);return this.fresh(t.id)})}
  deleteTask(i:{projectId:string;id:string;revision:number},actor:Actor='user'):void{this.tx(()=>{const t=this.assertTaskProject(i.projectId,i.id);if(t.revision!==i.revision)throw Error(STALE);if(t.state==='running'||t.state==='needs-input')throw Error('Stop the agent run before deleting this task.');const dependent=(this.db.prepare('SELECT title,dependencies FROM tasks WHERE project_id=?').all(i.projectId) as {title:string;dependencies:string}[]).find(r=>parse(r.dependencies).includes(t.id));if(dependent)throw Error(`"${dependent.title}" depends on this task. Remove that dependency first.`);this.db.prepare('DELETE FROM tasks WHERE id=?').run(t.id);this.db.prepare('UPDATE tasks SET parent_id=NULL WHERE parent_id=?').run(t.id);this.db.prepare('DELETE FROM suggestion_task_keys WHERE project_id=? AND task_id=?').run(i.projectId,t.id);this.db.prepare('DELETE FROM attempts WHERE task_id=?').run(t.id);this.db.prepare('DELETE FROM leases WHERE task_id=?').run(t.id);this.db.prepare('DELETE FROM dispatch_receipts WHERE task_id=?').run(t.id);this.log(i.projectId,actor,'task.delete',`Deleted task: ${t.title}`,null)})}
  assertCanStartTask(i:{projectId:string;id:string;revision:number}):ProjectTask{const t=this.assertTaskProject(i.projectId,i.id);if(this.isSuspended(i.projectId))throw Error('This Project is archived. Restore it before starting tasks.');if(t.state==='running'||t.state==='needs-input')throw Error('This task already has an active run. Open its linked chat.');if(t.revision!==i.revision)throw Error(STALE);if(t.state!=='backlog'&&t.state!=='todo'&&t.state!=='blocked'&&t.state!=='failed')throw Error('Reopen this task before starting another run.');for(const depId of t.dependencies){const dep=this.assertTaskProject(i.projectId,depId);if(dep.state!=='verified')throw Error(`Dependency "${dep.title}" is not yet verified.`)}return t}
- startTask(i:{projectId:string;id:string;revision:number;requestId:string;chatId:string},actor:Actor='user',claim?:{holder:string;now():number;alive?():boolean}):ProjectTask{return this.tx(()=>{const t=this.assertTaskProject(i.projectId,i.id);if(t.runRequestId===i.requestId&&t.runChatId)return t;if(claim){const l=this.db.prepare('SELECT holder,expires_at FROM leases WHERE task_id=?').get(t.id) as {holder:string;expires_at:number}|undefined;if(claim.alive?.()===false||!l||l.holder!==claim.holder||Number(l.expires_at)<=claim.now())throw Error('Another dispatcher took over this task start.')}this.assertCanStartTask(i);this.write(t,{status:'running',run_chat_id:i.chatId,run_request_id:i.requestId,run_error:null,blocked_by:null});if(claim)this.writeReceipt(i.projectId,t.id,i.revision,Date.now());this.log(i.projectId,actor,'task.run-started',`Started "${t.title}" in an agent chat`,i.chatId);return this.fresh(t.id)})}
+ workerId(t:ProjectTask){
+   const row=this.db.prepare("SELECT request_id,due FROM worker_delivery WHERE task_id=? AND revision=? AND phase='waiting'").get(t.id,t.revision);
+   if(row&&Number(row.due)>Date.now())throw Error('Waiting to retry this ticket.');
+   return row?String(row.request_id):workerRequest(t.projectId,t.id,t.revision);
+ }
+ waiting(projectId:string,at:number){
+   return new Map(this.db.prepare("SELECT task_id,revision FROM worker_delivery WHERE project_id=? AND phase='waiting' AND due>?").all(projectId,at).map(r=>[String(r.task_id),Number(r.revision)]));
+ }
+ checkLease(taskId:string,claim:{holder:string;now():number;alive?():boolean}){
+   const l=this.db.prepare('SELECT holder,expires_at FROM leases WHERE task_id=?').get(taskId);
+   if(claim.alive?.()===false||!l||l.holder!==claim.holder||Number(l.expires_at)<=claim.now())throw Error('Another dispatcher took over this task start.');
+ }
+ startTask(i:{projectId:string;id:string;revision:number;requestId:string;chatId:string;worker?:boolean},actor:Actor='user',claim?:{holder:string;now():number;alive?():boolean}):ProjectTask{return this.tx(()=>{
+   const t=this.assertTaskProject(i.projectId,i.id);
+   if(t.runRequestId===i.requestId&&t.runChatId)return t;
+   if(claim)this.checkLease(t.id,claim);
+   this.assertCanStartTask(i);
+   if(i.worker){
+     if(this.workerId(t)!==i.requestId)throw Error(STALE);
+     this.db.prepare(`INSERT INTO worker_delivery VALUES(?,?,?,?,?,'sending',1,NULL,NULL)
+       ON CONFLICT(task_id) DO UPDATE SET revision=excluded.revision,chat_id=excluded.chat_id,
+       attempts=CASE WHEN request_id=excluded.request_id THEN attempts+1 ELSE 1 END,
+       request_id=excluded.request_id,phase='sending',due=NULL,run_id=NULL`).run(t.id,t.projectId,t.revision,i.requestId,i.chatId);
+   }
+   this.write(t,{status:'running',run_chat_id:i.chatId,run_request_id:i.requestId,run_error:null,blocked_by:null});
+   this.log(i.projectId,actor,'task.run-started',`Preparing "${t.title}" in an agent chat`,i.chatId);
+   return this.fresh(t.id);
+ })}
+ confirmWorker(chatId:string,requestId:string,runId:string){
+   this.tx(()=>{
+     const row=this.db.prepare('SELECT * FROM worker_delivery WHERE chat_id=? AND request_id=? AND run_id IS NULL').get(chatId,requestId);
+     if(!row||!runId)return;
+     this.writeReceipt(String(row.project_id),String(row.task_id),Number(row.revision),Date.now());
+     this.db.prepare("UPDATE worker_delivery SET run_id=?,phase=CASE WHEN phase='sending' THEN 'accepted' ELSE phase END WHERE task_id=?").run(runId,row.task_id!);
+   });
+ }
+ reconcileWorkers(receipt:(id:string)=>{chatId:string;runId:string}|undefined){
+   for(const r of this.db.prepare("SELECT chat_id,request_id FROM worker_delivery WHERE run_id IS NULL AND phase!='waiting'").all()){
+     const id=String(r.request_id),found=receipt(id);
+     if(found?.chatId===r.chat_id)this.confirmWorker(found.chatId,id,found.runId);
+   }
+ }
+ refuseWorker(t:ProjectTask,chatId:string,requestId:string,error:unknown,canRetry:boolean){
+   this.tx(()=>{
+     const current=this.taskForChat(chatId);
+     if(!current||current.id!==t.id||current.runRequestId!==requestId)return;
+     const row=this.db.prepare("SELECT attempts FROM worker_delivery WHERE task_id=? AND chat_id=? AND phase='sending'").get(t.id,chatId);
+     if(!row)return;
+     const delay=canRetry&&current.revision===t.revision+1?retryDelay(error,Number(row.attempts)):null;
+     if(delay!==null){
+       const reason=`Temporary contention. Retrying in ${delay/1000} seconds.`;
+       this.write(current,{status:'todo',run_chat_id:null,run_request_id:null,run_error:reason});
+       this.db.prepare("UPDATE worker_delivery SET phase='waiting',due=?,revision=? WHERE task_id=?").run(Date.now()+delay,current.revision+1,t.id);
+       this.db.prepare('UPDATE team_queue SET revision=? WHERE task_id=? AND revision=?').run(current.revision+1,t.id,t.revision);
+       this.log(t.projectId,'scheduler','task.retry',reason,t.id);
+       return;
+     }
+     this.failTaskStart({projectId:t.projectId,id:t.id,chatId,requestId,reason:'Worker stopped. Review the linked chat and check for partial work before reopening this ticket.'});
+   });
+ }
  failTaskStart(i:{projectId:string;id:string;requestId:string;chatId:string;reason:string}):ProjectTask|undefined{return this.tx(()=>{const t=this.assertTaskProject(i.projectId,i.id);if(t.runRequestId!==i.requestId||t.runChatId!==i.chatId||(t.state!=='running'&&t.state!=='needs-input'))return undefined;const reason=i.reason.slice(0,2000);this.write(t,{status:'blocked',run_error:reason});this.closeAttempts(i.chatId,'failed',reason);this.log(i.projectId,'system','task.run-failed',`Could not dispatch "${t.title}": ${reason}`,i.chatId);return this.fresh(t.id)})}
  /** A finished run: completed → implemented, failed → failed, interrupted → blocked. Verification stays a separate human step. */
- settleRunForChat(chatId:string,status:'completed'|'failed'|'interrupted',error?:string,finalMessage?:string):ProjectTask|undefined{return this.tx(()=>{const t=this.taskForChat(chatId);if(!t)return;const asks=status==='completed'&&endsWithQuestion(finalMessage);const next:TaskState=asks?'needs-input':status==='completed'?'implemented':status==='failed'?'failed':'blocked',reason=status==='completed'?null:(error||`Agent run ${status}. Open the linked chat to review or recover it.`).slice(0,2000);this.write(t,{status:next,run_error:reason});this.closeAttempts(chatId,status,reason??undefined);this.log(t.projectId,'agent',`task.run-${next}`,`Agent work for "${t.title}" ${asks?'ended with a question; it is waiting for your answer':status==='completed'?'finished; review and verify it':status==='failed'?'failed':'stopped'}.`,chatId);return this.fresh(t.id)})}
+ settleRunForChat(chatId:string,status:'completed'|'failed'|'interrupted',error?:string,finalMessage?:string):ProjectTask|undefined{return this.tx(()=>{
+   const t=this.taskForChat(chatId);if(!t)return;
+   const asks=status==='completed'&&endsWithQuestion(finalMessage);
+   const next:TaskState=asks?'needs-input':status==='completed'?'implemented':status==='failed'?'failed':'blocked',reason=status==='completed'?null:(error||`Agent run ${status}. Open the linked chat to review or recover it.`).slice(0,2000);
+   const patch:Record<string,string|null>={status:next,run_error:reason};
+   if(next==='implemented'&&this.db.prepare("UPDATE worker_delivery SET phase='completed' WHERE task_id=? AND chat_id=?").run(t.id,chatId).changes){
+     const entries=[...new Set([...t.evidence,`Chat: ${chatId}`])],json=JSON.stringify(entries);
+     if(entries.length<=MAX_EVIDENCE&&json.length<=MAX_EVIDENCE_TOTAL)patch.evidence=json;
+   }
+   this.write(t,patch);this.closeAttempts(chatId,status,reason??undefined);
+   this.log(t.projectId,'agent',`task.run-${next}`,`Agent work for "${t.title}" ${asks?'ended with a question; it is waiting for your answer':status==='completed'?'finished; review and verify it':status==='failed'?'failed':'stopped'}.`,chatId);
+   return this.fresh(t.id);
+ })}
  /** Continues a settled task in its own chat (empty-turn continuations, retries, comment follow-ups): running again, same chat and worktree. */
  resumeRun(i:{projectId:string;id:string;chatId:string;note:string},actor:Actor='scheduler'):ProjectTask{return this.tx(()=>{const t=this.assertTaskProject(i.projectId,i.id);if(t.runChatId!==i.chatId)throw Error('That chat is not this task\u2019s run.');if(t.state==='running'||t.state==='needs-input')return t;if(!['implemented','failed','blocked','review','todo'].includes(t.state))throw Error(`A ${t.state} task cannot continue.`);this.write(t,{status:'running',run_error:null,blocked_by:null});this.log(i.projectId,actor,'task.run-resumed',i.note.slice(0,900),i.chatId);return this.fresh(t.id)})}
  /** A pending approval or question in the task's live chat moves it to needs-input; answering it moves it back to running. */
