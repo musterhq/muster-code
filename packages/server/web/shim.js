@@ -42,6 +42,14 @@
     ws.onmessage = function (m) {
       var event; try { event = JSON.parse(m.data); } catch (e) { return; }
       if (event && event.type === 'server:revoked') { closedByUs = true; alert(event.message || 'Your access was revoked.'); signIn(); return; }
+      if (event && (event.type === 'server:policy' || event.type === 'server:hello')) {
+        if (ws !== socket || !state.user) return;
+        if (event.user && event.user.id !== state.user.id) { signIn(); return; }
+        var role = event.user ? event.user.role : event.role;
+        if (role) state.user = Object.assign({}, state.user, { role: role });
+        window.dispatchEvent(new Event('muster:team-access'));
+        return;
+      }
       if (event && typeof event.type === 'string' && event.type.indexOf('server:') === 0) return;
       if (event && event.type === 'settingsChanged' && !isAdmin()) event = { type: 'settingsChanged', values: withLocalPrefs(event.values) };
       emit(event);

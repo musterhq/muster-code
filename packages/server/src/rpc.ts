@@ -84,7 +84,12 @@ export async function dispatch(ctx: RpcContext, principal: Principal, command: u
   checkMemoryCommand(name, effective);
   const output = await memoryAccess.run({ account: user.id, engine: effective }, () => ctx.runtime!.invoke(name, input));
   await afterCommand(ctx, user, name, input, output, startedAt);
-  return filterOutput(view, name, output, snapshot);
+  const filtered = filterOutput(view, name, output, snapshot);
+  if (name === 'project.members.list' && filtered && typeof filtered === 'object') {
+    const projectId = (input as { projectId: string }).projectId;
+    return { ...filtered, viewerGrant: { userId: user.id, canDecide: canWriteProject(view, projectId) } };
+  }
+  return filtered;
 }
 
 /** Commands that act on a workspace task or run by id (the desktop's Muster Server connection): the person needs write access to the task's project. */

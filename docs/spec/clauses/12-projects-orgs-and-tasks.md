@@ -18,7 +18,7 @@ Boundaries:
 |---|---|---|
 | [MUS-SPEC-12-1080A](12-projects-orgs-and-tasks.md#mus-spec-12-1080a) | Each ticket shows its roster owner, parallel work and unmet dependencies, counting cancelled and off-page ones as the runtime does. | [`a team ticket shows its owner, parallel progress and the dependency it waits on`](../../../packages/agent-app/tests/team-tickets.tsx) |
 | [MUS-SPEC-12-1080B](12-projects-orgs-and-tasks.md#mus-spec-12-1080b) | Evidence loads only when opened, lists documents and work products, closes the board, then opens the real run chat or run details. | [`team ticket evidence lists documents and work products, opens the run chat and closes the board first`](../../../packages/agent-app/tests/team-tickets.tsx) |
-| [MUS-SPEC-12-1080C](12-projects-orgs-and-tasks.md#mus-spec-12-1080c) | The next action follows the signed-in person's own roster access; hosted with an unknown person, a viewer or a non-member gets none. | [`the next ticket action follows the authenticated viewer and denies when unknown`](../../../packages/agent-app/tests/team-tickets.tsx) |
+| [MUS-SPEC-12-1080C](12-projects-orgs-and-tasks.md#mus-spec-12-1080c) | The next action follows a server grant bound to the current account. Matching a display name cannot unlock an action. | [`the next ticket action follows the authenticated viewer and denies when unknown`](../../../packages/agent-app/tests/team-tickets.tsx) |
 | [MUS-SPEC-12-1081F](12-projects-orgs-and-tasks.md#mus-spec-12-1081f) | A late start cannot link a chat. | [`a failing lease heartbeat is contained, surfaced, stops renewing and blocks the late start`](../../../packages/agent-app/tests/task-coordination.test.ts) |
 | [MUS-SPEC-12-1081G](12-projects-orgs-and-tasks.md#mus-spec-12-1081g) | No renewal after shutdown. | [`shutting down during a slow start stops the heartbeat and never touches the closed ledger`](../../../packages/agent-app/tests/task-coordination.test.ts) |
 | [MUS-SPEC-12-1081H](12-projects-orgs-and-tasks.md#mus-spec-12-1081h) | One handoff, no duplicate on retry. | [`a receipt write error after the run was accepted neither fails the start nor allows a duplicate`](../../../packages/agent-app/tests/task-coordination.test.ts) |
@@ -941,7 +941,7 @@ Boundaries:
 
 - Precondition: A review ticket is open for an editor, a viewer, an unknown hosted person and the desktop owner.
 - Action: Resolve the next action for each viewer.
-- Expected result: The next action follows the signed-in person's own roster access; hosted with an unknown person, a viewer or a non-member gets none.
+- Expected result: The next action follows a server grant bound to the current account. Matching a display name cannot unlock an action.
 - Test: `packages/agent-app/tests/team-tickets.tsx::the next ticket action follows the authenticated viewer and denies when unknown`
 - Environment: Local test harness with controlled inputs.
 - Known gaps: Live accounts and packaged releases require separate testing.

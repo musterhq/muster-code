@@ -21,23 +21,28 @@ const TeamContext=createContext<Team|null>(null);
 
 export function ProjectConversation({projectId,items,children}:{projectId?:string;items:readonly TimelineItem[];children:ReactNode}){
   const [members,setMembers]=useState<ProjectMember[]>([]);
-  const [roster,setRoster]=useState<{members:ProjectMember[];access:Record<string,MemberAccess>}>({members:[],access:{}});
+  const [roster,setRoster]=useState<{members:ProjectMember[];access:Record<string,MemberAccess>;projectId?:string;viewerGrant?:{userId:string;canDecide:boolean}}>({members:[],access:{}});
   const [selected,select]=useState<ProjectMember|null>();
   const [board,setBoard]=useState(false);
   const [failed,setFailed]=useState(false);
   useEffect(()=>{
     setMembers([]);setRoster({members:[],access:{}});setBoard(false);select(undefined);
     if(!projectId)return;
-    let live=true;
-    const load=()=>void invoke('project.members.list',{projectId}).then(result=>{
-      if(!live)return;
+    let live=true,sequence=0;
+    const load=()=>{
+      const request=++sequence;
+      void invoke('project.members.list',{projectId}).then(result=>{
+      if(!live||request!==sequence)return;
       setFailed(false);
-      setRoster({members:result?.members??[],access:result?.access??{}});
+      setRoster({projectId,viewerGrant:result?.viewerGrant,members:result?.members??[],access:result?.access??{}});
       setMembers((result?.members??[]).filter(m=>m.kind==='agent'&&m.id!==DEFAULT_AGENT_ID&&!m.pendingAt&&!m.revokedAt));
-    },()=>{if(live)setFailed(true);});
+      },()=>{if(live&&request===sequence){setFailed(true);setRoster({members:[],access:{}});setMembers([]);}});
+    };
+    const changed=()=>{setRoster({members:[],access:{}});setMembers([]);setBoard(false);select(undefined);load();};
     load();
     window.addEventListener('focus',load);
-    return ()=>{live=false;window.removeEventListener('focus',load);};
+    window.addEventListener('muster:team-access',changed);
+    return ()=>{live=false;window.removeEventListener('focus',load);window.removeEventListener('muster:team-access',changed);};
   },[projectId]);
   useEffect(()=>{
     if(!projectId)return;
@@ -59,7 +64,7 @@ export function ProjectConversation({projectId,items,children}:{projectId?:strin
   const wantsTickets=board||items.some(item=>typeof item.data?.taskId==='string');
   const {snapshot}=useWorkspace(!!projectId&&wantsTickets);
   const tickets=useMemo(()=>new Map((snapshot?.tasks??[]).filter(t=>t.projectId===projectId).map(t=>[t.id,t] as const)),[snapshot,projectId]);
-  const canDecide=useMemo(()=>viewerCan(roster.members,roster.access,currentViewer()),[roster]);
+  const canDecide=roster.projectId===projectId&&viewerCan(roster.members,roster.access,currentViewer(),roster.viewerGrant);
   if(!projectId)return <>{children}</>;
   return <TeamContext.Provider value={{projectId,members,items,roster:roster.members.filter(m=>!m.revokedAt),canDecide,tickets,closeBoard:()=>setBoard(false),show:member=>select(member??null)}}>
     {children}

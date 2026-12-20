@@ -108,20 +108,23 @@ await check('policy follows server events, focus and the signed-in person withou
   let release!:()=>void;gate=new Promise<void>(r=>{release=r;});
   const before=reads;
   emit({type:'snapshot',snapshot:{chats:[],folders:[],projects:[],version:2}});
-  emit({type:'snapshot',snapshot:{chats:[],folders:[],projects:[],version:3}});
+  await delay(20);
+  assert.equal(reads,before,'ordinary snapshots must not cause policy requests');
+  window.dispatchEvent(new window.Event('muster:team-access'));
+  window.dispatchEvent(new window.Event('muster:team-access'));
   window.dispatchEvent(new window.Event('focus'));await delay(30);
   assert.equal(reads,before+1,'refreshes while one read runs collapse');
   release();gate=null;
   await until(()=>q('.composer-model-button'),'the picker appears when an admin turns controls on');
   assert.equal(reads,before+2,'exactly one follow-up read');
   policy={personalAgents:false,showModelControls:false,canManage:false};
-  emit({type:'snapshot',snapshot:{chats:[],folders:[],projects:[],version:4}});
+  window.dispatchEvent(new window.Event('muster:team-access'));
   await until(()=>!q('.composer-model-button'),'and disappears when they turn it off');
   // another person on the same page: the first person's policy is not shown while the new read runs
   policy={personalAgents:false,showModelControls:true,canManage:false};
   actor='u3';
   gate=new Promise<void>(r=>{release=r;});
-  emit({type:'snapshot',snapshot:{chats:[],folders:[],projects:[],version:5}});await delay(30);
+  window.dispatchEvent(new window.Event('muster:team-access'));await delay(30);
   assert.ok(!q('.composer-model-button'),'unknown until the new person policy arrives');
   release();gate=null;
   await until(()=>q('.composer-model-button'),'the new person gets their own policy');
@@ -147,7 +150,7 @@ await check('setup shows unavailable projects with Retry, explains disabled swit
   assert.doesNotMatch(document.querySelector('[role="alert"]')!.textContent!,/Forbidden/,'no raw server text');
   denySet=false;
   policy={personalAgents:true,showModelControls:false,canManage:false};
-  emit({type:'snapshot',snapshot:{chats:[],folders:[],projects:[],version:9}});
+  window.dispatchEvent(new window.Event('muster:team-access'));
   await until(()=>q('[aria-label="Personal agents"]')?.hasAttribute('disabled'),'rights lost mid-session disable the switches');
   assert.ok(q('[role="status"]')?.textContent?.includes('Only team managers'),'with a stated reason');
   assert.equal(q('[aria-label="Personal agents"]')!.getAttribute('aria-describedby')!.split(' ').every(id=>document.getElementById(id)),true,'described by existing nodes');

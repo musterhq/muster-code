@@ -45,4 +45,3 @@ export async function fakeService(t: TestContext, options: { expiresIn?: number 
   t.after(() => { server.closeAllConnections(); server.close(); });
   return { url: `${base}/mcp`, log, revoked, tokens, refreshes, gate, release: () => release() };
 }
-

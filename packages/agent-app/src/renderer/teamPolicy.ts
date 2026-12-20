@@ -69,12 +69,12 @@ export function useTeamPolicy(): Snapshot {
   useEffect(() => { if (server && !sameActor(bridge)) refreshTeamPolicy(); }, [server, key]);
   useEffect(() => {
     if (!isWebHost()) return;
-    const stop = window.muster?.subscribe?.(event => { if ((event as {type?: string}).type === 'snapshot') refreshTeamPolicy(); });
+    window.addEventListener('muster:team-access',refreshTeamPolicy);
     const onFocus = () => refreshTeamPolicy();
     const onVisible = () => { if (document.visibilityState === 'visible') refreshTeamPolicy(); };
     window.addEventListener('focus', onFocus);
     document.addEventListener('visibilitychange', onVisible);
-    return () => { stop?.(); window.removeEventListener('focus', onFocus); document.removeEventListener('visibilitychange', onVisible); };
+    return () => { window.removeEventListener('muster:team-access',refreshTeamPolicy); window.removeEventListener('focus', onFocus); document.removeEventListener('visibilitychange', onVisible); };
   }, []);
   return value;
 }

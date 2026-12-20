@@ -111,13 +111,18 @@ test('ordinary members never receive hidden settings, provider details or server
   assert.equal((await call(member, 'settings.get')).values['general.defaultModel'], null);
   assert.equal((await call(member, 'settings.get')).values['appearance.theme'], 'dark');
   assert.equal((await call(admin, 'settings.get')).values['general.defaultModel'].model, 'm');
-  for (const cmd of ['plugins.list', 'plugins.inventory']) assert.deepEqual((await call(member, cmd))[0], { id: 'x', name: 'X', skills: [], path: '', readme: null, readError: null });
-  const inv = await call(member, 'extensions.inventory');
+  for (const cmd of ['plugins.list', 'plugins.inventory', 'extensions.inventory']) {
+    for (const principal of [member, admin]) await assert.rejects(call(principal, cmd), { status: 501, code: 'desktop-only' });
+  }
+  // Also verify defense in depth if an inventory comes from a different runtime path.
+  const { filterOutput, accessView: buildView } = await import('../src/access.ts');
+  const filtered = (cmd: string) => filterOutput(buildView(member, [], new Map()), cmd, answers[cmd], snapshot as never) as any;
+  for (const cmd of ['plugins.list', 'plugins.inventory']) assert.deepEqual(filtered(cmd)[0], { id:'x', name:'X', skills:[], path:'', readme:null, readError:null });
+  const inv = filtered('extensions.inventory');
   assert.equal(JSON.stringify(inv).includes('/srv'), false);
   assert.equal(JSON.stringify(inv).includes('secret notes'), false);
-  assert.equal((await call(admin, 'plugins.list'))[0].path, '/srv/muster/plugins/x');
   for (const cmd of ['mcp.servers.list', 'mcp.servers.logs', 'mcp.servers.tools', 'ssh.hosts.list', 'providers.secret.status', 'providers.cli.status', 'setup.status', 'extensions.installed', 'extensions.sources.list', 'settings.terminalShells', 'settings.export', 'settings.diagnostics'])
-    await assert.rejects(call(member, cmd, { id: 'x', providerId: 'x' }), { status: 403 }, cmd);
+    await assert.rejects(call(member, cmd, { id: 'x', providerId: 'x' }), { status: /^(mcp|extensions)\./.test(cmd) ? 501 : 403 }, cmd);
   const { filterEvent, accessView } = await import('../src/access.ts');
   const view = accessView(member, [], new Map(), { personalAgents: false, showModelControls: false });
   const event = filterEvent(view, { type: 'settingsChanged', values: { 'general.defaultModel': { providerId: 'g', model: 'm' } } } as never, snapshot as never) as any;

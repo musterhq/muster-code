@@ -74,11 +74,15 @@ test('the next ticket action follows the authenticated viewer and denies when un
  const as=(viewer:any)=>viewerCan(people,access,viewer);
  assert.equal(as({hosted:false,user:null}),true,'the desktop owner');
  assert.equal(as({hosted:true,user:null}),false,'hosted without a signed-in person never falls back to the local owner');
- assert.equal(as({hosted:true,user:{username:'anika',role:'member'}}),true);
+ assert.equal(as({hosted:true,user:{id:'a',username:'anika',role:'member'}}),false,'a matching label proves nothing');
+ const editor = {hosted:true,user:{id:'a',username:'anika',role:'member'}};
+ assert.equal(viewerCan(people,access,editor,{userId:'b',canDecide:true}),false,'no stale grant from a different session');
+ assert.equal(viewerCan(people,access,editor,{userId:'a',canDecide:true}),true);
+ assert.equal(viewerCan(people,access,editor,{userId:'a',canDecide:false}),false);
  assert.equal(as({hosted:true,user:{username:'vik',role:'member'}}),false);
  assert.equal(as({hosted:true,user:{username:'nobody',role:'member'}}),false,'not on the roster: deny');
  assert.equal(as({hosted:true,user:{username:'anika',role:'viewer'}}),false,'an organisation viewer never decides');
- assert.equal(as({hosted:true,user:{username:'root',role:'admin'}}),true);
+ assert.equal(as({hosted:true,user:{username:'root',role:'admin'}}),false);
  assert.equal(nextAction(tasks[3],true)?.label,'Review');assert.equal(nextAction(tasks[3],false),null);
  assert.equal(nextAction(tasks[2],true),null,'waiting tickets have no decision yet');
  const gone=mount(strip(tasks[3],{canDecide:false}));assert.equal(document.querySelector('[data-next-action]'),null);gone.unmount();

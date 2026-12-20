@@ -144,7 +144,7 @@ export interface ChatTransferPreview {
 export interface ProjectTeamCommands {
   /** Filtered, paged Project activity: by category, actor and time window. Reads stored events only. */
   'project.activity.query': { input: ActivityQuery; output: ActivityPage };
-  'project.members.list': { input: { projectId: string }; output: { members: ProjectMember[]; access: Record<string, MemberAccess>; policy: AccessPolicy; settings?: TeamSettings } };
+  'project.members.list': { input: { projectId: string }; output: { viewerGrant?: {userId:string; canDecide:boolean}; members: ProjectMember[]; access: Record<string, MemberAccess>; policy: AccessPolicy; settings?: TeamSettings } };
   /** Adding an agent when the project requires approval creates a pending hire (an approval card in the Inbox and Roster). */
   'project.members.add': { input: { projectId: string; name: string; kind: MemberKind; role: MemberRole; maxPermission?: ChatPermissionMode | null; folderIds?: string[] | null; secrets?: string[] } & RosterProfileInput; output: ProjectMember };
   /** The last active owner cannot be demoted, and the local owner stays an owner. */

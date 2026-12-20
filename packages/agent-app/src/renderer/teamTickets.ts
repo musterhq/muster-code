@@ -55,19 +55,19 @@ export function nextAction(task:WorkspaceTask,canDecide:boolean):{label:string}|
   return null;
 }
 
-export interface Viewer{hosted:boolean;user:{username:string;role:string}|null}
+export interface Viewer{hosted:boolean;user:{id:string;role:string}|null}
+export interface ViewerGrant {userId:string;canDecide:boolean}
 export function currentViewer():Viewer{
   const user=serverBridge()?.info().user??null;
-  return {hosted:isWebHost(),user:user?{username:user.username,role:user.role}:null};
+  return {hosted:isWebHost(),user:user?{id:user.id,role:user.role}:null};
 }
-/** Whether the authenticated viewer may decide on tickets. Desktop: the local owner. Hosted: the signed-in person's own roster entry; unknown means no. */
-export function viewerCan(members:readonly ProjectMember[],access:Readonly<Record<string,MemberAccess>>,viewer:Viewer):boolean{
-  const may=(id:string)=>{const a=access[id];return !!a&&a.active&&(a.canEdit||a.canAdmin);};
-  if(!viewer.hosted)return may(LOCAL_OWNER_ID);
-  const user=viewer.user;
-  if(!user)return false;
-  if(user.role==='viewer')return false;
-  if(user.role==='owner'||user.role==='admin')return true;
-  const mine=members.find(m=>m.kind==='person'&&!m.revokedAt&&m.name.endsWith('(@'+user.username+')'));
-  return !!mine&&may(mine.id);
+/** The hosted server owns project grants. A roster name can be changed at any time. */
+export function viewerCan(_members:readonly ProjectMember[],access:Readonly<Record<string,MemberAccess>>,viewer:Viewer,grant?:ViewerGrant):boolean{
+  if(viewer.hosted){
+    const user=viewer.user;
+    return !!user?.id && ['member','admin','owner'].includes(user.role)
+      && grant?.userId===user.id && grant.canDecide===true;
+  }
+  const owner=access[LOCAL_OWNER_ID];
+  return !!owner?.active && (owner.canEdit||owner.canAdmin);
 }
