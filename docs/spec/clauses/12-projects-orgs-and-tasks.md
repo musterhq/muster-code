@@ -16,9 +16,9 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
-| [MUS-SPEC-12-1080A](12-projects-orgs-and-tasks.md#mus-spec-12-1080a) | Each ticket shows its owner, parallel work and what it waits on, from real task data. | [`a team ticket shows its owner, parallel progress and the dependency it waits on`](../../../packages/agent-app/tests/team-tickets.tsx) |
-| [MUS-SPEC-12-1080B](12-projects-orgs-and-tasks.md#mus-spec-12-1080b) | Evidence lists non-coding sources and opens the real run chat; an empty ticket shows none. | [`team ticket evidence lists documents, artifacts and review notes and opens the run chat`](../../../packages/agent-app/tests/team-tickets.tsx) |
-| [MUS-SPEC-12-1080C](12-projects-orgs-and-tasks.md#mus-spec-12-1080c) | The next action follows the person's real access; a viewer gets none and a lead can review. | [`the next ticket action follows the real role and never offers a decision to a viewer`](../../../packages/agent-app/tests/team-tickets.tsx) |
+| [MUS-SPEC-12-1080A](12-projects-orgs-and-tasks.md#mus-spec-12-1080a) | Each ticket shows its roster owner, parallel work and unmet dependencies, counting cancelled and off-page ones as the runtime does. | [`a team ticket shows its owner, parallel progress and the dependency it waits on`](../../../packages/agent-app/tests/team-tickets.tsx) |
+| [MUS-SPEC-12-1080B](12-projects-orgs-and-tasks.md#mus-spec-12-1080b) | Evidence loads only when opened, lists documents and work products, closes the board, then opens the real run chat or run details. | [`team ticket evidence lists documents and work products, opens the run chat and closes the board first`](../../../packages/agent-app/tests/team-tickets.tsx) |
+| [MUS-SPEC-12-1080C](12-projects-orgs-and-tasks.md#mus-spec-12-1080c) | The next action follows the signed-in person's own roster access; hosted with an unknown person, a viewer or a non-member gets none. | [`the next ticket action follows the authenticated viewer and denies when unknown`](../../../packages/agent-app/tests/team-tickets.tsx) |
 | [MUS-SPEC-12-1069B](12-projects-orgs-and-tasks.md#mus-spec-12-1069b) | Escalate without using another provider. | [`a missing reviewer model escalates without substituting the project default`](../../../packages/agent-app/tests/team-review-loop.test.ts) |
 | [MUS-SPEC-12-1069A](12-projects-orgs-and-tasks.md#mus-spec-12-1069a) | Only the reviewed revision reaches the group. | [`a project specialist rejects a missed negative path and only the reviewed revision reaches the team`](../../../packages/agent-app/tests/team-review-loop.test.ts) |
 | [MUS-SPEC-12-1068B](12-projects-orgs-and-tasks.md#mus-spec-12-1068b) | Restore the missing reply without any repeated execution or duplicate ticket. | [`recovering a team after the summary commits restores missing replies without dispatching any agent twice`](../../../packages/agent-app/tests/group-delegation.test.ts) |
@@ -821,30 +821,30 @@ Boundaries:
 
 - Precondition: Tickets exist with an owner, a parallel run and a dependency.
 - Action: Open the team board.
-- Expected result: Each ticket shows its owner, parallel work and what it waits on, from real task data.
+- Expected result: Each ticket shows its roster owner, parallel work and unmet dependencies, counting cancelled and off-page ones as the runtime does.
 - Test: `packages/agent-app/tests/team-tickets.tsx::a team ticket shows its owner, parallel progress and the dependency it waits on`
 - Environment: Local test harness with controlled inputs.
 - Known gaps: Live accounts and packaged releases require separate testing.
 - Evidence: UNVERIFIED
 
 <a id="mus-spec-12-1080b"></a>
-#### MUS-SPEC-12-1080B: team ticket evidence lists documents, artifacts and review notes and opens the run chat
+#### MUS-SPEC-12-1080B: team ticket evidence lists documents and work products, opens the run chat and closes the board first
 
 - Precondition: A ticket has a document, an artifact and a review note, and another has nothing.
-- Action: Open the evidence view and the run link.
-- Expected result: Evidence lists non-coding sources and opens the real run chat; an empty ticket shows none.
-- Test: `packages/agent-app/tests/team-tickets.tsx::team ticket evidence lists documents, artifacts and review notes and opens the run chat`
+- Action: Open the evidence and the run chat and run details links.
+- Expected result: Evidence loads only when opened, lists documents and work products, closes the board, then opens the real run chat or run details.
+- Test: `packages/agent-app/tests/team-tickets.tsx::team ticket evidence lists documents and work products, opens the run chat and closes the board first`
 - Environment: Local test harness with controlled inputs.
 - Known gaps: Live accounts and packaged releases require separate testing.
 - Evidence: UNVERIFIED
 
 <a id="mus-spec-12-1080c"></a>
-#### MUS-SPEC-12-1080C: the next ticket action follows the real role and never offers a decision to a viewer
+#### MUS-SPEC-12-1080C: the next ticket action follows the authenticated viewer and denies when unknown
 
-- Precondition: The same review ticket is open for a lead and for a viewer.
-- Action: Read the next action for each person.
-- Expected result: The next action follows the person's real access; a viewer gets none and a lead can review.
-- Test: `packages/agent-app/tests/team-tickets.tsx::the next ticket action follows the real role and never offers a decision to a viewer`
+- Precondition: A review ticket is open for an editor, a viewer, an unknown hosted person and the desktop owner.
+- Action: Resolve the next action for each viewer.
+- Expected result: The next action follows the signed-in person's own roster access; hosted with an unknown person, a viewer or a non-member gets none.
+- Test: `packages/agent-app/tests/team-tickets.tsx::the next ticket action follows the authenticated viewer and denies when unknown`
 - Environment: Local test harness with controlled inputs.
 - Known gaps: Live accounts and packaged releases require separate testing.
 - Evidence: UNVERIFIED
