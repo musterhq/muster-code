@@ -7,7 +7,7 @@ export interface HostedAssistant {id:string;title:string;assistant?:true;status?
 interface Snapshot {chats?:HostedAssistant[];folders?:Array<{id:string;path:string;name:string}>}
 interface Rpc<T>{ok?:boolean;value?:T;error?:string;code?:string}
 export interface HostedTimeline {revision:number;items:Array<{id:string;kind:string;text?:string;createdAt?:string;[key:string]:unknown}>}
-export class HostedClientError extends Error { constructor(message:string,readonly status?:number,readonly code:'auth'|'unsupported'|'network'|'service'='service'){super(message);this.name='HostedClientError';} }
+export class HostedClientError extends Error { constructor(message:string,readonly status?:number,readonly code:'auth'|'unsupported'|'network'|'service'|'stale'='service'){super(message);this.name='HostedClientError';} }
 const originOf=(value:string)=>hostedWorkspaceOrigin(value)??(()=>{throw Error('Hosted assistant requires an HTTPS origin.');})();
 let session:{origin:string;token:string}|null=null;
 const secure={getItemAsync:(k:string)=>SecureStore.getItemAsync(k),setItemAsync:(k:string,v:string)=>SecureStore.setItemAsync(k,v),deleteItemAsync:(k:string)=>SecureStore.deleteItemAsync(k)};
@@ -124,4 +124,68 @@ export async function reviewHostedPull(chatId:string,repo:string,number:number):
   ]);
   const state=pr.state==='merged'||pr.state==='closed'?'closed':'open';
   return {number:count(pr.number,1_000_000_000),title:bounded(pr.title,512),body:bounded(pr.body,24_000),state:pr.state==='merged'?'merged':state,draft:pr.draft===true,author:bounded(pr.author,160),headRef:bounded(pr.headRef,256),baseRef:bounded(pr.baseRef,256),additions:count(pr.additions,10_000_000),deletions:count(pr.deletions,10_000_000),changedFiles:count(pr.changedFiles,100_000),checks:Array.isArray(checks?.items)?checks.items.slice(0,200).map((item:any)=>({name:bounded(item.name,256),status:bounded(item.status,64),conclusion:item.conclusion==null?null:bounded(item.conclusion,64)})):null,files:Array.isArray(files?.items)?files.items.slice(0,500).map((item:any)=>({path:bounded(item.path,1024),additions:count(item.additions,10_000_000),deletions:count(item.deletions,10_000_000)})):null,truncated:files?.truncated===true};
+}
+
+/** Team workspaces (#1078). A workspace is a server project. Every call is an existing command, scoped to one project id, and the
+ *  server re-checks the signed-in person's access each time; nothing here widens what the server allows. */
+export interface Workspace {id:string;name:string;role:'owner'|'editor'|'viewer';waiting:number}
+export interface WorkspaceTicket {id:string;title:string;state:string;revision:number;updatedAt:string;needsYou?:boolean}
+export interface WorkspaceReview {
+  review?:{stage:number;stages:number;kind:'review'|'approval';approver:string;freshness:string;feedback?:string;lastDecision?:string};
+  evidence:{summary:string[];files:{path:string;status:string}[];tests:number};
+}
+const PROJECT_ID=/^[A-Za-z0-9_-]{1,128}$/;
+async function rpc<T>(command:string,input:unknown):Promise<T>{
+  const s=await current();if(!s)throw new HostedClientError('Hosted assistant is signed out.',undefined,'auth');
+  return request<T>(s.origin,'/rpc',{method:'POST',body:JSON.stringify({command,input})},s.token);
+}
+const scoped=(projectId:string,taskId?:string)=>{if(!PROJECT_ID.test(projectId)||(taskId!==undefined&&!PROJECT_ID.test(taskId)))throw new Error('Invalid workspace.');};
+const freshnessOf=(stage:any)=>[stage.updatedAt,stage.stage,stage.round,stage.status,stage.history?.length??0].join('|');
+export async function workspaces():Promise<Workspace[]>{
+  const mine=await rpc<any[]>('server.projects.mine',{});
+  const list=(Array.isArray(mine)?mine:[]).filter(p=>typeof p?.id==='string'&&PROJECT_ID.test(p.id)).slice(0,50);
+  return Promise.all(list.map(async p=>{
+    const summary=await rpc<any>('project.gov.summary',{projectId:p.id}).catch(()=>null);
+    const waiting=Array.isArray(summary?.items)?summary.items.filter((i:any)=>i?.kind==='review'||i?.kind==='approval'||i?.kind==='question').length:0;
+    const role=p.role==='owner'||p.role==='editor'?p.role:'viewer';
+    return {id:p.id,name:bounded(p.name,120),role,waiting} as Workspace;
+  }));
+}
+export async function workspaceTickets(projectId:string):Promise<WorkspaceTicket[]>{
+  scoped(projectId);
+  const [tasks,summary]=await Promise.all([rpc<any>('project.tasks.list',{projectId}),rpc<any>('project.gov.summary',{projectId}).catch(()=>null)]);
+  const mine=new Set<string>((Array.isArray(summary?.items)?summary.items:[]).filter((i:any)=>i?.taskId).map((i:any)=>i.taskId));
+  const hidden=new Set<string>(Array.isArray(summary?.hidden)?summary.hidden:[]);
+  return (Array.isArray(tasks?.items)?tasks.items:[]).filter((t:any)=>typeof t?.id==='string'&&!hidden.has(t.id)).slice(0,200)
+    .map((t:any)=>({id:t.id,title:bounded(t.title,200),state:bounded(t.state,40),revision:count(t.revision,1e9),updatedAt:bounded(t.updatedAt,40),...(summary?{needsYou:mine.has(t.id)}:{})}));
+}
+export async function workspaceReview(projectId:string,taskId:string):Promise<WorkspaceReview>{
+  scoped(projectId,taskId);
+  const [gov,detail]=await Promise.all([rpc<any>('project.gov.task',{projectId,taskId}),rpc<any>('paperclip.task',{id:taskId}).catch(()=>null)]);
+  const stage=gov?.stage,mine=stage&&stage.approver?.kind==='user'&&(stage.status==='awaiting'||stage.status==='escalated');
+  const last=stage?.history?.at?.(-1);
+  const files:{path:string;status:string}[]=[];let tests=0;
+  for(const receipt of Array.isArray(detail?.receipts)?detail.receipts:[]){
+    tests+=count(receipt?.tests,100000);
+    for(const f of Array.isArray(receipt?.files)?receipt.files:[])if(files.length<200&&typeof f?.path==='string'&&!/^(?:\/|[A-Za-z]:)|\.\.|[\\\0]/.test(f.path))files.push({path:bounded(f.path,300),status:bounded(f.status,20)});
+  }
+  const summary=[];if(files.length)summary.push(files.length+(files.length===1?' file changed':' files changed'));if(tests)summary.push(tests+(tests===1?' check ran':' checks ran'));
+  return {review:mine?{stage:count(stage.stage,1000)+1,stages:count(stage.stages,1000),kind:stage.kind==='approval'?'approval':'review',approver:bounded(stage.approverName,80)||'You',freshness:freshnessOf(stage),
+    ...(stage.feedback?{feedback:bounded(stage.feedback,500)}:{}),...(last?{lastDecision:bounded(last.by+' · '+(last.decision==='approved'?'Approved':'Changes requested')+(last.note?' · '+last.note:''),500)}:{})}:undefined,
+    evidence:{summary,files,tests}};
+}
+/** Re-reads the review first: a decision is only sent for the review the person was looking at. */
+export async function decideWorkspaceReview(projectId:string,taskId:string,input:{decision:'approve'|'request_changes';note:string;freshness:string}):Promise<void>{
+  scoped(projectId,taskId);
+  if(input.decision==='request_changes'&&!input.note.trim())throw new Error('Add a note for the changes you want.');
+  const gov=await rpc<any>('project.gov.task',{projectId,taskId}),stage=gov?.stage;
+  if(!stage||freshnessOf(stage)!==input.freshness||stage.approver?.kind!=='user')throw new HostedClientError('This review changed.',409,'stale');
+  await rpc('project.tasks.decide',{projectId,id:taskId,decision:input.decision,note:input.note.trim().slice(0,4000)});
+}
+/** Describe a result; the server starts the work through its normal task path. */
+export async function createWorkspaceRequest(projectId:string,text:string):Promise<void>{
+  scoped(projectId);
+  const body=text.trim().slice(0,3000);if(!body)throw new Error('Describe the result you want.');
+  const task=await rpc<{id:string;revision:number}>('project.tasks.create',{projectId,title:body.split('\n')[0]!.slice(0,80),acceptance:body,dependencies:[]});
+  await rpc('project.tasks.start',{projectId,id:task.id,revision:task.revision,requestId:`mobile-${Date.now()}-${Math.random().toString(36).slice(2)}`});
 }

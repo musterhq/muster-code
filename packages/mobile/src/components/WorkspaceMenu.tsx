@@ -12,7 +12,7 @@ import type {MobileChat} from '../shared';
 import {radius,space,themed,type,useTheme} from '../theme';
 import {haptics} from '../haptics';
 
-export type Destination='project'|'new-folder-chat'|'computer'|'needs-you'|'projects'|'settings'|'hosted'|'chat'|'search'|'new-chat'|'pair';
+export type Destination='project'|'new-folder-chat'|'computer'|'needs-you'|'projects'|'settings'|'hosted'|'workspaces'|'chat'|'search'|'new-chat'|'pair';
 type Navigate=(name:Destination,id?:string)=>void;
 const Menu=createContext<{open():void;docked:boolean;assistant?:HostedAssistant;quick():void}|null>(null);
 
@@ -51,6 +51,7 @@ export function WorkspaceMenu({children,navigate,selected,needs,path,width=0}:{
   const toggle=()=>{if(!book&&wide)collapse(!collapsed);else if(!wide)setOpen(true);};
   useEffect(()=>{if(wide)setOpen(false);},[wide]);
   const [people,setPeople]=useState<HostedAssistant[]>([]);
+  const [team,setTeam]=useState(false);
   const [folders,setFolders]=useState<Array<{id:string;name:string}>>([]);
   const [projects,setProjects]=useState<Array<{id:string;name:string}>>([]);
   const [query,setQuery]=useState('');
@@ -61,7 +62,8 @@ export function WorkspaceMenu({children,navigate,selected,needs,path,width=0}:{
     let live=true;
     async function refresh(){
       try{
-        if(!(await sessionOrigin())){if(live)setPeople([]);return;}
+        if(!(await sessionOrigin())){if(live){setPeople([]);setTeam(false);}return;}
+        if(live)setTeam(true);
         const list=await listAssistants();
         if(live)setPeople(list.filter(p=>!('archived' in p&&p.archived)));
       }catch{/* Preserve the current account list during brief network drops. */}
@@ -90,7 +92,7 @@ export function WorkspaceMenu({children,navigate,selected,needs,path,width=0}:{
     search(false);setOpen(false);setQuery('');haptics.select();navigate(name,id);
   }
   function row(icon:IconName,title:string,to:Destination,id?:string,count?:number){
-    const active=to==='chat'?path==='/chat/'+id:to!=='hosted'&&path==='/'+to;
+    const active=to==='chat'?path==='/chat/'+id:to==='workspaces'?path.startsWith('/workspace'):to!=='hosted'&&path==='/'+to;
     return <Pressable key={to+':'+(id??title)} accessibilityRole="button" accessibilityLabel={title}
       accessibilityState={{selected:active}} onPress={()=>go(to,id)}
       style={({pressed})=>[s.row,(active||pressed)&&s.active]}>
@@ -140,6 +142,7 @@ export function WorkspaceMenu({children,navigate,selected,needs,path,width=0}:{
         </View>}
         {needle?<View>{results.length?results.map(chat=>row('chats',chat.title,'chat',chat.id)):<Text style={s.empty}>No matching chats</Text>}</View>:<>
         {needs>0&&row('needs','Needs you','needs-you',undefined,needs)}
+        {team&&row('cloud','Team workspaces','workspaces')}
         <Text accessibilityRole="header" style={s.group}>Folders</Text>
         {Array.from(folderMap).map(([id,name])=>{
           const shown=expanded===id;

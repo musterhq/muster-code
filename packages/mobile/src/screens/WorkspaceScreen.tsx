@@ -1,0 +1,165 @@
+/** Team workspaces (#1078): choose a workspace, describe the result you want, and see only the requests that need you.
+ *  A workspace is a server project. Work appears on its tickets as Progress, Evidence and Review; there is no runs screen.
+ *  Everything goes through existing server commands, and the server decides what this person may see or do. */
+import {useCallback,useEffect,useRef,useState} from 'react';
+import {ActivityIndicator,AppState,Pressable,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
+import {Button} from '../components/Button';
+import {Icon} from '../components/Icon';
+import {radius,space,themed,type,useTheme} from '../theme';
+import * as client from '../hostedClient';
+
+const initial=(name:string)=>(name.trim()[0]??'?').toUpperCase();
+const stateLabel=(state:string)=>({running:'Working',review:'In review',implemented:'In review',verified:'Done',failed:'Needs attention',blocked:'Needs attention','needs-input':'Needs input',cancelled:'Cancelled'} as Record<string,string>)[state]??'Queued';
+
+export function WorkspaceList({onOpen}:{onOpen(projectId:string):void}){
+  const s=useStyles(),c=useTheme();
+  const [list,setList]=useState<client.Workspace[]|null>(null),[offline,setOffline]=useState(false),[tick,setTick]=useState(0);
+  useEffect(()=>{
+    let live=true;
+    client.workspaces().then(v=>{if(live){setList(v);setOffline(false);}},()=>{if(live)setOffline(true);});
+    const sub=AppState.addEventListener('change',st=>{if(st==='active')setTick(n=>n+1);});
+    return()=>{live=false;sub.remove();};
+  },[tick]);
+  return <ScrollView style={s.page} contentContainerStyle={s.content}>
+    <Text accessibilityRole="header" style={s.title}>Workspaces</Text>
+    {offline?<Offline onRetry={()=>setTick(n=>n+1)}/>:null}
+    {list===null&&!offline?<ActivityIndicator/>:null}
+    {list?.length===0?<Text style={s.muted}>You are not in a workspace yet. Ask your team for an invitation.</Text>:null}
+    {list?.map(w=><Pressable key={w.id} accessibilityRole="button" accessibilityLabel={w.waiting?`${w.name}, ${w.waiting} waiting for you`:w.name} onPress={()=>onOpen(w.id)} style={({pressed})=>[s.row,pressed&&{opacity:.7}]}>
+      <View style={s.badge}><Text style={s.badgeText}>{initial(w.name)}</Text></View>
+      <View style={{flex:1}}><Text numberOfLines={1} style={s.name}>{w.name}</Text><Text style={s.muted}>{w.role==='viewer'?'View only':'Team workspace'}</Text></View>
+      {w.waiting?<View style={s.pill}><Text style={s.pillText}>{w.waiting}</Text></View>:null}
+      <Icon name="chevR" size={18} color={c.muted}/>
+    </Pressable>)}
+  </ScrollView>;
+}
+
+function Offline({onRetry}:{onRetry():void}){
+  const s=useStyles();
+  return <View style={s.notice}><Text accessibilityRole="alert" style={[s.muted,{flex:1}]}>You’re offline. What you see may be out of date, and approvals are paused.</Text><Button label="Retry" small kind="tint" onPress={onRetry}/></View>;
+}
+
+export function WorkspaceScreen({projectId}:{projectId:string}){
+  const s=useStyles(),c=useTheme();
+  const [workspace,setWorkspace]=useState<client.Workspace|null>(null);
+  const [tickets,setTickets]=useState<client.WorkspaceTicket[]|null>(null);
+  const [offline,setOffline]=useState(false),[tick,setTick]=useState(0);
+  const [openId,setOpenId]=useState<string|null>(null);
+  const [draft,setDraft]=useState(''),[sending,setSending]=useState(false),[sendError,setSendError]=useState('');
+  const sendingNow=useRef(false);
+  useEffect(()=>{
+    let live=true;
+    client.workspaces().then(all=>{if(live)setWorkspace(all.find(w=>w.id===projectId)??null);},()=>undefined);
+    return()=>{live=false;};
+  },[projectId]);
+  useEffect(()=>{
+    let live=true;
+    client.workspaceTickets(projectId).then(v=>{if(live){setTickets(v);setOffline(false);}},()=>{if(live)setOffline(true);});
+    const sub=AppState.addEventListener('change',st=>{if(st==='active')setTick(n=>n+1);});
+    return()=>{live=false;sub.remove();};
+  },[projectId,tick]);
+  const canAsk=workspace?workspace.role!=='viewer':true;
+  const mine=(tickets??[]).filter(t=>t.needsYou??t.state==='review');
+  const rest=(tickets??[]).filter(t=>!mine.includes(t));
+  async function send(){
+    const text=draft.trim();
+    if(!text||sendingNow.current||offline)return;
+    sendingNow.current=true;setSending(true);setSendError('');
+    try{await client.createWorkspaceRequest(projectId,text);setDraft('');setTick(n=>n+1);}
+    catch{setSendError('Could not send this request. Check your access and try again.');}
+    finally{sendingNow.current=false;setSending(false);}
+  }
+  const open=tickets?.find(t=>t.id===openId);
+  return <View style={s.page}>
+    <ScrollView style={{flex:1}} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
+      <Text accessibilityRole="header" style={s.title} numberOfLines={1}>{workspace?.name??'Workspace'}</Text>
+      {offline?<Offline onRetry={()=>setTick(n=>n+1)}/>:null}
+      {tickets===null&&!offline?<ActivityIndicator/>:null}
+      {mine.length?<><Text style={s.section}>Needs your review</Text>{mine.map(t=><TicketRow key={t.id} ticket={t} on={openId===t.id} onPress={()=>setOpenId(openId===t.id?null:t.id)}/>)}</>:null}
+      {open&&mine.includes(open)?<Detail projectId={projectId} ticket={open} role={workspace?.role} offline={offline} onChanged={()=>setTick(n=>n+1)}/>:null}
+      {rest.length?<><Text style={s.section}>Everything else</Text>{rest.map(t=><TicketRow key={t.id} ticket={t} on={openId===t.id} onPress={()=>setOpenId(openId===t.id?null:t.id)}/>)}</>:null}
+      {open&&!mine.includes(open)?<Detail projectId={projectId} ticket={open} role={workspace?.role} offline={offline} onChanged={()=>setTick(n=>n+1)}/>:null}
+      {tickets?.length===0?<Text style={s.muted}>Nothing here yet. Describe a result below to get started.</Text>:null}
+    </ScrollView>
+    {canAsk?<View style={s.composer}>
+      <TextInput multiline accessibilityLabel="Describe the result you want" placeholder="Describe the result you want" placeholderTextColor={c.muted} value={draft} onChangeText={setDraft} editable={!sending} maxLength={3000} style={s.input}/>
+      <Pressable accessibilityRole="button" accessibilityLabel="Send request" accessibilityState={{disabled:!draft.trim()||sending||offline}} disabled={!draft.trim()||sending||offline} onPress={()=>void send()} style={[s.send,(!draft.trim()||offline)&&{opacity:.4}]}><Icon name="up" size={20} color={c.background}/></Pressable>
+    </View>:<Text style={[s.muted,s.composer]}>You can read this workspace. Ask an editor to make requests.</Text>}
+    {sendError?<Text accessibilityRole="alert" style={[s.error,{paddingHorizontal:space.margin}]}>{sendError}</Text>:null}
+  </View>;
+}
+
+function TicketRow({ticket,on,onPress}:{ticket:client.WorkspaceTicket;on:boolean;onPress():void}){
+  const s=useStyles(),c=useTheme();
+  return <Pressable accessibilityRole="button" accessibilityLabel={'Open '+ticket.title} accessibilityState={{expanded:on}} onPress={onPress} style={s.ticket}>
+    <View style={[s.dot,{backgroundColor:ticket.needsYou??ticket.state==='review'?c.warning:ticket.state==='verified'?c.success:c.muted}]}/>
+    <View style={{flex:1}}><Text numberOfLines={2} style={s.name}>{ticket.title}</Text><Text style={s.muted}>{stateLabel(ticket.state)}</Text></View>
+    <Icon name={on?'chevU':'chevD'} size={16} color={c.muted}/>
+  </Pressable>;
+}
+
+function Detail({projectId,ticket,role,offline,onChanged}:{projectId:string;ticket:client.WorkspaceTicket;role?:client.Workspace['role'];offline:boolean;onChanged():void}){
+  const s=useStyles(),c=useTheme();
+  const [data,setData]=useState<client.WorkspaceReview|null>(null),[note,setNote]=useState(''),[confirming,setConfirming]=useState(false),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[tick,setTick]=useState(0);
+  const pending=useRef(false);
+  const load=useCallback(()=>setTick(n=>n+1),[]);
+  useEffect(()=>{
+    let live=true;
+    client.workspaceReview(projectId,ticket.id).then(v=>{if(live)setData(v);},()=>{if(live)setMessage('Could not load this ticket. Pull to retry.');});
+    return()=>{live=false;};
+  },[projectId,ticket.id,ticket.revision,tick]);
+  async function decide(decision:'approve'|'request_changes'){
+    const review=data?.review;
+    if(!review||pending.current||offline)return;
+    if(decision==='request_changes'&&!note.trim())return;
+    pending.current=true;setBusy(true);setMessage('');
+    try{
+      await client.decideWorkspaceReview(projectId,ticket.id,{decision,note,freshness:review.freshness});
+      setNote('');setConfirming(false);setMessage(decision==='approve'?'Approved.':'Sent back with your note.');onChanged();load();
+    }catch(failure){
+      setConfirming(false);
+      setMessage((failure as {code?:string}).code==='stale'?'This review changed while you were looking. We reloaded it; check it before deciding.':'Could not confirm your decision. Reload and check the current review.');
+      load();
+    }finally{pending.current=false;setBusy(false);}
+  }
+  const review=data?.review,readOnly=role==='viewer';
+  return <View style={s.detail}>
+    <Text style={s.name}>{ticket.title}</Text>
+    <Text style={s.label}>Progress</Text>
+    <Text style={s.body}>{stateLabel(ticket.state)}{review?` · ${review.kind==='approval'?'Approval':'Review'} ${review.stage} of ${review.stages}`:''}</Text>
+    {review?.lastDecision?<Text style={s.muted}>{review.lastDecision}</Text>:null}
+    <Text style={s.label}>Evidence</Text>
+    {data===null?<ActivityIndicator/>:data.evidence.summary.length||data.evidence.files.length?<>
+      {data.evidence.summary.map(line=><Text key={line} style={s.body}>{line}</Text>)}
+      {data.evidence.files.map(f=><Text key={f.path} numberOfLines={1} ellipsizeMode="middle" style={s.file}>{f.path}</Text>)}
+    </>:<Text style={s.muted}>No evidence recorded yet.</Text>}
+    <Text style={s.label}>Review</Text>
+    {!review?<Text style={s.muted}>Nothing is waiting on you here.</Text>
+      :readOnly?<Text style={s.muted}>You can read this workspace, but only an editor can decide.</Text>
+      :offline?<Text style={s.muted}>You’re offline. Reconnect to approve or send this back.</Text>
+      :<>
+        {review.feedback?<Text style={s.muted}>{review.feedback}</Text>:null}
+        <TextInput accessibilityLabel="Review note" placeholder="Add a review note" placeholderTextColor={c.muted} multiline maxLength={4000} editable={!busy} value={note} onChangeText={setNote} style={s.note}/>
+        {confirming?<Button label="Confirm approval" kind="primary" busy={busy} onPress={()=>void decide('approve')}/>
+          :<Button label="Approve" kind="primary" disabled={busy} onPress={()=>setConfirming(true)}/>}
+        <Button label="Request changes" kind="secondary" disabled={busy||!note.trim()} onPress={()=>void decide('request_changes')}/>
+      </>}
+    {message?<Text accessibilityRole="alert" style={message.startsWith('Approved')||message.startsWith('Sent')?s.muted:s.error}>{message}</Text>:null}
+  </View>;
+}
+
+const useStyles=themed(c=>StyleSheet.create({
+  page:{flex:1,backgroundColor:c.background},
+  content:{width:'100%',maxWidth:640,alignSelf:'center',padding:space.margin,gap:space.m,paddingBottom:space.xl},
+  title:{...type.title1,color:c.text},section:{...type.footnote,color:c.muted,fontWeight:'600',marginTop:space.m},
+  muted:{...type.footnote,color:c.muted},body:{...type.subhead,color:c.text},error:{...type.footnote,color:c.danger},
+  row:{flexDirection:'row',alignItems:'center',gap:space.m,backgroundColor:c.surface,borderRadius:radius.card,padding:space.l,minHeight:64},
+  badge:{width:40,height:40,borderRadius:12,backgroundColor:c.accentTint,alignItems:'center',justifyContent:'center'},badgeText:{...type.headline,color:c.accent},
+  name:{...type.headline,color:c.text},pill:{backgroundColor:c.warningTint,borderRadius:12,paddingHorizontal:9,paddingVertical:2},pillText:{...type.footnote,color:c.warning,fontWeight:'700'},
+  notice:{flexDirection:'row',alignItems:'center',gap:space.m,backgroundColor:c.surface,borderRadius:radius.well,padding:space.m},
+  ticket:{flexDirection:'row',alignItems:'center',gap:space.m,backgroundColor:c.surface,borderRadius:radius.well,padding:space.l,minHeight:56},dot:{width:8,height:8,borderRadius:4},
+  detail:{backgroundColor:c.raised,borderRadius:radius.well,padding:space.l,gap:space.s},label:{...type.footnote,color:c.muted,fontWeight:'600',marginTop:space.s},
+  file:{...type.code,color:c.text},note:{...type.body,color:c.text,backgroundColor:c.surface,borderRadius:radius.well,padding:space.m,minHeight:72,textAlignVertical:'top'},
+  composer:{flexDirection:'row',alignItems:'flex-end',gap:space.s,backgroundColor:c.surface,borderRadius:26,margin:space.m,padding:7},
+  input:{flex:1,...type.body,color:c.text,padding:10,maxHeight:140},send:{width:44,height:44,borderRadius:22,backgroundColor:c.text,alignItems:'center',justifyContent:'center'},
+}));

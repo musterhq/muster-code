@@ -12,7 +12,7 @@ import {errorText} from '../hooks';
 import {font, radius, space, themed, type, useTheme} from '../theme';
 import {Icon} from '../components/Icon';
 import {PairedMoment} from './Moments';
-import {forgetHostedWorkspace, hostedWorkspaceOrigin, loadHostedWorkspace, saveHostedWorkspace} from '../hosted-workspace';
+import {forgetHostedWorkspace, hostedInvite, hostedWorkspaceOrigin, loadHostedWorkspace, saveHostedWorkspace} from '../hosted-workspace';
 
 export interface PairScreenProps {
   /** Runs the pairing handshake; `confirmed` settles when the desktop adds the phone after the owner compared check codes. */
@@ -35,6 +35,7 @@ export function PairScreen({pairWith, store, onPaired, onDone, scanner, initialL
   const [error, setError] = useState<string | null>(null);
   const [paired, setPaired] = useState<string | null>(null);
   const [checkCode, setCheckCode] = useState<string | null>(null);
+  const [path, setPath] = useState<'team' | 'computer'>('computer');
   const [hosted, setHosted] = useState('');
   const [hostedError, setHostedError] = useState<string | null>(null);
   const [savedHosted, setSavedHosted] = useState<string | null>(null);
@@ -62,23 +63,27 @@ export function PairScreen({pairWith, store, onPaired, onDone, scanner, initialL
       onPaired?.(record);
     } catch (failure) { setError(errorText(failure)); } finally { inFlight.current = false; setBusy(false); }
   };
-  const openHosted = async () => {
-    const origin = hostedWorkspaceOrigin(hosted);
-    if (!origin) { setHostedError('Enter an HTTPS server origin, for example https://muster.example.com'); return; }
+  const acceptInvitation = async () => {
+    const found = hostedInvite(hosted);
+    if (!found) { setHostedError('Paste the invitation link from your team, or the https:// address of your workspace.'); return; }
     setHostedError(null);
-    try { await saveHostedWorkspace(origin); setSavedHosted(origin); await Linking.openURL(origin); } catch { setHostedError('Could not open this workspace in the browser.'); }
+    try { await saveHostedWorkspace(found.origin); setSavedHosted(found.origin); await Linking.openURL(found.url); } catch { setHostedError('Could not open this invitation.'); }
   };
   useEffect(() => { if (initialLink) void pair(initialLink); }, [initialLink]);
   if (paired) return <View style={styles.screen}><PairedMoment name={paired} onContinue={() => onDone?.()} /></View>;
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-      <MusterMark size={40}/><Text style={styles.title} accessibilityRole="header">Pair with your computer</Text>
+      <MusterMark size={40}/><Text style={styles.title} accessibilityRole="header">{path === 'team' ? 'Join your team' : 'Pair with your computer'}</Text>
+      {!busy && !checkCode ? <View style={styles.tabs} accessibilityRole="tablist">
+        {([['team', 'Team workspace'], ['computer', 'My computer']] as const).map(([key, label]) => <Pressable key={key} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{selected: path === key}} onPress={() => { setPath(key); setError(null); setHostedError(null); }} style={[styles.tab, path === key && styles.tabOn]}><Text style={[styles.tabText, path === key && styles.tabTextOn]}>{label}</Text></Pressable>)}
+      </View> : null}
       {checkCode ? <View style={styles.check} accessibilityLabel="Check code">
         <Text style={styles.checkTitle}>Check code</Text>
         <View style={styles.boxes} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{groupCheckCode(checkCode).split('').map((digit, index) => digit === ' ' ? <View key={index} style={styles.gap} /> : <View key={index} style={styles.box}><Text style={styles.digit}>{digit}</Text></View>)}</View>
         <Text style={styles.hidden}>{groupCheckCode(checkCode)}</Text>
         <Text style={styles.muted}>Make sure your computer shows the same code, then confirm it on your computer with Add phone. If the codes differ, reject it there.</Text>
       </View> : null}
+      {path === 'computer' || busy ? <>
       <View style={styles.card}>
         <Icon name="qr" size={26} color={colors.accent} stroke={1.8} />
         <Text style={styles.cardText}>On your computer, open Muster › Settings › General and turn on Mobile companion. Open Phone and choose Pair a phone. Scan the code or paste your one-time link here.</Text>
@@ -86,23 +91,25 @@ export function PairScreen({pairWith, store, onPaired, onDone, scanner, initialL
       {scanner && !busy ? <View style={styles.scanner}>{scanner(value => { if (inFlight.current) return; setText(value); void pair(value); })}</View> : null}
       <TextInput style={styles.input} placeholder="Pairing link" placeholderTextColor={colors.muted} value={text} secureTextEntry={busy||!!initialLink} onChangeText={setText} editable={!busy} autoCapitalize="none" autoCorrect={false} />
       <Button label={busy ? 'Pairing…' : 'Pair'} kind="primary" disabled={busy} onPress={() => void pair(text)} />
-      {!busy?<View style={styles.hosted}>
-        <Text style={styles.hostedTitle}>Hosted workspace</Text>
-        <Text style={styles.muted}>Use the same server as the web app. No desktop pairing required.</Text>
-        <TextInput accessibilityLabel="Hosted workspace URL" style={styles.input} placeholder="https://muster.example.com" placeholderTextColor={colors.muted} value={hosted} onChangeText={value => { setHosted(value); setHostedError(null); }} autoCapitalize="none" autoCorrect={false} keyboardType="url" />
+      </> : null}
+      {path === 'team' && !busy ? <View style={styles.hosted}>
+        <Icon name="cloud" size={26} color={colors.accent} stroke={1.8} />
+        <Text style={styles.cardText}>Your team gave you an invitation to a shared workspace. Paste the link, or the address of your workspace, to join and sign in. Nothing here connects to a computer.</Text>
+        <TextInput accessibilityLabel="Invitation link or server address" style={styles.input} placeholder="https://your-team.example.com/invite/…" placeholderTextColor={colors.muted} value={hosted} onChangeText={value => { setHosted(value); setHostedError(null); }} autoCapitalize="none" autoCorrect={false} keyboardType="url" />
+        <Button label="Accept invitation" kind="primary" disabled={!hostedInvite(hosted)} onPress={() => void acceptInvitation()} />
         <View style={styles.hostedActions}><Pressable accessibilityRole="button" accessibilityLabel="Sign in to server" onPress={async () => {
-          if(hosted.trim()){
-            const origin=hostedWorkspaceOrigin(hosted);
-            if(!origin){setHostedError('Enter the HTTPS address of your Muster server.');return;}
-            try{await saveHostedWorkspace(origin);}catch{setHostedError('Unable to save this address.');return;}
+          if (hosted.trim()) {
+            const origin = hostedWorkspaceOrigin(hosted) ?? hostedInvite(hosted)?.origin;
+            if (!origin) { setHostedError('Enter the https:// address of your workspace.'); return; }
+            try { await saveHostedWorkspace(origin); } catch { setHostedError('Unable to save this address.'); return; }
           }
           onSignIn?.();
-        }} style={styles.hostedButton}><Icon name="lock" size={18} color={colors.accent} stroke={1.8} /><Text style={styles.action}>Sign in to server</Text></Pressable><Pressable accessibilityRole="button" accessibilityLabel="Open hosted workspace in browser" onPress={() => void openHosted()} style={styles.hostedButton}><Icon name="desktop" size={18} color={colors.accent} stroke={1.8} /><Text style={styles.action}>Open in browser</Text></Pressable></View>
+        }} style={styles.hostedButton}><Icon name="lock" size={18} color={colors.accent} stroke={1.8} /><Text style={styles.action}>I already have an account</Text></Pressable></View>
         {savedHosted ? <Pressable accessibilityRole="button" accessibilityLabel="Forget saved address" onPress={async () => { await forgetHostedWorkspace(); setSavedHosted(null); setHosted(''); }} style={styles.hostedButton}><Icon name="trash" size={18} color={colors.danger} stroke={1.8} /><Text style={styles.forget}>Forget saved address</Text></Pressable> : null}
         {hostedError ? <Text style={styles.error}>{hostedError}</Text> : null}
-      </View>:null}
+      </View> : null}
       {error && !checkCode ? <Text style={styles.error}>{error}</Text> : null}
-      <Text style={styles.muted}>A new phone can read your chats. To send, steer or answer from it, choose Can act for it on your computer.</Text>
+      {path === 'computer' || busy ? <Text style={styles.muted}>A new phone can read your chats. To send, steer or answer from it, choose Can act for it on your computer.</Text> : null}
     </ScrollView>
   );
 }
@@ -123,6 +130,11 @@ const useStyles = themed(colors => StyleSheet.create({
   digit: {color: colors.text, fontSize: 28, lineHeight: 34, fontWeight: '700', fontFamily: font.mono},
   hidden: {position: 'absolute', opacity: 0, height: 1},
   error: {color: colors.danger, ...type.subhead},
+  tabs: {flexDirection: 'row', backgroundColor: colors.surface, borderRadius: radius.capsule, padding: 4},
+  tab: {flex: 1, minHeight: 44, borderRadius: radius.capsule, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.s},
+  tabOn: {backgroundColor: colors.fill},
+  tabText: {color: colors.muted, ...type.subhead, fontWeight: '600'},
+  tabTextOn: {color: colors.text},
   hosted: {backgroundColor: colors.surface, borderRadius: radius.card, padding: space.l, gap: space.s},
   hostedTitle: {color: colors.text, ...type.title3},
   hostedButton: {flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 44},

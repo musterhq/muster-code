@@ -1,6 +1,6 @@
 jest.mock('expo-secure-store',()=>({getItemAsync:jest.fn(),setItemAsync:jest.fn(),deleteItemAsync:jest.fn()}));
 import * as SecureStore from 'expo-secure-store';
-import {createAssistant,hostedModels,listAssistants,readAssistant,reviewHostedPull,restore,selectHostedModel,sendAssistant,signIn,signOut} from '../src/hostedClient';
+import {workspaces,workspaceTickets,workspaceReview,decideWorkspaceReview,createWorkspaceRequest,createAssistant,hostedModels,listAssistants,readAssistant,reviewHostedPull,restore,selectHostedModel,sendAssistant,signIn,signOut} from '../src/hostedClient';
 import {publicPull} from '../src/publicPull';
 const get=SecureStore.getItemAsync as jest.Mock, set=SecureStore.setItemAsync as jest.Mock, del=SecureStore.deleteItemAsync as jest.Mock;
 const json=(value:unknown,status=200)=>new Response(JSON.stringify(value),{status,headers:{'content-type':'application/json'}});
@@ -114,4 +114,35 @@ test('a public PR opened from a folderless assistant sends no account or convers
    expect(options.headers.authorization).toBeUndefined();
  }
  await expect(publicPull('../private',4)).rejects.toThrow();
+});
+
+// Spec: MUS-SPEC-23-1078D (docs/spec/clauses/23-mobile.md#mus-spec-23-1078d)
+test('team workspace calls use the existing server commands only',async()=>{
+ get.mockResolvedValue(JSON.stringify({origin:'https://muster.example',token:'tok'}));
+ const stage={taskId:'t1',stage:0,stages:1,round:0,status:'awaiting',kind:'review',approver:{kind:'user'},approverName:'You',history:[],feedback:null,updatedAt:'u1',reviewChatId:null};
+ const answers:Record<string,unknown>={
+  'server.projects.mine':[{id:'p1',name:'Finance',role:'editor',canManage:false,members:[],invites:[]}],
+  'project.tasks.list':{items:[{id:'t1',title:'Invoice',state:'review',revision:4,updatedAt:'x',owner:{kind:'agent',id:'a'}}],truncated:false},
+  'project.gov.task':{stage},'project.gov.summary':{items:[{kind:'review',taskId:'t1'}],hidden:[],held:[]},
+  'paperclip.task':{receipts:[{files:[{path:'a.txt',status:'added'}],tests:2}],task:{}},
+  'project.tasks.decide':{},'project.tasks.create':{id:'t9',revision:1},'project.tasks.start':{chatId:'c',runId:'r'},
+ };
+ const seen:Array<{command:string;input:any}>=[];
+ (global.fetch as jest.Mock).mockImplementation(async(_u:string,init:any)=>{const b=JSON.parse(init.body);seen.push(b);return json({ok:true,value:answers[b.command]});});
+ const list=await workspaces();
+ expect(list).toEqual([{id:'p1',name:'Finance',role:'editor',waiting:1}]);
+ expect((await workspaceTickets('p1'))[0]).toMatchObject({id:'t1',state:'review',revision:4});
+ const shown=await workspaceReview('p1','t1');
+ expect(shown.review).toMatchObject({stage:1,stages:1,approver:'You'});
+ expect(shown.evidence.files).toEqual([{path:'a.txt',status:'added'}]);
+ await decideWorkspaceReview('p1','t1',{decision:'approve',note:'',freshness:shown.review!.freshness});
+ // A changed review is refused before anything is written.
+ answers['project.gov.task']={stage:{...stage,updatedAt:'u2'}};
+ await expect(decideWorkspaceReview('p1','t1',{decision:'approve',note:'',freshness:shown.review!.freshness})).rejects.toMatchObject({code:'stale'});
+ await createWorkspaceRequest('p1','Do the thing');
+ const allowed=new Set(['server.projects.mine','project.tasks.list','project.gov.task','project.gov.summary','paperclip.task','project.tasks.decide','project.tasks.create','project.tasks.start']);
+ expect(seen.every(c=>allowed.has(c.command))).toBe(true);
+ expect(seen.filter(c=>c.command==='project.tasks.decide')).toHaveLength(1);
+ expect(seen.filter(c=>c.command!=='server.projects.mine').every(c=>c.input.projectId==='p1'||c.command==='paperclip.task')).toBe(true);
+ expect(JSON.stringify(seen)).not.toMatch(/expectedReview|pair|password/);
 });
