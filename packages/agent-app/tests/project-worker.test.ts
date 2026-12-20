@@ -73,6 +73,7 @@ test('restart reconciles lost acknowledgements without replay',async t=>{
       const task=store.getTask(f.task.id)!;
       assert.equal(store.acceptedRevisions(f.projectId).get(task.id),name==='after'?f.task.revision:undefined);
       assert.equal(task.state,'blocked');assert.match(task.runError!,/review|inspect|check/i);
+      await assert.rejects(service.invoke('project.tasks.dispatch',{projectId:f.projectId,id:task.id,revision:task.revision}),/review|resolve/i);
       assert.equal(f.calls(),1);
     }finally{await service.dispose();store.close();}
   }

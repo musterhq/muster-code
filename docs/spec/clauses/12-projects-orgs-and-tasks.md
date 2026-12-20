@@ -966,7 +966,7 @@ Boundaries:
 #### MUS-SPEC-12-1086B: Interrupted delivery
 
 - Precondition: A crash leaves a checkpoint with or without a committed message.
-- Action: Restart the service and enable dispatch.
+- Action: Restart the service, enable dispatch and try a direct wake of the blocked ticket.
 - Expected result: Recover only matching acceptance, escalate uncertain work for inspection and never automatically repeat it.
 - Test: `packages/agent-app/tests/project-worker.test.ts::restart reconciles lost acknowledgements without replay`
 - Environment: Temporary SQLite crash images.

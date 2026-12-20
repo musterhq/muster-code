@@ -144,11 +144,17 @@ test('a receipt write error after the run was accepted neither fails the start n
   const failures:string[]=[];let sent=0;
   f.store.recordAccepted=()=>{throw new Error('disk full')};
   const s=new ProjectScheduler({tasks:f.store,stop:async()=>{},runnable:()=>true,changed:()=>{},failed:(_p,m)=>failures.push(m),
-   dispatch:async(t,claim)=>{sent++;f.store.startTask({projectId:'finance',id:t.id,revision:t.revision,requestId:'r1',chatId:'c1'},'scheduler',claim)}});
+   dispatch:async(t,claim)=>{
+    const requestId=f.store.workerId(t);
+    f.store.startTask({projectId:'finance',id:t.id,revision:t.revision,requestId,chatId:'c1',worker:true},'scheduler',claim);
+    assert.equal(f.store.acceptedRevisions('finance').has(t.id),false);
+    sent++;
+    f.store.confirmWorker('c1',requestId,'run-1');
+   }});
   assert.deepEqual(await s.tick('finance'),[task.id],'the accepted run is still reported');
   assert.match(failures.join(' '),/disk full/);
   assert.deepEqual(await s.tick('finance'),[]);
   assert.equal(sent,1,'a retry never sends the handoff twice');
-  assert.equal(f.store.getTask(task.id)?.state,'running','the linked run stays the duplicate guard even without a receipt row');
+  assert.equal(f.store.acceptedRevisions('finance').get(task.id),task.revision,'the confirmed delivery survives the failed fallback write');
  }finally{f.close()}
 });
