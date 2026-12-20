@@ -1,6 +1,6 @@
 /** Automations domain contract: recurring agent work (Codex "Scheduled"). Runs happen only while this Mac is awake and the app is open. */
 import type { ChatPermissionMode } from '../protocol.ts';
-import type { AssistantMonitoringHealth } from '../assistant-monitoring.ts';
+import type { AssistantMonitoringHealth, AssistantStatus } from '../assistant-monitoring.ts';
 import { device } from '../device-noun.ts';
 
 export type AutomationMode = 'ask' | 'plan' | 'agent';
@@ -117,6 +117,15 @@ export const PERMISSION_RANK: Record<ChatPermissionMode, number> = { 'read-only'
 export const AUTOMATION_AWAKE_NOTE = 'Runs only while '+device().lower+' is awake and Muster is open. Missed runs follow the catch-up setting.';
 
 export interface AutomationsCommands {
+  /** Readiness of a personal agent. A pure read: it never starts a run. */
+  'automations.assistant.status': { input: { chatId: string }; output: AssistantStatus };
+  /** Sets up the agent's own signed inbox (approval-gated, no schedule). The secret is returned once, when made. */
+  'automations.assistant.enable': { input: { chatId: string; rotate?: boolean }; output: { automationId: string; url: string | null; secret: string | null } };
+  /** Stops every wake: waiting approvals close, later events stay queued untouched. Survives a restart. */
+  'automations.assistant.pause': { input: { chatId: string }; output: AssistantStatus };
+  'automations.assistant.resume': { input: { chatId: string }; output: AssistantStatus };
+  /** Revokes (or restores) one connection of this agent only. Restoring needs a fresh heartbeat. */
+  'automations.assistant.connection': { input: { chatId: string; source: string; account: string; revoked: boolean }; output: AssistantStatus };
   'automations.monitoring': { input: { chatId: string }; output: AssistantMonitoringHealth };
   'automations.list': { input: undefined; output: AutomationView[] };
   /** Full access needs `acknowledgeFullAccess` on every save. */
@@ -138,4 +147,4 @@ export interface AutomationsCommands {
   'automations.runs': { input: { id: string; limit?: number }; output: AutomationRun[] };
 }
 export type AutomationsEvent = { type: 'automationsChanged'; automations: AutomationView[] };
-export const AUTOMATIONS_COMMANDS = { 'automations.monitoring': true, 'automations.list': true, 'automations.create': true, 'automations.update': true, 'automations.delete': true, 'automations.pause': true, 'automations.resume': true, 'automations.runNow': true, 'automations.preview': true, 'automations.runs': true, 'automations.gate.list': true, 'automations.gate.decide': true, 'automations.webhook.rotate': true, 'automations.templates': true } as const satisfies Record<keyof AutomationsCommands, true>;
+export const AUTOMATIONS_COMMANDS = { 'automations.assistant.status': true, 'automations.assistant.enable': true, 'automations.assistant.pause': true, 'automations.assistant.resume': true, 'automations.assistant.connection': true, 'automations.monitoring': true, 'automations.list': true, 'automations.create': true, 'automations.update': true, 'automations.delete': true, 'automations.pause': true, 'automations.resume': true, 'automations.runNow': true, 'automations.preview': true, 'automations.runs': true, 'automations.gate.list': true, 'automations.gate.decide': true, 'automations.webhook.rotate': true, 'automations.templates': true } as const satisfies Record<keyof AutomationsCommands, true>;
