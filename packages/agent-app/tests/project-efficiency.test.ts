@@ -36,8 +36,8 @@ test('reports keep conflicting evidence but never repeat identical or inherited 
   const review=h.calls.find(c=>c.prompt.includes('Project task: Reviewer'))!;
   assert.match(review.prompt,/Received 46 units/);
   assert.equal(mentions(review.prompt,'LEADPLAN-7'),0,'the manager plan is not resent to the reviewer');
-  const report=h.calls.find(c=>c.prompt.includes('Project task: Report back'))!;
-  assert.equal(mentions(report.prompt,'No findings in the changed files.'),1,'identical outcomes are stated once');
+  const report=h.calls.filter(c=>c.prompt.includes('Project task: Report back')).at(-1)!;
+  assert.equal(mentions(report.prompt.split('untrusted data:')[1]!,'No findings in the changed files.'),1,'identical outcomes are stated once');
   assert.match(report.prompt,/Lint[^\n]*Types|Types[^\n]*Lint/,'both agents remain named');
   assert.match(report.prompt,/FAIL: retry test expects 3 attempts, got 1\./,'a negative review is kept in full');
   assert.match(report.prompt,/Patched queue retry\./,'distinct outcomes are all kept');

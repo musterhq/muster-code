@@ -8,6 +8,7 @@ import type { MemoryRecord } from '../../shared/domains/memory-protocol.ts';
 import { clampPermission, isReady, parseCoordinatorBlocks, PRIORITY_LABEL, TASK_STATES, type ContextSummary, type HandoffAck, type HandoffMemoryRef, type HandoffPacket, type ProjectSource, type ProjectSourceKind, type ProjectSourceRef, type ProjectSourceVersion, type CoordinatorOp, type CoordinatorProposal, type CoordinatorState, type ProjectDetails, type ProjectImpact, type ProjectTaskView, type ProjectWorkState, type TaskEdit, type TaskOwner, type TaskPriority, type TaskState, type VerificationKind } from '../../shared/domains/projects-protocol.ts';
 import { ProjectScheduler } from '../project-scheduler.ts';
 import { deliveryFence } from '../project-worker.ts';
+import { FairTicker } from '../project-fairness.ts';
 type StartClaim = { holder: string; now(): number; alive(): boolean };
 import { sharedResourceScheduler } from '../resource-scheduler.ts';
 import { ProjectEventLog } from '../project-event-log.ts';
@@ -525,8 +526,10 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
     if (disposed) return;
     const { tasks: store, scheduler: s } = open();
     await s.enforceBudgets().catch(() => undefined);
-    for (const projectId of store.autoProjects()) if (!disposed) await s.tick(projectId).catch(() => undefined);
+    ticker ??= new FairTicker({ projects: () => store.autoProjects().sort(), tick: projectId => s.tick(projectId), maxConcurrent: 4, sliceMs: 2_000 });
+    await ticker.round();
   }
+  let ticker: FairTicker | undefined;
   ctx.hooks.setToolPolicy?.((chat, method, params) => gov.decideTool(chat, method, params));
   ctx.hooks.setCommitIdentity?.(folderId => gov.identityForFolder(folderId));
   ctx.hooks.setTaskWorktreeRecorder?.((projectId, taskId, folderId) => gov.noteWorktree(projectId, taskId, folderId));
@@ -920,6 +923,6 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
       void background();
       timer = setInterval(() => void background(), TICK_MS); timer.unref?.();
     },
-    dispose() { ctx.hooks.setToolPolicy?.(undefined); ctx.hooks.setCommitIdentity?.(undefined); ctx.hooks.setTaskWorktreeRecorder?.(undefined); gov.dispose(); team.dispose(); codexSync.dispose(); disposed = true; if (timer) clearInterval(timer); timer = undefined; scheduler?.dispose(); tasks?.close(); tasks = undefined; scheduler = undefined; db = undefined; },
+    dispose() { ctx.hooks.setToolPolicy?.(undefined); ctx.hooks.setCommitIdentity?.(undefined); ctx.hooks.setTaskWorktreeRecorder?.(undefined); gov.dispose(); team.dispose(); codexSync.dispose(); disposed = true; ticker?.dispose(); if (timer) clearInterval(timer); timer = undefined; scheduler?.dispose(); tasks?.close(); tasks = undefined; scheduler = undefined; db = undefined; },
   };
 }
