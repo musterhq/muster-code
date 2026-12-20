@@ -23,7 +23,7 @@ const focused:string[]=[];window.HTMLElement.prototype.focus=function(){focused.
 window.HTMLCanvasElement.prototype.getContext=()=>null;
 const dir=await mkdtemp(join(tmpdir(),'muster-1085-')),durable=new AgentStore(dir);
 const mk=(id:string,extra:Record<string,unknown>={})=>({id,title:id,folderId:'alpha',status:'completed',updatedAt:'2026-10-20T10:00:00Z',pinned:false,archived:false,draft:'',model:'fixture',mode:'agent',...extra});
-let chats:any[]=[mk('work',{projectId:'project',title:'Launch plan'}),mk('beta-work',{folderId:'beta',title:'Beta notes'}),mk('plain',{folderId:undefined,title:'Loose thought'}),mk('pinned-one',{pinned:true,title:'Pinned item'})];
+let chats:any[]=[mk('work',{projectId:'project',title:'Launch plan'}),mk('beta-work',{folderId:'beta',title:'Beta notes'}),mk('plain',{folderId:undefined,title:'Loose thought'}),mk('pinned-one',{pinned:true,title:'Pinned item'}),mk('archive-me',{archived:true}),mk('snooze-me',{snoozedUntil:'2099-01-01T00:00:00Z'})];
 let folders:any[]=[{id:'alpha',name:'Alpha',path:'/Users/fixture/work/alpha'},{id:'beta',name:'Beta',path:'/Users/fixture/work/beta'},{id:'documents',name:'Documents',path:'/Users/fixture/Documents'}];
 const listeners=new Set<(event:any)=>void>(),calls:{command:string;input:any}[]=[];
 const snapshot=()=>({version:1,chats,folders,projects:[{id:'project',name:'Launch',goal:'Ship it',folderIds:['alpha']}],activeChatId:'work'});
@@ -89,7 +89,10 @@ await check('every section switch hides only its own section, with no blank gap,
 await check('Hide all and Show all work in one click, keep the current chat, order and expansion, and restore after restart',async()=>{
   await click(trigger()!);
   const before=Array.from(document.querySelectorAll('[data-chat-id]')).map(el=>el.getAttribute('data-chat-id'));
+  assert.match(document.body.textContent!, /Archived/);
+  assert.match(document.body.textContent!, /Snoozed/);
   await click(document.querySelector('[data-action="hide-all"]')!);
+  assert.doesNotMatch(document.querySelector('.nav-scroll')!.textContent!,/Archived|Snoozed/);
   assert.equal(document.querySelectorAll('[data-chat-id]').length,0,'no section rows remain');
   assert.equal(store.getState().activeChatId,'work','the open chat is untouched');
   assert.ok(document.querySelector('.nav-scroll'),'the sidebar itself stays');

@@ -367,7 +367,7 @@ Boundaries:
 #### MUS-SPEC-15-1085B: Hide all and Show all restore the exact sidebar.
 
 - Precondition: Chats exist in several sections and one is open.
-- Action: Hide all, Show all, hide two sections and restart.
+- Action: Hide all with archived and snoozed conversations present, Show all, hide two sections and restart.
 - Expected result: Rows keep their order and the open chat; defaults store nothing; the choice survives a restart.
 - Test: `packages/agent-app/tests/sidebar-visibility-dom.tsx::Hide all and Show all work in one click, keep the current chat, order and expansion, and restore after restart`
 - Environment: linkedom with the real sidebar and a temporary chat store; no live app or accounts.

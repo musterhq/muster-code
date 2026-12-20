@@ -7,6 +7,7 @@ import { openHub, useHubRoute, useInboxBadge, useInboxDismissals, useWorkspace, 
 import {CompareRowAction} from './CompareChip';
 import {imeComposing} from '../ime';
 import { OrgSidebar } from './OrgSidebar';
+import { serverBridge } from '../webHost';
 import { activeOrgId } from '../orgStore';
 import { badgeCount, buildActivity } from '../inboxModel';
 import { NAMES } from '../../shared/workspace-names';
@@ -338,7 +339,9 @@ export function Sidebar(): React.ReactElement {
   const [collapsed, setCollapsed] = useState(() => readCollapsed(localStorage));
   const [sort,setSort]=useState<ChatSort>(()=>readChatSort(localStorage));
   // Hosted users keep their own choice; the desktop's own preferences use the personal scope.
-  const visibilityScope=activeOrgId()?`org:${activeOrgId()}`:'personal';
+  const orgId=activeOrgId();
+  const account=serverBridge()?.info().user?.id;
+  const visibilityScope=account?JSON.stringify([orgId??null,account]):orgId?`org:${orgId}`:'personal';
   const [shown,setShown]=useState(()=>readVisibility(localStorage,visibilityScope));
   const shownScope=useRef(visibilityScope);
   useEffect(()=>{if(shownScope.current!==visibilityScope){shownScope.current=visibilityScope;setShown(readVisibility(localStorage,visibilityScope));}},[visibilityScope]);
@@ -491,8 +494,8 @@ export function Sidebar(): React.ReactElement {
     ...(shown.folders?folderGroups.flatMap(group=>isOpen(group.gid)?group.chats:[]):[]),
     ...(shown.projects?projectGroups.flatMap(group=>isOpen(group.gid)?group.chats:[]):[]),
     ...(shown.chats&&isOpen('chats')?orphanChats:[]),
-    ...(isOpen('snoozed')?snoozedChats:[]),
-    ...(archivedOpen?archived:[]),
+    ...(shown.chats&&isOpen('snoozed')?snoozedChats:[]),
+    ...(shown.chats&&archivedOpen?archived:[]),
   ].map(chat=>chat.id);
   // UX-22: Cmd/Ctrl-click toggles a row, Shift-click ranges from the last anchor; a plain click keeps
   // opening the chat (below) and drops any selection.
@@ -664,7 +667,7 @@ export function Sidebar(): React.ReactElement {
 
           {snapshot.projects.length === 0 && <button type="button" className="nav-quiet-row" onClick={()=>requestNewProject(openProjectsScreen)}><Layers size={14} aria-hidden="true"/><span>Create a project</span></button>}
         </section>}
-        <OrgSidebar/>
+        {shown.projects && <OrgSidebar/>}
         {shown.chats && orphanChats.length === 0 && (
           <section className="nav-block" aria-label="Chats">
             <div className="nav-heading"><span className="nav-heading-title">Chats</span></div>
@@ -679,13 +682,13 @@ export function Sidebar(): React.ReactElement {
             <Collapsible.Panel className="nav-group-panel">{rows(orphanChats,context)}</Collapsible.Panel>
           </Collapsible.Root>
         )}
-        {snoozedChats.length > 0 && (
+        {shown.chats && snoozedChats.length > 0 && (
           <Collapsible.Root className="nav-section" open={isOpen('snoozed')} onOpenChange={value=>toggleGroup('snoozed',value)}>
             <GroupHead title={`Snoozed (${snoozedChats.length})`} tooltip="Snoozed chats come back unread, with one notification, when they wake" chats={snoozedChats} icon={<AlarmClock size={12}/>}/>
             <Collapsible.Panel className="nav-group-panel">{rows(snoozedChats,context)}</Collapsible.Panel>
           </Collapsible.Root>
         )}
-        {archived.length > 0 && (
+        {shown.chats && archived.length > 0 && (
           <Collapsible.Root className="nav-section" open={archivedOpen} onOpenChange={setShowArchived}>
             <GroupHead title={`Archived (${archived.length})`} icon={<Archive size={12}/>}/>
             <Collapsible.Panel className="nav-group-panel">{rows(archived,context)}</Collapsible.Panel>

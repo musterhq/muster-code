@@ -68,6 +68,7 @@ export const split = new Set([
 /** tests/*.tsx files that are deliberately not suites, with the reason. */
 export const excluded = {
   'sidebar-chrome-403.browser': 'isolated browser review fixture served by tests/serve-sidebar-chrome-403.mjs; DOM workflows run in sidebar-chrome-403-dom',
+  'team-setup.browser': 'isolated visual fixture for the hosted setup screen, covered by team-setup-dom',
   'sidebar-visibility-1085.browser': 'isolated browser review fixture served by tests/serve-sidebar-visibility-1085.mjs; DOM workflows run in sidebar-visibility-dom',
   'ui-sweep.browser': 'browser-only visual fixture served by scripts/ui-sweep-preview.mjs',
   'reading.browser': 'real layout in tests/run-reading.mjs',
