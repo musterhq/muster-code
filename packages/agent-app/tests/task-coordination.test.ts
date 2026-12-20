@@ -152,3 +152,26 @@ test('a receipt write error after the run was accepted neither fails the start n
   assert.equal(f.store.getTask(task.id)?.state,'running','the linked run stays the duplicate guard even without a receipt row');
  }finally{f.close()}
 });
+
+// Spec: MUS-SPEC-20-1090A (docs/spec/clauses/20-performance.md#mus-spec-20-1090a)
+test('priority and active work beyond the board limit participate in scheduling',async t=>{
+ const {DatabaseSync}=await import('node:sqlite');
+ const f=fixture(2);t.after(()=>f.close());
+ const db=new DatabaseSync(join(f.dir,'muster-project-tasks.sqlite'));
+ try {
+  db.exec(`WITH RECURSIVE tickets(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM tickets WHERE i<10001)
+    INSERT INTO tasks(id,project_id,title,created_at,updated_at,priority)
+    SELECT 'old-'||i,'finance','Match receipt','2024','2024',2 FROM tickets;
+    INSERT INTO tasks(id,project_id,title,created_at,updated_at,priority,status) VALUES
+      ('urgent','finance','Stop duplicate payment','2025','2025',0,'todo'),
+      ('active','finance','Inspect missing proof','2025','2025',1,'running');`);
+ } finally {db.close();}
+ let held=false;
+ const scheduler=new ProjectScheduler({tasks:f.store,dispatch:async()=>{},stop:async()=>{},runnable:()=>true,changed:()=>{},held:task=>held&&task.id==='urgent'});
+ const full=t.mock.method(f.store,'listTasks');
+ assert.deepEqual(scheduler.plan('finance').map(x=>x.id),['urgent']);
+ held=true;
+ assert.deepEqual(scheduler.plan('finance').map(x=>x.id),['old-1']);
+ assert.equal(full.mock.callCount(),0);
+ scheduler.dispose();
+});

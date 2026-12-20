@@ -16,6 +16,7 @@ Boundaries:
 |---|---|---|
 | [MUS-SPEC-20-1075C](20-performance.md#mus-spec-20-1075c) | Unpinned history over the 16 MiB text budget is evicted and the small inactive chat stays warm. | [`switching away releases oversized tool history and keeps small chats warm`](../../../packages/agent-app/tests/store-selectors.tsx) |
 | [MUS-SPEC-20-1075D](20-performance.md#mus-spec-20-1075d) | Ordinary clients receive all output. Only exact copies are packed for the renderer. | [`only explicit compact reads omit exactly recoverable output`](../../../packages/agent-app/tests/bounded-timeline-reads-39.test.ts) |
+| [MUS-SPEC-20-1090A](20-performance.md#mus-spec-20-1090a) | Work past the presentation limit can still run. | [`priority and active work beyond the board limit participate in scheduling`](../../../packages/agent-app/tests/task-coordination.test.ts) |
 | [MUS-SPEC-20-1075B](20-performance.md#mus-spec-20-1075b) | No extra history read on unchanged focus and one read after a missed change. | [`focus checks revisions and reloads only a changed chat`](../../../packages/agent-app/tests/store-selectors.tsx) |
 | [MUS-SPEC-20-1075A](20-performance.md#mus-spec-20-1075a) | Wire JSON is under 65% of the fixture baseline. Reconstructed history and durable history are deeply equal. | [`long tool results cross the renderer boundary once and reopen intact`](../../../packages/agent-app/tests/bounded-timeline-reads-39.test.ts) |
 | [MUS-SPEC-20-566A](20-performance.md#mus-spec-20-566a) | Building the renderer, the files the first page load pulls in do not include HubSetup.tsx or ProjectTasks.tsx. | [`the startup bundle leaves the hub setup forms and the project task page to their lazy chunks`](../../../packages/agent-app/tests/startup-bundle.test.ts) |
@@ -139,4 +140,15 @@ Boundaries:
 - Test: `packages/agent-app/tests/bounded-timeline-reads-39.test.ts::only explicit compact reads omit exactly recoverable output`
 - Environment: Local service with an isolated SQLite profile and an idle provider.
 - Known gaps: Does not exercise OS-specific interprocess transports.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-20-1090a"></a>
+#### MUS-SPEC-20-1090A: priority and active work beyond the board limit participate in scheduling
+
+- Precondition: More than ten thousand ordinary tickets precede one urgent ticket and one running task.
+- Action: Plan a two-slot project with and without a hold on the urgent agent.
+- Expected result: The active task uses one slot. Priority and holds determine which single ticket starts. No full board list is read.
+- Test: `packages/agent-app/tests/task-coordination.test.ts::priority and active work beyond the board limit participate in scheduling`
+- Environment: Local temporary project database and actual scheduling logic.
+- Known gaps: This measures selection only. It does not create model sessions.
 - Evidence: UNVERIFIED

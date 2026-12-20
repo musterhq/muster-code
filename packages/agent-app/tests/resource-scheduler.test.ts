@@ -94,7 +94,7 @@ test('PER-06: a queued build returns at once, shows why it waits, and starts whe
 
 test('PER-06: the Project scheduler defers automated dispatch when admission refuses',async()=>{
   const tasks=[{id:'t1',projectId:'p',owner:{kind:'agent',id:'agent'},state:'todo',dependencies:[],priority:1,createdAt:'1',revision:1},{id:'t2',projectId:'p',owner:{kind:'agent',id:'agent'},state:'todo',dependencies:[],priority:2,createdAt:'2',revision:1}];
-  const store={schedule:()=>({autoDispatch:true,paused:false,concurrency:4}),isSuspended:()=>false,listTasks:()=>({items:tasks}),leasedTasks:()=>[],acquireLease:()=>true,releaseLease:()=>{},renewLease:()=>true,acceptedRevisions:()=>new Map(),recordAccepted:()=>{}};
+  const store={schedule:()=>({autoDispatch:true,paused:false,concurrency:4}),isSuspended:()=>false,listTasks:()=>({items:tasks}),leasedTasks:()=>[],acquireLease:()=>true,releaseLease:()=>{},renewLease:()=>true,readyForDispatch:()=>tasks,acceptedRevisions:()=>new Map(),recordAccepted:()=>{}};
   const dispatched:string[]=[],deferred:string[]=[];let slots=1;
   const scheduler=new ProjectScheduler({tasks:store as never,dispatch:async task=>{dispatched.push(task.id);},stop:async()=>{},runnable:()=>true,changed:()=>{},
     admit:()=>slots-->0?{ok:true}:{ok:false,reason:'Memory pressure is high'},deferred:(_p,reason)=>deferred.push(reason)});

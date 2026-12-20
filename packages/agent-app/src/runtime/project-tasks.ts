@@ -77,7 +77,11 @@ export function asksOpenQuestion(text?: string): boolean {
 export class ProjectTaskStore {
  private db:DatabaseSync;
  private depth=0;
- constructor(dataDir:string){mkdirSync(dataDir,{recursive:true,mode:0o700});const file=join(dataDir,'muster-project-tasks.sqlite');this.db=new DatabaseSync(file);chmodSync(file,0o600);this.db.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=3000;');this.db.exec(SCHEMA);const columns=this.db.prepare("SELECT name FROM pragma_table_info('tasks')").all() as {name:string}[];for(const [name,definition] of TASK_COLUMNS)if(!columns.some(c=>c.name===name))this.db.exec(`ALTER TABLE tasks ADD COLUMN ${name} ${definition}`);this.backfillSeq()}
+ constructor(dataDir:string){mkdirSync(dataDir,{recursive:true,mode:0o700});const file=join(dataDir,'muster-project-tasks.sqlite');this.db=new DatabaseSync(file);chmodSync(file,0o600);this.db.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=3000;');this.db.exec(SCHEMA);const columns=this.db.prepare("SELECT name FROM pragma_table_info('tasks')").all() as {name:string}[];for(const [name,definition] of TASK_COLUMNS)if(!columns.some(c=>c.name===name))this.db.exec(`ALTER TABLE tasks ADD COLUMN ${name} ${definition}`);this.backfillSeq();
+   this.db.exec(`CREATE INDEX IF NOT EXISTS task_ready_priority ON tasks(project_id,status,owner_kind,priority,created_at,id);
+     CREATE INDEX IF NOT EXISTS active_lease_by_project ON leases(project_id,expires_at,task_id);
+     CREATE INDEX IF NOT EXISTS worker_pending_receipts ON worker_delivery(chat_id,request_id) WHERE run_id IS NULL AND phase!='waiting';`);
+ }
  /** Stable per-project task numbers (the N in a key like OSS-3). Tasks created before numbers existed get theirs once, in creation order, after any numbered ones. */
  private backfillSeq(){const missing=this.db.prepare('SELECT id,project_id FROM tasks WHERE seq IS NULL ORDER BY project_id,created_at,id').all() as {id:string;project_id:string}[];if(!missing.length)return;this.tx(()=>{const next=new Map<string,number>();for(const r of missing){let n=next.get(r.project_id);if(n===undefined)n=Number((this.db.prepare('SELECT COALESCE(MAX(seq),0) AS n FROM tasks WHERE project_id=?').get(r.project_id) as {n:number}).n);n++;next.set(r.project_id,n);this.db.prepare('UPDATE tasks SET seq=? WHERE id=?').run(n,r.id)}})}
  /** Re-entrant: nested calls join the outer transaction, so multi-step writes (coordinator batches) commit or roll back together. */
@@ -223,6 +227,38 @@ export class ProjectTaskStore {
    if(row&&Number(row.due)>Date.now())throw Error('Waiting to retry this ticket.');
    return row?String(row.request_id):workerRequest(t.projectId,t.id,t.revision);
  }
+ /** The board is paged. Admission must see the entire project, including a late urgent ticket.
+  * Consume the priority index lazily so idle slots only hydrate eligible candidates. */
+ private occupied(projectId:string, at:number, except=''):number {
+   const row=this.db.prepare(`SELECT COUNT(*) AS n FROM (
+     SELECT id FROM tasks WHERE project_id=? AND status IN ('running','needs-input') AND id<>?
+     UNION
+     SELECT task_id FROM leases WHERE project_id=? AND expires_at>? AND task_id<>?
+   )`).get(projectId,except,projectId,at,except);
+   return Number(row!.n);
+ }
+ readyForDispatch(projectId:string,at:number,limit:number,automatic:boolean,held?:(task:ProjectTask)=>boolean):ProjectTask[]{
+   const slots=limit-this.occupied(projectId,at);
+   if(slots<=0)return [];
+   const ready:ProjectTask[]=[];
+   const source=automatic?'tasks t':`team_queue q JOIN tasks t ON t.id=q.task_id AND q.project_id=t.project_id AND q.revision=t.revision`;
+   const rows=this.db.prepare(`SELECT t.* FROM ${source}
+     WHERE t.project_id=? AND t.status='todo' AND t.owner_kind='agent'
+       AND NOT EXISTS(SELECT 1 FROM leases WHERE task_id=t.id AND expires_at>?)
+       AND NOT EXISTS(SELECT 1 FROM dispatch_receipts WHERE task_id=t.id AND revision=t.revision)
+       AND NOT EXISTS(SELECT 1 FROM worker_delivery WHERE task_id=t.id AND phase='waiting' AND revision=t.revision AND due>?)
+       AND json_valid(t.dependencies) AND json_type(t.dependencies)='array'
+       AND NOT EXISTS(SELECT 1 FROM json_each(t.dependencies) dep WHERE NOT EXISTS
+         (SELECT 1 FROM tasks d WHERE d.id=dep.value AND d.project_id=t.project_id AND d.status='verified'))
+     ORDER BY t.priority,t.created_at,t.id`).iterate(projectId,at,at);
+   for(const row of rows){
+     const candidate=this.task(row);
+     if(held?.(candidate))continue;
+     ready.push(candidate);
+     if(ready.length===slots)break;
+   }
+   return ready;
+ }
  waiting(projectId:string,at:number){
    return new Map(this.db.prepare("SELECT task_id,revision FROM worker_delivery WHERE project_id=? AND phase='waiting' AND due>?").all(projectId,at).map(r=>[String(r.task_id),Number(r.revision)]));
  }
@@ -328,7 +364,7 @@ export class ProjectTaskStore {
  setSchedule(projectId:string,patch:Partial<Omit<SchedulerSettings,'updatedAt'>>,actor:Actor='user'):SchedulerSettings{const cur=this.schedule(projectId),next={...cur,...patch};if(!Number.isSafeInteger(next.concurrency)||next.concurrency<1||next.concurrency>8)throw Error('Concurrency must be 1–8.');if(!Number.isSafeInteger(next.budgetMinutes)||next.budgetMinutes<1||next.budgetMinutes>1440)throw Error('Run budget must be 1–1,440 minutes.');if(!MODES.includes(next.permissionMode))throw Error('Invalid permission mode.');return this.tx(()=>{this.db.prepare('INSERT INTO schedules VALUES(?,?,?,?,?,?,?) ON CONFLICT(project_id) DO UPDATE SET auto_dispatch=excluded.auto_dispatch,paused=excluded.paused,concurrency=excluded.concurrency,budget_minutes=excluded.budget_minutes,permission_mode=excluded.permission_mode,updated_at=excluded.updated_at').run(projectId,next.autoDispatch?1:0,next.paused?1:0,next.concurrency,next.budgetMinutes,next.permissionMode,now());const said:string[]=[];if(next.autoDispatch!==cur.autoDispatch)said.push(next.autoDispatch?'turned on auto-dispatch':'turned off auto-dispatch');if(next.paused!==cur.paused)said.push(next.paused?'paused dispatch':'resumed dispatch');if(next.concurrency!==cur.concurrency)said.push(`concurrency ${next.concurrency}`);if(next.budgetMinutes!==cur.budgetMinutes)said.push(`run budget ${next.budgetMinutes} min`);if(next.permissionMode!==cur.permissionMode)said.push(`agent access ${next.permissionMode}`);if(said.length)this.log(projectId,actor,'project.scheduler',`Scheduler: ${said.join(', ')}`,null);return this.schedule(projectId)})}
  /** Leases stop two dispatchers from starting the same task. Expired leases are taken over. */
  /** `limit` and `revision` make the claim itself enforce the Project's capacity and the planned revision, so a stale plan in this or another process cannot overbook or repeat a start. */
- acquireLease(projectId:string,taskId:string,holder:string,ttlMs:number,at=Date.now(),limit?:number,revision?:number):boolean{return this.tx(()=>{this.db.prepare('DELETE FROM leases WHERE project_id=? AND expires_at<=?').run(projectId,at);const r=this.db.prepare('SELECT holder,expires_at FROM leases WHERE task_id=?').get(taskId) as {holder:string;expires_at:number}|undefined;if(r&&r.holder!==holder&&Number(r.expires_at)>at)return false;if(revision!==undefined){const t=this.db.prepare('SELECT revision,status FROM tasks WHERE id=? AND project_id=?').get(taskId,projectId) as {revision:number;status:string}|undefined;if(!t||Number(t.revision)!==revision||!['todo','failed'].includes(t.status))return false}if(limit!==undefined&&!r){const n=this.db.prepare("SELECT COUNT(*) AS n FROM tasks t WHERE t.project_id=? AND t.id<>? AND (t.status IN ('running','needs-input') OR EXISTS (SELECT 1 FROM leases l WHERE l.task_id=t.id AND l.expires_at>?))").get(projectId,taskId,at) as {n:number};if(Number(n.n)>=limit)return false}this.db.prepare('INSERT INTO leases VALUES(?,?,?,?) ON CONFLICT(task_id) DO UPDATE SET holder=excluded.holder,expires_at=excluded.expires_at').run(taskId,projectId,holder,at+ttlMs);return true})}
+ acquireLease(projectId:string,taskId:string,holder:string,ttlMs:number,at=Date.now(),limit?:number,revision?:number):boolean{return this.tx(()=>{this.db.prepare('DELETE FROM leases WHERE project_id=? AND expires_at<=?').run(projectId,at);const r=this.db.prepare('SELECT holder,expires_at FROM leases WHERE task_id=?').get(taskId) as {holder:string;expires_at:number}|undefined;if(r&&r.holder!==holder&&Number(r.expires_at)>at)return false;if(revision!==undefined){const t=this.db.prepare('SELECT revision,status FROM tasks WHERE id=? AND project_id=?').get(taskId,projectId) as {revision:number;status:string}|undefined;if(!t||Number(t.revision)!==revision||!['todo','failed'].includes(t.status))return false}if(limit!==undefined&&!r){if(this.occupied(projectId,at,taskId)>=limit)return false}this.db.prepare('INSERT INTO leases VALUES(?,?,?,?) ON CONFLICT(task_id) DO UPDATE SET holder=excluded.holder,expires_at=excluded.expires_at').run(taskId,projectId,holder,at+ttlMs);return true})}
  /** Extends a claim only for its own holder; false means the claim was lost. */
  renewLease(taskId:string,holder:string,ttlMs:number,at=Date.now()):boolean{try{this.db.exec('PRAGMA busy_timeout=250');return this.db.prepare('UPDATE leases SET expires_at=? WHERE task_id=? AND holder=? AND expires_at>?').run(at+ttlMs,taskId,holder,at).changes>0}finally{try{this.db.exec('PRAGMA busy_timeout=3000')}catch{/* closed */}}}
  /** Latest revision whose handoff a provider accepted, so a lost state write never repeats it. */
