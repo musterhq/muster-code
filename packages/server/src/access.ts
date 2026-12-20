@@ -81,6 +81,8 @@ export function filterEvent(v: AccessView, event: AgentEvent, snapshot: Snapshot
   if (event.type === 'chatSelected') return null; // a desktop-window concern; never steer another user's browser
   if (event.type === 'snapshot') return { type: 'snapshot', snapshot: filterSnapshot(v, event.snapshot) };
   const e = event as unknown as Record<string, unknown>;
+  if (event.type === 'settingsChanged' && !v.all && !v.policy.showModelControls && e.values && typeof e.values === 'object')
+    return { ...event, values: { ...(e.values as object), 'general.defaultModel': null } } as unknown as AgentEvent;
   if (typeof e.chatId === 'string' && !canSeeChat(v, snapshot.chats.find(c => c.id === e.chatId))) return null;
   if (v.all) return event;
   if (typeof e.projectId === 'string' && !canSeeProject(v, e.projectId)) return null;
@@ -105,7 +107,7 @@ const OWNER_ONLY_PROJECT = new Set(['project.delete', 'project.archive', 'projec
   'org.import.apply', 'org.activate', 'project.approvals.requestRevision']);
 const AUTOMATION_BY_ID = /^automations\.(update|delete|pause|resume|runNow|runs|list)$/;
 /** Commands whose result is server-wide and not filterable per project: admins only for everyone else. */
-const ADMIN_READS = /^(work\.(overlay|inbox\.state)|search\.workspace|insight\.(costs|profile|reflect\.inbox)|automations\.gate\.list|paperclip\.(dashboard|list|badge|memory|config\.get|inbox\.dismissed|import\.plan|watch)|settings\.(export|diagnostics|storage|storage\.preview)|providers\.(diagnose|accounts\.list|identity|usage)|import\.|org\.import\.preview|backups\.status|memory\.(export|archives|bank\.preview|import\.preview))/;
+const ADMIN_READS = /^(work\.(overlay|inbox\.state)|search\.workspace|insight\.(costs|profile|reflect\.inbox)|automations\.gate\.list|paperclip\.(dashboard|list|badge|memory|config\.get|inbox\.dismissed|import\.plan|watch)|settings\.(export|diagnostics|storage|storage\.preview)|providers\.(diagnose|accounts\.list|identity|usage|secret\.status|cli\.status)|mcp\.(servers\.(list|tools|logs)|hooks\.list)|ssh\.hosts\.list|setup\.(status|progress)|settings\.terminalShells|extensions\.(sources\.list|installed|catalog|review|enablement\.list|skills\.read)|import\.|org\.import\.preview|backups\.status|memory\.(export|archives|bank\.preview|import\.preview))/;
 
 /**
  * Throws unless the user may run `command` on the resources named in `input`. `snapshot` is the runtime's current (unfiltered) state.
@@ -177,6 +179,8 @@ export function authorizeResource(v: AccessView, command: string, cls: CommandCl
   // Anything left that names no resource is per-user data (personal chats, search) or runtime-wide reads the output filter narrows.
 }
 
+const hidePaths = (entry: unknown) => { const { path: _p, readme: _r, readError: _e, ...rest } = entry as Record<string, unknown>; return { ...rest, path: '', readme: null, readError: null }; };
+
 /** Narrows results that list chats or projects. */
 export function filterOutput(v: AccessView, command: string, output: unknown, snapshot: Snapshot): unknown {
   if (command === 'app.snapshot') return filterSnapshot(v, output as Snapshot);
@@ -185,6 +189,16 @@ export function filterOutput(v: AccessView, command: string, output: unknown, sn
     return output.filter(r => visible.has(r.chatId));
   }
   if (v.all) return output;
+  // Installed skills and plugins are listed so people can pick them; where they live on the server's disk stays with admins.
+  if ((command === 'plugins.list' || command === 'plugins.inventory') && Array.isArray(output)) return output.map(hidePaths);
+  if (command === 'extensions.inventory' && output && typeof output === 'object') {
+    const inv = output as { skills?: unknown[]; plugins?: unknown[] };
+    return { skills: (inv.skills ?? []).map(hidePaths), plugins: (inv.plugins ?? []).map(hidePaths) };
+  }
+  if (command === 'settings.get' && output && typeof output === 'object' && !v.policy.showModelControls) {
+    const out = output as { values?: Record<string, unknown> };
+    return { ...out, values: { ...out.values, 'general.defaultModel': null } };
+  }
   if (command === 'providers.list' && Array.isArray(output))
     return output.map(({id, name, available, models}) => ({id, name, available, models, identityMasked: ''}));
   if (command === 'project.list' && Array.isArray(output)) return output.filter(p => canSeeProject(v, (p as { id: string }).id));

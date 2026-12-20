@@ -49,6 +49,9 @@ Boundaries:
 | [MUS-SPEC-13-117B](13-muster-server.md#mus-spec-13-117b) | The invite survives with empty project fields and an unsupported schema refuses startup. | [`an older SQLite store upgrades without losing invites or accepting a future schema`](../../../packages/server/tests/store.test.ts) |
 | [MUS-SPEC-13-1079A](13-muster-server.md#mus-spec-13-1079a) | New teams start with both options off and saved choices survive restart. | [`hosted team settings survive restart`](../../../packages/server/tests/store.test.ts) |
 | [MUS-SPEC-13-1079B](13-muster-server.md#mus-spec-13-1079b) | Direct calls respect team choices, private assistants, identity and downgrades. | [`direct calls respect team choices and current identity`](../../../packages/server/tests/team-policy.test.ts) |
+| [MUS-SPEC-13-1079D](13-muster-server.md#mus-spec-13-1079d) | A policy change reaches every open connection without sign-out, and a revoked session hears nothing. | [`a team policy change reaches two open employee connections at once, and a revoked session hears nothing more`](../../../packages/server/tests/team-policy-live.test.ts) |
+| [MUS-SPEC-13-1079E](13-muster-server.md#mus-spec-13-1079e) | Hidden settings, providers, plugins and tools do not leak to ordinary members. | [`ordinary members never receive hidden settings, provider details or server paths`](../../../packages/server/tests/team-policy.test.ts) |
+| [MUS-SPEC-13-1079F](13-muster-server.md#mus-spec-13-1079f) | A project lead's exact permitted changes are published to the UI. | [`the project list tells a lead exactly which changes are allowed`](../../../packages/server/tests/team-policy.test.ts) |
 | [MUS-SPEC-13-1079C](13-muster-server.md#mus-spec-13-1079c) | A project lead may narrow existing access, not widen it. | [`project leads can narrow but not widen grants`](../../../packages/server/tests/team-policy.test.ts) |
 
 <a id="mus-spec-13-575a"></a>
@@ -472,3 +475,36 @@ Boundaries:
 - Environment: Renderer DOM with a local bridge fixture.
 - Known gaps: None.
 - Evidence: local; tests/team-setup-dom.tsx; exit 0; 4 passed, 0 failed
+
+<a id="mus-spec-13-1079d"></a>
+#### MUS-SPEC-13-1079D: a policy change reaches open connections and a revoked session hears nothing (#1079)
+
+- Precondition: A real server on loopback with two employees connected over WebSocket, one public project chat and one private assistant each.
+- Action: An owner turns personal agents off, then one employee's session is revoked, then personal agents are turned on again.
+- Expected result: Both connections receive `server:policy` and a snapshot filtered for them with no sign-out or poll; only the public chat stays; hidden assistants are never streamed; the revoked connection is closed and receives nothing afterwards, and its stale cookie is refused.
+- Test: `packages/server/tests/team-policy-live.test.ts::a team policy change reaches two open employee connections at once, and a revoked session hears nothing more`
+- Environment: Node 24, in-process MusterServer, fixture runtime bundle, temporary data directory.
+- Known gaps: The web shim ignores unknown `server:` events; the renderer must read `server:policy`.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1079e"></a>
+#### MUS-SPEC-13-1079E: hidden settings do not leak to ordinary members (#1079)
+
+- Precondition: A member and an admin on a team with model controls off.
+- Action: Read settings, installed plugins and skills, tool servers, SSH hosts, provider status and setup; read the live settings event.
+- Expected result: Members get no default model, no server paths and refusals for server-wide tool, host and provider data; the admin sees everything.
+- Test: `packages/server/tests/team-policy.test.ts::ordinary members never receive hidden settings, provider details or server paths`
+- Environment: Node 24, RPC dispatcher with a fixture runtime.
+- Known gaps: Fixture payloads, not a real provider.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1079f"></a>
+#### MUS-SPEC-13-1079F: the UI can tell what a project lead may do (#1079)
+
+- Precondition: A member leading a project with an editor and a second owner.
+- Action: Read `server.projects.mine` as the lead, an admin and a viewer.
+- Expected result: The lead sees per-member allowed roles (editor to viewer only), who can be removed, and `invite` and `widen` false; admins see full choices; a viewer sees nothing manageable.
+- Test: `packages/server/tests/team-policy.test.ts::the project list tells a lead exactly which changes are allowed`
+- Environment: Node 24, SQLite and RPC dispatcher.
+- Known gaps: No renderer.
+- Evidence: UNVERIFIED

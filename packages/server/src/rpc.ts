@@ -150,6 +150,13 @@ export async function ungrant(ctx: RpcContext, actor: UserRecord, target: UserRe
   ctx.bumpAccess();
 }
 
+/** The project roles `actor` may give `member` now. Mirrors grant(): administrators any (viewers only viewer), leads only editor -> viewer. */
+function projectRolesFor(actor: UserRecord, target: UserRecord | undefined, member: { role: ProjectRole; userId: string }, canManage: boolean): ProjectRole[] {
+  if (!canManage || actor.role === 'viewer') return [];
+  if (RANK[actor.role] >= RANK.admin) return target?.role === 'viewer' ? ['viewer'] : [...PROJECT_ROLES];
+  return member.userId !== actor.id && member.role === 'editor' ? ['viewer'] : [];
+}
+
 /** The projects this user owns on the server (admins: every project). */
 async function ownedProjects(ctx: RpcContext, user: UserRecord): Promise<Set<string>> {
   if (user.role === 'viewer') return new Set();
@@ -222,7 +229,10 @@ async function serverCommand(ctx: RpcContext, principal: Principal, command: str
         const mine = new Map(access.filter(a => a.userId === user.id).map(a => [a.projectId, a.role])), now = new Date().toISOString(), invites = await ctx.store.listInvites();
         return [...names].filter(([id]) => admin || mine.has(id)).map(([id, name]) => {
           const role = admin ? 'owner' : user.role === 'viewer' ? 'viewer' : mine.get(id)!, canManage = admin || role === 'owner';
-          return { id, name, role, canManage, members: access.filter(a => a.projectId === id).map(a => ({ userId: a.userId, username: users.get(a.userId)?.username ?? '?', displayName: users.get(a.userId)?.displayName ?? '?', role: a.role, status: users.get(a.userId)?.status ?? 'active' })),
+          return { id, name, role, canManage, permissions: { invite: admin, widen: admin, narrow: canManage, removeOwners: admin },
+            members: access.filter(a => a.projectId === id).map(a => ({ userId: a.userId, username: users.get(a.userId)?.username ?? '?', displayName: users.get(a.userId)?.displayName ?? '?', role: a.role, status: users.get(a.userId)?.status ?? 'active',
+              // Exactly what this person may set for that member: leads can only lower an editor to viewer, never themselves or an owner.
+              allowedRoles: projectRolesFor(user, users.get(a.userId), a, canManage), canRemove: canManage && (admin || (a.role !== 'owner' && a.userId !== user.id)) })),
             invites: canManage ? invites.filter(inv => inv.projectId === id && !inv.usedAt && !inv.revokedAt && inv.expiresAt > now).map(({ tokenHash: _t, ...inv }) => ({ ...inv, status: 'pending' })) : [] };
         });
       }
