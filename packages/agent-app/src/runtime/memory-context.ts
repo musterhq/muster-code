@@ -39,7 +39,7 @@ export class MemoryConfigStore {
   private sessionKey?: string;
   private decrypted?: { cipher: string; key: string };
   private readonly path: string;
-  constructor(dataDir: string, private readonly box: () => SecretBox | undefined, private readonly env: Record<string, string | undefined> = process.env) {
+  constructor(dataDir: string, private readonly box: () => SecretBox | undefined, private readonly env: Record<string, string | undefined> = process.env, private readonly hosted = false) {
     this.path = join(dataDir, 'memory-config.json');
   }
 
@@ -105,7 +105,7 @@ export class MemoryConfigStore {
     const next: StoredConfig = { version: 1, endpoint, autoRecall: input.autoRecall, autoRetain: input.autoRetain };
     // Keys belong to an origin (scheme, host and port), not just to the settings row.
     const origin = (value: string) => { try { return new URL(value).origin; } catch { return undefined; } };
-    const changedOrigin = origin(current.endpoint) !== origin(endpoint);
+    const changedOrigin = this.hosted ? current.endpoint !== endpoint : origin(current.endpoint) !== origin(endpoint);
     let sessionKey = changedOrigin ? undefined : this.sessionKey;
     if (input.apiKey === undefined) {
       if (!changedOrigin && current.apiKey) next.apiKey = current.apiKey;

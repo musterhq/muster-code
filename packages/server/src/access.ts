@@ -113,7 +113,13 @@ const ADMIN_READS = /^(work\.(overlay|inbox\.state)|search\.workspace|insight\.(
  * Throws unless the user may run `command` on the resources named in `input`. `snapshot` is the runtime's current (unfiltered) state.
  */
 export function authorizeResource(v: AccessView, command: string, cls: CommandClass, input: unknown, snapshot: Snapshot): void {
-  const i = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
+  let i = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
+  // Project banks use virtual folder ids. Authorize the underlying project instead of a disk folder.
+  if (/^(memory|hindsight)\./.test(command) && typeof i.folderId === 'string' && i.folderId.startsWith('project:')) {
+    const projectId = i.folderId.slice(8);
+    if (!projectId || (i.projectId !== undefined && i.projectId !== projectId)) throw new PolicyError('Invalid workspace.',403,'forbidden');
+    i = {...i,projectId,folderId:undefined};
+  }
   const write = cls !== 'read';
   const deny = (what: string) => { throw new PolicyError(`You do not have ${write ? 'write' : 'read'} access to this ${what}.`, 403, 'forbidden'); };
   checkTeamCommand(v.policy, v.all, command, i);

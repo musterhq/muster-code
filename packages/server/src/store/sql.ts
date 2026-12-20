@@ -37,6 +37,16 @@ export abstract class SqlServerStore implements ServerStore {
   protected abstract all(sql: string, ...args: unknown[]): Promise<Row[]>;
   protected abstract run(sql: string, ...args: unknown[]): Promise<number>;
   abstract close(): Promise<void>;
+  private tenant?: string;
+  async memoryTenant() {
+    if (!this.tenant) {
+      await this.run('INSERT INTO server_meta(key,value) VALUES (?,?) ON CONFLICT(key) DO NOTHING', 'memory.tenant', crypto.randomUUID());
+      const id = await this.meta('memory.tenant');
+      if (!id) throw new Error('Memory unavailable.');
+      this.tenant = id;
+    }
+    return this.tenant;
+  }
   async meta(key: string) { return n((await this.get('SELECT value FROM server_meta WHERE key=?', key))?.value); }
   async setMeta(key: string, value: string) { await this.run('INSERT INTO server_meta (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', key, value); }
 
@@ -122,6 +132,9 @@ export abstract class SqlServerStore implements ServerStore {
     return new Map(rows.map(r => [s(r.chat_id), s(r.user_id)]));
   }
   async addTurnActor(a: Omit<TurnActorRecord, 'id'>) { await this.run('INSERT INTO turn_actors (chat_id,user_id,source,request_id,at) VALUES (?,?,?,?,?)', a.chatId, a.userId, a.source, a.requestId, a.at); }
+  async latestTurnUser(chatId:string) {
+    return n((await this.get('SELECT user_id FROM turn_actors WHERE chat_id=? ORDER BY id DESC LIMIT 1',chatId))?.user_id);
+  }
   async turnActors(since?: string) {
     return (since ? await this.all('SELECT * FROM turn_actors WHERE at>=? ORDER BY at', since) : await this.all('SELECT * FROM turn_actors ORDER BY at'))
       .map(r => ({ id: Number(r.id), chatId: s(r.chat_id), userId: s(r.user_id), source: s(r.source), requestId: n(r.request_id), at: s(r.at) }));

@@ -59,6 +59,7 @@ export interface ServerStore {
   readonly kind: 'sqlite' | 'postgres';
   close(): Promise<void>;
   meta(key: string): Promise<string | null>;
+  memoryTenant(): Promise<string>;
   setMeta(key: string, value: string): Promise<void>;
 
   createUser(user: UserRecord): Promise<void>;
@@ -110,6 +111,7 @@ export interface ServerStore {
   chatOwners(userId?: string): Promise<Map<string, string>>;
   addTurnActor(actor: Omit<TurnActorRecord, 'id'>): Promise<void>;
   turnActors(since?: string): Promise<TurnActorRecord[]>;
+  latestTurnUser(chatId:string): Promise<string|null>;
 
   appendAudit(entry: Omit<AuditRecord, 'seq'>): Promise<AuditRecord>;
   auditHead(): Promise<string>;

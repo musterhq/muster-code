@@ -104,7 +104,7 @@ export interface DomainHooks {
 
 export interface DomainContext {
   /** Server only, resolved from the signed-in principal, never from command input. */
-  memoryAccess?: () => { account: string; engine: 'auto' | 'local' | 'hindsight' | 'off' };
+  memoryAccess?: () => { account: string; engine: 'auto' | 'local' | 'hindsight' | 'off'; projectId?: string; team?: string; valid?(chatId?: string, projectId?: string): Promise<boolean> };
   dataDir: string;
   store: AgentStore;
   db(): DatabaseSync;

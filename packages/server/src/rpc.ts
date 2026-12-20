@@ -15,7 +15,7 @@ import type { ConnectorRegistry } from './connectors/registry.ts';
 import type { RemoteAgents } from './agents/remote.ts';
 import { rejectIdentity, type HostedMcp } from './mcp-hosted/broker.ts';
 import { parseMatch } from './connectors/router.ts';
-import { checkMemoryCommand, memoryEngine, memoryAccess, memoryPreferences } from './memory-policy.ts';
+import { checkMemoryCommand, memoryEngine, memoryAccess, memoryPreferences, memoryTarget, privateAccount, workspaceMemory } from './memory-policy.ts';
 import { cleanOrgName } from './config.ts';
 import { authorizeCommand, parseTeamPolicyInput, PolicyError, readTeamPolicy, ROLE_RANK, TEAM_POLICY_KEY } from './policy.ts';
 import type { RuntimeHost } from './runtime-host.ts';
@@ -80,9 +80,30 @@ export async function dispatch(ctx: RpcContext, principal: Principal, command: u
   // The author of a document revision is who is signed in, never a name the client sends (`by` is for the runtime's own agents).
   if (name === 'work.docs.save' && input && typeof input === 'object') input = { ...(input as Record<string, unknown>), by: user.displayName || user.username };
   if (name === 'project.tasks.verify' && input && typeof input === 'object') input = { ...(input as Record<string, unknown>), reviewer: user.displayName || user.username };
-  const { effective } = await memoryPreferences(ctx.store, user.id);
-  checkMemoryCommand(name, effective);
-  const output = await memoryAccess.run({ account: user.id, engine: effective }, () => ctx.runtime!.invoke(name, input));
+  const prefs = await memoryPreferences(ctx.store, user.id);
+  const target = memoryTarget(view, snapshot, name, input);
+  const workspace = target.projectId ? await workspaceMemory(ctx.store, target.projectId, prefs.effective) : { effective: prefs.effective };
+  checkMemoryCommand(name, workspace.effective);
+  const tenant = await ctx.store.memoryTenant();
+  const scope = { account: privateAccount(tenant, target.projectId, user.id), engine: workspace.effective, projectId: target.projectId,
+    team: target.projectId ? privateAccount(tenant, target.projectId, '') : undefined,
+    valid: async (chatId?: string, projectId?: string) => {
+      const fresh = await ctx.store.userById(user.id);
+      if (!fresh || fresh.status !== 'active' || fresh.role !== user.role || projectId !== target.projectId) return false;
+      const now = await viewFor(ctx, fresh);
+      if (projectId && !now.all && now.projects.get(projectId) !== view.projects.get(projectId)) return false;
+      if (projectId && !now.all && !now.projects.has(projectId)) return false;
+      if (chatId) {
+        const chat = ctx.runtime!.cachedSnapshot().chats.find(c => c.id === chatId);
+        if (!chat || chat.projectId !== projectId || !canSeeChat(now, chat) || (target.chatId && target.chatId !== chatId)) return false;
+        const actor = await ctx.store.latestTurnUser(chatId);
+        if (actor && actor !== user.id) return false;
+      }
+      const next = await memoryPreferences(ctx.store, user.id);
+      const engine = projectId ? (await workspaceMemory(ctx.store, projectId, next.effective)).effective : next.effective;
+      return engine !== 'off' && engine === workspace.effective;
+    } };
+  const output = await memoryAccess.run(scope, () => ctx.runtime!.invoke(name, input));
   await afterCommand(ctx, user, name, input, output, startedAt);
   const filtered = filterOutput(view, name, output, snapshot);
   if (name === 'project.members.list' && filtered && typeof filtered === 'object') {
@@ -178,6 +199,16 @@ async function projectNames(ctx: RpcContext): Promise<Map<string, string>> {
 
 async function serverCommand(ctx: RpcContext, principal: Principal, command: string, i: Record<string, unknown>): Promise<unknown> {
   const user = principal.user;
+  const settings = async () => {
+    const prefs = await memoryPreferences(ctx.store, user.id);
+    const view = await viewFor(ctx,user);
+    const projects = ctx.runtime?.running ? (await ctx.runtime.snapshot()).projects : [];
+    const workspaces = await Promise.all(projects.filter(p => view.all || view.projects.has(p.id)).map(async p => ({
+      projectId:p.id, name:p.name, canManage: !prefs.locked && (view.all || view.projects.get(p.id) === 'owner'),
+      ...await workspaceMemory(ctx.store,p.id,prefs.effective)
+    })));
+    return {...prefs, workspaces};
+  };
   const wrap = async <T>(fn: () => Promise<T>): Promise<T> => {
     try { return await fn(); } catch (error) {
       if (error instanceof AuthError) throw new PolicyError(error.message, error.status, 'auth');
@@ -187,7 +218,19 @@ async function serverCommand(ctx: RpcContext, principal: Principal, command: str
   };
   return wrap(async () => {
     switch (command) {
-      case 'server.memory.get': return memoryPreferences(ctx.store, user.id);
+      case 'server.memory.get': return settings();
+      case 'server.memory.workspace': {
+        const projectId = str(i.projectId,'projectId');
+        const current = await settings();
+        if (current.locked) throw new PolicyError('Organisation memory is locked.',403,'forbidden');
+        if (!current.workspaces.some(w => w.projectId === projectId && w.canManage))
+          throw new PolicyError('Only a workspace owner or administrator can change this setting.',403,'forbidden');
+        if (i.engine !== null && i.engine !== 'local' && i.engine !== 'off')
+          throw new PolicyError('Workspaces can only restrict memory.',400,'bad-input');
+        await ctx.store.setMeta(`memory.workspace:${projectId}`,i.engine ?? '');
+        await ctx.audit.append({actor:`user:${user.id}`,action:'memory.workspace.changed',target:`project:${projectId}`,detail:{engine:i.engine}});
+        return settings();
+      }
       case 'server.memory.policy': {
         need(user, 'admin', 'set the organisation memory policy');
         const engine = memoryEngine(i.engine);
@@ -195,14 +238,16 @@ async function serverCommand(ctx: RpcContext, principal: Principal, command: str
         const detail = { engine, locked: i.locked };
         await ctx.store.setMeta('memory.policy', JSON.stringify(detail));
         await ctx.audit.append({ actor: `user:${user.id}`, action: 'memory.policy.changed', target: 'server', detail });
-        return memoryPreferences(ctx.store, user.id);
+        return settings();
       }
       case 'server.memory.account': {
-        if ((await memoryPreferences(ctx.store, user.id)).locked) throw new PolicyError('The organisation memory policy is locked.', 403, 'forbidden');
+        const current = await memoryPreferences(ctx.store,user.id);
+        if (current.locked && i.engine !== 'off' && !(current.account === 'off' && i.engine === null))
+          throw new PolicyError('The organisation memory policy is locked.', 403, 'forbidden');
         const engine = i.engine === null ? null : memoryEngine(i.engine);
         await ctx.store.setMeta(`memory.account:${user.id}`, engine ?? '');
         await ctx.audit.append({ actor: `user:${user.id}`, action: 'memory.account.changed', detail: { engine } });
-        return memoryPreferences(ctx.store, user.id);
+        return settings();
       }
       case 'server.teamPolicy.get': return { ...(await readTeamPolicy(ctx.store)), canManage: ROLE_RANK[user.role] >= ROLE_RANK.admin };
       case 'server.teamPolicy.set': {

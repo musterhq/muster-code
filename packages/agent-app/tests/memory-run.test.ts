@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {once} from 'node:events';
 import {test,type TestContext} from 'node:test';
 import {mkdtemp,readFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -26,6 +28,49 @@ const core = {
 } as unknown as NonNullable<MemoryDomainOptions['core']>;
 
 const box = {isEncryptionAvailable: () => true, encryptString: (text: string) => Buffer.from(`enc:${[...text].reverse().join('')}`), decryptString: (data: Buffer) => [...data.toString().slice(4)].reverse().join('')};
+
+// Spec: MUS-SPEC-11-1088A (docs/spec/clauses/11-memory.md#mus-spec-11-1088a)
+test('only explicitly published workspace text crosses actors', async t => {
+  let account='alice', projectId='';
+  const f=await fixture(t,{memoryAccess:()=>({account,engine:'auto',team:'team',projectId})});
+  projectId=f.store.createProject('Workspace','',[f.folder.id]).id;
+  const folderId=`project:${projectId}`;
+  const share=(text:string)=>f.call('memory.share',{projectId,text,kind:'fact',sourceId:'private',provenance:['private detail']});
+  await f.call('memory.rememberText',{folderId,text:'Only Alice'});
+  await assert.rejects(share('Authorization: Bearer abcdefghijklmnopqrstuvwxyz123456'));
+  await share('Release Friday');
+  account='bob';
+  const records=(await f.call('memory.browse',{folderId})).records;
+  assert.equal(records.length,1);
+  assert.equal(records[0].deletable,false);
+  assert.equal(records[0].text,'Release Friday');
+  assert.doesNotMatch(JSON.stringify(records),/private|Only Alice/);
+});
+
+// Spec: MUS-SPEC-11-1088B (docs/spec/clauses/11-memory.md#mus-spec-11-1088b)
+test('hosted recall checks live access and isolates failed connections', async t => {
+  const seen:boolean[] = [];
+  const http = createServer((req,res) => {
+    seen.push(Boolean(req.headers.authorization));
+    res.writeHead(503).end('sensitive fixture detail');
+  }).listen(0,'127.0.0.1');
+  t.after(() => { http.close(); });
+  await once(http,'listening');
+  const endpoint = `http://127.0.0.1:${(http.address() as {port:number}).port}`;
+  const f = await fixture(t,{env:{},memoryAccess:()=>({account:'a',engine:'auto',valid:async()=>false})});
+  const settings = {autoRecall:true,autoRetain:'verified'};
+  await f.call('memory.config.set',{...settings,endpoint:endpoint+'/one',apiKey:'fixture'});
+  const result = await f.call('memory.config.test');
+  assert.equal(result.ok,false);
+  assert.doesNotMatch(JSON.stringify(result), /fixture/);
+  await f.call('memory.config.set',{...settings,endpoint:endpoint+'/two'});
+  await f.call('memory.config.test');
+  assert.deepEqual(seen,[true,false]);
+  await f.call('memory.directives.save',{directive:{kind:'directive',text:'Private directive',enabled:true,priority:1,tags:[]}});
+  assert.deepEqual((await f.runtime.contributePrompt({chat:f.chat,folder:f.folder,prompt:'Review'})).sources,[]);
+  await f.restart().handlers['memory.config.test']!({});
+  assert.deepEqual(seen,[true,false,false]);
+});
 
 async function fixture(t: TestContext, options: {memoryAccess?: DomainContext['memoryAccess']; client?: Partial<HindsightClientLike>; env?: Record<string, string | undefined>; entries?: MemoryEntry[]; fetch?: typeof fetch; sessionOnly?: boolean} = {}) {
   const dataDir = await mkdtemp(join(tmpdir(), 'muster-memory-run-'));
