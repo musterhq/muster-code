@@ -23,7 +23,7 @@ const arr = <T,>(v: unknown): T[] => Array.isArray(v) ? v as T[] : [];
 const copy = (text: string, done: string) => void navigator.clipboard.writeText(text).then(() => notifySuccess(done));
 
 // ── G29: people on a project ────────────────────────────────────────────────────────────────────────────────────
-interface ProjectRow { id: string; name: string; role: string; canManage: boolean; members: { userId: string; username: string; displayName: string; role: string; status: string }[]; invites: { id: string; role: string; projectRole: string | null; expiresAt: string }[] }
+interface ProjectRow { id: string; name: string; role: string; canManage: boolean; permissions?: {invite:boolean}; members: { allowedRoles?: string[]; canRemove?:boolean; userId: string; username: string; displayName: string; role: string; status: string }[]; invites: { id: string; role: string; projectRole: string | null; expiresAt: string }[] }
 export function useProjectPeople(server: ServerBridge) {
   return useServer<ProjectRow[]>(server, 'server.projects.mine');
 }
@@ -38,15 +38,15 @@ export function ProjectPeopleView({ server, me, list }: { server: ServerBridge; 
   if (!projectsList.length) return list.error ? <p role="alert" className="settings-error">{list.error}</p> : null;
   return <section aria-label="People on your projects">
     <h3 className="preference-group-title">People on your projects</h3>
-    <p className="project-edit-hint ws-settings-hint">A project owner can invite people to their own project and take them off it. Someone who accepts the link gets that project and nothing else.</p>
+    <p className="project-edit-hint ws-settings-hint">Administrators can invite people to a project. Leads can reduce access for their team.</p>
     {projectsList.map(p => <div key={p.id} className="server-project">
-      <div className="server-inline"><strong>{p.name}</strong><StateChip tone="faint">{p.role}</StateChip><span className="project-edit-spacer"/>{p.canManage && <button type="button" className="settings-button secondary" onClick={() => { setLink(''); setForm({ projectId: p.id, role: 'editor', expires: '7d' }); }}>Invite to this project</button>}</div>
+      <div className="server-inline"><strong>{p.name}</strong><StateChip tone="faint">{p.role}</StateChip><span className="project-edit-spacer"/>{p.permissions?.invite && <button type="button" className="settings-button secondary" onClick={() => { setLink(''); setForm({ projectId: p.id, role: 'editor', expires: '7d' }); }}>Invite to this project</button>}</div>
       <table className="server-table"><thead><tr><th>Person</th><th>Role</th><th/></tr></thead><tbody>{arr<ProjectRow['members'][number]>(p.members).map(m => <tr key={m.userId}>
         <td><strong>{m.displayName}</strong><span className="ws-faint"> @{m.username}</span>{m.userId === me.id ? <span className="ws-chip" data-tone="accent">you</span> : null}</td>
-        <td>{p.canManage && m.userId !== me.id ? <select className="ws-select" aria-label={`Role of ${m.username} on ${p.name}`} value={m.role} disabled={busy} onChange={e => void act(() => server.invoke('server.access.set', { userId: m.userId, projectId: p.id, role: e.target.value }), 'Role changed.')}><option value="owner">owner</option><option value="editor">editor</option><option value="viewer">viewer</option></select> : m.role}</td>
-        <td>{p.canManage && m.userId !== me.id && <button type="button" className="settings-button secondary" disabled={busy} onClick={() => void act(() => server.invoke('server.access.remove', { userId: m.userId, projectId: p.id }), `${m.username} was taken off ${p.name}.`)}>Remove</button>}</td></tr>)}</tbody></table>
-      {p.invites.length > 0 && <ul className="server-invites">{p.invites.map(i => <li key={i.id} className="server-inline"><StateChip tone="accent">invite pending</StateChip><span>{i.projectRole ?? 'editor'} · expires {when(i.expiresAt)}</span><button type="button" className="settings-button secondary" disabled={busy} onClick={() => void act(() => server.invoke('server.invites.revoke', { id: i.id }), 'Invite revoked.')}>Revoke</button></li>)}</ul>}
-      {form?.projectId === p.id && <div className="preference-group server-stack"><div className="preference-row"><span className="preference-copy"><strong>New invite to {p.name}</strong><span>Single use. It stops working when it expires.</span></span>
+        <td>{p.canManage && m.userId !== me.id && m.allowedRoles?.some(role => role !== m.role) ? <select className="ws-select" aria-label={`Role of ${m.username} on ${p.name}`} value={m.role} disabled={busy} onChange={e => void act(() => server.invoke('server.access.set', { userId: m.userId, projectId: p.id, role: e.target.value }), 'Role changed.')}>{[...new Set([m.role,...m.allowedRoles])].map(role => <option key={role} value={role}>{role}</option>)}</select> : m.role}</td>
+        <td>{p.canManage && m.canRemove && m.userId !== me.id && <button type="button" className="settings-button secondary" disabled={busy} onClick={() => void act(() => server.invoke('server.access.remove', { userId: m.userId, projectId: p.id }), `${m.username} was taken off ${p.name}.`)}>Remove</button>}</td></tr>)}</tbody></table>
+      {p.permissions?.invite && p.invites.length > 0 && <ul className="server-invites">{p.invites.map(i => <li key={i.id} className="server-inline"><StateChip tone="accent">invite pending</StateChip><span>{i.projectRole ?? 'editor'} · expires {when(i.expiresAt)}</span><button type="button" className="settings-button secondary" disabled={busy} onClick={() => void act(() => server.invoke('server.invites.revoke', { id: i.id }), 'Invite revoked.')}>Revoke</button></li>)}</ul>}
+      {p.permissions?.invite && form?.projectId === p.id && <div className="preference-group server-stack"><div className="preference-row"><span className="preference-copy"><strong>New invite to {p.name}</strong><span>Single use. It stops working when it expires.</span></span>
         <span className="preference-control server-inline">
           <select className="ws-select" aria-label="Role in the project" value={form.role} onChange={e => setForm({ ...form, role: e.target.value as 'editor' | 'viewer' })}><option value="editor">Can work on it</option><option value="viewer">Can only look</option></select>
           <select className="ws-select" aria-label="Invite expiry" value={form.expires} onChange={e => setForm({ ...form, expires: e.target.value })}><option value="1d">1 day</option><option value="7d">7 days</option><option value="30d">30 days</option></select>
@@ -64,7 +64,7 @@ export function RemoteAgents({ server, admin }: { server: ServerBridge; admin: b
   const [form, setForm] = useState({ projectId: '', name: '', title: '', expires: '1d' }), [made, setMade] = useState<{ command: string; expiresAt: string } | null>(null), [error, setError] = useState('');
   const { busy, guarded } = useServerAction();
   const act = (fn: () => Promise<unknown>, done?: string) => guarded(() => fn().then(() => { if (done) notifySuccess(done); list.reload(); }, e => setError(errorText(e))));
-  const owned = arr<ProjectRow>(projects.value).filter(p => p.canManage);
+  const owned = arr<ProjectRow>(projects.value).filter(p => p.permissions?.invite);
   const agentsView = { invites: arr<AgentsView['invites'][number]>(list.value?.invites), agents: arr<AgentsView['agents'][number]>(list.value?.agents) };
   if (!admin && (projects.value === null || !owned.length)) return null;
   return <section aria-label="Remote agents">

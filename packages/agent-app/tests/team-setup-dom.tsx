@@ -157,4 +157,23 @@ await check('setup shows unavailable projects with Retry, explains disabled swit
   view.unmount();
   assert.deepEqual(errors,[]);
 });
+
+// Spec: MUS-SPEC-13-1077E (docs/spec/clauses/13-muster-server.md#mus-spec-13-1077e)
+await check('project leads can narrow access without seeing prohibited options',async()=>{
+  const {ProjectPeopleView}=await import('../src/renderer/components/settings/ServerWork');
+  const host=document.createElement('div');document.body.appendChild(host);
+  const view=createRoot(host);
+  const members=[
+    {userId:'a',username:'alex',displayName:'Alex',role:'owner',allowedRoles:[],canRemove:false},
+    {userId:'b',username:'bo',displayName:'Bo',role:'editor',allowedRoles:['viewer'],canRemove:true}
+  ];
+  const list={value:[{id:'p',name:'Ops',canManage:true,permissions:{invite:false},members,invites:[]}]};
+  view.render(<ProjectPeopleView server={(window as any).musterServer} me={{id:'lead',role:'member'} as any} list={list as any}/>);
+  await until(()=>host.querySelector('select'),'role controls');
+  assert.ok(!host.textContent?.includes('Invite to this project'));
+  assert.equal(host.querySelectorAll('select').length,1);
+  assert.deepEqual(Array.from(host.querySelectorAll('option')).map(el=>el.textContent),['editor','viewer']);
+  assert.equal(host.querySelectorAll('button').length,1);
+  view.unmount();
+});
 process.exit(0);

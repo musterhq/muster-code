@@ -48,6 +48,7 @@ Boundaries:
 | [MUS-SPEC-13-117A](13-muster-server.md#mus-spec-13-117a) | Both stores preserve case-insensitive identity, single use, ownership, audit continuity and connector relationships across restart. | [`PostgreSQL serves the same account and connector workflows as SQLite`](../../../packages/server/tests/store.test.ts) |
 | [MUS-SPEC-13-117B](13-muster-server.md#mus-spec-13-117b) | The invite survives with empty project fields and an unsupported schema refuses startup. | [`an older SQLite store upgrades without losing invites or accepting a future schema`](../../../packages/server/tests/store.test.ts) |
 | [MUS-SPEC-13-1083A](13-muster-server.md#mus-spec-13-1083a) | Immediate messages arrive in order after upgrade. | [`a subscriber receives the welcome and next message after upgrade`](../../../packages/server/tests/ws.test.ts) |
+| [MUS-SPEC-13-1077E](13-muster-server.md#mus-spec-13-1077e) | Show only permitted roles and actions. | [`project leads can narrow access without seeing prohibited options`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
 | [MUS-SPEC-13-1077A](13-muster-server.md#mus-spec-13-1077a) | hosted setup reflects workspace access, provider readiness and organisation memory (#1077). | [`admins review setup and change optional team controls`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
 | [MUS-SPEC-13-1077B](13-muster-server.md#mus-spec-13-1077b) | employees can send without configuring a model (#1077). | [`members send with the default when policy is unavailable`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
 | [MUS-SPEC-13-1077C](13-muster-server.md#mus-spec-13-1077c) | the team policy follows the server without polling and never crosses people (#1077). | [`policy follows server events, focus and the signed-in person without polling`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
@@ -523,4 +524,15 @@ Boundaries:
 - Test: `packages/server/tests/ws.test.ts::a subscriber receives the welcome and next message after upgrade`
 - Environment: Loopback sockets with no external services.
 - Known gaps: Transport proxies are outside this test.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1077e"></a>
+#### MUS-SPEC-13-1077E: project leads can narrow access without seeing prohibited options
+
+- Precondition: A project lead may reduce editor access and cannot invite or remove owners.
+- Action: Open the project people list and inspect the editor and owner controls.
+- Expected result: The editor can become a viewer. No option widens access. The owner is protected.
+- Test: `packages/agent-app/tests/team-setup-dom.tsx::project leads can narrow access without seeing prohibited options`
+- Environment: Renderer with a fixture for hosted project permissions.
+- Known gaps: The server checks each request independently.
 - Evidence: UNVERIFIED

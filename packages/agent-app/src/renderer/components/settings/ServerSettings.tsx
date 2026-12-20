@@ -58,7 +58,7 @@ function ServerSections({server, me}: {server: ServerBridge; me: ServerUser}) {
     {me.role === 'owner' && <OrgName server={server}/>}
     <ProjectPeopleView server={server} me={me} list={projects}/>
     {admin ? <><People server={server} me={me} onChange={projects.reload}/><Invites server={server}/><Access server={server} onChange={projects.reload}/><RemoteAgents server={server} admin/><Cost server={server}/><Sessions server={server}/><Channels server={server}/><Audit server={server}/></>
-      : <><RemoteAgents server={server} admin={false}/><p className="project-edit-hint ws-settings-hint">People, invites, usage and connectors are managed by this server’s owners and admins.</p></>}
+      : <><p className="project-edit-hint ws-settings-hint">People, invites, usage and connectors are managed by this server’s owners and admins.</p></>}
   </div>;
 }
 
@@ -86,7 +86,7 @@ function Account({ server, me }: { server: ServerBridge; me: ServerUser }): Reac
       <div className="preference-row"><span className="preference-copy"><strong>{me.displayName}</strong><span>@{me.username} · {me.role} · Muster Server {server.info().server?.version ?? ''}</span></span>
         <span className="preference-control"><button type="button" className="settings-button secondary" onClick={() => void server.signOut()}><LogOut size={13} aria-hidden="true"/> Sign out</button></span></div>
       <div className="preference-row"><span className="preference-copy"><strong>Change password</strong><span>10+ characters; signs out every session.</span></span>
-        <span className="preference-control server-inline">
+        <span className="preference-control server-inline server-password">
           <input type="password" aria-label="Current password" placeholder="Current" value={current} onChange={e => setCurrent(e.target.value)} autoComplete="current-password"/>
           <input type="password" aria-label="New password" placeholder="New" value={next} onChange={e => setNext(e.target.value)} autoComplete="new-password"/>
           <button type="button" className="settings-button secondary" disabled={busy || !current || next.length < 10} onClick={() => act(guarded, () => server.invoke('server.password.change', { current, next }), () => void server.signOut(), 'Password changed.', setError)}>Change</button>
