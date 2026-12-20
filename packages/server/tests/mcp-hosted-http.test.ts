@@ -182,4 +182,10 @@ test('hosted MCP over HTTP: default off, a restart keeps grants, a removed proje
   const realSnapshot = (b2.server as any).runtime.snapshot.bind((b2.server as any).runtime);
   (b2.server as any).runtime.snapshot = async () => ({ ...(await realSnapshot()), projects: [] });
   assert.equal((await call()).body.ok, false, 'a project that no longer exists is refused');
+  const list = () => b2.rpc(m3, 'server.mcp.connections', { workspace: 'ops' });
+  assert.equal((await list()).body.ok, false, 'removed workspace cannot list accounts');
+  (b2.server as any).runtime.snapshot = realSnapshot;
+  assert.equal((await call()).body.ok, false, 'a restored workspace requires a fresh sign-in');
+  assert.equal((await list()).body.value[0].connected, false);
+  assert.ok(b2.service.revoked.size > 0, 'the old grant was revoked upstream');
 });

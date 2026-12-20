@@ -93,6 +93,10 @@ test('swaps, downgrades, mid-call revocation and renewal fail closed', async t =
   await h.mcp.defineConnection(h.admin, { id: 'crm', name: 'CRM', url: h.service.url, workspaces: ['finance'] });
   await assert.rejects(h.mcp.call(h.employee, { workspace: 'ops', connection: 'crm', tool: 'whoami' }), /access/i);
   await h.mcp.defineConnection(h.admin, { id: 'crm', name: 'CRM', url: h.service.url, workspaces: ['ops', 'finance'] });
+  for (const person of [h.manager, h.employee]) {
+    await assert.rejects(h.mcp.call(person, { workspace: 'ops', connection: 'crm', tool: 'whoami' }), /sign in|connect/i, 'restoring scope must not revive credentials');
+    await connect(h, person);
+  }
   // Renewal is authorized again, and a refused renewal leaves no stale token.
   h.advance(3_600_000);
   assert.match(text(await h.mcp.call(h.manager, { workspace: 'ops', connection: 'crm', tool: 'whoami' })), /private:manager/);

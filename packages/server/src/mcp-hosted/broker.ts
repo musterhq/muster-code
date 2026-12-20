@@ -81,7 +81,12 @@ export class HostedMcp {
     const definition: HostedConnection = { id: input.id, name: input.name.trim(), url, ...(issuer ? { issuer } : {}), workspaces: [...new Set(input.workspaces)] };
     const before = (await this.connections())[definition.id];
     await this.update(KEYS.connections, {} as Record<string, HostedConnection>, all => ({ ...all, [definition.id]: definition }));
-    if (before && (before.url !== url || (before.issuer ?? '') !== (issuer ?? ''))) await this.purge(row => row.connection === definition.id);
+    if (before) {
+      const replaced = before.url !== url || (before.issuer ?? '') !== (issuer ?? '');
+      const removed = (row: GrantRow | Pending) => row.connection === definition.id && (replaced || !definition.workspaces.includes(row.workspace));
+      for (const [state, pending] of this.pending) if (removed(pending)) this.pending.delete(state);
+      await this.purge(removed);
+    }
     await this.deps.audit.append({ actor: `user:${actor.id}`, action: 'mcp.hosted.defined', target: `mcp:${definition.id}`, detail: { workspaces: definition.workspaces.length } });
     return definition;
   }
@@ -98,8 +103,19 @@ export class HostedMcp {
     for (const [id, row] of Object.entries(await this.grants())) {
       if (row.userId !== userId) continue;
       const ok = user ? await assertWorkspaceAccess(this.deps.store, user, row.workspace).then(() => true, () => false) : false;
-      if (!ok) await this.drop(id, row);
+      if (!ok || !await this.deps.projectExists(row.workspace)) await this.drop(id, row);
     }
+  }
+  async forgetWorkspace(workspace: string) {
+    for (const [state, pending] of this.pending) if (pending.workspace === workspace) this.pending.delete(state);
+    await this.purge(row => row.workspace === workspace);
+  }
+  private async requireWorkspace(workspace: string) {
+    // Unavailable runtimes throw and leave durable grants untouched. Only an
+    // authoritative negative project lookup retires the grants.
+    if (await this.deps.projectExists(workspace)) return;
+    await this.forgetWorkspace(workspace);
+    throw new Error('You do not have access to this workspace.');
   }
   /** A signed-out session takes its unfinished sign-ins with it. */
   forgetSession(sessionId: string) { for (const [state, p] of this.pending) if (p.sessionId === sessionId) this.pending.delete(state); }
@@ -116,7 +132,7 @@ export class HostedMcp {
     const definition = (await this.connections())[String(request.connection)];
     if (!definition || !definition.workspaces.includes(String(request.workspace))) throw new Error('You do not have access to this workspace.');
     const live = await assertWorkspaceAccess(this.deps.store, user, String(request.workspace));
-    if (!await this.deps.projectExists(String(request.workspace))) throw new Error('You do not have access to this workspace.');
+    await this.requireWorkspace(String(request.workspace));
     return { live, definition, workspace: String(request.workspace), account };
   }
   private async find(userId: string, workspace: string, connection: string, account: string) {
@@ -258,7 +274,7 @@ export class HostedMcp {
   async listConnections(user: UserRecord, workspace: string) {
     if (!await this.enabled()) return [];
     const live = await assertWorkspaceAccess(this.deps.store, user, workspace);
-    if (!await this.deps.projectExists(workspace)) throw new Error('You do not have access to this workspace.');
+    await this.requireWorkspace(workspace);
     const grants = Object.values(await this.grants());
     return Object.values(await this.connections()).filter(c => c.workspaces.includes(workspace))
       .map(c => ({ id: c.id, name: c.name, connected: grants.some(g => g.userId === live.id && g.workspace === workspace && g.connection === c.id) }));

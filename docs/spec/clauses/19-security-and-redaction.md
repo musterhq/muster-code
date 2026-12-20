@@ -588,7 +588,7 @@ Boundaries:
 
 - Precondition: A running server with hosted MCP never enabled, then restarted on the same data directory and key.
 - Action: Call before enabling; define a plain-http remote service; start a sign-in and log out; connect; stop and start a new server object; start a sign-in before the restart; remove the project from the runtime.
-- Expected result: Off by default; plain http to a remote host is refused; logging out drops that session's pending sign-ins; grants survive the restart; a sign-in started before it is gone; a project that no longer exists is refused.
+- Expected result: Removed workspaces lose grants permanently, including after restoration. Off by default; plain http to a remote host is refused; logging out drops that session's pending sign-ins; grants survive the restart; a sign-in started before it is gone; a project that no longer exists is refused.
 - Test: `packages/server/tests/mcp-hosted-http.test.ts::hosted MCP over HTTP: default off, a restart keeps grants, a removed project strands them, logging out drops pending sign-ins`
 - Environment: Node, ephemeral port, temporary data directory and key, loopback fakes. No network.
 - Known gaps: Sessions are per server process lifetime plus the store; a restart keeps cookies valid because sessions are in the store.

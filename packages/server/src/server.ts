@@ -93,7 +93,10 @@ export class MusterServer {
     this.notifications = new NotificationBridge({ store: this.store, registry: () => this.registry, runtime: () => this.runtime, publicUrl: () => this.publicUrl(), log: this.log });
     this.runtimeDir = this.paths.runtime;
     this.hostedMcp = new HostedMcp({ store: this.store, secrets: this.secrets, audit: this.audit, callbackUrl: () => this.mcpCallbackUrl(),
-      projectExists: async id => !!this.runtime?.running && (await this.runtime.snapshot()).projects.some(p => p.id === id) });
+      projectExists: async id => {
+        if (!this.runtime?.running) throw new Error('Workspace lookup is temporarily unavailable.');
+        return (await this.runtime.snapshot(true)).projects.some(p => p.id === id);
+      } });
     this.registry = new ConnectorRegistry({ store: this.store, secrets: this.secrets, audit: this.audit, runner: null, publicUrl: () => this.publicUrl(), log: this.log });
   }
 

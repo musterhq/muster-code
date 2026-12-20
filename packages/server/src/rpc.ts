@@ -83,6 +83,9 @@ export async function dispatch(ctx: RpcContext, principal: Principal, command: u
   const { effective } = await memoryPreferences(ctx.store, user.id);
   checkMemoryCommand(name, effective);
   const output = await memoryAccess.run({ account: user.id, engine: effective }, () => ctx.runtime!.invoke(name, input));
+  if (name === 'project.delete' && (output as {deleted?:boolean})?.deleted === true) {
+    await ctx.hostedMcp?.forgetWorkspace((input as {id:string}).id);
+  }
   await afterCommand(ctx, user, name, input, output, startedAt);
   const filtered = filterOutput(view, name, output, snapshot);
   if (name === 'project.members.list' && filtered && typeof filtered === 'object') {
