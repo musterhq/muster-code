@@ -521,3 +521,15 @@ Boundaries:
 - Environment: Node with isolated local fixtures.
 - Known gaps: No live external accounts.
 - Evidence: UNVERIFIED
+
+<a id="mus-spec-19-1082d"></a>
+#### MUS-SPEC-19-1082D: Hosted MCP access is a per-account OAuth grant checked on every step (#1082)
+
+- Precondition: One shared MCP definition, a local fake service and issuer, two signed-in users with different workspace access, hosted MCP switched on.
+- Action: Connect, discover and call as each user; swap state, grant, user, workspace and secret row; change the endpoint; downgrade; revoke during a call; renew; restart.
+- Expected result: Each user only ever reaches their own account; every swap, downgrade and revoke is refused at discovery, call, renewal and delivery; a revoked call returns nothing and its token is revoked upstream; grants survive restart; transcripts, audit and logs hold no private result.
+- Test: `packages/server/tests/mcp-hosted.test.ts::two users share one definition and never share a session`
+- Test: `packages/server/tests/mcp-hosted.test.ts::swaps, downgrades, mid-call revocation and renewal fail closed`
+- Test: `packages/server/tests/mcp-hosted.test.ts::grants survive restart, pending sign-ins do not, and hosted MCP is off by default`
+- Environment: Node with loopback fake issuer and MCP service, in-memory store. No network.
+- Evidence: UNVERIFIED
