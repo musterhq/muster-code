@@ -1,5 +1,4 @@
 import {useSyncExternalStore} from 'react';
-import {hiddenSideChatIds} from './artifacts';
 import {chatSlot,type MenuAction} from '../shared/menu-protocol.ts';
 import {invoke} from './bridge';
 import {readChatSort} from './chatNavigation';
@@ -9,7 +8,7 @@ import {toggleTerminal} from './components/ProcessesTab';
 import {isSpotlightSearchOpen,openCommandPalette} from './components/SpotlightSearch';
 import {focusComposer} from './focus';
 import {transitionLayout} from './layoutMotion';
-import {chatOrder,installNavHistory,neighbourChat,type NavHistoryHandle} from './navHistory';
+import {chatOrder,installNavHistory,type NavHistoryHandle} from './navHistory';
 import {installSwipeNavigation} from './swipeNavigation';
 import {
   activeChat,closeTab,getState,notifyError,notifySuccess,openAppSettings,openAutomationsScreen,openHubScreen,openMemoryScreen,openProjectsScreen,type SettingsSection,
@@ -75,13 +74,6 @@ export function useRenameRequest():string|null {
 function announce(name:string,detail:Record<string,unknown>={}):boolean {
   return window.dispatchEvent(new CustomEvent(name,{detail,cancelable:true}));
 }
-function switchTo(step:1|-1):void {
-  const {snapshot,activeChatId}=getState();
-  if(!snapshot)return;
-  const side=hiddenSideChatIds();
-  const next=neighbourChat(chatOrder(snapshot,readChatSort(localStorage)).filter(chat=>!side.has(chat.id)),activeChatId,step);
-  if(next&&next.id!==activeChatId)void selectChat(next.id).then(()=>focusComposer());
-}
 async function copyLink(id:string):Promise<void> {
   try {await invoke('clipboard.write',{text:`muster://chat/${encodeURIComponent(id)}`});notifySuccess('Local chat link copied');}
   catch(error){notifyError(error);}
@@ -127,8 +119,7 @@ export function runMenuAction(action:MenuAction):void {
     case 'snooze-chat':if(chat){if(chat.snoozedUntil||chat.snoozeUntilActivity)void wakeChat(chat.id);else announce('muster:snooze-chat',{chatId:chat.id});}return;
     case 'archive-chat':if(chat)void updateChat(chat.id,{archived:!chat.archived});return;
     case 'copy-link':if(chat)void copyLink(chat.id);return;
-    case 'next-chat':switchTo(1);return;
-    case 'prev-chat':switchTo(-1);return;
+    case 'next-chat': case 'prev-chat': window.dispatchEvent(new Event(`muster:${action}`));return;
   }
 }
 

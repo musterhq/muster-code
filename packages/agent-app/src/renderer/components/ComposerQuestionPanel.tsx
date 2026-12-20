@@ -2,22 +2,23 @@ import { Check, ChevronDown, X } from 'lucide-react';
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { PendingQuestion, PendingQuestionData, TimelineItem } from '../../shared/protocol';
 import { invoke } from '../bridge';
-import { respondQuestion } from '../store';
+import { answerOnce, requestUnavailable, respondQuestion } from '../store';
+import { useStoreSelector } from '../useStore';
 import { pickQuestionOption, questionAnswer, questionOptionValue } from './composerMenus';
 
-/* Which chats answer questions in the composer (CS-B11-1). The timeline's own question card turns into a pointer
+/* Which individual questions are answered in the composer (CS-B11-1). The timeline's own question card turns into a pointer
  * while a composer panel hosts it, so the same question is never answerable in two places at once. */
 const hosts = new Map<string, number>();
 const hostListeners = new Set<() => void>();
 const hostChanged = () => { for (const listener of hostListeners) listener(); };
-function claimHost(chatId: string): () => void {
-  hosts.set(chatId, (hosts.get(chatId) ?? 0) + 1); hostChanged();
-  return () => { const left = (hosts.get(chatId) ?? 1) - 1; if (left > 0) hosts.set(chatId, left); else hosts.delete(chatId); hostChanged(); };
+function claimHost(itemId: string): () => void {
+  hosts.set(itemId, (hosts.get(itemId) ?? 0) + 1); hostChanged();
+  return () => { const left = (hosts.get(itemId) ?? 1) - 1; if (left > 0) hosts.set(itemId, left); else hosts.delete(itemId); hostChanged(); };
 }
 const subscribeHosts = (listener: () => void) => { hostListeners.add(listener); return () => { hostListeners.delete(listener); }; };
-/** True while this chat's composer shows the pending-question panel. */
-export function useQuestionHosted(chatId: string): boolean {
-  return useSyncExternalStore(subscribeHosts, () => hosts.has(chatId), () => false);
+/** True only for the item currently shown by a composer. */
+export function useQuestionHosted(itemId: string): boolean {
+  return useSyncExternalStore(subscribeHosts, () => hosts.has(itemId), () => false);
 }
 
 export interface QuestionFlow {
@@ -25,8 +26,10 @@ export interface QuestionFlow {
   answers: Record<string, string[]>; collapsed: boolean; responding: boolean; error: string;
   /** 1–9 (0-based `option`): single-select picks and auto-advances after 200 ms; multi-select toggles. */
   pick(option: number): void;
-  /** Next (or Submit on the last question). `typed` is the composer text, the custom answer; returns whether it was used. */
-  advance(typed: string): Promise<{ usedTyped: boolean }>;
+  /** Custom answers live only in this request, never in the message draft. */
+  typed: string;
+  type(value: string): void;
+  advance(): Promise<void>;
   previous(): void;
   dismiss(): Promise<void>;
   setCollapsed(value: boolean): void;
@@ -35,16 +38,25 @@ export interface QuestionFlow {
 /** State for the oldest pending question of a chat; null when nothing is waiting. */
 export function useQuestionFlow(chatId: string, pending: { item: TimelineItem; data: PendingQuestionData } | null): QuestionFlow | null {
   const id = pending?.item.id ?? '';
-  const [state, setState] = useState<{ id: string; index: number; answers: Record<string, string[]>; collapsed: boolean; responding: boolean; error: string }>({ id, index: 0, answers: {}, collapsed: false, responding: false, error: '' });
+  const empty = () => ({id, index: 0, answers: {} as Record<string, string[]>, custom: [] as string[], collapsed: false, responding: false, error: ''});
+  const [state, setState] = useState(empty);
   const advanceTimer = useRef(0);
-  const current = state.id === id ? state : { id, index: 0, answers: {}, collapsed: false, responding: false, error: '' };
+  const current = state.id === id ? state : empty();
   useEffect(() => { if (state.id !== id) setState(current); window.clearTimeout(advanceTimer.current); }, [id]);
-  useEffect(() => { if (!pending) return; return claimHost(chatId); }, [chatId, Boolean(pending)]);
+  const unavailable = useStoreSelector(state => !!id && requestUnavailable(state, id));
+  useEffect(() => { if (id) return claimHost(id); }, [chatId, id]);
   useEffect(() => () => window.clearTimeout(advanceTimer.current), []);
   if (!pending) return null;
   const { item, data } = pending, total = data.questions.length;
   const index = Math.min(current.index, total - 1), question = data.questions[index]!, last = index === total - 1;
-  const patch = (next: Partial<typeof current>) => setState(value => ({ ...(value.id === id ? value : current), ...next }));
+  const typed = current.custom[index] ?? '';
+  const responding = current.responding || unavailable;
+  const patch = (next: Partial<typeof current>) => setState(value => value.id === id ? { ...value, ...next } : value);
+  const withText = (text: string) => {
+    const custom = current.custom.slice();
+    custom[index] = text;
+    return custom;
+  };
   const submit = async (answers: Record<string, string[]>) => {
     const missing = data.questions.findIndex(entry => !(answers[entry.id]?.length));
     if (missing >= 0) { patch({ answers, index: missing, error: `Answer “${data.questions[missing]!.header || data.questions[missing]!.question}” first.` }); return; }
@@ -53,29 +65,33 @@ export function useQuestionFlow(chatId: string, pending: { item: TimelineItem; d
     if (!accepted) patch({ responding: false, error: 'The answer was not accepted. Your selections are kept.' });
   };
   return {
-    item, data, question, index, total, last, answers: current.answers, collapsed: current.collapsed, responding: current.responding, error: current.error,
+    item, data, question, index, total, last, typed, answers: current.answers, collapsed: current.collapsed, responding, error: current.error,
+    type(value) {
+      if (responding) return;
+      window.clearTimeout(advanceTimer.current);
+      patch({custom: withText(value), error: ''});
+    },
     pick(option) {
-      if (current.responding) return;
+      if (responding) return;
       const answers = pickQuestionOption(current.answers, question, option);
       if (!answers) return;
-      patch({ answers, error: '' });
+      patch({ answers, custom: withText(''), error: '' });
       window.clearTimeout(advanceTimer.current);
       if (!question.multiSelect && !last) advanceTimer.current = window.setTimeout(() => setState(value => value.id === id && value.index === index ? { ...value, index: index + 1 } : value), 200);
     },
-    async advance(typed) {
-      if (current.responding) return { usedTyped: false };
-      const answer = questionAnswer(current.answers, question, typed), usedTyped = Boolean(typed.trim()) && answer.length === 1 && answer[0] === typed.trim();
-      if (!answer.length) { patch({ error: question.options.length ? 'Pick an option (1–' + Math.min(9, question.options.length) + ') or type an answer.' : 'Type an answer first.' }); return { usedTyped: false }; }
+    async advance() {
+      if (responding) return;
+      const answer = questionAnswer(current.answers, question, typed);
+      if (!answer.length) { patch({ error: question.options.length ? 'Pick an option (1–' + Math.min(9, question.options.length) + ') or type an answer.' : 'Type an answer first.' }); return; }
       const answers = { ...current.answers, [question.id]: answer };
       window.clearTimeout(advanceTimer.current);
-      if (!last) { patch({ answers, index: index + 1, error: '' }); return { usedTyped }; }
+      if (!last) { patch({ answers, index: index + 1, error: '' }); return; }
       await submit(answers);
-      return { usedTyped };
     },
     previous() { if (index > 0) { window.clearTimeout(advanceTimer.current); patch({ index: index - 1, error: '' }); } },
     async dismiss() {
       patch({ responding: true, error: '' });
-      try { await invoke('question.dismiss', { id: item.id }); }
+      try { await answerOnce(item.id, () => invoke('question.dismiss', { id: item.id })); }
       catch (cause) { patch({ responding: false, error: cause instanceof Error ? cause.message : 'The question could not be dismissed.' }); }
     },
     setCollapsed(collapsed) { patch({ collapsed }); },
@@ -83,8 +99,8 @@ export function useQuestionFlow(chatId: string, pending: { item: TimelineItem; d
 }
 
 /** T3's pending-input panel in the goal-strip slot above the card: header, i/N, collapse, Dismiss, 1–9 options, Previous / Next·Submit. */
-export function ComposerQuestionPanel({ flow, typed, onNext, onFocusInput }: { flow: QuestionFlow; typed: string; onNext(): void; onFocusInput(): void }): React.ReactElement {
-  const { question, index, total, last, collapsed } = flow;
+export function ComposerQuestionPanel({ flow, onNext, onFocusInput }: { flow: QuestionFlow; onNext(): void; onFocusInput(): void }): React.ReactElement {
+  const { question, index, total, last, collapsed, typed } = flow;
   const chosen = flow.answers[question.id] ?? [];
   const custom = typed.trim() && (question.allowCustomAnswer || !question.options.length);
   return <section className={`composer-question${collapsed ? ' is-collapsed' : ''}`} data-testid="composer-question" aria-label="Question from the agent">

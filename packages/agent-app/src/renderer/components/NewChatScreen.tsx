@@ -1,3 +1,4 @@
+import {usePastedKeys} from './PastedKeys';
 import {ArrowUp,Brain,Check,ChevronDown,CircleAlert,Cpu,FolderKanban,FolderOpen,Goal as GoalGlyph,Layers,Lightbulb,LoaderCircle,MessageCircle,Mic,PenLine,Plus,Search,SquareTerminal} from 'lucide-react';
 import {Menu} from '@base-ui/react/menu';
 import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
@@ -161,6 +162,7 @@ export function NewChatScreen():React.ReactElement {
     return()=>{live=false;};
   },[toolMenu]);
   const projectId=current.target.projectId;
+  const keys=usePastedKeys(folderId??'new',projectId);
   // F9: chat.defaults is exactly what chat.create resolves (Project → user default → built-in); re-asked when the
   // target or the user's default-model setting changes, or once providers load (a gone provider is skipped).
   const userDefaultModel=JSON.stringify(state.settings['general.defaultModel']??null);
@@ -279,7 +281,8 @@ export function NewChatScreen():React.ReactElement {
         else if(command.id==='access')setToolMenu('access');
       }}];
   });
-  const slashRows:MenuRow[]=!slash?[]:buildSlashRows(slash.query,skills,skill=>insertChip(skillChip(skill),{start:slash.start,end:caret}),commandRows);
+  const slashRows:MenuRow[]=!slash?[]:buildSlashRows(slash.query,skills,skill=>insertChip(skillChip(skill),{start:slash.start,end:caret}),commandRows,
+    slash.start===0 ? {commands:providers.find(p=>p.id===createdModel.providerId)?.slashCommands,insert:token=>replaceRange(0,caret,token)} : undefined);
   const mentionRange=mention?{start:mention.start,end:caret}:undefined;
   const mentionRows:MenuRow[]=!mention?[]:buildMentionRows({
     query:mention.query,files:mentionEntries.entries??[],plugins,
@@ -468,6 +471,7 @@ export function NewChatScreen():React.ReactElement {
     <div ref={composerRoot} className="composer new-chat-composer" aria-busy={busy}>
       {attachments.length>0&&<div className="composer-attachments"><AttachmentStrip chatId={undefined} items={attachments} onRemove={removeAttachment} onRetry={()=>{}}
         onOpen={item=>{if(!sketches.current.has(item.localId))return false;openSketch(item.localId);return true;}}/></div>}
+      {keys.review}
       <ProviderUsageWarning providerId={createdModel.providerId || undefined}/>
       {attachments.some(item=>item.kind==='image')&&imageBlindModel(providers,createdModel.providerId,createdModel.id)&&<p className="composer-image-warning" role="status" data-testid="image-blind-warning">{imageBlindWarning(imageBlindModel(providers,createdModel.providerId,createdModel.id)!)}</p>}
       <div className={`composer-field${tokenRanges.length?' has-chips':''}`}>
@@ -478,7 +482,7 @@ export function NewChatScreen():React.ReactElement {
           onChange={event=>{setCaret(event.target.selectionStart);setSelection({start:event.target.selectionStart,end:event.target.selectionEnd});setDismissed(null);setNewChatText(event.target.value);}}
           onSelect={event=>{const {selectionStart:start,selectionEnd:end}=event.currentTarget;setCaret(start===end?start:-1);setSelection({start,end});}}
           onScroll={event=>{if(mirror.current)mirror.current.scrollTop=event.currentTarget.scrollTop;}}
-          onKeyDown={onKeyDown}/>
+          onPaste={keys.intercept} onKeyDown={onKeyDown}/>
       </div>
       <input ref={fileInput} type="file" multiple hidden tabIndex={-1} aria-hidden="true" onChange={event=>{addFiles(Array.from(event.target.files??[]));event.target.value='';}}/>
       {(slash||mention)&&<div data-testid="new-chat-popover" className={`composer-popover composer-caret-popover is-${slash?'slash':'mention'}`}>

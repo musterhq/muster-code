@@ -91,6 +91,7 @@ import {useDragReorder,useReorderAutoscroll,type ItemDragProps} from './useDragR
 import {compactAge,exactTime,relativeLabel} from '../relativeTime';
 import './sidebar-disclosure.css';
 import './sidebar-agent.css';
+import {EnvironmentFilter, RecentChats, useEnvironmentFilter} from './RecentChats';
 import {useProcessSummary} from '../processSummary';
 import {isActiveProcess} from '../../shared/process-protocol';
 import {invoke} from '../bridge';
@@ -132,7 +133,8 @@ function ChatRowImpl({ chat, titleHint, now, tabbable, onFocusRow, selected, sel
   const activeId = useStoreSelector(state => state.activeChatId);
   const active = !drafting && activeId === chat.id;
   const activeProcesses = processSummary?.sessions.filter(session => session.chatId === chat.id && isActiveProcess(session.status)).length ?? 0;
-  const pendingAttention = useStoreSelector(state => state.snapshot?.attention?.chats.find(item => item.chatId === chat.id)?.requests.length ?? 0);
+  const requests = useStoreSelector(state => state.snapshot?.attention?.chats.find(item => item.chatId === chat.id)?.requests);
+  const pendingAttention = requests?.length ?? 0;
   const folder = useStoreSelector(state => state.snapshot?.folders.find(item => item.id === chat.folderId));
   // An unsent draft shows at once from the composer, before the runtime echoes it back.
   const hasDraft = useStoreSelector(state => { const local = state.composerDrafts[chat.id]; return local ? local.text.length > 0 : Boolean(chat.draft); });
@@ -210,7 +212,7 @@ function ChatRowImpl({ chat, titleHint, now, tabbable, onFocusRow, selected, sel
             if(event.key==='ContextMenu'||(event.shiftKey&&event.key==='F10')){event.preventDefault();const rect=event.currentTarget.getBoundingClientRect();void showNativeMenu(rect.left,rect.bottom);}
             else if(event.key==='F2'){event.preventDefault();beginRename();}
           }}
-          onClick={event => { if(event.metaKey||event.ctrlKey||event.shiftKey){event.preventDefault();onRowClick(chat.id,event);return;} onRowClick(chat.id,event); closeNewChat(); if(getState().activeChatId!==chat.id||getState().screen!=='work')void selectChat(chat.id); }}
+          onClick={event => { if(event.metaKey||event.ctrlKey||event.shiftKey){event.preventDefault();onRowClick(chat.id,event);return;} onRowClick(chat.id,event); closeNewChat(); if(pendingAttention||getState().activeChatId!==chat.id||getState().screen!=='work')void selectChat(chat.id,requests?.[0]?.itemId); }}
           onDoubleClick={event=>{event.preventDefault();beginRename();}}
         >
           <StatusDot status={rowStatus} unread={chat.unread} />
@@ -218,9 +220,9 @@ function ChatRowImpl({ chat, titleHint, now, tabbable, onFocusRow, selected, sel
             {chat.title}
           </span>
           {titleHint&&<span className="chat-title-hint" title={titleHint}>{titleHint}</span>}
-          {(activeProcesses > 0 || pendingAttention > 0) && <span className="chat-row-status" aria-label={[activeProcesses ? `${plural(activeProcesses, 'local command')} running` : '', pendingAttention ? `${plural(pendingAttention, 'request')} need input` : ''].filter(Boolean).join(', ')} title={[activeProcesses ? `${activeProcesses} running` : '', pendingAttention ? `${pendingAttention} need input` : ''].filter(Boolean).join(' · ')}>
+          {(activeProcesses > 0 || pendingAttention > 0) && <span className="chat-row-status" aria-label={[activeProcesses ? `${plural(activeProcesses, 'local command')} running` : '', pendingAttention ? `Needs you: ${plural(pendingAttention, 'request')}` : ''].filter(Boolean).join(', ')} title={[activeProcesses ? `${activeProcesses} running` : '', pendingAttention ? `${pendingAttention} need input` : ''].filter(Boolean).join(' · ')}>
             {activeProcesses > 0 && <span className="chat-running-badge" aria-hidden="true">{activeProcesses}</span>}
-            {pendingAttention > 0 && <span className="chat-attention-badge" aria-hidden="true">{pendingAttention}</span>}
+            {pendingAttention > 0 && <span className="chat-attention-badge" aria-hidden="true">Needs you · {pendingAttention}</span>}
           </span>}
           {hasDraft && <span className="chat-draft-dot" title="Unsent draft" />}
         </PreviewCard.Trigger>
@@ -343,7 +345,9 @@ export function Sidebar(): React.ReactElement {
   // WRK-13: side chats live in the right pane until promoted; the sidebar leaves them out.
   const hiddenSide = useHiddenSideChats();
   useEffect(ensureArtifactSync, []);
-  const snapshot = useMemo(() => state.snapshot && hiddenSide.size && state.snapshot.chats.some(chat => hiddenSide.has(chat.id)) ? {...state.snapshot, chats: state.snapshot.chats.filter(chat => !hiddenSide.has(chat.id))} : state.snapshot, [state.snapshot, hiddenSide]);
+  const base = useMemo(() => state.snapshot && hiddenSide.size && state.snapshot.chats.some(chat => hiddenSide.has(chat.id)) ? {...state.snapshot, chats: state.snapshot.chats.filter(chat => !hiddenSide.has(chat.id))} : state.snapshot, [state.snapshot, hiddenSide]);
+  const {filtered:snapshot, excluded, setExcluded} = useEnvironmentFilter(base);
+  useEffect(()=>setSelection(clearSelection()),[excluded]);
 
   useLayoutEffect(()=>{
     if(!snapshot)return;
@@ -549,12 +553,14 @@ export function Sidebar(): React.ReactElement {
 
   return (
     <div className="nav-inner">
+      <RecentChats chats={snapshot.chats} active={state.activeChatId}/>
       <CloneRepositorySheet/>
       <div className="nav-brand-row">
       <button type="button" className="nav-brand" aria-label="Muster home" title="Home" onClick={newChatHere}>
         <BrandMark size={20} />
         <span className="nav-brand-word">Muster</span>
       </button>
+        <EnvironmentFilter excluded={excluded} setExcluded={setExcluded}/>
         <Menu.Root><Tip label={`Sort chats: ${sort==='recent'?'Recent activity':sort==='name'?'Name':'Active first'}`}><Menu.Trigger className="icon-button nav-sort-trigger" aria-label="Sort chats"><ListFilter size={14}/></Menu.Trigger></Tip><Menu.Portal><Menu.Positioner side="bottom" align="end" sideOffset={4} className="chat-menu-positioner"><Menu.Popup className="ui-menu chat-menu"><Menu.RadioGroup value={sort} onValueChange={value=>{if(isChatSort(value))setSort(value);}}>{([['recent','Recent activity'],['name','Name'],['active','Active first']] as const).map(([value,label])=><Menu.RadioItem key={value} value={value}><span className="chat-sort-check">{sort===value&&<Check size={14}/>}</span><span>{label}</span></Menu.RadioItem>)}</Menu.RadioGroup></Menu.Popup></Menu.Positioner></Menu.Portal></Menu.Root>
         <Tip label="Search chats" shortcut="⌘K"><button className="icon-button" aria-label="Search chats" type="button" onClick={()=>openSpotlightSearch()}><Search size={16}/></button></Tip>
       </div>

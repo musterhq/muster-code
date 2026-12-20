@@ -1,36 +1,37 @@
-import {useState} from 'react';
+import {useRef,useState} from 'react';
 import {Popover} from '@base-ui/react/popover';
 import {ArrowUpRight, BellDot} from 'lucide-react';
 import type {PendingAttentionSummary} from '../../shared/attention-protocol';
 import {selectChat} from '../store';
+import {closeNewChat} from '../newChatDraft';
 import {useStoreSelector} from '../useStore';
 import './pending-attention.css';
-import { plural } from '../../shared/wording.ts';
 
-export function PendingAttentionList({attention, onOpenTask}: {attention?: PendingAttentionSummary; onOpenTask(chatId:string):void}) {
+export function PendingAttentionList({attention, onOpenTask}: {attention?: PendingAttentionSummary; onOpenTask(chatId:string,itemId:string):void}) {
   if (!attention?.totalRequests) return null;
   return <section className="pending-attention" aria-label="Tasks needing input">
-    <div className="pending-attention__heading"><BellDot size={14} aria-hidden="true"/><strong>Needs input</strong><span role="status" aria-live="polite" aria-atomic="true">{attention.totalRequests} pending</span></div>
+    <div className="pending-attention__heading"><BellDot size={14} aria-hidden="true"/><strong>Needs you</strong><span role="status" aria-live="polite" aria-atomic="true">{attention.totalRequests} pending</span></div>
     <p>Open a task to review and answer.</p>
-    <ul>{attention.chats.map(chat => {
-      const counts = [chat.approvalCount ? `${plural(chat.approvalCount, 'approval')}` : '', chat.questionCount ? `${plural(chat.questionCount, 'question')}` : ''].filter(Boolean).join(' · ');
-      return <li key={chat.chatId}><button type="button" onClick={() => onOpenTask(chat.chatId)} aria-label={`Open task ${chat.chatTitle}: ${counts}`}>
-        <span className="pending-attention__task"><strong title={chat.chatTitle}>{chat.chatTitle}</strong><span>{counts}</span></span><ArrowUpRight size={14} aria-hidden="true"/>
+    <ul>{attention.chats.map(chat => chat.requests.map((request,index) => {
+      const label = chat.requests.length>1 ? `${request.sourceLabel} · ${index+1} of ${chat.requests.length}` : request.sourceLabel;
+      return <li key={request.itemId}><button type="button" onClick={() => onOpenTask(chat.chatId,request.itemId)} aria-label={`Open task ${chat.chatTitle}: ${label}`}>
+        <span className="pending-attention__task"><strong title={chat.chatTitle}>{chat.chatTitle}</strong><span>{label}</span></span><ArrowUpRight size={14} aria-hidden="true"/>
       </button></li>;
-    })}</ul>
+    }))}</ul>
   </section>;
 }
 
-/** Opens the source task. It does not promise scrolling to a particular item. */
-export function PendingAttentionControl({attention, onOpenTask}: {attention?:PendingAttentionSummary; onOpenTask(chatId:string):void}) {
+/** Escape returns to the bell. A selection hands focus to the destination row. */
+export function PendingAttentionControl({attention, onOpenTask}: {attention?:PendingAttentionSummary; onOpenTask(chatId:string,itemId:string):void}) {
   const [open,setOpen] = useState(false);
+  const navigating=useRef(false);
   if (!attention?.totalRequests) return null;
-  return <Popover.Root open={open} onOpenChange={setOpen}>
-    <Popover.Trigger className="pending-attention-trigger" aria-label={`${attention.totalRequests} requests need input`} title="Tasks needing input"><BellDot size={16} aria-hidden="true"/><span>{attention.totalRequests}</span></Popover.Trigger>
+  return <Popover.Root open={open} onOpenChange={next=>{if(next)navigating.current=false;setOpen(next);}}>
+    <Popover.Trigger className="pending-attention-trigger" aria-label={attention.totalRequests===1?'1 request needs input':`${attention.totalRequests} requests need input`} title="Tasks needing input"><BellDot size={16} aria-hidden="true"/><span>{attention.totalRequests}</span></Popover.Trigger>
     <Popover.Portal><Popover.Positioner side="bottom" align="end" sideOffset={8} className="pending-attention-positioner">
-      <Popover.Popup className="pending-attention-popup" data-native-preview-overlay>
+      <Popover.Popup className="pending-attention-popup" data-native-preview-overlay finalFocus={()=>!navigating.current}>
         <Popover.Title className="pending-attention-popup__title">Tasks needing input</Popover.Title>
-        <PendingAttentionList attention={attention} onOpenTask={chatId => {setOpen(false); onOpenTask(chatId);}}/>
+        <PendingAttentionList attention={attention} onOpenTask={(chatId,itemId) => {navigating.current=true; setOpen(false); onOpenTask(chatId,itemId);}}/>
       </Popover.Popup>
     </Popover.Positioner></Popover.Portal>
   </Popover.Root>;
@@ -38,5 +39,5 @@ export function PendingAttentionControl({attention, onOpenTask}: {attention?:Pen
 export function PendingAttention() {
   const attention = useStoreSelector(state => state.snapshot?.attention);
   // Unmount the control on zero, so a later request cannot reopen an old popup.
-  return attention?.totalRequests ? <PendingAttentionControl attention={attention} onOpenTask={chatId => { void selectChat(chatId); }}/> : null;
+  return attention?.totalRequests ? <PendingAttentionControl attention={attention} onOpenTask={(chatId,itemId) => { closeNewChat(); void selectChat(chatId,itemId); }}/> : null;
 }

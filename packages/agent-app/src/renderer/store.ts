@@ -22,7 +22,9 @@ import type {ReviewBaseline} from '../shared/domains/review-protocol';
 import {reviewBaselineFor} from './reviewState';
 import type {ScopedComputerRef} from '../shared/scoped-computer-protocol';
 import {SETTING_DEFAULTS,normalizeSettings,type AppSettings,type SettingKey} from '../shared/domains/settings-protocol';
-import {browserURL} from '../shared/browser-protocol';
+import {browserScopeProfile, browserURL} from '../shared/browser-protocol';
+import {isRemoteFolderPath} from '../shared/domains/remote-protocol';
+import {isLoopbackHost, previewUrl} from '../shared/preview';
 import type {AutomationView} from '../shared/domains/automations-protocol';
 import {filePresentation} from './components/filePresentation';
 import {cleanIpcError, isNotGitRepository} from './components/resourceErrors';
@@ -121,6 +123,9 @@ export interface AppState {
   boot: Loadable<true>;
   snapshot: Snapshot | null;
   activeChatId: string | null;
+  /** One-shot, renderer-only destination. Object identity distinguishes repeated clicks. */
+  pendingJump?: {chatId: string; itemId: string};
+  answering?: ReadonlySet<string>;
   timelines: Record<string, Loadable<TimelineItem[]>>;
   /** Latest context-window telemetry per chat; live events overwrite restored rows. */
   contextTelemetry: Record<string, ContextTelemetry>;
@@ -285,6 +290,12 @@ export function subscribeStore(listener: () => void): () => void {
 function set(patch: Partial<AppState>): void {
   const priorScope = state.workspaceScope;
   const nextState = { ...state, ...patch };
+  const jump = nextState.pendingJump;
+  if (jump && (nextState.activeChatId !== jump.chatId || nextState.screen !== 'work' ||
+    (('snapshot' in patch || 'pendingJump' in patch) && !nextState.snapshot?.attention?.chats.some(chat =>
+      chat.chatId === jump.chatId && chat.requests.some(request => request.itemId === jump.itemId))))) {
+    nextState.pendingJump = undefined;
+  }
   const nextScope = workspaceScope(nextState.snapshot, nextState.activeChatId, priorScope);
   const scopeChanged = priorScope !== nextScope;
   if (scopeChanged) {
@@ -460,8 +471,9 @@ export async function boot(): Promise<void> {
     if (refreshingFocus) return;
     refreshingFocus = true;
     if (state.automations.phase !== 'idle') void loadAutomations(true);
+    const revision = snapshotRevision();
     void invoke('app.snapshot', undefined).then(snapshot => {
-      applySnapshot(snapshot);
+      if (revision === snapshotRevision()) applySnapshot(snapshot);
       const id = state.activeChatId;
       if (!id) return;
       const replica = timelineReplicas.get(id);
@@ -504,8 +516,10 @@ export async function boot(): Promise<void> {
     else if (event.type === 'automationsChanged') set({automations: {phase: 'ready', value: event.automations}});
   });
   try {
+    // A push delivered while the initial pull was in flight already won.
+    const revision = snapshotRevision();
     const snapshot = await invoke('app.snapshot', undefined);
-    applySnapshot(snapshot);
+    if (revision === snapshotRevision()) applySnapshot(snapshot);
     set({ boot: { phase: 'ready', value: true } });
     void loadSettings();
     syncResourceWatches();
@@ -537,7 +551,12 @@ function applySnapshot(snapshot: Snapshot): void {
       : (snapshot.activeChatId ?? snapshot.chats.find((c) => !c.archived)?.id ?? null);
   // Drafts live in `composerDrafts` only (consumers read them from there); snapshot chats keep the
   // persisted text so a keystroke never rebuilds `snapshot`.
-  set({ snapshot: shareSnapshot(state.snapshot, snapshot), activeChatId });
+  let answering = state.answering;
+  if (answering?.size && snapshot.attention) {
+    const live = new Set(snapshot.attention.chats.flatMap(chat => chat.requests.map(r => r.itemId)));
+    answering = new Set([...answering].filter(id => live.has(id)));
+  }
+  set({ snapshot: shareSnapshot(state.snapshot, snapshot), activeChatId, answering });
   if (activeChatId && !state.timelines[activeChatId]) void loadTimeline(activeChatId);
   if (activeChatId) void loadContextTelemetry(activeChatId);
 }
@@ -560,9 +579,15 @@ export function defaultNewChatTarget():ChatTarget {return newChatTarget(activeCh
 // ---------------------------------------------------------------------------
 // Chats
 
-export async function selectChat(id: string): Promise<void> {
+export function consumePendingJump(jump: NonNullable<AppState['pendingJump']>): boolean {
+  if (state.pendingJump !== jump) return false;
+  set({pendingJump: undefined});
+  return true;
+}
+
+export async function selectChat(id: string, itemId?: string): Promise<void> {
   timelineAccess.set(id, ++timelineAccessSequence);
-  set({ activeChatId: id, screen: 'work' });
+  set({ activeChatId: id, screen: 'work', pendingJump: itemId ? {chatId: id, itemId} : undefined });
   void loadContextTelemetry(id);
   await readTimeline(id, true);
 }
@@ -883,9 +908,29 @@ export async function stopChat(id: string): Promise<void> {
   }
 }
 
+// A virtual row can unmount while IPC is in flight. Keep only IDs, never answers.
+// Older runtimes omit attention entirely; they still enforce authority at invocation.
+export function requestUnavailable(current: AppState, id: string): boolean {
+  const live = current.snapshot?.attention;
+  return !!current.answering?.has(id) || (!!live && !live.chats.some(c => c.requests.some(r => r.itemId === id)));
+}
+
+export async function answerOnce(id: string, action: () => Promise<unknown>): Promise<void> {
+  if (requestUnavailable(state, id)) throw new Error('This request is no longer available.');
+  set({answering: new Set(state.answering).add(id)});
+  try {
+    await action();
+  } catch (cause) {
+    const answering = new Set(state.answering);
+    answering.delete(id);
+    set({answering});
+    throw cause;
+  }
+}
+
 export async function respondApproval(id: string, decision: ApprovalDecision): Promise<void> {
   try {
-    await invoke('approval.respond', { id, approved: decision !== 'decline', decision });
+    await answerOnce(id, () => invoke('approval.respond', { id, approved: decision !== 'decline', decision }));
   } catch (cause) {
     notifyError(cause);
   }
@@ -893,7 +938,7 @@ export async function respondApproval(id: string, decision: ApprovalDecision): P
 
 export async function respondQuestion(id: string, answers: Record<string, {answers: string[]}>): Promise<boolean> {
   try {
-    await invoke('question.respond', { id, answers });
+    await answerOnce(id, () => invoke('question.respond', { id, answers }));
     return true;
   } catch (cause) {
     notifyError(cause);
@@ -1226,9 +1271,44 @@ function folderName(folderId: string): string {
   return state.snapshot?.folders.find(folder => folder.id === folderId)?.name ?? 'Repository';
 }
 
+// Adapted from openTerminalLinkInPreview (7d83e0ca). Copyright (c) 2026 T3 Tools Inc., MIT.
+// Terminal links belong to the source workspace. A remote loopback address must never
+// accidentally navigate to the same port on this machine, even on an offline retry.
+export async function openTerminalLink(chatId: string, raw: string): Promise<void> {
+  const chat = activeChat();
+  if (!chat || chat.id !== chatId || state.screen !== 'work') return;
+  const target = previewUrl(raw);
+  if (!target) { notifyError('Only HTTP and HTTPS links without embedded credentials can open here.'); return; }
+  const folder = state.snapshot?.folders.find(item => item.id === chat.folderId);
+  if (chat.folderId && !folder) { notifyError('This terminal’s folder is unavailable.'); return; }
+  const url = new URL(target);
+  const scope = state.workspaceScope;
+  const current = () => state.workspaceScope === scope && state.screen === 'work' && activeChat()?.id === chatId &&
+    (!folder || state.snapshot?.folders.some(f => f.id === folder.id && f.path === folder.path));
+  const host = url.hostname.replace(/\.$/, '');
+  const forwarded = folder && isRemoteFolderPath(folder.path) && (isLoopbackHost(host) || host.endsWith('.localhost'));
+  if (forwarded) {
+    const port = Number(url.port || (url.protocol === 'https:' ? 443 : 80));
+    const result = await invoke('remote.forward.list', {folderId: folder.id}).catch(() => undefined);
+    if (!current()) return;
+    const local = result?.forwards.find(f => f.remotePort === port)?.localPort;
+    if (!local || !Number.isInteger(local) || local < 1 || local > 65535) {
+      notifyError(`Forward port ${port} for this remote folder before opening the link.`);
+      return;
+    }
+    url.hostname = '127.0.0.1';
+    url.port = String(local);
+  }
+  const browserProfileId = browserScopeProfile(chat);
+  const existing = state.tabs.find(t => t.kind === 'browser' && t.url === url.href && t.chatId === chatId && t.browserProfileId === browserProfileId);
+  if (existing) { activateTab(existing.id); return; }
+  // A forwarded port can be reassigned between sessions. Never restore it as a local address.
+  openTab({id:`browser:${forwarded ? 'forward-' : ''}${crypto.randomUUID()}`,kind:'browser',chatId,browserProfileId,url:url.href,title:'Browser'});
+}
+
 export function openBrowserTab(url = 'about:blank'): void {
   try { url = browserURL(url); } catch(error) { notifyError(error); return; }
-  const existing = url !== 'about:blank' && state.tabs.find(t => t.kind === 'browser' && t.url === url);
+  const existing = url !== 'about:blank' && state.tabs.find(t => t.kind === 'browser' && !t.chatId && t.url === url);
   if (existing) { activateTab(existing.id); return; }
   openTab({id:`browser:${crypto.randomUUID()}`,kind:'browser',browserProfileId:'personal',url,title:'Browser'});
 }

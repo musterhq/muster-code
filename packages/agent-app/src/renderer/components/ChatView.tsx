@@ -26,7 +26,7 @@ import {
 import {invoke} from '../bridge';
 import {editResend,forkChat,retryTarget,retryTurn,turnEnd} from '../messageActions';
 import {useEventLoad} from '../orgHooks';
-import {notifyError,notifySuccess} from '../store';
+import {consumePendingJump,notifyError,notifySuccess} from '../store';
 import { useStoreSlice } from '../useStore';
 import {findMentionSpans} from '../mentionChips';
 import {resolveToolPath} from './toolPresentation';
@@ -390,6 +390,23 @@ export function Timeline({ items, chatId, onScrolled, running, planMode=false }:
     if(rowsRef.current.length)virtualizer.scrollToIndex(rowsRef.current.length-1,{align:'end',behavior:'auto'});
   },[chatId,virtualizer,saveReadingPosition]);
   useEffect(()=>()=>{if(navigationFrame.current!==undefined)cancelAnimationFrame(navigationFrame.current);},[]);
+  // Wait for both the replica and the virtual row. A one-off DOM event can arrive
+  // before either exists; focusing the row (not Approve) keeps Enter harmless.
+  const jump=useStoreSelector(state=>state.pendingJump?.chatId===chatId?state.pendingJump:undefined);
+  const targetIndex=jump?rowIndexes.get(jump.itemId):undefined;
+  const target=targetIndex===undefined?undefined:rows[targetIndex];
+  const actionable=target&&(target.kind==='approval'||target.kind==='question')&&target.status==='pending';
+  useLayoutEffect(()=>{
+    if(!jump||!actionable)return;
+    saved.current=null;
+    saveReadingPosition();
+    goToAnchor({itemId:jump.itemId,offset:0});
+  },[jump,actionable,targetIndex,saveReadingPosition,goToAnchor]);
+  useLayoutEffect(()=>{
+    if(!jump||!actionable)return;
+    const node=scrollRef.current?.querySelector<HTMLElement>(`.timeline-row[data-index="${targetIndex}"]`);
+    if(node?.dataset.itemId===jump.itemId && consumePendingJump(jump))node.focus({preventScroll:true});
+  });
   useLayoutEffect(()=>{
     const anchor=saved.current;
     if(!anchor)return;
@@ -455,6 +472,7 @@ export function Timeline({ items, chatId, onScrolled, running, planMode=false }:
             key={v.key}
             data-index={v.index}
             data-item-id={row.id}
+            tabIndex={row.kind==='approval'||row.kind==='question'?-1:undefined}
             ref={virtualizer.measureElement}
             className={hidden?'timeline-row is-folded':`timeline-row${continues?' is-reply-continuation':''}${continued?' has-reply-continuation':''}`}
             data-kind={row.kind}

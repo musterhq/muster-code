@@ -56,7 +56,7 @@ const props={owner:'browser:one',profileId:'personal',onUrlChange:(url:string)=>
 root.render(<BrowserTab {...props}/>);await delay(60);
 // BrowserTab is split into its own chunk; a slow runner can take longer than the first delay to load it.
 for(let end=Date.now()+5000;Date.now()<end&&!errors.length&&!/Browse a website/.test(document.body.textContent??'');)await delay(20);
-assert.deepEqual(errors,[]);
+assert.equal(errors.length,0,String(errors[0]??''));
 assert.match(document.body.textContent!,/Browse a website/);
 // The store records 'personal'; the tab binds to the active chat's folder profile and remembers it.
 assert.equal(calls.find(call=>call.command==='browser.open')?.input.profileId,'folder-repo');
@@ -152,5 +152,5 @@ assert.equal(JSON.parse(storage.get('muster.browserProfiles')!)['browser:one'],'
 root.unmount();await delay(20);
 assert.equal(calls.at(-1)?.command,'browser.hide');
 assert.equal(calls.some(call=>call.command==='browser.close'),false,'unmount hides; only explicit parent tab close destroys history');
-assert.equal(listeners.size,storeListeners);assert.deepEqual(errors,[]);
+assert.equal(listeners.size,storeListeners);assert.equal(errors.length,0,String(errors[0]??''));
 console.log('Browser component checks passed: navigation controls, scoped profile binding and switching, state reconciliation, overlay/active gating, console, viewport, pick/capture into chat, downloads, certificate interstitial, lease remount and hide-only cleanup.');

@@ -41,6 +41,7 @@ Boundaries:
 | [MUS-SPEC-15-147D](15-settings-and-themes.md#mus-spec-15-147d) | Settings › Environments lists the config hosts with an Add button, shows a host waiting for its key with the fingerprint and a Trust button, sends the shown fingerprint, and offers a folder path field for a connected host. | [`the SSH workspaces panel adds a config host and shows the fingerprint before trusting`](../../../packages/agent-app/tests/ssh-workspaces-147-dom.tsx) |
 | [MUS-SPEC-15-147E](15-settings-and-themes.md#mus-spec-15-147e) | Trust asks ssh again before writing anything: a changed key is refused after a disconnect and after a restart, Muster’s known_hosts keeps the old key and nothing connects; a host behind a jump host is refused instead of scanned directly. | [`a changed host key is refused after a disconnect or a restart, and a jump host is never scanned directly`](../../../packages/agent-app/tests/ssh-workspaces-147.test.ts) |
 | [MUS-SPEC-15-147F](15-settings-and-themes.md#mus-spec-15-147f) | The choice defaults to the host’s own login and says Muster sends no key; choosing your key calls remote.hosts.agentCredentials and says it goes as a variable for that run only. | [`agents on a host sign in with the host’s own login unless you choose to pass your key`](../../../packages/agent-app/tests/ssh-workspaces-147-dom.tsx) |
+| [MUS-SPEC-15-975A](15-settings-and-themes.md#mus-spec-15-975a) | Mask streamed text and editable fields without replacing their contents. | [`screen sharing masks streamed text and fields without rewriting them`](../../../packages/agent-app/tests/settings-shell.tsx) |
 
 ### Built-in themes
 
@@ -332,4 +333,15 @@ Boundaries:
 - Test: `packages/agent-app/tests/settings-shell.tsx::appearance previews the selected themes before opening the palette`
 - Environment: Renderer test.
 - Known gaps: Native hardware.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-15-975a"></a>
+#### MUS-SPEC-15-975A: Mask sensitive text for screen sharing
+
+- Precondition: The window contains rich text, code, and an editable field.
+- Action: Enable the General setting, type into a field, append streamed text, then disable it.
+- Expected result: Recognizable sensitive text is covered, including split inline tokens. Values, selection content, syntax spans and unrelated Find highlights remain intact. Turning it off removes the mask and observers.
+- Test: `packages/agent-app/tests/settings-shell.tsx::screen sharing masks streamed text and fields without rewriting them`
+- Environment: Renderer fixture with synthetic values.
+- Known gaps: Best effort, not redaction; native browser surfaces, images and other windows are outside this renderer.
 - Evidence: UNVERIFIED

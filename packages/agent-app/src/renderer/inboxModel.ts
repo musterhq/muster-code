@@ -16,7 +16,7 @@ import { decisionOverdue, type InboxMeta } from '../shared/domains/work-protocol
 import { isRoutineTrigger } from './runsModel.ts';
 
 export type InboxBucket = keyof typeof INBOX_BUCKETS;
-export type InboxAction = { kind: 'chat'; chatId: string } | { kind: 'task'; taskId: string; requestId?:string } | { kind: 'agent'; agentId: string } | { kind: 'none' };
+export type InboxAction = { kind: 'chat'; chatId: string; itemId?: string } | { kind: 'task'; taskId: string; requestId?:string } | { kind: 'agent'; agentId: string } | { kind: 'none' };
 export interface ActivityItem {
   id: string; bucket: InboxBucket; title: string; why: string; at: string; group: string; unread: boolean;
   source: 'chat' | 'muster' | 'paperclip'; kind: string; action: InboxAction;
@@ -51,8 +51,16 @@ export function buildActivity(app: Pick<Snapshot, 'chats' | 'folders' | 'project
     if (chat.archived || taskChats.has(chat.id)) continue;
     const attention = asking.get(chat.id), group = groupOf(chat), open = { kind: 'chat' as const, chatId: chat.id };
     if (attention && (attention.approvalCount || attention.questionCount)) {
+      if (attention.requests.length > 1) {
+        attention.requests.forEach((request, index) => items.push({
+          id: `chat-needs:${chat.id}:${request.itemId}`, bucket: 'needs', title: chat.title || 'Untitled chat',
+          why: `${request.sourceLabel} · ${index + 1} of ${attention.requests.length}`, at: request.createdAt,
+          group, unread: true, source: 'chat', kind: request.kind, action: { ...open, itemId: request.itemId },
+        }));
+        continue;
+      }
       const why = [attention.approvalCount ? `${attention.approvalCount} ${attention.approvalCount === 1 ? 'approval' : 'approvals'} waiting` : '', attention.questionCount ? `${attention.questionCount} ${attention.questionCount === 1 ? 'question' : 'questions'} for you` : ''].filter(Boolean).join(' · ');
-      items.push({ id: `chat-needs:${chat.id}`, bucket: 'needs', title: chat.title || 'Untitled chat', why, at: attention.requests.at(-1)?.createdAt ?? chat.updatedAt, group, unread: true, source: 'chat', kind: attention.approvalCount ? 'approval' : 'question', action: open });
+      items.push({ id: `chat-needs:${chat.id}`, bucket: 'needs', title: chat.title || 'Untitled chat', why, at: attention.requests.at(-1)?.createdAt ?? chat.updatedAt, group, unread: true, source: 'chat', kind: attention.requests[0]?.kind ?? (attention.approvalCount ? 'approval' : 'question'), action: { ...open, itemId: attention.requests[0]?.itemId } });
     } else if (chat.status === 'waiting') {
       items.push({ id: `chat-needs:${chat.id}`, bucket: 'needs', title: chat.title || 'Untitled chat', why: 'Waiting for your input.', at: chat.updatedAt, group, unread: Boolean(chat.unread), source: 'chat', kind: 'question', action: open });
     } else if ((chat.status === 'failed' || chat.status === 'interrupted') && (chat.unread || now - Date.parse(chat.updatedAt) < DONE_WINDOW_MS)) {

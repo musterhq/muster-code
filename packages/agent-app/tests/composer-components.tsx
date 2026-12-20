@@ -77,7 +77,7 @@ const type=async(element:HTMLInputElement,value:string)=>{let proto=Object.getPr
 const key=async(element:Element,value:string,extra:Record<string,unknown>={})=>{const event=new window.Event('keydown',{bubbles:true,cancelable:true});Object.assign(event,{key:value,...extra});element.dispatchEvent(event);await delay(35);return event;};
 const pointer=async(element:Element,type:string,props:Record<string,unknown>={})=>{const event=new window.Event(type,{bubbles:true,cancelable:true});Object.assign(event,{button:0,pointerId:1,clientX:0,clientY:0,...props});element.dispatchEvent(event);await delay(20);};
 await store.boot();await render();
-assert.deepEqual(errors,[]);
+assert.equal(errors.length,0,String(errors[0]??''));
 const byTest=(id:string)=>document.querySelector(`[data-testid="${id}"]`) as HTMLElement|null;
 // A slow CI runner can open a menu after any fixed delay: wait (up to 5 s) for the element itself.
 const until=async<T,>(find:()=>T|null|undefined,label:string):Promise<T>=>{for(let i=0;i<200;i++){const found=find();if(found)return found;await delay(25);}assert.fail(`${label} did not appear`);};
@@ -168,7 +168,7 @@ assert.equal(document.querySelector('[data-testid="sketch-pad"] .sketch-footer .
 assert.ok(!byTest('sketch-pad'));
 await click('[aria-label="Remove Muster Sketch.png"]');await delay(20);
 assert.equal(document.querySelectorAll('[data-testid="attachment-tile"]').length,0,'left clean for the attachment checks below');
-assert.deepEqual(errors,[]);
+assert.equal(errors.length,0,String(errors[0]??''));
 // Leave no trace in `calls` (or the staged-id counter) either: the attachment checks below count/index
 // attachments.* calls, and expect ids starting at att-1, from scratch.
 for(let i=calls.length-1;i>=0;i--)if(calls[i].command.startsWith('attachments.'))calls.splice(i,1);
@@ -213,7 +213,7 @@ assert.ok(calls.some(call=>call.command==='chat.selectProvider'&&call.input.prov
 await click('[data-testid="composer-access"]');
 assert.equal(document.querySelectorAll('[role="menuitemradio"]').length,4,'Read only, Ask for approval, Auto (#841), Full access');
 (Array.from(document.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')).find(button=>button.textContent?.includes('Full access'))!).click();await delay(65);
-assert.deepEqual(errors,[]);
+assert.equal(errors.length,0,String(errors[0]??''));
 assert.equal(document.querySelector('[role="menu"]'),null,'choosing Full access closes the menu for confirmation');
 assert.equal(calls.some(call=>call.command==='chat.setPermissionMode'),false,'nothing changes before confirmation');
 const allow=Array.from(document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')).find(button=>button.textContent==='Turn on');
@@ -372,9 +372,9 @@ assert.equal(document.querySelector('.composer-access-note')?.textContent,'Appli
 (Array.from(document.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')).find(button=>button.textContent?.includes('Read only'))!).click();await delay(50);
 assert.ok(calls.some(call=>call.command==='chat.setPermissionMode'&&call.input.permissionMode==='read-only'));
 assert.match(document.querySelector('.composer-status')?.textContent??'',/Access applies to the next turn/);
-// Esc twice on an empty draft stops; once only hints.
+// Also covers MUS-SPEC-01-975B — only unclaimed Escape interrupts.
 store.setComposerDraft('chat','');await delay(20);
-await key(byTest('composer-input')!,'Escape');assert.match(document.querySelector('.composer-status')?.textContent??'',/Press Esc again to stop/);
+await key(byTest('composer-input')!,'Escape',{isComposing:true});
 assert.equal(calls.filter(call=>call.command==='chat.stop').length,0);
 await key(byTest('composer-input')!,'Escape');assert.equal(calls.filter(call=>call.command==='chat.stop').length,1);
 chat={...chat,status:'stopping'};emit();await delay(35);
@@ -484,5 +484,5 @@ await check('a draft save with no run ending never brings back text the user del
 });
 chat={...chat,status:'completed',queuePaused:undefined,queue:undefined,draft:''};emit();await delay(30);
 store.setComposerDraft('chat','');await delay(20);
-assert.deepEqual(errors,[]);root.unmount();await delay(15);
+assert.equal(errors.length,0,String(errors[0]??''));root.unmount();await delay(15);
 console.log('Composer component checks passed: Codex toolbar without a mode picker, + menu (Add/Plugins/Skills, icons, filter, plan toggle, project, goal strip, record a skill, sketch), mid-run access, access levels with confirmation, provider-grouped model picker with effort, / skills+commands chips, @ files/plugins chips with Backspace selection, structured send payload, attachments, queue/steer, Esc-Esc stop and stopping state.');

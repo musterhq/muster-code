@@ -1,4 +1,5 @@
 import {PhoneSettings} from './settings/PhoneSettings';
+import {setSharingMask, sharingMasked} from '../sharingMask';
 import {DeviceSettings} from './devices/DeviceSettings';
 import React,{useEffect,useId,useLayoutEffect,useMemo,useRef,useState,useSyncExternalStore} from 'react';
 import {createPortal} from 'react-dom';
@@ -105,6 +106,7 @@ function GeneralSection({settings,set}:{settings:AppSettings;set:Setter}):React.
   const dock=useSyncExternalStore(subscribeTerminalDock,terminalDock);
   const [busy,setBusy]=useState<'export'|'import'|null>(null);
   const [showSetup,setShowSetup]=useState(false);
+  const [masked,setMasked]=useState(()=>sharingMasked(document));
   const exportFile=async():Promise<void>=>{setBusy('export');try{const {path}=await invoke('settings.export',{});if(path)notifySuccess(`Settings exported to ${path.split('/').pop()}`);}catch(cause){notifyError(cause,exportFile);}finally{setBusy(null);}};
   const importFile=async():Promise<void>=>{setBusy('import');try{const result=await invoke('settings.import',{});if(!result.cancelled)notifySuccess(`Imported ${result.applied.length} ${result.applied.length===1?'setting':'settings'}${result.ignored.length?` · ignored ${result.ignored.length} unknown`:''} · previous settings backed up`);}catch(cause){notifyError(cause);}finally{setBusy(null);}};
   return <>
@@ -118,6 +120,12 @@ function GeneralSection({settings,set}:{settings:AppSettings;set:Setter}):React.
       </Row>
       <Row setting="general.spellcheck" title="Check spelling" scope={device().title+" · text you type"} description="Underline misspelled words as you type.">
         <Switch label="Check spelling" checked={settings['general.spellcheck']} onChange={value=>set('general.spellcheck',value)}/>
+      </Row>
+    </div>
+    <h3 className="preference-group-title">Screen sharing</h3>
+    <div className="preference-group">
+      <Row title="Mask sensitive text" scope="This window until reload" description="Covers common keys, email and IP addresses, and prices. Check before sharing: images, browser pages and copied text aren’t masked.">
+        <Switch label="Mask sensitive text" checked={masked} onChange={value=>{setSharingMask(document,value);setMasked(value);}}/>
       </Row>
     </div>
     <h3 className="preference-group-title">Terminal</h3>

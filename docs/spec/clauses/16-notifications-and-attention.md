@@ -21,6 +21,7 @@ Boundaries:
 | [MUS-SPEC-16-1D](16-notifications-and-attention.md#mus-spec-16-1d) | With the right pane open, the stack stays in the window's bottom-right corner over the pane, clear of the card and the composer, and follows the status row when it moves. | [`toasts stay in the window corner when the right pane is open`](../../../packages/agent-app/tests/notice-placement-dom.tsx) |
 | [MUS-SPEC-16-564A](16-notifications-and-attention.md#mus-spec-16-564a) | With 3 pending requests the badge is cleared on focus, shown again on blur without bouncing, and not repeated when nothing changed. | [`the dock badge comes back when the window loses focus with the same pending count`](../../../packages/agent-app/tests/app-shell.test.ts) |
 | [MUS-SPEC-16-561A](16-notifications-and-attention.md#mus-spec-16-561a) | With four error notices showing, a new success notice with Undo is kept, the stack stays at four or fewer, and the newest error is kept. | [`a confirmation or Undo notice is not lost while persistent errors fill the stack`](../../../packages/agent-app/tests/notice-overflow.test.ts) |
+| [MUS-SPEC-16-2A](16-notifications-and-attention.md#mus-spec-16-2a) | Focus the exact outstanding request and ignore stale refreshes after withdrawal. | [`open the exact pending action after a cold chat switch`](../../../packages/agent-app/tests/pending-attention.tsx) |
 | [MUS-SPEC-16-658A](16-notifications-and-attention.md#mus-spec-16-658a) | The provider watch reports a provider as newly connected only for a new provider, a provider that came back ready after being signed out, failed or removed; never for the launch listing, a launch check that ends ready, or a routine re-check. | [`the connected notice marks a real change only: not a launch check finishing, not a re-check (#590)`](../../../packages/agent-app/tests/setup-detection.test.ts) |
 
 ### Where toasts stack
@@ -93,6 +94,19 @@ Boundaries:
 - Test: `packages/agent-app/tests/notice-overflow.test.ts::a confirmation or Undo notice is not lost while persistent errors fill the stack`
 - Environment: Node test runner; the real notice store is bundled and run with an in-memory localStorage.
 - Known gaps: Calls the notice store, not the toast stack that draws it. This is the only test for this behaviour.
+- Evidence: UNVERIFIED
+
+### Needs you
+
+<a id="mus-spec-16-2a"></a>
+#### MUS-SPEC-16-2A: Open the exact pending request in a streaming conversation
+
+- Precondition: Another chat has a pending approval and question separated by many rows. Its timeline is not cached.
+- Action: Open the approval from Needs you, wait for the delayed timeline, then receive a duplicated update and open the question. Open New chat over that conversation, type a draft and choose the approval in Inbox.
+- Expected result: The requested row scrolls into view and takes focus without submitting anything. Updates do not replay the jump. An ordinary chat switch or withdrawal cancels an outstanding jump. Inbox targets each request independently, leaving New chat without losing its draft even if the same chat was selected underneath. A late bootstrap or focus refresh cannot resurrect a request cleared by a newer push. An unrelated request stays visible until withdrawn.
+- Test: `packages/agent-app/tests/pending-attention.tsx::open the exact pending action after a cold chat switch`
+- Environment: Renderer with a simulated IPC bridge, real store, popover and virtualized timeline.
+- Known gaps: The fixture simulates delivery, not a second physical device.
 - Evidence: UNVERIFIED
 
 ### Provider connected notice

@@ -83,6 +83,18 @@ test('attachment tabs restore their chat-scoped id and file name, and are discar
   assert.equal(workspace.activeTabId,'attachment:chat-a:att-1');
 });
 
+// Also covers MUS-SPEC-09-975B
+test('terminal browser ownership survives restore but a temporary forwarded address never does',()=>{
+  let saved='';
+  const store={getItem:()=>saved,setItem:(_key:string,value:string)=>{saved=value;}};
+  const scope='chat:a|project:p|folder:f';
+  const tab={id:'browser:one',kind:'browser' as const,chatId:'a',browserProfileId:'project-p',url:'https://example.test/',title:'Browser'};
+  const ephemeral={...tab,id:'browser:forward-two',url:'http://127.0.0.1:6137/'};
+  assert.equal(saveWorkspace(store,{tabs:[tab,ephemeral],activeTabId:ephemeral.id},scope),true);
+  assert.equal(saved.includes('6137'),false);
+  assert.deepEqual(readWorkspace(store,scope).tabs,[tab]);
+});
+
 test('resource tabs persist under isolated chat/project/repository scopes',()=>{
   const values=new Map<string,string>();
   const storage={getItem:(key:string)=>values.get(key)??null,setItem:(key:string,value:string)=>{values.set(key,value);}} as unknown as Storage;

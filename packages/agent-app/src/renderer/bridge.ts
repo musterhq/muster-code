@@ -1,5 +1,5 @@
 import type { AgentBridge, AgentEvent, Commands } from '../shared/protocol';
-import { markTransportOffline, recordTransport } from './connectionHealth.ts';
+import { isTransportFailure, markTransportOffline, recordTransport } from './connectionHealth.ts';
 
 /**
  * Single access point to the preload bridge. Every capability shown in the UI
@@ -31,6 +31,16 @@ export async function invoke<K extends keyof Commands>(
     recordTransport({ok: true});
     return result;
   } catch (cause) {
+    // A rejection may quote its input. Keep that out of transport history and
+    // notices, without losing the distinction between command and channel errors.
+    if (command === 'question.respond' || command === 'project.secrets.save' || command === 'secret.answer') {
+      if (isTransportFailure(cause)) {
+        const message = 'IPC connection interrupted. Check the request before retrying.';
+        recordTransport({ok: false, error: message});
+        throw new BridgeError(command, message);
+      }
+      throw new BridgeError(command, command === 'project.secrets.save' ? 'Could not save this key.' : 'The answer was not accepted.');
+    }
     // PER-14: only channel failures change transport health; a command's own error does not.
     recordTransport({ok: false, error: cause});
     throw new BridgeError(command, cause);

@@ -146,6 +146,7 @@ Boundaries:
 | [MUS-SPEC-03-920X](03-providers-models-and-accounts.md#mus-spec-03-920x) | After Fast has been asked for, the chat's queued messages are sent by Muster with the choice in force and are not left to the app-server. | [`once Fast has been asked for, the chat’s queue is sent by Muster, not by the app-server that would keep the tier`](../../../packages/agent-app/tests/fast-service-920.test.ts) |
 | [MUS-SPEC-03-920Y](03-providers-models-and-accounts.md#mus-spec-03-920y) | The picker shows Fast with the account credits; the choice shows on the model button, travels with the message, pauses when credits run out and is absent for models without a faster tier. | [`the picker offers Fast with the account credits, a choice shows on the model button and travels with the message, and a model without a faster tier shows none`](../../../packages/agent-app/tests/composer-fast-920-dom.tsx) |
 | [MUS-SPEC-03-920Z](03-providers-models-and-accounts.md#mus-spec-03-920z) | Settings has Use Fast when available, off by default, with the higher-spend text; a chat with its own choice keeps it and any other follows the default. | [`Settings › Conversations has Use Fast when available, off by default, and saves the default`](../../../packages/agent-app/tests/composer-fast-920-dom.tsx) |
+| [MUS-SPEC-03-975A](03-providers-models-and-accounts.md#mus-spec-03-975a) | A deferred update requests exactly the displayed CLI version. | [`a deferred CLI update authorizes only the displayed release`](../../../packages/agent-app/tests/settings-shell.tsx) |
 
 ### Configured routers
 
@@ -1611,4 +1612,15 @@ Any agent that speaks the Agent Client Protocol (JSON-RPC over stdio) can be add
 - Test: `packages/agent-app/tests/http-router-384.test.ts::a truncated HTTP tool call cannot write a file`
 - Environment: Node and a temporary workspace.
 - Known gaps: No hosted account or paid request.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-03-975a"></a>
+#### MUS-SPEC-03-975A: Authorize only the displayed provider CLI release
+
+- Precondition: A managed CLI has a newer release, and a chat is running.
+- Action: Open Providers, check for updates, choose Update after runs and then cancel.
+- Expected result: No implicit check or update. Send the exact tool and advertised version only after the user asks; pending work can be withdrawn.
+- Test: `packages/agent-app/tests/settings-shell.tsx::a deferred CLI update authorizes only the displayed release`
+- Environment: Renderer fixture; no network or executable changes.
+- Known gaps: No unattended update policy.
 - Evidence: UNVERIFIED

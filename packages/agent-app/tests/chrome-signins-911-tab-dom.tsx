@@ -96,7 +96,7 @@ await check('a tab opens in the Chrome profile that holds a sign-in for its page
   await mount('browser:k3','about:blank');
   assert.deepEqual(opens('browser:k3'),[[DEFAULT,'about:blank']]);assert.equal(routed().length,before,'a blank tab asks nothing');
   await unmountAll();
-  assert.deepEqual(errors,[]);
+  assert.equal(errors.length,0,String(errors[0]??''));
 });
 
 // Spec: MUS-SPEC-09-911L (docs/spec/clauses/09-browser-and-previews.md#mus-spec-09-911l)
@@ -129,7 +129,7 @@ await check('the first address typed into a blank tab picks the store, and a tab
   assert.equal(routed().length,asked2,'main is not asked for a tab that already shows a page');
   assert.equal(opens('browser:l2').length,1,'and the tab is not opened again');assert.equal(states.get('browser:l2')?.profileId,DEFAULT);
   await unmountAll();
-  assert.deepEqual(errors,[]);
+  assert.equal(errors.length,0,String(errors[0]??''));
 });
 
 // Spec: MUS-SPEC-09-911M (docs/spec/clauses/09-browser-and-previews.md#mus-spec-09-911m)
@@ -157,7 +157,7 @@ await check('the profile menu offers the copied stores, and a store the person p
   assert.deepEqual(opens('browser:m2'),[[DEFAULT,'https://acme.atlassian.net/browse/A-3']],'a store the person chose is not replaced');
   assert.equal(routed().length,asked,'and main is not asked');
   await unmountAll();
-  assert.deepEqual(errors,[]);
+  assert.equal(errors.length,0,String(errors[0]??''));
 });
 
 // Spec: MUS-SPEC-09-911N (docs/spec/clauses/09-browser-and-previews.md#mus-spec-09-911n)
@@ -175,7 +175,7 @@ await check('when main cannot say which store fits, or the page is not a website
   }
   assert.equal(routed().filter(input=>/^file:/.test(input.url)).length,0,'a file address is never sent to main');
   assert.ok(routed().length>=asked,'sanity');
-  assert.deepEqual(errors,[]);
+  assert.equal(errors.length,0,String(errors[0]??''));
 });
 await unmountAll();
 process.exit(0);

@@ -177,7 +177,8 @@ export function implicitChips(text:string,vocab:TokenVocabulary):ComposerChip[]{
     if(found.has(token))continue;
     const builtin=sigil==='/'?vocab.commands?.find(entry=>entry.command===name):undefined;
     const claudeCommand=sigil==='/'&&!builtin?vocab.skills?.find(entry=>entry.claudeSkill&&entry.name===name)??vocab.skills?.find(entry=>entry.command&&entry.name===name):undefined;
-    const hit=sigil==='/'?builtin??claudeCommand:sigil==='$'?vocab.skills?.find(entry=>!entry.command&&entry.name===name):vocab.plugins?.find(entry=>entry.name===name);
+    const scoped=sigil==='/'&&name.startsWith('skill:')?vocab.skills?.find(entry=>!entry.command&&entry.name===name.slice(6)):undefined;
+    const hit=sigil==='/'?builtin??scoped??claudeCommand:sigil==='$'?vocab.skills?.find(entry=>!entry.command&&entry.name===name):vocab.plugins?.find(entry=>entry.name===name);
     if(!hit)continue;
     found.set(token,builtin?{token,kind:'command',id:name,label:hit.label}:{token,kind:sigil==='@'?'plugin':'skill',id:(hit as {id:string}).id,label:hit.label});
   }
@@ -415,7 +416,7 @@ export function pickQuestionOption(answers:Readonly<Record<string,string[]>>,que
 /** What gets sent for one question: typed text (the composer is the custom answer) wins over picked options. */
 export function questionAnswer(answers:Readonly<Record<string,string[]>>,question:PendingQuestion,custom:string):string[]{
   const typed=custom.trim();
-  if(typed&&(question.allowCustomAnswer||!question.options.length))return [typed];
+  if(typed&&(question.allowCustomAnswer||!question.options.length))return [question.isSecret?custom:typed];
   return (answers[question.id]??[]).filter(entry=>question.options.some(item=>questionOptionValue(item)===entry));
 }
 

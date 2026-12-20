@@ -47,11 +47,12 @@ window.muster={subscribe(fn:any){listeners.add(fn);return()=>{listeners.delete(f
   calls.push({command,input});
   if(command==='app.snapshot')return snapshot();
   if(command==='chat.timeline')return {items:[],revision:0};
+  if(command==='attachments.stage')return {id:'note',chatId:'one',name:input.name,mime:input.mime,size:4,kind:'file'};
   if(command==='chat.send')return {runId:'run'};
   if(command==='chat.steer')return {steered:true};
   if(command==='chat.update'){chat={...chat,...input};return chat;}
   if(command==='chat.contextTelemetry')return {usedTokens:null,windowTokens:null,source:null,compacted:false,updatedAt:null};
-  if(command==='providers.list')return [{id:'hybrow',name:'Hybrow',available:true,models:[{id:'fixture',name:'Fixture'}]},{id:'custom-router',name:'Router',available:true,custom:true,endpoint:'https://router.example/v1',models:[]}];
+  if(command==='providers.list')return [{id:'hybrow',name:'Hybrow',available:true,models:[{id:'fixture',name:'Fixture',audio:true}]},{id:'custom-router',name:'Router',available:true,custom:true,endpoint:'https://router.example/v1',models:[]}];
   if(command==='plugins.list'||command==='plugins.inventory'||command==='skills.list'||command==='files.list')return [];
   if(command==='files.search')return {entries:[],truncated:false};
   if(command==='artifacts.sideChat.list')return {sideChats:[]};
@@ -74,7 +75,7 @@ const {useStoreSlice}=await import('../src/renderer/useStore');
 function Screen(){useStoreSlice('snapshot','activeChatId');const active=store.activeChat();return active?<Composer chat={active}/>:null;}
 const errors:unknown[]=[];const root=createRoot(document.getElementById('root')!,{onUncaughtError:error=>errors.push(error)});
 await store.boot();root.render(<Screen/>);await delay(400);
-assert.deepEqual(errors,[]);
+assert.equal(errors.length,0,String(errors[0]??''));
 const until=async(ok:()=>unknown,what:string,ms=3000)=>{for(let t=0;t<ms&&!ok();t+=10)await delay(10);assert.ok(ok(),what);};
 const $=(selector:string)=>document.querySelector(selector) as HTMLElement|null;
 const field=()=>$('[data-testid="composer-input"]') as HTMLTextAreaElement;
@@ -166,6 +167,21 @@ await check('dictation works in the steer composer while a chat runs',async()=>{
   chat={...chat,status:'completed'};emit();await delay(40);
 });
 
+// Spec: MUS-SPEC-01-975D (docs/spec/clauses/01-chat-and-composer.md#mus-spec-01-975d)
+await check('voice note is an unsent attachment, not a transcript',async()=>{
+  const start=calls.length;
+  const note=()=>$('[aria-label="Record voice note"]');
+  assert.ok(note(),'explicit audio input capability enables recording');note()!.click();
+  await until(()=>$('[aria-label="Finish voice note"]'),'recording note');
+  $('[aria-label="Finish voice note"]')!.click();
+  await until(()=>count('attachments.stage')===1,'a single note is staged');
+  assert.equal(calls.find(c=>c.command==='attachments.stage')?.input.mime,'audio/webm');
+  assert.equal(calls.slice(start).some(c=>['dictation.transcribe','chat.send'].includes(c.command)),false);
+  assert.equal(tracks.at(-1)?.stopped,true);
+  chat={...chat,model:'other'};emit();await delay(40);
+  assert.equal(!!note(),false);assert.match(document.body.textContent??'',/does not accept voice notes/);
+});
+
 // Spec: MUS-SPEC-01-840F (docs/spec/clauses/01-chat-and-composer.md#mus-spec-01-840f)
 await check('Settings › Chat chooses the dictation service and saves a cloud key',async()=>{
   config=view('off');
@@ -190,5 +206,5 @@ await check('Settings › Chat chooses the dictation service and saves a cloud k
   assert.match(document.body.textContent??'',/Key saved/);
   assert.equal((document.body.innerHTML).includes('sk-typed-key'),false,'the key is not shown back');
 });
-assert.deepEqual(errors,[]);
+assert.equal(errors.length,0,String(errors[0]??''));
 process.exit(0);

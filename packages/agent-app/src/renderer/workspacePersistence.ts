@@ -94,11 +94,11 @@ export function readWorkspace(storage: Pick<Storage, 'getItem'>, scope = 'person
       }
       if (t?.kind === 'browser') {
         // An agent's session is never re-opened by restoring the workspace: it comes back as a picture-in-picture only when the agent acts.
-        if (typeof t.id==='string' && t.id.startsWith('browser:agent-')) continue;
+        if (typeof t.id==='string' && /^browser:(agent|forward)-/.test(t.id)) continue;
         if (typeof t.id==='string' && /^browser:[a-zA-Z0-9_-]{1,128}$/.test(t.id) && typeof t.browserProfileId==='string' && /^[a-zA-Z0-9_-]{1,64}$/.test(t.browserProfileId) && !tabs.some(tab=>tab.id===t.id)) {
           let url='about:blank';
           try {if(t.url!==undefined)url=browserURL(t.url);} catch {}
-          tabs.push({id:t.id,kind:'browser',browserProfileId:t.browserProfileId,url,title:'Browser',...(t.pinned===true ? {pinned:true}:{})});
+          tabs.push({id:t.id,kind:'browser',browserProfileId:t.browserProfileId,url,title:'Browser',...(typeof t.chatId==='string' && scope.startsWith(`chat:${t.chatId}|`) ? {chatId:t.chatId}:{}),...(t.pinned===true ? {pinned:true}:{})});
         }
         continue;
       }
@@ -164,11 +164,11 @@ export function redactBrowserURL(value: string): string {
 
 export function saveWorkspace(storage: Pick<Storage, 'setItem'>, workspace: SavedWorkspace, scope = 'personal'): boolean {
   try {
-    storage.setItem(storageKey(scope), JSON.stringify({version:2, scope, tabs:workspace.tabs.filter(tab=>tab.kind!=='liveView'&&tab.kind!=='device'&&!(tab.kind==='rich'&&(tab.richSource?.length??0)>MAX_SAVED_RICH_SOURCE)&&!(tab.kind==='browser'&&tab.id.startsWith('browser:agent-'))).slice(0,MAX_TABS).map(tab=>{
+    storage.setItem(storageKey(scope), JSON.stringify({version:2, scope, tabs:workspace.tabs.filter(tab=>tab.kind!=='liveView'&&tab.kind!=='device'&&!(tab.kind==='rich'&&(tab.richSource?.length??0)>MAX_SAVED_RICH_SOURCE)&&!(tab.kind==='browser'&&/^browser:(agent|forward)-/.test(tab.id))).slice(0,MAX_TABS).map(tab=>{
       if(tab.kind!=='browser')return tab;
       let url='about:blank';
       try {if(tab.url!==undefined)url=redactBrowserURL(browserURL(tab.url));} catch {}
-      return {id:tab.id,kind:tab.kind,browserProfileId:tab.browserProfileId,url,title:'Browser',...(tab.pinned===true ? {pinned:true as const}:{})};
+      return {id:tab.id,kind:tab.kind,browserProfileId:tab.browserProfileId,url,title:'Browser',...(tab.chatId ? {chatId:tab.chatId}:{}),...(tab.pinned===true ? {pinned:true as const}:{})};
     }), activeTabId:workspace.activeTabId}));
     return true;
   } catch { return false; }

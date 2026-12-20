@@ -28,6 +28,10 @@ window.muster={
     if(command==='settings.set'){Object.assign(settingsValues,{[input.key]:input.value});return {values:settingsValues};}
     if(command==='providers.list')return [{id:'codex',name:'Codex',available:true,identityMasked:'',models:[{id:'gpt-6',name:'GPT-6',efforts:['low','high'],defaultEffort:'high'}]},{id:'off',name:'Off',available:false,identityMasked:'',models:[{id:'x',name:'Hidden'}]}];
     if(command==='providers.usage')return [];
+    const cli={tool:'codex',label:'Test CLI',installed:{version:'1.0.0',managed:true},activeSessions:1,latest:'1.1.0',checkedAt:new Date().toISOString(),updateAvailable:true};
+    if(command==='providers.cli.status')return [{...cli,latest:null,checkedAt:null,updateAvailable:false}];
+    if(command==='providers.cli.check'||command==='providers.cli.cancel')return cli;
+    if(command==='providers.cli.update')return {outcome:'deferred',status:{...cli,pending:{version:'1.1.0'}}};
     if(command==='settings.diagnostics')return {collectedAt:new Date().toISOString(),app:{name:'Muster Agent',version:'0.0.0'},electron:null,chrome:null,node:process.version,platform:'darwin',arch:'arm64',osRelease:'',coreLifecycle:null,dataDir:'/data',logPath:'/data/logs/runtime.log',uptimeSeconds:1,processes:[],redactedText:''};
     if(command==='settings.storage')return {dataDir:'/data',total:0,categories:[]};
     if(command==='memory.config.get')return memoryConfig;
@@ -53,7 +57,7 @@ const {PreferencesScreen}=await import('../src/renderer/components/PreferencesSc
 const errors:unknown[]=[];
 const root=createRoot(document.getElementById('root')!,{onUncaughtError:error=>errors.push(error)});
 root.render(<PreferencesScreen/>);await delay(60);
-assert.deepEqual(errors,[]);
+assert.equal(errors.length,0,String(errors[0]??''));
 
 const nav=()=>Array.from(document.querySelectorAll('.settings-nav-item')) as HTMLButtonElement[];
 const navLabels=()=>nav().map(el=>el.textContent);
@@ -64,6 +68,45 @@ const go=(id:string)=>{(nav().find(el=>el.dataset.section===id) as HTMLButtonEle
 // and toggling one persists through the runtime settings command, not just local UI state.
 assert.match(document.body.textContent!,/Send messages with/);
 assert.match(document.body.textContent!,/Export settings/);
+// Spec: MUS-SPEC-15-975A (docs/spec/clauses/15-settings-and-themes.md#mus-spec-15-975a)
+await check('screen sharing masks streamed text and fields without rewriting them',async()=>{
+  const toggle=()=>document.querySelector<HTMLButtonElement>('[aria-label="Mask sensitive text"]');
+  assert.equal(!!toggle(),true,'General offers window-only screen masking');
+  const field=document.createElement('textarea');
+  const line=document.createElement('p');
+  line.innerHTML='Contact <code>demo@<strong>example.org</strong></code>';
+  document.body.append(field,line);
+  const original=line.innerHTML;
+  assert.equal(line.hasAttribute('data-sharing-mask'),false);
+  toggle()!.click();await delay(25);
+  assert.equal(line.hasAttribute('data-sharing-mask'),true,'split address covered before first paint');
+  assert.equal(line.innerHTML,original);
+  field.value='DEMO_TOKEN=fictional-example';field.dispatchEvent(new window.Event('input',{bubbles:true}));
+  assert.equal(field.hasAttribute('data-sharing-mask'),true);
+  assert.equal(field.value,'DEMO_TOKEN=fictional-example');
+  field.value='ordinary text';field.dispatchEvent(new window.Event('input',{bubbles:true}));
+  assert.equal(field.hasAttribute('data-sharing-mask'),false);
+  line.textContent='public';await delay(10);
+  assert.equal(line.hasAttribute('data-sharing-mask'),false);
+  line.append(' 192.0.2.1');await delay(10);
+  assert.equal(line.hasAttribute('data-sharing-mask'),true);
+  toggle()!.click();await delay(15);
+  assert.equal(line.hasAttribute('data-sharing-mask'),false);
+  assert.equal(line.textContent,'public 192.0.2.1');
+  assert.equal([...store.values()].join('').includes('fictional-example'),false);
+  const find={};const registry=new Map<string,unknown>([['find',find]]);
+  Object.assign(window,{CSS:{...window.CSS,highlights:registry},Highlight:class extends Set {},StaticRange:class {constructor(init:any){Object.assign(this,init);}}});
+  line.innerHTML=original;toggle()!.click();await delay(15);
+  const ranges=()=>Array.from((registry.get('muster-sharing') as Set<StaticRange>)??[]).filter(r=>line.contains(r.startContainer));
+  assert.equal(ranges().map(r=>r.startContainer.textContent?.slice(r.startOffset,r.endOffset)).join(''),'demo@example.org');
+  assert.equal(line.querySelectorAll('strong').length,1);
+  line.remove();await delay(15);
+  assert.equal(ranges().length,0);
+  toggle()!.click();await delay(15);
+  assert.equal(registry.has('muster-sharing'),false);
+  assert.equal(registry.get('find')===find,true);
+  field.remove();
+});
 // Spec: MUS-SPEC-15-995A (docs/spec/clauses/15-settings-and-themes.md#mus-spec-15-995a)
 await check('app preferences group the navigation and leave setup available on demand',async()=>{
   assert.ok(document.querySelectorAll('.settings-nav-group').length>=3,'sections are still one flat list');
@@ -71,7 +114,7 @@ await check('app preferences group the navigation and leave setup available on d
   assert.ok(setup && !setup.hasAttribute('open'),'setup takes over the page');
   assert.equal(document.querySelectorAll('.settings-checklist summary').length,1);
   assert.ok(document.querySelector('[aria-label="Check spelling"]'));
-  assert.equal(setup.querySelector('[data-testid="setup-checklist"]'),null,'no background setup probes until opened');
+  assert.equal(!!setup.querySelector('[data-testid="setup-checklist"]'),false,'no background setup probes until opened');
   Object.defineProperty(setup,'open',{value:true,configurable:true});
   setup.setAttribute('open','');setup.dispatchEvent(new window.Event('toggle'));await delay(50);
   assert.ok(setup.querySelector('[data-testid="setup-checklist"]'));
@@ -175,6 +218,26 @@ assert.equal(JSON.parse(store.get('muster.diff.preferences')!).split,true,'the d
 // Providers is embedded in the same shell (no separate full-screen route), reached at its section.
 go('providers');await delay(10);
 assert.ok(document.querySelector('.settings-embed-providers'),'Providers renders inside the settings shell');
+// Spec: MUS-SPEC-03-975A (docs/spec/clauses/03-providers-models-and-accounts.md#mus-spec-03-975a)
+await check('a deferred CLI update authorizes only the displayed release', async()=>{
+  const requests=(action:string)=>calls.filter(c=>c.command===`providers.cli.${action}`);
+  const press=async(label:string)=>{
+    const button=Array.from(document.querySelectorAll<HTMLButtonElement>('.cli-row button')).find(el=>el.textContent===label);
+    assert.equal(!!button,true,`missing ${label}`);button!.click();await delay(20);
+  };
+  await delay(35);
+  assert.equal(requests('check').length,0);
+  await press('Check');
+  assert.equal(requests('update').length,0);
+  assert.equal(document.querySelector('.cli-row')?.textContent?.includes('1.1.0 available'),true);
+  await press('Update after runs');
+  assert.equal(requests('update').length,1);
+  assert.equal(requests('update')[0].input.tool,'codex');
+  assert.equal(requests('update')[0].input.version,'1.1.0','only the selected release was authorized');
+  await press('Cancel update');
+  assert.equal(requests('cancel')[0].input.tool,'codex');
+  assert.equal(requests('update').length,1);
+});
 assert.equal(getState().screen,'settings','opening Providers never leaves the settings shell');
 
 // Memory: the Hindsight endpoint and auto-retain setting are surfaced with their live value directly

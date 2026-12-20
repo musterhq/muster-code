@@ -58,6 +58,7 @@ Boundaries:
 | [MUS-SPEC-09-911L](09-browser-and-previews.md#mus-spec-09-911l) | The Jira address is opened in the Work store (the blank page in the first store is let go) rather than navigated in the wrong store; the second address in that tab is navigated in place and main is not asked again. The unknown address is navigated in the usual store, and the Google address typed after it is navigated in place too: a tab already showing a page is never moved. | [`the first address typed into a blank tab picks the store, and a tab already showing a page keeps its own`](../../../packages/agent-app/tests/chrome-signins-911-tab-dom.tsx) |
 | [MUS-SPEC-09-911M](09-browser-and-previews.md#mus-spec-09-911m) | The menu lists each copied Chrome profile as “Chrome · <name>” with “Copied from Chrome” and leaves out the profile that was not copied; choosing Work moves the tab there and tells main the pick for that site so it wins next time; the pick is kept across a reload. The second tab opens in the store the person chose and main is not asked. | [`the profile menu offers the copied stores, and a store the person picked is never replaced and is remembered for the site`](../../../packages/agent-app/tests/chrome-signins-911-tab-dom.tsx) |
 | [MUS-SPEC-09-911N](09-browser-and-previews.md#mus-spec-09-911n) | The Jira page still opens, in the usual store; the file address opens in the usual store and is never sent to main; the local address opens in the usual store. | [`when main cannot say which store fits, or the page is not a website, the tab opens where it would have`](../../../packages/agent-app/tests/chrome-signins-911-tab-dom.tsx) |
+| [MUS-SPEC-09-975B](09-browser-and-previews.md#mus-spec-09-975b) | Terminal links use the originating chat and approved forwards only. | [`terminal links stay in their source chat`](../../../packages/agent-app/tests/processes-components.tsx) |
 
 ### Page background
 
@@ -535,4 +536,15 @@ Boundaries:
 - Test: `packages/agent-app/tests/agent-browser-pane.test.ts::named agents reuse only their own signed-in browser across renames and shared work folders`
 - Environment: Local test harness with controlled inputs.
 - Known gaps: Live accounts and packaged releases require separate testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-09-975b"></a>
+#### MUS-SPEC-09-975B: Open terminal links in the originating chat
+
+- Precondition: Two chats display terminals, one in a remote folder with an existing port forward.
+- Action: Click a listener or terminal link, revisit it, then switch chats while a forward lookup is outstanding.
+- Expected result: Use only the source workspace and its browser profile. Map remote loopback through an existing folder forward, preserving the path. Refuse invalid links, missing forwards and stale clicks without opening a connection or granting control.
+- Test: `packages/agent-app/tests/processes-components.tsx::terminal links stay in their source chat`
+- Environment: Renderer with simulated terminals and read-only forward responses.
+- Known gaps: No live SSH, web traffic or native browser session.
 - Evidence: UNVERIFIED
