@@ -122,9 +122,13 @@ export function connectWebSocket(url: string, options: { headers?: Record<string
     req.on('upgrade', (res, socket, head) => {
       clearTimeout(timer);
       if (res.headers['sec-websocket-accept'] !== acceptKey(key)) { socket.destroy(); reject(new Error('WebSocket handshake failed (bad accept key).')); return; }
+      // An upgrade can carry the first frame in head. Wait until the caller has
+      // subscribed before switching the socket to flowing mode.
+      socket.pause();
       const conn = new WsConnection(socket, true);
       if (head.length) socket.unshift(head);
       resolve(conn);
+      setImmediate(() => { if (conn.isOpen) socket.resume(); });
     });
     req.on('response', res => { clearTimeout(timer); reject(new Error(`WebSocket upgrade refused: HTTP ${res.statusCode}`)); res.resume(); });
     req.on('error', error => { clearTimeout(timer); reject(error); });
