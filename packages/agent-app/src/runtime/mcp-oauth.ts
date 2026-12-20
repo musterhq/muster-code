@@ -5,12 +5,12 @@ import { createServer } from 'node:http';
 import type { SecretStore } from './secret-store.ts';
 
 export interface OAuthTarget { id: string; url: string; clientId?: string; issuer?: string }
-type Client = { clientId: string; secret?: string; basic: boolean };
-type Endpoints = { issuer: string; authorize: string; token: string; register?: string; revoke?: string; scopes: string[]; basic: boolean };
-type Grant = Client & { binding: string; token: string; revoke?: string; access: string; refresh?: string; expires?: number; due?: number };
+export type Client = { clientId: string; secret?: string; basic: boolean };
+export type Endpoints = { issuer: string; authorize: string; token: string; register?: string; revoke?: string; scopes: string[]; basic: boolean };
+export type Grant = Client & { binding: string; token: string; revoke?: string; access: string; refresh?: string; expires?: number; due?: number };
 type Json = Record<string, unknown>;
 const random = () => randomBytes(32).toString('base64url');
-const binding = (t: OAuthTarget) => JSON.stringify([t.url, t.clientId, t.issuer]);
+export const binding = (t: OAuthTarget) => JSON.stringify([t.url, t.clientId, t.issuer]);
 const key = (t: OAuthTarget) => `mcp-oauth-${t.id}`;
 const signIn = () => new Error('Sign in to this MCP server again.');
 const local = (url: URL) => ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname);
@@ -49,7 +49,7 @@ async function metadata(...urls: string[]) {
     await response.body?.cancel();
   }
 }
-async function discover(target: OAuthTarget): Promise<Endpoints> {
+export async function discover(target: OAuthTarget): Promise<Endpoints> {
   const resource = oauthUrl(target.url), path = resource.pathname === '/' ? '' : resource.pathname;
   const base = `${resource.origin}/.well-known/oauth-protected-resource`;
   let doc = await metadata(base + path, base);
@@ -75,7 +75,7 @@ async function discover(target: OAuthTarget): Promise<Endpoints> {
     basic: !Array.isArray(methods) || !methods.includes('client_secret_post'),
   };
 }
-async function clientFor(target: OAuthTarget, endpoints: Endpoints, redirect: string): Promise<Client> {
+export async function clientFor(target: OAuthTarget, endpoints: Endpoints, redirect: string): Promise<Client> {
   if (target.clientId) return { clientId: target.clientId, basic: endpoints.basic };
   if (!endpoints.register) throw new Error('Enter a registered public client ID. This issuer does not offer automatic registration.');
   const res = await request(endpoints.register, { method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({
@@ -86,7 +86,7 @@ async function clientFor(target: OAuthTarget, endpoints: Endpoints, redirect: st
   if (typeof data.client_id !== 'string' || !data.client_id) throw new Error('Missing OAuth client ID.');
   return { clientId: data.client_id, secret: typeof data.client_secret === 'string' ? data.client_secret : undefined, basic: endpoints.basic };
 }
-function post(url: string, client: Client, fields: Record<string, string>) {
+export function post(url: string, client: Client, fields: Record<string, string>) {
   const body = new URLSearchParams(fields), headers: Record<string, string> = {};
   if (client.secret && client.basic) {
     const encode = (s: string) => new URLSearchParams({s}).toString().slice(2);
@@ -97,8 +97,8 @@ function post(url: string, client: Client, fields: Record<string, string>) {
   }
   return request(url, { method: 'POST', headers, body });
 }
-class InvalidGrant extends Error {}
-async function exchange(target: OAuthTarget, client: Client, endpoints: Pick<Endpoints, 'token' | 'revoke'>, fields: Record<string, string>, now: () => number): Promise<Grant> {
+export class InvalidGrant extends Error {}
+export async function exchange(target: OAuthTarget, client: Client, endpoints: Pick<Endpoints, 'token' | 'revoke'>, fields: Record<string, string>, now: () => number): Promise<Grant> {
   const response = await post(endpoints.token, client, { ...fields, resource: target.url });
   const data = await json(response);
   if (!response.ok || data.error) {
