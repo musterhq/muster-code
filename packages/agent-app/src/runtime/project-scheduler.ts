@@ -5,7 +5,7 @@ import type { ProjectTask, ProjectTaskStore } from './project-tasks.ts';
 export interface SchedulerDeps {
   tasks: ProjectTaskStore;
   /** Starts one agent run for the task. Resolves once the run is accepted (or throws; the task is then blocked by the caller). */
-  dispatch(task: ProjectTask): Promise<void>;
+  dispatch(task: ProjectTask, claim: { holder: string; now(): number; alive(): boolean }): Promise<void>;
   /** Stops the run in a chat that outlived its budget. */
   stop(chatId: string): Promise<void>;
   /** False for archived or missing Projects. */
@@ -17,6 +17,8 @@ export interface SchedulerDeps {
   admit?(task: ProjectTask): { ok: boolean; reason?: string };
   /** True while a task's owner is paused on its own (a per-agent hold): the scheduler leaves its tasks alone. */
   held?(task: ProjectTask): boolean;
+  /** A coordination fault (lost claim, unwritable ledger) that is surfaced instead of thrown into a timer. */
+  failed?(projectId: string, message: string): void;
   /** Called once per pass that deferred work, with the reason. */
   deferred?(projectId: string, reason: string): void;
 }
@@ -31,6 +33,11 @@ export class ProjectScheduler {
   private ticking = new Map<string, Promise<string[]>>();
   private again = new Set<string>();
   private overBudget = new Map<string, string>();
+  private beats = new Set<ReturnType<typeof setInterval>>();
+  private disposed = false;
+  private fault(projectId: string, message: string) { try { this.deps.failed?.(projectId, message); } catch { /* reporting never throws into a timer */ } }
+  /** Stops every heartbeat and all further ledger access. In-flight starts finish without touching the store. */
+  dispose() { this.disposed = true; for (const beat of this.beats) clearInterval(beat); this.beats.clear(); }
   constructor(private deps: SchedulerDeps) {}
   private now() { return this.deps.now?.() ?? Date.now(); }
 
@@ -39,15 +46,16 @@ export class ProjectScheduler {
     const { tasks } = this.deps, s = tasks.schedule(projectId);
     const selected = s.autoDispatch ? null : tasks.queued(projectId);
     if (selected?.size === 0 || s.paused || tasks.isSuspended(projectId) || !this.deps.runnable(projectId)) return [];
-    const all = tasks.listTasks(projectId).items, byId = new Map(all.map(t => [t.id, t])), leased = new Set(tasks.leasedTasks(projectId, this.now()));
+    const accepted = tasks.acceptedRevisions(projectId), all = tasks.listTasks(projectId).items, byId = new Map(all.map(t => [t.id, t])), leased = new Set(tasks.leasedTasks(projectId, this.now()));
     const active = all.filter(t => t.state === 'running' || t.state === 'needs-input' || (leased.has(t.id) && t.state !== 'verified')).length;
     const slots = Math.max(0, s.concurrency - active);
-    return all.filter(t => (!selected || selected.has(t.id)) && t.owner.kind === 'agent' && t.state === 'todo' && !leased.has(t.id) && isReady(t, byId) && !this.deps.held?.(t))
+    return all.filter(t => (!selected || selected.has(t.id)) && t.owner.kind === 'agent' && t.state === 'todo' && !leased.has(t.id) && accepted.get(t.id) !== t.revision && isReady(t, byId) && !this.deps.held?.(t))
       .sort((a, b) => a.priority - b.priority || a.createdAt.localeCompare(b.createdAt)).slice(0, slots);
   }
 
   /** One dispatch pass. Overlapping calls for a Project coalesce into a single follow-up pass. */
   tick(projectId: string): Promise<string[]> {
+    if (this.disposed) return Promise.resolve([]);
     const running = this.ticking.get(projectId);
     if (running) { this.again.add(projectId); return running; }
     const pass = this.pass(projectId).finally(() => {
@@ -69,11 +77,28 @@ export class ProjectScheduler {
       admitted.push(task);
     }
     await Promise.all(admitted.map(async task => {
-      if (!tasks.acquireLease(projectId, task.id, this.holder, ttl, this.now())) return;
-      try { await this.deps.dispatch(task); started.push(task.id); }
+      if (this.disposed) return;
+      // The claim re-checks capacity and the planned revision against the shared ledger, and is renewed while the start is in flight.
+      if (!tasks.acquireLease(projectId, task.id, this.holder, ttl, this.now(), tasks.schedule(projectId).concurrency, task.revision)) return;
+      let lost = false;
+      const lose = (why: string) => { if (lost) return; lost = true; clearInterval(beat); this.beats.delete(beat); this.fault(projectId, `Lost the start claim for "${task.title}": ${why}`); };
+      // One renewal attempt per interval, bounded by the store's short busy wait. The first failure ends the heartbeat: the claim then runs out and the late start is refused.
+      const beat = setInterval(() => {
+        if (this.disposed || lost) return;
+        try { if (!tasks.renewLease(task.id, this.holder, ttl, this.now())) lose('the claim expired or was taken over'); }
+        catch (error) { lose(error instanceof Error ? error.message : String(error)); }
+      }, Math.max(10, Math.floor(ttl / 3)));
+      beat.unref?.(); this.beats.add(beat);
+      let ok = false;
+      try { await this.deps.dispatch(task, { holder: this.holder, now: () => this.now(), alive: () => !lost && !this.disposed }); ok = true; }
       catch { /* the dispatcher recorded the failure on the task and in activity */ }
-      finally { tasks.releaseLease(task.id, this.holder); }
+      finally { clearInterval(beat); this.beats.delete(beat); }
+      if (this.disposed) return;
+      // The start committed its own receipt; this one covers dispatchers that do not. A failure here is reported, never retried into a duplicate.
+      if (ok && !lost) { try { tasks.recordAccepted(projectId, task.id, task.revision, this.now()); } catch (error) { this.fault(projectId, `Could not record the accepted start of "${task.title}": ${error instanceof Error ? error.message : String(error)}`); } started.push(task.id); }
+      try { tasks.releaseLease(task.id, this.holder); } catch (error) { this.fault(projectId, `Could not release the claim for "${task.title}": ${error instanceof Error ? error.message : String(error)}`); }
     }));
+    if (this.disposed) return started;
     if (started.length) this.deps.changed(projectId);
     return started;
   }

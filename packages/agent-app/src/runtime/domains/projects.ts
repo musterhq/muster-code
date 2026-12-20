@@ -7,6 +7,7 @@ import { redactSecrets } from '../secret-redaction.ts';
 import type { MemoryRecord } from '../../shared/domains/memory-protocol.ts';
 import { clampPermission, isReady, parseCoordinatorBlocks, PRIORITY_LABEL, TASK_STATES, type ContextSummary, type HandoffAck, type HandoffMemoryRef, type HandoffPacket, type ProjectSource, type ProjectSourceKind, type ProjectSourceRef, type ProjectSourceVersion, type CoordinatorOp, type CoordinatorProposal, type CoordinatorState, type ProjectDetails, type ProjectImpact, type ProjectTaskView, type ProjectWorkState, type TaskEdit, type TaskOwner, type TaskPriority, type TaskState, type VerificationKind } from '../../shared/domains/projects-protocol.ts';
 import { ProjectScheduler } from '../project-scheduler.ts';
+type StartClaim = { holder: string; now(): number; alive(): boolean };
 import { sharedResourceScheduler } from '../resource-scheduler.ts';
 import { ProjectEventLog } from '../project-event-log.ts';
 import { ProjectTaskStore, type Actor, type ProjectTask } from '../project-tasks.ts';
@@ -81,11 +82,12 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
     const store = tasks;
     scheduler = new ProjectScheduler({
       tasks: store,
-      dispatch: async task => { await dispatch(task.projectId, task.id, task.revision, 'scheduler'); },
+      dispatch: async (task, claim) => { await dispatch(task.projectId, task.id, task.revision, 'scheduler', undefined, undefined, claim); },
       stop: async chatId => { await ctx.invoke('chat.stop', { id: chatId }); },
       runnable: projectId => { const r = maybeRow(projectId); return Boolean(r && !r.archived); },
       held: task => (task.owner.kind === 'agent' && Boolean(team.member(task.projectId, task.owner.id)?.pausedAt)) || gov.held(task),
       changed: projectId => changed(projectId),
+      failed: (projectId, message) => { try { open().tasks.record(projectId, 'scheduler.failed', message.slice(0, 500), null, 'scheduler'); } catch { /* the ledger itself is the fault */ } },
       // PER-06: automated runs queue (stay todo) while the machine is under memory/CPU pressure or agent slots are full.
       admit: () => resources.admits('agent'),
       deferred: (projectId, reason) => { const key = `${reason.split(' (')[0]}@${Math.floor(Date.now() / 600_000)}`; if (deferredReasons.get(projectId) === key) return; deferredReasons.set(projectId, key); open().tasks.record(projectId, 'scheduler.deferred', `Dispatch deferred: ${reason}`, null, 'scheduler'); },
@@ -400,7 +402,7 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
   // ── Dispatch ──────────────────────────────────────────────────────────────
   const taskPrompt = (t: ProjectTask) => `Project task: ${t.title}\nTask ID: ${t.id}\nAcceptance criteria:\n${t.acceptance || '(not specified)'}\n\nWork only within the selected Project folder. Implement the task, report concrete changes and relevant verification, and do not claim the task is verified. Work autonomously and do the next obvious step without asking; stop to ask only before a destructive or irreversible action, or when a choice is genuinely ambiguous. End with a short summary of what you did and what is left, not a question.`;
   /** One agent run for a task: a scoped chat at the clamped permission mode, claimed on the task before the send. */
-  async function dispatch(projectId: string, taskId: string, rev: number, trigger: 'user' | 'scheduler' | 'coordinator', folderId?: string, wake?: WakeInfo): Promise<{ chatId: string; runId: string }> {
+  async function dispatch(projectId: string, taskId: string, rev: number, trigger: 'user' | 'scheduler' | 'coordinator', folderId?: string, wake?: WakeInfo, claim?: StartClaim): Promise<{ chatId: string; runId: string }> {
     let made: Awaited<ReturnType<NonNullable<typeof ctx.hooks.automatedWorktree>>> = null;
     // An automated run (the scheduler, a wake) of an imported project's task works in a worktree of its own, never in the project's checkout. The
     // worktree is made only once the task is known to be startable, and if it cannot be made the run does not start rather than fall back to the
@@ -414,7 +416,7 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
       }
       return made?.folderId;
     };
-    try { return await dispatchOne(projectId, taskId, rev, trigger, folderId, wake, lazyFolder); }
+    try { return await dispatchOne(projectId, taskId, rev, trigger, folderId, wake, lazyFolder, claim); }
     catch (cause) {
       // Nothing ran: take back the worktree this attempt made (one the task already had is kept).
       if (made) await (made as { undo(): Promise<void> }).undo().catch(() => undefined);
@@ -422,7 +424,7 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
       throw cause;
     } finally { gov.release(taskId); }
   }
-  async function dispatchOne(projectId: string, taskId: string, rev: number, trigger: 'user' | 'scheduler' | 'coordinator', folderId?: string, wake?: WakeInfo, lazyFolder?: () => Promise<string | undefined>): Promise<{ chatId: string; runId: string }> {
+  async function dispatchOne(projectId: string, taskId: string, rev: number, trigger: 'user' | 'scheduler' | 'coordinator', folderId?: string, wake?: WakeInfo, lazyFolder?: () => Promise<string | undefined>, claim?: StartClaim): Promise<{ chatId: string; runId: string }> {
     const { tasks: store } = open(), project = toDetails(row(projectId));
     if (project.archived) throw new Error('This Project is archived. Restore it before starting tasks.');
     const task = store.assertCanStartTask({ projectId, id: taskId, revision: rev });
@@ -472,7 +474,7 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
       await ctx.invoke('chat.setPermissionMode', { id: chat.id, permissionMode: access, ...(access === 'full' ? { acknowledgeFullAccess: true } : {}) });
     } catch (err) { await ctx.invoke('chat.update', { id: chat.id, archived: true }).catch(() => undefined); throw err; }
     const requestId = randomUUID();
-    try { store.startTask({ projectId, id: taskId, revision: rev, requestId, chatId: chat.id }, actor); }
+    try { store.startTask({ projectId, id: taskId, revision: rev, requestId, chatId: chat.id }, actor, claim); }
     catch (err) { await ctx.invoke('chat.update', { id: chat.id, archived: true }).catch(() => undefined); throw err; }
     pendingTrigger.set(chat.id, trigger);
     gov.beforeSend(projectId, chat.id, task, wake, trigger);
@@ -884,6 +886,6 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
       void background();
       timer = setInterval(() => void background(), TICK_MS); timer.unref?.();
     },
-    dispose() { ctx.hooks.setToolPolicy?.(undefined); ctx.hooks.setCommitIdentity?.(undefined); ctx.hooks.setTaskWorktreeRecorder?.(undefined); gov.dispose(); team.dispose(); codexSync.dispose(); disposed = true; if (timer) clearInterval(timer); timer = undefined; tasks?.close(); tasks = undefined; scheduler = undefined; db = undefined; },
+    dispose() { ctx.hooks.setToolPolicy?.(undefined); ctx.hooks.setCommitIdentity?.(undefined); ctx.hooks.setTaskWorktreeRecorder?.(undefined); gov.dispose(); team.dispose(); codexSync.dispose(); disposed = true; if (timer) clearInterval(timer); timer = undefined; scheduler?.dispose(); tasks?.close(); tasks = undefined; scheduler = undefined; db = undefined; },
   };
 }
