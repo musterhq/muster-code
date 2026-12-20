@@ -83,6 +83,9 @@ test('project leads can narrow but not widen grants', async t => {
   await call('server.access.set','viewer');
   await assert.rejects(call('server.access.set','editor'), {status:403});
   await assert.rejects(call('server.invites.create','member'), {status:403});
+  await assert.rejects(call('server.agents.invite','member'), {status:403});
+  await assert.rejects(call('project.members.update','owner'), {status:403});
+  await assert.rejects(call('project.agent.gov.set','owner'), {status:403});
   await store.updateUser('lead', {role:'viewer'});
   await assert.rejects(call('server.access.remove','viewer'), {status:403});
   assert.equal((await store.projectAccessFor('peer'))[0]?.role, 'viewer');
