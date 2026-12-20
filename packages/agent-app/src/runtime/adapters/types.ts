@@ -10,6 +10,8 @@ export interface McpServerSpec { command: string; args?: string[]; env?: Record<
  *  over ssh (owned-process.ts); the adapter uses it instead of its local binary and `root` as the CLI's folder. */
 export interface RemoteRun { host: string; root: string; command: string }
 export interface AdapterRunInput {
+  /** Shared host: do not advertise or execute local tools, even on unsolicited calls. */
+  chatOnly?: boolean;
   chat: Chat; cwd: string; prompt: string; model: string;
   images?: string[];
   /** True when the selected model reports image input; tool reads of images (read_file) are then sent to it as pictures. */

@@ -17,6 +17,30 @@ import { splitSecretOverrides } from '../src/runtime/thread-config.ts';
 import type { DomainContext } from '../src/runtime/domains/types.ts';
 import type { McpServer } from '../src/shared/domains/mcp-protocol.ts';
 import type { Chat } from '../src/shared/protocol.ts';
+import { MCP_COMMANDS } from '../src/shared/domains/mcp-protocol.ts';
+
+// Spec: MUS-SPEC-19-1082A
+test('hosted sessions never inherit desktop MCP access', async t => {
+  const db = new DatabaseSync(':memory:');
+  t.after(() => db.close());
+  const dataDir = await mkdtemp(resolve(tmpdir(), 'isolated-mcp-'));
+  t.after(() => rm(dataDir, { recursive: true, force: true }));
+  const chat = { id: 'same', projectId: 'p' } as Chat;
+  const ctx = { dataDir, db: () => db, hooks: createDomainHooks().hooks,
+    store: { snapshot: () => ({ chats: [chat] }) } } as unknown as DomainContext;
+  const desktop = createMcpDomain(ctx);
+  const record = await desktop.handlers['mcp.servers.add']!({ name: 'calendar', transport: 'http', url: 'https://example.invalid/mcp' }) as McpServer;
+  await desktop.dispose?.();
+  for (const account of ['manager', 'employee', '']) {
+    const hooks = createDomainHooks();
+    const hosted = createMcpDomain({ ...ctx, hooks: hooks.hooks, memoryAccess: () => ({ account, engine: 'off' }) });
+    t.after(() => hosted.dispose?.());
+    assert.deepEqual((await hooks.resolveRunOptions(chat)).configOverrides ?? {}, {});
+    for (const cmd of Object.keys(MCP_COMMANDS)) {
+      await assert.rejects(async () => hosted.handlers[cmd]!({ id: record.id, userId: 'manager', projectId: 'p' }), /desktop/i);
+    }
+  }
+});
 
 const TOKEN = 'bearer_probe_ZZ_0123456789', ENVTOKEN = 'env_probe_YY_0123456789';
 

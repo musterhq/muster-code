@@ -41,7 +41,7 @@ async function turnBody(input: AdapterRunInput, memory: ConversationMemory, labe
   const originalHistoryLength = history.length;
   input.onThreadReady(threadId);
   const fail = (message: string, extra: Partial<AdapterRunResult> = {}): AdapterRunResult => ({status: 'failed', finalMessage: '', threadId, dispatchState: 'not-dispatched', errorMessage: message, ...extra});
-  let toolsOn = !!tooling && !refusedTools(tooling.endpoint, input.model);
+  let toolsOn = !input.chatOnly && !!tooling && !refusedTools(tooling.endpoint, input.model);
   let response: Response;
   const first = async (): Promise<Response> => send(history, [], toolsOn);
   try { response = await first(); }

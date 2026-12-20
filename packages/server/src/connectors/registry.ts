@@ -15,6 +15,7 @@ import type { ConnectorHealthRecord, ConnectorRecord, ConnectorScope, ConnectorS
 import { newId } from '../auth/tokens.ts';
 import { connectorType, CONNECTOR_TYPES } from './catalog.ts';
 import { route } from './router.ts';
+import { canWrite, stillGranted, threadKey } from './access.ts';
 import type { AdapterContext, ConnectorAdapter, InboundMessage, WebhookRequest, WebhookResponse } from './types.ts';
 
 export interface TurnRunner {
@@ -23,7 +24,7 @@ export interface TurnRunner {
   /** Creates a project task from the message and starts it. */
   task(input: { projectId: string; agentId?: string | null; title: string; text: string; actor: string; provider?: string; model?: string }): Promise<{ chatId: string; runId: string; taskId: string }>;
   /** Resolves with the assistant's final text once the run settles. */
-  wait(chatId: string, timeoutMs: number): Promise<{ ok: boolean; text: string; error?: string }>;
+  wait(chatId: string, timeoutMs: number, runId: string): Promise<{ ok: boolean; text: string; error?: string }>;
   projectExists(projectId: string): Promise<boolean>;
   /** The project a chat belongs to (null when it has none or is gone). */
   chatProject(chatId: string): Promise<string | null>;
@@ -54,6 +55,8 @@ export class ConnectorRegistry {
     if (scope === 'org' && ROLE_RANK[actor.role] < ROLE_RANK.admin) throw new Error('Only owners and admins can add org-wide connectors.');
     if (scope === 'project' && !input.projectId) throw new Error('A project-scoped connector needs --project.');
     const config = this.cleanConfig(type.configKeys, input.config ?? {});
+    this.checkProjects(scope, input.projectId, config);
+    if (typeof config.defaultProjectId === 'string') await this.assertProjectAccess(actor, config.defaultProjectId);
     if (scope === 'project') await this.assertProjectAccess(actor, input.projectId!);
     if (typeof config.notifyProject === 'string') await this.assertProjectAccess(actor, config.notifyProject);
     const id = newId();
@@ -85,6 +88,11 @@ export class ConnectorRegistry {
     if (out.defaultMode !== undefined && !['reply', 'task'].includes(String(out.defaultMode))) throw new Error('defaultMode must be reply or task.');
     return out;
   }
+  private checkProjects(scope: ConnectorScope, projectId: string | null | undefined, config: Record<string, unknown>) {
+    if (scope === 'project' && [config.defaultProjectId, config.notifyProject].some(id => id && id !== projectId)) {
+      throw new Error('Project connector cannot target another workspace.');
+    }
+  }
   async find(idOrName: string): Promise<ConnectorRecord> {
     const c = (await this.deps.store.connector(idOrName)) ?? (await this.deps.store.connectorByName(idOrName));
     if (!c) throw new Error(`No connector "${idOrName}".`);
@@ -94,7 +102,7 @@ export class ConnectorRegistry {
     const c = await this.find(idOrName);
     this.assertManage(actor, c);
     await this.stopOne(c.id);
-    for (const ref of Object.values(c.secretRefs)) await this.deps.secrets.delete(ref);
+    for (const [name, ref] of Object.entries(c.secretRefs)) if (ref === `connector:${c.id}:${name}`) await this.deps.secrets.delete(ref);
     await this.deps.store.deleteConnector(c.id);
     this.healthState.delete(c.id);
     await this.deps.audit.append({ actor: `user:${actor.id}`, action: 'connector.removed', target: `connector:${c.id}`, detail: { name: c.name, type: c.type } });
@@ -130,6 +138,8 @@ export class ConnectorRegistry {
     const c = await this.find(idOrName);
     this.assertManage(actor, c);
     if (!input.action?.projectId) throw new Error('A route needs --project.');
+    if (c.scope === 'project' && input.action.projectId !== c.projectId) throw new Error('Route outside connector workspace.');
+    await this.assertProjectAccess(actor, input.action.projectId);
     if (this.deps.runner && !(await this.deps.runner.projectExists(input.action.projectId))) throw new Error(`No project "${input.action.projectId}".`);
     if (input.action.mode !== 'reply' && input.action.mode !== 'task') throw new Error('Route mode must be reply or task.');
     const rule: RoutingRuleRecord = { id: newId(), connectorId: c.id, priority: input.priority ?? ((await this.deps.store.rules(c.id)).length + 1) * 10, match: input.match, action: input.action, createdAt: nowIso() };
@@ -147,6 +157,7 @@ export class ConnectorRegistry {
     throw new Error(`No route ${ruleId}.`);
   }
   async link(actor: UserRecord, idOrName: string, externalId: string, userId: string): Promise<void> {
+    if (actor.role !== 'admin' && actor.role !== 'owner') throw new Error('Only admins can verify connector identities.');
     const c = await this.find(idOrName);
     this.assertManage(actor, c);
     const user = (await this.deps.store.userById(userId)) ?? (await this.deps.store.userByName(userId));
@@ -166,6 +177,11 @@ export class ConnectorRegistry {
   async setConfig(actor: UserRecord, idOrName: string, config: Record<string, unknown>): Promise<ConnectorView> {
     const c = await this.find(idOrName); this.assertManage(actor, c);
     const type = connectorType(c.type)!, clean = this.cleanConfig(type.configKeys, config), next = { ...c.config, ...clean };
+    for (const field of ['apiBase', 'url']) {
+      if (next[field] !== c.config[field]) throw new Error('Create a new connector to change its endpoint.');
+    }
+    this.checkProjects(c.scope, c.projectId, next);
+    if (typeof clean.defaultProjectId === 'string' && clean.defaultProjectId) await this.assertProjectAccess(actor, clean.defaultProjectId);
     if (typeof clean.notifyProject === 'string' && clean.notifyProject !== c.config.notifyProject) await this.assertProjectAccess(actor, clean.notifyProject);
     for (const k of Object.keys(next)) if (next[k] === null || next[k] === '') delete next[k];
     await this.deps.store.updateConnector(c.id, { config: next });
@@ -187,7 +203,8 @@ export class ConnectorRegistry {
     const c = await this.find(idOrName);
     const type = connectorType(c.type);
     if (!type?.create) return { ok: false, detail: type?.note ?? 'Not supported yet.', latencyMs: 0 };
-    const adapter = this.adapters.get(c.id) ?? type.create(this.context(c));
+    if (!c.enabled) return { ok: false, detail: 'Connector disabled.', latencyMs: 0 };
+    const adapter = this.adapters.get(c.id) ?? type.create(this.context(c, () => false));
     const result = await adapter.test();
     // A passing probe does not mark a down socket healthy; it only records latency. A failing one is surfaced.
     const current = this.healthState.get(c.id)?.state;
@@ -206,20 +223,29 @@ export class ConnectorRegistry {
     const type = connectorType(c.type);
     if (!type?.create) { await this.setHealth(c.id, 'unsupported', type?.note ?? `Unknown type ${c.type}.`); return; }
     await this.stopOne(c.id);
-    const adapter = type.create(this.context(c));
+    const adapter: ConnectorAdapter = type.create(this.context(c, () => this.adapters.get(c.id) === adapter));
     this.adapters.set(c.id, adapter);
     await adapter.start();
   }
   private async stopOne(id: string) { const a = this.adapters.get(id); this.adapters.delete(id); await a?.stop().catch(() => undefined); }
   async stopAll(): Promise<void> { this.stopped = true; await Promise.all([...this.adapters.keys()].map(id => this.stopOne(id))); }
 
-  private context(c: ConnectorRecord): AdapterContext {
+  private context(c: ConnectorRecord, active: () => boolean): AdapterContext {
     return {
       connector: c, publicUrl: this.deps.publicUrl(),
-      secret: async name => { const ref = c.secretRefs[name]; return ref ? this.deps.secrets.get(ref) : null; },
-      onMessage: message => { void this.inbound(c.id, message); },
-      health: (state, error, extra) => { void this.setHealth(c.id, state, error ?? null, extra); },
-      log: line => this.deps.log(`[${c.type}:${c.name}] ${line}`),
+      secret: async name => {
+        const ref = c.secretRefs[name];
+        if (this.stopped || !active() || ref !== `connector:${c.id}:${name}`) return null;
+        const current = await this.deps.store.connector(c.id);
+        if (!current?.enabled || current.secretRefs[name] !== ref || current.config.url !== c.config.url ||
+            current.config.apiBase !== c.config.apiBase || current.ownerUserId !== c.ownerUserId ||
+            current.scope !== c.scope || current.projectId !== c.projectId) return null;
+        const value = await this.deps.secrets.get(ref);
+        return active() && !this.stopped ? value : null;
+      },
+      onMessage: message => { if (active() && message.connectorId === c.id) void this.inbound(c.id, message); },
+      health: (state, error, extra) => { if (active()) void this.setHealth(c.id, state, error ? 'Connector error.' : null, extra); },
+      log: () => this.deps.log(`[${c.type}:${c.name}] adapter event`),
     };
   }
   async setHealth(id: string, state: ConnectorState, error: string | null, extra: { latencyMs?: number; reconnect?: boolean; event?: boolean } = {}): Promise<void> {
@@ -251,47 +277,50 @@ export class ConnectorRegistry {
     await this.event(c.id, 'refusal', m, reason, text);
     await this.deps.audit.append({ actor: `connector:${c.id}`, action: 'connector.refused', target: `connector:${c.id}`, detail: { reason, externalId: m.externalUserId } });
     try { await this.adapters.get(c.id)?.send({ conversation: m.conversation, text }); }
-    catch (error) { await this.event(c.id, 'error', m, 'refusal-send-failed', (error as Error).message); }
+    catch { await this.event(c.id, 'error', m, 'refusal-send-failed', null); }
   }
 
   /** Messages from one conversation run in order; different conversations run in parallel. */
   inbound(connectorId: string, m: InboundMessage): Promise<void> {
-    const key = `${connectorId}|${m.conversation.id}|${m.conversation.threadId ?? ''}`;
-    const run = (this.lanes.get(key) ?? Promise.resolve()).catch(() => undefined).then(() => this.handle(connectorId, m));
+    const key = JSON.stringify([connectorId, m.conversation.id, m.conversation.threadId]);
+    const run = (this.lanes.get(key) ?? Promise.resolve()).then(() => this.handle(connectorId, m))
+      .catch(() => this.deps.log(`connector ${connectorId} inbound failed`));
     this.lanes.set(key, run);
     void run.finally(() => { if (this.lanes.get(key) === run) this.lanes.delete(key); });
-    return run.catch(error => this.deps.log(`connector ${connectorId} inbound failed: ${(error as Error).message}`));
+    return run;
   }
 
   private async handle(connectorId: string, m: InboundMessage): Promise<void> {
     if (this.stopped) return;
     const c = await this.deps.store.connector(connectorId);
-    if (!c) return;
+    const adapter = this.adapters.get(connectorId);
+    if (!c?.enabled || !adapter) return;
     await this.event(c.id, 'in', m, 'received', null);
-    // Channels: only messages addressed to the bot (mention or reply in its thread), so the bot is not a firehose.
-    const existing = await this.deps.store.thread(c.id, conversationKey(m));
+    const link = await this.deps.store.linkFor(c.id, m.externalUserId);
+    const routed = route(c, await this.deps.store.rules(c.id), m);
+    const key = link && routed && threadKey(c, link, routed.action.projectId, m);
+    const existing = key ? await this.deps.store.thread(c.id, key) : null;
     if (m.conversation.kind !== 'dm' && !m.mentioned && !existing) { await this.event(c.id, 'in', m, 'ignored-no-mention', null); return; }
     if (m.guest && c.config.guestPolicy !== 'allow') {
       return this.refuse(c, m, 'guest', `Sorry ${m.userName}, Muster does not take requests from guest accounts in this workspace. Ask a team member to raise it.`);
     }
-    const link = await this.deps.store.linkFor(c.id, m.externalUserId);
     const user = link ? await this.deps.store.userById(link.userId) : null;
     if (link && (!user || user.status !== 'active')) return this.refuse(c, m, 'revoked-user', 'Your Muster access was revoked, so this request was not run.');
-    if (!link && c.config.requireLink === true) {
+    if (!link || !user) {
       return this.refuse(c, m, 'unlinked', `This connector only answers linked Muster accounts. An admin can link you with: muster-server connectors link ${c.name} ${m.externalUserId} <username>`);
     }
-    const rules = await this.deps.store.rules(c.id);
-    const threadProject = existing && this.deps.runner ? await this.deps.runner.chatProject(existing.chatId) : null;
-    const routed = existing && threadProject ? { action: { projectId: threadProject, mode: existing.taskId ? 'task' as const : 'reply' as const }, ruleId: null } : route(c, rules, m);
     if (!routed?.action.projectId) return this.refuse(c, m, 'no-route', `No Muster project is routed for ${m.conversation.kind === 'dm' ? 'direct messages' : m.conversation.name ?? 'this channel'} on "${c.name}". An admin can add one with: muster-server connectors route ${c.name} --match "channel=${m.conversation.name ?? m.conversation.id}" --project <project>`);
     if (user && ROLE_RANK[user.role] < ROLE_RANK.member) return this.refuse(c, m, 'viewer', `Your Muster role (${user.role}) is read-only, so this request was not run.`);
-    if (user && ROLE_RANK[user.role] < ROLE_RANK.admin) {
-      const grants = await this.deps.store.projectAccessFor(user.id);
-      const g = grants.find(x => x.projectId === routed.action.projectId);
-      if (!g || g.role === 'viewer') return this.refuse(c, m, 'no-project-access', 'You do not have write access to the Muster project this channel is routed to.');
-    }
     if (!this.deps.runner) return this.refuse(c, m, 'runtime-unavailable', 'Muster Server is not running its agent runtime right now.');
-    const actor = user ? user.id : `connector:${c.id}`;
+    const projectId = routed.action.projectId;
+    if (!key || (existing && await this.deps.runner.chatProject(existing.chatId) !== projectId) ||
+        !await canWrite(this.deps.store, c, user, projectId)) {
+      return this.refuse(c, m, 'no-project-access', 'You do not have write access to the Muster project this channel is routed to.');
+    }
+    const live = async () => await stillGranted(this.deps.store, c, link, m, projectId, routed.ruleId)
+      && !this.stopped && this.adapters.get(c.id) === adapter;
+    if (!await live()) return;
+    const actor = user.id;
     const text = framed(c, m, user);
     try {
       let chatId: string, runId: string, taskId: string | null = existing?.taskId ?? null;
@@ -302,16 +331,16 @@ export class ConnectorRegistry {
       } else {
         ({ chatId, runId } = await this.deps.runner.reply({ projectId: routed.action.projectId, agentId: routed.action.agentId, chatId: existing?.chatId ?? null, text, actor, provider, model }));
       }
-      if (!existing) await this.deps.store.setThread({ connectorId: c.id, conversationKey: conversationKey(m), chatId, taskId, createdAt: nowIso() });
+      if (!existing) await this.deps.store.setThread({ connectorId: c.id, conversationKey: key, chatId, taskId, createdAt: nowIso() });
       await this.event(c.id, 'in', m, 'routed', routed.ruleId ? `rule ${routed.ruleId}` : 'default route', chatId, runId);
-      const result = await this.deps.runner.wait(chatId, this.replyTimeoutMs);
-      const reply = result.ok ? (result.text || '(The agent finished without a text reply.)') : `The agent could not finish this request: ${result.error ?? 'unknown error'}`;
-      await this.adapters.get(c.id)?.send({ conversation: m.conversation, text: reply });
+      const result = await this.deps.runner.wait(chatId, this.replyTimeoutMs, runId);
+      if (await this.deps.runner.chatProject(chatId) !== projectId || !await live()) return this.event(c.id, 'refusal', m, 'access-changed', null);
+      const reply = result.ok ? (result.text || '(The agent finished without a text reply.)') : 'The agent could not finish this request.';
+      await adapter.send({ conversation: m.conversation, text: reply });
       await this.event(c.id, 'out', m, result.ok ? 'replied' : 'replied-failure', null, chatId, runId);
-    } catch (error) {
-      const message = (error as Error).message;
-      await this.event(c.id, 'error', m, 'failed', message);
-      try { await this.adapters.get(c.id)?.send({ conversation: m.conversation, text: `Muster could not run this request: ${message}` }); } catch { /* recorded above */ }
+    } catch {
+      await this.event(c.id, 'error', m, 'failed', null);
+      try { if (await live()) await adapter.send({ conversation: m.conversation, text: 'Muster could not run this request.' }); } catch { /* recorded above */ }
     }
   }
   // ---------------------------------------------------------------- import
@@ -343,7 +372,6 @@ export class ConnectorRegistry {
   }
 }
 
-export const conversationKey = (m: InboundMessage) => `${m.conversation.id}:${m.conversation.threadId ?? ''}`;
 
 /** What the agent sees: the request plus who is asking and who will read the reply. */
 export function framed(c: ConnectorRecord, m: InboundMessage, user: UserRecord | null): string {
