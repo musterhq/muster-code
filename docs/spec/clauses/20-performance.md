@@ -14,6 +14,9 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-20-1075C](20-performance.md#mus-spec-20-1075c) | Unpinned history over the 16 MiB text budget is evicted and the small inactive chat stays warm. | [`switching away releases oversized tool history and keeps small chats warm`](../../../packages/agent-app/tests/store-selectors.tsx) |
+| [MUS-SPEC-20-1075B](20-performance.md#mus-spec-20-1075b) | No extra history read on unchanged focus and one read after a missed change. | [`focus checks revisions and reloads only a changed chat`](../../../packages/agent-app/tests/store-selectors.tsx) |
+| [MUS-SPEC-20-1075A](20-performance.md#mus-spec-20-1075a) | Wire JSON is under 65% of the fixture baseline. Reconstructed history and durable history are deeply equal. | [`long tool results cross the renderer boundary once and reopen intact`](../../../packages/agent-app/tests/bounded-timeline-reads-39.test.ts) |
 | [MUS-SPEC-20-566A](20-performance.md#mus-spec-20-566a) | Building the renderer, the files the first page load pulls in do not include HubSetup.tsx or ProjectTasks.tsx. | [`the startup bundle leaves the hub setup forms and the project task page to their lazy chunks`](../../../packages/agent-app/tests/startup-bundle.test.ts) |
 | [MUS-SPEC-20-553A](20-performance.md#mus-spec-20-553a) | After 20 streamed reply tokens, the composer has re-rendered at most 2 times. | [`streaming 20 tokens does not re-render the composer`](../../../packages/agent-app/tests/chat-render-bounds-dom.tsx) |
 | [MUS-SPEC-20-553B](20-performance.md#mus-spec-20-553b) | After 20 streamed reply tokens, links in the transcript have re-rendered at most 2 times. | [`streaming 20 tokens does not re-render resource links`](../../../packages/agent-app/tests/chat-render-bounds-dom.tsx) |
@@ -91,4 +94,37 @@ Boundaries:
 - Test: `packages/agent-app/tests/day-dividers.test.ts::cheap enough to run on every streamed update of a long chat`
 - Environment: Node test runner; the real `dividerRows` with `Date.parse` counted for the duration of the test. The main check counts work, so a busy CI runner does not change it; the time ceiling is ten times the cost seen on a loaded runner.
 - Known gaps: Only timestamp parsing is counted. Other per-row work (the day boundary of each user message) is bounded only by the time ceiling.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-20-1075a"></a>
+#### MUS-SPEC-20-1075A: long tool results cross the renderer boundary once and reopen intact
+
+- Precondition: Tool text includes a large Unicode output, a file change and an unrelated output.
+- Action: Read a compact snapshot and clone it across the renderer boundary.
+- Expected result: Wire JSON is under 65% of the fixture baseline. Reconstructed history and durable history are deeply equal.
+- Test: `packages/agent-app/tests/bounded-timeline-reads-39.test.ts::long tool results cross the renderer boundary once and reopen intact`
+- Environment: Node 24, macOS arm64. Limits measure payload and reads independently of processor speed.
+- Known gaps: Automated fixtures do not measure process memory on other operating systems.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-20-1075b"></a>
+#### MUS-SPEC-20-1075B: focus checks revisions and reloads only a changed chat
+
+- Precondition: A loaded chat loses focus.
+- Action: Return focus repeatedly before and after a durable change.
+- Expected result: No extra history read on unchanged focus and one read after a missed change.
+- Test: `packages/agent-app/tests/store-selectors.tsx::focus checks revisions and reloads only a changed chat`
+- Environment: Node 24, macOS arm64. Limits measure payload and reads independently of processor speed.
+- Known gaps: Automated fixtures do not measure process memory on other operating systems.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-20-1075c"></a>
+#### MUS-SPEC-20-1075C: switching away releases oversized tool history and keeps small chats warm
+
+- Precondition: A large active transcript and another small chat exist.
+- Action: Switch to the small chat and back.
+- Expected result: Unpinned history over the 16 MiB text budget is evicted and the small inactive chat stays warm.
+- Test: `packages/agent-app/tests/store-selectors.tsx::switching away releases oversized tool history and keeps small chats warm`
+- Environment: Node 24, macOS arm64. Limits measure payload and reads independently of processor speed.
+- Known gaps: Automated fixtures do not measure process memory on other operating systems.
 - Evidence: UNVERIFIED

@@ -111,3 +111,22 @@ test('#39 a quiet running chat is checked by revision, and its history is downlo
   assert.equal(await probeTimeline(chat.id), 'resynced', 'a newer revision still brings the missed rows');
   assert.deepEqual(calls, ['chat.timelineRevision', 'chat.timeline']);
 });
+
+// Spec: MUS-SPEC-20-1075A (docs/spec/clauses/20-performance.md#mus-spec-20-1075a)
+test('long tool results cross the renderer boundary once and reopen intact',async t=>{
+ const dir=await mkdtemp(join(tmpdir(),'muster-1075-'));
+ const store=new AgentStore(dir);
+ t.after(async()=>{store.close();await rm(dir,{recursive:true,force:true});});
+ const chat=store.createChat({model:'fixture',mode:'agent'});
+ const output='🚀 release log\r\n'.repeat(6000);
+ store.appendItem(chat.id,'tool','prefix 🐾 '+output+' end','completed',{output,changes:[{path:'a.ts',diff:'+x'}]});
+ store.appendItem(chat.id,'tool','other text','completed',{output:'not embedded'.repeat(120)});
+ const saved=store.timelineSnapshot(chat.id);
+ const packed=structuredClone(store.timelineSnapshot(chat.id,true));
+ assert.ok(JSON.stringify(packed).length<JSON.stringify(saved).length*.65);
+ const {TimelineReplica}=await import('../src/renderer/timeline-replica.ts');
+ const replica=new TimelineReplica();
+ replica.snapshot(packed);
+ assert.deepEqual(replica.value,saved);
+ assert.deepEqual(store.timelineSnapshot(chat.id),saved);
+});

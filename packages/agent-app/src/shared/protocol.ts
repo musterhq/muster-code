@@ -76,7 +76,12 @@ export interface TimelineItem { id: string; chatId: string; kind: 'user' | 'assi
 export interface ApprovalData { method: string; kind: 'command' | 'fileChange' | 'mcp'; command?: string; cwd?: string; reason?: string; diff?: Array<{path: string; diff?: string; kind?: string}>; server?: string; tool?: string; args?: string; expiredReason?: 'restart' | 'timeout' | 'stale'; /** ISO deadline stored with the request; whether it has expired is decided at read time. */ expiresAt?: string; /** Set once the user asked the agent again after it expired. */ reaskedAt?: string; /** R5: the command would stop a process the user started; never approvable for the whole session. */ protectsUserProcess?: boolean }
 /** `acceptForSession` maps to the codex app-server decision of the same name: later identical requests in this session are not asked again. */
 export type ApprovalDecision = 'accept' | 'acceptForSession' | 'decline';
-export interface TimelineSnapshot { items: TimelineItem[]; revision: number }
+export interface TimelineSnapshot {
+  items: TimelineItem[];
+  revision: number;
+  /** Opt-in renderer wire format only. Indices and offsets are UTF-16 code units. */
+  outputSpans?: Array<[index:number,start:number,length:number]>;
+}
 export interface TimelinePatch extends TimelineSnapshot { after: number }
 export interface Project { id: string; name: string; goal: string; folderIds: string[]; primaryFolderId?: string | null; archived?: boolean }
 export type TaskStatus = 'todo' | 'running' | 'blocked' | 'implemented' | 'verified';
@@ -183,7 +188,7 @@ export interface Commands extends DomainCommands, BrowserCommands, ScopedCompute
  'chat.export': {input:{id:string;format:'markdown'|'html'|'json';redact?:boolean};output:ChatExport};
  /** Share sheet: saves an export through a save dialog (main process). */
  'chat.export.file': {input:{id:string;format:'markdown'|'html'|'json';redact?:boolean};output:{saved:boolean;fileName?:string}};
- 'chat.timeline': { input: {id: string; select?: boolean}; output: TimelineSnapshot };
+ 'chat.timeline': { input: {id: string; select?: boolean; compact?: boolean}; output: TimelineSnapshot };
  /** The chat's timeline revision alone: a cheap "did anything change?" probe. */
  'chat.timelineRevision': { input: {id: string}; output: {revision: number} };
  /** NAV-11 global search over message content (runtime full-text index of every non-archived chat's user and

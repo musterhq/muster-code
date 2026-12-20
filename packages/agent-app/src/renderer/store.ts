@@ -249,6 +249,23 @@ const timelineAccess = new Map<string, number>();
 let timelineAccessSequence = 0;
 // Each cached transcript holds full tool output; 3 keeps chat switching instant without unbounded renderer growth.
 const INACTIVE_TIMELINE_CACHE_LIMIT = 3;
+// Budget text in UTF-16 bytes, conservatively counting output even when it shares storage.
+// Measure immutable arrays only on first use as inactive history, never on active streaming.
+const INACTIVE_TEXT_BUDGET = 16 * 1024 * 1024;
+const textSizes = new WeakMap<readonly TimelineItem[], number>();
+function inactiveTextBytes(items?: readonly TimelineItem[]): number {
+  if (!items) return 0;
+  const cached = textSizes.get(items);
+  if (cached !== undefined) return cached;
+  let bytes = 0;
+  for (const item of items) {
+    const output = item.data?.output;
+    bytes += 2 * (item.text.length + (typeof output === 'string' ? output.length : 0));
+    if (bytes > INACTIVE_TEXT_BUDGET) break;
+  }
+  textSizes.set(items, bytes);
+  return bytes;
+}
 const listeners = new Set<() => void>();
 let noticeSeq = 0;
 
@@ -291,11 +308,21 @@ function set(patch: Partial<AppState>): void {
   if ('timelines' in patch || 'activeChatId' in patch || 'tabs' in patch) {
     const protectedIds = new Set([state.activeChatId, ...state.tabs.map(tab=>tab.chatId), ...timelineReads.keys()]);
     const inactive = Object.keys(state.timelines).filter(id=>!protectedIds.has(id)).sort((a,b)=>(timelineAccess.get(b)??0)-(timelineAccess.get(a)??0));
-    if (inactive.length > INACTIVE_TIMELINE_CACHE_LIMIT) {
-      const timelines={...state.timelines};
-      for(const id of inactive.slice(INACTIVE_TIMELINE_CACHE_LIMIT)) {delete timelines[id];timelineReplicas.delete(id);timelineAccess.delete(id);}
-      state={...state,timelines};
+    let remaining = INACTIVE_TEXT_BUDGET, kept = 0;
+    let trimmed: AppState['timelines'] | undefined;
+    for (const id of inactive) {
+      const bytes = inactiveTextBytes(state.timelines[id]?.value);
+      if (kept < INACTIVE_TIMELINE_CACHE_LIMIT && bytes <= remaining) {
+        remaining -= bytes;
+        kept++;
+        continue;
+      }
+      trimmed ??= {...state.timelines};
+      delete trimmed[id];
+      timelineReplicas.delete(id);
+      timelineAccess.delete(id);
     }
+    if (trimmed) state = {...state, timelines:trimmed};
   }
   if ('tabs' in patch || 'activeTabId' in patch) saveWorkspace(localStorage, {tabs:state.tabs, activeTabId:state.activeTabId}, state.workspaceScope);
   for (const l of listeners) l();
@@ -435,7 +462,14 @@ export async function boot(): Promise<void> {
     if (state.automations.phase !== 'idle') void loadAutomations(true);
     void invoke('app.snapshot', undefined).then(snapshot => {
       applySnapshot(snapshot);
-      if (state.activeChatId) return readTimeline(state.activeChatId);
+      const id = state.activeChatId;
+      if (!id) return;
+      const replica = timelineReplicas.get(id);
+      if (!replica?.value || replica.needsSnapshot) return readTimeline(id);
+      // A focus refresh may follow missed events. Compare cursors before copying a large history.
+      return invoke('chat.timelineRevision', {id}).then(result => {
+        if (state.activeChatId === id && (result?.revision !== replica.value?.revision || replica.needsSnapshot)) return readTimeline(id);
+      }, () => state.activeChatId === id ? readTimeline(id) : undefined);
     }).catch(cause => notifyError(cause)).finally(() => { refreshingFocus = false; });
   };
   window.addEventListener('focus',refreshVisible);
@@ -561,7 +595,7 @@ async function readTimeline(id: string, select = false): Promise<void> {
   let succeeded = false;
   const task = (async () => {
     try {
-      const snapshot = await invoke('chat.timeline', {id, select});
+      const snapshot = await invoke('chat.timeline', {id, select, compact:true});
       timelineReplica(id).snapshot(snapshot);
       publishTimeline(id);
       succeeded = true;
@@ -571,7 +605,13 @@ async function readTimeline(id: string, select = false): Promise<void> {
     }
   })();
   timelineReads.set(id, task);
-  try { await task; } finally { timelineReads.delete(id); }
+  try { await task; } finally {
+    timelineReads.delete(id);
+    // A fast switch may have protected this chat solely because its read was in flight.
+    if (state.activeChatId !== id && state.timelines[id]) {
+      set({timelines:state.timelines});
+    }
+  }
   // Only a genuine missing revision schedules recovery; failed reads do not
   // create a retry loop. New events or the explicit Retry action can retry.
   if (succeeded && timelineReplicas.get(id)?.needsSnapshot) void readTimeline(id);
@@ -588,7 +628,7 @@ export async function probeTimeline(id: string, timeoutMs = 4_000): Promise<'liv
     // #39: a silent chat usually has not changed; the revision alone says so without copying its whole history.
     const {revision} = await Promise.race([invoke('chat.timelineRevision', {id}), deadline]);
     if (local !== undefined && revision <= local) return 'live';
-    const snapshot = await Promise.race([invoke('chat.timeline', {id}), deadline]);
+    const snapshot = await Promise.race([invoke('chat.timeline', {id, compact:true}), deadline]);
     timelineReplica(id).snapshot(snapshot);
     publishTimeline(id);
     return 'resynced';

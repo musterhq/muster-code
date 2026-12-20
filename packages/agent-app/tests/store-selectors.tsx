@@ -20,12 +20,14 @@ const twoHoursAgo=new Date(Date.now()-2*3600_000).toISOString();
 const mk=(id:string,extra:Record<string,unknown>={})=>({id,title:id,folderId:'folder',status:'completed',updatedAt:twoHoursAgo,pinned:false,archived:false,draft:'',model:'fixture',mode:'agent',providerId:'hybrow',...extra});
 let chats:any[]=[mk('one',{draft:'hello'}),mk('two')];
 const listeners=new Set<(event:any)=>void>(),listener=(event:any)=>{for(const fn of listeners)fn(event);};
+let durableRevision=0;
 const calls:{command:string;input:any}[]=[];
 const snapshot=()=>JSON.parse(JSON.stringify({version:1,chats,folders:[{id:'folder',name:'Folder',path:'/fixture'}],projects:[],activeChatId:'one'}));
 window.muster={subscribe(fn:any){listeners.add(fn);return()=>{listeners.delete(fn);};},async invoke(command:string,input:any){
   calls.push({command,input});
   if(command==='app.snapshot')return snapshot();
-  if(command==='chat.timeline')return {items:[],revision:0};
+  if(command==='chat.timelineRevision')return {revision:durableRevision};
+  if(command==='chat.timeline')return {items:[],revision:durableRevision};
   if(command==='chat.update'){chats=chats.map(chat=>chat.id===input.id?{...chat,...input}:chat);return chats.find(chat=>chat.id===input.id);}
   if(command==='chat.contextTelemetry')return {usedTokens:null,windowTokens:null,source:null,compacted:false,updatedAt:null};
   if(command==='providers.list')return [{id:'hybrow',name:'Hybrow',available:true,models:[{id:'fixture',name:'Fixture'}]}];
@@ -86,9 +88,14 @@ assert.notEqual(after,before);assert.equal(after.chats[0],one,'an unchanged chat
 assert.deepEqual(errors,[]);
 
 
+import {check} from './dom-check.ts';
+// Spec: MUS-SPEC-20-1075B (docs/spec/clauses/20-performance.md#mus-spec-20-1075b)
+await check('focus checks revisions and reloads only a changed chat',async()=>{
 // 4. F3: window focus. A snapshot younger than 2 s makes the refresh a no-op; stale focus bursts collapse into one fetch.
 const snapshotReads=()=>calls.filter(call=>call.command==='app.snapshot').length;
 listener({type:'snapshot',snapshot:snapshot()});await delay(20);
+const historyReads=()=>calls.filter(c=>c.command==='chat.timeline').length;
+const histories0=historyReads();
 const reads0=snapshotReads();
 for(let i=0;i<5;i++)window.dispatchEvent(new window.Event('focus'));await delay(300);
 assert.equal(snapshotReads(),reads0,'focus right after a snapshot does not refetch');
@@ -96,6 +103,26 @@ const realNow=Date.now;Date.now=()=>realNow()+store.FOCUS_REFRESH_FRESH_MS+1000;
 for(let i=0;i<5;i++)window.dispatchEvent(new window.Event('focus'));await delay(store.FOCUS_REFRESH_DEBOUNCE_MS+200);
 Date.now=realNow;
 assert.equal(snapshotReads(),reads0+1,'a burst of focus events after a quiet period refetches once');
+
+assert.equal(historyReads(),histories0,'unchanged focus must not fetch the history again');
+durableRevision=5;
+Date.now=()=>realNow()+2*store.FOCUS_REFRESH_FRESH_MS+3000;
+window.dispatchEvent(new window.Event('focus'));await delay(store.FOCUS_REFRESH_DEBOUNCE_MS+200);
+Date.now=realNow;
+assert.equal(historyReads(),histories0+1,'missed revisions still reload history');
+
+});
+
+// Spec: MUS-SPEC-20-1075C (docs/spec/clauses/20-performance.md#mus-spec-20-1075c)
+await check('switching away releases oversized tool history and keeps small chats warm',async()=>{
+  const big='x'.repeat(10*1024*1024);
+  listener({type:'timeline',chatId:'one',items:[{id:'large',kind:'tool',chatId:'one',text:big,createdAt:twoHoursAgo}]});
+  assert.equal(store.getState().timelines.one?.value?.[0]?.text.length,big.length);
+  await store.selectChat('two');
+  assert.equal(Boolean(store.getState().timelines.one),false);
+  await store.selectChat('one');
+  assert.equal(store.getState().timelines.two?.phase,'ready');
+});
 
 // shareStructure on its own: ids match across reorders; equal arrays come back as the same array.
 const prev=[{id:'a',n:1},{id:'b',n:2}];
