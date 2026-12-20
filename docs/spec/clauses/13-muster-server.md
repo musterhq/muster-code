@@ -49,6 +49,8 @@ Boundaries:
 | [MUS-SPEC-13-117B](13-muster-server.md#mus-spec-13-117b) | The invite survives with empty project fields and an unsupported schema refuses startup. | [`an older SQLite store upgrades without losing invites or accepting a future schema`](../../../packages/server/tests/store.test.ts) |
 | [MUS-SPEC-13-1083A](13-muster-server.md#mus-spec-13-1083a) | Immediate messages arrive in order after upgrade. | [`a subscriber receives the welcome and next message after upgrade`](../../../packages/server/tests/ws.test.ts) |
 | [MUS-SPEC-13-1077E](13-muster-server.md#mus-spec-13-1077e) | Show only permitted roles and actions. | [`project leads can narrow access without seeing prohibited options`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
+| [MUS-SPEC-13-1082J](13-muster-server.md#mus-spec-13-1082j) | Connected apps are scoped to a selected workspace and never expose provider details. | [`connected apps settings keeps workspace scope and provider details private`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
+| [MUS-SPEC-13-1082K](13-muster-server.md#mus-spec-13-1082k) | Confirm destructive changes. | [`admins scope connected apps and confirm grant loss`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
 | [MUS-SPEC-13-1087A](13-muster-server.md#mus-spec-13-1087a) | Commit task revisions atomically. | [`PostgreSQL owns authenticated project task revisions`](../../../packages/server/tests/task-ownership.test.ts) |
 | [MUS-SPEC-13-1087B](13-muster-server.md#mus-spec-13-1087b) | Prevent fallback during enrollment. | [`PostgreSQL enrollment fails closed and reconciles after restart`](../../../packages/server/tests/task-ownership.test.ts) |
 | [MUS-SPEC-13-1077A](13-muster-server.md#mus-spec-13-1077a) | hosted setup reflects workspace access, provider readiness and organisation memory (#1077). | [`admins review setup and change optional team controls`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
@@ -559,4 +561,26 @@ Boundaries:
 - Test: `packages/server/tests/task-ownership.test.ts::PostgreSQL enrollment fails closed and reconciles after restart`
 - Environment: Real authenticated `MusterServer` HTTP login/RPC plus a private temporary PostgreSQL and fixture runtime.
 - Known gaps: Existing projects are not migrated automatically.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1082j"></a>
+#### MUS-SPEC-13-1082J: connected apps settings keeps workspace scope and provider details private (#1082)
+
+- Precondition: A hosted member has one writable and one read-only workspace.
+- Action: Choose a workspace, start sign-in, return, disconnect, then lose access.
+- Expected result: Only writable workspaces appear. Session sign-in uses no supplied identity, only broker status establishes connection, disconnect requires confirmation and access changes clear stale data.
+- Test: `packages/agent-app/tests/team-setup-dom.tsx::connected apps settings keeps workspace scope and provider details private`
+- Environment: Isolated renderer with fixture RPC.
+- Known gaps: No external provider.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1082k"></a>
+#### MUS-SPEC-13-1082K: admins scope connected apps and confirm grant loss (#1082)
+
+- Precondition: Hosted apps are disabled.
+- Action: Enable, add a scoped HTTPS endpoint with issuer, remove and disable.
+- Expected result: Explicit opt-in and workspace selection are required. Removing and disabling need separate confirmation.
+- Test: `packages/agent-app/tests/team-setup-dom.tsx::admins scope connected apps and confirm grant loss`
+- Environment: Isolated renderer with fixture RPC.
+- Known gaps: No live OAuth.
 - Evidence: UNVERIFIED

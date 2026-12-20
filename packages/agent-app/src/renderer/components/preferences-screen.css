@@ -126,6 +126,17 @@
 
 /* Settings › Server (Muster Server web UI only, #199) */
 .server-settings section + section { margin-top: 22px; }
+.connected-apps h3 { display:flex; align-items:center; gap:6px; }
+.connected-apps .preference-row { flex-wrap:wrap; overflow-wrap:anywhere; }
+.connected-apps :is(select,button) { max-width:100%; }
+.connected-apps form { display:grid; gap:12px; padding:14px; font-size:13px; color:var(--text); }
+.connected-apps form > label { display:grid; gap:5px; }
+.connected-apps form input:not([type=checkbox]) { min-width:0; height:32px; padding:0 8px; border-radius:var(--radius-6); border:1px solid var(--hairline); background:transparent; color:inherit; font:inherit; }
+.connected-apps fieldset { min-width:0; border:0; margin:0; padding:0; }
+.connected-apps fieldset label { display:inline-flex; align-items:center; gap:5px; margin:6px 12px 0 0; overflow-wrap:anywhere; }
+@container (max-width: 480px) {
+  .connected-apps .preference-row { flex-direction:column; align-items:flex-start; gap:10px; }
+}
 .server-inline { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .server-inline input { min-width: 0; width: 140px; height: 28px; padding: 0 8px; border-radius: var(--radius-6); border: 1px solid var(--hairline); background: transparent; color: var(--text); font: inherit; }
 .server-toolbar { margin-bottom: 8px; }

@@ -36,6 +36,8 @@ const chat:any={id:'chat',title:'New',folderId:'folder',draft:'',pinned:false,ar
 }};
 (window as any).musterServer={ready:Promise.resolve(),info:()=>({user:{id:actor,username:'ana',displayName:'Ana',role,status:'active'},server:{version:'1',name:'Acme'}}),
   async invoke(command:string,input:any){
+    if(command==='server.me')return {...(window as any).musterServer.info(),via:'session'};
+    if(command==='server.mcp.status')return {enabled:false,canManage:role==='admin'};
     if(command==='server.teamPolicy.get'){reads++;if(gate)await gate;if(!policy)throw new Error('Unknown command');return {...policy};}
     if(command==='server.teamPolicy.set'){if(denySet)throw new Error('Forbidden');writes.push(input);policy={...policy,...input};return policy;}
     if(command==='server.projects.mine'){projectCalls++;if(failProjects)throw new Error('Offline');return projects;}
@@ -174,6 +176,72 @@ await check('project leads can narrow access without seeing prohibited options',
   assert.equal(host.querySelectorAll('select').length,1);
   assert.deepEqual(Array.from(host.querySelectorAll('option')).map(el=>el.textContent),['editor','viewer']);
   assert.equal(host.querySelectorAll('button').length,1);
+  view.unmount();
+});
+let enabled=true,connected=false,definitions:any[]=[],redirect='',blocked=false;
+const calls:any[]=[],bridge=(window as any).musterServer,invoke=bridge.invoke;
+window.location={search:'',pathname:'/',assign:(url:string)=>{redirect=url;}};
+window.history={replaceState:()=>{window.location.search='';}};
+bridge.invoke=async(command:string,input:any)=>{
+  if(command==='server.me')return {...bridge.info(),via:'session'};
+  if(!command.startsWith('server.mcp.'))return invoke(command,input);
+  calls.push([command,input]);
+  switch(command.slice('server.mcp.'.length)){
+    case 'status':return {enabled,canManage:role==='admin'};
+    case 'definitions':return definitions;
+    case 'define':definitions=[input];return input;
+    case 'remove':definitions=[];return {ok:true};
+    case 'enable':enabled=input.enabled;return {enabled};
+    case 'connections':if(blocked)throw Error('private.invalid');return [{id:'docs',name:'Docs',connected,issuer:'private.invalid'}];
+    case 'connect':return {url:'https://private.invalid/login'};
+    case 'disconnect':connected=false;return {ok:true};
+    default:throw Error(command);
+  }
+};
+const apps=()=>q('[aria-label="Connected apps"]');
+const button=(label:string)=>Array.from(apps()?.querySelectorAll('button')??[]).find(b=>b.textContent?.trim()===label);
+async function press(label:string){
+  await until(()=>button(label)&&!button(label)?.disabled,label);
+  button(label)!.click();await delay(30);
+}
+function mountApps(){
+  const host=document.createElement('div');document.body.appendChild(host);
+  const view=createRoot(host);view.render(<ServerSettings/>);return view;
+}
+// Spec: MUS-SPEC-13-1082J (docs/spec/clauses/13-muster-server.md#mus-spec-13-1082j)
+await check('connected apps settings keeps workspace scope and provider details private',async()=>{
+  role='member';projects=[{id:'p',name:'Work',role:'editor',members:[]},{id:'r',name:'Read only',role:'viewer',members:[]}];
+  let view=mountApps();
+  await until(()=>apps()?.querySelector('select'),'Connected apps workspace');
+  assert.doesNotMatch(apps()!.innerHTML,/Read only|private.invalid/);
+  const select=apps()!.querySelector('select')!;
+  Object.defineProperty(select,'value',{value:'p',configurable:true});
+  select.dispatchEvent(new window.Event('change',{bubbles:true}));
+  await press('Connect');
+  assert.equal(redirect,'https://private.invalid/login');
+  assert.deepEqual(calls.at(-1),['server.mcp.connect',{workspace:'p',connection:'docs'}]);
+  assert.ok(!calls.some(([c])=>c.endsWith('definitions')));
+  view.unmount();window.location.search='?mcp=error&code=private.invalid';view=mountApps();
+  await until(()=>apps()?.querySelector('[role="alert"]'),'failed callback');
+  assert.doesNotMatch(apps()!.innerHTML,/private.invalid/);
+  view.unmount();connected=true;window.location.search='?mcp=connected&workspace=p';view=mountApps();
+  await press('Disconnect');assert.ok(connected);await press('Confirm disconnect');assert.ok(!connected);
+  blocked=true;window.dispatchEvent(new window.Event('focus'));await delay(60);
+  assert.doesNotMatch(apps()?.innerHTML??'',/Docs|private.invalid/);
+  blocked=false;view.unmount();
+});
+// Spec: MUS-SPEC-13-1082K (docs/spec/clauses/13-muster-server.md#mus-spec-13-1082k)
+await check('admins scope connected apps and confirm grant loss',async()=>{
+  role='admin';enabled=false;policy={canManage:true};const view=mountApps();
+  await press('Enable');await press('Add app');
+  const fields=apps()!.querySelectorAll('input');
+  for(const [i,value] of ['Docs','https://docs.invalid/mcp','https://auth.invalid'].entries())fields[i].value=value;
+  fields[3].checked=true;
+  apps()!.querySelector('form')!.dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true}));
+  await until(()=>definitions.length,'scoped definition');
+  assert.deepEqual(definitions[0].workspaces,['p']);assert.equal(definitions[0].issuer,'https://auth.invalid');
+  await press('Remove');assert.equal(definitions.length,1);await press('Confirm removal');assert.equal(definitions.length,0);
+  await press('Disable for everyone');assert.ok(enabled);await press('Confirm disable');assert.ok(!enabled);
   view.unmount();
 });
 process.exit(0);

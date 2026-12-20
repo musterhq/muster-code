@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Copy } from 'lucide-react';
 import { notifySuccess } from '../../store';
 import type { ServerBridge, ServerUser } from '../../webHost.ts';
@@ -15,7 +15,14 @@ const when = (iso: string | null | undefined) => iso ? new Date(iso).toLocaleStr
 function useServer<T>(server: ServerBridge, command: string, input: Record<string, unknown> = {}): { value: T | null; reload: () => void; error: string } {
   const [value, setValue] = useState<T | null>(null), [error, setError] = useState('');
   const key = JSON.stringify(input);
-  const reload = useCallback(() => { server.invoke<T>(command, input).then(v => { setValue(v); setError(''); }, e => setError(errorText(e))); }, [server, command, key]);
+  const generation = useRef(0);
+  const reload = useCallback(() => {
+    const request = ++generation.current;
+    if (command === 'server.projects.mine') { setValue(null); setError(''); }
+    server.invoke<T>(command, input).then(v => {
+      if (request === generation.current) { setValue(command === 'server.projects.mine' && Array.isArray(v) ? v.slice() as T : v); setError(''); }
+    }, e => { if (request === generation.current) setError(errorText(e)); });
+  }, [server, command, key]);
   useEffect(reload, [reload]);
   return { value, reload, error };
 }

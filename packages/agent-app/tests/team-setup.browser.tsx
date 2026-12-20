@@ -15,6 +15,10 @@ const team=[{id:'p1',name:'Finance',role:'owner',canManage:true,members:[{userId
 }};
 (window as any).musterServer={ready:Promise.resolve(),info:()=>({user:{id:'u1',username:'ana',displayName:'Ana',role:'admin',status:'active'},server:{version:'1',name:'Acme'}}),signOut:async()=>{},
   async invoke(command:string){
+    if(command==='server.me')return {...(window as any).musterServer.info(),via:'session'};
+    if(command==='server.mcp.status')return {enabled:true,canManage:true};
+    if(command==='server.mcp.definitions')return [{id:'notes',name:'Notes',workspaces:['p1']}];
+    if(command==='server.mcp.connections')return [{id:'notes',name:'Notes',connected:true}];
     if(command==='server.teamPolicy.get')return state==='nopolicy'?Promise.reject(new Error('x')):{personalAgents:true,showModelControls:false,canManage:state!=='readonly'};
     if(command==='server.projects.mine'){if(state==='unavailable')throw new Error('x');return state==='empty'?[]:team;}
     if(command==='server.memory.get')return {engine:'local',locked:false,account:null,effective:'local'};

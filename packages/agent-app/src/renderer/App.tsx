@@ -39,7 +39,8 @@ import { useStoreSelector, useStoreSlice } from './useStore';
 import { focusComposer } from './focus';
 import {goBack,goForward,installMenuActions,requestRename,useNavHistory,useRenameRequest} from './menuActions';
 import {applyDocumentPreferences,installSendKey,installSystemThemeListener} from './components/settings/preferences';
-import {requestedProject} from './webHost.ts';
+import {requestedProject, serverBridge} from './webHost.ts';
+import {openAppSettings} from './store';
 import {openProject} from './projectFocus';
 import './app-shell.css';
 import {StopChildrenHost} from './components/StopChildrenSheet';
@@ -55,7 +56,15 @@ export function App(): React.ReactElement {
   const history=useNavHistory();
   useEffect(()=>installMenuActions(),[]);
   // Muster Server web UI: a desktop "Open" link lands here with ?project=<id> (#204). Inert in the desktop app.
-  useEffect(()=>{const id=requestedProject();if(id&&state.boot.phase==='ready'&&getState().snapshot?.projects.some(p=>p.id===id)){openProject(id);window.history.replaceState(null,'',window.location.pathname);}},[state.boot.phase]);
+  useEffect(()=>{
+    if(state.boot.phase!=='ready')return;
+    if(serverBridge() && new URLSearchParams(window.location.search).has('mcp')) {
+      openAppSettings('server');
+      return;
+    }
+    const id=requestedProject();
+    if(id&&getState().snapshot?.projects.some(p=>p.id===id)){openProject(id);window.history.replaceState(null,'',window.location.pathname);}
+  },[state.boot.phase]);
   useEffect(()=>installSendKey(()=>getState().settings['general.sendKey']),[]);
   useEffect(()=>installSystemThemeListener(()=>getState().settings['appearance.theme'],document.documentElement,()=>applyDocumentPreferences(getState().settings)),[]);
   useEffect(()=>installResponsiveNav({navHidden:()=>getState().navHidden,setNavHidden}),[]);

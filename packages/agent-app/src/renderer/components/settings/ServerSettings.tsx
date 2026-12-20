@@ -4,6 +4,7 @@ import { notifySuccess } from '../../store';
 import { useServerAction, type Guarded } from './serverAction';
 import { ProjectPeopleView, RemoteAgents, Channels } from './ServerWork';
 import { TeamSetup } from './TeamSetup';
+import { ConnectedApps } from './ConnectedApps';
 import { useTeamPolicy } from '../../teamPolicy';
 import { useProjectPeople } from './ServerWork';
 import { serverBridge, type ServerBridge, type ServerUser } from '../../webHost.ts';
@@ -55,6 +56,7 @@ function ServerSections({server, me}: {server: ServerBridge; me: ServerUser}) {
   return <div className="server-settings">
     {admin && <TeamSetup server={server} projects={projects}/>}
     <Account server={server} me={me}/>
+    {me.role !== 'viewer' && <ConnectedApps server={server} me={me} projects={projects.value} failed={!!projects.error} reload={projects.reload}/>}
     {me.role === 'owner' && <OrgName server={server}/>}
     <ProjectPeopleView server={server} me={me} list={projects}/>
     {admin ? <><People server={server} me={me} onChange={projects.reload}/><Invites server={server}/><Access server={server} onChange={projects.reload}/><RemoteAgents server={server} admin/><Cost server={server}/><Sessions server={server}/><Channels server={server}/><Audit server={server}/></>
