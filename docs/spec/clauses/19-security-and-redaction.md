@@ -438,3 +438,33 @@ Boundaries:
 - Environment: Node test runner with the real agent service (Claude Code, Codex and ACP routes whose local binaries do not exist), a temp data folder and a temp HOME; a stand-in `ssh` on PATH (`tests/fixtures/fake-ssh/`) that runs the remote commands under /bin/sh on this machine with a host PATH of its own, relays reverse forwards over real 127.0.0.1 sockets, and starts each session in its own process group; the fake Claude Code (`fake-ssh/fake-claude.cjs`), the fake Codex app-server and the fake ACP agent "installed on the host". No network, no real host.
 - Known gaps: The python3 and nc fallbacks of the relay script were checked by hand, not in this suite.
 - Evidence: UNVERIFIED
+<a id="mus-spec-19-1082a"></a>
+#### MUS-SPEC-19-1082A: Hosted sessions never inherit desktop MCP access (#1082)
+
+- Precondition: A host with desktop MCP definitions and no account-bound hosted transport.
+- Action: Attempt discovery, tools, logs, app calls and turn preparation as different users, admin or background, including after restart.
+- Expected result: No desktop command, tool injection, plugin connection or cached data; standalone still works.
+- Test: `packages/agent-app/tests/wave1-fix-mcp-bearer.test.ts::hosted sessions never inherit desktop MCP access`
+- Environment: Node, fake accounts and in-memory storage.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-19-1082b"></a>
+#### MUS-SPEC-19-1082B: Connector turns require live sender and workspace grants (#1082)
+
+- Precondition: Two linked users on one connector and conversation.
+- Action: Send as both, forge identity fields, remove access during a turn and retry.
+- Expected result: Independent threads, no unlinked execution, no stale reply or private failure detail.
+- Test: `packages/server/tests/connectors.test.ts::connector turns require live sender and workspace grants`
+- Environment: Node, in-memory store and fake adapter.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-19-1082c"></a>
+#### MUS-SPEC-19-1082C: Credentials cannot follow a changed connector resource (#1082)
+
+- Precondition: A configured connector and an active adapter.
+- Action: Substitute the endpoint, workspace or secret reference, disable the adapter, or request an ambient host provider.
+- Expected result: No transferred credential, stale callback or host tools; an isolated HTTP chat remains usable.
+- Test: `packages/server/tests/connectors.test.ts::connector credentials cannot follow a changed resource`
+- Test: `packages/agent-app/tests/http-tools-security.test.ts::hosted chat cannot use ambient providers or host tools`
+- Environment: Local fakes only.
+- Evidence: UNVERIFIED

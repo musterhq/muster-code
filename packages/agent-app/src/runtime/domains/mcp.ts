@@ -17,6 +17,7 @@ import { assignConfigKeys, maskDetectedServer, parseTomlSections, redact, testHt
 import { McpOAuth, oauthUrl, type OAuthTarget } from '../mcp-oauth.ts';
 import { activeSecretStore } from '../secret-store.ts';
 import { createMcpAppsHost } from '../mcp-apps-host.ts';
+import { MCP_COMMANDS } from '../../shared/domains/mcp-protocol.ts';
 import type { DomainContext, DomainModule } from './types.ts';
 
 type Stored = Omit<McpServer, 'configKey' | 'healthy' | 'loadedBy' | 'auth'> & { auth: { kind: 'oauth'; clientId?: string; issuer?: string } | { kind: 'none' } | { kind: 'bearer' } | { kind: 'env'; name: string }; tools?: McpTool[] };
@@ -84,6 +85,13 @@ const detectedId = (input: Pick<DetectedMcpInput, 'source' | 'scope' | 'scopeId'
 
 /** Mcp domain: user-added MCP servers, connection tests and health, revocation, and review-then-enable plugin hooks. */
 export function createMcpDomain(ctx: DomainContext, options: {now?: () => number} = {}): DomainModule {
+  // RuntimeHost always supplies this callback, including outside an RPC. Its *presence*
+  // matters: missing async identity must never turn a scheduled job into a desktop run.
+  // Desktop rows, provider sessions and OAuth timers have no hosted account binding.
+  if (ctx.memoryAccess) {
+    const deny = () => { throw new Error('MCP connections are desktop only.'); };
+    return { handlers: Object.fromEntries(Object.keys(MCP_COMMANDS).map(name => [name, deny])) };
+  }
   const db = ctx.db();
   db.exec(`CREATE TABLE IF NOT EXISTS mcp_servers (id TEXT PRIMARY KEY, data TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS mcp_hooks (id TEXT PRIMARY KEY, enabled INTEGER NOT NULL, timeout_sec INTEGER NOT NULL, max_output_kb INTEGER NOT NULL, last_run TEXT)`);

@@ -15,6 +15,27 @@ import {normalizeFsPath,pathKey,isInsidePath} from '../src/shared/path-normalize
 import type {AdapterRunInput} from '../src/runtime/adapters/types.ts';
 
 const win=process.platform==='win32';
+// Spec: MUS-SPEC-19-1082C
+test('hosted chat cannot use ambient providers or host tools', async t => {
+  const { createProviderAdapter } = await import('../src/runtime/provider.ts');
+  const bodies: string[] = [];
+  const adapter = openAICompatibleAdapter({ endpoint: 'https://example.invalid', apiKey: () => '', label: 'Fixture',
+    memory: new ConversationMemory(), fetch: (async (_url, init) => {
+      bodies.push(String(init?.body));
+      return new Response('data: {"choices":[{"delta":{"content":"ok"}}]}\n\ndata: [DONE]\n\n');
+    }) as typeof fetch });
+  const provider = createProviderAdapter({ hosted: true, instances: () => ['cli', 'http'].map(kind => ({
+    info: { id: kind, name: kind, available: true, identityMasked: '', models: [{ id: 'm', name: 'M' }] },
+    command: '', env: {}, sessionsRoot: '', adapter: { ...adapter, kind: kind as 'cli' | 'http' },
+  })) });
+  t.after(() => provider.dispose());
+  const run = (providerId: string) => provider.run({ chat: { id: 'c', providerId, mode: 'agent', model: 'm' } as never,
+    prompt: 'hello', cwd: '/fixture', onDelta() {}, onEvent() {}, onReasoning() {}, async onRequest() { return undefined; } });
+  await assert.rejects(run('cli'), /hosted/i);
+  assert.equal((await run('http')).status, 'completed');
+  assert.equal(bodies.length, 1);
+  assert.equal(JSON.parse(bodies[0]!).tools, undefined);
+});
 async function sandbox(t:TestContext){
   const root=await mkdtemp(join(tmpdir(),'muster-sec320-'));t.after(()=>rm(root,{recursive:true,force:true,maxRetries:5,retryDelay:100}).catch(()=>{}));
   const ws=join(root,'ws'),outside=join(root,'outside');await mkdir(ws);await mkdir(outside);return {root,ws,outside};

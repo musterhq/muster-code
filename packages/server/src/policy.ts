@@ -29,7 +29,7 @@ const DESKTOP_EXACT = new Set([
 /** Whole families that run on the desktop host: embedded browser, PTY terminals and host processes, Docker scoped computers.
  *  `mobile.` (#326): phone pairing gives a phone the whole runtime, bypassing per-person project access, so it is desktop
  *  only until the server pairs phones per person (docs/mobile/DESIGN.md, phase 3). */
-const DESKTOP_PREFIX = ['mcp.oauth.', 'browser.', 'terminal.', 'processes.', 'computer.', 'musterServer.', 'mobile.'];
+const DESKTOP_PREFIX = ['mcp.', 'plugins.', 'extensions.', 'browser.', 'terminal.', 'processes.', 'computer.', 'musterServer.', 'mobile.'];
 
 const HOST_EXACT = new Set([
   // Wave 4: the server's agent API acts as one remote agent through these; people never call them.
@@ -42,7 +42,6 @@ const HOST_EXACT = new Set([
   'providers.cli.update', 'providers.cli.rollback', 'providers.cli.cancel', 'providers.cli.check', 'providers.accounts.add', 'providers.accounts.remove',
   'extensions.sources.add', 'extensions.sources.sync', 'extensions.sources.remove', 'extensions.install', 'extensions.update', 'extensions.rollback',
   'extensions.uninstall', 'extensions.enablement.set', 'extensions.skills.save', 'extensions.skills.restore', 'skills.create',
-  'mcp.servers.add', 'mcp.servers.update', 'mcp.servers.remove', 'mcp.servers.test', 'mcp.revoke', 'mcp.hooks.set',
   'memory.config.set', 'memory.config.test', 'memory.models.save', 'memory.models.delete', 'memory.models.clear', 'memory.models.refresh',
   'memory.bank.delete', 'memory.import.apply',
   'folder.add', 'folder.remove', 'folder.rename', 'folder.relink', 'folder.move', 'folder.reorder',
@@ -66,7 +65,7 @@ const READ_EXACT = new Set(['org.imports.pending', 'services.previews', 'search.
   'settings.folderModel.get', 'project.handoff.latest', 'project.work', 'paperclip.watch', 'git.info', 'git.worktree.list', 'providers.cli.status',
   'providers.secret.status', 'chat.defaults', 'project.tasks.list', 'project.decisions.list', 'project.activity.list', 'project.activity.query',
   'project.members.list', 'project.team.lead', 'project.team.settings', 'project.chats.preview', 'project.sources.list', 'project.preview', 'project.stats',
-  'mcp.servers.list', 'mcp.servers.tools', 'mcp.servers.logs', 'mcp.hooks.list', 'artifacts.canvas.list', 'artifacts.canvas.get', 'artifacts.canvas.versions',
+  'artifacts.canvas.list', 'artifacts.canvas.get', 'artifacts.canvas.versions',
   'artifacts.canvas.version', 'artifacts.sideChat.list', 'artifacts.read', 'goals.list', 'goals.get', 'mailbox.list', 'mailbox.get', 'stashes.list',
   'models.policy.get', 'models.usage.chat', 'models.usage.project', 'memory.status', 'memory.config.get', 'memory.directives.list', 'memory.deletes.list',
   'memory.models.list', 'memory.models.preview', 'memory.recall.preview', 'memory.bank.preview', 'memory.import.preview', 'setup.status', 'setup.progress',

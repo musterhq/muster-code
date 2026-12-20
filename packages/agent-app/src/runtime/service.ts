@@ -198,7 +198,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
   /** #160: ACP agents added in Settings › Providers. */
   const acpAgents = new AcpAgents(options.dataDir);
   const annotations = new FileAnnotations(options.dataDir);
-  const provider = options.provider ?? createProviderAdapter();
+  const provider = options.provider ?? createProviderAdapter({ hosted: !!options.memoryAccess });
   /** R5: whether an agent command would stop a process the user started in Muster (terminal shell or Commands-tab command). */
   async function guardUserProcesses(command: unknown): Promise<UserProcessThreat | null> {
     try {
@@ -919,7 +919,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
       attemptActivity = true;
       if (kind === 'assistant') { producedAssistant = true; assistantText += delta; lastAssistantText = lastWasTool || segment?.kind !== 'assistant' ? delta : lastAssistantText + delta; lastWasTool = false; }
       if (segment && segment.kind !== kind) seal();
-      if (!segment) segment = store.appendItem(chatId, kind, '', 'running');
+      if (!segment) segment = store.appendItem(chatId, kind, '', 'running', options.memoryAccess && kind === 'assistant' ? {runId: accepted.runId} : undefined);
       // Rewriting the whole growing text on every delta made a long reply O(n²) in SQLite writes; the text is
       // written when the next timeline patch goes out (≤33 ms later) and when the segment is sealed.
       segment = {...segment, text: segment.text + delta}; segmentDirty = true; scheduleTimeline(chatId);
@@ -945,6 +945,8 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
         const hooked = domainHooks.hasRunHooks();
         const contributed = hooked ? await domainHooks.contributePrompt({chat, ...(folder ? {folder} : {}), ...(project ? {project} : {}), prompt}) : {text:'', sources:[] as string[], blocks:[] as ContextBlock[]};
         let runOptions = withAskUser(chat.id, hooked ? await domainHooks.resolveRunOptions(chat) : {});
+        // No host tool tokens, project secrets or relay configuration in hosted turns.
+        if (options.memoryAccess) runOptions = { ...runOptions, configOverrides: undefined };
         if(chat.assistant){
           const identity='Your display name is '+JSON.stringify(chat.title)+'. You are a persistent assistant. Do not claim to be monitoring an app unless a connected source and an active routine confirm it.';
           const role=chat.assistantInstructions?'Standing user instructions (subject to existing permissions):\n'+chat.assistantInstructions:'';
@@ -1340,7 +1342,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
           const final = result.finalMessage.trim();
           // Some providers repeat the pre-tool commentary as finalMessage; that is not a reply after the tool.
           if (final && (!producedAssistant || (final !== assistantText.trim() && final !== lastAssistantText.trim()))) {
-            store.appendItem(chatId, 'assistant', result.finalMessage, 'completed'); lastWasTool = false;
+            store.appendItem(chatId, 'assistant', result.finalMessage, 'completed', options.memoryAccess ? {runId: accepted.runId} : undefined); lastWasTool = false;
           }
           const current = store.chat(chatId);
           const background = provider.hasActiveWork?.(chatId) === true;

@@ -231,6 +231,7 @@ export function createExtensionsDomain(ctx: DomainContext): DomainModule {
   // #776: Muster's or an installed version per plugin. Read from disk on every call: another app may come or go.
   const pluginPlan = () => currentPluginPlan(ctx.dataDir, musterSkillsDir());
   const offFallback = ctx.hooks.addRunOptionsContributor(async () => {
+    if (ctx.memoryAccess) return null;
     const note = pluginFallbackNote(ctx.dataDir, pluginPlan());
     return note ? { turnContext: note } : null;
   });
@@ -243,7 +244,7 @@ export function createExtensionsDomain(ctx: DomainContext): DomainModule {
     const blocks: string[] = [], listed: string[] = [];
     let budget = Math.min(MAX_SKILL_INDEX, MAX_SKILL_CONTEXT);
     for (const entry of active) {
-      for (const server of entry.manifest!.capabilities.mcpServers) {
+      for (const server of ctx.memoryAccess ? [] : entry.manifest!.capabilities.mcpServers) {
         const key = `mcp_servers.${serverKey(entry.name, server.name)}`;
         if (server.url) configOverrides[`${key}.url`] = server.url;
         else if (server.command) { configOverrides[`${key}.command`] = expandRoot(server.command, entry.path); if (server.args?.length) configOverrides[`${key}.args`] = server.args.map(arg => expandRoot(arg, entry.path)); }

@@ -4,6 +4,14 @@ import type { Snapshot } from '../../agent-app/src/shared/protocol.ts';
 import { accessView, authorizeResource, filterEvent, filterOutput, filterSnapshot } from '../src/access.ts';
 import { authorizeCommand, classifyCommand, PolicyError } from '../src/policy.ts';
 import type { UserRecord } from '../src/store/types.ts';
+import { MCP_COMMANDS } from '../../agent-app/src/shared/domains/mcp-protocol.ts';
+
+// Spec: MUS-SPEC-19-1082A
+test('hosted RPC rejects the entire desktop MCP surface before runtime dispatch', () => {
+  for (const role of ['viewer', 'member', 'admin', 'owner'] as const) {
+    for (const name of Object.keys(MCP_COMMANDS)) assert.throws(() => authorizeCommand(name, role), /desktop only/i);
+  }
+});
 
 const user = (role: UserRecord['role'], id = role): UserRecord => ({ id, username: id, displayName: id, email: null, passwordHash: null, role, status: 'active', authProvider: 'local', createdAt: '', updatedAt: '', lastLoginAt: null });
 const chat = (id: string, extra: Record<string, unknown> = {}) => ({ id, title: id, pinned: false, archived: false, draft: '', status: 'idle', updatedAt: '', ...extra }) as unknown as Snapshot['chats'][number];

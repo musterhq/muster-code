@@ -66,8 +66,105 @@ async function harness() {
     chatProject: async id => id.startsWith('task-chat') ? 'p-support' : 'p-general',
   };
   const registry = new ConnectorRegistry({ store, secrets, audit, runner, publicUrl: () => null, log: () => undefined });
-  return { store, audit, accounts, owner, secrets, registry, sent, contexts, turns };
+  CONNECTOR_TYPES.fake!.configKeys = [...CONNECTOR_TYPES.fake!.configKeys, 'url'];
+  return { store, audit, accounts, owner, secrets, registry, sent, contexts, turns, runner };
 }
+
+// Spec: MUS-SPEC-19-1082C
+test('connector credentials cannot follow a changed resource', async t => {
+  const h = await harness();
+  t.after(() => h.registry.stopAll());
+  const a = await h.registry.add(h.owner, { type: 'fake', name: 'a', secrets: { botToken: 'fixture-a' },
+    scope: 'project', projectId: 'p-general', config: { url: 'https://example.invalid' } });
+  const b = await h.registry.add(h.owner, { type: 'fake', name: 'b', secrets: { botToken: 'fixture-b' }, config: { url: 'https://example.invalid' } });
+  await assert.rejects(h.registry.setConfig(h.owner, a.id, { url: 'https://other.invalid' }), /endpoint/);
+  await assert.rejects(h.registry.setConfig(h.owner, a.id, { defaultProjectId: 'p-support' }), /workspace/);
+  await assert.rejects(h.registry.link({ ...h.owner, role: 'member' }, a.id, 'U1', h.owner.id), /admin/);
+  const first = h.contexts[0]!;
+  assert.equal(await first.secret('botToken'), 'fixture-a');
+  await h.registry.setEnabled(h.owner, a.id, false);
+  assert.equal(await first.secret('botToken'), null);
+  await h.store.updateConnector(a.id, { secretRefs: (await h.store.connector(b.id))!.secretRefs });
+  await h.registry.setEnabled(h.owner, a.id, true);
+  assert.equal(await h.contexts.at(-1)!.secret('botToken'), null);
+});
+
+// Spec: MUS-SPEC-19-1082B
+test('connector threads stay private across restart, relinking and a viewer-only employee', async t => {
+  const h = await harness();
+  const c = await h.registry.add(h.owner, { type: 'fake', name: 'shared2', secrets: { botToken: 'fixture' }, config: { defaultProjectId: 'p-general' } });
+  const employee = { ...h.owner, id: 'emp2', username: 'emp2', role: 'member' as const, passwordHash: null };
+  await h.store.createUser(employee);
+  await h.store.setProjectAccess({ projectId: 'p-general', userId: employee.id, role: 'viewer', memberId: null, grantedBy: h.owner.id, createdAt: '' });
+  await h.registry.link(h.owner, c.id, 'U1', h.owner.id);
+  await h.registry.link(h.owner, c.id, 'U2', employee.id);
+  await h.registry.inbound(c.id, msg());
+  await h.registry.inbound(c.id, msg({ externalUserId: 'U2' }));
+  assert.deepEqual(h.turns.map(r => r.actor), [h.owner.id], 'a viewer grant cannot run turns');
+  await h.registry.stopAll();
+  const again = new ConnectorRegistry({ store: h.store, secrets: h.secrets, audit: h.audit, runner: h.runner, publicUrl: () => null, log: () => undefined });
+  await again.startAll();
+  t.after(() => again.stopAll());
+  await again.inbound(c.id, msg({ messageId: 'm2', mentioned: false }));
+  assert.equal(h.turns.at(-1)?.chatId, 'chat-1', 'the same sender continues after restart');
+  await h.store.setProjectAccess({ projectId: 'p-general', userId: employee.id, role: 'editor', memberId: null, grantedBy: h.owner.id, createdAt: '' });
+  await again.inbound(c.id, msg({ externalUserId: 'U2', messageId: 'm3', mentioned: true }));
+  assert.equal(h.turns.at(-1)?.actor, employee.id);
+  assert.equal(h.turns.at(-1)?.chatId, null, 'another account never joins the first account chat');
+  await again.link(h.owner, c.id, 'U1', employee.id);
+  await again.inbound(c.id, msg({ messageId: 'm4' }));
+  assert.deepEqual([h.turns.at(-1)?.actor, h.turns.at(-1)?.chatId], [employee.id, null]);
+});
+
+// Spec: MUS-SPEC-19-1082B
+test('connector delivery never picks a later run from the same chat', async () => {
+  const { MusterServer } = await import('../src/server.ts');
+  let busy = true;
+  const runtime = {
+    snapshot: async () => {
+      const status = busy ? 'running' : 'idle';
+      busy = false;
+      return { chats: [{ id: 'chat', status }] };
+    },
+    invoke: async () => ({ items: [
+      { kind: 'assistant', text: 'reply', data: { runId: 'expected' } },
+      { kind: 'assistant', text: 'another sender', data: { runId: 'different' } },
+    ] }),
+  };
+  const wait = MusterServer.prototype.waitForTurn.bind({ runtime } as never);
+  assert.equal((await wait('chat', 2000, 'expected')).text, 'reply');
+  busy = true;
+  assert.equal((await wait('chat', 2000, 'missing')).text, '');
+});
+
+// Spec: MUS-SPEC-19-1082B
+test('connector turns require live sender and workspace grants', async t => {
+  const h = await harness();
+  t.after(() => h.registry.stopAll());
+  const c = await h.registry.add(h.owner, { type: 'fake', name: 'shared', secrets: { botToken: 'fixture' }, config: { defaultProjectId: 'p-general' } });
+  const employee = { ...h.owner, id: 'employee', username: 'employee', role: 'member' as const, passwordHash: null };
+  await h.store.createUser(employee);
+  await h.store.setProjectAccess({ projectId: 'p-general', userId: employee.id, role: 'editor', memberId: null, grantedBy: h.owner.id, createdAt: '' });
+  await h.registry.link(h.owner, c.id, 'U1', h.owner.id);
+  await h.registry.link(h.owner, c.id, 'U2', employee.id);
+  const send = (externalUserId: string) => h.registry.inbound(c.id, { ...msg({ externalUserId }), userId: h.owner.id } as InboundMessage);
+  await send('U1');
+  await send('U2');
+  assert.deepEqual(h.turns.map(r => [r.actor, r.chatId]), [[h.owner.id, null], [employee.id, null]]);
+  await send('U3');
+  assert.equal(h.turns.length, 2);
+  h.runner.wait = async () => {
+    await h.store.removeProjectAccess('p-general', employee.id);
+    return { ok: true, text: 'private result' };
+  };
+  await send('U2');
+  assert.equal(h.turns.at(-1)?.chatId, 'chat-2');
+  await send('U2');
+  assert.equal(h.turns.length, 3);
+  h.runner.wait = async () => { throw new Error('private exception'); };
+  await send('U1');
+  assert.doesNotMatch(JSON.stringify([h.sent, await h.store.connectorEvents(c.id, 100)]), /private/);
+});
 
 test('registry: many instances per type, secrets encrypted by reference, config rejects secrets, health tracked', async () => {
   const h = await harness();
@@ -97,9 +194,10 @@ test('inbound: routed to a task, reply posted to the same thread, events and att
   const h = await harness();
   const c = await h.registry.add(h.owner, { type: 'fake', name: 'acme', secrets: { botToken: 't' } });
   await h.registry.addRule(h.owner, 'acme', { match: { channel: '#support' }, action: { projectId: 'p-support', mode: 'task' } });
+  await h.registry.link(h.owner, c.id, 'U1', h.owner.id);
   await h.registry.inbound(c.id, msg());
   assert.equal(h.turns[0]?.kind, 'task');
-  assert.equal(h.turns[0]?.actor, `connector:${c.id}`, 'unlinked senders are attributed to the connector');
+  assert.equal(h.turns[0]?.actor, h.owner.id);
   assert.deepEqual(h.sent.map(s => [s.conversation.threadId, s.text]), [['m1', 'Done: the build is green.']]);
   await h.registry.inbound(c.id, msg({ messageId: 'm2', text: 'and the docs?', mentioned: false }));
   assert.equal(h.turns[1]?.kind, 'reply');

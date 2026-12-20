@@ -224,12 +224,12 @@ export class MusterServer {
         this.accessVersion++;
         return { chatId: started.chatId, runId: started.runId, taskId: task.id };
       },
-      wait: (chatId, timeoutMs) => this.waitForTurn(chatId, timeoutMs),
+      wait: (chatId, timeoutMs, runId) => this.waitForTurn(chatId, timeoutMs, runId),
     };
   }
 
   /** Resolves once the chat's run settles, with the last assistant message. */
-  async waitForTurn(chatId: string, timeoutMs: number): Promise<{ ok: boolean; text: string; error?: string }> {
+  async waitForTurn(chatId: string, timeoutMs: number, runId: string): Promise<{ ok: boolean; text: string; error?: string }> {
     const runtime = this.runtime!;
     const deadline = Date.now() + timeoutMs, began = Date.now();
     let sawRunning = false;
@@ -239,8 +239,8 @@ export class MusterServer {
       const busy = chat.status === 'running' || chat.status === 'stopping';
       if (busy) sawRunning = true;
       else if (sawRunning || Date.now() - began > 3000) {
-        const timeline = await runtime.invoke('chat.timeline', { id: chatId }) as { items: Array<{ kind: string; text: string }> };
-        const last = [...timeline.items].reverse().find(item => item.kind === 'assistant');
+        const timeline = await runtime.invoke('chat.timeline', { id: chatId }) as { items: Array<{ kind: string; text: string; data?: { runId?: string } }> };
+        const last = timeline.items.findLast(item => item.kind === 'assistant' && !!runId && item.data?.runId === runId);
         if (chat.status === 'failed' || chat.status === 'interrupted' || (chat.recovery && !last)) return { ok: false, text: last?.text ?? '', error: chat.recovery?.reason ?? `the run ${chat.status}` };
         return { ok: true, text: last?.text ?? '' };
       }
