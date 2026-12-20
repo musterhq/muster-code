@@ -1,0 +1,17 @@
+.team-tickets{margin:0 0 14px;color:var(--text);font-size:var(--fs-13)}
+.team-tickets header{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;margin-bottom:8px}
+.team-tickets header span{color:var(--text-dim);font-size:var(--fs-12)}
+.team-tickets ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.team-tickets li{border:1px solid var(--hairline);border-radius:var(--radius-12);padding:8px 10px;min-width:0}
+.team-tickets li.is-closed{opacity:.7}
+.team-ticket-row{display:flex;align-items:center;gap:10px;min-width:0;flex-wrap:wrap}
+.team-ticket-title{flex:1 1 180px;min-width:0;text-align:left;color:var(--text)}
+.team-ticket-title strong,.team-ticket-title small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.team-ticket-title small{color:var(--text-dim);font-size:var(--fs-12)}
+.team-ticket-state{font-size:var(--fs-12);padding:2px 8px;border-radius:var(--radius-full);background:var(--bg-hover);color:var(--text-dim)}
+.team-ticket-state.is-review,.team-ticket-state.is-implemented,.team-ticket-state.is-needs-input{color:var(--warn)}
+.team-ticket-state.is-verified{color:var(--accent)}
+.team-ticket-evidence{display:grid;gap:4px;margin:8px 0 0 36px;color:var(--text-dim)}
+.team-ticket-evidence p{display:flex;gap:6px;align-items:flex-start;margin:0;overflow-wrap:anywhere}
+.team-ticket-evidence button{display:inline-flex;gap:6px;align-items:center;width:fit-content;color:var(--text-dim)}
+.team-ticket-evidence button:hover{color:var(--accent)}
