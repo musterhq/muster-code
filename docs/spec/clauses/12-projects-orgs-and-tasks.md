@@ -19,6 +19,10 @@ Boundaries:
 | [MUS-SPEC-12-1080A](12-projects-orgs-and-tasks.md#mus-spec-12-1080a) | Each ticket shows its roster owner, parallel work and unmet dependencies, counting cancelled and off-page ones as the runtime does. | [`a team ticket shows its owner, parallel progress and the dependency it waits on`](../../../packages/agent-app/tests/team-tickets.tsx) |
 | [MUS-SPEC-12-1080B](12-projects-orgs-and-tasks.md#mus-spec-12-1080b) | Evidence loads only when opened, lists documents and work products, closes the board, then opens the real run chat or run details. | [`team ticket evidence lists documents and work products, opens the run chat and closes the board first`](../../../packages/agent-app/tests/team-tickets.tsx) |
 | [MUS-SPEC-12-1080C](12-projects-orgs-and-tasks.md#mus-spec-12-1080c) | The next action follows a server grant bound to the current account. Matching a display name cannot unlock an action. | [`the next ticket action follows the authenticated viewer and denies when unknown`](../../../packages/agent-app/tests/team-tickets.tsx) |
+| [MUS-SPEC-12-1086A](12-projects-orgs-and-tasks.md#mus-spec-12-1086a) | Confirm only actual sends. | [`receipt follows send and evidence follows completion`](../../../packages/agent-app/tests/project-worker.test.ts) |
+| [MUS-SPEC-12-1086B](12-projects-orgs-and-tasks.md#mus-spec-12-1086b) | Stop uncertain work. | [`restart reconciles lost acknowledgements without replay`](../../../packages/agent-app/tests/project-worker.test.ts) |
+| [MUS-SPEC-12-1086C](12-projects-orgs-and-tasks.md#mus-spec-12-1086c) | Bound retries. | [`transient refusals back off then escalate`](../../../packages/agent-app/tests/project-worker.test.ts) |
+| [MUS-SPEC-12-1086D](12-projects-orgs-and-tasks.md#mus-spec-12-1086d) | Respect changed authority. | [`pause or narrower access during send cancels the start`](../../../packages/agent-app/tests/project-worker.test.ts) |
 | [MUS-SPEC-12-1081F](12-projects-orgs-and-tasks.md#mus-spec-12-1081f) | A late start cannot link a chat. | [`a failing lease heartbeat is contained, surfaced, stops renewing and blocks the late start`](../../../packages/agent-app/tests/task-coordination.test.ts) |
 | [MUS-SPEC-12-1081G](12-projects-orgs-and-tasks.md#mus-spec-12-1081g) | No renewal after shutdown. | [`shutting down during a slow start stops the heartbeat and never touches the closed ledger`](../../../packages/agent-app/tests/task-coordination.test.ts) |
 | [MUS-SPEC-12-1081H](12-projects-orgs-and-tasks.md#mus-spec-12-1081h) | One handoff, no duplicate on retry. | [`a receipt write error after the run was accepted neither fails the start nor allows a duplicate`](../../../packages/agent-app/tests/task-coordination.test.ts) |
@@ -945,4 +949,48 @@ Boundaries:
 - Test: `packages/agent-app/tests/team-tickets.tsx::the next ticket action follows the authenticated viewer and denies when unknown`
 - Environment: Local test harness with controlled inputs.
 - Known gaps: Live accounts and packaged releases require separate testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1086a"></a>
+#### MUS-SPEC-12-1086A: Worker delivery
+
+- Precondition: An agent owns a ready ticket.
+- Action: Observe the chat commit and let the worker finish.
+- Expected result: A durable checkpoint precedes acceptance. The receipt follows the chat commit and completion links evidence without verifying the ticket.
+- Test: `packages/agent-app/tests/project-worker.test.ts::receipt follows send and evidence follows completion`
+- Environment: Temporary service and local model.
+- Known gaps: No remote provider.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1086b"></a>
+#### MUS-SPEC-12-1086B: Interrupted delivery
+
+- Precondition: A crash leaves a checkpoint with or without a committed message.
+- Action: Restart the service and enable dispatch.
+- Expected result: Recover only matching acceptance, escalate uncertain work for inspection and never automatically repeat it.
+- Test: `packages/agent-app/tests/project-worker.test.ts::restart reconciles lost acknowledgements without replay`
+- Environment: Temporary SQLite crash images.
+- Known gaps: No machine power loss.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1086c"></a>
+#### MUS-SPEC-12-1086C: Retry limits
+
+- Precondition: The local transport reports temporary contention before acceptance.
+- Action: Tick before and after successive retry deadlines.
+- Expected result: Keep one logical request, wait at least 1, 5, 30 and 120 seconds, then block after five refusals with a recovery instruction.
+- Test: `packages/agent-app/tests/project-worker.test.ts::transient refusals back off then escalate`
+- Environment: Local service with injected contention.
+- Known gaps: No remote queue.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1086d"></a>
+#### MUS-SPEC-12-1086D: Cancellation before acceptance
+
+- Precondition: A worker is preparing a message.
+- Action: Pause dispatch or narrow its grant before acceptance.
+- Expected result: No model call or acceptance. A later retry must pass current authority and budget checks.
+- Test: `packages/agent-app/tests/project-worker.test.ts::pause or narrower access during send cancels the start`
+- Environment: Temporary service and local model.
+- Known gaps: No remote policy propagation.
 - Evidence: UNVERIFIED
