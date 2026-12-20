@@ -31,6 +31,11 @@ Boundaries:
 | [MUS-SPEC-23-1078B](23-mobile.md#mus-spec-23-1078b) | List workspaces with only the requests that need the person, and keep chats, folders and projects out of them. | [`workspaces list what needs me and no runs screen`](../../../packages/mobile/tests/hosted-workspaces.test.tsx) |
 | [MUS-SPEC-23-1078C](23-mobile.md#mus-spec-23-1078c) | Approve only the review the person was shown, require a note to request changes and explain offline or read-only states. | [`a hosted approval is current, confirmed once and honest when offline or read-only`](../../../packages/mobile/tests/hosted-workspaces.test.tsx) |
 | [MUS-SPEC-23-1078D](23-mobile.md#mus-spec-23-1078d) | Use only existing task commands, never the pairing link, and never ask for a password inside the invitation step. | [`team workspace calls use the existing server commands only`](../../../packages/mobile/tests/hosted-client.test.ts) |
+| [MUS-SPEC-23-1078E](23-mobile.md#mus-spec-23-1078e) | Hide the composer and the review controls whenever the role is missing, still loading, read-only or revoked, on first load and on every refresh. | [`composer and review fail closed while the role is missing, read-only or revoked`](../../../packages/mobile/tests/hosted-workspaces.test.tsx) |
+| [MUS-SPEC-23-1078F](23-mobile.md#mus-spec-23-1078f) | Load the workspace list and its waiting counts with a fixed number of server calls however many workspaces there are. | [`the workspace list makes a constant number of calls for any number of projects`](../../../packages/mobile/tests/hosted-client.test.ts) |
+| [MUS-SPEC-23-1078G](23-mobile.md#mus-spec-23-1078g) | Join from an invitation inside the app through the existing invite endpoint, with a secure session, HTTPS or loopback only, consent before changing server and no link or token in logs. | [`an invitation signs a person up in the app over a safe origin with consent and no leaked link`](../../../packages/mobile/tests/hosted-workspaces.test.tsx) |
+| [MUS-SPEC-23-1078H](23-mobile.md#mus-spec-23-1078h) | Show personal agents and model choices only when the server team policy allows them, and hide both when the policy is missing or older. | [`personal agents and model controls follow the server team policy and fail closed`](../../../packages/mobile/tests/team-policy.test.tsx) |
+| [MUS-SPEC-23-1078I](23-mobile.md#mus-spec-23-1078i) | Keep the workspace screen usable at 320 and tablet widths in both themes with safe areas, keyboard avoidance, long names and long evidence. | [`the workspace screen respects safe areas and keyboard and survives long names at 320 and tablet widths in both themes`](../../../packages/mobile/tests/hosted-workspaces.test.tsx) |
 | [MUS-SPEC-23-1073A](23-mobile.md#mus-spec-23-1073a) | Reserve the Options target while the model label shrinks and remains accessible. | [`long provider names leave room for Options and keep the full model accessible`](../../../packages/mobile/tests/start-conversation.test.tsx) |
 | [MUS-SPEC-23-1072A](23-mobile.md#mus-spec-23-1072a) | Keep the relative filename and remove the full checkout path. | [`phone chat titles keep folder-relative context without exposing the host path`](../../../packages/agent-app/tests/mobile-phase3-326.test.ts) |
 | [MUS-SPEC-23-1070A](23-mobile.md#mus-spec-23-1070a) | Only the fresh acting decision succeeds once. | [`paired ticket decisions require acting access and one fresh review per stage`](../../../packages/agent-app/tests/mobile-326.test.ts) |
@@ -2548,7 +2553,7 @@ Boundaries:
 
 - Precondition: A person opens the app with nothing set up.
 - Action: Read the first screen, then choose each path.
-- Expected result: Two labelled choices appear; the team path asks for the invitation or server address and never shows a pairing code field, and the computer path keeps the pairing link field.
+- Expected result: Two labelled choices appear; the team path asks for the invitation or server address and never shows a pairing code field, and the computer path keeps the pairing link field. An invitation link continues in the app, not the browser.
 - Test: `packages/mobile/tests/hosted-workspaces.test.tsx::first-run separates a team workspace invitation from pairing a computer`
 - Environment: Local test harness with controlled inputs.
 - Known gaps: Live accounts and packaged releases require separate testing.
@@ -2581,8 +2586,63 @@ Boundaries:
 
 - Precondition: A signed-in phone loads workspaces, reviews and decides.
 - Action: Record every command the client sends.
-- Expected result: Only server.projects.mine, project.gov.summary, project.tasks.list, project.gov.task, paperclip.task, project.tasks.decide, project.tasks.create and project.tasks.start are used, each scoped to the project, and a changed review is refused before any write.
+- Expected result: Only server.me, server.projects.mine, server.teamPolicy.get, paperclip.snapshot, project.gov.summary, project.tasks.list, project.gov.task, paperclip.task, project.tasks.decide, project.tasks.create and project.tasks.start are used, each scoped to the project, and a changed review is refused before any write.
 - Test: `packages/mobile/tests/hosted-client.test.ts::team workspace calls use the existing server commands only`
+- Environment: Local test harness with controlled inputs.
+- Known gaps: Live accounts and packaged releases require separate testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1078e"></a>
+#### MUS-SPEC-23-1078E: composer and review fail closed while the role is missing, read-only or revoked
+
+- Precondition: A person opens a workspace whose role is loading, absent, viewer, editor, then revoked.
+- Action: Load, open a review, refresh after the role changes, and decide after a 403.
+- Expected result: No composer or approve control appears until an editor or owner role is confirmed; revocation clears tickets, drafts and the open review and says access ended; a 403 never retries.
+- Test: `packages/mobile/tests/hosted-workspaces.test.tsx::composer and review fail closed while the role is missing, read-only or revoked`
+- Environment: Local test harness with controlled inputs.
+- Known gaps: Live accounts and packaged releases require separate testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1078f"></a>
+#### MUS-SPEC-23-1078F: the workspace list makes a constant number of calls for any number of projects
+
+- Precondition: A member belongs to forty projects with waiting requests in some.
+- Action: Load the list.
+- Expected result: Exactly one call each to server.me, server.projects.mine and paperclip.snapshot, and none per project; counts match the snapshot inbox.
+- Test: `packages/mobile/tests/hosted-client.test.ts::the workspace list makes a constant number of calls for any number of projects`
+- Environment: Local test harness with controlled inputs.
+- Known gaps: Live accounts and packaged releases require separate testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1078g"></a>
+#### MUS-SPEC-23-1078G: an invitation signs a person up in the app over a safe origin with consent and no leaked link
+
+- Precondition: A person pastes an invitation link.
+- Action: Review the invitation, enter a name and password, and join, including from a different saved server.
+- Expected result: The existing invite endpoints are used with the server origin; the password is cleared and only a device token is stored; plain HTTP is refused except on loopback; a different saved server needs explicit consent; no console output holds the link or token.
+- Test: `packages/mobile/tests/hosted-workspaces.test.tsx::an invitation signs a person up in the app over a safe origin with consent and no leaked link`
+- Environment: Local test harness with controlled inputs.
+- Known gaps: Live accounts and packaged releases require separate testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1078h"></a>
+#### MUS-SPEC-23-1078H: personal agents and model controls follow the server team policy and fail closed
+
+- Precondition: A signed-in team phone reads server.teamPolicy.get.
+- Action: Open Agents and an agent chat under each policy, an older server and a failed read.
+- Expected result: Agents, Create agent and the model picker appear only for personalAgents and showModelControls true (managers keep the picker); anything else shows team workspaces only; standalone phones are unchanged.
+- Test: `packages/mobile/tests/team-policy.test.tsx::personal agents and model controls follow the server team policy and fail closed`
+- Environment: Local test harness with controlled inputs.
+- Known gaps: Live accounts and packaged releases require separate testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1078i"></a>
+#### MUS-SPEC-23-1078I: the workspace screen respects safe areas and keyboard and survives long names at 320 and tablet widths in both themes
+
+- Precondition: A workspace has very long ticket names and many long evidence paths.
+- Action: Render the real screen at 320 and 1024 wide, dark and light, with device insets.
+- Expected result: The composer clears the bottom and side insets inside a keyboard-avoiding frame; long text truncates; evidence is capped; tablet shows list and detail side by side; text keeps AA contrast.
+- Test: `packages/mobile/tests/hosted-workspaces.test.tsx::the workspace screen respects safe areas and keyboard and survives long names at 320 and tablet widths in both themes`
 - Environment: Local test harness with controlled inputs.
 - Known gaps: Live accounts and packaged releases require separate testing.
 - Evidence: UNVERIFIED

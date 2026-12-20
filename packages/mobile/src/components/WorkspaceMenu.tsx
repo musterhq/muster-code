@@ -11,10 +11,11 @@ import type {ComputerView} from '../connection/computers';
 import type {MobileChat} from '../shared';
 import {radius,space,themed,type,useTheme} from '../theme';
 import {haptics} from '../haptics';
+import {personalAgentsAllowed,usePolicy} from '../teamPolicy';
 
 export type Destination='project'|'new-folder-chat'|'computer'|'needs-you'|'projects'|'settings'|'hosted'|'workspaces'|'chat'|'search'|'new-chat'|'pair';
 type Navigate=(name:Destination,id?:string)=>void;
-const Menu=createContext<{open():void;docked:boolean;assistant?:HostedAssistant;quick():void}|null>(null);
+const Menu=createContext<{open():void;docked:boolean;assistant?:HostedAssistant;quick():void;agents:boolean}|null>(null);
 
 export const useWorkspaceMenu=()=>useContext(Menu);
 export function MenuButton(){
@@ -26,7 +27,7 @@ export function MenuButton(){
 }
 export function AssistantShortcut(){
   const menu=useContext(Menu),s=useStyles(),c=useTheme();
-  if(!menu)return null;
+  if(!menu||!menu.agents)return null;
   const name=menu.assistant?.title||'Agents';
   return <Pressable accessibilityRole="button" accessibilityLabel={'Open '+name} onPress={menu.quick} style={s.quick}>
     <AgentAvatar name={name} avatar={menu?.assistant?.assistantAvatar} size={28}/>
@@ -52,6 +53,8 @@ export function WorkspaceMenu({children,navigate,selected,needs,path,width=0}:{
   useEffect(()=>{if(wide)setOpen(false);},[wide]);
   const [people,setPeople]=useState<HostedAssistant[]>([]);
   const [team,setTeam]=useState(false);
+  const policy=usePolicy(team);
+  const agentsOn=!team||personalAgentsAllowed(policy);
   const [folders,setFolders]=useState<Array<{id:string;name:string}>>([]);
   const [projects,setProjects]=useState<Array<{id:string;name:string}>>([]);
   const [query,setQuery]=useState('');
@@ -118,7 +121,7 @@ export function WorkspaceMenu({children,navigate,selected,needs,path,width=0}:{
       </View>
       <ScrollView style={{flex:1}} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
 
-        <View style={s.agentRow}>
+        {agentsOn?<View style={s.agentRow}>
           <Pressable accessibilityRole="button" accessibilityLabel={one?.title??'Agents'} style={s.agentMain}
             onPress={()=>go('hosted',one?.id)}>
             <AgentAvatar name={one?.title??'Mira'} avatar={one?.assistantAvatar} size={38}/>
@@ -128,8 +131,8 @@ export function WorkspaceMenu({children,navigate,selected,needs,path,width=0}:{
           </Pressable>
           <Pressable accessibilityLabel="Other agents" accessibilityRole="button" accessibilityState={{expanded:agentsOpen}}
             style={s.toggle} onPress={()=>setAgentsOpen(v=>!v)}><Icon name={agentsOpen?'chevU':'chevD'} size={17} color={c.muted}/></Pressable>
-        </View>
-        {agentsOpen?<View style={s.nested}>
+        </View>:null}
+        {agentsOpen&&agentsOn?<View style={s.nested}>
           {people.filter(person=>person.id!==one?.id).map(person=><Pressable key={person.id} accessibilityRole="button" accessibilityLabel={person.title} onPress={()=>go('hosted',person.id)} style={s.row}><AgentAvatar name={person.title} avatar={person.assistantAvatar} size={24}/><Text style={s.label} numberOfLines={1}>{person.title}</Text></Pressable>)}
           {local.map(chat=>row('sparkle',chat.title,'chat',chat.id))}
           {row('plus','Manage agents','hosted')}
@@ -185,7 +188,7 @@ export function WorkspaceMenu({children,navigate,selected,needs,path,width=0}:{
         </View>{newChat}
       </View>
   </>;
-  return <Menu.Provider value={{open:toggle,docked,assistant:one,quick:()=>go('hosted',one?.id??'only')}}>
+  return <Menu.Provider value={{open:toggle,docked,assistant:agentsOn?one:undefined,agents:agentsOn,quick:()=>go('hosted',one?.id??'only')}}>
     <View style={s.shell}>
       {docked?<View testID="workspace-sidebar" style={[s.side,{width:sideWidth,paddingTop:safe.top+4,paddingBottom:safe.bottom+6,paddingLeft:safe.left+8,marginRight:book?fold.bounds.right-fold.bounds.left+12:0}]}>{content}</View>:null}
       <View testID="workspace-detail" style={s.detail}>{children}</View>

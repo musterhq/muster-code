@@ -3,7 +3,7 @@ import {HostedScreen} from '../src/screens/HostedScreen';
 import * as client from '../src/hostedClient';
 
 jest.mock('../src/hostedClient',()=>({
- sessionOrigin:async()=>'https://studio.example.org',restore:jest.fn(async()=>true), signOut:jest.fn(async()=>{}),
+ sessionOrigin:async()=>'https://studio.example.org',teamPolicy:jest.fn(async()=>({personalAgents:true,showModelControls:true,canManage:false})),restore:jest.fn(async()=>true), signOut:jest.fn(async()=>{}),
  listAssistants:jest.fn(async()=>[{id:'a',title:'Mira'}]),
  updateAssistant:jest.fn(async(id,assistantAvatar)=>({id,title:"Mira",assistantAvatar})),
  monitoring:jest.fn(async()=>({checkedAt:new Date().toISOString(),sources:[{source:'gmail',account:'work',state:'connected',queueDepth:0}]})),

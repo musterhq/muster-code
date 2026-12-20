@@ -14,6 +14,7 @@ import {AGENT_AVATARS} from '../../../agent-app/src/shared/agent-avatars';
 import {ModelChooser, type ModelChoice} from '../components/ModelChooser';
 import {hostedWorkspaceOrigin,loadHostedWorkspace,saveHostedWorkspace} from '../hosted-workspace';
 import * as client from '../hostedClient';
+import {modelControlsAllowed,personalAgentsAllowed,usePolicy} from '../teamPolicy';
 import {radius,space,themed,type,useTheme} from '../theme';
 
 type Message={id:string;kind:string;text:string};
@@ -35,6 +36,8 @@ export function HostedScreen({initialAssistantId,onOpenWorkspaces}: {initialAssi
   const [busy,setBusy]=useState(false),[error,setError]=useState('');
   const [refresh,setRefresh]=useState(0);
   const [offline,setOffline]=useState(false);
+  const policy=usePolicy(signed,refresh);
+  const agentsOn=personalAgentsAllowed(policy),modelsOn=modelControlsAllowed(policy);
   const openedInitial=useRef(false);
   useEffect(()=>{
     openedInitial.current=false;
@@ -97,7 +100,7 @@ export function HostedScreen({initialAssistantId,onOpenWorkspaces}: {initialAssi
     const sub=AppState.addEventListener('change',state=>{if(state==='active')void update();});
     return ()=>{active=false;sub.remove();clearTimeout(timer);};
   },[signed,person,refresh,initialAssistantId]);
-  useEffect(()=>{if(!person||typeof client.hostedModels!=='function')return;let live=true;void client.hostedModels().then(providers=>{if(!live)return;setModelChoices(providers.flatMap(provider=>provider.models.map(model=>({providerId:provider.id,providerName:provider.name,modelId:model.id,modelName:model.name}))));}).catch(()=>{if(live)setError('Models are unavailable. Try again later.');});return()=>{live=false;};},[person?.id]);
+  useEffect(()=>{if(!person||!modelsOn||typeof client.hostedModels!=='function')return;let live=true;void client.hostedModels().then(providers=>{if(!live)return;setModelChoices(providers.flatMap(provider=>provider.models.map(model=>({providerId:provider.id,providerName:provider.name,modelId:model.id,modelName:model.name}))));}).catch(()=>{if(live)setError('Models are unavailable. Try again later.');});return()=>{live=false;};},[person?.id,modelsOn]);
   useEffect(()=>{
     if(!person||!connectionsOpen)return;
     const id=person.id;
@@ -130,7 +133,7 @@ export function HostedScreen({initialAssistantId,onOpenWorkspaces}: {initialAssi
     </View>:null}
   </>;
   if(signed===null)return <ActivityIndicator style={s.page}/>;
-  if(person)return <ReviewScope key={person.id} chatId={person.id}><ChatEdges onTools={()=>setConnectionsOpen(true)}><View ref={pane.ref} onLayout={pane.onLayout} testID="hosted-frame" style={[s.frame,{
+  if(person&&agentsOn)return <ReviewScope key={person.id} chatId={person.id}><ChatEdges onTools={()=>setConnectionsOpen(true)}><View ref={pane.ref} onLayout={pane.onLayout} testID="hosted-frame" style={[s.frame,{
     paddingLeft:Math.max(pane.safe.left,pane.inset),paddingRight:Math.max(pane.safe.right,-pane.inset),
   }]}>
     {pane.rail>0?<ScrollView testID="hosted-rail" style={[s.rail,{width:pane.rail-pane.safe.left,marginRight:pane.gap}]}>
@@ -145,7 +148,7 @@ export function HostedScreen({initialAssistantId,onOpenWorkspaces}: {initialAssi
     <View style={s.row}>
       <Button label="All agents" disabled={busy} small kind="plain" onPress={()=>select(null)}/>
       <Pressable accessibilityRole="button" accessibilityLabel={`Open ${person.title} profile`} onPress={()=>setConnectionsOpen(true)}><AgentAvatar name={person.title} avatar={person.assistantAvatar} size={32}/></Pressable><Text numberOfLines={1} style={s.name}>{person.title}</Text>
-      {modelChoices.length?<ModelChooser choices={modelChoices} selectedProviderId={person.providerId} selectedModelId={person.model} disabled={busy} onSelect={async choice=>{try{const updated=await client.selectHostedModel(person.id,choice.providerId,choice.modelId);setPeople(current=>current.map(entry=>entry.id===updated.id?updated:entry));setPerson(updated);}catch{setError('Could not switch model. Try again.');}}}/>:null}
+      {modelsOn&&modelChoices.length?<ModelChooser choices={modelChoices} selectedProviderId={person.providerId} selectedModelId={person.model} disabled={busy} onSelect={async choice=>{try{const updated=await client.selectHostedModel(person.id,choice.providerId,choice.modelId);setPeople(current=>current.map(entry=>entry.id===updated.id?updated:entry));setPerson(updated);}catch{setError('Could not switch model. Try again.');}}}/>:null}
     </View>
     <WorkspaceDrawer side="right" open={connectionsOpen} onClose={()=>setConnectionsOpen(false)}>
       <View style={s.drawerHead}>
@@ -207,15 +210,16 @@ export function HostedScreen({initialAssistantId,onOpenWorkspaces}: {initialAssi
     </>:<>
       <Text style={s.hint}>{url}</Text>
       {onOpenWorkspaces?<Button label="Team workspaces" kind="secondary" onPress={onOpenWorkspaces}/>:null}
-      {people.map(p=><Pressable accessibilityRole="button" key={p.id} style={s.person} disabled={busy} onPress={()=>select(p)}>
+      {!policy.loaded?<ActivityIndicator/>:!agentsOn?<Text style={s.hint}>Personal agents are turned off for your team. Your team workspaces are below.</Text>:null}
+      {agentsOn&&people.map(p=><Pressable accessibilityRole="button" key={p.id} style={s.person} disabled={busy} onPress={()=>select(p)}>
         <AgentAvatar name={p.title} avatar={p.assistantAvatar} size={44}/>
         <Text style={s.name} numberOfLines={1}>{p.title}</Text>
         {p.status==='running'?<ActivityIndicator/>:null}
       </Pressable>)}
-      <TextInput accessibilityLabel="New agent name" placeholder="Name a new agent" maxLength={48} style={s.field} placeholderTextColor={c.muted} value={name} onChangeText={setName}/>
+      {agentsOn?<><TextInput accessibilityLabel="New agent name" placeholder="Name a new agent" maxLength={48} style={s.field} placeholderTextColor={c.muted} value={name} onChangeText={setName}/>
       <Button label="Create agent" kind="primary" busy={busy} disabled={!name.trim()} onPress={()=>void run(async()=>{
         const created=await client.createAssistant(name.trim());setName('');select(created);
-      },'Could not create an agent. Check your server permissions.')}/>
+      },'Could not create an agent. Check your server permissions.')}/></>:null}
       <Button label="Sign out" kind="plain" disabled={busy} onPress={()=>void run(async()=>{
         const revoked=await client.signOut();drafts.current.clear();setOffline(false);if(revoked===false)setError("Signed out here. Your server was unreachable. Revoke the token in server settings.");setPeople([]);setSigned(false);setUser('');setName('');
       },'Could not clear this session.')}/>
