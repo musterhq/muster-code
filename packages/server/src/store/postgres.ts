@@ -1,4 +1,5 @@
 import { Pool } from 'pg';
+import { HostedTasks, taskSchema } from './hosted-tasks.ts';
 import { checkVersion, markMigrated, schema, seedTeamPolicy, VERSION } from './schema.ts';
 import { SqlServerStore, type Row } from './sql.ts';
 
@@ -9,7 +10,8 @@ function bind(sql: string) {
 
 export class PostgresServerStore extends SqlServerStore {
   readonly kind = 'postgres' as const;
-  private constructor(private readonly pool: Pool) { super(); }
+  readonly hostedTasks: HostedTasks;
+  private constructor(private readonly pool: Pool) { super(); this.hostedTasks = new HostedTasks(pool); }
 
   static async open(connectionString: string) {
     const pool = new Pool({ connectionString, max: 8, connectionTimeoutMillis: 10_000, allowExitOnIdle: true });
@@ -30,6 +32,7 @@ export class PostgresServerStore extends SqlServerStore {
           await client.query(markMigrated);
         }
         await client.query(seedTeamPolicy);
+        await client.query(taskSchema);
         await client.query('CREATE INDEX IF NOT EXISTS chat_owners_user ON chat_owners(user_id)');
         await client.query('COMMIT');
       } catch (error) {

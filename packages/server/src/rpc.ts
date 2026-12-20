@@ -17,6 +17,7 @@ import { rejectIdentity, type HostedMcp } from './mcp-hosted/broker.ts';
 import { parseMatch } from './connectors/router.ts';
 import { checkMemoryCommand, memoryEngine, memoryAccess, memoryPreferences } from './memory-policy.ts';
 import { cleanOrgName } from './config.ts';
+import { projectTaskCommand } from './project-task-command.ts';
 import { authorizeCommand, parseTeamPolicyInput, PolicyError, readTeamPolicy, ROLE_RANK, TEAM_POLICY_KEY } from './policy.ts';
 import type { RuntimeHost } from './runtime-host.ts';
 import { PROJECT_ROLES, type OrgRole, type ProjectRole, type ServerStore, type UserRecord } from './store/types.ts';
@@ -82,7 +83,8 @@ export async function dispatch(ctx: RpcContext, principal: Principal, command: u
   if (name === 'project.tasks.verify' && input && typeof input === 'object') input = { ...(input as Record<string, unknown>), reviewer: user.displayName || user.username };
   const { effective } = await memoryPreferences(ctx.store, user.id);
   checkMemoryCommand(name, effective);
-  const output = await memoryAccess.run({ account: user.id, engine: effective }, () => ctx.runtime!.invoke(name, input));
+  const output = await memoryAccess.run({ account: user.id, engine: effective }, () =>
+    projectTaskCommand(ctx.store.hostedTasks, ctx.runtime!, user.id, name, input));
   await afterCommand(ctx, user, name, input, output, startedAt);
   const filtered = filterOutput(view, name, output, snapshot);
   if (name === 'project.members.list' && filtered && typeof filtered === 'object') {

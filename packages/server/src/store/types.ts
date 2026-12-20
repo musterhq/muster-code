@@ -56,6 +56,7 @@ export interface ConnectorEventRecord { id: string; connectorId: string; ts: str
 export interface ConnectorThreadRecord { connectorId: string; conversationKey: string; chatId: string; taskId: string | null; createdAt: string }
 
 export interface ServerStore {
+  readonly hostedTasks?: import('./hosted-tasks.ts').HostedTasks;
   readonly kind: 'sqlite' | 'postgres';
   close(): Promise<void>;
   meta(key: string): Promise<string | null>;

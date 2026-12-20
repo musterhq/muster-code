@@ -17,9 +17,12 @@ test('PostgreSQL owns authenticated project task revisions', async t => {
   const dir = mkdtempSync('/tmp/muster-tasks-');
   const run = (cmd: string, ...args: string[]) => execFileSync(cmd, ['-D', join(dir, 'data'), ...args],
     { env: { PATH: process.env.PATH, LC_ALL: 'C', HOME: dir } });
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
   run('initdb', '-A', 'trust', '-U', 'fixture', '-E', 'UTF8', '--no-sync');
   run('pg_ctl', '-l', join(dir, 'log'), '-o', `-h '' -k ${dir}`, '-w', 'start');
+  t.after(() => {
+    run('pg_ctl', '-m', 'fast', '-w', 'stop');
+    rmSync(dir, { recursive: true, force: true });
+  });
   const url = `postgresql://fixture@localhost/postgres?host=${encodeURIComponent(dir)}`;
   let store = await openServerStore(url);
   const db = new Client({ connectionString: url });
@@ -50,12 +53,13 @@ test('PostgreSQL owns authenticated project task revisions', async t => {
       assert.ok(principal);
       return dispatch({ store, runtime, audit: new AuditLog(store), bumpAccess() {} } as unknown as RpcContext, principal, command, input);
     };
-    const create = async () => (await call('project.create', { name: 'Fixture', taskStorage: 'postgres' }) as {id:string}).id;
+    const create = async () => (await call('project.create', { name: 'Fixture', goal:'', folderIds:[], taskStorage: 'postgres' }) as {id:string}).id;
     const projectId = await create(), other = await create();
     const grant = (role: 'editor'|'viewer') => store.setProjectAccess({ projectId, role, userId: editor.id, memberId: null, grantedBy: owner.id, createdAt: new Date().toISOString() });
     await grant('editor');
     const add = { projectId, title: 'Deliver', dependencies: [], acceptance: 'Tests', requestId: 'add' };
     const task = await call('project.tasks.add', add, member) as ProjectTaskView;
+    assert.deepEqual(task.owner, {kind:'user',id:editor.id});
     assert.deepEqual(await call('project.tasks.add', add, member), task);
     await assert.rejects(call('project.tasks.add', {...add, title: 'Changed'}, member), /request/i);
     const key = { projectId, id: task.id };
@@ -75,7 +79,16 @@ test('PostgreSQL owns authenticated project task revisions', async t => {
     await db.query('DROP TRIGGER interrupt ON hosted_task_history');
     const saved = await call('project.tasks.addEvidence', evidence) as ProjectTaskView;
     assert.deepEqual(saved.evidence, ['tested']);
+    // Simulate a writer disappearing while holding the project lock before commit.
+    await db.query('BEGIN');
+    await db.query('SELECT 1 FROM hosted_task_projects WHERE project_id=$1 FOR UPDATE',[projectId]);
+    await db.query(`INSERT INTO hosted_task_history(org_id,project_id,task_id,revision,actor,request_id,operation,payload,record)
+      SELECT org_id,project_id,task_id,revision+1,actor,'abandoned',operation,payload,$2 FROM hosted_task_history
+      WHERE project_id=$1 ORDER BY revision DESC LIMIT 1`, [projectId,{...saved,revision:saved.revision+1,evidence:['uncommitted']}]);
+    await db.end();
+    assert.deepEqual(await call('project.tasks.get', key), saved);
     await store.close();
+    run('pg_ctl','-l',join(dir,'log'),'-m','fast','-w','restart');
     store = await openServerStore(url);
     assert.deepEqual(await call('project.tasks.addEvidence', evidence), saved);
     assert.deepEqual(await call('project.tasks.list', {projectId}), { items:[saved], truncated:false });
@@ -86,14 +99,17 @@ test('PostgreSQL owns authenticated project task revisions', async t => {
     await assert.rejects(call('project.tasks.get', {...key, projectId: other}), /not found/i);
     await assert.rejects(call('project.tasks.get', {...key, projectId: other}, member), /access/i);
     await assert.rejects(call('project.tasks.dispatch', key), /unsupported/i);
+    await assert.rejects(call('project.export', {projectId}), /unsupported/i);
+    await assert.rejects(call('project.tasks.add', {...add,requestId:'fake',orgId:'fake'}), /unsupported/i);
+    await assert.rejects(call('project.tasks.add', {...add,projectId:other,owner:{kind:'user',id:editor.id}}), /access/i);
     await grant('viewer');
+    assert.deepEqual(await call('project.tasks.get', key, member),saved);
     await assert.rejects(call('project.tasks.add', add, member), /access/i);
     await store.removeProjectAccess(projectId, editor.id);
     await assert.rejects(call('project.tasks.get', key, member), /access/i);
     assert.deepEqual(await call('project.tasks.list', {projectId:'legacy'}), {items:['existing'], truncated:false});
   } finally {
-    await db.end();
+    await db.end().catch(() => undefined);
     await store.close();
-    run('pg_ctl', '-m', 'fast', '-w', 'stop');
   }
 });
