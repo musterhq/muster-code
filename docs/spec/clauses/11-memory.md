@@ -23,6 +23,11 @@ Boundaries:
 | [MUS-SPEC-11-467C](11-memory.md#mus-spec-11-467c) | The default recall wait is 4,000 ms instead of 1,800 ms. | [`the default recall timeout is raised to about four seconds`](../../../packages/agent-app/tests/memory-run.test.ts) |
 | [MUS-SPEC-11-558A](11-memory.md#mus-spec-11-558a) | After the first save fails slowly and a later toggle saves, the later choice (After runs) is still selected. | [`a failed memory save does not undo a later toggle that went through`](../../../packages/agent-app/tests/memory-settings-rollback-dom.tsx) |
 | [MUS-SPEC-11-673A](11-memory.md#mus-spec-11-673a) | Repository evidence records the branch as release when a tag shares the name. | [`checkout and memory name the branch when a tag shares its name`](../../../packages/agent-app/tests/branch-tag-same-name.test.ts) |
+| [MUS-SPEC-11-117A](11-memory.md#mus-spec-11-117a) | Only admins set policy. Account overrides are private, survive a lock and cannot bypass it through legacy commands. | [`account memory follows organisation defaults and enforced choices`](../../../packages/server/tests/memory-policy.test.ts) |
+| [MUS-SPEC-11-117B](11-memory.md#mus-spec-11-117b) | Banks and directives are distinct, local saves stay local and disabled turns receive no context. | [`hosted memory separates accounts and suppresses remote and disabled recall`](../../../packages/agent-app/tests/memory-run.test.ts) |
+| [MUS-SPEC-11-117C](11-memory.md#mus-spec-11-117c) | Import assigns a new ID; only the owning scope can edit it. | [`directive import creates a fresh scoped copy and rejects foreign edits`](../../../packages/agent-app/tests/memory-run.test.ts) |
+| [MUS-SPEC-11-117D](11-memory.md#mus-spec-11-117d) | Members choose or inherit an engine. Only admins see policy controls; locking shows the enforced engine and unlocking restores the override. | [`server memory settings respect account overrides and organisation locks`](../../../packages/agent-app/tests/server-memory-settings-dom.tsx) |
+| [MUS-SPEC-11-117E](11-memory.md#mus-spec-11-117e) | Concurrent account requests keep separate memory contexts across awaits. Calls outside a request have no memory access. | [`runtime host carries each memory decision through asynchronous work`](../../../packages/server/tests/memory-policy.test.ts) |
 
 ### Memory suggestions (#471)
 
@@ -116,4 +121,59 @@ Boundaries:
 - Test: `packages/agent-app/tests/ui-sweep-dom.tsx::memory suggestions start as compact source rows and expand for review`
 - Environment: Node and linkedom with the real renderer and a fixture bridge; responsive navigation uses a window media-query fixture. No desktop app or network.
 - Known gaps: Does not exercise a live provider or imported history database. Visual layout is checked separately in a browser harness.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-11-117a"></a>
+#### MUS-SPEC-11-117A: account memory follows organisation defaults and enforced choices
+
+- Precondition: Two accounts share a server with no saved memory policy.
+- Action: Set account and organisation choices, force local and off, then unlock.
+- Expected result: Only admins set policy. Account overrides are private, survive a lock and cannot bypass it through legacy commands.
+- Test: `packages/server/tests/memory-policy.test.ts::account memory follows organisation defaults and enforced choices`
+- Environment: Node 24, SQLite and a recording runtime.
+- Known gaps: No browser sign-in.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-11-117b"></a>
+#### MUS-SPEC-11-117B: hosted memory separates accounts and suppresses remote and disabled recall
+
+- Precondition: A shared runtime with a configured Hindsight fixture.
+- Action: Save and recall a directive under distinct accounts, local-only mode and disabled mode.
+- Expected result: Banks and directives are distinct, local saves stay local and disabled turns receive no context.
+- Test: `packages/agent-app/tests/memory-run.test.ts::hosted memory separates accounts and suppresses remote and disabled recall`
+- Environment: Node 24 with a fake Hindsight client.
+- Known gaps: No real Hindsight network calls.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-11-117c"></a>
+#### MUS-SPEC-11-117C: directive import creates a fresh scoped copy and rejects foreign edits
+
+- Precondition: An account-aware memory domain with a personal directive and a folder.
+- Action: Export the directive, import into the folder, edit the copy and try editing it from another scope and account.
+- Expected result: Import assigns a new ID; only the owning scope can edit it.
+- Test: `packages/agent-app/tests/memory-run.test.ts::directive import creates a fresh scoped copy and rejects foreign edits`
+- Environment: Node 24 with a temporary memory store.
+- Known gaps: Domain only; shared server RPC still forbids archive operations.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-11-117d"></a>
+#### MUS-SPEC-11-117D: server memory settings respect account overrides and organisation locks
+
+- Precondition: A hosted Settings screen with an unlocked organisation default.
+- Action: Browse as a member without server configuration controls, pick an engine, reset to the default, then enforce and release a policy as admin.
+- Expected result: Members choose or inherit an engine. Only admins see policy controls; locking shows the enforced engine and unlocking restores the override.
+- Test: `packages/agent-app/tests/server-memory-settings-dom.tsx::server memory settings respect account overrides and organisation locks`
+- Environment: React, linkedom and a server bridge fixture.
+- Known gaps: No live accounts.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-11-117e"></a>
+#### MUS-SPEC-11-117E: runtime host carries each memory decision through asynchronous work
+
+- Precondition: Two accounts dispatch commands through the same runtime host.
+- Action: Interleave async runtime reads with different engine preferences, then call outside dispatch.
+- Expected result: Concurrent account requests keep separate memory contexts across awaits. Calls outside a request have no memory access.
+- Test: `packages/server/tests/memory-policy.test.ts::runtime host carries each memory decision through asynchronous work`
+- Environment: SQLite, real RPC and runtime host with a temporary service fixture.
+- Known gaps: No model or network calls.
 - Evidence: UNVERIFIED

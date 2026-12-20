@@ -134,6 +134,10 @@ Boundaries:
 | [MUS-SPEC-14-44N](14-agents-skills-plugins-and-automations.md#mus-spec-14-44n) | The provider still gets the report as the wake turn's message; the transcript row carries kind delegation-report with the child id, title, state finished and the first line of the reply; the user's own message is not marked. | [`the wake-up report is marked as a delegation report in the parent's transcript, not as the user's message`](../../../packages/agent-app/tests/delegation-44.test.ts) |
 | [MUS-SPEC-14-44O](14-agents-skills-plugins-and-automations.md#mus-spec-14-44o) | The delegation tool server alone does not keep a Full access router chat on the Codex client; the Messages route drops it; a Workspace chat stays on Codex. | [`the delegation tool server does not keep a Full access router chat off its Claude route; that route drops it`](../../../packages/agent-app/tests/delegation-44.test.ts) |
 | [MUS-SPEC-14-147A](14-agents-skills-plugins-and-automations.md#mus-spec-14-147a) | Every server in the CLI’s config is the relay script in `~/.muster-remote` on the host with the forwarded port. | [`Muster’s tools reach the CLI on the host through the reverse-forwarded relay`](../../../packages/agent-app/tests/ssh-agents-147.test.ts) |
+| [MUS-SPEC-14-117A](14-agents-skills-plugins-and-automations.md#mus-spec-14-117a) | The provider receives the current bearer only in secret overrides. The grant stays out of settings and is removed on revoke. | [`HTTP MCP signs in with PKCE, renews while idle and revokes`](../../../packages/agent-app/tests/mcp-client.test.ts) |
+| [MUS-SPEC-14-117B](14-agents-skills-plugins-and-automations.md#mus-spec-14-117b) | Neither case opens the browser or accepts a grant. | [`MCP OAuth rejects mismatched metadata and insecure destinations before sign-in`](../../../packages/agent-app/tests/mcp-client.test.ts) |
+| [MUS-SPEC-14-117C](14-agents-skills-plugins-and-automations.md#mus-spec-14-117c) | One refresh is in flight. Transient errors keep valid access; invalid grants require sign-in without surfacing response bodies. | [`MCP renewal keeps a grant during outages but clears a rejected refresh`](../../../packages/agent-app/tests/mcp-client.test.ts) |
+| [MUS-SPEC-14-117D](14-agents-skills-plugins-and-automations.md#mus-spec-14-117d) | Desktop HTTP settings preserve OAuth inputs, wait for browser sign-in before testing, support cancellation and revoke access. | [`HTTP MCP settings open sign-in and let the user cancel, retry and revoke`](../../../packages/agent-app/tests/mcp-oauth-settings-dom.tsx) |
 
 <a id="mus-spec-14-1031a"></a>
 #### MUS-SPEC-14-1031A: host refusal returns an inbox event to pending for a later drain
@@ -1461,4 +1465,48 @@ An agent can hand a task to a child chat on any provider and model the user has 
 - Test: `packages/agent-app/tests/assistant-monitoring.test.ts::an invalid watcher cannot impersonate a healthy source or display raw diagnostics`
 - Environment: Local test harness with controlled inputs.
 - Known gaps: Live accounts and packaged releases require separate testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-117a"></a>
+#### MUS-SPEC-14-117A: HTTP MCP signs in with PKCE, renews while idle and revokes
+
+- Precondition: An HTTP server with an OAuth challenge, path issuer and private encrypted storage fixture.
+- Action: Authorize on loopback, reopen the database and secret store, rotate while idle, revoke, restart again and switch to manual bearer.
+- Expected result: The provider receives the current bearer only in secret overrides. The grant stays out of settings and is removed on revoke.
+- Test: `packages/agent-app/tests/mcp-client.test.ts::HTTP MCP signs in with PKCE, renews while idle and revokes`
+- Environment: Node 24, loopback fixtures and synthetic keys.
+- Known gaps: No production issuer or real keychain.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-117b"></a>
+#### MUS-SPEC-14-117B: MCP OAuth rejects mismatched metadata and insecure destinations before sign-in
+
+- Precondition: An HTTP MCP server configured for browser sign-in.
+- Action: Offer a mismatched issuer, then a non-loopback plain HTTP token endpoint.
+- Expected result: Neither case opens the browser or accepts a grant.
+- Test: `packages/agent-app/tests/mcp-client.test.ts::MCP OAuth rejects mismatched metadata and insecure destinations before sign-in`
+- Environment: Node 24, loopback issuer.
+- Known gaps: No public network.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-117c"></a>
+#### MUS-SPEC-14-117C: MCP renewal keeps a grant during outages but clears a rejected refresh
+
+- Precondition: An authorized server has an expiring token.
+- Action: Race renewals through an outage, reopen the store, retry successfully, then reject the rotated grant and restart.
+- Expected result: One refresh is in flight. Transient errors keep valid access; invalid grants require sign-in without surfacing response bodies.
+- Test: `packages/agent-app/tests/mcp-client.test.ts::MCP renewal keeps a grant during outages but clears a rejected refresh`
+- Environment: Node 24, loopback issuer and controlled clock.
+- Known gaps: No real provider.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-117d"></a>
+#### MUS-SPEC-14-117D: HTTP MCP settings open sign-in and let the user cancel, retry and revoke
+
+- Precondition: MCP settings open with an HTTP server and a fixture bridge.
+- Action: Select OAuth, save, cancel the browser wait, sign in again, inspect the edited settings and revoke.
+- Expected result: Desktop HTTP settings preserve OAuth inputs, wait for browser sign-in before testing, support cancellation and revoke access.
+- Test: `packages/agent-app/tests/mcp-oauth-settings-dom.tsx::HTTP MCP settings open sign-in and let the user cancel, retry and revoke`
+- Environment: React with linkedom and a recording bridge.
+- Known gaps: No browser or live sign-in.
 - Evidence: UNVERIFIED

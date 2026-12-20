@@ -27,7 +27,7 @@ const core = {
 
 const box = {isEncryptionAvailable: () => true, encryptString: (text: string) => Buffer.from(`enc:${[...text].reverse().join('')}`), decryptString: (data: Buffer) => [...data.toString().slice(4)].reverse().join('')};
 
-async function fixture(t: TestContext, options: {client?: Partial<HindsightClientLike>; env?: Record<string, string | undefined>; entries?: MemoryEntry[]; fetch?: typeof fetch; sessionOnly?: boolean} = {}) {
+async function fixture(t: TestContext, options: {memoryAccess?: DomainContext['memoryAccess']; client?: Partial<HindsightClientLike>; env?: Record<string, string | undefined>; entries?: MemoryEntry[]; fetch?: typeof fetch; sessionOnly?: boolean} = {}) {
   const dataDir = await mkdtemp(join(tmpdir(), 'muster-memory-run-'));
   const store = new AgentStore(dataDir);
   t.after(async () => { store.close(); await rm(dataDir, {recursive: true, force: true}); });
@@ -37,7 +37,7 @@ async function fixture(t: TestContext, options: {client?: Partial<HindsightClien
   const added: Record<string, unknown>[] = [], retained: Record<string, unknown>[] = [], events: AgentEvent[] = [];
   const runtime = createDomainHooks();
   const context: DomainContext = {
-    dataDir, store, db: () => store.database(), emit: event => { events.push(event); }, emitSnapshot() {},
+    memoryAccess: options.memoryAccess, dataDir, store, db: () => store.database(), emit: event => { events.push(event); }, emitSnapshot() {},
     folderFor: id => { const found = store.folder(id); if (!found) throw new Error('Folder does not exist.'); return found; },
     invoke: (async (command: string, input: Record<string, unknown>) => {
       if (command === 'memory.list') return entries.filter(entry => entry.scopes.some(scope => input.folderId ? scope.id === input.folderId : scope.kind === 'user'));
@@ -381,4 +381,49 @@ test('editing the memory endpoint never sends the old key to a different origin'
     await f.call('memory.config.test');
     assert.equal(requests.at(-1)!.authorization, 'Bearer new-private-406', 'an explicitly supplied replacement key belongs to the new endpoint');
   }
+});
+
+// Spec: MUS-SPEC-11-117B (docs/spec/clauses/11-memory.md#mus-spec-11-117b)
+test('hosted memory separates accounts and suppresses remote and disabled recall', async t => {
+  let account = 'alice', engine: 'auto' | 'local' | 'off' = 'auto';
+  const f = await fixture(t, {memoryAccess: () => ({account, engine})});
+  const bank = (await f.call('memory.status')).bankId;
+  assert.ok(bank);
+  await f.call('memory.directives.save', {directive: {kind: 'directive', text: 'Always include a short report', enabled: true, priority: 1, tags: []}});
+  account = 'bob';
+  assert.notEqual((await f.call('memory.status')).bankId, bank);
+  assert.deepEqual((await f.call('memory.directives.list')).directives, []);
+  account = 'alice';
+  engine = 'local';
+  const saved = await f.call('memory.rememberText', {text: 'Release reports include pending tasks'});
+  assert.equal(saved.hindsight, 'skipped');
+  assert.equal(f.retained.length, 0);
+  const prompt = () => f.runtime.contributePrompt({chat: f.chat, folder: f.folder, prompt: 'Release reports'});
+  assert.match((await prompt()).text, /short report/);
+  engine = 'off';
+  assert.deepEqual((await prompt()).sources, []);
+});
+
+// Spec: MUS-SPEC-11-117C (docs/spec/clauses/11-memory.md#mus-spec-11-117c)
+test('directive import creates a fresh scoped copy and rejects foreign edits', async t => {
+  let account = 'alice';
+  const f = await fixture(t, {memoryAccess: () => ({account, engine: 'local'})});
+  const folderId = f.folder.id;
+  const original = await f.call('memory.directives.save', {directive: {kind: 'directive', text: 'Report pending work', enabled: true, priority: 2, tags: ['report']}});
+  const {archive} = await f.call('memory.export', {parts: ['directives']});
+  const result = await f.call('memory.import.apply', {folderId, archiveId: archive.id, operationId: 'copy', skipDuplicates: true});
+  assert.equal(result.imported.directives, 1, result.job.error);
+  const list = async (scope?: string) => (await f.call('memory.directives.list', {folderId: scope})).directives;
+  const [copy] = await list(folderId);
+  assert.notEqual(copy.id, original.id);
+  assert.equal(copy.text, original.text);
+  const edit = (scope: string | undefined, text: string) => f.call('memory.directives.save', {folderId: scope, directive: {...copy, text}});
+  await edit(folderId, 'Report folder work');
+  await assert.rejects(edit(undefined, 'Wrong scope'), /not in this scope/);
+  account = 'bob';
+  await assert.rejects(edit(folderId, 'Wrong account'), /not in this scope/);
+  assert.deepEqual(await list(folderId), []);
+  account = 'alice';
+  assert.equal((await list(folderId))[0].text, 'Report folder work');
+  assert.deepEqual(await list(), [original]);
 });

@@ -28,7 +28,8 @@ import {ChromeSignIns} from './settings/ChromeSignIns';
 import {DefaultModelPicker} from './settings/DefaultModelPicker';
 import {SETTINGS_SECTIONS,filterSections} from './settings/sections';
 import {ServerSettings} from './settings/ServerSettings';
-import {isWebHost} from '../webHost.ts';
+import {isWebHost, isServerAdmin, serverBridge} from '../webHost.ts';
+import {useServerAction} from './settings/serverAction';
 import {MENU_SHORTCUTS,acceleratorKeys} from './settings/shortcuts';
 import {openImportConversations} from './ImportConversations';
 import {SetupChecklist} from './SetupGuide';
@@ -260,6 +261,78 @@ function DiffDefaultsSection():React.ReactElement {
 
 const RETAIN_OPTIONS:ReadonlyArray<{value:MemoryAutoRetain;label:string}>=[{value:'never',label:'Never'},{value:'ask',label:'Ask'},{value:'verified',label:'After runs'}];
 
+const ENGINE_TITLE = 'Memory engine (Hindsight)';
+const ENGINES = {auto: 'Automatic', local: 'Local only', hindsight: 'Remote engine', off: 'Off'};
+type Engine = keyof typeof ENGINES;
+type MemoryPreferences = {engine: Engine; locked: boolean; account: Engine | null; effective: Engine};
+
+function ServerMemorySection(): React.ReactElement {
+  const server = serverBridge();
+  const [current, setCurrent] = useState<MemoryPreferences>();
+  const [draft, setDraft] = useState<Pick<MemoryPreferences, 'engine' | 'locked'>>();
+  const [error, setError] = useState('');
+  const [editing, setEditing] = useState(false);
+  const [config, setConfig] = useState<MemoryConfigView>();
+  const {busy, guarded} = useServerAction();
+  const folderId = activeChat()?.folderId;
+  const accept = (result: MemoryPreferences) => {
+    setCurrent(result); setDraft({engine: result.engine, locked: result.locked}); setError('');
+  };
+  useEffect(() => {
+    if (!server) return;
+    let live = true;
+    void server.ready.then(() => server.invoke<MemoryPreferences>('server.memory.get')).then(
+      result => { if (live) accept(result); }, cause => { if (live) setError(String(cause)); });
+    return () => { live = false; };
+  }, [server]);
+  if (!server) return <p role="alert">Server memory settings are unavailable.</p>;
+  if (!current || !draft) return error ? <p role="alert" className="settings-error">{error}</p> : <p>Loading memory settings…</p>;
+  const save = (command: 'server.memory.account' | 'server.memory.policy', input: Record<string, unknown>) => {
+    void guarded(async () => {
+      try { accept(await server.invoke<MemoryPreferences>(command, input)); }
+      catch (cause) {
+        // An administrator may have changed the policy while this page was open.
+        try { accept(await server.invoke<MemoryPreferences>('server.memory.get')); } catch { /* keep the last confirmed values */ }
+        setError(String(cause));
+      }
+    });
+  };
+  const options = Object.entries(ENGINES).map(([key, label]) => <option key={key} value={key}>{label}</option>);
+  const changed = draft.engine !== current.engine || draft.locked !== current.locked;
+  return <>
+    <div className="preference-group">
+      <Row title="Account memory" scope="Your account on this server" description={`Active: ${ENGINES[current.effective]}. ${current.locked ? 'Enforced by your organisation. Your saved choice will apply again when unlocked.' : `${ENGINE_TITLE} uses the configured service. Local only keeps notes on this server. Off stops saving and recall.`}`}>
+        <select aria-label="Account memory engine" disabled={busy || current.locked} value={current.locked ? current.engine : current.account ?? ''}
+          onChange={e => save('server.memory.account', {engine: e.target.value || null})}>
+          <option value="">Default ({ENGINES[current.engine]})</option>{options}
+        </select>
+      </Row>
+      <Row title="Memory" scope="Your account" description="Review, search, add and remove notes.">
+        <button className="settings-button secondary" type="button" disabled={current.effective === 'off'} onClick={() => openMemoryScreen(folderId)}>Open Memory</button>
+      </Row>
+    </div>
+    {isServerAdmin() && <>
+      <h3 className="preference-group-title">Organisation memory</h3>
+      <div className="preference-group">
+        <Row title="Default engine" scope="Everyone on this server" description="Automatic uses the remote engine when configured and local memory otherwise.">
+          <select aria-label="Organisation memory engine" value={draft.engine} disabled={busy} onChange={e => setDraft({...draft, engine: e.target.value as Engine})}>{options}</select>
+        </Row>
+        <Row title="Enforce for everyone" scope="All accounts, including admins" description="Override account choices without deleting them.">
+          <button type="button" role="switch" className="preference-switch" aria-label="Enforce organisation memory policy" disabled={busy} aria-checked={draft.locked} onClick={() => setDraft({...draft, locked: !draft.locked})}><span/></button>
+          <button type="button" className="settings-button secondary" disabled={busy || !changed} onClick={() => save('server.memory.policy', draft)}>Save policy</button>
+        </Row>
+        <Row title="Connection and run settings" scope="Server-wide" description="Endpoint, key, recall and saving rules for all accounts.">
+          <button type="button" className="settings-button secondary" disabled={busy} onClick={() => void guarded(async () => {
+            try { setConfig(await invoke('memory.config.get', {})); setEditing(true); setError(''); } catch (cause) { setError(String(cause)); }
+          })}>Configure…</button>
+        </Row>
+        {editing && config && <MemorySettings config={config} folderId={folderId} onSaved={() => setEditing(false)} onClose={() => setEditing(false)}/>}
+      </div>
+    </>}
+    {error && <p role="alert" className="settings-error">{error}</p>}
+  </>;
+}
+
 // Surfaces the live Hindsight endpoint and auto-retain setting directly (not just a link out),
 // same as every other section; 'Open Memory' remains for browsing and deleting records.
 function MemorySection():React.ReactElement {
@@ -279,7 +352,7 @@ function MemorySection():React.ReactElement {
     <Row title="Memory" scope={folderId?'This chat’s folder and your personal memory':'Your personal memory'} description="Review, search, add and remove what agents remember.">
       <button type="button" className="settings-button secondary" onClick={()=>openMemoryScreen(folderId)}>Open Memory</button>
     </Row>
-    <Row title="Memory engine (Hindsight)" scope={device().title+" · all chats"} description={config?config.endpoint||(config.source==='environment'?'Using HINDSIGHT_API_URL from the environment':'Not configured — local memory only'):'Loading…'}>
+    <Row title={ENGINE_TITLE} scope={device().title+" · all chats"} description={config?config.endpoint||(config.source==='environment'?'Using HINDSIGHT_API_URL from the environment':'Not configured — local memory only'):'Loading…'}>
       <button type="button" className="settings-button secondary" disabled={!config} onClick={()=>setEditing(true)}>{config?.endpoint?'Edit…':'Configure…'}</button>
     </Row>
     {config&&<Row title="Use memory in agent runs" scope={device().title+" · all chats"} description="Add relevant notes from this chat’s scope as context before each run.">
@@ -451,7 +524,7 @@ export function PreferencesScreen():React.ReactElement {
           </>}
           {section==='models'&&<ModelsPanel/>}
           {section==='environments'&&<EnvironmentsPanel/>}
-          {section==='memory'&&<MemorySection/>}
+          {section==='memory'&&(isWebHost()?<ServerMemorySection/>:<MemorySection/>)}
           {section==='shortcuts'&&<ShortcutsSection/>}
           {section==='diagnostics'&&<DiagnosticsPanel/>}
           {section==='storage'&&<><StoragePanel/><BackupsPanel/><OfficeRuntimePanel/></>}

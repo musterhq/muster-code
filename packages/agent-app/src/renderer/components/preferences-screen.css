@@ -108,7 +108,7 @@
 .terminal-shell-note { color: var(--text-dim); font-size: var(--font-caption); max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* #840 Dictation service fields: same inputs as the shell picker, stacked on the right. */
 .dictation-settings { display: inline-flex; flex-direction: column; align-items: stretch; gap: 6px; width: 260px; max-width: 100%; }
-.dictation-settings select, .dictation-settings input { min-height: var(--control-standard); padding: 5px 8px; border-radius: var(--radius-8); border: 1px solid var(--hairline); background: var(--bg-raised); color: var(--text); font: inherit; font-size: var(--font-control); }
+.preference-control > select, .dictation-settings select, .dictation-settings input { min-height: var(--control-standard); padding: 5px 8px; border-radius: var(--radius-8); border: 1px solid var(--hairline); background: var(--bg-raised); color: var(--text); font: inherit; font-size: var(--font-control); }
 .dictation-settings input { font-family: var(--font-mono, ui-monospace, monospace); }
 .dictation-settings-actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .dictation-settings-actions .settings-muted { font-size: var(--font-caption); }

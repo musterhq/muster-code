@@ -10,7 +10,7 @@ import { addMemory, listMemory, searchMemory, inspectMemoryStore, isVisibleInSco
 import { createMemoryIdentity } from './memory-identity.ts';
 import { createSnapshotCoalescer } from './snapshot-coalescer.ts';
 import { HindsightService } from './hindsight-service.ts';
-import { MemoryConfigStore, MemoryTombstones, electronSecretBox } from './memory-context.ts';
+import { hostedBank, memoryRoot, MemoryConfigStore, MemoryTombstones, electronSecretBox } from './memory-context.ts';
 import { createHash } from 'node:crypto';
 import { promises as fs, existsSync, mkdirSync, copyFileSync, statSync } from 'node:fs';
 import { basename, dirname, join, resolve, relative } from 'node:path';
@@ -163,7 +163,7 @@ export function userProcessNote(groups: readonly UserProcessGroup[], cwd: string
     ...relevant.map(group => `- process group ${group.pgid}: ${group.label.replace(/[\x00-\x1f]/g, ' ').slice(0, 80)}${group.cwd ? ` (cwd ${group.cwd.slice(0, 200)})` : ''}`)].join('\n');
 }
 const PROVIDER_LISTING_WAIT_MS = 15_000;
-export function createAgentService(options: { dataDir: string; onEvent(event: AgentEvent): void; userProcesses?: () => readonly UserProcessGroup[]; userProcessTargets?: () => Promise<readonly UserProcessTarget[]>; provider?: ProviderAdapter; reconcileProvider?: (input: ReconciliationInput) => Promise<ReconciliationResult>; domains?: readonly DomainFactory[];
+export function createAgentService(options: { memoryAccess?: import('./domains/types.ts').DomainContext['memoryAccess']; dataDir: string; onEvent(event: AgentEvent): void; userProcesses?: () => readonly UserProcessGroup[]; userProcessTargets?: () => Promise<readonly UserProcessTarget[]>; provider?: ProviderAdapter; reconcileProvider?: (input: ReconciliationInput) => Promise<ReconciliationResult>; domains?: readonly DomainFactory[];
   /** Serve the ask_user MCP server to CLI routes (default: on outside tests). */ askUserTools?: boolean;
   /** #842: how long a secret or sudo card waits for the person (tests shorten it). */ secretWaitMs?: number; sudoWaitMs?: number;
   /** #842: the 1Password CLI; null turns it off, undefined finds `op` on PATH. */ onePasswordCli?: string | null;
@@ -218,6 +218,7 @@ export function createAgentService(options: { dataDir: string; onEvent(event: Ag
   const memoryConfig = new MemoryConfigStore(options.dataDir, () => secretBox === null ? secretBox = electronSecretBox() : secretBox);
   const hindsightClient = () => hindsight ??= new HindsightService({readConfig: () => memoryConfig.hindsight(), resolveFolderScope(folderId) {
     // Same banks as the memory domain (memory-identity.ts): per person, per repository, private otherwise.
+    if (options.memoryAccess) return hostedBank(options.memoryAccess().account, folderId);
     if (folderId === 'personal') return memoryIdentity.personal();
     return memoryIdentity.folder(folderFor(folderId));
   }});
@@ -426,8 +427,9 @@ export function createAgentService(options: { dataDir: string; onEvent(event: Ag
     } catch { /* keep going with the private root; the legacy file is left untouched */ }
     return root;
   };
+  const privateRoot = () => memoryRoot(options.dataDir, options.memoryAccess?.().account);
   const memoryContext = (folderId: unknown) => {
-    if (folderId === undefined || folderId === null) return {cwd: options.dataDir, scopes: [{kind:'user',id:'local'}]};
+    if (folderId === undefined || folderId === null) return {cwd: privateRoot(), scopes: [{kind:'user',id:'local'}]};
     // PRJ-X5: a Project's own bank, addressed as domains/memory.ts's virtual `project:<id>` folderId
     // (same format as its own scopeOf/resolveScope). This keeps memoryContext total instead of
     // throwing so legacy-store fallbacks (e.g. generateModelText) work for a Project scope too; it
@@ -438,11 +440,11 @@ export function createAgentService(options: { dataDir: string; onEvent(event: Ag
       if (!project) throw new Error('Project does not exist.');
       // The memory core knows no 'project' scope kind ("Invalid memory scope kind: project"): a Project bank is its own
       // store (its own cwd) addressed with a core workspace scope, so list/search/add/inspect all work for it.
-      return {cwd: join(options.dataDir, 'project-memory', project.id), scopes: [projectMemoryScope(project.id)]};
+      return {cwd: join(privateRoot(), 'project-memory', project.id), scopes: [projectMemoryScope(project.id)]};
     }
     const folder = folderFor(folderId);
     // Private memory never lives inside the user's repository (a commit or PR could publish it).
-    return {cwd: workspaceMemoryRoot(folder), scopes: [{kind:'workspace',id: folder.id}]};
+    return {cwd: options.memoryAccess ? join(privateRoot(), 'workspace-memory', folder.id) : workspaceMemoryRoot(folder), scopes: [{kind:'workspace',id: folder.id}]};
   };
   const requestedMemoryScopes = (value: unknown, expected: Array<{kind:string; id:string}>) => {
     if (!Array.isArray(value) || value.length !== expected.length) throw new Error('Memory scopes must match the selected context.');
@@ -1926,6 +1928,11 @@ export function createAgentService(options: { dataDir: string; onEvent(event: Ag
   }
   async function invoke<K extends keyof Commands>(command: K, input: Commands[K]['input']): Promise<Commands[K]['output']> {
     if (disposed || closing) throw new Error('Agent runtime is stopping or closed.');
+    if (options.memoryAccess && /^(memory|hindsight)\./.test(command) && !/^memory\.config\.(set|get)$/.test(command)) {
+      const access = options.memoryAccess();
+      if (!access.account || access.engine === 'off') throw new Error('Memory is disabled.');
+      if (access.engine === 'local' && command.startsWith('hindsight.')) throw new Error('Local memory only.');
+    }
     const pending = dispatch(command, input);
     invocations.add(pending);
     try { const result = await pending as Commands[K]['output']; snapshots.flush(); return result; }
@@ -2633,8 +2640,8 @@ export function createAgentService(options: { dataDir: string; onEvent(event: Ag
       case 'providers.acp.check': return acpAgents.check(id(p.id));
       case 'providers.check': return customProviders.check(id(p.id));
       case 'providers.reveal': { const key=id(p.id), source=key==='openai-direct'?'codex':key; const info=(await discoverLocalProviders()).find(row=>row.id===source); if(!info?.identity) throw new Error('This connection has no account label to reveal.'); return {identity:info.identity}; }
-      case 'memory.list': { const context = memoryContext(p.folderId); const objects = await listMemory(context.cwd); return new MemoryTombstones(options.dataDir).filter(objects.filter(object => isVisibleInScopes(object, context.scopes))); }
-      case 'memory.search': { const context = memoryContext(p.folderId); const q = text(p.query,'query',256); const limit = typeof p.limit==='number' && Number.isFinite(p.limit) ? Math.min(200,Math.max(1,Math.floor(p.limit))) : 50; return new MemoryTombstones(options.dataDir).filter(await searchMemory({query:q,limit,scopes:context.scopes},context.cwd)); }
+      case 'memory.list': { const context = memoryContext(p.folderId); const objects = await listMemory(context.cwd); return new MemoryTombstones(privateRoot()).filter(objects.filter(object => isVisibleInScopes(object, context.scopes))); }
+      case 'memory.search': { const context = memoryContext(p.folderId); const q = text(p.query,'query',256); const limit = typeof p.limit==='number' && Number.isFinite(p.limit) ? Math.min(200,Math.max(1,Math.floor(p.limit))) : 50; return new MemoryTombstones(privateRoot()).filter(await searchMemory({query:q,limit,scopes:context.scopes},context.cwd)); }
       case 'memory.add': { const context = memoryContext(p.folderId); const summary = redactSecrets(text(p.summary,'summary',8192)); const kind = typeof p.kind==='string' ? text(p.kind,'kind',64) : 'fact'; if (!Array.isArray(p.provenance) || p.provenance.length < 1 || p.provenance.length > 16) throw new Error('Supply between 1 and 16 provenance entries.'); const provenance = (p.provenance as unknown[]).map(v=>redactSecrets(text(v,'provenance item',256))); const scopes = requestedMemoryScopes(p.scopes, context.scopes); try { const result = await addMemory({summary,kind,provenance,scopes,explicitUserRequest:true},context.cwd); return result; } catch(e) { if(e instanceof Error && e.name === 'MemoryPolicyError') throw new Error(`Memory policy (${String((e as {policy?: unknown}).policy)}): ${e.message}`); throw e; } }
       case 'memory.inspect': { const context = memoryContext(p.folderId); try { const r = await inspectMemoryStore(context.cwd); return {available:true,objectCount:r.jsonl.objectCount,checks:r.checks}; } catch(e) { return {available:false,objectCount:0,checks:[],error:e instanceof Error?e.message:String(e)}; } }
       case 'hindsight.status': return hindsightClient().status(p.folderId === undefined ? 'personal' : id(p.folderId));
@@ -2709,7 +2716,7 @@ export function createAgentService(options: { dataDir: string; onEvent(event: Ag
   const offIdleEvents = provider.onIdleEvent?.((chatId, method, params) => { if (!disposed && !closing) nativeTurns.event(chatId, method, params); });
   const offQueueEvents = domainHooks.hooks.onProviderEvent(({chat, method}) => { if (method === 'thread/queue/changed' && !disposed) void nativeQueue.reconcile(chat.id); });
   const domains = createDomains({
-    dataDir: options.dataDir, store, db: () => store.database(), emit, emitSnapshot: state,
+    dataDir: options.dataDir, memoryAccess: options.memoryAccess, store, db: () => store.database(), emit, emitSnapshot: state,
     folderFor: folderId => folderFor(folderId), invoke, hooks: domainHooks.hooks,
     appToolApproval,
     modelCatalog: () => { const providers = provider.info(); return {providers, builtin: firstReadyModel(providers)}; },

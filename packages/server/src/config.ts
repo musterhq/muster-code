@@ -7,6 +7,7 @@ export const DEFAULT_PORT = 7470;
 export const DEFAULT_HOST = '127.0.0.1';
 export interface ServerConfig {
   version: 1;
+  database?: 'sqlite' | 'postgres';
   host: string; port: number;
   /** Hostnames the server answers to besides loopback (DNS-rebinding and Host-header protection). Required to bind beyond loopback. */
   allowedHosts: string[];
@@ -66,4 +67,13 @@ export function hostAllowed(hostHeader: string | undefined, config: Pick<ServerC
   const name = hostHeader.toLowerCase().replace(/:\d+$/, '');
   if (isLoopback(name)) return true;
   return config.allowedHosts.some(h => h.toLowerCase().replace(/:\d+$/, '') === name);
+}
+
+/** Persist only the engine, never the connection string. Missing configuration must not create a second store. */
+export function databaseLocation(p: Paths, config: ServerConfig, env = process.env): string {
+  const url = env.MUSTER_SERVER_DATABASE_URL;
+  if (url !== undefined && !/^postgres(ql)?:\/\//i.test(url)) throw new Error('MUSTER_SERVER_DATABASE_URL must be a PostgreSQL URL.');
+  if (config.database === 'postgres' && !url) throw new Error('Set MUSTER_SERVER_DATABASE_URL for this PostgreSQL server.');
+  if (url && (config.database === 'sqlite' || (!config.database && existsSync(p.db)))) throw new Error('This data directory uses SQLite. Restore into a separate PostgreSQL installation.');
+  return url ?? p.db;
 }

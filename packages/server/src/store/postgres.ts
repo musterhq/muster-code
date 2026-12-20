@@ -1,0 +1,47 @@
+import { Pool } from 'pg';
+import { checkVersion, markMigrated, schema, VERSION } from './schema.ts';
+import { SqlServerStore, type Row } from './sql.ts';
+
+function bind(sql: string) {
+  let i = 0;
+  return sql.replaceAll('?', () => `$${++i}`);
+}
+
+export class PostgresServerStore extends SqlServerStore {
+  readonly kind = 'postgres' as const;
+  private constructor(private readonly pool: Pool) { super(); }
+
+  static async open(connectionString: string) {
+    const pool = new Pool({ connectionString, max: 8, connectionTimeoutMillis: 10_000, allowExitOnIdle: true });
+    // Idle sockets are evicted by pg. Never log a driver exception with connection details.
+    pool.on('error', () => console.warn('A PostgreSQL connection was lost.'));
+    try {
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query("SELECT pg_advisory_xact_lock(hashtext('muster.server.schema'))");
+        await client.query('CREATE TABLE IF NOT EXISTS server_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
+        const version = (await client.query("SELECT value FROM server_meta WHERE key='schema_version'")).rows[0]?.value;
+        checkVersion(version);
+        if (version !== VERSION) {
+          await client.query(schema('postgres'));
+          await client.query(`CREATE UNIQUE INDEX IF NOT EXISTS users_username_folded ON users(lower(username));
+            ALTER TABLE invites ADD COLUMN IF NOT EXISTS project_id TEXT, ADD COLUMN IF NOT EXISTS project_role TEXT;`);
+          await client.query(markMigrated);
+        }
+        await client.query('COMMIT');
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => undefined);
+        throw error;
+      } finally { client.release(); }
+      return new PostgresServerStore(pool);
+    } catch {
+      await pool.end();
+      throw new Error('Cannot open PostgreSQL. Check connectivity, TLS, permissions and server schema version.');
+    }
+  }
+  protected async all(sql: string, ...args: unknown[]): Promise<Row[]> { return (await this.pool.query(bind(sql), args)).rows; }
+  protected async get(sql: string, ...args: unknown[]): Promise<Row | undefined> { return (await this.all(sql, ...args))[0]; }
+  protected async run(sql: string, ...args: unknown[]): Promise<number> { return (await this.pool.query(bind(sql), args)).rowCount ?? 0; }
+  async close() { await this.pool.end(); }
+}

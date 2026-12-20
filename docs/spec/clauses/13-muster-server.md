@@ -45,6 +45,8 @@ Boundaries:
 | [MUS-SPEC-13-894F](13-muster-server.md#mus-spec-13-894f) | A server that cannot make the token ends with Multica’s own words; one that never sends the sign-in back ends at the time limit; both name the paste-a-token fallback. | [`a Multica server too old for sign-in from Muster ends with Multica’s words and points to the token fallback`](../../../packages/agent-app/tests/multica-signin.test.ts) |
 | [MUS-SPEC-13-894G](13-muster-server.md#mus-spec-13-894g) | Connect on a Multica address starts the sign-in and opens the window on Multica’s page; Connect is primary; the steps say to sign in on your server’s page; the token path stays under Other ways to connect; a failed sign-in shows Multica’s words and opens the token path; success closes the window. | [`Connect on a Multica address opens Multica’s sign-in page in the window, and a failed sign-in points to the token path`](../../../packages/agent-app/tests/multica-signin-dom.tsx) |
 | [MUS-SPEC-13-894H](13-muster-server.md#mus-spec-13-894h) | The sign-in window on a Multica page is isolated like the others, may go only to its own loopback callback beyond the page’s origin, and closing it before the callback reports the sign-in as abandoned. | [`the Multica sign-in window goes only to its own loopback callback, and closing it early abandons the sign-in`](../../../packages/agent-app/tests/multica-signin.test.ts) |
+| [MUS-SPEC-13-117A](13-muster-server.md#mus-spec-13-117a) | Both stores preserve case-insensitive identity, single use, ownership, audit continuity and connector relationships across restart. | [`PostgreSQL serves the same account and connector workflows as SQLite`](../../../packages/server/tests/store.test.ts) |
+| [MUS-SPEC-13-117B](13-muster-server.md#mus-spec-13-117b) | The invite survives with empty project fields and an unsupported schema refuses startup. | [`an older SQLite store upgrades without losing invites or accepting a future schema`](../../../packages/server/tests/store.test.ts) |
 
 <a id="mus-spec-13-575a"></a>
 #### MUS-SPEC-13-575A: A server value named like an object key falls back to the default
@@ -368,3 +370,25 @@ Boundaries:
 - Environment: Node test runner; the main-process ServerSignInWindows with a fake Electron runtime.
 - Known gaps: The main process’s reaction (cancel the waiting sign-in when it is this window’s) is wiring in src/main/index.ts and is not run here.
 - Evidence: local; tests/multica-signin.test.ts (loopback Multica fixture); exit 0; 7 passed, 0 failed, 0 skipped; commit 186b925218d30dbef548bd1d42b3335d0b030bbf
+
+<a id="mus-spec-13-117a"></a>
+#### MUS-SPEC-13-117A: PostgreSQL serves the same account and connector workflows as SQLite
+
+- Precondition: New isolated stores, each opened twice.
+- Action: Create a user, race invite claims, attribute a chat, append audit entries and route a connector.
+- Expected result: Both stores preserve case-insensitive identity, single use, ownership, audit continuity and connector relationships across restart.
+- Test: `packages/server/tests/store.test.ts::PostgreSQL serves the same account and connector workflows as SQLite`
+- Environment: Node 24; initdb and pg_ctl on PATH for the private PostgreSQL cluster.
+- Known gaps: No hosted database or TLS endpoint.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-117b"></a>
+#### MUS-SPEC-13-117B: an older SQLite store upgrades without losing invites or accepting a future schema
+
+- Precondition: A legacy invites table with an outstanding invite.
+- Action: Open twice, read the invite, mark the schema newer and reopen.
+- Expected result: The invite survives with empty project fields and an unsupported schema refuses startup.
+- Test: `packages/server/tests/store.test.ts::an older SQLite store upgrades without losing invites or accepting a future schema`
+- Environment: Node 24, disposable SQLite file.
+- Known gaps: No downgrade.
+- Evidence: UNVERIFIED

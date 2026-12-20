@@ -4,7 +4,7 @@ Muster Server runs the Muster Agent runtime on a machine your team shares. Peopl
 the desktop app: chats, projects, the Roster, the Inbox and the Ledger. Owners and admins manage people, invites, project access,
 usage and cost, and chat connectors (Slack, Telegram, Mattermost, several of each).
 
-It is one Node process with an SQLite database. In our end-to-end run it idled at about 120 MB RSS.
+It is one Node process. SQLite is the default; [PostgreSQL](#postgresql) is optional for server state. In our end-to-end run it idled at about 120 MB RSS.
 
 - [Quickstart](#quickstart)
 - [Deploy](#deploy): [release tarball + systemd](#release-tarball-and-systemd), [Docker](#docker), [TLS with Caddy or nginx](#tls-behind-caddy-or-nginx)
@@ -50,6 +50,16 @@ The **data directory** defaults to `~/.muster-server`. Set it with `--data-dir` 
 | `logs/server.log` | Output of `start --detach` |
 
 ## Deploy
+
+### PostgreSQL
+
+Use a dedicated empty database (tested on PostgreSQL 14) for one organisation and one server process. Give the application role ownership of its private schema and permission to create tables and indexes there, not cluster administration. Set a trusted search path. Supply `MUSTER_SERVER_DATABASE_URL` to **init, start and offline CLI commands** via a protected environment file or secret manager, not a command argument or `server.json`. Example format: `postgresql://muster@db.example.org/muster?sslmode=verify-full`. Configure the trusted CA for your deployment; do not disable TLS verification for network deployments. The same setting works in Docker. Keep the data volume.
+
+Run `muster-server init` with a **new data directory**, then `muster-server doctor` and `muster-server start`. The engine name is recorded without the URL. An existing SQLite directory will not silently switch engines. Schema upgrades run transactionally on open, under a migration lock. Back up before upgrading. These are schema migrations, **not** a copy between engines. Existing SQLite installations can stay on SQLite; switching to an empty database does not transfer users, tokens or audit history.
+
+PostgreSQL holds server accounts, access grants, sessions, invites, connector state, encrypted secrets, attribution and the server audit log. Agent runtime databases, including chat data and the turn ledger, remain local SQLite files. This is not a multi-replica setup. Stop writes for a coordinated backup: use `pg_dump -Fc` with your database administrator’s connection settings, `muster-server backup` for runtime files and configuration, and back up the secret key separately. The CLI reports `serverDatabaseIncluded: false` for PostgreSQL. Restore the dump with `pg_restore` into an empty database and restore the matching volume and key before starting. Use the same engine and version for rollback. Verify with `doctor` and `audit verify`.
+
+For conformance run `node --experimental-transform-types --test --test-concurrency=1 packages/server/tests/store.test.ts` from the checkout as a non-root user with `initdb` and `pg_ctl` on PATH. The PostgreSQL test uses a fresh private socket directory, not a configured server.
 
 ### Release tarball and systemd
 
@@ -304,7 +314,7 @@ unchanged: nobody signs in again.
 muster-server backup --to /backups/muster-$(date +%F)
 ```
 
-This writes `server.sqlite`, `server.json` and a `runtime/` folder with every runtime database and settings file. Databases are copied
+With the default SQLite store this writes `server.sqlite`, `server.json` and a `runtime/` folder with every runtime database and settings file. Databases are copied
 with SQLite `VACUUM INTO`, which is safe while the server runs. **The secret key is not included.** Back up `keys/secret.key` separately, or keep `MUSTER_SERVER_SECRET_KEY`
 in your secret manager. Without the key, stored provider and connector secrets cannot be read.
 
@@ -326,8 +336,7 @@ Copies are consistent (`VACUUM INTO`), the folder is `0700` and the files `0600`
 - Secrets at rest: AES-256-GCM with the server key. Passwords use scrypt. Session and API tokens are stored as SHA-256 hashes.
 - Data never leaves the server except to the model providers and chat platforms you configure.
 
-**Not in this release:** SSO and OIDC (planned as an optional Settings feature), Postgres (the store sits behind an interface so it can
-be added), multiple organisations per server, running agent jobs in per-run sandboxes, and the connector types marked coming soon.
+**Not in this release:** SSO and OIDC (planned as an optional Settings feature), multiple organisations per server, running agent jobs in per-run sandboxes, and the connector types marked coming soon.
 
 ## CLI reference
 

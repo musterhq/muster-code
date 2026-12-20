@@ -1,6 +1,6 @@
 /**
  * The server's own persistent state (accounts, sessions, invites, audit chain, connector registry).
- * Every method is async so a Postgres implementation can be dropped in later without touching callers;
+ * SQLite and PostgreSQL implement the same async contract;
  * the SQLite implementation (node:sqlite, the same engine the agent runtime uses) is the default.
  */
 export const ORG_ROLES = ['owner', 'admin', 'member', 'viewer'] as const;

@@ -29,7 +29,7 @@ const DESKTOP_EXACT = new Set([
 /** Whole families that run on the desktop host: embedded browser, PTY terminals and host processes, Docker scoped computers.
  *  `mobile.` (#326): phone pairing gives a phone the whole runtime, bypassing per-person project access, so it is desktop
  *  only until the server pairs phones per person (docs/mobile/DESIGN.md, phase 3). */
-const DESKTOP_PREFIX = ['browser.', 'terminal.', 'processes.', 'computer.', 'musterServer.', 'mobile.'];
+const DESKTOP_PREFIX = ['mcp.oauth.', 'browser.', 'terminal.', 'processes.', 'computer.', 'musterServer.', 'mobile.'];
 
 const HOST_EXACT = new Set([
   // Wave 4: the server's agent API acts as one remote agent through these; people never call them.

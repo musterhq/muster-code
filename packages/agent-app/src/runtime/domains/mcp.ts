@@ -14,11 +14,12 @@ import { ASK_MCP } from '../ask-user.ts';
 import { BACKGROUND_MCP } from '../background-agent-tools.ts';
 import type { Chat } from '../../shared/protocol.ts';
 import { assignConfigKeys, maskDetectedServer, parseTomlSections, redact, testHttp, testStdio } from '../mcp-client.ts';
+import { McpOAuth, oauthUrl, type OAuthTarget } from '../mcp-oauth.ts';
 import { activeSecretStore } from '../secret-store.ts';
 import { createMcpAppsHost } from '../mcp-apps-host.ts';
 import type { DomainContext, DomainModule } from './types.ts';
 
-type Stored = Omit<McpServer, 'configKey' | 'healthy' | 'loadedBy' | 'auth'> & { auth: { kind: 'none' } | { kind: 'bearer' } | { kind: 'env'; name: string }; tools?: McpTool[] };
+type Stored = Omit<McpServer, 'configKey' | 'healthy' | 'loadedBy' | 'auth'> & { auth: { kind: 'oauth'; clientId?: string; issuer?: string } | { kind: 'none' } | { kind: 'bearer' } | { kind: 'env'; name: string }; tools?: McpTool[] };
 type Declared = Omit<McpHook, 'enabled' | 'timeoutSec' | 'maxOutputKb' | 'lastRun'> & { path: string };
 interface HookRow { id: string; enabled: number; timeout_sec: number; max_output_kb: number; last_run: string | null }
 const SCOPES: readonly McpScope[] = ['user', 'folder', 'project'];
@@ -82,7 +83,7 @@ export function readMcpJsonServers(path: string, scope: McpScope, scopeId: strin
 const detectedId = (input: Pick<DetectedMcpInput, 'source' | 'scope' | 'scopeId' | 'name'>) => `det_${createHash('sha256').update(`${input.source}\0${input.scope}\0${input.scopeId}\0${input.name}`).digest('hex').slice(0, 20)}`;
 
 /** Mcp domain: user-added MCP servers, connection tests and health, revocation, and review-then-enable plugin hooks. */
-export function createMcpDomain(ctx: DomainContext): DomainModule {
+export function createMcpDomain(ctx: DomainContext, options: {now?: () => number} = {}): DomainModule {
   const db = ctx.db();
   db.exec(`CREATE TABLE IF NOT EXISTS mcp_servers (id TEXT PRIMARY KEY, data TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS mcp_hooks (id TEXT PRIMARY KEY, enabled INTEGER NOT NULL, timeout_sec INTEGER NOT NULL, max_output_kb INTEGER NOT NULL, last_run TEXT)`);
@@ -93,6 +94,12 @@ export function createMcpDomain(ctx: DomainContext): DomainModule {
   const secretId = (id: string) => `mcp-${id}`;
   const token = (id: string) => activeSecretStore()?.get(secretId(id));
 
+  const oauth = new McpOAuth(activeSecretStore(), id => apps.forget(id), options.now);
+  const target = (entry: Stored): OAuthTarget => {
+    if (entry.auth.kind !== 'oauth' || !entry.url || entry.transport !== 'http') throw new Error('Select OAuth for an HTTP server first.');
+    return {id: entry.id, url: entry.url, clientId: entry.auth.clientId, issuer: entry.auth.issuer};
+  };
+  const credential = (entry: Stored) => entry.auth.kind === 'oauth' ? oauth.access(target(entry)) : token(entry.id);
   const rows = (): Stored[] => (db.prepare('SELECT data FROM mcp_servers').all() as Array<{ data: string }>).map(row => JSON.parse(row.data) as Stored).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   const row = (id: unknown) => { const found = rows().find(entry => entry.id === id); if (!found) throw new Error('That MCP server was removed.'); return found; };
   const write = (entry: Stored) => db.prepare('INSERT INTO mcp_servers (id, data) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data').run(entry.id, JSON.stringify(entry));
@@ -105,11 +112,11 @@ export function createMcpDomain(ctx: DomainContext): DomainModule {
   const loadedBy = (id: string) => [...loaded].filter(([chatId, ids]) => ids.has(id) && ['running', 'stopping'].includes(chatOf(chatId)?.status ?? '')).map(([chatId]) => ({ chatId, title: chatOf(chatId)?.title ?? 'Chat' }));
   const view = (entry: Stored, configKey: string): McpServer => {
     const { tools: _tools, auth, ...rest } = entry;
-    const stored = auth.kind !== 'none' && Boolean(activeSecretStore()?.status(secretId(entry.id)).stored);
+    const stored = auth.kind === 'oauth' ? oauth.stored(target(entry)) : auth.kind !== 'none' && Boolean(activeSecretStore()?.status(secretId(entry.id)).stored);
     // A detected server's command/url/args/env come from Codex or Claude's own config, not something the
     // user typed into Muster: never let its real values (which may be secrets) leave the runtime.
     const shown = rest.source && rest.source !== 'user' ? { ...rest, ...maskDetectedServer(rest) } : rest;
-    return { ...shown, auth: auth.kind === 'none' ? auth : auth.kind === 'bearer' ? { kind: 'bearer', stored } : { kind: 'env', name: auth.name, stored }, configKey, healthy: healthy(entry), loadedBy: loadedBy(entry.id) };
+    return { ...shown, auth: auth.kind === 'none' ? auth : { ...auth, stored }, configKey, healthy: healthy(entry), loadedBy: loadedBy(entry.id) };
   };
   const list = () => { const all = rows(), assigned = keys(all); return all.map(entry => view(entry, assigned.get(entry.id)!)); };
   const one = (id: string) => list().find(entry => entry.id === id)!;
@@ -180,34 +187,41 @@ export function createMcpDomain(ctx: DomainContext): DomainModule {
     else command = text(merged.command, 'command', 1024);
     const authInput = (input.auth ?? prior?.auth ?? { kind: 'none' }) as Record<string, unknown>;
     let auth: Stored['auth'] = { kind: 'none' };
-    if (authInput.kind === 'bearer' && transport === 'http') auth = { kind: 'bearer' };
+    if (authInput.kind === 'oauth') {
+      if (transport !== 'http' || !url) throw new Error('OAuth needs a remote HTTP server.');
+      if (ctx.memoryAccess) throw new Error('Sign in to MCP from the desktop app.');
+      const resource = oauthUrl(url);
+      url = resource.href;
+      auth = { kind: 'oauth', ...(authInput.clientId ? {clientId: text(authInput.clientId, 'Client ID', 512)} : {}),
+        ...(authInput.issuer ? {issuer: oauthUrl(authInput.issuer, resource).href} : {}) };
+    } else if (authInput.kind === 'bearer' && transport === 'http') auth = { kind: 'bearer' };
     else if (authInput.kind === 'env' && transport === 'stdio') { if (!ENV_NAME.test(String(authInput.name))) throw new Error('Enter a valid environment variable name for the token.'); auth = { kind: 'env', name: String(authInput.name) }; }
     const now = new Date().toISOString();
-    const changed = !prior || prior.transport !== transport || prior.command !== command || prior.url !== url || JSON.stringify(prior.args) !== JSON.stringify(args);
+    const changed = !prior || prior.transport !== transport || prior.command !== command || prior.url !== url || JSON.stringify(prior.auth) !== JSON.stringify(auth) || JSON.stringify(prior.args) !== JSON.stringify(args);
     // A detected server (DEF-MCP-EMPTY) only ever reaches here through the `enabled` toggle or Revoke; its
     // `source` must survive that update so it keeps showing as read-only instead of reverting to a plain user server.
     return { id: prior?.id ?? randomUUID().replace(/-/g, '').slice(0, 12), name, transport, args, env, ...(command ? { command } : {}), ...(url ? { url } : {}), auth, scope, scopeId, enabled: typeof merged.enabled === 'boolean' ? merged.enabled : true, createdAt: prior?.createdAt ?? now, updatedAt: now, health: changed ? { consecutiveFailures: 0 } : prior!.health, ...(!changed && prior?.tools ? { tools: prior.tools } : {}), ...(prior?.source ? { source: prior.source } : {}) };
   };
   const saveToken = (entry: Stored, input: Record<string, unknown>, prior?: Stored) => {
     const auth = input.auth as { token?: unknown } | undefined, store = activeSecretStore();
-    if (entry.auth.kind === 'none') { store?.clear(secretId(entry.id)); return; }
+    if (entry.auth.kind === 'none' || entry.auth.kind === 'oauth') { store?.clear(secretId(entry.id)); return; }
     if (typeof auth?.token === 'string' && auth.token.trim()) {
       if (!store) throw new Error('Secure storage is unavailable, so the token was not saved.');
       store.set(secretId(entry.id), auth.token);
       return;
     }
     // Switching auth kind (e.g. bearer -> env) without a fresh token must not carry the old secret into the new use.
-    if (prior && prior.auth.kind !== 'none' && prior.auth.kind !== entry.auth.kind) store?.clear(secretId(entry.id));
+    if (prior && prior.auth.kind !== 'none' && (prior.auth.kind !== entry.auth.kind || prior.url !== entry.url)) store?.clear(secretId(entry.id));
   };
 
   const test = (id: string): Promise<McpTestResult> => {
     const inflight = testing.get(id);
     if (inflight) return inflight;
     const work = (async () => {
-      const entry = row(id), secret = token(id), sink = (stream: McpLogLine['stream'], line: string) => log(id, stream, line);
+      const entry = row(id), secret = await credential(entry), sink = (stream: McpLogLine['stream'], line: string) => log(id, stream, line);
       log(id, 'client', `Testing ${entry.transport === 'http' ? entry.url : [entry.command, ...entry.args].join(' ')}`);
       const result = entry.transport === 'http'
-        ? await testHttp({ url: entry.url!, ...(entry.auth.kind === 'bearer' && secret ? { headers: { authorization: `Bearer ${secret}` } } : {}), log: sink })
+        ? await testHttp({ url: entry.url!, ...((entry.auth.kind === 'bearer' || entry.auth.kind === 'oauth') && secret ? { headers: { authorization: `Bearer ${secret}` } } : {}), log: sink })
         : await testStdio({ command: entry.command!, args: entry.args, env: { ...entry.env, ...(entry.auth.kind === 'env' && secret ? { [entry.auth.name]: secret } : {}) }, log: sink });
       if (!result.ok && entry.auth.kind !== 'none' && !secret) result.error = `${result.error} No token is stored for this server.`;
       const current = rows().find(item => item.id === id);
@@ -222,13 +236,13 @@ export function createMcpDomain(ctx: DomainContext): DomainModule {
   };
 
   // ---------------------------------------------------------------- #844 MCP Apps: Muster's own connection to a known server
-  const apps = createMcpAppsHost({ ctx, server: (chat, name) => {
+  const apps = createMcpAppsHost({ ctx, server: async (chat, name) => {
     const assigned = keys();
     const entry = rows().filter(item => item.enabled && matches(item, chat)).sort((a, b) => Number(assigned.get(b.id) === name) - Number(assigned.get(a.id) === name)).find(item => assigned.get(item.id) === name || item.name === name);
     if (!entry) return undefined;
-    const secret = token(entry.id);
+    const secret = await credential(entry);
     return { id: entry.id, name: entry.name, target: entry.transport === 'http'
-      ? { transport: 'http', url: entry.url!, ...(entry.auth.kind === 'bearer' && secret ? { headers: { authorization: `Bearer ${secret}` } } : {}) }
+      ? { transport: 'http', url: entry.url!, ...((entry.auth.kind === 'bearer' || entry.auth.kind === 'oauth') && secret ? { headers: { authorization: `Bearer ${secret}` } } : {}) }
       : { transport: 'stdio', command: entry.command!, args: entry.args, env: { ...entry.env, ...(entry.auth.kind === 'env' && secret ? { [entry.auth.name]: secret } : {}) } } };
   } });
   const offApps = ctx.hooks.onProviderEvent(event => apps.observe(event));
@@ -304,15 +318,17 @@ export function createMcpDomain(ctx: DomainContext): DomainModule {
       const plain = `mcp_servers.${assigned.get(entry.id)}`;
       // An unhealthy server goes to the provider disabled, so it cannot stall startup for the others.
       if (!healthy(entry)) { configOverrides[`${plain}.enabled`] = false; continue; }
-      const secret = token(entry.id);
+      let secret: string | undefined;
+      try { secret = await credential(entry); }
+      catch { configOverrides[`${plain}.enabled`] = false; continue; }
       // A server that holds a secret travels whole in the per-thread config (the `secret.` prefix keeps it out of the
       // process arguments). Codex checks that layer on its own, so a header or env entry without its url or command is rejected.
-      const hasSecret = Boolean(secret) && (entry.transport === 'http' ? entry.auth.kind === 'bearer' : entry.auth.kind === 'env');
+      const hasSecret = Boolean(secret) && (entry.transport === 'http' ? entry.auth.kind === 'bearer' || entry.auth.kind === 'oauth' : entry.auth.kind === 'env');
       const key = hasSecret ? `secret.${plain}` : plain;
       configOverrides[`${key}.startup_timeout_sec`] = 10;
       if (entry.transport === 'http') {
         configOverrides[`${key}.url`] = entry.url;
-        if (entry.auth.kind === 'bearer' && secret) configOverrides[`${key}.http_headers.Authorization`] = `Bearer ${secret}`;
+        if ((entry.auth.kind === 'bearer' || entry.auth.kind === 'oauth') && secret) configOverrides[`${key}.http_headers.Authorization`] = `Bearer ${secret}`;
       } else {
         configOverrides[`${key}.command`] = entry.args.length ? launcher(entry.id) : entry.command;
         for (const [name, value] of Object.entries(entry.env)) configOverrides[`${key}.env.${name}`] = value;
@@ -338,6 +354,13 @@ export function createMcpDomain(ctx: DomainContext): DomainModule {
 
   const handlers: DomainModule['handlers'] = {
     ...apps.handlers,
+    'mcp.oauth.start': input => oauth.start(target(row(input.id))),
+    'mcp.oauth.wait': async input => {
+      const entry = row(input.id);
+      await oauth.wait(entry.id);
+      return one(entry.id);
+    },
+    'mcp.oauth.cancel': input => oauth.cancel(row(input.id).id),
     'mcp.servers.list': () => list(),
     'mcp.servers.detect': () => { syncDetected(); return list(); },
     'mcp.servers.add': async input => {
@@ -350,6 +373,7 @@ export function createMcpDomain(ctx: DomainContext): DomainModule {
     'mcp.servers.update': async input => {
       const prior = row(input.id);
       const entry = parse(input, prior);
+      if (prior.auth.kind === 'oauth' && (entry.url !== prior.url || JSON.stringify(prior.auth) !== JSON.stringify(entry.auth))) await oauth.revoke(target(prior));
       saveToken(entry, input, prior);
       write(entry); await writeLauncher(entry);
       apps.forget(entry.id);
@@ -357,6 +381,7 @@ export function createMcpDomain(ctx: DomainContext): DomainModule {
     },
     'mcp.servers.remove': async input => {
       const entry = row(input.id);
+      if (entry.auth.kind === 'oauth') await oauth.revoke(target(entry));
       db.prepare('DELETE FROM mcp_servers WHERE id = ?').run(entry.id);
       activeSecretStore()?.clear(secretId(entry.id));
       logs.delete(entry.id); apps.forget(entry.id);
@@ -372,6 +397,8 @@ export function createMcpDomain(ctx: DomainContext): DomainModule {
     'mcp.revoke': async input => {
       const entry = row(input.id);
       write({ ...entry, enabled: false, updatedAt: new Date().toISOString() });
+      apps.forget(entry.id);
+      if (entry.auth.kind === 'oauth') await oauth.revoke(target(entry));
       log(entry.id, 'client', 'Revoked: new runs no longer load this server.');
       const chats = loadedBy(entry.id), stopped: string[] = [];
       if (input.stopChats === true) for (const chat of chats) { try { await ctx.invoke('chat.stop', { id: chat.chatId }); stopped.push(chat.chatId); } catch { /* already finished */ } }
@@ -388,5 +415,6 @@ export function createMcpDomain(ctx: DomainContext): DomainModule {
       return publicHooks();
     },
   };
-  return { handlers, dispose() { offOptions(); offPrompt(); offSettled(); offApps(); apps.dispose(); } };
+  for (const entry of rows()) if (entry.auth.kind === 'oauth' && entry.enabled) oauth.schedule(target(entry));
+  return { handlers, dispose() { oauth.dispose(); offOptions(); offPrompt(); offSettled(); offApps(); apps.dispose(); } };
 }

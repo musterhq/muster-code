@@ -13,7 +13,8 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { createInterface } from 'node:readline';
 import { publicUser } from './auth/accounts.ts';
-import { cleanOrgName, defaultConfig, DEFAULT_PORT, isLoopback, paths, readConfig, resolveDataDir, validateBind, writeConfig, type ServerConfig } from './config.ts';
+import { openServerStore } from './store/sqlite.ts';
+import { databaseLocation, cleanOrgName, defaultConfig, DEFAULT_PORT, isLoopback, paths, readConfig, resolveDataDir, validateBind, writeConfig, type ServerConfig } from './config.ts';
 import { verifyLedger } from './cost.ts';
 import { parseDuration } from './auth/tokens.ts';
 import { PolicyError } from './policy.ts';
@@ -98,7 +99,7 @@ Reports
   cost report [--since 30d|2026-09-01] [--by user|project|model]
   audit verify | audit list [--limit N]
 
-Environment: MUSTER_SERVER_DATA_DIR (default ~/.muster-server), MUSTER_SERVER_SECRET_KEY (instead of keys/secret.key).
+Environment: MUSTER_SERVER_DATABASE_URL (optional PostgreSQL connection string), MUSTER_SERVER_DATA_DIR (default ~/.muster-server), MUSTER_SERVER_SECRET_KEY (instead of keys/secret.key).
 Docs: https://github.com/musterhq/muster-code/blob/main/docs/server.md`;
 
 // ------------------------------------------------------------------ output
@@ -232,6 +233,8 @@ async function cmdInit(p: Parsed, dataDir: string) {
   const existing = readConfig(pt);
   const config = configFromFlags(existing ?? defaultConfig(), p);
   const warnings = validateBind(config);
+  databaseLocation(pt, config);
+  config.database = process.env.MUSTER_SERVER_DATABASE_URL ? 'postgres' : 'sqlite';
   writeConfig(pt, config);
   const server = new MusterServer({ dataDir, config, noRuntime: true, log: () => undefined });
   await server.open(true);
@@ -332,12 +335,22 @@ async function cmdDoctor(dataDir: string) {
       add('secret key', keyMode !== null && keyMode & 0o077 ? 'fail' : 'ok', process.env.MUSTER_SERVER_SECRET_KEY ? 'from MUSTER_SERVER_SECRET_KEY' : `${pt.key} mode ${keyMode!.toString(8)}`);
     } catch { add('secret key', 'fail', `missing ${pt.key}; connector and provider secrets cannot be read`); }
     try {
-      const db = new DatabaseSync(pt.db, { readOnly: true });
-      const integrity = (db.prepare('PRAGMA quick_check').get() as { quick_check: string }).quick_check;
-      const owners = (db.prepare("SELECT COUNT(*) AS c FROM users WHERE role='owner' AND status='active'").get() as { c: number }).c;
-      db.close();
-      add('database', integrity === 'ok' ? 'ok' : 'fail', `${pt.db}: ${integrity}`);
-      add('owner', owners > 0 ? 'ok' : 'fail', `${owners} active owner${owners === 1 ? '' : 's'}`);
+      const location = databaseLocation(pt, config);
+      if (location !== pt.db) {
+        const store = await openServerStore(location);
+        try {
+          const owners = (await store.listUsers()).filter(u => u.role === 'owner' && u.status === 'active').length;
+          add('database', 'ok', 'PostgreSQL');
+          add('owner', owners ? 'ok' : 'fail', `${owners} active owners`);
+        } finally { await store.close(); }
+      } else {
+        const db = new DatabaseSync(pt.db, { readOnly: true });
+        const integrity = (db.prepare('PRAGMA quick_check').get() as { quick_check: string }).quick_check;
+        const owners = (db.prepare("SELECT COUNT(*) AS c FROM users WHERE role='owner' AND status='active'").get() as { c: number }).c;
+        db.close();
+        add('database', integrity === 'ok' ? 'ok' : 'fail', `${pt.db}: ${integrity}`);
+        add('owner', owners > 0 ? 'ok' : 'fail', `${owners} active owner${owners === 1 ? '' : 's'}`);
+      }
     } catch (e) { add('database', 'fail', (e as Error).message); }
     try { const w = validateBind(config); add('bind', w.length ? 'warn' : 'ok', w.join(' ') || `${config.host}:${config.port}${config.allowedHosts.length ? ` allowed ${config.allowedHosts.join(', ')}` : ''}`); }
     catch (e) { add('bind', 'fail', (e as Error).message); }
@@ -387,7 +400,8 @@ async function cmdBackup(p: Parsed, dataDir: string) {
     db.exec(`VACUUM INTO '${target.replace(/'/g, "''")}'`); db.close(); chmodSync(target, 0o600); files.push(target);
   };
   const copyFile = (src: string, target: string) => { writeFileSync(target, readFileSync(src), { mode: 0o600 }); files.push(target); };
-  copyDb(pt.db, join(dest, 'server.sqlite'));
+  const postgres = databaseLocation(pt, readConfig(pt)!) !== pt.db;
+  if (!postgres) copyDb(pt.db, join(dest, 'server.sqlite'));
   copyFile(pt.config, join(dest, 'server.json'));
   if (existsSync(pt.runtime)) for (const name of readdirSync(pt.runtime)) {
     const src = join(pt.runtime, name);
@@ -395,7 +409,7 @@ async function cmdBackup(p: Parsed, dataDir: string) {
     if (name.endsWith('.sqlite')) copyDb(src, join(dest, 'runtime', name));
     else if (name.endsWith('.json')) copyFile(src, join(dest, 'runtime', name));
   }
-  out([`Backup written to ${dest} (${files.length} files)`, '', 'The secret key is NOT included. Back up keys/secret.key separately (or keep MUSTER_SERVER_SECRET_KEY in your secret manager).'].join('\n'), { ok: true, dir: dest, files });
+  out([postgres ? `Runtime backup only at ${dest}. PostgreSQL is NOT included. Run pg_dump separately.` : `Backup written to ${dest} (${files.length} files)`, '', 'The secret key is NOT included. Back up keys/secret.key separately (or keep MUSTER_SERVER_SECRET_KEY in your secret manager).'].join('\n'), { ok: true, dir: dest, files, serverDatabaseIncluded: !postgres });
 }
 
 async function cmdAdmin(p: Parsed, dataDir: string) {

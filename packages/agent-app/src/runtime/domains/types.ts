@@ -103,6 +103,8 @@ export interface DomainHooks {
 }
 
 export interface DomainContext {
+  /** Server only, resolved from the signed-in principal, never from command input. */
+  memoryAccess?: () => { account: string; engine: 'auto' | 'local' | 'hindsight' | 'off' };
   dataDir: string;
   store: AgentStore;
   db(): DatabaseSync;

@@ -1,3 +1,6 @@
+import { createServer } from 'node:http';
+import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -129,4 +132,135 @@ test('switching auth kind without a new token clears the old secret instead of c
   const updated = await call<McpServer>('mcp.servers.update', { id: server.id, transport: 'stdio', command: 'true', auth: { kind: 'env', name: 'API_TOKEN' } });
   assert.equal(updated.auth.kind, 'env');
   assert.equal((updated.auth as { stored: boolean }).stored, false, 'the bearer token must not silently become the env value');
+});
+
+// OAuth workflow scenarios adapted from McpClientOAuth.test.ts v0.1.17 (MIT; see licenses/t3code-MIT.txt).
+async function oauthFixture(t: TestContext) {
+  const dataDir = await dir(t);
+  const openDatabase = () => new DatabaseSync(join(dataDir, 'servers.sqlite'));
+  const openStore = () => new SecretStore(dataDir, () => ({ isEncryptionAvailable: () => true, encryptString: s => Buffer.from([...s].reverse().join('')), decryptString: b => [...b.toString()].reverse().join('') }));
+  let db = openDatabase(), store = openStore();
+  let { ctx, registry } = context(dataDir, db);
+  const state = { issuer: '', token: '', challenge: '', requests: 0, lifetime: 3600, failure: '', clock: Date.now(), revoked: [] as string[], auth: '', header: '' };
+  let base = '';
+  const server = createServer(async (req, res) => {
+    let body = ''; for await (const part of req) body += part;
+    const form = new URLSearchParams(body);
+    const reply = (data: object, status = 200) => { res.writeHead(status, {'content-type': 'application/json'}); res.end(JSON.stringify(data)); };
+    switch (req.url) {
+      case '/mcp': {
+        if (!req.headers.authorization) { res.setHeader('www-authenticate', `Bearer resource_metadata="${base}/resource"`); return reply({}, 401); }
+        state.header = req.headers.authorization;
+        const { id, method } = JSON.parse(body);
+        return reply({ jsonrpc: '2.0', id, result: method === 'tools/list' ? { tools: [] } : { protocolVersion: '2025-06-18', serverInfo: {name: 'fixture', version: '1'} } });
+      }
+      case '/resource': return reply({ resource: `${base}/mcp`, authorization_servers: [`${base}/tenant`], scopes_supported: ['read'] });
+      case '/.well-known/oauth-authorization-server/tenant': return reply({ issuer: state.issuer || `${base}/tenant`, registration_endpoint: `${base}/register`, authorization_endpoint: `${base}/authorize`, token_endpoint: state.token || `${base}/token`, revocation_endpoint: `${base}/revoke`, code_challenge_methods_supported: ['S256'] });
+      case '/register': return reply({ client_id: 'public-client' }, 201);
+      case '/token': {
+        state.requests++;
+        if (state.failure) return reply({ error: state.failure, error_description: 'private issuer details' }, state.failure === 'invalid_grant' ? 400 : 503);
+        if (form.get('resource') !== `${base}/mcp`) return reply({}, 400);
+        if (form.get('grant_type') === 'authorization_code') {
+          if (form.get('code') !== 'synthetic' || createHash('sha256').update(form.get('code_verifier') ?? '').digest('base64url') !== state.challenge) return reply({}, 400);
+        } else if (form.get('refresh_token') !== 'refresh-first') return reply({}, 400);
+        const token = state.requests === 1 ? 'first' : 'second';
+        return reply({ token_type: 'Bearer', access_token: `access-${token}`, refresh_token: `refresh-${token}`, expires_in: state.requests === 1 ? state.lifetime : 3600 });
+      }
+      case '/revoke': state.revoked.push(form.get('token')!); return reply({});
+      default: return reply({}, 404);
+    }
+  });
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  base = `http://127.0.0.1:${(server.address() as {port: number}).port}`;
+  let domain = createMcpDomain(ctx, { now: () => state.clock });
+  t.after(() => { domain.dispose?.(); store.close(); db.close(); server.close(); server.closeAllConnections(); });
+  const restart = () => {
+    domain.dispose?.(); store.close(); db.close();
+    db = openDatabase(); store = openStore();
+    ({ctx, registry} = context(dataDir, db));
+    domain = createMcpDomain(ctx, { now: () => state.clock });
+  };
+  const call = async <T = McpServer>(name: string, input: Record<string, unknown> = {}) => await domain.handlers[name]!(input) as T;
+  const entry = await call('mcp.servers.add', { name: 'Calendar', url: `${base}/mcp`, transport: 'http', auth: { kind: 'oauth' } });
+  assert.equal(entry.auth.kind, 'oauth');
+  const id = entry.id;
+  const login = async () => {
+    const { url } = await call<{url: string}>('mcp.oauth.start', { id });
+    const params = new URL(url).searchParams;
+    assert.equal(params.get('code_challenge_method'), 'S256');
+    assert.equal(params.get('scope'), 'read');
+    state.challenge = params.get('code_challenge')!;
+    const callback = new URL(params.get('redirect_uri')!);
+    callback.searchParams.set('code', 'synthetic');
+    callback.searchParams.set('state', 'wrong');
+    assert.equal((await fetch(callback)).status, 400);
+    callback.searchParams.set('state', params.get('state')!);
+    assert.equal((await fetch(callback)).status, 200);
+    await call('mcp.oauth.wait', { id });
+  };
+  const run = async () => (await registry.resolveRunOptions(chat('run'))).configOverrides;
+  return { state, id, call, login, run, database: () => db, dataDir, restart, base };
+}
+
+// Spec: MUS-SPEC-14-117A (docs/spec/clauses/14-agents-skills-plugins-and-automations.md#mus-spec-14-117a)
+test('HTTP MCP signs in with PKCE, renews while idle and revokes', async t => {
+  const {state, id, call, login, run, database, dataDir, restart} = await oauthFixture(t);
+  state.lifetime = 2;
+  await login();
+  restart();
+  const key = 'secret.mcp_servers.Calendar.http_headers.Authorization';
+  assert.equal((await run())?.[key], 'Bearer access-first');
+  assert.equal((await call<McpTestResult>('mcp.servers.test', {id})).ok, true);
+  assert.equal(state.header, 'Bearer access-first');
+  state.clock += 1800;
+  await t.waitFor(() => state.requests === 2, {timeout: 3500});
+  assert.equal((await run())?.[key], 'Bearer access-second');
+  const publicState = JSON.stringify([database().prepare('SELECT * FROM mcp_servers').all(), await call('mcp.servers.list'), await call('mcp.servers.logs', {id}), await readFile(join(dataDir, 'secrets.json'), 'utf8')]);
+  assert.doesNotMatch(publicState, /access-(first|second)|refresh-(first|second)/);
+  restart();
+  assert.equal((await run())?.[key], 'Bearer access-second');
+  await call('mcp.revoke', {id});
+  assert.deepEqual(state.revoked, ['refresh-second', 'access-second']);
+  restart();
+  await call('mcp.servers.update', {id, enabled: true});
+  assert.equal((await run())?.[key], undefined);
+  assert.equal((await run())?.['mcp_servers.Calendar.enabled'], false);
+  assert.equal(state.requests, 2);
+  await call('mcp.servers.update', {id, auth: {kind: 'bearer', token: 'manual-fixture'}});
+  assert.equal((await call<McpTestResult>('mcp.servers.test', {id})).ok, true);
+  assert.equal(state.header, 'Bearer manual-fixture');
+  assert.equal((await run())?.[key], 'Bearer manual-fixture');
+});
+
+// Spec: MUS-SPEC-14-117B (docs/spec/clauses/14-agents-skills-plugins-and-automations.md#mus-spec-14-117b)
+test('MCP OAuth rejects mismatched metadata and insecure destinations before sign-in', async t => {
+  const {state, id, call} = await oauthFixture(t);
+  state.issuer = 'https://wrong.invalid';
+  await assert.rejects(call('mcp.oauth.start', {id}), /issuer/i);
+  state.issuer = ''; state.token = 'http://insecure.invalid/token';
+  await assert.rejects(call('mcp.oauth.start', {id}), /HTTPS/);
+  assert.equal(state.requests, 0);
+});
+
+// Spec: MUS-SPEC-14-117C (docs/spec/clauses/14-agents-skills-plugins-and-automations.md#mus-spec-14-117c)
+test('MCP renewal keeps a grant during outages but clears a rejected refresh', async t => {
+  const {state, id, call, login, run, restart} = await oauthFixture(t);
+  await login();
+  state.clock += 3500_000;
+  state.failure = 'temporarily_unavailable';
+  const results = await Promise.all([run(), run()]);
+  assert.equal(state.requests, 2);
+  assert.ok(results.every(result => JSON.stringify(result).includes('access-first')));
+  restart();
+  state.failure = '';
+  const renewed = await Promise.all([run(), run()]);
+  assert.equal(state.requests, 3, 'concurrent callers share one successful refresh');
+  assert.ok(renewed.every(result => result?.['secret.mcp_servers.Calendar.http_headers.Authorization'] === 'Bearer access-second'));
+  state.failure = 'invalid_grant';
+  state.clock += 3600_000;
+  await assert.rejects(call('mcp.servers.test', {id}), error => /sign in/i.test(String(error)) && !String(error).includes('private issuer details'));
+  restart();
+  assert.equal((await run())?.['mcp_servers.Calendar.enabled'], false);
+  assert.equal(state.requests, 4, 'the rejected grant is not retried after restart');
 });

@@ -3,7 +3,8 @@ import type { McpAppView, McpCallToolResult } from '../mcp-apps.ts';
 export type McpTransport = 'stdio' | 'http';
 export type McpScope = 'user' | 'folder' | 'project';
 /** `env` delivers the token to a stdio server as that environment variable; `bearer` sends it as an Authorization header. Tokens live in the secret store only. */
-export type McpAuthInput = { kind: 'none' } | { kind: 'bearer'; token?: string } | { kind: 'env'; name: string; token?: string };
+export type McpOAuthConfig = { kind: 'oauth'; clientId?: string; issuer?: string };
+export type McpAuthInput = McpOAuthConfig | { kind: 'none' } | { kind: 'bearer'; token?: string } | { kind: 'env'; name: string; token?: string };
 export interface McpServerInput {
   name: string; transport: McpTransport; command?: string; args?: string[]; env?: Record<string, string>; url?: string;
   /** Omitted `token` keeps the stored one. */
@@ -19,7 +20,7 @@ export interface McpHealth { lastTestAt?: string; ok?: boolean; stage?: McpStage
 export type McpSource = 'user' | 'codex' | 'claude';
 export interface McpServer {
   id: string; name: string; transport: McpTransport; command?: string; args: string[]; env: Record<string, string>; url?: string;
-  auth: { kind: 'none' } | { kind: 'bearer'; stored: boolean } | { kind: 'env'; name: string; stored: boolean };
+  auth: (McpOAuthConfig & { stored: boolean }) | { kind: 'none' } | { kind: 'bearer'; stored: boolean } | { kind: 'env'; name: string; stored: boolean };
   scope: McpScope; scopeId: string; enabled: boolean; createdAt: string; updatedAt: string; health: McpHealth;
   /** The key under `mcp_servers.` the provider sees (prefixed when it collides with a plugin server). */
   configKey: string; healthy: boolean;
@@ -42,6 +43,9 @@ export interface McpHook {
 export const MCP_HOOK_LIMITS = { timeoutSec: { min: 1, max: 60, default: 10 }, maxOutputKb: { min: 1, max: 256, default: 16 } } as const;
 
 export interface McpCommands {
+  'mcp.oauth.start': { input: { id: string }; output: { url: string } };
+  'mcp.oauth.wait': { input: { id: string }; output: McpServer };
+  'mcp.oauth.cancel': { input: { id: string }; output: void };
   'mcp.servers.list': { input: undefined; output: McpServer[] };
   /** Re-reads Codex's config.toml and any Claude mcpServers config (~/.claude.json, each open folder's .mcp.json), upserts
    * them as read-only "Detected" servers (existing ones keep their enable toggle and health), then returns the full list. */
@@ -67,6 +71,7 @@ export interface McpCommands {
 }
 export type McpEvent = never;
 export const MCP_COMMANDS = {
+  'mcp.oauth.start': true, 'mcp.oauth.wait': true, 'mcp.oauth.cancel': true,
   'mcp.servers.list': true, 'mcp.servers.detect': true, 'mcp.servers.add': true, 'mcp.servers.update': true, 'mcp.servers.remove': true, 'mcp.servers.test': true,
   'mcp.servers.tools': true, 'mcp.servers.logs': true, 'mcp.revoke': true, 'mcp.hooks.list': true, 'mcp.hooks.set': true,
   'mcp.apps.open': true, 'mcp.apps.allowNetwork': true, 'mcp.apps.callTool': true,

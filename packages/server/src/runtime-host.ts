@@ -5,6 +5,7 @@
  * for desktop-only actions. Here `electron` resolves to a stand-in that offers only the server secret box, so secrets are encrypted with the
  * server key and every desktop-only branch takes its existing "needs the desktop app" path.
  */
+import { memoryAccess } from './memory-policy.ts';
 import { createRequire } from 'node:module';
 import Module from 'node:module';
 import { existsSync, mkdirSync } from 'node:fs';
@@ -55,6 +56,7 @@ export class RuntimeHost {
     if (typeof mod.createAgentService !== 'function') throw new Error('Invalid agent runtime bundle.');
     this.service = mod.createAgentService({
       dataDir: this.options.dataDir,
+      memoryAccess: () => memoryAccess.getStore() ?? { account: '', engine: 'off' },
       ...(this.options.provider ? { provider: this.options.provider } : {}),
       onEvent: (event: AgentEvent) => {
         if (event.type === 'snapshot') this.cached = event.snapshot;

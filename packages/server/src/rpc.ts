@@ -14,6 +14,7 @@ import { CONNECTOR_TYPES } from './connectors/catalog.ts';
 import type { ConnectorRegistry } from './connectors/registry.ts';
 import type { RemoteAgents } from './agents/remote.ts';
 import { parseMatch } from './connectors/router.ts';
+import { checkMemoryCommand, memoryEngine, memoryAccess, memoryPreferences } from './memory-policy.ts';
 import { cleanOrgName } from './config.ts';
 import { authorizeCommand, PolicyError, ROLE_RANK } from './policy.ts';
 import type { RuntimeHost } from './runtime-host.ts';
@@ -60,7 +61,9 @@ export async function dispatch(ctx: RpcContext, principal: Principal, command: u
   const startedAt = new Date().toISOString();
   // The author of a document revision is who is signed in, never a name the client sends (`by` is for the runtime's own agents).
   if (name === 'work.docs.save' && input && typeof input === 'object') input = { ...(input as Record<string, unknown>), by: user.displayName || user.username };
-  const output = await ctx.runtime.invoke(name, input);
+  const { effective } = await memoryPreferences(ctx.store, user.id);
+  checkMemoryCommand(name, effective);
+  const output = await memoryAccess.run({ account: user.id, engine: effective }, () => ctx.runtime!.invoke(name, input));
   await afterCommand(ctx, user, name, input, output, startedAt);
   return filterOutput(view, name, output, view.all ? snapshot : await ctx.runtime.snapshot(true));
 }
@@ -147,6 +150,23 @@ async function serverCommand(ctx: RpcContext, principal: Principal, command: str
   };
   return wrap(async () => {
     switch (command) {
+      case 'server.memory.get': return memoryPreferences(ctx.store, user.id);
+      case 'server.memory.policy': {
+        need(user, 'admin', 'set the organisation memory policy');
+        const engine = memoryEngine(i.engine);
+        if (typeof i.locked !== 'boolean') throw new PolicyError('Choose whether to lock this policy.', 400, 'bad-input');
+        const detail = { engine, locked: i.locked };
+        await ctx.store.setMeta('memory.policy', JSON.stringify(detail));
+        await ctx.audit.append({ actor: `user:${user.id}`, action: 'memory.policy.changed', target: 'server', detail });
+        return memoryPreferences(ctx.store, user.id);
+      }
+      case 'server.memory.account': {
+        if ((await memoryPreferences(ctx.store, user.id)).locked) throw new PolicyError('The organisation memory policy is locked.', 403, 'forbidden');
+        const engine = i.engine === null ? null : memoryEngine(i.engine);
+        await ctx.store.setMeta(`memory.account:${user.id}`, engine ?? '');
+        await ctx.audit.append({ actor: `user:${user.id}`, action: 'memory.account.changed', detail: { engine } });
+        return memoryPreferences(ctx.store, user.id);
+      }
       case 'server.me': return { user: publicUser(user), server: { version: ctx.version, name: ctx.orgName() }, via: principal.via };
       case 'server.assistants.list': {
         if (!ctx.runtime?.running) return { assistants: [] };

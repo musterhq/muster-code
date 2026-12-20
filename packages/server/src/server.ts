@@ -19,6 +19,7 @@ import { PolicyError } from './policy.ts';
 import { dispatch, grant, viewFor, type RpcContext } from './rpc.ts';
 import { RuntimeHost, resolveRuntimeDir } from './runtime-host.ts';
 import { createSecretBox, loadSecretKey, ServerSecrets, type SecretBox } from './secret-box.ts';
+import { databaseLocation } from './config.ts';
 import { openServerStore } from './store/sqlite.ts';
 import type { ServerStore } from './store/types.ts';
 import { VERSION } from './version.ts';
@@ -78,11 +79,11 @@ export class MusterServer {
     this.log = options.log ?? (line => console.log(`[muster-server] ${line}`));
   }
 
-  /** Opens the store and secret key (no network, no runtime). Used by the CLI for offline admin commands too. */
+  /** Opens the store and secret key (no agent runtime). Used by the CLI for offline admin commands too. */
   async open(createKey = false): Promise<void> {
     mkdirSync(this.paths.dir, { recursive: true, mode: 0o700 });
     this.box = createSecretBox(loadSecretKey(this.paths.key, process.env, createKey).key);
-    this.store = openServerStore(this.paths.db);
+    this.store = await openServerStore(databaseLocation(this.paths, this.options.config));
     this.secrets = new ServerSecrets(this.store, this.box);
     this.audit = new AuditLog(this.store);
     this.accounts = new Accounts(this.store, this.audit);
@@ -98,6 +99,8 @@ export class MusterServer {
     const config = this.options.config;
     for (const warning of validateBind(config)) this.log(`WARNING: ${warning}`);
     await this.open(false);
+    // Provider and terminal children must not inherit the server database URL.
+    delete process.env.MUSTER_SERVER_DATABASE_URL;
     if (await this.store.countUsers() === 0) throw new Error('This server has no owner yet. Run: muster-server init');
     this.webDir = resolveWebDir();
     const runtimeBundle = resolveRuntimeDir(this.options.runtimeDir);
