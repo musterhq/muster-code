@@ -201,7 +201,7 @@ export class MusterServer {
     return {
       projectExists: async id => (await runtime.snapshot(true)).projects.some(p => p.id === id),
       chatProject: async chatId => (await runtime.snapshot(true)).chats.find(c => c.id === chatId)?.projectId ?? null,
-      reply: async ({ projectId, agentId, chatId, text, actor, provider, model }) => {
+      reply: async ({ projectId, agentId, chatId, text, actor, connectorId, provider, model }) => {
         let id = chatId;
         if (!id || !(await runtime.snapshot(true)).chats.some(c => c.id === id)) {
           const chat = await runtime.invoke('chat.create', { projectId }) as { id: string };
@@ -210,17 +210,17 @@ export class MusterServer {
           await pick(projectId, id, agentId, provider, model);
         }
         const at = new Date().toISOString();
-        await this.store.addTurnActor({ chatId: id, userId: actor, source: 'connector', requestId: null, at });
+        await this.store.addTurnActor({ chatId: id, userId: actor, source: `connector:${connectorId}`, requestId: null, at });
         const { runId } = await runtime.invoke('chat.send', { id, text, requestId: randomUUID() }) as { runId: string };
-        await this.audit.append({ actor: actor.startsWith('connector:') ? actor : `user:${actor}`, action: 'turn.started', target: `chat:${id}`, detail: { via: 'connector', runId } });
+        await this.audit.append({ actor: actor.startsWith('connector:') ? actor : `user:${actor}`, action: 'turn.started', target: `chat:${id}`, detail: { via: 'connector', connectorId, runId } });
         this.accessVersion++;
         return { chatId: id, runId };
       },
-      task: async ({ projectId, title, text, actor }) => {
+      task: async ({ projectId, title, text, actor, connectorId }) => {
         const task = await runtime.invoke('project.tasks.create', { projectId, title, acceptance: text, dependencies: [] }) as { id: string; revision: number };
         const started = await runtime.invoke('project.tasks.start', { projectId, id: task.id, revision: task.revision, requestId: randomUUID() }) as { chatId: string; runId: string };
         await this.store.setChatOwner(started.chatId, actor, new Date().toISOString());
-        await attribute(started.chatId, actor, started.runId, 'connector-task');
+        await attribute(started.chatId, actor, started.runId, `connector-task:${connectorId}`);
         this.accessVersion++;
         return { chatId: started.chatId, runId: started.runId, taskId: task.id };
       },

@@ -20,9 +20,9 @@ import type { AdapterContext, ConnectorAdapter, InboundMessage, WebhookRequest, 
 
 export interface TurnRunner {
   /** Starts (or continues) a chat turn in the project. `chatId` continues an existing thread's chat. */
-  reply(input: { projectId: string; agentId?: string | null; chatId: string | null; text: string; actor: string; provider?: string; model?: string }): Promise<{ chatId: string; runId: string }>;
+  reply(input: { projectId: string; agentId?: string | null; chatId: string | null; text: string; actor: string; connectorId: string; provider?: string; model?: string }): Promise<{ chatId: string; runId: string }>;
   /** Creates a project task from the message and starts it. */
-  task(input: { projectId: string; agentId?: string | null; title: string; text: string; actor: string; provider?: string; model?: string }): Promise<{ chatId: string; runId: string; taskId: string }>;
+  task(input: { projectId: string; agentId?: string | null; title: string; text: string; actor: string; connectorId: string; provider?: string; model?: string }): Promise<{ chatId: string; runId: string; taskId: string }>;
   /** Resolves with the assistant's final text once the run settles. */
   wait(chatId: string, timeoutMs: number, runId: string): Promise<{ ok: boolean; text: string; error?: string }>;
   projectExists(projectId: string): Promise<boolean>;
@@ -326,10 +326,10 @@ export class ConnectorRegistry {
       let chatId: string, runId: string, taskId: string | null = existing?.taskId ?? null;
       const provider = typeof c.config.provider === 'string' ? c.config.provider : undefined, model = typeof c.config.model === 'string' ? c.config.model : undefined;
       if (!existing && routed.action.mode === 'task') {
-        const r = await this.deps.runner.task({ projectId: routed.action.projectId, agentId: routed.action.agentId, title: m.text.split('\n')[0]!.slice(0, 120) || 'Request from chat', text, actor, provider, model });
+        const r = await this.deps.runner.task({ projectId: routed.action.projectId, agentId: routed.action.agentId, title: m.text.split('\n')[0]!.slice(0, 120) || 'Request from chat', text, actor, connectorId: c.id, provider, model });
         ({ chatId, runId } = r); taskId = r.taskId;
       } else {
-        ({ chatId, runId } = await this.deps.runner.reply({ projectId: routed.action.projectId, agentId: routed.action.agentId, chatId: existing?.chatId ?? null, text, actor, provider, model }));
+        ({ chatId, runId } = await this.deps.runner.reply({ projectId: routed.action.projectId, agentId: routed.action.agentId, chatId: existing?.chatId ?? null, text, actor, connectorId: c.id, provider, model }));
       }
       if (!existing) await this.deps.store.setThread({ connectorId: c.id, conversationKey: key, chatId, taskId, createdAt: nowIso() });
       await this.event(c.id, 'in', m, 'routed', routed.ruleId ? `rule ${routed.ruleId}` : 'default route', chatId, runId);

@@ -88,7 +88,10 @@ export function attribute(rows: readonly LedgerRow[], actors: readonly TurnActor
     const list = byChat.get(row.chatId) ?? [];
     let actor: TurnActorRecord | undefined;
     for (const a of list) if (Date.parse(a.at) <= start) actor = a; else break;
-    out.set(row.id, actor?.userId ?? owners.get(row.chatId) ?? null);
+    // The audit and ownership records identify the linked person. Group channel spend by
+    // the server-assigned connector so it stays distinct from that person's own chat.
+    const channel = actor?.source.match(/^connector(?:-task)?:(.+)$/)?.[1];
+    out.set(row.id, channel ? `connector:${channel}` : actor?.userId ?? owners.get(row.chatId) ?? null);
   }
   return out;
 }
