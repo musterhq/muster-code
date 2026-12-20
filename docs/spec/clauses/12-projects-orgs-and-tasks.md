@@ -24,6 +24,10 @@ Boundaries:
 | [MUS-SPEC-12-1086B](12-projects-orgs-and-tasks.md#mus-spec-12-1086b) | Stop uncertain work. | [`restart reconciles lost acknowledgements without replay`](../../../packages/agent-app/tests/project-worker.test.ts) |
 | [MUS-SPEC-12-1086C](12-projects-orgs-and-tasks.md#mus-spec-12-1086c) | Bound retries. | [`transient refusals back off then escalate`](../../../packages/agent-app/tests/project-worker.test.ts) |
 | [MUS-SPEC-12-1086D](12-projects-orgs-and-tasks.md#mus-spec-12-1086d) | Respect changed authority. | [`pause or narrower access during send cancels the start`](../../../packages/agent-app/tests/project-worker.test.ts) |
+| [MUS-SPEC-12-1086E](12-projects-orgs-and-tasks.md#mus-spec-12-1086e) | One slow project cannot starve the rest. | [`a slow project does not starve other projects and shutdown or idleness cost nothing`](../../../packages/agent-app/tests/project-fairness.test.ts) |
+| [MUS-SPEC-12-1086F](12-projects-orgs-and-tasks.md#mus-spec-12-1086f) | A repeated message is one paid turn. | [`a repeated message makes one paid turn across a restart while other scopes still run`](../../../packages/agent-app/tests/project-efficiency.test.ts) |
+| [MUS-SPEC-12-1086G](12-projects-orgs-and-tasks.md#mus-spec-12-1086g) | Shorter context, same evidence. | [`reports keep conflicting evidence but never repeat identical or inherited context`](../../../packages/agent-app/tests/project-efficiency.test.ts) |
+| [MUS-SPEC-12-1086H](12-projects-orgs-and-tasks.md#mus-spec-12-1086h) | Measured workflow requests. | [`the representative workflow makes one request per distinct piece of work`](../../../packages/agent-app/tests/project-efficiency.test.ts) |
 | [MUS-SPEC-12-1081F](12-projects-orgs-and-tasks.md#mus-spec-12-1081f) | A late start cannot link a chat. | [`a failing lease heartbeat is contained, surfaced, stops renewing and blocks the late start`](../../../packages/agent-app/tests/task-coordination.test.ts) |
 | [MUS-SPEC-12-1081G](12-projects-orgs-and-tasks.md#mus-spec-12-1081g) | No renewal after shutdown. | [`shutting down during a slow start stops the heartbeat and never touches the closed ledger`](../../../packages/agent-app/tests/task-coordination.test.ts) |
 | [MUS-SPEC-12-1081H](12-projects-orgs-and-tasks.md#mus-spec-12-1081h) | One handoff, no duplicate on retry. | [`a receipt write error after the run was accepted neither fails the start nor allows a duplicate`](../../../packages/agent-app/tests/task-coordination.test.ts) |
@@ -1005,4 +1009,48 @@ Boundaries:
 - Test: `packages/agent-app/tests/project-worker.test.ts::pause or narrower access during send cancels the start`
 - Environment: Temporary service and local model.
 - Known gaps: No remote policy propagation.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1086e"></a>
+#### MUS-SPEC-12-1086E: Fair scheduling
+
+- Precondition: Three local projects have ready tickets and one dispatch is slow.
+- Action: Run scheduler rounds, then shut down and try an idle round.
+- Expected result: Every project gets a turn while the slow one runs, in-flight work counts against the global cap, and idle or disposed rounds do nothing.
+- Test: `packages/agent-app/tests/project-fairness.test.ts::a slow project does not starve other projects and shutdown or idleness cost nothing`
+- Environment: Temporary SQLite ledger.
+- Known gaps: No real CPU measurement.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1086f"></a>
+#### MUS-SPEC-12-1086F: Repeated message
+
+- Precondition: A group message is queued and the app restarts.
+- Action: Send the same text with new request ids, other agents, other chats and different wording.
+- Expected result: The same agents, chat and text are one piece of work, including after restart and replay. Different scopes run.
+- Test: `packages/agent-app/tests/project-efficiency.test.ts::a repeated message makes one paid turn across a restart while other scopes still run`
+- Environment: Real service with a fake local model.
+- Known gaps: Only repeats while work is pending are merged.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1086g"></a>
+#### MUS-SPEC-12-1086G: Shorter context
+
+- Precondition: A manager, reviewers and parallel checkers answer.
+- Action: Read the prompts each step receives.
+- Expected result: Identical outcomes appear once with every author named. Conflicting or negative results stay complete. A reviewer does not get the manager plan again.
+- Test: `packages/agent-app/tests/project-efficiency.test.ts::reports keep conflicting evidence but never repeat identical or inherited context`
+- Environment: Real service with a fake local model.
+- Known gaps: Prompt size is measured, not model quality.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1086h"></a>
+#### MUS-SPEC-12-1086H: Measured workflow
+
+- Precondition: A fixed invoice and coding workflow includes repeats and a negative review.
+- Action: Run it and count requests and prompt bytes.
+- Expected result: Each distinct piece of work makes one request. Metrics are written when requested.
+- Test: `packages/agent-app/tests/project-efficiency.test.ts::the representative workflow makes one request per distinct piece of work`
+- Environment: Real service with a fake local model.
+- Known gaps: Tokens are estimated from bytes.
 - Evidence: UNVERIFIED

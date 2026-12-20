@@ -51,6 +51,7 @@ CREATE INDEX IF NOT EXISTS group_pending ON group_assignments(task_id) WHERE del
 ${GROUP_SCHEMA}
 CREATE INDEX IF NOT EXISTS group_request ON group_assignments(project_id,chat_id,request_id);
 CREATE TABLE IF NOT EXISTS team_plans(project_id TEXT NOT NULL,request_id TEXT NOT NULL,fingerprint TEXT NOT NULL,result TEXT NOT NULL,PRIMARY KEY(project_id,request_id));
+CREATE TABLE IF NOT EXISTS group_aliases(project_id TEXT NOT NULL,chat_id TEXT NOT NULL,request_id TEXT NOT NULL,fingerprint TEXT NOT NULL,tasks TEXT NOT NULL,PRIMARY KEY(project_id,chat_id,request_id));
 CREATE TABLE IF NOT EXISTS team_queue(project_id TEXT NOT NULL,task_id TEXT PRIMARY KEY,revision INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS team_by_project ON team_queue(project_id);
 CREATE TABLE IF NOT EXISTS suggestion_task_keys(project_id TEXT NOT NULL,client_key TEXT NOT NULL,task_id TEXT NOT NULL,PRIMARY KEY(project_id,client_key));
@@ -113,11 +114,20 @@ export class ProjectTaskStore {
  }
  groupMessage(projectId:string,chatId:string,requestId:string,text:string,agents:{id:string;name:string}[],automatic=false){
    return this.tx(()=>{
-     const fingerprint=createHash('sha256').update(JSON.stringify([text,automatic?null:agents.map(a=>a.id)])).digest('hex');
+     const fingerprint=createHash('sha256').update(JSON.stringify([text.trim().replace(/\s+/g,' '),automatic?null:agents.map(a=>a.id).sort()])).digest('hex');
+     const alias=this.db.prepare('SELECT fingerprint,tasks FROM group_aliases WHERE project_id=? AND chat_id=? AND request_id=?').get(projectId,chatId,requestId);
+     if(alias){if(alias.fingerprint!==fingerprint)throw Error('Message already sent with different recipients or text.');return {tasks:JSON.parse(String(alias.tasks)) as string[],fresh:false};}
      const prior=this.db.prepare('SELECT task_id,fingerprint FROM group_assignments g WHERE project_id=? AND chat_id=? AND request_id=? AND NOT EXISTS (SELECT 1 FROM group_steps s WHERE s.task_id=g.task_id AND s.parent_id IS NOT NULL) ORDER BY rowid').all(projectId,chatId,requestId);
      if(prior.length){
        if(prior[0]!.fingerprint!==fingerprint)throw Error('Message already sent with different recipients or text.');
        return {tasks:prior.map(r=>String(r.task_id)),fresh:false};
+     }
+     // The same agents, chat and text while that work is still pending is the same work: no second paid turn.
+     const pending=this.db.prepare('SELECT g.task_id FROM group_assignments g JOIN group_steps s ON s.task_id=g.task_id WHERE g.project_id=? AND g.chat_id=? AND g.fingerprint=? AND g.request_id<>? AND s.parent_id IS NULL AND s.summary_for IS NULL AND s.outcome IS NULL ORDER BY g.rowid').all(projectId,chatId,fingerprint,requestId);
+     if(pending.length){
+       const ids=pending.map(r=>String(r.task_id));
+       this.db.prepare('INSERT INTO group_aliases VALUES(?,?,?,?,?)').run(projectId,chatId,requestId,fingerprint,JSON.stringify(ids));
+       return {tasks:ids,fresh:false};
      }
      const tasks=agents.map(agent=>{
        const task=this.createTask({projectId,title:agent.name.slice(0,80)+' · '+text.slice(0,360),
@@ -396,6 +406,6 @@ export class ProjectTaskStore {
  coordinatorMarks(projectId:string):Map<string,{state:'applied'|'dismissed';error?:string}>{return new Map((this.db.prepare('SELECT key,state,error FROM coordinator_marks WHERE project_id=?').all(projectId) as {key:string;state:'applied'|'dismissed';error:string|null}[]).map(r=>[r.key,{state:r.state,...(r.error?{error:r.error}:{})}]))}
  markProposal(projectId:string,key:string,state:'applied'|'dismissed'){this.db.prepare('INSERT OR REPLACE INTO coordinator_marks VALUES(?,?,?,?,?)').run(projectId,key,state,null,now())}
  /** Removes every task, decision, activity row and suspension for a deleted Project. */
- purgeProject(projectId:string){this.tx(()=>{for(const table of ['group_steps','group_assignments','team_queue','team_plans','suggestion_task_keys','tasks','decisions','activity','suspended_projects','attempts','schedules','leases','dispatch_receipts','instructions','goal_versions','context_packets','coordinators','coordinator_marks'])this.db.prepare(`DELETE FROM ${table} WHERE project_id=?`).run(projectId)})}
+ purgeProject(projectId:string){this.tx(()=>{for(const table of ['group_steps','group_assignments','team_queue','group_aliases','team_plans','suggestion_task_keys','tasks','decisions','activity','suspended_projects','attempts','schedules','leases','dispatch_receipts','instructions','goal_versions','context_packets','coordinators','coordinator_marks'])this.db.prepare(`DELETE FROM ${table} WHERE project_id=?`).run(projectId)})}
  close(){this.db.close()}
 }
