@@ -221,7 +221,17 @@ export class ProjectTaskStore {
   if(p.dependencies!==undefined){const deps=[...new Set(p.dependencies)];if(JSON.stringify(deps)!==JSON.stringify(t.dependencies)){this.validateDeps(i.projectId,t.id,deps);set.dependencies=JSON.stringify(deps);changes.push('dependencies');if(t.blockedBy&&!deps.includes(t.blockedBy)&&t.state==='blocked'){set.status='todo';set.blocked_by=null;set.run_error=null}}}
   if(!changes.length)return t;this.write(t,set);this.log(i.projectId,actor,'task.edit',`Edited "${String(set.title??t.title)}": ${changes.join(', ')}`,t.id);return this.fresh(t.id)})}
  deleteTask(i:{projectId:string;id:string;revision:number},actor:Actor='user'):void{this.tx(()=>{const t=this.assertTaskProject(i.projectId,i.id);if(t.revision!==i.revision)throw Error(STALE);if(t.state==='running'||t.state==='needs-input')throw Error('Stop the agent run before deleting this task.');const dependent=(this.db.prepare('SELECT title,dependencies FROM tasks WHERE project_id=?').all(i.projectId) as {title:string;dependencies:string}[]).find(r=>parse(r.dependencies).includes(t.id));if(dependent)throw Error(`"${dependent.title}" depends on this task. Remove that dependency first.`);this.db.prepare('DELETE FROM tasks WHERE id=?').run(t.id);this.db.prepare('UPDATE tasks SET parent_id=NULL WHERE parent_id=?').run(t.id);this.db.prepare('DELETE FROM suggestion_task_keys WHERE project_id=? AND task_id=?').run(i.projectId,t.id);this.db.prepare('DELETE FROM attempts WHERE task_id=?').run(t.id);this.db.prepare('DELETE FROM leases WHERE task_id=?').run(t.id);this.db.prepare('DELETE FROM dispatch_receipts WHERE task_id=?').run(t.id);this.log(i.projectId,actor,'task.delete',`Deleted task: ${t.title}`,null)})}
- assertCanStartTask(i:{projectId:string;id:string;revision:number}):ProjectTask{const t=this.assertTaskProject(i.projectId,i.id);if(this.isSuspended(i.projectId))throw Error('This Project is archived. Restore it before starting tasks.');if(t.state==='running'||t.state==='needs-input')throw Error('This task already has an active run. Open its linked chat.');if(t.revision!==i.revision)throw Error(STALE);if(t.state!=='backlog'&&t.state!=='todo'&&t.state!=='blocked'&&t.state!=='failed')throw Error('Reopen this task before starting another run.');for(const depId of t.dependencies){const dep=this.assertTaskProject(i.projectId,depId);if(dep.state!=='verified')throw Error(`Dependency "${dep.title}" is not yet verified.`)}return t}
+ assertCanStartTask(i:{projectId:string;id:string;revision:number}):ProjectTask{
+   const t=this.assertTaskProject(i.projectId,i.id);
+   if(this.isSuspended(i.projectId))throw Error('This Project is archived. Restore it before starting tasks.');
+   if(t.state==='running'||t.state==='needs-input')throw Error('This task already has an active run. Open its linked chat.');
+   if(t.revision!==i.revision)throw Error(STALE);
+   if(t.state==='blocked'&&this.db.prepare("SELECT 1 FROM worker_delivery WHERE task_id=? AND phase='dead' AND chat_id=?").get(t.id,t.runChatId??''))
+     throw Error('Review the linked chat for partial work, then reopen the ticket before starting again.');
+   if(t.state!=='backlog'&&t.state!=='todo'&&t.state!=='blocked'&&t.state!=='failed')throw Error('Reopen this task before starting another run.');
+   for(const depId of t.dependencies){const dep=this.assertTaskProject(i.projectId,depId);if(dep.state!=='verified')throw Error(`Dependency "${dep.title}" is not yet verified.`)}
+   return t;
+ }
  workerId(t:ProjectTask){
    const row=this.db.prepare("SELECT request_id,due FROM worker_delivery WHERE task_id=? AND revision=? AND phase='waiting'").get(t.id,t.revision);
    if(row&&Number(row.due)>Date.now())throw Error('Waiting to retry this ticket.');
