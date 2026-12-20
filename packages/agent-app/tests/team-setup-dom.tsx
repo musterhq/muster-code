@@ -86,6 +86,8 @@ await check('members send with the default when policy is unavailable',async()=>
   await until(()=>q('textarea'),'composer renders');
   await delay(100);
   assert.ok(!q('.composer-model-button'),'no model picker for employees');
+  assert.match(host.textContent??'',/What would you like to work on/);
+  assert.equal(host.querySelector('[data-testid="new-chat-import"]'),null);
   setNewChatText('Draft the weekly note');await delay(60);
   (q('.composer-send')||q('[data-testid="composer-primary"]'))!.click();await delay(150);
   assert.ok(local.includes('chat.send'),'the message was sent');

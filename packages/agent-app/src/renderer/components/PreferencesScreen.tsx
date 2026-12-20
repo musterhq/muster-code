@@ -434,12 +434,14 @@ export function PreferencesScreen():React.ReactElement {
   const state=useStoreSlice('settings','settingsSection','summaryHidden','followUpMode','snapshot'),back=useRef<HTMLButtonElement>(null),launcher=useRef<Element|null>(null),search=useRef<HTMLInputElement>(null);
   const [query,setQuery]=useState('');
   const phoneAccess=!isWebHost()&&state.settings['integrations.phoneAccess']===true;
+  const hostedEmployee=isWebHost()&&!isServerAdmin();
+  const available=(id:string)=>!(isWebHost()&&id==='plugins')&&!(hostedEmployee&&['providers','models'].includes(id));
   const sections=useMemo(()=>{
     const entries=filterSections(query,undefined,{'integrations.phoneAccess':phoneAccess});
     if(phoneAccess&&filterSections(query,[PHONE]).length)entries.splice(Math.max(0,entries.findIndex(e=>e.id==='integrations')),0,PHONE);
-    return entries;
-  },[query,phoneAccess]);
-  const section=state.settingsSection==='phone'&&!phoneAccess?'general':state.settingsSection;
+    return entries.filter(entry=>available(entry.id));
+  },[query,phoneAccess,hostedEmployee]);
+  const section=!available(state.settingsSection)?'server':state.settingsSection==='phone'&&!phoneAccess?'general':state.settingsSection;
   const current=section==='phone'?PHONE:SETTINGS_SECTIONS.find(entry=>entry.id===section)??SETTINGS_SECTIONS[0]!;
   useEffect(()=>{launcher.current=document.activeElement;back.current?.focus();},[]);
   // Search follows the best match so the page always shows something the query describes.

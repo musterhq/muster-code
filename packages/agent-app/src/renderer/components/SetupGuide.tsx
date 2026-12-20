@@ -1,3 +1,4 @@
+import {isServerAdmin,isWebHost} from '../webHost';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {Check,CircleAlert,CircleDashed,Copy,ExternalLink,FolderPlus,GitBranch,KeyRound,LoaderCircle,MessageSquarePlus,RefreshCw,SquareTerminal} from 'lucide-react';
 import type {ProviderInfo} from '../../shared/protocol';
@@ -320,5 +321,6 @@ export function ConnectModelPrompt({emphasis=false}:{emphasis?:boolean}): React.
 /** True once providers loaded and none can run a chat. */
 export function useNoProvider(): boolean {
   const providers=useStoreSlice('providers').providers;
+  if(isWebHost()&&!isServerAdmin())return false;
   return providers.phase==='ready'&&!(providers.value??[]).some(provider=>provider.available);
 }

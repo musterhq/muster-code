@@ -278,3 +278,5 @@
   .server-settings .server-table { display: block; max-width: 100%; overflow-x: auto; }
   .server-settings .server-table :is(td,th) { overflow-wrap: anywhere; }
 }
+
+.hosted-first-hint { margin: 10px auto 0; max-width: 42ch; color: var(--text-dim); font-size: var(--fs-14); line-height: 1.55; text-align: center; text-wrap: balance; }

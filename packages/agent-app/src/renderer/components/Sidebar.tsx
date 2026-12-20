@@ -7,7 +7,7 @@ import { openHub, useHubRoute, useInboxBadge, useInboxDismissals, useWorkspace, 
 import {CompareRowAction} from './CompareChip';
 import {imeComposing} from '../ime';
 import { OrgSidebar } from './OrgSidebar';
-import { serverBridge } from '../webHost';
+import { serverBridge, isWebHost, isServerAdmin } from '../webHost';
 import { activeOrgId } from '../orgStore';
 import { badgeCount, buildActivity } from '../inboxModel';
 import { NAMES } from '../../shared/workspace-names';
@@ -700,12 +700,14 @@ export function Sidebar(): React.ReactElement {
         <button type="button" className="nav-footer-action" onClick={()=>openAppSettings('general')}>
           <SlidersHorizontal size={15} aria-hidden="true"/><span>Settings</span>
         </button>
-        <button type="button" className="nav-footer-action" onClick={()=>openPluginsScreen('skills')}>
+        {!isWebHost()&&<button type="button" className="nav-footer-action" onClick={()=>openPluginsScreen('skills')}>
           <Puzzle size={15} aria-hidden="true"/><span>Skills &amp; plugins</span>
-        </button>
-        <button type="button" className="nav-footer-action" onClick={openProvidersTab}>
+        </button>}
+        {isWebHost()&&!isServerAdmin()?<button type="button" className="nav-footer-action" onClick={()=>openAppSettings('server')}>
+          <CircleUserRound size={15} aria-hidden="true"/><span>My account</span>
+        </button>:<button type="button" className="nav-footer-action" onClick={openProvidersTab}>
           <CircleUserRound size={15} aria-hidden="true"/><span>Accounts &amp; providers</span>
-        </button>
+        </button>}
       </footer>
       {editedProject&&<EditProjectDialog project={toProjectDetails(editedProject)} allFolders={snapshot.folders} open={projectEdit?.mode==='edit'||projectEdit?.mode==='rename'} selectName={projectEdit?.mode==='rename'}
         onClose={()=>setProjectEdit(current=>current?.mode==='archive'?current:null)} onSaved={project=>notifySuccess(`Saved ${project.name}.`)} onArchive={()=>setProjectEdit({id:editedProject.id,mode:'archive'})}/>}

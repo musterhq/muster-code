@@ -22,6 +22,7 @@ import {accessOptions,FullAccessConfirm} from './FullAccessConfirm';
 import {autoApprovalSupported} from '../../shared/provider-lanes';
 import {attachmentKey,attachmentName,imageBlindModel,imageBlindWarning,chipPayload,chipToken,skillToken,COMPOSER_COMMANDS,EFFORT_LABELS,findTokenRanges,formatBytes,insertToken,MAX_ATTACHMENT_BYTES,MAX_ATTACHMENTS,readFolderAccess,readMentionQuery,readSlashQuery,saveFolderAccess,scoreItem,setFullAccessSkip,skipsFullAccessConfirm,SKILL_RECORDER_PROMPT,type ComposerAccess,type ComposerChip,type ComposerCommandId} from './composerMenus';
 import {ModelPicker} from './ModelPicker';
+import {isWebHost} from '../webHost';
 import {useModelControlsVisible} from '../teamPolicy';
 import {ProviderUsageWarning} from './ProviderUsage';
 import {ProjectPicker} from './ProjectPicker';
@@ -464,10 +465,11 @@ export function NewChatScreen():React.ReactElement {
   return <div className="chat new-chat" data-testid="new-chat">
     <header className="chat-head"><span className="chat-head-title">New chat</span></header>
     <div className="chat-empty chat-empty-timeline new-chat-hero">
-      <SquareTerminal size={40} strokeWidth={1.25} className="new-chat-mark" aria-hidden="true"/>
-      <h2 className="chat-empty-prompt">What should we build{current.kind!=='none'&&<> in <TargetMenu current={current} options={options} variant="title"/></>}?</h2>
+      {isWebHost()?<MessageCircle size={36} strokeWidth={1.45} className="new-chat-mark" aria-hidden="true"/>:<SquareTerminal size={40} strokeWidth={1.25} className="new-chat-mark" aria-hidden="true"/>}
+      <h2 className="chat-empty-prompt">{isWebHost()?'What would you like to work on':'What should we build'}{current.kind!=='none'&&<> in <TargetMenu current={current} options={options} variant="title"/></>}?</h2>
       {/* W6-E: on first run (no chats yet) bring existing Codex / Claude Code sessions in from here, not only from Settings or ⌘K. */}
-      {state.snapshot&&state.snapshot.chats.length===0&&<button type="button" className="new-chat-import" data-testid="new-chat-import" onClick={()=>openImportConversations()}>Import conversations from Codex or Claude Code…</button>}
+      {!isWebHost()&&state.snapshot&&state.snapshot.chats.length===0&&<button type="button" className="new-chat-import" data-testid="new-chat-import" onClick={()=>openImportConversations()}>Import conversations from Codex or Claude Code…</button>}
+      {isWebHost()&&current.kind==='none'&&<p className="hosted-first-hint">Start a chat here or choose a project in the sidebar to work with your team.</p>}
     </div>
     {noProvider&&<ConnectModelPrompt emphasis={connectAsk}/>}
     <div ref={composerRoot} className="composer new-chat-composer" aria-busy={busy}>

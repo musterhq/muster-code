@@ -456,7 +456,7 @@ Boundaries:
 
 - Precondition: Hosted member, available default, unavailable policy.
 - Action: Visit model settings, open a conversation and send a draft.
-- Expected result: Provider administration, personal agents and model choices stay hidden. Sending uses the existing default without a model selection.
+- Expected result: The first message invites any kind of work. Desktop imports, provider administration, personal agents and model choices stay hidden. Sending uses the existing default without a model selection.
 - Test: `packages/agent-app/tests/team-setup-dom.tsx::members send with the default when policy is unavailable`
 - Environment: Renderer DOM with a local bridge fixture.
 - Known gaps: No external model call.
