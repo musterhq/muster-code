@@ -46,13 +46,19 @@ export function HostedScreen({initialAssistantId,onOpenWorkspaces}: {initialAssi
     if(target){openedInitial.current=true;if(target.id!==person.id)select(target);}
     else select(null);
   },[initialAssistantId]);
+  function clearAccount(){
+    drafts.current.clear();openedInitial.current=false;
+    setSigned(false);setUser('');setPassword('');setPeople([]);setPerson(null);
+    setDraft('');setName('');setThread(null);setConnectionsOpen(false);
+    setMonitoring(null);setModelChoices([]);setAvatarPickerOpen(false);
+  }
   function handleAccessFailure(failure:unknown){
     const status=(failure as {status?:number}|null)?.status;
     if(!signed||(status!==401&&status!==403))return false;
     setOffline(false);
     setThread(null);setPerson(null);setDraft('');setName('');
     if(status===401){
-      drafts.current.clear();setSigned(false);setPeople([]);
+      clearAccount();
       setError('Your server session expired. Sign in again.');
     }else{
       if(person)drafts.current.delete(person.id);
@@ -71,7 +77,7 @@ export function HostedScreen({initialAssistantId,onOpenWorkspaces}: {initialAssi
     return ()=>{active=false;};
   },[]);
   useEffect(()=>{
-    if(!signed)return;
+    if(!signed||!agentsOn)return;
     let revision:number|undefined;
     let active=true,loading=false,timer:ReturnType<typeof setTimeout>;
     async function update(){
@@ -99,10 +105,10 @@ export function HostedScreen({initialAssistantId,onOpenWorkspaces}: {initialAssi
     void update();
     const sub=AppState.addEventListener('change',state=>{if(state==='active')void update();});
     return ()=>{active=false;sub.remove();clearTimeout(timer);};
-  },[signed,person,refresh,initialAssistantId]);
-  useEffect(()=>{if(!person||!modelsOn||typeof client.hostedModels!=='function')return;let live=true;void client.hostedModels().then(providers=>{if(!live)return;setModelChoices(providers.flatMap(provider=>provider.models.map(model=>({providerId:provider.id,providerName:provider.name,modelId:model.id,modelName:model.name}))));}).catch(()=>{if(live)setError('Models are unavailable. Try again later.');});return()=>{live=false;};},[person?.id,modelsOn]);
+  },[signed,agentsOn,person,refresh,initialAssistantId]);
+  useEffect(()=>{if(!signed||!agentsOn||!person||!modelsOn||typeof client.hostedModels!=='function')return;let live=true;void client.hostedModels().then(providers=>{if(!live)return;setModelChoices(providers.flatMap(provider=>provider.models.map(model=>({providerId:provider.id,providerName:provider.name,modelId:model.id,modelName:model.name}))));}).catch(()=>{if(live)setError('Models are unavailable. Try again later.');});return()=>{live=false;};},[signed,agentsOn,person?.id,modelsOn]);
   useEffect(()=>{
-    if(!person||!connectionsOpen)return;
+    if(!signed||!agentsOn||!person||!connectionsOpen)return;
     const id=person.id;
     let live=true,timer:ReturnType<typeof setTimeout>;
     async function update(){
@@ -114,7 +120,7 @@ export function HostedScreen({initialAssistantId,onOpenWorkspaces}: {initialAssi
     }
     void update();
     return ()=>{live=false;clearTimeout(timer);};
-  },[person?.id,connectionsOpen,refresh]);
+  },[signed,agentsOn,person?.id,connectionsOpen,refresh]);
   async function run(action:()=>Promise<void>,failure:string){
     if(pending.current)return;
     pending.current=true;setBusy(true);setError('');
@@ -133,7 +139,7 @@ export function HostedScreen({initialAssistantId,onOpenWorkspaces}: {initialAssi
     </View>:null}
   </>;
   if(signed===null)return <ActivityIndicator style={s.page}/>;
-  if(person&&agentsOn)return <ReviewScope key={person.id} chatId={person.id}><ChatEdges onTools={()=>setConnectionsOpen(true)}><View ref={pane.ref} onLayout={pane.onLayout} testID="hosted-frame" style={[s.frame,{
+  if(signed&&person&&agentsOn)return <ReviewScope key={person.id} chatId={person.id}><ChatEdges onTools={()=>setConnectionsOpen(true)}><View ref={pane.ref} onLayout={pane.onLayout} testID="hosted-frame" style={[s.frame,{
     paddingLeft:Math.max(pane.safe.left,pane.inset),paddingRight:Math.max(pane.safe.right,-pane.inset),
   }]}>
     {pane.rail>0?<ScrollView testID="hosted-rail" style={[s.rail,{width:pane.rail-pane.safe.left,marginRight:pane.gap}]}>
@@ -221,7 +227,7 @@ export function HostedScreen({initialAssistantId,onOpenWorkspaces}: {initialAssi
         const created=await client.createAssistant(name.trim());setName('');select(created);
       },'Could not create an agent. Check your server permissions.')}/></>:null}
       <Button label="Sign out" kind="plain" disabled={busy} onPress={()=>void run(async()=>{
-        const revoked=await client.signOut();drafts.current.clear();setOffline(false);if(revoked===false)setError("Signed out here. Your server was unreachable. Revoke the token in server settings.");setPeople([]);setSigned(false);setUser('');setName('');
+        const revoked=await client.signOut();clearAccount();setOffline(false);if(revoked===false)setError("Signed out here. Your server was unreachable. Revoke the token in server settings.");
       },'Could not clear this session.')}/>
     </>}
   </ScrollView>;

@@ -146,7 +146,10 @@ const freshnessOf=(stage:any)=>[stage.updatedAt,stage.stage,stage.round,stage.st
  *  missing or unrecognised is no access, and a viewer anywhere is a viewer here. */
 async function access():Promise<{role:(id:string)=>WorkspaceRole|null;projects:Array<{id:string;name:string;role:WorkspaceRole}>}>{
   const [me,mine]=await Promise.all([rpc<any>('server.me',{}),rpc<any>('server.projects.mine',{})]);
-  const orgViewer=me?.user?.role==='viewer';
+  const u=me?.user;
+  if(typeof u?.id!=='string'||!u.id.trim()||!['owner','admin','member','viewer'].includes(u.role)||
+    (u.status!==undefined&&u.status!=='active'))return {role:()=>null,projects:[]};
+  const orgViewer=u.role==='viewer';
   const projects=(Array.isArray(mine)?mine:[]).filter(p=>typeof p?.id==='string'&&PROJECT_ID.test(p.id)&&(p.role==='owner'||p.role==='editor'||p.role==='viewer'))
     .slice(0,200).map(p=>({id:p.id as string,name:bounded(p.name,120),role:(orgViewer?'viewer':p.role) as WorkspaceRole}));
   return {role:id=>projects.find(p=>p.id===id)?.role??null,projects};

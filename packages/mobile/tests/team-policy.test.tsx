@@ -22,6 +22,8 @@ test('personal agents and model controls follow the server team policy and fail 
  expect(screen.queryByText('Create agent')).toBeNull();
  expect(screen.queryByLabelText('Message Mira')).toBeNull();
  expect(client.hostedModels).not.toHaveBeenCalled();
+ expect(client.listAssistants).not.toHaveBeenCalled();
+ expect(client.readAssistant).not.toHaveBeenCalled();
  await off.unmount();
  // Older server or failed read: same as off.
  for(const answer of [null]){

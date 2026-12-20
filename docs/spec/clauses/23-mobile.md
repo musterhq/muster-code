@@ -2586,7 +2586,7 @@ Boundaries:
 
 - Precondition: A signed-in phone loads workspaces, reviews and decides.
 - Action: Record every command the client sends.
-- Expected result: Only server.me, server.projects.mine, server.teamPolicy.get, paperclip.snapshot, project.gov.summary, project.tasks.list, project.gov.task, paperclip.task, project.tasks.decide, project.tasks.create and project.tasks.start are used, each scoped to the project, and a changed review is refused before any write.
+- Expected result: Reject absent, invalid and revoked account identities even if a project claims editor access. Only server.me, server.projects.mine, server.teamPolicy.get, paperclip.snapshot, project.gov.summary, project.tasks.list, project.gov.task, paperclip.task, project.tasks.decide, project.tasks.create and project.tasks.start are used, each scoped to the project, and a changed review is refused before any write.
 - Test: `packages/mobile/tests/hosted-client.test.ts::team workspace calls use the existing server commands only`
 - Environment: Local test harness with controlled inputs.
 - Known gaps: Live accounts and packaged releases require separate testing.
@@ -2630,7 +2630,7 @@ Boundaries:
 
 - Precondition: A signed-in team phone reads server.teamPolicy.get.
 - Action: Open Agents and an agent chat under each policy, an older server and a failed read.
-- Expected result: Agents, Create agent and the model picker appear only for personalAgents and showModelControls true (managers keep the picker); anything else shows team workspaces only; standalone phones are unchanged.
+- Expected result: Do not read agent lists or history when policy denies them. Agents, Create agent and the model picker appear only for personalAgents and showModelControls true (managers keep the picker); anything else shows team workspaces only; standalone phones are unchanged.
 - Test: `packages/mobile/tests/team-policy.test.tsx::personal agents and model controls follow the server team policy and fail closed`
 - Environment: Local test harness with controlled inputs.
 - Known gaps: Live accounts and packaged releases require separate testing.

@@ -142,6 +142,12 @@ test('team workspace calls use the existing server commands only',async()=>{
  answers['project.gov.task']={stage:{...stage,updatedAt:'u2'}};
  await expect(decideWorkspaceReview('p1','t1',{decision:'approve',note:'',freshness:shown.review!.freshness})).rejects.toMatchObject({code:'stale'});
  await createWorkspaceRequest('p1','Do the thing');
+ const meBefore = answers['server.me'];
+ for (const invalid of [{}, {user:{id:'u',role:'unrecognized'}}, {user:{role:'owner'}}, {user:{id:'u',role:'member',status:'revoked'}}]) {
+  answers['server.me']=invalid;
+  expect(await workspaceRole('p1')).toBeNull();
+ }
+ answers['server.me']=meBefore;
  // A role revoked or downgraded since the screen loaded stops the write before it is sent.
  answers['server.projects.mine']=[{id:'p1',name:'Finance',role:'viewer'}];
  const before=seen.length;
