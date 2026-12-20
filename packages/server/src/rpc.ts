@@ -13,6 +13,7 @@ import { costReport } from './cost.ts';
 import { CONNECTOR_TYPES } from './connectors/catalog.ts';
 import type { ConnectorRegistry } from './connectors/registry.ts';
 import type { RemoteAgents } from './agents/remote.ts';
+import { rejectIdentity, type HostedMcp } from './mcp-hosted/broker.ts';
 import { parseMatch } from './connectors/router.ts';
 import { checkMemoryCommand, memoryEngine, memoryAccess, memoryPreferences } from './memory-policy.ts';
 import { cleanOrgName } from './config.ts';
@@ -21,7 +22,7 @@ import type { RuntimeHost } from './runtime-host.ts';
 import { PROJECT_ROLES, type OrgRole, type ProjectRole, type ServerStore, type UserRecord } from './store/types.ts';
 
 export interface RpcContext {
-  store: ServerStore; accounts: Accounts; audit: AuditLog; runtime: RuntimeHost | null; registry: ConnectorRegistry; agents: RemoteAgents; notifications?: { invalidate(): void };
+  store: ServerStore; accounts: Accounts; audit: AuditLog; runtime: RuntimeHost | null; registry: ConnectorRegistry; agents: RemoteAgents; notifications?: { invalidate(): void }; hostedMcp?: HostedMcp;
   runtimeDir: string; version: string; startedAt: number; inviteUrl(token: string): string;
   /** Bumped whenever access or chat ownership changes, so cached per-client views refresh. */
   bumpAccess(): void;
@@ -139,6 +140,7 @@ export async function grant(ctx: RpcContext, actor: UserRecord, target: UserReco
     }
   }
   await ctx.store.setProjectAccess({ projectId, userId: target.id, role, memberId, grantedBy: actor.id, createdAt: new Date().toISOString() });
+  await ctx.hostedMcp?.reconcile(target.id).catch(() => undefined);
   await ctx.audit.append({ actor: `user:${actor.id}`, action: 'access.project.granted', target: `user:${target.id}`, detail: { projectId, role } });
   ctx.bumpAccess();
 }
@@ -146,6 +148,7 @@ export async function ungrant(ctx: RpcContext, actor: UserRecord, target: UserRe
   const removed = await ctx.store.removeProjectAccess(projectId, target.id);
   if (!removed) throw new PolicyError('That person has no access to this project.', 404, 'not-found');
   if (removed.memberId && ctx.runtime?.running) await ctx.runtime.invoke('project.members.revoke', { projectId, id: removed.memberId }).catch(() => undefined);
+  await ctx.hostedMcp?.reconcile(target.id).catch(() => undefined);
   await ctx.audit.append({ actor: `user:${actor.id}`, action: 'access.project.revoked', target: `user:${target.id}`, detail: { projectId } });
   ctx.bumpAccess();
 }
@@ -327,6 +330,26 @@ async function serverCommand(ctx: RpcContext, principal: Principal, command: str
       }
       case 'server.audit.list': need(user, 'admin', 'read the audit log'); return ctx.store.listAudit(typeof i.limit === 'number' ? i.limit : 200);
       case 'server.audit.verify': need(user, 'admin', 'verify the audit log'); return ctx.audit.verify();
+      case 'server.mcp.status': { const m = ctx.hostedMcp; return { enabled: m ? await m.isEnabled() : false, canManage: RANK[user.role] >= RANK.admin }; }
+      case 'server.mcp.connections': case 'server.mcp.connect': case 'server.mcp.disconnect': case 'server.mcp.tools': case 'server.mcp.call':
+      case 'server.mcp.enable': case 'server.mcp.define': case 'server.mcp.remove': case 'server.mcp.definitions': {
+        const mcp = ctx.hostedMcp; if (!mcp) throw new PolicyError('Hosted MCP is not available on this server.', 400, 'bad-input');
+        rejectIdentity(i);
+        const at = () => ({ workspace: str(i.workspace, 'workspace'), connection: str(i.connection, 'connection'), ...(typeof i.account === 'string' ? { account: i.account } : {}) });
+        switch (command) {
+          case 'server.mcp.connections': return mcp.listConnections(user, str(i.workspace, 'workspace'));
+          case 'server.mcp.connect':
+            if (principal.via !== 'session' || !principal.session) throw new PolicyError('Sign in from a browser session to connect a service.', 403, 'forbidden');
+            return mcp.beginConnect(user, at(), principal.session.idHash);
+          case 'server.mcp.disconnect': await mcp.disconnect(user, at()); return { ok: true };
+          case 'server.mcp.tools': return mcp.tools(user, at());
+          case 'server.mcp.call': return mcp.call(user, { ...at(), tool: str(i.tool, 'tool'), ...(i.arguments && typeof i.arguments === 'object' ? { arguments: i.arguments as Record<string, unknown> } : {}) });
+          case 'server.mcp.enable': await mcp.setEnabled(user, i.enabled === true); return { enabled: i.enabled === true };
+          case 'server.mcp.define': return mcp.defineConnection(user, { id: str(i.id, 'id'), name: str(i.name, 'name'), url: str(i.url, 'url'), ...(typeof i.issuer === 'string' && i.issuer ? { issuer: i.issuer } : {}), workspaces: Array.isArray(i.workspaces) ? i.workspaces.map(String) : [] });
+          case 'server.mcp.remove': await mcp.removeConnection(user, str(i.id, 'id')); return { ok: true };
+          default: return mcp.definitions(user);
+        }
+      }
       case 'server.connectors.types': return Object.values(CONNECTOR_TYPES).map(t => ({ type: t.type, label: t.label, status: t.status, modes: t.modes, secrets: Object.fromEntries(t.modes.map(m => [m, t.secrets(m)])), configKeys: t.configKeys, note: t.note ?? null }));
       case 'server.connectors.list': need(user, 'admin', 'see connectors'); return ctx.registry.list();
       case 'server.connectors.add': need(user, 'member', 'add connectors');

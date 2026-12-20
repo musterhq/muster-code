@@ -13,6 +13,7 @@ import { RemoteAgents, waitSeconds } from './agents/remote.ts';
 import { Challenges } from './auth/challenges.ts';
 import { hostAllowed, isLoopback, paths, validateBind, writeConfig, type Paths, type ServerConfig } from './config.ts';
 import { ConnectorRegistry, type TurnRunner } from './connectors/registry.ts';
+import { HostedMcp } from './mcp-hosted/broker.ts';
 import { NotificationBridge } from './connectors/notify.ts';
 import { acceptUpgrade, type WsConnection } from './net/ws.ts';
 import { PolicyError, readTeamPolicy, ROLE_RANK } from './policy.ts';
@@ -63,6 +64,7 @@ export class MusterServer {
   notifications!: NotificationBridge;
   runtime: RuntimeHost | null = null;
   registry!: ConnectorRegistry;
+  hostedMcp!: HostedMcp;
   private http?: http.Server | https.Server;
   private clients = new Set<Client>();
   private accessVersion = 0;
@@ -90,7 +92,15 @@ export class MusterServer {
     this.agents = new RemoteAgents(this.store, this.audit, () => this.runtime);
     this.notifications = new NotificationBridge({ store: this.store, registry: () => this.registry, runtime: () => this.runtime, publicUrl: () => this.publicUrl(), log: this.log });
     this.runtimeDir = this.paths.runtime;
+    this.hostedMcp = new HostedMcp({ store: this.store, secrets: this.secrets, audit: this.audit, callbackUrl: () => this.mcpCallbackUrl(),
+      projectExists: async id => !!this.runtime?.running && (await this.runtime.snapshot()).projects.some(p => p.id === id) });
     this.registry = new ConnectorRegistry({ store: this.store, secrets: this.secrets, audit: this.audit, runner: null, publicUrl: () => this.publicUrl(), log: this.log });
+  }
+
+  /** The configured public URL, or this server's own URL only when it listens on loopback. Never guessed from request headers. */
+  private mcpCallbackUrl(): string | null {
+    const base = this.options.config.publicUrl ?? (isLoopback(this.options.config.host) && this.url ? this.url : null);
+    return base ? `${base.replace(/\/+$/, '')}/api/mcp/callback` : null;
   }
 
   publicUrl(): string | null { return this.options.config.publicUrl ?? (this.url || null); }
@@ -115,10 +125,13 @@ export class MusterServer {
       this.runtime.subscribe(event => { this.agents.notify(event as { type: string; projectId?: unknown }); this.notifications.touch(event as { type: string; projectId?: unknown }); this.fanOut(event); });
       this.registry = new ConnectorRegistry({ store: this.store, secrets: this.secrets, audit: this.audit, runner: this.turnRunner(), publicUrl: () => this.publicUrl(), log: this.log });
     }
+    this.accounts.on('user-revoked', (userId: string) => void this.hostedMcp.reconcile(userId).catch(() => undefined));
     this.accounts.on('user-revoked', (userId: string) => this.closeClients(c => c.principal.user.id === userId, 'Your access to this Muster Server was revoked.'));
+    this.accounts.on('session-revoked', (hash: string) => this.hostedMcp.forgetSession(hash));
     this.accounts.on('session-revoked', (hash: string) => this.closeClients(c => c.principal.session?.idHash === hash, 'You were signed out.'));
     this.accounts.on('token-revoked', (id: string) => this.closeClients(c => c.principal.token?.id === id, 'This API token was revoked.'));
     this.accounts.on('user-changed', () => { this.accessVersion++; void this.revalidateClients().then(() => this.schedulePush()); });
+    this.accounts.on('user-changed', (userId: string) => void this.hostedMcp.reconcile(userId).catch(() => undefined));
 
     const handler = (req: http.IncomingMessage, res: http.ServerResponse) => { void this.handle(req, res).catch(error => this.fail(res, error)); };
     this.http = config.tlsCert && config.tlsKey ? https.createServer({ cert: readFileSync(config.tlsCert), key: readFileSync(config.tlsKey) }, handler) : http.createServer(handler);
@@ -318,7 +331,7 @@ export class MusterServer {
     return {
       store: this.store, accounts: this.accounts, audit: this.audit, runtime: this.runtime, registry: this.registry, agents: this.agents, notifications: this.notifications, runtimeDir: this.paths.runtime,
       version: VERSION, startedAt: this.startedAt, inviteUrl: token => `${(this.publicUrl() ?? this.url).replace(/\/+$/, '')}/invite/${token}`,
-      bumpAccess: () => { this.accessVersion++; this.schedulePush(); }, status: () => this.statusSnapshot(),
+      bumpAccess: () => { this.accessVersion++; this.schedulePush(); }, hostedMcp: this.hostedMcp, status: () => this.statusSnapshot(),
       orgName: () => this.options.config.orgName ?? null,
       setOrgName: async name => { this.options.config.orgName = name; writeConfig(this.paths, this.options.config); },
     };
@@ -478,6 +491,15 @@ export class MusterServer {
       if (principal) { if (!this.accounts.checkCsrf(principal, req.headers['x-muster-csrf'] as string | undefined)) throw new PolicyError('Missing CSRF token.', 403, 'csrf'); await this.accounts.logout(principal); }
       res.setHeader('Set-Cookie', `${COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`);
       return this.json(res, 200, { ok: true });
+    }
+    if (path === '/api/mcp/callback' && req.method === 'GET') {
+      const back = (query: string) => { res.writeHead(303, { location: `/?${query}`, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' }); res.end(); };
+      if (!principal || principal.via !== 'session' || !principal.session) return back('mcp=error');
+      const state = url.searchParams.get('state') ?? '', code = url.searchParams.get('code') ?? '', iss = url.searchParams.get('iss');
+      try {
+        const workspace = await this.hostedMcp.completeConnect(principal.user, { state, code, ...(iss ? { iss } : {}) }, principal.session.idHash);
+        return back(`mcp=connected&workspace=${encodeURIComponent(workspace)}`);
+      } catch { return back('mcp=error'); }
     }
     if (path === '/rpc' && req.method === 'POST') {
       if (!principal) return this.json(res, 401, { ok: false, error: 'Not signed in.', code: 'auth' });

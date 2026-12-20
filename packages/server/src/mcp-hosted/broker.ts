@@ -16,10 +16,10 @@ import type { ServerSecrets } from '../secret-box.ts';
 import type { ServerStore, UserRecord } from '../store/types.ts';
 import { assertAdmin, assertWorkspaceAccess } from './access.ts';
 
-export interface HostedConnection { id: string; name: string; url: string; workspaces: string[] }
+export interface HostedConnection { id: string; name: string; url: string; issuer?: string; workspaces: string[] }
 interface GrantRow { userId: string; workspace: string; connection: string; account: string; createdAt: string; gen: string }
 interface Sealed { bind: string; gen: string; grant: Grant }
-interface Pending { userId: string; workspace: string; connection: string; account: string; url: string; verifier: string; redirect: string; client: Client; endpoints: Endpoints; at: number }
+interface Pending { sessionId: string; userId: string; workspace: string; connection: string; account: string; url: string; verifier: string; redirect: string; client: Client; endpoints: Endpoints; at: number }
 export interface HostedRequest { workspace: string; connection: string; account?: string }
 
 const ORG = 'org';
@@ -29,6 +29,11 @@ const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const PENDING_TTL_MS = 10 * 60_000, MAX_PENDING = 200, MAX_ARGUMENT_BYTES = 256 * 1024;
 const secretId = (grantId: string) => `mcp-hosted:${grantId}`;
 const random = () => randomBytes(32).toString('base64url');
+const sameIssuer = (a: string, b: string) => a.replace(/\/$/, '') === b.replace(/\/$/, '');
+/** Identity-looking keys are refused wherever a request is built, so a renderer can never name an account. */
+export function rejectIdentity(input: Record<string, unknown>) {
+  for (const field of IDENTITY_FIELDS) if (field in input) throw new Error('Identity comes from the signed-in session; this field is forbidden.');
+}
 const refuse = () => new Error('Connect this account first: sign in to the service for this workspace.');
 
 export class HostedMcp {
@@ -36,7 +41,7 @@ export class HostedMcp {
   private writes: Promise<unknown> = Promise.resolve();
   private renewing = new Map<string, Promise<string>>();
   private readonly now: () => number;
-  constructor(private readonly deps: { store: ServerStore; secrets: ServerSecrets; audit: AuditLog; callbackUrl: () => string | null; now?: () => number }) { this.now = deps.now ?? Date.now; }
+  constructor(private readonly deps: { store: ServerStore; secrets: ServerSecrets; audit: AuditLog; callbackUrl: () => string | null; projectExists: (id: string) => Promise<boolean>; now?: () => number }) { this.now = deps.now ?? Date.now; }
 
   // ---------------------------------------------------------------- stored state
   private async read<T>(key: string, fallback: T): Promise<T> {
@@ -54,8 +59,9 @@ export class HostedMcp {
   private async requireEnabled() { if (!await this.enabled()) throw new Error('Hosted MCP is not enabled on this server.'); }
   private connections() { return this.read<Record<string, HostedConnection>>(KEYS.connections, {}); }
   private grants() { return this.read<Record<string, GrantRow>>(KEYS.grants, {}); }
-  private bind(user: string, workspace: string, connection: string, account: string, url: string) { return JSON.stringify([ORG, user, workspace, connection, account, url]); }
-  private target(connection: HostedConnection): OAuthTarget { return { id: `hosted-${connection.id}`, url: connection.url }; }
+  private bind(user: string, workspace: string, connection: string, account: string, url: string, issuer = '') { return JSON.stringify([ORG, user, workspace, connection, account, url, issuer]); }
+  private target(connection: HostedConnection): OAuthTarget { return { id: `hosted-${connection.id}`, url: connection.url, ...(connection.issuer ? { issuer: connection.issuer } : {}) }; }
+  async isEnabled() { return this.enabled(); }
 
   // ---------------------------------------------------------------- admin
   async setEnabled(admin: UserRecord, on: boolean): Promise<void> {
@@ -65,16 +71,17 @@ export class HostedMcp {
     await this.deps.audit.append({ actor: `user:${actor.id}`, action: on ? 'mcp.hosted.enabled' : 'mcp.hosted.disabled', target: 'server', detail: {} });
   }
   /** Defining or editing a shared connection. A new URL strands every grant on it: they are deleted, never re-pointed. */
-  async defineConnection(admin: UserRecord, input: { id: string; name: string; url: string; workspaces: string[] }): Promise<HostedConnection> {
+  async defineConnection(admin: UserRecord, input: { id: string; name: string; url: string; issuer?: string; workspaces: string[] }): Promise<HostedConnection> {
     const actor = await assertAdmin(this.deps.store, admin);
     await this.requireEnabled();
     if (!NAME.test(input.id) || typeof input.name !== 'string' || !input.name.trim() || input.name.length > 80) throw new Error('Give the connection an id and a name.');
     const url = oauthUrl(input.url).href;
     if (!Array.isArray(input.workspaces) || input.workspaces.length > 200 || input.workspaces.some(w => typeof w !== 'string' || !w || w.length > 128)) throw new Error('Choose the workspaces that may use this connection.');
-    const definition: HostedConnection = { id: input.id, name: input.name.trim(), url, workspaces: [...new Set(input.workspaces)] };
+    const issuer = input.issuer ? oauthUrl(input.issuer, new URL(url)).href : undefined;
+    const definition: HostedConnection = { id: input.id, name: input.name.trim(), url, ...(issuer ? { issuer } : {}), workspaces: [...new Set(input.workspaces)] };
     const before = (await this.connections())[definition.id];
     await this.update(KEYS.connections, {} as Record<string, HostedConnection>, all => ({ ...all, [definition.id]: definition }));
-    if (before && before.url !== url) await this.purge(row => row.connection === definition.id);
+    if (before && (before.url !== url || (before.issuer ?? '') !== (issuer ?? ''))) await this.purge(row => row.connection === definition.id);
     await this.deps.audit.append({ actor: `user:${actor.id}`, action: 'mcp.hosted.defined', target: `mcp:${definition.id}`, detail: { workspaces: definition.workspaces.length } });
     return definition;
   }
@@ -84,6 +91,18 @@ export class HostedMcp {
     await this.purge(row => row.connection === id);
     await this.deps.audit.append({ actor: `user:${actor.id}`, action: 'mcp.hosted.removed', target: `mcp:${id}`, detail: {} });
   }
+  async definitions(admin: UserRecord): Promise<HostedConnection[]> { await assertAdmin(this.deps.store, admin); return Object.values(await this.connections()); }
+  /** Drops the grants this person can no longer use (role, status or workspace access changed), and tells the issuer. */
+  async reconcile(userId: string): Promise<void> {
+    const user = await this.deps.store.userById(userId);
+    for (const [id, row] of Object.entries(await this.grants())) {
+      if (row.userId !== userId) continue;
+      const ok = user ? await assertWorkspaceAccess(this.deps.store, user, row.workspace).then(() => true, () => false) : false;
+      if (!ok) await this.drop(id, row);
+    }
+  }
+  /** A signed-out session takes its unfinished sign-ins with it. */
+  forgetSession(sessionId: string) { for (const [state, p] of this.pending) if (p.sessionId === sessionId) this.pending.delete(state); }
   /** For wiring to account removal and role changes: drops every grant a person holds. */
   async purgeUser(userId: string): Promise<void> { await this.purge(row => row.userId === userId); }
 
@@ -97,6 +116,7 @@ export class HostedMcp {
     const definition = (await this.connections())[String(request.connection)];
     if (!definition || !definition.workspaces.includes(String(request.workspace))) throw new Error('You do not have access to this workspace.');
     const live = await assertWorkspaceAccess(this.deps.store, user, String(request.workspace));
+    if (!await this.deps.projectExists(String(request.workspace))) throw new Error('You do not have access to this workspace.');
     return { live, definition, workspace: String(request.workspace), account };
   }
   private async find(userId: string, workspace: string, connection: string, account: string) {
@@ -106,7 +126,7 @@ export class HostedMcp {
   private async unseal(grantId: string, row: GrantRow, definition: HostedConnection): Promise<Sealed> {
     let sealed: Sealed;
     try { sealed = JSON.parse((await this.deps.secrets.get(secretId(grantId))) ?? ''); } catch { throw refuse(); }
-    if (sealed.gen !== row.gen || sealed.bind !== this.bind(row.userId, row.workspace, row.connection, row.account, definition.url) || sealed.grant.binding !== oauthBinding(this.target(definition))) throw refuse();
+    if (sealed.gen !== row.gen || sealed.bind !== this.bind(row.userId, row.workspace, row.connection, row.account, definition.url, definition.issuer) || sealed.grant.binding !== oauthBinding(this.target(definition))) throw refuse();
     return sealed;
   }
   private async authorized(user: UserRecord, request: HostedRequest) {
@@ -117,7 +137,8 @@ export class HostedMcp {
   }
 
   // ---------------------------------------------------------------- connect
-  async beginConnect(user: UserRecord, request: HostedRequest): Promise<{ url: string }> {
+  async beginConnect(user: UserRecord, request: HostedRequest, sessionId: string): Promise<{ url: string }> {
+    if (!sessionId) throw new Error('Sign in from a browser session to connect a service.');
     const ctx = await this.resolve(user, request as never);
     const callback = this.deps.callbackUrl();
     if (!callback) throw new Error('Signing in to a service needs this server\u2019s public callback URL. Set one first.');
@@ -126,7 +147,7 @@ export class HostedMcp {
     const state = random(), verifier = random();
     this.sweepPending();
     if (this.pending.size >= MAX_PENDING) throw new Error('Too many sign-ins are waiting. Try again shortly.');
-    this.pending.set(state, { userId: ctx.live.id, workspace: ctx.workspace, connection: ctx.definition.id, account: ctx.account, url: ctx.definition.url, verifier, redirect, client, endpoints, at: this.now() });
+    this.pending.set(state, { sessionId, userId: ctx.live.id, workspace: ctx.workspace, connection: ctx.definition.id, account: ctx.account, url: ctx.definition.url, verifier, redirect, client, endpoints, at: this.now() });
     const auth = new URL(endpoints.authorize);
     const params = { response_type: 'code', client_id: client.clientId, redirect_uri: redirect, state, resource: ctx.definition.url, code_challenge_method: 'S256', code_challenge: createHash('sha256').update(verifier).digest('base64url') };
     for (const [name, value] of Object.entries(params)) auth.searchParams.set(name, value);
@@ -135,18 +156,18 @@ export class HostedMcp {
   }
   private sweepPending() { for (const [state, p] of this.pending) if (this.now() - p.at > PENDING_TTL_MS) this.pending.delete(state); }
 
-  async completeConnect(user: UserRecord, input: { state: string; code: string }): Promise<void> {
+  async completeConnect(user: UserRecord, input: { state: string; code: string; iss?: string }, sessionId: string): Promise<string> {
     const pending = this.pending.get(input.state);
     this.pending.delete(input.state); // one use, whoever presents it
-    if (!pending || this.now() - pending.at > PENDING_TTL_MS || pending.userId !== user.id || typeof input.code !== 'string' || !input.code) throw new Error('That sign-in is not valid. Start again.');
+    if (!pending || this.now() - pending.at > PENDING_TTL_MS || pending.userId !== user.id || !sessionId || pending.sessionId !== sessionId || (typeof input.iss === 'string' && !sameIssuer(input.iss, pending.endpoints.issuer)) || typeof input.code !== 'string' || !input.code) throw new Error('That sign-in is not valid. Start again.');
     const ctx = await this.resolve(user, { workspace: pending.workspace, connection: pending.connection, account: pending.account });
-    if (ctx.definition.url !== pending.url) throw new Error('That sign-in is not valid. Start again.');
+    if (ctx.definition.url !== pending.url || (ctx.definition.issuer && !sameIssuer(ctx.definition.issuer, pending.endpoints.issuer))) throw new Error('That sign-in is not valid. Start again.');
     let grant: Grant;
     try { grant = await exchange(this.target(ctx.definition), pending.client, pending.endpoints, { grant_type: 'authorization_code', code: input.code, redirect_uri: pending.redirect, code_verifier: pending.verifier }, this.now); }
     catch { throw new Error('That sign-in could not be completed.'); }
     await this.resolve(user, { workspace: pending.workspace, connection: pending.connection, account: pending.account }); // may have changed during the exchange
     const grantId = randomUUID(), gen = random(), createdAt = new Date(this.now()).toISOString();
-    const sealed: Sealed = { bind: this.bind(ctx.live.id, pending.workspace, pending.connection, pending.account, ctx.definition.url), gen, grant };
+    const sealed: Sealed = { bind: this.bind(ctx.live.id, pending.workspace, pending.connection, pending.account, ctx.definition.url, ctx.definition.issuer), gen, grant };
     const replaced = await this.find(ctx.live.id, pending.workspace, pending.connection, pending.account);
     await this.deps.secrets.put(secretId(grantId), JSON.stringify(sealed));
     await this.update(KEYS.grants, {} as Record<string, GrantRow>, all => {
@@ -156,6 +177,7 @@ export class HostedMcp {
     });
     if (replaced) await this.discard(replaced[0], replaced[1], ctx.definition);
     await this.deps.audit.append({ actor: `user:${ctx.live.id}`, action: 'mcp.hosted.connected', target: `mcp:${pending.connection}`, detail: { workspace: pending.workspace, account: pending.account } });
+    return pending.workspace;
   }
 
   async disconnect(user: UserRecord, request: HostedRequest): Promise<void> {
@@ -236,6 +258,7 @@ export class HostedMcp {
   async listConnections(user: UserRecord, workspace: string) {
     if (!await this.enabled()) return [];
     const live = await assertWorkspaceAccess(this.deps.store, user, workspace);
+    if (!await this.deps.projectExists(workspace)) throw new Error('You do not have access to this workspace.');
     const grants = Object.values(await this.grants());
     return Object.values(await this.connections()).filter(c => c.workspaces.includes(workspace))
       .map(c => ({ id: c.id, name: c.name, connected: grants.some(g => g.userId === live.id && g.workspace === workspace && g.connection === c.id) }));
