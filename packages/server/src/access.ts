@@ -134,6 +134,9 @@ export function authorizeResource(v: AccessView, command: string, cls: CommandCl
   }
   if (command.startsWith('automations.')) checkChat((i.target as {chatId?: string} | undefined)?.chatId, true);
   if (v.all) return;
+  // Roster writes bypass the hosted grant check. Only the server may mirror a lead's reduction.
+  if (/^project\.(members\.(add|update|restore|decide)|agent\.(gov\.set|revisions\.restore)|secrets\.grant|team\.lead\.set)$/.test(command))
+    deny('project permissions');
   if (ADMIN_READS.test(command)) throw new PolicyError('Only owners and admins can see server-wide data.', 403, 'forbidden');
 
   // A workspace goal belongs to every project: only owners and admins edit it.
@@ -156,7 +159,10 @@ export function authorizeResource(v: AccessView, command: string, cls: CommandCl
     for (const id of chats) { const chat = snapshot.chats.find(c => c.id === id); if (!chat || !canWriteChat(v, chat)) throw new PolicyError('You do not have write access to the chat this automation continues.', 403, 'forbidden'); }
   }
   let projectId = typeof i.projectId === 'string' ? i.projectId : undefined;
-  if (!projectId && PROJECT_ID_COMMANDS.test(command) && typeof i.id === 'string') projectId = i.id;
+  if (PROJECT_ID_COMMANDS.test(command) && typeof i.id === 'string') {
+    if (projectId && projectId !== i.id) deny('project');
+    projectId = i.id;
+  }
   if (projectId !== undefined) {
     if (OWNER_ONLY_PROJECT.has(command) && v.projects.get(projectId) !== 'owner') deny('project (needs project owner)');
     if (write ? !canWriteProject(v, projectId) : !canSeeProject(v, projectId)) deny('project');

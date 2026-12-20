@@ -67,8 +67,13 @@ export async function dispatch(ctx: RpcContext, principal: Principal, command: u
   if (name.startsWith('org.import.') && (input as { source?: { kind?: string } } | undefined)?.source?.kind === 'folder') throw new PolicyError('Upload the package as a zip: the server does not read folders on behalf of a client.', 400, 'bad-input');
   if (!ctx.runtime?.running) throw new PolicyError('The agent runtime is not running on this server.', 503, 'runtime-down');
   const view = await viewFor(ctx, user);
-  const snapshot: Snapshot = view.all ? ctx.runtime.cachedSnapshot() : await ctx.runtime.snapshot(true);
-  authorizeResource(view, name, cls, input, snapshot);
+  let snapshot: Snapshot = view.all ? ctx.runtime.cachedSnapshot() : await ctx.runtime.snapshot(true);
+  // Administrators use the cached snapshot (no extra runtime round trip); a chat created a moment ago may not be in it yet, so a refusal is retried once on fresh state.
+  try { authorizeResource(view, name, cls, input, snapshot); } catch (error) {
+    if (!view.all) throw error;
+    snapshot = await ctx.runtime.snapshot(true);
+    authorizeResource(view, name, cls, input, snapshot);
+  }
   await authorizeWorkspaceWrite(ctx, view, name, input);
   const startedAt = new Date().toISOString();
   // The author of a document revision is who is signed in, never a name the client sends (`by` is for the runtime's own agents).
@@ -78,7 +83,7 @@ export async function dispatch(ctx: RpcContext, principal: Principal, command: u
   checkMemoryCommand(name, effective);
   const output = await memoryAccess.run({ account: user.id, engine: effective }, () => ctx.runtime!.invoke(name, input));
   await afterCommand(ctx, user, name, input, output, startedAt);
-  return filterOutput(view, name, output, view.all ? snapshot : await ctx.runtime.snapshot(true));
+  return filterOutput(view, name, output, snapshot);
 }
 
 /** Commands that act on a workspace task or run by id (the desktop's Muster Server connection): the person needs write access to the task's project. */
@@ -231,17 +236,17 @@ async function serverCommand(ctx: RpcContext, principal: Principal, command: str
       case 'server.invites.create': {
         need(user, 'admin', 'invite new people');
         if (i.role === 'viewer' && i.projectRole && i.projectRole !== 'viewer') throw new PolicyError('A viewer needs viewer access.', 400, 'bad-input');
-        const projectId = typeof i.projectId === 'string' && i.projectId ? i.projectId : undefined, owned = await ownedProjects(ctx, user);
+        const projectId = typeof i.projectId === 'string' && i.projectId ? i.projectId : undefined;
         if (projectId && !(await projectNames(ctx)).has(projectId)) throw new PolicyError(`No project "${projectId}".`, 404, 'not-found');
         const { invite, token } = await ctx.accounts.createInvite(user, { role: typeof i.role === 'string' ? i.role : undefined, expires: typeof i.expires === 'string' ? i.expires : undefined, note: typeof i.note === 'string' ? i.note : undefined,
-          ...(projectId ? { projectId, projectRole: typeof i.projectRole === 'string' ? i.projectRole : undefined, asProjectOwner: owned.has(projectId) } : {}) });
+          ...(projectId ? { projectId, projectRole: i.role === 'viewer' ? 'viewer' : typeof i.projectRole === 'string' ? i.projectRole : undefined } : {}) });
         const { tokenHash: _t, ...rest } = invite;
         return { invite: rest, url: ctx.inviteUrl(token) };
       }
       case 'server.invites.revoke': await ctx.accounts.revokeInvite(user, str(i.id, 'id'), await ownedProjects(ctx, user)); return { ok: true };
       case 'server.agents.invite': {
+        need(user, 'admin', 'invite remote agents');
         const projectId = str(i.projectId, 'projectId');
-        if (RANK[user.role] < RANK.admin && !(await ownedProjects(ctx, user)).has(projectId)) throw new PolicyError('Only admins or the project owner can invite an agent.', 403, 'forbidden');
         const { invite, token } = await ctx.agents.createInvite(user, { projectId, name: str(i.name, 'name'), title: typeof i.title === 'string' ? i.title : undefined, expires: typeof i.expires === 'string' ? i.expires : undefined, note: typeof i.note === 'string' ? i.note : undefined });
         const { tokenHash: _t, ...rest } = invite;
         return { invite: rest, token, joinUrl: ctx.inviteUrl(token).replace('/invite/', '/agent-invite/'), command: `muster-server agent join ${ctx.inviteUrl('').replace(/\/invite\/$/, '')} --invite ${token}` };
