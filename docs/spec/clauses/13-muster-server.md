@@ -580,7 +580,7 @@ Boundaries:
 
 - Precondition: Hosted apps are disabled.
 - Action: Enable, add a scoped HTTPS endpoint with issuer, remove and disable.
-- Expected result: Explicit opt-in and workspace selection are required. Removing and disabling need separate confirmation.
+- Expected result: Switching windows to copy a service address preserves the draft for the same administrator. Explicit opt-in and workspace selection are required. Removing and disabling need separate confirmation.
 - Test: `packages/agent-app/tests/team-setup-dom.tsx::admins scope connected apps and confirm grant loss`
 - Environment: Isolated renderer with fixture RPC.
 - Known gaps: No live OAuth.

@@ -239,6 +239,8 @@ await check('admins scope connected apps and confirm grant loss',async()=>{
   const fields=apps()!.querySelectorAll('input');
   for(const [i,value] of ['Docs','https://docs.invalid/mcp','https://auth.invalid'].entries())fields[i].value=value;
   fields[3].checked=true;
+  window.dispatchEvent(new window.Event('focus'));await delay(50);
+  assert.equal(apps()?.querySelector('input')?.value,'Docs','copying the URL in another window preserves the form');
   apps()!.querySelector('form')!.dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true}));
   await until(()=>definitions.length,'scoped definition');
   assert.deepEqual(definitions[0].workspaces,['p']);assert.equal(definitions[0].issuer,'https://auth.invalid');

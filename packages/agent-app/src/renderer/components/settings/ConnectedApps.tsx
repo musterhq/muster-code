@@ -42,13 +42,20 @@ export function ConnectedApps({server,me,projects,failed,reload}:Props) {
       ++generation.current;
       setView(null); confirm(null); edit(false); reload();
     };
-    window.addEventListener('focus',refresh);
+    const onFocus=()=>{
+      if(!section.current?.querySelector('form')){refresh();return;}
+      // Administrators often leave this window to copy their endpoint. Preserve
+      // the draft only while the same authenticated administrator still owns it.
+      const request=generation.current;
+      void checkSession(request).catch(()=>{if(request===generation.current)refresh();});
+    };
+    window.addEventListener('focus',onFocus);
     window.addEventListener('muster:team-access',refresh);
     return ()=>{
-      window.removeEventListener('focus',refresh);
+      window.removeEventListener('focus',onFocus);
       window.removeEventListener('muster:team-access',refresh);
     };
-  },[callback,reload]);
+  },[callback,reload,server,me.id,me.role]);
 
   function current(request:number) {
     const user=server.info().user;
