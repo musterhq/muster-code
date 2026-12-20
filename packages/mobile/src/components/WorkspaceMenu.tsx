@@ -12,6 +12,7 @@ import type {MobileChat} from '../shared';
 import {radius,space,themed,type,useTheme} from '../theme';
 import {haptics} from '../haptics';
 import {personalAgentsAllowed,usePolicy} from '../teamPolicy';
+import {SECTIONS,useSidebarSections,type Section} from '../sidebarSections';
 
 export type Destination='project'|'new-folder-chat'|'computer'|'needs-you'|'projects'|'settings'|'hosted'|'workspaces'|'chat'|'search'|'new-chat'|'pair';
 type Navigate=(name:Destination,id?:string)=>void;
@@ -59,6 +60,8 @@ export function WorkspaceMenu({children,navigate,selected,needs,path,width=0}:{
   const [projects,setProjects]=useState<Array<{id:string;name:string}>>([]);
   const [query,setQuery]=useState('');
   const [agentsOpen,setAgentsOpen]=useState(false);
+  const [eyeOpen,setEyeOpen]=useState(false);
+  const sections=useSidebarSections(selected?.id);
   const [expanded,setExpanded]=useState<string|null>(null);
   const [recent,setRecent]=useState<MobileChat[]>([]);
   useEffect(()=>{
@@ -105,7 +108,11 @@ export function WorkspaceMenu({children,navigate,selected,needs,path,width=0}:{
     </Pressable>;
   }
   const local=recent.filter(chat=>chat.assistant);
-  const threads=recent.filter(chat=>!chat.assistant&&!chat.projectId&&!chat.folderId&&!chat.place);
+  // Only chats the computer itself marks pinned; a computer that sends no flag has none, and nothing is invented.
+  const isPinned=(chat:MobileChat)=>(chat as MobileChat&{pinned?:boolean}).pinned===true&&!chat.assistant;
+  const pinned=recent.filter(isPinned);
+  const pinnedKnown=recent.some(chat=>'pinned' in chat);
+  const threads=recent.filter(chat=>!chat.assistant&&!chat.projectId&&!chat.folderId&&!chat.place&&!isPinned(chat));
   const folderMap=new Map(folders.map(f=>[f.id,f.name]));
   for(const chat of recent)if(!chat.assistant&&!chat.projectId&&chat.place&&!chat.folderId&&!folders.some(f=>f.name===chat.place))
     folderMap.set('legacy:'+chat.place,chat.place);
@@ -117,8 +124,22 @@ export function WorkspaceMenu({children,navigate,selected,needs,path,width=0}:{
   const content=<>
       <View style={s.brand}><MusterMark size={22}/><Text style={s.title}>Muster</Text>
         <Pressable accessibilityRole="button" accessibilityLabel="Find a conversation" onPress={()=>{search(v=>!v);setQuery('');}} style={s.toggle}><Icon name="search" size={21} color={c.text}/></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="Show or hide sections" accessibilityState={{expanded:eyeOpen}} onPress={()=>setEyeOpen(v=>!v)} style={s.toggle}><Icon name="eye" size={20} color={eyeOpen?c.accent:c.text}/></Pressable>
         {!docked&&<Pressable accessibilityRole="button" accessibilityLabel="Close sidebar" onPress={()=>setOpen(false)} style={s.toggle}><Icon name="sidebar" size={20} color={c.text}/></Pressable>}
       </View>
+      {eyeOpen?<View testID="sidebar-sections" style={s.popover}>
+        {SECTIONS.map(name=>{
+          const label=name[0]!.toUpperCase()+name.slice(1),unavailable=name==='pinned'&&!pinned.length;
+          return <Pressable key={name} accessibilityRole="switch" accessibilityLabel={label} accessibilityState={{checked:sections.visible[name],disabled:unavailable}}
+            disabled={unavailable} onPress={()=>sections.set(name as Section,!sections.visible[name])} style={[s.switchRow,unavailable&&{opacity:.5}]}>
+            <View style={{flex:1}}><Text style={s.label}>{label}</Text>{unavailable?<Text style={s.total}>{pinnedKnown?'No pinned chats yet':'Pinned chats are not shared by this computer'}</Text>:null}</View>
+            <View style={[s.track,sections.visible[name]&&!unavailable&&{backgroundColor:c.accentFill}]}><View style={[s.knob,sections.visible[name]&&!unavailable&&{alignSelf:'flex-end'}]}/></View>
+          </Pressable>;})}
+        <View style={s.bulk}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Hide all" onPress={()=>sections.setAll(false)} style={s.bulkButton}><Text style={s.label}>Hide all</Text></Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel="Show all" onPress={()=>sections.setAll(true)} style={s.bulkButton}><Text style={s.label}>Show all</Text></Pressable>
+        </View>
+      </View>:null}
       <ScrollView style={{flex:1}} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
 
         {agentsOn?<View style={s.agentRow}>
@@ -146,6 +167,9 @@ export function WorkspaceMenu({children,navigate,selected,needs,path,width=0}:{
         {needle?<View>{results.length?results.map(chat=>row('chats',chat.title,'chat',chat.id)):<Text style={s.empty}>No matching chats</Text>}</View>:<>
         {needs>0&&row('needs','Needs you','needs-you',undefined,needs)}
         {team&&row('cloud','Team workspaces','workspaces')}
+        {sections.visible.pinned&&pinned.length>0?<><Text accessibilityRole="header" style={s.group}>Pinned</Text>
+          {pinned.map(chat=>row('chats',chat.title,'chat',chat.id))}</>:null}
+        {sections.visible.folders?<>
         <Text accessibilityRole="header" style={s.group}>Folders</Text>
         {Array.from(folderMap).map(([id,name])=>{
           const shown=expanded===id;
@@ -167,15 +191,20 @@ export function WorkspaceMenu({children,navigate,selected,needs,path,width=0}:{
           </View>;
         })}
         {!folderMap.size?<Text style={s.empty}>No folders on this computer</Text>:null}
+        </>:null}
+        {sections.visible.projects?<>
         <View style={s.section}>
           <Text accessibilityRole="header" style={[s.group,{flex:1}]}>Projects</Text>
           <Pressable accessibilityRole="button" accessibilityLabel="Manage projects" onPress={()=>go('projects')} style={s.toggle}><Icon name="projects" size={17} color={c.muted}/></Pressable>
         </View>
         <View>{projects.map(p=><Pressable key={p.id} accessibilityRole="button" accessibilityLabel={'Project '+p.name}
           onPress={()=>go('project',p.id)} style={s.row}><Icon name="projects" size={17} color={c.muted}/><Text numberOfLines={1} style={s.label}>{p.name}</Text></Pressable>)}</View>
+        </>:null}
+        {sections.visible.chats?<>
         <Text accessibilityRole="header" style={s.group}>Chats</Text>
         {threads.map(chat=>row('chats',chat.title,'chat',chat.id))}
         {!threads.length?<Text style={s.empty}>No chats yet</Text>:null}
+        </>:null}
         </>}
       </ScrollView>
       <View style={[s.footer,docked&&{flexDirection:"column",alignItems:"stretch"}]}>
@@ -206,6 +235,10 @@ const useStyles=themed(c=>StyleSheet.create({
   side:{paddingHorizontal:8,backgroundColor:c.surface},
   detail:{flex:1,minWidth:0,backgroundColor:c.background},
   toggle:{width:44,height:44,alignItems:'center',justifyContent:'center'},
+  popover:{backgroundColor:c.menu,borderRadius:radius.well,padding:space.s,marginBottom:space.s,borderWidth:StyleSheet.hairlineWidth,borderColor:c.border},
+  switchRow:{flexDirection:'row',alignItems:'center',gap:space.m,minHeight:44,paddingHorizontal:space.m},
+  track:{width:40,height:24,borderRadius:12,backgroundColor:c.fill,padding:2,justifyContent:'center'},knob:{width:20,height:20,borderRadius:10,backgroundColor:'#fff',alignSelf:'flex-start'},
+  bulk:{flexDirection:'row',gap:space.s,paddingTop:space.s},bulkButton:{flex:1,minHeight:44,alignItems:'center',justifyContent:'center',borderRadius:radius.small,backgroundColor:c.fill},
   quick:{flexDirection:'row',alignItems:'center',gap:7,borderRadius:24,backgroundColor:c.surface,paddingHorizontal:14,minHeight:44,maxWidth:'52%'},
   quickText:{...type.headline,fontSize:16,color:c.text,flexShrink:1},
   brand:{flexDirection:'row',alignItems:'center',gap:8,minHeight:54,paddingLeft:10,marginBottom:6},
