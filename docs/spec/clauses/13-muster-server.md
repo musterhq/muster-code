@@ -536,3 +536,12 @@ Boundaries:
 - Environment: Renderer with a fixture for hosted project permissions.
 - Known gaps: The server checks each request independently.
 - Evidence: UNVERIFIED
+
+#### MUS-SPEC-13-1087: PostgreSQL owns hosted project task revisions (#1087)
+
+- Precondition: An authenticated server user creates a new PostgreSQL project with `taskStorage: "postgres"`. Existing projects stay on their original store.
+- Action: Add a task, race assignments, append evidence, interrupt a transaction, restart and read the project and activity. Retry requests after permission changes.
+- Expected result: One winner per revision. A request ID replays only the same actor's identical operation in the same project. Task and history commit together or neither does. No cross-project reads, revoked access, viewer writes, or fallback to stale runtime task data.
+- Test: `packages/server/tests/task-ownership.test.ts::PostgreSQL owns authenticated project task revisions`
+- Environment: Private temporary PostgreSQL, fixture project host.
+- Known gaps: Runtime-owned execution and existing project migration are outside this boundary.
