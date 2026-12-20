@@ -47,6 +47,10 @@ Boundaries:
 | [MUS-SPEC-13-894H](13-muster-server.md#mus-spec-13-894h) | The sign-in window on a Multica page is isolated like the others, may go only to its own loopback callback beyond the page’s origin, and closing it before the callback reports the sign-in as abandoned. | [`the Multica sign-in window goes only to its own loopback callback, and closing it early abandons the sign-in`](../../../packages/agent-app/tests/multica-signin.test.ts) |
 | [MUS-SPEC-13-117A](13-muster-server.md#mus-spec-13-117a) | Both stores preserve case-insensitive identity, single use, ownership, audit continuity and connector relationships across restart. | [`PostgreSQL serves the same account and connector workflows as SQLite`](../../../packages/server/tests/store.test.ts) |
 | [MUS-SPEC-13-117B](13-muster-server.md#mus-spec-13-117b) | The invite survives with empty project fields and an unsupported schema refuses startup. | [`an older SQLite store upgrades without losing invites or accepting a future schema`](../../../packages/server/tests/store.test.ts) |
+| [MUS-SPEC-13-1077A](13-muster-server.md#mus-spec-13-1077a) | hosted setup reflects workspace access, provider readiness and organisation memory (#1077). | [`admins review setup and change optional team controls`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
+| [MUS-SPEC-13-1077B](13-muster-server.md#mus-spec-13-1077b) | employees can send without configuring a model (#1077). | [`members send with the default when policy is unavailable`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
+| [MUS-SPEC-13-1077C](13-muster-server.md#mus-spec-13-1077c) | the team policy follows the server without polling and never crosses people (#1077). | [`policy follows server events, focus and the signed-in person without polling`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
+| [MUS-SPEC-13-1077D](13-muster-server.md#mus-spec-13-1077d) | setup states are honest and accessible (#1077). | [`setup shows unavailable projects with Retry, explains disabled switches and survives a denied save`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
 | [MUS-SPEC-13-1079A](13-muster-server.md#mus-spec-13-1079a) | New teams start with both options off and saved choices survive restart. | [`hosted team settings survive restart`](../../../packages/server/tests/store.test.ts) |
 | [MUS-SPEC-13-1079B](13-muster-server.md#mus-spec-13-1079b) | Direct calls respect team choices, private assistants, identity and downgrades. | [`direct calls respect team choices and current identity`](../../../packages/server/tests/team-policy.test.ts) |
 | [MUS-SPEC-13-1079D](13-muster-server.md#mus-spec-13-1079d) | A policy change reaches every open connection without sign-out, and a revoked session hears nothing. | [`a team policy change reaches two open employee connections at once, and a revoked session hears nothing more`](../../../packages/server/tests/team-policy-live.test.ts) |
@@ -441,7 +445,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/team-setup-dom.tsx::admins review setup and change optional team controls`
 - Environment: Renderer DOM with a local bridge fixture.
 - Known gaps: Server enforcement is independent.
-- Evidence: local; tests/team-setup-dom.tsx; exit 0; 2 passed, 0 failed; red first on 31d517fc
+- Evidence: UNVERIFIED
 
 <a id="mus-spec-13-1077b"></a>
 #### MUS-SPEC-13-1077B: employees can send without configuring a model (#1077)
@@ -452,7 +456,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/team-setup-dom.tsx::members send with the default when policy is unavailable`
 - Environment: Renderer DOM with a local bridge fixture.
 - Known gaps: No external model call.
-- Evidence: local; tests/team-setup-dom.tsx; exit 0; 2 passed, 0 failed; red first on 31d517fc
+- Evidence: UNVERIFIED
 
 <a id="mus-spec-13-1077c"></a>
 #### MUS-SPEC-13-1077C: the team policy follows the server without polling and never crosses people (#1077)
@@ -463,7 +467,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/team-setup-dom.tsx::policy follows server events, focus and the signed-in person without polling`
 - Environment: Renderer DOM with a local bridge fixture.
 - Known gaps: The server sends no dedicated policy event; its snapshot on reconnect is the trigger.
-- Evidence: local; tests/team-setup-dom.tsx; exit 0; 4 passed, 0 failed
+- Evidence: UNVERIFIED
 
 <a id="mus-spec-13-1077d"></a>
 #### MUS-SPEC-13-1077D: setup states are honest and accessible (#1077)
@@ -474,7 +478,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/team-setup-dom.tsx::setup shows unavailable projects with Retry, explains disabled switches and survives a denied save`
 - Environment: Renderer DOM with a local bridge fixture.
 - Known gaps: None.
-- Evidence: local; tests/team-setup-dom.tsx; exit 0; 4 passed, 0 failed
+- Evidence: UNVERIFIED
 
 <a id="mus-spec-13-1079d"></a>
 #### MUS-SPEC-13-1079D: a policy change reaches open connections and a revoked session hears nothing (#1079)
