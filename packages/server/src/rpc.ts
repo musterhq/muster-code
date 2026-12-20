@@ -17,6 +17,7 @@ import { rejectIdentity, type HostedMcp } from './mcp-hosted/broker.ts';
 import { parseMatch } from './connectors/router.ts';
 import { checkMemoryCommand, memoryEngine, memoryAccess, memoryPreferences, memoryTarget, privateAccount, workspaceMemory } from './memory-policy.ts';
 import { cleanOrgName } from './config.ts';
+import { projectTaskCommand } from './project-task-command.ts';
 import { authorizeCommand, parseTeamPolicyInput, PolicyError, readTeamPolicy, ROLE_RANK, TEAM_POLICY_KEY } from './policy.ts';
 import type { RuntimeHost } from './runtime-host.ts';
 import { PROJECT_ROLES, type OrgRole, type ProjectRole, type ServerStore, type UserRecord } from './store/types.ts';
@@ -103,7 +104,8 @@ export async function dispatch(ctx: RpcContext, principal: Principal, command: u
       const engine = projectId ? (await workspaceMemory(ctx.store, projectId, next.effective)).effective : next.effective;
       return engine !== 'off' && engine === workspace.effective;
     } };
-  const output = await memoryAccess.run(scope, () => ctx.runtime!.invoke(name, input));
+  const output = await memoryAccess.run(scope, () =>
+    projectTaskCommand(ctx.store.hostedTasks, ctx.runtime!, user.id, name, input));
   if (name === 'project.delete' && (output as {deleted?:boolean})?.deleted === true) {
     await ctx.hostedMcp?.forgetWorkspace((input as {id:string}).id);
   }

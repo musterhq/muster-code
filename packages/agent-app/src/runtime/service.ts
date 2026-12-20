@@ -1928,6 +1928,15 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
       emit({type:'projectChanged',projectId:input.projectId,taskId:input.taskId});state();throw error;
     }
   }
+  function createProject(p: Record<string, unknown>, reservedId?: string) {
+    const name = text(p.name,'project name',256).trim();
+    if (!name) throw new Error('Name the Project.');
+    if (!Array.isArray(p.folderIds) || p.folderIds.length > 100) throw new Error('Invalid Project folders.');
+    const primary = p.primaryFolderId === undefined || p.primaryFolderId === null ? null : id(p.primaryFolderId);
+    const result = store.createProject(name, text(p.goal,'goal',32768), [...new Set(p.folderIds.map(id))], primary, reservedId);
+    state();
+    return result;
+  }
   async function invoke<K extends keyof Commands>(command: K, input: Commands[K]['input']): Promise<Commands[K]['output']> {
     if (disposed || closing) throw new Error('Agent runtime is stopping or closed.');
     if (options.memoryAccess && /^(memory|hindsight)\./.test(command) && !/^memory\.config\.(set|get)$/.test(command)) {
@@ -2525,7 +2534,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
         for (const question of pending.questions) receiptAnswers[question.id] = question.isSecret ? {answers: ['[redacted]']} : answers[question.id];
         finishQuestion(questionId, pending, {...answers}, 'answered', receiptAnswers); return;
       }
-      case 'project.create': { const name = text(p.name,'project name',256).trim(); if (!name) throw new Error('Name the Project.'); if (!Array.isArray(p.folderIds) || p.folderIds.length > 100) throw new Error('Invalid Project folders.'); const primary = p.primaryFolderId === undefined || p.primaryFolderId === null ? null : id(p.primaryFolderId); const result = store.createProject(name, text(p.goal,'goal',32768), [...new Set(p.folderIds.map(id))], primary); state(); return result; }
+      case 'project.create': return createProject(p);
       case 'project.tasks.list': { const projectId=id(p.projectId); if(!store.project(projectId)) throw new Error('Project not found.'); return projectTasks.listTasks(projectId); }
       case 'project.tasks.create': { const projectId=id(p.projectId); if(!store.project(projectId)) throw new Error('Project not found.'); if(!Array.isArray(p.dependencies)||p.dependencies.length>50) throw new Error('Invalid dependencies.'); return projectTasks.createTask({projectId,title:text(p.title,'task title',500),acceptance:text(p.acceptance,'acceptance criteria',4000),dependencies:[...new Set(p.dependencies.map(id))]}); }
       case 'project.tasks.start': return startProjectTask({projectId:id(p.projectId),id:id(p.id),revision:Number(p.revision),requestId:id(p.requestId),...(p.folderId===undefined?{}:{folderId:id(p.folderId)})});
@@ -2796,7 +2805,13 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
     if (disposed || closing) return Promise.resolve({state: input.state, handled: false, failures: []});
     return power.handle(input.state);
   }
-  return {invoke, power: powerEvent, dispose(): Promise<void> {
+  return {invoke, power: powerEvent,
+    // Server-only capability, never a caller-controlled ID on project.create.
+    async createReservedProject(reservedId: string, input: Record<string, unknown>) {
+      if (!options.memoryAccess || disposed || closing) throw new Error('Hosted project creation unavailable.');
+      return createProject(input, reservedId);
+    },
+    dispose(): Promise<void> {
     if (disposal) return disposal;
     closing = true;
     if (snoozeTimer) clearTimeout(snoozeTimer);

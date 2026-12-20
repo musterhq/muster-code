@@ -14,6 +14,7 @@ import type { AgentEvent, Commands, Snapshot } from '../../agent-app/src/shared/
 import type { SecretBox } from './secret-box.ts';
 
 export interface RuntimeService {
+  createReservedProject?(id: string, options: Record<string, unknown>): Promise<{id:string}>;
   invoke<K extends keyof Commands>(command: K, input: Commands[K]['input']): Promise<Commands[K]['output']>;
   dispose(): Promise<void>;
 }
@@ -65,6 +66,10 @@ export class RuntimeHost {
     });
   }
   get running(): boolean { return Boolean(this.service); }
+  async createReservedProject(id: string, options: Record<string, unknown>) {
+    if (!this.service?.createReservedProject) throw new Error('This runtime does not support PostgreSQL project reservations.');
+    return this.service.createReservedProject(id, options);
+  }
   invoke: Invoke = async (command, input) => {
     if (!this.service) throw new Error('The agent runtime is not running.');
     return (this.service.invoke as unknown as Invoke)(command, input);

@@ -124,7 +124,8 @@ export class MusterServer {
     if (!this.options.noRuntime) {
       this.runtime = new RuntimeHost({ dataDir: this.paths.runtime, runtimeDir: runtimeBundle, box: this.box, provider: this.options.provider });
       this.runtime.start();
-      await this.runtime.snapshot(true);
+      const initial = await this.runtime.snapshot(true);
+      await this.store.hostedTasks?.reconcile(initial.projects.map(project => project.id));
       this.runtime.subscribe(event => { this.agents.notify(event as { type: string; projectId?: unknown }); this.notifications.touch(event as { type: string; projectId?: unknown }); this.fanOut(event); });
       this.registry = new ConnectorRegistry({ store: this.store, secrets: this.secrets, audit: this.audit, runner: this.turnRunner(), publicUrl: () => this.publicUrl(), log: this.log });
     }
@@ -234,6 +235,7 @@ export class MusterServer {
         return { chatId: id, runId };
       },
       task: async ({ projectId, title, text, actor, connectorId }) => {
+        if (await this.store.hostedTasks?.owns(projectId)) throw new PolicyError('Connector execution is unsupported for PostgreSQL tasks.',409,'unsupported');
         const task = await runtime.invoke('project.tasks.create', { projectId, title, acceptance: text, dependencies: [] }) as { id: string; revision: number };
         const started = await runtime.invoke('project.tasks.start', { projectId, id: task.id, revision: task.revision, requestId: randomUUID() }) as { chatId: string; runId: string };
         await this.store.setChatOwner(started.chatId, actor, new Date().toISOString());
@@ -540,6 +542,7 @@ export class MusterServer {
     const wrap = async (fn: () => Promise<unknown>) => { try { return ok(await fn()); } catch (e) { if (e instanceof PolicyError || e instanceof AuthError) throw e; return this.json(res, 403, { ok: false, error: e instanceof Error ? e.message : String(e), code: 'agent' }); } };
     const rest = path.slice('/agent/v1/'.length);
     if (rest === 'me' && req.method === 'GET') return wrap(async () => ({ agent: { name: c.agentName, memberId: c.memberId, projectId: c.projectId, project: (await rt.snapshot()).projects.find(p => p.id === c.projectId)?.name ?? null, expiresAt: c.expiresAt } }));
+    if (await this.store.hostedTasks?.owns(c.projectId)) return this.json(res, 409, { ok:false, error:'Remote execution is unsupported for PostgreSQL tasks.', code:'unsupported' });
     if (rest === 'tasks' && req.method === 'GET') return wrap(() => rt.invoke('project.remote.tasks', base));
     if (rest === 'wait' && req.method === 'GET') {
       const r = await this.agents.wait(c, waitSeconds(url.searchParams.get('timeout')) * 1000);
