@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 import type { ProjectTaskView, TaskOwner } from '../../../agent-app/src/shared/domains/projects-protocol.ts';
 import { PolicyError } from '../policy.ts';
+import type { Principal } from '../auth/accounts.ts';
+import { credential, dependencies, dispatchLease, lease, leaseSchema, type DispatchResult } from './task-leases.ts';
 
 // One server database per organisation. Never use the editable display name as an identity.
 // Each immutable revision is also its own idempotency receipt and activity entry.
@@ -27,7 +29,8 @@ CREATE TABLE IF NOT EXISTS hosted_task_history (
   UNIQUE(org_id,project_id,actor,request_id),
   CHECK(record->>'projectId'=project_id AND record->>'id'=task_id::text AND (record->>'revision')::integer=revision)
 );
-CREATE INDEX IF NOT EXISTS hosted_task_activity ON hosted_task_history(org_id,project_id,ordinal DESC);`;
+CREATE INDEX IF NOT EXISTS hosted_task_activity ON hosted_task_history(org_id,project_id,ordinal DESC);
+${leaseSchema}`;
 
 type Input = Record<string, unknown>;
 const bad = (message: string): never => { throw new PolicyError(message, 400, 'bad-input'); };
@@ -98,7 +101,7 @@ export class HostedTasks {
     return Boolean(row.enrolled);
   }
 
-  async run(project: string, actor: string, command: string, input: Input) {
+  async run(project: string, principal: Principal, command: string, input: Input) {
     const db = await this.pool.connect();
     try {
       await db.query('BEGIN');
@@ -106,8 +109,8 @@ export class HostedTasks {
       const read = ['project.tasks.get','project.tasks.list','project.activity.list','project.work'].includes(command);
       const scope = (await db.query(`SELECT org_id FROM hosted_task_projects WHERE project_id=$1 FOR ${read ? 'SHARE' : 'UPDATE'}`, [project])).rows[0];
       if (!scope) return refuse();
-      await access(db, project, actor, !read);
-      const result = await execute(db, [scope.org_id,project], actor, command, input);
+      await access(db, project, principal.user.id, !read);
+      const result = await execute(db, [scope.org_id,project], principal, command, input);
       await db.query('COMMIT');
       return result;
     } catch (error) {
@@ -118,13 +121,37 @@ export class HostedTasks {
   }
 }
 
-async function execute(db: PoolClient, scope: [string,string], actor: string, command: string, input: Input) {
+async function execute(db: PoolClient, scope: [string,string], principal: Principal, command: string, input: Input) {
+  const actor = principal.user.id;
   const projectId = scope[1];
   const from = 'FROM hosted_task_history WHERE org_id=$1 AND project_id=$2';
+  const active = `FROM hosted_task_leases WHERE org_id=$1 AND project_id=$2 AND NOT completed`;
+  const ready = async (task:ProjectTaskView) => {
+    if (!task.dependencies.length) return true;
+    const verified = await db.query(`SELECT DISTINCT task_id ${from} AND task_id=ANY($3::uuid[])
+      AND record->>'state'='verified'`,[...scope,task.dependencies]);
+    return verified.rows.length===task.dependencies.length;
+  };
+  function view(task:ProjectTaskView, held?:{expired:boolean;ack_id:string|null}) {
+    if (held?.ack_id) {
+      task.status='running';
+      task.state=held.expired?'needs-input':'running';
+    }
+    if (held && (!held.expired || held.ack_id)) task.ready=false;
+    return task;
+  }
   const list = async () => {
     const rows = await db.query(`SELECT record FROM (SELECT DISTINCT ON (task_id) record ${from}
       ORDER BY task_id,revision DESC) latest ORDER BY (record->>'seq')::int`, scope);
-    return { items: rows.rows.map(row => row.record as ProjectTaskView), truncated: false };
+    const leases = (await db.query(`SELECT task_id,ack_id,expires_at<=clock_timestamp() AS expired ${active}`,scope)).rows;
+    const byId = new Map(leases.map(r=>[r.task_id,{ack_id:r.ack_id,expired:r.expired}]));
+    const tasks = rows.rows.map(row=>row.record as ProjectTaskView);
+    const verified = new Set(tasks.filter(t=>t.state==='verified').map(t=>t.id));
+    for (const task of tasks) {
+      task.ready=task.state==='todo' && task.dependencies.every(id=>verified.has(id));
+      view(task,byId.get(task.id));
+    }
+    return { items:tasks, truncated:false };
   };
   const get = async (): Promise<ProjectTaskView> => {
     const row = (await db.query(`SELECT record ${from} AND task_id::text=$3 ORDER BY revision DESC LIMIT 1`, [...scope,text(input.id)])).rows[0];
@@ -132,7 +159,12 @@ async function execute(db: PoolClient, scope: [string,string], actor: string, co
     return row.record;
   };
   if (command === 'project.tasks.list') return list();
-  if (command === 'project.tasks.get') return get();
+  if (command === 'project.tasks.get') {
+    const task = await get();
+    task.ready=task.state==='todo' && await ready(task);
+    const held = (await db.query(`SELECT ack_id,expires_at<=clock_timestamp() AS expired ${active} AND task_id=$3`,[...scope,task.id])).rows[0];
+    return view(task,held && {ack_id:held.ack_id,expired:held.expired});
+  }
   if (command === 'project.work' || command === 'project.activity.list') {
     const limit = Number((command === 'project.work' ? input.activityLimit : input.limit) ?? 100);
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > 200) return bad('Invalid activity limit.');
@@ -141,15 +173,26 @@ async function execute(db: PoolClient, scope: [string,string], actor: string, co
     const activity = { truncated: rows.rows.length > limit, items: rows.rows.slice(0,limit).map(r => ({
       id:`task:${r.ordinal}`, projectId, actor:`user:${r.actor}`, kind:r.operation, summary:r.title, refId:r.task_id, createdAt:r.at,
     })) };
-    return command === 'project.work' ? { tasks:await list(), activity } : activity;
+    if (command !== 'project.work') return activity;
+    const dispatching = (await db.query(`SELECT task_id ${active} AND expires_at>clock_timestamp()`,scope)).rows.map(r=>r.task_id);
+    return { tasks:await list(), activity, dispatching };
   }
-  if (!['project.tasks.add','project.tasks.create','project.tasks.edit','project.tasks.addEvidence'].includes(command))
+  const dispatch = command==='project.tasks.dispatch', verify = command==='project.tasks.verify';
+  if (dispatch ? typeof input.action!=='string' || !['claim','ack','heartbeat','complete'].includes(input.action) :
+      !verify && !['project.tasks.add','project.tasks.create','project.tasks.edit','project.tasks.addEvidence'].includes(command))
     throw new PolicyError('Unsupported operation for PostgreSQL tasks.',409,'unsupported');
+  const binding = dispatch || verify ? await credential(db,principal) : '';
+  if (verify && principal.via!=='session') throw new PolicyError('Review requires a human session.',403,'forbidden');
   const requestId = text(input.requestId);
   const receipt = (await db.query(`SELECT record, operation=$5 AND payload=$6::jsonb AS matches ${from}
     AND actor=$3 AND request_id=$4`, [...scope,actor,requestId,command,input])).rows[0];
   if (receipt) {
     if (!receipt.matches) throw new PolicyError('Request ID already used.',409,'conflict');
+    if (dispatch) {
+      const held = await lease(db,scope,receipt.record.id);
+      if (held?.credential!==binding) throw new PolicyError('Invalid lease.',403,'forbidden');
+      return {phase:'review',task:receipt.record} satisfies DispatchResult;
+    }
     return receipt.record;
   }
   const now = new Date().toISOString();
@@ -157,35 +200,55 @@ async function execute(db: PoolClient, scope: [string,string], actor: string, co
   const common = ['projectId','requestId'];
   if (command === 'project.tasks.add' || command === 'project.tasks.create') {
     fields(input,[...common,'title','dependencies','acceptance','owner','priority']);
-    if (!Array.isArray(input.dependencies) || input.dependencies.length) return bad('Only independent tasks are supported.');
+    const id = randomUUID();
+    const deps = await dependencies(db,scope,id,input.dependencies);
     const priority = input.priority ?? 2;
     if (priority !== 0 && priority !== 1 && priority !== 2 && priority !== 3) return bad('Invalid priority.');
     const seq = (await db.query(`SELECT count(*)::int+1 AS seq ${from} AND revision=0`,scope)).rows[0].seq;
-    record = { id:randomUUID(), projectId, seq, title:text(input.title,500), acceptance:input.acceptance ? text(input.acceptance,4000) : '',
+    record = { id, projectId, seq, title:text(input.title,500), acceptance:input.acceptance ? text(input.acceptance,4000) : '',
       state:'todo', status:'todo', revision:0, createdAt:now, updatedAt:now, priority,
       owner:input.owner === undefined ? {kind:'user',id:actor} : await assign(db,projectId,input.owner),
-      dependencies:[], evidence:[], artifacts:[], attempts:[], verification:null, permissionMode:null, budgetMinutes:null,
+      dependencies:deps, evidence:[], artifacts:[], attempts:[], verification:null, permissionMode:null, budgetMinutes:null,
       blockedBy:null, parentId:null, ready:true, verificationStale:false, waitingChatId:null };
   } else {
     record = await get();
     if (input.revision !== record.revision) throw new PolicyError('Task revision changed.',409,'conflict');
-    if (command === 'project.tasks.edit') {
+    const held = await lease(db,scope,record.id);
+    if (!dispatch && held && !held.completed && (held.ack_id || !held.expired))
+      throw new PolicyError('Task locked by lease.',409,'conflict');
+    if (!verify && record.state!=='todo') throw new PolicyError('Task closed for review.',409,'conflict');
+    if (verify) {
+      fields(input,[...common,'id','revision','notes','kind','reviewer']);
+      if (record.state!=='review' || !held?.completed || held.actor===actor || (input.kind!=='manual' && input.kind!=='review'))
+        throw new PolicyError('Independent human review required.',403,'forbidden');
+      record.verification={kind:input.kind==='manual'?'manual':'review',reviewer:actor,notes:text(input.notes,4000),verifiedAt:now};
+      record.state=record.status='verified';
+    } else if (command === 'project.tasks.edit') {
       fields(input,[...common,'id','revision','patch']);
       const patch = input.patch as Input;
       if (!patch || typeof patch !== 'object' || !Object.keys(patch).length) return bad('Missing edit.');
-      fields(patch,['owner','title','acceptance']);
+      fields(patch,['owner','title','acceptance','dependencies']);
+      if (patch.dependencies!==undefined) record.dependencies=await dependencies(db,scope,record.id,patch.dependencies);
       if (patch.owner !== undefined) record.owner = await assign(db,projectId,patch.owner);
       if (patch.title !== undefined) record.title = text(patch.title,500);
       if (patch.acceptance !== undefined) record.acceptance = patch.acceptance === '' ? '' : text(patch.acceptance,4000);
     } else {
-      fields(input,[...common,'id','revision','entries']);
+      if (dispatch) {
+        fields(input,[...common,'id','revision','action',...(input.action==='claim'?[]:['leaseId']),...(input.action==='complete'?['entries']:[])]);
+        record.ready=await ready(record);
+        const result = await dispatchLease(db,scope,record,input,binding,actor,requestId);
+        if (result) return result;
+        record.state='review';
+        record.status='implemented';
+      } else fields(input,[...common,'id','revision','entries']);
       if (!Array.isArray(input.entries) || !input.entries.length || input.entries.length > 50) return bad('Invalid evidence.');
       record.evidence.push(...input.entries.map(entry => text(entry,2000)));
     }
     record.revision++;
     record.updatedAt = now;
   }
+  record.ready=record.state==='todo' && await ready(record);
   await db.query(`INSERT INTO hosted_task_history(org_id,project_id,task_id,revision,actor,request_id,operation,payload,record)
     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`, [...scope,record.id,record.revision,actor,requestId,command,input,record]);
-  return record;
+  return dispatch ? {phase:'review',task:record} satisfies DispatchResult : record;
 }

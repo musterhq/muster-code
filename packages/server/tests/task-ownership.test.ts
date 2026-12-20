@@ -154,6 +154,115 @@ const enrollmentFailure = `CREATE FUNCTION fail_enrollment() RETURNS trigger LAN
   BEGIN RAISE EXCEPTION 'interrupted enrollment'; END $$;
   CREATE TRIGGER interrupt_enrollment BEFORE INSERT ON hosted_task_projects FOR EACH ROW EXECUTE FUNCTION fail_enrollment()`;
 
+// Spec: MUS-SPEC-13-1087C (docs/spec/clauses/13-muster-server.md#mus-spec-13-1087c)
+test('Hosted dispatch fences workers and requires independent review', async t => {
+  if (spawnSync('initdb', ['--version']).error || process.getuid?.() === 0) return t.skip('requires non-root PostgreSQL');
+  const {url} = cluster(t);
+  let store = await openServerStore(url);
+  const db = new Client({connectionString:url});
+  await db.connect();
+  try {
+    const projects: {id:string;folderIds:string[]}[] = [];
+    const snapshot = () => ({projects,folders:[],chats:[],version:1});
+    const runtime = {running:true,snapshot,cachedSnapshot:snapshot,
+      async createReservedProject(id:string) { projects.push({id,folderIds:[]}); return {id}; },
+      async invoke(name:string) {
+        if (name==='project.members.add') return {id:randomUUID()};
+        if (name==='project.work') return {tasks:{items:[]},activity:{items:[]}};
+        throw Error(`runtime fallback: ${name}`);
+      }};
+    const accounts = () => new Accounts(store,new AuditLog(store));
+    const password = randomUUID();
+    const owner = await accounts().initOwner({username:'reviewer',password});
+    const invite = await accounts().createInvite(owner,{role:'member'});
+    const worker = await accounts().acceptInvite(invite.token,{username:'worker',password});
+    const login = async (name:string) => (await accounts().authenticateSession((await accounts().login(name,password)).sessionToken))!;
+    const admin = await login('reviewer'), a = await login('worker'), b = await login('worker');
+    const call = (command:string,input:object,principal=admin) =>
+      dispatch({store,runtime,audit:new AuditLog(store),bumpAccess(){}} as unknown as RpcContext,principal,command,input);
+    const create = async () => (await call('project.create',{name:'Fleet',taskStorage:'postgres',goal:'',folderIds:[]}) as {id:string}).id;
+    const projectId = await create(), other = await create();
+    const grant = (role:'editor'|'viewer') => store.setProjectAccess({projectId,userId:worker.id,role,memberId:null,createdAt:'',grantedBy:owner.id});
+    await grant('editor');
+    const add = (dependencies:string[]=[]) => call('project.tasks.add',{projectId,title:'Work',requestId:randomUUID(),dependencies,owner:{kind:'user',id:worker.id}}) as Promise<ProjectTaskView>;
+    const first = await add(), child = await add([first.id]);
+    const key = {projectId,id:first.id,revision:first.revision};
+    const claim = (task:ProjectTaskView) => ({projectId,id:task.id,revision:task.revision,action:'claim',requestId:randomUUID()});
+    type Lease = {leaseId:string;phase:string;expiresAt:string};
+    const send = (input:object,principal=a) => call('project.tasks.dispatch',input,principal) as Promise<Lease>;
+    await assert.rejects(send(claim(child)),/depend/i);
+    await assert.rejects(call('project.tasks.edit',{...key,requestId:'cycle',patch:{dependencies:[child.id]}}),/cycle/i);
+    await assert.rejects(call('project.tasks.add',{projectId:other,title:'Foreign',dependencies:[first.id],requestId:'foreign'}),/depend/i);
+    await assert.rejects(send(claim(first),admin),/assign/i);
+    await assert.rejects(send({...claim(first),workerId:worker.id}),/unsupported/i);
+    await assert.rejects(send({...claim(first),revision:9}),/revision/i);
+    const reassigned = await add();
+    await call('project.tasks.edit',{projectId,id:reassigned.id,revision:0,requestId:'reassign',patch:{owner:{kind:'user',id:owner.id}}});
+    await assert.rejects(send(claim(reassigned)),/revision/i);
+    await assert.rejects(send({...claim(reassigned),revision:1}),/assign/i);
+    const race = await Promise.allSettled([send(claim(first),a),send(claim(first),b)]);
+    const wins = race.filter(x=>x.status==='fulfilled');
+    assert.equal(wins.length,1);
+    const lease = wins[0]!.value;
+    assert.equal(lease.phase,'claimed');
+    const [winner,loser] = race[0]!.status==='fulfilled' ? [a,b] : [b,a];
+    const ack = {...key,action:'ack',leaseId:lease.leaseId,requestId:'accept'};
+    await assert.rejects(send(ack,loser!),/lease/i);
+    await assert.rejects(send({...ack,projectId:other},winner!),/access/i);
+    await grant('viewer');
+    await assert.rejects(send(ack,winner!),/access/i);
+    await grant('editor');
+    assert.equal((await send(ack,winner!)).phase,'accepted');
+    const renew = {...ack,action:'heartbeat',requestId:'renew'};
+    assert.equal((await send(renew,winner!)).phase,'accepted');
+    const stale = await login('worker');
+    await store.revokeSession(stale.session!.idHash,new Date().toISOString());
+    await assert.rejects(send(claim(await add()),stale),/sign in/i);
+    await assert.rejects(call('project.tasks.edit',{...key,requestId:'move',patch:{owner:{kind:'user',id:owner.id}}}),/lease/i);
+    const work = await call('project.work',{projectId}) as {dispatching:string[]};
+    assert.deepEqual(work.dispatching,[first.id]);
+    await store.close();
+    store = await openServerStore(url);
+    const finish = {...ack,action:'complete',requestId:'finish',entries:['passed']};
+    await assert.rejects(send({...finish,entries:[]},winner!),/evidence/i);
+    const done = await send(finish,winner!);
+    assert.equal(done.phase,'review');
+    assert.deepEqual(await send(finish,winner!),done);
+    await assert.rejects(send({...finish,entries:['changed']},winner!),/request/i);
+    const read = (id:string) => call('project.tasks.get',{projectId,id}) as Promise<ProjectTaskView>;
+    const review = await read(first.id);
+    assert.equal(review.state,'review');
+    assert.deepEqual(review.evidence,['passed']);
+    assert.equal((await read(child.id)).ready,false);
+    const verify = {...key,revision:review.revision,requestId:'verify',kind:'manual',notes:'Checked'};
+    await assert.rejects(call('project.tasks.verify',verify,winner!),/review/i);
+    const token = await accounts().createToken(owner,{name:'automation'});
+    await assert.rejects(call('project.tasks.verify',verify,(await accounts().authenticateToken(token.token))!),/review/i);
+    await call('project.tasks.verify',verify);
+    assert.equal((await read(child.id)).ready,true);
+    const expired = await send(claim(child));
+    await assert.rejects(send({...claim(child),action:'heartbeat',leaseId:expired.leaseId}),/accept/i);
+    await db.query("UPDATE hosted_task_leases SET expires_at=clock_timestamp() WHERE task_id=$1",[child.id]);
+    await assert.rejects(send(claim(child),b),/backoff/i);
+    const expire = () => db.query("UPDATE hosted_task_leases SET expires_at=clock_timestamp()-interval '10 seconds' WHERE task_id=$1",[child.id]);
+    await expire();
+    const replacement = await send(claim(child),b);
+    assert.notEqual(replacement.leaseId,expired.leaseId);
+    const accept = {...claim(child),action:'ack',leaseId:replacement.leaseId};
+    await assert.rejects(send({...accept,leaseId:expired.leaseId}),/lease/i);
+    await send(accept,b);
+    const cap = (await db.query("UPDATE hosted_task_leases SET deadline=clock_timestamp()+interval '15 seconds' WHERE task_id=$1 RETURNING deadline",[child.id])).rows[0].deadline;
+    assert.equal((await send({...accept,action:'heartbeat',requestId:'cap'},b)).expiresAt,cap.toISOString());
+    await send(claim(await add()));
+    await assert.rejects(send(claim(await add())),/capacity/i);
+    await expire();
+    await assert.rejects(send({...accept,action:'heartbeat',requestId:'late'},b),/expired/i);
+    await assert.rejects(send(claim(child)),/accepted/i);
+    assert.equal((await read(child.id)).state,'needs-input');
+    await assert.rejects(send(claim(await add())),/capacity/i);
+  } finally { await db.end(); await store.close(); }
+});
+
 // Spec: MUS-SPEC-13-1087B (docs/spec/clauses/13-muster-server.md#mus-spec-13-1087b)
 test('PostgreSQL enrollment fails closed and reconciles after restart', async t => {
   if (spawnSync('initdb', ['--version']).error || process.getuid?.() === 0) return t.skip('requires non-root PostgreSQL');
@@ -239,7 +348,17 @@ test('PostgreSQL enrollment fails closed and reconciles after restart', async t 
     assert.ok(retries.every(r=>r.status===200));
     assert.equal((await db.query('SELECT 1 FROM hosted_task_history WHERE project_id=$1',[projectId])).rowCount,1);
     const user = (await server.store.userByName('alice'))!;
+    const task = (await retries[0]!.json() as {value:ProjectTaskView}).value;
+    const key = {projectId,id:task.id,revision:task.revision};
+    const claim = await creator('project.tasks.dispatch',{...key,action:'claim',requestId:'claim'});
+    assert.equal(claim.status,200);
+    const {leaseId} = (await claim.json() as {value:{leaseId:string}}).value;
+    assert.ok(leaseId);
+    const ack = {...key,leaseId,action:'ack',requestId:'accept'};
+    assert.equal((await stranger('project.tasks.dispatch',ack)).status,403);
+    assert.equal((await creator('project.tasks.dispatch',ack)).status,200);
     await server.store.removeProjectAccess(projectId,user.id);
+    assert.equal((await creator('project.tasks.dispatch',{...ack,action:'complete',entries:['late'],requestId:'complete'})).status,403);
     await server.store.hostedTasks!.reconcile([projectId]);
     assert.equal((await creator('project.tasks.list',{projectId})).status,403);
     assert.equal(existsSync(fallback),false);

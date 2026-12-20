@@ -53,6 +53,7 @@ Boundaries:
 | [MUS-SPEC-13-1082K](13-muster-server.md#mus-spec-13-1082k) | Confirm destructive changes. | [`admins scope connected apps and confirm grant loss`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
 | [MUS-SPEC-13-1087A](13-muster-server.md#mus-spec-13-1087a) | Commit task revisions atomically. | [`PostgreSQL owns authenticated project task revisions`](../../../packages/server/tests/task-ownership.test.ts) |
 | [MUS-SPEC-13-1087B](13-muster-server.md#mus-spec-13-1087b) | Prevent fallback during enrollment. | [`PostgreSQL enrollment fails closed and reconciles after restart`](../../../packages/server/tests/task-ownership.test.ts) |
+| [MUS-SPEC-13-1087C](13-muster-server.md#mus-spec-13-1087c) | Fence hosted dispatch by assignment and revision. | [`Hosted dispatch fences workers and requires independent review`](../../../packages/server/tests/task-ownership.test.ts) |
 | [MUS-SPEC-13-1077A](13-muster-server.md#mus-spec-13-1077a) | hosted setup reflects workspace access, provider readiness and organisation memory (#1077). | [`admins review setup and change optional team controls`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
 | [MUS-SPEC-13-1077B](13-muster-server.md#mus-spec-13-1077b) | employees can send without configuring a model (#1077). | [`members send with the default when policy is unavailable`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
 | [MUS-SPEC-13-1077C](13-muster-server.md#mus-spec-13-1077c) | the team policy follows the server without polling and never crosses people (#1077). | [`policy follows server events, focus and the signed-in person without polling`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
@@ -583,4 +584,15 @@ Boundaries:
 - Test: `packages/agent-app/tests/team-setup-dom.tsx::admins scope connected apps and confirm grant loss`
 - Environment: Isolated renderer with fixture RPC.
 - Known gaps: No live OAuth.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1087c"></a>
+#### MUS-SPEC-13-1087C: Hosted dispatch fences workers and requires independent review (#1087)
+
+- Precondition: Two authenticated workers compete for one assigned revision in a PostgreSQL project.
+- Action: Claim, accept, renew and complete via `project.tasks.dispatch`; change access, expire leases, restart, retry completion and review via `project.tasks.verify`.
+- Expected result: A single credential owns the lease. Project permissions, assignment, dependencies, revision, concurrency and deadlines gate execution. Only unaccepted work can be reclaimed. Evidence commits once to review; only another signed-in human can verify and release dependents.
+- Test: `packages/server/tests/task-ownership.test.ts::Hosted dispatch fences workers and requires independent review`
+- Environment: Private socket PostgreSQL, authenticated RPC, fixture project runtime.
+- Known gaps: No host provisioning or automatic recovery of accepted work.
 - Evidence: UNVERIFIED
