@@ -27,6 +27,10 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-23-1078A](23-mobile.md#mus-spec-23-1078a) | Show an invitation to a team workspace and pairing a local computer as two separate first-run choices. | [`first-run separates a team workspace invitation from pairing a computer`](../../../packages/mobile/tests/hosted-workspaces.test.tsx) |
+| [MUS-SPEC-23-1078B](23-mobile.md#mus-spec-23-1078b) | List workspaces with only the requests that need the person, and keep chats, folders and projects out of them. | [`workspaces list what needs me and no runs screen`](../../../packages/mobile/tests/hosted-workspaces.test.tsx) |
+| [MUS-SPEC-23-1078C](23-mobile.md#mus-spec-23-1078c) | Approve only the review the person was shown, require a note to request changes and explain offline or read-only states. | [`a hosted approval is current, confirmed once and honest when offline or read-only`](../../../packages/mobile/tests/hosted-workspaces.test.tsx) |
+| [MUS-SPEC-23-1078D](23-mobile.md#mus-spec-23-1078d) | Use only existing task commands, never the pairing link, and never ask for a password inside the invitation step. | [`team workspace calls use the existing server commands only`](../../../packages/mobile/tests/hosted-client.test.ts) |
 | [MUS-SPEC-23-1073A](23-mobile.md#mus-spec-23-1073a) | Reserve the Options target while the model label shrinks and remains accessible. | [`long provider names leave room for Options and keep the full model accessible`](../../../packages/mobile/tests/start-conversation.test.tsx) |
 | [MUS-SPEC-23-1072A](23-mobile.md#mus-spec-23-1072a) | Keep the relative filename and remove the full checkout path. | [`phone chat titles keep folder-relative context without exposing the host path`](../../../packages/agent-app/tests/mobile-phase3-326.test.ts) |
 | [MUS-SPEC-23-1070A](23-mobile.md#mus-spec-23-1070a) | Only the fresh acting decision succeeds once. | [`paired ticket decisions require acting access and one fresh review per stage`](../../../packages/agent-app/tests/mobile-326.test.ts) |
@@ -2535,6 +2539,50 @@ Boundaries:
 - Action: Open Options and then open the model chooser.
 - Expected result: Reserve the Options target while the model label shrinks and remains accessible.
 - Test: `packages/mobile/tests/start-conversation.test.tsx::long provider names leave room for Options and keep the full model accessible`
+- Environment: Local test harness with controlled inputs.
+- Known gaps: Live accounts and packaged releases require separate testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1078a"></a>
+#### MUS-SPEC-23-1078A: first-run separates a team workspace invitation from pairing a computer
+
+- Precondition: A person opens the app with nothing set up.
+- Action: Read the first screen, then choose each path.
+- Expected result: Two labelled choices appear; the team path asks for the invitation or server address and never shows a pairing code field, and the computer path keeps the pairing link field.
+- Test: `packages/mobile/tests/hosted-workspaces.test.tsx::first-run separates a team workspace invitation from pairing a computer`
+- Environment: Local test harness with controlled inputs.
+- Known gaps: Live accounts and packaged releases require separate testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1078b"></a>
+#### MUS-SPEC-23-1078B: workspaces list what needs me and no runs screen
+
+- Precondition: A signed-in team member belongs to two workspaces, one with a request waiting on them.
+- Action: Open the workspace list and one workspace.
+- Expected result: Each workspace shows its waiting count; the open workspace shows Progress, Evidence and Review on its tickets and has no Runs destination.
+- Test: `packages/mobile/tests/hosted-workspaces.test.tsx::workspaces list what needs me and no runs screen`
+- Environment: Local test harness with controlled inputs.
+- Known gaps: Live accounts and packaged releases require separate testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1078c"></a>
+#### MUS-SPEC-23-1078C: a hosted approval is current, confirmed once and honest when offline or read-only
+
+- Precondition: A review is waiting, then changes, goes offline or the role is read-only.
+- Action: Approve, request changes without a note, retry after the review changed, and view it read-only.
+- Expected result: Exactly one decision is sent for the fresh review; a stale review is refused and reloaded; read-only and offline show a reason instead of buttons.
+- Test: `packages/mobile/tests/hosted-workspaces.test.tsx::a hosted approval is current, confirmed once and honest when offline or read-only`
+- Environment: Local test harness with controlled inputs.
+- Known gaps: Live accounts and packaged releases require separate testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1078d"></a>
+#### MUS-SPEC-23-1078D: team workspace calls use the existing server commands only
+
+- Precondition: A signed-in phone loads workspaces, reviews and decides.
+- Action: Record every command the client sends.
+- Expected result: Only server.projects.mine, project.gov.summary, project.tasks.list, project.gov.task, paperclip.task, project.tasks.decide, project.tasks.create and project.tasks.start are used, each scoped to the project, and a changed review is refused before any write.
+- Test: `packages/mobile/tests/hosted-client.test.ts::team workspace calls use the existing server commands only`
 - Environment: Local test harness with controlled inputs.
 - Known gaps: Live accounts and packaged releases require separate testing.
 - Evidence: UNVERIFIED

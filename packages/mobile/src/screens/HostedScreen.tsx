@@ -19,7 +19,7 @@ import {radius,space,themed,type,useTheme} from '../theme';
 type Message={id:string;kind:string;text:string};
 type Thread={revision:number;items:Message[]};
 
-export function HostedScreen({initialAssistantId}: {initialAssistantId?: string} = {}){
+export function HostedScreen({initialAssistantId,onOpenWorkspaces}: {initialAssistantId?: string;onOpenWorkspaces?():void} = {}){
   const s=useStyles(),c=useTheme();
   const pane=useAdaptiveFrame();
   const drafts=useRef(new Map<string,string>());
@@ -206,6 +206,7 @@ export function HostedScreen({initialAssistantId}: {initialAssistantId?: string}
       },'Sign-in failed. Check your address and account.')}/>
     </>:<>
       <Text style={s.hint}>{url}</Text>
+      {onOpenWorkspaces?<Button label="Team workspaces" kind="secondary" onPress={onOpenWorkspaces}/>:null}
       {people.map(p=><Pressable accessibilityRole="button" key={p.id} style={s.person} disabled={busy} onPress={()=>select(p)}>
         <AgentAvatar name={p.title} avatar={p.assistantAvatar} size={44}/>
         <Text style={s.name} numberOfLines={1}>{p.title}</Text>
