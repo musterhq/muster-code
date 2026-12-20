@@ -66,3 +66,23 @@ test('a bad handshake is refused', async () => {
   s.close();
 });
 void require;
+
+// Spec: MUS-SPEC-13-1083A (docs/spec/clauses/13-muster-server.md#mus-spec-13-1083a)
+test('a subscriber receives the welcome and next message after upgrade', async t => {
+  const s = await server(c => { c.send('welcome'); c.send('next'); });
+  t.after(s.close);
+  const seen = await Promise.all(Array.from({ length: 24 }, async () => {
+    const c = await connectWebSocket(s.url);
+    const messages: string[] = [];
+    await new Promise<void>(resolve => {
+      const timer = setTimeout(resolve, 2000);
+      c.on('message', (msg: string) => {
+        messages.push(msg);
+        if (msg === 'next') { clearTimeout(timer); resolve(); }
+      });
+    });
+    c.close();
+    return messages;
+  }));
+  for (const messages of seen) assert.deepEqual(messages, ['welcome', 'next']);
+});
