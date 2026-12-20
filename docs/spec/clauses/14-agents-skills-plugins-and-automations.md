@@ -16,6 +16,10 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-14-1084A](14-agents-skills-plugins-and-automations.md#mus-spec-14-1084a) | A personal agent reports it can receive work only while a connection is fresh, and reading that status starts no run. | [`an agent is ready only with a fresh connection and reading its status starts no run`](../../../packages/agent-app/tests/assistant-readiness.test.ts) |
+| [MUS-SPEC-14-1084B](14-agents-skills-plugins-and-automations.md#mus-spec-14-1084b) | Pausing stops real wakes: held approvals close, later events stay queued untouched, and a restart keeps it paused. | [`pausing an agent stops wakes for waiting and new events, resume delivers once, and a restart stays paused`](../../../packages/agent-app/tests/assistant-readiness.test.ts) |
+| [MUS-SPEC-14-1084C](14-agents-skills-plugins-and-automations.md#mus-spec-14-1084c) | Two agents stay separate, a duplicate event wakes once and a revoked connection is refused for that agent only. | [`two agents keep their own connections, a duplicate event wakes once and revoking one connection stops only that agent`](../../../packages/agent-app/tests/assistant-readiness.test.ts) |
+| [MUS-SPEC-14-1084D](14-agents-skills-plugins-and-automations.md#mus-spec-14-1084d) | The agent profile shows what needs attention and guides from set-up to working, with pause and resume, and never polls. | [`the agent profile guides setup, shows real readiness, pauses and resumes, and does not poll`](../../../packages/agent-app/tests/assistant-readiness-dom.tsx) |
 | [MUS-SPEC-14-1058G](14-agents-skills-plugins-and-automations.md#mus-spec-14-1058g) | Drop unknown services, constrain counters, and replace malformed states with a generic error. | [`an invalid watcher cannot impersonate a healthy source or display raw diagnostics`](../../../packages/agent-app/tests/assistant-monitoring.test.ts) |
 | [MUS-SPEC-14-1063A](14-agents-skills-plugins-and-automations.md#mus-spec-14-1063a) | Keep the selected character and reject unrecognized keys. | [`project roster avatar keys persist through add and update and reject unknown values`](../../../packages/agent-app/tests/project-team-avatar.test.ts) |
 | [MUS-SPEC-14-1062A](14-agents-skills-plugins-and-automations.md#mus-spec-14-1062a) | Preserve valid choices and reject arbitrary paths. | [`named assistant avatars persist, map to mobile summaries and reject unsupported values`](../../../packages/agent-app/tests/assistant-avatar.test.ts) |
@@ -1509,4 +1513,48 @@ An agent can hand a task to a child chat on any provider and model the user has 
 - Test: `packages/agent-app/tests/mcp-oauth-settings-dom.tsx::HTTP MCP settings open sign-in and let the user cancel, retry and revoke`
 - Environment: React with linkedom and a recording bridge.
 - Known gaps: No browser or live sign-in.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-1084a"></a>
+#### MUS-SPEC-14-1084A: an agent is ready only with a fresh connection and reading its status starts no run
+
+- Precondition: A new named agent, then a set-up inbox, then signed heartbeats, a stale one and an error.
+- Action: Read the agent's status after each step.
+- Expected result: Status moves from needs-setup to needs-connection to working, then to attention when the connection goes stale or errors. No run or provider call happens.
+- Test: `packages/agent-app/tests/assistant-readiness.test.ts::an agent is ready only with a fresh connection and reading its status starts no run`
+- Environment: Local test harness, fake local inbound adapter and a scripted provider; no accounts or network.
+- Known gaps: No real provider account, no hosted server and no isolated computer.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-1084b"></a>
+#### MUS-SPEC-14-1084B: pausing an agent stops wakes for waiting and new events, resume delivers once, and a restart stays paused
+
+- Precondition: An agent has one approval waiting and a second inbound event pending.
+- Action: Pause, deliver, resume, then pause again and restart the service.
+- Expected result: No approval or run starts while paused, the queued event is kept, resume delivers it once, and the restarted service starts nothing.
+- Test: `packages/agent-app/tests/assistant-readiness.test.ts::pausing an agent stops wakes for waiting and new events, resume delivers once, and a restart stays paused`
+- Environment: Local test harness, fake local inbound adapter and a scripted provider; no accounts or network.
+- Known gaps: No real provider account, no hosted server and no isolated computer.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-1084c"></a>
+#### MUS-SPEC-14-1084C: two agents keep their own connections, a duplicate event wakes once and revoking one connection stops only that agent
+
+- Precondition: Two agents each have a connected source and the same event reaches both.
+- Action: Send a duplicate, revoke one agent's connection, then send another event to both and restore.
+- Expected result: Each agent gets its own approval, the duplicate adds none, the revoked event is dropped for that agent, the other agent still receives it, and restoring needs a fresh heartbeat.
+- Test: `packages/agent-app/tests/assistant-readiness.test.ts::two agents keep their own connections, a duplicate event wakes once and revoking one connection stops only that agent`
+- Environment: Local test harness, fake local inbound adapter and a scripted provider; no accounts or network.
+- Known gaps: No real provider account, no hosted server and no isolated computer.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-1084d"></a>
+#### MUS-SPEC-14-1084D: the agent profile guides setup, shows real readiness, pauses and resumes, and does not poll
+
+- Precondition: An agent profile with a recording bridge for each readiness state.
+- Action: Open the profile, set up, pause, resume and wait.
+- Expected result: Each state shows its own next step, no state says online unless it can receive work, pause and resume call the runtime, and idle time makes no extra reads.
+- Test: `packages/agent-app/tests/assistant-readiness-dom.tsx::the agent profile guides setup, shows real readiness, pauses and resumes, and does not poll`
+- Environment: Local test harness, fake local inbound adapter and a scripted provider; no accounts or network.
+- Known gaps: No real provider account, no hosted server and no isolated computer.
 - Evidence: UNVERIFIED

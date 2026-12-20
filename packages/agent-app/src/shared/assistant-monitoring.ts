@@ -4,7 +4,7 @@ export type AssistantSource = typeof ASSISTANT_SOURCES[number];
 export function assistantSource(value:string):value is AssistantSource {
   return ASSISTANT_SOURCES.some(source=>source===value);
 }
-export type AssistantSourceState = 'connected'|'stale'|'error'|'disconnected';
+export type AssistantSourceState = 'connected'|'stale'|'error'|'disconnected'|'revoked';
 export interface AssistantSourceHealth {
   source: AssistantSource; account: string; state: AssistantSourceState;
   lastSuccessAt?: string; lastFailureAt?: string; queueDepth: number; error?: string;
@@ -19,7 +19,7 @@ export function safeAssistantHealth(input: AssistantMonitoringHealth|undefined):
     if(!item||!assistantSource(item.source)||typeof item.account!=='string')continue;
     const account=item.account.replace(/[\x00-\x1f\x7f]/g,'').trim().slice(0,80);
     if(!account)continue;
-    const state=['connected','stale','error','disconnected'].includes(item.state)?item.state:'error';
+    const state=['connected','stale','error','disconnected','revoked'].includes(item.state)?item.state:'error';
     const lastSuccessAt=stamp(item.lastSuccessAt),lastFailureAt=stamp(item.lastFailureAt);
     sources.push({source:item.source,account,state,
       ...(lastSuccessAt?{lastSuccessAt}:{}),...(lastFailureAt?{lastFailureAt}:{}),
@@ -48,4 +48,27 @@ export function assistantSourceRows(health?:AssistantMonitoringHealth){
     const entries:AssistantSourceHealth[]=matches.length?matches:[{source,account:'',state:'disconnected',queueDepth:0}];
     return entries.map(item=>({...item,label,detail}));
   }).sort((a,b)=>Number(!!b.account)-Number(!!a.account)||a.label.localeCompare(b.label)||a.account.localeCompare(b.account));
+}
+
+export const assistantSourceLabel=(source:AssistantSource)=>sourceInfo[source][0];
+/** Connections count as fresh for this long after the watcher last reported. */
+export const ASSISTANT_FRESH_MS=300_000;
+
+export type AssistantReadyState='needs-setup'|'needs-connection'|'working'|'attention'|'paused';
+/** What a personal agent can do right now, content-free. `canReceive` is true only when it is enabled, not paused and has a fresh, unrevoked connection. */
+export interface AssistantStatus {
+  state: AssistantReadyState; canReceive: boolean; paused: boolean; enabled: boolean;
+  /** When a "working" answer stops being true if nothing reports again (ISO). One timer at this moment is the only clock the screen needs. */
+  freshUntil?: string;
+  /** One plain sentence on what to do next, or what is happening. */
+  nextStep: string;
+  /** Approvals waiting for the person. */
+  waiting: number;
+  sources: Array<{source:AssistantSource;label:string;account:string;state:AssistantSourceState;queueDepth:number;lastSuccessAt?:string}>;
+  host: {kind:'muster';note:string};
+  /** The agent's own model route, when it has one. */
+  model: {providerId:string;model:string}|null;
+}
+export function assistantStatusText(status:Pick<AssistantStatus,'state'>):string{
+  return {'needs-setup':'Not set up','needs-connection':'No connection','working':'Working','attention':'Needs attention','paused':'Paused'}[status.state];
 }

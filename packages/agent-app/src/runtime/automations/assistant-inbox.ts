@@ -144,7 +144,10 @@ export class AssistantInbox {
       throw Error('Delivery held for review. Inspect the local ledger before retrying.');
     }
     let result:{status?:string}; try { result=await res.json() as {status?:string}; } catch { throw Error('Delivery held for review. Inspect the local ledger before retrying.'); }
-    if(res.status===202&&['started','queued','awaiting'].includes(result.status??'')){
+    // 401 means the listener refused before reading it (a paused agent answers like an unknown one): nothing was accepted, so keep it queued.
+    if(res.status===401){this.db.prepare("UPDATE events SET state='pending' WHERE id=?").run(next.id);return 0;}
+    if(res.status===202&&result.status==='revoked'){this.db.prepare("UPDATE events SET state='revoked',body=NULL WHERE id=?").run(next.id);return 0;}
+    if(res.status===202&&['started','queued','awaiting','duplicate'].includes(result.status??'')){
       this.db.prepare("UPDATE events SET state='sent',body=NULL WHERE id=?").run(next.id);
       return 1;
     }
