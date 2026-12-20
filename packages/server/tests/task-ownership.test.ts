@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { test } from 'node:test';
+import { createServer } from 'node:net';
+import { test, type TestContext } from 'node:test';
+import { MusterServer } from '../src/server.ts';
+import { defaultConfig } from '../src/config.ts';
 import { Client } from 'pg';
 import { Accounts } from '../src/auth/accounts.ts';
 import { AuditLog } from '../src/audit.ts';
@@ -11,9 +14,7 @@ import { dispatch, type RpcContext } from '../src/rpc.ts';
 import { openServerStore } from '../src/store/sqlite.ts';
 import type { ProjectTaskView } from '../../agent-app/src/shared/domains/projects-protocol.ts';
 
-// Spec: MUS-SPEC-13-1087 (docs/spec/clauses/13-muster-server.md#mus-spec-13-1087)
-test('PostgreSQL owns authenticated project task revisions', async t => {
-  if (spawnSync('initdb', ['--version']).error || process.getuid?.() === 0) return t.skip('requires non-root PostgreSQL');
+function cluster(t: TestContext) {
   const dir = mkdtempSync('/tmp/muster-tasks-');
   const run = (cmd: string, ...args: string[]) => execFileSync(cmd, ['-D', join(dir, 'data'), ...args],
     { env: { PATH: process.env.PATH, LC_ALL: 'C', HOME: dir } });
@@ -24,13 +25,28 @@ test('PostgreSQL owns authenticated project task revisions', async t => {
     rmSync(dir, { recursive: true, force: true });
   });
   const url = `postgresql://fixture@localhost/postgres?host=${encodeURIComponent(dir)}`;
+  return {url,dir,run};
+}
+
+// Spec: MUS-SPEC-13-1087A (docs/spec/clauses/13-muster-server.md#mus-spec-13-1087a)
+test('PostgreSQL owns authenticated project task revisions', async t => {
+  if (spawnSync('initdb', ['--version']).error || process.getuid?.() === 0) return t.skip('requires non-root PostgreSQL');
+  const {url,dir,run} = cluster(t);
   let store = await openServerStore(url);
   const db = new Client({ connectionString: url });
   await db.connect();
   try {
     const projects = [{ id: 'legacy', folderIds: [] as string[] }];
     const snapshot = () => ({ projects, folders: [], chats: [], version: 1 });
-    const runtime = { running: true, cachedSnapshot: snapshot, snapshot, async invoke(name: string, input: {projectId: string}) {
+    let onPublished: ((id:string) => Promise<void>) | undefined;
+    const runtime = { running: true, cachedSnapshot: snapshot, snapshot,
+      async createReservedProject(id: string) {
+        const project = { id, folderIds: [] };
+        projects.push(project);
+        await onPublished?.(id);
+        return project;
+      },
+      async invoke(name: string, input: {projectId: string}) {
       if (name === 'project.create') {
         const project = { id: randomUUID(), folderIds: [] };
         projects.push(project);
@@ -55,6 +71,26 @@ test('PostgreSQL owns authenticated project task revisions', async t => {
     };
     const create = async () => (await call('project.create', { name: 'Fixture', goal:'', folderIds:[], taskStorage: 'postgres' }) as {id:string}).id;
     const projectId = await create(), other = await create();
+    await db.query(enrollmentFailure);
+    let concurrent: PromiseSettledResult<unknown>[] = [];
+    onPublished = async id => {
+      concurrent = await Promise.allSettled([
+        call('project.tasks.list',{projectId:id}),
+        call('project.tasks.add',{projectId:id,title:'Race',dependencies:[],requestId:'race'}),
+      ]);
+    };
+    await assert.rejects(create(), /awaiting enrollment/i);
+    assert.equal(concurrent.length,2);
+    for (const result of concurrent) {
+      assert.equal(result.status,'rejected');
+      assert.equal(result.reason.code,'task-storage-pending');
+    }
+    const failed = projects.at(-1)!.id;
+    await assert.rejects(call('project.tasks.add', {projectId:failed,title:'blocked',dependencies:[],requestId:'blocked'}), /enrollment/i);
+    await db.query('DROP TRIGGER interrupt_enrollment ON hosted_task_projects');
+    await Promise.all([store.hostedTasks!.reconcile([failed]),store.hostedTasks!.reconcile([failed])]);
+    assert.deepEqual(await call('project.tasks.list',{projectId:failed}),{items:[],truncated:false});
+    assert.equal((await store.projectAccessFor(owner.id)).filter(a=>a.projectId===failed).length,1);
     const grant = (role: 'editor'|'viewer') => store.setProjectAccess({ projectId, role, userId: editor.id, memberId: null, grantedBy: owner.id, createdAt: new Date().toISOString() });
     await grant('editor');
     const add = { projectId, title: 'Deliver', dependencies: [], acceptance: 'Tests', requestId: 'add' };
@@ -111,5 +147,105 @@ test('PostgreSQL owns authenticated project task revisions', async t => {
   } finally {
     await db.end().catch(() => undefined);
     await store.close();
+  }
+});
+
+const enrollmentFailure = `CREATE FUNCTION fail_enrollment() RETURNS trigger LANGUAGE plpgsql AS $$
+  BEGIN RAISE EXCEPTION 'interrupted enrollment'; END $$;
+  CREATE TRIGGER interrupt_enrollment BEFORE INSERT ON hosted_task_projects FOR EACH ROW EXECUTE FUNCTION fail_enrollment()`;
+
+// Spec: MUS-SPEC-13-1087B (docs/spec/clauses/13-muster-server.md#mus-spec-13-1087b)
+test('PostgreSQL enrollment fails closed and reconciles after restart', async t => {
+  if (spawnSync('initdb', ['--version']).error || process.getuid?.() === 0) return t.skip('requires non-root PostgreSQL');
+  const {url,dir} = cluster(t);
+  const password = randomUUID();
+  const fixture = join(dir,'projects.json'), fallback = join(dir,'fallback');
+  writeFileSync(join(dir,'index.html'),'<html></html>');
+  writeFileSync(join(dir,'shim.js'),'');
+  writeFileSync(join(dir,'service.cjs'),`
+    const fs = require('node:fs'), file = ${JSON.stringify(fixture)};
+    exports.createAgentService = () => {
+      const projects = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file)) : [];
+      async function createReservedProject(id, input) {
+        const project = {name:input.name,id,goal:'',folderIds:[]};
+        projects.push(project); fs.writeFileSync(file,JSON.stringify(projects));
+        return project;
+      }
+      return {createReservedProject, async invoke(name,input) {
+        if (name==='app.snapshot') return {projects,folders:[],chats:[],version:1};
+        if (name==='project.create') return createReservedProject(crypto.randomUUID(),input);
+        if (name==='project.members.add') return {id:crypto.randomUUID()};
+        if (name.startsWith('project.tasks.')) fs.writeFileSync(${JSON.stringify(fallback)},name);
+        return null;
+      }, async dispose() {}};
+    }`);
+  const port = await new Promise<number>(resolve => {
+    const listener = createServer().listen(0,'127.0.0.1',()=>{
+      const {port} = listener.address() as {port:number};
+      listener.close(()=>resolve(port));
+    });
+  });
+  const config = {...defaultConfig(),host:'127.0.0.1',port,database:'postgres' as const};
+  const boot = () => {
+    process.env.MUSTER_SERVER_DATABASE_URL = url;
+    return new MusterServer({dataDir:join(dir,'server'),runtimeDir:dir,config,log:()=>{}});
+  };
+  process.env.MUSTER_SERVER_WEB_DIR = process.env.MUSTER_SERVER_RENDERER_DIR = dir;
+  delete process.env.MUSTER_SERVER_SECRET_KEY;
+  const db = new Client({connectionString:url});
+  await db.connect();
+  let server = boot();
+  try {
+    await server.open(true);
+    const owner = await server.accounts.initOwner({username:'administrator',password});
+    for (const username of ['alice','bob']) {
+      const invite = await server.accounts.createInvite(owner,{role:'member'});
+      await server.accounts.acceptInvite(invite.token,{username,password});
+    }
+    let origin = await server.start();
+    const login = async (username:string) => {
+      const res = await fetch(origin+'/api/auth/login',{method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify({username,password})});
+      assert.equal(res.status,200);
+      const {csrf} = await res.json() as {csrf:string};
+      const cookie = res.headers.get('set-cookie')!.split(';')[0]!;
+      return (command:string,input:object) => fetch(origin+'/rpc',{method:'POST',
+        headers:{origin,'content-type':'application/json',cookie,'x-muster-csrf':csrf},body:JSON.stringify({command,input})});
+    };
+    const alice = await login('alice'), bob = await login('bob'), admin = await login('administrator');
+    const unrelated = await bob('project.create',{name:'Other',folderIds:[],goal:''});
+    assert.equal(unrelated.status,200);
+    await db.query(enrollmentFailure);
+    const failed = await alice('project.create',{name:'Private',folderIds:[],goal:'',taskStorage:'postgres',id:'forged'});
+    const projectId = (await server.runtime!.snapshot(true)).projects.find(p=>p.name==='Private')!.id;
+    assert.notEqual(projectId,'forged');
+    const input = {projectId,title:'Only once',dependencies:[],requestId:'once'};
+    const blocked = await Promise.all([admin('project.tasks.add',input),admin('project.tasks.list',{projectId})]);
+    assert.equal(existsSync(fallback),false);
+    assert.equal(failed.status,503);
+    assert.deepEqual(blocked.map(r=>r.status),[503,503]);
+    await server.stop();
+    server = boot();
+    origin = await server.start();
+    const stillPending = await login('administrator');
+    assert.equal((await stillPending('project.tasks.add',input)).status,503);
+    await server.stop();
+    await db.query('DROP TRIGGER interrupt_enrollment ON hosted_task_projects');
+    server = boot();
+    origin = await server.start();
+    const creator = await login('alice'), stranger = await login('bob');
+    assert.equal((await stranger('project.tasks.list',{projectId})).status,403);
+    assert.equal((await stranger('project.tasks.add',input)).status,403);
+    const retries = await Promise.all(Array.from({length:4},()=>creator('project.tasks.add',input)));
+    assert.ok(retries.every(r=>r.status===200));
+    assert.equal((await db.query('SELECT 1 FROM hosted_task_history WHERE project_id=$1',[projectId])).rowCount,1);
+    const user = (await server.store.userByName('alice'))!;
+    await server.store.removeProjectAccess(projectId,user.id);
+    await server.store.hostedTasks!.reconcile([projectId]);
+    assert.equal((await creator('project.tasks.list',{projectId})).status,403);
+    assert.equal(existsSync(fallback),false);
+  } finally {
+    await server.stop();
+    await db.end();
+    for (const name of ['DATABASE_URL','WEB_DIR','RENDERER_DIR']) delete process.env[`MUSTER_SERVER_${name}`];
   }
 });

@@ -1,4 +1,5 @@
 import { PolicyError } from './policy.ts';
+import { randomUUID } from 'node:crypto';
 import type { RuntimeHost } from './runtime-host.ts';
 import type { HostedTasks } from './store/hosted-tasks.ts';
 import type { ProjectWorkState } from '../../agent-app/src/shared/domains/projects-protocol.ts';
@@ -9,9 +10,12 @@ export async function projectTaskCommand(store: HostedTasks | undefined, runtime
   const input = (raw ?? {}) as Record<string, unknown>;
   if (name === 'project.create' && input.taskStorage === 'postgres') {
     if (!store) throw new PolicyError('PostgreSQL is not configured.',409,'unsupported');
+    const id = randomUUID();
     const { taskStorage: _, ...options } = input;
-    const project = await runtime.invoke(name, options) as {id:string};
-    await store.enroll(project.id);
+    await store.reserve(id, actor);
+    const project = await runtime.createReservedProject(id, options);
+    if (project.id !== id) throw new PolicyError('Project reservation mismatch.',503,'task-storage');
+    await store.enroll(id);
     return project;
   }
   if (!store || !/^(project\.(tasks\.|activity\.|work$|stats$|preview$|events$|export$|handoff\.|coordinator\.|team\.launch$)|org\.import\.apply$)/.test(name))

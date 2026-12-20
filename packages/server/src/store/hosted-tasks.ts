@@ -14,6 +14,10 @@ CREATE TABLE IF NOT EXISTS hosted_task_projects (
   org_id uuid NOT NULL REFERENCES hosted_task_org(id), project_id text NOT NULL,
   PRIMARY KEY(org_id, project_id)
 );
+CREATE TABLE IF NOT EXISTS hosted_task_intents (
+  org_id uuid NOT NULL REFERENCES hosted_task_org(id), project_id text PRIMARY KEY,
+  creator text NOT NULL REFERENCES users(id)
+);
 CREATE TABLE IF NOT EXISTS hosted_task_history (
   org_id uuid NOT NULL, project_id text NOT NULL, task_id uuid NOT NULL, revision integer NOT NULL CHECK(revision >= 0),
   actor text NOT NULL, request_id text NOT NULL, operation text NOT NULL, payload jsonb NOT NULL,
@@ -53,11 +57,45 @@ async function assign(db: PoolClient, project: string, value: unknown): Promise<
 
 export class HostedTasks {
   constructor(private readonly pool: Pool) {}
+  async reserve(project: string, actor: string) {
+    const result = await this.pool.query(`INSERT INTO hosted_task_intents(org_id,project_id,creator)
+      SELECT id,$1,$2 FROM hosted_task_org`, [project,actor]);
+    if (result.rowCount !== 1) throw new PolicyError('Cannot reserve task storage.',503,'task-storage');
+  }
+  // The first successful insertion alone grants the original creator access.
+  // One SQL statement: no grant on rollback, no re-grant on later restarts.
   async enroll(project: string) {
-    await this.pool.query('INSERT INTO hosted_task_projects SELECT id,$1 FROM hosted_task_org', [project]);
+    try {
+      await this.pool.query(`WITH enrolled AS (
+        INSERT INTO hosted_task_projects(org_id,project_id)
+        SELECT i.org_id,i.project_id FROM hosted_task_intents i JOIN users u ON u.id=i.creator
+        WHERE i.project_id=$1 AND u.status='active' AND u.role IN ('member','admin','owner')
+        ON CONFLICT DO NOTHING RETURNING org_id,project_id
+      )
+      INSERT INTO project_access(project_id,user_id,role,granted_by,created_at)
+      SELECT project_id,creator,'owner',creator,$2 FROM enrolled JOIN hosted_task_intents USING(org_id,project_id)`,
+      [project,new Date().toISOString()]);
+      if (!await this.owns(project)) throw new Error();
+    } catch {
+      throw new PolicyError('PostgreSQL task storage is awaiting enrollment.',503,'task-storage-pending');
+    }
+  }
+  async reconcile(projectIds: readonly string[]) {
+    const pending = await this.pool.query(`SELECT i.project_id FROM hosted_task_intents i
+      LEFT JOIN hosted_task_projects p USING(org_id,project_id)
+      WHERE p.project_id IS NULL AND i.project_id=ANY($1::text[])`,[projectIds]);
+    for (const row of pending.rows) {
+      try { await this.enroll(row.project_id); }
+      catch { console.warn('A PostgreSQL task project remains pending enrollment.'); }
+    }
   }
   async owns(project: string) {
-    return Boolean((await this.pool.query('SELECT 1 FROM hosted_task_projects WHERE project_id=$1', [project])).rowCount);
+    // A single snapshot covers both old enrollments and the new pending state.
+    const row = (await this.pool.query(`SELECT
+      EXISTS(SELECT FROM hosted_task_projects WHERE project_id=$1) AS enrolled,
+      EXISTS(SELECT FROM hosted_task_intents WHERE project_id=$1) AS reserved`,[project])).rows[0];
+    if (row.reserved && !row.enrolled) throw new PolicyError('PostgreSQL task storage is awaiting enrollment.',503,'task-storage-pending');
+    return Boolean(row.enrolled);
   }
 
   async run(project: string, actor: string, command: string, input: Input) {

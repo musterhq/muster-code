@@ -121,7 +121,8 @@ export class MusterServer {
     if (!this.options.noRuntime) {
       this.runtime = new RuntimeHost({ dataDir: this.paths.runtime, runtimeDir: runtimeBundle, box: this.box, provider: this.options.provider });
       this.runtime.start();
-      await this.runtime.snapshot(true);
+      const initial = await this.runtime.snapshot(true);
+      await this.store.hostedTasks?.reconcile(initial.projects.map(project => project.id));
       this.runtime.subscribe(event => { this.agents.notify(event as { type: string; projectId?: unknown }); this.notifications.touch(event as { type: string; projectId?: unknown }); this.fanOut(event); });
       this.registry = new ConnectorRegistry({ store: this.store, secrets: this.secrets, audit: this.audit, runner: this.turnRunner(), publicUrl: () => this.publicUrl(), log: this.log });
     }

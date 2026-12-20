@@ -49,6 +49,8 @@ Boundaries:
 | [MUS-SPEC-13-117B](13-muster-server.md#mus-spec-13-117b) | The invite survives with empty project fields and an unsupported schema refuses startup. | [`an older SQLite store upgrades without losing invites or accepting a future schema`](../../../packages/server/tests/store.test.ts) |
 | [MUS-SPEC-13-1083A](13-muster-server.md#mus-spec-13-1083a) | Immediate messages arrive in order after upgrade. | [`a subscriber receives the welcome and next message after upgrade`](../../../packages/server/tests/ws.test.ts) |
 | [MUS-SPEC-13-1077E](13-muster-server.md#mus-spec-13-1077e) | Show only permitted roles and actions. | [`project leads can narrow access without seeing prohibited options`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
+| [MUS-SPEC-13-1087A](13-muster-server.md#mus-spec-13-1087a) | Commit task revisions atomically. | [`PostgreSQL owns authenticated project task revisions`](../../../packages/server/tests/task-ownership.test.ts) |
+| [MUS-SPEC-13-1087B](13-muster-server.md#mus-spec-13-1087b) | Prevent fallback during enrollment. | [`PostgreSQL enrollment fails closed and reconciles after restart`](../../../packages/server/tests/task-ownership.test.ts) |
 | [MUS-SPEC-13-1077A](13-muster-server.md#mus-spec-13-1077a) | hosted setup reflects workspace access, provider readiness and organisation memory (#1077). | [`admins review setup and change optional team controls`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
 | [MUS-SPEC-13-1077B](13-muster-server.md#mus-spec-13-1077b) | employees can send without configuring a model (#1077). | [`members send with the default when policy is unavailable`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
 | [MUS-SPEC-13-1077C](13-muster-server.md#mus-spec-13-1077c) | the team policy follows the server without polling and never crosses people (#1077). | [`policy follows server events, focus and the signed-in person without polling`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
@@ -537,7 +539,8 @@ Boundaries:
 - Known gaps: The server checks each request independently.
 - Evidence: UNVERIFIED
 
-#### MUS-SPEC-13-1087: PostgreSQL owns hosted project task revisions (#1087)
+<a id="mus-spec-13-1087a"></a>
+#### MUS-SPEC-13-1087A: PostgreSQL owns hosted project task revisions (#1087)
 
 - Precondition: An authenticated server user creates a new PostgreSQL project with `taskStorage: "postgres"`. Existing projects stay on their original store.
 - Action: Add a task, race assignments, append evidence, interrupt a transaction, restart and read the project and activity. Retry requests after permission changes.
@@ -545,3 +548,15 @@ Boundaries:
 - Test: `packages/server/tests/task-ownership.test.ts::PostgreSQL owns authenticated project task revisions`
 - Environment: Private temporary PostgreSQL, fixture project host.
 - Known gaps: Runtime-owned execution and existing project migration are outside this boundary.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1087b"></a>
+#### MUS-SPEC-13-1087B: PostgreSQL enrollment fails closed and reconciles after restart (#1087)
+
+- Precondition: An authenticated owner creates a project with `taskStorage: "postgres"` while PostgreSQL enrollment can fail or the server can stop between runtime creation and enrollment.
+- Action: Interrupt enrollment, restart with the same runtime project, and issue task reads/writes concurrently as the owner and another project owner.
+- Expected result: Intended storage is persisted before runtime exposure. Failed enrollment returns an explicit error and never falls back to SQLite. Restart reconciles an existing pending project exactly once; unrelated owners cannot observe or mutate it. Runtime task writes are never used for an enrolled project.
+- Test: `packages/server/tests/task-ownership.test.ts::PostgreSQL enrollment fails closed and reconciles after restart`
+- Environment: Real authenticated `MusterServer` HTTP login/RPC plus a private temporary PostgreSQL and fixture runtime.
+- Known gaps: Existing projects are not migrated automatically.
+- Evidence: UNVERIFIED
