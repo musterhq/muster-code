@@ -29,7 +29,7 @@ const core = {
 
 const box = {isEncryptionAvailable: () => true, encryptString: (text: string) => Buffer.from(`enc:${[...text].reverse().join('')}`), decryptString: (data: Buffer) => [...data.toString().slice(4)].reverse().join('')};
 
-// Spec: MUS-SPEC-11-1088A (docs/spec/clauses/11-memory.md#mus-spec-11-1088a)
+// Spec: MUS-SPEC-11-1088D (docs/spec/clauses/11-memory.md#mus-spec-11-1088d)
 test('only explicitly published workspace text crosses actors', async t => {
   let account='alice', projectId='';
   const f=await fixture(t,{memoryAccess:()=>({account,engine:'auto',team:'team',projectId})});

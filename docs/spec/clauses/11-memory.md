@@ -28,6 +28,10 @@ Boundaries:
 | [MUS-SPEC-11-117C](11-memory.md#mus-spec-11-117c) | Import assigns a new ID; only the owning scope can edit it. | [`directive import creates a fresh scoped copy and rejects foreign edits`](../../../packages/agent-app/tests/memory-run.test.ts) |
 | [MUS-SPEC-11-117D](11-memory.md#mus-spec-11-117d) | Members choose or inherit an engine. Only admins see policy controls; locking shows the enforced engine and unlocking restores the override. | [`server memory settings respect account overrides and organisation locks`](../../../packages/agent-app/tests/server-memory-settings-dom.tsx) |
 | [MUS-SPEC-11-117E](11-memory.md#mus-spec-11-117e) | Concurrent account requests keep separate memory contexts across awaits. Calls outside a request have no memory access. | [`runtime host carries each memory decision through asynchronous work`](../../../packages/server/tests/memory-policy.test.ts) |
+| [MUS-SPEC-11-1088A](11-memory.md#mus-spec-11-1088a) | hosted workspace memory (#1088) | [`workspace memory follows live grants and private scopes`](../../../packages/server/tests/memory-policy.test.ts) |
+| [MUS-SPEC-11-1088B](11-memory.md#mus-spec-11-1088b) | hosted engine failure (#1088) | [`hosted recall checks live access and isolates failed connections`](../../../packages/agent-app/tests/memory-run.test.ts) |
+| [MUS-SPEC-11-1088C](11-memory.md#mus-spec-11-1088c) | workspace settings (#1088) | [`workspace controls follow server grants`](../../../packages/agent-app/tests/server-memory-settings-dom.tsx) |
+| [MUS-SPEC-11-1088D](11-memory.md#mus-spec-11-1088d) | explicit workspace publication (#1088) | [`only explicitly published workspace text crosses actors`](../../../packages/agent-app/tests/memory-run.test.ts) |
 
 ### Memory suggestions (#471)
 
@@ -186,17 +190,38 @@ Boundaries:
 - Expected result: Persistent private banks separate tenant, workspace and actor. Only admins set organisation policy. Workspace owners can restrict but cannot override a lock. Direct calls and deferred work recheck scope. Only explicitly published, safe text is shared.
 - Test: `packages/server/tests/memory-policy.test.ts::workspace memory follows live grants and private scopes`
 - Environment: Temporary SQLite and RPC.
+- Known gaps: No live enterprise deployment.
+- Evidence: UNVERIFIED
 
 <a id="mus-spec-11-1088b"></a>
 #### MUS-SPEC-11-1088B: hosted engine failure (#1088)
 
+- Precondition: An account uses a configured remote memory service.
 - Action: Change connection after a failed request and restart.
 - Expected result: Never forward an old key or expose service errors. Revoked work cannot contribute context.
 - Test: `packages/agent-app/tests/memory-run.test.ts::hosted recall checks live access and isolates failed connections`
+- Environment: Local HTTP fixture, no live account.
+- Known gaps: No live enterprise deployment.
+- Evidence: UNVERIFIED
 
 <a id="mus-spec-11-1088c"></a>
 #### MUS-SPEC-11-1088C: workspace settings (#1088)
 
+- Precondition: Different signed-in members have different levels of access.
 - Action: Open hosted memory as employee and lead.
 - Expected result: Show effective private memory and only permitted workspace choices.
 - Test: `packages/agent-app/tests/server-memory-settings-dom.tsx::workspace controls follow server grants`
+- Environment: Isolated renderer with test accounts.
+- Known gaps: No live enterprise deployment.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-11-1088d"></a>
+#### MUS-SPEC-11-1088D: explicit workspace publication (#1088)
+
+- Precondition: Two accounts have access to one project.
+- Action: Publish selected notes and read them as a different project member.
+- Expected result: Private notes stay private. Only sanitized, deliberately published text is shared.
+- Test: `packages/agent-app/tests/memory-run.test.ts::only explicitly published workspace text crosses actors`
+- Environment: Temporary SQLite profiles.
+- Known gaps: No live enterprise deployment.
+- Evidence: UNVERIFIED
