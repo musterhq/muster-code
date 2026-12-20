@@ -13,7 +13,7 @@ import { runSchemaMigrations, type MigrationResult, type SchemaMigration } from 
 import { createHash, randomUUID } from 'node:crypto';
 import { DEFAULT_CHAT_TITLE, generateChatTitle } from './chat-title.ts';
 import { shellPatchChanges } from './shell-patch.ts';
-import type { Chat, ChatRecovery, ChatTitleSource, ChatStatus, ContextTelemetry, Folder, Project, QueuedMessage, Snapshot, TimelineItem } from '../shared/protocol.ts';
+import type { TimelineSnapshot, Chat, ChatRecovery, ChatTitleSource, ChatStatus, ContextTelemetry, Folder, Project, QueuedMessage, Snapshot, TimelineItem } from '../shared/protocol.ts';
 
 /** Transcripts of subagents that run inside a CLI provider (Claude Code Task/Agent): rows keyed by the child thread id, never mixed into the parent timeline. */
 const SUBAGENT_ITEMS_SQL = `
@@ -735,10 +735,26 @@ export class AgentStore {
   }
 
   /** Full ordered timeline plus its per-chat cursor, including empty chats. */
-  timelineSnapshot(chatId: string): { items: TimelineItem[]; revision: number } {
-    const items = this.timeline(chatId);
-    const row = this.db.prepare('SELECT revision FROM timeline_cursors WHERE chat_id = ?').get(chatId) as { revision: number } | undefined;
-    return { items, revision: row?.revision ?? 0 };
+  timelineSnapshot(chatId: string, compact = false): TimelineSnapshot {
+    if (!compact) return {items:this.timeline(chatId), revision:this.timelineRevision(chatId)};
+    // Stream rows so SQLite's raw JSON strings need not coexist with the full parsed array.
+    // Only omit an output when the exact string can be recovered from this row's text.
+    const items: TimelineItem[] = [];
+    const outputSpans: NonNullable<TimelineSnapshot['outputSpans']> = [];
+    const rows = this.db.prepare('SELECT * FROM timeline WHERE chat_id = ? ORDER BY seq').iterate(chatId);
+    for (const row of rows) {
+      const item = rowToItem(row as unknown as TimelineRow);
+      const output = item.data?.output;
+      if (item.kind === 'tool' && typeof output === 'string' && output.length >= 256) {
+        const start = item.text.indexOf(output);
+        if (start >= 0) {
+          outputSpans.push([items.length, start, output.length]);
+          item.data!.output = null;
+        }
+      }
+      items.push(item);
+    }
+    return {items, revision:this.timelineRevision(chatId), ...(outputSpans.length ? {outputSpans} : {})};
   }
 
   /** The per-chat timeline cursor alone (no rows): a cheap "did anything change?" probe for caches. */

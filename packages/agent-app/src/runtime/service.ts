@@ -2008,7 +2008,7 @@ export function createAgentService(options: { dataDir: string; onEvent(event: Ag
         const chatId = id(p.id); chatFor(chatId);
         if (p.select !== undefined && typeof p.select !== 'boolean') throw new Error('Invalid selection.');
         if (p.select) { store.setActiveChat(chatId); if (store.setUnread(chatId, false)) state(); }
-        return store.timelineSnapshot(chatId);
+        return store.timelineSnapshot(chatId, p.compact === true);
       }
       // NAV-11: titles are matched client-side already (the snapshot has them); this reaches message content through
       // the runtime full-text index, so remembering what was SAID finds the chat. Paged; unchanged chats are never re-read.

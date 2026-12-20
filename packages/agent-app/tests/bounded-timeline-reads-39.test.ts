@@ -111,3 +111,49 @@ test('#39 a quiet running chat is checked by revision, and its history is downlo
   assert.equal(await probeTimeline(chat.id), 'resynced', 'a newer revision still brings the missed rows');
   assert.deepEqual(calls, ['chat.timelineRevision', 'chat.timeline']);
 });
+
+// Spec: MUS-SPEC-20-1075A (docs/spec/clauses/20-performance.md#mus-spec-20-1075a)
+test('long tool results cross the renderer boundary once and reopen intact',async t=>{
+ const dir=await mkdtemp(join(tmpdir(),'muster-1075-'));
+ const store=new AgentStore(dir);
+ t.after(async()=>{store.close();await rm(dir,{recursive:true,force:true});});
+ const chat=store.createChat({model:'fixture',mode:'agent'});
+ const output='🚀 release log\r\n'.repeat(6000);
+ store.appendItem(chat.id,'tool','prefix 🐾 '+output+' end','completed',{output,changes:[{path:'a.ts',diff:'+x'}]});
+ store.appendItem(chat.id,'tool','other text','completed',{output:'not embedded'.repeat(120)});
+ const saved=store.timelineSnapshot(chat.id);
+ const packed=structuredClone(store.timelineSnapshot(chat.id,true));
+ assert.ok(JSON.stringify(packed).length<JSON.stringify(saved).length*.65);
+ const {TimelineReplica}=await import('../src/renderer/timeline-replica.ts');
+ const replica=new TimelineReplica();
+ replica.snapshot(packed);
+ assert.deepEqual(replica.value,saved);
+ assert.deepEqual(store.timelineSnapshot(chat.id),saved);
+});
+
+// Spec: MUS-SPEC-20-1075D (docs/spec/clauses/20-performance.md#mus-spec-20-1075d)
+test('only explicit compact reads omit exactly recoverable output', async t => {
+  const dataDir = await mkdtemp(join(tmpdir(), 'muster-1075-wire-'));
+  t.after(() => rm(dataDir, {recursive:true, force:true}));
+  const store = new AgentStore(dataDir);
+  const chat = store.createChat({model:'fixture-model', mode:'agent'});
+  const output = 'café 🐾\r\n'.repeat(100);
+  const variants = [output, output.normalize('NFD'), output.replaceAll('\r\n', '\n')];
+  for (const value of variants) {
+    store.appendItem(chat.id, 'tool', '🐾 ' + output + output, 'completed', {output:value});
+  }
+  store.close();
+  const service = createAgentService({dataDir, provider:idle, onEvent() {}});
+  t.after(() => service.dispose());
+  const normal = await service.invoke('chat.timeline', {id:chat.id});
+  assert.equal(normal.outputSpans, undefined);
+  assert.deepEqual(normal.items.map(item => item.data?.output), variants);
+  const compact = structuredClone(await service.invoke('chat.timeline', {id:chat.id, compact:true}));
+  assert.equal(compact.outputSpans?.length, 1);
+  assert.deepEqual(compact.items.map(item => item.data?.output), [null, ...variants.slice(1)]);
+  const {TimelineReplica} = await import('../src/renderer/timeline-replica.ts');
+  const replica = new TimelineReplica();
+  replica.snapshot(compact);
+  assert.deepEqual(replica.value, normal);
+  assert.deepEqual(await service.invoke('chat.timeline', {id:chat.id, compact:false}), normal);
+});
