@@ -2,7 +2,9 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Copy, LogOut } from 'lucide-react';
 import { notifySuccess } from '../../store';
 import { useServerAction, type Guarded } from './serverAction';
-import { ProjectPeople, RemoteAgents, Channels } from './ServerWork';
+import { ProjectPeopleView, RemoteAgents, Channels } from './ServerWork';
+import { TeamSetup } from './TeamSetup';
+import { useProjectPeople } from './ServerWork';
 import { serverBridge, type ServerBridge, type ServerUser } from '../../webHost.ts';
 
 /**
@@ -40,13 +42,20 @@ export function ServerSettings(): React.ReactElement {
   useEffect(() => { void server?.ready.then(() => setReady(true), () => undefined); }, [server]);
   if (!server) return <p className="project-edit-hint">This section is part of Muster Server’s web UI.</p>;
   if (!ready) return <p className="ws-faint">Loading…</p>;
-  const me = server.info().user!;
+  const me = server.info().user;
+  if (!me) return <p role="alert">Sign in to view server settings.</p>;
+  return <ServerSections key={`${me.id}:${me.role}`} server={server} me={me}/>;
+}
+
+function ServerSections({server, me}: {server: ServerBridge; me: ServerUser}) {
+  const projects = useProjectPeople(server);
   const admin = me.role === 'owner' || me.role === 'admin';
   return <div className="server-settings">
+    {admin && <TeamSetup server={server} projects={projects}/>}
     <Account server={server} me={me}/>
     {me.role === 'owner' && <OrgName server={server}/>}
-    <ProjectPeople server={server} me={me}/>
-    {admin ? <><People server={server} me={me}/><Invites server={server}/><Access server={server}/><RemoteAgents server={server} admin/><Cost server={server}/><Sessions server={server}/><Channels server={server}/><Audit server={server}/></>
+    <ProjectPeopleView server={server} me={me} list={projects}/>
+    {admin ? <><People server={server} me={me} onChange={projects.reload}/><Invites server={server}/><Access server={server} onChange={projects.reload}/><RemoteAgents server={server} admin/><Cost server={server}/><Sessions server={server}/><Channels server={server}/><Audit server={server}/></>
       : <><RemoteAgents server={server} admin={false}/><p className="project-edit-hint ws-settings-hint">People, invites, usage and connectors are managed by this server’s owners and admins.</p></>}
   </div>;
 }
@@ -85,8 +94,9 @@ function Account({ server, me }: { server: ServerBridge; me: ServerUser }): Reac
   </section>;
 }
 
-function People({ server, me }: { server: ServerBridge; me: ServerUser }): React.ReactElement {
-  const { value, reload, error } = useServer<PersonRow[]>(server, 'server.users.list');
+function People({ server, me, onChange }: { server: ServerBridge; me: ServerUser; onChange: () => void }): React.ReactElement {
+  const { value, reload: refresh, error } = useServer<PersonRow[]>(server, 'server.users.list');
+  const reload = () => { refresh(); onChange(); };
   const [actionError, setActionError] = useState('');
   const { busy, guarded } = useServerAction();
   return <section aria-label="People">
@@ -130,15 +140,15 @@ function Invites({ server }: { server: ServerBridge }): React.ReactElement {
   </section>;
 }
 
-function Access({ server }: { server: ServerBridge }): React.ReactElement {
+function Access({ server, onChange }: { server: ServerBridge; onChange: () => void }): React.ReactElement {
   const people = useServer<PersonRow[]>(server, 'server.users.list');
   const list = useServer<AccessList>(server, 'server.access.list');
   const [userId, setUserId] = useState(''), [projectId, setProjectId] = useState(''), [role, setRole] = useState('editor'), [actionError, setActionError] = useState('');
   const { busy, guarded } = useServerAction();
-  const reload = () => { list.reload(); people.reload(); };
+  const reload = () => { list.reload(); people.reload(); onChange(); };
   const name = (id: string) => list.value?.projects.find(p => p.id === id)?.name ?? id;
   const who = (id: string) => people.value?.find(u => u.id === id)?.username ?? id;
-  return <section aria-label="Project access">
+  return <section aria-label="Project access" id="team-project-access" tabIndex={-1}>
     <h3 className="preference-group-title">Project access</h3>
     <p className="project-edit-hint ws-settings-hint">Owners and admins see every project. Members and viewers see the projects shared with them, and appear in that project’s Roster.</p>
     <div className="preference-group"><div className="preference-row"><span className="preference-copy"><strong>Share a project</strong></span>

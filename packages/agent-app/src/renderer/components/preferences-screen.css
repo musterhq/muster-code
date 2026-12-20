@@ -260,3 +260,11 @@
 .phone-devices details { max-width:205px; font-size:var(--fs-12); color:var(--text-dim); }
 .phone-devices summary { font-size:var(--fs-13); }
 .phone-panel .phone-reset { margin-top:30px; }
+
+.team-setup-steps { list-style: none; margin: 0 0 12px; padding: 0; border: 1px solid var(--hairline); border-radius: var(--radius-10); }
+.team-setup-step { display: flex; align-items: center; gap: 10px; padding: 10px 12px; }
+.team-setup-step + .team-setup-step { border-top: 1px solid var(--hairline); }
+.team-setup-step .preference-copy { flex: 1; min-width: 0; }
+.team-setup-mark { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--hairline); color: var(--text-muted, currentColor); }
+.team-setup-step[data-state="done"] .team-setup-mark { background: var(--accent, currentColor); color: var(--bg, #fff); border-color: transparent; }
+@media (max-width: 640px) { .team-setup-step { flex-wrap: wrap; } }

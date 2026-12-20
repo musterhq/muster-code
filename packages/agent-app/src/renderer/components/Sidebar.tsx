@@ -49,6 +49,7 @@ import {
 } from 'lucide-react';
 import {installLabel,installsInPlace,installUpdate,updateSummary,useUpdateStatus} from '../updates';
 import { requestNewProject } from '../projectIntent';
+import { usePersonalAgentsVisible } from '../teamPolicy';
 import {Collapsible} from '@base-ui/react/collapsible';
 import {Menu} from '@base-ui/react/menu';
 import {PreviewCard} from '@base-ui/react/preview-card';
@@ -313,6 +314,7 @@ function useMinuteClock():number {
 }
 
 export function Sidebar(): React.ReactElement {
+  const personalAgents=usePersonalAgentsVisible();
   useEffect(()=>{void loadAutomations();return observeChatPulls();},[]);
   const state = useStoreSlice('activeChatId','automations','screen','snapshot');
   // Rows are memoised, so the click handler they receive must keep its identity; it reads the latest closure.
@@ -569,7 +571,7 @@ export function Sidebar(): React.ReactElement {
         <button type="button" className={`tool-button${draft.open&&state.screen==='work'?' is-active':''}`} title={activeFolder?`New chat in ${activeFolder.name} (⌘N)`:'New chat (⌘N)'} aria-keyshortcuts="Meta+N Control+N" aria-current={draft.open&&state.screen==='work'?'page':undefined} onClick={newChatHere}>
           <SquarePen size={15} /><span>New chat</span>
         </button>
-        <AssistantHome people={snapshot.chats.filter(c=>c.assistant&&!c.archived)} current={state.screen==='work'&&!draft.open?state.activeChatId:null}/>
+        {personalAgents&&<AssistantHome people={snapshot.chats.filter(c=>c.assistant&&!c.archived)} current={state.screen==='work'&&!draft.open?state.activeChatId:null}/>}
         <button type="button" className="tool-button" title="Search chats (⌘K)" aria-keyshortcuts="Meta+K Control+K" onClick={() => openSpotlightSearch()} aria-haspopup="dialog">
           <Search size={15} /><span>Search chats</span>
         </button>

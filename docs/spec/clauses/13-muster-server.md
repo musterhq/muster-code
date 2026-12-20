@@ -428,3 +428,25 @@ Boundaries:
 - Environment: Node 24, SQLite and RPC dispatcher.
 - Known gaps: No external invites sent.
 - Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1077a"></a>
+#### MUS-SPEC-13-1077A: hosted setup reflects workspace access, provider readiness and organisation memory (#1077)
+
+- Precondition: A hosted administrator with one shared workspace and a ready provider.
+- Action: Open Server settings, enable personal agents and follow the memory action.
+- Expected result: Setup reports actual access, provider and organisation policy. Only a manager can save both flags, once per action. Missing policy disables edits.
+- Test: `packages/agent-app/tests/team-setup-dom.tsx::admins review setup and change optional team controls`
+- Environment: Renderer DOM with a local bridge fixture.
+- Known gaps: Server enforcement is independent.
+- Evidence: local; tests/team-setup-dom.tsx; exit 0; 2 passed, 0 failed; red first on 31d517fc
+
+<a id="mus-spec-13-1077b"></a>
+#### MUS-SPEC-13-1077B: employees can send without configuring a model (#1077)
+
+- Precondition: Hosted member, available default, unavailable policy.
+- Action: Visit model settings, open a conversation and send a draft.
+- Expected result: Provider administration, personal agents and model choices stay hidden. Sending uses the existing default without a model selection.
+- Test: `packages/agent-app/tests/team-setup-dom.tsx::members send with the default when policy is unavailable`
+- Environment: Renderer DOM with a local bridge fixture.
+- Known gaps: No external model call.
+- Evidence: local; tests/team-setup-dom.tsx; exit 0; 2 passed, 0 failed; red first on 31d517fc
