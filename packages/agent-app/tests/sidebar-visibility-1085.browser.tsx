@@ -6,7 +6,7 @@ import {applyThemeTokens,MUSTER_DARK,MUSTER_LIGHT} from '../src/shared/theme';
 import '../src/renderer/styles.css';
 const params=new URLSearchParams(location.search),dark=params.get('theme')==='dark';
 document.documentElement.dataset.theme=dark?'dark':'light';applyThemeTokens(document.documentElement,dark?MUSTER_DARK:MUSTER_LIGHT);
-localStorage.clear();
+if(params.has('reset'))localStorage.removeItem('muster.sidebar.visibility.v1:personal');
 const hide=(params.get('hide')??'').split(',').filter(Boolean);
 if(hide.length)localStorage.setItem('muster.sidebar.visibility.v1:personal',JSON.stringify({version:1,hidden:hide}));
 const mk=(id:string,extra:any={})=>({id,title:'Release notes?',folderId:'alpha',status:'completed',updatedAt:new Date(Date.now()-3600000).toISOString(),pinned:false,archived:false,draft:'',model:'fixture',mode:'agent',...extra});
