@@ -1,3 +1,4 @@
+import { assertConsistentEvidence } from '../../../agent-app/src/runtime/task-evidence.ts';
 import { randomUUID } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 import type { ProjectTaskView, TaskOwner } from '../../../agent-app/src/shared/domains/projects-protocol.ts';
@@ -221,7 +222,10 @@ async function execute(db: PoolClient, scope: [string,string], principal: Princi
       fields(input,[...common,'id','revision','notes','kind','reviewer']);
       if (record.state!=='review' || !held?.completed || held.actor===actor || (input.kind!=='manual' && input.kind!=='review'))
         throw new PolicyError('Independent human review required.',403,'forbidden');
-      record.verification={kind:input.kind==='manual'?'manual':'review',reviewer:actor,notes:text(input.notes,4000),verifiedAt:now};
+      const notes=text(input.notes,4000);
+      try { assertConsistentEvidence(notes,false); }
+      catch { throw new PolicyError('Verification requires successful evidence.',400,'bad-input'); }
+      record.verification={kind:input.kind==='manual'?'manual':'review',reviewer:actor,notes,verifiedAt:now};
       record.state=record.status='verified';
     } else if (command === 'project.tasks.edit') {
       fields(input,[...common,'id','revision','patch']);

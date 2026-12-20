@@ -591,7 +591,7 @@ Boundaries:
 
 - Precondition: Two authenticated workers compete for one assigned revision in a PostgreSQL project.
 - Action: Claim, accept, renew and complete via `project.tasks.dispatch`; change access, expire leases, restart, retry completion and review via `project.tasks.verify`.
-- Expected result: A single credential owns the lease. Project permissions, assignment, dependencies, revision, concurrency and deadlines gate execution. Only unaccepted work can be reclaimed. Evidence commits once to review; only another signed-in human can verify and release dependents.
+- Expected result: A failed test report cannot unlock a dependency, even for an independent reviewer. A single credential owns the lease. Project permissions, assignment, dependencies, revision, concurrency and deadlines gate execution. Only unaccepted work can be reclaimed. Evidence commits once to review; only another signed-in human can verify and release dependents.
 - Test: `packages/server/tests/task-ownership.test.ts::Hosted dispatch fences workers and requires independent review`
 - Environment: Private socket PostgreSQL, authenticated RPC, fixture project runtime.
 - Known gaps: No host provisioning or automatic recovery of accepted work.

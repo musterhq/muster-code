@@ -238,6 +238,9 @@ test('Hosted dispatch fences workers and requires independent review', async t =
     await assert.rejects(call('project.tasks.verify',verify,winner!),/review/i);
     const token = await accounts().createToken(owner,{name:'automation'});
     await assert.rejects(call('project.tasks.verify',verify,(await accounts().authenticateToken(token.token))!),/review/i);
+    await assert.rejects(call('project.tasks.verify',{...verify,notes:'Tests did not pass'}),/evidence/i);
+    assert.equal((await read(first.id)).state,'review');
+    assert.equal((await read(child.id)).ready,false);
     await call('project.tasks.verify',verify);
     assert.equal((await read(child.id)).ready,true);
     const expired = await send(claim(child));
