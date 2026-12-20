@@ -36,6 +36,8 @@ Boundaries:
 | [MUS-SPEC-23-1078G](23-mobile.md#mus-spec-23-1078g) | Join from an invitation inside the app through the existing invite endpoint, with a secure session, HTTPS or loopback only, consent before changing server and no link or token in logs. | [`an invitation signs a person up in the app over a safe origin with consent and no leaked link`](../../../packages/mobile/tests/hosted-workspaces.test.tsx) |
 | [MUS-SPEC-23-1078H](23-mobile.md#mus-spec-23-1078h) | Show personal agents and model choices only when the server team policy allows them, and hide both when the policy is missing or older. | [`personal agents and model controls follow the server team policy and fail closed`](../../../packages/mobile/tests/team-policy.test.tsx) |
 | [MUS-SPEC-23-1078I](23-mobile.md#mus-spec-23-1078i) | Keep the workspace screen usable at 320 and tablet widths in both themes with safe areas, keyboard avoidance, long names and long evidence. | [`the workspace screen respects safe areas and keyboard and survives long names at 320 and tablet widths in both themes`](../../../packages/mobile/tests/hosted-workspaces.test.tsx) |
+| [MUS-SPEC-23-1085A](23-mobile.md#mus-spec-23-1085a) | Hide and show Pinned, Folders, Projects and Chats from an eye control, one by one or all at once, remembered per computer. | [`sidebar sections hide and show independently, persist per computer and never hide the way back`](../../../packages/mobile/tests/sidebar-sections.test.tsx) |
+| [MUS-SPEC-23-1085B](23-mobile.md#mus-spec-23-1085b) | Show Pinned only when the computer reports pinned chats, and never invent them; keep the eye control reachable and labelled at narrow and tablet widths. | [`pinned never appears without real data and the eye control stays accessible at narrow and tablet widths`](../../../packages/mobile/tests/sidebar-sections.test.tsx) |
 | [MUS-SPEC-23-1073A](23-mobile.md#mus-spec-23-1073a) | Reserve the Options target while the model label shrinks and remains accessible. | [`long provider names leave room for Options and keep the full model accessible`](../../../packages/mobile/tests/start-conversation.test.tsx) |
 | [MUS-SPEC-23-1072A](23-mobile.md#mus-spec-23-1072a) | Keep the relative filename and remove the full checkout path. | [`phone chat titles keep folder-relative context without exposing the host path`](../../../packages/agent-app/tests/mobile-phase3-326.test.ts) |
 | [MUS-SPEC-23-1070A](23-mobile.md#mus-spec-23-1070a) | Only the fresh acting decision succeeds once. | [`paired ticket decisions require acting access and one fresh review per stage`](../../../packages/agent-app/tests/mobile-326.test.ts) |
@@ -2643,6 +2645,28 @@ Boundaries:
 - Action: Render the real screen at 320 and 1024 wide, dark and light, with device insets.
 - Expected result: The composer clears the bottom and side insets inside a keyboard-avoiding frame; long text truncates; evidence is capped; tablet shows list and detail side by side; text keeps AA contrast.
 - Test: `packages/mobile/tests/hosted-workspaces.test.tsx::the workspace screen respects safe areas and keyboard and survives long names at 320 and tablet widths in both themes`
+- Environment: Local test harness with controlled inputs.
+- Known gaps: Live accounts and packaged releases require separate testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1085a"></a>
+#### MUS-SPEC-23-1085A: sidebar sections hide and show independently, persist per computer and never hide the way back
+
+- Precondition: A phone sidebar lists folders, projects and ordinary chats for two computers.
+- Action: Open the eye control, switch sections off one by one, Hide all, reopen, switch computers, and search.
+- Expected result: A hidden section disappears with its header and leaves no gap; Hide all keeps search, New chat, Inbox, Settings and 24/7 agents; choices return after a restart for that computer only and defaults are all visible; invalid saved data falls back to all visible; search still finds hidden chats.
+- Test: `packages/mobile/tests/sidebar-sections.test.tsx::sidebar sections hide and show independently, persist per computer and never hide the way back`
+- Environment: Local test harness with controlled inputs.
+- Known gaps: Live accounts and packaged releases require separate testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1085b"></a>
+#### MUS-SPEC-23-1085B: pinned never appears without real data and the eye control stays accessible at narrow and tablet widths
+
+- Precondition: A computer sends no pinned flag, then one pinned chat; the window is 320 and tablet wide.
+- Action: Open the sidebar and the eye control.
+- Expected result: No Pinned header or rows without data and the Pinned switch says why it is unavailable; with data the section appears and can be hidden; switches have names and checked state and touch targets are at least 44 points.
+- Test: `packages/mobile/tests/sidebar-sections.test.tsx::pinned never appears without real data and the eye control stays accessible at narrow and tablet widths`
 - Environment: Local test harness with controlled inputs.
 - Known gaps: Live accounts and packaged releases require separate testing.
 - Evidence: UNVERIFIED
