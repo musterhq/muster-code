@@ -64,3 +64,6 @@ T3 Code (https://github.com/pingdotgg/t3code), MIT license, Copyright (c) 2026 T
 - Screen-sharing masking in `src/renderer/sharingMask.ts`, `sharingMask.css` and the settings workflow adapts `apps/web/src/hooks/useBroadcastMode.ts`, `broadcast.css` and `useBroadcastMode.browser.test.ts`.
 - Terminal browser routing in `src/renderer/store.ts` adapts `apps/web/src/components/preview/openTerminalLinkInPreview.ts`.
 - Escape handling, fork navigation guard, slash command ranking, voice and multi-key review flows, isolated pending-question answers and related renderer tests adapt `apps/web/src/pendingUserInput.ts`, `apps/web/src/components/chat/{useChatShortcuts,composerSlashCommandSearch,useComposerMenuItems,ChatComposer,VoiceInputSetup,PastedSecretChips}` and `apps/mobile/src/features/threads/threadForkNavigation.ts`.
+
+## Microsoft Agensh evidence checks
+The placeholder checks in `src/runtime/task-evidence.ts` adapt `core/board-service/verifier.py` at microsoft/Agensh b1b4a11. The negation checks adapt the approach in [upstream change 55](https://github.com/microsoft/Agensh/pull/55). See [the MIT license](licenses/microsoft-agensh-MIT.txt).

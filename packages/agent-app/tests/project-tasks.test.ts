@@ -84,3 +84,21 @@ test('large collections report explicit truncation and project export identifies
   assert.equal(f.store.listTasks('unknown').truncated,false);
  }finally{f.close()}
 });
+
+// Spec: MUS-SPEC-12-1089A (docs/spec/clauses/12-projects-orgs-and-tasks.md#mus-spec-12-1089a)
+test('unsuccessful test evidence cannot release dependent work',()=>{
+ const f=fixture();
+ try{
+  const first=create(f.store,'p','Validate totals'),next=create(f.store,'p','Publish statement',[first.id]);
+  f.store.updateTaskStatus({projectId:'p',id:first.id,status:'implemented',revision:0});
+  const verify=(notes:string)=>f.store.verifyTask({projectId:'p',id:first.id,revision:1,kind:'tests',command:'npm test',notes});
+  const start=()=>f.store.assertCanStartTask({projectId:'p',id:next.id,revision:0});
+  for(const result of ['did not pass','0 passed','No tests passed','couldn’t be verified','Should pass','pending rerun','9 passed, 1 failed','failed to pass','10 passed, exit code 2','suite cancelled','No tests ran','tests timed out','tests failed','TBD']){
+    assert.throws(()=>verify(result),/verification|evidence/i,result);
+    assert.throws(start);
+  }
+  assert.throws(()=>f.store.updateTaskStatus({projectId:'p',id:first.id,status:'verified',revision:1,evidence:['Tests did not pass']}),/evidence/i);
+  assert.equal(verify('110 passed, 0 failed, 0 errors').state,'verified');
+  assert.equal(start().status,'todo');
+ }finally{f.close();}
+});

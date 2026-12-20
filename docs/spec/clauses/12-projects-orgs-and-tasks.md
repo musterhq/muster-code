@@ -16,6 +16,7 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-12-1089A](12-projects-orgs-and-tasks.md#mus-spec-12-1089a) | Failed and unconfirmed checks keep dependent tickets blocked. | [`unsuccessful test evidence cannot release dependent work`](../../../packages/agent-app/tests/project-tasks.test.ts) |
 | [MUS-SPEC-12-1080A](12-projects-orgs-and-tasks.md#mus-spec-12-1080a) | Each ticket shows its roster owner, parallel work and unmet dependencies, counting cancelled and off-page ones as the runtime does. | [`a team ticket shows its owner, parallel progress and the dependency it waits on`](../../../packages/agent-app/tests/team-tickets.tsx) |
 | [MUS-SPEC-12-1080B](12-projects-orgs-and-tasks.md#mus-spec-12-1080b) | Evidence loads only when opened, lists documents and work products, closes the board, then opens the real run chat or run details. | [`team ticket evidence lists documents and work products, opens the run chat and closes the board first`](../../../packages/agent-app/tests/team-tickets.tsx) |
 | [MUS-SPEC-12-1080C](12-projects-orgs-and-tasks.md#mus-spec-12-1080c) | The next action follows a server grant bound to the current account. Matching a display name cannot unlock an action. | [`the next ticket action follows the authenticated viewer and denies when unknown`](../../../packages/agent-app/tests/team-tickets.tsx) |
@@ -945,4 +946,15 @@ Boundaries:
 - Test: `packages/agent-app/tests/team-tickets.tsx::the next ticket action follows the authenticated viewer and denies when unknown`
 - Environment: Local test harness with controlled inputs.
 - Known gaps: Live accounts and packaged releases require separate testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1089a"></a>
+#### MUS-SPEC-12-1089A: unsuccessful test evidence cannot release dependent work
+
+- Precondition: A ticket awaiting verification has a dependent task.
+- Action: Submit failed, negated, incomplete and contradictory test reports, then supply a successful result.
+- Expected result: No unsuccessful report advances the ticket or its dependent. An explicit passing result with zero failures unlocks the next step.
+- Test: `packages/agent-app/tests/project-tasks.test.ts::unsuccessful test evidence cannot release dependent work`
+- Environment: Local project store and task actions with synthetic test evidence.
+- Known gaps: Checks inconsistencies in reported results. It cannot independently attest an external test execution.
 - Evidence: UNVERIFIED
