@@ -47,6 +47,9 @@ Boundaries:
 | [MUS-SPEC-13-894H](13-muster-server.md#mus-spec-13-894h) | The sign-in window on a Multica page is isolated like the others, may go only to its own loopback callback beyond the page’s origin, and closing it before the callback reports the sign-in as abandoned. | [`the Multica sign-in window goes only to its own loopback callback, and closing it early abandons the sign-in`](../../../packages/agent-app/tests/multica-signin.test.ts) |
 | [MUS-SPEC-13-117A](13-muster-server.md#mus-spec-13-117a) | Both stores preserve case-insensitive identity, single use, ownership, audit continuity and connector relationships across restart. | [`PostgreSQL serves the same account and connector workflows as SQLite`](../../../packages/server/tests/store.test.ts) |
 | [MUS-SPEC-13-117B](13-muster-server.md#mus-spec-13-117b) | The invite survives with empty project fields and an unsupported schema refuses startup. | [`an older SQLite store upgrades without losing invites or accepting a future schema`](../../../packages/server/tests/store.test.ts) |
+| [MUS-SPEC-13-1079A](13-muster-server.md#mus-spec-13-1079a) | New teams start with both options off and saved choices survive restart. | [`hosted team settings survive restart`](../../../packages/server/tests/store.test.ts) |
+| [MUS-SPEC-13-1079B](13-muster-server.md#mus-spec-13-1079b) | Direct calls respect team choices, private assistants, identity and downgrades. | [`direct calls respect team choices and current identity`](../../../packages/server/tests/team-policy.test.ts) |
+| [MUS-SPEC-13-1079C](13-muster-server.md#mus-spec-13-1079c) | A project lead may narrow existing access, not widen it. | [`project leads can narrow but not widen grants`](../../../packages/server/tests/team-policy.test.ts) |
 
 <a id="mus-spec-13-575a"></a>
 #### MUS-SPEC-13-575A: A server value named like an object key falls back to the default
@@ -391,4 +394,37 @@ Boundaries:
 - Test: `packages/server/tests/store.test.ts::an older SQLite store upgrades without losing invites or accepting a future schema`
 - Environment: Node 24, disposable SQLite file.
 - Known gaps: No downgrade.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1079a"></a>
+#### MUS-SPEC-13-1079A: hosted team settings survive restart (#1079)
+
+- Precondition: A new hosted store and an existing organisation.
+- Action: Read defaults, change both choices as owner, reopen and read as a member.
+- Expected result: New teams start with both options off. Existing populated stores without a policy retain both capabilities; saved choices survive restart and only admins and owners can manage them.
+- Test: `packages/server/tests/store.test.ts::hosted team settings survive restart`
+- Environment: Node 24, isolated SQLite and temporary PostgreSQL.
+- Known gaps: No remote database.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1079b"></a>
+#### MUS-SPEC-13-1079B: direct calls respect team choices and current identity (#1079)
+
+- Precondition: A hosted team with an editor, admin and private assistant.
+- Action: Toggle policy, send ordinary work, attempt direct overrides, impersonation and cross-account reads, then downgrade the admin.
+- Expected result: Only valid administrative changes persist. Disabled personal assistants and model choices are inaccessible to members. Enabled assistants stay private. Ordinary tasks still run. Downgrades take effect on the next request.
+- Test: `packages/server/tests/team-policy.test.ts::direct calls respect team choices and current identity`
+- Environment: Node 24, RPC dispatcher, SQLite and fixture runtime.
+- Known gaps: No renderer or live provider.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1079c"></a>
+#### MUS-SPEC-13-1079C: project leads can narrow but not widen grants (#1079)
+
+- Precondition: A member owns a project with a second editor.
+- Action: Reduce the editor to viewer, try to restore editor access, then downgrade the lead to viewer.
+- Expected result: The reduction persists; escalation, new invitations and subsequent viewer changes are refused.
+- Test: `packages/server/tests/team-policy.test.ts::project leads can narrow but not widen grants`
+- Environment: Node 24, SQLite and RPC dispatcher.
+- Known gaps: No external invites sent.
 - Evidence: UNVERIFIED

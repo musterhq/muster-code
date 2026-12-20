@@ -8,9 +8,10 @@
 import type { AgentEvent, Snapshot } from '../../agent-app/src/shared/protocol.ts';
 import type { WorkspaceSnapshot, WorkspaceTaskDetail } from '../../agent-app/src/shared/domains/paperclip-protocol.ts';
 import type { ProjectRole, UserRecord } from './store/types.ts';
-import { PolicyError, ROLE_RANK, type CommandClass } from './policy.ts';
+import { checkTeamCommand, PolicyError, ROLE_RANK, type CommandClass, type TeamPolicy } from './policy.ts';
 
 export interface AccessView {
+  policy: TeamPolicy;
   all: boolean;
   /** projectId -> effective project role */
   projects: Map<string, ProjectRole>;
@@ -19,16 +20,16 @@ export interface AccessView {
   canWrite: boolean;
 }
 
-export function accessView(user: UserRecord, grants: ReadonlyArray<{ projectId: string; role: ProjectRole }>, owners: Map<string, string>): AccessView {
+export function accessView(user: UserRecord, grants: ReadonlyArray<{ projectId: string; role: ProjectRole }>, owners: Map<string, string>, policy = { personalAgents: false, showModelControls: false }): AccessView {
   const all = ROLE_RANK[user.role] >= ROLE_RANK.admin;
   const projects = new Map<string, ProjectRole>();
   for (const g of grants) projects.set(g.projectId, user.role === 'viewer' ? 'viewer' : g.role);
   const ownedChats = new Set<string>();
   for (const [chatId, userId] of owners) if (userId === user.id) ownedChats.add(chatId);
-  return { all, projects, ownedChats, canWrite: ROLE_RANK[user.role] >= ROLE_RANK.member };
+  return { all, projects, ownedChats, policy, canWrite: ROLE_RANK[user.role] >= ROLE_RANK.member };
 }
 
-type ChatLike = { id: string; projectId?: string; folderId?: string };
+type ChatLike = { id: string; projectId?: string; folderId?: string; assistant?: boolean };
 export function canSeeProject(v: AccessView, projectId: string | null | undefined): boolean { return v.all || (!!projectId && v.projects.has(projectId)); }
 export function canWriteProject(v: AccessView, projectId: string | null | undefined): boolean {
   if (v.all) return true;
@@ -37,10 +38,12 @@ export function canWriteProject(v: AccessView, projectId: string | null | undefi
 }
 export function canSeeChat(v: AccessView, chat: ChatLike | undefined): boolean {
   if (!chat) return v.all;
-  return v.all || v.ownedChats.has(chat.id) || canSeeProject(v, chat.projectId);
+  if (chat.assistant) return v.policy.personalAgents && v.ownedChats.has(chat.id);
+  return v.all || (chat.projectId ? canSeeProject(v, chat.projectId) : v.ownedChats.has(chat.id));
 }
 export function canWriteChat(v: AccessView, chat: ChatLike | undefined): boolean {
   if (!chat) return v.all;
+  if (chat.assistant) return v.canWrite && canSeeChat(v, chat);
   return v.all || canWriteProject(v, chat.projectId) || (v.canWrite && !chat.projectId && v.ownedChats.has(chat.id));
 }
 export function visibleFolderIds(v: AccessView, snapshot: Snapshot): Set<string> | null {
@@ -60,14 +63,14 @@ export function writableFolderIds(v: AccessView, snapshot: Snapshot): Set<string
 
 /** The snapshot this user may see. `activeChatId` is per browser, never another user's selection. */
 export function filterSnapshot(v: AccessView, snapshot: Snapshot): Snapshot {
-  if (v.all) return { ...snapshot, activeChatId: undefined };
+  if (v.all && !snapshot.chats.some(c => c.assistant)) return { ...snapshot, activeChatId: undefined };
   const chats = snapshot.chats.filter(c => canSeeChat(v, c));
   const chatIds = new Set(chats.map(c => c.id));
-  const folders = visibleFolderIds(v, snapshot)!;
+  const folders = visibleFolderIds(v, snapshot);
   return {
     ...snapshot, activeChatId: undefined, chats,
     projects: snapshot.projects.filter(p => canSeeProject(v, p.id)),
-    folders: snapshot.folders.filter(f => folders.has(f.id)),
+    folders: folders ? snapshot.folders.filter(f => folders.has(f.id)) : snapshot.folders,
     ...(snapshot.attention ? { attention: { ...snapshot.attention, chats: snapshot.attention.chats.filter(a => chatIds.has(a.chatId)),
       totalRequests: snapshot.attention.chats.filter(a => chatIds.has(a.chatId)).reduce((n, a) => n + a.requests.length, 0) } } : {}),
   };
@@ -77,9 +80,9 @@ export function filterSnapshot(v: AccessView, snapshot: Snapshot): Snapshot {
 export function filterEvent(v: AccessView, event: AgentEvent, snapshot: Snapshot): AgentEvent | null {
   if (event.type === 'chatSelected') return null; // a desktop-window concern; never steer another user's browser
   if (event.type === 'snapshot') return { type: 'snapshot', snapshot: filterSnapshot(v, event.snapshot) };
-  if (v.all) return event;
   const e = event as unknown as Record<string, unknown>;
   if (typeof e.chatId === 'string' && !canSeeChat(v, snapshot.chats.find(c => c.id === e.chatId))) return null;
+  if (v.all) return event;
   if (typeof e.projectId === 'string' && !canSeeProject(v, e.projectId)) return null;
   if (typeof e.folderId === 'string') { const f = visibleFolderIds(v, snapshot)!; if (!f.has(e.folderId)) return null; }
   return event;
@@ -102,17 +105,36 @@ const OWNER_ONLY_PROJECT = new Set(['project.delete', 'project.archive', 'projec
   'org.import.apply', 'org.activate', 'project.approvals.requestRevision']);
 const AUTOMATION_BY_ID = /^automations\.(update|delete|pause|resume|runNow|runs|list)$/;
 /** Commands whose result is server-wide and not filterable per project: admins only for everyone else. */
-const ADMIN_READS = /^(work\.(overlay|inbox\.state)|search\.workspace|insight\.(costs|profile|reflect\.inbox)|automations\.gate\.list|paperclip\.(dashboard|list|badge|memory|config\.get|inbox\.dismissed|import\.plan|watch)|settings\.(export|diagnostics|storage|storage\.preview)|providers\.diagnose|import\.|org\.import\.preview|backups\.status|memory\.(export|archives|bank\.preview|import\.preview))/;
+const ADMIN_READS = /^(work\.(overlay|inbox\.state)|search\.workspace|insight\.(costs|profile|reflect\.inbox)|automations\.gate\.list|paperclip\.(dashboard|list|badge|memory|config\.get|inbox\.dismissed|import\.plan|watch)|settings\.(export|diagnostics|storage|storage\.preview)|providers\.(diagnose|accounts\.list|identity|usage)|import\.|org\.import\.preview|backups\.status|memory\.(export|archives|bank\.preview|import\.preview))/;
 
 /**
  * Throws unless the user may run `command` on the resources named in `input`. `snapshot` is the runtime's current (unfiltered) state.
  */
 export function authorizeResource(v: AccessView, command: string, cls: CommandClass, input: unknown, snapshot: Snapshot): void {
-  if (v.all) return;
-  if (ADMIN_READS.test(command)) throw new PolicyError('Only owners and admins can see server-wide data.', 403, 'forbidden');
   const i = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
   const write = cls !== 'read';
   const deny = (what: string) => { throw new PolicyError(`You do not have ${write ? 'write' : 'read'} access to this ${what}.`, 403, 'forbidden'); };
+  checkTeamCommand(v.policy, v.all, command, i);
+  const checkChat = (id: unknown, writing = write) => {
+    if (typeof id !== 'string') return;
+    const chat = snapshot.chats.find(c => c.id === id);
+    if (!chat || (writing ? !canWriteChat(v, chat) : !canSeeChat(v, chat))) deny('chat');
+  };
+  checkChat(i.chatId);
+  if (CHAT_ID_COMMANDS.test(command) && command !== 'chat.create') checkChat(i.id);
+  if (command === 'chat.create') checkChat(i.inheritFrom, false);
+  if (command === 'chat.reorderPins' && Array.isArray(i.chatIds)) {
+    const allowed = new Set(snapshot.chats.filter(c => canWriteChat(v, c)).map(c => c.id));
+    if (i.chatIds.some(id => !allowed.has(id))) deny('chat');
+  }
+  if ((command.startsWith('approval.') || command.startsWith('question.')) && typeof i.id === 'string') {
+    const id = snapshot.attention?.chats.find(a => a.requests.some(r => r.itemId === i.id))?.chatId;
+    if (!id) deny('request');
+    checkChat(id);
+  }
+  if (command.startsWith('automations.')) checkChat((i.target as {chatId?: string} | undefined)?.chatId, true);
+  if (v.all) return;
+  if (ADMIN_READS.test(command)) throw new PolicyError('Only owners and admins can see server-wide data.', 403, 'forbidden');
 
   // A workspace goal belongs to every project: only owners and admins edit it.
   if ((command === 'work.goals.save' && i.level === 'workspace') || (command === 'work.goals.remove' && i.workspace === true)) throw new PolicyError('Only owners and admins can edit workspace goals.', 403, 'forbidden');
@@ -139,17 +161,6 @@ export function authorizeResource(v: AccessView, command: string, cls: CommandCl
     if (OWNER_ONLY_PROJECT.has(command) && v.projects.get(projectId) !== 'owner') deny('project (needs project owner)');
     if (write ? !canWriteProject(v, projectId) : !canSeeProject(v, projectId)) deny('project');
   }
-  let chatId = typeof i.chatId === 'string' ? i.chatId : undefined;
-  if (!chatId && CHAT_ID_COMMANDS.test(command) && typeof i.id === 'string' && command !== 'chat.create') chatId = i.id;
-  if ((command === 'approval.respond' || command.startsWith('question.')) && typeof i.id === 'string') {
-    chatId = snapshot.attention?.chats.find(a => a.requests.some(r => r.itemId === i.id))?.chatId;
-    if (!chatId) deny('request');
-  }
-  if (chatId !== undefined) {
-    const chat = snapshot.chats.find(c => c.id === chatId);
-    if (!chat) deny('chat');
-    if (write ? !canWriteChat(v, chat) : !canSeeChat(v, chat)) deny('chat');
-  }
   if (command === 'chat.update' && typeof i.projectId === 'string' && !canWriteProject(v, i.projectId)) deny('destination project');
   const folderIds = [i.folderId, ...(Array.isArray(i.folderIds) ? i.folderIds : [])].filter((f): f is string => typeof f === 'string');
   if (folderIds.length) {
@@ -162,10 +173,15 @@ export function authorizeResource(v: AccessView, command: string, cls: CommandCl
 
 /** Narrows results that list chats or projects. */
 export function filterOutput(v: AccessView, command: string, output: unknown, snapshot: Snapshot): unknown {
-  if (v.all && command !== 'app.snapshot') return output;
   if (command === 'app.snapshot') return filterSnapshot(v, output as Snapshot);
+  if ((command === 'chat.search' || command === 'chat.editOwners') && Array.isArray(output)) {
+    const visible = new Set(snapshot.chats.filter(c => canSeeChat(v, c)).map(c => c.id));
+    return output.filter(r => visible.has(r.chatId));
+  }
+  if (v.all) return output;
+  if (command === 'providers.list' && Array.isArray(output))
+    return output.map(({id, name, available, models}) => ({id, name, available, models, identityMasked: ''}));
   if (command === 'project.list' && Array.isArray(output)) return output.filter(p => canSeeProject(v, (p as { id: string }).id));
-  if (command === 'chat.search' && Array.isArray(output)) return output.filter(r => canSeeChat(v, snapshot.chats.find(c => c.id === (r as { chatId: string }).chatId)));
   // Skill Studio test runs carry the reply of a read-only run in one project's folder: a member sees only the runs of projects they can see.
   if (command === 'studio.skill.inputs.list' && output && typeof output === 'object') {
     const list = output as { runs?: Array<{ projectId: string }> };

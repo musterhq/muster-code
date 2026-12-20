@@ -3,7 +3,7 @@ import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { ServerStore } from './types.ts';
 import { SqlServerStore, type Row } from './sql.ts';
-import { schema, checkVersion, markMigrated, VERSION } from './schema.ts';
+import { schema, checkVersion, markMigrated, seedTeamPolicy, VERSION } from './schema.ts';
 
 /** SQLite (WAL) server store. Sync node:sqlite calls behind the async ServerStore contract. */
 export class SqliteServerStore extends SqlServerStore {
@@ -26,6 +26,8 @@ export class SqliteServerStore extends SqlServerStore {
         if (!cols.includes('project_role')) this.db.exec('ALTER TABLE invites ADD COLUMN project_role TEXT');
         this.db.exec(markMigrated);
       }
+      this.db.exec(seedTeamPolicy);
+      this.db.exec('CREATE INDEX IF NOT EXISTS chat_owners_user ON chat_owners(user_id)');
       this.db.exec('COMMIT');
     } catch (error) { this.db.close(); throw error; }
   }

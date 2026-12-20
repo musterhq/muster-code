@@ -9,10 +9,18 @@ import { SqliteServerStore } from '../src/store/sqlite.ts';
 import { AuditLog } from '../src/audit.ts';
 import type { UserRecord } from '../src/store/types.ts';
 
+async function seedUsers(store: SqliteServerStore) {
+  for (const id of ['a', 'b', 'admin']) await store.createUser({
+    id, username:id, displayName:id, role:id === 'admin' ? 'admin' : 'member', status:'active',
+    email:null, passwordHash:null, authProvider:'local', createdAt:'', updatedAt:'', lastLoginAt:null,
+  });
+}
+
 // Spec: MUS-SPEC-11-117A (docs/spec/clauses/11-memory.md#mus-spec-11-117a)
 test('account memory follows organisation defaults and enforced choices', async t => {
   const store = new SqliteServerStore(':memory:');
   t.after(() => store.close());
+  await seedUsers(store);
   const snapshot = { folders: [], projects: [], chats: [] };
   const ctx = { store, audit: new AuditLog(store), runtime: { running: true, snapshot: () => snapshot, cachedSnapshot: () => snapshot, invoke: async () => 'invoked' } } as unknown as RpcContext;
   const call = (id: string, cmd = 'server.memory.get', input = {}) => dispatch(ctx, { user: { id, role: id === 'admin' ? 'admin' : 'member' } as UserRecord, via: 'token' }, cmd, input) as Promise<{ effective: string; account: string | null }>;
@@ -53,6 +61,7 @@ test('runtime host carries each memory decision through asynchronous work', asyn
     }, async dispose() {}
   });`);
   runtime.start();
+  await seedUsers(store);
   const ctx = {store, runtime, audit: new AuditLog(store)} as unknown as RpcContext;
   const read = (id: string) => dispatch(ctx, {user: {id, role: 'member'} as UserRecord, via: 'token'}, 'memory.status', {account: 'other'});
   await store.setMeta('memory.account:a', 'local');

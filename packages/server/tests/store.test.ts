@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { AuditLog } from '../src/audit.ts';
+import { dispatch, type RpcContext } from '../src/rpc.ts';
 import { openServerStore } from '../src/store/sqlite.ts';
 
 const at = '2026-01-01', later = '2027-01-01';
@@ -14,6 +15,9 @@ async function workflow(location: string, kind: 'postgres' | 'sqlite') {
     assert.equal(store.kind, kind);
     const user = { id: 'u', username: 'Alex', displayName: 'Alex', email: null, passwordHash: null, role: 'owner' as const, status: 'active' as const, authProvider: 'local', createdAt: at, updatedAt: at, lastLoginAt: null };
     await store.createUser(user);
+    const call = (command: string, input = {}) => dispatch({store, audit: new AuditLog(store), bumpAccess() {}} as RpcContext, {user, via: 'session'}, command, input);
+    assert.deepEqual(await call('server.teamPolicy.get'), {personalAgents:false, showModelControls:false, canManage:true});
+    await call('server.teamPolicy.set', {personalAgents:true, showModelControls:false});
     await assert.rejects(store.createUser({ ...user, id: 'v', username: 'alex' }));
     assert.deepEqual(await store.userByName('ALEX'), user);
     await store.createSession({ idHash: 's', userId: 'u', csrf: 'test', createdAt: at, expiresAt: later, lastSeenAt: at, ip: null, userAgent: null, revokedAt: null });
@@ -36,12 +40,14 @@ async function workflow(location: string, kind: 'postgres' | 'sqlite') {
     await store.setThread({ connectorId: 'c', conversationKey: 'k', chatId: 'chat', taskId: null, createdAt: at });
     await store.close();
     store = await openServerStore(location);
+    await store.updateUser('u', {role:'member'});
+    assert.deepEqual(await call('server.teamPolicy.get'), {personalAgents:true, showModelControls:false, canManage:false});
     assert.equal(await store.countUsers(), 1);
     assert.equal((await store.chatOwners()).get('chat'), 'u');
     assert.equal((await store.turnActors(at))[0]?.id, 1);
     assert.equal(await store.secret('key'), 'opaque');
     assert.equal((await new AuditLog(store).verify()).ok, true);
-    assert.equal((await store.listAudit(1))[0]?.seq, 2);
+    assert.equal((await store.listAudit(1))[0]?.seq, 3);
     assert.equal((await store.connectorByWebhook('public'))?.config.test, true);
     assert.equal((await store.thread('c', 'k'))?.chatId, 'chat');
     await store.deleteConnector('c');
@@ -52,6 +58,31 @@ async function workflow(location: string, kind: 'postgres' | 'sqlite') {
 test('SQLite server store conformance', async () => {
   const dir = mkdtempSync('store-');
   try { await workflow(`sqlite:${join(dir, 'db')}`, 'sqlite'); } finally { rmSync(dir, { recursive: true }); }
+});
+
+// Spec: MUS-SPEC-13-1079A (docs/spec/clauses/13-muster-server.md#mus-spec-13-1079a)
+test('hosted team settings survive restart', async () => {
+  const dir = mkdtempSync('store-');
+  const path = join(dir, 'db');
+  try {
+    await workflow(`sqlite:${path}`, 'sqlite');
+    const fresh = await openServerStore(`${path}-new`);
+    try {
+      const {Accounts} = await import('../src/auth/accounts.ts');
+      const owner = await new Accounts(fresh, new AuditLog(fresh)).initOwner({username:'owner', password:'long-enough-password'});
+      assert.deepEqual(await dispatch({store:fresh} as RpcContext, {user:owner, via:'session'}, 'server.teamPolicy.get', {}), {personalAgents:false, showModelControls:false, canManage:true});
+    } finally { await fresh.close(); }
+    const legacy = new DatabaseSync(path);
+    legacy.exec("DELETE FROM server_meta WHERE key='team.policy'");
+    legacy.close();
+    const store = await openServerStore(path);
+    try {
+      const user = await store.userById('u');
+      assert.ok(user);
+      assert.deepEqual(await dispatch({store} as RpcContext, {user, via:'session'}, 'server.teamPolicy.get', {}),
+        {personalAgents:true, showModelControls:true, canManage:false});
+    } finally { await store.close(); }
+  } finally { rmSync(dir, { recursive: true }); }
 });
 
 // Spec: MUS-SPEC-13-117A (docs/spec/clauses/13-muster-server.md#mus-spec-13-117a)

@@ -16,7 +16,7 @@ import type { RemoteAgents } from './agents/remote.ts';
 import { parseMatch } from './connectors/router.ts';
 import { checkMemoryCommand, memoryEngine, memoryAccess, memoryPreferences } from './memory-policy.ts';
 import { cleanOrgName } from './config.ts';
-import { authorizeCommand, PolicyError, ROLE_RANK } from './policy.ts';
+import { authorizeCommand, parseTeamPolicyInput, PolicyError, readTeamPolicy, ROLE_RANK, TEAM_POLICY_KEY } from './policy.ts';
 import type { RuntimeHost } from './runtime-host.ts';
 import { PROJECT_ROLES, type OrgRole, type ProjectRole, type ServerStore, type UserRecord } from './store/types.ts';
 
@@ -41,14 +41,26 @@ const str = (v: unknown, name: string): string => { if (typeof v !== 'string' ||
 const need = (user: UserRecord, role: OrgRole, what: string) => { if (ROLE_RANK[user.role] < ROLE_RANK[role]) throw new PolicyError(`Only ${role === 'admin' ? 'owners and admins' : `${role}s and above`} can ${what}.`, 403, 'forbidden'); };
 
 export async function viewFor(ctx: RpcContext, user: UserRecord): Promise<AccessView> {
-  return accessView(user, await ctx.store.projectAccessFor(user.id), await ctx.store.chatOwners());
+  const [projects, owners, policy] = await Promise.all([
+    ctx.store.projectAccessFor(user.id), ctx.store.chatOwners(user.id), readTeamPolicy(ctx.store),
+  ]);
+  return accessView(user, projects, owners, policy);
+}
+
+/** The person as the database knows them now, so a role change or revocation applies to the very next call, not the next sign-in. */
+async function currentUser(ctx: RpcContext, user: UserRecord): Promise<UserRecord> {
+  const fresh = await ctx.store.userById(user.id);
+  if (!fresh || fresh.status !== 'active') throw new PolicyError('Your access to this Muster Server was revoked.', 401, 'auth');
+  return fresh;
 }
 
 export async function dispatch(ctx: RpcContext, principal: Principal, command: unknown, input: unknown): Promise<unknown> {
-  const user = principal.user;
-  if (typeof command === 'string' && command.startsWith('server.')) return serverCommand(ctx, principal, command, (input && typeof input === 'object' ? input : {}) as Record<string, unknown>);
-  // The agent API speaks for one remote agent through these; nobody, admins included, may call them with a person's session.
   if (typeof command === 'string' && command.startsWith('project.remote.')) throw new PolicyError('These commands are only reachable through the remote agent API.', 403, 'forbidden');
+  if ((principal.session && principal.session.userId !== principal.user.id) || (principal.token && principal.token.userId !== principal.user.id))
+    throw new PolicyError('Account mismatch.', 403, 'forbidden');
+  const user = await currentUser(ctx, principal.user);
+  principal = { ...principal, user };
+  if (typeof command === 'string' && command.startsWith('server.')) return serverCommand(ctx, principal, command, (input && typeof input === 'object' ? input : {}) as Record<string, unknown>);
   const cls = authorizeCommand(command, user.role);
   const name = command as string;
   // A folder path would be read on the server's disk: only a zip (or a catalog team) may be imported over the network.
@@ -61,6 +73,7 @@ export async function dispatch(ctx: RpcContext, principal: Principal, command: u
   const startedAt = new Date().toISOString();
   // The author of a document revision is who is signed in, never a name the client sends (`by` is for the runtime's own agents).
   if (name === 'work.docs.save' && input && typeof input === 'object') input = { ...(input as Record<string, unknown>), by: user.displayName || user.username };
+  if (name === 'project.tasks.verify' && input && typeof input === 'object') input = { ...(input as Record<string, unknown>), reviewer: user.displayName || user.username };
   const { effective } = await memoryPreferences(ctx.store, user.id);
   checkMemoryCommand(name, effective);
   const output = await memoryAccess.run({ account: user.id, engine: effective }, () => ctx.runtime!.invoke(name, input));
@@ -107,6 +120,9 @@ async function afterCommand(ctx: RpcContext, user: UserRecord, command: string, 
 export async function grant(ctx: RpcContext, actor: UserRecord, target: UserRecord, projectId: string, role: ProjectRole): Promise<void> {
   if (!(PROJECT_ROLES as readonly string[]).includes(role)) throw new PolicyError('Project role must be owner, editor or viewer.', 400, 'bad-input');
   const existing = (await ctx.store.projectAccessFor(target.id)).find(a => a.projectId === projectId);
+  if (target.role === 'viewer' && role !== 'viewer') throw new PolicyError('A viewer needs viewer access.', 403, 'forbidden');
+  if (actor.role === 'member' && actor.id !== target.id && !(existing?.role === 'editor' && role === 'viewer'))
+    throw new PolicyError('Project leads can only narrow existing editor access.', 403, 'forbidden');
   let memberId = existing?.memberId ?? null;
   if (ctx.runtime?.running) {
     try {
@@ -131,6 +147,7 @@ export async function ungrant(ctx: RpcContext, actor: UserRecord, target: UserRe
 
 /** The projects this user owns on the server (admins: every project). */
 async function ownedProjects(ctx: RpcContext, user: UserRecord): Promise<Set<string>> {
+  if (user.role === 'viewer') return new Set();
   if (RANK[user.role] >= RANK.admin) return new Set((await projectNames(ctx)).keys());
   return new Set((await ctx.store.projectAccessFor(user.id)).filter(a => a.role === 'owner').map(a => a.projectId));
 }
@@ -167,6 +184,15 @@ async function serverCommand(ctx: RpcContext, principal: Principal, command: str
         await ctx.audit.append({ actor: `user:${user.id}`, action: 'memory.account.changed', detail: { engine } });
         return memoryPreferences(ctx.store, user.id);
       }
+      case 'server.teamPolicy.get': return { ...(await readTeamPolicy(ctx.store)), canManage: ROLE_RANK[user.role] >= ROLE_RANK.admin };
+      case 'server.teamPolicy.set': {
+        need(user, 'admin', 'change team policy');
+        const policy = parseTeamPolicyInput(i);
+        await ctx.store.setMeta(TEAM_POLICY_KEY, JSON.stringify(policy));
+        ctx.bumpAccess();
+        await ctx.audit.append({ actor: `user:${user.id}`, action: 'team.policy.changed', target: 'server', detail: { ...policy } });
+        return { ...policy, canManage: true };
+      }
       case 'server.me': return { user: publicUser(user), server: { version: ctx.version, name: ctx.orgName() }, via: principal.via };
       case 'server.assistants.list': {
         if (!ctx.runtime?.running) return { assistants: [] };
@@ -190,7 +216,7 @@ async function serverCommand(ctx: RpcContext, principal: Principal, command: str
         const admin = RANK[user.role] >= RANK.admin, names = await projectNames(ctx), access = await ctx.store.projectAccessList(), users = new Map((await ctx.store.listUsers()).map(u => [u.id, u]));
         const mine = new Map(access.filter(a => a.userId === user.id).map(a => [a.projectId, a.role])), now = new Date().toISOString(), invites = await ctx.store.listInvites();
         return [...names].filter(([id]) => admin || mine.has(id)).map(([id, name]) => {
-          const role = admin ? 'owner' : mine.get(id)!, canManage = admin || role === 'owner';
+          const role = admin ? 'owner' : user.role === 'viewer' ? 'viewer' : mine.get(id)!, canManage = admin || role === 'owner';
           return { id, name, role, canManage, members: access.filter(a => a.projectId === id).map(a => ({ userId: a.userId, username: users.get(a.userId)?.username ?? '?', displayName: users.get(a.userId)?.displayName ?? '?', role: a.role, status: users.get(a.userId)?.status ?? 'active' })),
             invites: canManage ? invites.filter(inv => inv.projectId === id && !inv.usedAt && !inv.revokedAt && inv.expiresAt > now).map(({ tokenHash: _t, ...inv }) => ({ ...inv, status: 'pending' })) : [] };
         });
@@ -203,6 +229,8 @@ async function serverCommand(ctx: RpcContext, principal: Principal, command: str
           status: inv.revokedAt ? 'revoked' : inv.usedAt ? 'used' : inv.expiresAt <= now ? 'expired' : 'pending' }));
       }
       case 'server.invites.create': {
+        need(user, 'admin', 'invite new people');
+        if (i.role === 'viewer' && i.projectRole && i.projectRole !== 'viewer') throw new PolicyError('A viewer needs viewer access.', 400, 'bad-input');
         const projectId = typeof i.projectId === 'string' && i.projectId ? i.projectId : undefined, owned = await ownedProjects(ctx, user);
         if (projectId && !(await projectNames(ctx)).has(projectId)) throw new PolicyError(`No project "${projectId}".`, 404, 'not-found');
         const { invite, token } = await ctx.accounts.createInvite(user, { role: typeof i.role === 'string' ? i.role : undefined, expires: typeof i.expires === 'string' ? i.expires : undefined, note: typeof i.note === 'string' ? i.note : undefined,
@@ -242,7 +270,12 @@ async function serverCommand(ctx: RpcContext, principal: Principal, command: str
         const all = RANK[user.role] >= RANK.admin && i.all === true;
         return (await ctx.store.listTokens(all ? undefined : user.id)).map(({ tokenHash: _t, ...t }) => t);
       }
-      case 'server.tokens.create': { const r = await ctx.accounts.createToken(user, { userId: typeof i.userId === 'string' ? i.userId : undefined, name: typeof i.name === 'string' ? i.name : undefined, ttl: typeof i.ttl === 'string' ? i.ttl : undefined }); const { tokenHash: _t, ...rec } = r.record; return { token: r.token, record: rec }; }
+      case 'server.tokens.create': {
+        if (i.userId !== undefined && i.userId !== user.id) throw new PolicyError('Tokens can only be created for your own account.', 403, 'forbidden');
+        const r = await ctx.accounts.createToken(user, { name: typeof i.name === 'string' ? i.name : undefined, ttl: typeof i.ttl === 'string' ? i.ttl : undefined });
+        const { tokenHash: _t, ...rec } = r.record;
+        return { token: r.token, record: rec };
+      }
       case 'server.tokens.revoke': await ctx.accounts.revokeToken(user, str(i.id, 'id')); return { ok: true };
       case 'server.access.list': {
         need(user, 'admin', 'see project access');
@@ -250,19 +283,25 @@ async function serverCommand(ctx: RpcContext, principal: Principal, command: str
         return { projects: [...names].map(([id, name]) => ({ id, name })), access: await ctx.store.projectAccessList(typeof i.projectId === 'string' ? i.projectId : undefined) };
       }
       case 'server.access.set': {
+        need(user, 'member', 'change project access');
         const projectId = str(i.projectId, 'projectId');
         const isProjectOwner = (await ctx.store.projectAccessFor(user.id)).some(a => a.projectId === projectId && a.role === 'owner');
         if (RANK[user.role] < RANK.admin && !isProjectOwner) throw new PolicyError('Only admins or the project owner can share a project.', 403, 'forbidden');
         if (!(await projectNames(ctx)).has(projectId)) throw new PolicyError(`No project "${projectId}".`, 404, 'not-found');
         const target = await ctx.accounts.findUser(str(i.userId, 'userId'));
+        if (user.role === 'member' && target.id === user.id) throw new PolicyError('You cannot change your own grant.', 403, 'forbidden');
         await grant(ctx, user, target, projectId, str(i.role, 'role') as ProjectRole);
         return { ok: true };
       }
       case 'server.access.remove': {
+        need(user, 'member', 'remove project access');
         const projectId = str(i.projectId, 'projectId');
         const isProjectOwner = (await ctx.store.projectAccessFor(user.id)).some(a => a.projectId === projectId && a.role === 'owner');
         if (RANK[user.role] < RANK.admin && !isProjectOwner) throw new PolicyError('Only admins or the project owner can change project access.', 403, 'forbidden');
-        await ungrant(ctx, user, await ctx.accounts.findUser(str(i.userId, 'userId')), projectId);
+        const target = await ctx.accounts.findUser(str(i.userId, 'userId'));
+        if (user.role === 'member' && (await ctx.store.projectAccessFor(target.id)).some(a => a.projectId === projectId && a.role === 'owner'))
+          throw new PolicyError('Only administrators can remove project owners.', 403, 'forbidden');
+        await ungrant(ctx, user, target, projectId);
         return { ok: true };
       }
       case 'server.cost': {
