@@ -8,6 +8,8 @@ import { assertWorkerCommand, workerSchema } from './hosted-workers.ts';
 import { decisionInput, evidenceDetail, govRead, reviewRead, stageOf, type ReviewRead } from './hosted-review.ts';
 import { blockers, conflictsAmong, currentFindings } from './task-conflicts.ts';
 import { credential, dependencies, dispatchLease, lease, leaseSchema, type DispatchResult } from './task-leases.ts';
+import { costOutcomes } from './cost-outcomes.ts';
+import { parseUsage, recordUsage, usageSchema } from './task-usage.ts';
 import { migrationSchema } from './task-migration.ts';
 
 // One server database per organisation. Never use the editable display name as an identity.
@@ -21,6 +23,8 @@ CREATE TABLE IF NOT EXISTS hosted_task_projects (
   org_id uuid NOT NULL REFERENCES hosted_task_org(id), project_id text NOT NULL,
   PRIMARY KEY(org_id, project_id)
 );
+-- Mirrors the desktop project's archived flag so workers stop claiming from an archived project.
+ALTER TABLE hosted_task_projects ADD COLUMN IF NOT EXISTS paused boolean NOT NULL DEFAULT false;
 CREATE TABLE IF NOT EXISTS hosted_task_intents (
   org_id uuid NOT NULL REFERENCES hosted_task_org(id), project_id text PRIMARY KEY,
   creator text NOT NULL REFERENCES users(id)
@@ -37,7 +41,8 @@ CREATE TABLE IF NOT EXISTS hosted_task_history (
 CREATE INDEX IF NOT EXISTS hosted_task_activity ON hosted_task_history(org_id,project_id,ordinal DESC);
 ${leaseSchema}
 ${migrationSchema}
-${workerSchema}`;
+${workerSchema}
+${usageSchema}`;
 
 type Input = Record<string, unknown>;
 const changesMarker = 'Changes requested:';
@@ -68,6 +73,8 @@ async function assign(db: PoolClient, project: string, value: unknown): Promise<
 
 export class HostedTasks {
   constructor(private readonly pool: Pool) {}
+  /** Admin report: cost per accepted outcome over every PostgreSQL project (see cost-outcomes.ts). */
+  costOutcomes(options: { by: 'project' | 'person'; since?: string | null }) { return costOutcomes(this.pool, options); }
   async reserve(project: string, actor: string) {
     const result = await this.pool.query(`INSERT INTO hosted_task_intents(org_id,project_id,creator)
       SELECT id,$1,$2 FROM hosted_task_org`, [project,actor]);
@@ -99,6 +106,19 @@ export class HostedTasks {
       try { await this.enroll(row.project_id); }
       catch { console.warn('A PostgreSQL task project remains pending enrollment.'); }
     }
+  }
+  /** Archive and restore pause and resume the workers of a project this store owns. Idempotent. */
+  async setPaused(project: string, paused: boolean) {
+    await this.pool.query('UPDATE hosted_task_projects SET paused=$2 WHERE project_id=$1',[project,paused]);
+  }
+  /** The ticket half of the archive/delete preview, in the shape the desktop runtime returns. */
+  async impact(project: string, principal: Principal) {
+    const tasks = (await this.run(project,principal,'project.tasks.list',{projectId:project}) as {items:ProjectTaskView[]}).items;
+    const running = (t: ProjectTaskView) => t.state==='running' || t.state==='needs-input';
+    const open = (t: ProjectTaskView) => !['verified','cancelled','implemented'].includes(t.state);
+    const sorted = [...tasks.filter(running),...tasks.filter(t => !running(t))];
+    return { total:tasks.length, running:tasks.filter(running).length, open:tasks.filter(open).length,
+      items:sorted.slice(0,50).map(t => ({id:t.id,title:t.title,status:t.status})) };
   }
   async owns(project: string) {
     // A single snapshot covers both old enrollments and the new pending state.
@@ -215,7 +235,7 @@ async function execute(db: PoolClient, scope: [string,string], principal: Princi
   const dispatch = command==='project.tasks.dispatch', verify = command==='project.tasks.verify';
   // Sending a reviewed task back for correction is a review decision: same human, independent reviewer rule.
   const reopen = command==='project.tasks.setState';
-  if (dispatch ? typeof input.action!=='string' || !['claim','ack','heartbeat','complete'].includes(input.action) :
+  if (dispatch ? typeof input.action!=='string' || !['claim','ack','heartbeat','complete','usage'].includes(input.action) :
       !verify && !reopen && !['project.tasks.add','project.tasks.create','project.tasks.edit','project.tasks.addEvidence'].includes(command))
     throw new PolicyError('Unsupported operation for PostgreSQL tasks.',409,'unsupported');
   const binding = dispatch || verify || reopen ? await credential(db,principal) : '';
@@ -295,10 +315,18 @@ async function execute(db: PoolClient, scope: [string,string], principal: Princi
       if (patch.acceptance !== undefined) record.acceptance = patch.acceptance === '' ? '' : text(patch.acceptance,4000);
     } else {
       if (dispatch) {
-        fields(input,[...common,'id','revision','action',...(input.action==='claim'?[]:['leaseId']),...(input.action==='complete'?['entries']:[])]);
+        fields(input,[...common,'id','revision','action',...(input.action==='claim'?[]:['leaseId']),...(input.action==='complete'?['entries']:[]),...(input.action==='complete' || input.action==='usage'?['usage']:[])]);
+        // What a run cost is attributed to the lease it ran under. It never changes the ticket and never says whether the work was accepted.
+        const spent = input.action==='usage' || input.usage!==undefined ? parseUsage(input.usage) : null;
+        if (input.action==='usage') {
+          if (record.owner.kind!=='user' || record.owner.id!==actor) throw new PolicyError('Only the assignee may report usage.',403,'forbidden');
+          const recorded = await recordUsage(db,scope,record.id,record.revision,String(input.leaseId),binding,actor,requestId,spent!,true);
+          return {phase:'usage',recorded};
+        }
         record.ready=await ready(record);
         const result = await dispatchLease(db,scope,record,input,binding,actor,requestId);
         if (result) return result;
+        if (spent) await recordUsage(db,scope,record.id,record.revision,String(input.leaseId),binding,actor,requestId,spent,true,true);
         record.state='review';
         record.status='implemented';
       } else fields(input,[...common,'id','revision','entries']);

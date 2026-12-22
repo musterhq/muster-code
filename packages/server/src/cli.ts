@@ -16,6 +16,7 @@ import { publicUser } from './auth/accounts.ts';
 import { openServerStore } from './store/sqlite.ts';
 import { databaseLocation, cleanOrgName, defaultConfig, DEFAULT_PORT, isLoopback, paths, readConfig, resolveDataDir, validateBind, writeConfig, type ServerConfig } from './config.ts';
 import { verifyLedger } from './cost.ts';
+import { renderOutcomes, type OutcomeReport } from './store/cost-outcomes.ts';
 import { parseDuration } from './auth/tokens.ts';
 import { PolicyError } from './policy.ts';
 import { dispatch, type RpcContext } from './rpc.ts';
@@ -102,6 +103,7 @@ Remote agents (G28)
 
 Reports
   cost report [--since 30d|2026-09-01] [--by user|project|model]
+  cost outcomes [--since 30d|2026-09-01] [--by project|person] [--json]   cost per ACCEPTED outcome (PostgreSQL projects; admin)
   audit verify | audit list [--limit N]
 
 Environment: MUSTER_SERVER_DATABASE_URL (optional PostgreSQL connection string), MUSTER_SERVER_DATA_DIR (default ~/.muster-server), MUSTER_SERVER_SECRET_KEY (instead of keys/secret.key).
@@ -509,7 +511,13 @@ async function cmdAdmin(p: Parsed, dataDir: string) {
         throw new UsageError(`Unknown: connectors ${sub}`);
       }
       case 'cost': {
-        if (sub && sub !== 'report') throw new UsageError('Usage: cost report [--since 30d] [--by user|project|model]');
+        if (sub === 'outcomes') {
+          const by = flag(p, 'by') ?? 'project';
+          if (by !== 'project' && by !== 'person') throw new UsageError('--by must be project or person.');
+          const r = await call('server.cost.outcomes', { by, ...(flag(p, 'since') ? { since: since(flag(p, 'since')) } : {}) }) as OutcomeReport;
+          return out(renderOutcomes(r), r);
+        }
+        if (sub && sub !== 'report') throw new UsageError('Usage: cost report [--since 30d] [--by user|project|model] | cost outcomes [--since 30d] [--by project|person]');
         const by = flag(p, 'by') ?? 'user';
         if (!['user', 'project', 'model'].includes(by)) throw new UsageError('--by must be user, project or model.');
         const r = await call('server.cost', { since: since(flag(p, 'since') ?? '30d'), by }) as { lines: Array<Record<string, unknown>>; totals: Record<string, unknown>; unattributed: number; ledger: { ok: boolean; entries: number } };

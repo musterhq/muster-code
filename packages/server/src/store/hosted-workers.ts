@@ -66,7 +66,7 @@ const MAX_TTL_MS = 90 * 86_400_000;
 const PER_PERSON_ACTIVE = 3;
 const CANDIDATES = 8;
 /** What a worker may call. Everything else is refused before any database work. */
-export const WORKER_COMMANDS = ['worker.me', 'worker.claimNext', 'worker.ack', 'worker.heartbeat', 'worker.complete', 'worker.history'] as const;
+export const WORKER_COMMANDS = ['worker.me', 'worker.claimNext', 'worker.ack', 'worker.heartbeat', 'worker.complete', 'worker.usage', 'worker.history'] as const;
 export type WorkerCommand = typeof WORKER_COMMANDS[number];
 
 type Input = Record<string, unknown>;
@@ -180,7 +180,7 @@ export class HostedWorkers {
    */
   async handle(principal: Principal, command: unknown, raw: unknown) {
     if (principal.via !== 'worker' || !principal.worker) return forbid('Not a worker credential.');
-    if (typeof command !== 'string' || !(WORKER_COMMANDS as readonly string[]).includes(command)) return forbid('Workers may only claim, acknowledge, heartbeat and complete tasks.');
+    if (typeof command !== 'string' || !(WORKER_COMMANDS as readonly string[]).includes(command)) return forbid('Workers may only claim, acknowledge, heartbeat, report usage on and complete tasks.');
     const input = (raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}) as Input;
     const w = principal.worker.id;
     if (command === 'worker.me') return this.tx(async db => {
@@ -251,6 +251,7 @@ export class HostedWorkers {
         SELECT l.project_id,l.task_id,l.revision,l.priority,l.seq FROM hosted_task_latest l
         LEFT JOIN hosted_task_leases s ON s.org_id=l.org_id AND s.project_id=l.project_id AND s.task_id=l.task_id
         WHERE l.org_id=$1 AND l.project_id=p.project_id AND l.state='todo' AND l.owner_id=$3
+          AND NOT EXISTS (SELECT 1 FROM hosted_task_projects hp WHERE hp.org_id=l.org_id AND hp.project_id=l.project_id AND hp.paused)
           AND NOT EXISTS (SELECT 1 FROM unnest(l.deps) d WHERE NOT EXISTS (SELECT 1 FROM hosted_task_latest v
             WHERE v.org_id=l.org_id AND v.project_id=l.project_id AND v.task_id=d::uuid AND v.state='verified'))
           AND (s.task_id IS NULL OR s.completed OR (s.ack_id IS NULL AND s.expires_at<=clock_timestamp() AND (s.revision<>l.revision OR s.attempts<5)))
@@ -280,8 +281,8 @@ export class HostedWorkers {
 export async function assertWorkerCommand(db: PoolClient, principal: Principal, project: string, command: string, input: Input) {
   if (principal.via !== 'worker') return;
   const id = principal.worker?.id;
-  if (command !== 'project.tasks.dispatch' && command !== 'project.tasks.get') forbid('Workers may only claim, acknowledge, heartbeat and complete tasks.');
-  if (command === 'project.tasks.dispatch' && !['claim', 'ack', 'heartbeat', 'complete'].includes(String(input.action))) forbid('Unsupported worker operation.');
+  if (command !== 'project.tasks.dispatch' && command !== 'project.tasks.get') forbid('Workers may only claim, acknowledge, heartbeat, report usage on and complete tasks.');
+  if (command === 'project.tasks.dispatch' && !['claim', 'ack', 'heartbeat', 'complete', 'usage'].includes(String(input.action))) forbid('Unsupported worker operation.');
   const ok = id && (await db.query(`SELECT 1 FROM hosted_workers WHERE id=$1 AND service_user_id=$2 AND $3=ANY(project_ids) AND 'dispatch'=ANY(capabilities)
     AND revoked_at IS NULL AND expires_at>clock_timestamp() FOR SHARE`, [id, principal.user.id, project])).rowCount;
   if (!ok) forbid('This worker is not scoped to that project.');

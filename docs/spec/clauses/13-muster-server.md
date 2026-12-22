@@ -118,6 +118,11 @@ Boundaries:
 | [MUS-SPEC-13-1229S](13-muster-server.md#mus-spec-13-1229s) | A worker cannot forge the reviewer marker. | [`Conflicting findings: a worker cannot forge the reviewer marker, and findings about different sources never conflict`](../../../packages/server/tests/worker-conflicts.test.ts) |
 | [MUS-SPEC-13-1229T](13-muster-server.md#mus-spec-13-1229t) | Worker history resumes from a durable cursor. | [`Worker history: pages are repeatable, a crash or a dropped connection resumes from the durable cursor, and no ordinal is applied twice`](../../../packages/server/tests/worker-history.test.ts) |
 | [MUS-SPEC-13-1229U](13-muster-server.md#mus-spec-13-1229u) | Worker command line: private token file, allow-listed command, no leaks. | [`muster-server worker run: a real command, a token file that must be private, no token on the command line or in any output`](../../../packages/server/tests/worker-cli.test.ts) |
+| [MUS-SPEC-13-1233A](13-muster-server.md#mus-spec-13-1233a) | Cost attribution is bounded and server-validated. | [`Cost attribution: a worker reports usage only on its own live lease, bounded and validated, and can never claim a ticket was accepted`](../../../packages/server/tests/cost-outcomes.test.ts) |
+| [MUS-SPEC-13-1233B](13-muster-server.md#mus-spec-13-1233b) | Cost per accepted outcome, finance 50/46 flow. | [`Cost per accepted outcome: the finance 50 ordered / 46 received flow reports exact totals, rework and crashes separately, and counts only independently approved tickets`](../../../packages/server/tests/cost-outcomes.test.ts) |
+| [MUS-SPEC-13-1233C](13-muster-server.md#mus-spec-13-1233c) | Cost report is idempotent, admin-only and never invents an outcome. | [`Cost per accepted outcome: a repeated report is never counted twice, only an administrator reads the report, and a ticket nobody approved is never an outcome`](../../../packages/server/tests/cost-outcomes.test.ts) |
+| [MUS-SPEC-13-1233D](13-muster-server.md#mus-spec-13-1233d) | Worker runtime reports executor usage. | [`Worker runtime: the worker reports its executor's usage on complete, from the journal, and the server report picks it up`](../../../packages/server/tests/cost-outcomes.test.ts) |
+| [MUS-SPEC-13-1233E](13-muster-server.md#mus-spec-13-1233e) | Project lifecycle on a PostgreSQL-owned project. | [`Project lifecycle on a PostgreSQL-owned project: the impact preview counts the hosted tickets, delete is refused instead of orphaning them, and archive pauses the workers`](../../../packages/server/tests/convergence-lifecycle.test.ts) |
 | [MUS-SPEC-13-1077A](13-muster-server.md#mus-spec-13-1077a) | hosted setup reflects workspace access, provider readiness and organisation memory (#1077). | [`admins review setup and change optional team controls`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
 | [MUS-SPEC-13-1077B](13-muster-server.md#mus-spec-13-1077b) | employees can send without configuring a model (#1077). | [`members send with the default when policy is unavailable`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
 | [MUS-SPEC-13-1077C](13-muster-server.md#mus-spec-13-1077c) | the team policy follows the server without polling and never crosses people (#1077). | [`policy follows server events, focus and the signed-in person without polling`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
@@ -1352,4 +1357,59 @@ Boundaries:
 - Test: `packages/agent-app/tests/memory-run.test.ts::a reflection can be cancelled only by the person who started it, even when two people chose the same request id`
 - Environment: Node 24, memory domain with a fake engine.
 - Known gaps: A pin of existing behaviour (the id is already per person in the runtime); the hosted per-person prefix is 13-1232B.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1233a"></a>
+#### MUS-SPEC-13-1233A: Cost attribution is bounded and server-validated (cost per accepted outcome)
+
+- Precondition: A worker with an accepted lease on a PostgreSQL ticket; a second worker in the same project.
+- Action: The worker reports usage before accepting the lease, with out-of-range, mistyped, unknown or "accepted"/state fields, on a stale lease id, from the other worker, 100 times, and after the ticket reached review.
+- Expected result: Each refusal stores nothing (400/409/403/429). Valid reports are stored as whole millionths of a dollar against the credential that sent them, never against a name in the request. The ticket state never changes. The table refuses edits and deletes.
+- Test: `packages/server/tests/cost-outcomes.test.ts::Cost attribution: a worker reports usage only on its own live lease, bounded and validated, and can never claim a ticket was accepted`
+- Environment: Private socket PostgreSQL, real worker credentials over the real HTTP door; fake worker, no model, no bill.
+- Known gaps: Amounts are what the worker claims; the server has no bill to compare them with, so they are bounded (US$1000 a report, 100 reports a run) and not billing-verified.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1233b"></a>
+#### MUS-SPEC-13-1233B: Cost per accepted outcome, finance 50/46 flow (cost per accepted outcome)
+
+- Precondition: Five tickets on one PostgreSQL project: two straight approvals, one sent back once then approved, one whose worker crashed, one sent back and not redone; all costs reported by a fake worker.
+- Action: An administrator reads `server.cost.outcomes` (also by person and with a period).
+- Expected result: 3 accepted, 1 sent back, 1 crashed; total US$1.80, spend on accepted tickets US$1.50, cost per accepted outcome US$0.50, loaded US$0.60, wasted US$0.85 (rejected 0.65, crashed 0.20), rework inside accepted tickets US$0.55, 2 rework rounds, p50/p95 wall time to accepted. The report is labelled synthetic. A future period holds nothing.
+- Test: `packages/server/tests/cost-outcomes.test.ts::Cost per accepted outcome: the finance 50 ordered / 46 received flow reports exact totals, rework and crashes separately, and counts only independently approved tickets`
+- Environment: Private socket PostgreSQL, fake worker over HTTP, a human review decision through the normal RPC.
+- Known gaps: All figures are synthetic. A crash before the first report loses that run's spend. Runs sent back before the lease history existed (migrated tickets) have no usage. Wall time includes waiting for the human.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1233c"></a>
+#### MUS-SPEC-13-1233C: Cost report is idempotent, admin-only and never invents an outcome (cost per accepted outcome)
+
+- Precondition: A worker that retries its usage report and its complete; a member and a viewer.
+- Action: The worker repeats a usage report with the same request id, with the same id and different numbers, and repeats its complete. The ticket sits in review, then a person approves it. A member and a viewer ask for the report.
+- Expected result: The repeat is acknowledged as not recorded; different numbers are a 409; the repeated complete adds nothing. In review the report shows spend but zero accepted and no per-outcome figure; after approval it shows one outcome. Member and viewer get 403. A bad period or grouping is a 400.
+- Test: `packages/server/tests/cost-outcomes.test.ts::Cost per accepted outcome: a repeated report is never counted twice, only an administrator reads the report, and a ticket nobody approved is never an outcome`
+- Environment: Private socket PostgreSQL, real HTTP worker door and RPC.
+- Known gaps: The report covers PostgreSQL projects only; desktop SQLite projects are in the turn Ledger report (`cost report`).
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1233d"></a>
+#### MUS-SPEC-13-1233D: Worker runtime reports executor usage (cost per accepted outcome)
+
+- Precondition: A real worker runtime with an executor that reports usage for two tickets.
+- Action: The worker runs both tickets to completion.
+- Expected result: The usage is journaled with the evidence, sent on complete, stored once per run and shown in the report as synthetic spend; neither ticket counts as accepted.
+- Test: `packages/server/tests/cost-outcomes.test.ts::Worker runtime: the worker reports its executor's usage on complete, from the journal, and the server report picks it up`
+- Environment: Private socket PostgreSQL, in-process worker runtime, fake executor.
+- Known gaps: The command executor reports no usage (it runs no model); a real model executor is not built. Usage after a kill -9 between executing and complete relies on the journal and is not separately crash-tested.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1233e"></a>
+#### MUS-SPEC-13-1233E: Project lifecycle on a PostgreSQL-owned project (one source of truth for tickets)
+
+- Precondition: A PostgreSQL-owned project with one ticket being worked on by a worker and one waiting; the desktop runtime holds the project row but no tickets.
+- Action: An administrator previews, deletes, archives and restores the project.
+- Expected result: The preview counts the hosted tickets (total, running, open, items) and still takes chats from the runtime. Delete is refused with 409 `unsupported` and nothing changes. After archive a worker's claim answers idle and the waiting ticket stays todo; after restore the same worker claims it.
+- Test: `packages/server/tests/convergence-lifecycle.test.ts::Project lifecycle on a PostgreSQL-owned project: the impact preview counts the hosted tickets, delete is refused instead of orphaning them, and archive pauses the workers`
+- Environment: Private socket PostgreSQL, stub desktop runtime.
+- Known gaps: Delete of a PostgreSQL-owned project is refused, not purged (no PostgreSQL purge exists). The archived flag is mirrored into `hosted_task_projects.paused` by this command path only; a project archived by another route is not mirrored. A lease already held when the project is archived is not interrupted. Stats, events, export, handoff and activity query for such projects still answer 409 (see 11-cost/GAPS.md).
 - Evidence: UNVERIFIED

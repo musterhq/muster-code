@@ -22,6 +22,8 @@ export interface RunRecord {
   projectId?: string; taskId?: string; revision?: number; leaseId?: string; title?: string; acceptance?: string;
   /** Bounded evidence the executor produced; kept until the server has confirmed it. */
   entries?: string[]; workDir?: string; reason?: string;
+  /** What the run spent, kept with the evidence so a crash between 'executed' and 'completed' still reports it once. */
+  usage?: { provider: string; model: string; inputTokens: number; outputTokens: number; costUsd: number; durationMs: number; synthetic?: boolean };
   /** Labels only. Nothing is scheduled from them. */
   createdWallMs: number; updatedWallMs: number;
 }

@@ -282,6 +282,7 @@ each turn (a person in the web UI, or a connector and the linked person), so cos
 
 ```sh
 muster-server cost report --since 30d --by user        # or --by project, --by model
+muster-server cost outcomes --since 30d --by project   # cost per ACCEPTED outcome (PostgreSQL projects); or --by person
 muster-server audit verify                             # the server's audit chain and the turn Ledger chain
 ```
 
@@ -375,6 +376,7 @@ Copies are consistent (`VACUUM INTO`), the folder is `0700` and the files `0600`
 | `token create [--user --name --ttl] \| list \| revoke <id>` | API tokens |
 | `connectors list \| types \| add \| test \| enable \| disable \| remove \| route \| unroute \| link \| events \| import-gateway` | Connectors |
 | `cost report [--since --by user\|project\|model]` | Usage and cost |
+| `cost outcomes [--since --by project\|person]` | Cost per accepted outcome: tickets accepted by a person, sent back, crashed; spend, wasted spend, p50/p95 wall time. Worker-reported, not billing-verified; labelled synthetic when any usage came from a fake worker |
 | `task-storage plan \| apply \| verify \| status \| recover \| rollback` | Move one project's tasks to or from PostgreSQL (offline, administrator) |
 | `projects list \| show`, `tasks list \| show \| create \| state \| assign \| start \| comment`, `roster list \| add \| pause \| resume \| remove`, `approvals …`, `ledger` | The work layer on the running server (your token's role and project grants apply) |
 | `org teams \| export \| import \| preview \| pending \| activate`, `backups list \| run \| restore \| settings` | Org packages and backups |

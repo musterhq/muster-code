@@ -503,6 +503,18 @@ async function serverCommand(ctx: RpcContext, principal: Principal, command: str
           projectNames: await projectNames(ctx), connectorNames: new Map((await ctx.store.listConnectors()).map(c => [c.id, c.name])) });
         return mine ? { ...report, lines: report.lines.filter(l => l.key === user.id), by: 'user' } : report;
       }
+      case 'server.cost.outcomes': {
+        need(user, 'admin', 'read the cost per accepted outcome');
+        const tasks = ctx.store.hostedTasks;
+        if (!tasks) throw new PolicyError('Cost per accepted outcome needs PostgreSQL task storage.', 400, 'bad-input');
+        if (i.by !== undefined && i.by !== 'project' && i.by !== 'person') throw new PolicyError('by must be project or person.', 400, 'bad-input');
+        if (i.since !== undefined && i.since !== null && (typeof i.since !== 'string' || !/^\d{4}-\d{2}-\d{2}/.test(i.since) || Number.isNaN(Date.parse(i.since)))) throw new PolicyError('since must be an ISO date.', 400, 'bad-input');
+        const by = i.by === 'person' ? 'person' : 'project';
+        const report = await tasks.costOutcomes({ by, since: typeof i.since === 'string' ? new Date(i.since).toISOString() : null });
+        const names = by === 'project' ? await projectNames(ctx) : new Map((await ctx.store.listUsers()).map(u => [u.id, `${u.displayName} (@${u.username})`]));
+        for (const line of report.lines) line.label = names.get(line.key) ?? line.key;
+        return report;
+      }
       case 'server.audit.list': need(user, 'admin', 'read the audit log'); return ctx.store.listAudit(typeof i.limit === 'number' ? i.limit : 200);
       case 'server.audit.verify': need(user, 'admin', 'verify the audit log'); return ctx.audit.verify();
       case 'server.mcp.status': { const m = ctx.hostedMcp; return { enabled: m ? await m.isEnabled() : false, canManage: RANK[user.role] >= RANK.admin }; }
