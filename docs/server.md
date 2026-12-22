@@ -124,6 +124,8 @@ The example puts Caddy in front for automatic HTTPS. The container keeps everyth
 first start from `MUSTER_SERVER_OWNER_PASSWORD_FILE`. Inside the container the server binds `0.0.0.0` and answers only to
 `MUSTER_SERVER_ALLOWED_HOSTS`.
 
+See [Kubernetes (user-managed)](deploy-kubernetes.md) for a reference manifest, which keeps one writer, and for choosing between a laptop, a Docker host and a cluster.
+
 ### TLS behind Caddy or nginx
 
 The recommended setup is to keep the default `127.0.0.1` bind and terminate TLS in a reverse proxy on the same machine:
