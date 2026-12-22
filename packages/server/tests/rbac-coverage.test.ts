@@ -15,7 +15,7 @@ const RANK: Record<OrgRole, number> = { viewer: 1, member: 2, admin: 3, owner: 4
 const denied = (fn: () => unknown, code = 'forbidden') => assert.throws(fn, (e: PolicyError) => e instanceof PolicyError && e.code === code);
 const deniedAsync = (p: Promise<unknown>) => assert.rejects(p, (e: PolicyError) => e instanceof PolicyError && e.status === 403);
 
-// Spec: MUS-SPEC-13-1222A (docs/spec/clauses/13-muster-server.md#mus-spec-13-1222a)
+// Spec: MUS-SPEC-13-1223A (docs/spec/clauses/13-muster-server.md#mus-spec-13-1223a)
 test('every runtime command has a pinned class, and the role matrix follows the class for all four roles', () => {
   const pinned = JSON.parse(readFileSync(new URL('./fixtures/command-classes.json', import.meta.url), 'utf8')) as Record<string, CommandClass>;
   const actual: Record<string, CommandClass> = {};
@@ -36,7 +36,7 @@ test('every runtime command has a pinned class, and the role matrix follows the 
   }
 });
 
-// Spec: MUS-SPEC-13-1222B (docs/spec/clauses/13-muster-server.md#mus-spec-13-1222b)
+// Spec: MUS-SPEC-13-1223B (docs/spec/clauses/13-muster-server.md#mus-spec-13-1223b)
 test('commands that change server-wide connections, credentials or tools are administrator-only, never plain member writes', () => {
   const adminOnly = COMMAND_NAMES.filter(name => /^(remote\.|forge\.|checkout\.|orgs\.)/.test(name) || [
     'office.runtime.download', 'office.runtime.remove', 'office.libraries.remove', 'dictation.config.set', 'models.policy.setContextWindow',
@@ -68,7 +68,7 @@ const owners = new Map([['c-mine', 'member'], ['c-other', 'someone']]);
 const memberView = () => accessView(user('member'), grants, owners);
 const cls = (name: string) => classifyCommand(name) as CommandClass;
 
-// Spec: MUS-SPEC-13-1222C (docs/spec/clauses/13-muster-server.md#mus-spec-13-1222c)
+// Spec: MUS-SPEC-13-1223C (docs/spec/clauses/13-muster-server.md#mus-spec-13-1223c)
 test('resource ids under any field name are checked: another project or person is refused, the member\'s own is allowed', () => {
   const v = memberView();
   const must = (name: string, input: unknown) => denied(() => authorizeResource(v, name, cls(name), input, snapshot), 'forbidden');
@@ -139,7 +139,7 @@ const answers: Record<string, unknown> = {
   'ci.repair.list': [{ id: 'ci-secret', folderId: 'f-secret', number: 1 }, { id: 'ci-shared', folderId: 'f-shared', number: 2 }],
 };
 
-// Spec: MUS-SPEC-13-1222D (docs/spec/clauses/13-muster-server.md#mus-spec-13-1222d)
+// Spec: MUS-SPEC-13-1223D (docs/spec/clauses/13-muster-server.md#mus-spec-13-1223d)
 test('list commands return only what the person may see', async t => {
   const { call } = await server(t, answers);
   assert.deepEqual((await call('member', 'artifacts.canvas.list')).canvases.map((c: { id: string }) => c.id), ['cv-shared-chat', 'cv-view-chat', 'cv-shared-folder', 'cv-mine']);
@@ -155,7 +155,7 @@ test('list commands return only what the person may see', async t => {
   assert.equal((await call('admin', 'stashes.list')).stashes.length, stashes.length);
 });
 
-// Spec: MUS-SPEC-13-1222E (docs/spec/clauses/13-muster-server.md#mus-spec-13-1222e)
+// Spec: MUS-SPEC-13-1223E (docs/spec/clauses/13-muster-server.md#mus-spec-13-1223e)
 test('commands that name a canvas, comparison, stash, message or repair by id resolve its owner and refuse when it is not the person\'s', async t => {
   const { call, calls } = await server(t, answers);
   for (const id of ['cv-secret-chat', 'cv-secret-folder', 'cv-orphan', 'cv-unknown']) {
@@ -182,7 +182,7 @@ test('commands that name a canvas, comparison, stash, message or repair by id re
   await call('member', 'ci.repair.stop', { id: 'ci-shared' });
 });
 
-// Spec: MUS-SPEC-13-1222F (docs/spec/clauses/13-muster-server.md#mus-spec-13-1222f)
+// Spec: MUS-SPEC-13-1223F (docs/spec/clauses/13-muster-server.md#mus-spec-13-1223f)
 test('a viewer, a member and a revoked person are each held to their own access on the same request', async t => {
   const { call, store } = await server(t, answers);
   await deniedAsync(call('viewer', 'artifacts.canvas.update', { id: 'cv-shared-chat', content: 'x' }));
@@ -200,7 +200,7 @@ test('a viewer, a member and a revoked person are each held to their own access 
   await assert.rejects(call('member', 'artifacts.canvas.get', { id: 'cv-shared-chat' }), { status: 401 });
 });
 
-// Spec: MUS-SPEC-13-1222G (docs/spec/clauses/13-muster-server.md#mus-spec-13-1222g)
+// Spec: MUS-SPEC-13-1223G (docs/spec/clauses/13-muster-server.md#mus-spec-13-1223g)
 test('live events carrying an object, a list of ids or server configuration reach only the people who may see them', () => {
   const v = memberView(), admin = accessView(user('admin'), [], new Map());
   const send = (view: typeof v, event: unknown) => filterEvent(view, event as never, snapshot);
