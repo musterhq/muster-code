@@ -22,7 +22,7 @@ export function safeJoin(root: string, ...parts: string[]): string {
 
 /** A file name derived from free text: NFC, no separators or control characters, at most 120 UTF-8 bytes, never empty. */
 export function safeName(text: string): string {
-  let name = text.normalize('NFC').replace(/[\\/\0-\u001f\u007f:*?"<>|]/g, ' ').replace(/\s+/g, ' ').trim().replace(/^\.+/, '');
+  let name = text.normalize('NFC').replace(/[\\/\0-\u001f\u007f:*?"<>|]/g, ' ').replace(/\s+/g, ' ').split(' ').filter(word => !/^\.+$/.test(word)).join(' ').trim().replace(/^\.+/, '');
   while (Buffer.byteLength(name) > 120) name = name.slice(0, -1);
   return name.trim() || 'untitled';
 }

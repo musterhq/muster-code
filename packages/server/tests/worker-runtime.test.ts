@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
+import * as realFs from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
+import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { ReceiptJournal } from '../src/worker/journal.ts';
+import { FakeExecutor } from '../src/worker/executor.ts';
+import { ReceiptJournal, type FsOps } from '../src/worker/journal.ts';
+import { WorkerRuntime } from '../src/worker/runtime.ts';
+import { HttpTransport } from '../src/worker/transport.ts';
 import { effects, inProcess, scratch, skip, startWorker, until, workspace, type Workspace } from './worker-harness.ts';
 
 const expire = (w: Workspace, taskId: string) => w.db.query("UPDATE hosted_task_leases SET expires_at=clock_timestamp()-interval '1 second' WHERE task_id=$1", [taskId]);
@@ -164,4 +170,72 @@ test('Worker runtime: revoking the credential stops a running ticket; pausing st
   await w.call('server.workers.resume', { id: second.worker.id }, w.adminSession);
   await until(async () => (await w.task(p, next.id)).state === 'review', 15_000, 'work after resume');
   b.runtime.stop(); await running;
+});
+
+const fullDisk = (fails: (content: string) => boolean, state: { on: boolean }): FsOps => ({ ...realFs, async open(path: any, flags: any, mode: any) {
+  const handle = await realFs.open(path, flags, mode);
+  if (String(path).endsWith('.tmp')) {
+    const write = handle.writeFile.bind(handle);
+    (handle as any).writeFile = async (data: any, options: any) => {
+      if (state.on && fails(String(data))) throw Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC' });
+      return write(data, options);
+    };
+  }
+  return handle;
+} }) as FsOps;
+
+// Spec: MUS-SPEC-13-WORKER2
+test('Worker runtime: a full disk never runs a ticket without a receipt, never loses a valid receipt, and never re-runs after recovery', async t => {
+  if (skip(t)) return;
+  const w = await workspace(t), dir = scratch(t);
+  const p = await w.project('Disk');
+  const lead = await w.person('lead', 'member'); await w.grant(p, lead, 'editor');
+  const asLead = await w.session('lead');
+  const { token, worker } = await w.createWorker('Disk worker', [p], { maxActive: 2 });
+  const owner = { id: worker.serviceUserId };
+  const noTemp = async () => assert.deepEqual((await readdir(join(dir, 'journal'))).filter(n => n.endsWith('.tmp')), [], 'no torn temporary files are left behind');
+
+  // 1. The disk fills before the "executing" receipt can be written: the executor must not run.
+  const first = await w.add(p, asLead, 'Prüfung Lieferschein 日本語 ✓', owner);
+  const state = { on: true };
+  const fs1 = fullDisk(content => content.includes('"phase":"executing"'), state);
+  const a = inProcess(w, token, dir, { idleExit: false });
+  (a as any).runtime = new WorkerRuntime({ transport: new HttpTransport(w.gateway, token), executor: new FakeExecutor(a.effectsFile), journal: new ReceiptJournal(join(dir, 'journal'), fs1),
+    workRoot: join(dir, 'work'), maxIdleMs: 100, heartbeatMs: 300 });
+  const running1 = a.runtime.run();
+  await new Promise(r => setTimeout(r, 1_500));
+  a.runtime.stop(); await running1;
+  assert.equal(effects(a.effectsFile).size, 0, 'nothing ran without its receipt');
+  const kept = (await a.journal.list()).records;
+  assert.deepEqual(kept.map(r => r.phase), ['acked'], 'the last valid receipt survived the failed write intact');
+  await noTemp();
+  // Disk space returns; a restart picks the receipt up and runs the ticket once. The artifact is named from the Unicode title.
+  const b = inProcess(w, token, dir, { maxIdleMs: 100 });
+  assert.equal(await b.runtime.run(), 'idle');
+  assert.equal(effects(b.effectsFile).get(first.id), 1);
+  assert.equal((await w.task(p, first.id)).state, 'review');
+  assert.equal(readFileSync(join(dir, 'work', first.id, kept[0]!.runId, 'Prüfung Lieferschein 日本語 ✓.txt'), 'utf8'), 'Prüfung Lieferschein 日本語 ✓\n');
+
+  // 2. The disk fills after the ticket ran, before its result could be journaled: the artifact is intact, the state is recoverable,
+  //    and a restart treats the outcome as unknown instead of running it again.
+  const second = await w.add(p, asLead, 'Second ticket', owner);
+  const full = { on: true };
+  const log: string[] = [];
+  const c = new WorkerRuntime({ transport: new HttpTransport(w.gateway, token), executor: new FakeExecutor(b.effectsFile), workRoot: join(dir, 'work'), maxIdleMs: 100, heartbeatMs: 300,
+    journal: new ReceiptJournal(join(dir, 'journal'), fullDisk(content => content.includes('"phase":"executed"'), full)), log: (event, detail) => { if (event === 'journal-failed') log.push(String(detail?.error)); } });
+  const running2 = c.run();
+  await until(() => log.length >= 4, 15_000, 'the result write to be retried and given up');
+  c.stop(); await running2;
+  assert.equal(effects(b.effectsFile).get(second.id), 1);
+  const stranded = (await b.journal.list()).records;
+  assert.deepEqual(stranded.map(r => r.phase), ['executing']);
+  assert.equal(readFileSync(join(stranded[0]!.workDir!, 'Second ticket.txt'), 'utf8'), 'Second ticket\n', 'the artifact is valid');
+  await noTemp();
+  assert.equal((await w.task(p, second.id)).state, 'running', 'the server was never told it was done');
+  const d = inProcess(w, token, dir, { maxIdleMs: 100 });
+  await d.runtime.run();
+  assert.equal(effects(b.effectsFile).get(second.id), 1, 'still exactly one execution after recovery');
+  assert.deepEqual((await b.journal.list()).records.map(r => r.phase), ['unknown-outcome']);
+  await expire(w, second.id);
+  assert.equal((await w.task(p, second.id)).state, 'needs-input');
 });
