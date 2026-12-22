@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { RuntimeHost } from '../src/runtime-host.ts';
-import { memoryAccess } from '../src/memory-policy.ts';
+import { checkMemoryCommand, memoryAccess, privateAccount } from '../src/memory-policy.ts';
 import { dispatch, type RpcContext } from '../src/rpc.ts';
 import { SqliteServerStore } from '../src/store/sqlite.ts';
 import { AuditLog } from '../src/audit.ts';
@@ -122,4 +122,56 @@ test('runtime host carries each memory decision through asynchronous work', asyn
   const scopes = await Promise.all([read('a'), read('b')]) as {account:string; engine:string}[];
   assert.deepEqual(scopes.map(({account,engine}) => ({account,engine})), [{account: scopeOf('a'), engine: 'local'}, {account: scopeOf('b'), engine: 'auto'}]);
   assert.deepEqual(await runtime.invoke('memory.status', {}), {account: '', engine: 'off'});
+});
+
+// Spec: MUS-SPEC-11-1225F (docs/spec/clauses/11-memory.md#mus-spec-11-1225f)
+test('publishing and withdrawing workspace memory is audited without the memory text', async t => {
+  const store = new SqliteServerStore(':memory:');
+  t.after(() => store.close());
+  await seedUsers(store);
+  await store.setProjectAccess({userId:'a', projectId:'one', role:'editor', grantedBy:'admin', memberId:null, createdAt:''});
+  const snapshot = {projects:[{id:'one', name:'one', folderIds:['same']}], folders:[{id:'same'}], chats:[]};
+  const secretText = 'Quarterly budget is 4.2M SECRET-NOTE-TEXT';
+  const runtime = {running:true, snapshot:()=>snapshot, cachedSnapshot:()=>snapshot, invoke: async (command:string) => command === 'memory.share' ? {local:{id:'note-1', text:secretText}, hindsight:'skipped'} : {withdrawn:true}};
+  const ctx = {store, runtime, audit:new AuditLog(store)} as unknown as RpcContext;
+  const call = (command:string, input:object) => dispatch(ctx, {user:{id:'a'} as UserRecord, via:'token'}, command, input) as Promise<any>;
+  await call('memory.share', {projectId:'one', text:secretText});
+  await call('memory.unshare', {projectId:'one', id:'note-1'});
+  const entries = await store.iterateAudit();
+  const memory = entries.filter(row => /^memory\./.test(row.action));
+  assert.deepEqual(memory.map(row => [row.action, row.actor, row.target, row.detail]), [
+    ['memory.published', 'user:a', 'project:one', {noteId:'note-1'}],
+    ['memory.withdrawn', 'user:a', 'project:one', {noteId:'note-1'}],
+  ]);
+  assert.doesNotMatch(JSON.stringify(entries), /4\.2M|SECRET-NOTE-TEXT/);
+  assert.equal((await ctx.audit.verify()).ok, true);
+});
+
+// Spec: MUS-SPEC-11-1225G (docs/spec/clauses/11-memory.md#mus-spec-11-1225g)
+test('desktop-only memory stores stay closed to hosted people and each person, project and tenant has its own account', async t => {
+  for (const engine of ['auto', 'hindsight', 'local'] as const)
+    for (const command of ['memory.export', 'memory.archives', 'memory.import.preview', 'memory.import.apply', 'memory.offers', 'memory.offer.dismiss', 'memory.bank.preview', 'memory.bank.delete'])
+      assert.throws(() => checkMemoryCommand(command, engine), /desktop memory store/i, `${command} (${engine})`);
+  const accounts = new Set([
+    privateAccount('t1', 'p1', 'alice'), privateAccount('t1', 'p1', 'bob'), privateAccount('t1', 'p2', 'alice'), privateAccount('t2', 'p1', 'alice'), privateAccount('t1', undefined, 'alice'),
+  ]);
+  assert.equal(accounts.size, 5);
+  assert.equal(privateAccount('t1', 'p1', 'alice'), privateAccount('t1', 'p1', 'alice'));
+  // An administrator is a person like any other here: the same derivation, so an administrator's account is never someone else's.
+  assert.notEqual(privateAccount('t1', 'p1', 'admin'), privateAccount('t1', 'p1', 'alice'));
+  // A workspace limit on one project leaves the other project and every person's own choice alone.
+  const store = new SqliteServerStore(':memory:');
+  t.after(() => store.close());
+  await seedUsers(store);
+  for (const projectId of ['one', 'two']) for (const userId of ['a', 'b']) await store.setProjectAccess({userId, projectId, role:userId === 'a' ? 'owner' : 'editor', grantedBy:'admin', memberId:null, createdAt:''});
+  const snapshot = {projects:['one','two'].map(id => ({id, name:id, folderIds:['same']})), folders:[{id:'same'}], chats:[]};
+  const runtime = {running:true, snapshot:()=>snapshot, cachedSnapshot:()=>snapshot, invoke:async () => memoryAccess.getStore()};
+  const ctx = {store, runtime, audit:new AuditLog(store)} as unknown as RpcContext;
+  const call = (id:string, command:string, input = {}) => dispatch(ctx, {user:{id} as UserRecord, via:'token'}, command, input) as Promise<any>;
+  await call('a', 'server.memory.workspace', {projectId:'one', engine:'local'});
+  assert.equal((await call('b', 'memory.status', {projectId:'one', folderId:'same'})).engine, 'local');
+  assert.equal((await call('b', 'memory.status', {projectId:'two', folderId:'same'})).engine, 'auto');
+  // The organisation switch beats every narrower choice, a person's own and a workspace's.
+  await call('admin', 'server.memory.policy', {engine:'off', locked:true});
+  for (const projectId of ['one', 'two']) await assert.rejects(call('b', 'memory.status', {projectId, folderId:'same'}), /disabled/i);
 });

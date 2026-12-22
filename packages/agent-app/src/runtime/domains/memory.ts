@@ -105,6 +105,8 @@ function memoryDomain(context: DomainContext, options: MemoryDomainOptions): Dom
   db.exec('CREATE INDEX IF NOT EXISTS memory_models_scope ON memory_models (scope)');
   db.exec('CREATE INDEX IF NOT EXISTS memory_directives_scope ON memory_directives (scope)');
   db.exec('CREATE INDEX IF NOT EXISTS memory_shared_scope ON memory_shared (scope)');
+  // Who published a workspace note, so only they can withdraw it. Absent on notes published before withdrawal existed (those stay until an operator removes them).
+  if (!(db.prepare("SELECT name FROM pragma_table_info('memory_shared')").all() as { name: string }[]).some(column => column.name === 'publisher')) db.exec('ALTER TABLE memory_shared ADD COLUMN publisher TEXT');
   // MEM-11: model tags and Clear; added to tables created before them.
   { const columns = new Set((db.prepare("SELECT name FROM pragma_table_info('memory_models')").all() as { name: string }[]).map(column => column.name));
     if (!columns.has('tags')) db.exec("ALTER TABLE memory_models ADD COLUMN tags TEXT NOT NULL DEFAULT '[]'");
@@ -230,7 +232,7 @@ function memoryDomain(context: DomainContext, options: MemoryDomainOptions): Dom
   const sharedEntries = (scope: Scope): MemoryRecord[] => (db.prepare('SELECT * FROM memory_shared WHERE scope IN (?,?) ORDER BY observed_at DESC').all(scopeKey(scope),publishedKey(scope)) as unknown as SharedRow[]).map(row => sharedFromRow(row, scope));
   const addShared = (scope: Scope, text: string, kind: string, provenance: string[], publication?:string): MemoryRecord => {
     const row: SharedRow = { id: randomUUID(), scope: publication ?? scopeKey(scope), text, kind, observed_at: new Date().toISOString(), provenance: JSON.stringify(provenance), deletable: publication ? 0 : 1 };
-    db.prepare('INSERT INTO memory_shared (id, scope, text, kind, observed_at, provenance, deletable) VALUES (?, ?, ?, ?, ?, ?, ?)').run(row.id, row.scope, row.text, row.kind, row.observed_at, row.provenance, row.deletable);
+    db.prepare('INSERT INTO memory_shared (id, scope, text, kind, observed_at, provenance, deletable, publisher) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(row.id, row.scope, row.text, row.kind, row.observed_at, row.provenance, row.deletable, publication ? access?.().account || null : null);
     return sharedFromRow(row, scope);
   };
 
@@ -708,6 +710,8 @@ function memoryDomain(context: DomainContext, options: MemoryDomainOptions): Dom
         ...local.filter(record => !query || matchesQuery(record.text, query)).sort((a, b) => (b.observedAt ?? '').localeCompare(a.observedAt ?? '')),
         ...visibleEntries(scope, remote).map((entry, index) => fromHindsight(entry, scope, index)),
       ];
+      // Access can be revoked while the engine is answering; what came back is then not handed to the caller.
+      if (!(await stillAllowed(undefined, access?.().projectId))) throw new Error('Memory is disabled.');
       if (!filters.entities && !filters.from && !filters.to && !filters.validAt) return { records, status: status(folderId) };
       const filtered = applyRecallFilters(records, filters);
       return { records: filtered.records, status: status(folderId), excluded: filtered.excluded };
@@ -717,6 +721,7 @@ function memoryDomain(context: DomainContext, options: MemoryDomainOptions): Dom
       if (!current) throw new Error('Hindsight is unavailable in this build.');
       const result = await current.recall({ folderId: folderId ?? 'personal', query: str(input.query, 'query', 8192), budget: (input.budget as 'low' | 'mid' | 'high' | undefined) ?? 'low',
         maxTokens: typeof input.maxTokens === 'number' ? input.maxTokens : 2048, types: input.types as ('world' | 'experience' | 'observation')[] | undefined, tags: input.tags as string[] | undefined });
+      if (!(await stillAllowed(undefined, access?.().projectId))) throw new Error('Memory is disabled.');
       const scope = scopeOf(folderId);
       const records = visibleEntries(scope, result.results).map((entry, index) => fromHindsight(entry, scope, index));
       if (!filters.entities && !filters.from && !filters.to && !filters.validAt) return { bankId: result.bankId, records };
@@ -733,6 +738,7 @@ function memoryDomain(context: DomainContext, options: MemoryDomainOptions): Dom
         const result = await current.reflect({ folderId: folderId ?? 'personal', query: str(input.query, 'query', 8192), signal: controller.signal,
           context: input.context === undefined || input.context === '' ? undefined : str(input.context, 'context', 32768, false),
           budget: (input.budget as 'low' | 'mid' | 'high' | undefined) ?? 'low', maxTokens: typeof input.maxTokens === 'number' ? input.maxTokens : 2048 });
+        if (!(await stillAllowed(undefined, access?.().projectId))) throw new Error('Memory is disabled.');
         const scope = scopeOf(folderId);
         return { bankId: result.bankId, text: result.text, sources: visibleEntries(scope, result.basedOn ?? []).map((entry, index) => fromHindsight(entry, scope, index)) };
       } catch (error) {
@@ -1116,6 +1122,17 @@ function memoryDomain(context: DomainContext, options: MemoryDomainOptions): Dom
       const sourceId = str(input.sourceId, 'sourceId', 256);
       const provenance = Array.isArray(input.provenance) ? input.provenance.map(value => str(value, 'provenance', 256)) : [];
       return save({ folderId: `project:${projectId}`, text, kind, provenance: [...provenance, `shared:${sourceId}`] });
+    },
+    // Withdraws a note its publisher put in the workspace bank. Nobody else can: not another member, not an administrator.
+    'memory.unshare': async input => {
+      const projectId = str(input.projectId, 'projectId', 128), id = str(input.id, 'id', 256);
+      if (!access) throw new Error('Withdrawal applies to hosted workspaces.');
+      const scope = scopeOf(`project:${projectId}`), key = publishedKey(scope), me = access().account;
+      if (!key || disabled() || !me || !(await stillAllowed(undefined, projectId))) throw new Error('Workspace memory unavailable.');
+      const row = db.prepare('SELECT publisher FROM memory_shared WHERE id = ? AND scope = ?').get(id, key) as { publisher: string | null } | undefined;
+      if (!row || row.publisher !== me) throw new Error('That note is not one you published, or it was already withdrawn.');
+      db.prepare('DELETE FROM memory_shared WHERE id = ? AND scope = ? AND publisher = ?').run(id, key, me);
+      return { withdrawn: true as const };
     },
   };
   return {
