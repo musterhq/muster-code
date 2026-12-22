@@ -158,6 +158,7 @@ Boundaries:
 | [MUS-SPEC-13-1242D](13-muster-server.md#mus-spec-13-1242d) | A removal whose cascade step failed is remembered and finished by the next revoke, a restart or the sweep, once, without a second removal notice. | [`a removal whose cascade step failed is remembered and finished by the next revoke, restart or sweep, once, without a second removal notice`](../../../packages/server/tests/removal-retry-1242.test.ts) |
 | [MUS-SPEC-13-1242E](13-muster-server.md#mus-spec-13-1242e) | The server decides which workers are synthetic and holds a real worker's reported cost to what its tokens can cost. | [`Usage integrity: the server decides which workers are synthetic and holds a real worker's cost to what its tokens can cost`](../../../packages/server/tests/usage-integrity-1242.test.ts) |
 | [MUS-SPEC-13-1243A](13-muster-server.md#mus-spec-13-1243a) | A command left running by a worker that was killed -9 is stopped when that worker starts again. | [`Worker orphan: a command left running by a worker that was killed -9 is stopped when the worker starts again, and nothing else is touched`](../../../packages/server/tests/worker-orphan-1243.test.ts) |
+| [MUS-SPEC-13-1244A](13-muster-server.md#mus-spec-13-1244a) | The worker list shows a revoked or expired worker as revoked or expired, never active. | [`Worker list: a revoked or expired worker is never shown as active`](../../../packages/server/tests/worker-list-status-1244.test.ts) | worker |
 | [MUS-SPEC-13-1077A](13-muster-server.md#mus-spec-13-1077a) | hosted setup reflects workspace access, provider readiness and organisation memory (#1077). | [`admins review setup and change optional team controls`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
 | [MUS-SPEC-13-1077B](13-muster-server.md#mus-spec-13-1077b) | employees can send without configuring a model (#1077). | [`members send with the default when policy is unavailable`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
 | [MUS-SPEC-13-1077C](13-muster-server.md#mus-spec-13-1077c) | the team policy follows the server without polling and never crosses people (#1077). | [`policy follows server events, focus and the signed-in person without polling`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
@@ -1833,3 +1834,14 @@ Boundaries:
 - Environment: Real child processes on the local machine; no server or database.
 - Known gaps: Between the kill and the restart the command keeps running, and its side effects can overlap a re-run by another worker (the ticket is re-run only after a person sends it back). There is no OS sandbox. Not applicable on Windows.
 - Evidence: local; tests/worker-orphan-1243.test.ts; exit 0; 1 passed, 0 failed, 0 skipped; commit eda12f54f3591a3eee6a3bdc29d5863c0d44fa6f
+
+<a id="mus-spec-13-1244a"></a>
+#### MUS-SPEC-13-1244A: The worker list shows a revoked or expired worker as revoked or expired, never active (worker)
+
+- Precondition: A worker whose stored status is active or paused has been revoked, or its credential lifetime has passed.
+- Action: List workers with `muster-server worker list`.
+- Expected result: The STATUS column says revoked or expired for it; a live worker keeps active or paused.
+- Test: `packages/server/tests/worker-list-status-1244.test.ts::Worker list: a revoked or expired worker is never shown as active`
+- Environment: Pure function; no server or database. Found by the live black-box run (a worker revoked by a person still printed STATUS active).
+- Known gaps: Only the command line prints this list today.
+- Evidence: local; tests/worker-list-status-1244.test.ts; exit 0; 1 passed, 0 failed, 0 skipped; commit PLACEHOLDER
