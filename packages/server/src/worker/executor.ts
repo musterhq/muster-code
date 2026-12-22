@@ -11,7 +11,9 @@ import { directoryBytes, safeName } from './paths.ts';
 export interface Job { runId: string; taskId: string; projectId: string; title: string; acceptance: string; workDir: string;
   /** Aborts at the per-task deadline, on kill switch, on lease loss and on shutdown. */
   signal: AbortSignal; budget: { wallMs: number; bytes: number } }
-export interface Outcome { ok: boolean; entries: string[] }
+/** What one run spent. The worker sends it to the server on complete; the server bounds it and decides nothing from it. */
+export interface RunUsage { provider: string; model: string; inputTokens: number; outputTokens: number; costUsd: number; durationMs: number; synthetic?: boolean }
+export interface Outcome { ok: boolean; entries: string[]; usage?: RunUsage }
 export interface Executor { run(job: Job): Promise<Outcome> }
 
 export const SECRET = /\bmw_[A-Za-z0-9_-]{20,}\b|\b(?:ghp|gho|github_pat|sk|xox[bpa])[-_][A-Za-z0-9_-]{16,}\b/g;
@@ -50,7 +52,10 @@ export class FakeExecutor implements Executor {
     // An artifact whose name comes from the title: proves Unicode and spaces survive in the working directory.
     await writeFile(join(job.workDir, `${safeName(job.title)}.txt`), `${job.title}\n`);
     if (job.title.includes('[fail]')) return { ok: false, entries: [`Execution failed: ${job.title}`] };
-    return { ok: true, entries: [`Completed: ${job.title}`, 'Checked 46 received, 4 outstanding.'] };
+    // `[cost:1.25]` makes the fake report that spend. It is always labelled synthetic: it is not a measurement of anything.
+    const cost = /\[cost:(\d+(?:\.\d+)?)\]/.exec(job.title);
+    const usage: RunUsage | undefined = cost ? { provider: 'fake', model: 'fake-executor', inputTokens: 1000, outputTokens: 200, costUsd: Number(cost[1]), durationMs: 1500, synthetic: true } : undefined;
+    return { ok: true, entries: [`Completed: ${job.title}`, 'Checked 46 received, 4 outstanding.'], ...(usage ? { usage } : {}) };
   }
 }
 

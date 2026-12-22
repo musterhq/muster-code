@@ -21,7 +21,7 @@ import { randomUUID } from 'node:crypto';
 import { rm } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { Backoff, systemClock, type Clock } from './clock.ts';
-import { boundEntries, SECRET, type Executor, type Job } from './executor.ts';
+import { boundEntries, SECRET, type Executor, type Job, type Outcome } from './executor.ts';
 import { ReceiptJournal, TERMINAL, type Phase, type RunRecord } from './journal.ts';
 import { makeWorkDir, PathRefused } from './paths.ts';
 import { WorkerApiError, WorkerNetworkError, type Transport } from './transport.ts';
@@ -213,7 +213,7 @@ export class WorkerRuntime {
     try {
       const running = this.c.executor.run(job).then(
         outcome => ({ kind: 'done' as const, outcome }),
-        (error: unknown) => ({ kind: 'done' as const, outcome: { ok: false, entries: [`Execution failed: ${scrub(String((error as Error)?.message ?? error))}`] } }));
+        (error: unknown) => ({ kind: 'done' as const, outcome: { ok: false, entries: [`Execution failed: ${scrub(String((error as Error)?.message ?? error))}`] } as Outcome }));
       const timeout = this.c.clock.sleep(this.c.taskWallMs, deadline.signal).then(() => deadline.signal.aborted ? NEVER : ({ kind: 'deadline' as const }));
       const first = await Promise.race([running, heartbeat.lost, timeout]);
       if (first.kind !== 'done') {
@@ -228,7 +228,7 @@ export class WorkerRuntime {
         return;
       }
       const entries = boundEntries(first.outcome.entries);
-      const executed = await this.persistResult(record, entries);
+      const executed = await this.persistResult(record, entries, first.outcome.usage);
       if (!executed) return;
       await this.complete(executed);
     } finally {
@@ -237,10 +237,10 @@ export class WorkerRuntime {
   }
 
   /** The result is written before it is sent. A full disk is retried a few times; if it never works the result is not sent blindly. */
-  private async persistResult(record: RunRecord, entries: string[]): Promise<RunRecord | null> {
+  private async persistResult(record: RunRecord, entries: string[], usage?: RunRecord['usage']): Promise<RunRecord | null> {
     const backoff = new Backoff(this.c.clock, [100, 500, 2_000]);
     for (let attempt = 0; attempt < 4; attempt++) {
-      try { return await this.c.journal.write({ ...record, phase: 'executed', entries }, this.c.clock.wallMs()); }
+      try { return await this.c.journal.write({ ...record, phase: 'executed', entries, ...(usage ? { usage } : {}) }, this.c.clock.wallMs()); }
       catch (error) {
         this.log('journal-failed', { runId: record.runId, error: scrub(String((error as Error).message)) });
         if (this.stopping) return null;
@@ -279,7 +279,7 @@ export class WorkerRuntime {
   }
 
   private async complete(record: RunRecord) {
-    try { await this.send('worker.complete', { ...this.key(record, `${record.runId}.complete`), entries: record.entries }, 'complete-response'); }
+    try { await this.send('worker.complete', { ...this.key(record, `${record.runId}.complete`), entries: record.entries, ...(record.usage ? { usage: record.usage } : {}) }, 'complete-response'); }
     catch (error) {
       if (!this.leaseRefusal(error)) throw error;
       // The lease ended before the result was accepted. Keep the result for a person; do not retry.
