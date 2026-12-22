@@ -20,6 +20,7 @@ import { TokenBuckets, type Clock } from '../abuse-guard.ts';
 import { Collector, realTimers, type CollectOptions, type Timers } from './collect.ts';
 import { LoopGuard } from './loop-guard.ts';
 import { untrustedBlock } from './untrusted.ts';
+import { ToolPolicyDenied, type ToolPolicy } from '../tool-policy.ts';
 import type { AdapterContext, ConnectorAdapter, InboundMessage, WebhookRequest, WebhookResponse } from './types.ts';
 
 export interface TurnRunner {
@@ -60,6 +61,7 @@ export class ConnectorRegistry {
     /** Merge one sender's rapid messages in a thread into one turn. Off unless given (the server turns it on). */ collect?: CollectOptions; timers?: Timers;
     /** Per sender burst and refill; the defaults are 8 and one every 5 s. */ senderLimit?: { capacity: number; refillPerSec: number };
     /** How long a delivered message id is remembered. Default 7 days. */ inboundRetentionMs?: number;
+    /** Asked before a run's reply or a notification is sent (tool-policy.ts). Off when not given; the server always gives it. */ policy?: ToolPolicy;
   }) {
     this.now = deps.now ?? (() => Date.now());
     const clock: Clock = { now: this.now };
@@ -214,6 +216,7 @@ export class ConnectorRegistry {
     const c = await this.find(idOrName), channel = typeof c.config.notifyChannel === 'string' ? c.config.notifyChannel : '';
     if (!channel) throw new Error(`${c.name} has no notify channel. Set one first.`);
     const adapter = this.adapters.get(c.id); if (!adapter) throw new Error(`${c.name} is not running.`);
+    await this.deps.policy?.check({ initiator: { kind: 'automation', id: key ?? 'notify' }, tool: 'connector.notify', action: 'notify', target: channel });
     await adapter.send({ conversation: { kind: 'channel', id: channel }, text });
     await this.deps.store.addConnectorEvent({ id: newId(), connectorId: c.id, ts: nowIso(), direction: 'out', externalId: null, conversation: channel, chatId: null, runId: null, status: 'notified', detail: key });
   }
@@ -435,6 +438,10 @@ export class ConnectorRegistry {
       const result = await this.deps.runner.wait(chatId, this.replyTimeoutMs, runId);
       if (await this.deps.runner.chatProject(chatId) !== projectId || !await live()) return this.event(c.id, 'refusal', m, 'access-changed', null);
       const reply = result.ok ? (result.text || '(The agent finished without a text reply.)') : 'The agent could not finish this request.';
+      // A bot's message started this run: it is a hand-off, not a person. Either way nobody is watching it, so the policy is asked first.
+      const stopped = await this.deps.policy?.check({ initiator: m.bot ? { kind: 'handoff', id: m.externalUserId } : { kind: 'connector', id: c.id }, tool: 'connector.reply', action: 'reply',
+        target: m.conversation.id, ...(routed.ruleId ? { route: routed.ruleId } : {}), widens: false }).then(() => null, error => error instanceof ToolPolicyDenied ? error : Promise.reject(error));
+      if (stopped) return this.event(c.id, 'refusal', m, 'policy-denied', stopped.decision.rule, chatId, runId);
       await adapter.send({ conversation: m.conversation, text: reply });
       await this.event(c.id, 'out', m, result.ok ? 'replied' : 'replied-failure', null, chatId, runId);
     } catch {

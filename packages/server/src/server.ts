@@ -20,6 +20,7 @@ import { RemovalCascade } from './removal.ts';
 import { HostedMcp } from './mcp-hosted/broker.ts';
 import { HostedRunGateway } from './mcp-hosted/runs.ts';
 import { RunConnectedServices } from './mcp-hosted/wire.ts';
+import { ToolPolicy } from './tool-policy.ts';
 import { NotificationBridge } from './connectors/notify.ts';
 import { acceptUpgrade, type WsConnection } from './net/ws.ts';
 import { PolicyError, readTeamPolicy, ROLE_RANK } from './policy.ts';
@@ -79,6 +80,8 @@ export class MusterServer {
   removal!: RemovalCascade;
   private readonly doors = new CredentialDoorGuard();
   hostedMcp!: HostedMcp;
+  /** Who started a run decides what its tools may do (tool-policy.ts); asked by the hosted MCP broker and the connector send path. */
+  toolPolicy!: ToolPolicy;
   /** Opened by the runtime for a person's private turn or watch; the HTTP route below lets that run use the person's connected services. */
   hostedRuns!: HostedRunGateway;
   /** What a hosted turn or watch may reach: its owner's own connected services (mcp-hosted/wire.ts). */
@@ -106,6 +109,9 @@ export class MusterServer {
     this.store = await openServerStore(databaseLocation(this.paths, this.options.config));
     this.secrets = new ServerSecrets(this.store, this.box);
     this.audit = new AuditLog(this.store);
+    this.toolPolicy = new ToolPolicy({ store: this.store, audit: this.audit });
+    // If this write fails the table stays missing, and a missing table refuses every run nobody is watching: it fails closed.
+    await this.toolPolicy.seed().catch(error => this.log(`WARNING: could not write the tool policy table (${(error as Error).message}); unattended runs are refused until it exists`));
     this.accounts = new Accounts(this.store, this.audit);
     this.agents = new RemoteAgents(this.store, this.audit, () => this.runtime);
     this.removal = new RemovalCascade({ store: this.store, registry: () => this.registry ?? null, audit: this.audit, log: this.log });
@@ -117,9 +123,9 @@ export class MusterServer {
         if (!this.runtime?.running) throw new Error('Workspace lookup is temporarily unavailable.');
         return (await this.runtime.snapshot(true)).projects.some(p => p.id === id);
       } });
-    this.hostedRuns = new HostedRunGateway({ mcp: this.hostedMcp, store: this.store, audit: this.audit });
+    this.hostedRuns = new HostedRunGateway({ mcp: this.hostedMcp, store: this.store, audit: this.audit, policy: this.toolPolicy });
     this.connectedServices = new RunConnectedServices({ mcp: this.hostedMcp, runs: this.hostedRuns, store: this.store, chats: () => this.runtime?.cachedSnapshot().chats ?? [] });
-    this.registry = new ConnectorRegistry({ store: this.store, secrets: this.secrets, audit: this.audit, runner: null, publicUrl: () => this.publicUrl(), log: this.log, collect: collectOptions() });
+    this.registry = new ConnectorRegistry({ store: this.store, secrets: this.secrets, audit: this.audit, runner: null, publicUrl: () => this.publicUrl(), log: this.log, collect: collectOptions(), policy: this.toolPolicy });
   }
 
   /** The configured public URL, or this server's own URL only when it listens on loopback. Never guessed from request headers. */
@@ -149,7 +155,7 @@ export class MusterServer {
       const initial = await this.runtime.snapshot(true);
       await this.store.hostedTasks?.reconcile(initial.projects.map(project => project.id));
       this.runtime.subscribe(event => { this.agents.notify(event as { type: string; projectId?: unknown }); this.notifications.touch(event as { type: string; projectId?: unknown }); this.fanOut(event); });
-      this.registry = new ConnectorRegistry({ store: this.store, secrets: this.secrets, audit: this.audit, runner: this.turnRunner(), publicUrl: () => this.publicUrl(), log: this.log, collect: collectOptions() });
+      this.registry = new ConnectorRegistry({ store: this.store, secrets: this.secrets, audit: this.audit, runner: this.turnRunner(), publicUrl: () => this.publicUrl(), log: this.log, collect: collectOptions(), policy: this.toolPolicy });
     }
     this.accounts.on('user-revoked', (userId: string) => { this.hostedRuns.closeUser(userId); void this.hostedMcp.reconcile(userId).catch(() => undefined); });
     this.accounts.on('user-revoked', (userId: string) => this.closeClients(c => c.principal.user.id === userId, 'Your access to this Muster Server was revoked.'));
@@ -184,7 +190,7 @@ export class MusterServer {
   async reload(): Promise<void> {
     this.log('reloading (SIGHUP)');
     await this.registry.stopAll();
-    this.registry = new ConnectorRegistry({ store: this.store, secrets: this.secrets, audit: this.audit, runner: this.runtime ? this.turnRunner() : null, publicUrl: () => this.publicUrl(), log: this.log, collect: collectOptions() });
+    this.registry = new ConnectorRegistry({ store: this.store, secrets: this.secrets, audit: this.audit, runner: this.runtime ? this.turnRunner() : null, publicUrl: () => this.publicUrl(), log: this.log, collect: collectOptions(), policy: this.toolPolicy });
     await this.registry.startAll();
     this.accessVersion++;
     await this.revalidateClients();
@@ -362,7 +368,7 @@ export class MusterServer {
     return {
       store: this.store, accounts: this.accounts, audit: this.audit, runtime: this.runtime, registry: this.registry, removal: this.removal, agents: this.agents, notifications: this.notifications, runtimeDir: this.paths.runtime,
       version: VERSION, startedAt: this.startedAt, inviteUrl: token => `${(this.publicUrl() ?? this.url).replace(/\/+$/, '')}/invite/${token}`,
-      bumpAccess: () => { this.accessVersion++; this.schedulePush(); }, accessVersion: () => this.accessVersion, hostedMcp: this.hostedMcp, status: () => this.statusSnapshot(),
+      bumpAccess: () => { this.accessVersion++; this.schedulePush(); }, accessVersion: () => this.accessVersion, hostedMcp: this.hostedMcp, toolPolicy: this.toolPolicy, status: () => this.statusSnapshot(),
       orgName: () => this.options.config.orgName ?? null,
       setOrgName: async name => { this.options.config.orgName = name; writeConfig(this.paths, this.options.config); },
     };

@@ -13,10 +13,13 @@ import type { AuditLog } from '../audit.ts';
 import type { ServerStore, UserRecord } from '../store/types.ts';
 import type { HostedMcp } from './broker.ts';
 import { assertWorkspaceAccess } from './access.ts';
+import { classifyEffect, type InitiatorKind, type ToolPolicy } from '../tool-policy.ts';
 
 export type RunKind = 'turn' | 'watch';
-export interface RunOpen { workspace: string; kind: RunKind; runId: string; ttlMs?: number }
-interface Live { userId: string; workspace: string; kind: RunKind; runId: string; expiresAt: number }
+/** Who started the run. A watch is always an automation; a turn is a person unless the runtime says otherwise. `scope` is the workspace the run began in. */
+export interface RunInitiator { kind: InitiatorKind; id: string; scope?: string }
+export interface RunOpen { workspace: string; kind: RunKind; runId: string; ttlMs?: number; initiator?: RunInitiator }
+interface Live { userId: string; workspace: string; kind: RunKind; runId: string; expiresAt: number; initiator: RunInitiator }
 
 const DEFAULT_TTL_MS = 15 * 60_000, MAX_TTL_MS = 6 * 3_600_000, MIN_TTL_MS = 1_000, MAX_LIVE_PER_USER = 25, MAX_LIVE = 5_000;
 const IDENTITY_FIELDS = ['userId', 'user', 'principal', 'principalId', 'grantId', 'orgId', 'org', 'token', 'headers', 'workspace'];
@@ -26,7 +29,7 @@ const ended = () => new Error('This run has ended or expired.');
 export class HostedRunGateway {
   private live = new Map<string, Live>();
   private readonly now: () => number;
-  constructor(private readonly deps: { mcp: HostedMcp; store: ServerStore; audit: AuditLog; now?: () => number }) { this.now = deps.now ?? Date.now; }
+  constructor(private readonly deps: { mcp: HostedMcp; store: ServerStore; audit: AuditLog; now?: () => number; policy?: ToolPolicy }) { this.now = deps.now ?? Date.now; }
 
   /** For the runtime only: the person comes from the runtime's own record of who owns the chat or watch. */
   async open(userId: string, input: RunOpen): Promise<{ token: string; expiresAt: number }> {
@@ -42,7 +45,9 @@ export class HostedRunGateway {
     const token = `mrun_${randomBytes(32).toString('base64url')}`;
     const ttl = Math.min(MAX_TTL_MS, Math.max(MIN_TTL_MS, Number.isFinite(input.ttlMs) ? Number(input.ttlMs) : DEFAULT_TTL_MS));
     const expiresAt = this.now() + ttl;
-    this.live.set(hash(token), { userId: user.id, workspace, kind, runId, expiresAt });
+    // The initiator comes from the runtime, never from a model or a client: a watch is an automation whatever else is claimed.
+    const initiator: RunInitiator = kind === 'watch' ? { kind: 'automation', id: runId } : input.initiator ?? { kind: 'person', id: user.id };
+    this.live.set(hash(token), { userId: user.id, workspace, kind, runId, expiresAt, initiator });
     return { token, expiresAt };
   }
 
@@ -69,10 +74,10 @@ export class HostedRunGateway {
     for (const field of Object.keys(input)) if (!known.has(field) || IDENTITY_FIELDS.includes(field)) throw new Error('Identity comes from the run; this field is forbidden.');
     return { workspace: run.workspace, connection: String(input.connection), ...(input.account !== undefined ? { account: String(input.account) } : {}) } as { workspace: string; connection: string; account?: string };
   }
-  private async deliver<T>(token: unknown, input: Record<string, unknown>, work: (user: UserRecord, request: ReturnType<HostedRunGateway['request']>, via: { kind: RunKind; runId: string }) => Promise<T>): Promise<T> {
+  private async deliver<T>(token: unknown, input: Record<string, unknown>, work: (user: UserRecord, request: ReturnType<HostedRunGateway['request']>, via: { kind: RunKind; runId: string; initiator: RunInitiator }) => Promise<T>): Promise<T> {
     const { key, run, user } = await this.who(token);
     const request = this.request(run, input);
-    const result = await work(user, request, { kind: run.kind, runId: run.runId });
+    const result = await work(user, request, { kind: run.kind, runId: run.runId, initiator: run.initiator });
     // The run may have finished, expired or lost its person while the service was answering: a late result is dropped.
     if (this.live.get(key) !== run || run.expiresAt <= this.now()) throw ended();
     return result;
@@ -80,6 +85,15 @@ export class HostedRunGateway {
 
   tools(token: string, input: { connection: string; account?: string }) { return this.deliver(token, input as Record<string, unknown>, (user, request, via) => this.deps.mcp.tools(user, request, via)); }
   call(token: string, input: { connection: string; account?: string; tool: string; arguments?: Record<string, unknown> }) {
-    return this.deliver(token, input as unknown as Record<string, unknown>, (user, request, via) => this.deps.mcp.call(user, { ...request, tool: input.tool, ...(input.arguments !== undefined ? { arguments: input.arguments } : {}) }, via));
+    return this.deliver(token, input as unknown as Record<string, unknown>, async (user, request, via) => {
+      // The tool policy is asked before the connected service is: a refused call never reaches it.
+      if (this.deps.policy) {
+        if (typeof input.tool !== 'string' || !input.tool || input.tool.length > 128) throw new Error('Bad tool call.');
+        const { initiator } = via;
+        await this.deps.policy.check({ initiator: { kind: initiator.kind, id: initiator.id }, tool: 'mcp.call', action: classifyEffect(input.tool), mcp: { server: request.connection, tool: input.tool },
+          target: request.workspace, ...(initiator.scope !== undefined ? { widens: request.workspace !== initiator.scope } : {}) });
+      }
+      return this.deps.mcp.call(user, { ...request, tool: input.tool, ...(input.arguments !== undefined ? { arguments: input.arguments } : {}) }, { kind: via.kind, runId: via.runId });
+    });
   }
 }

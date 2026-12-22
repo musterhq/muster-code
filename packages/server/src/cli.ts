@@ -108,6 +108,11 @@ Reports
   cost outcomes [--since 30d|2026-09-01] [--by project|person] [--json]   cost per ACCEPTED outcome (PostgreSQL projects; admin)
   audit verify | audit list [--limit N]
 
+Tool policy (who started a run decides what its tools may do; admin)
+  policy show [--json]                                     the mode, the rules and the built-in defaults
+  policy set --file RULES.json [--mode enforce|dry-run]    replace the rule list (a JSON list; checked in full before it is saved)
+  policy dry-run [on|off]                                  record what would be refused without refusing (off = enforce)
+
 Environment: MUSTER_SERVER_DATABASE_URL (optional PostgreSQL connection string), MUSTER_SERVER_DATA_DIR (default ~/.muster-server), MUSTER_SERVER_SECRET_KEY (instead of keys/secret.key).
 Docs: https://github.com/musterhq/muster-code/blob/main/docs/server.md`;
 
@@ -213,7 +218,7 @@ async function executor(dataDir: string): Promise<Exec> {
   await server.open(false);
   const owner = (await server.store.listUsers()).find(u => u.role === 'owner' && u.status === 'active') ?? null;
   if (!owner) throw new Error('This server has no active owner. Run: muster-server init');
-  const ctx: RpcContext = { store: server.store, accounts: server.accounts, audit: server.audit, runtime: null, registry: server.registry, agents: server.agents, runtimeDir: p.runtime,
+  const ctx: RpcContext = { store: server.store, accounts: server.accounts, audit: server.audit, runtime: null, registry: server.registry, agents: server.agents, toolPolicy: server.toolPolicy, runtimeDir: p.runtime,
     version: VERSION, startedAt: Date.now(), inviteUrl: token => `${baseUrl(readConfig(p)!)}/invite/${token}`, bumpAccess: () => undefined,
     orgName: () => readConfig(p)?.orgName ?? null, setOrgName: async name => { writeConfig(p, { ...readConfig(p)!, orgName: name }); },
     status: async () => ({ running: false }) };
@@ -571,6 +576,31 @@ async function cmdAdmin(p: Parsed, dataDir: string) {
         const rows = [...r.lines, { ...r.totals, label: 'TOTAL' }].map(l => ({ [by]: l.label, turns: l.turns, input: l.inputTokens, cached: l.cachedTokens, output: l.outputTokens, cost: money(l.costUsd), unpriced: l.unpricedTurns, last: l.lastAt }));
         return out(`${table(rows, [by, 'turns', 'input', 'cached', 'output', 'cost', 'unpriced', 'last'])}\n\nLedger chain ${r.ledger.ok ? 'verified' : 'BROKEN'} (${r.ledger.entries} entries). Unpriced turns ran on models without a price (set one under Settings › Models).`, r);
       }
+      case 'policy': {
+        type View = { status: string; reason?: string; mode: string; rules: Array<Record<string, unknown>>; defaults: Array<{ id: string; text: string }> };
+        const show = (v: View) => [`Tool policy: ${v.status === 'ok' ? v.mode : `${v.status.toUpperCase()}${v.reason ? ` (${v.reason})` : ''}: runs nobody is watching are refused until a rule list is saved`}`,
+          v.rules.length ? table(v.rules.map((r, i) => ({ id: r.id ?? `rule-${i + 1}`, effect: r.effect, action: JSON.stringify(r.action), when: JSON.stringify(r.when ?? {}) })), ['id', 'effect', 'action', 'when']) : 'No rules of your own.',
+          'Built-in defaults (always on unless a permit rule names the same facts):', ...v.defaults.map(d => `  ${d.id}: ${d.text}`)].join('\n');
+        if (!sub || sub === 'show') { const v = await call('server.policy.get') as View; return out(show(v), v); }
+        if (sub === 'dry-run') {
+          const arg = rest[0] ?? 'on';
+          if (arg !== 'on' && arg !== 'off') throw new UsageError('Usage: policy dry-run [on|off]');
+          const v = await call('server.policy.set', { mode: arg === 'on' ? 'dry-run' : 'enforce' }) as View; return out(show(v), v);
+        }
+        if (sub === 'set') {
+          const file = flag(p, 'file'), mode = flag(p, 'mode');
+          if (!file && !mode) throw new UsageError('Usage: policy set --file RULES.json [--mode enforce|dry-run]');
+          if (mode && mode !== 'enforce' && mode !== 'dry-run') throw new UsageError('--mode must be enforce or dry-run.');
+          let rules: unknown;
+          if (file) {
+            if (!existsSync(file)) throw new Error(`No file ${file}.`);
+            // Read here, send the parsed list: the server never reads arbitrary paths on behalf of a client.
+            try { const parsed = JSON.parse(readFileSync(file, 'utf8')) as unknown; rules = Array.isArray(parsed) ? parsed : (parsed as { rules?: unknown }).rules; } catch { throw new Error(`${file} is not valid JSON.`); }
+          }
+          const v = await call('server.policy.set', { ...(rules !== undefined ? { rules } : {}), ...(mode ? { mode } : {}) }) as View; return out(show(v), v);
+        }
+        throw new UsageError('Usage: policy show | policy set --file RULES.json [--mode enforce|dry-run] | policy dry-run [on|off]');
+      }
       case 'audit': {
         if (!sub || sub === 'verify') {
           const a = await call('server.audit.verify') as { ok: boolean; entries: number; brokenAt: number | null; head: string };
@@ -604,7 +634,7 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
     if (command === 'restore') return await cmdRestore(p, dataDir);
     if (command === 'task-storage') return await runTaskStorage(p, dataDir);
     if (command === 'worker' && p.cmd[1] === 'run') return await runWorkerProcess(p);
-    if (['invite', 'users', 'token', 'worker', 'connectors', 'cost', 'audit'].includes(command)) return await cmdAdmin(p, dataDir);
+    if (['invite', 'users', 'token', 'worker', 'connectors', 'cost', 'audit', 'policy'].includes(command)) return await cmdAdmin(p, dataDir);
     if (command === 'agent') return await runAgentClient(p);
     if (WORK_GROUPS.includes(command)) { const exec = await executor(dataDir); try { return await runWork(p, exec); } finally { await exec.close(); } }
     throw new UsageError(`Unknown command "${command}". Run muster-server --help.`);
