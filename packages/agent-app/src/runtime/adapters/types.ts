@@ -1,5 +1,6 @@
 import type {PermissionResult} from '../permission-result.ts';
 import type {Chat} from '../../shared/protocol.ts';
+import type {ConnectedServices} from '../connected-services.ts';
 
 /** One turn for a non-Codex route. Events use the Codex app-server shapes service.ts
  * already folds into the timeline: `item/started` / `item/completed` with an `item`
@@ -12,6 +13,8 @@ export interface RemoteRun { host: string; root: string; command: string }
 export interface AdapterRunInput {
   /** Shared host: do not advertise or execute local tools, even on unsolicited calls. */
   chatOnly?: boolean;
+  /** Hosted runs only: the connected services of the person this run is for. The one thing a chat-only run may use; the server chose the person. */
+  connectedServices?: ConnectedServices;
   chat: Chat; cwd: string; prompt: string; model: string;
   images?: string[];
   /** True when the selected model reports image input; tool reads of images (read_file) are then sent to it as pictures. */

@@ -28,6 +28,7 @@ import {REQUEST_SECRET_METHOD, SECRET_RULE} from './secret-requests.ts';
 import {DEVICE_MCP, DEVICE_NOTE} from '../shared/device-protocol.ts';
 import type {McpServerSpec} from './adapters/types.ts';
 import type {RunnableAdapter} from './adapters/types.ts';
+import type {ConnectedServices} from './connected-services.ts';
 import {autoApprovalSupported, CLAUDE_CODE_LANE_DRIVER, CLAUDE_LANE_DRIVER} from '../shared/provider-lanes.ts';
 import {adoptCodexThread, prepareChatCodexHome} from './codex-home.ts';
 import {musterSkillsDir} from './office-skills.ts';
@@ -56,6 +57,8 @@ function beforeDispatch<T>(check: () => T): T {
 }
 export interface ProviderInput {
   chat: Chat; cwd: string; prompt: string;
+  /** Hosted runs only: the connected services of the person the server ran this turn for (list, tools, call; never the end of the run). */
+  connectedServices?: ConnectedServices;
   /** #147 phase 2: the CLI runs on this SSH host, in `remote.root` there (Claude Code, Codex and ACP routes only). */
   remote?: RemoteRun;
   budgets?: ProviderBudgets;
@@ -313,7 +316,7 @@ export function createProviderAdapter(options: { hosted?: boolean; core?: CoreCl
         ...(sandboxedRun(input.configOverrides) ? {sandboxed: true} : {}),
         ...(input.images?.length ? {images: input.images} : {}), ...(route.info.models.find(entry => entry.id === model)?.images === true ? {vision: true} : {}), ...(input.reasoningEffort ? {reasoningEffort: input.reasoningEffort} : {}),
         ...(resumeThreadId ? {resumeThreadId} : {}),
-        ...(options.hosted ? { chatOnly: true } : browser), ...(instructions ? {instructions} : {}),
+        ...(options.hosted ? { chatOnly: true, ...(input.connectedServices ? {connectedServices: input.connectedServices} : {}) } : browser), ...(instructions ? {instructions} : {}),
         ...(Object.keys({...envFromOverrides(input.configOverrides), ...lane?.env}).length ? {env: {...envFromOverrides(input.configOverrides), ...lane?.env}} : {}),
         // The adapter runs its own tools (HTTP routes): they meet the same Project tool rules, user-process guard and approval cards as Codex's.
         authorize: async (method, params, options) => {
