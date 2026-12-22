@@ -1516,7 +1516,7 @@ Boundaries:
 - Test: `packages/server/tests/revocation-cascade-1238.test.ts::removing a person from the server ends their session, API token and open stream at once, and the next request is refused`
 - Environment: Live server, stub agent runtime.
 - Known gaps: A request already past its permission check when the removal lands is answered; the next one is refused.
-- Evidence: UNVERIFIED
+- Evidence: local; tests/revocation-cascade-1238.test.ts; exit 0; 4 passed, 0 failed, 0 skipped; commit 502b1a84e42bee60fb6d84d0912aba8741696d9a
 
 <a id="mus-spec-13-1238b"></a>
 #### MUS-SPEC-13-1238B: Removing a person writes one audit entry and one notice to administrators, is repeatable without effect, and the last owner cannot be removed (removal and revocation cascade)
@@ -1527,7 +1527,7 @@ Boundaries:
 - Test: `packages/server/tests/revocation-cascade-1238.test.ts::removing a person writes one audit entry and tells administrators once; removing them again changes nothing; the last owner cannot be removed`
 - Environment: Live server, stub agent runtime.
 - Known gaps: The notice is a live push only: an administrator who is offline relies on the audit entry, and no screen shows the notice yet.
-- Evidence: UNVERIFIED
+- Evidence: local; tests/revocation-cascade-1238.test.ts; exit 0; 4 passed, 0 failed, 0 skipped; commit 502b1a84e42bee60fb6d84d0912aba8741696d9a
 
 <a id="mus-spec-13-1238c"></a>
 #### MUS-SPEC-13-1238C: Removing a person from one project stops that project for them at once and leaves their other projects alone (removal and revocation cascade)
@@ -1538,7 +1538,7 @@ Boundaries:
 - Test: `packages/server/tests/revocation-cascade-1238.test.ts::removing a person from one project stops that project on their open stream and their next request, and leaves their other project alone`
 - Environment: Live server, stub agent runtime.
 - Known gaps: Run tokens and project-bound remote-agent credentials have their own clauses.
-- Evidence: UNVERIFIED
+- Evidence: local; tests/revocation-cascade-1238.test.ts; exit 0; 4 passed, 0 failed, 0 skipped; commit 502b1a84e42bee60fb6d84d0912aba8741696d9a
 
 <a id="mus-spec-13-1238d"></a>
 #### MUS-SPEC-13-1238D: Lowering a project role takes effect on the very next write, on the live connection (removal and revocation cascade)
@@ -1549,7 +1549,7 @@ Boundaries:
 - Test: `packages/server/tests/revocation-cascade-1238.test.ts::lowering a person from editor to viewer on a project refuses their next write at once and keeps reading`
 - Environment: Live server, stub agent runtime.
 - Known gaps: A write already past its permission check when the change lands completes; the next one is refused.
-- Evidence: UNVERIFIED
+- Evidence: local; tests/revocation-cascade-1238.test.ts; exit 0; 4 passed, 0 failed, 0 skipped; commit 502b1a84e42bee60fb6d84d0912aba8741696d9a
 
 <a id="mus-spec-13-1238e"></a>
 #### MUS-SPEC-13-1238E: Connectors a removed person owns are suspended, not deleted, say who owned them, and run nothing (removal and revocation cascade)
@@ -1560,7 +1560,7 @@ Boundaries:
 - Test: `packages/server/tests/revocation-connectors-1238.test.ts::connectors a removed person owns are suspended, not deleted, say who owned them, and run nothing; a project removal leaves them alone`
 - Environment: In-memory store, fake connector type, stub turn runner.
 - Known gaps: The stored secret stays so an administrator can hand the connector over; there is no hand-over screen. Automations and schedules live in the agent runtime and are not covered here.
-- Evidence: UNVERIFIED
+- Evidence: local; tests/revocation-connectors-1238.test.ts; exit 0; 2 passed, 0 failed, 0 skipped; commit 502b1a84e42bee60fb6d84d0912aba8741696d9a
 
 <a id="mus-spec-13-1238f"></a>
 #### MUS-SPEC-13-1238F: Restoring a removed person does not turn their suspended connectors back on (removal and revocation cascade)
@@ -1571,7 +1571,7 @@ Boundaries:
 - Test: `packages/server/tests/revocation-connectors-1238.test.ts::restoring a removed person does not turn their suspended connectors back on`
 - Environment: In-memory store, fake connector type, stub turn runner.
 - Known gaps: None known.
-- Evidence: UNVERIFIED
+- Evidence: local; tests/revocation-connectors-1238.test.ts; exit 0; 2 passed, 0 failed, 0 skipped; commit 502b1a84e42bee60fb6d84d0912aba8741696d9a
 
 <a id="mus-spec-13-1238g"></a>
 #### MUS-SPEC-13-1238G: Hosted tickets: a removed person's leases end at once and the tickets still assigned to them are listed in the audit entry (removal and revocation cascade)
@@ -1582,7 +1582,7 @@ Boundaries:
 - Test: `packages/server/tests/revocation-cascade-pg-1238.test.ts::removing a person releases the leases they hold at once, lists the tickets still assigned to them, and the ticket can be reopened`
 - Environment: Private socket PostgreSQL 14.
 - Known gaps: Tickets still assigned are listed, not reassigned: an owner must be a user who can act. An expired accepted lease still counts against project capacity until the ticket is reopened.
-- Evidence: UNVERIFIED
+- Evidence: local; tests/revocation-cascade-pg-1238.test.ts; exit 0; 3 passed, 0 failed, 0 skipped; commit 502b1a84e42bee60fb6d84d0912aba8741696d9a
 
 <a id="mus-spec-13-1238h"></a>
 #### MUS-SPEC-13-1238H: Workers a removed administrator registered stop working at once, with the leases they hold (removal and revocation cascade)
@@ -1593,7 +1593,7 @@ Boundaries:
 - Test: `packages/server/tests/revocation-cascade-pg-1238.test.ts::workers a removed administrator registered stop working at once, with the leases they hold; other administrators' workers keep going`
 - Environment: Private socket PostgreSQL 14.
 - Known gaps: Work a revoked worker was doing on a remote machine is not stopped from here; it can no longer report back.
-- Evidence: UNVERIFIED
+- Evidence: local; tests/revocation-cascade-pg-1238.test.ts; exit 0; 3 passed, 0 failed, 0 skipped; commit 502b1a84e42bee60fb6d84d0912aba8741696d9a
 
 <a id="mus-spec-13-1238i"></a>
 #### MUS-SPEC-13-1238I: Removing a person from one project ends their leases there only, and probing a ticket there gets the answer a stranger gets (removal and revocation cascade)
@@ -1604,4 +1604,4 @@ Boundaries:
 - Test: `packages/server/tests/revocation-cascade-pg-1238.test.ts::removing a person from one project ends their leases there only, and a removed person probing a ticket gets the answer a stranger gets`
 - Environment: Private socket PostgreSQL 14.
 - Known gaps: None known.
-- Evidence: UNVERIFIED
+- Evidence: local; tests/revocation-cascade-pg-1238.test.ts; exit 0; 3 passed, 0 failed, 0 skipped; commit 502b1a84e42bee60fb6d84d0912aba8741696d9a
