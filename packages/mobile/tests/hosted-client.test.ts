@@ -159,7 +159,7 @@ test('team workspace calls use the existing server commands only',async()=>{
  expect(await teamPolicy()).toEqual({personalAgents:true,showModelControls:false,canManage:false});
  answers['server.teamPolicy.get']={personalAgents:true};
  expect(await teamPolicy()).toBeNull();
- const allowed=new Set(['server.me','server.projects.mine','server.teamPolicy.get','paperclip.snapshot','project.tasks.list','project.gov.task','project.gov.summary','paperclip.task','project.tasks.decide','project.tasks.create','project.tasks.start']);
+ const allowed=new Set(['server.me','server.projects.mine','server.teamPolicy.get','paperclip.snapshot','project.tasks.list','project.gov.task','project.gov.summary','project.team.settings','paperclip.task','project.tasks.decide','project.tasks.create','project.tasks.start']);
  expect(seen.every(c=>allowed.has(c.command))).toBe(true);
  expect(seen.filter(c=>c.command==='project.tasks.decide')).toHaveLength(1);
  expect(JSON.stringify(seen)).not.toMatch(/expectedReview|pair|password/);
@@ -180,4 +180,28 @@ test('the workspace list makes a constant number of calls for any number of proj
  expect(seen.sort()).toEqual(['paperclip.snapshot','server.me','server.projects.mine']);
  expect(list.find(w=>w.id==='p2')).toMatchObject({waiting:2,role:'editor'});
  expect(list.find(w=>w.id==='p1')).toMatchObject({waiting:0,role:'viewer'});
+});
+
+// Spec: MUS-SPEC-23-1228A (docs/spec/clauses/23-mobile.md#mus-spec-23-1228a)
+test('a workspace ticket keeps the server id and carries the same human key as the desktop and the CLI',async()=>{
+ get.mockResolvedValue(JSON.stringify({origin:'https://muster.example',token:'tok'}));
+ const uuid='3f0c2a52-8c1e-4a5e-9d8c-0f4f4f2d9a11';
+ let settings:unknown={keyPrefix:null};
+ const tasks={items:[{id:uuid,seq:3,title:'Resolve a supplier invoice',state:'review',revision:4,updatedAt:'x'},{id:'t2',title:'No number yet',state:'todo',revision:1,updatedAt:'x'}],truncated:false};
+ const seen:string[]=[];
+ (global.fetch as jest.Mock).mockImplementation(async(_u:string,init:any)=>{const b=JSON.parse(init.body);seen.push(b.command);
+  if(b.command==='project.team.settings'){if(settings==='denied')return json({ok:false,error:'no',code:'forbidden'},403);return json({ok:true,value:settings});}
+  return json({ok:true,value:b.command==='project.tasks.list'?tasks:null});});
+ const rows=await workspaceTickets('p1','Finance');
+ expect(rows[0]).toMatchObject({id:uuid,key:'FIN-3'});
+ expect(rows[1].key).toBeUndefined();
+ expect(rows[1].id).toBe('t2');
+ settings={keyPrefix:'AP'};
+ expect((await workspaceTickets('p1','Finance'))[0].key).toBe('AP-3');
+ settings='denied';
+ const without=await workspaceTickets('p1','Accounts Payable');
+ expect(without[0]).toMatchObject({id:uuid,key:'AP-3'});
+ settings={keyPrefix:null};
+ expect((await workspaceTickets('p1'))[0].key).toBeUndefined();
+ expect(seen.every(c=>['project.tasks.list','project.gov.summary','project.team.settings'].includes(c))).toBe(true);
 });

@@ -114,6 +114,9 @@ Boundaries:
 | [MUS-SPEC-12-1227J](12-projects-orgs-and-tasks.md#mus-spec-12-1227j) | A specialist that cannot start is reported to its manager, not retried forever. | [`a specialist whose model is unavailable is refused at hand-off and the manager reports the blocker to the next level`](../../../packages/agent-app/tests/hierarchy-delegation.test.ts) |
 | [MUS-SPEC-12-1227K](12-projects-orgs-and-tasks.md#mus-spec-12-1227k) | A hire cannot exceed the agent that proposed it. | [`an agent that proposes a hire cannot widen access: the hire holds the proposer’s permission ceiling and folders, and a revision keeps them`](../../../packages/agent-app/tests/hierarchy-delegation.test.ts) |
 | [MUS-SPEC-12-1227L](12-projects-orgs-and-tasks.md#mus-spec-12-1227l) | Disagreement between specialists keeps names and sources. | [`two specialists citing the same source with different numbers stay separate and named; identical findings are stated once with every author`](../../../packages/agent-app/tests/hierarchy-delegation.test.ts) |
+| [MUS-SPEC-12-1228A](12-projects-orgs-and-tasks.md#mus-spec-12-1228a) | one ticket keeps one id and one number on every read, through edits and request replays | [`one ticket keeps one id and one number on every read, through edits and request replays`](../../../packages/server/tests/ticket-ids.test.ts) |
+| [MUS-SPEC-12-1228B](12-projects-orgs-and-tasks.md#mus-spec-12-1228b) | the human ticket key is the project prefix and the stable number, and finishing work never renumbers | [`the human ticket key is the project prefix and the stable number, and finishing work never renumbers`](../../../packages/server/tests/ticket-ids.test.ts) |
+| [MUS-SPEC-12-1228C](12-projects-orgs-and-tasks.md#mus-spec-12-1228c) | a deep link to a ticket answers the same way for a real id, a made-up id and a project the person cannot see, and leaks no title | [`a deep link to a ticket answers the same way for a real id, a made-up id and a project the person cannot see, and leaks no title`](../../../packages/server/tests/ticket-ids.test.ts) |
 
 ### Hand-back of a plain folder
 
@@ -1209,4 +1212,37 @@ Boundaries:
 - Test: `packages/agent-app/tests/hierarchy-delegation.test.ts::two specialists citing the same source with different numbers stay separate and named; identical findings are stated once with every author`
 - Environment: Real agent service and SQLite on a temporary data directory with a scripted provider; no account, model or network.
 - Known gaps: The runtime preserves text and authors; it does not judge which number is right.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1228a"></a>
+#### MUS-SPEC-12-1228A: one ticket keeps one id and one number on every read, through edits and request replays
+
+- Precondition: A hosted project on PostgreSQL with two tickets; a viewer on an API token.
+- Action: Edit a ticket, send the same edit request again, then read it by get, list, work and activity, as the admin and as the viewer.
+- Expected result: The id and number never change; the replay makes no second revision; activity entries point at the same id.
+- Test: `packages/server/tests/ticket-ids.test.ts::one ticket keeps one id and one number on every read, through edits and request replays`
+- Environment: Real server command dispatcher, accounts and grants on a real temporary PostgreSQL cluster; the agent runtime is a stub and nothing is sent.
+- Known gaps: The surfaces covered are the server's reads. Chat-thread links and the desktop board are not driven here.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1228b"></a>
+#### MUS-SPEC-12-1228B: the human ticket key is the project prefix and the stable number, and finishing work never renumbers
+
+- Precondition: A hosted project named Fixture with three tickets.
+- Action: Finish one ticket, then add another and list all.
+- Expected result: Keys read FIX-1 to FIX-4 in order and no number moves when work finishes.
+- Test: `packages/server/tests/ticket-ids.test.ts::the human ticket key is the project prefix and the stable number, and finishing work never renumbers`
+- Environment: Real server command dispatcher, accounts and grants on a real temporary PostgreSQL cluster; the agent runtime is a stub and nothing is sent.
+- Known gaps: Deleting a ticket is not available on the hosted chain, so number reuse after a delete is not exercised. The server returns seq; each client builds the key.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1228c"></a>
+#### MUS-SPEC-12-1228C: a deep link to a ticket answers the same way for a real id, a made-up id and a project the person cannot see, and leaks no title
+
+- Precondition: Two hosted projects; a member of one only, then removed from it.
+- Action: Open tickets and read list, activity and work by id: real, made-up, in another project, in an unknown project, after removal.
+- Expected result: Every case the person may not see returns one refusal, inside the workspace a foreign id looks like a missing one, and no refusal carries a title.
+- Test: `packages/server/tests/ticket-ids.test.ts::a deep link to a ticket answers the same way for a real id, a made-up id and a project the person cannot see, and leaks no title`
+- Environment: Real server command dispatcher, accounts and grants on a real temporary PostgreSQL cluster; the agent runtime is a stub and nothing is sent.
+- Known gaps: Covers the API. In-flight revocation during a request and cross-tool isolation are tracked under the RBAC items.
 - Evidence: UNVERIFIED
