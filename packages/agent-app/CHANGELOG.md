@@ -6,6 +6,7 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 ## Unreleased
 
 - Typechecking moves to tsc-rs 0.9.0 (from 0.8.0): same diagnostics as the official compiler on a deliberately broken file, and about three times faster on this project in a local run.
+- The agent can now fill in forms in the in-app browser: several fields in one step, exact checkbox and radio state, dates, sliders, rich-text editors and file inputs (files only from the chat's folder), plus page dialogs and drag and drop. Passwords and fields marked secret are never shown back. In a Plan, Ask or Read-only chat the form tools are still listed, and a blocked call now says why and how to switch to Agent mode, instead of the agent reporting that the browser has no writing tools.
 
 - Keep the first live update when a server sends it immediately after connecting.
 

@@ -59,6 +59,12 @@ Boundaries:
 | [MUS-SPEC-09-911M](09-browser-and-previews.md#mus-spec-09-911m) | The menu lists each copied Chrome profile as “Chrome · <name>” with “Copied from Chrome” and leaves out the profile that was not copied; choosing Work moves the tab there and tells main the pick for that site so it wins next time; the pick is kept across a reload. The second tab opens in the store the person chose and main is not asked. | [`the profile menu offers the copied stores, and a store the person picked is never replaced and is remembered for the site`](../../../packages/agent-app/tests/chrome-signins-911-tab-dom.tsx) |
 | [MUS-SPEC-09-911N](09-browser-and-previews.md#mus-spec-09-911n) | The Jira page still opens, in the usual store; the file address opens in the usual store and is never sent to main; the local address opens in the usual store. | [`when main cannot say which store fits, or the page is not a website, the tab opens where it would have`](../../../packages/agent-app/tests/chrome-signins-911-tab-dom.tsx) |
 | [MUS-SPEC-09-975B](09-browser-and-previews.md#mus-spec-09-975b) | Terminal links use the originating chat and approved forwards only. | [`terminal links stay in their source chat`](../../../packages/agent-app/tests/processes-components.tsx) |
+| [MUS-SPEC-09-1228A](09-browser-and-previews.md#mus-spec-09-1228a) | Every form-changing tool (click, type, select, fill form, check, file upload, dialog, drag) is listed at every access level in the same order; each refused call returns one message that names the cause (Plan/Ask mode or Read-only access) and the fix (switch to Agent mode with Workspace access); a refused HTTP call never reaches the browser while a snapshot still does; the instructions for codex, claude and native routes say the same and name the form tools. | [`a Plan, Ask or read-only chat still lists every form tool and a blocked call says why and how to fix it`](../../../packages/agent-app/tests/browser-form-writing.test.ts) |
+| [MUS-SPEC-09-1228B](09-browser-and-previews.md#mus-spec-09-1228b) | All eight values are in the page, and the controlled input was told once through its input event; the call names the number filled; a bad field is reported by name while the others still go in and the call is an error; more than 40 fields is refused; checking sets the state asked for and never toggles. | [`browser_fill_form fills text, checkbox, radio, select, date, range, rich-text and controlled inputs in one call`](../../../packages/agent-app/tests/browser-form-writing.test.ts) |
+| [MUS-SPEC-09-1228C](09-browser-and-previews.md#mus-spec-09-1228c) | A date value is set because characters cannot be typed into it; clearing a rich-text editor tells the page; the password and the secret value never appear in the action text or the result, while the page did receive them. | [`browser_type reaches date and range inputs and rich-text editors, and passwords stay masked everywhere`](../../../packages/agent-app/tests/browser-form-writing.test.ts) |
+| [MUS-SPEC-09-1228D](09-browser-and-previews.md#mus-spec-09-1228d) | Only the PDF loads, with its name and type; every other request is refused and the outside file’s contents appear nowhere; the file reaches the input with a change event; a chat with no workspace folder cannot upload. | [`file upload puts only files from the chat workspace into a file input`](../../../packages/agent-app/tests/browser-form-writing.test.ts) |
+| [MUS-SPEC-09-1228E](09-browser-and-previews.md#mus-spec-09-1228e) | Dialogs are answered in the page itself and the native ones never open; accept returns true and the prompt text, dismiss returns false and null; status lists each question without changing the policy; an unknown action is an error. | [`browser_handle_dialog answers alert, confirm and prompt the page raises, and reports what it saw`](../../../packages/agent-app/tests/browser-form-writing.test.ts) |
+| [MUS-SPEC-09-1228F](09-browser-and-previews.md#mus-spec-09-1228f) | The page receives a move, a press, several moves and a release, in that order; a missing target is an error. | [`browser_drag presses on one element, moves, and releases on another with trusted input`](../../../packages/agent-app/tests/browser-form-writing.test.ts) |
 
 ### Page background
 
@@ -548,3 +554,71 @@ Boundaries:
 - Environment: Renderer with simulated terminals and read-only forward responses.
 - Known gaps: No live SSH, web traffic or native browser session.
 - Evidence: UNVERIFIED
+
+### Forms and the agent’s browser (1228)
+
+<a id="mus-spec-09-1228a"></a>
+#### MUS-SPEC-09-1228A: A Plan, Ask or read-only chat still lists every form tool, and a blocked call says why and how to fix it
+
+- Precondition: The browser tools exist on every route; a chat is in Plan or Ask mode or has Read-only access; the model calls a form tool; the page is never touched.
+- Action: List the browser tools for read-only and workspace access, call each form-changing tool with `readOnly`, call one through an HTTP route with read-only access, and read the instructions given to every model style.
+- Expected result: Every form-changing tool (click, type, select, fill form, check, file upload, dialog, drag) is listed at every access level in the same order; each refused call returns one message that names the cause (Plan/Ask mode or Read-only access) and the fix (switch to Agent mode with Workspace access); a refused HTTP call never reaches the browser while a snapshot still does; the instructions for codex, claude and native routes say the same and name the form tools.
+- Test: `packages/agent-app/tests/browser-form-writing.test.ts::a Plan, Ask or read-only chat still lists every form tool and a blocked call says why and how to fix it`
+- Environment: Node test runner; fake browser host and caller; no Electron.
+- Known gaps: No real model was asked to read the refusal and relay it, and the chat shows no banner for the mode; the person only sees the model’s words.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/browser-form-writing.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit 58c48218b7538232beea0597a5d295681db4b368
+
+<a id="mus-spec-09-1228b"></a>
+#### MUS-SPEC-09-1228B: browser_fill_form and browser_check set several fields and exact states in one call
+
+- Precondition: A page with a text input, checkbox, radio pair, select, date input, range, rich-text editor and a React-style controlled input, run in a real DOM.
+- Action: Fill eight fields in one call; fill a list holding a missing selector and an unknown select option; fill 200 fields; ask a checkbox to be unchecked twice.
+- Expected result: All eight values are in the page, and the controlled input was told once through its input event; the call names the number filled; a bad field is reported by name while the others still go in and the call is an error; more than 40 fields is refused; checking sets the state asked for and never toggles.
+- Test: `packages/agent-app/tests/browser-form-writing.test.ts::browser_fill_form fills text, checkbox, radio, select, date, range, rich-text and controlled inputs in one call`
+- Environment: Node test runner; linkedom DOM and node:vm worlds running the real page scripts; no Electron.
+- Known gaps: linkedom has no layout, so real clicks, focus rings and a real React app are not exercised; run in the app against a live form to prove them.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/browser-form-writing.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit 58c48218b7538232beea0597a5d295681db4b368
+
+<a id="mus-spec-09-1228c"></a>
+#### MUS-SPEC-09-1228C: browser_type reaches date, range and rich-text fields, and secrets stay masked everywhere
+
+- Precondition: The same page; a password field and a field marked `secret`.
+- Action: Type into a date input, clear and type into a rich-text editor, type and fill a password, fill an ordinary field with `secret` set.
+- Expected result: A date value is set because characters cannot be typed into it; clearing a rich-text editor tells the page; the password and the secret value never appear in the action text or the result, while the page did receive them.
+- Test: `packages/agent-app/tests/browser-form-writing.test.ts::browser_type reaches date and range inputs and rich-text editors, and passwords stay masked everywhere`
+- Environment: Node test runner; linkedom DOM and node:vm worlds; no Electron.
+- Known gaps: Text typed by trusted keyboard events into a real page is not covered; masking of the page snapshot reuses #843.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/browser-form-writing.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit 58c48218b7538232beea0597a5d295681db4b368
+
+<a id="mus-spec-09-1228d"></a>
+#### MUS-SPEC-09-1228D: A file goes into a page’s file input only if it lives in the chat’s workspace
+
+- Precondition: A workspace folder with a PDF, a 3 MB file and a symlink to a file outside; a separate folder with a file; a page with a file input.
+- Action: Load the PDF; try the outside file by absolute path, by `../`, through the symlink, a missing file, `/etc/passwd`, no paths, eleven paths and three 3 MB files; run the tool with and without a workspace.
+- Expected result: Only the PDF loads, with its name and type; every other request is refused and the outside file’s contents appear nowhere; the file reaches the input with a change event; a chat with no workspace folder cannot upload.
+- Test: `packages/agent-app/tests/browser-form-writing.test.ts::file upload puts only files from the chat workspace into a file input`
+- Environment: Node test runner; real temp folders and symlinks; linkedom with a stub for File and DataTransfer.
+- Known gaps: The file input of a real Chromium page is not driven; the stubbed File and DataTransfer are not the browser’s.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/browser-form-writing.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit 58c48218b7538232beea0597a5d295681db4b368
+
+<a id="mus-spec-09-1228e"></a>
+#### MUS-SPEC-09-1228E: browser_handle_dialog answers alert, confirm and prompt and reports what the page asked
+
+- Precondition: A page whose alert, confirm and prompt would open native dialogs.
+- Action: Arm accept with prompt text, raise each dialog, read the status, switch to dismiss, raise them again, and send an unknown action.
+- Expected result: Dialogs are answered in the page itself and the native ones never open; accept returns true and the prompt text, dismiss returns false and null; status lists each question without changing the policy; an unknown action is an error.
+- Test: `packages/agent-app/tests/browser-form-writing.test.ts::browser_handle_dialog answers alert, confirm and prompt the page raises, and reports what it saw`
+- Environment: Node test runner; node:vm world standing in for the page’s own world.
+- Known gaps: Dialogs raised by an iframe or opened before the tool ran, and the app’s `disableDialogs` setting in a live Electron page, are not proven.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/browser-form-writing.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit 58c48218b7538232beea0597a5d295681db4b368
+
+<a id="mus-spec-09-1228f"></a>
+#### MUS-SPEC-09-1228F: browser_drag presses on one element, moves in steps, and releases on another
+
+- Precondition: A page with a source and a target element.
+- Action: Drag from `#a` to `#b`; drag with no target.
+- Expected result: The page receives a move, a press, several moves and a release, in that order; a missing target is an error.
+- Test: `packages/agent-app/tests/browser-form-writing.test.ts::browser_drag presses on one element, moves, and releases on another with trusted input`
+- Environment: Node test runner; a fake input sink; no Electron.
+- Known gaps: Whether a real drag-and-drop library reacts to these events is not proven.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/browser-form-writing.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit 58c48218b7538232beea0597a5d295681db4b368
