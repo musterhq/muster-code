@@ -234,6 +234,21 @@ test('browse merges sources, delete tombstones local notes, and reflect can be c
   assert.ok(release);
 });
 
+// Spec: MUS-SPEC-13-1232J (docs/spec/clauses/13-muster-server.md#mus-spec-13-1232j)
+test('a reflection can be cancelled only by the person who started it, even when two people chose the same request id', async t => {
+  let account = 'alice';
+  const f = await fixture(t, {memoryAccess: () => ({account, engine: 'auto'}), client: {
+    reflect: input => new Promise((_resolve, reject) => { input.signal?.addEventListener('abort', () => reject(new Error('aborted')), {once: true}); }),
+  }});
+  const pending = f.call('memory.reflect', {folderId: f.folder.id, query: 'What do we know?', requestId: 'same-id'});
+  await new Promise(resolve => setImmediate(resolve));
+  account = 'bob';
+  assert.deepEqual(await f.call('memory.reflect.cancel', {requestId: 'same-id'}), {cancelled: false}, 'another person finds nothing to cancel');
+  account = 'alice';
+  assert.deepEqual(await f.call('memory.reflect.cancel', {requestId: 'same-id'}), {cancelled: true});
+  assert.equal((await pending).cancelled, true);
+});
+
 test('ranking and summaries stay bounded', () => {
   const scope = {kind: 'user', id: 'local'};
   const ranked = rankLocal([note('1', 'Always write tests first', scope, 'preference'), note('2', 'Database is Postgres 16', scope), note('3', 'Weather is nice', scope)], 'Which database version do we run?');

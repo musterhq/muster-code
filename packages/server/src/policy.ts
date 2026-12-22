@@ -32,12 +32,17 @@ const DESKTOP_EXACT = new Set([
 const DESKTOP_PREFIX = ['mcp.', 'plugins.', 'extensions.', 'browser.', 'terminal.', 'processes.', 'computer.', 'musterServer.', 'mobile.'];
 
 /** Families that connect this server to other machines, forges or organisations, or hold the credentials for them. A member never reaches these. */
-const HOST_PREFIX = ['remote.', 'forge.', 'checkout.', 'orgs.'];
+const HOST_PREFIX = ['remote.', 'forge.', 'checkout.', 'orgs.',
+  // The simulators, emulators and phones attached to the server's own machine: booting, installing an app or a helper on them, or watching their screens.
+  'devices.'];
 
 const HOST_EXACT = new Set([
   // Server-wide tools, dictation and model limits, plus Paperclip inbox state shared by everyone, and an existence probe of any path on the host's disk.
   'office.runtime.download', 'office.runtime.remove', 'office.libraries.remove', 'dictation.config.set', 'models.policy.setContextWindow', 'files.external.inspect',
   'paperclip.inbox.dismiss', 'paperclip.inbox.restore', 'paperclip.import.restore',
+  // The connected Paperclip server's outputs and attachments are fetched with the server's own sign-in and cached for the whole connection, with no
+  // project recorded beside them, so a member cannot be limited to their own: administrators only (fail closed; 13-1232C).
+  'paperclip.output.fetch', 'paperclip.output.preview', 'paperclip.attachment.image',
   // Wave 4: the server's agent API acts as one remote agent through these; people never call them.
   'project.remote.tasks', 'project.remote.task', 'project.remote.comment', 'project.remote.state', 'project.remote.doc',
   // Wave 4: SSH hosts and dev-server commands run on the server's own machine, so they are for owners and admins.

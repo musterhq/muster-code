@@ -34,7 +34,8 @@ export interface ReviewMark {runId: string; path: string; hunkId: string; state:
 
 export interface ReviewCommands {
   'review.recordedFile': {input:{chatId:string;projectId:string;runId:string;path:string};output:{before:string;after:string}};
-  'review.baselines': {input: {chatId: string}; output: ReviewBaselineInfo[]};
+  /** By chat: every baseline of its runs. By run id alone: that run's baseline (or none), which is how the hosted server finds the chat a run belongs to. */
+  'review.baselines': {input: {chatId: string} | {runId: string}; output: ReviewBaselineInfo[]};
   'review.changes': {input: {folderId: string; baseline: ReviewBaseline}; output: ReviewChanges};
   'review.fileDiff': {input: {folderId: string; path: string; baseline: ReviewBaseline}; output: ReviewFileDiff};
   /** Reverse-applies one hunk (on 'staged' this unstages it). `relocate` places a stale hunk only when its lines match exactly once. */

@@ -72,6 +72,16 @@ Boundaries:
 | [MUS-SPEC-13-1223E](13-muster-server.md#mus-spec-13-1223e) | Commands that name a stored object by id resolve its owner first. | [`commands that name a canvas, comparison, stash, message or repair by id resolve its owner and refuse when it is not the person's`](../../../packages/server/tests/rbac-coverage.test.ts) |
 | [MUS-SPEC-13-1223F](13-muster-server.md#mus-spec-13-1223f) | Each role is held to its own access on the same request, and revocation applies at once. | [`a viewer, a member and a revoked person are each held to their own access on the same request`](../../../packages/server/tests/rbac-coverage.test.ts) |
 | [MUS-SPEC-13-1223G](13-muster-server.md#mus-spec-13-1223g) | Live events carrying objects, id lists or server settings are filtered per person. | [`live events carrying an object, a list of ids or server configuration reach only the people who may see them`](../../../packages/server/tests/rbac-coverage.test.ts) |
+| [MUS-SPEC-13-1232A](13-muster-server.md#mus-spec-13-1232a) | A run id is resolved to its chat on the server, so another person's run, an unknown run and an orphaned run are refused. | [`a run id is resolved to its chat on the server: another person's run, an unknown run and an orphaned run are refused, and nothing reaches the runtime`](../../../packages/server/tests/rbac-round2.test.ts) |
+| [MUS-SPEC-13-1232B](13-muster-server.md#mus-spec-13-1232b) | Request ids and preview ids belong to the person who made them, and a foreign id finds nothing. | [`request ids, preview ids and their events belong to the person who made them: a foreign id finds nothing, and nested chat or folder ids are checked`](../../../packages/server/tests/rbac-round2.test.ts) |
+| [MUS-SPEC-13-1232C](13-muster-server.md#mus-spec-13-1232c) | Server-wide connection outputs and the host's devices are administrator-only, and so are their events. | [`server-wide connection outputs and the host's devices are administrator-only, and their events too`](../../../packages/server/tests/rbac-round2.test.ts) |
+| [MUS-SPEC-13-1232D](13-muster-server.md#mus-spec-13-1232d) | Access that ends or narrows while a request is running withholds its answer, and an open stream is closed on revoke. | [`access that ends or narrows while a request is running withholds its answer: revoked, signed out, downgraded or unshared`](../../../packages/server/tests/rbac-round2.test.ts) |
+| [MUS-SPEC-13-1232E](13-muster-server.md#mus-spec-13-1232e) | A deleted workspace takes its grants with it, so a workspace restored under the same id does not bring a former member back. | [`a deleted workspace takes its grants with it, so a workspace restored under the same id does not bring a former member back`](../../../packages/server/tests/rbac-round2.test.ts) |
+| [MUS-SPEC-13-1232F](13-muster-server.md#mus-spec-13-1232f) | File links are bound to the person and chat that opened them. | [`the same client signing in as two people in turn never gets the first person's handles, previews or file links`](../../../packages/server/tests/rbac-round2.test.ts) |
+| [MUS-SPEC-13-1232G](13-muster-server.md#mus-spec-13-1232g) | Exports, delegated task reads, subagents, sandbox and file links of another project are refused for a member. | [`exports, delegated task reads and file links of another project are refused for a member, and a file link stops working when the chat leaves their access`](../../../packages/server/tests/rbac-round2.test.ts) |
+| [MUS-SPEC-13-1232H](13-muster-server.md#mus-spec-13-1232h) | On a real server, a revoke or downgrade ends the stream and the running request, and a second person on the same client inherits nothing. | [`on a real server, a revoke or downgrade ends the open stream and the request that is still running, and a second person on the same client inherits nothing`](../../../packages/server/tests/rbac-round2-live.test.ts) |
+| [MUS-SPEC-13-1232I](13-muster-server.md#mus-spec-13-1232i) | The runtime answers review.baselines by run id alone with that run's own baseline. | [`review.baselines answers by run id alone with that run's own baseline, so the hosted server can find the chat a run belongs to`](../../../packages/agent-app/tests/review-baseline.test.ts) |
+| [MUS-SPEC-13-1232J](13-muster-server.md#mus-spec-13-1232j) | A reflection can be cancelled only by the person who started it. | [`a reflection can be cancelled only by the person who started it, even when two people chose the same request id`](../../../packages/agent-app/tests/memory-run.test.ts) |
 | [MUS-SPEC-13-1224A](13-muster-server.md#mus-spec-13-1224a) | A private turn and a watch use hosted tools as the person they run for, in one workspace. | [`a private turn and a watch use hosted tools as the person who owns them, in the workspace they run in`](../../../packages/server/tests/mcp-hosted-runs.test.ts) |
 | [MUS-SPEC-13-1224B](13-muster-server.md#mus-spec-13-1224b) | Run tokens expire, end with the run and the person, and are held only as hashes. | [`run tokens expire, end with the run and with the person, and are held only as hashes`](../../../packages/server/tests/mcp-hosted-runs.test.ts) |
 | [MUS-SPEC-13-1224C](13-muster-server.md#mus-spec-13-1224c) | A run loses hosted tools on disconnect, downgrade, workspace deletion, including mid-call. | [`a run loses hosted tools the moment the person disconnects, is downgraded or the workspace goes, including mid-call`](../../../packages/server/tests/mcp-hosted-runs.test.ts) |
@@ -1232,4 +1242,114 @@ Boundaries:
 - Test: `packages/server/tests/worker-cli.test.ts::muster-server worker run: a real command, a token file that must be private, no token on the command line or in any output`
 - Environment: Private socket PostgreSQL, a real `muster-server` child process on one machine.
 - Known gaps: Not run from the packaged `dist/muster-server.cjs` binary; one machine only; the command runs with the user's own permissions (no operating-system sandbox).
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1232a"></a>
+#### MUS-SPEC-13-1232A: A run id is resolved to its chat on the server, so another person's run, an unknown run and an orphaned run are refused (handoff 1222)
+
+- Precondition: A member and a viewer, a peer in no project, and an administrator; runs belonging to a shared project, a secret project, the member's own chat, and a deleted chat.
+- Action: Call review.keep, review.marks, review.baselines by run id, and review.changes, fileDiff, undoHunk and undoFile with a baseline run id, for each run.
+- Expected result: A person reaches only runs whose chat or folder they may open (write for keep and undo); a foreign, unknown or orphaned run is refused with the neutral forbidden answer before the runtime is called; review.baselines by run id alone and a run id sent beside a chat id are not an enumeration path; an administrator reaches every run.
+- Test: `packages/server/tests/rbac-round2.test.ts::a run id is resolved to its chat on the server: another person's run, an unknown run and an orphaned run are refused, and nothing reaches the runtime`
+- Environment: Node 24, RPC dispatcher with SQLite and a scripted runtime.
+- Known gaps: Synthetic runs only. A run whose baseline names a folder but no chat is judged by the folder alone.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1232b"></a>
+#### MUS-SPEC-13-1232B: Request ids and preview ids belong to the person who made them, and a foreign id finds nothing (handoff 1222)
+
+- Precondition: Two members and an administrator choosing the same client request id and preview id; a preview source naming a chat or folder.
+- Action: Search, cancel, watch, read pages and unwatch with the same ids; deliver officeLiveChanged for the runtime id; watch a source in another project.
+- Expected result: The server gives the runtime a per-person id (12-hex prefix of the person's id, then `~`) and removes it from every answer, so a cancel or read by another person names nothing; a preview source must be a chat or folder the person may open and an unknown kind is refused; the change event reaches only the owner, under the id they chose, and not an administrator; an id nobody prefixed reaches no one. memory.reflect.cancel is per person in the runtime.
+- Test: `packages/server/tests/rbac-round2.test.ts::request ids, preview ids and their events belong to the person who made them: a foreign id finds nothing, and nested chat or folder ids are checked`
+- Environment: Node 24, RPC dispatcher with SQLite; event filter only.
+- Known gaps: compare.start requestId idempotency is still global (replay needs a random id).
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1232c"></a>
+#### MUS-SPEC-13-1232C: Server-wide connection outputs and the host's devices are administrator-only, and so are their events (handoff 1222)
+
+- Precondition: A member, a viewer and an administrator on a hosted server.
+- Action: Call each command with a path, a src or an id; deliver deviceSetup, deviceList and deviceSessions events.
+- Expected result: Fail-closed rule: the connected Paperclip server's outputs and attachments use the server's own sign-in and a connection-wide cache with no project recorded, and devices are the host's simulators, emulators and phones, so all are classed `host` (administrator only) and refused for members before the runtime is called; the device events go to administrators only.
+- Test: `packages/server/tests/rbac-round2.test.ts::server-wide connection outputs and the host's devices are administrator-only, and their events too`
+- Environment: Node 24, RPC dispatcher with SQLite.
+- Known gaps: Members lose preview of Paperclip outputs until a project is recorded per output; the pinned command-class manifest was regenerated for these 23 commands.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1232d"></a>
+#### MUS-SPEC-13-1232D: Access that ends or narrows while a request is running withholds its answer, and an open stream is closed on revoke (handoff 1222)
+
+- Precondition: A request held inside the runtime; an open event stream for the same person.
+- Action: Revoke the person, downgrade an administrator, remove project access, or revoke the session while the request runs; then release it. On a real loopback server, revoke and downgrade with a stream open.
+- Expected result: The answer is withheld: 401 when the person or session is gone, 403 when the role or project access no longer allows it; nothing of the answer is sent. The stream of a revoked person receives server:revoked and is closed with no further events; a downgraded administrator stops receiving administrator events and gets 403 on administrator commands without signing in again. Unchanged access gets the answer.
+- Test: `packages/server/tests/rbac-round2.test.ts::access that ends or narrows while a request is running withholds its answer: revoked, signed out, downgraded or unshared`
+- Environment: Node 24, SQLite; the second test runs the real server on loopback with a stub runtime bundle.
+- Known gaps: Side effects of a command that completed while access was revoked are not rolled back; only its answer is withheld. One host, one process.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1232e"></a>
+#### MUS-SPEC-13-1232E: A deleted workspace takes its grants with it, so a workspace restored under the same id does not bring a former member back (handoff 1222)
+
+- Precondition: A project with an editor and a viewer.
+- Action: Delete the project (first failing, then succeeding), reopen the same id; archive and restore another project.
+- Expected result: A successful delete removes every grant, audits `access.project.cleared` and bumps access, so a project that returns under the same id has no former members; a failed delete changes nothing; archive and restore keep the people still on the project and a member removed earlier stays out.
+- Test: `packages/server/tests/rbac-round2.test.ts::a deleted workspace takes its grants with it, so a workspace restored under the same id does not bring a former member back`
+- Environment: Node 24, RPC dispatcher with SQLite.
+- Known gaps: A workspace restored from a backup of the runtime alone is not re-granted; the administrator adds people again.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1232f"></a>
+#### MUS-SPEC-13-1232F: File links are bound to the person and chat that opened them (handoff 1222)
+
+- Precondition: A member who opened a link, a second member and a viewer on the same client, an administrator.
+- Action: Read the link as each person, and with a handle the server never issued.
+- Expected result: A non-administrator reads only a handle the server issued to them for a chat they can still open; another person, a never-issued handle and a lost chat are refused before the runtime; an administrator may read any link.
+- Test: `packages/server/tests/rbac-round2.test.ts::the same client signing in as two people in turn never gets the first person's handles, previews or file links`
+- Environment: Node 24, RPC dispatcher with SQLite.
+- Known gaps: The handle table is in memory, capped (5000) and expires after 30 minutes; a server restart invalidates open links, which fail closed.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1232g"></a>
+#### MUS-SPEC-13-1232G: Exports, delegated task reads, subagents, sandbox and file links of another project are refused for a member (handoff 1222)
+
+- Precondition: A member of one project and a chat in another.
+- Action: Call each against the other project's chat or project; then remove the member's access and read an earlier file link.
+- Expected result: Each is refused for the member and allowed for an administrator; memory.export and settings.export are administrator-only; the member's own project works; a file link stops working when the chat leaves their access.
+- Test: `packages/server/tests/rbac-round2.test.ts::exports, delegated task reads and file links of another project are refused for a member, and a file link stops working when the chat leaves their access`
+- Environment: Node 24, RPC dispatcher with SQLite.
+- Known gaps: terminal.*, processes.* and computer.* are desktop-only and unreachable on the server, so they are not exercised here.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1232h"></a>
+#### MUS-SPEC-13-1232H: On a real server, a revoke or downgrade ends the stream and the running request, and a second person on the same client inherits nothing (handoff 1222)
+
+- Precondition: Five accounts, three open streams, a stub runtime that can hold a request.
+- Action: Revoke a person during a held request; downgrade an administrator with a stream open; emit a preview event for person B and read previews as person C on the same client.
+- Expected result: The held request answers 401 with no content and the stream gets server:revoked and closes; the downgraded person receives no administrator events and 403 on administrator commands; C never hears B's preview and the runtime is asked for C's own id.
+- Test: `packages/server/tests/rbac-round2-live.test.ts::on a real server, a revoke or downgrade ends the open stream and the request that is still running, and a second person on the same client inherits nothing`
+- Environment: Node 24, SQLite, real HTTP and WebSocket server on 127.0.0.1, stub runtime bundle. No browser.
+- Known gaps: Synthetic: one host, one process, no live multi-user deployment or real client.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1232i"></a>
+#### MUS-SPEC-13-1232I: The runtime answers review.baselines by run id alone with that run's own baseline (handoff 1222)
+
+- Precondition: A runtime with baselines for two runs in two chats.
+- Action: Call review.baselines with a run id and no chat id, with an unknown run id, and with a chat id.
+- Expected result: A run id alone returns that run's baseline (or nothing), which lets the hosted server find the chat and folder a run belongs to (13-1232A); the by-chat list is unchanged.
+- Test: `packages/agent-app/tests/review-baseline.test.ts::review.baselines answers by run id alone with that run's own baseline, so the hosted server can find the chat a run belongs to`
+- Environment: Node 24, in-memory baseline store.
+- Known gaps: The server-side authorization is 13-1232A.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1232j"></a>
+#### MUS-SPEC-13-1232J: A reflection can be cancelled only by the person who started it (handoff 1222)
+
+- Precondition: Two people who chose the same reflection request id.
+- Action: Start a reflection as one person and cancel it as the other, then as the first.
+- Expected result: The other person's cancel finds nothing and leaves the reflection running; the owner's cancel stops it.
+- Test: `packages/agent-app/tests/memory-run.test.ts::a reflection can be cancelled only by the person who started it, even when two people chose the same request id`
+- Environment: Node 24, memory domain with a fake engine.
+- Known gaps: A pin of existing behaviour (the id is already per person in the runtime); the hosted per-person prefix is 13-1232B.
 - Evidence: UNVERIFIED
