@@ -3,12 +3,49 @@ import { randomUUID } from 'node:crypto';
 import type { RuntimeHost } from './runtime-host.ts';
 import type { HostedTasks } from './store/hosted-tasks.ts';
 import type { Principal } from './auth/accounts.ts';
-import type { ProjectWorkState } from '../../agent-app/src/shared/domains/projects-protocol.ts';
+import { mergeStats, type HostedSink } from './store/hosted-read.ts';
+import type { ProjectActivity } from '../../agent-app/src/shared/protocol.ts';
+import type { ProjectStats, ProjectWorkState } from '../../agent-app/src/shared/domains/projects-protocol.ts';
+
+/** What the dispatcher knows that this module does not: who hears about a decision or a change, and which projects the person may see. */
+export interface TaskCommandContext { sink?: HostedSink; /** Projects the person may read; null or absent means every project (an owner or administrator). */ visible?: ReadonlySet<string> | null }
+
+// The dashboard counts a hosted project's tickets next to the desktop runtime's own, over only the projects the person may see.
+async function dashboard(store: HostedTasks | undefined, runtime: RuntimeHost, input: Record<string, unknown>, raw: unknown, visible: ReadonlySet<string> | null) {
+  const days = Math.max(1, Math.min(90, Math.floor(Number(input.days ?? 14)) || 14)), utcOffsetMinutes = Math.max(-840, Math.min(840, Math.round(Number(input.utcOffsetMinutes ?? 0)) || 0));
+  const activityLimit = Math.max(1, Math.min(50, Number(input.activityLimit ?? 12) || 12));
+  const projects = (await runtime.snapshot(true)).projects as { id: string; name?: string }[];
+  const names = new Map(projects.map(p => [p.id, p.name ?? 'Project']));
+  const named = (s: Awaited<ReturnType<NonNullable<typeof store>['stats']>>): ProjectStats => ({ ...s, activity: s.activity.map(a => ({ ...a, projectName: names.get(a.projectId) ?? 'Project' })) as (ProjectActivity & { projectName: string })[] });
+  const parts: ProjectStats[] = [];
+  const scoped = typeof input.projectId === 'string' ? input.projectId : undefined;
+  if (scoped) {
+    parts.push(await runtime.invoke('project.stats', raw) as ProjectStats);
+    if (store && await store.owns(scoped)) parts.push(named(await store.stats({ projectIds: [scoped], days, utcOffsetMinutes, activityLimit })));
+  } else if (!visible) {
+    parts.push(await runtime.invoke('project.stats', raw) as ProjectStats);
+    if (store) parts.push(named(await store.stats({ projectIds: null, days, utcOffsetMinutes, activityLimit })));
+  } else {
+    // The runtime can only add up every project or one: a person's dashboard is the sum of the ones they were granted.
+    const ids = projects.map(p => p.id).filter(id => visible.has(id));
+    for (const id of ids) parts.push(await runtime.invoke('project.stats', { ...input, projectId: id }) as ProjectStats);
+    if (store) parts.push(named(await store.stats({ projectIds: [...await store.ownedAmong(ids)], days, utcOffsetMinutes, activityLimit })));
+  }
+  return mergeStats(parts, activityLimit);
+}
 
 // Called only after the RPC role, project and team policy checks. Never opt an
 // existing project in: the runtime still owns synchronous execution and imports.
-export async function projectTaskCommand(store: HostedTasks | undefined, runtime: RuntimeHost, principal: Principal, name: string, raw: unknown) {
+export async function projectTaskCommand(store: HostedTasks | undefined, runtime: RuntimeHost, principal: Principal, name: string, raw: unknown, ctx: TaskCommandContext = {}) {
   const input = (raw ?? {}) as Record<string, unknown>;
+  const sink = ctx.sink;
+  if (name === 'project.stats' && (ctx.visible || store)) {
+    const scoped = typeof input.projectId === 'string' ? input.projectId : undefined;
+    if (!scoped || (store && await store.owns(scoped))) {
+      if (scoped && !(await runtime.snapshot(true)).projects.some(p => p.id === scoped)) throw new PolicyError('Project not found.',404,'not-found');
+      return dashboard(store, runtime, input, raw, ctx.visible ?? null);
+    }
+  }
   // Never forward a lease operation to the desktop dispatcher, even for a stale project ID.
   if (name === 'project.tasks.dispatch' && input.action !== undefined &&
       (!store || typeof input.projectId !== 'string' || !await store.owns(input.projectId)))
@@ -28,7 +65,7 @@ export async function projectTaskCommand(store: HostedTasks | undefined, runtime
     if (typeof input.projectId !== 'string' || !await store.owns(input.projectId)) return runtime.invoke(name, raw);
     if (!(await runtime.snapshot(true)).projects.some(p => p.id === input.projectId))
       throw new PolicyError('Project not found.',404,'not-found');
-    return store.review(input.projectId,principal,name,input);
+    return store.review(input.projectId,principal,name,input,sink);
   }
   // Lifecycle commands: the desktop runtime owns the project row, the hosted store owns its tickets and its workers.
   if (store && /^project\.(preview|delete|archive|restore)$/.test(name)) {
@@ -52,7 +89,15 @@ export async function projectTaskCommand(store: HostedTasks | undefined, runtime
   if (typeof projectId !== 'string' || !await store.owns(projectId)) return runtime.invoke(name, raw);
   if (!(await runtime.snapshot(true)).projects.some(p => p.id === projectId))
     throw new PolicyError('Project not found.',404,'not-found');
-  const result = await store.run(projectId,principal,name,input);
+  const result = await store.run(projectId,principal,name,input,sink);
+  if (name === 'project.export') {
+    // The project row, folders, chats and decisions are the runtime's; the tickets and their history are PostgreSQL's.
+    const base = await runtime.invoke(name, raw) as { tasks: { items: unknown[]; truncated: boolean }; activity: { items: ProjectActivity[]; truncated: boolean } };
+    if (base.tasks.items.length || base.tasks.truncated) throw new PolicyError('Conflicting runtime tasks.', 409, 'conflict');
+    const { tasks, activity } = result as { tasks: typeof base.tasks; activity: typeof base.activity };
+    const items = [...activity.items, ...base.activity.items].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    return { ...base, tasks, activity: { items: items.slice(0, 200), truncated: items.length > 200 || activity.truncated || base.activity.truncated } };
+  }
   if (name !== 'project.work') return result;
   const base = await runtime.invoke(name, raw) as ProjectWorkState;
   if (base.tasks.items.length || base.tasks.truncated) throw new PolicyError('Conflicting runtime tasks.',409,'conflict');

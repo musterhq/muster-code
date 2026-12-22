@@ -9,6 +9,7 @@ import { decisionInput, evidenceDetail, govRead, reviewRead, stageOf, type Revie
 import { blockers, conflictsAmong, currentFindings } from './task-conflicts.ts';
 import { credential, dependencies, dispatchLease, lease, leaseSchema, type DispatchResult } from './task-leases.ts';
 import { costOutcomes } from './cost-outcomes.ts';
+import { hostedEvents, hostedStats, hostedTickets, readSchema, type HostedSink, type StatsInput } from './hosted-read.ts';
 import { parseUsage, recordUsage, usageSchema } from './task-usage.ts';
 import { migrationSchema } from './task-migration.ts';
 
@@ -42,7 +43,8 @@ CREATE INDEX IF NOT EXISTS hosted_task_activity ON hosted_task_history(org_id,pr
 ${leaseSchema}
 ${migrationSchema}
 ${workerSchema}
-${usageSchema}`;
+${usageSchema}
+${readSchema}`;
 
 type Input = Record<string, unknown>;
 const changesMarker = 'Changes requested:';
@@ -129,39 +131,67 @@ export class HostedTasks {
     return Boolean(row.enrolled);
   }
 
+  /** Dashboard aggregates over the given hosted projects (null: every active one). The caller has already narrowed the ids to what the person may see. */
+  stats(input: StatsInput) { return hostedStats(this.pool,input); }
+  /** Which of these projects this store owns. */
+  async ownedAmong(projects: readonly string[]) {
+    if (!projects.length) return new Set<string>();
+    return new Set((await this.pool.query('SELECT project_id FROM hosted_task_projects WHERE project_id=ANY($1::text[])',[[...projects]])).rows.map(r => r.project_id as string));
+  }
+
   /** The desktop's review commands, answered from the hosted history for a project this store owns (see hosted-review.ts). */
-  async review(project: string, principal: Principal, name: string, input: Input) {
+  async review(project: string, principal: Principal, name: string, input: Input, sink?: HostedSink) {
     if (name === 'project.gov.summary') return { items: (await this.run(project,principal,'project.tasks.reviewList',{}) as { items: unknown[] }).items, hidden: [], held: [] };
     if (name === 'project.gov.task') return govRead(await this.run(project,principal,'project.tasks.reviewView',{id:input.taskId}) as ReviewRead);
     if (name === 'paperclip.task') return evidenceDetail(await this.run(project,principal,'project.tasks.reviewView',{id:input.id}) as ReviewRead);
     const d = decisionInput(project,principal.user.id,input);
-    await this.run(project,principal,d.decision==='approve' ? 'project.tasks.verify' : 'project.tasks.setState',d.write);
+    await this.run(project,principal,d.decision==='approve' ? 'project.tasks.verify' : 'project.tasks.setState',d.write,sink);
     const after = await this.run(project,principal,'project.tasks.reviewView',{id:d.id}) as ReviewRead;
     return stageOf(after,d.decision==='approve' ? 'approved' : 'changes_requested');
   }
 
-  async run(project: string, principal: Principal, command: string, input: Input) {
+  async run(project: string, principal: Principal, command: string, input: Input, sink?: HostedSink) {
     const db = await this.pool.connect();
+    const out: Outcome = {};
+    let result: unknown, org = '';
     try {
       await db.query('BEGIN');
       // Serialize mutations, including first creates and retries, across server processes.
-      const read = ['project.tasks.get','project.tasks.list','project.activity.list','project.work','project.tasks.reviewView','project.tasks.reviewList'].includes(command);
+      const read = ['project.tasks.get','project.tasks.list','project.activity.list','project.work','project.tasks.reviewView','project.tasks.reviewList','project.events','project.export'].includes(command);
       const scope = (await db.query(`SELECT org_id FROM hosted_task_projects WHERE project_id=$1 FOR ${read ? 'SHARE' : 'UPDATE'}`, [project])).rows[0];
       if (!scope) return refuse();
+      org = scope.org_id;
       await assertWorkerCommand(db, principal, project, command, input);
       await access(db, project, principal.user.id, !read);
-      const result = await execute(db, [scope.org_id,project], principal, command, input);
+      result = await execute(db, [scope.org_id,project], principal, command, input, out);
       await db.query('COMMIT');
-      return result;
     } catch (error) {
       await db.query('ROLLBACK').catch(() => undefined);
       if (error instanceof PolicyError) throw error;
       throw new PolicyError('Task transaction failed.', 503, 'task-storage');
     } finally { db.release(); }
+    // Committed. A decision is trailed once: the marker row is what makes a replay silent, and it is withdrawn if the entry cannot be written,
+    // so sending the same request again trails it.
+    if (sink?.decision && out.decision) {
+      const { kind, record } = out.decision, key = [org,project,record.id,record.revision];
+      const first = await this.pool.query('INSERT INTO hosted_task_audited(org_id,project_id,task_id,revision) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING',key);
+      if (first.rowCount) {
+        try { await sink.decision({ projectId: project, taskId: record.id, revision: record.revision, actor: principal.user.id, decision: kind }); }
+        catch {
+          await this.pool.query('DELETE FROM hosted_task_audited WHERE org_id=$1 AND project_id=$2 AND task_id=$3 AND revision=$4',key).catch(() => undefined);
+          throw new PolicyError('The decision was saved but its audit entry was not written. Send the same request again.',503,'audit');
+        }
+      }
+    }
+    if (out.changed) sink?.changed?.({ projectId: project, taskId: out.changed });
+    return result;
   }
 }
 
-async function execute(db: PoolClient, scope: [string,string], principal: Principal, command: string, input: Input) {
+/** What a write did, reported by execute() so run() can act after the commit. */
+interface Outcome { decision?: { kind: 'approved' | 'changes_requested'; record: ProjectTaskView }; changed?: string }
+
+async function execute(db: PoolClient, scope: [string,string], principal: Principal, command: string, input: Input, out: Outcome = {}) {
   const actor = principal.user.id;
   const projectId = scope[1];
   const from = 'FROM hosted_task_history WHERE org_id=$1 AND project_id=$2';
@@ -220,14 +250,22 @@ async function execute(db: PoolClient, scope: [string,string], principal: Princi
     if (mine.length) seen.conflicts=mine;
     return seen;
   }
+  const activityOf = async (limit: number) => {
+    const rows = await db.query(`SELECT ordinal,actor,operation,task_id,record->>'updatedAt' AS at,record->>'title' AS title
+      ${from} ORDER BY ordinal DESC LIMIT $3`, [...scope,limit+1]);
+    return { truncated: rows.rows.length > limit, items: rows.rows.slice(0,limit).map(r => ({
+      id:`task:${r.ordinal}`, projectId, actor:`user:${r.actor}`, kind:r.operation, summary:r.title, refId:r.task_id, createdAt:r.at,
+    })) };
+  };
+  if (command === 'project.events') {
+    const limit = input.limit === undefined ? 200 : Number(input.limit);
+    return hostedEvents(db,scope,Number(input.after),limit);
+  }
+  if (command === 'project.export') return { tasks:await hostedTickets(db,scope), activity:await activityOf(200) };
   if (command === 'project.work' || command === 'project.activity.list') {
     const limit = Number((command === 'project.work' ? input.activityLimit : input.limit) ?? 100);
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > 200) return bad('Invalid activity limit.');
-    const rows = await db.query(`SELECT ordinal,actor,operation,task_id,record->>'updatedAt' AS at,record->>'title' AS title
-      ${from} ORDER BY ordinal DESC LIMIT $3`, [...scope,limit+1]);
-    const activity = { truncated: rows.rows.length > limit, items: rows.rows.slice(0,limit).map(r => ({
-      id:`task:${r.ordinal}`, projectId, actor:`user:${r.actor}`, kind:r.operation, summary:r.title, refId:r.task_id, createdAt:r.at,
-    })) };
+    const activity = await activityOf(limit);
     if (command !== 'project.work') return activity;
     const dispatching = (await db.query(`SELECT task_id ${active} AND expires_at>clock_timestamp()`,scope)).rows.map(r=>r.task_id);
     return { tasks:await list(), activity, dispatching };
@@ -245,6 +283,8 @@ async function execute(db: PoolClient, scope: [string,string], principal: Princi
     AND actor=$3 AND request_id=$4`, [...scope,actor,requestId,command,input])).rows[0];
   if (receipt) {
     if (!receipt.matches) throw new PolicyError('Request ID already used.',409,'conflict');
+    // A replay saved nothing and announces nothing; a decision is trailed again only if its first trail never landed (see run()).
+    if (verify || reopen) out.decision = { kind: verify ? 'approved' : 'changes_requested', record: receipt.record };
     if (dispatch) {
       const held = await lease(db,scope,receipt.record.id);
       if (held?.credential!==binding) throw new PolicyError('Invalid lease.',403,'forbidden');
@@ -325,7 +365,8 @@ async function execute(db: PoolClient, scope: [string,string], principal: Princi
         }
         record.ready=await ready(record);
         const result = await dispatchLease(db,scope,record,input,binding,actor,requestId);
-        if (result) return result;
+        // A claim or an accept changes who is working on the ticket without saving a revision; a heartbeat changes nothing anyone sees.
+        if (result) { if (input.action==='claim' || input.action==='ack') out.changed = record.id; return result; }
         if (spent) await recordUsage(db,scope,record.id,record.revision,String(input.leaseId),binding,actor,requestId,spent,true,true);
         record.state='review';
         record.status='implemented';
@@ -341,5 +382,7 @@ async function execute(db: PoolClient, scope: [string,string], principal: Princi
   record.ready=record.state==='todo' && await ready(record);
   await db.query(`INSERT INTO hosted_task_history(org_id,project_id,task_id,revision,actor,request_id,operation,payload,record)
     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`, [...scope,record.id,record.revision,actor,requestId,command,input,record]);
+  out.changed = record.id;
+  if (verify || reopen) out.decision = { kind: verify ? 'approved' : 'changes_requested', record };
   return dispatch ? {phase:'review',task:record} satisfies DispatchResult : record;
 }
