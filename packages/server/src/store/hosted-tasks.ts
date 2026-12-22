@@ -5,6 +5,7 @@ import type { ProjectTaskView, TaskOwner } from '../../../agent-app/src/shared/d
 import { PolicyError } from '../policy.ts';
 import type { Principal } from '../auth/accounts.ts';
 import { assertWorkerCommand, workerSchema } from './hosted-workers.ts';
+import { decisionInput, evidenceDetail, govRead, reviewRead, stageOf, type ReviewRead } from './hosted-review.ts';
 import { blockers, conflictsAmong, currentFindings } from './task-conflicts.ts';
 import { credential, dependencies, dispatchLease, lease, leaseSchema, type DispatchResult } from './task-leases.ts';
 import { migrationSchema } from './task-migration.ts';
@@ -108,12 +109,23 @@ export class HostedTasks {
     return Boolean(row.enrolled);
   }
 
+  /** The desktop's review commands, answered from the hosted history for a project this store owns (see hosted-review.ts). */
+  async review(project: string, principal: Principal, name: string, input: Input) {
+    if (name === 'project.gov.summary') return { items: (await this.run(project,principal,'project.tasks.reviewList',{}) as { items: unknown[] }).items, hidden: [], held: [] };
+    if (name === 'project.gov.task') return govRead(await this.run(project,principal,'project.tasks.reviewView',{id:input.taskId}) as ReviewRead);
+    if (name === 'paperclip.task') return evidenceDetail(await this.run(project,principal,'project.tasks.reviewView',{id:input.id}) as ReviewRead);
+    const d = decisionInput(project,principal.user.id,input);
+    await this.run(project,principal,d.decision==='approve' ? 'project.tasks.verify' : 'project.tasks.setState',d.write);
+    const after = await this.run(project,principal,'project.tasks.reviewView',{id:d.id}) as ReviewRead;
+    return stageOf(after,d.decision==='approve' ? 'approved' : 'changes_requested');
+  }
+
   async run(project: string, principal: Principal, command: string, input: Input) {
     const db = await this.pool.connect();
     try {
       await db.query('BEGIN');
       // Serialize mutations, including first creates and retries, across server processes.
-      const read = ['project.tasks.get','project.tasks.list','project.activity.list','project.work'].includes(command);
+      const read = ['project.tasks.get','project.tasks.list','project.activity.list','project.work','project.tasks.reviewView','project.tasks.reviewList'].includes(command);
       const scope = (await db.query(`SELECT org_id FROM hosted_task_projects WHERE project_id=$1 FOR ${read ? 'SHARE' : 'UPDATE'}`, [project])).rows[0];
       if (!scope) return refuse();
       await assertWorkerCommand(db, principal, project, command, input);
@@ -177,6 +189,8 @@ async function execute(db: PoolClient, scope: [string,string], principal: Princi
     return row.record;
   };
   if (command === 'project.tasks.list') return list();
+  if (command === 'project.tasks.reviewView' || command === 'project.tasks.reviewList')
+    return reviewRead(db,scope,principal,command,() => access(db,projectId,actor,true).then(() => true,() => false),get);
   if (command === 'project.tasks.get') {
     const task = await get();
     task.ready=task.state==='todo' && await ready(task);

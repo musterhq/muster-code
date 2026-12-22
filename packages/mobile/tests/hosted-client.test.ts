@@ -165,6 +165,37 @@ test('team workspace calls use the existing server commands only',async()=>{
  expect(JSON.stringify(seen)).not.toMatch(/expectedReview|pair|password/);
 });
 
+// Spec: MUS-SPEC-23-1230A (docs/spec/clauses/23-mobile.md#mus-spec-23-1230a)
+test('reviewing a shared-server (PostgreSQL) ticket shows its current evidence and decides for the exact revision that was shown',async()=>{
+ get.mockResolvedValue(JSON.stringify({origin:'https://muster.example',token:'tok'}));
+ const stage={taskId:'t1',stage:0,stages:1,round:1,status:'awaiting',kind:'review',approver:{kind:'user'},approverName:'You',history:[{decision:'changes_requested',by:'Rev',note:'List the items',round:1}],feedback:null,updatedAt:'u1',reviewChatId:null,reviewedRevision:7};
+ const answers:Record<string,unknown>={
+  'server.me':{user:{id:'u',role:'member'}},
+  'server.projects.mine':[{id:'p1',name:'Finance',role:'editor',canManage:false,members:[],invites:[]}],
+  'project.gov.task':{stage},
+  'paperclip.task':{task:{id:'t1',projectId:'p1'},receipts:[],evidence:{revision:7,entries:['Compared 50 ordered with 46 received: 4 outstanding.',42,'x'.repeat(500)]}},
+  'project.tasks.decide':{status:'approved'},
+ };
+ const seen:Array<{command:string;input:any}>=[];
+ (global.fetch as jest.Mock).mockImplementation(async(_u:string,init:any)=>{const b=JSON.parse(init.body);seen.push(b);return json({ok:true,value:answers[b.command]});});
+ const shown=await workspaceReview('p1','t1');
+ expect(seen.find(c=>c.command==='paperclip.task')!.input).toEqual({id:'t1',projectId:'p1'});
+ expect(shown.evidence.summary[0]).toBe('Compared 50 ordered with 46 received: 4 outstanding.');
+ expect(shown.evidence.summary).toHaveLength(2);
+ expect(shown.evidence.summary[1]!.length).toBeLessThanOrEqual(200);
+ await decideWorkspaceReview('p1','t1',{decision:'request_changes',note:' Name the four. ',freshness:shown.review!.freshness});
+ expect(seen.find(c=>c.command==='project.tasks.decide')!.input).toEqual({projectId:'p1',id:'t1',decision:'request_changes',note:'Name the four.',revision:7});
+ // The ticket moved on after the person looked: nothing is sent.
+ answers['project.gov.task']={stage:{...stage,updatedAt:'u2',reviewedRevision:8}};
+ await expect(decideWorkspaceReview('p1','t1',{decision:'approve',note:'',freshness:shown.review!.freshness})).rejects.toMatchObject({code:'stale'});
+ expect(seen.filter(c=>c.command==='project.tasks.decide')).toHaveLength(1);
+ // The desktop-runtime shape (no reviewedRevision) is sent as before.
+ answers['project.gov.task']={stage:{...stage,reviewedRevision:undefined}};
+ const old=await workspaceReview('p1','t1');
+ await decideWorkspaceReview('p1','t1',{decision:'approve',note:'',freshness:old.review!.freshness});
+ expect(seen.filter(c=>c.command==='project.tasks.decide').at(-1)!.input).toEqual({projectId:'p1',id:'t1',decision:'approve',note:''});
+});
+
 // Spec: MUS-SPEC-23-1078F (docs/spec/clauses/23-mobile.md#mus-spec-23-1078f)
 test('the workspace list makes a constant number of calls for any number of projects',async()=>{
  get.mockResolvedValue(JSON.stringify({origin:'https://muster.example',token:'tok'}));

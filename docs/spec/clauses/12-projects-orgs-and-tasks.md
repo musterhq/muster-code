@@ -117,6 +117,11 @@ Boundaries:
 | [MUS-SPEC-12-1228A](12-projects-orgs-and-tasks.md#mus-spec-12-1228a) | one ticket keeps one id and one number on every read, through edits and request replays | [`one ticket keeps one id and one number on every read, through edits and request replays`](../../../packages/server/tests/ticket-ids.test.ts) |
 | [MUS-SPEC-12-1228B](12-projects-orgs-and-tasks.md#mus-spec-12-1228b) | the human ticket key is the project prefix and the stable number, and finishing work never renumbers | [`the human ticket key is the project prefix and the stable number, and finishing work never renumbers`](../../../packages/server/tests/ticket-ids.test.ts) |
 | [MUS-SPEC-12-1228C](12-projects-orgs-and-tasks.md#mus-spec-12-1228c) | a deep link to a ticket answers the same way for a real id, a made-up id and a project the person cannot see, and leaks no title | [`a deep link to a ticket answers the same way for a real id, a made-up id and a project the person cannot see, and leaks no title`](../../../packages/server/tests/ticket-ids.test.ts) |
+| [MUS-SPEC-12-1230A](12-projects-orgs-and-tasks.md#mus-spec-12-1230a) | a PostgreSQL ticket in review shows an independent editor a review stage at its exact revision, and nobody else | [`a PostgreSQL ticket in review shows an independent editor a review stage at its exact revision, and nobody else`](../../../packages/server/tests/pg-mobile-review.test.ts) |
+| [MUS-SPEC-12-1230B](12-projects-orgs-and-tasks.md#mus-spec-12-1230b) | approving from the phone verifies exactly the revision the person saw, and a revision that moved is refused untouched | [`approving from the phone verifies exactly the revision the person saw, and a revision that moved is refused untouched`](../../../packages/server/tests/pg-mobile-review.test.ts) |
+| [MUS-SPEC-12-1230C](12-projects-orgs-and-tasks.md#mus-spec-12-1230c) | whoever did the work, a viewer and a worker credential cannot decide on the phone path either | [`whoever did the work, a viewer and a worker credential cannot decide on the phone path either`](../../../packages/server/tests/pg-mobile-review.test.ts) |
+| [MUS-SPEC-12-1230D](12-projects-orgs-and-tasks.md#mus-spec-12-1230d) | requesting changes needs a note, returns the ticket to the same assignee with the note, and repeats safely | [`requesting changes needs a note, returns the ticket to the same assignee with the note, and repeats safely`](../../../packages/server/tests/pg-mobile-review.test.ts) |
+| [MUS-SPEC-12-1230E](12-projects-orgs-and-tasks.md#mus-spec-12-1230e) | review reads answer the same for a made-up ticket and another workspace's ticket, show no one else's data, and never reach the desktop runtime for PostgreSQL projects | [`review reads answer the same for a made-up ticket and another workspace's ticket, show no one else's data, and never reach the desktop runtime for PostgreSQL projects`](../../../packages/server/tests/pg-mobile-review.test.ts) |
 
 ### Hand-back of a plain folder
 
@@ -1245,4 +1250,59 @@ Boundaries:
 - Test: `packages/server/tests/ticket-ids.test.ts::a deep link to a ticket answers the same way for a real id, a made-up id and a project the person cannot see, and leaks no title`
 - Environment: Real server command dispatcher, accounts and grants on a real temporary PostgreSQL cluster; the agent runtime is a stub and nothing is sent.
 - Known gaps: Covers the API. In-flight revocation during a request and cross-tool isolation are tracked under the RBAC items.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1230a"></a>
+#### MUS-SPEC-12-1230A: a PostgreSQL ticket in review shows an independent editor a review stage at its exact revision, and nobody else
+
+- Precondition: A hosted project on PostgreSQL task storage; a ticket worked by one person and handed in for review with evidence; an independent editor, the creator, the worker and a viewer.
+- Action: Read project.gov.task, project.gov.summary and paperclip.task as each person.
+- Expected result: Only a person who did not do the work and can write is shown an awaiting review stage that names the revision; it is in their review list; the evidence is the current generation of notes; the worker and a viewer get no stage and an empty list.
+- Test: `packages/server/tests/pg-mobile-review.test.ts::a PostgreSQL ticket in review shows an independent editor a review stage at its exact revision, and nobody else`
+- Environment: Real server command dispatcher, accounts and grants on a real temporary PostgreSQL cluster; the agent runtime is a stub and nothing is sent.
+- Known gaps: Server side only; the phone screen is covered by 23-1230A. No real phone, push or desktop board was used. The approver is always "a person"; agent reviewers and multi-stage policies do not exist on the hosted chain.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1230b"></a>
+#### MUS-SPEC-12-1230B: approving from the phone verifies exactly the revision the person saw, and a revision that moved is refused untouched
+
+- Precondition: A ticket in review at revision N.
+- Action: Approve at N-1, with an unconfirmed note, and with a good note at N; approve again.
+- Expected result: An older revision is a 409 and an unconfirmed note a 400 with the ticket unchanged; the good decision verifies once at N+1 with the reviewer note; repeating it makes no second revision.
+- Test: `packages/server/tests/pg-mobile-review.test.ts::approving from the phone verifies exactly the revision the person saw, and a revision that moved is refused untouched`
+- Environment: Real server command dispatcher, accounts and grants on a real temporary PostgreSQL cluster; the agent runtime is a stub and nothing is sent.
+- Known gaps: Server side only; the phone screen is covered by 23-1230A. No real phone, push or desktop board was used. The approver is always "a person"; agent reviewers and multi-stage policies do not exist on the hosted chain.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1230c"></a>
+#### MUS-SPEC-12-1230C: whoever did the work, a viewer and a worker credential cannot decide on the phone path either
+
+- Precondition: A ticket in review.
+- Action: Approve and request changes as the person who did the work, as a viewer and with an API token.
+- Expected result: Every attempt is a 403 and the ticket keeps its state and revision.
+- Test: `packages/server/tests/pg-mobile-review.test.ts::whoever did the work, a viewer and a worker credential cannot decide on the phone path either`
+- Environment: Real server command dispatcher, accounts and grants on a real temporary PostgreSQL cluster; the agent runtime is a stub and nothing is sent.
+- Known gaps: Server side only; the phone screen is covered by 23-1230A. No real phone, push or desktop board was used. The approver is always "a person"; agent reviewers and multi-stage policies do not exist on the hosted chain.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1230d"></a>
+#### MUS-SPEC-12-1230D: requesting changes needs a note, returns the ticket to the same assignee with the note, and repeats safely
+
+- Precondition: A ticket in review.
+- Action: Request changes with a blank note, then with a note twice; the assignee works again.
+- Expected result: Blank is a 400; the note sends the ticket back with one new revision and the same assignee; the repeat answers the same; the next review shows round 1 and only the new evidence.
+- Test: `packages/server/tests/pg-mobile-review.test.ts::requesting changes needs a note, returns the ticket to the same assignee with the note, and repeats safely`
+- Environment: Real server command dispatcher, accounts and grants on a real temporary PostgreSQL cluster; the agent runtime is a stub and nothing is sent.
+- Known gaps: Server side only; the phone screen is covered by 23-1230A. No real phone, push or desktop board was used. The approver is always "a person"; agent reviewers and multi-stage policies do not exist on the hosted chain.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1230e"></a>
+#### MUS-SPEC-12-1230E: review reads answer the same for a made-up ticket and another workspace's ticket, show no one else's data, and never reach the desktop runtime for PostgreSQL projects
+
+- Precondition: Two hosted projects and a ticket titled with a marker in the other one; a project the server does not own.
+- Action: Read and decide on a made-up id, on the other project's ticket id, on a project the person was not given, and on an unowned project.
+- Expected result: Foreign and made-up ids are one 404 with no title; an ungranted project is a 403; an unowned project reaches the desktop runtime as before.
+- Test: `packages/server/tests/pg-mobile-review.test.ts::review reads answer the same for a made-up ticket and another workspace's ticket, show no one else's data, and never reach the desktop runtime for PostgreSQL projects`
+- Environment: Real server command dispatcher, accounts and grants on a real temporary PostgreSQL cluster; the agent runtime is a stub and nothing is sent.
+- Known gaps: Server side only; the phone screen is covered by 23-1230A. No real phone, push or desktop board was used. The approver is always "a person"; agent reviewers and multi-stage policies do not exist on the hosted chain.
 - Evidence: UNVERIFIED

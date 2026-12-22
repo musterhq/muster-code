@@ -23,6 +23,13 @@ export async function projectTaskCommand(store: HostedTasks | undefined, runtime
     await store.enroll(id);
     return project;
   }
+  // The desktop's review commands read the desktop runtime's own database. For a hosted ticket they are answered from the hosted history.
+  if (store && /^(project\.gov\.(task|summary)|paperclip\.task|project\.tasks\.decide)$/.test(name)) {
+    if (typeof input.projectId !== 'string' || !await store.owns(input.projectId)) return runtime.invoke(name, raw);
+    if (!(await runtime.snapshot(true)).projects.some(p => p.id === input.projectId))
+      throw new PolicyError('Project not found.',404,'not-found');
+    return store.review(input.projectId,principal,name,input);
+  }
   if (!store || !/^(project\.(tasks\.|activity\.|work$|stats$|preview$|events$|export$|handoff\.|coordinator\.|team\.launch$)|org\.import\.apply$)/.test(name))
     return runtime.invoke(name, raw);
   const projectId = name === 'project.preview' ? input.id : input.projectId;

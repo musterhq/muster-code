@@ -250,6 +250,8 @@ Boundaries:
 | [MUS-SPEC-23-1231A](23-mobile.md#mus-spec-23-1231a) | The body is generic and the data holds only the two opaque ids; the tap resolves to that chat on that computer. | [`a reply alert carries two opaque ids and a generic body, and a tap opens exactly that reply`](../../../packages/mobile/tests/alert-link-1228.test.ts) |
 | [MUS-SPEC-23-1231B](23-mobile.md#mus-spec-23-1231b) | Nothing opens for an unpaired or revoked computer or malformed data, and unsafe ids produce an alert without a link. | [`an alert opens nothing on a computer this phone is not paired with, a revoked one, or with malformed data`](../../../packages/mobile/tests/alert-link-1228.test.ts) |
 
+| [MUS-SPEC-23-1230A](23-mobile.md#mus-spec-23-1230a) | reviewing a shared-server (PostgreSQL) ticket shows its current evidence and decides for the exact revision that was shown | [`reviewing a shared-server (PostgreSQL) ticket shows its current evidence and decides for the exact revision that was shown`](../../../packages/mobile/tests/hosted-client.test.ts) |
+
 ### Pairing, the device registry and access
 
 <a id="mus-spec-23-1a"></a>
@@ -2730,3 +2732,14 @@ Boundaries:
 - Environment: Jest with mocked expo modules; no device and no push service.
 - Known gaps: No real device, no APNs/FCM push and no cold-start check on hardware.
 - Evidence: local; cd packages/mobile && npx jest --runInBand tests/alert-link-1228.test.ts; exit 0; 2 passed, 0 failed, 0 skipped; commit f8e3fac77ccefb29e521b0abe7e1962e84d60fa5
+
+<a id="mus-spec-23-1230a"></a>
+#### MUS-SPEC-23-1230A: reviewing a shared-server (PostgreSQL) ticket shows its current evidence and decides for the exact revision that was shown
+
+- Precondition: A workspace on a shared server whose tickets are in PostgreSQL; the review answers carry a reviewed revision and evidence notes.
+- Action: Open the review, request changes with a note, try to approve after the ticket moved, then use the desktop-runtime answer shape.
+- Expected result: The evidence notes show (bounded); the decision names the shown revision; a moved ticket sends nothing; the older shape is sent as before.
+- Test: `packages/mobile/tests/hosted-client.test.ts::reviewing a shared-server (PostgreSQL) ticket shows its current evidence and decides for the exact revision that was shown`
+- Environment: Jest with the hosted client's network mocked.
+- Known gaps: Mocked server; the server side is 12-1230A–E. No real phone.
+- Evidence: UNVERIFIED

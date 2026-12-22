@@ -179,7 +179,7 @@ export async function workspaceTickets(projectId:string,workspaceName?:string):P
 }
 export async function workspaceReview(projectId:string,taskId:string):Promise<WorkspaceReview>{
   scoped(projectId,taskId);
-  const [gov,detail]=await Promise.all([rpc<any>('project.gov.task',{projectId,taskId}),rpc<any>('paperclip.task',{id:taskId}).catch(()=>null)]);
+  const [gov,detail]=await Promise.all([rpc<any>('project.gov.task',{projectId,taskId}),rpc<any>('paperclip.task',{id:taskId,projectId}).catch(()=>null)]);
   const stage=gov?.stage,mine=stage&&stage.approver?.kind==='user'&&(stage.status==='awaiting'||stage.status==='escalated');
   const last=stage?.history?.at?.(-1);
   const files:{path:string;status:string}[]=[];let tests=0;
@@ -187,7 +187,9 @@ export async function workspaceReview(projectId:string,taskId:string):Promise<Wo
     tests+=count(receipt?.tests,100000);
     for(const f of Array.isArray(receipt?.files)?receipt.files:[])if(files.length<200&&typeof f?.path==='string'&&!/^(?:\/|[A-Za-z]:)|\.\.|[\\\0]/.test(f.path))files.push({path:bounded(f.path,300),status:bounded(f.status,20)});
   }
-  const summary=[];if(files.length)summary.push(files.length+(files.length===1?' file changed':' files changed'));if(tests)summary.push(tests+(tests===1?' check ran':' checks ran'));
+  // A shared server keeps its tickets in PostgreSQL: the evidence is the ticket's current notes, at the revision the decision will name.
+  const notes=Array.isArray(detail?.evidence?.entries)?detail.evidence.entries.filter((e:unknown)=>typeof e==='string').slice(0,10).map((e:string)=>bounded(e,200)):[];
+  const summary:string[]=[...notes];if(files.length)summary.push(files.length+(files.length===1?' file changed':' files changed'));if(tests)summary.push(tests+(tests===1?' check ran':' checks ran'));
   return {review:mine?{stage:count(stage.stage,1000)+1,stages:count(stage.stages,1000),kind:stage.kind==='approval'?'approval':'review',approver:bounded(stage.approverName,80)||'You',freshness:freshnessOf(stage),
     ...(stage.feedback?{feedback:bounded(stage.feedback,500)}:{}),...(last?{lastDecision:bounded(last.by+' · '+(last.decision==='approved'?'Approved':'Changes requested')+(last.note?' · '+last.note:''),500)}:{})}:undefined,
     evidence:{summary,files,tests}};
@@ -200,7 +202,7 @@ export async function decideWorkspaceReview(projectId:string,taskId:string,input
   if(role!=='owner'&&role!=='editor')throw new HostedClientError('Your access changed.',403,'auth');
   const gov=await rpc<any>('project.gov.task',{projectId,taskId}),stage=gov?.stage;
   if(!stage||freshnessOf(stage)!==input.freshness||stage.approver?.kind!=='user')throw new HostedClientError('This review changed.',409,'stale');
-  await rpc('project.tasks.decide',{projectId,id:taskId,decision:input.decision,note:input.note.trim().slice(0,4000)});
+  await rpc('project.tasks.decide',{projectId,id:taskId,decision:input.decision,note:input.note.trim().slice(0,4000),...(Number.isSafeInteger(stage.reviewedRevision)?{revision:stage.reviewedRevision}:{})});
 }
 /** Describe a result; the server starts the work through its normal task path. */
 export async function createWorkspaceRequest(projectId:string,text:string):Promise<void>{
