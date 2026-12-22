@@ -41,8 +41,8 @@ const whoami = (h: H, token: string, extra: Record<string, unknown> = {}) => h.r
 test('a private turn and a watch use hosted tools as the person who owns them, in the workspace they run in', async t => {
   const h = await harness(t);
   await h.connect(h.manager); await h.connect(h.employee); await h.connect(h.manager, 'finance');
-  const turn = await h.runs.open('employee', { workspace: 'ops', kind: 'turn', runId: 'chat-e1:turn-1' });
-  const watch = await h.runs.open('manager', { workspace: 'ops', kind: 'watch', runId: 'watch-m1:fire-7' });
+  const turn = await h.runs.open('employee', { workspace: 'ops', kind: 'turn', runId: 'chat-e1:turn-1', initiator: { kind: 'person', id: 'employee' } });
+  const watch = await h.runs.open('manager', { workspace: 'ops', kind: 'watch', runId: 'watch-m1:fire-7', initiator: { kind: 'person', id: 'manager' } });
   assert.match(text(await whoami(h, turn.token)), /private:employee/);
   assert.match(text(await whoami(h, watch.token)), /private:manager/);
   assert.equal((await h.runs.tools(turn.token, { connection: 'crm' })).length, 2);
@@ -54,9 +54,9 @@ test('a private turn and a watch use hosted tools as the person who owns them, i
   await assert.rejects(whoami(h, turn.token, { workspace: 'finance' }), /workspace|identity|forbidden/i, 'a run is fixed to the workspace it was opened for');
   assert.equal(h.service.log.length, 2, 'refused calls never reached the service');
   // The manager's finance grant is not reachable from an ops run, and the employee never had one.
-  const fin = await h.runs.open('manager', { workspace: 'finance', kind: 'turn', runId: 'chat-m2:turn-1' });
+  const fin = await h.runs.open('manager', { workspace: 'finance', kind: 'turn', runId: 'chat-m2:turn-1', initiator: { kind: 'person', id: 'manager' } });
   assert.match(text(await whoami(h, fin.token)), /private:manager/);
-  await assert.rejects(h.runs.open('employee', { workspace: 'finance', kind: 'turn', runId: 'chat-e9:turn-1' }), /access/i);
+  await assert.rejects(h.runs.open('employee', { workspace: 'finance', kind: 'turn', runId: 'chat-e9:turn-1', initiator: { kind: 'person', id: 'employee' } }), /access/i);
   // Two runs for the same person on two accounts must say which.
   await h.connect(h.manager, 'ops', 'second', 'code-manager');
   await assert.rejects(whoami(h, watch.token), /account/i, 'more than one account is connected: the run must choose');
@@ -73,19 +73,19 @@ test('a private turn and a watch use hosted tools as the person who owns them, i
 test('run tokens expire, end with the run and with the person, and are held only as hashes', async t => {
   const h = await harness(t);
   await h.connect(h.employee);
-  const a = await h.runs.open('employee', { workspace: 'ops', kind: 'turn', runId: 'chat-e1:turn-1', ttlMs: 60_000 });
+  const a = await h.runs.open('employee', { workspace: 'ops', kind: 'turn', runId: 'chat-e1:turn-1', ttlMs: 60_000, initiator: { kind: 'person', id: 'employee' } });
   assert.ok(a.expiresAt > h.clock());
   assert.doesNotMatch(text([...h.runs.debugHeld()]), new RegExp(a.token), 'only a hash of the token is kept');
   assert.match(text(await whoami(h, a.token)), /private:employee/);
   h.advance(61_000);
   await assert.rejects(whoami(h, a.token), /expired|ended|run/i);
-  const b = await h.runs.open('employee', { workspace: 'ops', kind: 'turn', runId: 'chat-e1:turn-2' });
+  const b = await h.runs.open('employee', { workspace: 'ops', kind: 'turn', runId: 'chat-e1:turn-2', initiator: { kind: 'person', id: 'employee' } });
   h.runs.close('chat-e1:turn-2');
   await assert.rejects(whoami(h, b.token), /expired|ended|run/i, 'the run finished');
   await assert.rejects(whoami(h, 'not-a-token'), /expired|ended|run/i);
   await assert.rejects(whoami(h, ''), /expired|ended|run/i);
   // A lifetime beyond the cap is clamped, not honoured.
-  const c = await h.runs.open('employee', { workspace: 'ops', kind: 'watch', runId: 'w:1', ttlMs: 10 * 86_400_000 });
+  const c = await h.runs.open('employee', { workspace: 'ops', kind: 'watch', runId: 'w:1', ttlMs: 10 * 86_400_000, initiator: { kind: 'person', id: 'employee' } });
   assert.ok(c.expiresAt - h.clock() <= 6 * 3_600_000);
   // Removing the person ends their runs at once, even before the token expires.
   await h.store.updateUser('employee', { status: 'revoked' });
@@ -95,11 +95,11 @@ test('run tokens expire, end with the run and with the person, and are held only
   // One person cannot hold an unbounded number of runs.
   const many = await harness(t);
   await many.connect(many.employee);
-  for (let i = 0; i < 25; i++) await many.runs.open('employee', { workspace: 'ops', kind: 'turn', runId: `r:${i}` });
-  await assert.rejects(many.runs.open('employee', { workspace: 'ops', kind: 'turn', runId: 'r:overflow' }), /too many/i);
+  for (let i = 0; i < 25; i++) await many.runs.open('employee', { workspace: 'ops', kind: 'turn', runId: `r:${i}`, initiator: { kind: 'person', id: 'employee' } });
+  await assert.rejects(many.runs.open('employee', { workspace: 'ops', kind: 'turn', runId: 'r:overflow', initiator: { kind: 'person', id: 'employee' } }), /too many/i);
   // A run id is one run: opening it twice does not mint a second live token.
-  const first = await many.runs.open('manager', { workspace: 'ops', kind: 'turn', runId: 'dup' });
-  const again = await many.runs.open('manager', { workspace: 'ops', kind: 'turn', runId: 'dup' });
+  const first = await many.runs.open('manager', { workspace: 'ops', kind: 'turn', runId: 'dup', initiator: { kind: 'person', id: 'manager' } });
+  const again = await many.runs.open('manager', { workspace: 'ops', kind: 'turn', runId: 'dup', initiator: { kind: 'person', id: 'manager' } });
   await assert.rejects(many.runs.call(first.token, { connection: 'crm', tool: 'whoami' }), /expired|ended|run|sign in|connect/i);
   void again;
 });
@@ -108,8 +108,8 @@ test('run tokens expire, end with the run and with the person, and are held only
 test('a run loses hosted tools the moment the person disconnects, is downgraded or the workspace goes, including mid-call', async t => {
   const h = await harness(t);
   await h.connect(h.employee); await h.connect(h.manager);
-  const run = await h.runs.open('employee', { workspace: 'ops', kind: 'turn', runId: 'chat-e1:turn-1' });
-  const peer = await h.runs.open('manager', { workspace: 'ops', kind: 'watch', runId: 'w:1' });
+  const run = await h.runs.open('employee', { workspace: 'ops', kind: 'turn', runId: 'chat-e1:turn-1', initiator: { kind: 'person', id: 'employee' } });
+  const peer = await h.runs.open('manager', { workspace: 'ops', kind: 'watch', runId: 'w:1', initiator: { kind: 'person', id: 'manager' } });
   // Revoke while the tool call is in flight: nothing comes back and the issuer is told.
   const began = h.service.gate.onStart();
   const inflight = h.runs.call(run.token, { connection: 'crm', tool: 'slow' }).then(() => 'returned', () => 'refused');
@@ -126,13 +126,13 @@ test('a run loses hosted tools the moment the person disconnects, is downgraded 
   await h.grant('ops', 'employee', 'viewer');
   await assert.rejects(whoami(h, run.token), /access/i);
   await assert.rejects(h.runs.tools(run.token, { connection: 'crm' }), /access/i);
-  await assert.rejects(h.runs.open('employee', { workspace: 'ops', kind: 'turn', runId: 'again' }), /access/i, 'a viewer cannot start a run that uses tools');
+  await assert.rejects(h.runs.open('employee', { workspace: 'ops', kind: 'turn', runId: 'again', initiator: { kind: 'person', id: 'employee' } }), /access/i, 'a viewer cannot start a run that uses tools');
   await h.grant('ops', 'employee', 'editor');
   // The workspace is deleted (authoritative): grants are retired and a restore does not revive them.
   let gone = false;
   const g = await harness(t, { exists: async id => id === 'ops' ? !gone : id === 'finance' });
   await g.connect(g.employee);
-  const r = await g.runs.open('employee', { workspace: 'ops', kind: 'watch', runId: 'w:2' });
+  const r = await g.runs.open('employee', { workspace: 'ops', kind: 'watch', runId: 'w:2', initiator: { kind: 'person', id: 'employee' } });
   assert.match(text(await whoami(g, r.token)), /private:employee/);
   gone = true;
   await assert.rejects(whoami(g, r.token), /access/i);
@@ -142,7 +142,7 @@ test('a run loses hosted tools the moment the person disconnects, is downgraded 
   let down = false;
   const u = await harness(t, { exists: async id => { if (down) throw new Error('runtime restarting'); return id === 'ops'; } });
   await u.connect(u.employee);
-  const ur = await u.runs.open('employee', { workspace: 'ops', kind: 'watch', runId: 'w:3' });
+  const ur = await u.runs.open('employee', { workspace: 'ops', kind: 'watch', runId: 'w:3', initiator: { kind: 'person', id: 'employee' } });
   down = true;
   await assert.rejects(whoami(u, ur.token), /unavailable|restarting|reached|access/i);
   down = false;
@@ -203,7 +203,7 @@ test('sign-in state, renewal and account choice refuse wrong, stale and ambiguou
 test('no token, code or private result reaches errors, audit, events or stored state, and the run token is never forwarded', async t => {
   const h = await harness(t);
   await h.connect(h.employee);
-  const run = await h.runs.open('employee', { workspace: 'ops', kind: 'turn', runId: 'chat-e1:turn-1' });
+  const run = await h.runs.open('employee', { workspace: 'ops', kind: 'turn', runId: 'chat-e1:turn-1', initiator: { kind: 'person', id: 'employee' } });
   const errors: string[] = [];
   const attempt = async (f: () => Promise<unknown>) => { try { await f(); } catch (e) { errors.push(String((e as Error).message)); } };
   await attempt(() => h.runs.call(run.token, { connection: 'missing', tool: 'whoami' }));

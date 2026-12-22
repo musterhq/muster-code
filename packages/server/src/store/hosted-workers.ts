@@ -28,6 +28,8 @@ CREATE TABLE IF NOT EXISTS hosted_workers (
   created_at timestamptz NOT NULL DEFAULT clock_timestamp(), expires_at timestamptz NOT NULL,
   revoked_at timestamptz, last_seen timestamptz
 );
+-- Set by an administrator when the worker is created: spend reported by a test or evaluation worker is labelled synthetic by the server, never by the worker.
+ALTER TABLE hosted_workers ADD COLUMN IF NOT EXISTS synthetic boolean NOT NULL DEFAULT false;
 -- The newest revision of every task, kept by a trigger on the immutable history, so "what may be claimed next" is an index lookup
 -- and not a replay of the history. The history stays the only source of truth; this table is derived and can be rebuilt.
 DO $$ BEGIN
@@ -76,11 +78,11 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 export interface WorkerView {
   id: string; name: string; status: 'active' | 'paused'; createdBy: string; serviceUserId: string; serviceUsername: string;
-  projectIds: string[]; capabilities: string[]; prefix: string; maxActive: number;
+  projectIds: string[]; capabilities: string[]; prefix: string; maxActive: number; synthetic: boolean;
   createdAt: string; expiresAt: string; revokedAt: string | null; lastSeen: string | null;
 }
 const view = (r: Record<string, any>): WorkerView => ({ id: r.id, name: r.name, status: r.status, createdBy: r.created_by, serviceUserId: r.service_user_id,
-  serviceUsername: r.username, projectIds: r.project_ids, capabilities: r.capabilities, prefix: r.prefix, maxActive: r.max_active,
+  serviceUsername: r.username, projectIds: r.project_ids, capabilities: r.capabilities, prefix: r.prefix, maxActive: r.max_active, synthetic: r.synthetic === true,
   createdAt: new Date(r.created_at).toISOString(), expiresAt: new Date(r.expires_at).toISOString(),
   revokedAt: r.revoked_at ? new Date(r.revoked_at).toISOString() : null, lastSeen: r.last_seen ? new Date(r.last_seen).toISOString() : null });
 const SELECT = `SELECT w.*,u.username FROM hosted_workers w JOIN users u ON u.id=w.service_user_id`;
@@ -104,7 +106,8 @@ export class HostedWorkers {
   }
 
   /** Admin only. The token is returned once; only its hash is stored. */
-  async create(actor: string, input: { name: unknown; projectIds: unknown; ttl?: unknown; maxActive?: unknown }) {
+  async create(actor: string, input: { name: unknown; projectIds: unknown; ttl?: unknown; maxActive?: unknown; synthetic?: unknown }) {
+    if (input.synthetic !== undefined && typeof input.synthetic !== 'boolean') bad('synthetic must be true or false.');
     const name = typeof input.name === 'string' ? input.name.trim() : '';
     if (!name || name.length > 80 || /[\0\n\r]/.test(name)) bad('A worker needs a name of up to 80 characters.');
     const projects = Array.isArray(input.projectIds) ? [...new Set(input.projectIds)] : [];
@@ -125,9 +128,9 @@ export class HostedWorkers {
       await db.query(`INSERT INTO users(id,username,display_name,email,password_hash,role,status,auth_provider,created_at,updated_at,last_login_at)
         VALUES($1,$2,$3,NULL,NULL,'member','active','worker',$4,$4,NULL)`, [randomUUID(), username, name, at]);
       const user = (await db.query('SELECT id FROM users WHERE username=$1', [username])).rows[0].id;
-      await db.query(`INSERT INTO hosted_workers(id,org_id,name,created_by,service_user_id,project_ids,capabilities,credential_hash,prefix,max_active,expires_at)
-        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,clock_timestamp()+$11::bigint*interval '1 millisecond')`,
-        [id, org, name, actor, user, projects, [...WORKER_CAPABILITIES], hashSecret(token), token.slice(0, 11), maxActive, ttl]);
+      await db.query(`INSERT INTO hosted_workers(id,org_id,name,created_by,service_user_id,project_ids,capabilities,credential_hash,prefix,max_active,expires_at,synthetic)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,clock_timestamp()+$11::bigint*interval '1 millisecond',$12)`,
+        [id, org, name, actor, user, projects, [...WORKER_CAPABILITIES], hashSecret(token), token.slice(0, 11), maxActive, ttl, input.synthetic === true]);
       return (await db.query(`${SELECT} WHERE w.id=$1`, [id])).rows[0];
     });
     return { token, worker: view(row) };

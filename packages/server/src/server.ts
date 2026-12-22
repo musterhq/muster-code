@@ -178,10 +178,12 @@ export class MusterServer {
     const host = config.host.includes(':') ? `[${config.host}]` : config.host === '0.0.0.0' ? '127.0.0.1' : config.host;
     this.url = `${config.tlsCert ? 'https' : 'http'}://${host}:${address.port}`;
     await this.registry.startAll();
+    // A removal whose cascade failed before the last stop is finished now.
+    await this.accounts.resumePendingRemovals().then(r => { if (r.finished.length || r.stillPending.length) this.log(`removals finished: ${r.finished.length}; still pending: ${r.stillPending.length}`); }, error => this.log(`could not resume pending removals: ${(error as Error).message}`));
     await this.audit.append({ actor: 'server', action: 'server.started', detail: { version: VERSION, host: config.host, port: address.port, tls: Boolean(config.tlsCert) } });
     writeFileSync(this.paths.pid, String(process.pid), { mode: 0o600 });
     await this.writeStatus();
-    this.statusTimer = setInterval(() => { void this.writeStatus(); }, 30_000); this.statusTimer.unref();
+    this.statusTimer = setInterval(() => { void this.writeStatus(); void this.accounts.resumePendingRemovals().catch(() => undefined); }, 30_000); this.statusTimer.unref();
     this.log(`listening on ${this.url} (data ${this.paths.dir})`);
     return this.url;
   }

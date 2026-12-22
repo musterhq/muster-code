@@ -194,8 +194,8 @@ test('hosted MCP over HTTP: default off, a restart keeps grants, a removed proje
 test('hosted MCP for runs over HTTP: a run token acts as its own person, never a cookie or an account token, and ends with the person', async t => {
   const b = await boot(t), { m, e, employee, manager } = await setup(b);
   await connectAs(b, m, 'manager'); await connectAs(b, e, 'employee');
-  const turn = await b.server.hostedRuns.open(employee.id, { workspace: 'ops', kind: 'turn', runId: 'chat-e:1' });
-  const watch = await b.server.hostedRuns.open(manager.id, { workspace: 'ops', kind: 'watch', runId: 'watch-m:1' });
+  const turn = await b.server.hostedRuns.open(employee.id, { workspace: 'ops', kind: 'turn', runId: 'chat-e:1', initiator: { kind: 'person', id: employee.id } });
+  const watch = await b.server.hostedRuns.open(manager.id, { workspace: 'ops', kind: 'watch', runId: 'watch-m:1', initiator: { kind: 'person', id: manager.id } });
   const post = (path: string, body: Record<string, unknown>, headers: Record<string, string>) => fetch(`${b.url}/run/v1/mcp/${path}`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) }).then(async r => ({ status: r.status, body: await r.json() as { ok: boolean; value?: unknown; error?: string; code?: string } }));
   const as = (run: { token: string }) => ({ authorization: `Bearer ${run.token}` });
   assert.match(JSON.stringify((await post('call', { connection: 'crm', tool: 'whoami' }, as(turn))).body.value), /private:employee/);

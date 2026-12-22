@@ -41,7 +41,7 @@ async function seed(t: TestContext, options: { liveLease?: boolean } = {}) {
   const projectId = await w.project('Finance');
   const lead = await w.person('lead', 'member'); await w.grant(projectId, lead, 'editor');
   const asLead = await w.session('lead');
-  const { token, worker } = await w.createWorker('Doc checker', [projectId], { maxActive: 3 });
+  const { token, worker } = await w.createWorker('Doc checker', [projectId], { maxActive: 3, synthetic: true });
   const old = await w.createWorker('Old checker', [projectId]);
   await w.call('server.workers.revoke', { id: old.worker.id }, w.adminSession);
   const add = (title: string, dependencies: string[] = []) => w.add(projectId, asLead, title, { id: worker.serviceUserId }, dependencies);
@@ -126,7 +126,7 @@ test('Backup: a PostgreSQL backup is one checksummed snapshot that holds every t
 });
 
 // Spec: MUS-SPEC-13-1235B (docs/spec/clauses/13-muster-server.md#mus-spec-13-1235b)
-test('Restore: a restored organisation has identical task history, an intact audit chain, the same cost report and working credentials', async t => {
+test('Restore: a restored organisation has identical task history, an intact audit chain, the same cost report and no live credentials', async t => {
   if (skip(t)) return;
   const s = await seed(t);
   const before = await costBefore(s);
@@ -166,12 +166,11 @@ test('Restore: a restored organisation has identical task history, an intact aud
     const last = (await store.iterateAudit()).at(-1)!;
     assert.equal(last.action, 'server.restore'); assert.ok(String(last.target).includes(manifest.dumpSha256.slice(0, 16)));
 
-    // Credentials: hash-only storage means the same keys work; the revoked one still does not.
-    const principal = await store.hostedWorkers!.authenticate(s.plain.worker);
-    assert.ok(principal && principal.via === 'worker', 'the restored worker key authenticates');
+    // Credentials: the rows came back (hash-only storage), but a backup can be older than a revocation, so none of the keys works (1242C).
+    assert.equal(await store.hostedWorkers!.authenticate(s.plain.worker), null, 'the restored worker key is revoked');
     assert.equal(await store.hostedWorkers!.authenticate(s.plain.revokedWorker), null, 'the revoked worker key is still refused');
     const accounts = new Accounts(store, audit);
-    assert.ok(await accounts.authenticateToken(s.plain.apiToken), 'a restored API token works');
+    assert.equal(await accounts.authenticateToken(s.plain.apiToken), null, 'a restored API token is revoked');
     assert.ok((await accounts.login('admin', s.plain.password)).sessionToken, 'people sign in with their password again');
     assert.equal(await accounts.authenticateSession(s.plain.sessionToken), null, 'but the old session does not survive');
   } finally { await store.close(); }
@@ -224,6 +223,10 @@ test('Restore: leases are expired and sessions revoked, so nothing runs or stays
   // The same worker, same key, same lease id against the restored database: refused, not replayed.
   const store = await openServerStore(target);
   try {
+    assert.equal(await store.hostedWorkers!.authenticate(s.plain.worker), null, 'the worker key itself is revoked by the restore (1242C)');
+    // To prove the lease refusal on its own, put the worker back by hand, as an administrator re-issuing its key would.
+    await sql(target, 'UPDATE hosted_workers SET revoked_at=NULL WHERE credential_hash IS NOT NULL AND id=$1', [s.worker.id]);
+    await sql(target, "UPDATE users SET status='active' WHERE id=$1", [s.worker.serviceUserId]);
     const principal = (await store.hostedWorkers!.authenticate(s.plain.worker))!;
     for (const action of ['heartbeat', 'complete'] as const) {
       await assert.rejects(store.hostedTasks!.run(s.projectId, principal, 'project.tasks.dispatch', { projectId: s.projectId, ...held, action, requestId: uuid(), ...(action === 'complete' ? { entries: ['Update: done'] } : {}) }),
@@ -337,4 +340,47 @@ test('CLI: muster-server backup and restore round-trip a PostgreSQL server and r
   const noUrl = await run(['restore', '--from', dest, '--json'], 'sqlite:///nope');
   assert.notEqual(noUrl.code, 0);
   chmodSync(dest, 0o700);
+});
+
+// Spec: MUS-SPEC-13-1242C (docs/spec/clauses/13-muster-server.md#mus-spec-13-1242c)
+test('Restore: every API token and worker key in the backup is revoked on the restored server, a credential revoked after the backup stays dead, and the command line says so', async t => {
+  if (skip(t)) return;
+  const s = await seed(t);
+  // The backup is taken while the old worker is already revoked; later the lead's token is revoked on the live server. A restore from the
+  // older dump would bring that token back: the restore must not.
+  const dir = join(scratchDir(t), 'b');
+  await backupDatabase(s.w.url, dir);
+  const target = await emptyDatabase(s.shared, 'restored');
+  const report = await restoreDatabase(target, dir, { keepSessions: true }) ;
+  assert.equal(report.tokensRevoked, 1, 'the one API token');
+  assert.equal(report.workersRevoked, 1, 'the one worker key that was still valid (the other was revoked already)');
+  const store = await openServerStore(target);
+  try {
+    const accounts = new Accounts(store, new AuditLog(store));
+    assert.equal(await accounts.authenticateToken(s.plain.apiToken), null, 'the API token does not work on the restored server');
+    assert.equal(await store.hostedWorkers!.authenticate(s.plain.worker), null, 'the worker key does not work on the restored server');
+    assert.equal(await store.hostedWorkers!.authenticate(s.plain.revokedWorker), null);
+    assert.ok(await accounts.authenticateSession(s.plain.sessionToken), 'sessions are the one thing --keep-sessions keeps');
+    const entry = (await store.iterateAudit()).at(-1)!;
+    assert.equal(entry.action, 'server.restore');
+    assert.deepEqual([(entry.detail as Record<string, unknown>).revokedApi, (entry.detail as Record<string, unknown>).revokedWorkers], [1, 1], 'on the audit chain');
+    assert.equal((await new AuditLog(store).verify()).ok, true);
+  } finally { await store.close(); }
+  assert.equal((await sql<{ status: string }>(target, "SELECT status FROM users WHERE id=$1", [s.worker.serviceUserId]))[0]!.status, 'revoked', 'the worker\'s service account is closed too');
+  // The source server is not touched.
+  assert.equal((await sql<{ n: string }>(s.w.url, 'SELECT count(*) AS n FROM hosted_workers WHERE revoked_at IS NULL'))[0]!.n, '1');
+
+  // The command line says what happened and no longer tells the operator to go and revoke things by hand.
+  const dataDir = scratchDir(t), pt = paths(dataDir);
+  mkdirSync(dataDir, { recursive: true });
+  writeConfig(pt, { ...defaultConfig(), database: 'postgres' });
+  const second = await emptyDatabase(s.shared, 'restored_cli');
+  const saved = { url: process.env.MUSTER_SERVER_DATABASE_URL, write: process.stdout.write.bind(process.stdout), code: process.exitCode };
+  let output = '';
+  process.env.MUSTER_SERVER_DATABASE_URL = second;
+  process.stdout.write = ((chunk: string | Uint8Array) => { output += String(chunk); return true; }) as typeof process.stdout.write;
+  try { await main(['restore', '--from', dir, '--data-dir', dataDir]); }
+  finally { process.stdout.write = saved.write; if (saved.url === undefined) delete process.env.MUSTER_SERVER_DATABASE_URL; else process.env.MUSTER_SERVER_DATABASE_URL = saved.url; process.exitCode = saved.code; }
+  assert.match(output, /1 API token\(s\) and 1 worker key\(s\) revoked/);
+  assert.doesNotMatch(output, /Still valid as of the backup/);
 });

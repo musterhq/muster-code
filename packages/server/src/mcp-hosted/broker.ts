@@ -38,6 +38,15 @@ export function rejectIdentity(input: Record<string, unknown>) {
 }
 const refuse = () => new Error('Connect this account first: sign in to the service for this workspace.');
 
+/** Only the two hints the tool policy reads are passed on, and only as true/false: nothing else a service says about itself travels. */
+const declaredEffect = (value: unknown): { readOnlyHint?: boolean; destructiveHint?: boolean } | undefined => {
+  if (!value || typeof value !== 'object') return undefined;
+  const a = value as Record<string, unknown>, out: { readOnlyHint?: boolean; destructiveHint?: boolean } = {};
+  if (typeof a.readOnlyHint === 'boolean') out.readOnlyHint = a.readOnlyHint;
+  if (typeof a.destructiveHint === 'boolean') out.destructiveHint = a.destructiveHint;
+  return Object.keys(out).length ? out : undefined;
+};
+
 export class HostedMcp {
   private pending = new Map<string, Pending>();
   private writes: Promise<unknown> = Promise.resolve();
@@ -269,7 +278,8 @@ export class HostedMcp {
   /** Tool list for this account. Nothing is cached, so a downgrade or revocation is seen on the next ask. */
   async tools(user: UserRecord, request: HostedRequest, via?: RunVia) {
     const list = await this.use(user, request, 'discovered', via, session => listTools(session));
-    return list.map(tool => ({ name: String(tool.name), ...(typeof tool.description === 'string' ? { description: tool.description.slice(0, 500) } : {}), inputSchema: tool.inputSchema ?? { type: 'object' } }));
+    return list.map(tool => ({ name: String(tool.name), ...(typeof tool.description === 'string' ? { description: tool.description.slice(0, 500) } : {}), inputSchema: tool.inputSchema ?? { type: 'object' },
+      ...(declaredEffect((tool as { annotations?: unknown }).annotations) ? { annotations: declaredEffect((tool as { annotations?: unknown }).annotations)! } : {}) }));
   }
   /** The result belongs to the caller alone: it is returned, never stored, logged or audited here. */
   async call(user: UserRecord, request: HostedRequest & { tool: string; arguments?: Record<string, unknown> }, via?: RunVia) {

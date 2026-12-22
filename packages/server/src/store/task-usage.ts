@@ -46,17 +46,32 @@ export function parseUsage(raw: unknown): Usage {
     synthetic: u.synthetic === true };
 }
 
+/** The most a model can plausibly cost per token (about $150 per million, above any list price), and an allowance for charges that are not tokens. */
+export const MAX_MICRO_PER_TOKEN = 150, NON_TOKEN_ALLOWANCE_MICRO = 50_000;
+/**
+ * What the server records, which is not exactly what the worker said. `synthetic` is the server's own label for the worker (set by an
+ * administrator when it was created); a worker cannot mark its own spend synthetic to hide it from the cost totals, and cannot clear it.
+ * A real worker's cost is held to what its token counts can cost; a larger figure is stored clamped, with what was reported kept beside it.
+ */
+async function normalise(db: PoolClient, actor: string, reported: Usage): Promise<Usage & { reportedCostMicro?: number }> {
+  const synthetic = (await db.query('SELECT synthetic FROM hosted_workers WHERE service_user_id=$1', [actor])).rows[0]?.synthetic === true;
+  if (synthetic) return { ...reported, synthetic: true };
+  const ceiling = (reported.inputTokens + reported.outputTokens) * MAX_MICRO_PER_TOKEN + NON_TOKEN_ALLOWANCE_MICRO;
+  return reported.costMicro > ceiling ? { ...reported, synthetic: false, costMicro: ceiling, reportedCostMicro: reported.costMicro } : { ...reported, synthetic: false };
+}
+
 type Scope = [string, string];
 /**
  * Stores one report for the run the caller holds, under the project write lock. `leaseId` must be this credential's own, unfinished,
  * accepted lease at the ticket's current revision: a stale, foreign or unaccepted lease records nothing. Returns false when the same
  * request id already recorded the same numbers (a retry); the same id with different numbers is a conflict.
  */
-export async function recordUsage(db: PoolClient, scope: Scope, taskId: string, revision: number, leaseId: string, binding: string, actor: string, requestId: string, usage: Usage, allowExpired: boolean, finishing = false) {
+export async function recordUsage(db: PoolClient, scope: Scope, taskId: string, revision: number, leaseId: string, binding: string, actor: string, requestId: string, reported: Usage, allowExpired: boolean, finishing = false) {
   const held = await lease(db, scope, taskId);
   if (!held || held.actor !== actor || held.credential !== binding || held.lease_id !== leaseId || held.revision !== revision || (held.completed && !finishing)) throw new PolicyError('Invalid lease.', 409, 'conflict');
   if (!held.ack_id) throw new PolicyError('Accept the lease before execution.', 409, 'conflict');
   if (!allowExpired && held.expired) throw new PolicyError('Lease expired.', 409, 'conflict');
+  const usage = await normalise(db, actor, reported);
   const existing = (await db.query('SELECT payload=$6::jsonb AS same FROM hosted_task_usage WHERE org_id=$1 AND project_id=$2 AND task_id=$3 AND lease_id=$4 AND request_id=$5', [...scope, taskId, leaseId, requestId, JSON.stringify(usage)])).rows[0];
   if (existing) {
     if (!existing.same) throw new PolicyError('Request ID already used.', 409, 'conflict');

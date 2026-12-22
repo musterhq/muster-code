@@ -15,7 +15,7 @@ async function setup(w: Workspace, maxActive = 3) {
   const projectId = await w.project('Finance');
   const lead = await w.person('lead', 'member'); await w.grant(projectId, lead, 'editor');
   const asLead = await w.session('lead');
-  const { token, worker } = await w.createWorker('Doc checker', [projectId], { maxActive });
+  const { token, worker } = await w.createWorker('Doc checker', [projectId], { maxActive, synthetic: true });
   const add = (title: string, dependencies: string[] = []) => w.add(projectId, asLead, title, { id: worker.serviceUserId }, dependencies);
   const call = async (command: string, input: object, t = token) => { const r = await w.worker(t, command, { projectId, ...input }); return r; };
   const claim = async () => (await w.worker(token, 'worker.claimNext', { requestId: uuid() })).body.value as { phase: string; leaseId: string; revision: number; task: { id: string } };

@@ -31,6 +31,8 @@ export function validateUsername(value: unknown): string {
   return value.trim().toLowerCase();
 }
 
+const PENDING_REMOVALS_KEY = 'removal.pending';
+
 export class Accounts extends EventEmitter {
   readonly limiter: LoginRateLimiter;
   constructor(private readonly store: ServerStore, private readonly audit: AuditLog, options: { limiter?: LoginRateLimiter; now?: () => number } = {}) {
@@ -242,10 +244,60 @@ export class Accounts extends EventEmitter {
   /** Work that must stop when someone is removed (connectors, workers, leases). Each result is merged into the one audit entry for the removal; a failing hook never undoes the removal. */
   onRemoval(hook: (userId: string) => Promise<Record<string, unknown> | void>): void { this.removalHooks.push(hook); }
 
+  /** Runs every removal step for one person. The steps are idempotent, so this is safe to run again; `cascadeErrors` in the result means at least one step failed. */
+  private async runRemovalHooks(userId: string): Promise<Record<string, unknown>> {
+    const detail: Record<string, unknown> = {};
+    const errors: string[] = [];
+    for (const hook of this.removalHooks) {
+      const part = await hook(userId).catch(error => ({ cascadeErrors: [(error as Error).message] })) ?? {};
+      const { cascadeErrors, ...rest } = part as { cascadeErrors?: unknown };
+      Object.assign(detail, rest);
+      if (Array.isArray(cascadeErrors)) errors.push(...cascadeErrors.map(String));
+    }
+    if (errors.length) detail.cascadeErrors = errors;
+    return detail;
+  }
+
+  /** People whose removal is not finished: their account is already revoked, but a step of the cascade failed and is waiting to run again. */
+  async pendingRemovals(): Promise<string[]> {
+    try { const parsed = JSON.parse(await this.store.meta(PENDING_REMOVALS_KEY) ?? '[]') as unknown; return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === 'string') : []; } catch { return []; }
+  }
+  private pendingLock: Promise<unknown> = Promise.resolve();
+  private markRemoval(userId: string, pending: boolean): Promise<void> {
+    const work = this.pendingLock.then(async () => {
+      const ids = new Set(await this.pendingRemovals());
+      if (pending === ids.has(userId)) return;
+      if (pending) ids.add(userId); else ids.delete(userId);
+      await this.store.setMeta(PENDING_REMOVALS_KEY, JSON.stringify([...ids].sort()));
+    }).catch(() => undefined);
+    this.pendingLock = work;
+    return work;
+  }
+
+  /**
+   * Finishes every removal that is still pending (startup, a timer, and every later revoke call this). A person who finished gets one audit
+   * entry of its own, `auth.access.removal.completed`; one that fails again stays pending and is reported, never dropped.
+   */
+  async resumePendingRemovals(except?: string): Promise<{ finished: string[]; stillPending: string[] }> {
+    const finished: string[] = [], stillPending: string[] = [];
+    for (const id of await this.pendingRemovals()) {
+      if (id === except) continue;
+      // Someone who was let back in meanwhile is not removed any more: the cascade must not run on them.
+      if ((await this.store.userById(id))?.status !== 'revoked') { await this.markRemoval(id, false); continue; }
+      const detail = await this.runRemovalHooks(id);
+      if (detail.cascadeErrors) { stillPending.push(id); continue; }
+      await this.markRemoval(id, false);
+      await this.audit.append({ actor: 'system:removal', action: 'auth.access.removal.completed', target: `user:${id}`, detail });
+      finished.push(id);
+    }
+    return { finished, stillPending };
+  }
+
   /**
    * Revoke: the account is disabled and every session and API token dies immediately (open WebSockets are closed by the host).
    * Removing someone already removed is not an error and changes nothing a second time: it only sweeps any session or token that
-   * somehow outlived the first call, and writes no new audit entry and sends no new notice.
+   * somehow outlived the first call, and writes no new audit entry and sends no new notice. If a step of the cascade failed, the removal
+   * is remembered and every later call here (and a restart) runs the steps again until they all succeed.
    */
   async revokeUser(actor: UserRecord, userId: string): Promise<{ sessions: number; tokens: number }> {
     const target = await this.findUser(userId);
@@ -256,12 +308,17 @@ export class Accounts extends EventEmitter {
     if (!already) await this.store.updateUser(target.id, { status: 'revoked' });
     const sessions = await this.store.revokeUserSessions(target.id, at);
     const tokens = await this.store.revokeUserTokens(target.id, at);
-    if (already) { if (sessions || tokens) this.emit('user-revoked', target.id); return { sessions, tokens }; }
-    const detail: Record<string, unknown> = { sessions, tokens };
-    for (const hook of this.removalHooks) Object.assign(detail, await hook(target.id).catch(error => ({ cascadeErrors: [(error as Error).message] })) ?? {});
+    if (already) {
+      if (sessions || tokens) this.emit('user-revoked', target.id);
+      await this.resumePendingRemovals().catch(() => undefined);
+      return { sessions, tokens };
+    }
+    const detail: Record<string, unknown> = { sessions, tokens, ...await this.runRemovalHooks(target.id) };
+    if (detail.cascadeErrors) await this.markRemoval(target.id, true);
     await this.audit.append({ actor: `user:${actor.id}`, action: 'auth.access.revoked', target: `user:${target.id}`, detail });
     this.emit('user-revoked', target.id);
     this.emit('user-removed', target.id, actor.id);
+    await this.resumePendingRemovals(target.id).catch(() => undefined);
     return { sessions, tokens };
   }
 

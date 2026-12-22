@@ -11,13 +11,15 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash } from 'node:crypto';
 import type { ServerStore, UserRecord } from '../store/types.ts';
 import type { HostedMcp } from './broker.ts';
-import type { HostedRunGateway, RunKind } from './runs.ts';
+import type { HostedRunGateway, RunInitiator, RunKind } from './runs.ts';
+import { INITIATOR_KINDS, type InitiatorKind } from '../tool-policy.ts';
 
 /** The signed-in person behind the RPC being served. It travels with the async chain that starts the run, so the run sees it without a race. */
 export const runActor = new AsyncLocalStorage<{ userId: string }>();
 
 interface ChatRef { id: string; projectId?: string | null; assistant?: boolean }
-export interface RunRef { chatId: string; requestId: string; scheduled: boolean }
+/** `initiator` is for the runtime to say a turn was woken by something other than a person at a screen (a connector message, a bot hand-off). It can only make the run stricter: a claim of `person` is ignored. */
+export interface RunRef { chatId: string; requestId: string; scheduled: boolean; initiator?: { kind: InitiatorKind; id: string } }
 export interface ConnectedItem { workspace: string; connection: string; name: string; accounts: string[] }
 export interface ConnectedCall { workspace?: string; connection: string; account?: string; tool: string; arguments?: Record<string, unknown> }
 export interface ServiceSession {
@@ -54,7 +56,10 @@ export class RunConnectedServices {
     // No person behind the run: a watch the agent's owner set up, or a message the server queued. Only a personal agent has watches.
     else if (ref.scheduled) { if (!chat.assistant) return undefined; kind = 'watch'; }
     else { if (await store.latestTurnUser(ref.chatId) !== ownerId) return undefined; kind = 'turn'; }
-    return new Session(this.deps, ownerId, ref, kind);
+    // Who started it is decided here and passed on explicitly: a watch is an automation; a runtime-flagged wake-up keeps its kind; anything else is the owner at a screen.
+    const flagged = ref.initiator && ref.initiator.kind !== 'person' && (INITIATOR_KINDS as readonly string[]).includes(ref.initiator.kind) && typeof ref.initiator.id === 'string' && ref.initiator.id ? { kind: ref.initiator.kind, id: ref.initiator.id } : undefined;
+    const initiator: RunInitiator = kind === 'watch' ? { kind: 'automation', id: ref.chatId } : flagged ?? { kind: 'person', id: ownerId };
+    return new Session(this.deps, ownerId, ref, kind, initiator);
   }
 
   /** The runtime's opener: as `open`, but a person with nothing connected gets none, so their chat stays plain chat. */
@@ -70,7 +75,7 @@ export class RunConnectedServices {
 class Session implements ServiceSession {
   private done = false;
   private readonly tokens = new Map<string, Promise<string>>();
-  constructor(private readonly deps: ConstructorParameters<typeof RunConnectedServices>[0], private readonly ownerId: string, private readonly ref: RunRef, private readonly kind: RunKind) {}
+  constructor(private readonly deps: ConstructorParameters<typeof RunConnectedServices>[0], private readonly ownerId: string, private readonly ref: RunRef, private readonly kind: RunKind, private readonly initiator: RunInitiator) {}
 
   /** The person is read again every time: one who is gone or no longer active ends this session for good. */
   private async person(): Promise<UserRecord> {
@@ -93,7 +98,7 @@ class Session implements ServiceSession {
   private token(workspace: string): Promise<string> {
     let pending = this.tokens.get(workspace);
     if (!pending) {
-      pending = this.deps.runs.open(this.ownerId, { workspace, kind: this.kind, runId: runId(this.ref.chatId, this.ref.requestId, workspace), ttlMs: RUN_TTL_MS }).then(opened => {
+      pending = this.deps.runs.open(this.ownerId, { workspace, kind: this.kind, runId: runId(this.ref.chatId, this.ref.requestId, workspace), ttlMs: RUN_TTL_MS, initiator: this.initiator }).then(opened => {
         // The turn ended while this was opening: nothing may stay live.
         if (this.done) { this.deps.runs.close(runId(this.ref.chatId, this.ref.requestId, workspace)); throw endedError(); }
         return opened.token;

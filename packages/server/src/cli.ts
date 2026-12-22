@@ -32,7 +32,7 @@ import { VERSION } from './version.ts';
 
 export class UsageError extends Error {}
 export interface Parsed { cmd: string[]; flags: Map<string, string[]>; bools: Set<string> }
-const BOOL_FLAGS = new Set(['version', 'json', 'detach', 'dry-run', 'trust-proxy', 'help', 'password-stdin', 'yes', 'disable', 'once']);
+const BOOL_FLAGS = new Set(['version', 'json', 'detach', 'dry-run', 'trust-proxy', 'help', 'password-stdin', 'yes', 'disable', 'once', 'synthetic']);
 
 export function parseArgs(argv: string[]): Parsed {
   const cmd: string[] = [], flags = new Map<string, string[]>(), bools = new Set<string>();
@@ -74,7 +74,7 @@ People and access
   users list | role <user> <role> | revoke <user> | restore <user> | reset-password <user> [--password-stdin]
         grant <user> --project <id> [--role owner|editor|viewer] | ungrant <user> --project <id>
   token create [--user U] [--name N] [--ttl 90d|never] | list | revoke <id>
-  worker create --name N --project ID[,ID] [--ttl 30d] [--max-active 1] | list | revoke|pause|resume <id>
+  worker create --name N --project ID[,ID] [--ttl 30d] [--max-active 1] [--synthetic] | list | revoke|pause|resume <id>
   worker run --server URL --command /abs/program [--arg A] [--state-dir D] [--lanes 1] [--once]   (credential: MUSTER_WORKER_TOKEN or --token-file)
 
 Connectors (several instances per type)
@@ -465,7 +465,7 @@ async function cmdRestore(p: Parsed, dataDir: string) {
   }
   out([`Restored ${report.tablesVerified} tables from ${from} and verified them against the manifest (${report.auditEntries} audit entries, chain intact).`,
     `  ${report.leasesExpired} live lease(s) expired, ${report.sessionsRevoked} session(s) revoked${p.bools.has('keep-sessions') ? ' (kept on request)' : ' — people sign in again'}.`,
-    `  Still valid as of the backup: ${report.activeWorkers} worker key(s), ${report.activeApiTokens} API token(s). Revoke any that were revoked after the backup was taken.`,
+    `  ${report.tokensRevoked} API token(s) and ${report.workersRevoked} worker key(s) revoked: a backup can be older than a revocation, so issue new ones. Nothing revoked after the backup was taken can come back.`,
     restored.length ? `  Runtime files restored: ${restored.join(', ')} (existing files are never overwritten).` : '  No runtime files were overwritten.',
     '', 'Put keys/secret.key back before starting the server: the encrypted secrets are unreadable without it.'].join('\n'), { ...report, runtimeFilesRestored: restored });
 }
@@ -508,8 +508,8 @@ async function cmdAdmin(p: Parsed, dataDir: string) {
       }
       case 'worker': {
         if (sub === 'create') {
-          if (!flag(p, 'name') || !flagList(p, 'project').length) throw new UsageError('Usage: worker create --name N --project ID[,ID] [--ttl 30d] [--max-active 1]');
-          const r = await call('server.workers.create', { name: flag(p, 'name'), projectIds: flagList(p, 'project'), ttl: flag(p, 'ttl') ?? '30d', maxActive: Number(flag(p, 'max-active') ?? 1) }) as { token: string; worker: { id: string; expiresAt: string } };
+          if (!flag(p, 'name') || !flagList(p, 'project').length) throw new UsageError('Usage: worker create --name N --project ID[,ID] [--ttl 30d] [--max-active 1] [--synthetic]');
+          const r = await call('server.workers.create', { name: flag(p, 'name'), projectIds: flagList(p, 'project'), ttl: flag(p, 'ttl') ?? '30d', maxActive: Number(flag(p, 'max-active') ?? 1), ...(p.bools.has('synthetic') ? { synthetic: true } : {}) }) as { token: string; worker: { id: string; expiresAt: string } };
           return out(`${r.token}\n\nShown once. Worker ${r.worker.id} expires ${r.worker.expiresAt}. Give it to the worker as MUSTER_WORKER_TOKEN (or a 0600 --token-file).`, r);
         }
         if (!sub || sub === 'list') { const list = await call('server.workers.list', {}) as Array<Record<string, unknown>>; return out(table(list, ['id', 'name', 'status', 'projectIds', 'maxActive', 'prefix', 'expiresAt', 'revokedAt', 'lastSeen']), list); }

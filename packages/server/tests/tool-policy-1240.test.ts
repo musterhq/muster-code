@@ -202,8 +202,8 @@ test('the hosted MCP broker asks the policy first: a watch cannot send or pay an
     await mcp.completeConnect(manager, { state: new URL(url).searchParams.get('state')!, code: 'code-manager' }, `s-${workspace}`);
   }
   const call = (token: string, tool: string, args: Record<string, unknown> = {}) => runs.call(token, { connection: 'crm', tool, arguments: args });
-  const watch = await runs.open('manager', { workspace: 'ops', kind: 'watch', runId: 'watch-1' });
-  const turn = await runs.open('manager', { workspace: 'ops', kind: 'turn', runId: 'turn-1' });
+  const watch = await runs.open('manager', { workspace: 'ops', kind: 'watch', runId: 'watch-1', initiator: { kind: 'person', id: 'manager' } });
+  const turn = await runs.open('manager', { workspace: 'ops', kind: 'turn', runId: 'turn-1', initiator: { kind: 'person', id: 'manager' } });
 
   // Before the table is saved a fresh server has the default empty table; the defaults already apply.
   await policy.seed();

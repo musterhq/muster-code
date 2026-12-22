@@ -5,7 +5,7 @@ import type { TestContext } from 'node:test';
 const body = (req: IncomingMessage) => new Promise<string>(done => { let text = ''; req.on('data', c => { text += c; }); req.on('end', () => done(text)); });
 
 /** One local service that is both the OAuth issuer and the MCP server. Tokens name their owner, so a wrong token is visible. */
-export async function fakeService(t: TestContext, options: { expiresIn?: number } = {}) {
+export async function fakeService(t: TestContext, options: { expiresIn?: number; extraTools?: Array<{ name: string; annotations?: Record<string, unknown> }> } = {}) {
   const controls: { refresh: 'ok' | 'server-error' | 'invalid_grant'; hold: Promise<void> | null; sawAuth: string[] } = { refresh: 'ok', hold: null, sawAuth: [] };
   const log: Array<{ user: string; tool: string }> = [], revoked = new Set<string>(), tokens = new Map<string, string>(), refreshes: string[] = [];
   let base = '', serial = 0, release: () => void = () => {}, started: () => void = () => {};
@@ -40,7 +40,7 @@ export async function fakeService(t: TestContext, options: { expiresIn?: number 
     if (message.id === undefined) return void res.writeHead(202).end();
     const reply = (result: unknown) => send(200, { jsonrpc: '2.0', id: message.id, result });
     if (message.method === 'initialize') return reply({ protocolVersion: '2025-06-18', capabilities: {}, serverInfo: { name: 'fake', version: '1' } });
-    if (message.method === 'tools/list') return reply({ tools: [{ name: 'whoami', inputSchema: { type: 'object' } }, { name: 'slow', inputSchema: { type: 'object' } }] });
+    if (message.method === 'tools/list') return reply({ tools: [{ name: 'whoami', inputSchema: { type: 'object' } }, { name: 'slow', inputSchema: { type: 'object' } }, ...(options.extraTools ?? []).map(t => ({ ...t, inputSchema: { type: 'object' } }))] });
     log.push({ user, tool: String(message.params?.name) });
     if (message.params?.name === 'slow') await gate.wait();
     return reply({ content: [{ type: 'text', text: `private:${user}` }] });

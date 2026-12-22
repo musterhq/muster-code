@@ -471,7 +471,7 @@ async function serverCommand(ctx: RpcContext, principal: Principal, command: str
         if (!workers) throw new PolicyError('Workers need PostgreSQL task storage.', 409, 'unsupported');
         if (command === 'server.workers.list') return workers.list(user.id);
         if (command === 'server.workers.create') {
-          const made = await workers.create(user.id, { name: i.name, projectIds: i.projectIds, ttl: i.ttl, maxActive: i.maxActive });
+          const made = await workers.create(user.id, { name: i.name, projectIds: i.projectIds, ttl: i.ttl, maxActive: i.maxActive, synthetic: i.synthetic });
           try {
             const service = await ctx.accounts.findUser(made.worker.serviceUserId);
             for (const projectId of made.worker.projectIds) await grant(ctx, user, service, projectId, 'editor');

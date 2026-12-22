@@ -19,7 +19,7 @@ import type { ServerStore, UserRecord } from './store/types.ts';
 
 export const INITIATOR_KINDS = ['person', 'connector', 'automation', 'handoff', 'worker'] as const;
 export type InitiatorKind = (typeof INITIATOR_KINDS)[number];
-export const ACTIONS = ['read', 'write', 'send', 'reply', 'notify', 'delete', 'share', 'pay', 'exec'] as const;
+export const ACTIONS = ['read', 'write', 'send', 'reply', 'notify', 'delete', 'share', 'pay', 'exec', 'unknown'] as const;
 export type Action = (typeof ACTIONS)[number];
 export const MODES = ['enforce', 'dry-run'] as const;
 export type Mode = (typeof MODES)[number];
@@ -59,14 +59,15 @@ export interface Decision { allow: boolean; outcome: 'allow' | 'deny' | 'would-d
 export const POLICY_KEY = 'tool.policy';
 const SEEDED_KEY = 'tool.policy.seeded';
 const MAX_RULES = 200, MAX_STRING = 200, MAX_LIST = 50;
-const DANGEROUS: Action[] = ['send', 'delete', 'share', 'pay', 'exec'];
+/** `unknown` is a tool whose effect nobody declared and whose name says nothing: it is held like a dangerous one for runs nobody watches. */
+const DANGEROUS: Action[] = ['send', 'delete', 'share', 'pay', 'exec', 'unknown'];
 const isString = (v: unknown): v is string => typeof v === 'string';
 const plain = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 
 // ---------------------------------------------------------------- built-in defaults
 interface Builtin { id: string; text: string; action: Action[] | '*'; when: Record<string, Condition> }
 export const DEFAULT_RULES: readonly Builtin[] = [
-  { id: 'default:unattended-no-dangerous', text: 'A run nobody is watching may not send, delete, share, pay or run commands.', action: DANGEROUS, when: { 'initiator.kind': { not: 'person' } } },
+  { id: 'default:unattended-no-dangerous', text: 'A run nobody is watching may not send, delete, share, pay, run commands or call a tool whose effect is not known.', action: DANGEROUS, when: { 'initiator.kind': { not: 'person' } } },
   { id: 'default:handoff-no-widen', text: 'A run that a bot handed off may not reach beyond the scope it started in.', action: '*', when: { 'initiator.kind': 'handoff', 'scope.widens': true } },
 ];
 
@@ -149,8 +150,13 @@ const whenMatches = (when: Record<string, Condition> | undefined, facts: CallFac
 const actionMatches = (action: Rule['action'] | Builtin['action'], facts: CallFacts) => action === '*' || (Array.isArray(action) ? action : [action]).includes(facts.action);
 const ruleMatches = (rule: { action: Rule['action'] | Builtin['action']; when?: Record<string, Condition> }, facts: CallFacts) => actionMatches(rule.action, facts) && whenMatches(rule.when, facts);
 
-/** What a tool does, read from its name: a leading read verb is a read; otherwise the most serious verb anywhere in the name wins; anything else is a write. */
+/**
+ * What a tool does. A tool may declare it (the MCP annotations `readOnlyHint` and `destructiveHint`); the name is a fallback that can only
+ * make the answer stricter. A leading read verb is a read; otherwise the most serious verb anywhere in the name wins; a name with a known
+ * write verb is a write; a name that says nothing is `unknown`, and `unknown` is refused for a run nobody is watching.
+ */
 const READ_FIRST = new Set(['get', 'list', 'read', 'search', 'fetch', 'find', 'view', 'describe', 'query', 'show', 'count', 'lookup', 'check', 'whoami', 'status', 'info', 'ping', 'echo']);
+const WRITE_WORDS = new Set(['create', 'update', 'set', 'add', 'edit', 'write', 'put', 'patch', 'insert', 'save', 'upload', 'move', 'rename', 'append', 'new', 'import', 'mark', 'close', 'open', 'assign', 'label', 'tag', 'comment', 'complete', 'resolve', 'archive', 'restore', 'merge', 'clone', 'copy', 'start', 'stop', 'pause', 'resume', 'cancel', 'approve', 'reject']);
 const VERBS: Array<[Action, string[]]> = [
   ['pay', ['pay', 'payment', 'payments', 'charge', 'refund', 'transfer', 'purchase', 'payout', 'withdraw', 'checkout']],
   ['delete', ['delete', 'remove', 'destroy', 'drop', 'purge', 'erase', 'revoke', 'wipe']],
@@ -158,11 +164,21 @@ const VERBS: Array<[Action, string[]]> = [
   ['send', ['send', 'reply', 'forward', 'post', 'email', 'mail', 'dm', 'message', 'sms', 'tweet', 'broadcast']],
   ['exec', ['exec', 'execute', 'run', 'shell', 'command', 'bash', 'eval', 'script', 'terminal']],
 ];
-export function classifyEffect(tool: string): Action {
+export interface DeclaredEffect { readOnlyHint?: unknown; destructiveHint?: unknown }
+export function classifyEffect(tool: string, declared?: DeclaredEffect | null): Action {
   const words = tool.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
-  if (words[0] && READ_FIRST.has(words[0])) return 'read';
-  for (const [action, names] of VERBS) if (words.some(w => names.includes(w))) return action;
-  return 'write';
+  let named: Action = 'unknown';
+  if (words[0] && READ_FIRST.has(words[0])) named = 'read';
+  else {
+    const hit = VERBS.find(([, names]) => words.some(w => names.includes(w)));
+    if (hit) named = hit[0];
+    else if (words.some(w => WRITE_WORDS.has(w))) named = 'write';
+  }
+  // The name can only make the answer stricter than what the tool declares.
+  if (DANGEROUS.includes(named) && named !== 'unknown') return named;
+  if (declared?.destructiveHint === true) return 'delete';
+  if (declared?.readOnlyHint === true) return 'read';
+  return named;
 }
 
 // ---------------------------------------------------------------- the policy

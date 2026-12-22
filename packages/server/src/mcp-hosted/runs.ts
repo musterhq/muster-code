@@ -13,12 +13,12 @@ import type { AuditLog } from '../audit.ts';
 import type { ServerStore, UserRecord } from '../store/types.ts';
 import type { HostedMcp } from './broker.ts';
 import { assertWorkspaceAccess } from './access.ts';
-import { classifyEffect, type InitiatorKind, type ToolPolicy } from '../tool-policy.ts';
+import { classifyEffect, INITIATOR_KINDS, type DeclaredEffect, type InitiatorKind, type ToolPolicy } from '../tool-policy.ts';
 
 export type RunKind = 'turn' | 'watch';
-/** Who started the run. A watch is always an automation; a turn is a person unless the runtime says otherwise. `scope` is the workspace the run began in. */
+/** Who started the run. Every caller of `open` says so (there is no default). A watch is always an automation whatever the caller says. `scope` is the workspace the run began in. */
 export interface RunInitiator { kind: InitiatorKind; id: string; scope?: string }
-export interface RunOpen { workspace: string; kind: RunKind; runId: string; ttlMs?: number; initiator?: RunInitiator }
+export interface RunOpen { workspace: string; kind: RunKind; runId: string; ttlMs?: number; initiator: RunInitiator }
 interface Live { userId: string; workspace: string; kind: RunKind; runId: string; expiresAt: number; initiator: RunInitiator }
 
 const DEFAULT_TTL_MS = 15 * 60_000, MAX_TTL_MS = 6 * 3_600_000, MIN_TTL_MS = 1_000, MAX_LIVE_PER_USER = 25, MAX_LIVE = 5_000;
@@ -34,6 +34,8 @@ export class HostedRunGateway {
   /** For the runtime only: the person comes from the runtime's own record of who owns the chat or watch. */
   async open(userId: string, input: RunOpen): Promise<{ token: string; expiresAt: number }> {
     const { workspace, kind, runId } = input;
+    const claimed = input.initiator as RunInitiator | undefined;
+    if (!claimed || !(INITIATOR_KINDS as readonly string[]).includes(claimed.kind) || typeof claimed.id !== 'string' || !claimed.id) throw new Error('Bad run: say who started it.');
     if (typeof userId !== 'string' || !userId || (kind !== 'turn' && kind !== 'watch') || typeof runId !== 'string' || !runId || runId.length > 200) throw new Error('Bad run.');
     const user = await this.deps.store.userById(userId);
     if (!user) throw new Error('You do not have access to this workspace.');
@@ -46,7 +48,7 @@ export class HostedRunGateway {
     const ttl = Math.min(MAX_TTL_MS, Math.max(MIN_TTL_MS, Number.isFinite(input.ttlMs) ? Number(input.ttlMs) : DEFAULT_TTL_MS));
     const expiresAt = this.now() + ttl;
     // The initiator comes from the runtime, never from a model or a client: a watch is an automation whatever else is claimed.
-    const initiator: RunInitiator = kind === 'watch' ? { kind: 'automation', id: runId } : input.initiator ?? { kind: 'person', id: user.id };
+    const initiator: RunInitiator = kind === 'watch' ? { kind: 'automation', id: runId } : claimed;
     this.live.set(hash(token), { userId: user.id, workspace, kind, runId, expiresAt, initiator });
     return { token, expiresAt };
   }
@@ -90,7 +92,13 @@ export class HostedRunGateway {
       if (this.deps.policy) {
         if (typeof input.tool !== 'string' || !input.tool || input.tool.length > 128) throw new Error('Bad tool call.');
         const { initiator } = via;
-        await this.deps.policy.check({ initiator: { kind: initiator.kind, id: initiator.id }, tool: 'mcp.call', action: classifyEffect(input.tool), mcp: { server: request.connection, tool: input.tool },
+        let action = classifyEffect(input.tool);
+        // A run nobody watches is held to what the service says the tool does, not only to its name: ask for the declared hints when the name alone is not decisive.
+        if (initiator.kind !== 'person' && (action === 'unknown' || action === 'write')) {
+          const declared = await this.deps.mcp.tools(user, request, { kind: via.kind, runId: via.runId }).then(list => list.find(t => t.name === input.tool)?.annotations as DeclaredEffect | undefined, () => undefined);
+          action = classifyEffect(input.tool, declared);
+        }
+        await this.deps.policy.check({ initiator: { kind: initiator.kind, id: initiator.id }, tool: 'mcp.call', action, mcp: { server: request.connection, tool: input.tool },
           target: request.workspace, ...(initiator.scope !== undefined ? { widens: request.workspace !== initiator.scope } : {}) });
       }
       return this.deps.mcp.call(user, { ...request, tool: input.tool, ...(input.arguments !== undefined ? { arguments: input.arguments } : {}) }, { kind: via.kind, runId: via.runId });

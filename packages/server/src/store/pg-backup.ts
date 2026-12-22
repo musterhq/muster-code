@@ -34,7 +34,7 @@ export interface BackupManifest {
   audit: { entries: number; head: string | null };
   manifestSha256: string;
 }
-export interface RestoreReport { ok: true; tablesVerified: number; leasesExpired: number; sessionsRevoked: number; activeWorkers: number; activeApiTokens: number; auditEntries: number; ms: number; dumpSha256: string }
+export interface RestoreReport { ok: true; tablesVerified: number; leasesExpired: number; sessionsRevoked: number; tokensRevoked: number; workersRevoked: number; auditEntries: number; ms: number; dumpSha256: string }
 
 const MANIFEST = 'database.manifest.json';
 const DUMP = 'database.dump';
@@ -173,17 +173,21 @@ export async function restoreDatabase(url: string, dir: string, options: { keepS
     if (!chain.ok) { await store.close(); await wipe(url); return fail(`The audit chain of the backup does not verify (entry ${chain.brokenAt}). The restore was undone and the target is empty again.`); }
     const db = new Client({ connectionString: url });
     await db.connect();
-    let leasesExpired = 0, sessionsRevoked = 0, activeWorkers = 0, activeApiTokens = 0;
+    let leasesExpired = 0, sessionsRevoked = 0, tokensRevoked = 0, workersRevoked = 0;
     try {
       await db.query('BEGIN');
       leasesExpired = (await db.query('UPDATE hosted_task_leases SET expires_at=clock_timestamp() WHERE NOT completed AND expires_at>clock_timestamp()')).rowCount ?? 0;
       if (!options.keepSessions) sessionsRevoked = (await db.query("UPDATE sessions SET revoked_at=to_char(now() at time zone 'utc','YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') WHERE revoked_at IS NULL")).rowCount ?? 0;
-      activeWorkers = Number((await db.query('SELECT count(*) AS n FROM hosted_workers WHERE revoked_at IS NULL AND expires_at>clock_timestamp()')).rows[0].n);
-      activeApiTokens = Number((await db.query("SELECT count(*) AS n FROM api_tokens WHERE revoked_at IS NULL")).rows[0].n);
+      // A dump can be older than a revocation: a token or worker key that was revoked after it was taken would come back valid. So none of them
+      // survives a restore. Sessions are the only credential an operator may keep (--keep-sessions); people sign in again, and tokens and worker keys are issued again.
+      tokensRevoked = (await db.query("UPDATE api_tokens SET revoked_at=to_char(now() at time zone 'utc','YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') WHERE revoked_at IS NULL")).rowCount ?? 0;
+      const workers = (await db.query('UPDATE hosted_workers SET revoked_at=clock_timestamp() WHERE revoked_at IS NULL RETURNING service_user_id')).rows;
+      workersRevoked = workers.length;
+      if (workers.length) await db.query("UPDATE users SET status='revoked' WHERE id=ANY($1::text[])", [workers.map(r => String(r.service_user_id))]);
       await db.query('COMMIT');
     } catch (e) { await db.query('ROLLBACK').catch(() => undefined); throw e; } finally { await db.end().catch(() => undefined); }
     await audit.append({ actor: 'system:restore', action: 'server.restore', target: `backup:${manifest.dumpSha256.slice(0, 16)}`,
-      detail: { backupCreatedAt: manifest.createdAt, leasesExpired, sessionsRevoked, sessionsKept: !!options.keepSessions, activeWorkers, activeApiTokens, auditEntries: manifest.audit.entries, tables: Object.keys(manifest.tables).length } });
-    return { ok: true, tablesVerified: Object.keys(manifest.tables).length, leasesExpired, sessionsRevoked, activeWorkers, activeApiTokens, auditEntries: manifest.audit.entries + 1, ms: Date.now() - started, dumpSha256: manifest.dumpSha256 };
+      detail: { backupCreatedAt: manifest.createdAt, leasesExpired, sessionsRevoked, sessionsKept: !!options.keepSessions, revokedApi: tokensRevoked, revokedWorkers: workersRevoked, auditEntries: manifest.audit.entries, tables: Object.keys(manifest.tables).length } });
+    return { ok: true, tablesVerified: Object.keys(manifest.tables).length, leasesExpired, sessionsRevoked, tokensRevoked, workersRevoked, auditEntries: manifest.audit.entries + 1, ms: Date.now() - started, dumpSha256: manifest.dumpSha256 };
   } finally { await store.close().catch(() => undefined); }
 }
