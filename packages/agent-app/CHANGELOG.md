@@ -5,6 +5,8 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+- On a shared server, private chats can use the sender's own connected services through a short-lived run token, and a hosted chat-only run on the Claude Messages route no longer has access to the machine's command and file tools.
+- Shared servers on PostgreSQL task storage can run authenticated workers: expiring, revocable, pausable credentials limited to claiming, acknowledging, heartbeating and completing tickets in the projects they were scoped to, with a journaled `muster-server worker run` loop that recovers from crashes.
 - Typechecking moves to tsc-rs 0.9.0 (from 0.8.0): same diagnostics as the official compiler on a deliberately broken file, and about three times faster on this project in a local run.
 - The agent can now fill in forms in the in-app browser: several fields in one step, exact checkbox and radio state, dates, sliders, rich-text editors and file inputs (files only from the chat's folder), plus page dialogs and drag and drop. Passwords and fields marked secret are never shown back. In a Plan, Ask or Read-only chat the form tools are still listed, and a blocked call now says why and how to switch to Agent mode, instead of the agent reporting that the browser has no writing tools.
 
