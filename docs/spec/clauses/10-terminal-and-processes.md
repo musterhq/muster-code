@@ -31,7 +31,7 @@ Boundaries:
 | [MUS-SPEC-10-407D](10-terminal-and-processes.md#mus-spec-10-407d) | An oversized stdout line fails a turn instead of forwarding or buffering its payload. | [`an oversized app-server output line fails the turn with a bounded error`](../../../packages/agent-app/tests/runtime-quality-407.test.ts) |
 | [MUS-SPEC-10-407E](10-terminal-and-processes.md#mus-spec-10-407e) | An app-server closing stdin fails the request without an uncaught EPIPE in the host. | [`a closed app-server input fails the request without an uncaught pipe error`](../../../packages/agent-app/tests/runtime-quality-407.test.ts) |
 | [MUS-SPEC-10-147A](10-terminal-and-processes.md#mus-spec-10-147a) | A terminal opened for a remote folder runs `ssh -t` to the host through the shared connection and starts a login shell in the folder. | [`a terminal in a folder on an SSH host opens a shell there`](../../../packages/agent-app/tests/ssh-workspaces-147.test.ts) |
-| [MUS-SPEC-10-1245A](10-terminal-and-processes.md#mus-spec-10-1245a) | The dock’s largest height is 70% of the window and always leaves 420px for the conversation, never below its own minimum, so the timeline keeps a usable height. | [`the bottom terminal never takes the room the conversation needs, however short the window`](../../../packages/agent-app/tests/terminal-dock-room-1245.test.ts) |
+| [MUS-SPEC-10-1245A](10-terminal-and-processes.md#mus-spec-10-1245a) | The dock’s largest height is 70% of the window, leaves 420px for the conversation, and, measured live, leaves the timeline at least 200px whatever sits above it (a notice, a setup card, a tall composer); it never goes below its own minimum, and an unmeasured layout falls back to the window rule. | [`the bottom terminal never takes the room the conversation needs, however short the window`](../../../packages/agent-app/tests/terminal-dock-room-1245.test.ts) |
 
 ### What the agent may stop
 
@@ -228,8 +228,8 @@ Boundaries:
 
 - Precondition: A terminal is docked at the bottom of a short window.
 - Action: Drag the dock taller than the window allows.
-- Expected result: The dock’s largest height is 70% of the window and always leaves 420px for the conversation, never below its own minimum, so the timeline keeps a usable height.
+- Expected result: The dock’s largest height is 70% of the window, leaves 420px for the conversation, and, measured live, leaves the timeline at least 200px whatever sits above it (a notice, a setup card, a tall composer); it never goes below its own minimum, and an unmeasured layout falls back to the window rule.
 - Test: `packages/agent-app/tests/terminal-dock-room-1245.test.ts::the bottom terminal never takes the room the conversation needs, however short the window`
 - Environment: Node test of the pure height rule used by the dock.
-- Known gaps: The rule is checked as numbers; the live window is confirmed in the isolated app.
+- Known gaps: The rule is checked as numbers; the live window was measured in the isolated app at 840px (timeline 200px).
 - Evidence: UNVERIFIED
