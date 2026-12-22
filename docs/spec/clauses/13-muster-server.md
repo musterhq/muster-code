@@ -54,6 +54,9 @@ Boundaries:
 | [MUS-SPEC-13-1087A](13-muster-server.md#mus-spec-13-1087a) | Commit task revisions atomically. | [`PostgreSQL owns authenticated project task revisions`](../../../packages/server/tests/task-ownership.test.ts) |
 | [MUS-SPEC-13-1087B](13-muster-server.md#mus-spec-13-1087b) | Prevent fallback during enrollment. | [`PostgreSQL enrollment fails closed and reconciles after restart`](../../../packages/server/tests/task-ownership.test.ts) |
 | [MUS-SPEC-13-1087C](13-muster-server.md#mus-spec-13-1087c) | Fence hosted dispatch by assignment and revision. | [`Hosted dispatch fences workers and requires independent review`](../../../packages/server/tests/task-ownership.test.ts) |
+| [MUS-SPEC-13-1087D](13-muster-server.md#mus-spec-13-1087d) | Finance 50/46 variance: parallel checks, correction, independent approval. | [`Finance: 50 ordered, 46 received is checked in parallel, corrected, then approved by an independent person`](../../../packages/server/tests/finance-workflow.test.ts) |
+| [MUS-SPEC-13-1087E](13-muster-server.md#mus-spec-13-1087e) | Unsuccessful evidence cannot be approved. | [`Finance: failed or empty evidence cannot be approved even with a clean reviewer note`](../../../packages/server/tests/finance-workflow.test.ts) |
+| [MUS-SPEC-13-1087F](13-muster-server.md#mus-spec-13-1087f) | Coding ticket: diff and test evidence with independent review. | [`Coding: diff and test evidence, independent review, stale revision refused, failed tests do not release the dependent`](../../../packages/server/tests/finance-workflow.test.ts) |
 | [MUS-SPEC-13-1077A](13-muster-server.md#mus-spec-13-1077a) | hosted setup reflects workspace access, provider readiness and organisation memory (#1077). | [`admins review setup and change optional team controls`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
 | [MUS-SPEC-13-1077B](13-muster-server.md#mus-spec-13-1077b) | employees can send without configuring a model (#1077). | [`members send with the default when policy is unavailable`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
 | [MUS-SPEC-13-1077C](13-muster-server.md#mus-spec-13-1077c) | the team policy follows the server without polling and never crosses people (#1077). | [`policy follows server events, focus and the signed-in person without polling`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
@@ -595,4 +598,37 @@ Boundaries:
 - Test: `packages/server/tests/task-ownership.test.ts::Hosted dispatch fences workers and requires independent review`
 - Environment: Private socket PostgreSQL, authenticated RPC, fixture project runtime.
 - Known gaps: No host provisioning or automatic recovery of accepted work.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1087d"></a>
+#### MUS-SPEC-13-1087D: Finance 50/46 variance on PostgreSQL (#1087)
+
+- Precondition: A PostgreSQL workspace has a requester, a lead, two specialist agents on API tokens, an independent reviewer on two signed-in devices and a read-only auditor.
+- Action: The requester's ticket is owned by the lead, who assigns a document check and a receiving check and a dependent recommendation. Both specialists claim, accept and complete in parallel with sources. The reviewer approves one, sends the other back for correction through `project.tasks.setState`, the agent re-claims and completes, and the reviewer approves it. A second device with the older revision tries to decide.
+- Expected result: Each agent accepts once and a duplicate click replays the same decision. The recommendation stays blocked until both checks are verified. Assignees, read-only users and machine credentials cannot approve, and the older revision cannot approve or reject. The other device sees each decision once in activity. The final evidence generation cites only the corrected source revision and the earlier comparison stays in history. A client cannot forge the reviewer's marker.
+- Test: `packages/server/tests/finance-workflow.test.ts::Finance: 50 ordered, 46 received is checked in parallel, corrected, then approved by an independent person`
+- Environment: Private socket PostgreSQL, authenticated RPC dispatcher, fixture project runtime with no model or external service.
+- Known gaps: Untagged-message routing to the lead and the lead's choice of specialists run only in the desktop runtime. Variance arithmetic and source revisions are agent-written text; the server does not compute or resolve them. No push stream: the second device reads activity.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1087e"></a>
+#### MUS-SPEC-13-1087E: Unsuccessful evidence cannot be approved (#1087, #1089)
+
+- Precondition: A worker completes tickets whose evidence reports a non-zero exit, zero tests, failures, a negated pass or a placeholder.
+- Action: An independent reviewer approves each with a clean note.
+- Expected result: Every approval is refused and the ticket stays in review; dependent work stays blocked.
+- Test: `packages/server/tests/finance-workflow.test.ts::Finance: failed or empty evidence cannot be approved even with a clean reviewer note`
+- Environment: Private socket PostgreSQL, authenticated RPC dispatcher.
+- Known gaps: Free text is screened, not executed; no test run is replayed.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1087f"></a>
+#### MUS-SPEC-13-1087F: Coding ticket with diff and test evidence on PostgreSQL (#1087)
+
+- Precondition: Implementation and test tickets are assigned to two agents; a release ticket depends on both.
+- Action: Both complete with diff and test evidence, one with a failing test. The reviewer approves the passing one, is refused on the failing one, sends it back, and approves the corrected run; a device holding the failed revision tries to approve.
+- Expected result: The author cannot approve their own change. The failing run cannot be approved, the old revision cannot be approved after correction, and the release stays blocked until both are verified.
+- Test: `packages/server/tests/finance-workflow.test.ts::Coding: diff and test evidence, independent review, stale revision refused, failed tests do not release the dependent`
+- Environment: Private socket PostgreSQL, authenticated RPC dispatcher; no repository is touched.
+- Known gaps: The diff and commit are text the agent reports; the server does not fetch or compare a repository.
 - Evidence: UNVERIFIED
