@@ -15,6 +15,7 @@ import { hostAllowed, isLoopback, paths, validateBind, writeConfig, type Paths, 
 import { ConnectorRegistry, type TurnRunner } from './connectors/registry.ts';
 import { HostedMcp } from './mcp-hosted/broker.ts';
 import { HostedRunGateway } from './mcp-hosted/runs.ts';
+import { RunConnectedServices } from './mcp-hosted/wire.ts';
 import { NotificationBridge } from './connectors/notify.ts';
 import { acceptUpgrade, type WsConnection } from './net/ws.ts';
 import { PolicyError, readTeamPolicy, ROLE_RANK } from './policy.ts';
@@ -68,6 +69,8 @@ export class MusterServer {
   hostedMcp!: HostedMcp;
   /** Opened by the runtime for a person's private turn or watch; the HTTP route below lets that run use the person's connected services. */
   hostedRuns!: HostedRunGateway;
+  /** What a hosted turn or watch may reach: its owner's own connected services (mcp-hosted/wire.ts). */
+  connectedServices!: RunConnectedServices;
   private http?: http.Server | https.Server;
   private clients = new Set<Client>();
   private accessVersion = 0;
@@ -101,6 +104,7 @@ export class MusterServer {
         return (await this.runtime.snapshot(true)).projects.some(p => p.id === id);
       } });
     this.hostedRuns = new HostedRunGateway({ mcp: this.hostedMcp, store: this.store, audit: this.audit });
+    this.connectedServices = new RunConnectedServices({ mcp: this.hostedMcp, runs: this.hostedRuns, store: this.store, chats: () => this.runtime?.cachedSnapshot().chats ?? [] });
     this.registry = new ConnectorRegistry({ store: this.store, secrets: this.secrets, audit: this.audit, runner: null, publicUrl: () => this.publicUrl(), log: this.log });
   }
 
@@ -126,7 +130,7 @@ export class MusterServer {
       .replace('<script type="module"', '<script src="/muster-web-shim.js"></script><script type="module"')
       .replace('<title>Muster Agent</title>', '<title>Muster Server</title>');
     if (!this.options.noRuntime) {
-      this.runtime = new RuntimeHost({ dataDir: this.paths.runtime, runtimeDir: runtimeBundle, box: this.box, provider: this.options.provider });
+      this.runtime = new RuntimeHost({ dataDir: this.paths.runtime, runtimeDir: runtimeBundle, box: this.box, provider: this.options.provider, connectedServices: ref => this.connectedServices.openIfConnected(ref) });
       this.runtime.start();
       const initial = await this.runtime.snapshot(true);
       await this.store.hostedTasks?.reconcile(initial.projects.map(project => project.id));

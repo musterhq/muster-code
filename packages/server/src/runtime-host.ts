@@ -48,7 +48,7 @@ export class RuntimeHost {
   private service?: RuntimeService;
   private listeners = new Set<(event: AgentEvent) => void>();
   private cached?: Snapshot;
-  constructor(private readonly options: { dataDir: string; runtimeDir: string; box: SecretBox; provider?: unknown }) {}
+  constructor(private readonly options: { dataDir: string; runtimeDir: string; box: SecretBox; provider?: unknown; connectedServices?: (run: { chatId: string; requestId: string; scheduled: boolean }) => Promise<unknown> }) {}
 
   start(): void {
     installElectronStandIn(this.options.box);
@@ -59,6 +59,7 @@ export class RuntimeHost {
       dataDir: this.options.dataDir,
       memoryAccess: () => memoryAccess.getStore() ?? { account: '', engine: 'off' },
       ...(this.options.provider ? { provider: this.options.provider } : {}),
+      ...(this.options.connectedServices ? { connectedServices: this.options.connectedServices } : {}),
       onEvent: (event: AgentEvent) => {
         if (event.type === 'snapshot') this.cached = event.snapshot;
         for (const listener of [...this.listeners]) { try { listener(event); } catch (error) { console.error('[muster-server] event listener failed', error); } }

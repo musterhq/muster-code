@@ -13,6 +13,7 @@ import {dirname, join} from 'node:path';
 import {loadImages, responseError, retryAfterMs, sseEvents} from './shared.ts';
 import type {AdapterRunInput, AdapterRunResult, RunnableAdapter} from './types.ts';
 import {HISTORY_WINDOW_EVENT} from '../context-budget.ts';
+import {connectedInstructions, connectedToolSpecs, runHostedTool} from '../connected-services.ts';
 import {browserOffered, executeTool, toolInstructions, toolSpecs} from './http-tools.ts';
 import {fitRequestImages, imagesOmittedReporter} from './request-size.ts';
 
@@ -157,8 +158,10 @@ export function claudeMessagesAdapter(options: Options): RunnableAdapter {
     const text = seed ? `${seed}\n\nCurrent user request:\n${input.prompt}` : input.prompt;
     input.onThreadReady(threadId);
     const browser = browserOffered(input.browserTools);
-    const system = [input.instructions, toolInstructions(input.permissionMode, input.cwd, browser, !!input.askUser, !!input.requestSecret)].filter(Boolean).join('\n\n');
-    const tools = messagesTools(input.permissionMode, browser, !!input.askUser, !!input.requestSecret);
+    // A hosted (chat only) run has no host tools: none at all, or only the connected services the server opened for this person.
+    const hosted = !!input.chatOnly;
+    const system = [input.instructions, hosted ? (input.connectedServices ? connectedInstructions() : undefined) : toolInstructions(input.permissionMode, input.cwd, browser, !!input.askUser, !!input.requestSecret)].filter(Boolean).join('\n\n');
+    const tools = hosted ? (input.connectedServices ? connectedToolSpecs().map(tool => ({name: tool.function.name, description: tool.function.description, input_schema: tool.function.parameters})) : []) : messagesTools(input.permissionMode, browser, !!input.askUser, !!input.requestSecret);
     const budget = BUDGETS[input.reasoningEffort ?? 'medium'];
     const images = loadImages(input.images);
     const prompt: ClaudeMessage = {role: 'user', content: images.length ? [...images.map(image => ({type: 'image', source: {type: 'base64', media_type: image.mediaType, data: image.data}})), {type: 'text', text}] : text};
@@ -225,7 +228,7 @@ export function claudeMessagesAdapter(options: Options): RunnableAdapter {
         for (const [position, use] of uses.entries()) {
           if (position >= MAX_CALLS_PER_ROUND) { results.push({type: 'tool_result', tool_use_id: use.id, is_error: true, content: 'Too many tool calls in one reply; call it again.'}); continue; }
           calls++;
-          const result = await executeTool({id: String(use.id), name: String(use.name), arguments: JSON.stringify(use.input ?? {})}, {chatId: input.chat.id, ...(browser ? {browser: true} : {}), cwd: input.cwd, access: input.permissionMode, ...(input.vision ? {vision: true} : {}), signal: input.signal, emit: input.onEvent, threadId, turnId, ...(input.authorize ? {authorize: input.authorize} : {}), ...(input.askUser ? {askUser: input.askUser} : {}), ...(input.requestSecret ? {requestSecret: input.requestSecret} : {}), ...(runEnv ? {env: runEnv} : {}), deadline});
+          const result = hosted ? await runHostedTool({id: String(use.id), name: String(use.name), arguments: JSON.stringify(use.input ?? {})}, input, {threadId, turnId}) : await executeTool({id: String(use.id), name: String(use.name), arguments: JSON.stringify(use.input ?? {})}, {chatId: input.chat.id, ...(browser ? {browser: true} : {}), cwd: input.cwd, access: input.permissionMode, ...(input.vision ? {vision: true} : {}), signal: input.signal, emit: input.onEvent, threadId, turnId, ...(input.authorize ? {authorize: input.authorize} : {}), ...(input.askUser ? {askUser: input.askUser} : {}), ...(input.requestSecret ? {requestSecret: input.requestSecret} : {}), ...(runEnv ? {env: runEnv} : {}), deadline});
           const content: Block[] = [{type: 'text', text: result.content}];
           if (result.image) content.push({type: 'image', source: {type: 'base64', media_type: result.image.mediaType, data: result.image.data}});
           results.push({type: 'tool_result', tool_use_id: use.id, content, ...(result.ok ? {} : {is_error: true})});

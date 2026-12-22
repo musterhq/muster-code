@@ -56,6 +56,7 @@ import { onBrandWanted, refreshRemotePluginIcons, setRemoteIconStore, type Remot
 import { CLAUDE_COMMAND_EVENT } from './adapters/claude-code.ts';
 import { cleanSuggestion } from './adapters/follow-up.ts';
 import {providerAccessPolicy} from './provider-run-lifecycle.ts';
+import {forProvider, isScheduledRequest, type ConnectedSession, type OpenConnectedServices} from './connected-services.ts';
 import {appCallDecision} from '../shared/mcp-apps.ts';
 import {parseKillIntent, userProcessThreat, type UserProcessTarget, type UserProcessThreat} from './user-process-guard.ts';
 import {reconcileProviderTurn, type ReconciliationInput, type ReconciliationResult} from './provider-reconciliation.ts';
@@ -164,6 +165,7 @@ export function userProcessNote(groups: readonly UserProcessGroup[], cwd: string
 }
 const PROVIDER_LISTING_WAIT_MS = 15_000;
 export function createAgentService(options: { memoryAccess?: import('./domains/types.ts').DomainContext['memoryAccess']; dataDir: string; onEvent(event: AgentEvent): void; userProcesses?: () => readonly UserProcessGroup[]; userProcessTargets?: () => Promise<readonly UserProcessTarget[]>; provider?: ProviderAdapter; reconcileProvider?: (input: ReconciliationInput) => Promise<ReconciliationResult>; domains?: readonly DomainFactory[];
+  /** Hosted server only: opens the connected services of the person this run is for, when the run starts (the server decides who, or says no). The session ends with the run. */ connectedServices?: OpenConnectedServices;
   /** Serve the ask_user MCP server to CLI routes (default: on outside tests). */ askUserTools?: boolean;
   /** #842: how long a secret or sudo card waits for the person (tests shorten it). */ secretWaitMs?: number; sudoWaitMs?: number;
   /** #842: the 1Password CLI; null turns it off, undefined finds `op` on PATH. */ onePasswordCli?: string | null;
@@ -939,7 +941,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
     segmentFlushes.set(chatId, flushSegment);
     const seal = () => { if (segment) store.updateItem(segment.id, segment.text, 'completed'); segment = undefined; segmentDirty = false; };
     run.seal = seal;
-    let remoteTools: {close(): void} | undefined, remoteDropped = false;
+    let remoteTools: {close(): void} | undefined, remoteDropped = false, connected: ConnectedSession | undefined;
     run.promise = (async () => {
       try {
         const persistIdentity = (threadId: string, turnId?: string, driver?: string) => {
@@ -1012,11 +1014,17 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
         const runModel = modelKey(chat.providerId ?? '', chat.model), engineWindow = reportedWindowFor(store.contextTelemetry(chatId), runModel);
         const userContextWindow = domainHooks.contextWindowOverride(selectedProvider.id, chat.model);
         const contextWindow = effectiveContextWindow(withUserWindow(selectedProvider.models.find(entry => entry.id === chat.model), userContextWindow), engineWindow, store.contextTelemetry(chatId).usedTokens).tokens;
+        // Hosted only: ask the server, once per run, for this person's connected services. It decides who that is; no answer, or an error, is no services.
+        if (options.memoryAccess && options.connectedServices && !run.stopped) {
+          connected = await options.connectedServices({chatId, requestId, scheduled: isScheduledRequest(requestId)}).catch(() => undefined);
+          if (run.stopped) { connected?.close(); connected = undefined; }
+        }
+        const givenServices = connected ? forProvider(connected) : undefined;
         let continuationPrompt: string | undefined;
         const attempt = () => {
           producedAssistant = false; attemptActivity = false; lastWasTool = false; assistantText = ''; lastAssistantText = '';
           return run.stopped ? Promise.resolve(stoppedBeforeDispatch) : provider.run({ chat: {...(continuationPrompt ? store.chat(chatId)! : chat),providerTurnId:undefined,recovery:undefined}, cwd, ...(run.remote ? {remote: run.remote.run} : {}), prompt: continuationPrompt ?? contextualPrompt,
-          contextWindow,
+          contextWindow, ...(givenServices ? {connectedServices: givenServices} : {}),
           ...(images.length ? {images} : {}), ...(effort ?? runOptions.reasoningEffort ? {reasoningEffort: effort ?? runOptions.reasoningEffort} : {}), ...(fastChoice(chatId) ? {fast: true} : {}), onFastDecision: decision => noteFastDecision(chatId, decision), ...(requestsConnectors(prompt) || pluginReloads.wantsConnectors(chatId) ? {connectorsRequested: true, connectorNames: [...requestedConnectorNames(prompt), ...pluginReloads.connectorNames(chatId)]} : {}),
           ...(runOptions.configOverrides ? {configOverrides: runOptions.configOverrides as Record<string, string | number | boolean | string[]>} : {}), ...(runOptions.developerInstructions ? {developerInstructions: runOptions.developerInstructions} : {}),
           ...(!continuationPrompt && claudeCommand ? {claudeCommand} : {}),
@@ -1468,7 +1476,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
         if (settled) store.settleRunningTools(chatId);
         runs.delete(chatId);
         // #147: the run's relay token and its host command end with the run.
-        remoteTools?.close(); run.remote?.dispose();
+        remoteTools?.close(); run.remote?.dispose(); connected?.close(); connected = undefined;
         // #426: a compaction asked for during the turn runs now (before any queued message is dispatched).
         const deferred = deferredCompactions.get(chatId);
         if (deferred && !disposed) { deferredCompactions.delete(chatId); void compactChat(chatId, {fresh: deferred.fresh, rowId: deferred.rowId}).catch(() => undefined); }

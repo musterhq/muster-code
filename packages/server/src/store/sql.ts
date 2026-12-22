@@ -131,6 +131,7 @@ export abstract class SqlServerStore implements ServerStore {
     const rows = userId === undefined ? await this.all(sql) : await this.all(`${sql} WHERE user_id=?`, userId);
     return new Map(rows.map(r => [s(r.chat_id), s(r.user_id)]));
   }
+  async chatOwner(chatId: string) { return n((await this.get('SELECT user_id FROM chat_owners WHERE chat_id=?', chatId))?.user_id); }
   async addTurnActor(a: Omit<TurnActorRecord, 'id'>) { await this.run('INSERT INTO turn_actors (chat_id,user_id,source,request_id,at) VALUES (?,?,?,?,?)', a.chatId, a.userId, a.source, a.requestId, a.at); }
   async latestTurnUser(chatId:string) {
     return n((await this.get('SELECT user_id FROM turn_actors WHERE chat_id=? ORDER BY id DESC LIMIT 1',chatId))?.user_id);

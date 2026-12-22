@@ -14,7 +14,7 @@ import { listTools, openMcpSession } from '../../../agent-app/src/runtime/mcp-se
 import type { AuditLog } from '../audit.ts';
 import type { ServerSecrets } from '../secret-box.ts';
 import type { ServerStore, UserRecord } from '../store/types.ts';
-import { assertAdmin, assertWorkspaceAccess } from './access.ts';
+import { assertAdmin, assertWorkspaceAccess, liveUser } from './access.ts';
 
 export interface HostedConnection { id: string; name: string; url: string; issuer?: string; workspaces: string[] }
 interface GrantRow { userId: string; workspace: string; connection: string; account: string; createdAt: string; gen: string }
@@ -286,5 +286,23 @@ export class HostedMcp {
     const grants = Object.values(await this.grants());
     return Object.values(await this.connections()).filter(c => c.workspaces.includes(workspace))
       .map(c => ({ id: c.id, name: c.name, connected: grants.some(g => g.userId === live.id && g.workspace === workspace && g.connection === c.id) }));
+  }
+  /**
+   * Everything this person has connected, across workspaces: only their own grants, only where the definition still lists the
+   * workspace and they can still use it. Names and account labels, never tokens or addresses. A person who is no longer active throws.
+   */
+  async connectedFor(user: UserRecord): Promise<Array<{ workspace: string; connection: string; name: string; accounts: string[] }>> {
+    const live = await liveUser(this.deps.store, user);
+    if (!await this.enabled()) return [];
+    const definitions = await this.connections(), usable = new Map<string, boolean>(), out = new Map<string, { workspace: string; connection: string; name: string; accounts: string[] }>();
+    for (const grant of Object.values(await this.grants())) {
+      const definition = definitions[grant.connection];
+      if (grant.userId !== live.id || !definition || !definition.workspaces.includes(grant.workspace)) continue;
+      if (!usable.has(grant.workspace)) usable.set(grant.workspace, await assertWorkspaceAccess(this.deps.store, live, grant.workspace).then(() => this.deps.projectExists(grant.workspace)).then(Boolean, () => false));
+      if (!usable.get(grant.workspace)) continue;
+      const key = `${grant.workspace}\0${grant.connection}`, entry = out.get(key) ?? { workspace: grant.workspace, connection: definition.id, name: definition.name, accounts: [] };
+      entry.accounts.push(grant.account); out.set(key, entry);
+    }
+    return [...out.values()].map(entry => ({ ...entry, accounts: entry.accounts.sort() })).sort((a, b) => a.workspace.localeCompare(b.workspace) || a.connection.localeCompare(b.connection));
   }
 }

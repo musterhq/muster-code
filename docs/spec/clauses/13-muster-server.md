@@ -78,6 +78,15 @@ Boundaries:
 | [MUS-SPEC-13-1224D](13-muster-server.md#mus-spec-13-1224d) | Sign-in state, renewal and account choice refuse wrong, stale and ambiguous use. | [`sign-in state, renewal and account choice refuse wrong, stale and ambiguous use`](../../../packages/server/tests/mcp-hosted-runs.test.ts) |
 | [MUS-SPEC-13-1224E](13-muster-server.md#mus-spec-13-1224e) | No token, code or private result reaches errors, audit, events or stored state. | [`no token, code or private result reaches errors, audit, events or stored state, and the run token is never forwarded`](../../../packages/server/tests/mcp-hosted-runs.test.ts) |
 | [MUS-SPEC-13-1224F](13-muster-server.md#mus-spec-13-1224f) | Runs over HTTP authenticate by run token alone and end with the person. | [`hosted MCP for runs over HTTP: a run token acts as its own person, never a cookie or an account token, and ends with the person`](../../../packages/server/tests/mcp-hosted-http.test.ts) |
+| [MUS-SPEC-13-1226A](13-muster-server.md#mus-spec-13-1226a) | The owner of a personal chat gets their own connected services for that turn, and the run ends with the turn. | [`the owner of a personal chat gets their own connected services for that turn, and the run ends with the turn`](../../../packages/server/tests/mcp-hosted-wire.test.ts) |
+| [MUS-SPEC-13-1226B](13-muster-server.md#mus-spec-13-1226b) | Nobody but the chat owner, in a chat only the owner can see, gets that person's services. | [`nobody but the chat owner, in a chat only the owner can see, gets that person's services`](../../../packages/server/tests/mcp-hosted-wire.test.ts) |
+| [MUS-SPEC-13-1226C](13-muster-server.md#mus-spec-13-1226c) | A scheduled watch runs as the owner of the personal agent and cannot outlive the revoke. | [`a scheduled watch runs as the owner of the personal agent and cannot outlive the revoke`](../../../packages/server/tests/mcp-hosted-wire.test.ts) |
+| [MUS-SPEC-13-1226D](13-muster-server.md#mus-spec-13-1226d) | A personal agent has no workspace of its own: the person's grants decide, and the model must pick when it is unclear. | [`a personal agent has no workspace of its own: the person's grants decide, and the model must pick when it is unclear`](../../../packages/server/tests/mcp-hosted-wire.test.ts) |
+| [MUS-SPEC-13-1226E](13-muster-server.md#mus-spec-13-1226e) | A hosted HTTP run offers the two connected-service tools and no host tool, and a model-named host tool is refused. | [`a hosted HTTP run offers the two connected-service tools and no host tool, and a model-named host tool is refused`](../../../packages/agent-app/tests/connected-services-run.test.ts) |
+| [MUS-SPEC-13-1226F](13-muster-server.md#mus-spec-13-1226f) | A hosted run without connected services is plain chat, and a failing service never breaks the turn. | [`a hosted run without connected services is plain chat, and a failing service never breaks the turn`](../../../packages/agent-app/tests/connected-services-run.test.ts) |
+| [MUS-SPEC-13-1226G](13-muster-server.md#mus-spec-13-1226g) | The Claude lane in a hosted run has no host tools, only the connected-service tools when the server gave them. | [`the Claude lane in a hosted run has no host tools, only the connected-service tools when the server gave them`](../../../packages/agent-app/tests/connected-services-run.test.ts) |
+| [MUS-SPEC-13-1226H](13-muster-server.md#mus-spec-13-1226h) | The runtime opens connected services when a run starts, hands the provider only what the model may use, and closes them however the run ends. | [`the runtime opens connected services when a run starts, hands the provider only what the model may use, and closes them however the run ends`](../../../packages/agent-app/tests/connected-services-run.test.ts) |
+| [MUS-SPEC-13-1226I](13-muster-server.md#mus-spec-13-1226i) | Through the real server a send reaches only the sender's own connected services, and nobody else's chat gets them. | [`through the real server a send reaches only the sender's own connected services, and nobody else's chat gets them`](../../../packages/server/tests/mcp-hosted-wire-http.test.ts) |
 | [MUS-SPEC-13-1077A](13-muster-server.md#mus-spec-13-1077a) | hosted setup reflects workspace access, provider readiness and organisation memory (#1077). | [`admins review setup and change optional team controls`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
 | [MUS-SPEC-13-1077B](13-muster-server.md#mus-spec-13-1077b) | employees can send without configuring a model (#1077). | [`members send with the default when policy is unavailable`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
 | [MUS-SPEC-13-1077C](13-muster-server.md#mus-spec-13-1077c) | the team policy follows the server without polling and never crosses people (#1077). | [`policy follows server events, focus and the signed-in person without polling`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
@@ -816,7 +825,7 @@ Boundaries:
 - Expected result: Each run reaches only its own person's account in its own workspace; identity fields are refused before the service is reached; two accounts without a named choice are refused; the audit says the call came from a run and holds no argument, result or token.
 - Test: `packages/server/tests/mcp-hosted-runs.test.ts::a private turn and a watch use hosted tools as the person who owns them, in the workspace they run in`
 - Environment: Node, in-memory store, loopback fake issuer and MCP service. No network, no real provider.
-- Known gaps: A real provider's consent screen, scopes and token lifetimes are not exercised. The runtime does not yet open runs for provider CLI turns; this is the server side of that handoff.
+- Known gaps: A real provider's consent screen, scopes and token lifetimes are not exercised. Hosted HTTP-route turns now open runs (13-1226); provider CLI processes still get no bridge, and no real provider is exercised.
 - Evidence: UNVERIFIED
 
 <a id="mus-spec-13-1224b"></a>
@@ -871,5 +880,104 @@ Boundaries:
 - Expected result: Only a live run token is accepted; each run acts as its own person; identity fields get 403; a closed run or revoked person gets 401; no run token, code or result is in the log or audit.
 - Test: `packages/server/tests/mcp-hosted-http.test.ts::hosted MCP for runs over HTTP: a run token acts as its own person, never a cookie or an account token, and ends with the person`
 - Environment: Real server on loopback, stub runtime, loopback fakes.
-- Known gaps: The route is not yet reachable from a provider CLI process; wiring the runtime to open runs and hand the token to the CLI is open.
+- Known gaps: The route is still not reachable from a provider CLI process (hosted turns use the in-process tools of 13-1226 instead).
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1226a"></a>
+#### MUS-SPEC-13-1226A: The owner of a personal chat gets their own connected services for that turn, and the run ends with the turn (1222 handoff)
+
+- Precondition: Two people each connected a service; a personal agent owned by one of them; the owner's turn.
+- Action: Open a session for the turn, list, list tools and call; send user, principal, grant, token and header fields in a call; end the turn.
+- Expected result: Only the owner's own account is listed and called; identity fields are refused before anything leaves; one run is live while the turn runs and none after it; the audit says a turn made the call and holds no result.
+- Test: `packages/server/tests/mcp-hosted-wire.test.ts::the owner of a personal chat gets their own connected services for that turn, and the run ends with the turn`
+- Environment: Node, in-memory store, real broker and run gateway, local fake issuer and service.
+- Known gaps: The runtime-side opener is covered by 13-1226H; no real provider or consent screen.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1226b"></a>
+#### MUS-SPEC-13-1226B: Nobody but the chat owner, in a chat only the owner can see, gets that person's services (1222 handoff)
+
+- Precondition: A personal agent, a private chat, a project chat, an ownerless chat; two people; a connector sender.
+- Action: Open sessions from another person's turn, from a connector sender, for an unknown, ownerless and project chat, with a client-claimed project, for a revoked person and with hosted MCP off.
+- Expected result: Each gets no session, and the service sees no call as the owner; the owner of another agent gets their own account only.
+- Test: `packages/server/tests/mcp-hosted-wire.test.ts::nobody but the chat owner, in a chat only the owner can see, gets that person's services`
+- Environment: Node, in-memory store, loopback fakes.
+- Known gaps: A shared project chat never gets private service data; whether the team may later opt in is a product decision (5-mcp/GAPS.md).
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1226c"></a>
+#### MUS-SPEC-13-1226C: A scheduled watch runs as the owner of the personal agent and cannot outlive the revoke (1222 handoff)
+
+- Precondition: A personal agent with a connected service and a scheduled run that has no signed-in person.
+- Action: Open a watch; call; open watches for a project and an ownerless chat; revoke and restore the person; open two watches of one agent and end one.
+- Expected result: The watch acts as the agent's owner and the audit says so; project and ownerless chats get none; after the revoke every call fails and restoring does not revive the run; runs of one agent are independent.
+- Test: `packages/server/tests/mcp-hosted-wire.test.ts::a scheduled watch runs as the owner of the personal agent and cannot outlive the revoke`
+- Environment: Node, in-memory store, loopback fakes.
+- Known gaps: No scheduler exists in the hosted runtime yet: a run counts as scheduled by its `auto-<name>-<id>` request id (13-1226H), and a signed-in sender's request id is ignored (13-1226I).
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1226d"></a>
+#### MUS-SPEC-13-1226D: A personal agent has no workspace of its own: the person's grants decide, and the model must pick when it is unclear (1222 handoff)
+
+- Precondition: One person with the same service connected in two workspaces.
+- Action: List; call without and with a workspace; call a workspace never connected; remove access mid-turn.
+- Expected result: Both workspaces are listed; an unnamed workspace is refused; a run is opened only for the workspace used; a workspace without access is refused and disappears from the list.
+- Test: `packages/server/tests/mcp-hosted-wire.test.ts::a personal agent has no workspace of its own: the person's grants decide, and the model must pick when it is unclear`
+- Environment: Node, in-memory store, loopback fakes.
+- Known gaps: The model picks the workspace by name; there is no per-agent default workspace.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1226e"></a>
+#### MUS-SPEC-13-1226E: A hosted HTTP run offers the two connected-service tools and no host tool, and a model-named host tool is refused (1222 handoff)
+
+- Precondition: A chat-only run on an OpenAI-compatible route with connected services.
+- Action: Run a turn whose model lists, calls with extra identity fields, and asks for a shell command and a file read by name.
+- Expected result: Exactly the two connected-service tools are offered and described; the call carries only workspace, connection, tool and arguments; the shell and file requests are refused and nothing runs.
+- Test: `packages/agent-app/tests/connected-services-run.test.ts::a hosted HTTP run offers the two connected-service tools and no host tool, and a model-named host tool is refused`
+- Environment: Node, scripted provider stream, fake service.
+- Known gaps: Real model behaviour is not exercised.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1226f"></a>
+#### MUS-SPEC-13-1226F: A hosted run without connected services is plain chat, and a failing service never breaks the turn (1222 handoff)
+
+- Precondition: A chat-only run with and without services.
+- Action: Run without services; run with a service that throws a token-shaped error; send malformed calls.
+- Expected result: No tools without services; a service error is a failed tool result with secrets redacted; malformed calls never reach the service.
+- Test: `packages/agent-app/tests/connected-services-run.test.ts::a hosted run without connected services is plain chat, and a failing service never breaks the turn`
+- Environment: Node, scripted provider stream, fake service.
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1226g"></a>
+#### MUS-SPEC-13-1226G: The Claude lane in a hosted run has no host tools, only the connected-service tools when the server gave them (1222 handoff)
+
+- Precondition: A chat-only run on the Messages lane, with and without services.
+- Action: Have the model call run_command, write_file and the connected tool.
+- Expected result: Only the connected tools are offered (none without services); a host tool named anyway is refused with an error result.
+- Test: `packages/agent-app/tests/connected-services-run.test.ts::the Claude lane in a hosted run has no host tools, only the connected-service tools when the server gave them`
+- Environment: Node, scripted Messages stream, fake service.
+- Known gaps: Before this change the Messages lane ignored chat-only and could run host tools on a hosted server.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1226h"></a>
+#### MUS-SPEC-13-1226H: The runtime opens connected services when a run starts, hands the provider only what the model may use, and closes them however the run ends (1222 handoff)
+
+- Precondition: The agent service with an opener, a scripted provider and runs that complete, fail, are stopped and are scheduled.
+- Action: Send normal and `auto-` requests, fail the provider, stop a live run, answer with no session and with an error.
+- Expected result: The session opens before the provider is asked and closes once the run settles in every case; the provider gets list, tools and call only; automation requests are marked scheduled and limit/restart continuations are not; no session or an error means no services.
+- Test: `packages/agent-app/tests/connected-services-run.test.ts::the runtime opens connected services when a run starts, hands the provider only what the model may use, and closes them however the run ends`
+- Environment: Node, in-memory runtime, scripted provider.
+- Known gaps: Scheduled runs are recognised by request id convention until a scheduler exists.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1226i"></a>
+#### MUS-SPEC-13-1226I: Through the real server a send reaches only the sender's own connected services, and nobody else's chat gets them (1222 handoff)
+
+- Precondition: A real server with sign-in, two people who connected a service, a personal agent each, and a stub runtime that asks for services when a send starts.
+- Action: Each person sends in their own agent; one sends into the other's chat, also with a scheduled-looking request id; the owner is revoked and sends.
+- Expected result: Each turn runs as its own person; the stolen sends get no private data; every run is closed after its turn; a revoked person gets nothing and the service sees no further call.
+- Test: `packages/server/tests/mcp-hosted-wire-http.test.ts::through the real server a send reaches only the sender's own connected services, and nobody else's chat gets them`
+- Environment: Real server on loopback, stub runtime, loopback fake service.
+- Known gaps: The runtime is a stub; the real bundle is covered by 13-1226H.
 - Evidence: UNVERIFIED

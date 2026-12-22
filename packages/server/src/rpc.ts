@@ -15,6 +15,7 @@ import type { ConnectorRegistry } from './connectors/registry.ts';
 import type { RemoteAgents } from './agents/remote.ts';
 import { rejectIdentity, type HostedMcp } from './mcp-hosted/broker.ts';
 import { parseMatch } from './connectors/router.ts';
+import { runActor } from './mcp-hosted/wire.ts';
 import { checkMemoryCommand, memoryEngine, memoryAccess, memoryPreferences, memoryTarget, privateAccount, workspaceMemory } from './memory-policy.ts';
 import { cleanOrgName } from './config.ts';
 import { projectTaskCommand } from './project-task-command.ts';
@@ -105,8 +106,9 @@ export async function dispatch(ctx: RpcContext, principal: Principal, command: u
       const engine = projectId ? (await workspaceMemory(ctx.store, projectId, next.effective)).effective : next.effective;
       return engine !== 'off' && engine === workspace.effective;
     } };
-  const output = await memoryAccess.run(scope, () =>
-    projectTaskCommand(ctx.store.hostedTasks, ctx.runtime!, principal, name, input));
+  // The signed-in person travels with the async chain that may start a run, so the run knows who it is for without a race (mcp-hosted/wire.ts).
+  const output = await runActor.run({ userId: user.id }, () => memoryAccess.run(scope, () =>
+    projectTaskCommand(ctx.store.hostedTasks, ctx.runtime!, principal, name, input)));
   if (name === 'project.delete' && (output as {deleted?:boolean})?.deleted === true) {
     await ctx.hostedMcp?.forgetWorkspace((input as {id:string}).id);
   }
