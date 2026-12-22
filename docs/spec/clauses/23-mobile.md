@@ -247,6 +247,8 @@ Boundaries:
 | [MUS-SPEC-23-1228A](23-mobile.md#mus-spec-23-1228a) | a workspace ticket keeps the server id and carries the same human key as the desktop and the CLI | [`a workspace ticket keeps the server id and carries the same human key as the desktop and the CLI`](../../../packages/mobile/tests/hosted-client.test.ts) |
 | [MUS-SPEC-23-1228B](23-mobile.md#mus-spec-23-1228b) | a workspace ticket row shows its key so it can be named across chat, board and CLI | [`a workspace ticket row shows its key so it can be named across chat, board and CLI`](../../../packages/mobile/tests/hosted-workspaces.test.tsx) |
 | [MUS-SPEC-23-1228C](23-mobile.md#mus-spec-23-1228c) | a ticket deep link opens only a ticket in the person’s own list and says the same thing for every other id | [`a ticket deep link opens only a ticket in the person’s own list and says the same thing for every other id`](../../../packages/mobile/tests/hosted-workspaces.test.tsx) |
+| [MUS-SPEC-23-1231A](23-mobile.md#mus-spec-23-1231a) | The body is generic and the data holds only the two opaque ids; the tap resolves to that chat on that computer. | [`a reply alert carries two opaque ids and a generic body, and a tap opens exactly that reply`](../../../packages/mobile/tests/alert-link-1228.test.ts) |
+| [MUS-SPEC-23-1231B](23-mobile.md#mus-spec-23-1231b) | Nothing opens for an unpaired or revoked computer or malformed data, and unsafe ids produce an alert without a link. | [`an alert opens nothing on a computer this phone is not paired with, a revoked one, or with malformed data`](../../../packages/mobile/tests/alert-link-1228.test.ts) |
 
 ### Pairing, the device registry and access
 
@@ -2706,3 +2708,25 @@ Boundaries:
 - Environment: Jest component test with the hosted client mocked.
 - Known gaps: No alert yet carries a ticket id, so only the link path is covered; a push payload with a ticket id is not built.
 - Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1231a"></a>
+#### MUS-SPEC-23-1231A: a reply alert carries two opaque ids and a generic body, and a tap opens exactly that reply
+
+- Precondition: Local alerts are enabled and a reply arrives while the app is in the background.
+- Action: Schedule the alert for a chat on a computer and resolve its tap.
+- Expected result: The body is generic and the data holds only the two opaque ids; the tap resolves to that chat on that computer.
+- Test: `packages/mobile/tests/alert-link-1228.test.ts::a reply alert carries two opaque ids and a generic body, and a tap opens exactly that reply`
+- Environment: Jest with mocked expo modules; no device and no push service.
+- Known gaps: No real device, no APNs/FCM push and no cold-start check on hardware.
+- Evidence: local; cd packages/mobile && npx jest --runInBand tests/alert-link-1228.test.ts; exit 0; 2 passed, 0 failed, 0 skipped; commit f8e3fac77ccefb29e521b0abe7e1962e84d60fa5
+
+<a id="mus-spec-23-1231b"></a>
+#### MUS-SPEC-23-1231B: an alert opens nothing on a computer this phone is not paired with, a revoked one, or with malformed data
+
+- Precondition: Alert data naming an unpaired computer, a revoked one, no computers and malformed values.
+- Action: Resolve each tap.
+- Expected result: Nothing opens for an unpaired or revoked computer or malformed data, and unsafe ids produce an alert without a link.
+- Test: `packages/mobile/tests/alert-link-1228.test.ts::an alert opens nothing on a computer this phone is not paired with, a revoked one, or with malformed data`
+- Environment: Jest with mocked expo modules; no device and no push service.
+- Known gaps: No real device, no APNs/FCM push and no cold-start check on hardware.
+- Evidence: local; cd packages/mobile && npx jest --runInBand tests/alert-link-1228.test.ts; exit 0; 2 passed, 0 failed, 0 skipped; commit f8e3fac77ccefb29e521b0abe7e1962e84d60fa5

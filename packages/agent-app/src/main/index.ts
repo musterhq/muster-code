@@ -28,6 +28,7 @@ import { accessSync, constants as fsConstants, existsSync, readFileSync, promise
 import { resolveInside } from '../runtime/paths.ts';
 import {archiveNames,zipStore} from './zip.ts';
 import {BrowserWorkspaceController} from './browser-workspace.ts';
+import {registerAgentBrowserHost} from '../runtime/agent-browser-registry.ts';
 import {BrowserBridge,BROWSER_BRIDGE_START_KEY} from './agent-tools/browser-bridge.ts';
 import {COMPUTER_MCP_LAUNCHER_ENV,writeComputerLauncher} from './agent-tools/computer-launcher.ts';
 import {TERMINAL_MCP_LAUNCHER_ENV,TERMINAL_READ_MAX_BYTES,TerminalToolHost} from '../runtime/terminal-agent-tools.ts';
@@ -401,6 +402,7 @@ async function main(): Promise<void> {
   }});
   const browserWorkspace = new BrowserWorkspaceController(window, onEvent, undefined, {vault: new BrowserSessionVault(path.join(app.getPath('userData'), 'browser-sessions.json'), electronSecretBox), passwords: browserPasswords});
   window.on('close', () => browserWorkspace.persistSessions());
+  registerAgentBrowserHost({clearProfile: profileId => browserWorkspace.removeProfile(profileId)});
   // #911: sign-ins copied from Chrome profiles, one cookie store per profile. Only host names are kept on disk.
   const chromeSignIns = new ChromeSignIns({root: () => chromeRoot(), keychainPassword: () => chromeKeychainPassword(), cookieStore: partition => session.fromPartition(partition).cookies, indexFile: path.join(app.getPath('userData'), 'browser-signins.json')});
   const pluginUi = new PluginUiRegistry();

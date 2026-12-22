@@ -56,8 +56,8 @@ export class ConnectorRegistry {
     if (scope === 'project' && !input.projectId) throw new Error('A project-scoped connector needs --project.');
     const config = this.cleanConfig(type.configKeys, input.config ?? {});
     this.checkProjects(scope, input.projectId, config);
-    if (typeof config.defaultProjectId === 'string') await this.assertProjectAccess(actor, config.defaultProjectId);
-    if (scope === 'project') await this.assertProjectAccess(actor, input.projectId!);
+    if (typeof config.defaultProjectId === 'string') await this.assertProjectAccess(actor, config.defaultProjectId, true);
+    if (scope === 'project') await this.assertProjectAccess(actor, input.projectId!, true);
     if (typeof config.notifyProject === 'string') await this.assertProjectAccess(actor, config.notifyProject);
     const id = newId();
     const secretRefs: Record<string, string> = {};
@@ -125,10 +125,12 @@ export class ConnectorRegistry {
     if (c.enabled) { await this.stopOne(c.id); await this.startOne((await this.deps.store.connector(c.id))!); }
   }
   /** A connector posts about a project into a channel anyone there can read, so saving that project needs the saver's own access to it. */
-  private async assertProjectAccess(actor: UserRecord, projectId: string): Promise<void> {
+  private async assertProjectAccess(actor: UserRecord, projectId: string, write = false): Promise<void> {
     if (ROLE_RANK[actor.role] >= ROLE_RANK.admin) return;
-    if ((await this.deps.store.projectAccessFor(actor.id)).some(a => a.projectId === projectId)) return;
-    throw new Error('You do not have access to that project.');
+    const grants = (await this.deps.store.projectAccessFor(actor.id)).filter(a => a.projectId === projectId);
+    // A route starts turns, and a viewer grant cannot start turns: registering a wake route needs the same write access the turn will need.
+    if (write ? grants.some(a => a.role === 'owner' || a.role === 'editor') : grants.length) return;
+    throw new Error(write ? 'You do not have access to write to that project, so you cannot route messages into it.' : 'You do not have access to that project.');
   }
   private assertManage(actor: UserRecord, c: ConnectorRecord) {
     if (ROLE_RANK[actor.role] >= ROLE_RANK.admin || (c.scope !== 'org' && c.ownerUserId === actor.id)) return;
@@ -139,7 +141,7 @@ export class ConnectorRegistry {
     this.assertManage(actor, c);
     if (!input.action?.projectId) throw new Error('A route needs --project.');
     if (c.scope === 'project' && input.action.projectId !== c.projectId) throw new Error('Route outside connector workspace.');
-    await this.assertProjectAccess(actor, input.action.projectId);
+    await this.assertProjectAccess(actor, input.action.projectId, true);
     if (this.deps.runner && !(await this.deps.runner.projectExists(input.action.projectId))) throw new Error(`No project "${input.action.projectId}".`);
     if (input.action.mode !== 'reply' && input.action.mode !== 'task') throw new Error('Route mode must be reply or task.');
     const rule: RoutingRuleRecord = { id: newId(), connectorId: c.id, priority: input.priority ?? ((await this.deps.store.rules(c.id)).length + 1) * 10, match: input.match, action: input.action, createdAt: nowIso() };
@@ -181,7 +183,7 @@ export class ConnectorRegistry {
       if (next[field] !== c.config[field]) throw new Error('Create a new connector to change its endpoint.');
     }
     this.checkProjects(c.scope, c.projectId, next);
-    if (typeof clean.defaultProjectId === 'string' && clean.defaultProjectId) await this.assertProjectAccess(actor, clean.defaultProjectId);
+    if (typeof clean.defaultProjectId === 'string' && clean.defaultProjectId) await this.assertProjectAccess(actor, clean.defaultProjectId, true);
     if (typeof clean.notifyProject === 'string' && clean.notifyProject !== c.config.notifyProject) await this.assertProjectAccess(actor, clean.notifyProject);
     for (const k of Object.keys(next)) if (next[k] === null || next[k] === '') delete next[k];
     await this.deps.store.updateConnector(c.id, { config: next });

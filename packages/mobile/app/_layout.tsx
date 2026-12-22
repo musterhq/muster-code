@@ -1,5 +1,7 @@
 import {useWindowDimensions} from 'react-native';
-import {useState} from 'react';
+import {useEffect,useState} from 'react';
+import * as Notifications from 'expo-notifications';
+import {resolveAlertTarget} from '../src/alert-link';
 import {ComputerSwitcher} from '../src/components/ComputerSwitcher';
 import type {ReactNode} from 'react';
 import {WorkspaceMenu,MenuButton,type Destination} from '../src/components/WorkspaceMenu';
@@ -15,6 +17,16 @@ import {useTheme} from '../src/theme';
 
 function AgentAlerts(){
   const {computers}=useLink(),router=useRouter();
+  // Tapping an alert (including the one that launched the app) opens that reply, only on a computer this phone is still paired with.
+  useEffect(()=>{
+    const open=(response:Notifications.NotificationResponse|null)=>{
+      const route=resolveAlertTarget(response?.notification.request.content.data,computers);
+      if(route)router.push(route);
+    };
+    void Notifications.getLastNotificationResponseAsync().then(open).catch(()=>{});
+    const sub=Notifications.addNotificationResponseReceivedListener(open);
+    return ()=>sub.remove();
+  },[computers]);
   return <ReplyBanner views={computers} onOpen={(id,computer)=>router.push({pathname:'/chat/[id]',params:{id,computer}})}/>;
 }
 

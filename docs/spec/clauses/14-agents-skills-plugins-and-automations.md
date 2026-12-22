@@ -142,6 +142,14 @@ Boundaries:
 | [MUS-SPEC-14-117B](14-agents-skills-plugins-and-automations.md#mus-spec-14-117b) | Neither case opens the browser or accepts a grant. | [`MCP OAuth rejects mismatched metadata and insecure destinations before sign-in`](../../../packages/agent-app/tests/mcp-client.test.ts) |
 | [MUS-SPEC-14-117C](14-agents-skills-plugins-and-automations.md#mus-spec-14-117c) | One refresh is in flight. Transient errors keep valid access; invalid grants require sign-in without surfacing response bodies. | [`MCP renewal keeps a grant during outages but clears a rejected refresh`](../../../packages/agent-app/tests/mcp-client.test.ts) |
 | [MUS-SPEC-14-117D](14-agents-skills-plugins-and-automations.md#mus-spec-14-117d) | Desktop HTTP settings preserve OAuth inputs, wait for browser sign-in before testing, support cancellation and revoke access. | [`HTTP MCP settings open sign-in and let the user cancel, retry and revoke`](../../../packages/agent-app/tests/mcp-oauth-settings-dom.tsx) |
+| [MUS-SPEC-14-1228A](14-agents-skills-plugins-and-automations.md#mus-spec-14-1228a) | Only the first agent's own inbox routine gets runs; the other agent and the routine get none; a wrong secret is refused; a body cannot choose its destination; the ordinary routine refuses inbox events; no turn starts before approval. | [`an event for one agent never starts or queues work for another agent, a project chat or an ordinary routine`](../../../packages/agent-app/tests/assistant-wake-scope-1228.test.ts) |
+| [MUS-SPEC-14-1228B](14-agents-skills-plugins-and-automations.md#mus-spec-14-1228b) | An event waits (is kept, not dropped and not woken) until that agent's watcher reports that exact account connected; a revoked event is dropped; restoring needs a fresh heartbeat; a held event never blocks a later event for a connected account. | [`an agent only wakes for accounts it was given: nothing connected, disconnected or revoked-and-restored is woken until its watcher reports in`](../../../packages/agent-app/tests/assistant-wake-scope-1228.test.ts) |
+| [MUS-SPEC-14-1228C](14-agents-skills-plugins-and-automations.md#mus-spec-14-1228c) | Paused delivers nothing and shows it cannot receive; resume accepts one approval and one queued run and keeps the other 58 in the watcher; declining one promotes the queued run and makes room for exactly one more; pausing again closes everything waiting; no turn starts without approval. | [`pause really stops wakes and resume gives a bounded catch-up: one approval waiting, one queued, the rest kept, never a flood`](../../../packages/agent-app/tests/assistant-wake-scope-1228.test.ts) |
+| [MUS-SPEC-14-1228D](14-agents-skills-plugins-and-automations.md#mus-spec-14-1228d) | An ordinary chat removes no profile; deleting an agent removes its inbox routine, secret, connection records and private browser profile; the other agent keeps its routine; the old hook wakes nothing. | [`deleting an agent removes its inbox routine, secret, connection records and browser profile, and its old hook wakes nothing`](../../../packages/agent-app/tests/assistant-wake-scope-1228.test.ts) |
+| [MUS-SPEC-14-1228E](14-agents-skills-plugins-and-automations.md#mus-spec-14-1228e) | Each agent has its own profile and session (never the shared project or personal one); a tab cannot be repointed at another profile; an unsafe id is refused rather than merged. | [`two agents get different profiles and sessions, never the shared project or personal one`](../../../packages/agent-app/tests/agent-browser-profile-1228.test.ts) |
+| [MUS-SPEC-14-1228F](14-agents-skills-plugins-and-automations.md#mus-spec-14-1228f) | Its tabs close and its storage, cache, auth cache and saved sessions are cleared; the other agent's tab and cookies are untouched; an invalid profile id is refused. | [`removing an agent erases only its own profile: its tabs close, its storage, cache and saved sessions go, the other agent keeps everything`](../../../packages/agent-app/tests/agent-browser-profile-1228.test.ts) |
+| [MUS-SPEC-14-1228G](14-agents-skills-plugins-and-automations.md#mus-spec-14-1228g) | Only the project the member can write to can be routed; viewer and no-grant projects, org scope and another person's connector are all refused. | [`nobody can register a wake route into a project they cannot write to, or manage another person’s connector`](../../../packages/server/tests/connector-wake-scope-1228.test.ts) |
+| [MUS-SPEC-14-1228H](14-agents-skills-plugins-and-automations.md#mus-spec-14-1228h) | A wake lands only in the routed project and agent for the linked writer; a linked member without write access, and a stranger, start nothing; disabling stops wakes at once and re-enabling replays nothing; losing the grant or removing the connector stops the next message. | [`a wake lands only in the routed project and agent for the linked owner; pause, removal and lost access stop delivery at once, with no catch-up flood`](../../../packages/server/tests/connector-wake-scope-1228.test.ts) |
 
 <a id="mus-spec-14-1031a"></a>
 #### MUS-SPEC-14-1031A: host refusal returns an inbox event to pending for a later drain
@@ -1558,3 +1566,91 @@ An agent can hand a task to a child chat on any provider and model the user has 
 - Environment: Local test harness, fake local inbound adapter and a scripted provider; no accounts or network.
 - Known gaps: No real provider account, no hosted server and no isolated computer.
 - Evidence: UNVERIFIED
+
+<a id="mus-spec-14-1228a"></a>
+#### MUS-SPEC-14-1228A: an event for one agent never starts or queues work for another agent, a project chat or an ordinary routine
+
+- Precondition: Two named agents and an ordinary routine on a project chat, each with its own signed hook.
+- Action: Post an event for the first agent through its inbox watcher, post with the wrong agent's secret, add a body that names another chat, and post an inbox event into the ordinary routine.
+- Expected result: Only the first agent's own inbox routine gets runs; the other agent and the routine get none; a wrong secret is refused; a body cannot choose its destination; the ordinary routine refuses inbox events; no turn starts before approval.
+- Test: `packages/agent-app/tests/assistant-wake-scope-1228.test.ts::an event for one agent never starts or queues work for another agent, a project chat or an ordinary routine`
+- Environment: Local test harness, loopback webhook, in-memory secret store and scripted provider; no accounts or network.
+- Known gaps: Synthetic fakes only: not proof against a real Gmail, WhatsApp, Mattermost or Chrome account, or a real isolated computer.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/assistant-wake-scope-1228.test.ts; exit 0; 4 passed, 0 failed, 0 skipped; commit f8e3fac77ccefb29e521b0abe7e1962e84d60fa5
+
+<a id="mus-spec-14-1228b"></a>
+#### MUS-SPEC-14-1228B: an agent only wakes for accounts it was given: nothing connected, disconnected or revoked-and-restored is woken until its watcher reports in
+
+- Precondition: Two agents of one person with different accounts; one never connected, one disconnected, one revoked then restored.
+- Action: Deliver events for an unconnected account, an account another agent connected, a disconnected account, a revoked account and a restored account, with and without a fresh heartbeat.
+- Expected result: An event waits (is kept, not dropped and not woken) until that agent's watcher reports that exact account connected; a revoked event is dropped; restoring needs a fresh heartbeat; a held event never blocks a later event for a connected account.
+- Test: `packages/agent-app/tests/assistant-wake-scope-1228.test.ts::an agent only wakes for accounts it was given: nothing connected, disconnected or revoked-and-restored is woken until its watcher reports in`
+- Environment: Local test harness, loopback webhook, in-memory secret store and scripted provider; no accounts or network.
+- Known gaps: Synthetic fakes only: not proof against a real Gmail, WhatsApp, Mattermost or Chrome account, or a real isolated computer.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/assistant-wake-scope-1228.test.ts; exit 0; 4 passed, 0 failed, 0 skipped; commit f8e3fac77ccefb29e521b0abe7e1962e84d60fa5
+
+<a id="mus-spec-14-1228c"></a>
+#### MUS-SPEC-14-1228C: pause really stops wakes and resume gives a bounded catch-up: one approval waiting, one queued, the rest kept, never a flood
+
+- Precondition: A connected agent with 60 events waiting while paused.
+- Action: Pause, deliver, resume, deliver until nothing more is accepted, decline one approval, then pause again.
+- Expected result: Paused delivers nothing and shows it cannot receive; resume accepts one approval and one queued run and keeps the other 58 in the watcher; declining one promotes the queued run and makes room for exactly one more; pausing again closes everything waiting; no turn starts without approval.
+- Test: `packages/agent-app/tests/assistant-wake-scope-1228.test.ts::pause really stops wakes and resume gives a bounded catch-up: one approval waiting, one queued, the rest kept, never a flood`
+- Environment: Local test harness, loopback webhook, in-memory secret store and scripted provider; no accounts or network.
+- Known gaps: Synthetic fakes only: not proof against a real Gmail, WhatsApp, Mattermost or Chrome account, or a real isolated computer.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/assistant-wake-scope-1228.test.ts; exit 0; 4 passed, 0 failed, 0 skipped; commit f8e3fac77ccefb29e521b0abe7e1962e84d60fa5
+
+<a id="mus-spec-14-1228d"></a>
+#### MUS-SPEC-14-1228D: deleting an agent removes its inbox routine, secret, connection records and browser profile, and its old hook wakes nothing
+
+- Precondition: Two named agents and an ordinary chat, with a browser host registered.
+- Action: Delete the ordinary chat, then delete the first agent, then post to its old hook.
+- Expected result: An ordinary chat removes no profile; deleting an agent removes its inbox routine, secret, connection records and private browser profile; the other agent keeps its routine; the old hook wakes nothing.
+- Test: `packages/agent-app/tests/assistant-wake-scope-1228.test.ts::deleting an agent removes its inbox routine, secret, connection records and browser profile, and its old hook wakes nothing`
+- Environment: Local test harness, loopback webhook, in-memory secret store and scripted provider; no accounts or network.
+- Known gaps: Synthetic fakes only: not proof against a real Gmail, WhatsApp, Mattermost or Chrome account, or a real isolated computer.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/assistant-wake-scope-1228.test.ts; exit 0; 4 passed, 0 failed, 0 skipped; commit f8e3fac77ccefb29e521b0abe7e1962e84d60fa5
+
+<a id="mus-spec-14-1228e"></a>
+#### MUS-SPEC-14-1228E: two agents get different profiles and sessions, never the shared project or personal one
+
+- Precondition: Two agents and a project chat open tabs on the same site.
+- Action: Open all three, then try to repoint one agent's tab at the other agent's profile and build profiles from unsafe ids.
+- Expected result: Each agent has its own profile and session (never the shared project or personal one); a tab cannot be repointed at another profile; an unsafe id is refused rather than merged.
+- Test: `packages/agent-app/tests/agent-browser-profile-1228.test.ts::two agents get different profiles and sessions, never the shared project or personal one`
+- Environment: Controller with fake Electron views and sessions; no real Chromium cookie store.
+- Known gaps: Synthetic fakes only: not proof against a real Gmail, WhatsApp, Mattermost or Chrome account, or a real isolated computer.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/agent-browser-profile-1228.test.ts; exit 0; 2 passed, 0 failed, 0 skipped; commit f8e3fac77ccefb29e521b0abe7e1962e84d60fa5
+
+<a id="mus-spec-14-1228f"></a>
+#### MUS-SPEC-14-1228F: removing an agent erases only its own profile: its tabs close, its storage, cache and saved sessions go, the other agent keeps everything
+
+- Precondition: Two agents with open tabs and saved sessions.
+- Action: Remove the first agent's profile.
+- Expected result: Its tabs close and its storage, cache, auth cache and saved sessions are cleared; the other agent's tab and cookies are untouched; an invalid profile id is refused.
+- Test: `packages/agent-app/tests/agent-browser-profile-1228.test.ts::removing an agent erases only its own profile: its tabs close, its storage, cache and saved sessions go, the other agent keeps everything`
+- Environment: Controller with fake Electron views and sessions; no real Chromium cookie store.
+- Known gaps: Synthetic fakes only: not proof against a real Gmail, WhatsApp, Mattermost or Chrome account, or a real isolated computer.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/agent-browser-profile-1228.test.ts; exit 0; 2 passed, 0 failed, 0 skipped; commit f8e3fac77ccefb29e521b0abe7e1962e84d60fa5
+
+<a id="mus-spec-14-1228g"></a>
+#### MUS-SPEC-14-1228G: nobody can register a wake route into a project they cannot write to, or manage another person’s connector
+
+- Precondition: A member with an editor grant on one project, a viewer grant on another and none on a third, plus a second member with no grants.
+- Action: Try to route messages into each project, add a viewer-scoped project connector, add an org connector, and change someone else's connector.
+- Expected result: Only the project the member can write to can be routed; viewer and no-grant projects, org scope and another person's connector are all refused.
+- Test: `packages/server/tests/connector-wake-scope-1228.test.ts::nobody can register a wake route into a project they cannot write to, or manage another person’s connector`
+- Environment: In-memory server store, fake connector adapter and scripted turn runner; no workspace, no network.
+- Known gaps: Synthetic fakes only: not proof against a real Gmail, WhatsApp, Mattermost or Chrome account, or a real isolated computer.
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/connector-wake-scope-1228.test.ts; exit 0; 2 passed, 0 failed, 0 skipped; commit f8e3fac77ccefb29e521b0abe7e1962e84d60fa5
+
+<a id="mus-spec-14-1228h"></a>
+#### MUS-SPEC-14-1228H: a wake lands only in the routed project and agent for the linked owner; pause, removal and lost access stop delivery at once, with no catch-up flood
+
+- Precondition: An org connector routed to one project and agent, with two linked members and one stranger.
+- Action: Message from each, disable then re-enable the connector, remove the writer's grant, then remove the connector.
+- Expected result: A wake lands only in the routed project and agent for the linked writer; a linked member without write access, and a stranger, start nothing; disabling stops wakes at once and re-enabling replays nothing; losing the grant or removing the connector stops the next message.
+- Test: `packages/server/tests/connector-wake-scope-1228.test.ts::a wake lands only in the routed project and agent for the linked owner; pause, removal and lost access stop delivery at once, with no catch-up flood`
+- Environment: In-memory server store, fake connector adapter and scripted turn runner; no workspace, no network.
+- Known gaps: Synthetic fakes only: not proof against a real Gmail, WhatsApp, Mattermost or Chrome account, or a real isolated computer.
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/connector-wake-scope-1228.test.ts; exit 0; 2 passed, 0 failed, 0 skipped; commit f8e3fac77ccefb29e521b0abe7e1962e84d60fa5

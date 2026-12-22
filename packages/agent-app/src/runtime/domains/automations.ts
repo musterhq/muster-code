@@ -15,6 +15,8 @@ import { readRepoSnapshot, RepoPoller, repoWatchKey, type RepoEvent, type RepoWa
 import type { DomainContext, DomainModule } from './types.ts';
 import { plural } from '../../shared/wording.ts';
 import { device } from '../../shared/device-noun.ts';
+import { browserScopeProfile } from '../../shared/browser-protocol.ts';
+import { currentAgentBrowserHost } from '../agent-browser-registry.ts';
 
 /** Scheduler clock; tests shorten the tick and move `now`. */
 export const automationTiming = { tickMs: 30_000, firstTickMs: 1_000, now: () => Date.now(), graceMs: 150_000, watchCooldownMs: AUTOMATION_WATCH_COOLDOWN_MS, watchQuietMs: 5_000, repoPollMs: AUTOMATION_REPO_POLL_MS, repoMaxBackoffMs: AUTOMATION_REPO_MAX_BACKOFF_MS, /** The webhook listener's preferred loopback port (0: any free one; tests use 0). */ webhookPort: 47831, /** Tests only: a secret store override. */ secrets: undefined as (() => { secureStorage(): boolean; set(id: string, value: unknown): unknown; get(id: string): string | undefined; clear(id: string): unknown }) | undefined };
@@ -207,6 +209,9 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
         return {status:'failed',reason:'Inbox events require a named assistant with approval enabled.'};
       const chatId=target.chatId, account=(variables.account??'').slice(0,80), source=variables.event_id.split(':',1)[0]!.toLowerCase();
       if (db.prepare('SELECT 1 FROM assistant_revoked WHERE chat_id=? AND source=? AND account=?').get(chatId, source, account)) return {status:'revoked',reason:'This connection was revoked.'};
+      // Consent: an agent set up with its own inbox only wakes for an account its watcher has reported as connected. A disconnected, restored or never-reported account holds the event (it stays queued in the watcher) instead of waking the agent.
+      if (agentByAutomation(id) && (db.prepare('SELECT state FROM assistant_monitoring WHERE chat_id=? AND source=? AND account=?').get(chatId, source, account) as {state:string}|undefined)?.state !== 'connected')
+        return {status:'skipped',reason:'This connection is not active, so the event waits.'};
       if (db.prepare('SELECT 1 FROM assistant_event_seen WHERE chat_id=? AND event_id=?').get(chatId, variables.event_id)) return {status:'duplicate',reason:'This event was already received.'};
       db.prepare('INSERT OR IGNORE INTO assistant_event_seen(chat_id,event_id,at) VALUES(?,?,?)').run(chatId, variables.event_id, iso());
       db.prepare('DELETE FROM assistant_event_seen WHERE chat_id=? AND rowid NOT IN (SELECT rowid FROM assistant_event_seen WHERE chat_id=? ORDER BY at DESC LIMIT 2000)').run(chatId, chatId);
@@ -272,7 +277,7 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
     db.prepare(`UPDATE automation_gates SET status = ?, decided_at = ? WHERE id = ?`).run(approve ? 'approved' : 'declined', iso(), g.id);
     ctx.emit({ type: 'workChanged', projectId: null, scopes: ['inbox'] });
     if (!automation || !run) { if (run) finish(run.id, 'skipped', 'The automation was deleted.'); broadcast(); return { ok: true }; }
-    if (!approve) { finish(run.id, 'skipped', 'Declined by you.'); return { ok: true }; }
+    if (!approve) { finish(run.id, 'skipped', 'Declined by you.'); drainQueue(automation.id); return { ok: true }; }
     db.prepare(`UPDATE automation_runs SET status = 'running', started_at = ?, reason = ? WHERE id = ? AND status = 'awaiting'`).run(iso(), 'Approved by you.', run.id);
     void dispatch(automation, { ...run, status: 'running' }, new Date(g.created_at));
     await new Promise(resolve => setImmediate(resolve));
@@ -722,6 +727,32 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
     db.prepare(`UPDATE automation_gates SET status = 'cancelled', decided_at = ? WHERE automation_id = ? AND status = 'pending'`).run(iso(), automationId);
     ctx.emit({ type: 'workChanged', projectId: null, scopes: ['inbox'] });
   }
+  function deleteAutomation(current: AutomationRow): void {
+    // A personal agent's inbox leaves nothing behind: its link, connection records and duplicate memory go with its routine.
+    const link = db.prepare('SELECT chat_id FROM assistant_agent WHERE automation_id = ?').get(current.id) as { chat_id: string } | undefined;
+    if (link) for (const table of ['assistant_monitoring', 'assistant_revoked', 'assistant_event_seen', 'assistant_agent']) db.prepare(`DELETE FROM ${table} WHERE chat_id = ?`).run(link.chat_id);
+    db.prepare('DELETE FROM automation_run_ext WHERE run_id IN (SELECT id FROM automation_runs WHERE automation_id = ?)').run(current.id);
+    db.prepare('DELETE FROM automation_gates WHERE automation_id = ?').run(current.id);
+    db.prepare('DELETE FROM standup_children WHERE automation_id = ?').run(current.id);
+    db.prepare('DELETE FROM automation_ext WHERE automation_id = ?').run(current.id);
+    try { secrets().clear(`awh_${current.id}`); } catch { /* nothing stored */ }
+    db.prepare('DELETE FROM automation_runs WHERE automation_id = ?').run(current.id);
+    db.prepare('DELETE FROM automation_versions WHERE automation_id = ?').run(current.id);
+    db.prepare('DELETE FROM automations WHERE id = ?').run(current.id);
+    const state = watchState.get(current.id); if (state?.timer) clearTimeout(state.timer); watchState.delete(current.id);
+    watchesSynced = false; ensureWatches(); broadcast();
+  }
+  // Deleting a named agent removes its inbox and its private browser profile (sign-ins); archiving keeps both.
+  ctx.hooks.onChatRemoval?.(async ({ chat, kind }) => {
+    if (kind !== 'delete' || !chat.assistant) return;
+    const link = agentRow(chat.id), automation = link ? row(link.automation_id) : undefined;
+    if (automation) deleteAutomation(automation);
+    const browser = currentAgentBrowserHost();
+    if (browser) {
+      try { await browser.clearProfile(browserScopeProfile({ id: chat.id, assistant: true })); }
+      catch (error) { throw new Error(`This agent's browser profile could not be removed, so the chat was kept. ${error instanceof Error ? error.message : String(error)}`); }
+    }
+  });
   function assistantStatus(chatId: string): AssistantStatus {
     const chat = personalChat(chatId), link = agentRow(chat.id), automation = link ? row(link.automation_id) : undefined, now = automationTiming.now();
     const model = chat.providerId && (chat as { model?: string }).model ? { providerId: chat.providerId, model: (chat as { model?: string }).model! } : null;
@@ -779,7 +810,9 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
         db.prepare(`UPDATE assistant_monitoring SET state='revoked', queue_depth=0, checked_at=? WHERE chat_id=? AND source=? AND account=?`).run(iso(), chat.id, source, account);
       } else {
         db.prepare('DELETE FROM assistant_revoked WHERE chat_id=? AND source=? AND account=?').run(chat.id, source, account);
-        db.prepare('DELETE FROM assistant_monitoring WHERE chat_id=? AND source=? AND account=?').run(chat.id, source, account);
+        // Restoring is not consent to wake: the connection stays disconnected until its watcher reports in again.
+        db.prepare(`INSERT INTO assistant_monitoring(chat_id,source,account,state,queue_depth,checked_at) VALUES(?,?,?,'disconnected',0,?)
+          ON CONFLICT(chat_id,source,account) DO UPDATE SET state='disconnected',queue_depth=0,checked_at=excluded.checked_at`).run(chat.id, source, account, iso());
       }
       broadcast();
       return assistantStatus(chat.id);
@@ -821,19 +854,7 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
         retireChangedRuns(current.id);
         return view(row(current.id)!);
       },
-      'automations.delete': raw => {
-        const current = existing(raw.id);
-        db.prepare('DELETE FROM automation_run_ext WHERE run_id IN (SELECT id FROM automation_runs WHERE automation_id = ?)').run(current.id);
-        db.prepare('DELETE FROM automation_gates WHERE automation_id = ?').run(current.id);
-        db.prepare('DELETE FROM standup_children WHERE automation_id = ?').run(current.id);
-        db.prepare('DELETE FROM automation_ext WHERE automation_id = ?').run(current.id);
-        try { secrets().clear(`awh_${current.id}`); } catch { /* nothing stored */ }
-        db.prepare('DELETE FROM automation_runs WHERE automation_id = ?').run(current.id);
-        db.prepare('DELETE FROM automation_versions WHERE automation_id = ?').run(current.id);
-        db.prepare('DELETE FROM automations WHERE id = ?').run(current.id);
-        const state = watchState.get(current.id); if (state?.timer) clearTimeout(state.timer); watchState.delete(current.id);
-        watchesSynced = false; ensureWatches(); broadcast();
-      },
+      'automations.delete': raw => { deleteAutomation(existing(raw.id)); },
       'automations.pause': raw => {
         const current = existing(raw.id);
         db.prepare('UPDATE automations SET paused = 1, updated_at = ? WHERE id = ?').run(iso(), current.id);

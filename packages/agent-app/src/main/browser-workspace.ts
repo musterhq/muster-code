@@ -761,6 +761,16 @@ export class BrowserWorkspaceController {
     try {this.vault?.forgetProfile(profileId);} catch {/* the vault's rows for this profile expire anyway */}
     for(const entry of this.entries.values()) if(entry.profileId===profileId && entry.view && !entry.view.webContents.isDestroyed()){entry.view.webContents.reload();this.publish(entry);}
   }
+  /** Deleting a private agent: close its tabs and erase its whole profile (sign-ins, storage, cache, saved sessions). Other profiles are untouched. */
+  async removeProfile(profileId:string):Promise<void> {
+    const partition=browserPartition(profileId);
+    if(this.disposed) return;
+    for(const entry of [...this.entries.values()]) if(entry.profileId===profileId) this.close(entry.owner);
+    const session=this.runtime.getSession(partition) as Partial<Session>;
+    await session.clearStorageData?.();await session.clearCache?.();await session.clearAuthCache?.();
+    try {this.vault?.forgetProfile(profileId);} catch {/* the vault's rows for this profile expire anyway */}
+    this.profileIds.delete(profileId);
+  }
   download(input:BrowserCommands['browser.download']['input']):BrowserState {
     const entry=this.record(input?.owner),pending=entry.download;
     if(!pending || pending.info.id!==input.id) throw new Error('This download is no longer available.');
