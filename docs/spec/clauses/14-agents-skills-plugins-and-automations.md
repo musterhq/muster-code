@@ -1576,7 +1576,7 @@ An agent can hand a task to a child chat on any provider and model the user has 
 - Test: `packages/agent-app/tests/assistant-wake-scope-1228.test.ts::an event for one agent never starts or queues work for another agent, a project chat or an ordinary routine`
 - Environment: Local test harness, loopback webhook, in-memory secret store and scripted provider; no accounts or network.
 - Known gaps: Synthetic fakes only: not proof against a real Gmail, WhatsApp, Mattermost or Chrome account, or a real isolated computer.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/assistant-wake-scope-1228.test.ts; exit 0; 4 passed, 0 failed, 0 skipped; commit f8e3fac77ccefb29e521b0abe7e1962e84d60fa5
 
 <a id="mus-spec-14-1228b"></a>
 #### MUS-SPEC-14-1228B: an agent only wakes for accounts it was given: nothing connected, disconnected or revoked-and-restored is woken until its watcher reports in
@@ -1587,7 +1587,7 @@ An agent can hand a task to a child chat on any provider and model the user has 
 - Test: `packages/agent-app/tests/assistant-wake-scope-1228.test.ts::an agent only wakes for accounts it was given: nothing connected, disconnected or revoked-and-restored is woken until its watcher reports in`
 - Environment: Local test harness, loopback webhook, in-memory secret store and scripted provider; no accounts or network.
 - Known gaps: Synthetic fakes only: not proof against a real Gmail, WhatsApp, Mattermost or Chrome account, or a real isolated computer.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/assistant-wake-scope-1228.test.ts; exit 0; 4 passed, 0 failed, 0 skipped; commit f8e3fac77ccefb29e521b0abe7e1962e84d60fa5
 
 <a id="mus-spec-14-1228c"></a>
 #### MUS-SPEC-14-1228C: pause really stops wakes and resume gives a bounded catch-up: one approval waiting, one queued, the rest kept, never a flood
@@ -1598,7 +1598,7 @@ An agent can hand a task to a child chat on any provider and model the user has 
 - Test: `packages/agent-app/tests/assistant-wake-scope-1228.test.ts::pause really stops wakes and resume gives a bounded catch-up: one approval waiting, one queued, the rest kept, never a flood`
 - Environment: Local test harness, loopback webhook, in-memory secret store and scripted provider; no accounts or network.
 - Known gaps: Synthetic fakes only: not proof against a real Gmail, WhatsApp, Mattermost or Chrome account, or a real isolated computer.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/assistant-wake-scope-1228.test.ts; exit 0; 4 passed, 0 failed, 0 skipped; commit f8e3fac77ccefb29e521b0abe7e1962e84d60fa5
 
 <a id="mus-spec-14-1228d"></a>
 #### MUS-SPEC-14-1228D: deleting an agent removes its inbox routine, secret, connection records and browser profile, and its old hook wakes nothing
@@ -1609,7 +1609,7 @@ An agent can hand a task to a child chat on any provider and model the user has 
 - Test: `packages/agent-app/tests/assistant-wake-scope-1228.test.ts::deleting an agent removes its inbox routine, secret, connection records and browser profile, and its old hook wakes nothing`
 - Environment: Local test harness, loopback webhook, in-memory secret store and scripted provider; no accounts or network.
 - Known gaps: Synthetic fakes only: not proof against a real Gmail, WhatsApp, Mattermost or Chrome account, or a real isolated computer.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/assistant-wake-scope-1228.test.ts; exit 0; 4 passed, 0 failed, 0 skipped; commit f8e3fac77ccefb29e521b0abe7e1962e84d60fa5
 
 <a id="mus-spec-14-1228e"></a>
 #### MUS-SPEC-14-1228E: two agents get different profiles and sessions, never the shared project or personal one
@@ -1620,7 +1620,7 @@ An agent can hand a task to a child chat on any provider and model the user has 
 - Test: `packages/agent-app/tests/agent-browser-profile-1228.test.ts::two agents get different profiles and sessions, never the shared project or personal one`
 - Environment: Controller with fake Electron views and sessions; no real Chromium cookie store.
 - Known gaps: Synthetic fakes only: not proof against a real Gmail, WhatsApp, Mattermost or Chrome account, or a real isolated computer.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/agent-browser-profile-1228.test.ts; exit 0; 2 passed, 0 failed, 0 skipped; commit f8e3fac77ccefb29e521b0abe7e1962e84d60fa5
 
 <a id="mus-spec-14-1228f"></a>
 #### MUS-SPEC-14-1228F: removing an agent erases only its own profile: its tabs close, its storage, cache and saved sessions go, the other agent keeps everything
@@ -1631,7 +1631,7 @@ An agent can hand a task to a child chat on any provider and model the user has 
 - Test: `packages/agent-app/tests/agent-browser-profile-1228.test.ts::removing an agent erases only its own profile: its tabs close, its storage, cache and saved sessions go, the other agent keeps everything`
 - Environment: Controller with fake Electron views and sessions; no real Chromium cookie store.
 - Known gaps: Synthetic fakes only: not proof against a real Gmail, WhatsApp, Mattermost or Chrome account, or a real isolated computer.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/agent-browser-profile-1228.test.ts; exit 0; 2 passed, 0 failed, 0 skipped; commit f8e3fac77ccefb29e521b0abe7e1962e84d60fa5
 
 <a id="mus-spec-14-1228g"></a>
 #### MUS-SPEC-14-1228G: nobody can register a wake route into a project they cannot write to, or manage another person’s connector
@@ -1642,7 +1642,7 @@ An agent can hand a task to a child chat on any provider and model the user has 
 - Test: `packages/server/tests/connector-wake-scope-1228.test.ts::nobody can register a wake route into a project they cannot write to, or manage another person’s connector`
 - Environment: In-memory server store, fake connector adapter and scripted turn runner; no workspace, no network.
 - Known gaps: Synthetic fakes only: not proof against a real Gmail, WhatsApp, Mattermost or Chrome account, or a real isolated computer.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/connector-wake-scope-1228.test.ts; exit 0; 2 passed, 0 failed, 0 skipped; commit f8e3fac77ccefb29e521b0abe7e1962e84d60fa5
 
 <a id="mus-spec-14-1228h"></a>
 #### MUS-SPEC-14-1228H: a wake lands only in the routed project and agent for the linked owner; pause, removal and lost access stop delivery at once, with no catch-up flood
@@ -1653,4 +1653,4 @@ An agent can hand a task to a child chat on any provider and model the user has 
 - Test: `packages/server/tests/connector-wake-scope-1228.test.ts::a wake lands only in the routed project and agent for the linked owner; pause, removal and lost access stop delivery at once, with no catch-up flood`
 - Environment: In-memory server store, fake connector adapter and scripted turn runner; no workspace, no network.
 - Known gaps: Synthetic fakes only: not proof against a real Gmail, WhatsApp, Mattermost or Chrome account, or a real isolated computer.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/connector-wake-scope-1228.test.ts; exit 0; 2 passed, 0 failed, 0 skipped; commit f8e3fac77ccefb29e521b0abe7e1962e84d60fa5

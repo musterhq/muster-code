@@ -2682,7 +2682,7 @@ Boundaries:
 - Test: `packages/mobile/tests/alert-link-1228.test.ts::a reply alert carries two opaque ids and a generic body, and a tap opens exactly that reply`
 - Environment: Jest with mocked expo modules; no device and no push service.
 - Known gaps: No real device, no APNs/FCM push and no cold-start check on hardware.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/mobile && npx jest --runInBand tests/alert-link-1228.test.ts; exit 0; 2 passed, 0 failed, 0 skipped; commit f8e3fac77ccefb29e521b0abe7e1962e84d60fa5
 
 <a id="mus-spec-23-1228b"></a>
 #### MUS-SPEC-23-1228B: an alert opens nothing on a computer this phone is not paired with, a revoked one, or with malformed data
@@ -2693,4 +2693,4 @@ Boundaries:
 - Test: `packages/mobile/tests/alert-link-1228.test.ts::an alert opens nothing on a computer this phone is not paired with, a revoked one, or with malformed data`
 - Environment: Jest with mocked expo modules; no device and no push service.
 - Known gaps: No real device, no APNs/FCM push and no cold-start check on hardware.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/mobile && npx jest --runInBand tests/alert-link-1228.test.ts; exit 0; 2 passed, 0 failed, 0 skipped; commit f8e3fac77ccefb29e521b0abe7e1962e84d60fa5
