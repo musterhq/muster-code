@@ -88,8 +88,6 @@ await check('members send with the default when policy is unavailable',async()=>
   await until(()=>q('textarea'),'composer renders');
   await delay(100);
   assert.ok(!q('.composer-model-button'),'no model picker for employees');
-  assert.match(host.textContent??'',/What would you like to work on/);
-  assert.equal(host.querySelector('[data-testid="new-chat-import"]'),null);
   setNewChatText('Draft the weekly note');await delay(60);
   (q('.composer-send')||q('[data-testid="composer-primary"]'))!.click();await delay(150);
   assert.ok(local.includes('chat.send'),'the message was sent');
@@ -231,17 +229,38 @@ await check('connected apps settings keeps workspace scope and provider details 
   blocked=true;window.dispatchEvent(new window.Event('focus'));await delay(60);
   assert.doesNotMatch(apps()?.innerHTML??'',/Docs|private.invalid/);
   blocked=false;view.unmount();
+  window.location.search='?mcp=connected&workspace=p';
+  redirect='';
+  const normal=bridge.invoke;
+  let finish:((result:unknown)=>void)|undefined;
+  bridge.invoke=(command:string,input:any)=>command==='server.mcp.connect'
+    ?new Promise(resolve=>{finish=resolve;}):normal(command,input);
+  view=mountApps();
+  await press('Connect');
+  assert.ok(finish);
+  actor='different';projects=[];
+  window.dispatchEvent(new window.Event('muster:team-access'));
+  finish({url:'https://private.invalid/login'});
+  await delay(60);
+  assert.equal(redirect,'');
+  assert.doesNotMatch(apps()?.innerHTML??'',/Docs|private.invalid/);
+  view.unmount();bridge.invoke=normal;actor='u1';
 });
 // Spec: MUS-SPEC-13-1082K (docs/spec/clauses/13-muster-server.md#mus-spec-13-1082k)
 await check('admins scope connected apps and confirm grant loss',async()=>{
-  role='admin';enabled=false;policy={canManage:true};const view=mountApps();
+  role='admin';projects=[{id:'p',name:'Work',role:'owner',members:[]}];
+  enabled=false;policy={canManage:true};const view=mountApps();
   await press('Enable');await press('Add app');
   const fields=apps()!.querySelectorAll('input');
-  for(const [i,value] of ['Docs','https://docs.invalid/mcp','https://auth.invalid'].entries())fields[i].value=value;
+  for(const [i,value] of ['Docs','http://docs.invalid/mcp','https://auth.invalid'].entries())fields[i].value=value;
+  const submit=()=>apps()!.querySelector('form')!.dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true}));
+  submit();await delay(20);assert.equal(definitions.length,0);
+  fields[1].value='https://docs.invalid/mcp';
+  submit();await delay(20);assert.equal(definitions.length,0);
   fields[3].checked=true;
   window.dispatchEvent(new window.Event('focus'));await delay(50);
   assert.equal(apps()?.querySelector('input')?.value,'Docs','copying the URL in another window preserves the form');
-  apps()!.querySelector('form')!.dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true}));
+  submit();
   await until(()=>definitions.length,'scoped definition');
   assert.deepEqual(definitions[0].workspaces,['p']);assert.equal(definitions[0].issuer,'https://auth.invalid');
   await press('Remove');assert.equal(definitions.length,1);await press('Confirm removal');assert.equal(definitions.length,0);

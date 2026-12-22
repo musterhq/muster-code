@@ -72,6 +72,9 @@ const hold=()=>{let resolve:any,reject:any;const promise=new Promise((a,b)=>{res
 (window as any).musterServer={ready:Promise.resolve(),info:()=>({user:me,server:{version:'0.2.10',name:'Muster Server'}}),signOut:async()=>{rpc.push({command:'signOut',input:null});},
   async invoke(command:string,input:any={}){
     rpc.push({command,input});
+    if(command==='server.projects.mine')return [];
+    if(command==='server.me')return {user:me,via:'session'};
+    if(command==='server.mcp.status')return {enabled:false,canManage:me.role==='owner'||me.role==='admin'};
     if(command==='server.users.list')return people;
     if(command==='server.invites.list')return [];
     if(command==='server.invites.create'){if(holdCreate)return holdCreate.promise;return {url:'https://muster.example.com/invite/mi_abc',invite:{role:input.role}};}
