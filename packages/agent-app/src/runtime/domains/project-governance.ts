@@ -175,6 +175,8 @@ export function createGovernance(ctx: DomainContext, deps: GovernanceDeps) {
     return blocked;
   }
   const release = (taskId: string) => { reservations.delete(taskId); };
+  /** The monthly-budget stop in force for a project right now (as last read), or null. */
+  const budgetStop = async (projectId: string): Promise<string | null> => { await refreshBudget(projectId); return budgetBlock.get(projectId) ?? null; };
   /** The scheduler asks once per candidate task: the index is shared for a second instead of rebuilt each time. */
   const heldMemo = new Map<string, { at: number; fn: (id: string) => HoldInfo | null }>();
   const held = (t: ProjectTask): boolean => {
@@ -553,7 +555,7 @@ export function createGovernance(ctx: DomainContext, deps: GovernanceDeps) {
     await ctx.invoke('chat.update', { id: chat.id, title: `Review · ${task.title}`.slice(0, 256), mode: 'agent', draft: prompt });
     await ctx.invoke('chat.setPermissionMode', { id: chat.id, permissionMode: 'read-only' });
     gov().upsertRunMeta(task.projectId, chat.id, { taskId: task.id, memberId, reason: 'review', note: `${stageNote(policy, state.stage)} of ${task.id}` });
-    gov().setStage(task.projectId, { ...state, reviewChatId: chat.id });
+    gov().setStage(task.projectId, { ...state, reviewChatId: chat.id, reviewedRevision: task.revision });
     await ctx.invoke('chat.send', { id: chat.id, text: prompt, requestId: randomUUID() });
   }
   /** Applies one decision. `by` is the approver's name; `human` resets the round counter. */
@@ -617,6 +619,13 @@ export function createGovernance(ctx: DomainContext, deps: GovernanceDeps) {
     const state = gov().stage(taskId); if (!state || state.reviewChatId !== chat.id || state.status !== 'reviewing') return;
     const text = [...timeline(chat.id)].reverse().find(i => i.kind === 'assistant' && i.text.trim())?.text ?? '', verdict = completed ? reviewVerdict(text) : null, by = nameOf(projectId, meta.memberId);
     if (!verdict) { deps.teamReview?.(tasks().assertTaskProject(projectId,taskId),by+' returned no verdict. Review the task to decide.',chat.id,true); gov().setStage(projectId, { ...state, status: 'escalated', feedback: `${by}: ${REVIEW_TIMEOUT_NOTE} You decide.`, reviewChatId: chat.id }); record(projectId, 'task.stage', `${by} gave no verdict. It is waiting for you.`, taskId, 'system'); deps.changed(projectId, taskId); return; }
+    // The verdict belongs to the revision the reviewer was shown. Work changed since then needs a new look, not this approval.
+    const now=tasks().getTask(taskId);
+    if(state.reviewedRevision!=null&&now&&now.revision!==state.reviewedRevision){
+      deps.teamReview?.(tasks().assertTaskProject(projectId,taskId),by+'’s review was of an older revision of this work. Review the task to decide.',chat.id,true);
+      gov().setStage(projectId, { ...state, status: 'escalated', feedback: `${by} reviewed revision ${state.reviewedRevision}, but the task is now at revision ${now.revision}, so that verdict was not applied. Review the current work, or send it back for a new review. You decide.`, reviewChatId: chat.id });
+      record(projectId, 'task.stage', `${by}’s verdict was for an older revision and was not applied. It is waiting for you.`, taskId, 'system'); deps.changed(projectId, taskId); return;
+    }
     try { await decide(projectId, taskId, verdict.decision, verdict.note, by, false); }
     catch (err) { gov().setStage(projectId, { ...state, status: 'escalated', feedback: `${by}'s verdict could not be applied: ${err instanceof Error ? err.message : 'error'}. You decide.` }); deps.changed(projectId, taskId); }
   }
@@ -1451,7 +1460,7 @@ export function createGovernance(ctx: DomainContext, deps: GovernanceDeps) {
   }
   return {
     handlers: commands() as unknown as Record<string, DomainHandler>,
-    effectivePolicy, agentGov, gate, preflight, release, held, dispatchFailed, identityForFolder, noteWorktree, clampAccess, beforeSend, prepareDispatch, taskLines, taskSections, runOptions, decideTool, started, settled, idle, purgeTask, purgeProject, memberGone, taskView, holdFor, evaluate: scheduleEval, armAll, dispose,
+    effectivePolicy, agentGov, gate, preflight, release, held, dispatchFailed, identityForFolder, budgetStop, noteWorktree, clampAccess, beforeSend, prepareDispatch, taskLines, taskSections, runOptions, decideTool, started, settled, idle, purgeTask, purgeProject, memberGone, taskView, holdFor, evaluate: scheduleEval, armAll, dispose,
     /** For tests: the stores and queues behind the commands. */
     internals: { gov, wakeQueue, heartbeatTimers, retryTimers, tick, fireMonitors, evaluateWatchdogs, evaluateChildren, readyTaskFor, recoveryItems, effectivePolicy, startStage },
   };

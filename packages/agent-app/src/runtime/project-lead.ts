@@ -24,7 +24,13 @@ export function selectProjectLead(members:ProjectMember[],preferred?:string|null
     const member=available.find(m=>m.id===preferred);
     return member?lead(member):{reason:'The selected lead is unavailable. Choose another project lead.'};
   }
-  if(!available.length)return {reason:cycle?'The reporting line contains a cycle.':'No active project agent can lead this work.'};
+  if(!available.length){
+    if(cycle)return {reason:'The reporting line contains a cycle. Fix who reports to whom in Project team, or choose a lead.'};
+    // Name who is holding the work up and what to do about it, instead of only saying nobody can lead.
+    const held=members.filter(m=>m.kind==='agent'&&m.id!==DEFAULT_AGENT_ID&&m.role!=='viewer'&&(m.pausedAt||m.revokedAt||m.pendingAt)).slice(0,3)
+      .map(m=>`${m.name} ${m.revokedAt?'was revoked':m.pendingAt?'is waiting for approval':'is paused'}`);
+    return {reason:`No active project agent can lead this work.${held.length?` ${held.join('; ')}.`:''} Resume, restore or approve them in Project team, or add an agent.`};
+  }
   const roots=available.filter(m=>!m.reportsTo||!available.some(parent=>parent.id===m.reportsTo));
   const managers=roots.filter(root=>available.some(m=>m.reportsTo===root.id));
   if(roots.length===1)return lead(roots[0]!);

@@ -109,14 +109,17 @@ export function createTaskTools(d: TaskToolDeps) {
     }
     const boss = h.reportsTo ? members(projectId).find(m => m.kind === 'agent' && (m.id === h.reportsTo || m.name.toLowerCase() === h.reportsTo!.toLowerCase())) : undefined;
     const pending = d.team().settings(projectId).requireHireApproval;
+    // A hire holds no more than the agent who proposed it: the same permission ceiling and the same folders (it may be narrowed later, never widened here).
+    const proposer = d.team().get(projectId, proposerId);
+    const inherited = { ...(proposer?.maxPermission ? { maxPermission: proposer.maxPermission } : {}), ...(proposer?.folderIds ? { folderIds: proposer.folderIds } : {}) };
     // The same agent proposing the same name again, after a change request, revises its open proposal instead of adding a second.
     const open = members(projectId).find(m => m.kind === 'agent' && m.pendingAt && !m.revokedAt && m.name.toLowerCase() === h.name.toLowerCase());
     const prior = open ? d.store().approvalByRef('hire', open.id) : undefined;
     let member: ProjectMember;
     if (open && prior && d.store().requesterId(prior.id) === proposerId) {
-      member = d.team().update(projectId, open.id, { ...(h.title ? { title: h.title } : {}), reportsTo: boss?.id ?? proposerId, instructions: h.instructions, ...(h.runner ? { runner: h.runner } : {}) }).after;
+      member = d.team().update(projectId, open.id, { ...(h.title ? { title: h.title } : {}), reportsTo: boss?.id ?? proposerId, instructions: h.instructions, ...inherited, ...(h.runner ? { runner: h.runner } : {}) }).after;
     } else {
-      member = d.team().add(projectId, { name: h.name, kind: 'agent', role: 'agent', pending, ...(h.title ? { title: h.title } : {}), reportsTo: boss?.id ?? proposerId, instructions: h.instructions, ...(h.runner ? { runner: h.runner } : {}) });
+      member = d.team().add(projectId, { name: h.name, kind: 'agent', role: 'agent', pending, ...(h.title ? { title: h.title } : {}), reportsTo: boss?.id ?? proposerId, instructions: h.instructions, ...inherited, ...(h.runner ? { runner: h.runner } : {}) });
     }
     const approval = pending ? d.store().upsertApproval({ projectId, kind: 'hire', refId: member.id, title: `Add ${member.name}${member.title ? ` as ${member.title}` : ''}`,
       detail: clip(h.instructions, 600), requestedBy: who, requestedById: proposerId, taskId }) : null;
