@@ -61,6 +61,26 @@ PostgreSQL holds server accounts, access grants, sessions, invites, connector st
 
 For conformance run `node --experimental-transform-types --test --test-concurrency=1 packages/server/tests/store.test.ts` from the checkout as a non-root user with `initdb` and `pg_ctl` on PATH. The PostgreSQL test uses a fresh private socket directory, not a configured server.
 
+### Moving an existing project's tasks to PostgreSQL
+
+New projects can opt in to PostgreSQL task storage when created. An existing project moves only on request, with `muster-server task-storage`, as an administrator, on a PostgreSQL server (`MUSTER_SERVER_DATABASE_URL` set). Nothing migrates automatically and nothing contacts any other service.
+
+```
+muster-server task-storage plan     --project ID --owner-map agent:planner=alice --owner-map user:local=bob
+muster-server task-storage apply    --project ID --operator admin --expect-hash HASH --ack closed-states ...same --owner-map flags
+muster-server task-storage verify   --project ID
+muster-server task-storage rollback --project ID
+muster-server task-storage status   --project ID        # sqlite | postgres | interrupted (with the next command to run)
+muster-server task-storage recover  --project ID        # resolves an interrupted move
+```
+
+1. **Plan (read-only).** Reports task counts by state, evidence, attempts, dependencies, a hash per task and a plan hash, and lists blockers: a task with a run attached, a live scheduler lease, an undelivered group assignment, a queued team launch, a task id that is not a UUID, a dependency cycle or a dependency outside the project, and any owner that is not an active server user who can write the project. PostgreSQL tasks belong to people, so each agent or local owner needs an explicit `--owner-map KEY=USERNAME`. Tasks in backlog, blocked, implemented, failed or cancelled need `--ack closed-states`: they move and stay readable, but PostgreSQL task storage cannot change their state yet.
+2. **Apply.** Pass the plan hash with `--expect-hash` so a project that changed since the dry run is refused. The task rows are archived inside the runtime database, removed from the live tables and fenced by database triggers (the runtime cannot write tasks for that project even if it never heard of the move), then copied to PostgreSQL in one transaction, re-read and hash-checked there before that transaction commits. The commit is the cutover. A fault earlier restores the SQLite rows byte for byte and records the failure.
+3. **Verify** re-hashes the archived rows and compares them with PostgreSQL, counting tasks edited or created since.
+4. **Rollback** refuses while a worker holds a live lease. Otherwise PostgreSQL releases the project (its full revision list is kept in the migration record), and SQLite takes it back with every task changed or created in PostgreSQL; untouched tasks return exactly as they were. It is resumable: after a crash `status` says `interrupted` and `recover` finishes it. The project can then be migrated again.
+
+SQLite keeps only a task's current revision, so each task's PostgreSQL history begins at its current revision; activity, decisions and coordinator records stay in the runtime. The hash and fence checks are proven on synthetic data and a private temporary PostgreSQL. Rehearse on a **duplicate** of your data and compare plan, apply, verify and rollback before moving a real project, and take the backups described below first. Do it while no run is active on that project; the plan refuses otherwise.
+
 ### Release tarball and systemd
 
 ```ini
@@ -353,6 +373,7 @@ Copies are consistent (`VACUUM INTO`), the folder is `0700` and the files `0600`
 | `token create [--user --name --ttl] \| list \| revoke <id>` | API tokens |
 | `connectors list \| types \| add \| test \| enable \| disable \| remove \| route \| unroute \| link \| events \| import-gateway` | Connectors |
 | `cost report [--since --by user\|project\|model]` | Usage and cost |
+| `task-storage plan \| apply \| verify \| status \| recover \| rollback` | Move one project's tasks to or from PostgreSQL (offline, administrator) |
 | `projects list \| show`, `tasks list \| show \| create \| state \| assign \| start \| comment`, `roster list \| add \| pause \| resume \| remove`, `approvals …`, `ledger` | The work layer on the running server (your token's role and project grants apply) |
 | `org teams \| export \| import \| preview \| pending \| activate`, `backups list \| run \| restore \| settings` | Org packages and backups |
 | `agents invite \| list \| revoke`, `agent join \| me \| tasks \| task \| comment \| state \| doc \| wait` | Remote agents |
