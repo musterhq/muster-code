@@ -8,6 +8,8 @@ export interface InboundMessage {
   mentioned: boolean;
   /** Workspace guests (Slack restricted users, Mattermost system_guest) are never treated as internal. */
   guest: boolean;
+  /** The author is a bot or app, not a person. Never wakes an agent unless a route sets `bots`. */
+  bot?: boolean;
   /** Who can read the reply: everyone in the channel, not only the sender. */
   audience?: { members: number | null; guests: number | null };
 }

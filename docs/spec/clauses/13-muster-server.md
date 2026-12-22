@@ -82,6 +82,8 @@ Boundaries:
 | [MUS-SPEC-13-1232H](13-muster-server.md#mus-spec-13-1232h) | On a real server, a revoke or downgrade ends the stream and the running request, and a second person on the same client inherits nothing. | [`on a real server, a revoke or downgrade ends the open stream and the request that is still running, and a second person on the same client inherits nothing`](../../../packages/server/tests/rbac-round2-live.test.ts) |
 | [MUS-SPEC-13-1232I](13-muster-server.md#mus-spec-13-1232i) | The runtime answers review.baselines by run id alone with that run's own baseline. | [`review.baselines answers by run id alone with that run's own baseline, so the hosted server can find the chat a run belongs to`](../../../packages/agent-app/tests/review-baseline.test.ts) |
 | [MUS-SPEC-13-1232J](13-muster-server.md#mus-spec-13-1232j) | A reflection can be cancelled only by the person who started it. | [`a reflection can be cancelled only by the person who started it, even when two people chose the same request id`](../../../packages/agent-app/tests/memory-run.test.ts) |
+| [MUS-SPEC-13-1233A](13-muster-server.md#mus-spec-13-1233a) | Bad credentials get 401 and then 429 with an escalating Retry-After; the valid credential is served from the same address; another address is untouched; with no guard the old 401 and 200 answers are unchanged; memory is bounded. | [`worker door: repeated bad credentials get 429 with Retry-After, a valid worker is never locked out, another address is untouched`](../../../packages/server/tests/credential-door-lockout-1233.test.ts) |
+| [MUS-SPEC-13-1233B](13-muster-server.md#mus-spec-13-1233b) | Repeated bad credentials are shed with 429 and Retry-After; /healthz and other traffic stay 200; a locked webhook source is shed before verification. | [`run-token and webhook doors on a real server: repeated bad credentials are shed with 429 and Retry-After, other traffic is unaffected`](../../../packages/server/tests/credential-door-lockout-1233.test.ts) |
 | [MUS-SPEC-13-1224A](13-muster-server.md#mus-spec-13-1224a) | A private turn and a watch use hosted tools as the person they run for, in one workspace. | [`a private turn and a watch use hosted tools as the person who owns them, in the workspace they run in`](../../../packages/server/tests/mcp-hosted-runs.test.ts) |
 | [MUS-SPEC-13-1224B](13-muster-server.md#mus-spec-13-1224b) | Run tokens expire, end with the run and the person, and are held only as hashes. | [`run tokens expire, end with the run and with the person, and are held only as hashes`](../../../packages/server/tests/mcp-hosted-runs.test.ts) |
 | [MUS-SPEC-13-1224C](13-muster-server.md#mus-spec-13-1224c) | A run loses hosted tools on disconnect, downgrade, workspace deletion, including mid-call. | [`a run loses hosted tools the moment the person disconnects, is downgraded or the workspace goes, including mid-call`](../../../packages/server/tests/mcp-hosted-runs.test.ts) |
@@ -1352,4 +1354,26 @@ Boundaries:
 - Test: `packages/agent-app/tests/memory-run.test.ts::a reflection can be cancelled only by the person who started it, even when two people chose the same request id`
 - Environment: Node 24, memory domain with a fake engine.
 - Known gaps: A pin of existing behaviour (the id is already per person in the runtime); the hosted per-person prefix is 13-1232B.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1233a"></a>
+#### MUS-SPEC-13-1233A: Repeated bad worker credentials are shed with 429 and Retry-After, and a valid worker is never locked out
+
+- Precondition: The worker gateway with a guard, one valid worker credential and several bad ones from one address.
+- Action: Send bad credentials past the threshold, then a valid one from the same and a different address; also run the gateway with no guard.
+- Expected result: Bad credentials get 401 and then 429 with an escalating Retry-After; the valid credential is served from the same address; another address is untouched; with no guard the old 401 and 200 answers are unchanged; memory is bounded.
+- Test: `packages/server/tests/credential-door-lockout-1233.test.ts::worker door: repeated bad credentials get 429 with Retry-After, a valid worker is never locked out, another address is untouched`
+- Environment: Fake hosted workers, injectable clock; no network.
+- Known gaps: The check follows authentication, so the lock does not stop guessing by itself (256-bit tokens make guessing infeasible); it sheds repeated work and makes the noise visible. State is per process and resets on restart. Behind a proxy the source address depends on trustProxy.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1233b"></a>
+#### MUS-SPEC-13-1233B: Run-token and webhook doors on a real server shed repeated bad credentials with 429 and Retry-After
+
+- Precondition: A real MusterServer with an owner, a connector webhook and the hosted run door.
+- Action: Send repeated bad run tokens and bad webhook calls from one address, then ordinary requests.
+- Expected result: Repeated bad credentials are shed with 429 and Retry-After; /healthz and other traffic stay 200; a locked webhook source is shed before verification.
+- Test: `packages/server/tests/credential-door-lockout-1233.test.ts::run-token and webhook doors on a real server: repeated bad credentials are shed with 429 and Retry-After, other traffic is unaffected`
+- Environment: Real MusterServer on loopback with an in-memory store; no external traffic.
+- Known gaps: Same trade-off as 13-1233A; signed webhooks cannot tell a good credential before the adapter verifies it, so a source that already failed is shed first.
 - Evidence: UNVERIFIED

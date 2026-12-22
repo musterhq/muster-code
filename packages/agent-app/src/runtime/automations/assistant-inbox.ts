@@ -2,6 +2,7 @@ import {createHmac,timingSafeEqual} from 'node:crypto';
 import {chmodSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
 import {signWebhook} from './webhook.ts';
+import {stripStructure} from './untrusted-text.ts';
 import type {AssistantMonitoringHealth,AssistantSource,AssistantSourceState} from '../../shared/assistant-monitoring.ts';
 
 interface Options {
@@ -53,7 +54,7 @@ export class AssistantInbox {
   private enqueue(source:string,id:string,sender:string,excerpt:string,account=''){
     if(!id||typeof excerpt!=='string'||!excerpt.trim())return 0;
     const key=source+':'+id;
-    const body=JSON.stringify({event_id:key,source,account,sender:sender.slice(0,240),excerpt:excerpt.slice(0,1800)});
+    const body=JSON.stringify({event_id:key,source,account,sender:stripStructure(sender).replace(/\s+/g,' ').slice(0,240),excerpt:stripStructure(excerpt).slice(0,1800)});
     return Number(this.db.prepare('INSERT OR IGNORE INTO events(id,body,created) VALUES(?,?,?)').run(key,body,Date.now()).changes);
   }
   whatsapp(body:string,signature:string){

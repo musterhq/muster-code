@@ -92,7 +92,7 @@ export class MattermostAdapter implements ConnectorAdapter {
     if (frame.event !== 'posted' || !frame.data) return;
     let post: MmPost;
     try { post = JSON.parse(String(frame.data.post)) as MmPost; } catch { return; }
-    if (!post.message || post.user_id === this.me?.id || (post.type && post.type !== '') || post.props?.from_bot === 'true') return;
+    if (!post.message || post.user_id === this.me?.id || (post.type && post.type !== '')) return;
     this.ctx.health('ok', null, { event: true });
     const channelType = String(frame.data.channel_type ?? '');
     const dm = channelType === 'D';
@@ -105,7 +105,7 @@ export class MattermostAdapter implements ConnectorAdapter {
       connectorId: this.ctx.connector.id, messageId: post.id, externalUserId: post.user_id, userName: user.name,
       text: handle ? post.message.split(handle).join('').trim() : post.message,
       conversation: { kind: dm ? 'dm' : channelType === 'G' ? 'group' : 'channel', id: post.channel_id, name: channel.name, threadId: dm ? (post.root_id || null) : (post.root_id || post.id) },
-      mentioned, guest: user.guest, audience: { members: channel.members, guests: channel.guests },
+      mentioned, guest: user.guest, bot: post.props?.from_bot === 'true' || undefined, audience: { members: channel.members, guests: channel.guests },
     };
     this.ctx.onMessage(message);
   }

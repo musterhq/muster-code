@@ -194,6 +194,19 @@ export abstract class SqlServerStore implements ServerStore {
     await this.run('INSERT INTO connector_events (id,connector_id,ts,direction,external_id,conversation,chat_id,run_id,status,detail) VALUES (?,?,?,?,?,?,?,?,?,?)',
       e.id, e.connectorId, e.ts, e.direction, e.externalId, e.conversation, e.chatId, e.runId, e.status, e.detail);
   }
+  private inboundReady = false;
+  private inboundPruned = 0;
+  async claimInbound(connectorId: string, messageKey: string, nowMs: number, keepMs: number) {
+    if (!this.inboundReady) {
+      // Created on first use so a database that is already at the current schema version gets it too.
+      await this.run('CREATE TABLE IF NOT EXISTS connector_inbound_seen (connector_id TEXT NOT NULL REFERENCES connectors(id) ON DELETE CASCADE, message_key TEXT NOT NULL, seen_at BIGINT NOT NULL, PRIMARY KEY (connector_id, message_key))');
+      await this.run('CREATE INDEX IF NOT EXISTS connector_inbound_seen_at ON connector_inbound_seen(seen_at)');
+      this.inboundReady = true;
+    }
+    const first = await this.run('INSERT INTO connector_inbound_seen (connector_id,message_key,seen_at) VALUES (?,?,?) ON CONFLICT(connector_id,message_key) DO NOTHING', connectorId, messageKey.slice(0, 400), nowMs) === 1;
+    if (nowMs - this.inboundPruned > 3_600_000) { this.inboundPruned = nowMs; await this.run('DELETE FROM connector_inbound_seen WHERE seen_at < ?', nowMs - keepMs); }
+    return first;
+  }
   async connectorEvents(c: string | null, limit: number) {
     const l = Math.max(1, Math.min(limit, 1000));
     return (c ? await this.all('SELECT * FROM connector_events WHERE connector_id=? ORDER BY ts DESC LIMIT ?', c, l) : await this.all('SELECT * FROM connector_events ORDER BY ts DESC LIMIT ?', l)).map(event);

@@ -16,6 +16,10 @@ import { newId } from '../auth/tokens.ts';
 import { connectorType, CONNECTOR_TYPES } from './catalog.ts';
 import { route } from './router.ts';
 import { canWrite, stillGranted, threadKey } from './access.ts';
+import { TokenBuckets, type Clock } from '../abuse-guard.ts';
+import { Collector, realTimers, type CollectOptions, type Timers } from './collect.ts';
+import { LoopGuard } from './loop-guard.ts';
+import { untrustedBlock } from './untrusted.ts';
 import type { AdapterContext, ConnectorAdapter, InboundMessage, WebhookRequest, WebhookResponse } from './types.ts';
 
 export interface TurnRunner {
@@ -29,7 +33,9 @@ export interface TurnRunner {
   /** The project a chat belongs to (null when it has none or is gone). */
   chatProject(chatId: string): Promise<string | null>;
 }
-export interface ConnectorView extends Omit<ConnectorRecord, 'secretRefs'> { secrets: Record<string, boolean>; health: ConnectorHealthRecord | null; rules: RoutingRuleRecord[]; label: string; available: boolean; note?: string; webhookPath: string | null }
+/** What the guards have done since this server started: nothing here is silent, each count also has connector events. */
+export interface GuardCounts { duplicates: number; botHeld: number; botBlocked: number; rateLimited: number }
+export interface ConnectorView extends Omit<ConnectorRecord, 'secretRefs'> { guard?: GuardCounts; secrets: Record<string, boolean>; health: ConnectorHealthRecord | null; rules: RoutingRuleRecord[]; label: string; available: boolean; note?: string; webhookPath: string | null }
 
 const NAME = /^[a-z0-9][a-z0-9._-]{0,62}$/i;
 const nowIso = () => new Date().toISOString();
@@ -40,7 +46,40 @@ export class ConnectorRegistry {
   private lanes = new Map<string, Promise<unknown>>();
   private stopped = false;
   replyTimeoutMs = 10 * 60_000;
-  constructor(private readonly deps: { store: ServerStore; secrets: ServerSecrets; audit: AuditLog; runner: TurnRunner | null; publicUrl: () => string | null; log: (line: string) => void }) {}
+  private readonly now: () => number;
+  private readonly loop: LoopGuard;
+  private readonly senders: TokenBuckets;
+  private readonly collector: Collector;
+  private readonly counts = new Map<string, GuardCounts>();
+  private readonly noted = new Map<string, number>();
+  private readonly retentionMs: number;
+  constructor(private readonly deps: {
+    store: ServerStore; secrets: ServerSecrets; audit: AuditLog; runner: TurnRunner | null; publicUrl: () => string | null; log: (line: string) => void;
+    /** Clock for guards and retention; tests move it. */ now?: () => number;
+    /** Merge one sender's rapid messages in a thread into one turn. Off unless given (the server turns it on). */ collect?: CollectOptions; timers?: Timers;
+    /** Per sender burst and refill; the defaults are 8 and one every 5 s. */ senderLimit?: { capacity: number; refillPerSec: number };
+    /** How long a delivered message id is remembered. Default 7 days. */ inboundRetentionMs?: number;
+  }) {
+    this.now = deps.now ?? (() => Date.now());
+    const clock: Clock = { now: this.now };
+    this.loop = new LoopGuard({ clock });
+    this.senders = new TokenBuckets({ clock, ...deps.senderLimit });
+    this.retentionMs = deps.inboundRetentionMs ?? 7 * 24 * 3_600_000;
+    this.collector = new Collector(deps.collect ?? { quietMs: 0, maxWaitMs: 0, cap: 20 }, deps.timers ?? realTimers, (id, merged) => this.lane(this.laneKey(id, merged), () => this.handle(id, merged)));
+  }
+  private count(connectorId: string): GuardCounts { let c = this.counts.get(connectorId); if (!c) { c = { duplicates: 0, botHeld: 0, botBlocked: 0, rateLimited: 0 }; this.counts.set(connectorId, c); } return c; }
+  /** A guard event is written once a minute per conversation and reason; the rest only add to the count the status view shows. */
+  private async note(c: ConnectorRecord, m: InboundMessage, status: string, detail: string, counter: keyof GuardCounts): Promise<boolean> {
+    this.count(c.id)[counter]++;
+    const key = `${c.id}|${m.conversation.id}|${m.conversation.threadId ?? ''}|${status}`;
+    const last = this.noted.get(key) ?? -Infinity;
+    if (this.now() - last < 60_000) return false;
+    this.noted.delete(key); this.noted.set(key, this.now());
+    while (this.noted.size > 2000) this.noted.delete(this.noted.keys().next().value as string);
+    const total = this.count(c.id)[counter];
+    await this.event(c.id, 'refusal', m, status, `${detail}${total > 1 ? ` (${total} so far since the server started)` : ''}`);
+    return true;
+  }
 
   // ---------------------------------------------------------------- CRUD
   async add(actor: UserRecord, input: { type: string; name: string; mode?: string; scope?: ConnectorScope; projectId?: string | null; config?: Record<string, unknown>; secrets?: Record<string, string>; enabled?: boolean }): Promise<ConnectorView> {
@@ -197,7 +236,7 @@ export class ConnectorRegistry {
     const needed = type?.secrets(c.mode) ?? [];
     return { ...rest, label: type?.label ?? c.type, available: type?.status === 'available', ...(type?.note ? { note: type.note } : {}),
       secrets: Object.fromEntries([...new Set([...needed, ...Object.keys(secretRefs)])].map(s => [s, Boolean(secretRefs[s])])),
-      health: this.healthState.get(c.id) ?? await this.deps.store.health(c.id), rules: await this.deps.store.rules(c.id),
+      guard: this.count(c.id), health: this.healthState.get(c.id) ?? await this.deps.store.health(c.id), rules: await this.deps.store.rules(c.id),
       webhookPath: c.mode === 'webhook' || c.mode === 'events' ? `/hooks/${c.type}/${c.webhookPublicId}` : null };
   }
 
@@ -230,7 +269,7 @@ export class ConnectorRegistry {
     await adapter.start();
   }
   private async stopOne(id: string) { const a = this.adapters.get(id); this.adapters.delete(id); await a?.stop().catch(() => undefined); }
-  async stopAll(): Promise<void> { this.stopped = true; await Promise.all([...this.adapters.keys()].map(id => this.stopOne(id))); }
+  async stopAll(): Promise<void> { this.stopped = true; this.collector.cancelAll(); await Promise.all([...this.adapters.keys()].map(id => this.stopOne(id))); }
 
   private context(c: ConnectorRecord, active: () => boolean): AdapterContext {
     return {
@@ -278,18 +317,45 @@ export class ConnectorRegistry {
   private async refuse(c: ConnectorRecord, m: InboundMessage, reason: string, text: string) {
     await this.event(c.id, 'refusal', m, reason, text);
     await this.deps.audit.append({ actor: `connector:${c.id}`, action: 'connector.refused', target: `connector:${c.id}`, detail: { reason, externalId: m.externalUserId } });
+    if (m.bot) return; // never answer a bot: two bots that answer each other do not stop
     try { await this.adapters.get(c.id)?.send({ conversation: m.conversation, text }); }
     catch { await this.event(c.id, 'error', m, 'refusal-send-failed', null); }
   }
 
-  /** Messages from one conversation run in order; different conversations run in parallel. */
-  inbound(connectorId: string, m: InboundMessage): Promise<void> {
-    const key = JSON.stringify([connectorId, m.conversation.id, m.conversation.threadId]);
-    const run = (this.lanes.get(key) ?? Promise.resolve()).then(() => this.handle(connectorId, m))
-      .catch(() => this.deps.log(`connector ${connectorId} inbound failed`));
+  private laneKey(connectorId: string, m: InboundMessage) { return JSON.stringify([connectorId, m.conversation.id, m.conversation.threadId]); }
+  private lane<T>(key: string, fn: () => Promise<T>): Promise<T | void> {
+    const run = (this.lanes.get(key) ?? Promise.resolve()).then(fn).catch(() => this.deps.log(`connector inbound failed`));
     this.lanes.set(key, run);
     void run.finally(() => { if (this.lanes.get(key) === run) this.lanes.delete(key); });
     return run;
+  }
+
+  /**
+   * Messages from one conversation run in order; different conversations run in parallel. Each delivery first claims its platform id (a
+   * retry or redelivery is recorded and ignored, also after a restart); with collection on, one sender's rapid messages in a thread then
+   * become one turn.
+   */
+  inbound(connectorId: string, m: InboundMessage): Promise<void> {
+    let batch: Promise<void> | null = null;
+    const admitted = this.lane(this.laneKey(connectorId, m), async () => {
+      if (this.stopped) return;
+      if (!await this.admit(connectorId, m)) return;
+      if (this.collector.enabled) { batch = this.collector.add(connectorId, m); return; }
+      await this.handle(connectorId, m);
+    });
+    return admitted.then(() => batch ?? undefined);
+  }
+
+  /** At-most-once: the id is recorded before the turn starts, so a crash after this point loses that message rather than running it twice. */
+  private async admit(connectorId: string, m: InboundMessage): Promise<boolean> {
+    const first = await this.deps.store.claimInbound(connectorId, `${m.conversation.id}|${m.messageId}`, this.now(), this.retentionMs);
+    if (!first) {
+      const c = await this.deps.store.connector(connectorId);
+      if (c) await this.note(c, m, 'duplicate-ignored', `Message ${m.messageId} was delivered again and was not run a second time.`, 'duplicates');
+      return false;
+    }
+    if (!m.bot) this.loop.human(JSON.stringify([connectorId, m.conversation.id, m.conversation.threadId ?? null]));
+    return true;
   }
 
   private async handle(connectorId: string, m: InboundMessage): Promise<void> {
@@ -303,6 +369,17 @@ export class ConnectorRegistry {
     const key = link && routed && threadKey(c, link, routed.action.projectId, m);
     const existing = key ? await this.deps.store.thread(c.id, key) : null;
     if (m.conversation.kind !== 'dm' && !m.mentioned && !existing) { await this.event(c.id, 'in', m, 'ignored-no-mention', null); return; }
+    if (m.bot) {
+      if (!routed) { await this.note(c, m, 'bot-held', `A bot message from ${m.userName} did not start a turn: no route allows bots here. Add one with: muster-server connectors route ${c.name} --match "bots=true,channel=${m.conversation.name ?? m.conversation.id}" --project <project>`, 'botHeld'); return; }
+      const verdict = this.loop.bot(JSON.stringify([c.id, m.conversation.id, m.conversation.threadId ?? null]), `${c.id}|${m.externalUserId}`);
+      if (!verdict.ok) { await this.note(c, m, 'bot-blocked', `A bot message from ${m.userName} did not start a turn: ${verdict.detail}.`, 'botBlocked'); return; }
+    }
+    const wait = this.senders.take(`${c.id}|${m.externalUserId}`);
+    if (wait) {
+      const first = await this.note(c, m, 'rate-limited', `${m.userName} is sending faster than one request every ${Math.round(wait / 1000) || 1} s; extra messages are not run.`, 'rateLimited');
+      if (first && !m.bot) { try { await adapter.send({ conversation: m.conversation, text: 'You are sending requests too fast. Wait a few seconds and try again.' }); } catch { /* recorded above */ } }
+      return;
+    }
     if (m.guest && c.config.guestPolicy !== 'allow') {
       return this.refuse(c, m, 'guest', `Sorry ${m.userName}, Muster does not take requests from guest accounts in this workspace. Ask a team member to raise it.`);
     }
@@ -381,5 +458,5 @@ export function framed(c: ConnectorRecord, m: InboundMessage, user: UserRecord |
   const audience = m.conversation.kind === 'dm' ? 'Only the sender reads the reply.'
     : `Everyone in this ${m.conversation.kind} reads the reply${m.audience?.members ? ` (${m.audience.members} members${m.audience.guests ? `, including ${m.audience.guests} guest${m.audience.guests === 1 ? '' : 's'}` : ''})` : ''}; do not include anything only the sender should see.`;
   const who = user ? `${m.userName} (Muster user @${user.username})` : `${m.userName} (not linked to a Muster account)`;
-  return `[Request from ${who} via ${where} (connector "${c.name}"). ${audience}]\n\n${m.text}`;
+  return `[Request from ${who} via ${where} (connector "${c.name}"). ${audience}]\n\n${untrustedBlock(m.text)}`;
 }

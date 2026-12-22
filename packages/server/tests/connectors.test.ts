@@ -147,7 +147,8 @@ test('connector turns require live sender and workspace grants', async t => {
   await h.store.setProjectAccess({ projectId: 'p-general', userId: employee.id, role: 'editor', memberId: null, grantedBy: h.owner.id, createdAt: '' });
   await h.registry.link(h.owner, c.id, 'U1', h.owner.id);
   await h.registry.link(h.owner, c.id, 'U2', employee.id);
-  const send = (externalUserId: string) => h.registry.inbound(c.id, { ...msg({ externalUserId }), userId: h.owner.id } as InboundMessage);
+  let seq = 0; // each delivery is a different message: a repeated id is a redelivery and is ignored (14-1233A)
+  const send = (externalUserId: string) => h.registry.inbound(c.id, { ...msg({ externalUserId, messageId: `m-${++seq}` }), userId: h.owner.id } as InboundMessage);
   await send('U1');
   await send('U2');
   assert.deepEqual(h.turns.map(r => [r.actor, r.chatId]), [[h.owner.id, null], [employee.id, null]]);

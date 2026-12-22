@@ -5,6 +5,7 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+- Chat connectors on a shared server are harder to abuse: a redelivered message never runs a second turn (also across restarts), bot messages are held unless a route allows them and bot-to-bot loops stop after four hops, one sender cannot flood a connector, rapid messages from one person in one thread become a single turn, and chat and inbox text reaches the agent as a labelled untrusted block with template and control characters removed. Repeated bad credentials on the worker, run-token and webhook doors are answered with 429 and Retry-After; a valid credential is never locked out.
 - On a shared server, private chats can use the sender's own connected services through a short-lived run token, and a hosted chat-only run on the Claude Messages route no longer has access to the machine's command and file tools.
 - Shared servers on PostgreSQL task storage can run authenticated workers: expiring, revocable, pausable credentials limited to claiming, acknowledging, heartbeating and completing tickets in the projects they were scoped to, with a journaled `muster-server worker run` loop that recovers from crashes.
 - Typechecking moves to tsc-rs 0.9.0 (from 0.8.0): same diagnostics as the official compiler on a deliberately broken file, and about three times faster on this project in a local run.

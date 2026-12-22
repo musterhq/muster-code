@@ -48,7 +48,8 @@ export interface ConnectorRecord {
   config: Record<string, unknown>; webhookPublicId: string; createdAt: string; updatedAt: string;
 }
 export interface ConnectorHealthRecord { connectorId: string; state: ConnectorState; lastEventAt: string | null; lastError: string | null; latencyMs: number | null; reconnects: number; checkedAt: string }
-export interface RouteMatch { channel?: string; dm?: boolean; mention?: boolean; keyword?: string; senderRole?: 'internal' | 'guest' | 'any'; thread?: string }
+export interface RouteMatch { channel?: string; dm?: boolean; mention?: boolean; keyword?: string; senderRole?: 'internal' | 'guest' | 'any'; thread?: string;
+  /** Bot-authored messages reach an agent only through a rule that sets this. */ bots?: boolean }
 export interface RouteAction { projectId: string; agentId?: string | null; mode: 'reply' | 'task' }
 export interface RoutingRuleRecord { id: string; connectorId: string; priority: number; match: RouteMatch; action: RouteAction; createdAt: string }
 export interface IdentityLinkRecord { connectorId: string; externalId: string; userId: string; verifiedBy: 'admin' | 'email' | 'pairing'; createdAt: string }
@@ -143,6 +144,8 @@ export interface ServerStore {
   linkFor(connectorId: string, externalId: string): Promise<IdentityLinkRecord | null>;
   links(connectorId?: string): Promise<IdentityLinkRecord[]>;
   addConnectorEvent(event: ConnectorEventRecord): Promise<void>;
+  /** Records an inbound platform message id once. True the first time, false for a redelivery. Entries older than keepMs are pruned (at most hourly). */
+  claimInbound(connectorId: string, messageKey: string, nowMs: number, keepMs: number): Promise<boolean>;
   connectorEvents(connectorId: string | null, limit: number): Promise<ConnectorEventRecord[]>;
   thread(connectorId: string, conversationKey: string): Promise<ConnectorThreadRecord | null>;
   setThread(thread: ConnectorThreadRecord): Promise<void>;
