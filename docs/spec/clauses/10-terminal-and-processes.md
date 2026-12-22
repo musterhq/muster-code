@@ -246,4 +246,4 @@ Boundaries:
 - Test: `packages/agent-app/tests/terminal-dock-settle.test.ts::the bottom terminal stops re-rendering when the layout cannot give it the height it wants`
 - Environment: Node test of the pure settle rule used by the dock.
 - Known gaps: The one observed fault (React error 185 in the terminal area at 390px) was not reproduced a second time; the loop it points at is now bounded.
-- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/terminal-dock-settle.test.ts; exit 0; 1 passed, 0 failed, 0 skipped; commit 786e73e1
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/terminal-dock-settle.test.ts; exit 0; 1 passed, 0 failed, 0 skipped; commit 786e73e141f64c51b051b19081de0135a216a182

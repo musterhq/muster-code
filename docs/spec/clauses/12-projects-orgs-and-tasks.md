@@ -1346,7 +1346,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/screen-topbar-clearance.test.ts::every full-page screen header with Back to app clears the sidebar toggle when the sidebar is hidden`
 - Environment: Node test over the renderer sources: every full-page screen header that carries Back to app has a hidden-sidebar clearance rule.
 - Known gaps: Pixel placement was confirmed in the isolated app at 390px and 1280px.
-- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/screen-topbar-clearance.test.ts; exit 0; 2 passed, 0 failed, 0 skipped; commit 786e73e1
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/screen-topbar-clearance.test.ts; exit 0; 2 passed, 0 failed, 0 skipped; commit 786e73e141f64c51b051b19081de0135a216a182
 
 <a id="mus-spec-12-1246b"></a>
 #### MUS-SPEC-12-1246B: A maximized resource pane keeps its tab strip clear of the sidebar toggle when the sidebar is hidden
@@ -1357,4 +1357,4 @@ Boundaries:
 - Test: `packages/agent-app/tests/screen-topbar-clearance.test.ts::a maximized resource pane keeps its tab strip clear of the sidebar toggle when the sidebar is hidden`
 - Environment: Node test over the renderer styles.
 - Known gaps: Pixel placement was confirmed in the isolated app at 1280px.
-- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/screen-topbar-clearance.test.ts; exit 0; 2 passed, 0 failed, 0 skipped; commit 786e73e1
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/screen-topbar-clearance.test.ts; exit 0; 2 passed, 0 failed, 0 skipped; commit 786e73e141f64c51b051b19081de0135a216a182
