@@ -47,13 +47,15 @@ const isAuth=(failure:unknown)=>(failure as {code?:string}|null)?.code==='auth';
 type Access=client.WorkspaceRole|'loading'|'none';
 const canAct=(access:Access)=>access==='owner'||access==='editor';
 
-export function WorkspaceScreen({projectId}:{projectId:string}){
+/** `ticketId` is a deep link (an alert or a shared link). It only ever opens a ticket the signed-in person's own list contains; any other
+ *  id, a hidden one, one from another workspace or one that never existed, gets the same neutral note. */
+export function WorkspaceScreen({projectId,ticketId}:{projectId:string;ticketId?:string}){
   const s=useStyles(),c=useTheme(),pane=useAdaptiveFrame();
   const [workspace,setWorkspace]=useState<client.Workspace|null>(null);
   const [access,setAccess]=useState<Access>('loading');
   const [tickets,setTickets]=useState<client.WorkspaceTicket[]|null>(null);
   const [offline,setOffline]=useState(false),[tick,setTick]=useState(0),[ended,setEnded]=useState(false);
-  const [openId,setOpenId]=useState<string|null>(null);
+  const [openId,setOpenId]=useState<string|null>(null),[linked,setLinked]=useState<'pending'|'opened'|'unavailable'>('pending');
   const [draft,setDraft]=useState(''),[sending,setSending]=useState(false),[sendError,setSendError]=useState('');
   const sendingNow=useRef(false);
   const revoke=useCallback(()=>{setAccess('none');setTickets(null);setOpenId(null);setDraft('');setWorkspace(null);setEnded(true);},[]);
@@ -66,8 +68,8 @@ export function WorkspaceScreen({projectId}:{projectId:string}){
         const mine=all.find(w=>w.id===projectId);
         if(!mine){revoke();return;}
         setWorkspace(mine);setAccess(mine.role);setEnded(false);
-        const list=await client.workspaceTickets(projectId);
-        if(live){setTickets(list);setOffline(false);}
+        const list=await client.workspaceTickets(projectId,mine.name);
+        if(live){setTickets(list);setOffline(false);if(ticketId)setLinked(prev=>prev!=='pending'?prev:list.some(t=>t.id===ticketId)?'opened':'unavailable');}
       }catch(failure){
         if(!live)return;
         if(isAuth(failure))revoke();
@@ -78,7 +80,8 @@ export function WorkspaceScreen({projectId}:{projectId:string}){
     const timer=setInterval(()=>{if(AppState.currentState!=='background')void refresh();},30000);
     const sub=AppState.addEventListener('change',st=>{if(st==='active')void refresh();});
     return()=>{live=false;clearInterval(timer);sub?.remove();};
-  },[projectId,tick,revoke]);
+  },[projectId,tick,revoke,ticketId]);
+  useEffect(()=>{if(linked==='opened'&&ticketId)setOpenId(ticketId);},[linked,ticketId]);
   const acting=canAct(access)&&!offline;
   const mine=(tickets??[]).filter(t=>t.needsYou??t.state==='review');
   const rest=(tickets??[]).filter(t=>!mine.includes(t));
@@ -98,6 +101,7 @@ export function WorkspaceScreen({projectId}:{projectId:string}){
     <Text accessibilityRole="header" style={s.title} numberOfLines={2}>{workspace?.name??'Workspace'}</Text>
     {ended?<Text accessibilityRole="alert" style={s.alert}>Your access to this workspace has ended. Ask the team owner if this is a mistake.</Text>:null}
     {offline&&!ended?<Offline onRetry={()=>setTick(n=>n+1)}/>:null}
+    {linked==='unavailable'&&!ended?<Text accessibilityRole="alert" style={s.muted}>That ticket isn’t available here.</Text>:null}
     {tickets===null&&!offline&&!ended?<ActivityIndicator/>:null}
     {mine.length?<><Text style={s.section}>Needs your review</Text>{mine.map(t=><TicketRow key={t.id} ticket={t} on={openId===t.id} onPress={()=>toggle(t)}/>)}</>:null}
     {!wide&&open&&mine.includes(open)?detail:null}
@@ -122,9 +126,9 @@ export function WorkspaceScreen({projectId}:{projectId:string}){
 
 function TicketRow({ticket,on,onPress}:{ticket:client.WorkspaceTicket;on:boolean;onPress():void}){
   const s=useStyles(),c=useTheme();
-  return <Pressable accessibilityRole="button" accessibilityLabel={'Open '+ticket.title} accessibilityState={{expanded:on}} onPress={onPress} style={s.ticket}>
+  return <Pressable accessibilityRole="button" accessibilityLabel={'Open '+(ticket.key?ticket.key+' ':'')+ticket.title} accessibilityState={{expanded:on}} onPress={onPress} style={s.ticket}>
     <View style={[s.dot,{backgroundColor:ticket.needsYou??ticket.state==='review'?c.warning:ticket.state==='verified'?c.success:c.muted}]}/>
-    <View style={{flex:1}}><Text numberOfLines={2} style={s.name}>{ticket.title}</Text><Text style={s.muted}>{stateLabel(ticket.state)}</Text></View>
+    <View style={{flex:1}}>{ticket.key?<Text style={s.muted}>{ticket.key}</Text>:null}<Text numberOfLines={2} style={s.name}>{ticket.title}</Text><Text style={s.muted}>{stateLabel(ticket.state)}</Text></View>
     <Icon name={on?'chevU':'chevD'} size={16} color={c.muted}/>
   </Pressable>;
 }

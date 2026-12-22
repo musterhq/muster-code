@@ -1,6 +1,7 @@
 import * as SecureStore from 'expo-secure-store';
 import {hostedInvite,hostedWorkspaceOrigin} from './hosted-workspace';
 import type {MobileMethods,MobilePullReview} from './shared';
+import {keyPrefixOf} from '../../agent-app/src/shared/domains/project-team-protocol.ts';
 
 const SESSION_KEY='muster.hostedAssistant.session.v1';
 export interface HostedAssistant {id:string;title:string;assistant?:true;status?:string;updatedAt?:string;model?:string;providerId?:string;folderId?:string;assistantAvatar?:string}
@@ -130,7 +131,9 @@ export async function reviewHostedPull(chatId:string,repo:string,number:number):
  *  server re-checks the signed-in person's access each time; nothing here widens what the server allows. */
 export type WorkspaceRole='owner'|'editor'|'viewer';
 export interface Workspace {id:string;name:string;role:WorkspaceRole;waiting?:number}
-export interface WorkspaceTicket {id:string;title:string;state:string;revision:number;updatedAt:string;needsYou?:boolean}
+/** `id` is the server's ticket id, passed through untouched (deep links, decisions and alerts use it). `key` is the human name, PREFIX-number,
+ *  built the way the desktop board, the CLI and insight build it; absent until the server has numbered the ticket. */
+export interface WorkspaceTicket {id:string;key?:string;title:string;state:string;revision:number;updatedAt:string;needsYou?:boolean}
 export interface WorkspaceReview {
   review?:{stage:number;stages:number;kind:'review'|'approval';approver:string;freshness:string;feedback?:string;lastDecision?:string};
   evidence:{summary:string[];files:{path:string;status:string}[];tests:number};
@@ -164,13 +167,15 @@ export async function workspaces():Promise<Workspace[]>{
     if(typeof item?.projectId==='string'&&(item.kind==='review'||item.kind==='approval'||item.kind==='question'))waiting.set(item.projectId,(waiting.get(item.projectId)??0)+1);
   return acc.projects.slice(0,50).map(p=>({...p,...(snapshot?{waiting:waiting.get(p.id)??0}:{})}));
 }
-export async function workspaceTickets(projectId:string):Promise<WorkspaceTicket[]>{
+export async function workspaceTickets(projectId:string,workspaceName?:string):Promise<WorkspaceTicket[]>{
   scoped(projectId);
-  const [tasks,summary]=await Promise.all([rpc<any>('project.tasks.list',{projectId}),rpc<any>('project.gov.summary',{projectId}).catch(()=>null)]);
+  const [tasks,summary,team]=await Promise.all([rpc<any>('project.tasks.list',{projectId}),rpc<any>('project.gov.summary',{projectId}).catch(()=>null),rpc<any>('project.team.settings',{projectId}).catch(()=>null)]);
+  const configured=typeof team?.keyPrefix==='string'&&/^[A-Z][A-Z0-9]{0,7}$/.test(team.keyPrefix)?team.keyPrefix:null;
+  const prefix=configured??(workspaceName?.trim()?keyPrefixOf(workspaceName):null);
   const mine=new Set<string>((Array.isArray(summary?.items)?summary.items:[]).filter((i:any)=>i?.taskId).map((i:any)=>i.taskId));
   const hidden=new Set<string>(Array.isArray(summary?.hidden)?summary.hidden:[]);
   return (Array.isArray(tasks?.items)?tasks.items:[]).filter((t:any)=>typeof t?.id==='string'&&!hidden.has(t.id)).slice(0,200)
-    .map((t:any)=>({id:t.id,title:bounded(t.title,200),state:bounded(t.state,40),revision:count(t.revision,1e9),updatedAt:bounded(t.updatedAt,40),...(summary?{needsYou:mine.has(t.id)}:{})}));
+    .map((t:any)=>({id:t.id,...(prefix&&Number.isSafeInteger(t.seq)&&t.seq>0?{key:prefix+'-'+t.seq}:{}),title:bounded(t.title,200),state:bounded(t.state,40),revision:count(t.revision,1e9),updatedAt:bounded(t.updatedAt,40),...(summary?{needsYou:mine.has(t.id)}:{})}));
 }
 export async function workspaceReview(projectId:string,taskId:string):Promise<WorkspaceReview>{
   scoped(projectId,taskId);

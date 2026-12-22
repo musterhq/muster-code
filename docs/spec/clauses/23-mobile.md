@@ -244,6 +244,9 @@ Boundaries:
 | [MUS-SPEC-23-966A](23-mobile.md#mus-spec-23-966a) | Only the new file and current connection supply the visible status and content. | [`navigating during a read and reconnecting never displays a previous file`](../../../packages/mobile/tests/file-viewer.test.tsx) |
 | [MUS-SPEC-23-966B](23-mobile.md#mus-spec-23-966b) | The last search wins, capped counts show a plus, and clearing disables navigation. | [`Find keeps only the latest results and indicates capped counts`](../../../packages/mobile/tests/file-viewer.test.tsx) |
 | [MUS-SPEC-23-966C](23-mobile.md#mus-spec-23-966c) | The same file opens without the stale error or a second navigation. | [`a phone can retry an interrupted read without leaving the file`](../../../packages/mobile/tests/file-viewer.test.tsx) |
+| [MUS-SPEC-23-1228A](23-mobile.md#mus-spec-23-1228a) | a workspace ticket keeps the server id and carries the same human key as the desktop and the CLI | [`a workspace ticket keeps the server id and carries the same human key as the desktop and the CLI`](../../../packages/mobile/tests/hosted-client.test.ts) |
+| [MUS-SPEC-23-1228B](23-mobile.md#mus-spec-23-1228b) | a workspace ticket row shows its key so it can be named across chat, board and CLI | [`a workspace ticket row shows its key so it can be named across chat, board and CLI`](../../../packages/mobile/tests/hosted-workspaces.test.tsx) |
+| [MUS-SPEC-23-1228C](23-mobile.md#mus-spec-23-1228c) | a ticket deep link opens only a ticket in the person’s own list and says the same thing for every other id | [`a ticket deep link opens only a ticket in the person’s own list and says the same thing for every other id`](../../../packages/mobile/tests/hosted-workspaces.test.tsx) |
 
 ### Pairing, the device registry and access
 
@@ -2669,4 +2672,37 @@ Boundaries:
 - Test: `packages/mobile/tests/sidebar-sections.test.tsx::pinned never appears without real data and the eye control stays accessible at narrow and tablet widths`
 - Environment: Local test harness with controlled inputs.
 - Known gaps: Live accounts and packaged releases require separate testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1228a"></a>
+#### MUS-SPEC-23-1228A: a workspace ticket keeps the server id and carries the same human key as the desktop and the CLI
+
+- Precondition: A hosted workspace whose tickets carry a number; the server may or may not expose a key prefix to this person.
+- Action: Load the workspace's tickets with and without a configured prefix and without a workspace name.
+- Expected result: The id passes through unchanged; the key is PREFIX-number from the configured prefix or the workspace name; no key without a number or any prefix.
+- Test: `packages/mobile/tests/hosted-client.test.ts::a workspace ticket keeps the server id and carries the same human key as the desktop and the CLI`
+- Environment: Jest with a faked network; no server.
+- Known gaps: Derivation is a shared function, not a server field, so a server that renames the prefix rule must change both.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1228b"></a>
+#### MUS-SPEC-23-1228B: a workspace ticket row shows its key so it can be named across chat, board and CLI
+
+- Precondition: A workspace screen with a keyed ticket and an unkeyed one.
+- Action: Open the screen.
+- Expected result: The keyed row shows its key and names it in its accessible label; the unkeyed row is unchanged.
+- Test: `packages/mobile/tests/hosted-workspaces.test.tsx::a workspace ticket row shows its key so it can be named across chat, board and CLI`
+- Environment: Jest component test with the hosted client mocked.
+- Known gaps: The desktop board row still shows no key (recorded in 1c-ids/GAPS.md).
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1228c"></a>
+#### MUS-SPEC-23-1228C: a ticket deep link opens only a ticket in the person’s own list and says the same thing for every other id
+
+- Precondition: A workspace screen opened with a ticket id from an alert or link.
+- Action: Open with a listed id, with ids that are foreign, hidden or never existed, and after access ends.
+- Expected result: Only a listed ticket opens; every other id shows one neutral note and loads no review; ended access shows the access-ended note and no ticket.
+- Test: `packages/mobile/tests/hosted-workspaces.test.tsx::a ticket deep link opens only a ticket in the person’s own list and says the same thing for every other id`
+- Environment: Jest component test with the hosted client mocked.
+- Known gaps: No alert yet carries a ticket id, so only the link path is covered; a push payload with a ticket id is not built.
 - Evidence: UNVERIFIED

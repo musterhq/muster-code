@@ -247,3 +247,35 @@ test('the workspace screen respects safe areas and keyboard and survives long na
  await rendered.unmount();
 }
 });
+
+// Spec: MUS-SPEC-23-1228B (docs/spec/clauses/23-mobile.md#mus-spec-23-1228b)
+test('a workspace ticket row shows its key so it can be named across chat, board and CLI',async()=>{
+ api.workspaceTickets.mockResolvedValue([{...ticket,key:'FIN-3'},{id:'t2',title:'Check travel receipts',state:'running',revision:1,updatedAt:'x'}]);
+ await render(<WorkspaceScreen projectId="p1"/>);
+ expect(await screen.findByText('FIN-3')).toBeTruthy();
+ expect(screen.getByLabelText('Open FIN-3 Resolve a supplier invoice')).toBeTruthy();
+ expect(screen.getByLabelText('Open Check travel receipts')).toBeTruthy();
+ expect(api.workspaceTickets).toHaveBeenCalledWith('p1','Finance');
+});
+
+// Spec: MUS-SPEC-23-1228C (docs/spec/clauses/23-mobile.md#mus-spec-23-1228c)
+test('a ticket deep link opens only a ticket in the person’s own list and says the same thing for every other id',async()=>{
+ api.workspaceReview.mockClear();
+ const first=await render(<WorkspaceScreen projectId="p1" ticketId="t2"/>);
+ await waitFor(()=>expect(api.workspaceReview).toHaveBeenCalledWith('p1','t2'));
+ expect(screen.queryByText(/isn’t available/)).toBeNull();
+ await act(async()=>{first.unmount();});
+ for(const missing of ['t-other-workspace','t-hidden','t-never-existed']){
+  api.workspaceReview.mockClear();
+  const view=await render(<WorkspaceScreen projectId="p1" ticketId={missing}/>);
+  expect(await screen.findByText('That ticket isn’t available here.')).toBeTruthy();
+  expect(api.workspaceReview).not.toHaveBeenCalled();
+  expect(screen.queryByText(missing)).toBeNull();
+  await act(async()=>{view.unmount();});
+ }
+ api.workspaces.mockResolvedValue([people]);
+ await render(<WorkspaceScreen projectId="p1" ticketId="t1"/>);
+ expect(await screen.findByText(/Your access to this workspace has ended/)).toBeTruthy();
+ expect(api.workspaceReview).not.toHaveBeenCalled();
+ expect(screen.queryByText('Resolve a supplier invoice')).toBeNull();
+});
