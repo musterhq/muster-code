@@ -1622,7 +1622,7 @@ Boundaries:
 - Test: `packages/server/tests/tool-policy-1240.test.ts::a rule list is checked in full when it is saved: unknown facts, unknown keys and bad values are refused and nothing is changed`
 - Environment: Local fakes: in-memory SQLite, a loopback fake connected service, a fake chat connector and a scripted turn runner.
 - Known gaps: None known.
-- Evidence: UNVERIFIED
+- Evidence: local; tests/tool-policy-1240.test.ts; exit 0; 7 passed, 0 failed, 0 skipped; commit ae32deef38cd77c0f7db8a2ab586b2f6b26d494e
 
 <a id="mus-spec-13-1240b"></a>
 #### MUS-SPEC-13-1240B: Forbid is evaluated before permit, and the built-in defaults hold unless a rule explicitly allows (tool policy)
@@ -1633,7 +1633,7 @@ Boundaries:
 - Test: `packages/server/tests/tool-policy-1240.test.ts::forbid is evaluated before permit; by default a run nobody is watching cannot send, delete, share, pay or run commands, and a bot hand-off cannot widen its scope`
 - Environment: Local fakes: in-memory SQLite, a loopback fake connected service, a fake chat connector and a scripted turn runner.
 - Known gaps: What a tool does is read from its name, so a dangerous tool with an innocent name is classified as a write. Anything the model can name that the heuristic misses is not stopped by the defaults; a tenant forbid on that tool or server is the remedy.
-- Evidence: UNVERIFIED
+- Evidence: local; tests/tool-policy-1240.test.ts; exit 0; 7 passed, 0 failed, 0 skipped; commit ae32deef38cd77c0f7db8a2ab586b2f6b26d494e
 
 <a id="mus-spec-13-1240c"></a>
 #### MUS-SPEC-13-1240C: A missing or unreadable rule table refuses every unattended initiator and never a person (tool policy)
@@ -1644,7 +1644,7 @@ Boundaries:
 - Test: `packages/server/tests/tool-policy-1240.test.ts::a missing or unreadable rule table refuses every unattended initiator and never a person, and dry-run does not soften it`
 - Environment: Local fakes: in-memory SQLite, a loopback fake connected service, a fake chat connector and a scripted turn runner.
 - Known gaps: None known.
-- Evidence: UNVERIFIED
+- Evidence: local; tests/tool-policy-1240.test.ts; exit 0; 7 passed, 0 failed, 0 skipped; commit ae32deef38cd77c0f7db8a2ab586b2f6b26d494e
 
 <a id="mus-spec-13-1240d"></a>
 #### MUS-SPEC-13-1240D: Dry-run records what would be refused and lets the call through, one audit row per decision (tool policy)
@@ -1655,7 +1655,7 @@ Boundaries:
 - Test: `packages/server/tests/tool-policy-1240.test.ts::dry-run records what would be refused and lets the call through; every decision is one audit row that carries no arguments or message text`
 - Environment: Local fakes: in-memory SQLite, a loopback fake connected service, a fake chat connector and a scripted turn runner.
 - Known gaps: None known.
-- Evidence: UNVERIFIED
+- Evidence: local; tests/tool-policy-1240.test.ts; exit 0; 7 passed, 0 failed, 0 skipped; commit ae32deef38cd77c0f7db8a2ab586b2f6b26d494e
 
 <a id="mus-spec-13-1240e"></a>
 #### MUS-SPEC-13-1240E: The hosted MCP broker asks the tool policy first, by who started the run (tool policy)
@@ -1666,7 +1666,7 @@ Boundaries:
 - Test: `packages/server/tests/tool-policy-1240.test.ts::the hosted MCP broker asks the policy first: a watch cannot send or pay and never reaches the service, a person still can, a hand-off cannot leave its workspace`
 - Environment: Local fakes: in-memory SQLite, a loopback fake connected service, a fake chat connector and a scripted turn runner.
 - Known gaps: There is no separate HTTP route for the broker: a run reaches it through the in-process run gateway, which is where the check sits. The browser RPC server.mcp.call (a person at a screen) is not held to the policy. Connector and hand-off runs get no connected services today, so only person and automation initiators reach the broker.
-- Evidence: UNVERIFIED
+- Evidence: local; tests/tool-policy-1240.test.ts; exit 0; 7 passed, 0 failed, 0 skipped; commit ae32deef38cd77c0f7db8a2ab586b2f6b26d494e
 
 <a id="mus-spec-13-1240f"></a>
 #### MUS-SPEC-13-1240F: The connector send path asks the tool policy before a reply or notification goes out (tool policy)
@@ -1677,7 +1677,7 @@ Boundaries:
 - Test: `packages/server/tests/tool-policy-1240.test.ts::the connector send path asks the policy before a reply or a notification goes out, and a refusal is recorded and sends nothing`
 - Environment: Local fakes: in-memory SQLite, a loopback fake connected service, a fake chat connector and a scripted turn runner.
 - Known gaps: Only the agent's reply and the notification are checked. Refusals, rate-limit notices and the 'could not run this request' notice are system messages and are not. There is no connector action that sends to a different conversation yet, so the send default is exercised through the broker, not here.
-- Evidence: UNVERIFIED
+- Evidence: local; tests/tool-policy-1240.test.ts; exit 0; 7 passed, 0 failed, 0 skipped; commit ae32deef38cd77c0f7db8a2ab586b2f6b26d494e
 
 <a id="mus-spec-13-1240g"></a>
 #### MUS-SPEC-13-1240G: Only an administrator reads or sets the tool policy, over the RPC and the command line (tool policy)
@@ -1688,4 +1688,4 @@ Boundaries:
 - Test: `packages/server/tests/tool-policy-1240.test.ts::only an administrator reads or sets the rule list and mode, over the RPC and the command line, and a bad list is refused with a reason`
 - Environment: Private data directory, SQLite, no server process.
 - Known gaps: server.policy.* are server commands, not runtime commands, so tests/fixtures/command-classes.json (which pins the runtime command map) has no entry for them; their role is checked in the dispatcher. The CLI is tested offline only, not against a running server over HTTP.
-- Evidence: UNVERIFIED
+- Evidence: local; tests/tool-policy-1240.test.ts; exit 0; 7 passed, 0 failed, 0 skipped; commit ae32deef38cd77c0f7db8a2ab586b2f6b26d494e
