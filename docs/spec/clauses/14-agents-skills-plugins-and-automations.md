@@ -169,6 +169,11 @@ Boundaries:
 | [MUS-SPEC-14-1239A](14-agents-skills-plugins-and-automations.md#mus-spec-14-1239a) | A webhook- or schedule-started run that makes the same call and gets the same error is given one fixed note on the second time and stopped on the third, with a reason naming the call and the error; the run is recorded as failed, never completed. | [`an unattended run that repeats the same failing call is told once, then stopped as stopped:repeat naming the call and its error`](../../../packages/agent-app/tests/unattended-repeat-1239.test.ts) |
 | [MUS-SPEC-14-1239B](14-agents-skills-plugins-and-automations.md#mus-spec-14-1239b) | Eight tool steps in a row with an identical result stop the run (a note at five); one different result in between starts the count again. | [`an unattended run whose steps keep returning the same result is stopped for making no progress, and a different result starts the count again`](../../../packages/agent-app/tests/unattended-repeat-1239.test.ts) |
 | [MUS-SPEC-14-1239C](14-agents-skills-plugins-and-automations.md#mus-spec-14-1239c) | The same repeated failing call in an ordinary chat or a manual Run now is left alone: no note, no stop. | [`a person typing in a chat, or pressing Run now, is never stopped by the repeat breaker`](../../../packages/agent-app/tests/unattended-repeat-1239.test.ts) |
+| [MUS-SPEC-14-1241A](14-agents-skills-plugins-and-automations.md#mus-spec-14-1241a) | After the fifth failure the automation is paused (not deleted) with a hold that names five failures in a row and the last error and says how to resume; the owner gets one notice; the sixth wake makes no model call. The crash-loop rule (3 in an hour) did not fire because the failures were spread out. | [`a routine that fails five times in a row, however far apart, is paused once with the last error, and the next wake makes no model call`](../../../packages/agent-app/tests/automation-fatigue-1241.test.ts) |
+| [MUS-SPEC-14-1241B](14-agents-skills-plugins-and-automations.md#mus-spec-14-1241b) | No pause in either case: the success starts the count again, and manual runs are the owner acting and are neither counted as failures nor as successes. | [`failures broken by a success, or caused by Run now, never reach the fatigue count`](../../../packages/agent-app/tests/automation-fatigue-1241.test.ts) |
+| [MUS-SPEC-14-1241C](14-agents-skills-plugins-and-automations.md#mus-spec-14-1241c) | The hold lifts, the next wake runs, and only failures after the resume count toward a new pause (two failures do not pause it again). | [`resume lifts the fatigue pause and failures before it no longer count`](../../../packages/agent-app/tests/automation-fatigue-1241.test.ts) |
+| [MUS-SPEC-14-1241D](14-agents-skills-plugins-and-automations.md#mus-spec-14-1241d) | The third create and the enabling resume are refused with a message that names the cap and how to fix it; automations already over the cap keep running; pausing one makes room; a cap outside 1 to 50 is rejected; the default is 20. | [`creating or resuming past the enabled cap is refused with a clear message, existing ones are left alone, and the cap is configurable`](../../../packages/agent-app/tests/automation-fatigue-1241.test.ts) |
+| [MUS-SPEC-14-1241E](14-agents-skills-plugins-and-automations.md#mus-spec-14-1241e) | Before the end it runs; after it the webhook is skipped with an "ended" reason, Run now is refused, the view says ended and an ended automation does not count toward the cap; the invalid and past values are refused with a clear message; the end time survives an edit and a restart of the service. | [`after its end time an automation never fires, shows as ended, and bad end times are refused`](../../../packages/agent-app/tests/automation-fatigue-1241.test.ts) |
 
 <a id="mus-spec-14-1031a"></a>
 #### MUS-SPEC-14-1031A: host refusal returns an inbox event to pending for a later drain
@@ -1882,3 +1887,58 @@ An agent can hand a task to a child chat on any provider and model the user has 
 - Environment: Local test harness, loopback webhook, in-memory secret store and a scripted provider that emits tool events; no accounts or network.
 - Known gaps: By design the person is the safeguard for attended runs. Synthetic fakes only.
 - Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/unattended-repeat-1239.test.ts; exit 0; 3 passed, 0 failed, 0 skipped; commit 1df974ce411d8084b764b6eb6b02856f6dfcaea3
+
+<a id="mus-spec-14-1241a"></a>
+#### MUS-SPEC-14-1241A: an automation that keeps failing pauses itself after N failures in a row, however slowly they come
+
+- Precondition: A routine started by a webhook, a scripted provider that fails every run, a fatigue setting of 5 (default) and a crash-loop window of one minute with failures spread ten minutes apart.
+- Action: Five automatic runs fail ten minutes apart, then a sixth wake arrives.
+- Expected result: After the fifth failure the automation is paused (not deleted) with a hold that names five failures in a row and the last error and says how to resume; the owner gets one notice; the sixth wake makes no model call. The crash-loop rule (3 in an hour) did not fire because the failures were spread out.
+- Test: `packages/agent-app/tests/automation-fatigue-1241.test.ts::a routine that fails five times in a row, however far apart, is paused once with the last error, and the next wake makes no model call`
+- Environment: Local test harness, loopback webhook, in-memory secret store and a scripted provider; no accounts or network.
+- Known gaps: Fixed default 5; the setting accepts 3 to 20 and anything else falls back to 5. Reuses the crash-loop pause state and resume, so there is one pause, one notice and one resume. Synthetic fakes only.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/automation-fatigue-1241.test.ts; exit 0; 5 passed, 0 failed, 0 skipped; commit adc4cb92f6851ada693c2d1cc742e357b9f7825f
+
+<a id="mus-spec-14-1241b"></a>
+#### MUS-SPEC-14-1241B: a success resets the count, and skipped runs, held runs and Run now do not count either way
+
+- Precondition: The same routine with a fatigue setting of 3.
+- Action: Fail twice, succeed once, fail twice more; separately fail twice then press Run now with a failing prompt twice.
+- Expected result: No pause in either case: the success starts the count again, and manual runs are the owner acting and are neither counted as failures nor as successes.
+- Test: `packages/agent-app/tests/automation-fatigue-1241.test.ts::failures broken by a success, or caused by Run now, never reach the fatigue count`
+- Environment: Local test harness, loopback webhook, in-memory secret store and a scripted provider; no accounts or network.
+- Known gaps: Skipped and missed runs are neutral by design. Synthetic fakes only.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/automation-fatigue-1241.test.ts; exit 0; 5 passed, 0 failed, 0 skipped; commit adc4cb92f6851ada693c2d1cc742e357b9f7825f
+
+<a id="mus-spec-14-1241c"></a>
+#### MUS-SPEC-14-1241C: the owner resumes a fatigued automation with the existing resume command, and the count starts again
+
+- Precondition: An automation paused by fatigue.
+- Action: Call automations.resume, then fail again twice.
+- Expected result: The hold lifts, the next wake runs, and only failures after the resume count toward a new pause (two failures do not pause it again).
+- Test: `packages/agent-app/tests/automation-fatigue-1241.test.ts::resume lifts the fatigue pause and failures before it no longer count`
+- Environment: Local test harness, loopback webhook, in-memory secret store and a scripted provider; no accounts or network.
+- Known gaps: The same command lifts a crash-loop pause; there is no separate button and no UI work here. Synthetic fakes only.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/automation-fatigue-1241.test.ts; exit 0; 5 passed, 0 failed, 0 skipped; commit adc4cb92f6851ada693c2d1cc742e357b9f7825f
+
+<a id="mus-spec-14-1241d"></a>
+#### MUS-SPEC-14-1241D: at most 20 automations may be enabled at once (configurable); creating or enabling past the cap is refused
+
+- Precondition: A workspace with a cap of 2 set through automations.settings.set, and one more enabled automation than the cap already present from before the cap was lowered.
+- Action: Create a third automation, resume a paused one, then pause one and create another; read and set the cap with values 0, 3 and 500.
+- Expected result: The third create and the enabling resume are refused with a message that names the cap and how to fix it; automations already over the cap keep running; pausing one makes room; a cap outside 1 to 50 is rejected; the default is 20.
+- Test: `packages/agent-app/tests/automation-fatigue-1241.test.ts::creating or resuming past the enabled cap is refused with a clear message, existing ones are left alone, and the cap is configurable`
+- Environment: Local test harness, loopback webhook, in-memory secret store and a scripted provider; no accounts or network.
+- Known gaps: Counted per workspace (this runtime), not per person: the desktop runtime has one owner, and the hosted server checks people separately. Inbox agent setup does not go through the cap. Synthetic fakes only.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/automation-fatigue-1241.test.ts; exit 0; 5 passed, 0 failed, 0 skipped; commit adc4cb92f6851ada693c2d1cc742e357b9f7825f
+
+<a id="mus-spec-14-1241e"></a>
+#### MUS-SPEC-14-1241E: an automation with an end time never fires after it, shows as ended, and an invalid or past end time is refused
+
+- Precondition: A routine with endsAt a few minutes ahead, a warped clock and a webhook.
+- Action: Fire before the end time, move the clock past it, fire by webhook and by Run now, then try to save an end time that is not a date or is already past.
+- Expected result: Before the end it runs; after it the webhook is skipped with an "ended" reason, Run now is refused, the view says ended and an ended automation does not count toward the cap; the invalid and past values are refused with a clear message; the end time survives an edit and a restart of the service.
+- Test: `packages/agent-app/tests/automation-fatigue-1241.test.ts::after its end time an automation never fires, shows as ended, and bad end times are refused`
+- Environment: Local test harness, loopback webhook, in-memory secret store and a scripted provider; no accounts or network.
+- Known gaps: Time is the runtime clock; a machine asleep past the end time simply never fires it on wake. Extending the end time to a later moment makes it live again. Synthetic fakes only.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/automation-fatigue-1241.test.ts; exit 0; 5 passed, 0 failed, 0 skipped; commit adc4cb92f6851ada693c2d1cc742e357b9f7825f

@@ -99,7 +99,7 @@ test('the daily dollar cap counts real ledger cost, and a held agent asks its ow
 
 // Spec: MUS-SPEC-14-1236D (docs/spec/clauses/14-agents-skills-plugins-and-automations.md#mus-spec-14-1236d)
 test('defaults are conservative, bad values fall back, and only non-default limits are stored',async t=>{
-  assert.deepEqual(DEFAULT_LIMITS,{turnsPerHour:6,turnsPerDay:40,usdPerDay:5,approvalMinutes:30,breakerFailures:3,breakerWindowMinutes:60});
+  assert.deepEqual(DEFAULT_LIMITS,{turnsPerHour:6,turnsPerDay:40,usdPerDay:5,approvalMinutes:30,breakerFailures:3,breakerWindowMinutes:60,fatigueFailures:5});
   assert.deepEqual(limitsOf(undefined),DEFAULT_LIMITS);
   assert.deepEqual(limitsOf({turnsPerHour:-3,turnsPerDay:'x',usdPerDay:Number.NaN} as never),DEFAULT_LIMITS);
   assert.equal(limitsOf({turnsPerHour:3}).turnsPerHour,3);

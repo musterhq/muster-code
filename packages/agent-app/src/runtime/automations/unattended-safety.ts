@@ -84,16 +84,29 @@ export function breakerState(db: DatabaseSync, automationId: string): { at: stri
 export function breakerHold(state: { at: string; reason: string }): SafetyHold {
   return { kind: 'breaker', reason: state.reason, fix: 'Check why the runs fail (the last reasons are on the run list), then resume the agent. Nothing wakes it until you do; incoming events wait.' };
 }
-/** Trips the breaker when enough automatic runs failed since the owner last resumed. Returns the new state, or undefined if nothing changed. */
+/**
+ * Trips the pause when the agent keeps failing since the owner last resumed. Two rules share one pause, one notice and one resume:
+ * the crash-loop rule (enough failures inside a short window) and the fatigue rule (N failed automatic runs in a row, however far apart).
+ * Returns the new state, or undefined if nothing changed.
+ */
 export function tripBreaker(db: DatabaseSync, automationId: string, limits: UnattendedLimits, now: number): { at: string; reason: string } | undefined {
   if (breakerState(db, automationId)) return undefined;
   const cleared = (db.prepare('SELECT cleared_at FROM automation_safety WHERE automation_id = ?').get(automationId) as { cleared_at: number } | undefined)?.cleared_at ?? 0;
   const since = Math.max(cleared, now - limits.breakerWindowMinutes * 60_000);
   const failed = db.prepare(`SELECT reason, ended_at FROM automation_runs WHERE automation_id = ? AND status = 'failed' AND trigger != 'manual' ORDER BY ended_at DESC LIMIT 50`).all(automationId) as unknown as { reason: string | null; ended_at: string | null }[];
   const recent = failed.filter(r => r.ended_at && Date.parse(r.ended_at) > since);
-  if (recent.length < limits.breakerFailures) return undefined;
-  const last = (recent[0]?.reason ?? 'The run failed.').replace(/\s+/g, ' ').slice(0, 160);
-  const state = { at: when(now), reason: `${recent.length} automatic runs failed within ${limits.breakerWindowMinutes} minutes, so this agent stopped waking up to protect you from a crash loop. Last failure: ${last}` };
+  const tidy = (reason: string | null | undefined) => (reason ?? 'The run failed.').replace(/\s+/g, ' ').slice(0, 160);
+  let reason: string | undefined;
+  if (recent.length >= limits.breakerFailures) reason = `${recent.length} automatic runs failed within ${limits.breakerWindowMinutes} minutes, so this agent stopped waking up to protect you from a crash loop. Last failure: ${tidy(recent[0]?.reason)}`;
+  else {
+    // Fatigue: count the unbroken streak of failed automatic runs, newest first. A completed run ends the streak; skipped and missed runs are neutral.
+    const results = db.prepare(`SELECT status, reason, ended_at FROM automation_runs WHERE automation_id = ? AND trigger != 'manual' AND status IN ('failed','completed') ORDER BY ended_at DESC, rowid DESC LIMIT ?`).all(automationId, limits.fatigueFailures + 1) as unknown as { status: string; reason: string | null; ended_at: string | null }[];
+    let streak = 0;
+    for (const r of results) { if (r.status !== 'failed' || !r.ended_at || Date.parse(r.ended_at) <= cleared) break; streak++; }
+    if (streak >= limits.fatigueFailures) reason = `${streak} automatic runs failed in a row, so this agent was paused to stop it burning effort on something that is not working. Last error: ${tidy(results[0]?.reason)}`;
+  }
+  if (!reason) return undefined;
+  const state = { at: when(now), reason };
   db.prepare(`INSERT INTO automation_safety (automation_id, breaker_at, breaker_reason, cleared_at) VALUES (?, ?, ?, 0) ON CONFLICT(automation_id) DO UPDATE SET breaker_at = excluded.breaker_at, breaker_reason = excluded.breaker_reason`).run(automationId, state.at, state.reason);
   return state;
 }
@@ -101,6 +114,8 @@ export function tripBreaker(db: DatabaseSync, automationId: string, limits: Unat
 export function clearBreaker(db: DatabaseSync, automationId: string, now: number): boolean {
   const had = Boolean(breakerState(db, automationId));
   db.prepare(`INSERT INTO automation_safety (automation_id, breaker_at, breaker_reason, cleared_at) VALUES (?, NULL, NULL, ?) ON CONFLICT(automation_id) DO UPDATE SET breaker_at = NULL, breaker_reason = NULL, cleared_at = excluded.cleared_at`).run(automationId, now);
+  // A pause after this resume is a new event: the owner is told about it again.
+  db.prepare("DELETE FROM automation_safety_notice WHERE automation_id = ? AND key LIKE 'breaker:%'").run(automationId);
   return had;
 }
 

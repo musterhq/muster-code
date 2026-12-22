@@ -47,6 +47,8 @@ export interface AutomationExt {
   variables: AutomationVariable[]; approval: boolean; activityGate: boolean; webhook: boolean;
   /** Handoff 1222: only what the owner changed from the conservative defaults for unattended runs (turn and spend caps, approval expiry, crash-loop breaker). Absent = defaults. */
   limits?: Partial<UnattendedLimits>;
+  /** ISO time after which the automation never fires and shows as ended. Absent = no end. */
+  endsAt?: string;
 }
 /** What an unattended automation is held by right now, and the limits it runs under. A hold names the cap, when it frees up and the fix. */
 export interface AutomationSafety { limits: UnattendedLimits; hold?: SafetyHold; usage: { turnsHour: number; turnsDay: number; usdDay: number } }
@@ -108,6 +110,8 @@ export interface AutomationView extends Automation {
   awaiting: number;
   /** #845: a once automation whose time has come and gone (it ran, or its run was missed). Kept, not deleted. */
   done?: boolean;
+  /** Its `endsAt` has passed: it never fires again and does not count toward the enabled cap. Kept, not deleted. */
+  ended?: boolean;
 }
 /** A firing held at the approval gate. */
 export interface AutomationGate { id: string; automationId: string; automationName: string; projectId: string | null; projectName: string | null; trigger: AutomationTrigger; summary: string; variables: Record<string, string>; createdAt: string }
@@ -115,6 +119,8 @@ export interface AutomationTemplate { id: string; name: string; description: str
 export interface AutomationPreview { next: string[]; summary: string; issues: string[] }
 export type AutomationSaveInput = AutomationInput & { acknowledgeFullAccess?: boolean };
 
+export interface AutomationSettings { enabledCap: number }
+export const ENABLED_CAP_DEFAULT = 20, ENABLED_CAP_MAX = 50;
 export const AUTOMATION_MAX = 50;
 export const AUTOMATION_MAX_PROMPT = 16_000;
 export const AUTOMATION_HISTORY = 200;
@@ -142,7 +148,11 @@ export interface AutomationsCommands {
   'automations.update': { input: AutomationSaveInput & { id: string }; output: AutomationView };
   'automations.delete': { input: { id: string }; output: void };
   'automations.pause': { input: { id: string }; output: AutomationView };
+  /** Lifts a safety pause (crash loop or too many failures in a row) as well as a manual pause. Refused when it would go past the enabled cap. */
   'automations.resume': { input: { id: string }; output: AutomationView };
+  /** How many automations may be enabled at once in this workspace (default 20, 1 to 50). Lowering it never touches ones already enabled. */
+  'automations.settings.get': { input: Record<string, never>; output: AutomationSettings };
+  'automations.settings.set': { input: Partial<AutomationSettings>; output: AutomationSettings };
   /** Starts a run now, following the overlap policy when one is already working. */
   'automations.runNow': { input: { id: string; /** Values for the declared variables; a missing one falls back to its default. */ variables?: Record<string, string> }; output: AutomationRun };
   /** Firings waiting at the approval gate. */
@@ -156,4 +166,4 @@ export interface AutomationsCommands {
   'automations.runs': { input: { id: string; limit?: number }; output: AutomationRun[] };
 }
 export type AutomationsEvent = { type: 'automationsChanged'; automations: AutomationView[] };
-export const AUTOMATIONS_COMMANDS = { 'automations.assistant.status': true, 'automations.assistant.enable': true, 'automations.assistant.pause': true, 'automations.assistant.resume': true, 'automations.assistant.connection': true, 'automations.monitoring': true, 'automations.list': true, 'automations.create': true, 'automations.update': true, 'automations.delete': true, 'automations.pause': true, 'automations.resume': true, 'automations.runNow': true, 'automations.preview': true, 'automations.runs': true, 'automations.gate.list': true, 'automations.gate.decide': true, 'automations.webhook.rotate': true, 'automations.templates': true } as const satisfies Record<keyof AutomationsCommands, true>;
+export const AUTOMATIONS_COMMANDS = { 'automations.assistant.status': true, 'automations.assistant.enable': true, 'automations.assistant.pause': true, 'automations.assistant.resume': true, 'automations.assistant.connection': true, 'automations.monitoring': true, 'automations.list': true, 'automations.create': true, 'automations.update': true, 'automations.delete': true, 'automations.pause': true, 'automations.resume': true, 'automations.settings.get': true, 'automations.settings.set': true, 'automations.runNow': true, 'automations.preview': true, 'automations.runs': true, 'automations.gate.list': true, 'automations.gate.decide': true, 'automations.webhook.rotate': true, 'automations.templates': true } as const satisfies Record<keyof AutomationsCommands, true>;

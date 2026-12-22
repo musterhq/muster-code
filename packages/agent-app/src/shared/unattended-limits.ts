@@ -8,11 +8,13 @@ export interface UnattendedLimits {
   /** This many failed automatic runs inside `breakerWindowMinutes` pause the wake path. */
   breakerFailures: number;
   breakerWindowMinutes: number;
+  /** Fatigue: this many failed automatic runs in a row (a success starts the count again), however far apart, pause the agent the same way. */
+  fatigueFailures: number;
 }
 /** Conservative on purpose: a personal agent answering a busy inbox stays well inside these; raising them is one owner edit. */
-export const DEFAULT_LIMITS: UnattendedLimits = { turnsPerHour: 6, turnsPerDay: 40, usdPerDay: 5, approvalMinutes: 30, breakerFailures: 3, breakerWindowMinutes: 60 };
+export const DEFAULT_LIMITS: UnattendedLimits = { turnsPerHour: 6, turnsPerDay: 40, usdPerDay: 5, approvalMinutes: 30, breakerFailures: 3, breakerWindowMinutes: 60, fatigueFailures: 5 };
 const BOUNDS: Record<keyof UnattendedLimits, [number, number]> = {
-  turnsPerHour: [1, 1000], turnsPerDay: [1, 10_000], usdPerDay: [0.01, 10_000], approvalMinutes: [1, 24 * 60], breakerFailures: [1, 50], breakerWindowMinutes: [1, 24 * 60],
+  turnsPerHour: [1, 1000], turnsPerDay: [1, 10_000], usdPerDay: [0.01, 10_000], approvalMinutes: [1, 24 * 60], breakerFailures: [1, 50], breakerWindowMinutes: [1, 24 * 60], fatigueFailures: [3, 20],
 };
 export const HOUR_MS = 3_600_000, DAY_MS = 24 * HOUR_MS;
 
