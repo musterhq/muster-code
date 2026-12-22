@@ -57,6 +57,13 @@ Boundaries:
 | [MUS-SPEC-13-1087D](13-muster-server.md#mus-spec-13-1087d) | Finance 50/46 variance: parallel checks, correction, independent approval. | [`Finance: 50 ordered, 46 received is checked in parallel, corrected, then approved by an independent person`](../../../packages/server/tests/finance-workflow.test.ts) |
 | [MUS-SPEC-13-1087E](13-muster-server.md#mus-spec-13-1087e) | Unsuccessful evidence cannot be approved. | [`Finance: failed or empty evidence cannot be approved even with a clean reviewer note`](../../../packages/server/tests/finance-workflow.test.ts) |
 | [MUS-SPEC-13-1087F](13-muster-server.md#mus-spec-13-1087f) | Coding ticket: diff and test evidence with independent review. | [`Coding: diff and test evidence, independent review, stale revision refused, failed tests do not release the dependent`](../../../packages/server/tests/finance-workflow.test.ts) |
+| [MUS-SPEC-13-1222A](13-muster-server.md#mus-spec-13-1222a) | A migration dry run is read-only, deterministic and names every blocker (#1087) | [`a task migration dry run reports counts and hashes and refuses unsafe sources without touching anything`](../../../packages/server/tests/task-migration.test.ts) |
+| [MUS-SPEC-13-1222B](13-muster-server.md#mus-spec-13-1222b) | The migration reads SQLite rows exactly as the runtime does (#1087) | [`a task migration maps source rows exactly as the runtime reads them`](../../../packages/server/tests/task-migration.test.ts) |
+| [MUS-SPEC-13-1222C](13-muster-server.md#mus-spec-13-1222c) | Cutover leaves one owner, fenced in SQLite and live in PostgreSQL (#1087) | [`a task migration moves one owner to PostgreSQL, fences SQLite and keeps working afterwards`](../../../packages/server/tests/task-migration.test.ts) |
+| [MUS-SPEC-13-1222D](13-muster-server.md#mus-spec-13-1222d) | A failed or crashed migration never leaves two owners or loses a row (#1087) | [`a task migration that fails or crashes at any step leaves exactly one owner and loses nothing`](../../../packages/server/tests/task-migration.test.ts) |
+| [MUS-SPEC-13-1222E](13-muster-server.md#mus-spec-13-1222e) | Rollback returns every PostgreSQL change and is resumable (#1087) | [`a rolled-back task migration returns every change made in PostgreSQL and can be resumed or repeated`](../../../packages/server/tests/task-migration.test.ts) |
+| [MUS-SPEC-13-1222F](13-muster-server.md#mus-spec-13-1222f) | A rehearsal on a duplicate matches counts and hashes both ways (#1087) | [`a task migration rehearsal on a duplicate of a larger synthetic project matches counts and hashes both ways`](../../../packages/server/tests/task-migration.test.ts) |
+| [MUS-SPEC-13-1222G](13-muster-server.md#mus-spec-13-1222g) | The task-storage command drives the same migration from the command line (#1087) | [`the task-storage command plans, applies, verifies and rolls back from the command line`](../../../packages/server/tests/task-migration.test.ts) |
 | [MUS-SPEC-13-1077A](13-muster-server.md#mus-spec-13-1077a) | hosted setup reflects workspace access, provider readiness and organisation memory (#1077). | [`admins review setup and change optional team controls`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
 | [MUS-SPEC-13-1077B](13-muster-server.md#mus-spec-13-1077b) | employees can send without configuring a model (#1077). | [`members send with the default when policy is unavailable`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
 | [MUS-SPEC-13-1077C](13-muster-server.md#mus-spec-13-1077c) | the team policy follows the server without polling and never crosses people (#1077). | [`policy follows server events, focus and the signed-in person without polling`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
@@ -553,7 +560,7 @@ Boundaries:
 - Expected result: One winner per revision. A request ID replays only the same actor's identical operation in the same project. Task and history commit together or neither does. No cross-project reads, revoked access, viewer writes, or fallback to stale runtime task data.
 - Test: `packages/server/tests/task-ownership.test.ts::PostgreSQL owns authenticated project task revisions`
 - Environment: Private temporary PostgreSQL, fixture project host.
-- Known gaps: Runtime-owned execution and existing project migration are outside this boundary.
+- Known gaps: Runtime-owned execution is outside this boundary. Existing project migration is MUS-SPEC-13-1222A to 1222G.
 - Evidence: UNVERIFIED
 
 <a id="mus-spec-13-1087b"></a>
@@ -564,7 +571,84 @@ Boundaries:
 - Expected result: Intended storage is persisted before runtime exposure. Failed enrollment returns an explicit error and never falls back to SQLite. Restart reconciles an existing pending project exactly once; unrelated owners cannot observe or mutate it. Runtime task writes are never used for an enrolled project.
 - Test: `packages/server/tests/task-ownership.test.ts::PostgreSQL enrollment fails closed and reconciles after restart`
 - Environment: Real authenticated `MusterServer` HTTP login/RPC plus a private temporary PostgreSQL and fixture runtime.
-- Known gaps: Existing projects are not migrated automatically.
+- Known gaps: Existing projects are never migrated automatically; the opt-in command is MUS-SPEC-13-1222G.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1222a"></a>
+#### MUS-SPEC-13-1222A: A migration dry run is read-only, deterministic and names every blocker (#1087)
+
+- Precondition: A runtime SQLite task database with a synthetic project (todo, review, verified and backlog tasks, attempts, an expired lease, a dispatch receipt, a sequence gap) and a PostgreSQL server with an administrator, an editor with write access, an outsider and a revoked user.
+- Action: Plan the move twice, then plan again with unmapped owners, owners who cannot write the project, a running task, a live lease, a non-UUID id, a dependency cycle, a missing or cross-project dependency, an undelivered group assignment and a queued team launch. Try to apply a blocked plan.
+- Expected result: Counts by state, evidence, attempts and dependencies and one hash per task are reported and identical across runs. Every unsafe source is a named blocker; closed states need acknowledgement. The dry run creates no fence table, archive or PostgreSQL row, and a blocked plan cannot be applied.
+- Test: `packages/server/tests/task-migration.test.ts::a task migration dry run reports counts and hashes and refuses unsafe sources without touching anything`
+- Environment: Private temporary PostgreSQL and a temporary SQLite file; synthetic data only.
+- Known gaps: Does not read a real desktop database or any shared server.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1222b"></a>
+#### MUS-SPEC-13-1222B: The migration reads SQLite rows exactly as the runtime does (#1087)
+
+- Precondition: A runtime task database built by `ProjectTaskStore` with owners, priorities, evidence, attempts and verification.
+- Action: Map the raw rows with the migration module and list the same project through `ProjectTaskStore`.
+- Expected result: Every field of every task, including newest-first capped attempts, is equal, so hashes taken from the source describe what the runtime shows.
+- Test: `packages/server/tests/task-migration.test.ts::a task migration maps source rows exactly as the runtime reads them`
+- Environment: Node test runner; no network.
+- Known gaps: Compares the mapping with the current store code, not with older database versions.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1222c"></a>
+#### MUS-SPEC-13-1222C: Cutover leaves one owner, fenced in SQLite and live in PostgreSQL (#1087)
+
+- Precondition: A migration plan with no blockers and acknowledged closed states.
+- Action: Apply with the dry-run hash, then try to create a task for the project through the runtime store, list it, read and edit through hosted task commands as an editor and an outsider, add a task and verify.
+- Expected result: PostgreSQL holds one revision per task at its source revision with request ids and the operator as actor, with owners mapped to server users; verification re-hashes the archived rows and matches. SQLite holds no live task rows for the project, its triggers refuse inserts, the scheduler skips it, other projects are untouched. Hosted tasks continue, the next task number follows the highest ever used, and the outsider is refused.
+- Test: `packages/server/tests/task-migration.test.ts::a task migration moves one owner to PostgreSQL, fences SQLite and keeps working afterwards`
+- Environment: Private temporary PostgreSQL and SQLite; synthetic data.
+- Known gaps: Task history before the source revision never existed in SQLite and is not created. No real worker or shared database.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1222d"></a>
+#### MUS-SPEC-13-1222D: A failed or crashed migration never leaves two owners or loses a row (#1087)
+
+- Precondition: The same fixture, with faults injected after the fence, before the PostgreSQL commit, and a process death that skips compensation.
+- Action: Change the source after the dry run, then fail after the fence, fail inside the PostgreSQL transaction after rows are verified, die after the fence and recover, then apply cleanly.
+- Expected result: A changed source refuses to start. Every fault restores SQLite byte for byte, removes the fence and archive, leaves PostgreSQL empty and records the failure. A dead process leaves a visible interrupted state, SQLite refuses writes meanwhile, and recovery restores it. A later clean apply succeeds.
+- Test: `packages/server/tests/task-migration.test.ts::a task migration that fails or crashes at any step leaves exactly one owner and loses nothing`
+- Environment: Private temporary PostgreSQL and SQLite; hooks simulate faults.
+- Known gaps: Process death is simulated by skipping compensation, not by killing a process.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1222e"></a>
+#### MUS-SPEC-13-1222E: Rollback returns every PostgreSQL change and is resumable (#1087)
+
+- Precondition: A completed migration followed by edits, new evidence and a new task made through hosted commands.
+- Action: Roll back with a live worker lease, then without it, failing once after PostgreSQL released the project, then resume and migrate again.
+- Expected result: A live lease refuses the rollback and changes nothing. After release the project is interrupted until the export lands, SQLite staying fenced. The export returns changed and new tasks with their revisions and sequence, restores untouched tasks, attempts, leases and receipts byte for byte, removes the scheduler suspension the migration added and records every PostgreSQL revision in the migration row. The project can be migrated again.
+- Test: `packages/server/tests/task-migration.test.ts::a rolled-back task migration returns every change made in PostgreSQL and can be resumed or repeated`
+- Environment: Private temporary PostgreSQL and SQLite; synthetic data.
+- Known gaps: An unfinished lease must expire or complete first; workers are not interrupted by the rollback.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1222f"></a>
+#### MUS-SPEC-13-1222F: A rehearsal on a duplicate matches counts and hashes both ways (#1087)
+
+- Precondition: A duplicate of a larger synthetic project (606 tasks).
+- Action: Plan, apply, verify, compare PostgreSQL aggregates, roll back and plan again.
+- Expected result: Task, evidence and dependency counts match in PostgreSQL, verification finds every task identical, and the source hashes to the same plan hash after rollback as before.
+- Test: `packages/server/tests/task-migration.test.ts::a task migration rehearsal on a duplicate of a larger synthetic project matches counts and hashes both ways`
+- Environment: Private temporary PostgreSQL and SQLite; synthetic data; timings logged when MUSTER_MIGRATION_REHEARSAL_LOG is set.
+- Known gaps: Not a capacity claim: one machine, one project, no concurrent load.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1222g"></a>
+#### MUS-SPEC-13-1222G: The task-storage command drives the same migration from the command line (#1087)
+
+- Precondition: A server data directory configured for PostgreSQL and a runtime task database.
+- Action: Run `task-storage plan`, `apply` with the plan hash and an operator, `status`, `verify` and `rollback` with owner mappings given by username.
+- Expected result: Each command reports structured results, the apply requires an operator and the plan hash it was given, and the project ends back in SQLite with no command failing.
+- Test: `packages/server/tests/task-migration.test.ts::the task-storage command plans, applies, verifies and rolls back from the command line`
+- Environment: Private temporary PostgreSQL; the in-process command entry point.
+- Known gaps: Does not run against a live server process.
 - Evidence: UNVERIFIED
 
 <a id="mus-spec-13-1082j"></a>

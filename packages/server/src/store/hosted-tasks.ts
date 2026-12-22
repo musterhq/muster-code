@@ -5,6 +5,7 @@ import type { ProjectTaskView, TaskOwner } from '../../../agent-app/src/shared/d
 import { PolicyError } from '../policy.ts';
 import type { Principal } from '../auth/accounts.ts';
 import { credential, dependencies, dispatchLease, lease, leaseSchema, type DispatchResult } from './task-leases.ts';
+import { migrationSchema } from './task-migration.ts';
 
 // One server database per organisation. Never use the editable display name as an identity.
 // Each immutable revision is also its own idempotency receipt and activity entry.
@@ -31,7 +32,8 @@ CREATE TABLE IF NOT EXISTS hosted_task_history (
   CHECK(record->>'projectId'=project_id AND record->>'id'=task_id::text AND (record->>'revision')::integer=revision)
 );
 CREATE INDEX IF NOT EXISTS hosted_task_activity ON hosted_task_history(org_id,project_id,ordinal DESC);
-${leaseSchema}`;
+${leaseSchema}
+${migrationSchema}`;
 
 type Input = Record<string, unknown>;
 const changesMarker = 'Changes requested:';
@@ -208,7 +210,9 @@ async function execute(db: PoolClient, scope: [string,string], principal: Princi
     const deps = await dependencies(db,scope,id,input.dependencies);
     const priority = input.priority ?? 2;
     if (priority !== 0 && priority !== 1 && priority !== 2 && priority !== 3) return bad('Invalid priority.');
-    const seq = (await db.query(`SELECT count(*)::int+1 AS seq ${from} AND revision=0`,scope)).rows[0].seq;
+    // Highest number ever used, not a count: migrated tasks start at their current revision, and the floor keeps deleted numbers retired.
+    const seq = (await db.query(`SELECT GREATEST(COALESCE(max((record->>'seq')::int),0),
+      COALESCE((SELECT floor FROM hosted_task_seq_floor WHERE org_id=$1 AND project_id=$2),0))+1 AS seq ${from}`,scope)).rows[0].seq;
     record = { id, projectId, seq, title:text(input.title,500), acceptance:input.acceptance ? text(input.acceptance,4000) : '',
       state:'todo', status:'todo', revision:0, createdAt:now, updatedAt:now, priority,
       owner:input.owner === undefined ? {kind:'user',id:actor} : await assign(db,projectId,input.owner),
