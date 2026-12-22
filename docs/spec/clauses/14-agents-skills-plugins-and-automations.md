@@ -1670,7 +1670,7 @@ An agent can hand a task to a child chat on any provider and model the user has 
 - Test: `packages/server/tests/connector-hardening-1233.test.ts::a redelivered chat message never runs a second turn, and the record survives a restart`
 - Environment: In-memory server store, fake connector adapter, scripted turn runner and an injectable clock; no network, no real chat platform.
 - Known gaps: Delivery is at most once: the id is claimed before the turn, so a crash between the claim and the turn loses that one message rather than running it twice. Synthetic fakes only: adapter bot tagging is not exercised against live Slack, Telegram or Mattermost payloads. Limiters and counters are per process, in memory, and reset on restart.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/server && PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/connector-hardening-1233.test.ts; exit 0; 11 passed, 0 failed, 0 skipped; commit 0781daa6e995159d926ff8bc076e123921ec5d2d
 
 <a id="mus-spec-14-1233b"></a>
 #### MUS-SPEC-14-1233B: a bot message wakes an agent only through a route that allows bots, and says why when it does not
@@ -1681,7 +1681,7 @@ An agent can hand a task to a child chat on any provider and model the user has 
 - Test: `packages/server/tests/connector-hardening-1233.test.ts::a bot message wakes an agent only through a route that allows bots, and says why when it does not`
 - Environment: In-memory server store, fake connector adapter, scripted turn runner and an injectable clock; no network, no real chat platform.
 - Known gaps: Synthetic fakes only: adapter bot tagging is not exercised against live Slack, Telegram or Mattermost payloads. Limiters and counters are per process, in memory, and reset on restart. The hop count is per process.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/server && PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/connector-hardening-1233.test.ts; exit 0; 11 passed, 0 failed, 0 skipped; commit 0781daa6e995159d926ff8bc076e123921ec5d2d
 
 <a id="mus-spec-14-1233c"></a>
 #### MUS-SPEC-14-1233C: one sender cannot flood a connector: a token bucket sheds the burst, one notice is sent, and others are unaffected
@@ -1692,7 +1692,7 @@ An agent can hand a task to a child chat on any provider and model the user has 
 - Test: `packages/server/tests/connector-hardening-1233.test.ts::one sender cannot flood a connector: a token bucket sheds the burst, one notice is sent, and others are unaffected`
 - Environment: In-memory server store, fake connector adapter, scripted turn runner and an injectable clock; no network, no real chat platform.
 - Known gaps: Synthetic fakes only: adapter bot tagging is not exercised against live Slack, Telegram or Mattermost payloads. Limiters and counters are per process, in memory, and reset on restart. The bucket size is a constructor option, not a per-connector setting.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/server && PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/connector-hardening-1233.test.ts; exit 0; 11 passed, 0 failed, 0 skipped; commit 0781daa6e995159d926ff8bc076e123921ec5d2d
 
 <a id="mus-spec-14-1233d"></a>
 #### MUS-SPEC-14-1233D: rapid messages from one sender in one thread become one turn after a quiet gap, with a max wait and a cap
@@ -1703,7 +1703,7 @@ An agent can hand a task to a child chat on any provider and model the user has 
 - Test: `packages/server/tests/connector-hardening-1233.test.ts::rapid messages from one sender in one thread become one turn after a quiet gap, with a max wait and a cap`
 - Environment: In-memory server store, fake connector adapter, scripted turn runner and an injectable clock; no network, no real chat platform.
 - Known gaps: Collecting adds about 1.5 seconds before a turn starts and is configured by environment (MUSTER_SERVER_CONNECTOR_COLLECT_MS), not per connector. Synthetic fakes only: adapter bot tagging is not exercised against live Slack, Telegram or Mattermost payloads. Limiters and counters are per process, in memory, and reset on restart.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/server && PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/connector-hardening-1233.test.ts; exit 0; 11 passed, 0 failed, 0 skipped; commit 0781daa6e995159d926ff8bc076e123921ec5d2d
 
 <a id="mus-spec-14-1233e"></a>
 #### MUS-SPEC-14-1233E: chat text reaches the agent as a labelled untrusted block with template tokens and control characters removed
@@ -1714,7 +1714,7 @@ An agent can hand a task to a child chat on any provider and model the user has 
 - Test: `packages/server/tests/connector-hardening-1233.test.ts::chat text reaches the agent as a labelled untrusted block with template tokens and control characters removed`
 - Environment: Node 24, no server.
 - Known gaps: Not a defence against a model that follows injected text anyway: the real controls are the person's project access, the route scope and tool permissions.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/server && PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/connector-hardening-1233.test.ts; exit 0; 11 passed, 0 failed, 0 skipped; commit 0781daa6e995159d926ff8bc076e123921ec5d2d
 
 <a id="mus-spec-14-1233f"></a>
 #### MUS-SPEC-14-1233F: inbox text loses template tokens, control and hidden characters before it is stored; ordinary text is unchanged
@@ -1725,4 +1725,4 @@ An agent can hand a task to a child chat on any provider and model the user has 
 - Test: `packages/agent-app/tests/assistant-inbox-untrusted-1233.test.ts::inbox text loses template tokens, control and hidden characters before it is stored; ordinary text is unchanged`
 - Environment: Node 24, temporary SQLite file; no network.
 - Known gaps: Defence in depth only; the prompt that receives the text already says it is untrusted. The sanitiser is a copy of the server one (the packages share no source).
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/assistant-inbox-untrusted-1233.test.ts; exit 0; 1 passed, 0 failed, 0 skipped; commit 0781daa6e995159d926ff8bc076e123921ec5d2d

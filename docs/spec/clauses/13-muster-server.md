@@ -1365,7 +1365,7 @@ Boundaries:
 - Test: `packages/server/tests/credential-door-lockout-1233.test.ts::worker door: repeated bad credentials get 429 with Retry-After, a valid worker is never locked out, another address is untouched`
 - Environment: Fake hosted workers, injectable clock; no network.
 - Known gaps: The check follows authentication, so the lock does not stop guessing by itself (256-bit tokens make guessing infeasible); it sheds repeated work and makes the noise visible. State is per process and resets on restart. Behind a proxy the source address depends on trustProxy.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/server && PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/credential-door-lockout-1233.test.ts; exit 0; 3 passed, 0 failed, 0 skipped; commit 0781daa6e995159d926ff8bc076e123921ec5d2d
 
 <a id="mus-spec-13-1233b"></a>
 #### MUS-SPEC-13-1233B: Run-token and webhook doors on a real server shed repeated bad credentials with 429 and Retry-After
@@ -1376,4 +1376,4 @@ Boundaries:
 - Test: `packages/server/tests/credential-door-lockout-1233.test.ts::run-token and webhook doors on a real server: repeated bad credentials are shed with 429 and Retry-After, other traffic is unaffected`
 - Environment: Real MusterServer on loopback with an in-memory store; no external traffic.
 - Known gaps: Same trade-off as 13-1233A; signed webhooks cannot tell a good credential before the adapter verifies it, so a source that already failed is shed first.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/server && PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/credential-door-lockout-1233.test.ts; exit 0; 3 passed, 0 failed, 0 skipped; commit 0781daa6e995159d926ff8bc076e123921ec5d2d
