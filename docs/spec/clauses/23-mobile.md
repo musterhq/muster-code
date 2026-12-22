@@ -247,6 +247,7 @@ Boundaries:
 | [MUS-SPEC-23-1228A](23-mobile.md#mus-spec-23-1228a) | a workspace ticket keeps the server id and carries the same human key as the desktop and the CLI | [`a workspace ticket keeps the server id and carries the same human key as the desktop and the CLI`](../../../packages/mobile/tests/hosted-client.test.ts) |
 | [MUS-SPEC-23-1228B](23-mobile.md#mus-spec-23-1228b) | a workspace ticket row shows its key so it can be named across chat, board and CLI | [`a workspace ticket row shows its key so it can be named across chat, board and CLI`](../../../packages/mobile/tests/hosted-workspaces.test.tsx) |
 | [MUS-SPEC-23-1228C](23-mobile.md#mus-spec-23-1228c) | a ticket deep link opens only a ticket in the person’s own list and says the same thing for every other id | [`a ticket deep link opens only a ticket in the person’s own list and says the same thing for every other id`](../../../packages/mobile/tests/hosted-workspaces.test.tsx) |
+| [MUS-SPEC-23-1230A](23-mobile.md#mus-spec-23-1230a) | reviewing a shared-server (PostgreSQL) ticket shows its current evidence and decides for the exact revision that was shown | [`reviewing a shared-server (PostgreSQL) ticket shows its current evidence and decides for the exact revision that was shown`](../../../packages/mobile/tests/hosted-client.test.ts) |
 
 ### Pairing, the device registry and access
 
@@ -2705,4 +2706,15 @@ Boundaries:
 - Test: `packages/mobile/tests/hosted-workspaces.test.tsx::a ticket deep link opens only a ticket in the person’s own list and says the same thing for every other id`
 - Environment: Jest component test with the hosted client mocked.
 - Known gaps: No alert yet carries a ticket id, so only the link path is covered; a push payload with a ticket id is not built.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1230a"></a>
+#### MUS-SPEC-23-1230A: reviewing a shared-server (PostgreSQL) ticket shows its current evidence and decides for the exact revision that was shown
+
+- Precondition: A workspace on a shared server whose tickets are in PostgreSQL; the review answers carry a reviewed revision and evidence notes.
+- Action: Open the review, request changes with a note, try to approve after the ticket moved, then use the desktop-runtime answer shape.
+- Expected result: The evidence notes show (bounded); the decision names the shown revision; a moved ticket sends nothing; the older shape is sent as before.
+- Test: `packages/mobile/tests/hosted-client.test.ts::reviewing a shared-server (PostgreSQL) ticket shows its current evidence and decides for the exact revision that was shown`
+- Environment: Jest with the hosted client's network mocked.
+- Known gaps: Mocked server; the server side is 12-1230A–E. No real phone.
 - Evidence: UNVERIFIED
