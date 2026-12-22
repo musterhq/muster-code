@@ -1,7 +1,7 @@
 /* Adapted from broadcast.css at 7d83e0ca. Copyright (c) 2026 T3 Tools Inc. MIT. */
 ::highlight(muster-sharing) {
   color: transparent;
-  background-color: var(--text-muted, #808080);
+  background-color: var(--text-muted);
   text-shadow: none;
 }
 :is(input, textarea)[data-sharing-mask] {

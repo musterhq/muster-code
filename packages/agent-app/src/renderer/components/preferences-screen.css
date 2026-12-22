@@ -129,7 +129,7 @@
 .connected-apps h3 { display:flex; align-items:center; gap:6px; }
 .connected-apps .preference-row { flex-wrap:wrap; overflow-wrap:anywhere; }
 .connected-apps :is(select,button) { max-width:100%; }
-.connected-apps form { display:grid; gap:12px; padding:14px; font-size:13px; color:var(--text); }
+.connected-apps form { display:grid; gap:12px; padding:14px; font-size:var(--fs-13); color:var(--text); }
 .connected-apps form > label { display:grid; gap:5px; }
 .connected-apps form input:not([type=checkbox]) { min-width:0; height:32px; padding:0 8px; border-radius:var(--radius-6); border:1px solid var(--hairline); background:transparent; color:inherit; font:inherit; }
 .connected-apps fieldset { min-width:0; border:0; margin:0; padding:0; }
@@ -277,7 +277,7 @@
 .team-setup-step + .team-setup-step { border-top: 1px solid var(--hairline); }
 .team-setup-step .preference-copy { flex: 1; min-width: 0; }
 .team-setup-mark { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--hairline); color: var(--text-muted, currentColor); }
-.team-setup-step[data-state="done"] .team-setup-mark { background: var(--accent, currentColor); color: var(--bg, #fff); border-color: transparent; }
+.team-setup-step[data-state="done"] .team-setup-mark { background: var(--accent, currentColor); color: var(--on-accent); border-color: transparent; }
 @media (max-width: 640px) { .team-setup-step { flex-wrap: wrap; } }
 
 .server-settings { container-type: inline-size; }
