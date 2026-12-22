@@ -238,17 +238,30 @@ export class Accounts extends EventEmitter {
     return (await this.store.userById(target.id))!;
   }
 
-  /** Revoke: the account is disabled and every session and API token dies immediately (open WebSockets are closed by the host). */
+  private removalHooks: Array<(userId: string) => Promise<Record<string, unknown> | void>> = [];
+  /** Work that must stop when someone is removed (connectors, workers, leases). Each result is merged into the one audit entry for the removal; a failing hook never undoes the removal. */
+  onRemoval(hook: (userId: string) => Promise<Record<string, unknown> | void>): void { this.removalHooks.push(hook); }
+
+  /**
+   * Revoke: the account is disabled and every session and API token dies immediately (open WebSockets are closed by the host).
+   * Removing someone already removed is not an error and changes nothing a second time: it only sweeps any session or token that
+   * somehow outlived the first call, and writes no new audit entry and sends no new notice.
+   */
   async revokeUser(actor: UserRecord, userId: string): Promise<{ sessions: number; tokens: number }> {
     const target = await this.findUser(userId);
     if (target.id === actor.id) throw new AuthError('You cannot revoke your own access.', 409);
     await this.assertCanManage(actor, target, target.role === 'owner' ? 'admin' : undefined);
     const at = this.iso();
-    await this.store.updateUser(target.id, { status: 'revoked' });
+    const already = target.status === 'revoked';
+    if (!already) await this.store.updateUser(target.id, { status: 'revoked' });
     const sessions = await this.store.revokeUserSessions(target.id, at);
     const tokens = await this.store.revokeUserTokens(target.id, at);
-    await this.audit.append({ actor: `user:${actor.id}`, action: 'auth.access.revoked', target: `user:${target.id}`, detail: { sessions, tokens } });
+    if (already) { if (sessions || tokens) this.emit('user-revoked', target.id); return { sessions, tokens }; }
+    const detail: Record<string, unknown> = { sessions, tokens };
+    for (const hook of this.removalHooks) Object.assign(detail, await hook(target.id).catch(error => ({ cascadeErrors: [(error as Error).message] })) ?? {});
+    await this.audit.append({ actor: `user:${actor.id}`, action: 'auth.access.revoked', target: `user:${target.id}`, detail });
     this.emit('user-revoked', target.id);
+    this.emit('user-removed', target.id, actor.id);
     return { sessions, tokens };
   }
 

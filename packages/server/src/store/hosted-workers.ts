@@ -150,6 +150,31 @@ export class HostedWorkers {
     });
   }
 
+  /**
+   * A person left the server (no `projectId`) or a project (`projectId`). Everything held on their behalf stops now, in one transaction:
+   * the leases they hold end at once (a lease that ends is the designed release: the ticket shows as waiting and can be reopened),
+   * and on a server removal every worker they registered is revoked together with the leases those workers hold. Tickets that still
+   * name the person as owner cannot be reassigned here (an owner must be a user, and a removed person is not one a ticket may be
+   * handed to), so they are returned for the audit entry and for an administrator to reassign.
+   */
+  async afterRemoval(userId: string, projectId?: string): Promise<{ workersRevoked: string[]; leasesReleased: number; ticketsStillAssigned: Array<{ projectId: string; taskId: string }> }> {
+    return this.tx(async db => {
+      let workersRevoked: string[] = [];
+      let actors = [userId];
+      if (!projectId) {
+        const rows = (await db.query(`UPDATE hosted_workers SET revoked_at=clock_timestamp() WHERE created_by=$1 AND revoked_at IS NULL RETURNING id,service_user_id`, [userId])).rows;
+        workersRevoked = rows.map(r => r.id as string);
+        if (rows.length) await db.query("UPDATE users SET status='revoked' WHERE id=ANY($1::text[])", [rows.map(r => r.service_user_id)]);
+        actors = [userId, ...rows.map(r => r.service_user_id as string)];
+      }
+      const leases = await db.query(`UPDATE hosted_task_leases SET expires_at=clock_timestamp() WHERE NOT completed AND expires_at>clock_timestamp() AND actor=ANY($1::text[])
+        ${projectId ? 'AND project_id=$2' : ''}`, projectId ? [actors, projectId] : [actors]);
+      const assigned = (await db.query(`SELECT project_id,task_id::text AS task_id FROM hosted_task_latest WHERE owner_id=$1 AND state NOT IN ('verified','cancelled','implemented')
+        ${projectId ? 'AND project_id=$2' : ''} ORDER BY project_id,seq`, projectId ? [userId, projectId] : [userId])).rows;
+      return { workersRevoked, leasesReleased: leases.rowCount ?? 0, ticketsStillAssigned: assigned.map(r => ({ projectId: r.project_id as string, taskId: r.task_id as string })) };
+    });
+  }
+
   /** Pause is the soft kill switch: the worker may not claim, acknowledge, heartbeat or complete until it is resumed. */
   async setStatus(actor: string, id: unknown, status: 'active' | 'paused'): Promise<WorkerView> {
     if (typeof id !== 'string' || !UUID.test(id)) bad('Invalid worker id.');

@@ -24,7 +24,7 @@ import type { RuntimeHost } from './runtime-host.ts';
 import { PROJECT_ROLES, type OrgRole, type ProjectRole, type ServerStore, type UserRecord } from './store/types.ts';
 
 export interface RpcContext {
-  store: ServerStore; accounts: Accounts; audit: AuditLog; runtime: RuntimeHost | null; registry: ConnectorRegistry; agents: RemoteAgents; notifications?: { invalidate(): void }; hostedMcp?: HostedMcp;
+  store: ServerStore; accounts: Accounts; audit: AuditLog; runtime: RuntimeHost | null; registry: ConnectorRegistry; removal?: import('./removal.ts').RemovalCascade; agents: RemoteAgents; notifications?: { invalidate(): void }; hostedMcp?: HostedMcp;
   runtimeDir: string; version: string; startedAt: number; inviteUrl(token: string): string;
   /** Bumped whenever access or chat ownership changes, so cached per-client views refresh. */
   bumpAccess(): void;
@@ -277,7 +277,8 @@ export async function ungrant(ctx: RpcContext, actor: UserRecord, target: UserRe
   if (!removed) throw new PolicyError('That person has no access to this project.', 404, 'not-found');
   if (removed.memberId && ctx.runtime?.running) await ctx.runtime.invoke('project.members.revoke', { projectId, id: removed.memberId }).catch(() => undefined);
   await ctx.hostedMcp?.reconcile(target.id).catch(() => undefined);
-  await ctx.audit.append({ actor: `user:${actor.id}`, action: 'access.project.revoked', target: `user:${target.id}`, detail: { projectId } });
+  const cascade = await ctx.removal?.removedFromProject(target.id, projectId);
+  await ctx.audit.append({ actor: `user:${actor.id}`, action: 'access.project.revoked', target: `user:${target.id}`, detail: { projectId, ...cascade } });
   ctx.bumpAccess();
 }
 

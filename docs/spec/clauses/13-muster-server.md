@@ -130,6 +130,15 @@ Boundaries:
 | [MUS-SPEC-13-1235C](13-muster-server.md#mus-spec-13-1235c) | A restore never resurrects a live lease or a signed-in session. | [`Restore: leases are expired and sessions revoked, so nothing runs or stays signed in on stale state`](../../../packages/server/tests/pg-backup.test.ts) |
 | [MUS-SPEC-13-1235D](13-muster-server.md#mus-spec-13-1235d) | A corrupt, truncated, tampered or mismatched backup fails closed and leaves the target untouched. | [`Restore: a truncated, tampered or manifest-less backup and a non-empty target are refused and leave the target database unchanged`](../../../packages/server/tests/pg-backup.test.ts) |
 | [MUS-SPEC-13-1235E](13-muster-server.md#mus-spec-13-1235e) | The command line backs up and restores a PostgreSQL server end to end. | [`CLI: muster-server backup and restore round-trip a PostgreSQL server and refuse to overwrite`](../../../packages/server/tests/pg-backup.test.ts) |
+| [MUS-SPEC-13-1238A](13-muster-server.md#mus-spec-13-1238a) | Removing a person from the server ends their session, API token and open stream at once. | [`removing a person from the server ends their session, API token and open stream at once, and the next request is refused`](../../../packages/server/tests/revocation-cascade-1238.test.ts) |
+| [MUS-SPEC-13-1238B](13-muster-server.md#mus-spec-13-1238b) | Removing a person writes one audit entry and one notice to administrators, is repeatable without effect, and the last owner cannot be removed. | [`removing a person writes one audit entry and tells administrators once; removing them again changes nothing; the last owner cannot be removed`](../../../packages/server/tests/revocation-cascade-1238.test.ts) |
+| [MUS-SPEC-13-1238C](13-muster-server.md#mus-spec-13-1238c) | Removing a person from one project stops that project for them at once and leaves their other projects alone. | [`removing a person from one project stops that project on their open stream and their next request, and leaves their other project alone`](../../../packages/server/tests/revocation-cascade-1238.test.ts) |
+| [MUS-SPEC-13-1238D](13-muster-server.md#mus-spec-13-1238d) | Lowering a project role takes effect on the very next write, on the live connection. | [`lowering a person from editor to viewer on a project refuses their next write at once and keeps reading`](../../../packages/server/tests/revocation-cascade-1238.test.ts) |
+| [MUS-SPEC-13-1238E](13-muster-server.md#mus-spec-13-1238e) | Connectors a removed person owns are suspended, not deleted, say who owned them, and run nothing. | [`connectors a removed person owns are suspended, not deleted, say who owned them, and run nothing; a project removal leaves them alone`](../../../packages/server/tests/revocation-connectors-1238.test.ts) |
+| [MUS-SPEC-13-1238F](13-muster-server.md#mus-spec-13-1238f) | Restoring a removed person does not turn their suspended connectors back on. | [`restoring a removed person does not turn their suspended connectors back on`](../../../packages/server/tests/revocation-connectors-1238.test.ts) |
+| [MUS-SPEC-13-1238G](13-muster-server.md#mus-spec-13-1238g) | Hosted tickets: a removed person's leases end at once and the tickets still assigned to them are listed in the audit entry. | [`removing a person releases the leases they hold at once, lists the tickets still assigned to them, and the ticket can be reopened`](../../../packages/server/tests/revocation-cascade-pg-1238.test.ts) |
+| [MUS-SPEC-13-1238H](13-muster-server.md#mus-spec-13-1238h) | Workers a removed administrator registered stop working at once, with the leases they hold. | [`workers a removed administrator registered stop working at once, with the leases they hold; other administrators' workers keep going`](../../../packages/server/tests/revocation-cascade-pg-1238.test.ts) |
+| [MUS-SPEC-13-1238I](13-muster-server.md#mus-spec-13-1238i) | Removing a person from one project ends their leases there only, and probing a ticket there gets the answer a stranger gets. | [`removing a person from one project ends their leases there only, and a removed person probing a ticket gets the answer a stranger gets`](../../../packages/server/tests/revocation-cascade-pg-1238.test.ts) |
 | [MUS-SPEC-13-1077A](13-muster-server.md#mus-spec-13-1077a) | hosted setup reflects workspace access, provider readiness and organisation memory (#1077). | [`admins review setup and change optional team controls`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
 | [MUS-SPEC-13-1077B](13-muster-server.md#mus-spec-13-1077b) | employees can send without configuring a model (#1077). | [`members send with the default when policy is unavailable`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
 | [MUS-SPEC-13-1077C](13-muster-server.md#mus-spec-13-1077c) | the team policy follows the server without polling and never crosses people (#1077). | [`policy follows server events, focus and the signed-in person without polling`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
@@ -1496,4 +1505,103 @@ Boundaries:
 - Test: `packages/server/tests/pg-backup.test.ts::CLI: muster-server backup and restore round-trip a PostgreSQL server and refuse to overwrite`
 - Environment: Private socket PostgreSQL 14, in-process CLI.
 - Known gaps: The command does not create the target database or the role: an administrator does that.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1238a"></a>
+#### MUS-SPEC-13-1238A: Removing a person from the server ends their session, API token and open stream at once (removal and revocation cascade)
+
+- Precondition: A person with a session, an API token and an open event stream; a colleague with an open stream.
+- Action: An owner removes the person, an event for their team chat is emitted, then the person tries a read with the session and with the token.
+- Expected result: The removed person's stream receives a revoked message and closes and hears nothing further, and both the session and the token answer 401. The colleague still receives the event. The account is revoked and no session or token stays live.
+- Test: `packages/server/tests/revocation-cascade-1238.test.ts::removing a person from the server ends their session, API token and open stream at once, and the next request is refused`
+- Environment: Live server, stub agent runtime.
+- Known gaps: A request already past its permission check when the removal lands is answered; the next one is refused.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1238b"></a>
+#### MUS-SPEC-13-1238B: Removing a person writes one audit entry and one notice to administrators, is repeatable without effect, and the last owner cannot be removed (removal and revocation cascade)
+
+- Precondition: An owner, an administrator, two members; the administrator, one member and the person to remove each have an open stream.
+- Action: The administrator removes the person, then removes them again, then tries to remove the owner (as administrator, and as the owner themselves).
+- Expected result: Exactly one `auth.access.revoked` entry names the person. The administrator receives one `server:member-removed` notice with the person and who removed them; the member and the removed person receive none. The second removal answers 200 and adds no entry and no notice. The owner cannot be removed and stays active.
+- Test: `packages/server/tests/revocation-cascade-1238.test.ts::removing a person writes one audit entry and tells administrators once; removing them again changes nothing; the last owner cannot be removed`
+- Environment: Live server, stub agent runtime.
+- Known gaps: The notice is a live push only: an administrator who is offline relies on the audit entry, and no screen shows the notice yet.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1238c"></a>
+#### MUS-SPEC-13-1238C: Removing a person from one project stops that project for them at once and leaves their other projects alone (removal and revocation cascade)
+
+- Precondition: A member who is an editor on projects p and q, with an open stream.
+- Action: An administrator removes them from p, events for p and q are emitted, the member reads a chat of p, then the removal is repeated.
+- Expected result: Nothing from p reaches their stream and a refreshed snapshot omits p's chats; q keeps flowing and answering. Reading p's chat is refused with the same body as for a chat id that never existed. One `access.project.revoked` entry is written; the repeat answers 404 and writes none.
+- Test: `packages/server/tests/revocation-cascade-1238.test.ts::removing a person from one project stops that project on their open stream and their next request, and leaves their other project alone`
+- Environment: Live server, stub agent runtime.
+- Known gaps: Run tokens and project-bound remote-agent credentials have their own clauses.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1238d"></a>
+#### MUS-SPEC-13-1238D: Lowering a project role takes effect on the very next write, on the live connection (removal and revocation cascade)
+
+- Precondition: An editor on projects p and q with an open stream.
+- Action: An administrator sets them to viewer on p; they try to update a chat in p, read it, and update a chat in q.
+- Expected result: The write in p is refused with 403 at once, reading p continues and its events still arrive, and q is still writable.
+- Test: `packages/server/tests/revocation-cascade-1238.test.ts::lowering a person from editor to viewer on a project refuses their next write at once and keeps reading`
+- Environment: Live server, stub agent runtime.
+- Known gaps: A write already past its permission check when the change lands completes; the next one is refused.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1238e"></a>
+#### MUS-SPEC-13-1238E: Connectors a removed person owns are suspended, not deleted, say who owned them, and run nothing (removal and revocation cascade)
+
+- Precondition: An administrator who set up a shared connector, a member with a private connector, the owner with their own; a message through the administrator's connector works.
+- Action: The owner removes the administrator; the running adapter asks for its token; a message arrives; then a member with no project access messages through their own bot.
+- Expected result: The administrator's connector is disabled and kept, its adapter stopped, its list entry says `ownerRemoved`, the running adapter can no longer read the token, and a new message starts no turn. The other connectors are untouched. The single removal audit entry lists `connectorsSuspended`. The member with no project access starts nothing.
+- Test: `packages/server/tests/revocation-connectors-1238.test.ts::connectors a removed person owns are suspended, not deleted, say who owned them, and run nothing; a project removal leaves them alone`
+- Environment: In-memory store, fake connector type, stub turn runner.
+- Known gaps: The stored secret stays so an administrator can hand the connector over; there is no hand-over screen. Automations and schedules live in the agent runtime and are not covered here.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1238f"></a>
+#### MUS-SPEC-13-1238F: Restoring a removed person does not turn their suspended connectors back on (removal and revocation cascade)
+
+- Precondition: A removed administrator whose connector was suspended.
+- Action: Restore the person, then list connectors.
+- Expected result: The connector is still disabled and its entry reads `ownerRemoved: false`; an administrator turns it on on purpose.
+- Test: `packages/server/tests/revocation-connectors-1238.test.ts::restoring a removed person does not turn their suspended connectors back on`
+- Environment: In-memory store, fake connector type, stub turn runner.
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1238g"></a>
+#### MUS-SPEC-13-1238G: Hosted tickets: a removed person's leases end at once and the tickets still assigned to them are listed in the audit entry (removal and revocation cascade)
+
+- Precondition: PostgreSQL task storage; a member holding an accepted lease and owning two tickets.
+- Action: Remove the member, read the ticket, try to use the lease with the old session, then remove the member again.
+- Expected result: The lease ends at once (the ticket shows as needing input and can be reopened). The one removal audit entry carries `leasesReleased: 1` and both ticket ids under `ticketsStillAssigned`. The old session cannot use the lease. The repeat writes no second entry.
+- Test: `packages/server/tests/revocation-cascade-pg-1238.test.ts::removing a person releases the leases they hold at once, lists the tickets still assigned to them, and the ticket can be reopened`
+- Environment: Private socket PostgreSQL 14.
+- Known gaps: Tickets still assigned are listed, not reassigned: an owner must be a user who can act. An expired accepted lease still counts against project capacity until the ticket is reopened.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1238h"></a>
+#### MUS-SPEC-13-1238H: Workers a removed administrator registered stop working at once, with the leases they hold (removal and revocation cascade)
+
+- Precondition: PostgreSQL task storage; an administrator who registered a worker that holds a lease; the owner's own worker holding a lease.
+- Action: Remove the administrator; call worker.me, claimNext, ack, heartbeat and complete with the first worker; call worker.me with the second.
+- Expected result: Every call by the first worker is refused with 401, its lease ends, and the audit entry carries `workersRevoked` and `leasesReleased`. The second worker still works.
+- Test: `packages/server/tests/revocation-cascade-pg-1238.test.ts::workers a removed administrator registered stop working at once, with the leases they hold; other administrators' workers keep going`
+- Environment: Private socket PostgreSQL 14.
+- Known gaps: Work a revoked worker was doing on a remote machine is not stopped from here; it can no longer report back.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1238i"></a>
+#### MUS-SPEC-13-1238I: Removing a person from one project ends their leases there only, and probing a ticket there gets the answer a stranger gets (removal and revocation cascade)
+
+- Precondition: PostgreSQL task storage; a member holding a lease in each of two projects.
+- Action: Remove them from one project, then read an existing and a never-existing ticket id in it.
+- Expected result: The lease in the removed project ends and the other is untouched. The project audit entry carries `leasesReleased: 1`. Both probes get the same refusal.
+- Test: `packages/server/tests/revocation-cascade-pg-1238.test.ts::removing a person from one project ends their leases there only, and a removed person probing a ticket gets the answer a stranger gets`
+- Environment: Private socket PostgreSQL 14.
+- Known gaps: None known.
 - Evidence: UNVERIFIED
