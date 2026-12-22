@@ -7,6 +7,7 @@ import { AUTOMATION_TEMPLATES, builtinValues, checkVariables, renderTemplate, re
 import { activeSecretStore, SecretStore } from '../secret-store.ts';
 import { WEBHOOK_LIMITS, WebhookListener, newWebhookSecret } from '../automations/webhook.ts';
 import { pruneRuns } from '../automations/prune.ts';
+import { RepeatGuard, stepOf } from '../automations/repeat-breaker.ts';
 import { approvalExpiredReason, approvalWindowMs, breakerHold, breakerState, capUsage, clearBreaker, ensureSafetyTables, evaluateCaps, holdKey, limitsOf, noteOnce, recordTurn, storedLimits, tripBreaker, type SafetyHold } from '../automations/unattended-safety.ts';
 import { activityFingerprint } from '../automations/activity.ts';
 import { lastAssistantText } from '../work/agent-run.ts';
@@ -713,9 +714,33 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
     ctx.emit({ type: 'workChanged', projectId: null, scopes: ['inbox'] });
   });
 
+  // Handoff 1222: repeated-call circuit breaker. Only runs nobody started by hand are watched; a person typing, or Run now, is never stopped.
+  const repeatGuards = new Map<string, RepeatGuard>();
+  ctx.hooks.onProviderEvent?.(({ chat, method, params }) => {
+    if (method !== 'item/completed' || !params.item || typeof params.item !== 'object') return;
+    if (typeof params.threadId === 'string' && chat.providerThreadId && params.threadId !== chat.providerThreadId) return;
+    const step = stepOf(params.item as Record<string, unknown>);
+    if (!step) return;
+    const run = db.prepare(`SELECT * FROM automation_runs WHERE status = 'running' AND chat_id = ? AND trigger != 'manual' ORDER BY scheduled_for DESC LIMIT 1`).get(chat.id) as RunRow | undefined;
+    if (!run) return;
+    if (repeatGuards.size > 64) repeatGuards.clear();
+    const guard = repeatGuards.get(run.id) ?? new RepeatGuard();
+    repeatGuards.set(run.id, guard);
+    const verdict = guard.observe(step);
+    if (verdict.action === 'note') void ctx.invoke('chat.steer', { id: chat.id, text: verdict.text, requestId: randomUUID() }).catch(() => undefined);
+    else if (verdict.action === 'stop') {
+      repeatGuards.delete(run.id);
+      finish(run.id, 'failed', verdict.reason);
+      ctx.store.appendItem(chat.id, 'notice', verdict.reason, 'completed', { kind: 'unattended-stopped', automationId: run.automation_id, automationRunId: run.id, outcome: 'stopped:repeat' });
+      ctx.emit({ type: 'workChanged', projectId: null, scopes: ['inbox'] });
+      void ctx.invoke('chat.stop', { id: chat.id }).catch(() => undefined);
+    }
+  });
+
   ctx.hooks.onRunSettled(async settled => {
     if (await standupSettled(settled.chat).catch(() => false)) return;
     const run = (db.prepare(`SELECT * FROM automation_runs WHERE status = 'running' AND chat_id = ? AND (run_id = ? OR run_id IS NULL) ORDER BY scheduled_for LIMIT 1`).get(settled.chat.id, settled.runId) as RunRow | undefined);
+    if (run) repeatGuards.delete(run.id);
     if (!run) { for (const automation of db.prepare(`SELECT DISTINCT automation_id FROM automation_runs WHERE status = 'queued'`).all() as unknown as { automation_id: string }[]) setTimeout(() => drainQueue(automation.automation_id), 0); return; }
     const status: AutomationRunStatus = settled.status === 'completed' ? 'completed' : settled.status === 'interrupted' ? 'interrupted' : 'failed';
     finish(run.id, status, status === 'failed' ? settled.chat.error ?? 'The run failed.' : undefined);
