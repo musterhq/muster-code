@@ -84,6 +84,8 @@ import { attentionDeadline, pendingStatusAtRead } from '../shared/attention-expi
 import { isAdapterProvider } from './adapters/index.ts';
 import { autoApprovalSupported, effectiveDriver, inProcessLane } from '../shared/provider-lanes.ts';
 import { autoApprove, type AutoApproval } from './auto-approval.ts';
+import {taintReason, taintRisk} from './automations/taint-risk.ts';
+import {approvalExpiredReason, lateApprovalMessage} from './automations/unattended-safety.ts';
 import { createSkill } from './skill-authoring.ts';
 import { exportChat, isChatExportFormat } from './chat-export.ts';
 import { redactSecrets } from './secret-redaction.ts';
@@ -132,10 +134,11 @@ function detail(value: unknown): string {
   try { return JSON.stringify(value ?? {}).slice(0, 65536); } catch { return 'Details unavailable'; }
 }
 interface ActiveRun { cwd: string; stopped: boolean; /** #147 phase 2: the run's CLI works on its folder's SSH host. */ remote?: RemoteAgentRun; prompt?: string; promise?: Promise<void>; retry: AbortController; seal?(): void; /** #448: the run ended on a provider usage limit. */ limit?: {text: string; retryAfterMs?: number; notDispatched: boolean; prompt: string; attachmentIds: string[]}; /** #449: Muster quit under this run (not a user Stop); `shutdown` when it continues after the next start. */ quit?: boolean; shutdown?: boolean }
-interface PendingApproval { chatId: string; createdAt: string; expiresAt: number; resolve(decision: ApprovalDecision): void; timer: ReturnType<typeof setTimeout> }
+/** `unattendedMinutes`: raised by a run nobody is attending; its deadline is fixed (no mute extension) and expiry cancels the run. */
+interface PendingApproval { chatId: string; createdAt: string; expiresAt: number; resolve(decision: ApprovalDecision): void; timer: ReturnType<typeof setTimeout>; unattendedMinutes?: number }
 /** `null` answers mean the question was dismissed, expired or interrupted: the provider gets a cancel, never empty answers. */
 type QuestionAnswers = Record<string, {answers: string[]}> | null;
-interface PendingQuestionRequest { chatId: string; createdAt: string; expiresAt: number; providerKey: string; itemId: string; questions: PendingQuestion[]; resolve(answers: QuestionAnswers): void; waiters: Array<(answers: QuestionAnswers) => void>; timer: ReturnType<typeof setTimeout> }
+interface PendingQuestionRequest { chatId: string; createdAt: string; expiresAt: number; unattendedMinutes?: number; providerKey: string; itemId: string; questions: PendingQuestion[]; resolve(answers: QuestionAnswers): void; waiters: Array<(answers: QuestionAnswers) => void>; timer: ReturnType<typeof setTimeout> }
 /** The codex app-server's own decline envelope; a question without `answers` is cancelled at the provider. */
 const CANCELLED_REQUEST = {decision:'decline', action:'cancel', content:null, _meta:null};
 /** How long a chat created right after launch waits for the first provider probe before resolving defaults. */
@@ -477,11 +480,18 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
       return Number.isFinite(at) && at > Date.now() ? at : null;
     } catch { return null; }
   }
+  /** When a request raised in this chat stops waiting: the ordinary window (extended by a mute), or, for an unattended run, its short fixed one. */
+  function attentionWindow(chatId: string, mutedUntil: number | null): {expiresAt: number; unattendedMinutes?: number} {
+    const unattended = domainHooks.unattended(chatId);
+    if (unattended) return {expiresAt: Date.now() + unattended.approvalMs, unattendedMinutes: Math.max(1, Math.round(unattended.approvalMs / 60_000))};
+    return {expiresAt: attentionDeadline(Date.now(), mutedUntil)};
+  }
   /** Arms the expiry timer from the stored deadline. If a mute window now outlasts it, the deadline moves instead of expiring. */
   /** Fires one request's expiry from its stored deadline. If a mute window now outlasts it, the deadline moves (and the timer re-arms) instead of expiring. */
-  async function expireDue(itemId: string, pending: {expiresAt: number; timer: ReturnType<typeof setTimeout>}, live: () => boolean, expire: () => void): Promise<void> {
+  async function expireDue(itemId: string, pending: {expiresAt: number; timer: ReturnType<typeof setTimeout>; unattendedMinutes?: number}, live: () => boolean, expire: () => void): Promise<void> {
     if (!live()) return;
-    const muted = await mutedUntilMs(), extended = muted === null ? 0 : attentionDeadline(Date.now(), muted);
+    // An unattended run's deadline never moves: a mute is for the person's attention, and nobody is attending this run.
+    const muted = pending.unattendedMinutes ? null : await mutedUntilMs(), extended = muted === null ? 0 : attentionDeadline(Date.now(), muted);
     if (live() && extended > pending.expiresAt + 1000) {
       pending.expiresAt = extended;
       const item = store.item(itemId);
@@ -516,12 +526,16 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
     if (approvals.get(itemId) !== pending) return;
     clearTimeout(pending.timer); approvals.delete(itemId);
     const item = store.item(itemId);
-    if (item) store.updateItem(itemId, item.text, status, status === 'expired' ? {...item.data, expiredReason:'timeout'} : reason ? {...item.data, expiredReason:reason} : item.data);
-    if (status === 'expired') store.appendItem(pending.chatId, 'notice', 'An approval request timed out before you answered, so the agent was told it was not approved. Use Ask again to have it re-ask.', 'completed', {kind:'attention-expired', itemId});
+    const unattended = status === 'expired' ? pending.unattendedMinutes : undefined;
+    if (item) store.updateItem(itemId, item.text, status, status === 'expired' ? {...item.data, expiredReason: unattended ? 'unattended-timeout' : 'timeout'} : reason ? {...item.data, expiredReason:reason} : item.data);
+    if (status === 'expired') store.appendItem(pending.chatId, 'notice', unattended ? approvalExpiredReason(unattended) : 'An approval request timed out before you answered, so the agent was told it was not approved. Use Ask again to have it re-ask.', 'completed', {kind:'attention-expired', itemId, ...(unattended ? {unattended:true} : {})});
     const toolItemId = typeof item?.data?.toolItemId === 'string' ? item.data.toolItemId : undefined, tool = toolItemId ? store.item(toolItemId) : undefined;
     if (tool?.data?.awaitingApproval === itemId) { const {awaitingApproval: _cleared, ...rest} = tool.data; store.updateItem(tool.id, tool.text, tool.status, {...rest, ...(status === 'declined' ? {executionDenied:true} : status === 'expired' ? {executionDenied:true, deniedReason:'timeout'} : {})}); }
-    timeline(pending.chatId); state(); pending.resolve(decision);
+    timeline(pending.chatId); state();
+    if (unattended) domainHooks.unattendedExpired({chatId: pending.chatId, itemId, minutes: unattended});
+    pending.resolve(decision);
     domainHooks.attention({chatId: pending.chatId, itemId, state: 'settled'});
+    if (unattended) { const active = runs.get(pending.chatId); if (active) void interruptRun(pending.chatId, active).catch(() => undefined); }
   }
   /** #844: an MCP app's own tool call. The chat's access level and the Project tool rules decide; a change in an asking
    *  mode waits on the same approval card the agent's MCP calls get. Never tied to a run: the app can ask after the turn. */
@@ -530,15 +544,18 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
     if (disposed || closing || !chat || chat.archived) return {allowed: false, reason: 'This chat is no longer available.'};
     const params = {server: request.server, tool: request.tool, arguments: request.arguments, reason: `The app from ${request.server} / ${request.app} wants to run this.`};
     const policy = domainHooks.toolPolicy(chat, 'item/mcpToolCall/requestApproval', params);
-    const decision = appCallDecision({mode: providerAccessPolicy(chat).permissionMode, readOnly: request.readOnly, policy: policy?.effect ?? null});
+    let decision = appCallDecision({mode: providerAccessPolicy(chat).permissionMode, readOnly: request.readOnly, policy: policy?.effect ?? null});
+    // A run started by outside text may only use an app's read-only tools without a person: every other call is a card, in any access mode.
+    const outsideText = !request.readOnly && decision === 'allow' && domainHooks.unattended(chatId)?.outsideText === true;
+    if (outsideText) decision = 'ask';
     if (decision === 'refuse') return {allowed: false, reason: policy?.effect === 'deny' ? policy.message : 'This chat is read-only, so the app cannot run a tool that changes things. Change the chat’s access to let it.'};
     if (decision === 'allow') return {allowed: true};
-    const expiresAt = attentionDeadline(Date.now(), await mutedUntilMs());
-    const item = store.appendItem(chatId, 'approval', detail(request.tool), 'pending', {...approvalData('item/mcpToolCall/requestApproval', params), expiresAt: new Date(expiresAt).toISOString()});
+    const {expiresAt, unattendedMinutes} = attentionWindow(chatId, await mutedUntilMs());
+    const item = store.appendItem(chatId, 'approval', detail(request.tool), 'pending', {...approvalData('item/mcpToolCall/requestApproval', params), ...(outsideText ? {reason: taintReason({kind: 'unverified', label: 'change something through an app'}), outsideText: true} : {}), expiresAt: new Date(expiresAt).toISOString(), ...(unattendedMinutes ? {unattendedMinutes} : {})});
     timeline(chatId);
     const answer = await new Promise<ApprovalDecision>(resolve => {
       let pending!: PendingApproval;
-      pending = {chatId, createdAt: item.createdAt, expiresAt, resolve, timer: undefined as never};
+      pending = {chatId, createdAt: item.createdAt, expiresAt, resolve, timer: undefined as never, ...(unattendedMinutes ? {unattendedMinutes} : {})};
       armExpiry(item.id, pending, () => approvals.get(item.id) === pending, () => finishApproval(item.id, pending, 'decline', 'expired'));
       approvals.set(item.id, pending); wakeForAttention(chatId); state();
     });
@@ -549,11 +566,14 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
     clearTimeout(pending.timer); questions.delete(itemId);
     if (questionsByProviderKey.get(pending.providerKey) === itemId) questionsByProviderKey.delete(pending.providerKey);
     const item = store.item(itemId);
-    if (item) store.updateItem(itemId, item.text, status, {...item.data, ...(receiptAnswers ? {answers:receiptAnswers} : {}), ...(status === 'expired' ? {expiredReason:'timeout'} : reason ? {expiredReason:reason} : {})});
-    if (status === 'expired') store.appendItem(pending.chatId, 'notice', 'A question timed out before you answered, so the agent was told it was cancelled. Use Ask again to have it re-ask.', 'completed', {kind:'attention-expired', itemId});
+    const unattended = status === 'expired' ? pending.unattendedMinutes : undefined;
+    if (item) store.updateItem(itemId, item.text, status, {...item.data, ...(receiptAnswers ? {answers:receiptAnswers} : {}), ...(status === 'expired' ? {expiredReason: unattended ? 'unattended-timeout' : 'timeout'} : reason ? {expiredReason:reason} : {})});
+    if (status === 'expired') store.appendItem(pending.chatId, 'notice', unattended ? approvalExpiredReason(unattended) : 'A question timed out before you answered, so the agent was told it was cancelled. Use Ask again to have it re-ask.', 'completed', {kind:'attention-expired', itemId, ...(unattended ? {unattended:true} : {})});
     timeline(pending.chatId); state();
+    if (unattended) domainHooks.unattendedExpired({chatId: pending.chatId, itemId, minutes: unattended});
     pending.resolve(answers); pending.waiters.splice(0).forEach(resolve => resolve(answers));
     domainHooks.attention({chatId: pending.chatId, itemId, state: 'settled'});
+    if (unattended) { const active = runs.get(pending.chatId); if (active) void interruptRun(pending.chatId, active).catch(() => undefined); }
   }
   // ── ask_user: non-blocking questions ─────────────────────────────────────
   /** Posts the question card and answers the tool at once with the default. Never waits, in any access mode. */
@@ -1241,12 +1261,12 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
                 if (existing.waiters.length >= 8) throw new Error('Too many duplicate provider question requests.');
                 return await new Promise<Record<string, unknown>>(resolve => existing.waiters.push(answers => resolve(answers ? { answers } : CANCELLED_REQUEST)));
               }
-              const expiresAt = attentionDeadline(Date.now(), await mutedUntilMs());
-              const item = store.appendItem(chatId, 'question', 'The provider needs your input.', 'pending', { method, questions: parsed, expiresAt: new Date(expiresAt).toISOString() } satisfies PendingQuestionData);
+              const {expiresAt, unattendedMinutes} = attentionWindow(chatId, await mutedUntilMs());
+              const item = store.appendItem(chatId, 'question', 'The provider needs your input.', 'pending', { method, questions: parsed, expiresAt: new Date(expiresAt).toISOString(), ...(unattendedMinutes ? {unattendedMinutes} : {}) } satisfies PendingQuestionData);
               timeline(chatId);
               return await new Promise<Record<string, unknown>>(resolve => {
                 let pending!: PendingQuestionRequest;
-                pending = { chatId, createdAt:item.createdAt, expiresAt, providerKey, itemId: item.id, questions: parsed, resolve: answers => resolve(answers ? { answers } : CANCELLED_REQUEST), waiters: [], timer: undefined as never };
+                pending = { chatId, createdAt:item.createdAt, expiresAt, ...(unattendedMinutes ? {unattendedMinutes} : {}), providerKey, itemId: item.id, questions: parsed, resolve: answers => resolve(answers ? { answers } : CANCELLED_REQUEST), waiters: [], timer: undefined as never };
                 armExpiry(item.id, pending, () => questions.get(item.id) === pending, () => finishQuestion(item.id, pending, null, 'expired'));
                 questions.set(item.id, pending); questionsByProviderKey.set(providerKey, item.id); wakeForAttention(chatId); state(); domainHooks.attention({chatId, itemId: item.id, state: 'pending'});
               });
@@ -1256,14 +1276,14 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
               const policy = elicitationPolicy(access.permissionMode, server);
               if (policy !== 'ask') return elicitationResult(policy === 'accept');
               const text = elicitationText(params);
-              const expiresAt = attentionDeadline(Date.now(), await mutedUntilMs());
+              const {expiresAt, unattendedMinutes} = attentionWindow(chatId, await mutedUntilMs());
               domainHooks.providerEvent({ chat, method: APPROVAL_SHOWN_EVENT, params: {} });
-              const item = store.appendItem(chatId, 'approval', `${server || 'Computer use'} asks: ${text}`, 'pending', { method, kind: 'mcp', elicitation: true, reason: text, expiresAt: new Date(expiresAt).toISOString(), ...(server ? { server } : {}) });
+              const item = store.appendItem(chatId, 'approval', `${server || 'Computer use'} asks: ${text}`, 'pending', { method, kind: 'mcp', elicitation: true, reason: text, expiresAt: new Date(expiresAt).toISOString(), ...(unattendedMinutes ? {unattendedMinutes} : {}), ...(server ? { server } : {}) });
               const approvalId = item.id;
               timeline(chatId);
               const decision = await new Promise<ApprovalDecision>(resolve => {
                 let pending!: PendingApproval;
-                pending = { chatId, createdAt: item.createdAt, expiresAt, resolve, timer: undefined as never };
+                pending = { chatId, createdAt: item.createdAt, expiresAt, resolve, timer: undefined as never, ...(unattendedMinutes ? {unattendedMinutes} : {}) };
                 armExpiry(approvalId, pending, () => approvals.get(approvalId) === pending, () => finishApproval(approvalId, pending, 'decline', 'expired'));
                 approvals.set(approvalId, pending); wakeForAttention(chatId); state(); domainHooks.attention({chatId, itemId: approvalId, state: 'pending'});
               });
@@ -1275,6 +1295,10 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
             const threat = method === 'item/commandExecution/requestApproval' ? await guardUserProcesses(params.command) : null;
             // G13: the agent's own tool rules. Deny refuses with a visible notice; allow answers the card (never for a stop-the-user's-process request); ask shows it even in full access.
             const toolPolicy = (() => { const chat = store.chat(chatId); return chat ? domainHooks.toolPolicy(chat, method, params) : null; })();
+            // Outside-text rule: a run started by a message, webhook or repository event may read freely, but a call that would send, spend,
+            // delete or read a credential needs a person for that specific call, in every access mode, whatever the tool rules or Auto say.
+            const taint = domainHooks.unattended(chatId)?.outsideText
+              ? taintRisk(method, params, (typeof params.itemId === 'string' && toolIds.has(params.itemId) ? store.item(toolIds.get(params.itemId)!)?.data?.changes : undefined) ?? params.changes, run.remote?.run.root ?? run.cwd) : null;
             if (toolPolicy?.effect === 'deny') {
               // #580: the refused tool's row must not read "Ran …" when the provider closes it.
               const refused = typeof params.itemId === 'string' ? toolIds.get(params.itemId) : undefined, row = refused ? store.item(refused) : undefined;
@@ -1283,12 +1307,12 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
               timeline(chatId);
               return {decision: 'decline'};
             }
-            if (toolPolicy?.effect === 'allow' && !threat) return {decision: 'accept'};
+            if (toolPolicy?.effect === 'allow' && !threat && !taint) return {decision: 'accept'};
             // options.policyOnly (set by the adapter, never read from the provider's params): an adapter that runs its own tools (HTTP routes) only wants the rules, the guard and a card for a threat or an ask; workspace edits inside the folder do not need a card.
-            if ((access.permissionMode === 'full' || options?.policyOnly === true) && !threat && toolPolicy?.effect !== 'ask') return {decision: 'accept'};
+            if ((access.permissionMode === 'full' || options?.policyOnly === true) && !threat && !taint && toolPolicy?.effect !== 'ask') return {decision: 'accept'};
             const change = typeof params.itemId === 'string' && toolIds.has(params.itemId) ? store.item(toolIds.get(params.itemId)!)?.data?.changes : params.changes;
             // #841: Auto settles a routine request (a read, an edit inside the folder, a safe or allowlisted command) and says so on its row.
-            if (autoOn && !threat && toolPolicy?.effect !== 'ask') {
+            if (autoOn && !threat && !taint && toolPolicy?.effect !== 'ask') {
               const settled = autoApprove(method, params, change ?? params.changes, {cwd: run.remote?.run.root ?? run.cwd, allowlist: autoAllowlist(), sandboxed: autoSandboxed});
               if (settled) {
                 const rowId = typeof params.itemId === 'string' ? toolIds.get(params.itemId) : undefined, row = rowId ? store.item(rowId) : undefined;
@@ -1297,11 +1321,11 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
                 return {decision: 'accept'};
               }
             }
-            const data: ApprovalData = {...approvalData(method, params, change), ...(threat ? {reason: threat.message, protectsUserProcess: true} : {})};
+            const data: ApprovalData = {...approvalData(method, params, change), ...(taint ? {reason: taintReason(taint), outsideText: true, riskKind: taint.kind} : {}), ...(threat ? {reason: threat.message, protectsUserProcess: true} : {})};
             const toolItemId = typeof params.itemId === 'string' ? toolIds.get(params.itemId) : undefined;
-            const expiresAt = attentionDeadline(Date.now(), await mutedUntilMs());
+            const {expiresAt, unattendedMinutes} = attentionWindow(chatId, await mutedUntilMs());
             domainHooks.providerEvent({chat, method: APPROVAL_SHOWN_EVENT, params: {}});
-            const item = store.appendItem(chatId, 'approval', detail(params.command ?? params.reason ?? params.changes ?? data.tool ?? data.kind), 'pending', {...data, expiresAt: new Date(expiresAt).toISOString(), ...(toolItemId ? {toolItemId} : {})});
+            const item = store.appendItem(chatId, 'approval', detail(params.command ?? params.reason ?? params.changes ?? data.tool ?? data.kind), 'pending', {...data, expiresAt: new Date(expiresAt).toISOString(), ...(unattendedMinutes ? {unattendedMinutes} : {}), ...(toolItemId ? {toolItemId} : {})});
             const approvalId = item.id;
             // F60: the tool row the provider already started is blocked on this card, not running. Flag it so the
             // row reads "Waiting for approval"; finishApproval (or the item's completion) clears the flag.
@@ -1310,12 +1334,12 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
             timeline(chatId);
             const decision = await new Promise<ApprovalDecision>(resolve => {
               let pending!: PendingApproval;
-              pending = {chatId, createdAt:item.createdAt, expiresAt, resolve, timer: undefined as never};
+              pending = {chatId, createdAt:item.createdAt, expiresAt, resolve, timer: undefined as never, ...(unattendedMinutes ? {unattendedMinutes} : {})};
               armExpiry(approvalId, pending, () => approvals.get(approvalId) === pending, () => finishApproval(approvalId, pending, 'decline', 'expired'));
               approvals.set(approvalId, pending); wakeForAttention(chatId); state(); domainHooks.attention({chatId, itemId: approvalId, state: 'pending'});
             });
             // Never let the provider remember a stop-the-user's-process approval for the rest of the session.
-            return {decision: threat && decision === 'acceptForSession' ? 'accept' : decision};
+            return {decision: (threat || taint) && decision === 'acceptForSession' ? 'accept' : decision};
           },
         });
         };
@@ -2462,9 +2486,14 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
       case 'approval.respond': { const approvalId = attentionTarget(id(p.id)); if (typeof p.approved !== 'boolean') throw new Error('Invalid approval decision.');
         if (p.decision !== undefined && !['accept','acceptForSession','decline'].includes(p.decision as string)) throw new Error('Invalid approval decision.');
         const decision: ApprovalDecision = !p.approved ? 'decline' : p.decision === 'acceptForSession' ? 'acceptForSession' : 'accept';
-        const pending = approvals.get(approvalId); if (!pending) throw new Error('This approval is no longer pending.');
+        const pending = approvals.get(approvalId);
+        if (!pending) {
+          const gone = store.item(approvalId);
+          if (gone?.status === 'expired' && gone.data?.expiredReason === 'unattended-timeout') throw new Error(lateApprovalMessage(Number(gone.data.unattendedMinutes) || 30));
+          throw new Error('This approval is no longer pending.');
+        }
         // Expiry is decided from the stored deadline, so a click that lands after it (or after a sleep) is never treated as consent.
-        if (Date.now() >= pending.expiresAt) { finishApproval(approvalId, pending, 'decline', 'expired'); if (decision === 'decline') return; throw new Error('This approval timed out before it was answered. Use Ask again.'); }
+        if (Date.now() >= pending.expiresAt) { finishApproval(approvalId, pending, 'decline', 'expired'); if (decision === 'decline') return; throw new Error(pending.unattendedMinutes ? lateApprovalMessage(pending.unattendedMinutes) : 'This approval timed out before it was answered. Use Ask again.'); }
         // A late yes is re-checked: the run must still be going and the step it was for must still be waiting.
         if (decision !== 'decline') { const stale = staleAttention(pending.chatId, approvalId); if (stale) { finishApproval(approvalId, pending, 'decline', 'interrupted', 'stale'); throw new Error(stale); } }
         finishApproval(approvalId, pending, decision, decision === 'decline' ? 'declined' : decision === 'acceptForSession' ? 'approved-session' : 'approved'); return; }

@@ -7,6 +7,7 @@ import { AUTOMATION_TEMPLATES, builtinValues, checkVariables, renderTemplate, re
 import { activeSecretStore, SecretStore } from '../secret-store.ts';
 import { WEBHOOK_LIMITS, WebhookListener, newWebhookSecret } from '../automations/webhook.ts';
 import { pruneRuns } from '../automations/prune.ts';
+import { approvalExpiredReason, approvalWindowMs, breakerHold, breakerState, capUsage, clearBreaker, ensureSafetyTables, evaluateCaps, holdKey, limitsOf, noteOnce, recordTurn, storedLimits, tripBreaker, type SafetyHold } from '../automations/unattended-safety.ts';
 import { activityFingerprint } from '../automations/activity.ts';
 import { lastAssistantText } from '../work/agent-run.ts';
 import { describeSchedule, dueBetween, nextOccurrence, onceLabel, upcoming, validTimeZone, validateSchedule } from '../automation-schedule.ts';
@@ -74,7 +75,8 @@ function extOf(value: unknown): AutomationExt {
     const o = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>;
     return { name: String(o.name ?? '').trim().toLowerCase(), ...(typeof o.label === 'string' && o.label.trim() ? { label: o.label.trim().slice(0, 80) } : {}), ...(typeof o.default === 'string' && o.default !== '' ? { default: o.default.slice(0, VARIABLE_VALUE_MAX + 1) } : {}), ...(o.required === true ? { required: true } : {}) };
   });
-  return { variables, approval: v.approval === true, activityGate: v.activityGate === true, webhook: v.webhook === true };
+  const limits = storedLimits(v.limits);
+  return { variables, approval: v.approval === true, activityGate: v.activityGate === true, webhook: v.webhook === true, ...(limits ? { limits } : {}) };
 }
 function inputOf(raw: Record<string, unknown>): AutomationInput {
   const name = typeof raw.name === 'string' ? raw.name.trim() : '';
@@ -112,6 +114,7 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
     CREATE TABLE IF NOT EXISTS assistant_revoked (chat_id TEXT NOT NULL, source TEXT NOT NULL, account TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY(chat_id, source, account));
     CREATE TABLE IF NOT EXISTS assistant_event_seen (chat_id TEXT NOT NULL, event_id TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY(chat_id, event_id));
     CREATE TABLE IF NOT EXISTS standup_children (parent_id TEXT NOT NULL, child_id TEXT NOT NULL PRIMARY KEY, chat_id TEXT, project_id TEXT NOT NULL, automation_id TEXT NOT NULL, run_id TEXT NOT NULL, name TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0, note TEXT)`);
+  ensureSafetyTables(db);
   let disposed = false;
   const dispatching = new Set<string>();
   const watchState = new Map<string, { lastRun: number; quietUntil: number; timer?: ReturnType<typeof setTimeout> }>();
@@ -124,6 +127,28 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
   const runRow = (id: string) => db.prepare('SELECT * FROM automation_runs WHERE id = ?').get(id) as RunRow | undefined;
   const activeRuns = (automationId: string) => db.prepare(`SELECT * FROM automation_runs WHERE automation_id = ? AND status IN ('queued','awaiting','running') ORDER BY scheduled_for`).all(automationId) as unknown as RunRow[];
   const iso = (ms = automationTiming.now()) => new Date(ms).toISOString();
+  // ── Handoff 1222: unattended-run safety (caps, crash-loop breaker, owner alerts) ──────────────────────────────
+  const limitsFor = (id: string) => limitsOf(extFor(id).limits);
+  /** What stops automatic work for this automation right now: the crash-loop breaker first, then the turn and spend caps. */
+  const safetyHold = (automation: AutomationRow): SafetyHold | undefined => {
+    const tripped = breakerState(db, automation.id);
+    return tripped ? breakerHold(tripped) : evaluateCaps(db, automation.id, limitsFor(automation.id), automationTiming.now());
+  };
+  const holdText = (hold: SafetyHold) => `${hold.reason} ${hold.fix}`;
+  /** Tells the owner once per distinct hold (a notice in the agent's chat, the inbox badge, the automation's status). Returns true the first time. */
+  function noticeHold(automation: AutomationRow, hold: SafetyHold): boolean {
+    const first = noteOnce(db, automation.id, holdKey(hold), automationTiming.now());
+    if (!first) return false;
+    const target = toAutomation(automation).target, chat = target.kind === 'chat' ? ctx.store.chat(target.chatId) : undefined;
+    if (chat && !chat.archived) ctx.store.appendItem(chat.id, 'notice', `${hold.kind === 'breaker' ? 'Paused' : 'Held'} · ${toAutomation(automation).name}. ${holdText(hold)}`, 'completed', { kind: 'unattended-hold', automationId: automation.id, hold: hold.kind, ...(hold.resetsAt ? { resetsAt: hold.resetsAt } : {}) });
+    ctx.emit({ type: 'workChanged', projectId: null, scopes: ['inbox'] });
+    broadcast();
+    return true;
+  }
+  /** A firing that arrives while held: one visible skipped run per hold, then nothing more per retry (the event waits where it came from). */
+  function holdRun(automation: AutomationRow, scheduledFor: number, trigger: AutomationTrigger, hold: SafetyHold): RunRow | undefined {
+    return noticeHold(automation, hold) ? insertRun(automation, scheduledFor, trigger, 'skipped', holdText(hold)) : undefined;
+  }
 
   function issuesFor(target: AutomationTarget, permissionMode: ChatPermissionMode, schedule?: AutomationSchedule): string[] {
     const issues: string[] = [];
@@ -213,9 +238,12 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
       if (agentByAutomation(id) && (db.prepare('SELECT state FROM assistant_monitoring WHERE chat_id=? AND source=? AND account=?').get(chatId, source, account) as {state:string}|undefined)?.state !== 'connected')
         return {status:'skipped',reason:'This connection is not active, so the event waits.'};
       if (db.prepare('SELECT 1 FROM assistant_event_seen WHERE chat_id=? AND event_id=?').get(chatId, variables.event_id)) return {status:'duplicate',reason:'This event was already received.'};
+      // Held by a cap or the breaker: the event is not recorded as seen, so it stays queued at its watcher and goes through once the hold lifts.
+      const held = safetyHold(automation); if (held) { noticeHold(automation, held); return {status:'skipped',reason:holdText(held)}; }
       db.prepare('INSERT OR IGNORE INTO assistant_event_seen(chat_id,event_id,at) VALUES(?,?,?)').run(chatId, variables.event_id, iso());
       db.prepare('DELETE FROM assistant_event_seen WHERE chat_id=? AND rowid NOT IN (SELECT rowid FROM assistant_event_seen WHERE chat_id=? ORDER BY at DESC LIMIT 2000)').run(chatId, chatId);
     }
+    const held = safetyHold(automation); if (held) { noticeHold(automation, held); return { status: 'skipped', reason: holdText(held) }; }
     const at = Math.max(automationTiming.now(), (lastHook.get(id) ?? 0) + 1); lastHook.set(id, at);
     const run = await fireRun(automation, at, 'webhook', 'Webhook', variables);
     if (!run) return { status: 'skipped', reason: 'A run for this moment already exists.' };
@@ -363,7 +391,8 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
     // #845: once the scheduler has passed a once time (it ran, or was recorded as missed) the automation is done, not gone.
     let done = false;
     if (value.schedule.kind === 'once' && !active) try { done = nextOccurrence(value.schedule, value.timezone, automation.cursor) === null; } catch { done = false; }
-    return { ...value, ext, awaiting, summary: describeSchedule(value.schedule, value.timezone), issues, ...(done ? { done } : {}), ...(next !== null ? { nextRunAt: iso(next) } : {}), ...(last ? { lastRun: runView(last) } : {}), ...(active ? { activeRun: runView(active) } : {}),
+    const held = safetyHold(automation), safety = { limits: limitsFor(automation.id), usage: capUsage(db, automation.id, now), ...(held ? { hold: held } : {}) };
+    return { ...value, ext, safety, awaiting, summary: describeSchedule(value.schedule, value.timezone), issues, ...(done ? { done } : {}), ...(next !== null ? { nextRunAt: iso(next) } : {}), ...(last ? { lastRun: runView(last) } : {}), ...(active ? { activeRun: runView(active) } : {}),
       ...(ext.webhook ? { webhook: { url: webhookUrl(automation.id), hasSecret: Boolean(extRow(automation.id)?.has_secret) } } : {}) };
   }
   const list = () => rows().map(view);
@@ -387,6 +416,12 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
   const finish = (runId: string, status: AutomationRunStatus, reason?: string) => {
     const changed = db.prepare(`UPDATE automation_runs SET status = ?, ended_at = ?, reason = COALESCE(?, reason) WHERE id = ? AND status IN ('queued','awaiting','running')`).run(status, iso(), reason ?? null, runId).changes;
     if (changed && status === 'completed') { const r = runRow(runId); if (r) rememberActivity(r.automation_id); }
+    if (changed && status === 'failed') {
+      // Crash-loop breaker: only automatic runs count, and the owner is told the moment it trips.
+      const r = runRow(runId), a = r && r.trigger !== 'manual' ? row(r.automation_id) : undefined;
+      const tripped = a ? tripBreaker(db, a.id, limitsFor(a.id), automationTiming.now()) : undefined;
+      if (a && tripped) noticeHold(a, breakerHold(tripped));
+    }
     broadcast();
   };
   const busy = (chatId: string) => {
@@ -409,6 +444,8 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
       let provided: Record<string, string> | undefined; try { provided = given?.vars ? JSON.parse(given.vars) as Record<string, string> : undefined; } catch { provided = undefined; }
       const { values, missing } = resolveVariables(ext.variables, provided, builtins);
       if (missing.length) { finish(run.id, 'failed', `This run needs a value for ${missing.join(', ')}. Use Run now and fill it in, or give it a default.`); return; }
+      // A run the owner is not present for stops here when a cap or the breaker says so: no model call, and the reason says why and how to fix it.
+      if (run.trigger !== 'manual') { const hold = safetyHold(automation); if (hold) { noticeHold(automation, hold); finish(run.id, 'skipped', holdText(hold)); return; } }
       saveRunExt(run.id, { vars: values });
       const prompt = renderTemplate(value.prompt, values);
       db.prepare(`UPDATE automation_runs SET status = 'running', started_at = ? WHERE id = ?`).run(iso(), run.id);
@@ -418,7 +455,7 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
         if (target.mode === 'standup') { await runStandup(automation, run, target, prompt, values, value.permissionMode); broadcast(); return; }
         const created = await createCapped({ title: renderTemplate(target.titleTemplate ?? '{{automation}} · {{date}}', values).slice(0, 200), description: `${prompt}${trigger}`.slice(0, 4000), projectId: target.projectId, assigneeId: target.assigneeId ?? null, ...(target.priority ? { priority: target.priority } : {}), start: target.start }, value.permissionMode);
         saveRunExt(run.id, { taskId: created.id });
-        if (created.started) { db.prepare('UPDATE automation_runs SET chat_id = ?, run_id = ?, reason = ? WHERE id = ?').run(created.started.chatId, created.started.runId, `Created ${created.key}.`, run.id); }
+        if (created.started) { db.prepare('UPDATE automation_runs SET chat_id = ?, run_id = ?, reason = ? WHERE id = ?').run(created.started.chatId, created.started.runId, `Created ${created.key}.`, run.id); recordTurn(db, automation.id, created.started.runId, automationTiming.now()); }
         else if (created.startError) finish(run.id, 'failed', `Created ${created.key}, but it did not start: ${created.startError}`);
         else finish(run.id, 'completed', `Created ${created.key}.`);
         broadcast();
@@ -443,6 +480,7 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
       const text = `${prompt}${trigger}`;
       const sent = await ctx.invoke('chat.send', { id: chatId, text, requestId: requestIdFor(value.id, run.scheduled_for) });
       db.prepare(`UPDATE automation_runs SET run_id = ? WHERE id = ? AND status = 'running'`).run(sent.runId, run.id);
+      recordTurn(db, automation.id, sent.runId, automationTiming.now());
       broadcast();
     } catch (error) {
       finish(run.id, 'failed', error instanceof Error ? error.message : String(error));
@@ -474,6 +512,7 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
   /** Starts (or skips, or queues, or holds for approval) one occurrence. Returns undefined when that occurrence already has a run. */
   function start(automation: AutomationRow, scheduledFor: number, trigger: AutomationTrigger, reason?: string, extra?: RunExtra): RunRow | undefined {
     const value = toAutomation(automation), active = activeRuns(automation.id);
+    if (trigger !== 'manual') { const hold = safetyHold(automation); if (hold) return holdRun(automation, scheduledFor, trigger, hold); }
     const running = active.find(run => run.status === 'running'), queued = active.find(run => run.status === 'queued'), awaiting = active.find(run => run.status === 'awaiting');
     const chatBusy = value.target.kind === 'chat' && busy(value.target.chatId);
     const keep = (run: RunRow | undefined) => { if (run && extra) saveRunExt(run.id, { ...(extra.vars ? { vars: extra.vars } : {}), ...(extra.fp !== undefined ? { fp: extra.fp } : {}) }); return run; };
@@ -658,6 +697,22 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
   const ensureWatches = () => { if (!watchesSynced) { watchesSynced = true; try { syncWatches(); } catch { watchesSynced = false; } } };
   queueMicrotask(() => { if (!disposed && db.prepare(`SELECT 1 FROM automations WHERE schedule LIKE '%"watch"%' OR schedule LIKE '%"repo"%' OR id IN (SELECT automation_id FROM automation_ext WHERE has_secret = 1) LIMIT 1`).get()) ensureWatches(); });
 
+  // Handoff 1222: the service asks whether the run working in a chat was started without a person present. It is read from the
+  // run table, so it survives a restart and needs no registry to keep in step. Run now is a person, so it is never unattended.
+  ctx.hooks.setUnattendedResolver?.(chatId => {
+    const run = db.prepare(`SELECT * FROM automation_runs WHERE status = 'running' AND chat_id = ? AND trigger != 'manual' ORDER BY scheduled_for DESC LIMIT 1`).get(chatId) as RunRow | undefined;
+    const automation = run ? row(run.automation_id) : undefined;
+    if (!run || !automation) return null;
+    return { automationId: automation.id, automationRunId: run.id, outsideText: run.trigger === 'webhook' || run.trigger === 'repo', approvalMs: approvalWindowMs(limitsFor(automation.id)) };
+  });
+  // An approval or question of an unattended run timed out: the run ends here with the explicit reason (the service cancels the turn itself).
+  ctx.hooks.onUnattendedExpired?.(({ chatId, minutes }) => {
+    const run = db.prepare(`SELECT * FROM automation_runs WHERE status = 'running' AND chat_id = ? ORDER BY scheduled_for DESC LIMIT 1`).get(chatId) as RunRow | undefined;
+    if (!run) return;
+    finish(run.id, 'interrupted', approvalExpiredReason(minutes));
+    ctx.emit({ type: 'workChanged', projectId: null, scopes: ['inbox'] });
+  });
+
   ctx.hooks.onRunSettled(async settled => {
     if (await standupSettled(settled.chat).catch(() => false)) return;
     const run = (db.prepare(`SELECT * FROM automation_runs WHERE status = 'running' AND chat_id = ? AND (run_id = ? OR run_id IS NULL) ORDER BY scheduled_for LIMIT 1`).get(settled.chat.id, settled.runId) as RunRow | undefined);
@@ -735,6 +790,7 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
     db.prepare('DELETE FROM automation_gates WHERE automation_id = ?').run(current.id);
     db.prepare('DELETE FROM standup_children WHERE automation_id = ?').run(current.id);
     db.prepare('DELETE FROM automation_ext WHERE automation_id = ?').run(current.id);
+    for (const table of ['automation_safety_turns', 'automation_safety', 'automation_safety_notice']) db.prepare(`DELETE FROM ${table} WHERE automation_id = ?`).run(current.id);
     try { secrets().clear(`awh_${current.id}`); } catch { /* nothing stored */ }
     db.prepare('DELETE FROM automation_runs WHERE automation_id = ?').run(current.id);
     db.prepare('DELETE FROM automation_versions WHERE automation_id = ?').run(current.id);
@@ -763,6 +819,8 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
     const base = { waiting, sources, model, host: { kind: 'muster' as const, note: 'This computer. Work pauses while it sleeps.' } };
     if (!link || !automation) return { ...base, state: 'needs-setup', canReceive: false, paused: false, enabled: false, nextStep: 'Set up this agent’s inbox, then connect an app.' };
     if (automation.paused) return { ...base, state: 'paused', canReceive: false, paused: true, enabled: true, nextStep: 'Paused. Nothing wakes this agent until you resume it. Incoming messages wait.' };
+    const held = safetyHold(automation);
+    if (held) return { ...base, hold: held, state: 'attention', canReceive: false, paused: false, enabled: true, nextStep: `${held.kind === 'breaker' ? 'Paused to protect you.' : 'Held.'} ${holdText(held)} Incoming messages wait.` };
     const live = sources.filter(r => r.state !== 'disconnected' && r.state !== 'revoked');
     if (!live.length) return { ...base, state: 'needs-connection', canReceive: false, paused: false, enabled: true, nextStep: sources.some(r => r.state === 'revoked') ? 'Every connection was revoked. Connect an app to receive work.' : 'Connect an app so this agent can receive work.' };
     if (!live.some(r => r.state === 'connected')) return { ...base, state: 'attention', canReceive: false, paused: false, enabled: true, nextStep: live.some(r => r.state === 'error') ? 'A connection needs attention. Check its sign-in.' : 'No connection has reported recently. Check that its watcher is running.' };
@@ -798,6 +856,7 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
       const chat = personalChat(raw.chatId), link = agentRow(chat.id);
       if (!link) throw new Error('Set up this agent’s inbox first.');
       db.prepare('UPDATE automations SET paused = 0, cursor = ?, updated_at = ? WHERE id = ?').run(automationTiming.now(), iso(), link.automation_id);
+      clearBreaker(db, link.automation_id, automationTiming.now()); // the owner's explicit resume is the only thing that lifts a crash-loop pause
       watchesSynced = false; ensureWatches(); broadcast();
       return assistantStatus(chat.id);
     },
@@ -869,6 +928,7 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
         const schedule = toAutomation(current).schedule;
         if (schedule.kind === 'once') { const due = dueBetween(schedule, current.timezone, current.cursor, now); if (due.latest !== null) insertRun(current, due.latest, 'schedule', 'missed', `It did not run: it was due ${onceLabel(schedule.at)} (${current.timezone}) while the automation was paused.`); }
         db.prepare('UPDATE automations SET paused = 0, cursor = ?, updated_at = ? WHERE id = ?').run(Math.max(current.cursor, now), iso(now), current.id);
+        clearBreaker(db, current.id, now); // the owner's explicit resume is the only thing that lifts a crash-loop pause
         watchesSynced = false; ensureWatches(); broadcast();
         return view(row(current.id)!);
       },

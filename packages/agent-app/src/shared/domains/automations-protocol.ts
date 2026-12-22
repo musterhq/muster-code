@@ -1,5 +1,6 @@
 /** Automations domain contract: recurring agent work (Codex "Scheduled"). Runs happen only while this Mac is awake and the app is open. */
 import type { ChatPermissionMode } from '../protocol.ts';
+import type { SafetyHold, UnattendedLimits } from '../unattended-limits.ts';
 import type { AssistantMonitoringHealth, AssistantStatus } from '../assistant-monitoring.ts';
 import { device } from '../device-noun.ts';
 
@@ -42,7 +43,13 @@ export const VARIABLE_NAME = /^[a-z][a-z0-9_]{0,31}$/;
 export const BUILTIN_VARIABLES = ['date', 'time', 'automation'] as const;
 export const VARIABLE_VALUE_MAX = 2000;
 /** G20 depth: variables, a signed webhook trigger, an approval gate, and an activity gate (skip a firing, at no cost, when nothing changed). */
-export interface AutomationExt { variables: AutomationVariable[]; approval: boolean; activityGate: boolean; webhook: boolean }
+export interface AutomationExt {
+  variables: AutomationVariable[]; approval: boolean; activityGate: boolean; webhook: boolean;
+  /** Handoff 1222: only what the owner changed from the conservative defaults for unattended runs (turn and spend caps, approval expiry, crash-loop breaker). Absent = defaults. */
+  limits?: Partial<UnattendedLimits>;
+}
+/** What an unattended automation is held by right now, and the limits it runs under. A hold names the cap, when it frees up and the fix. */
+export interface AutomationSafety { limits: UnattendedLimits; hold?: SafetyHold; usage: { turnsHour: number; turnsDay: number; usdDay: number } }
 export const DEFAULT_EXT: AutomationExt = { variables: [], approval: false, activityGate: false, webhook: false };
 
 export interface AutomationInput {
@@ -93,6 +100,8 @@ export interface AutomationView extends Automation {
   /** Problems that would stop the next run (missing folder, archived chat, raised access). */
   issues: string[];
   ext: AutomationExt;
+  /** Unattended-run limits in force, their usage in the rolling windows, and the hold (cap or crash-loop breaker) that is stopping automatic runs, if any. */
+  safety: AutomationSafety;
   /** The webhook's address while the trigger is on and the listener is up (loopback only). The secret is shown once, when it is made. */
   webhook?: { url: string | null; hasSecret: boolean };
   /** Runs waiting for your approval. */

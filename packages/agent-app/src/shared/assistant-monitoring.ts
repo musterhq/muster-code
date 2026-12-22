@@ -1,3 +1,4 @@
+import type { SafetyHold } from './unattended-limits.ts';
 /** Safe, content-free health data shown in an assistant's profile. */
 export const ASSISTANT_SOURCES = ['gmail','whatsapp','x','chrome','outlook','imap','atlassian','mattermost'] as const;
 export type AssistantSource = typeof ASSISTANT_SOURCES[number];
@@ -68,6 +69,8 @@ export interface AssistantStatus {
   host: {kind:'muster';note:string};
   /** The agent's own model route, when it has one. */
   model: {providerId:string;model:string}|null;
+  /** Handoff 1222: why automatic work is stopped (a turn or spend cap, or the crash-loop breaker), with the fix. Absent while nothing holds it. */
+  hold?: SafetyHold;
 }
 export function assistantStatusText(status:Pick<AssistantStatus,'state'>):string{
   return {'needs-setup':'Not set up','needs-connection':'No connection','working':'Working','attention':'Needs attention','paused':'Paused'}[status.state];

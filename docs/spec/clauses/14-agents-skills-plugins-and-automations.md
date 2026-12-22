@@ -156,6 +156,14 @@ Boundaries:
 | [MUS-SPEC-14-1233D](14-agents-skills-plugins-and-automations.md#mus-spec-14-1233d) | The messages run as one turn after the quiet gap; the maximum wait and the cap release a batch; zero turns collecting off; a shutdown never leaves a waiter hanging. | [`rapid messages from one sender in one thread become one turn after a quiet gap, with a max wait and a cap`](../../../packages/server/tests/connector-hardening-1233.test.ts) |
 | [MUS-SPEC-14-1233E](14-agents-skills-plugins-and-automations.md#mus-spec-14-1233e) | The text sits between fixed untrusted-message markers after a fixed instruction line; template tokens, control, zero-width and bidirectional characters are removed; the text cannot close its own block; ordinary text is unchanged. This is defence in depth, not a guarantee. | [`chat text reaches the agent as a labelled untrusted block with template tokens and control characters removed`](../../../packages/server/tests/connector-hardening-1233.test.ts) |
 | [MUS-SPEC-14-1233F](14-agents-skills-plugins-and-automations.md#mus-spec-14-1233f) | The stored sender and excerpt have the structure removed and keep their words; ordinary text is stored unchanged. | [`inbox text loses template tokens, control and hidden characters before it is stored; ordinary text is unchanged`](../../../packages/agent-app/tests/assistant-inbox-untrusted-1233.test.ts) |
+| [MUS-SPEC-14-1236A](14-agents-skills-plugins-and-automations.md#mus-spec-14-1236a) | The first two wakes run; the next is held with a reason naming the cap, the reset time and the fix; no model call is made; the owner gets one notice however many wakes are dropped; the hold is visible on the automation; the window resets after an hour. | [`an agent over its hourly turn cap is held: no model call, a visible reason with the fix, one notice, and the window resets`](../../../packages/agent-app/tests/unattended-safety-1236.test.ts) |
+| [MUS-SPEC-14-1236B](14-agents-skills-plugins-and-automations.md#mus-spec-14-1236b) | The fourth wake and its retries are held with the daily reason; only the owner raising the cap lets the next wake run before the window rolls over. | [`the daily turn cap holds across hours, and only the owner raising the cap continues early`](../../../packages/agent-app/tests/unattended-safety-1236.test.ts) |
+| [MUS-SPEC-14-1236C](14-agents-skills-plugins-and-automations.md#mus-spec-14-1236c) | Cost is read from the existing turn ledger by run id; the third wake is held with a reason naming the cap; the owner is told once; the window resets after a day. | [`the daily dollar cap counts real ledger cost, and a held agent asks its owner instead of silently dropping work`](../../../packages/agent-app/tests/unattended-safety-1236.test.ts) |
+| [MUS-SPEC-14-1236D](14-agents-skills-plugins-and-automations.md#mus-spec-14-1236d) | The defaults are 6 turns an hour, 40 a day, $5 a day, a 30 minute approval expiry and a breaker of 3 failures in 60 minutes; bad values fall back to the defaults; a value equal to the default is not stored. | [`defaults are conservative, bad values fall back, and only non-default limits are stored`](../../../packages/agent-app/tests/unattended-safety-1236.test.ts) |
+| [MUS-SPEC-14-1236E](14-agents-skills-plugins-and-automations.md#mus-spec-14-1236e) | The card expires, the provider is answered with a decline (never an approval), the run ends as interrupted with an "approval expired" reason naming the minutes, and the late approve is refused with a clear message. An ordinary chat keeps its two hour window. | [`a pending approval from an unattended run expires after the configured minutes, cancels the run as "approval expired" and a late click is refused`](../../../packages/agent-app/tests/unattended-safety-1236.test.ts) |
+| [MUS-SPEC-14-1236F](14-agents-skills-plugins-and-automations.md#mus-spec-14-1236f) | The third failure pauses the wake path (no model call, a reason with the fix), the owner is told once, time passing does not lift it, Resume does; failures outside the window and manual runs do not trip it. | [`three failed wake runs in the window pause the wake path and alert the owner once; only an explicit resume continues`](../../../packages/agent-app/tests/unattended-safety-1236.test.ts) |
+| [MUS-SPEC-14-1236G](14-agents-skills-plugins-and-automations.md#mus-spec-14-1236g) | Reads and edits inside the folder pass; sends, spends, deletes and credential reads are named; a command that cannot be shown to be read-only is "unverified" and treated as risky (fail closed). | [`the classifier names send, spend, delete and credential calls and lets read-only calls through`](../../../packages/agent-app/tests/unattended-taint-1236.test.ts) |
+| [MUS-SPEC-14-1236H](14-agents-skills-plugins-and-automations.md#mus-spec-14-1236h) | The read passes without a card; each risky call shows a card saying it came from outside text and what it would do; approve-for-session is downgraded to this one call; manual runs and ordinary chats are unchanged. | [`a webhook-started run in Full access still needs a person for a send, a delete and a credential read, and reads freely`](../../../packages/agent-app/tests/unattended-taint-1236.test.ts) |
 
 <a id="mus-spec-14-1031a"></a>
 #### MUS-SPEC-14-1031A: host refusal returns an inbox event to pending for a later drain
@@ -1726,3 +1734,91 @@ An agent can hand a task to a child chat on any provider and model the user has 
 - Environment: Node 24, temporary SQLite file; no network.
 - Known gaps: Defence in depth only; the prompt that receives the text already says it is untrusted. The sanitiser is a copy of the server one (the packages share no source).
 - Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/assistant-inbox-untrusted-1233.test.ts; exit 0; 1 passed, 0 failed, 0 skipped; commit 0781daa6e995159d926ff8bc076e123921ec5d2d
+
+<a id="mus-spec-14-1236a"></a>
+#### MUS-SPEC-14-1236A: an agent over its hourly turn cap is held: no model call, a visible reason with the fix, one notice, and the window resets
+
+- Precondition: An unattended agent (webhook-started routine) with an hourly cap of 2 turns, nobody watching.
+- Action: Wake it three times and more, then move the clock past the hour.
+- Expected result: The first two wakes run; the next is held with a reason naming the cap, the reset time and the fix; no model call is made; the owner gets one notice however many wakes are dropped; the hold is visible on the automation; the window resets after an hour.
+- Test: `packages/agent-app/tests/unattended-safety-1236.test.ts::an agent over its hourly turn cap is held: no model call, a visible reason with the fix, one notice, and the window resets`
+- Environment: Local test harness, loopback webhook, in-memory secret store and scripted provider; no accounts or network.
+- Known gaps: Counting is of unattended turns started, recorded at dispatch, so a retried wake cannot slip past. It is not a billing figure. Synthetic fakes only: a scripted provider, loopback webhook and in-memory secret store. Not proof against a real connector, a real model price list or a real device.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-1236b"></a>
+#### MUS-SPEC-14-1236B: the daily turn cap holds across hours, and only the owner raising the cap continues early
+
+- Precondition: An agent with a daily cap of 3 turns and a high hourly cap.
+- Action: Run 3 turns spread over hours, wake it again, retry, then raise the cap through the normal edit.
+- Expected result: The fourth wake and its retries are held with the daily reason; only the owner raising the cap lets the next wake run before the window rolls over.
+- Test: `packages/agent-app/tests/unattended-safety-1236.test.ts::the daily turn cap holds across hours, and only the owner raising the cap continues early`
+- Environment: Local test harness, loopback webhook, in-memory secret store and scripted provider; no accounts or network.
+- Known gaps: Rolling 24 hour window, not a calendar day. A manual Run now is counted but never held (it is the owner acting). Synthetic fakes only: a scripted provider, loopback webhook and in-memory secret store. Not proof against a real connector, a real model price list or a real device.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-1236c"></a>
+#### MUS-SPEC-14-1236C: the daily dollar cap counts real ledger cost, and a held agent asks its owner instead of silently dropping work
+
+- Precondition: An agent with a $5 daily cap and a model price set so a turn costs about $3.
+- Action: Run two turns, wake it again, then move the clock a day.
+- Expected result: Cost is read from the existing turn ledger by run id; the third wake is held with a reason naming the cap; the owner is told once; the window resets after a day.
+- Test: `packages/agent-app/tests/unattended-safety-1236.test.ts::the daily dollar cap counts real ledger cost, and a held agent asks its owner instead of silently dropping work`
+- Environment: Local test harness, loopback webhook, in-memory secret store and scripted provider; no accounts or network.
+- Known gaps: A model with no known price reports no cost, so the dollar cap cannot see it (turn caps still apply). Cost lands after the turn settles, so one turn can overshoot the cap. Synthetic fakes only: a scripted provider, loopback webhook and in-memory secret store. Not proof against a real connector, a real model price list or a real device.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-1236d"></a>
+#### MUS-SPEC-14-1236D: defaults are conservative, bad values fall back, and only non-default limits are stored
+
+- Precondition: A new automation with no limits set.
+- Action: Read its safety view; pass negative, text and NaN limits to the parser.
+- Expected result: The defaults are 6 turns an hour, 40 a day, $5 a day, a 30 minute approval expiry and a breaker of 3 failures in 60 minutes; bad values fall back to the defaults; a value equal to the default is not stored.
+- Test: `packages/agent-app/tests/unattended-safety-1236.test.ts::defaults are conservative, bad values fall back, and only non-default limits are stored`
+- Environment: Local test harness, loopback webhook, in-memory secret store and scripted provider; no accounts or network.
+- Known gaps: The defaults are a judgement, not measured from real use; the owner can change each limit. Synthetic fakes only: a scripted provider, loopback webhook and in-memory secret store. Not proof against a real connector, a real model price list or a real device.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-1236e"></a>
+#### MUS-SPEC-14-1236E: a pending approval from an unattended run expires after the configured minutes, cancels the run as "approval expired" and a late click is refused
+
+- Precondition: A webhook-started run whose provider asks for approval, with an approval expiry of 10 minutes; and an ordinary chat as control.
+- Action: Let the deadline pass and sweep; then click approve on the expired card. In the control chat, read the deadline.
+- Expected result: The card expires, the provider is answered with a decline (never an approval), the run ends as interrupted with an "approval expired" reason naming the minutes, and the late approve is refused with a clear message. An ordinary chat keeps its two hour window.
+- Test: `packages/agent-app/tests/unattended-safety-1236.test.ts::a pending approval from an unattended run expires after the configured minutes, cancels the run as "approval expired" and a late click is refused`
+- Environment: Local test harness, loopback webhook, in-memory secret store and scripted provider; no accounts or network.
+- Known gaps: Applies to approvals and questions raised by a run; the start-the-run gate does not expire. The expiry is checked by the sweep and the timer; a machine asleep past the deadline expires it on wake. Synthetic fakes only: a scripted provider, loopback webhook and in-memory secret store. Not proof against a real connector, a real model price list or a real device.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-1236f"></a>
+#### MUS-SPEC-14-1236F: three failed wake runs in the window pause the wake path and alert the owner once; only an explicit resume continues
+
+- Precondition: An unattended agent whose provider fails every run.
+- Action: Fail three wake runs, wake again, wait three hours, then resume; separately, fail runs spread beyond the window and use Run now.
+- Expected result: The third failure pauses the wake path (no model call, a reason with the fix), the owner is told once, time passing does not lift it, Resume does; failures outside the window and manual runs do not trip it.
+- Test: `packages/agent-app/tests/unattended-safety-1236.test.ts::three failed wake runs in the window pause the wake path and alert the owner once; only an explicit resume continues`
+- Environment: Local test harness, loopback webhook, in-memory secret store and scripted provider; no accounts or network.
+- Known gaps: Counts failed non-manual runs of that automation, not provider outages across agents. Synthetic fakes only: a scripted provider, loopback webhook and in-memory secret store. Not proof against a real connector, a real model price list or a real device.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-1236g"></a>
+#### MUS-SPEC-14-1236G: the classifier names send, spend, delete and credential calls and lets read-only calls through
+
+- Precondition: Commands, app tool calls and file changes of the kinds an agent makes.
+- Action: Classify each.
+- Expected result: Reads and edits inside the folder pass; sends, spends, deletes and credential reads are named; a command that cannot be shown to be read-only is "unverified" and treated as risky (fail closed).
+- Test: `packages/agent-app/tests/unattended-taint-1236.test.ts::the classifier names send, spend, delete and credential calls and lets read-only calls through`
+- Environment: Local test harness, loopback webhook, in-memory secret store and scripted provider; no accounts or network.
+- Known gaps: A rule list, not a proof: a hostile prompt may find a spelling it misses. It reuses the Auto-access read-only list so there is one definition of safe reads. Synthetic fakes only: a scripted provider, loopback webhook and in-memory secret store. Not proof against a real connector, a real model price list or a real device.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-1236h"></a>
+#### MUS-SPEC-14-1236H: a webhook-started run in Full access still needs a person for a send, a delete and a credential read, and reads freely
+
+- Precondition: A webhook routine in Full access whose provider asks for a read, a push, a delete and a credential read; a manual run and an ordinary Full access chat as controls.
+- Action: Post the webhook; answer each card; run the same calls manually and in a plain chat.
+- Expected result: The read passes without a card; each risky call shows a card saying it came from outside text and what it would do; approve-for-session is downgraded to this one call; manual runs and ordinary chats are unchanged.
+- Test: `packages/agent-app/tests/unattended-taint-1236.test.ts::a webhook-started run in Full access still needs a person for a send, a delete and a credential read, and reads freely`
+- Environment: Local test harness, loopback webhook, in-memory secret store and scripted provider; no accounts or network.
+- Known gaps: A deliberate exception to "Full access never asks", for outside-text runs only. Calls a provider trusts on its own never reach this path; Muster cannot gate them. Synthetic fakes only: a scripted provider, loopback webhook and in-memory secret store. Not proof against a real connector, a real model price list or a real device.
+- Evidence: UNVERIFIED
