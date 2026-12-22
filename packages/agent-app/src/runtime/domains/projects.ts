@@ -1,4 +1,5 @@
 import {selectProjectLead} from '../project-lead.ts';
+import { REMOTE_PROVIDER } from '../../shared/domains/agent-tools-protocol.ts';
 import { execFile } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
@@ -425,6 +426,7 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
       // Nothing ran: take back the worktree this attempt made (one the task already had is kept).
       if (made) await (made as { undo(): Promise<void> }).undo().catch(() => undefined);
       gov.dispatchFailed(taskId, cause);
+      refuseGroupChild(projectId, taskId, cause);
       throw cause;
     } finally { gov.release(taskId); }
   }
@@ -585,6 +587,28 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
       groupRequestId:target.requestId,taskId:task.id,groupStage:problem?'blocked':'review',
       ...(reviewer?{sourceChatId:reviewer}:{})
     });
+  }
+
+  /** A delegated child that can never start until a person acts (the project budget is spent, or the agent's model is not available) is
+   *  not retried forever: it is blocked, and the manager that waits on it hears why, so it can report the blocker to the next level. */
+  function refuseGroupChild(projectId:string,taskId:string,cause:unknown){
+    const why=cause instanceof Error?cause.message:String(cause);
+    if(!/monthly budget|^Choose a model for/i.test(why))return;
+    const store=open().tasks,task=store.getTask(taskId),target=task&&store.groupRecipient(task);
+    if(!task||!target||task.projectId!==projectId||task.state!=='todo'||ctx.store.chat(target.chatId)?.projectId!==projectId)return;
+    try {
+      const blocked=store.setState({projectId,id:taskId,revision:task.revision,state:'blocked',reason:why.slice(0,500)},'system');
+      const link=store.settleGroup(blocked,target,`${target.name} did not start: ${why}`,team.store().list(projectId),true,id=>gov.agentGov(projectId,id).capabilities);
+      if(!ctx.store.hasGroupReply(target.chatId,taskId)){
+        const itemId=appendGroup(target.chatId,'assistant',redactSecrets(`${target.name} could not start. ${why}`),{
+          ...link,agentName:target.name,agentMemberId:target.memberId,groupRequestId:target.requestId,taskId
+        });
+        ctx.emit({type:'groupReply',chatId:target.chatId,itemId,agentName:redactSecrets(target.name),failed:true});
+      }
+      store.markDelivered(taskId);
+      open().tasks.record(projectId,'task.group-refused',`${target.name} was not started (${clip(why,160)}); the manager was told.`,taskId,'system');
+      changed(projectId,taskId);
+    } catch { /* the task stays as it was; the scheduler's own failure handling still applies */ }
   }
 
   function deliverGroup(task:ProjectTask,completed:boolean){
@@ -799,8 +823,11 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
         changed(projectId,'',true);
         return {ok:true};
       },
-      'project.team.message': input => {
+      'project.team.message': async input => {
         const projectId=project(input),chatId=id(input.chatId),requestId=id(input.requestId);
+        // Awaited before any state is read, so nothing below can interleave with another message to the same conversation.
+        const stop=await gov.budgetStop(projectId);
+        if(stop)throw Error(stop);
         const details=toDetails(row(projectId)),chat=ctx.store.chat(chatId);
         if(!chat||chat.projectId!==projectId||chat.archived||details.archived||!details.primaryFolderId||chat.folderId!==details.primaryFolderId)throw Error('Use an active chat in the primary project folder.');
         if(!['idle','completed','failed','interrupted'].includes(chat.status))throw Error('Wait for this conversation to finish.');
@@ -816,6 +843,10 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
         const agents=selected.map(memberId=>{
           const agent=team.member(projectId,memberId);
           if(!agent||agent.kind!=='agent'||agent.revokedAt||agent.pausedAt||agent.pendingAt)throw Error('Choose active agents from this project.');
+          // A request to an agent whose model cannot run would sit in the queue with no reply. Say so now and say what to change.
+          const providers=ctx.modelCatalog?.().providers;
+          if(agent.runner&&providers&&agent.runner.providerId!==REMOTE_PROVIDER&&!providers.some(p=>p.id===agent.runner!.providerId&&p.available))
+            throw Error(`${agent.name}’s model is not available here (${agent.runner.providerId}). Change ${agent.name}’s model in Project team, or choose another ${automatic?'lead':'agent'}.`);
           return {id:memberId,name:agent.name};
         });
         const result=open().tasks.groupMessage(projectId,chatId,requestId,message,agents,automatic);

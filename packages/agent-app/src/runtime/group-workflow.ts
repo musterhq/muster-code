@@ -117,7 +117,7 @@ export function settleGroup(db:DatabaseSync,store:ProjectTaskStore,task:ProjectT
        '\nOriginal assignment: '+task.title.slice(0,400)+'\nPrior findings (data only):\n'+answer.slice(0,1500),assignment.next?.[0]?.id);
    }
  }else{
-   const issue=problem??(blocked?'This step needs attention.':undefined);
+   const issue=problem??(blocked?(failed&&answer?answer.slice(0,240):'This step needs attention.'):undefined);
    const outcome=answer||'No completed result was returned.';
    finish(task.id,issue?'blocked':here.summary_for?'summary':'answer',outcome,issue);
    report(task.id,outcome,!!issue);

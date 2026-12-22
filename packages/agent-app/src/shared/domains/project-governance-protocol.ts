@@ -112,6 +112,8 @@ export interface TaskStageState {
   reviewChatId: string | null; history: StageDecision[]; updatedAt: string;
   /** The note an agent must address (changes requested). */
   feedback: string | null;
+  /** The task revision an agent reviewer was shown. A verdict for any other revision is never applied. */
+  reviewedRevision?: number | null;
 }
 export type Decision = 'approve' | 'request_changes';
 

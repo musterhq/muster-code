@@ -102,6 +102,18 @@ Boundaries:
 | [MUS-SPEC-12-890C](12-projects-orgs-and-tasks.md#mus-spec-12-890c) | Check-out starts a chat, sets in_progress, keeps it on you and posts the check-out comment; hand-back sets in_review, assigns the reviewer agent and posts the summary with a Multica mention; nothing goes to routes Multica lacks. | [`working a Multica issue from a chat: check-out moves it to in_progress with a comment, hand-back moves it to in_review for the reviewer with a summary that mentions them`](../../../packages/agent-app/tests/multica-integration.test.ts) |
 | [MUS-SPEC-12-890D](12-projects-orgs-and-tasks.md#mus-spec-12-890d) | With a Multica connection the top bar reads “Multica · Acme”, the issue and project badges say Multica, the Projects group reads “Acme · Multica”, the sidebar org row names Multica, and no page says Muster Server. | [`a Multica server is called Multica in the top bar, on an issue, on a project, in the Projects list and on the sidebar org`](../../../packages/agent-app/tests/multica-labels-dom.tsx) |
 | [MUS-SPEC-12-890E](12-projects-orgs-and-tasks.md#mus-spec-12-890e) | With a Paperclip connection the top bar and the issue badge still read Muster Server and never Multica. | [`a Paperclip-backed connection keeps the Muster Server name`](../../../packages/agent-app/tests/multica-labels-dom.tsx) |
+| [MUS-SPEC-12-1227A](12-projects-orgs-and-tasks.md#mus-spec-12-1227a) | An untagged request reaches the top lead and fans out through a tree. | [`an untagged request reaches the top lead, fans out through two branches, and every join waits for all of its children`](../../../packages/agent-app/tests/hierarchy-delegation.test.ts) |
+| [MUS-SPEC-12-1227B](12-projects-orgs-and-tasks.md#mus-spec-12-1227b) | A manager hands work only to its direct reports. | [`a manager cannot skip a level: a CEO naming a specialist two levels down is refused and the specialist never runs`](../../../packages/agent-app/tests/hierarchy-delegation.test.ts) |
+| [MUS-SPEC-12-1227C](12-projects-orgs-and-tasks.md#mus-spec-12-1227c) | Several equal leads, a paused chosen lead or a reporting loop refuse to guess. | [`equal leads, a missing top lead and a reporting loop refuse to guess and say what to do`](../../../packages/agent-app/tests/hierarchy-delegation.test.ts) |
+| [MUS-SPEC-12-1227D](12-projects-orgs-and-tasks.md#mus-spec-12-1227d) | When the top of the tree is held, the refusal names who to resume. | [`with the top of the tree paused or revoked, the request is refused and the reason names who to resume`](../../../packages/agent-app/tests/hierarchy-delegation.test.ts) |
+| [MUS-SPEC-12-1227E](12-projects-orgs-and-tasks.md#mus-spec-12-1227e) | A lead without assign permission or an unavailable model cannot dispatch. | [`a lead whose assign permission was revoked cannot dispatch, and an unavailable lead model stops before any child starts`](../../../packages/agent-app/tests/hierarchy-delegation.test.ts) |
+| [MUS-SPEC-12-1227F](12-projects-orgs-and-tasks.md#mus-spec-12-1227f) | Every delegated task states its owner, purpose, scope and return. | [`every delegated task states its owner, purpose, scope, expected result, budget, revision, evidence and return destination`](../../../packages/agent-app/tests/hierarchy-delegation.test.ts) |
+| [MUS-SPEC-12-1227G](12-projects-orgs-and-tasks.md#mus-spec-12-1227g) | A failed, paused or own reviewer is never replaced by the implementer. | [`an unavailable, paused or silent reviewer escalates to a person and the implementer never reviews its own work`](../../../packages/agent-app/tests/hierarchy-delegation.test.ts) |
+| [MUS-SPEC-12-1227H](12-projects-orgs-and-tasks.md#mus-spec-12-1227h) | A verdict applies once and only to the revision that was reviewed. | [`a verdict is applied once: a repeated decision is refused, and an approval of work edited during review is not accepted`](../../../packages/agent-app/tests/hierarchy-delegation.test.ts) |
+| [MUS-SPEC-12-1227I](12-projects-orgs-and-tasks.md#mus-spec-12-1227i) | An exhausted project budget stops new requests and tells waiting managers. | [`when the project budget is spent, a new request is refused with what to change, and a manager waiting on a gated report is told instead of left hanging`](../../../packages/agent-app/tests/hierarchy-delegation.test.ts) |
+| [MUS-SPEC-12-1227J](12-projects-orgs-and-tasks.md#mus-spec-12-1227j) | A specialist that cannot start is reported to its manager, not retried forever. | [`a specialist whose model is unavailable is refused at hand-off and the manager reports the blocker to the next level`](../../../packages/agent-app/tests/hierarchy-delegation.test.ts) |
+| [MUS-SPEC-12-1227K](12-projects-orgs-and-tasks.md#mus-spec-12-1227k) | A hire cannot exceed the agent that proposed it. | [`an agent that proposes a hire cannot widen access: the hire holds the proposer’s permission ceiling and folders, and a revision keeps them`](../../../packages/agent-app/tests/hierarchy-delegation.test.ts) |
+| [MUS-SPEC-12-1227L](12-projects-orgs-and-tasks.md#mus-spec-12-1227l) | Disagreement between specialists keeps names and sources. | [`two specialists citing the same source with different numbers stay separate and named; identical findings are stated once with every author`](../../../packages/agent-app/tests/hierarchy-delegation.test.ts) |
 
 ### Hand-back of a plain folder
 
@@ -1065,4 +1077,136 @@ Boundaries:
 - Test: `packages/agent-app/tests/finance-delegation.test.ts::an untagged 50 ordered / 46 received message goes to the lead, runs two checks in parallel and reports one variance`
 - Environment: Real agent service and SQLite on a temporary data directory with a scripted provider; no model or network.
 - Known gaps: Scripted replies, so it proves routing, parallelism and joining, not model judgement. The desktop runtime keeps its own tickets; the PostgreSQL chain is covered by MUS-SPEC-13-1087D.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1227a"></a>
+#### MUS-SPEC-12-1227A: an untagged request reaches the top lead, fans out through two branches, and every join waits for all of its children
+
+- Precondition: CEO→CTO/CFO→lead→specialist with a scripted provider; two branches have several specialists and joins.
+- Action: Send an untagged request to the project chat.
+- Expected result: The CEO is chosen, both branches run in parallel read-only, each manager gets one Report back only after all of its children return, and the CEO answers once; repeating the request starts nothing.
+- Test: `packages/agent-app/tests/hierarchy-delegation.test.ts::an untagged request reaches the top lead, fans out through two branches, and every join waits for all of its children`
+- Environment: Real agent service and SQLite on a temporary data directory with a scripted provider; no account, model or network.
+- Known gaps: Scripted replies prove routing, parallelism and joins, not model judgement. Desktop SQLite runtime only; the hosted PostgreSQL chain does not run this group workflow.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1227b"></a>
+#### MUS-SPEC-12-1227B: a manager cannot skip a level: a CEO naming a specialist two levels down is refused and the specialist never runs
+
+- Precondition: The same tree.
+- Action: The CEO names a specialist that does not report to it.
+- Expected result: The hand-off is refused with a reason and the specialist never starts.
+- Test: `packages/agent-app/tests/hierarchy-delegation.test.ts::a manager cannot skip a level: a CEO naming a specialist two levels down is refused and the specialist never runs`
+- Environment: Real agent service and SQLite on a temporary data directory with a scripted provider; no account, model or network.
+- Known gaps: Scripted provider; SQLite runtime only.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1227c"></a>
+#### MUS-SPEC-12-1227C: equal leads, a missing top lead and a reporting loop refuse to guess and say what to do
+
+- Precondition: Teams with equal roots, a paused preferred lead, and a loop.
+- Action: Send an untagged request.
+- Expected result: The request is refused with an action (choose a lead in Project team, fix who reports to whom); no task is created and the provider is not called.
+- Test: `packages/agent-app/tests/hierarchy-delegation.test.ts::equal leads, a missing top lead and a reporting loop refuse to guess and say what to do`
+- Environment: Real agent service and SQLite on a temporary data directory with a scripted provider; no account, model or network.
+- Known gaps: The message names the screen to use; there is no UI test of that screen here.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1227d"></a>
+#### MUS-SPEC-12-1227D: with the top of the tree paused or revoked, the request is refused and the reason names who to resume
+
+- Precondition: A CEO who is paused or revoked.
+- Action: Send an untagged request.
+- Expected result: The request is refused and the reason names the held member and says to resume, restore or approve them or add an agent. Nobody else is silently chosen.
+- Test: `packages/agent-app/tests/hierarchy-delegation.test.ts::with the top of the tree paused or revoked, the request is refused and the reason names who to resume`
+- Environment: Real agent service and SQLite on a temporary data directory with a scripted provider; no account, model or network.
+- Known gaps: SQLite runtime only.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1227e"></a>
+#### MUS-SPEC-12-1227E: a lead whose assign permission was revoked cannot dispatch, and an unavailable lead model stops before any child starts
+
+- Precondition: A lead with each condition.
+- Action: Send an untagged request, or let the lead answer with a hand-off.
+- Expected result: An unavailable model is refused before anything is created and names the model and where to change it. A lead without permission is blocked with a message naming the missing permission; no child starts.
+- Test: `packages/agent-app/tests/hierarchy-delegation.test.ts::a lead whose assign permission was revoked cannot dispatch, and an unavailable lead model stops before any child starts`
+- Environment: Real agent service and SQLite on a temporary data directory with a scripted provider; no account, model or network.
+- Known gaps: Scripted model catalogue; the real provider list is not exercised.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1227f"></a>
+#### MUS-SPEC-12-1227F: every delegated task states its owner, purpose, scope, expected result, budget, revision, evidence and return destination
+
+- Precondition: A lead delegates to a specialist.
+- Action: Read the child task and its group rows.
+- Expected result: Owner, purpose (title), acceptance, read-only scope, parent, revision, evidence, attempts, dependencies and a run budget exist. The return destination is stored only in the group tables.
+- Test: `packages/agent-app/tests/hierarchy-delegation.test.ts::every delegated task states its owner, purpose, scope, expected result, budget, revision, evidence and return destination`
+- Environment: Real agent service and SQLite on a temporary data directory with a scripted provider; no account, model or network.
+- Known gaps: There is no structured expiry or expected-result field and group children carry no dependencies; these are recorded in GAPS.md, not added.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1227g"></a>
+#### MUS-SPEC-12-1227G: an unavailable, paused or silent reviewer escalates to a person and the implementer never reviews its own work
+
+- Precondition: A policy with an agent review stage.
+- Action: Submit work for review under each reviewer condition.
+- Expected result: The stage goes to a person with the reason. The task owner never reviews and no other agent is substituted.
+- Test: `packages/agent-app/tests/hierarchy-delegation.test.ts::an unavailable, paused or silent reviewer escalates to a person and the implementer never reviews its own work`
+- Environment: Real agent service and SQLite on a temporary data directory with a scripted provider; no account, model or network.
+- Known gaps: Scripted reviewer replies.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1227h"></a>
+#### MUS-SPEC-12-1227H: a verdict is applied once: a repeated decision is refused, and an approval of work edited during review is not accepted
+
+- Precondition: An agent review is in flight.
+- Action: Decide twice; edit the task during the review and then approve.
+- Expected result: The second decision is refused. A verdict for an older revision is not applied; the stage goes to a person with a message naming both revisions.
+- Test: `packages/agent-app/tests/hierarchy-delegation.test.ts::a verdict is applied once: a repeated decision is refused, and an approval of work edited during review is not accepted`
+- Environment: Real agent service and SQLite on a temporary data directory with a scripted provider; no account, model or network.
+- Known gaps: There is no UI for “send back for new review”.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1227i"></a>
+#### MUS-SPEC-12-1227I: when the project budget is spent, a new request is refused with what to change, and a manager waiting on a gated report is told instead of left hanging
+
+- Precondition: A 1,000-token monthly budget and a delegation in flight.
+- Action: Let spend pass the budget, then send another request.
+- Expected result: Running work finishes, the gated report does not start, the person sees a blocked reply naming the budget, and a new request is refused with “Raise the budget”.
+- Test: `packages/agent-app/tests/hierarchy-delegation.test.ts::when the project budget is spent, a new request is refused with what to change, and a manager waiting on a gated report is told instead of left hanging`
+- Environment: Real agent service and SQLite on a temporary data directory with a scripted provider; no account, model or network.
+- Known gaps: Spend is read from the turn ledger, written after a run settles, so a child can start inside that short lag; the stop is bounded, not instant.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1227j"></a>
+#### MUS-SPEC-12-1227J: a specialist whose model is unavailable is refused at hand-off and the manager reports the blocker to the next level
+
+- Precondition: A lead delegates to an unavailable specialist and an available one.
+- Action: Run the delegation.
+- Expected result: The unavailable specialist never runs; the lead gets one Report back naming it and the working specialist’s result.
+- Test: `packages/agent-app/tests/hierarchy-delegation.test.ts::a specialist whose model is unavailable is refused at hand-off and the manager reports the blocker to the next level`
+- Environment: Real agent service and SQLite on a temporary data directory with a scripted provider; no account, model or network.
+- Known gaps: Only budget and “choose a model” refusals are converted; other start failures keep the existing three-strikes breaker.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1227k"></a>
+#### MUS-SPEC-12-1227K: an agent that proposes a hire cannot widen access: the hire holds the proposer’s permission ceiling and folders, and a revision keeps them
+
+- Precondition: A proposer with a read-only ceiling and one folder.
+- Action: Propose a hire, then revise the proposal.
+- Expected result: The hire has the same ceiling and folders.
+- Test: `packages/agent-app/tests/hierarchy-delegation.test.ts::an agent that proposes a hire cannot widen access: the hire holds the proposer’s permission ceiling and folders, and a revision keeps them`
+- Environment: Real agent service and SQLite on a temporary data directory with a scripted provider; no account, model or network.
+- Known gaps: The proposer’s containment setting is not copied (recorded in GAPS.md).
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1227l"></a>
+#### MUS-SPEC-12-1227L: two specialists citing the same source with different numbers stay separate and named; identical findings are stated once with every author
+
+- Precondition: Four specialists; two disagree and two agree.
+- Action: Run the delegation.
+- Expected result: The Report back lists each disagreeing specialist separately with their own text; identical findings are stated once with all authors.
+- Test: `packages/agent-app/tests/hierarchy-delegation.test.ts::two specialists citing the same source with different numbers stay separate and named; identical findings are stated once with every author`
+- Environment: Real agent service and SQLite on a temporary data directory with a scripted provider; no account, model or network.
+- Known gaps: The runtime preserves text and authors; it does not judge which number is right.
 - Evidence: UNVERIFIED
