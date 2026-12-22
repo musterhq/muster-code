@@ -21,7 +21,7 @@
   "devDependencies": {
     "@types/node": "26.6.6",
     "esbuild": "0.28.2",
-    "tsc-rs": "0.8.0",
+    "tsc-rs": "0.9.0",
     "typescript": "7.0.2",
     "@types/pg": "8.23.1"
   },
