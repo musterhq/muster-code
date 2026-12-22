@@ -65,6 +65,11 @@ Boundaries:
 | [MUS-SPEC-09-1228D](09-browser-and-previews.md#mus-spec-09-1228d) | Only the PDF loads, with its name and type; every other request is refused and the outside file’s contents appear nowhere; the file reaches the input with a change event; a chat with no workspace folder cannot upload. | [`file upload puts only files from the chat workspace into a file input`](../../../packages/agent-app/tests/browser-form-writing.test.ts) |
 | [MUS-SPEC-09-1228E](09-browser-and-previews.md#mus-spec-09-1228e) | Dialogs are answered in the page itself and the native ones never open; accept returns true and the prompt text, dismiss returns false and null; status lists each question without changing the policy; an unknown action is an error. | [`browser_handle_dialog answers alert, confirm and prompt the page raises, and reports what it saw`](../../../packages/agent-app/tests/browser-form-writing.test.ts) |
 | [MUS-SPEC-09-1228F](09-browser-and-previews.md#mus-spec-09-1228f) | The page receives a move, a press, several moves and a release, in that order; a missing target is an error. | [`browser_drag presses on one element, moves, and releases on another with trusted input`](../../../packages/agent-app/tests/browser-form-writing.test.ts) |
+| [MUS-SPEC-09-1245A](09-browser-and-previews.md#mus-spec-09-1245a) | The spot and width are read back for this window only; a bad record is ignored and the preview starts inline. Nothing snaps the view back or moves it. | [`a placed preview is kept for this window across a reload, and a bad record is ignored`](../../../packages/agent-app/tests/pip-layout.test.ts) |
+| [MUS-SPEC-09-1245B](09-browser-and-previews.md#mus-spec-09-1245b) | The top-left stays put, the width stays within 200–640px and inside the window, and the aspect ratio is kept. | [`resizing keeps the top-left where it is, stays within the width limits and inside the window`](../../../packages/agent-app/tests/pip-layout.test.ts) |
+| [MUS-SPEC-09-1245C](09-browser-and-previews.md#mus-spec-09-1245c) | The view is placed at the saved spot and width without moving, and it does not snap to its inline position. | [`a preview parked by the user is back in the same spot and size after the window reloads, and stays there`](../../../packages/agent-app/tests/pip-placement-dom.tsx) |
+| [MUS-SPEC-09-1245D](09-browser-and-previews.md#mus-spec-09-1245d) | The handle is a labelled slider; each key changes the width by 16px (64px with Shift) within the limits, and the new width is saved. | [`a placed preview has a resize handle: the arrow keys widen and narrow it within limits, and the size is kept`](../../../packages/agent-app/tests/pip-placement-dom.tsx) |
+| [MUS-SPEC-09-1245E](09-browser-and-previews.md#mus-spec-09-1245e) | The saved placement is cleared and the handle is gone. | [`returning the preview to the chat forgets the kept spot`](../../../packages/agent-app/tests/pip-placement-dom.tsx) |
 
 ### Page background
 
@@ -622,3 +627,60 @@ Boundaries:
 - Environment: Node test runner; a fake input sink; no Electron.
 - Known gaps: Whether a real drag-and-drop library reacts to these events is not proven.
 - Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/browser-form-writing.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit 58c48218b7538232beea0597a5d295681db4b368
+
+### Fixes from the handoff review (1245)
+
+<a id="mus-spec-09-1245a"></a>
+#### MUS-SPEC-09-1245A: A placed preview is kept for this window across a reload, and a bad record is ignored
+
+- Precondition: A live view has been dropped at a chosen spot in the window.
+- Action: Save the placement, reload, and also try corrupt, partial and out-of-range records.
+- Expected result: The spot and width are read back for this window only; a bad record is ignored and the preview starts inline. Nothing snaps the view back or moves it.
+- Test: `packages/agent-app/tests/pip-layout.test.ts::a placed preview is kept for this window across a reload, and a bad record is ignored`
+- Environment: Node test with an in-memory session store.
+- Known gaps: Session storage only: a new window starts inline.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-09-1245b"></a>
+#### MUS-SPEC-09-1245B: Resizing keeps the top-left where it is, stays within the width limits and inside the window
+
+- Precondition: A placed live view.
+- Action: Resize by a horizontal drag from its corner, including past both limits and past the window edge.
+- Expected result: The top-left stays put, the width stays within 200–640px and inside the window, and the aspect ratio is kept.
+- Test: `packages/agent-app/tests/pip-layout.test.ts::resizing keeps the top-left where it is, stays within the width limits and inside the window`
+- Environment: Node test of the pure resize rule.
+- Known gaps: None.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-09-1245c"></a>
+#### MUS-SPEC-09-1245C: A preview parked by the user is back in the same spot and size after the window reloads, and stays there
+
+- Precondition: A saved placement exists and the same live view reappears after a reload.
+- Action: Render the live view and wait past the anchor poll.
+- Expected result: The view is placed at the saved spot and width without moving, and it does not snap to its inline position.
+- Test: `packages/agent-app/tests/pip-placement-dom.tsx::a preview parked by the user is back in the same spot and size after the window reloads, and stays there`
+- Environment: Node and linkedom: the real component with seeded session storage.
+- Known gaps: Pointer dragging is confirmed in the isolated app.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-09-1245d"></a>
+#### MUS-SPEC-09-1245D: A placed preview has a resize handle: the arrow keys widen and narrow it within limits, and the size is kept
+
+- Precondition: A placed live view.
+- Action: Focus the handle and press the arrow keys, with and without Shift.
+- Expected result: The handle is a labelled slider; each key changes the width by 16px (64px with Shift) within the limits, and the new width is saved.
+- Test: `packages/agent-app/tests/pip-placement-dom.tsx::a placed preview has a resize handle: the arrow keys widen and narrow it within limits, and the size is kept`
+- Environment: Node and linkedom: the real component and its handle.
+- Known gaps: Pointer resizing is confirmed in the isolated app.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-09-1245e"></a>
+#### MUS-SPEC-09-1245E: Returning the preview to the chat forgets the kept spot
+
+- Precondition: A placed live view with a saved placement.
+- Action: Return the preview to the chat.
+- Expected result: The saved placement is cleared and the handle is gone.
+- Test: `packages/agent-app/tests/pip-placement-dom.tsx::returning the preview to the chat forgets the kept spot`
+- Environment: Node and linkedom: the real component.
+- Known gaps: None.
+- Evidence: UNVERIFIED

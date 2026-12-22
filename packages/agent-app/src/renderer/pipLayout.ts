@@ -76,3 +76,36 @@ export function savePipCorner(corner: PipCorner): void {
     try { storage?.setItem(CORNER_KEY, corner); } catch {}
   }
 }
+
+// ---------------------------------------------------------------- free placement: kept across a reload, and resizable
+/** Where the user left the cluster, and how wide: kept for this window so a reload does not throw it back to the summary card. */
+export interface PipPlacement {x: number; y: number; width: number}
+export const PIP_MIN_WIDTH = 200, PIP_MAX_WIDTH = 640;
+/** The widest the cluster may be in a window of this width, never below the minimum. */
+export const clampPipWidth = (width: number, windowWidth: number): number =>
+  Math.round(Math.min(Math.max(PIP_MIN_WIDTH, finite(width, PIP_MIN_WIDTH)), Math.min(PIP_MAX_WIDTH, Math.max(PIP_MIN_WIDTH, finite(windowWidth, PIP_MAX_WIDTH) - 2 * PIP_MARGIN))));
+/** A resize drag from the bottom-right handle: the top-left stays where it is, the width follows the pointer, and the result stays inside the window. */
+export function resizePipPlacement(start: PipPlacement, dx: number, heightOf: (width: number) => number, bounds: PipRect): PipPlacement {
+  const width = clampPipWidth(start.width + finite(dx), bounds.width);
+  const at = clampPipPosition({x: start.x, y: start.y}, {width, height: heightOf(width)}, bounds, 0, 0);
+  return {...at, width};
+}
+const PLACEMENT_KEY = 'muster.pipPlacement';
+/** Per window only (sessionStorage survives a reload but not a new window): a new window starts at the summary card. */
+export function parsePipPlacement(value: unknown): PipPlacement | undefined {
+  let raw: unknown = value;
+  if (typeof value === 'string') { try { raw = JSON.parse(value); } catch { return undefined; } }
+  if (!raw || typeof raw !== 'object') return undefined;
+  const {x, y, width} = raw as Record<string, unknown>;
+  return typeof x === 'number' && typeof y === 'number' && typeof width === 'number' && Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(width) && width >= PIP_MIN_WIDTH && width <= PIP_MAX_WIDTH
+    ? {x: Math.round(x), y: Math.round(y), width: Math.round(width)} : undefined;
+}
+export function loadPipPlacement(): PipPlacement | undefined {
+  try { return typeof sessionStorage === 'undefined' ? undefined : parsePipPlacement(sessionStorage.getItem(PLACEMENT_KEY)); } catch { return undefined; }
+}
+export function savePipPlacement(placement: PipPlacement): void {
+  try { if (typeof sessionStorage !== 'undefined') sessionStorage.setItem(PLACEMENT_KEY, JSON.stringify(placement)); } catch {}
+}
+export function clearPipPlacement(): void {
+  try { if (typeof sessionStorage !== 'undefined') sessionStorage.removeItem(PLACEMENT_KEY); } catch {}
+}

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {SPRING,clampPipPosition,exceedsDragThreshold,nearestPipCorner,orderByRaise,parsePipCorner,pipCornerOrigin,raiseKey,settlePipDrop,springSettled,springStep,type SpringState} from '../src/renderer/pipLayout.ts';
+import {PIP_MAX_WIDTH,PIP_MIN_WIDTH,SPRING,clampPipPosition,clampPipWidth,clearPipPlacement,loadPipPlacement,parsePipPlacement,resizePipPlacement,savePipPlacement,exceedsDragThreshold,nearestPipCorner,orderByRaise,parsePipCorner,pipCornerOrigin,raiseKey,settlePipDrop,springSettled,springStep,type SpringState} from '../src/renderer/pipLayout.ts';
 import {dockedSessions,orderPipSources,raiseSession,computerUi,sessionKey,sessionTabId,type PipSource} from '../src/renderer/computerUse.ts';
 
 const bounds={left:0,top:0,width:1000,height:700},size={width:280,height:190};
@@ -63,4 +63,31 @@ test('no double visibility: a session whose tab is on screen is docked, every ot
   assert.deepEqual([...dockedSessions(cards,'browser:agent-c')],[sessionKey(page)]);
   // Closing the tab returns the session to its PiP.
   assert.equal(dockedSessions(cards,undefined).size,0);
+});
+
+// Spec: MUS-SPEC-09-1245A (docs/spec/clauses/09-browser-and-previews.md#mus-spec-09-1245a)
+test('a placed preview is kept for this window across a reload, and a bad record is ignored',()=>{
+  const store=new Map<string,string>();
+  (globalThis as any).sessionStorage={getItem:(key:string)=>store.get(key)??null,setItem:(key:string,value:string)=>{store.set(key,String(value));},removeItem:(key:string)=>{store.delete(key);}};
+  try{
+    assert.equal(loadPipPlacement(),undefined,'nothing saved yet');
+    savePipPlacement({x:321,y:123,width:360});
+    assert.deepEqual(loadPipPlacement(),{x:321,y:123,width:360},'the same spot comes back after a reload');
+    clearPipPlacement();assert.equal(loadPipPlacement(),undefined,'returning to chat forgets it');
+    for(const bad of ['not json','{"x":1}','{"x":"a","y":2,"width":300}',`{"x":1,"y":2,"width":${PIP_MAX_WIDTH+1}}`,`{"x":1,"y":2,"width":${PIP_MIN_WIDTH-1}}`,'null','[]'])assert.equal(parsePipPlacement(bad),undefined,bad);
+  }finally{delete (globalThis as any).sessionStorage;}
+});
+
+// Spec: MUS-SPEC-09-1245B (docs/spec/clauses/09-browser-and-previews.md#mus-spec-09-1245b)
+test('resizing keeps the top-left where it is, stays within the width limits and inside the window',()=>{
+  const heightOf=(width:number)=>Math.round(width*0.625);
+  const start={x:300,y:200,width:280};
+  assert.deepEqual(resizePipPlacement(start,100,heightOf,bounds),{x:300,y:200,width:380});
+  assert.equal(resizePipPlacement(start,-500,heightOf,bounds).width,PIP_MIN_WIDTH,'never below the minimum');
+  assert.equal(resizePipPlacement(start,5000,heightOf,{...bounds,width:2000}).width,PIP_MAX_WIDTH,'never above the maximum');
+  // Near the window edge the wider cluster is pulled back in, not cut off.
+  const edge=resizePipPlacement({x:700,y:560,width:280},200,heightOf,bounds);
+  assert.ok(edge.x+edge.width<=bounds.width&&edge.y+heightOf(edge.width)<=bounds.height,'inside the window');
+  assert.equal(clampPipWidth(Number.NaN,1000),PIP_MIN_WIDTH);
+  assert.equal(clampPipWidth(900,500),500-24,'a narrow window caps the width with its margins');
 });
