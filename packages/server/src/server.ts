@@ -12,6 +12,8 @@ import { AuditLog } from './audit.ts';
 import { RemoteAgents, waitSeconds } from './agents/remote.ts';
 import { Challenges } from './auth/challenges.ts';
 import { workerGateway } from './worker-gateway.ts';
+import { CredentialDoorGuard } from './abuse-guard.ts';
+import { DEFAULT_COLLECT, type CollectOptions } from './connectors/collect.ts';
 import { hostAllowed, isLoopback, paths, validateBind, writeConfig, type Paths, type ServerConfig } from './config.ts';
 import { ConnectorRegistry, type TurnRunner } from './connectors/registry.ts';
 import { HostedMcp } from './mcp-hosted/broker.ts';
@@ -43,6 +45,12 @@ export function resolveRendererDir(runtimeDir: string): string {
 const TYPES: Record<string, string> = { '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.html': 'text/html; charset=utf-8',
   '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.json': 'application/json', '.map': 'application/json', '.wasm': 'application/wasm', '.txt': 'text/plain; charset=utf-8' };
 const COOKIE = 'muster_session';
+/** One sender's rapid chat messages in a thread become one turn: 1.5 s quiet, 8 s at most. MUSTER_SERVER_CONNECTOR_COLLECT_MS sets the quiet gap; 0 turns it off. */
+function collectOptions(): CollectOptions {
+  const raw = process.env.MUSTER_SERVER_CONNECTOR_COLLECT_MS;
+  const quiet = raw === undefined || raw === '' || !Number.isFinite(Number(raw)) ? DEFAULT_COLLECT.quietMs : Math.max(0, Math.min(10_000, Math.floor(Number(raw))));
+  return { ...DEFAULT_COLLECT, quietMs: quiet, maxWaitMs: Math.max(DEFAULT_COLLECT.maxWaitMs, quiet) };
+}
 const MAX_RPC_BODY = 48 * 1024 * 1024, MAX_AUTH_BODY = 16 * 1024, MAX_HOOK_BODY = 2 * 1024 * 1024;
 
 interface Client { conn: WsConnection; principal: Principal; view?: AccessView; viewVersion: number }
@@ -67,6 +75,7 @@ export class MusterServer {
   notifications!: NotificationBridge;
   runtime: RuntimeHost | null = null;
   registry!: ConnectorRegistry;
+  private readonly doors = new CredentialDoorGuard();
   hostedMcp!: HostedMcp;
   /** Opened by the runtime for a person's private turn or watch; the HTTP route below lets that run use the person's connected services. */
   hostedRuns!: HostedRunGateway;
@@ -106,7 +115,7 @@ export class MusterServer {
       } });
     this.hostedRuns = new HostedRunGateway({ mcp: this.hostedMcp, store: this.store, audit: this.audit });
     this.connectedServices = new RunConnectedServices({ mcp: this.hostedMcp, runs: this.hostedRuns, store: this.store, chats: () => this.runtime?.cachedSnapshot().chats ?? [] });
-    this.registry = new ConnectorRegistry({ store: this.store, secrets: this.secrets, audit: this.audit, runner: null, publicUrl: () => this.publicUrl(), log: this.log });
+    this.registry = new ConnectorRegistry({ store: this.store, secrets: this.secrets, audit: this.audit, runner: null, publicUrl: () => this.publicUrl(), log: this.log, collect: collectOptions() });
   }
 
   /** The configured public URL, or this server's own URL only when it listens on loopback. Never guessed from request headers. */
@@ -136,7 +145,7 @@ export class MusterServer {
       const initial = await this.runtime.snapshot(true);
       await this.store.hostedTasks?.reconcile(initial.projects.map(project => project.id));
       this.runtime.subscribe(event => { this.agents.notify(event as { type: string; projectId?: unknown }); this.notifications.touch(event as { type: string; projectId?: unknown }); this.fanOut(event); });
-      this.registry = new ConnectorRegistry({ store: this.store, secrets: this.secrets, audit: this.audit, runner: this.turnRunner(), publicUrl: () => this.publicUrl(), log: this.log });
+      this.registry = new ConnectorRegistry({ store: this.store, secrets: this.secrets, audit: this.audit, runner: this.turnRunner(), publicUrl: () => this.publicUrl(), log: this.log, collect: collectOptions() });
     }
     this.accounts.on('user-revoked', (userId: string) => { this.hostedRuns.closeUser(userId); void this.hostedMcp.reconcile(userId).catch(() => undefined); });
     this.accounts.on('user-revoked', (userId: string) => this.closeClients(c => c.principal.user.id === userId, 'Your access to this Muster Server was revoked.'));
@@ -167,7 +176,7 @@ export class MusterServer {
   async reload(): Promise<void> {
     this.log('reloading (SIGHUP)');
     await this.registry.stopAll();
-    this.registry = new ConnectorRegistry({ store: this.store, secrets: this.secrets, audit: this.audit, runner: this.runtime ? this.turnRunner() : null, publicUrl: () => this.publicUrl(), log: this.log });
+    this.registry = new ConnectorRegistry({ store: this.store, secrets: this.secrets, audit: this.audit, runner: this.runtime ? this.turnRunner() : null, publicUrl: () => this.publicUrl(), log: this.log, collect: collectOptions() });
     await this.registry.startAll();
     this.accessVersion++;
     await this.revalidateClients();
@@ -416,7 +425,14 @@ export class MusterServer {
     if (path.startsWith('/hooks/') && req.method === 'POST') {
       const [, , type, publicId] = path.split('/');
       const body = await this.body(req, MAX_HOOK_BODY);
-      const out = await this.registry.webhook(String(type), String(publicId), { headers: req.headers, body });
+      // A signed webhook cannot be told from a forged one before the adapter checks the signature, so a source that already failed repeatedly against this
+      // connector is shed first; a delivery that passes clears its count.
+      const source = this.clientIp(req), hookId = String(publicId);
+      const held = this.doors.waiting('hook', source, hookId);
+      if (held) { res.setHeader('retry-after', String(held)); return this.json(res, 429, { ok: false, error: 'Too many rejected requests from this address. Try again later.', code: 'rate-limited' }); }
+      const out = await this.registry.webhook(String(type), hookId, { headers: req.headers, body });
+      if (out.status === 401 || out.status === 403 || out.status === 404) { const wait = this.doors.rejected('hook', source, hookId); if (wait) res.setHeader('retry-after', String(wait)); }
+      else if (out.status < 300) this.doors.accepted('hook', source, hookId);
       res.writeHead(out.status, { 'content-type': out.contentType ?? 'text/plain' }); res.end(out.body); return;
     }
     if (path === '/api/auth/login' && req.method === 'POST') {
@@ -467,14 +483,19 @@ export class MusterServer {
         const b = await this.jsonBody(req, 300 * 1024);
         // The whole body goes to the gateway: it refuses any field that names a person, workspace or credential instead of quietly ignoring it.
         const value = runMcp[1] === 'tools' ? await this.hostedRuns.tools(token, b as never) : await this.hostedRuns.call(token, b as never);
+        this.doors.accepted('run', this.clientIp(req), token);
         return this.json(res, 200, { ok: true, value });
       } catch (error) {
         if (error instanceof PolicyError) throw error;
         const message = error instanceof Error ? error.message : 'Request failed.';
+        if (/ended or expired/.test(message)) {
+          const wait = this.doors.rejected('run', this.clientIp(req), token);
+          if (wait) { res.setHeader('retry-after', String(wait)); return this.json(res, 429, { ok: false, error: 'Too many rejected run tokens from this address. Try again later.', code: 'rate-limited' }); }
+        }
         return this.json(res, /ended or expired/.test(message) ? 401 : 403, { ok: false, error: message, code: /ended or expired/.test(message) ? 'run-ended' : 'forbidden' });
       }
     }
-    if (path.startsWith('/worker/v1/')) return workerGateway(this.store.hostedWorkers, req, res);
+    if (path.startsWith('/worker/v1/')) return workerGateway(this.store.hostedWorkers, req, res, { guard: this.doors, source: () => this.clientIp(req) });
     if (path === '/login' || /^\/invite\/[A-Za-z0-9_-]{10,200}$/.test(path)) return this.serveFile(res, join(this.webDir, 'login.html'), "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
     if (/^\/connect\/[A-Za-z0-9_-]{10,100}$/.test(path)) return this.serveFile(res, join(this.webDir, 'connect.html'), "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
     if (path === '/auth.css' || path === '/auth.js' || path === '/connect.js') return this.serveFile(res, join(this.webDir, path.slice(1)));

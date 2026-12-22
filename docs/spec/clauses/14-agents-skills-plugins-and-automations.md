@@ -150,6 +150,12 @@ Boundaries:
 | [MUS-SPEC-14-1228F](14-agents-skills-plugins-and-automations.md#mus-spec-14-1228f) | Its tabs close and its storage, cache, auth cache and saved sessions are cleared; the other agent's tab and cookies are untouched; an invalid profile id is refused. | [`removing an agent erases only its own profile: its tabs close, its storage, cache and saved sessions go, the other agent keeps everything`](../../../packages/agent-app/tests/agent-browser-profile-1228.test.ts) |
 | [MUS-SPEC-14-1228G](14-agents-skills-plugins-and-automations.md#mus-spec-14-1228g) | Only the project the member can write to can be routed; viewer and no-grant projects, org scope and another person's connector are all refused. | [`nobody can register a wake route into a project they cannot write to, or manage another person’s connector`](../../../packages/server/tests/connector-wake-scope-1228.test.ts) |
 | [MUS-SPEC-14-1228H](14-agents-skills-plugins-and-automations.md#mus-spec-14-1228h) | A wake lands only in the routed project and agent for the linked writer; a linked member without write access, and a stranger, start nothing; disabling stops wakes at once and re-enabling replays nothing; losing the grant or removing the connector stops the next message. | [`a wake lands only in the routed project and agent for the linked owner; pause, removal and lost access stop delivery at once, with no catch-up flood`](../../../packages/server/tests/connector-wake-scope-1228.test.ts) |
+| [MUS-SPEC-14-1233A](14-agents-skills-plugins-and-automations.md#mus-spec-14-1233a) | The duplicate starts no second turn and is noted as duplicate-ignored (also after the restart); a new id runs; old records are pruned after the retention window and the table stays bounded. | [`a redelivered chat message never runs a second turn, and the record survives a restart`](../../../packages/server/tests/connector-hardening-1233.test.ts) |
+| [MUS-SPEC-14-1233B](14-agents-skills-plugins-and-automations.md#mus-spec-14-1233b) | A bot message is held with a visible bot-held reason (and the command that allows it) unless the route allows bots; the loop stops at the hop cap of 4 with a bot-blocked reason, a human message resets it, a fast pair cools down for five minutes, and a refusal is never sent to a bot. | [`a bot message wakes an agent only through a route that allows bots, and says why when it does not`](../../../packages/server/tests/connector-hardening-1233.test.ts) |
+| [MUS-SPEC-14-1233C](14-agents-skills-plugins-and-automations.md#mus-spec-14-1233c) | The burst beyond the bucket is shed with a rate-limited event and one notice reply, the sender may send again after the refill, and the other sender is unaffected. | [`one sender cannot flood a connector: a token bucket sheds the burst, one notice is sent, and others are unaffected`](../../../packages/server/tests/connector-hardening-1233.test.ts) |
+| [MUS-SPEC-14-1233D](14-agents-skills-plugins-and-automations.md#mus-spec-14-1233d) | The messages run as one turn after the quiet gap; the maximum wait and the cap release a batch; zero turns collecting off; a shutdown never leaves a waiter hanging. | [`rapid messages from one sender in one thread become one turn after a quiet gap, with a max wait and a cap`](../../../packages/server/tests/connector-hardening-1233.test.ts) |
+| [MUS-SPEC-14-1233E](14-agents-skills-plugins-and-automations.md#mus-spec-14-1233e) | The text sits between fixed untrusted-message markers after a fixed instruction line; template tokens, control, zero-width and bidirectional characters are removed; the text cannot close its own block; ordinary text is unchanged. This is defence in depth, not a guarantee. | [`chat text reaches the agent as a labelled untrusted block with template tokens and control characters removed`](../../../packages/server/tests/connector-hardening-1233.test.ts) |
+| [MUS-SPEC-14-1233F](14-agents-skills-plugins-and-automations.md#mus-spec-14-1233f) | The stored sender and excerpt have the structure removed and keep their words; ordinary text is stored unchanged. | [`inbox text loses template tokens, control and hidden characters before it is stored; ordinary text is unchanged`](../../../packages/agent-app/tests/assistant-inbox-untrusted-1233.test.ts) |
 
 <a id="mus-spec-14-1031a"></a>
 #### MUS-SPEC-14-1031A: host refusal returns an inbox event to pending for a later drain
@@ -1654,3 +1660,69 @@ An agent can hand a task to a child chat on any provider and model the user has 
 - Environment: In-memory server store, fake connector adapter and scripted turn runner; no workspace, no network.
 - Known gaps: Synthetic fakes only: not proof against a real Gmail, WhatsApp, Mattermost or Chrome account, or a real isolated computer.
 - Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/connector-wake-scope-1228.test.ts; exit 0; 2 passed, 0 failed, 0 skipped; commit f8e3fac77ccefb29e521b0abe7e1962e84d60fa5
+
+<a id="mus-spec-14-1233a"></a>
+#### MUS-SPEC-14-1233A: a redelivered chat message never runs a second turn, and the record survives a restart
+
+- Precondition: A connector with a route and a person who is allowed to write, and a store that is closed and reopened part way through.
+- Action: Deliver one message id twice, deliver it again after a restart, and deliver a message with a new id; age the records past the retention window.
+- Expected result: The duplicate starts no second turn and is noted as duplicate-ignored (also after the restart); a new id runs; old records are pruned after the retention window and the table stays bounded.
+- Test: `packages/server/tests/connector-hardening-1233.test.ts::a redelivered chat message never runs a second turn, and the record survives a restart`
+- Environment: In-memory server store, fake connector adapter, scripted turn runner and an injectable clock; no network, no real chat platform.
+- Known gaps: Delivery is at most once: the id is claimed before the turn, so a crash between the claim and the turn loses that one message rather than running it twice. Synthetic fakes only: adapter bot tagging is not exercised against live Slack, Telegram or Mattermost payloads. Limiters and counters are per process, in memory, and reset on restart.
+- Evidence: local; cd packages/server && PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/connector-hardening-1233.test.ts; exit 0; 11 passed, 0 failed, 0 skipped; commit 0781daa6e995159d926ff8bc076e123921ec5d2d
+
+<a id="mus-spec-14-1233b"></a>
+#### MUS-SPEC-14-1233B: a bot message wakes an agent only through a route that allows bots, and says why when it does not
+
+- Precondition: A route that does not allow bots, one that does (bots=true), and a human who posts between bot messages.
+- Action: Send bot messages with and without a bot-allowing route, run two bots in a loop past four hops, reset with a human message, and send a fast pair of bots.
+- Expected result: A bot message is held with a visible bot-held reason (and the command that allows it) unless the route allows bots; the loop stops at the hop cap of 4 with a bot-blocked reason, a human message resets it, a fast pair cools down for five minutes, and a refusal is never sent to a bot.
+- Test: `packages/server/tests/connector-hardening-1233.test.ts::a bot message wakes an agent only through a route that allows bots, and says why when it does not`
+- Environment: In-memory server store, fake connector adapter, scripted turn runner and an injectable clock; no network, no real chat platform.
+- Known gaps: Synthetic fakes only: adapter bot tagging is not exercised against live Slack, Telegram or Mattermost payloads. Limiters and counters are per process, in memory, and reset on restart. The hop count is per process.
+- Evidence: local; cd packages/server && PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/connector-hardening-1233.test.ts; exit 0; 11 passed, 0 failed, 0 skipped; commit 0781daa6e995159d926ff8bc076e123921ec5d2d
+
+<a id="mus-spec-14-1233c"></a>
+#### MUS-SPEC-14-1233C: one sender cannot flood a connector: a token bucket sheds the burst, one notice is sent, and others are unaffected
+
+- Precondition: A connector with a route and a per-sender bucket of 8 messages refilled at one every five seconds.
+- Action: One sender sends a burst, then waits for a refill; another sender sends at the same time.
+- Expected result: The burst beyond the bucket is shed with a rate-limited event and one notice reply, the sender may send again after the refill, and the other sender is unaffected.
+- Test: `packages/server/tests/connector-hardening-1233.test.ts::one sender cannot flood a connector: a token bucket sheds the burst, one notice is sent, and others are unaffected`
+- Environment: In-memory server store, fake connector adapter, scripted turn runner and an injectable clock; no network, no real chat platform.
+- Known gaps: Synthetic fakes only: adapter bot tagging is not exercised against live Slack, Telegram or Mattermost payloads. Limiters and counters are per process, in memory, and reset on restart. The bucket size is a constructor option, not a per-connector setting.
+- Evidence: local; cd packages/server && PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/connector-hardening-1233.test.ts; exit 0; 11 passed, 0 failed, 0 skipped; commit 0781daa6e995159d926ff8bc076e123921ec5d2d
+
+<a id="mus-spec-14-1233d"></a>
+#### MUS-SPEC-14-1233D: rapid messages from one sender in one thread become one turn after a quiet gap, with a max wait and a cap
+
+- Precondition: Collecting on with a 1.5 second quiet gap, an 8 second maximum wait and a cap of 20, on an injected clock.
+- Action: Send several messages quickly, keep sending past the maximum wait, exceed the cap, switch collecting off, and stop the server with messages waiting.
+- Expected result: The messages run as one turn after the quiet gap; the maximum wait and the cap release a batch; zero turns collecting off; a shutdown never leaves a waiter hanging.
+- Test: `packages/server/tests/connector-hardening-1233.test.ts::rapid messages from one sender in one thread become one turn after a quiet gap, with a max wait and a cap`
+- Environment: In-memory server store, fake connector adapter, scripted turn runner and an injectable clock; no network, no real chat platform.
+- Known gaps: Collecting adds about 1.5 seconds before a turn starts and is configured by environment (MUSTER_SERVER_CONNECTOR_COLLECT_MS), not per connector. Synthetic fakes only: adapter bot tagging is not exercised against live Slack, Telegram or Mattermost payloads. Limiters and counters are per process, in memory, and reset on restart.
+- Evidence: local; cd packages/server && PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/connector-hardening-1233.test.ts; exit 0; 11 passed, 0 failed, 0 skipped; commit 0781daa6e995159d926ff8bc076e123921ec5d2d
+
+<a id="mus-spec-14-1233e"></a>
+#### MUS-SPEC-14-1233E: chat text reaches the agent as a labelled untrusted block with template tokens and control characters removed
+
+- Precondition: Chat text that contains chat-template tokens, instruction markers, control and zero-width characters and a forged end marker.
+- Action: Frame the text for the agent and read the result.
+- Expected result: The text sits between fixed untrusted-message markers after a fixed instruction line; template tokens, control, zero-width and bidirectional characters are removed; the text cannot close its own block; ordinary text is unchanged. This is defence in depth, not a guarantee.
+- Test: `packages/server/tests/connector-hardening-1233.test.ts::chat text reaches the agent as a labelled untrusted block with template tokens and control characters removed`
+- Environment: Node 24, no server.
+- Known gaps: Not a defence against a model that follows injected text anyway: the real controls are the person's project access, the route scope and tool permissions.
+- Evidence: local; cd packages/server && PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/connector-hardening-1233.test.ts; exit 0; 11 passed, 0 failed, 0 skipped; commit 0781daa6e995159d926ff8bc076e123921ec5d2d
+
+<a id="mus-spec-14-1233f"></a>
+#### MUS-SPEC-14-1233F: inbox text loses template tokens, control and hidden characters before it is stored; ordinary text is unchanged
+
+- Precondition: An assistant inbox with a signed local hook.
+- Action: Add events whose sender and excerpt hold template tokens, instruction markers, control and zero-width characters, and ordinary events with accents, quotes and tabs.
+- Expected result: The stored sender and excerpt have the structure removed and keep their words; ordinary text is stored unchanged.
+- Test: `packages/agent-app/tests/assistant-inbox-untrusted-1233.test.ts::inbox text loses template tokens, control and hidden characters before it is stored; ordinary text is unchanged`
+- Environment: Node 24, temporary SQLite file; no network.
+- Known gaps: Defence in depth only; the prompt that receives the text already says it is untrusted. The sanitiser is a copy of the server one (the packages share no source).
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/assistant-inbox-untrusted-1233.test.ts; exit 0; 1 passed, 0 failed, 0 skipped; commit 0781daa6e995159d926ff8bc076e123921ec5d2d
