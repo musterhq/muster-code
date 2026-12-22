@@ -85,11 +85,24 @@ export function filterEvent(v: AccessView, event: AgentEvent, snapshot: Snapshot
     return { ...event, values: { ...(e.values as object), 'general.defaultModel': null } } as unknown as AgentEvent;
   if (typeof e.chatId === 'string' && !canSeeChat(v, snapshot.chats.find(c => c.id === e.chatId))) return null;
   if (v.all) return event;
+  if (ADMIN_EVENTS.has(event.type) || (event.type === 'modelPolicyChanged' && !v.policy.showModelControls) || (event.type === 'envsChanged' && e.scope === 'ssh')) return null;
+  // Events that carry an object instead of an id name what it belongs to inside it.
+  const see = (owner: Ownership) => canAccess(v, snapshot, owner, false);
+  if (event.type === 'canvasChanged') { const c = (e.canvas ?? {}) as Record<string, unknown>; return see({ chatId: str(c.chatId), folderId: str(c.folderId) }) ? event : null; }
+  if (event.type === 'comparison') { const c = (e.comparison ?? {}) as Record<string, unknown>; return see({ chatId: str(c.sourceChatId), folderId: str(c.folderId) }) ? event : null; }
+  if (event.type === 'sideChatsChanged') { const o = OWNED_LISTS['artifacts.sideChat.list']!; return { ...event, sideChats: (Array.isArray(e.sideChats) ? e.sideChats : []).filter(s => see(o.owner(s as Record<string, unknown>))) } as unknown as AgentEvent; }
+  if (event.type === 'mailboxChanged') {
+    const chatIds = (Array.isArray(e.chatIds) ? e.chatIds : []).filter(id => typeof id === 'string' && see({ chatId: id })), projectIds = (Array.isArray(e.projectIds) ? e.projectIds : []).filter(id => typeof id === 'string' && see({ projectId: id }));
+    return chatIds.length || projectIds.length ? { ...event, chatIds, projectIds } as unknown as AgentEvent : null;
+  }
   if (typeof e.projectId === 'string' && !canSeeProject(v, e.projectId)) return null;
   if (typeof e.folderId === 'string') { const f = visibleFolderIds(v, snapshot)!; if (!f.has(e.folderId)) return null; }
   return event;
 }
 
+/** Events about the server's own connections, tools, accounts and usage. Only owners and administrators receive them. */
+const ADMIN_EVENTS = new Set(['remoteChanged', 'musterServerChanged', 'checkoutChanged', 'handBackCountdown', 'handBackCountdownEnded', 'providerUsage', 'providerCliChanged', 'providersChanged',
+  'backupsChanged', 'officeRuntimeChanged', 'terminalAccessChanged', 'setupProgress', 'mobileChanged', 'importProgress']);
 const PROJECT_ID_COMMANDS = /^project\.(update|linkFolder|unlinkFolder|preview|archive|restore|delete|instructions\.set|scheduler\.set)$/;
 const CHAT_ID_COMMANDS = /^(chat\.|goals\.|subagents\.)/;
 const OWNER_ONLY_PROJECT = new Set(['project.delete', 'project.archive', 'project.restore', 'project.members.add', 'project.members.update', 'project.members.revoke',
@@ -129,16 +142,30 @@ export function authorizeResource(v: AccessView, command: string, cls: CommandCl
     if (!chat || (writing ? !canWriteChat(v, chat) : !canSeeChat(v, chat))) deny('chat');
   };
   checkChat(i.chatId);
+  // Any other field named like a chat id (parentChatId, sourceChatId, winnerChatId) is a chat reference too, whatever the command calls it.
+  for (const [key, value] of Object.entries(i)) if (key !== 'chatId' && /ChatId$/.test(key)) checkChat(value);
+  if (command === 'artifacts.sideChat.create' && i.binding && typeof i.binding === 'object') {
+    const folder = (i.binding as { folderId?: unknown }).folderId;
+    if (typeof folder === 'string') i = { ...i, folderId: folder };
+  }
   if (CHAT_ID_COMMANDS.test(command) && command !== 'chat.create') checkChat(i.id);
   if (command === 'chat.create') checkChat(i.inheritFrom, false);
   if (command === 'chat.reorderPins' && Array.isArray(i.chatIds)) {
     const allowed = new Set(snapshot.chats.filter(c => canWriteChat(v, c)).map(c => c.id));
     if (i.chatIds.some(id => !allowed.has(id))) deny('chat');
   }
-  if ((command.startsWith('approval.') || command.startsWith('question.')) && typeof i.id === 'string') {
+  if ((command.startsWith('approval.') || command.startsWith('question.') || command.startsWith('secret.')) && typeof i.id === 'string') {
     const id = snapshot.attention?.chats.find(a => a.requests.some(r => r.itemId === i.id))?.chatId;
     if (!id) deny('request');
     checkChat(id);
+  }
+  if (command === 'mailbox.send' && i.to && typeof i.to === 'object') {
+    // The recipient is a chat, agent or project: writing to it needs the same access as writing there yourself.
+    const to = i.to as { kind?: unknown; id?: unknown; chatId?: unknown; projectId?: unknown };
+    if (to.kind === 'chat') checkChat(to.id, true);
+    checkChat(to.chatId, true);
+    const project = typeof to.projectId === 'string' ? to.projectId : to.kind === 'project' && typeof to.id === 'string' ? to.id : undefined;
+    if (project && !canWriteProject(v, project)) deny('project');
   }
   if (command.startsWith('automations.')) checkChat((i.target as {chatId?: string} | undefined)?.chatId, true);
   if (v.all) return;
@@ -185,6 +212,58 @@ export function authorizeResource(v: AccessView, command: string, cls: CommandCl
   // Anything left that names no resource is per-user data (personal chats, search) or runtime-wide reads the output filter narrows.
 }
 
+
+/** What a stored object belongs to. Every key that is present must be accessible; an object that names none belongs to nobody a non-admin can see. */
+export interface Ownership { chatId?: string | null; folderId?: string | null; projectId?: string | null }
+export function canAccess(v: AccessView, snapshot: Snapshot, owner: Ownership, writing: boolean): boolean {
+  if (v.all) return true;
+  const chatId = owner.chatId || undefined, folderId = owner.folderId || undefined, projectId = owner.projectId || undefined;
+  if (!chatId && !folderId && !projectId) return false;
+  if (chatId) { const c = snapshot.chats.find(x => x.id === chatId); if (!c || !(writing ? canWriteChat(v, c) : canSeeChat(v, c))) return false; }
+  if (folderId && !(writing ? writableFolderIds(v, snapshot)! : visibleFolderIds(v, snapshot)!).has(folderId)) return false;
+  if (projectId && !(writing ? canWriteProject(v, projectId) : canSeeProject(v, projectId))) return false;
+  return true;
+}
+
+/**
+ * Commands that name a stored object by its own id and nothing else. The runtime alone knows who the object belongs to, so the server lists
+ * (or gets) it first and checks that owner; an object it cannot find or attribute is refused.
+ */
+export interface IndirectLookup { id: string; fetch: { command: string; input: unknown }; items(output: unknown): unknown[]; owner(item: Record<string, unknown>): Ownership }
+const asList = (key?: string) => (output: unknown): unknown[] => { const o = key && output && typeof output === 'object' ? (output as Record<string, unknown>)[key] : output; return Array.isArray(o) ? o : o && typeof o === 'object' && !key ? [o] : []; };
+const str = (x: unknown) => (typeof x === 'string' ? x : null);
+/** A message belongs to its project and to any chat at either end. */
+const mailOwner = (m: Record<string, unknown>): Ownership => {
+  const chatOf = (a: unknown) => { const x = (a && typeof a === 'object' ? a : {}) as { kind?: unknown; id?: unknown; chatId?: unknown }; return str(x.chatId) ?? (x.kind === 'chat' ? str(x.id) : null); };
+  return { projectId: str(m.projectId), chatId: chatOf(m.recipient) ?? chatOf(m.sender) };
+};
+export function indirectLookup(command: string, input: unknown): IndirectLookup | null {
+  const i = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
+  const id = (key: string) => (typeof i[key] === 'string' ? (i[key] as string) : '');
+  if (/^artifacts\.canvas\.(get|update|versions|version|restore|delete)$/.test(command))
+    return { id: id('id'), fetch: { command: 'artifacts.canvas.list', input: {} }, items: asList('canvases'), owner: c => ({ chatId: str(c.chatId), folderId: str(c.folderId) }) };
+  if (/^compare\.(get|fileDiff|pick)$/.test(command))
+    return { id: id('id'), fetch: { command: 'compare.list', input: undefined }, items: asList(), owner: c => ({ chatId: str(c.sourceChatId), folderId: str(c.folderId) }) };
+  if (/^stashes\.(rename|delete|restore)$/.test(command))
+    return { id: id('id'), fetch: { command: 'stashes.list', input: undefined }, items: asList('stashes'), owner: c => ({ chatId: str(c.chatId) }) };
+  if (command === 'mailbox.get') return { id: id('id'), fetch: { command: 'mailbox.get', input: { id: id('id') } }, items: asList(), owner: mailOwner };
+  if (command === 'mailbox.reply' || command === 'mailbox.ack') return { id: id('messageId'), fetch: { command: 'mailbox.get', input: { id: id('messageId') } }, items: asList(), owner: mailOwner };
+  if (command === 'ci.repair.stop') return { id: id('id'), fetch: { command: 'ci.repair.list', input: {} }, items: asList(), owner: r => ({ folderId: str(r.folderId), chatId: str(r.chatId) }) };
+  return null;
+}
+/** Lists whose items each belong to something: a person sees only the items they could open by id. */
+const OWNED_LISTS: Record<string, { items(output: unknown): unknown[]; rebuild(output: unknown, items: unknown[]): unknown; owner(item: Record<string, unknown>): Ownership }> = {
+  'artifacts.canvas.list': { items: asList('canvases'), rebuild: (o, items) => ({ ...(o as object), canvases: items }), owner: c => ({ chatId: str(c.chatId), folderId: str(c.folderId) }) },
+  'compare.list': { items: asList(), rebuild: (_o, items) => items, owner: c => ({ chatId: str(c.sourceChatId), folderId: str(c.folderId) }) },
+  'stashes.list': { items: asList('stashes'), rebuild: (o, items) => ({ ...(o as object), stashes: items }), owner: c => ({ chatId: str(c.chatId) }) },
+  'goals.list': { items: asList(), rebuild: (_o, items) => items, owner: g => ({ chatId: str(g.chatId) }) },
+  'artifacts.sideChat.list': { items: asList('sideChats'), rebuild: (o, items) => ({ ...(o as object), sideChats: items }), owner: s => ({ chatId: str(s.parentChatId), folderId: str((s.binding as { folderId?: unknown } | undefined)?.folderId) }) },
+  'ci.repair.list': { items: asList(), rebuild: (_o, items) => items, owner: r => ({ folderId: str(r.folderId), chatId: str(r.chatId) }) },
+  'mailbox.list': { items: asList('messages'), owner: mailOwner,
+    rebuild: (o, items) => ({ ...(o as object), messages: items, pending: (items as Array<{ state?: string }>).filter(m => m.state === 'pending').length,
+      unacked: (items as Array<{ state?: string }>).filter(m => m.state === 'pending' || m.state === 'delivered').length }) },
+};
+
 const hidePaths = (entry: unknown) => { const { path: _p, readme: _r, readError: _e, ...rest } = entry as Record<string, unknown>; return { ...rest, path: '', readme: null, readError: null }; };
 
 /** Narrows results that list chats or projects. */
@@ -195,6 +274,11 @@ export function filterOutput(v: AccessView, command: string, output: unknown, sn
     return output.filter(r => visible.has(r.chatId));
   }
   if (v.all) return output;
+  const owned = OWNED_LISTS[command];
+  if (owned && output !== undefined && output !== null) {
+    const kept = owned.items(output).filter(item => item && typeof item === 'object' && canAccess(v, snapshot, owned.owner(item as Record<string, unknown>), false));
+    return owned.rebuild(output, kept);
+  }
   // Installed skills and plugins are listed so people can pick them; where they live on the server's disk stays with admins.
   if ((command === 'plugins.list' || command === 'plugins.inventory') && Array.isArray(output)) return output.map(hidePaths);
   if (command === 'extensions.inventory' && output && typeof output === 'object') {

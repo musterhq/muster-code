@@ -5,7 +5,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import type { Snapshot } from '../../agent-app/src/shared/protocol.ts';
-import { accessView, authorizeResource, canSeeChat, canWriteProject, filterOutput, type AccessView } from './access.ts';
+import { accessView, authorizeResource, canAccess, canSeeChat, canSeeProject, canWriteProject, filterOutput, indirectLookup, type AccessView } from './access.ts';
 import type { Accounts, Principal } from './auth/accounts.ts';
 import { AuthError, publicUser, RANK } from './auth/accounts.ts';
 import type { AuditLog } from './audit.ts';
@@ -18,7 +18,7 @@ import { parseMatch } from './connectors/router.ts';
 import { checkMemoryCommand, memoryEngine, memoryAccess, memoryPreferences, memoryTarget, privateAccount, workspaceMemory } from './memory-policy.ts';
 import { cleanOrgName } from './config.ts';
 import { projectTaskCommand } from './project-task-command.ts';
-import { authorizeCommand, parseTeamPolicyInput, PolicyError, readTeamPolicy, ROLE_RANK, TEAM_POLICY_KEY } from './policy.ts';
+import { authorizeCommand, parseTeamPolicyInput, PolicyError, readTeamPolicy, ROLE_RANK, TEAM_POLICY_KEY, type CommandClass } from './policy.ts';
 import type { RuntimeHost } from './runtime-host.ts';
 import { PROJECT_ROLES, type OrgRole, type ProjectRole, type ServerStore, type UserRecord } from './store/types.ts';
 
@@ -77,6 +77,7 @@ export async function dispatch(ctx: RpcContext, principal: Principal, command: u
     authorizeResource(view, name, cls, input, snapshot);
   }
   await authorizeWorkspaceWrite(ctx, view, name, input);
+  await authorizeStoredObject(ctx, view, snapshot, name, cls, input);
   const startedAt = new Date().toISOString();
   // The author of a document revision is who is signed in, never a name the client sends (`by` is for the runtime's own agents).
   if (name === 'work.docs.save' && input && typeof input === 'object') input = { ...(input as Record<string, unknown>), by: user.displayName || user.username };
@@ -116,6 +117,28 @@ export async function dispatch(ctx: RpcContext, principal: Principal, command: u
     return { ...filtered, viewerGrant: { userId: user.id, canDecide: canWriteProject(view, projectId) } };
   }
   return filtered;
+}
+
+/** Commands that name a stored object (canvas, comparison, prompt stash, mailbox message, CI repair, workspace run) by its id alone: the owner is looked up and must be accessible. */
+async function authorizeStoredObject(ctx: RpcContext, view: AccessView, snapshot: Snapshot, command: string, cls: CommandClass, input: unknown): Promise<void> {
+  if (view.all) return;
+  const refuse = () => { throw new PolicyError(`You do not have ${cls === 'read' ? 'read' : 'write'} access to this item.`, 403, 'forbidden'); };
+  if (command === 'paperclip.run') {
+    try {
+      const snap = await ctx.runtime!.invoke('paperclip.snapshot', {}) as { runs: Array<{ id: string; taskId: string | null }>; tasks: Array<{ id: string; projectId: string | null }> };
+      const run = snap.runs.find(r => r.id === (input as { id?: unknown } | undefined)?.id);
+      if (!canSeeProject(view, snap.tasks.find(t => t.id === run?.taskId)?.projectId)) refuse();
+    } catch (error) { if (error instanceof PolicyError) throw error; refuse(); }
+    return;
+  }
+  const lookup = indirectLookup(command, input);
+  if (!lookup) return;
+  if (!lookup.id) refuse();
+  try {
+    const found = lookup.items(await ctx.runtime!.invoke(lookup.fetch.command as never, lookup.fetch.input as never))
+      .find(item => item && typeof item === 'object' && (item as { id?: unknown }).id === lookup.id) as Record<string, unknown> | undefined;
+    if (!found || !canAccess(view, snapshot, lookup.owner(found), cls !== 'read')) refuse();
+  } catch (error) { if (error instanceof PolicyError) throw error; refuse(); }
 }
 
 /** Commands that act on a workspace task or run by id (the desktop's Muster Server connection): the person needs write access to the task's project. */

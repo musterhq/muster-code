@@ -54,6 +54,13 @@ Boundaries:
 | [MUS-SPEC-13-1087A](13-muster-server.md#mus-spec-13-1087a) | Commit task revisions atomically. | [`PostgreSQL owns authenticated project task revisions`](../../../packages/server/tests/task-ownership.test.ts) |
 | [MUS-SPEC-13-1087B](13-muster-server.md#mus-spec-13-1087b) | Prevent fallback during enrollment. | [`PostgreSQL enrollment fails closed and reconciles after restart`](../../../packages/server/tests/task-ownership.test.ts) |
 | [MUS-SPEC-13-1087C](13-muster-server.md#mus-spec-13-1087c) | Fence hosted dispatch by assignment and revision. | [`Hosted dispatch fences workers and requires independent review`](../../../packages/server/tests/task-ownership.test.ts) |
+| [MUS-SPEC-13-1222A](13-muster-server.md#mus-spec-13-1222a) | Every runtime command is classified on purpose, and each role gets exactly its class. | [`every runtime command has a pinned class, and the role matrix follows the class for all four roles`](../../../packages/server/tests/rbac-coverage.test.ts) |
+| [MUS-SPEC-13-1222B](13-muster-server.md#mus-spec-13-1222b) | Server-wide connections, credentials and tools are administrator-only. | [`commands that change server-wide connections, credentials or tools are administrator-only, never plain member writes`](../../../packages/server/tests/rbac-coverage.test.ts) |
+| [MUS-SPEC-13-1222C](13-muster-server.md#mus-spec-13-1222c) | Resource ids are checked under any field name. | [`resource ids under any field name are checked: another project or person is refused, the member's own is allowed`](../../../packages/server/tests/rbac-coverage.test.ts) |
+| [MUS-SPEC-13-1222D](13-muster-server.md#mus-spec-13-1222d) | List commands return only what the person may see. | [`list commands return only what the person may see`](../../../packages/server/tests/rbac-coverage.test.ts) |
+| [MUS-SPEC-13-1222E](13-muster-server.md#mus-spec-13-1222e) | Commands that name a stored object by id resolve its owner first. | [`commands that name a canvas, comparison, stash, message or repair by id resolve its owner and refuse when it is not the person's`](../../../packages/server/tests/rbac-coverage.test.ts) |
+| [MUS-SPEC-13-1222F](13-muster-server.md#mus-spec-13-1222f) | Each role is held to its own access on the same request, and revocation applies at once. | [`a viewer, a member and a revoked person are each held to their own access on the same request`](../../../packages/server/tests/rbac-coverage.test.ts) |
+| [MUS-SPEC-13-1222G](13-muster-server.md#mus-spec-13-1222g) | Live events carrying objects, id lists or server settings are filtered per person. | [`live events carrying an object, a list of ids or server configuration reach only the people who may see them`](../../../packages/server/tests/rbac-coverage.test.ts) |
 | [MUS-SPEC-13-1077A](13-muster-server.md#mus-spec-13-1077a) | hosted setup reflects workspace access, provider readiness and organisation memory (#1077). | [`admins review setup and change optional team controls`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
 | [MUS-SPEC-13-1077B](13-muster-server.md#mus-spec-13-1077b) | employees can send without configuring a model (#1077). | [`members send with the default when policy is unavailable`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
 | [MUS-SPEC-13-1077C](13-muster-server.md#mus-spec-13-1077c) | the team policy follows the server without polling and never crosses people (#1077). | [`policy follows server events, focus and the signed-in person without polling`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
@@ -595,4 +602,81 @@ Boundaries:
 - Test: `packages/server/tests/task-ownership.test.ts::Hosted dispatch fences workers and requires independent review`
 - Environment: Private socket PostgreSQL, authenticated RPC, fixture project runtime.
 - Known gaps: No host provisioning or automatic recovery of accepted work.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1222a"></a>
+#### MUS-SPEC-13-1222A: Every runtime command is classified on purpose, and each role gets exactly its class (handoff 1222)
+
+- Precondition: Every command the runtime accepts (816) and the pinned class manifest.
+- Action: Classify each command for viewer, member, admin and owner.
+- Expected result: Viewer reads, member reads and writes, admin also configures the host, nobody runs a desktop-only command; a new or reclassified command fails until the manifest changes with it, so nothing becomes a member write by default.
+- Test: `packages/server/tests/rbac-coverage.test.ts::every runtime command has a pinned class, and the role matrix follows the class for all four roles`
+- Environment: Node 24; the app command map; no network.
+- Known gaps: Classes only; the resource checks are the next cases.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1222b"></a>
+#### MUS-SPEC-13-1222B: Server-wide connections, credentials and tools are administrator-only (handoff 1222)
+
+- Precondition: A member and a viewer on a team server.
+- Action: Call the remote hosts, forge accounts, checkout, organisation, Office runtime, dictation setup and model limit commands, and probe a path on the server disk.
+- Expected result: Every one is refused for members and viewers and allowed for administrators; none is a plain member write.
+- Test: `packages/server/tests/rbac-coverage.test.ts::commands that change server-wide connections, credentials or tools are administrator-only, never plain member writes`
+- Environment: Node 24; no network.
+- Known gaps: Fixed families by name; a new family needs a new entry.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1222c"></a>
+#### MUS-SPEC-13-1222C: Resource ids are checked under any field name (handoff 1222)
+
+- Precondition: A member with one editor project, one viewer project and one chat of their own; a project and chats they were not given.
+- Action: Use a parent chat, source chat, secret request, side chat binding folder or mailbox recipient that belongs to someone else, and the same with their own.
+- Expected result: Another person's chat, project or folder is refused with 403 for every one; the member's own is accepted.
+- Test: `packages/server/tests/rbac-coverage.test.ts::resource ids under any field name are checked: another project or person is refused, the member's own is allowed`
+- Environment: Node 24; fixture snapshot.
+- Known gaps: Field names follow the command protocol; a new field name needs a test case.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1222d"></a>
+#### MUS-SPEC-13-1222D: List commands return only what the person may see (handoff 1222)
+
+- Precondition: Canvases, comparisons, prompt stashes, goals, side chats, mailbox messages and CI repairs belonging to a shared project, the member's own chat and a secret project.
+- Action: A member lists each; an administrator lists each.
+- Expected result: The member gets only items whose chat, folder or project they may open; items that belong to nothing are hidden; the administrator gets all.
+- Test: `packages/server/tests/rbac-coverage.test.ts::list commands return only what the person may see`
+- Environment: Node 24, RPC dispatcher with a fixture runtime and SQLite.
+- Known gaps: Fixture runtime, not a live agent.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1222e"></a>
+#### MUS-SPEC-13-1222E: Commands that name a stored object by id resolve its owner first (handoff 1222)
+
+- Precondition: Canvases, comparisons, stashes, messages and repairs owned by a secret project, an unowned object and an unknown id.
+- Action: A member reads, updates, restores and deletes them by id; a viewer tries to change one.
+- Expected result: Refused for a secret, unowned or unknown object and for a write by a viewer; allowed for the member's own and for a read of a visible object; administrators are unaffected.
+- Test: `packages/server/tests/rbac-coverage.test.ts::commands that name a canvas, comparison, stash, message or repair by id resolve its owner and refuse when it is not the person's`
+- Environment: Node 24, RPC dispatcher with a fixture runtime and SQLite.
+- Known gaps: The runtime list is trusted to name the owner.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1222f"></a>
+#### MUS-SPEC-13-1222F: Each role is held to its own access on the same request, and revocation applies at once (handoff 1222)
+
+- Precondition: A viewer, a member, a member without grants and an administrator on one shared project.
+- Action: Read and change the same canvas by id, answer a secret request, then downgrade and revoke the member.
+- Expected result: The viewer reads but cannot change; the member without a grant sees nothing; a downgrade or revocation applies to the very next call.
+- Test: `packages/server/tests/rbac-coverage.test.ts::a viewer, a member and a revoked person are each held to their own access on the same request`
+- Environment: Node 24, RPC dispatcher with SQLite.
+- Known gaps: Single process; no concurrent in-flight revocation.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1222g"></a>
+#### MUS-SPEC-13-1222G: Live events carrying objects, id lists or server settings are filtered per person (handoff 1222)
+
+- Precondition: A member and an administrator with open connections.
+- Action: Publish canvas, comparison, side chat, mailbox, remote host, provider, setup and import events.
+- Expected result: The member receives only events whose object they may open, with id lists narrowed, and none of the administrator-only events.
+- Test: `packages/server/tests/rbac-coverage.test.ts::live events carrying an object, a list of ids or server configuration reach only the people who may see them`
+- Environment: Node 24; event filter only.
+- Known gaps: Does not open a real socket; the connection path is covered by the live policy test.
 - Evidence: UNVERIFIED
