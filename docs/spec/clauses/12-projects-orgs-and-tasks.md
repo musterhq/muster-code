@@ -123,6 +123,7 @@ Boundaries:
 | [MUS-SPEC-12-1230C](12-projects-orgs-and-tasks.md#mus-spec-12-1230c) | whoever did the work, a viewer and a worker credential cannot decide on the phone path either | [`whoever did the work, a viewer and a worker credential cannot decide on the phone path either`](../../../packages/server/tests/pg-mobile-review.test.ts) |
 | [MUS-SPEC-12-1230D](12-projects-orgs-and-tasks.md#mus-spec-12-1230d) | requesting changes needs a note, returns the ticket to the same assignee with the note, and repeats safely | [`requesting changes needs a note, returns the ticket to the same assignee with the note, and repeats safely`](../../../packages/server/tests/pg-mobile-review.test.ts) |
 | [MUS-SPEC-12-1230E](12-projects-orgs-and-tasks.md#mus-spec-12-1230e) | review reads answer the same for a made-up ticket and another workspace's ticket, show no one else's data, and never reach the desktop runtime for PostgreSQL projects | [`review reads answer the same for a made-up ticket and another workspace's ticket, show no one else's data, and never reach the desktop runtime for PostgreSQL projects`](../../../packages/server/tests/pg-mobile-review.test.ts) |
+| [MUS-SPEC-12-1245A](12-projects-orgs-and-tasks.md#mus-spec-12-1245a) | The card says “Not part of your role” with the note that administrators choose the organisations; there is no raw refusal and no alert. A real failure of the same read still shows its error as an alert. | [`a member refused by the role check sees the Organisations card as not part of their role, not the raw refusal`](../../../packages/agent-app/tests/orgs-card-forbidden-dom.tsx) |
 
 ### Hand-back of a plain folder
 
@@ -1318,3 +1319,16 @@ Boundaries:
 - Environment: Real server command dispatcher, accounts and grants on a real temporary PostgreSQL cluster; the agent runtime is a stub and nothing is sent.
 - Known gaps: Server side only; the phone screen is covered by 23-1230A. No real phone, push or desktop board was used. The approver is always "a person"; agent reviewers and multi-stage policies do not exist on the hosted chain.
 - Evidence: UNVERIFIED
+
+### Fixes from the handoff review (1245)
+
+<a id="mus-spec-12-1245a"></a>
+#### MUS-SPEC-12-1245A: A member refused by the role check sees the Organisations card as not part of their role
+
+- Precondition: The app is connected to a hosted server and the signed-in member’s role may not run organisation commands, so the server answers orgs.list with 403 “forbidden”.
+- Action: Open Settings and its Organisations card.
+- Expected result: The card says “Not part of your role” with the note that administrators choose the organisations; there is no raw refusal and no alert. A real failure of the same read still shows its error as an alert.
+- Test: `packages/agent-app/tests/orgs-card-forbidden-dom.tsx::a member refused by the role check sees the Organisations card as not part of their role, not the raw refusal`
+- Environment: Node and linkedom: the real card and a fake bridge that rejects with the runtime’s forbidden code; no server.
+- Known gaps: None.
+- Evidence: local; cd packages/agent-app && tests/orgs-card-forbidden-dom.tsx (linkedom suite, esbuild bundle via a one-suite runner); exit 0; 2 passed, 0 failed, 0 skipped; commit 202ce256ccb9f27c2efa0f6522dbbbdf649dd868

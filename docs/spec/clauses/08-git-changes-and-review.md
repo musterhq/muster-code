@@ -94,6 +94,7 @@ Boundaries:
 | [MUS-SPEC-08-911H](08-git-changes-and-review.md#mus-spec-08-911h) | gh in shells runs as the repository’s account. | [`gh in an agent shell runs as the account for the repository it names or the folder’s remote, and leaves auth alone`](../../../packages/agent-app/tests/git-shell-accounts-911.test.ts) |
 | [MUS-SPEC-08-911I](08-git-changes-and-review.md#mus-spec-08-911i) | Every shell, the terminal and Muster’s own git carry the setup, and nothing secret is written. | [`agent shells, the terminal and Muster’s own git carry the account setup, and no token or change to the person’s git config is written`](../../../packages/agent-app/tests/git-shell-accounts-911.test.ts) |
 | [MUS-SPEC-08-911J](08-git-changes-and-review.md#mus-spec-08-911j) | With no account that can reach the repository, the person’s own credential helpers decide as they would without Muster. | [`when no signed-in account can reach the repository, the person’s own credential helper still decides, and a typed password is still theirs to keep`](../../../packages/agent-app/tests/git-shell-accounts-911.test.ts) |
+| [MUS-SPEC-08-1245A](08-git-changes-and-review.md#mus-spec-08-1245a) | Its top is the lowest of the header and any visible notice above the transcript, plus a small gap, so the pill never covers notice text. | [`the summary card sits below a notice between the header and the transcript, not on its text`](../../../packages/agent-app/tests/summary-top-banner-1245.test.ts) |
 
 ### Refs, dash-named files and submodules
 
@@ -889,3 +890,16 @@ Boundaries:
 - Environment: Isolated renderer with a controlled host.
 - Known gaps: The code host can change after each read.
 - Evidence: UNVERIFIED
+
+### Fixes from the handoff review (1245)
+
+<a id="mus-spec-08-1245a"></a>
+#### MUS-SPEC-08-1245A: The summary card sits below a notice between the header and the transcript, not on its text
+
+- Precondition: A chat shows a notice (for example a recovery notice) under its header, and the summary card is available.
+- Action: Measure where the summary card should sit.
+- Expected result: Its top is the lowest of the header and any visible notice above the transcript, plus a small gap, so the pill never covers notice text.
+- Test: `packages/agent-app/tests/summary-top-banner-1245.test.ts::the summary card sits below a notice between the header and the transcript, not on its text`
+- Environment: Node test of the pure placement rule.
+- Known gaps: Pixel placement is confirmed in the isolated app at 390px and 1280px.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/summary-top-banner-1245.test.ts; exit 0; 1 passed, 0 failed, 0 skipped; commit 202ce256ccb9f27c2efa0f6522dbbbdf649dd868

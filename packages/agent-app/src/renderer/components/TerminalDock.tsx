@@ -1,14 +1,19 @@
-import React,{useEffect,useRef,useSyncExternalStore} from 'react';
+import React,{useEffect,useLayoutEffect,useRef,useState,useSyncExternalStore} from 'react';
 import {PanelRight,X} from 'lucide-react';
-import {DOCK_MIN,setTerminalDock,subscribeTerminalDock,terminalDock} from '../processSummary';
+import {DOCK_MIN,dockMaxHeight,setTerminalDock,subscribeTerminalDock,terminalDock} from '../processSummary';
 import {focusComposer} from '../focus';
 import {useStoreSelector} from '../useStore';
 import {openTerminalTab,toggleTerminal,TerminalsPanel} from './ProcessesTab';
 import './terminal-dock.css';
 import {Tip} from './Tooltip';
 
-const maxHeight=()=>Math.max(DOCK_MIN,Math.round((typeof window!=='undefined'&&Number(window.innerHeight)||800)*0.7));
-const clamp=(value:number)=>Math.round(Math.max(DOCK_MIN,Math.min(maxHeight(),value)));
+/** The room the dock and the timeline share, read live: it does not change as the dock grows or shrinks, so the cap is stable. */
+const sharedRoom=(dock:HTMLElement|null)=>{
+  const timeline=typeof document!=='undefined'?document.querySelector<HTMLElement>('.timeline'):null;
+  return dock&&timeline&&timeline.clientHeight>0?dock.offsetHeight+timeline.clientHeight:undefined;
+};
+const maxHeightFor=(dock:HTMLElement|null)=>dockMaxHeight(typeof window!=='undefined'?Number(window.innerHeight):800,sharedRoom(dock));
+const clampFor=(dock:HTMLElement|null,value:number)=>Math.round(Math.max(DOCK_MIN,Math.min(maxHeightFor(dock),value)));
 /** ⌃` toggles the bottom panel from anywhere in the window, including inside a shell. */
 const isToggle=(event:KeyboardEvent)=>event.ctrlKey&&!event.metaKey&&!event.altKey&&!event.shiftKey&&(event.code==='Backquote'||event.key==='`');
 
@@ -20,6 +25,13 @@ export function TerminalDock({chatId}:{chatId:string}) {
   const title=useStoreSelector(state=>state.snapshot?.chats.find(chat=>chat.id===chatId)?.title)||'Conversation';
   const panel=useRef<HTMLElement>(null),drag=useRef<{y:number;height:number}|null>(null);
   const target=useRef({chatId,title});target.current={chatId,title};
+  // The cap reads the live layout, which does not exist on the first paint and changes with the window: settle once after mount and on resize.
+  const [,settle]=useState(0);
+  useLayoutEffect(()=>{
+    const el=panel.current;if(!el)return;
+    if(Math.abs(clampFor(el,dock.height)-el.offsetHeight)>1)settle(n=>n+1);
+  });
+  useEffect(()=>{const on=()=>settle(n=>n+1);window.addEventListener('resize',on);return()=>window.removeEventListener('resize',on);},[]);
   useEffect(()=>{
     const key=(event:KeyboardEvent)=>{
       if(!isToggle(event)||event.isComposing||event.defaultPrevented)return;
@@ -34,6 +46,7 @@ export function TerminalDock({chatId}:{chatId:string}) {
     window.addEventListener('keydown',key,true);return()=>window.removeEventListener('keydown',key,true);
   },[]);
   if(dock.placement!=='panel'||!dock.open)return null;
+  const maxHeight=()=>maxHeightFor(panel.current),clamp=(value:number)=>clampFor(panel.current,value);
   const height=clamp(dock.height);
   const hide=()=>{const inside=!!panel.current?.contains(document.activeElement);setTerminalDock({open:false});if(inside)focusComposer();};
   const move=(event:React.PointerEvent<HTMLDivElement>)=>{if(drag.current)setTerminalDock({height:clamp(drag.current.height+drag.current.y-event.clientY)},false);};
