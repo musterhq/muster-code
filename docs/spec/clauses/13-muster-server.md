@@ -1705,6 +1705,7 @@ Boundaries:
 - Test: `packages/server/tests/hosted-converge-1241.test.ts::the dashboard counts a PostgreSQL project's tickets by state, and a project that is archived is not counted`
 - Environment: A real temporary PostgreSQL cluster, real sessions and grants, the real dispatcher; the desktop runtime is a stub.
 - Known gaps: A worker's claim and accept are not saved revisions, so a run is counted on the day it finishes (a run that never finishes is not in the runs-by-day chart; the ticket shows as running or needs-input in the state counts). Counts come from the newest revision and its derived lease, not from a cached counter.
+- Evidence: local; tests/hosted-converge-1241.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit 4cd5927f3ab5c7772627e16983c14fb1bb881d6c
 
 <a id="mus-spec-13-1241b"></a>
 #### MUS-SPEC-13-1241B: A member's dashboard sums only the projects that person was granted, for hosted and desktop-owned projects alike (hosted projects)
@@ -1715,6 +1716,7 @@ Boundaries:
 - Test: `packages/server/tests/hosted-converge-1241.test.ts::a member's dashboard and a project's counts show only the projects that person was granted`
 - Environment: A real temporary PostgreSQL cluster, real sessions and grants, the real dispatcher; the desktop runtime is a stub.
 - Known gaps: Before this change any signed-in person got the server-wide totals and the newest activity titles of projects they could not open (also on a server without PostgreSQL); the dashboard now asks the runtime once per project the person may see. A person with many projects costs one runtime call each.
+- Evidence: local; tests/hosted-converge-1241.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit 4cd5927f3ab5c7772627e16983c14fb1bb881d6c
 
 <a id="mus-spec-13-1241c"></a>
 #### MUS-SPEC-13-1241C: A PostgreSQL project has a replayable change feed in the runtime feed's shape: dense per-project sequence numbers, bounded pages, a reload signal for a cursor ahead of the server, readable by a viewer and refused to a stranger like a missing project (hosted projects)
@@ -1725,6 +1727,7 @@ Boundaries:
 - Test: `packages/server/tests/hosted-converge-1241.test.ts::a PostgreSQL project has a replayable change feed: a cursor returns only what is newer, a viewer may read it, a stranger may not`
 - Environment: A real temporary PostgreSQL cluster, real sessions and grants, the real dispatcher.
 - Known gaps: The live push for a hosted project carries no sequence number (the runtime numbers its own events and the two would collide in one project), so a client treats it as "refresh" and uses project.events only to catch up after a reconnect. project.activity.query (filters, categories, paging) is still unsupported for hosted projects; project.activity.list and project.work already read the same history.
+- Evidence: local; tests/hosted-converge-1241.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit 4cd5927f3ab5c7772627e16983c14fb1bb881d6c
 
 <a id="mus-spec-13-1241d"></a>
 #### MUS-SPEC-13-1241D: Each human decision on a PostgreSQL ticket (approve or send back, by the phone commands or the lease protocol) is exactly one tamper-evident audit entry naming who decided and which ticket, written once however often the request is replayed (hosted projects)
@@ -1735,6 +1738,7 @@ Boundaries:
 - Test: `packages/server/tests/hosted-converge-1241.test.ts::each human decision on a PostgreSQL ticket is one audit-chain entry naming who decided and which ticket, and a replay adds nothing`
 - Environment: A real temporary PostgreSQL cluster, real sessions, the real audit chain.
 - Known gaps: A marker row is written before the entry and withdrawn if the entry cannot be written, so a retried request adds it; a process killed between the two loses that one entry. The audit chain lives in the server's own store, not in the transaction that saves the revision.
+- Evidence: local; tests/hosted-converge-1241.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit 4cd5927f3ab5c7772627e16983c14fb1bb881d6c
 
 <a id="mus-spec-13-1241e"></a>
 #### MUS-SPEC-13-1241E: A hosted project exports with its real tickets and its ticket history merged into the desktop export shape, to anyone who may read the project (hosted projects)
@@ -1745,6 +1749,7 @@ Boundaries:
 - Test: `packages/server/tests/hosted-converge-1241.test.ts::an administrator exports a PostgreSQL project with its real tickets and history; a stranger cannot`
 - Environment: A real temporary PostgreSQL cluster, real sessions and grants, the real dispatcher; the desktop runtime is a stub.
 - Known gaps: project.export is a read command, so anyone who can open the project can export it, exactly as for a desktop-owned project (it is not administrator-only). project.handoff.build and .latest/.ack still answer 409 for a hosted ticket: a handoff packet is built for a chat run and a hosted ticket has no chat.
+- Evidence: local; tests/hosted-converge-1241.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit 4cd5927f3ab5c7772627e16983c14fb1bb881d6c
 
 <a id="mus-spec-13-1241f"></a>
 #### MUS-SPEC-13-1241F: A change to a PostgreSQL ticket publishes one projectChanged event after it commits, only to connected people who can open that project (hosted projects)
@@ -1755,3 +1760,5 @@ Boundaries:
 - Test: `packages/server/tests/hosted-converge-1241.test.ts::a ticket change publishes one project event after it commits, only to people who can open that project`
 - Environment: A real temporary PostgreSQL cluster, real sessions and grants, the real dispatcher and the server's own event filter.
 - Known gaps: No real WebSocket client is connected: the push reaches clients through the same fan-out as every runtime event and is filtered by the same function, which this test calls directly. A replayed claim is announced again (harmless: the client refreshes). A heartbeat is not announced. Events are in-process: a second server process on the same database does not push (there is no LISTEN/NOTIFY layer yet).
+- Evidence: local; tests/hosted-converge-1241.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit 4cd5927f3ab5c7772627e16983c14fb1bb881d6c
+
