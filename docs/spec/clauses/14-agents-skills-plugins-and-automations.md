@@ -1744,7 +1744,7 @@ An agent can hand a task to a child chat on any provider and model the user has 
 - Test: `packages/agent-app/tests/unattended-safety-1236.test.ts::an agent over its hourly turn cap is held: no model call, a visible reason with the fix, one notice, and the window resets`
 - Environment: Local test harness, loopback webhook, in-memory secret store and scripted provider; no accounts or network.
 - Known gaps: Counting is of unattended turns started, recorded at dispatch, so a retried wake cannot slip past. It is not a billing figure. Synthetic fakes only: a scripted provider, loopback webhook and in-memory secret store. Not proof against a real connector, a real model price list or a real device.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/unattended-safety-1236.test.ts; exit 0; 8 passed, 0 failed, 0 skipped; commit 5f82c67aff25b33dee680f008959aa837598e529
 
 <a id="mus-spec-14-1236b"></a>
 #### MUS-SPEC-14-1236B: the daily turn cap holds across hours, and only the owner raising the cap continues early
@@ -1755,7 +1755,7 @@ An agent can hand a task to a child chat on any provider and model the user has 
 - Test: `packages/agent-app/tests/unattended-safety-1236.test.ts::the daily turn cap holds across hours, and only the owner raising the cap continues early`
 - Environment: Local test harness, loopback webhook, in-memory secret store and scripted provider; no accounts or network.
 - Known gaps: Rolling 24 hour window, not a calendar day. A manual Run now is counted but never held (it is the owner acting). Synthetic fakes only: a scripted provider, loopback webhook and in-memory secret store. Not proof against a real connector, a real model price list or a real device.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/unattended-safety-1236.test.ts; exit 0; 8 passed, 0 failed, 0 skipped; commit 5f82c67aff25b33dee680f008959aa837598e529
 
 <a id="mus-spec-14-1236c"></a>
 #### MUS-SPEC-14-1236C: the daily dollar cap counts real ledger cost, and a held agent asks its owner instead of silently dropping work
@@ -1766,7 +1766,7 @@ An agent can hand a task to a child chat on any provider and model the user has 
 - Test: `packages/agent-app/tests/unattended-safety-1236.test.ts::the daily dollar cap counts real ledger cost, and a held agent asks its owner instead of silently dropping work`
 - Environment: Local test harness, loopback webhook, in-memory secret store and scripted provider; no accounts or network.
 - Known gaps: A model with no known price reports no cost, so the dollar cap cannot see it (turn caps still apply). Cost lands after the turn settles, so one turn can overshoot the cap. Synthetic fakes only: a scripted provider, loopback webhook and in-memory secret store. Not proof against a real connector, a real model price list or a real device.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/unattended-safety-1236.test.ts; exit 0; 8 passed, 0 failed, 0 skipped; commit 5f82c67aff25b33dee680f008959aa837598e529
 
 <a id="mus-spec-14-1236d"></a>
 #### MUS-SPEC-14-1236D: defaults are conservative, bad values fall back, and only non-default limits are stored
@@ -1777,7 +1777,7 @@ An agent can hand a task to a child chat on any provider and model the user has 
 - Test: `packages/agent-app/tests/unattended-safety-1236.test.ts::defaults are conservative, bad values fall back, and only non-default limits are stored`
 - Environment: Local test harness, loopback webhook, in-memory secret store and scripted provider; no accounts or network.
 - Known gaps: The defaults are a judgement, not measured from real use; the owner can change each limit. Synthetic fakes only: a scripted provider, loopback webhook and in-memory secret store. Not proof against a real connector, a real model price list or a real device.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/unattended-safety-1236.test.ts; exit 0; 8 passed, 0 failed, 0 skipped; commit 5f82c67aff25b33dee680f008959aa837598e529
 
 <a id="mus-spec-14-1236e"></a>
 #### MUS-SPEC-14-1236E: a pending approval from an unattended run expires after the configured minutes, cancels the run as "approval expired" and a late click is refused
@@ -1788,7 +1788,7 @@ An agent can hand a task to a child chat on any provider and model the user has 
 - Test: `packages/agent-app/tests/unattended-safety-1236.test.ts::a pending approval from an unattended run expires after the configured minutes, cancels the run as "approval expired" and a late click is refused`
 - Environment: Local test harness, loopback webhook, in-memory secret store and scripted provider; no accounts or network.
 - Known gaps: Applies to approvals and questions raised by a run; the start-the-run gate does not expire. The expiry is checked by the sweep and the timer; a machine asleep past the deadline expires it on wake. Synthetic fakes only: a scripted provider, loopback webhook and in-memory secret store. Not proof against a real connector, a real model price list or a real device.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/unattended-safety-1236.test.ts; exit 0; 8 passed, 0 failed, 0 skipped; commit 5f82c67aff25b33dee680f008959aa837598e529
 
 <a id="mus-spec-14-1236f"></a>
 #### MUS-SPEC-14-1236F: three failed wake runs in the window pause the wake path and alert the owner once; only an explicit resume continues
@@ -1799,7 +1799,7 @@ An agent can hand a task to a child chat on any provider and model the user has 
 - Test: `packages/agent-app/tests/unattended-safety-1236.test.ts::three failed wake runs in the window pause the wake path and alert the owner once; only an explicit resume continues`
 - Environment: Local test harness, loopback webhook, in-memory secret store and scripted provider; no accounts or network.
 - Known gaps: Counts failed non-manual runs of that automation, not provider outages across agents. Synthetic fakes only: a scripted provider, loopback webhook and in-memory secret store. Not proof against a real connector, a real model price list or a real device.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/unattended-safety-1236.test.ts; exit 0; 8 passed, 0 failed, 0 skipped; commit 5f82c67aff25b33dee680f008959aa837598e529
 
 <a id="mus-spec-14-1236g"></a>
 #### MUS-SPEC-14-1236G: the classifier names send, spend, delete and credential calls and lets read-only calls through
@@ -1810,7 +1810,7 @@ An agent can hand a task to a child chat on any provider and model the user has 
 - Test: `packages/agent-app/tests/unattended-taint-1236.test.ts::the classifier names send, spend, delete and credential calls and lets read-only calls through`
 - Environment: Local test harness, loopback webhook, in-memory secret store and scripted provider; no accounts or network.
 - Known gaps: A rule list, not a proof: a hostile prompt may find a spelling it misses. It reuses the Auto-access read-only list so there is one definition of safe reads. Synthetic fakes only: a scripted provider, loopback webhook and in-memory secret store. Not proof against a real connector, a real model price list or a real device.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/unattended-taint-1236.test.ts; exit 0; 4 passed, 0 failed, 0 skipped; commit 5f82c67aff25b33dee680f008959aa837598e529
 
 <a id="mus-spec-14-1236h"></a>
 #### MUS-SPEC-14-1236H: a webhook-started run in Full access still needs a person for a send, a delete and a credential read, and reads freely
@@ -1821,4 +1821,4 @@ An agent can hand a task to a child chat on any provider and model the user has 
 - Test: `packages/agent-app/tests/unattended-taint-1236.test.ts::a webhook-started run in Full access still needs a person for a send, a delete and a credential read, and reads freely`
 - Environment: Local test harness, loopback webhook, in-memory secret store and scripted provider; no accounts or network.
 - Known gaps: A deliberate exception to "Full access never asks", for outside-text runs only. Calls a provider trusts on its own never reach this path; Muster cannot gate them. Synthetic fakes only: a scripted provider, loopback webhook and in-memory secret store. Not proof against a real connector, a real model price list or a real device.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/unattended-taint-1236.test.ts; exit 0; 4 passed, 0 failed, 0 skipped; commit 5f82c67aff25b33dee680f008959aa837598e529
