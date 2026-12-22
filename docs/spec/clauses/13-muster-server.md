@@ -126,7 +126,7 @@ Boundaries:
 | [MUS-SPEC-13-1233D](13-muster-server.md#mus-spec-13-1233d) | Worker runtime reports executor usage. | [`Worker runtime: the worker reports its executor's usage on complete, from the journal, and the server report picks it up`](../../../packages/server/tests/cost-outcomes.test.ts) |
 | [MUS-SPEC-13-1233E](13-muster-server.md#mus-spec-13-1233e) | Project lifecycle on a PostgreSQL-owned project. | [`Project lifecycle on a PostgreSQL-owned project: the impact preview counts the hosted tickets, delete is refused instead of orphaning them, and archive pauses the workers`](../../../packages/server/tests/convergence-lifecycle.test.ts) |
 | [MUS-SPEC-13-1235A](13-muster-server.md#mus-spec-13-1235a) | A hosted backup is one consistent, checksummed dump that holds no plaintext credential. | [`Backup: a PostgreSQL backup is one checksummed snapshot that holds every table and no plaintext credential`](../../../packages/server/tests/pg-backup.test.ts) |
-| [MUS-SPEC-13-1235B](13-muster-server.md#mus-spec-13-1235b) | Restore into an empty database loses no task, review, cost or audit data. | [`Restore: a restored organisation has identical task history, an intact audit chain, the same cost report and working credentials`](../../../packages/server/tests/pg-backup.test.ts) |
+| [MUS-SPEC-13-1235B](13-muster-server.md#mus-spec-13-1235b) | Restore into an empty database loses no task, review, cost or audit data. | [`Restore: a restored organisation has identical task history, an intact audit chain, the same cost report and no live credentials`](../../../packages/server/tests/pg-backup.test.ts) |
 | [MUS-SPEC-13-1235C](13-muster-server.md#mus-spec-13-1235c) | A restore never resurrects a live lease or a signed-in session. | [`Restore: leases are expired and sessions revoked, so nothing runs or stays signed in on stale state`](../../../packages/server/tests/pg-backup.test.ts) |
 | [MUS-SPEC-13-1235D](13-muster-server.md#mus-spec-13-1235d) | A corrupt, truncated, tampered or mismatched backup fails closed and leaves the target untouched. | [`Restore: a truncated, tampered or manifest-less backup and a non-empty target are refused and leave the target database unchanged`](../../../packages/server/tests/pg-backup.test.ts) |
 | [MUS-SPEC-13-1235E](13-muster-server.md#mus-spec-13-1235e) | The command line backs up and restores a PostgreSQL server end to end. | [`CLI: muster-server backup and restore round-trip a PostgreSQL server and refuse to overwrite`](../../../packages/server/tests/pg-backup.test.ts) |
@@ -152,6 +152,11 @@ Boundaries:
 | [MUS-SPEC-13-1241D](13-muster-server.md#mus-spec-13-1241d) | Each human decision on a PostgreSQL ticket (approve or send back, by the phone commands or the lease protocol) is exactly one tamper-evident audit entry naming who decided and which ticket, written once however often the request is replayed; refused decisions leave nothing. | [`each human decision on a PostgreSQL ticket is one audit-chain entry naming who decided and which ticket, and a replay adds nothing`](../../../packages/server/tests/hosted-converge-1241.test.ts) |
 | [MUS-SPEC-13-1241E](13-muster-server.md#mus-spec-13-1241e) | A hosted project exports with its real tickets and its ticket history merged into the desktop export shape, to anyone who may read the project; a stranger is refused; the chat handoff packet stays unsupported for a ticket a worker, not a chat, runs. | [`an administrator exports a PostgreSQL project with its real tickets and history; a stranger cannot`](../../../packages/server/tests/hosted-converge-1241.test.ts) |
 | [MUS-SPEC-13-1241F](13-muster-server.md#mus-spec-13-1241f) | A change to a PostgreSQL ticket publishes one projectChanged event after it commits, only to connected people who can open that project; a refused change and a replay publish nothing. | [`a ticket change publishes one project event after it commits, only to people who can open that project`](../../../packages/server/tests/hosted-converge-1241.test.ts) |
+| [MUS-SPEC-13-1242A](13-muster-server.md#mus-spec-13-1242a) | A tool whose effect nobody can tell is refused for a run nobody watches; a tool can declare what it does, and a name can only make that stricter. | [`a tool whose effect nobody can tell is refused for a run nobody watches, a tool can declare what it does, and a name can only make that stricter`](../../../packages/server/tests/tool-policy-hardening-1242.test.ts) |
+| [MUS-SPEC-13-1242B](13-muster-server.md#mus-spec-13-1242b) | Every run says who started it: opening one without an initiator is refused, and the runtime wiring passes it on so a scheduled or woken run is held to the unattended rules. | [`every run says who started it: opening one without an initiator is refused, and the runtime wiring passes it on so a scheduled or woken run is held to the unattended rules`](../../../packages/server/tests/tool-policy-hardening-1242.test.ts) |
+| [MUS-SPEC-13-1242C](13-muster-server.md#mus-spec-13-1242c) | A restore revokes every API token and worker key in the backup, so a credential revoked after the backup was taken stays dead. | [`Restore: every API token and worker key in the backup is revoked on the restored server, a credential revoked after the backup stays dead, and the command line says so`](../../../packages/server/tests/pg-backup.test.ts) |
+| [MUS-SPEC-13-1242D](13-muster-server.md#mus-spec-13-1242d) | A removal whose cascade step failed is remembered and finished by the next revoke, a restart or the sweep, once, without a second removal notice. | [`a removal whose cascade step failed is remembered and finished by the next revoke, restart or sweep, once, without a second removal notice`](../../../packages/server/tests/removal-retry-1242.test.ts) |
+| [MUS-SPEC-13-1242E](13-muster-server.md#mus-spec-13-1242e) | The server decides which workers are synthetic and holds a real worker's reported cost to what its tokens can cost. | [`Usage integrity: the server decides which workers are synthetic and holds a real worker's cost to what its tokens can cost`](../../../packages/server/tests/usage-integrity-1242.test.ts) |
 | [MUS-SPEC-13-1077A](13-muster-server.md#mus-spec-13-1077a) | hosted setup reflects workspace access, provider readiness and organisation memory (#1077). | [`admins review setup and change optional team controls`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
 | [MUS-SPEC-13-1077B](13-muster-server.md#mus-spec-13-1077b) | employees can send without configuring a model (#1077). | [`members send with the default when policy is unavailable`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
 | [MUS-SPEC-13-1077C](13-muster-server.md#mus-spec-13-1077c) | the team policy follows the server without polling and never crosses people (#1077). | [`policy follows server events, focus and the signed-in person without polling`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
@@ -1474,18 +1479,18 @@ Boundaries:
 - Test: `packages/server/tests/pg-backup.test.ts::Backup: a PostgreSQL backup is one checksummed snapshot that holds every table and no plaintext credential`
 - Environment: Private socket PostgreSQL 14 (pg_dump/pg_restore on PATH), fake worker, no model.
 - Known gaps: The dump holds the encrypted `secrets` table but not the secret key; the key must be backed up separately. The desktop runtime SQLite files are copied by the older file backup, not by this dump. Hindsight memory and any file storage are not covered.
-- Evidence: UNVERIFIED
+- Evidence: local; tests/pg-backup.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit 682dd4dd666f8d310402875e85e884448c53bdb7
 
 <a id="mus-spec-13-1235b"></a>
 #### MUS-SPEC-13-1235B: Restore into an empty database loses no task, review, cost or audit data (backup and restore rehearsal)
 
 - Precondition: The backup from 13-1235A and an empty PostgreSQL database.
 - Action: Restore with `muster-server restore`; compare history and usage content hashes, rebuild the latest-revision view from the history, verify the audit chain, read the cost report, try a restored and a revoked worker key, and try to edit or delete a usage row.
-- Expected result: Every table count and content hash equals the manifest. The latest-revision table equals one rebuilt from the history. The audit chain verifies and ends with one new `server.restore` entry. The cost report is identical to the one before the backup (50 ordered / 46 received / 4 outstanding evidence intact, reviewer is a person). The restored worker key authenticates; the revoked one does not. Usage rows still refuse UPDATE and DELETE. Task ids and ticket keys are unchanged and the next ticket continues the numbering.
-- Test: `packages/server/tests/pg-backup.test.ts::Restore: a restored organisation has identical task history, an intact audit chain, the same cost report and working credentials`
+- Expected result: Every table count and content hash equals the manifest. The latest-revision table equals one rebuilt from the history. The audit chain verifies and ends with one new `server.restore` entry. The cost report is identical to the one before the backup (50 ordered / 46 received / 4 outstanding evidence intact, reviewer is a person). The restored worker key and API token do not authenticate (see 13-1242C: a restore revokes every credential in the backup). Usage rows still refuse UPDATE and DELETE. Task ids and ticket keys are unchanged and the next ticket continues the numbering.
+- Test: `packages/server/tests/pg-backup.test.ts::Restore: a restored organisation has identical task history, an intact audit chain, the same cost report and no live credentials`
 - Environment: Private socket PostgreSQL 14, real worker gateway semantics, no model.
-- Known gaps: Credentials revoked after the backup was taken come back as they were at backup time (see 13-1235C for sessions). Restore time on synthetic data says nothing about a production database.
-- Evidence: UNVERIFIED
+- Known gaps: Credentials are restored as revoked rows so they cannot resurrect (13-1242C); sessions are covered by 13-1235C. Restore time on synthetic data says nothing about a production database.
+- Evidence: local; tests/pg-backup.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit 682dd4dd666f8d310402875e85e884448c53bdb7
 
 <a id="mus-spec-13-1235c"></a>
 #### MUS-SPEC-13-1235C: A restore never resurrects a live lease or a signed-in session (backup and restore rehearsal)
@@ -1496,7 +1501,7 @@ Boundaries:
 - Test: `packages/server/tests/pg-backup.test.ts::Restore: leases are expired and sessions revoked, so nothing runs or stays signed in on stale state`
 - Environment: Private socket PostgreSQL 14.
 - Known gaps: An accepted lease that is expired cannot be re-claimed by the existing lease rules (already accepted); the ticket needs a person to send it back. Not changed here.
-- Evidence: UNVERIFIED
+- Evidence: local; tests/pg-backup.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit 682dd4dd666f8d310402875e85e884448c53bdb7
 
 <a id="mus-spec-13-1235d"></a>
 #### MUS-SPEC-13-1235D: A corrupt, truncated, tampered or mismatched backup fails closed and leaves the target untouched (backup and restore rehearsal)
@@ -1507,7 +1512,7 @@ Boundaries:
 - Test: `packages/server/tests/pg-backup.test.ts::Restore: a truncated, tampered or manifest-less backup and a non-empty target are refused and leave the target database unchanged`
 - Environment: Private socket PostgreSQL 14.
 - Known gaps: The checks run before pg_restore, and pg_restore itself runs in one transaction. A failure of the post-restore comparison (not expected) leaves the restored data in place and the command reports it; do not start the server then.
-- Evidence: UNVERIFIED
+- Evidence: local; tests/pg-backup.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit 682dd4dd666f8d310402875e85e884448c53bdb7
 
 <a id="mus-spec-13-1235e"></a>
 #### MUS-SPEC-13-1235E: The command line backs up and restores a PostgreSQL server end to end (backup and restore rehearsal)
@@ -1518,7 +1523,7 @@ Boundaries:
 - Test: `packages/server/tests/pg-backup.test.ts::CLI: muster-server backup and restore round-trip a PostgreSQL server and refuse to overwrite`
 - Environment: Private socket PostgreSQL 14, in-process CLI.
 - Known gaps: The command does not create the target database or the role: an administrator does that.
-- Evidence: UNVERIFIED
+- Evidence: local; tests/pg-backup.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit 682dd4dd666f8d310402875e85e884448c53bdb7
 
 <a id="mus-spec-13-1238a"></a>
 #### MUS-SPEC-13-1238A: Removing a person from the server ends their session, API token and open stream at once (removal and revocation cascade)
@@ -1762,3 +1767,57 @@ Boundaries:
 - Known gaps: No real WebSocket client is connected: the push reaches clients through the same fan-out as every runtime event and is filtered by the same function, which this test calls directly. A replayed claim is announced again (harmless: the client refreshes). A heartbeat is not announced. Events are in-process: a second server process on the same database does not push (there is no LISTEN/NOTIFY layer yet).
 - Evidence: local; tests/hosted-converge-1241.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit 4cd5927f3ab5c7772627e16983c14fb1bb881d6c
 
+<a id="mus-spec-13-1242a"></a>
+#### MUS-SPEC-13-1242A: A tool whose effect nobody can tell is refused for a run nobody watches; a tool can declare what it does, and a name can only make that stricter (tool policy)
+
+- Precondition: A hosted MCP service with tools named like reads, like sends, and with no recognisable name, some with readOnlyHint or destructiveHint annotations; an automation, a connector and a person as initiators.
+- Action: Call each tool as each initiator.
+- Expected result: A tool whose name says nothing and that declares nothing has the effect `unknown`, and the default rule refuses it for an automation, a connector, a hand-off and a worker; a person may call it. A tool that declares readOnlyHint is a read and goes through. A destructiveHint is a delete. A declared hint never makes a tool whose name says send, delete, pay or run safer. Every decision is one audit row.
+- Test: `packages/server/tests/tool-policy-hardening-1242.test.ts::a tool whose effect nobody can tell is refused for a run nobody watches, a tool can declare what it does, and a name can only make that stricter`
+- Environment: A real fake MCP service behind the real broker and policy engine; no real connected service.
+- Known gaps: The hints come from the connected service, which is trusted only to say a tool is more dangerous or, with a read-only claim, to be a read when its name is not a dangerous verb. A service that lies about a read-only hint on an unrecognised name is believed.
+- Evidence: local; tests/tool-policy-hardening-1242.test.ts; exit 0; 2 passed, 0 failed, 0 skipped; commit 682dd4dd666f8d310402875e85e884448c53bdb7
+
+<a id="mus-spec-13-1242b"></a>
+#### MUS-SPEC-13-1242B: Every run says who started it: opening one without an initiator is refused, and the runtime wiring passes it on so a scheduled or woken run is held to the unattended rules (tool policy)
+
+- Precondition: The hosted run gateway and the runtime wiring, with a person, a scheduled run, a connector wake-up and a person claim on a scheduled run.
+- Action: Open a run with no initiator, with a bad kind and with an empty id; open runs through the wiring as each kind and send a message-sending tool call.
+- Expected result: A run with no, unknown or empty initiator is refused (`Bad run: say who started it.`). The person's call reaches the service. The scheduled run, the connector run and a scheduled run that claims to be a person are all held to the unattended rules and denied; only the person's call reached the service.
+- Test: `packages/server/tests/tool-policy-hardening-1242.test.ts::every run says who started it: opening one without an initiator is refused, and the runtime wiring passes it on so a scheduled or woken run is held to the unattended rules`
+- Environment: The real wiring and policy engine over a fake MCP service.
+- Known gaps: The wiring trusts the runtime to say a run is scheduled or connector-started; a client of the hosted MCP endpoint cannot choose its own initiator.
+- Evidence: local; tests/tool-policy-hardening-1242.test.ts; exit 0; 2 passed, 0 failed, 0 skipped; commit 682dd4dd666f8d310402875e85e884448c53bdb7
+
+<a id="mus-spec-13-1242c"></a>
+#### MUS-SPEC-13-1242C: A restore revokes every API token and worker key in the backup, so a credential revoked after the backup was taken stays dead (backup and restore rehearsal)
+
+- Precondition: A backup holding an active API token and an active worker key, and a worker key revoked after the backup.
+- Action: Restore with `muster-server restore`; try every credential; read the audit entry and the command output.
+- Expected result: Every API token and worker key (and its service user) is revoked; none authenticates; the key revoked after the backup is still dead. The `server.restore` audit entry records how many API tokens and worker keys were revoked (`revokedApi`, `revokedWorkers`) and the command line says new ones must be issued.
+- Test: `packages/server/tests/pg-backup.test.ts::Restore: every API token and worker key in the backup is revoked on the restored server, a credential revoked after the backup stays dead, and the command line says so`
+- Environment: Private socket PostgreSQL 14; the real restore function and command line.
+- Known gaps: Invitations that were open at backup time are not revoked by a restore. Automations have no owner to wake after a restore. Revoking all credentials is deliberately blunt: after a restore every integration needs a new key.
+- Evidence: local; tests/pg-backup.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit 682dd4dd666f8d310402875e85e884448c53bdb7
+
+<a id="mus-spec-13-1242d"></a>
+#### MUS-SPEC-13-1242D: A removal whose cascade step failed is remembered and finished by the next revoke, a restart or the sweep, once, without a second removal notice (revocation)
+
+- Precondition: Two people removed; a removal hook that fails for the first and then recovers.
+- Action: Revoke the first person (hook fails), revoke the second, run the sweep, restart the accounts.
+- Expected result: The failed removal is stored as a pending marker. The next revoke, the restart and the sweep each re-run it until every hook succeeds; then the marker is gone, one `auth.access.removal.completed` entry is written, and there is still exactly one `auth.access.revoked` entry per person. Hooks that already succeeded are safe to run again.
+- Test: `packages/server/tests/removal-retry-1242.test.ts::a removal whose cascade step failed is remembered and finished by the next revoke, restart or sweep, once, without a second removal notice`
+- Environment: The real accounts store with in-memory hooks.
+- Known gaps: Hooks must be idempotent. A server that is down for good never finishes the removal. The pending list is a meta key, not its own table.
+- Evidence: local; tests/removal-retry-1242.test.ts; exit 0; 1 passed, 0 failed, 0 skipped; commit 682dd4dd666f8d310402875e85e884448c53bdb7
+
+<a id="mus-spec-13-1242e"></a>
+#### MUS-SPEC-13-1242E: The server decides which workers are synthetic and holds a real worker's reported cost to what its tokens can cost (cost)
+
+- Precondition: A real worker and one created by an administrator as synthetic, each with an accepted lease.
+- Action: Report usage claiming synthetic, an impossible cost, an honest cost; repeat requests with the same id; create a worker with a non-boolean synthetic.
+- Expected result: A real worker's claim of synthetic is ignored and its spend stays in the real totals. A cost above (tokens x 150 micro-dollars + 50,000) is stored at that ceiling with the reported figure kept in the record. A synthetic worker is always labelled synthetic and is not clamped. A repeat of the same report is a retry; the same id with other numbers is a conflict. A non-boolean synthetic flag is refused.
+- Test: `packages/server/tests/usage-integrity-1242.test.ts::Usage integrity: the server decides which workers are synthetic and holds a real worker's cost to what its tokens can cost`
+- Environment: A real temporary PostgreSQL cluster, the real worker gateway.
+- Known gaps: The ceiling ($150 per million tokens plus 5 cents) is generous on purpose: it stops absurd figures, not a worker that over-reports by a small factor. It is not a check against the provider's bill.
+- Evidence: local; tests/usage-integrity-1242.test.ts; exit 0; 1 passed, 0 failed, 0 skipped; commit 682dd4dd666f8d310402875e85e884448c53bdb7
