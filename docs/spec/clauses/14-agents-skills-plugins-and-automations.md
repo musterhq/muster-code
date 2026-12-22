@@ -1859,7 +1859,7 @@ An agent can hand a task to a child chat on any provider and model the user has 
 - Test: `packages/agent-app/tests/unattended-repeat-1239.test.ts::an unattended run that repeats the same failing call is told once, then stopped as stopped:repeat naming the call and its error`
 - Environment: Local test harness, loopback webhook, in-memory secret store and a scripted provider that emits tool events; no accounts or network.
 - Known gaps: A different error text or different arguments is a different call and starts a new count. The thresholds (2 and 3) are fixed, not a setting. Synthetic fakes only: a scripted provider, not a real model looping on a real tool.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/unattended-repeat-1239.test.ts; exit 0; 3 passed, 0 failed, 0 skipped; commit 1df974ce411d8084b764b6eb6b02856f6dfcaea3
 
 <a id="mus-spec-14-1239b"></a>
 #### MUS-SPEC-14-1239B: an unattended run whose steps keep returning an identical result is stopped for making no progress
@@ -1870,7 +1870,7 @@ An agent can hand a task to a child chat on any provider and model the user has 
 - Test: `packages/agent-app/tests/unattended-repeat-1239.test.ts::an unattended run whose steps keep returning the same result is stopped for making no progress, and a different result starts the count again`
 - Environment: Local test harness, loopback webhook, in-memory secret store and a scripted provider that emits tool events; no accounts or network.
 - Known gaps: Identity is by the first 2,000 characters of the result with numbers masked, so output that differs only in later text counts as the same. Fixed thresholds. Synthetic fakes only.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/unattended-repeat-1239.test.ts; exit 0; 3 passed, 0 failed, 0 skipped; commit 1df974ce411d8084b764b6eb6b02856f6dfcaea3
 
 <a id="mus-spec-14-1239c"></a>
 #### MUS-SPEC-14-1239C: the repeat breaker never touches a run a person is attending
@@ -1881,4 +1881,4 @@ An agent can hand a task to a child chat on any provider and model the user has 
 - Test: `packages/agent-app/tests/unattended-repeat-1239.test.ts::a person typing in a chat, or pressing Run now, is never stopped by the repeat breaker`
 - Environment: Local test harness, loopback webhook, in-memory secret store and a scripted provider that emits tool events; no accounts or network.
 - Known gaps: By design the person is the safeguard for attended runs. Synthetic fakes only.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/unattended-repeat-1239.test.ts; exit 0; 3 passed, 0 failed, 0 skipped; commit 1df974ce411d8084b764b6eb6b02856f6dfcaea3
