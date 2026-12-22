@@ -71,7 +71,8 @@ export class ConnectorRegistry {
   /** A guard event is written once a minute per conversation and reason; the rest only add to the count the status view shows. */
   private async note(c: ConnectorRecord, m: InboundMessage, status: string, detail: string, counter: keyof GuardCounts): Promise<boolean> {
     this.count(c.id)[counter]++;
-    const key = `${c.id}|${m.conversation.id}|${m.conversation.threadId ?? ''}|${status}`;
+    // A flood is one sender, but on Mattermost every top-level post is its own thread, so the key for it is the sender, not the thread.
+    const key = status === 'rate-limited' ? `${c.id}|${m.externalUserId}|${status}` : `${c.id}|${m.conversation.id}|${m.conversation.threadId ?? ''}|${status}`;
     const last = this.noted.get(key) ?? -Infinity;
     if (this.now() - last < 60_000) return false;
     this.noted.delete(key); this.noted.set(key, this.now());

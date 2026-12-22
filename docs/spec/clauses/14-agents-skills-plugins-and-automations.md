@@ -164,6 +164,8 @@ Boundaries:
 | [MUS-SPEC-14-1236F](14-agents-skills-plugins-and-automations.md#mus-spec-14-1236f) | The third failure pauses the wake path (no model call, a reason with the fix), the owner is told once, time passing does not lift it, Resume does; failures outside the window and manual runs do not trip it. | [`three failed wake runs in the window pause the wake path and alert the owner once; only an explicit resume continues`](../../../packages/agent-app/tests/unattended-safety-1236.test.ts) |
 | [MUS-SPEC-14-1236G](14-agents-skills-plugins-and-automations.md#mus-spec-14-1236g) | Reads and edits inside the folder pass; sends, spends, deletes and credential reads are named; a command that cannot be shown to be read-only is "unverified" and treated as risky (fail closed). | [`the classifier names send, spend, delete and credential calls and lets read-only calls through`](../../../packages/agent-app/tests/unattended-taint-1236.test.ts) |
 | [MUS-SPEC-14-1236H](14-agents-skills-plugins-and-automations.md#mus-spec-14-1236h) | The read passes without a card; each risky call shows a card saying it came from outside text and what it would do; approve-for-session is downgraded to this one call; manual runs and ordinary chats are unchanged. | [`a webhook-started run in Full access still needs a person for a send, a delete and a credential read, and reads freely`](../../../packages/agent-app/tests/unattended-taint-1236.test.ts) |
+| [MUS-SPEC-14-1237A](14-agents-skills-plugins-and-automations.md#mus-spec-14-1237a) | A sender flooding across many threads gets one rate-limited event and one notice; a second flooding sender gets their own. | [`a flood spread over many threads gets one rate-limit notice for the sender, not one per thread`](../../../packages/server/tests/connector-real-1237.test.ts) |
+| [MUS-SPEC-14-1237B](14-agents-skills-plugins-and-automations.md#mus-spec-14-1237b) | After a reconnect the adapter delivers the human posts it missed (since the first connection, last ten minutes at most, not its own, not system posts) exactly once, and nothing on first connect or an empty gap. | [`after a dropped connection the adapter fetches what was posted while it was down, once, newest window only, and not on first connect`](../../../packages/server/tests/connector-real-1237.test.ts) |
 
 <a id="mus-spec-14-1031a"></a>
 #### MUS-SPEC-14-1031A: host refusal returns an inbox event to pending for a later drain
@@ -1822,3 +1824,25 @@ An agent can hand a task to a child chat on any provider and model the user has 
 - Environment: Local test harness, loopback webhook, in-memory secret store and scripted provider; no accounts or network.
 - Known gaps: A deliberate exception to "Full access never asks", for outside-text runs only. Calls a provider trusts on its own never reach this path; Muster cannot gate them. Synthetic fakes only: a scripted provider, loopback webhook and in-memory secret store. Not proof against a real connector, a real model price list or a real device.
 - Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/unattended-taint-1236.test.ts; exit 0; 4 passed, 0 failed, 0 skipped; commit 5f82c67aff25b33dee680f008959aa837598e529
+
+<a id="mus-spec-14-1237a"></a>
+#### MUS-SPEC-14-1237A: a sender flooding across many threads is told once, not once per thread
+
+- Precondition: A connector with a route and a per-sender bucket of 8 messages; on Mattermost every top-level post is its own thread.
+- Action: One sender posts 20 messages, each in a new thread, then a second sender posts 12 the same way.
+- Expected result: Eight turns run for the first sender; the rest are shed with one rate-limited event and one notice; the second sender gets their own single notice.
+- Test: `packages/server/tests/connector-real-1237.test.ts::a flood spread over many threads gets one rate-limit notice for the sender, not one per thread`
+- Environment: In-memory server store, fake connector adapter or a local fake Mattermost server (http plus websocket upgrade) with payload shapes captured from a real Mattermost 12.2.1 server; no external network.
+- Known gaps: Found by driving a real Mattermost server (6 notices for one flood before the fix); the real-server run is in the handoff evidence 16-real-mm, not in CI. The throttle is per process and in memory.
+- Evidence: local; cd packages/server && PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/connector-real-1237.test.ts; exit 0; 2 passed, 0 failed, 0 skipped; commit 1683f18c901529b0de2f73c653e2f44e980c2b7b
+
+<a id="mus-spec-14-1237b"></a>
+#### MUS-SPEC-14-1237B: after a websocket drop the Mattermost adapter replays the human posts it missed, once
+
+- Precondition: A Mattermost adapter that has connected once, and a post from before that first connection.
+- Action: The websocket drops; while it is down a person posts a mention, the bot posts, a system post lands and a mention older than ten minutes exists; the adapter reconnects, then drops and reconnects again with nothing new.
+- Expected result: Only the person's recent mention from after the first connection is delivered after the reconnect, exactly once; own, system, too-old, already-seen and pre-connection posts are skipped; an empty gap delivers nothing.
+- Test: `packages/server/tests/connector-real-1237.test.ts::after a dropped connection the adapter fetches what was posted while it was down, once, newest window only, and not on first connect`
+- Environment: In-memory server store, fake connector adapter or a local fake Mattermost server (http plus websocket upgrade) with payload shapes captured from a real Mattermost 12.2.1 server; no external network.
+- Known gaps: Found by cutting the connection to a real Mattermost server (no backfill before the fix). A connector an admin switched off does not replay on re-enable, by design. Only channels the bot is a member of are scanned. Guests, Slack and Telegram are not covered.
+- Evidence: local; cd packages/server && PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/connector-real-1237.test.ts; exit 0; 2 passed, 0 failed, 0 skipped; commit 1683f18c901529b0de2f73c653e2f44e980c2b7b
