@@ -1832,4 +1832,4 @@ Boundaries:
 - Test: `packages/server/tests/worker-orphan-1243.test.ts::Worker orphan: a command left running by a worker that was killed -9 is stopped when the worker starts again, and nothing else is touched`
 - Environment: Real child processes on the local machine; no server or database.
 - Known gaps: Between the kill and the restart the command keeps running, and its side effects can overlap a re-run by another worker (the ticket is re-run only after a person sends it back). There is no OS sandbox. Not applicable on Windows.
-- Evidence: local; tests/worker-orphan-1243.test.ts; exit 0; 1 passed, 0 failed, 0 skipped; commit 0000000000000000000000000000000000000000
+- Evidence: local; tests/worker-orphan-1243.test.ts; exit 0; 1 passed, 0 failed, 0 skipped; commit eda12f54f3591a3eee6a3bdc29d5863c0d44fa6f
