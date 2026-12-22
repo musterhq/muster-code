@@ -125,6 +125,11 @@ Boundaries:
 | [MUS-SPEC-13-1233C](13-muster-server.md#mus-spec-13-1233c) | Cost report is idempotent, admin-only and never invents an outcome. | [`Cost per accepted outcome: a repeated report is never counted twice, only an administrator reads the report, and a ticket nobody approved is never an outcome`](../../../packages/server/tests/cost-outcomes.test.ts) |
 | [MUS-SPEC-13-1233D](13-muster-server.md#mus-spec-13-1233d) | Worker runtime reports executor usage. | [`Worker runtime: the worker reports its executor's usage on complete, from the journal, and the server report picks it up`](../../../packages/server/tests/cost-outcomes.test.ts) |
 | [MUS-SPEC-13-1233E](13-muster-server.md#mus-spec-13-1233e) | Project lifecycle on a PostgreSQL-owned project. | [`Project lifecycle on a PostgreSQL-owned project: the impact preview counts the hosted tickets, delete is refused instead of orphaning them, and archive pauses the workers`](../../../packages/server/tests/convergence-lifecycle.test.ts) |
+| [MUS-SPEC-13-1235A](13-muster-server.md#mus-spec-13-1235a) | A hosted backup is one consistent, checksummed dump that holds no plaintext credential. | [`Backup: a PostgreSQL backup is one checksummed snapshot that holds every table and no plaintext credential`](../../../packages/server/tests/pg-backup.test.ts) |
+| [MUS-SPEC-13-1235B](13-muster-server.md#mus-spec-13-1235b) | Restore into an empty database loses no task, review, cost or audit data. | [`Restore: a restored organisation has identical task history, an intact audit chain, the same cost report and working credentials`](../../../packages/server/tests/pg-backup.test.ts) |
+| [MUS-SPEC-13-1235C](13-muster-server.md#mus-spec-13-1235c) | A restore never resurrects a live lease or a signed-in session. | [`Restore: leases are expired and sessions revoked, so nothing runs or stays signed in on stale state`](../../../packages/server/tests/pg-backup.test.ts) |
+| [MUS-SPEC-13-1235D](13-muster-server.md#mus-spec-13-1235d) | A corrupt, truncated, tampered or mismatched backup fails closed and leaves the target untouched. | [`Restore: a truncated, tampered or manifest-less backup and a non-empty target are refused and leave the target database unchanged`](../../../packages/server/tests/pg-backup.test.ts) |
+| [MUS-SPEC-13-1235E](13-muster-server.md#mus-spec-13-1235e) | The command line backs up and restores a PostgreSQL server end to end. | [`CLI: muster-server backup and restore round-trip a PostgreSQL server and refuse to overwrite`](../../../packages/server/tests/pg-backup.test.ts) |
 | [MUS-SPEC-13-1077A](13-muster-server.md#mus-spec-13-1077a) | hosted setup reflects workspace access, provider readiness and organisation memory (#1077). | [`admins review setup and change optional team controls`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
 | [MUS-SPEC-13-1077B](13-muster-server.md#mus-spec-13-1077b) | employees can send without configuring a model (#1077). | [`members send with the default when policy is unavailable`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
 | [MUS-SPEC-13-1077C](13-muster-server.md#mus-spec-13-1077c) | the team policy follows the server without polling and never crosses people (#1077). | [`policy follows server events, focus and the signed-in person without polling`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
@@ -1437,3 +1442,58 @@ Boundaries:
 - Environment: Real MusterServer on loopback with an in-memory store; no external traffic.
 - Known gaps: Same trade-off as 13-1234A; signed webhooks cannot tell a good credential before the adapter verifies it, so a source that already failed is shed first.
 - Evidence: local; cd packages/server && PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/credential-door-lockout-1233.test.ts; exit 0; 3 passed, 0 failed, 0 skipped; commit 0781daa6e995159d926ff8bc076e123921ec5d2d
+
+<a id="mus-spec-13-1235a"></a>
+#### MUS-SPEC-13-1235A: A hosted backup is one consistent, checksummed dump that holds no plaintext credential (backup and restore rehearsal)
+
+- Precondition: A PostgreSQL organisation with the finance 50 ordered / 46 received tickets, a worker credential, a revoked worker, cost rows, an API token, a session, an invite and audit entries; one writer still appending while the backup runs.
+- Action: Back up with `muster-server backup`, then read the dump as SQL text and search it for the plaintext worker key, API token, session token and invite token.
+- Expected result: A dump file and a manifest are written (0600). The manifest records the dump SHA-256, per-table row counts, task and usage content hashes, the audit head and the schema version, all from one database snapshot, so rows written during the backup are either all in or all out. No plaintext credential appears anywhere in the dump; only hashes do.
+- Test: `packages/server/tests/pg-backup.test.ts::Backup: a PostgreSQL backup is one checksummed snapshot that holds every table and no plaintext credential`
+- Environment: Private socket PostgreSQL 14 (pg_dump/pg_restore on PATH), fake worker, no model.
+- Known gaps: The dump holds the encrypted `secrets` table but not the secret key; the key must be backed up separately. The desktop runtime SQLite files are copied by the older file backup, not by this dump. Hindsight memory and any file storage are not covered.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1235b"></a>
+#### MUS-SPEC-13-1235B: Restore into an empty database loses no task, review, cost or audit data (backup and restore rehearsal)
+
+- Precondition: The backup from 13-1235A and an empty PostgreSQL database.
+- Action: Restore with `muster-server restore`; compare history and usage content hashes, rebuild the latest-revision view from the history, verify the audit chain, read the cost report, try a restored and a revoked worker key, and try to edit or delete a usage row.
+- Expected result: Every table count and content hash equals the manifest. The latest-revision table equals one rebuilt from the history. The audit chain verifies and ends with one new `server.restore` entry. The cost report is identical to the one before the backup (50 ordered / 46 received / 4 outstanding evidence intact, reviewer is a person). The restored worker key authenticates; the revoked one does not. Usage rows still refuse UPDATE and DELETE. Task ids and ticket keys are unchanged and the next ticket continues the numbering.
+- Test: `packages/server/tests/pg-backup.test.ts::Restore: a restored organisation has identical task history, an intact audit chain, the same cost report and working credentials`
+- Environment: Private socket PostgreSQL 14, real worker gateway semantics, no model.
+- Known gaps: Credentials revoked after the backup was taken come back as they were at backup time (see 13-1235C for sessions). Restore time on synthetic data says nothing about a production database.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1235c"></a>
+#### MUS-SPEC-13-1235C: A restore never resurrects a live lease or a signed-in session (backup and restore rehearsal)
+
+- Precondition: A backup taken while a worker held an accepted, unfinished lease and a person was signed in.
+- Action: Restore, then let the old worker heartbeat and complete on the restored lease, then use the old session cookie, then sign in again.
+- Expected result: The lease is expired at restore time: heartbeat and complete are refused with 409, the ticket is not completed, and nothing is silently replayed. The old session is revoked (401) and a new sign-in works. The `server.restore` audit entry records how many leases were expired and sessions revoked. `--keep-sessions` keeps sessions on purpose.
+- Test: `packages/server/tests/pg-backup.test.ts::Restore: leases are expired and sessions revoked, so nothing runs or stays signed in on stale state`
+- Environment: Private socket PostgreSQL 14.
+- Known gaps: An accepted lease that is expired cannot be re-claimed by the existing lease rules (already accepted); the ticket needs a person to send it back. Not changed here.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1235d"></a>
+#### MUS-SPEC-13-1235D: A corrupt, truncated, tampered or mismatched backup fails closed and leaves the target untouched (backup and restore rehearsal)
+
+- Precondition: A good backup; an empty target database; a non-empty target database.
+- Action: Restore a truncated dump, a dump with one flipped byte, a dump with its manifest deleted, a manifest edited to claim other counts, and a good dump into a database that already holds the schema.
+- Expected result: Each attempt exits non-zero with a plain message that names the cause and contains no connection string or password. The empty target still has zero tables afterwards; the non-empty target still has exactly its own rows. Nothing is half restored.
+- Test: `packages/server/tests/pg-backup.test.ts::Restore: a truncated, tampered or manifest-less backup and a non-empty target are refused and leave the target database unchanged`
+- Environment: Private socket PostgreSQL 14.
+- Known gaps: The checks run before pg_restore, and pg_restore itself runs in one transaction. A failure of the post-restore comparison (not expected) leaves the restored data in place and the command reports it; do not start the server then.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1235e"></a>
+#### MUS-SPEC-13-1235E: The command line backs up and restores a PostgreSQL server end to end (backup and restore rehearsal)
+
+- Precondition: A data directory configured for PostgreSQL with MUSTER_SERVER_DATABASE_URL set, and a second empty database.
+- Action: Run `muster-server backup --to DIR`, then `muster-server restore --from DIR` against the empty database, then run restore again.
+- Expected result: The first command reports the database as included and lists the dump, the manifest and the runtime files. The second prints the counts, the expired leases and the revoked sessions. The third refuses because the database is not empty. Passwords never appear on a command line or in the output.
+- Test: `packages/server/tests/pg-backup.test.ts::CLI: muster-server backup and restore round-trip a PostgreSQL server and refuse to overwrite`
+- Environment: Private socket PostgreSQL 14, in-process CLI.
+- Known gaps: The command does not create the target database or the role: an administrator does that.
+- Evidence: UNVERIFIED
