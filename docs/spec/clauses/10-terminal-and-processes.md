@@ -232,4 +232,4 @@ Boundaries:
 - Test: `packages/agent-app/tests/terminal-dock-room-1245.test.ts::the bottom terminal never takes the room the conversation needs, however short the window`
 - Environment: Node test of the pure height rule used by the dock.
 - Known gaps: The rule is checked as numbers; the live window was measured in the isolated app at 840px (timeline 200px).
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/terminal-dock-room-1245.test.ts; exit 0; 1 passed, 0 failed, 0 skipped; commit 202ce256ccb9f27c2efa0f6522dbbbdf649dd868

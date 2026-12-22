@@ -639,7 +639,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/pip-layout.test.ts::a placed preview is kept for this window across a reload, and a bad record is ignored`
 - Environment: Node test with an in-memory session store.
 - Known gaps: Session storage only: a new window starts inline.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/pip-layout.test.ts; exit 0; 8 passed, 0 failed, 0 skipped; commit 202ce256ccb9f27c2efa0f6522dbbbdf649dd868
 
 <a id="mus-spec-09-1245b"></a>
 #### MUS-SPEC-09-1245B: Resizing keeps the top-left where it is, stays within the width limits and inside the window
@@ -650,7 +650,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/pip-layout.test.ts::resizing keeps the top-left where it is, stays within the width limits and inside the window`
 - Environment: Node test of the pure resize rule.
 - Known gaps: None.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/pip-layout.test.ts; exit 0; 8 passed, 0 failed, 0 skipped; commit 202ce256ccb9f27c2efa0f6522dbbbdf649dd868
 
 <a id="mus-spec-09-1245c"></a>
 #### MUS-SPEC-09-1245C: A preview parked by the user is back in the same spot and size after the window reloads, and stays there
@@ -661,7 +661,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/pip-placement-dom.tsx::a preview parked by the user is back in the same spot and size after the window reloads, and stays there`
 - Environment: Node and linkedom: the real component with seeded session storage.
 - Known gaps: Pointer dragging is confirmed in the isolated app.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && tests/pip-placement-dom.tsx (linkedom suite, esbuild bundle via a one-suite runner); exit 0; 3 passed, 0 failed, 0 skipped; commit 202ce256ccb9f27c2efa0f6522dbbbdf649dd868
 
 <a id="mus-spec-09-1245d"></a>
 #### MUS-SPEC-09-1245D: A placed preview has a resize handle: the arrow keys widen and narrow it within limits, and the size is kept
@@ -672,7 +672,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/pip-placement-dom.tsx::a placed preview has a resize handle: the arrow keys widen and narrow it within limits, and the size is kept`
 - Environment: Node and linkedom: the real component and its handle.
 - Known gaps: Pointer resizing is confirmed in the isolated app.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && tests/pip-placement-dom.tsx (linkedom suite, esbuild bundle via a one-suite runner); exit 0; 3 passed, 0 failed, 0 skipped; commit 202ce256ccb9f27c2efa0f6522dbbbdf649dd868
 
 <a id="mus-spec-09-1245e"></a>
 #### MUS-SPEC-09-1245E: Returning the preview to the chat forgets the kept spot
@@ -683,4 +683,4 @@ Boundaries:
 - Test: `packages/agent-app/tests/pip-placement-dom.tsx::returning the preview to the chat forgets the kept spot`
 - Environment: Node and linkedom: the real component.
 - Known gaps: None.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && tests/pip-placement-dom.tsx (linkedom suite, esbuild bundle via a one-suite runner); exit 0; 3 passed, 0 failed, 0 skipped; commit 202ce256ccb9f27c2efa0f6522dbbbdf649dd868

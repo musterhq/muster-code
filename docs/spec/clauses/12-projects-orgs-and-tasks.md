@@ -1331,4 +1331,4 @@ Boundaries:
 - Test: `packages/agent-app/tests/orgs-card-forbidden-dom.tsx::a member refused by the role check sees the Organisations card as not part of their role, not the raw refusal`
 - Environment: Node and linkedom: the real card and a fake bridge that rejects with the runtime’s forbidden code; no server.
 - Known gaps: None.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && tests/orgs-card-forbidden-dom.tsx (linkedom suite, esbuild bundle via a one-suite runner); exit 0; 2 passed, 0 failed, 0 skipped; commit 202ce256ccb9f27c2efa0f6522dbbbdf649dd868

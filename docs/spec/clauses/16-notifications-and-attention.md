@@ -135,7 +135,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/network-banner-dom.tsx::an idle app says it is offline when the network is lost and clears the line when it returns`
 - Environment: Node and linkedom: the real banner and the window’s online and offline events.
 - Known gaps: The browser’s offline flag is the only signal; a captive portal looks online.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && tests/network-banner-dom.tsx (linkedom suite, esbuild bundle via a one-suite runner); exit 0; 2 passed, 0 failed, 0 skipped; commit 202ce256ccb9f27c2efa0f6522dbbbdf649dd868
 
 <a id="mus-spec-16-1245b"></a>
 #### MUS-SPEC-16-1245B: An unreachable runtime is said plainly, apart from the network
@@ -146,4 +146,4 @@ Boundaries:
 - Test: `packages/agent-app/tests/network-banner-dom.tsx::an unreachable runtime is said plainly, apart from the network`
 - Environment: Node and linkedom: the real banner with the transport-health store driven directly.
 - Known gaps: None.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && tests/network-banner-dom.tsx (linkedom suite, esbuild bundle via a one-suite runner); exit 0; 2 passed, 0 failed, 0 skipped; commit 202ce256ccb9f27c2efa0f6522dbbbdf649dd868

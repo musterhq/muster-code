@@ -902,4 +902,4 @@ Boundaries:
 - Test: `packages/agent-app/tests/summary-top-banner-1245.test.ts::the summary card sits below a notice between the header and the transcript, not on its text`
 - Environment: Node test of the pure placement rule.
 - Known gaps: Pixel placement is confirmed in the isolated app at 390px and 1280px.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/summary-top-banner-1245.test.ts; exit 0; 1 passed, 0 failed, 0 skipped; commit 202ce256ccb9f27c2efa0f6522dbbbdf649dd868
