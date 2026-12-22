@@ -34,6 +34,7 @@ CREATE INDEX IF NOT EXISTS hosted_task_activity ON hosted_task_history(org_id,pr
 ${leaseSchema}`;
 
 type Input = Record<string, unknown>;
+const changesMarker = 'Changes requested:';
 const bad = (message: string): never => { throw new PolicyError(message, 400, 'bad-input'); };
 const refuse = (): never => { throw new PolicyError('No project access.', 403, 'forbidden'); };
 function text(value: unknown, max = 128): string {
@@ -179,11 +180,13 @@ async function execute(db: PoolClient, scope: [string,string], principal: Princi
     return { tasks:await list(), activity, dispatching };
   }
   const dispatch = command==='project.tasks.dispatch', verify = command==='project.tasks.verify';
+  // Sending a reviewed task back for correction is a review decision: same human, independent reviewer rule.
+  const reopen = command==='project.tasks.setState';
   if (dispatch ? typeof input.action!=='string' || !['claim','ack','heartbeat','complete'].includes(input.action) :
-      !verify && !['project.tasks.add','project.tasks.create','project.tasks.edit','project.tasks.addEvidence'].includes(command))
+      !verify && !reopen && !['project.tasks.add','project.tasks.create','project.tasks.edit','project.tasks.addEvidence'].includes(command))
     throw new PolicyError('Unsupported operation for PostgreSQL tasks.',409,'unsupported');
-  const binding = dispatch || verify ? await credential(db,principal) : '';
-  if (verify && principal.via!=='session') throw new PolicyError('Review requires a human session.',403,'forbidden');
+  const binding = dispatch || verify || reopen ? await credential(db,principal) : '';
+  if ((verify || reopen) && principal.via!=='session') throw new PolicyError('Review requires a human session.',403,'forbidden');
   const requestId = text(input.requestId);
   const receipt = (await db.query(`SELECT record, operation=$5 AND payload=$6::jsonb AS matches ${from}
     AND actor=$3 AND request_id=$4`, [...scope,actor,requestId,command,input])).rows[0];
@@ -217,14 +220,25 @@ async function execute(db: PoolClient, scope: [string,string], principal: Princi
     const held = await lease(db,scope,record.id);
     if (!dispatch && held && !held.completed && (held.ack_id || !held.expired))
       throw new PolicyError('Task locked by lease.',409,'conflict');
-    if (!verify && record.state!=='todo') throw new PolicyError('Task closed for review.',409,'conflict');
-    if (verify) {
+    if (!verify && !reopen && record.state!=='todo') throw new PolicyError('Task closed for review.',409,'conflict');
+    if (reopen) {
+      fields(input,[...common,'id','revision','state','reason']);
+      if (input.state!=='todo') throw new PolicyError('Unsupported operation for PostgreSQL tasks.',409,'unsupported');
+      if (record.state!=='review' || !held?.completed || held.actor===actor)
+        throw new PolicyError('Independent human review required.',403,'forbidden');
+      // The earlier evidence stays as history; only what follows this marker can support the next approval.
+      record.evidence.push(`${changesMarker} ${text(input.reason,1800)}`);
+      record.state='todo'; record.status='todo'; record.verification=null;
+    } else if (verify) {
       fields(input,[...common,'id','revision','notes','kind','reviewer']);
       if (record.state!=='review' || !held?.completed || held.actor===actor || (input.kind!=='manual' && input.kind!=='review'))
         throw new PolicyError('Independent human review required.',403,'forbidden');
       const notes=text(input.notes,4000);
-      try { assertConsistentEvidence(notes,false); }
+      // The reviewer's note and every entry of the current evidence generation must be consistent with a successful result.
+      const current = record.evidence.slice(record.evidence.findLastIndex(e=>e.startsWith(changesMarker))+1);
+      try { assertConsistentEvidence(notes,false); for (const entry of current) assertConsistentEvidence(entry,false); }
       catch { throw new PolicyError('Verification requires successful evidence.',400,'bad-input'); }
+      if (!current.length) throw new PolicyError('Verification requires successful evidence.',400,'bad-input');
       record.verification={kind:input.kind==='manual'?'manual':'review',reviewer:actor,notes,verifiedAt:now};
       record.state=record.status='verified';
     } else if (command === 'project.tasks.edit') {
@@ -246,7 +260,9 @@ async function execute(db: PoolClient, scope: [string,string], principal: Princi
         record.status='implemented';
       } else fields(input,[...common,'id','revision','entries']);
       if (!Array.isArray(input.entries) || !input.entries.length || input.entries.length > 50) return bad('Invalid evidence.');
-      record.evidence.push(...input.entries.map(entry => text(entry,2000)));
+      const entries = input.entries.map(entry => text(entry,2000));
+      if (entries.some(entry => entry.startsWith(changesMarker))) return bad('Reserved evidence prefix.');
+      record.evidence.push(...entries);
     }
     record.revision++;
     record.updatedAt = now;

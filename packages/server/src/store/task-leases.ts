@@ -68,8 +68,9 @@ export async function dispatchLease(db:PoolClient, scope:Scope, task:ProjectTask
     expiresAt:row.expires_at.toISOString(), revision:task.revision,
   });
   if (action==='claim') {
-    if (current?.ack_id) return conflict('Already accepted; cannot retry.');
-    if (current && !current.expired) {
+    if (current?.ack_id && !current.completed) return conflict('Already accepted; cannot retry.');
+    // A finished lease belongs to an earlier revision: after a reviewer sends the task back, a new run may claim it.
+    if (current && !current.completed && !current.expired) {
       if (current.credential===binding && current.claim_id===request) return result(current);
       return conflict('Lease already held.');
     }
@@ -85,7 +86,7 @@ export async function dispatchLease(db:PoolClient, scope:Scope, task:ProjectTask
       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,clock_timestamp()+interval '30 seconds',clock_timestamp()+interval '30 minutes')
       ON CONFLICT(org_id,project_id,task_id) DO UPDATE SET revision=excluded.revision,lease_id=excluded.lease_id,
       credential=excluded.credential,actor=excluded.actor,claim_id=excluded.claim_id,attempts=excluded.attempts,
-      expires_at=excluded.expires_at,deadline=excluded.deadline RETURNING *`,[...args,task.revision,randomUUID(),binding,actor,request,attempts])).rows[0];
+      expires_at=excluded.expires_at,deadline=excluded.deadline,ack_id=NULL,heartbeat_id=NULL,completed=false RETURNING *`,[...args,task.revision,randomUUID(),binding,actor,request,attempts])).rows[0];
     return result(row);
   }
   if (!current || current.actor!==actor || current.credential!==binding || current.lease_id!==input.leaseId ||

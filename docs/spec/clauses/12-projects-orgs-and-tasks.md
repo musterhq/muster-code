@@ -17,6 +17,7 @@ Boundaries:
 | Case | What the assertions check | Test |
 |---|---|---|
 | [MUS-SPEC-12-1089A](12-projects-orgs-and-tasks.md#mus-spec-12-1089a) | Failed and unconfirmed checks keep dependent tickets blocked. | [`unsuccessful test evidence cannot release dependent work`](../../../packages/agent-app/tests/project-tasks.test.ts) |
+| [MUS-SPEC-12-1222A](12-projects-orgs-and-tasks.md#mus-spec-12-1222a) | An untagged 50/46 message reaches the lead, runs two checks in parallel and reports one variance. | [`an untagged 50 ordered / 46 received message goes to the lead, runs two checks in parallel and reports one variance`](../../../packages/agent-app/tests/finance-delegation.test.ts) |
 | [MUS-SPEC-12-1080A](12-projects-orgs-and-tasks.md#mus-spec-12-1080a) | Each ticket shows its roster owner, parallel work and unmet dependencies, counting cancelled and off-page ones as the runtime does. | [`a team ticket shows its owner, parallel progress and the dependency it waits on`](../../../packages/agent-app/tests/team-tickets.tsx) |
 | [MUS-SPEC-12-1080B](12-projects-orgs-and-tasks.md#mus-spec-12-1080b) | Evidence loads only when opened, lists documents and work products, closes the board, then opens the real run chat or run details. | [`team ticket evidence lists documents and work products, opens the run chat and closes the board first`](../../../packages/agent-app/tests/team-tickets.tsx) |
 | [MUS-SPEC-12-1080C](12-projects-orgs-and-tasks.md#mus-spec-12-1080c) | The next action follows a server grant bound to the current account. Matching a display name cannot unlock an action. | [`the next ticket action follows the authenticated viewer and denies when unknown`](../../../packages/agent-app/tests/team-tickets.tsx) |
@@ -1053,4 +1054,15 @@ Boundaries:
 - Test: `packages/agent-app/tests/project-efficiency.test.ts::the representative workflow makes one request per distinct piece of work`
 - Environment: Real service with a fake local model.
 - Known gaps: Tokens are estimated from bytes.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1222a"></a>
+#### MUS-SPEC-12-1222A: untagged 50/46 request is delegated in parallel and reported once (1222 handoff)
+
+- Precondition: A desktop project has a lead agent that may assign and two specialists (document check, receiving check) reporting to it, with scripted providers.
+- Action: A member sends "We ordered 50 chairs, received 46…" without tagging anyone, then sends the same request id again.
+- Expected result: The lead is chosen automatically, starts both checks, which overlap in time and run read-only, and one joined report shows 4 outstanding and 92% received. The repeated send replays the first result and starts no agent.
+- Test: `packages/agent-app/tests/finance-delegation.test.ts::an untagged 50 ordered / 46 received message goes to the lead, runs two checks in parallel and reports one variance`
+- Environment: Real agent service and SQLite on a temporary data directory with a scripted provider; no model or network.
+- Known gaps: Scripted replies, so it proves routing, parallelism and joining, not model judgement. The desktop runtime keeps its own tickets; the PostgreSQL chain is covered by MUS-SPEC-13-1087D.
 - Evidence: UNVERIFIED
