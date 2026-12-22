@@ -189,3 +189,37 @@ test('hosted MCP over HTTP: default off, a restart keeps grants, a removed proje
   assert.equal((await list()).body.value[0].connected, false);
   assert.ok(b2.service.revoked.size > 0, 'the old grant was revoked upstream');
 });
+
+// Spec: MUS-SPEC-13-1224F (docs/spec/clauses/13-muster-server.md#mus-spec-13-1224f)
+test('hosted MCP for runs over HTTP: a run token acts as its own person, never a cookie or an account token, and ends with the person', async t => {
+  const b = await boot(t), { m, e, employee, manager } = await setup(b);
+  await connectAs(b, m, 'manager'); await connectAs(b, e, 'employee');
+  const turn = await b.server.hostedRuns.open(employee.id, { workspace: 'ops', kind: 'turn', runId: 'chat-e:1' });
+  const watch = await b.server.hostedRuns.open(manager.id, { workspace: 'ops', kind: 'watch', runId: 'watch-m:1' });
+  const post = (path: string, body: Record<string, unknown>, headers: Record<string, string>) => fetch(`${b.url}/run/v1/mcp/${path}`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) }).then(async r => ({ status: r.status, body: await r.json() as { ok: boolean; value?: unknown; error?: string; code?: string } }));
+  const as = (run: { token: string }) => ({ authorization: `Bearer ${run.token}` });
+  assert.match(JSON.stringify((await post('call', { connection: 'crm', tool: 'whoami' }, as(turn))).body.value), /private:employee/);
+  assert.match(JSON.stringify((await post('call', { connection: 'crm', tool: 'whoami' }, as(watch))).body.value), /private:manager/);
+  assert.equal(((await post('tools', { connection: 'crm' }, as(turn))).body.value as unknown[]).length, 2);
+  // A browser session, an account token, or no credential is not a run.
+  assert.equal((await post('call', { connection: 'crm', tool: 'whoami' }, { cookie: m.cookie })).status, 401);
+  const token = (await (await fetch(`${b.url}/api/auth/token`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'manager', password: 'correct horse battery' }) })).json() as { token: string }).token;
+  assert.equal((await post('call', { connection: 'crm', tool: 'whoami' }, { authorization: `Bearer ${token}` })).status, 401);
+  assert.equal((await post('call', { connection: 'crm', tool: 'whoami' }, {})).status, 401);
+  // A run cannot pick another person, workspace or credential.
+  for (const extra of [{ userId: manager.id }, { workspace: 'finance' }, { headers: { authorization: 'Bearer x' } }]) {
+    const r = await post('call', { connection: 'crm', tool: 'whoami', ...extra }, as(turn));
+    assert.equal(r.body.ok, false); assert.equal(r.status, 403);
+  }
+  assert.deepEqual(b.service.log.map(l => l.user), ['employee', 'manager']);
+  // Ending the run, then removing the person.
+  b.server.hostedRuns.close('chat-e:1');
+  assert.equal((await post('call', { connection: 'crm', tool: 'whoami' }, as(turn))).status, 401);
+  const admin = await b.login('owner');
+  assert.equal((await b.rpc(admin, 'server.users.revoke', { userId: manager.id })).body.ok, true);
+  assert.equal((await post('call', { connection: 'crm', tool: 'whoami' }, as(watch))).status, 401, 'a revoked person has no live runs');
+  noSecretsIn(logs);
+  assert.ok(!logs.join('\n').includes(turn.token) && !logs.join('\n').includes(watch.token), 'no run token in the server log');
+  const stored = JSON.stringify(await b.server.store.iterateAudit());
+  assert.doesNotMatch(stored, /private:|mrun_/);
+});

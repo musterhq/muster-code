@@ -20,6 +20,8 @@ export interface HostedConnection { id: string; name: string; url: string; issue
 interface GrantRow { userId: string; workspace: string; connection: string; account: string; createdAt: string; gen: string }
 interface Sealed { bind: string; gen: string; grant: Grant }
 interface Pending { sessionId: string; userId: string; workspace: string; connection: string; account: string; url: string; verifier: string; redirect: string; client: Client; endpoints: Endpoints; at: number }
+/** Where a call came from when an agent run (not a person at a browser) made it: recorded in the audit, never used to choose an identity. */
+export interface RunVia { kind: 'turn' | 'watch'; runId: string }
 export interface HostedRequest { workspace: string; connection: string; account?: string }
 
 const ORG = 'org';
@@ -147,9 +149,15 @@ export class HostedMcp {
   }
   private async authorized(user: UserRecord, request: HostedRequest) {
     const ctx = await this.resolve(user, request as never);
-    const found = await this.find(ctx.live.id, ctx.workspace, ctx.definition.id, ctx.account);
+    let found: [string, GrantRow] | undefined;
+    if (request.account === undefined) {
+      // No account named: the only connected account is used; with several, the caller must choose instead of the server guessing.
+      const mine = Object.entries(await this.grants()).filter(([, g]) => g.userId === ctx.live.id && g.workspace === ctx.workspace && g.connection === ctx.definition.id);
+      if (mine.length > 1) throw new Error('More than one account is connected for this service; choose which account to use.');
+      found = mine[0];
+    } else found = await this.find(ctx.live.id, ctx.workspace, ctx.definition.id, ctx.account);
     if (!found) throw refuse();
-    return { ...ctx, grantId: found[0], row: found[1] };
+    return { ...ctx, account: found[1].account, grantId: found[0], row: found[1] };
   }
 
   // ---------------------------------------------------------------- connect
@@ -243,7 +251,7 @@ export class HostedMcp {
     this.renewing.set(ctx.grantId, work);
     return work;
   }
-  private async use<T>(user: UserRecord, request: HostedRequest, action: string, run: (session: Awaited<ReturnType<typeof openMcpSession>>) => Promise<T>): Promise<T> {
+  private async use<T>(user: UserRecord, request: HostedRequest, action: string, via: RunVia | undefined, run: (session: Awaited<ReturnType<typeof openMcpSession>>) => Promise<T>): Promise<T> {
     const ctx = await this.authorized(user, request);
     const token = await this.token(user, request, ctx);
     let result: T;
@@ -254,21 +262,21 @@ export class HostedMcp {
     // Delivery: whatever happened meanwhile (revoked, downgraded, swapped), a result for a stale grant is dropped here.
     const after = await this.authorized(user, request);
     if (after.grantId !== ctx.grantId || after.row.gen !== ctx.row.gen) throw refuse();
-    await this.deps.audit.append({ actor: `user:${ctx.live.id}`, action: `mcp.hosted.${action}`, target: `mcp:${ctx.definition.id}`, detail: { workspace: ctx.workspace } });
+    await this.deps.audit.append({ actor: `user:${ctx.live.id}`, action: `mcp.hosted.${action}`, target: `mcp:${ctx.definition.id}`, detail: { workspace: ctx.workspace, ...(via ? { run: via.kind, runId: via.runId } : {}) } });
     return result;
   }
 
   /** Tool list for this account. Nothing is cached, so a downgrade or revocation is seen on the next ask. */
-  async tools(user: UserRecord, request: HostedRequest) {
-    const list = await this.use(user, request, 'discovered', session => listTools(session));
+  async tools(user: UserRecord, request: HostedRequest, via?: RunVia) {
+    const list = await this.use(user, request, 'discovered', via, session => listTools(session));
     return list.map(tool => ({ name: String(tool.name), ...(typeof tool.description === 'string' ? { description: tool.description.slice(0, 500) } : {}), inputSchema: tool.inputSchema ?? { type: 'object' } }));
   }
   /** The result belongs to the caller alone: it is returned, never stored, logged or audited here. */
-  async call(user: UserRecord, request: HostedRequest & { tool: string; arguments?: Record<string, unknown> }) {
+  async call(user: UserRecord, request: HostedRequest & { tool: string; arguments?: Record<string, unknown> }, via?: RunVia) {
     const tool = request.tool, args = request.arguments ?? {};
     if (typeof tool !== 'string' || !tool || tool.length > 128 || !args || typeof args !== 'object' || Array.isArray(args) || JSON.stringify(args).length > MAX_ARGUMENT_BYTES) throw new Error('Bad tool call.');
     const { tool: _tool, arguments: _args, ...identity } = request as unknown as Record<string, unknown>;
-    return this.use(user, identity as unknown as HostedRequest, 'called', session => session.request('tools/call', { name: tool, arguments: args }));
+    return this.use(user, identity as unknown as HostedRequest, 'called', via, session => session.request('tools/call', { name: tool, arguments: args }));
   }
   /** What this person could connect in a workspace, and whether they have. No tokens, no URLs of other people's grants. */
   async listConnections(user: UserRecord, workspace: string) {
