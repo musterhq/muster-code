@@ -5,7 +5,7 @@
  * so they share the live runtime (Roster mirror, connector restarts). When the server is stopped they run directly on the data directory.
  */
 import { spawn } from 'node:child_process';
-import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import https from 'node:https';
 import { createServer } from 'node:net';
@@ -16,6 +16,7 @@ import { publicUser } from './auth/accounts.ts';
 import { openServerStore } from './store/sqlite.ts';
 import { databaseLocation, cleanOrgName, defaultConfig, DEFAULT_PORT, isLoopback, paths, readConfig, resolveDataDir, validateBind, writeConfig, type ServerConfig } from './config.ts';
 import { verifyLedger } from './cost.ts';
+import { backupDatabase, BackupError, restoreDatabase } from './store/pg-backup.ts';
 import { renderOutcomes, type OutcomeReport } from './store/cost-outcomes.ts';
 import { parseDuration } from './auth/tokens.ts';
 import { PolicyError } from './policy.ts';
@@ -64,7 +65,8 @@ Setup and lifecycle
   stop        Stop a running server
   status      Version, URL, uptime, memory, people, sessions and connector health
   doctor      Check the install: Node, permissions, key, database, bundles, bind safety, TLS, connectors, audit chains
-  backup      Copy the server and runtime databases [--to DIR]
+  backup      Copy the server database (PostgreSQL: a checksummed dump and manifest) and the runtime files [--to DIR]
+  restore     Rebuild a server from a backup into an EMPTY PostgreSQL database [--from DIR] [--keep-sessions]
 ${TASK_STORAGE_USAGE}
 
 People and access
@@ -407,8 +409,14 @@ async function cmdBackup(p: Parsed, dataDir: string) {
     db.exec(`VACUUM INTO '${target.replace(/'/g, "''")}'`); db.close(); chmodSync(target, 0o600); files.push(target);
   };
   const copyFile = (src: string, target: string) => { writeFileSync(target, readFileSync(src), { mode: 0o600 }); files.push(target); };
-  const postgres = databaseLocation(pt, readConfig(pt)!) !== pt.db;
-  if (!postgres) copyDb(pt.db, join(dest, 'server.sqlite'));
+  const location = databaseLocation(pt, readConfig(pt)!);
+  const postgres = location !== pt.db;
+  let database: { dumpSha256: string; tables: number; auditEntries: number } | undefined;
+  if (postgres) {
+    const manifest = await backupDatabase(location, dest);
+    files.push(join(dest, 'database.dump'), join(dest, 'database.manifest.json'));
+    database = { dumpSha256: manifest.dumpSha256, tables: Object.keys(manifest.tables).length, auditEntries: manifest.audit.entries };
+  } else copyDb(pt.db, join(dest, 'server.sqlite'));
   copyFile(pt.config, join(dest, 'server.json'));
   if (existsSync(pt.runtime)) for (const name of readdirSync(pt.runtime)) {
     const src = join(pt.runtime, name);
@@ -416,7 +424,45 @@ async function cmdBackup(p: Parsed, dataDir: string) {
     if (name.endsWith('.sqlite')) copyDb(src, join(dest, 'runtime', name));
     else if (name.endsWith('.json')) copyFile(src, join(dest, 'runtime', name));
   }
-  out([postgres ? `Runtime backup only at ${dest}. PostgreSQL is NOT included. Run pg_dump separately.` : `Backup written to ${dest} (${files.length} files)`, '', 'The secret key is NOT included. Back up keys/secret.key separately (or keep MUSTER_SERVER_SECRET_KEY in your secret manager).'].join('\n'), { ok: true, dir: dest, files, serverDatabaseIncluded: !postgres });
+  out([postgres ? `PostgreSQL backup written to ${dest}: ${database!.tables} tables, ${database!.auditEntries} audit entries, SHA-256 ${database!.dumpSha256.slice(0, 16)}… (${files.length} files)` : `Backup written to ${dest} (${files.length} files)`, '',
+    'The secret key is NOT included. Back up keys/secret.key separately (or keep MUSTER_SERVER_SECRET_KEY in your secret manager).',
+    'Keep the backup as private as the database: it holds every ticket, chat reference and audit entry. Test a restore into an empty database before you rely on it.'].join('\n'),
+  { ok: true, dir: dest, files, serverDatabaseIncluded: true, database });
+}
+
+async function cmdRestore(p: Parsed, dataDir: string) {
+  const from = flag(p, 'from');
+  if (!from) throw new UsageError('Usage: restore --from DIR [--keep-sessions]   (the target is MUSTER_SERVER_DATABASE_URL and must be an empty PostgreSQL database)');
+  if (!existsSync(join(from, 'database.manifest.json'))) {
+    if (existsSync(join(from, 'server.sqlite'))) throw new UsageError('This is a SQLite backup. Stop the server and copy server.sqlite (and runtime/) back into the data directory by hand; restore only rebuilds PostgreSQL servers.');
+    throw new BackupError('The backup has no manifest (database.manifest.json). It cannot be checked, so it is not restored.');
+  }
+  const pt = paths(dataDir);
+  if (!existsSync(pt.config)) {
+    // A fresh host: the settings come from the backup, the secret key must already be in place.
+    if (!existsSync(join(from, 'server.json'))) throw new Error('The backup has no server.json and this data directory has no configuration.');
+    mkdirSync(dataDir, { recursive: true, mode: 0o700 });
+    copyFileSync(join(from, 'server.json'), pt.config);
+    chmodSync(pt.config, 0o600);
+  }
+  const config = readConfig(pt)!;
+  if (config.database !== 'postgres') throw new UsageError('This data directory is configured for SQLite. Restore into a data directory configured for PostgreSQL (set MUSTER_SERVER_DATABASE_URL).');
+  const report = await restoreDatabase(databaseLocation(pt, config), from, { keepSessions: p.bools.has('keep-sessions') });
+  const restored: string[] = [];
+  const runtimeBackup = join(from, 'runtime');
+  if (existsSync(runtimeBackup)) {
+    mkdirSync(pt.runtime, { recursive: true, mode: 0o700 });
+    for (const name of readdirSync(runtimeBackup)) {
+      const target = join(pt.runtime, name);
+      if (existsSync(target)) continue;
+      copyFileSync(join(runtimeBackup, name), target); chmodSync(target, 0o600); restored.push(name);
+    }
+  }
+  out([`Restored ${report.tablesVerified} tables from ${from} and verified them against the manifest (${report.auditEntries} audit entries, chain intact).`,
+    `  ${report.leasesExpired} live lease(s) expired, ${report.sessionsRevoked} session(s) revoked${p.bools.has('keep-sessions') ? ' (kept on request)' : ' — people sign in again'}.`,
+    `  Still valid as of the backup: ${report.activeWorkers} worker key(s), ${report.activeApiTokens} API token(s). Revoke any that were revoked after the backup was taken.`,
+    restored.length ? `  Runtime files restored: ${restored.join(', ')} (existing files are never overwritten).` : '  No runtime files were overwritten.',
+    '', 'Put keys/secret.key back before starting the server: the encrypted secrets are unreadable without it.'].join('\n'), { ...report, runtimeFilesRestored: restored });
 }
 
 async function cmdAdmin(p: Parsed, dataDir: string) {
@@ -555,6 +601,7 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
     if (command === 'status') return await cmdStatus(dataDir);
     if (command === 'doctor') return await cmdDoctor(dataDir);
     if (command === 'backup') return await cmdBackup(p, dataDir);
+    if (command === 'restore') return await cmdRestore(p, dataDir);
     if (command === 'task-storage') return await runTaskStorage(p, dataDir);
     if (command === 'worker' && p.cmd[1] === 'run') return await runWorkerProcess(p);
     if (['invite', 'users', 'token', 'worker', 'connectors', 'cost', 'audit'].includes(command)) return await cmdAdmin(p, dataDir);

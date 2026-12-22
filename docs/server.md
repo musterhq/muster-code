@@ -57,7 +57,7 @@ Use a dedicated empty database (tested on PostgreSQL 14) for one organisation an
 
 Run `muster-server init` with a **new data directory**, then `muster-server doctor` and `muster-server start`. The engine name is recorded without the URL. An existing SQLite directory will not silently switch engines. Schema upgrades run transactionally on open, under a migration lock. Back up before upgrading. These are schema migrations, **not** a copy between engines. Existing SQLite installations can stay on SQLite; switching to an empty database does not transfer users, tokens or audit history.
 
-PostgreSQL holds server accounts, access grants, sessions, invites, connector state, encrypted secrets, attribution and the server audit log. Agent runtime databases, including chat data and the turn ledger, remain local SQLite files. This is not a multi-replica setup. Stop writes for a coordinated backup: use `pg_dump -Fc` with your database administrator’s connection settings, `muster-server backup` for runtime files and configuration, and back up the secret key separately. The CLI reports `serverDatabaseIncluded: false` for PostgreSQL. Restore the dump with `pg_restore` into an empty database and restore the matching volume and key before starting. Use the same engine and version for rollback. Verify with `doctor` and `audit verify`.
+PostgreSQL holds server accounts, access grants, sessions, invites, connector state, encrypted secrets, attribution and the server audit log. Agent runtime databases, including chat data and the turn ledger, remain local SQLite files. This is not a multi-replica setup. `muster-server backup` writes a checksummed `pg_dump` of the whole database (one snapshot, no need to stop writes) plus a manifest, and the runtime files and configuration; `muster-server restore --from DIR` rebuilds an **empty** PostgreSQL database from it, verifies it against the manifest and expires leases and sessions. Back up the secret key separately. Use the same engine and version for rollback. Procedure, limits and measured times: [backup-restore.md](backup-restore.md). Verify with `doctor` and `audit verify`.
 
 For conformance run `node --experimental-transform-types --test --test-concurrency=1 packages/server/tests/store.test.ts` from the checkout as a non-root user with `initdb` and `pg_ctl` on PATH. The PostgreSQL test uses a fresh private socket directory, not a configured server.
 
@@ -341,7 +341,9 @@ With the default SQLite store this writes `server.sqlite`, `server.json` and a `
 with SQLite `VACUUM INTO`, which is safe while the server runs. **The secret key is not included.** Back up `keys/secret.key` separately, or keep `MUSTER_SERVER_SECRET_KEY`
 in your secret manager. Without the key, stored provider and connector secrets cannot be read.
 
-To restore: stop the server, then copy `server.sqlite`, `server.json` and the `runtime/` folder from the backup, and `keys/secret.key`,
+For a PostgreSQL server the backup also holds `database.dump` and `database.manifest.json`, and the restore is `muster-server restore --from DIR` into an empty database (see [backup-restore.md](backup-restore.md)). `restore` does not handle SQLite backups.
+
+To restore a SQLite server: stop the server, then copy `server.sqlite`, `server.json` and the `runtime/` folder from the backup, and `keys/secret.key`,
 into the data directory. Start the server and run `muster-server doctor`.
 
 ### Scheduled backups of the app databases
@@ -370,7 +372,7 @@ Copies are consistent (`VACUUM INTO`), the folder is `0700` and the files `0600`
 | --- | --- |
 | `init [--username --name --password-stdin --host --port --allowed-host --public-url --tls-cert --tls-key --trust-proxy]` | Data dir, key, owner, local CLI token |
 | `start [--host --port --allowed-host --tls-cert --tls-key --public-url --trust-proxy --detach]` | Run the server (flags are saved to `server.json`) |
-| `stop`, `status`, `doctor`, `backup [--to]` | Lifecycle and checks |
+| `stop`, `status`, `doctor`, `backup [--to]`, `restore --from DIR` | Lifecycle, checks, PostgreSQL backup and restore |
 | `invite [--role --expires --note]` | Single-use invite link |
 | `users list \| role <u> <role> \| revoke <u> \| restore <u> \| grant <u> --project <id> [--role] \| ungrant <u> --project <id> \| reset-password <u>` | People and access |
 | `token create [--user --name --ttl] \| list \| revoke <id>` | API tokens |
