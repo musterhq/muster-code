@@ -2,7 +2,7 @@
 import { readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { flag, flagList, type Parsed } from '../cli.ts';
-import { CommandExecutor } from './executor.ts';
+import { CommandExecutor, reapOrphans } from './executor.ts';
 import { ReceiptJournal } from './journal.ts';
 import { WorkerRuntime } from './runtime.ts';
 import { HttpTransport } from './transport.ts';
@@ -23,6 +23,9 @@ export async function runWorkerProcess(p: Parsed): Promise<void> {
   const command = flag(p, 'command');
   if (!command) throw new WorkerUsage('--command <absolute path> is required: the one program this worker may run. Task text is passed as task.json, never as arguments.');
   const executor = new CommandExecutor({ main: { file: command, args: flagList(p, 'arg') } }, 'main');
+  // A previous process of this worker may have died with a command still running: stop it before taking work.
+  const stopped = await reapOrphans(join(stateDir, 'work'));
+  if (stopped.length) process.stdout.write(JSON.stringify({ at: new Date().toISOString(), event: 'orphans-stopped', pids: stopped }) + '\n');
   const runtime = new WorkerRuntime({
     transport: new HttpTransport(server, token), executor,
     journal: new ReceiptJournal(join(stateDir, 'journal')), workRoot: join(stateDir, 'work'),

@@ -3,8 +3,8 @@
  * Two ship here: a deterministic fake for tests (it counts every real side effect in a file so tests can prove "exactly once"),
  * and an allow-listed command runner. Neither calls a model.
  */
-import { spawn } from 'node:child_process';
-import { appendFile, writeFile } from 'node:fs/promises';
+import { execFileSync, spawn } from 'node:child_process';
+import { appendFile, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { directoryBytes, safeName } from './paths.ts';
 
@@ -59,6 +59,31 @@ export class FakeExecutor implements Executor {
   }
 }
 
+const PID_FILE = 'command.pid';
+/**
+ * Stops commands a previous worker process left running (it was killed -9 or lost power): each run directory under `workRoot` that still
+ * holds a `command.pid` for a live process whose command line is the recorded program has its process group killed. A pid that now belongs
+ * to some other program (the number was reused) is left alone. Returns the pids that were stopped.
+ */
+export async function reapOrphans(workRoot: string): Promise<number[]> {
+  if (process.platform === 'win32') return [];
+  const reaped: number[] = [];
+  const dirs = async (path: string) => (await readdir(path, { withFileTypes: true }).catch(() => [])).filter(e => e.isDirectory()).map(e => join(path, e.name));
+  for (const task of await dirs(workRoot)) for (const run of await dirs(task)) {
+    const file = join(run, PID_FILE);
+    let note: { pid?: unknown; file?: unknown };
+    try { note = JSON.parse(await readFile(file, 'utf8')); } catch { continue; }
+    await rm(file, { force: true }).catch(() => undefined);
+    const pid = note.pid, program = note.file;
+    if (typeof pid !== 'number' || !Number.isInteger(pid) || pid <= 1 || typeof program !== 'string') continue;
+    let line = '';
+    try { line = execFileSync('ps', ['-o', 'command=', '-p', String(pid)], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }); } catch { continue; }
+    if (!line.includes(program)) continue;
+    try { process.kill(-pid, 'SIGKILL'); reaped.push(pid); } catch { try { process.kill(pid, 'SIGKILL'); reaped.push(pid); } catch { /* already gone */ } }
+  }
+  return reaped;
+}
+
 export interface CommandSpec { file: string; args: string[] }
 /**
  * Runs one allow-listed program. The program and arguments are fixed by the operator, never taken from the task; the task is
@@ -77,6 +102,9 @@ export class CommandExecutor implements Executor {
     const env = { PATH: '/usr/bin:/bin', HOME: job.workDir, TMPDIR: job.workDir, LANG: 'C.UTF-8', MUSTER_TASK_FILE: join(job.workDir, 'task.json') };
     return new Promise<Outcome>(resolve => {
       const child = spawn(spec.file, spec.args, { cwd: job.workDir, env, detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'], shell: false });
+      // The command runs in its own process group so a deadline can stop all of it. That also means it outlives a worker killed -9, so its pid is
+      // written down here and a restarted worker stops it (reapOrphans) before it takes new work.
+      if (child.pid) void writeFile(join(job.workDir, PID_FILE), JSON.stringify({ pid: child.pid, file: spec.file })).catch(() => undefined);
       let out = '', truncated = false, killedFor = '', done = false;
       const take = (chunk: Buffer) => { if (out.length < this.maxOutput) out += chunk.toString('utf8').slice(0, this.maxOutput - out.length); else truncated = true; };
       child.stdout.on('data', take); child.stderr.on('data', take);
@@ -85,7 +113,7 @@ export class CommandExecutor implements Executor {
       const size = setInterval(() => { void directoryBytes(job.workDir, job.budget.bytes).then(n => { if (n > job.budget.bytes) kill(`exceeded its ${job.budget.bytes} byte disk budget`); }); }, 250);
       const onAbort = () => kill('was aborted');
       job.signal.addEventListener('abort', onAbort, { once: true });
-      const finish = (outcome: Outcome) => { if (done) return; done = true; clearTimeout(timer); clearInterval(size); job.signal.removeEventListener('abort', onAbort); resolve(outcome); };
+      const finish = (outcome: Outcome) => { if (done) return; done = true; void rm(join(job.workDir, PID_FILE), { force: true }).catch(() => undefined); clearTimeout(timer); clearInterval(size); job.signal.removeEventListener('abort', onAbort); resolve(outcome); };
       child.on('error', error => finish({ ok: false, entries: [`Execution failed: could not start (${(error as NodeJS.ErrnoException).code ?? 'error'}).`] }));
       child.on('close', (code, signal) => {
         const tail = out.trim() + (truncated ? '\n[output truncated]' : '');

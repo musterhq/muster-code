@@ -157,6 +157,7 @@ Boundaries:
 | [MUS-SPEC-13-1242C](13-muster-server.md#mus-spec-13-1242c) | A restore revokes every API token and worker key in the backup, so a credential revoked after the backup was taken stays dead. | [`Restore: every API token and worker key in the backup is revoked on the restored server, a credential revoked after the backup stays dead, and the command line says so`](../../../packages/server/tests/pg-backup.test.ts) |
 | [MUS-SPEC-13-1242D](13-muster-server.md#mus-spec-13-1242d) | A removal whose cascade step failed is remembered and finished by the next revoke, a restart or the sweep, once, without a second removal notice. | [`a removal whose cascade step failed is remembered and finished by the next revoke, restart or sweep, once, without a second removal notice`](../../../packages/server/tests/removal-retry-1242.test.ts) |
 | [MUS-SPEC-13-1242E](13-muster-server.md#mus-spec-13-1242e) | The server decides which workers are synthetic and holds a real worker's reported cost to what its tokens can cost. | [`Usage integrity: the server decides which workers are synthetic and holds a real worker's cost to what its tokens can cost`](../../../packages/server/tests/usage-integrity-1242.test.ts) |
+| [MUS-SPEC-13-1243A](13-muster-server.md#mus-spec-13-1243a) | A command left running by a worker that was killed -9 is stopped when that worker starts again. | [`Worker orphan: a command left running by a worker that was killed -9 is stopped when the worker starts again, and nothing else is touched`](../../../packages/server/tests/worker-orphan-1243.test.ts) |
 | [MUS-SPEC-13-1077A](13-muster-server.md#mus-spec-13-1077a) | hosted setup reflects workspace access, provider readiness and organisation memory (#1077). | [`admins review setup and change optional team controls`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
 | [MUS-SPEC-13-1077B](13-muster-server.md#mus-spec-13-1077b) | employees can send without configuring a model (#1077). | [`members send with the default when policy is unavailable`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
 | [MUS-SPEC-13-1077C](13-muster-server.md#mus-spec-13-1077c) | the team policy follows the server without polling and never crosses people (#1077). | [`policy follows server events, focus and the signed-in person without polling`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
@@ -1821,3 +1822,14 @@ Boundaries:
 - Environment: A real temporary PostgreSQL cluster, the real worker gateway.
 - Known gaps: The ceiling ($150 per million tokens plus 5 cents) is generous on purpose: it stops absurd figures, not a worker that over-reports by a small factor. It is not a check against the provider's bill.
 - Evidence: local; tests/usage-integrity-1242.test.ts; exit 0; 1 passed, 0 failed, 0 skipped; commit 682dd4dd666f8d310402875e85e884448c53bdb7
+
+<a id="mus-spec-13-1243a"></a>
+#### MUS-SPEC-13-1243A: A command left running by a worker that was killed is stopped when the worker starts again (worker)
+
+- Precondition: A worker process is running a command through the command executor, in its own process group, and is then killed with SIGKILL; a second, unrelated live process has a pid note of the same shape.
+- Action: Start the worker again (it first calls reapOrphans on its working root), then call it a second time.
+- Expected result: The orphaned command's process group is stopped and its pid note removed. A pid whose command line is not the recorded program is never signalled. A second pass stops nothing.
+- Test: `packages/server/tests/worker-orphan-1243.test.ts::Worker orphan: a command left running by a worker that was killed -9 is stopped when the worker starts again, and nothing else is touched`
+- Environment: Real child processes on the local machine; no server or database.
+- Known gaps: Between the kill and the restart the command keeps running, and its side effects can overlap a re-run by another worker (the ticket is re-run only after a person sends it back). There is no OS sandbox. Not applicable on Windows.
+- Evidence: local; tests/worker-orphan-1243.test.ts; exit 0; 1 passed, 0 failed, 0 skipped; commit 0000000000000000000000000000000000000000
