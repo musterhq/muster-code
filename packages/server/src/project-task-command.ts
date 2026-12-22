@@ -30,6 +30,22 @@ export async function projectTaskCommand(store: HostedTasks | undefined, runtime
       throw new PolicyError('Project not found.',404,'not-found');
     return store.review(input.projectId,principal,name,input);
   }
+  // Lifecycle commands: the desktop runtime owns the project row, the hosted store owns its tickets and its workers.
+  if (store && /^project\.(preview|delete|archive|restore)$/.test(name)) {
+    const id = input.id;
+    if (typeof id === 'string' && await store.owns(id)) {
+      // Deleting would drop the project while its tickets, history and worker scope stay behind in PostgreSQL.
+      if (name === 'project.delete') throw new PolicyError('Deleting a project whose tickets are stored in PostgreSQL is not supported yet. Archive it instead.',409,'unsupported');
+      if (name === 'project.preview') {
+        const base = await runtime.invoke(name, raw) as { tasks: unknown };
+        return { ...base, tasks: await store.impact(id, principal) };
+      }
+      const result = await runtime.invoke(name, raw);
+      await store.setPaused(id, name === 'project.archive');
+      return result;
+    }
+    return runtime.invoke(name, raw);
+  }
   if (!store || !/^(project\.(tasks\.|activity\.|work$|stats$|preview$|events$|export$|handoff\.|coordinator\.|team\.launch$)|org\.import\.apply$)/.test(name))
     return runtime.invoke(name, raw);
   const projectId = name === 'project.preview' ? input.id : input.projectId;

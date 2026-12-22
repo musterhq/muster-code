@@ -251,6 +251,7 @@ export class HostedWorkers {
         SELECT l.project_id,l.task_id,l.revision,l.priority,l.seq FROM hosted_task_latest l
         LEFT JOIN hosted_task_leases s ON s.org_id=l.org_id AND s.project_id=l.project_id AND s.task_id=l.task_id
         WHERE l.org_id=$1 AND l.project_id=p.project_id AND l.state='todo' AND l.owner_id=$3
+          AND NOT EXISTS (SELECT 1 FROM hosted_task_projects hp WHERE hp.org_id=l.org_id AND hp.project_id=l.project_id AND hp.paused)
           AND NOT EXISTS (SELECT 1 FROM unnest(l.deps) d WHERE NOT EXISTS (SELECT 1 FROM hosted_task_latest v
             WHERE v.org_id=l.org_id AND v.project_id=l.project_id AND v.task_id=d::uuid AND v.state='verified'))
           AND (s.task_id IS NULL OR s.completed OR (s.ack_id IS NULL AND s.expires_at<=clock_timestamp() AND (s.revision<>l.revision OR s.attempts<5)))

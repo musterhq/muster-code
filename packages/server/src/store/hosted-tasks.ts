@@ -23,6 +23,8 @@ CREATE TABLE IF NOT EXISTS hosted_task_projects (
   org_id uuid NOT NULL REFERENCES hosted_task_org(id), project_id text NOT NULL,
   PRIMARY KEY(org_id, project_id)
 );
+-- Mirrors the desktop project's archived flag so workers stop claiming from an archived project.
+ALTER TABLE hosted_task_projects ADD COLUMN IF NOT EXISTS paused boolean NOT NULL DEFAULT false;
 CREATE TABLE IF NOT EXISTS hosted_task_intents (
   org_id uuid NOT NULL REFERENCES hosted_task_org(id), project_id text PRIMARY KEY,
   creator text NOT NULL REFERENCES users(id)
@@ -104,6 +106,19 @@ export class HostedTasks {
       try { await this.enroll(row.project_id); }
       catch { console.warn('A PostgreSQL task project remains pending enrollment.'); }
     }
+  }
+  /** Archive and restore pause and resume the workers of a project this store owns. Idempotent. */
+  async setPaused(project: string, paused: boolean) {
+    await this.pool.query('UPDATE hosted_task_projects SET paused=$2 WHERE project_id=$1',[project,paused]);
+  }
+  /** The ticket half of the archive/delete preview, in the shape the desktop runtime returns. */
+  async impact(project: string, principal: Principal) {
+    const tasks = (await this.run(project,principal,'project.tasks.list',{projectId:project}) as {items:ProjectTaskView[]}).items;
+    const running = (t: ProjectTaskView) => t.state==='running' || t.state==='needs-input';
+    const open = (t: ProjectTaskView) => !['verified','cancelled','implemented'].includes(t.state);
+    const sorted = [...tasks.filter(running),...tasks.filter(t => !running(t))];
+    return { total:tasks.length, running:tasks.filter(running).length, open:tasks.filter(open).length,
+      items:sorted.slice(0,50).map(t => ({id:t.id,title:t.title,status:t.status})) };
   }
   async owns(project: string) {
     // A single snapshot covers both old enrollments and the new pending state.

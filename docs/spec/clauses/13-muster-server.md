@@ -112,6 +112,7 @@ Boundaries:
 | [MUS-SPEC-13-1233B](13-muster-server.md#mus-spec-13-1233b) | Cost per accepted outcome, finance 50/46 flow. | [`Cost per accepted outcome: the finance 50 ordered / 46 received flow reports exact totals, rework and crashes separately, and counts only independently approved tickets`](../../../packages/server/tests/cost-outcomes.test.ts) |
 | [MUS-SPEC-13-1233C](13-muster-server.md#mus-spec-13-1233c) | Cost report is idempotent, admin-only and never invents an outcome. | [`Cost per accepted outcome: a repeated report is never counted twice, only an administrator reads the report, and a ticket nobody approved is never an outcome`](../../../packages/server/tests/cost-outcomes.test.ts) |
 | [MUS-SPEC-13-1233D](13-muster-server.md#mus-spec-13-1233d) | Worker runtime reports executor usage. | [`Worker runtime: the worker reports its executor's usage on complete, from the journal, and the server report picks it up`](../../../packages/server/tests/cost-outcomes.test.ts) |
+| [MUS-SPEC-13-1233E](13-muster-server.md#mus-spec-13-1233e) | Project lifecycle on a PostgreSQL-owned project. | [`Project lifecycle on a PostgreSQL-owned project: the impact preview counts the hosted tickets, delete is refused instead of orphaning them, and archive pauses the workers`](../../../packages/server/tests/convergence-lifecycle.test.ts) |
 | [MUS-SPEC-13-1077A](13-muster-server.md#mus-spec-13-1077a) | hosted setup reflects workspace access, provider readiness and organisation memory (#1077). | [`admins review setup and change optional team controls`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
 | [MUS-SPEC-13-1077B](13-muster-server.md#mus-spec-13-1077b) | employees can send without configuring a model (#1077). | [`members send with the default when policy is unavailable`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
 | [MUS-SPEC-13-1077C](13-muster-server.md#mus-spec-13-1077c) | the team policy follows the server without polling and never crosses people (#1077). | [`policy follows server events, focus and the signed-in person without polling`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
@@ -1280,4 +1281,15 @@ Boundaries:
 - Test: `packages/server/tests/cost-outcomes.test.ts::Worker runtime: the worker reports its executor's usage on complete, from the journal, and the server report picks it up`
 - Environment: Private socket PostgreSQL, in-process worker runtime, fake executor.
 - Known gaps: The command executor reports no usage (it runs no model); a real model executor is not built. Usage after a kill -9 between executing and complete relies on the journal and is not separately crash-tested.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1233e"></a>
+#### MUS-SPEC-13-1233E: Project lifecycle on a PostgreSQL-owned project (one source of truth for tickets)
+
+- Precondition: A PostgreSQL-owned project with one ticket being worked on by a worker and one waiting; the desktop runtime holds the project row but no tickets.
+- Action: An administrator previews, deletes, archives and restores the project.
+- Expected result: The preview counts the hosted tickets (total, running, open, items) and still takes chats from the runtime. Delete is refused with 409 `unsupported` and nothing changes. After archive a worker's claim answers idle and the waiting ticket stays todo; after restore the same worker claims it.
+- Test: `packages/server/tests/convergence-lifecycle.test.ts::Project lifecycle on a PostgreSQL-owned project: the impact preview counts the hosted tickets, delete is refused instead of orphaning them, and archive pauses the workers`
+- Environment: Private socket PostgreSQL, stub desktop runtime.
+- Known gaps: Delete of a PostgreSQL-owned project is refused, not purged (no PostgreSQL purge exists). The archived flag is mirrored into `hosted_task_projects.paused` by this command path only; a project archived by another route is not mirrored. A lease already held when the project is archived is not interrupted. Stats, events, export, handoff and activity query for such projects still answer 409 (see 11-cost/GAPS.md).
 - Evidence: UNVERIFIED

@@ -36,7 +36,9 @@ export async function workspace(t: TestContext, shared = cluster(t), database = 
   const snapshot = () => ({ projects, folders: [], chats: [], version: 1 });
   const runtime = { running: true, snapshot, cachedSnapshot: snapshot,
     async createReservedProject(id: string) { projects.push({ id, folderIds: [] }); return { id }; },
-    async invoke(name: string) {
+    async invoke(name: string, input?: { id?: string }) {
+      if (name === 'project.preview') return { projectId: input?.id, chats: { total: 0, running: 0, items: [] }, tasks: { total: 0, running: 0, open: 0, items: [] } };
+      if (name === 'project.archive' || name === 'project.restore') return { id: input?.id, archived: name === 'project.archive' };
       if (name === 'project.members.add') return { id: randomUUID() };
       if (name === 'project.members.update') return { ok: true };
       if (name === 'project.work') return { tasks: { items: [] }, activity: { items: [] } };
