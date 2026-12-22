@@ -128,6 +128,6 @@
 
 /* The corner handle that resizes a placed preview (a drag, or the arrow keys when focused); only a placed cluster has one. */
 .pip-resize { position:absolute; right:-4px; bottom:-4px; z-index:11; width:20px; height:20px; border-radius:50%; cursor:nwse-resize; touch-action:none; opacity:0; transition:opacity 120ms ease; }
-.pip-resize::after { content:''; position:absolute; right:7px; bottom:7px; width:9px; height:9px; border-right:2px solid var(--on-media); border-bottom:2px solid var(--on-media); border-radius:0 0 3px 0; filter:drop-shadow(0 0 2px color-mix(in srgb, var(--shadow-ink) 60%, transparent)); }
+.pip-resize::after { content:''; position:absolute; right:7px; bottom:7px; width:9px; height:9px; border-right:2px solid var(--on-media); border-bottom:2px solid var(--on-media); border-radius:0 0 var(--radius-4) 0; filter:drop-shadow(0 0 2px color-mix(in srgb, var(--shadow-ink) 60%, transparent)); }
 .pip-stack:hover .pip-resize, .pip-resize:focus-visible, .pip-resize:active { opacity:1; }
 .pip-resize:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
