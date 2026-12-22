@@ -1897,7 +1897,7 @@ An agent can hand a task to a child chat on any provider and model the user has 
 - Test: `packages/agent-app/tests/automation-fatigue-1241.test.ts::a routine that fails five times in a row, however far apart, is paused once with the last error, and the next wake makes no model call`
 - Environment: Local test harness, loopback webhook, in-memory secret store and a scripted provider; no accounts or network.
 - Known gaps: Fixed default 5; the setting accepts 3 to 20 and anything else falls back to 5. Reuses the crash-loop pause state and resume, so there is one pause, one notice and one resume. Synthetic fakes only.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/automation-fatigue-1241.test.ts; exit 0; 5 passed, 0 failed, 0 skipped; commit adc4cb92f6851ada693c2d1cc742e357b9f7825f
 
 <a id="mus-spec-14-1241b"></a>
 #### MUS-SPEC-14-1241B: a success resets the count, and skipped runs, held runs and Run now do not count either way
@@ -1908,7 +1908,7 @@ An agent can hand a task to a child chat on any provider and model the user has 
 - Test: `packages/agent-app/tests/automation-fatigue-1241.test.ts::failures broken by a success, or caused by Run now, never reach the fatigue count`
 - Environment: Local test harness, loopback webhook, in-memory secret store and a scripted provider; no accounts or network.
 - Known gaps: Skipped and missed runs are neutral by design. Synthetic fakes only.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/automation-fatigue-1241.test.ts; exit 0; 5 passed, 0 failed, 0 skipped; commit adc4cb92f6851ada693c2d1cc742e357b9f7825f
 
 <a id="mus-spec-14-1241c"></a>
 #### MUS-SPEC-14-1241C: the owner resumes a fatigued automation with the existing resume command, and the count starts again
@@ -1919,7 +1919,7 @@ An agent can hand a task to a child chat on any provider and model the user has 
 - Test: `packages/agent-app/tests/automation-fatigue-1241.test.ts::resume lifts the fatigue pause and failures before it no longer count`
 - Environment: Local test harness, loopback webhook, in-memory secret store and a scripted provider; no accounts or network.
 - Known gaps: The same command lifts a crash-loop pause; there is no separate button and no UI work here. Synthetic fakes only.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/automation-fatigue-1241.test.ts; exit 0; 5 passed, 0 failed, 0 skipped; commit adc4cb92f6851ada693c2d1cc742e357b9f7825f
 
 <a id="mus-spec-14-1241d"></a>
 #### MUS-SPEC-14-1241D: at most 20 automations may be enabled at once (configurable); creating or enabling past the cap is refused
@@ -1930,7 +1930,7 @@ An agent can hand a task to a child chat on any provider and model the user has 
 - Test: `packages/agent-app/tests/automation-fatigue-1241.test.ts::creating or resuming past the enabled cap is refused with a clear message, existing ones are left alone, and the cap is configurable`
 - Environment: Local test harness, loopback webhook, in-memory secret store and a scripted provider; no accounts or network.
 - Known gaps: Counted per workspace (this runtime), not per person: the desktop runtime has one owner, and the hosted server checks people separately. Inbox agent setup does not go through the cap. Synthetic fakes only.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/automation-fatigue-1241.test.ts; exit 0; 5 passed, 0 failed, 0 skipped; commit adc4cb92f6851ada693c2d1cc742e357b9f7825f
 
 <a id="mus-spec-14-1241e"></a>
 #### MUS-SPEC-14-1241E: an automation with an end time never fires after it, shows as ended, and an invalid or past end time is refused
@@ -1941,4 +1941,4 @@ An agent can hand a task to a child chat on any provider and model the user has 
 - Test: `packages/agent-app/tests/automation-fatigue-1241.test.ts::after its end time an automation never fires, shows as ended, and bad end times are refused`
 - Environment: Local test harness, loopback webhook, in-memory secret store and a scripted provider; no accounts or network.
 - Known gaps: Time is the runtime clock; a machine asleep past the end time simply never fires it on wake. Extending the end time to a later moment makes it live again. Synthetic fakes only.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/automation-fatigue-1241.test.ts; exit 0; 5 passed, 0 failed, 0 skipped; commit adc4cb92f6851ada693c2d1cc742e357b9f7825f
