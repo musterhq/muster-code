@@ -124,6 +124,8 @@ Boundaries:
 | [MUS-SPEC-12-1230D](12-projects-orgs-and-tasks.md#mus-spec-12-1230d) | requesting changes needs a note, returns the ticket to the same assignee with the note, and repeats safely | [`requesting changes needs a note, returns the ticket to the same assignee with the note, and repeats safely`](../../../packages/server/tests/pg-mobile-review.test.ts) |
 | [MUS-SPEC-12-1230E](12-projects-orgs-and-tasks.md#mus-spec-12-1230e) | review reads answer the same for a made-up ticket and another workspace's ticket, show no one else's data, and never reach the desktop runtime for PostgreSQL projects | [`review reads answer the same for a made-up ticket and another workspace's ticket, show no one else's data, and never reach the desktop runtime for PostgreSQL projects`](../../../packages/server/tests/pg-mobile-review.test.ts) |
 | [MUS-SPEC-12-1245A](12-projects-orgs-and-tasks.md#mus-spec-12-1245a) | The card says “Not part of your role” with the note that administrators choose the organisations; there is no raw refusal and no alert. A real failure of the same read still shows its error as an alert. | [`a member refused by the role check sees the Organisations card as not part of their role, not the raw refusal`](../../../packages/agent-app/tests/orgs-card-forbidden-dom.tsx) |
+| [MUS-SPEC-12-1246A](12-projects-orgs-and-tasks.md#mus-spec-12-1246a) | Back to app and the page title sit to the right of the sidebar toggle and the back and forward buttons, as on the other full-page screens; nothing overlaps. | [`every full-page screen header with Back to app clears the sidebar toggle when the sidebar is hidden`](../../../packages/agent-app/tests/screen-topbar-clearance.test.ts) |
+| [MUS-SPEC-12-1246B](12-projects-orgs-and-tasks.md#mus-spec-12-1246b) | The maximized pane’s tabs start to the right of the sidebar toggle and the back and forward buttons; the first tab is never covered. | [`a maximized resource pane keeps its tab strip clear of the sidebar toggle when the sidebar is hidden`](../../../packages/agent-app/tests/screen-topbar-clearance.test.ts) |
 
 ### Hand-back of a plain folder
 
@@ -1332,3 +1334,27 @@ Boundaries:
 - Environment: Node and linkedom: the real card and a fake bridge that rejects with the runtime’s forbidden code; no server.
 - Known gaps: None.
 - Evidence: local; cd packages/agent-app && tests/orgs-card-forbidden-dom.tsx (linkedom suite, esbuild bundle via a one-suite runner); exit 0; 2 passed, 0 failed, 0 skipped; commit 202ce256ccb9f27c2efa0f6522dbbbdf649dd868
+
+### Fixes from the pilot UI check (1246)
+
+<a id="mus-spec-12-1246a"></a>
+#### MUS-SPEC-12-1246A: The Projects page header stays clear of the sidebar toggle and the back and forward buttons when the sidebar is hidden
+
+- Precondition: The sidebar is hidden and the Projects page is open.
+- Action: Look at the page header at any window width.
+- Expected result: Back to app and the page title sit to the right of the sidebar toggle and the back and forward buttons, as on the other full-page screens; nothing overlaps.
+- Test: `packages/agent-app/tests/screen-topbar-clearance.test.ts::every full-page screen header with Back to app clears the sidebar toggle when the sidebar is hidden`
+- Environment: Node test over the renderer sources: every full-page screen header that carries Back to app has a hidden-sidebar clearance rule.
+- Known gaps: Pixel placement was confirmed in the isolated app at 390px and 1280px.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/screen-topbar-clearance.test.ts; exit 0; 2 passed, 0 failed, 0 skipped; commit 786e73e1
+
+<a id="mus-spec-12-1246b"></a>
+#### MUS-SPEC-12-1246B: A maximized resource pane keeps its tab strip clear of the sidebar toggle when the sidebar is hidden
+
+- Precondition: The sidebar is hidden and a resource pane tab (for example the Browser) is maximized over the chat.
+- Action: Look at the pane's tab strip.
+- Expected result: The maximized pane’s tabs start to the right of the sidebar toggle and the back and forward buttons; the first tab is never covered.
+- Test: `packages/agent-app/tests/screen-topbar-clearance.test.ts::a maximized resource pane keeps its tab strip clear of the sidebar toggle when the sidebar is hidden`
+- Environment: Node test over the renderer styles.
+- Known gaps: Pixel placement was confirmed in the isolated app at 1280px.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/screen-topbar-clearance.test.ts; exit 0; 2 passed, 0 failed, 0 skipped; commit 786e73e1

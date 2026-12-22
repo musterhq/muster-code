@@ -85,6 +85,10 @@ export const dockMaxHeight=(windowHeight:number,room?:number):number=>{
   const byRoom=typeof room==='number'&&Number.isFinite(room)&&room>0?room-TIMELINE_KEEP:Infinity;
   return Math.max(DOCK_MIN,Math.min(byWindow,byRoom));
 };
+/** The most re-renders in a row the dock spends catching up with the live layout. */
+export const SETTLE_LIMIT=3;
+/** Whether the dock should render again to catch up with the live layout. `streak` is how many renders in a row have already tried; a layout that cannot reach the wanted height (or flips between two) stops after SETTLE_LIMIT instead of looping until React gives up. */
+export const needsSettle=(wanted:number,got:number,streak:number):boolean=>Number.isFinite(wanted)&&Number.isFinite(got)&&Math.abs(wanted-got)>1&&streak<SETTLE_LIMIT;
 const DOCK_KEY='muster.terminalDock';
 function readDock():TerminalDockState {
   for(const store of [()=>sessionStorage,()=>localStorage]){

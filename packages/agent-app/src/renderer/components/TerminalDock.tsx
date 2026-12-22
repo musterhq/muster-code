@@ -1,6 +1,6 @@
 import React,{useEffect,useLayoutEffect,useRef,useState,useSyncExternalStore} from 'react';
 import {PanelRight,X} from 'lucide-react';
-import {DOCK_MIN,dockMaxHeight,setTerminalDock,subscribeTerminalDock,terminalDock} from '../processSummary';
+import {DOCK_MIN,dockMaxHeight,needsSettle,setTerminalDock,subscribeTerminalDock,terminalDock} from '../processSummary';
 import {focusComposer} from '../focus';
 import {useStoreSelector} from '../useStore';
 import {openTerminalTab,toggleTerminal,TerminalsPanel} from './ProcessesTab';
@@ -23,13 +23,15 @@ const isToggle=(event:KeyboardEvent)=>event.ctrlKey&&!event.metaKey&&!event.altK
 export function TerminalDock({chatId}:{chatId:string}) {
   const dock=useSyncExternalStore(subscribeTerminalDock,terminalDock);
   const title=useStoreSelector(state=>state.snapshot?.chats.find(chat=>chat.id===chatId)?.title)||'Conversation';
-  const panel=useRef<HTMLElement>(null),drag=useRef<{y:number;height:number}|null>(null);
+  const panel=useRef<HTMLElement>(null),tried=useRef(0),drag=useRef<{y:number;height:number}|null>(null);
   const target=useRef({chatId,title});target.current={chatId,title};
   // The cap reads the live layout, which does not exist on the first paint and changes with the window: settle once after mount and on resize.
   const [,settle]=useState(0);
   useLayoutEffect(()=>{
     const el=panel.current;if(!el)return;
-    if(Math.abs(clampFor(el,dock.height)-el.offsetHeight)>1)settle(n=>n+1);
+    const want=clampFor(el,dock.height),got=el.offsetHeight,again=needsSettle(want,got,tried.current);
+    tried.current=again?tried.current+1:0;
+    if(again)settle(n=>n+1);
   });
   useEffect(()=>{const on=()=>settle(n=>n+1);window.addEventListener('resize',on);return()=>window.removeEventListener('resize',on);},[]);
   useEffect(()=>{
