@@ -16,6 +16,7 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-13-1083A](13-muster-server.md#mus-spec-13-1083a) | Immediate messages arrive in order after upgrade. | [`a subscriber receives the welcome and next message after upgrade`](../../../packages/server/tests/ws.test.ts) |
 | [MUS-SPEC-13-575A](13-muster-server.md#mus-spec-13-575a) | Server status and kind words named like object keys map to the defaults. | [`a server status or kind named like an Object.prototype member falls back to the default`](../../../packages/agent-app/tests/paperclip-map-bughunt.test.ts) |
 | [MUS-SPEC-13-803A](13-muster-server.md#mus-spec-13-803a) | Three servers added one after another are all listed with name, URL, signed-in account and status; each token is stored apart and sent only to its own server. | [`three Muster Servers added one after another are all listed, each with its own token`](../../../packages/agent-app/tests/muster-server-multi.test.ts) |
 | [MUS-SPEC-13-803B](13-muster-server.md#mus-spec-13-803b) | Renaming, disconnecting, re-authenticating and removing one server leaves the others connected and readable. | [`rename, disconnect, re-authenticate and remove act on one server and leave the others working`](../../../packages/agent-app/tests/muster-server-multi.test.ts) |

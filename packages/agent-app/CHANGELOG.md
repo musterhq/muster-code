@@ -5,6 +5,8 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+- Keep the first live update when a server sends it immediately after connecting.
+
 - Long chats use less memory when reopened. Returning to an unchanged chat skips the full history transfer, and large inactive transcripts leave the cache sooner.
 
 ## 0.3.21
