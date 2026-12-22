@@ -4,6 +4,7 @@ import {transitionLayout} from './layoutMotion';
 import {AlertCircle,ArrowLeft,ArrowRight,Check,CircleCheck,Info,PanelLeft,X} from 'lucide-react';
 import React, { useCallback, useRef,useEffect,useState } from 'react';
 import {WorkControls} from './components/WorkControls';
+import {NetworkBanner} from './components/NetworkBanner';
 import { ChatView } from './components/ChatView';
 import { Sidebar } from './components/Sidebar';
 import { SpotlightSearchHost } from './components/SpotlightSearch';
@@ -157,6 +158,7 @@ export function App(): React.ReactElement {
         }}
       />}
       <main className="center" data-screen={state.screen}>
+        <NetworkBanner/>
         <div className="work-surface" hidden={state.screen!=='work'} inert={state.screen!=='work'}>
           {state.boot.phase === 'loading' || state.boot.phase === 'idle' ? (
             <div className="center-loading" role="status">
