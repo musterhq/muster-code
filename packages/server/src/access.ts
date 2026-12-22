@@ -5,12 +5,15 @@
  *  - folders linked to a visible project or used by one of their visible chats.
  * Writing needs an org role of member or higher AND (project owner/editor, or being the chat's owner).
  */
+import { createHash } from 'node:crypto';
 import type { AgentEvent, Snapshot } from '../../agent-app/src/shared/protocol.ts';
 import type { WorkspaceSnapshot, WorkspaceTaskDetail } from '../../agent-app/src/shared/domains/paperclip-protocol.ts';
 import type { ProjectRole, UserRecord } from './store/types.ts';
 import { checkTeamCommand, PolicyError, ROLE_RANK, type CommandClass, type TeamPolicy } from './policy.ts';
 
 export interface AccessView {
+  /** Who this view is for: ids a person picks themselves (a search request, a live preview) are kept apart per person with it. */
+  userId: string;
   policy: TeamPolicy;
   all: boolean;
   /** projectId -> effective project role */
@@ -26,7 +29,28 @@ export function accessView(user: UserRecord, grants: ReadonlyArray<{ projectId: 
   for (const g of grants) projects.set(g.projectId, user.role === 'viewer' ? 'viewer' : g.role);
   const ownedChats = new Set<string>();
   for (const [chatId, userId] of owners) if (userId === user.id) ownedChats.add(chatId);
-  return { all, projects, ownedChats, policy, canWrite: ROLE_RANK[user.role] >= ROLE_RANK.member };
+  return { userId: user.id, all, projects, ownedChats, policy, canWrite: ROLE_RANK[user.role] >= ROLE_RANK.member };
+}
+
+/**
+ * Ids a person chooses themselves and the runtime keeps in one shared table (a content search to cancel, an office preview to watch) are
+ * made person-specific on the way in and plain again on the way out, so nobody can cancel, read or take over another person's by naming the
+ * same id. The prefix is a hash of the person's id: short enough for the runtime's own id limits.
+ */
+export const PERSONAL_IDS: Readonly<Record<string, string>> = {
+  'files.searchContent': 'requestId', 'files.searchContent.cancel': 'requestId', 'office.live.watch': 'id', 'office.live.unwatch': 'id', 'office.live.pages': 'id',
+};
+export const personalPrefix = (userId: string): string => `${createHash('sha256').update(userId).digest('hex').slice(0, 12)}~`;
+export function personalizeInput(userId: string, command: string, input: unknown): unknown {
+  const key = PERSONAL_IDS[command];
+  if (!key || !input || typeof input !== 'object') return input;
+  const id = (input as Record<string, unknown>)[key];
+  return typeof id === 'string' && id ? { ...(input as Record<string, unknown>), [key]: personalPrefix(userId) + id } : input;
+}
+/** Takes the person's prefix off an id in a result, or returns null when the id is someone else's. */
+export function plainId(userId: string, id: unknown): string | null {
+  const prefix = personalPrefix(userId);
+  return typeof id === 'string' && id.startsWith(prefix) ? id.slice(prefix.length) : null;
 }
 
 type ChatLike = { id: string; projectId?: string; folderId?: string; assistant?: boolean };
@@ -84,6 +108,8 @@ export function filterEvent(v: AccessView, event: AgentEvent, snapshot: Snapshot
   if (event.type === 'settingsChanged' && !v.all && !v.policy.showModelControls && e.values && typeof e.values === 'object')
     return { ...event, values: { ...(e.values as object), 'general.defaultModel': null } } as unknown as AgentEvent;
   if (typeof e.chatId === 'string' && !canSeeChat(v, snapshot.chats.find(c => c.id === e.chatId))) return null;
+  // A live office preview belongs to the person who opened it, whatever their role, and carries the id they chose.
+  if (event.type === 'officeLiveChanged') { const id = plainId(v.userId, e.id); return id === null ? null : { ...event, id } as unknown as AgentEvent; }
   if (v.all) return event;
   if (ADMIN_EVENTS.has(event.type) || (event.type === 'modelPolicyChanged' && !v.policy.showModelControls) || (event.type === 'envsChanged' && e.scope === 'ssh')) return null;
   // Events that carry an object instead of an id name what it belongs to inside it.
@@ -102,7 +128,9 @@ export function filterEvent(v: AccessView, event: AgentEvent, snapshot: Snapshot
 
 /** Events about the server's own connections, tools, accounts and usage. Only owners and administrators receive them. */
 const ADMIN_EVENTS = new Set(['remoteChanged', 'musterServerChanged', 'checkoutChanged', 'handBackCountdown', 'handBackCountdownEnded', 'providerUsage', 'providerCliChanged', 'providersChanged',
-  'backupsChanged', 'officeRuntimeChanged', 'terminalAccessChanged', 'setupProgress', 'mobileChanged', 'importProgress']);
+  'backupsChanged', 'officeRuntimeChanged', 'terminalAccessChanged', 'setupProgress', 'mobileChanged', 'importProgress',
+  // The host's own simulators, emulators and phones.
+  'deviceSetup', 'deviceList', 'deviceSessions']);
 const PROJECT_ID_COMMANDS = /^project\.(update|linkFolder|unlinkFolder|preview|archive|restore|delete|instructions\.set|scheduler\.set)$/;
 const CHAT_ID_COMMANDS = /^(chat\.|goals\.|subagents\.)/;
 const OWNER_ONLY_PROJECT = new Set(['project.delete', 'project.archive', 'project.restore', 'project.members.add', 'project.members.update', 'project.members.revoke',
@@ -168,6 +196,15 @@ export function authorizeResource(v: AccessView, command: string, cls: CommandCl
     if (project && !canWriteProject(v, project)) deny('project');
   }
   if (command.startsWith('automations.')) checkChat((i.target as {chatId?: string} | undefined)?.chatId, true);
+  // A live office preview names the chat or folder it shows inside `source`: that is a read of that chat or folder.
+  if (command === 'office.live.watch') {
+    const source = (i.source && typeof i.source === 'object' ? i.source : {}) as { kind?: unknown; chatId?: unknown; folderId?: unknown };
+    if (source.kind === 'render') { if (typeof source.chatId !== 'string') deny('chat'); checkChat(source.chatId, false); }
+    else if (source.kind === 'file') { if (typeof source.folderId !== 'string') deny('folder'); i = { ...i, folderId: source.folderId }; }
+    else if (!v.all) deny('preview');
+  }
+  // Review baselines are found by chat. A run id alone is how the server resolves a run to its chat; it is not a way for a person to list runs.
+  if (command === 'review.baselines' && !v.all && typeof i.chatId !== 'string') deny('chat');
   if (v.all) return;
   // Roster writes bypass the hosted grant check. Only the server may mirror a lead's reduction.
   if (/^project\.(members\.(add|update|restore|decide)|agent\.(gov\.set|revisions\.restore)|secrets\.grant|team\.lead\.set)$/.test(command))
@@ -229,7 +266,7 @@ export function canAccess(v: AccessView, snapshot: Snapshot, owner: Ownership, w
  * Commands that name a stored object by its own id and nothing else. The runtime alone knows who the object belongs to, so the server lists
  * (or gets) it first and checks that owner; an object it cannot find or attribute is refused.
  */
-export interface IndirectLookup { id: string; fetch: { command: string; input: unknown }; items(output: unknown): unknown[]; owner(item: Record<string, unknown>): Ownership }
+export interface IndirectLookup { id: string; key?: string; fetch: { command: string; input: unknown }; items(output: unknown): unknown[]; owner(item: Record<string, unknown>): Ownership }
 const asList = (key?: string) => (output: unknown): unknown[] => { const o = key && output && typeof output === 'object' ? (output as Record<string, unknown>)[key] : output; return Array.isArray(o) ? o : o && typeof o === 'object' && !key ? [o] : []; };
 const str = (x: unknown) => (typeof x === 'string' ? x : null);
 /** A message belongs to its project and to any chat at either end. */
@@ -248,6 +285,13 @@ export function indirectLookup(command: string, input: unknown): IndirectLookup 
     return { id: id('id'), fetch: { command: 'stashes.list', input: undefined }, items: asList('stashes'), owner: c => ({ chatId: str(c.chatId) }) };
   if (command === 'mailbox.get') return { id: id('id'), fetch: { command: 'mailbox.get', input: { id: id('id') } }, items: asList(), owner: mailOwner };
   if (command === 'mailbox.reply' || command === 'mailbox.ack') return { id: id('messageId'), fetch: { command: 'mailbox.get', input: { id: id('messageId') } }, items: asList(), owner: mailOwner };
+  // A review run belongs to the chat it ran for and the folder it changed. The runtime resolves a run id to that baseline.
+  if (command === 'review.keep' || command === 'review.marks')
+    return { id: id('runId'), key: 'runId', fetch: { command: 'review.baselines', input: { runId: id('runId') } }, items: asList(), owner: b => ({ chatId: str(b.chatId), folderId: str(b.folderId) }) };
+  if (/^review\.(changes|fileDiff|undoHunk|undoFile)$/.test(command) && i.baseline && typeof i.baseline === 'object' && typeof (i.baseline as { runId?: unknown }).runId === 'string') {
+    const runId = (i.baseline as { runId: string }).runId;
+    return { id: runId, key: 'runId', fetch: { command: 'review.baselines', input: { runId } }, items: asList(), owner: b => ({ chatId: str(b.chatId), folderId: str(b.folderId) }) };
+  }
   if (command === 'ci.repair.stop') return { id: id('id'), fetch: { command: 'ci.repair.list', input: {} }, items: asList(), owner: r => ({ folderId: str(r.folderId), chatId: str(r.chatId) }) };
   return null;
 }

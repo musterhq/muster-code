@@ -5,7 +5,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import type { Snapshot } from '../../agent-app/src/shared/protocol.ts';
-import { accessView, authorizeResource, canAccess, canSeeChat, canSeeProject, canWriteProject, filterOutput, indirectLookup, type AccessView } from './access.ts';
+import { accessView, authorizeResource, canAccess, canSeeChat, canSeeProject, canWriteProject, filterOutput, indirectLookup, personalizeInput, plainId, PERSONAL_IDS, type AccessView } from './access.ts';
 import type { Accounts, Principal } from './auth/accounts.ts';
 import { AuthError, publicUser, RANK } from './auth/accounts.ts';
 import type { AuditLog } from './audit.ts';
@@ -28,6 +28,8 @@ export interface RpcContext {
   runtimeDir: string; version: string; startedAt: number; inviteUrl(token: string): string;
   /** Bumped whenever access or chat ownership changes, so cached per-client views refresh. */
   bumpAccess(): void;
+  /** The current access version: a request that outlives a change to it is checked again before its answer is released. */
+  accessVersion?(): number;
   /** The organisation name apps show for this server, and the owner's way to change it (written to server.json). */
   orgName(): string | null;
   setOrgName(name: string | null): Promise<void>;
@@ -79,6 +81,11 @@ export async function dispatch(ctx: RpcContext, principal: Principal, command: u
   }
   await authorizeWorkspaceWrite(ctx, view, name, input);
   await authorizeStoredObject(ctx, view, snapshot, name, cls, input);
+  authorizeArtifactHandle(view, snapshot, name, input);
+  const startVersion = ctx.accessVersion?.();
+  // From here the runtime sees the person's own spelling of an id they chose, and only the baselines of the chat they named.
+  input = personalizeInput(user.id, name, input);
+  if (name === 'review.baselines' && !view.all) input = { chatId: (input as { chatId: string }).chatId };
   const startedAt = new Date().toISOString();
   // The author of a document revision is who is signed in, never a name the client sends (`by` is for the runtime's own agents).
   if (name === 'work.docs.save' && input && typeof input === 'object') input = { ...(input as Record<string, unknown>), by: user.displayName || user.username };
@@ -109,16 +116,75 @@ export async function dispatch(ctx: RpcContext, principal: Principal, command: u
   // The signed-in person travels with the async chain that may start a run, so the run knows who it is for without a race (mcp-hosted/wire.ts).
   const output = await runActor.run({ userId: user.id }, () => memoryAccess.run(scope, () =>
     projectTaskCommand(ctx.store.hostedTasks, ctx.runtime!, principal, name, input)));
+  // The runtime may have taken a while: the person who asked must still be who they were, with access to what they asked for. Checked before this
+  // command's own bookkeeping changes anyone's access, and acted on after it, so what the command did is still recorded.
+  let current = view, denial: unknown;
+  try { current = await stillAuthorized(ctx, principal, user, view, startVersion, name, cls, input, snapshot); } catch (error) { denial = error; }
   if (name === 'project.delete' && (output as {deleted?:boolean})?.deleted === true) {
     await ctx.hostedMcp?.forgetWorkspace((input as {id:string}).id);
+    // The people on a workspace go with it: one restored or created again under the same id starts with nobody (13-1232E).
+    await dropWorkspaceAccess(ctx, user, (input as { id: string }).id);
   }
+  if (name === 'artifacts.authorize') rememberHandle(user.id, input, output);
   await afterCommand(ctx, user, name, input, output, startedAt);
-  const filtered = filterOutput(view, name, output, snapshot);
+  if (denial) throw denial;
+  const filtered = unpersonalize(user.id, name, filterOutput(current, name, output, snapshot));
   if (name === 'project.members.list' && filtered && typeof filtered === 'object') {
     const projectId = (input as { projectId: string }).projectId;
     return { ...filtered, viewerGrant: { userId: user.id, canDecide: canWriteProject(view, projectId) } };
   }
   return filtered;
+}
+
+/** What a person's own file links (`artifacts.authorize`) were issued for. The runtime's handle is a bearer secret; the server also holds it to the person and chat it was issued for. */
+const HANDLE_TTL_MS = 30 * 60_000, MAX_HANDLES = 5000;
+const handles = new Map<string, { userId: string; chatId: string; at: number }>();
+function rememberHandle(userId: string, input: unknown, output: unknown): void {
+  const handle = (output as { handle?: unknown } | null)?.handle, chatId = (input as { chatId?: unknown } | null)?.chatId;
+  if (typeof handle !== 'string' || typeof chatId !== 'string') return;
+  const now = Date.now();
+  if (handles.size >= MAX_HANDLES) for (const [key, grant] of handles) if (now - grant.at > HANDLE_TTL_MS || handles.size >= MAX_HANDLES) handles.delete(key);
+  handles.set(handle, { userId, chatId, at: now });
+}
+/** A file link is read by the person it was issued to, while they can still see its chat. Anything else, including a link the server never issued, is refused. */
+function authorizeArtifactHandle(view: AccessView, snapshot: Snapshot, command: string, input: unknown): void {
+  if (command !== 'artifacts.read' || view.all) return;
+  const handle = (input as { handle?: unknown } | undefined)?.handle;
+  const grant = typeof handle === 'string' ? handles.get(handle) : undefined;
+  if (!grant || grant.userId !== view.userId || Date.now() - grant.at > HANDLE_TTL_MS || !canSeeChat(view, snapshot.chats.find(c => c.id === grant.chatId)))
+    throw new PolicyError('You do not have read access to this item.', 403, 'forbidden');
+}
+
+/** Removes every grant on a deleted workspace. */
+async function dropWorkspaceAccess(ctx: RpcContext, actor: UserRecord, projectId: string): Promise<void> {
+  const grants = await ctx.store.projectAccessList(projectId);
+  for (const grant of grants) await ctx.store.removeProjectAccess(projectId, grant.userId);
+  if (grants.length) {
+    await ctx.audit.append({ actor: `user:${actor.id}`, action: 'access.project.cleared', target: `project:${projectId}`, detail: { people: grants.length } });
+    ctx.bumpAccess();
+  }
+}
+
+/**
+ * Checked again after the runtime answers: a person revoked, signed out, downgraded or removed from the project while the request ran gets
+ * no answer, however long it took. Returns the view the answer is narrowed with (the fresh one when access changed meanwhile).
+ */
+async function stillAuthorized(ctx: RpcContext, principal: Principal, before: UserRecord, view: AccessView, startVersion: number | undefined, name: string, cls: CommandClass, input: unknown, snapshot: Snapshot): Promise<AccessView> {
+  const now = await currentUser(ctx, before);
+  if (principal.session) { const row = await ctx.store.sessionByHash(principal.session.idHash); if (!row || row.revokedAt) throw new PolicyError('You were signed out.', 401, 'auth'); }
+  if (principal.token) { const row = await ctx.store.tokenByHash(principal.token.tokenHash); if (!row || row.revokedAt) throw new PolicyError('This API token was revoked.', 401, 'auth'); }
+  if (now.role === before.role && (startVersion === undefined || startVersion === ctx.accessVersion?.())) return view;
+  const fresh = await viewFor(ctx, now);
+  try { authorizeCommand(name, now.role); authorizeResource(fresh, name, cls, input, snapshot); }
+  catch { throw new PolicyError('Your access changed while this request was running.', 403, 'forbidden'); }
+  return fresh;
+}
+
+/** A person's own id comes back as they spelled it. */
+function unpersonalize(userId: string, command: string, output: unknown): unknown {
+  if (!(command in PERSONAL_IDS) || !output || typeof output !== 'object' || Array.isArray(output)) return output;
+  const id = plainId(userId, (output as { id?: unknown }).id);
+  return id === null ? output : { ...output, id };
 }
 
 /** Commands that name a stored object (canvas, comparison, prompt stash, mailbox message, CI repair, workspace run) by its id alone: the owner is looked up and must be accessible. */
@@ -138,7 +204,7 @@ async function authorizeStoredObject(ctx: RpcContext, view: AccessView, snapshot
   if (!lookup.id) refuse();
   try {
     const found = lookup.items(await ctx.runtime!.invoke(lookup.fetch.command as never, lookup.fetch.input as never))
-      .find(item => item && typeof item === 'object' && (item as { id?: unknown }).id === lookup.id) as Record<string, unknown> | undefined;
+      .find(item => item && typeof item === 'object' && (item as Record<string, unknown>)[lookup.key ?? 'id'] === lookup.id) as Record<string, unknown> | undefined;
     if (!found || !canAccess(view, snapshot, lookup.owner(found), cls !== 'read')) refuse();
   } catch (error) { if (error instanceof PolicyError) throw error; refuse(); }
 }
