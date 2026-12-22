@@ -421,7 +421,7 @@ export class TaskMigration {
         for (const h of history) if (!latest.has(h.id) || Number(latest.get(h.id)!.revision) < h.revision) latest.set(h.id, h);
         const exported = [...latest.values()].map(h => h.record);
         await db.query('UPDATE hosted_task_migrations SET state=$2,export=$3,updated_at=clock_timestamp() WHERE id=$1', [run.id, 'exporting', { tasks: exported, history: history.map(({ id, revision, actor, request_id, operation }) => ({ id, revision, actor, requestId: request_id, operation })) }]);
-        for (const table of ['hosted_task_leases', 'hosted_task_history', 'hosted_task_seq_floor', 'hosted_task_projects'])
+        for (const table of ['hosted_task_leases', 'hosted_task_audited', 'hosted_task_history', 'hosted_task_seq_floor', 'hosted_task_projects'])
           await db.query(`DELETE FROM ${table} WHERE org_id=$1 AND project_id=$2`, [scope.org_id, projectId]);
       });
       await this.hooks.afterPostgresRelease?.();

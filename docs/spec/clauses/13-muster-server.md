@@ -146,6 +146,12 @@ Boundaries:
 | [MUS-SPEC-13-1240E](13-muster-server.md#mus-spec-13-1240e) | Every hosted MCP call a run makes is checked against the tool policy before the connected service is reached; a watch is an automation whatever the caller claims; a bot hand-off cannot leave the workspace it started in. | [`the hosted MCP broker asks the policy first: a watch cannot send or pay and never reaches the service, a person still can, a hand-off cannot leave its workspace`](../../../packages/server/tests/tool-policy-1240.test.ts) |
 | [MUS-SPEC-13-1240F](13-muster-server.md#mus-spec-13-1240f) | A connector reply to the conversation that asked, and a notification to the notify channel, are checked against the tool policy first; a refusal sends nothing and is recorded as a connector event and an audit row; a message a bot started is a hand-off. | [`the connector send path asks the policy before a reply or a notification goes out, and a refusal is recorded and sends nothing`](../../../packages/server/tests/tool-policy-1240.test.ts) |
 | [MUS-SPEC-13-1240G](13-muster-server.md#mus-spec-13-1240g) | server.policy.get and server.policy.set are administrator-only, set audits the change, a bad list is a 400 with a reason, and muster-server policy show, set and dry-run do the same offline. | [`only an administrator reads or sets the rule list and mode, over the RPC and the command line, and a bad list is refused with a reason`](../../../packages/server/tests/tool-policy-1240.test.ts) |
+| [MUS-SPEC-13-1241A](13-muster-server.md#mus-spec-13-1241a) | The dashboard counts a PostgreSQL project's tickets by state, day and finished run next to the desktop runtime's own, and an archived project is not counted. | [`the dashboard counts a PostgreSQL project's tickets by state, and a project that is archived is not counted`](../../../packages/server/tests/hosted-converge-1241.test.ts) |
+| [MUS-SPEC-13-1241B](13-muster-server.md#mus-spec-13-1241b) | A member's dashboard sums only the projects that person was granted, for hosted and desktop-owned projects alike; a stranger is refused a project's counts exactly as for a project that never existed. | [`a member's dashboard and a project's counts show only the projects that person was granted`](../../../packages/server/tests/hosted-converge-1241.test.ts) |
+| [MUS-SPEC-13-1241C](13-muster-server.md#mus-spec-13-1241c) | A PostgreSQL project has a replayable change feed in the runtime feed's shape: dense per-project sequence numbers, bounded pages, a reload signal for a cursor ahead of the server, readable by a viewer and refused to a stranger like a missing project. | [`a PostgreSQL project has a replayable change feed: a cursor returns only what is newer, a viewer may read it, a stranger may not`](../../../packages/server/tests/hosted-converge-1241.test.ts) |
+| [MUS-SPEC-13-1241D](13-muster-server.md#mus-spec-13-1241d) | Each human decision on a PostgreSQL ticket (approve or send back, by the phone commands or the lease protocol) is exactly one tamper-evident audit entry naming who decided and which ticket, written once however often the request is replayed; refused decisions leave nothing. | [`each human decision on a PostgreSQL ticket is one audit-chain entry naming who decided and which ticket, and a replay adds nothing`](../../../packages/server/tests/hosted-converge-1241.test.ts) |
+| [MUS-SPEC-13-1241E](13-muster-server.md#mus-spec-13-1241e) | A hosted project exports with its real tickets and its ticket history merged into the desktop export shape, to anyone who may read the project; a stranger is refused; the chat handoff packet stays unsupported for a ticket a worker, not a chat, runs. | [`an administrator exports a PostgreSQL project with its real tickets and history; a stranger cannot`](../../../packages/server/tests/hosted-converge-1241.test.ts) |
+| [MUS-SPEC-13-1241F](13-muster-server.md#mus-spec-13-1241f) | A change to a PostgreSQL ticket publishes one projectChanged event after it commits, only to connected people who can open that project; a refused change and a replay publish nothing. | [`a ticket change publishes one project event after it commits, only to people who can open that project`](../../../packages/server/tests/hosted-converge-1241.test.ts) |
 | [MUS-SPEC-13-1077A](13-muster-server.md#mus-spec-13-1077a) | hosted setup reflects workspace access, provider readiness and organisation memory (#1077). | [`admins review setup and change optional team controls`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
 | [MUS-SPEC-13-1077B](13-muster-server.md#mus-spec-13-1077b) | employees can send without configuring a model (#1077). | [`members send with the default when policy is unavailable`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
 | [MUS-SPEC-13-1077C](13-muster-server.md#mus-spec-13-1077c) | the team policy follows the server without polling and never crosses people (#1077). | [`policy follows server events, focus and the signed-in person without polling`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
@@ -1689,3 +1695,63 @@ Boundaries:
 - Environment: Private data directory, SQLite, no server process.
 - Known gaps: server.policy.* are server commands, not runtime commands, so tests/fixtures/command-classes.json (which pins the runtime command map) has no entry for them; their role is checked in the dispatcher. The CLI is tested offline only, not against a running server over HTTP.
 - Evidence: local; tests/tool-policy-1240.test.ts; exit 0; 7 passed, 0 failed, 0 skipped; commit ae32deef38cd77c0f7db8a2ab586b2f6b26d494e
+
+<a id="mus-spec-13-1241a"></a>
+#### MUS-SPEC-13-1241A: The dashboard counts a PostgreSQL project's tickets by state, day and finished run next to the desktop runtime's own, and an archived project is not counted (hosted projects)
+
+- Precondition: A hosted project with four tickets (two open, one in review, one approved) and a desktop-owned project with three open tickets.
+- Action: Read project.stats for the hosted project, then for every project, then archive the hosted project and read both again.
+- Expected result: The hosted project shows todo 2, review 1, verified 1, four tickets by day, two finished runs and activity lines with the project name; the all-project answer adds the three desktop tickets and merges both feeds; an archived project counts as zero and drops out of the total.
+- Test: `packages/server/tests/hosted-converge-1241.test.ts::the dashboard counts a PostgreSQL project's tickets by state, and a project that is archived is not counted`
+- Environment: A real temporary PostgreSQL cluster, real sessions and grants, the real dispatcher; the desktop runtime is a stub.
+- Known gaps: A worker's claim and accept are not saved revisions, so a run is counted on the day it finishes (a run that never finishes is not in the runs-by-day chart; the ticket shows as running or needs-input in the state counts). Counts come from the newest revision and its derived lease, not from a cached counter.
+
+<a id="mus-spec-13-1241b"></a>
+#### MUS-SPEC-13-1241B: A member's dashboard sums only the projects that person was granted, for hosted and desktop-owned projects alike (hosted projects)
+
+- Precondition: Three projects: the member's hosted project, another hosted project and a desktop-owned project, plus a viewer and a member with no grant.
+- Action: Read project.stats without a project as the member, the viewer, the member with no grant and an administrator; read it for a project the stranger cannot open and for an id that never existed.
+- Expected result: The member and viewer see four tickets and only their project's activity; the stranger sees an empty dashboard; the administrator sees everything; the stranger's two refusals are identical (403).
+- Test: `packages/server/tests/hosted-converge-1241.test.ts::a member's dashboard and a project's counts show only the projects that person was granted`
+- Environment: A real temporary PostgreSQL cluster, real sessions and grants, the real dispatcher; the desktop runtime is a stub.
+- Known gaps: Before this change any signed-in person got the server-wide totals and the newest activity titles of projects they could not open (also on a server without PostgreSQL); the dashboard now asks the runtime once per project the person may see. A person with many projects costs one runtime call each.
+
+<a id="mus-spec-13-1241c"></a>
+#### MUS-SPEC-13-1241C: A PostgreSQL project has a replayable change feed in the runtime feed's shape: dense per-project sequence numbers, bounded pages, a reload signal for a cursor ahead of the server, readable by a viewer and refused to a stranger like a missing project (hosted projects)
+
+- Precondition: A hosted project with four tickets and two finished runs, a viewer, an editor and a stranger.
+- Action: Read project.events from 0, in pages of 2, from the latest, after a new decision, from a cursor ahead of the server, from a bad cursor, as a stranger and for an unknown project.
+- Expected result: Every saved revision is one event numbered 1, 2, 3 in order; a page says more follows; a caught-up cursor gets nothing; the decision is the only new event; a cursor ahead of the server asks for a reload; a bad cursor and a stranger are refused.
+- Test: `packages/server/tests/hosted-converge-1241.test.ts::a PostgreSQL project has a replayable change feed: a cursor returns only what is newer, a viewer may read it, a stranger may not`
+- Environment: A real temporary PostgreSQL cluster, real sessions and grants, the real dispatcher.
+- Known gaps: The live push for a hosted project carries no sequence number (the runtime numbers its own events and the two would collide in one project), so a client treats it as "refresh" and uses project.events only to catch up after a reconnect. project.activity.query (filters, categories, paging) is still unsupported for hosted projects; project.activity.list and project.work already read the same history.
+
+<a id="mus-spec-13-1241d"></a>
+#### MUS-SPEC-13-1241D: Each human decision on a PostgreSQL ticket (approve or send back, by the phone commands or the lease protocol) is exactly one tamper-evident audit entry naming who decided and which ticket, written once however often the request is replayed (hosted projects)
+
+- Precondition: A hosted project with two tickets in review and one finished by a worker, a reviewer, a viewer and the person who did the work.
+- Action: Approve a ticket twice, send another back with a note, try to approve as a viewer and as the person who did the work, then verify a third ticket twice with the same request id.
+- Expected result: Three audit entries (action project.task.decision, target task:<id>, the reviewer as actor, project, revision and decision in the detail), none for the replays or the refusals, the note text nowhere in the chain, and the chain still verifies.
+- Test: `packages/server/tests/hosted-converge-1241.test.ts::each human decision on a PostgreSQL ticket is one audit-chain entry naming who decided and which ticket, and a replay adds nothing`
+- Environment: A real temporary PostgreSQL cluster, real sessions, the real audit chain.
+- Known gaps: A marker row is written before the entry and withdrawn if the entry cannot be written, so a retried request adds it; a process killed between the two loses that one entry. The audit chain lives in the server's own store, not in the transaction that saves the revision.
+
+<a id="mus-spec-13-1241e"></a>
+#### MUS-SPEC-13-1241E: A hosted project exports with its real tickets and its ticket history merged into the desktop export shape, to anyone who may read the project (hosted projects)
+
+- Precondition: A hosted project with four tickets, one approved, and a desktop runtime that holds the project row and one decision.
+- Action: Export as an administrator, as a viewer and as a stranger; build a handoff packet for a ticket.
+- Expected result: The export has the four tickets in their real states, the runtime's decision, and one newest-first activity list that holds both the ticket history and the project's own; the viewer gets the same tickets; the stranger is refused; the handoff packet is a 409.
+- Test: `packages/server/tests/hosted-converge-1241.test.ts::an administrator exports a PostgreSQL project with its real tickets and history; a stranger cannot`
+- Environment: A real temporary PostgreSQL cluster, real sessions and grants, the real dispatcher; the desktop runtime is a stub.
+- Known gaps: project.export is a read command, so anyone who can open the project can export it, exactly as for a desktop-owned project (it is not administrator-only). project.handoff.build and .latest/.ack still answer 409 for a hosted ticket: a handoff packet is built for a chat run and a hosted ticket has no chat.
+
+<a id="mus-spec-13-1241f"></a>
+#### MUS-SPEC-13-1241F: A change to a PostgreSQL ticket publishes one projectChanged event after it commits, only to connected people who can open that project (hosted projects)
+
+- Precondition: A hosted project with an editor, a viewer, a worker and a stranger.
+- Action: Add a ticket; try a claim as a stranger and an edit as a viewer; save the same edit twice; claim as the owner; run the event through the server's per-person filter.
+- Expected result: One event naming the project and ticket per saved change, none for the refusals, one for the pair of identical edits, one for the claim; an editor and a viewer pass the filter, a person without a grant does not.
+- Test: `packages/server/tests/hosted-converge-1241.test.ts::a ticket change publishes one project event after it commits, only to people who can open that project`
+- Environment: A real temporary PostgreSQL cluster, real sessions and grants, the real dispatcher and the server's own event filter.
+- Known gaps: No real WebSocket client is connected: the push reaches clients through the same fan-out as every runtime event and is filtered by the same function, which this test calls directly. A replayed claim is announced again (harmless: the client refreshes). A heartbeat is not announced. Events are in-process: a second server process on the same database does not push (there is no LISTEN/NOTIFY layer yet).

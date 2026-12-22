@@ -368,7 +368,7 @@ export class MusterServer {
     return {
       store: this.store, accounts: this.accounts, audit: this.audit, runtime: this.runtime, registry: this.registry, removal: this.removal, agents: this.agents, notifications: this.notifications, runtimeDir: this.paths.runtime,
       version: VERSION, startedAt: this.startedAt, inviteUrl: token => `${(this.publicUrl() ?? this.url).replace(/\/+$/, '')}/invite/${token}`,
-      bumpAccess: () => { this.accessVersion++; this.schedulePush(); }, accessVersion: () => this.accessVersion, hostedMcp: this.hostedMcp, toolPolicy: this.toolPolicy, status: () => this.statusSnapshot(),
+      bumpAccess: () => { this.accessVersion++; this.schedulePush(); }, publish: event => this.fanOut(event), accessVersion: () => this.accessVersion, hostedMcp: this.hostedMcp, toolPolicy: this.toolPolicy, status: () => this.statusSnapshot(),
       orgName: () => this.options.config.orgName ?? null,
       setOrgName: async name => { this.options.config.orgName = name; writeConfig(this.paths, this.options.config); },
     };

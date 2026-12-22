@@ -29,6 +29,8 @@ export interface RpcContext {
   runtimeDir: string; version: string; startedAt: number; inviteUrl(token: string): string;
   /** Bumped whenever access or chat ownership changes, so cached per-client views refresh. */
   bumpAccess(): void;
+  /** Sends an event to every connected client that may see it (the server filters it per person); used for changes the runtime does not know about. */
+  publish?(event: import('../../agent-app/src/shared/protocol.ts').AgentEvent): void;
   /** The current access version: a request that outlives a change to it is checked again before its answer is released. */
   accessVersion?(): number;
   /** The organisation name apps show for this server, and the owner's way to change it (written to server.json). */
@@ -116,7 +118,13 @@ export async function dispatch(ctx: RpcContext, principal: Principal, command: u
     } };
   // The signed-in person travels with the async chain that may start a run, so the run knows who it is for without a race (mcp-hosted/wire.ts).
   const output = await runActor.run({ userId: user.id }, () => memoryAccess.run(scope, () =>
-    projectTaskCommand(ctx.store.hostedTasks, ctx.runtime!, principal, name, input)));
+    projectTaskCommand(ctx.store.hostedTasks, ctx.runtime!, principal, name, input, {
+      visible: view.all ? null : new Set(view.projects.keys()),
+      sink: {
+        // Who accepted or sent back which ticket goes into the tamper-evident chain: ids and the decision, never the reviewer's note.
+        decision: async d => { await ctx.audit.append({ actor: d.actor, action: 'project.task.decision', target: `task:${d.taskId}`, detail: { projectId: d.projectId, revision: d.revision, decision: d.decision } }); },
+        changed: c => { try { ctx.publish?.({ type: 'projectChanged', projectId: c.projectId, taskId: c.taskId }); } catch { /* a push that fails never fails a saved change */ } },
+      } })));
   // The runtime may have taken a while: the person who asked must still be who they were, with access to what they asked for. Checked before this
   // command's own bookkeeping changes anyone's access, and acted on after it, so what the command did is still recorded.
   let current = view, denial: unknown;

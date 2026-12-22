@@ -54,6 +54,7 @@ test('PostgreSQL owns authenticated project task revisions', async t => {
       }
       if (name === 'project.members.add') return { id: randomUUID() };
       if (name === 'project.work') return { tasks: {items: [], truncated: false}, activity: {items: [], truncated: false} };
+      if (name === 'project.export') return { schemaVersion: 2, tasks: {items: [], truncated: false}, activity: {items: [], truncated: false} };
       if (input.projectId === 'legacy' && name === 'project.tasks.list') return { items: ['existing'], truncated: false };
       throw Error(`unexpected runtime fallback: ${name}`);
     }};
@@ -135,7 +136,8 @@ test('PostgreSQL owns authenticated project task revisions', async t => {
     await assert.rejects(call('project.tasks.get', {...key, projectId: other}), /not found/i);
     await assert.rejects(call('project.tasks.get', {...key, projectId: other}, member), /access/i);
     await assert.rejects(call('project.tasks.dispatch', key), /unsupported/i);
-    await assert.rejects(call('project.export', {projectId}), /unsupported/i);
+    // Export is served from PostgreSQL for a hosted project (13-1241E); it was a 409 before.
+    assert.equal(((await call('project.export', {projectId})) as {tasks:{items:unknown[]}}).tasks.items.length, 1);
     await assert.rejects(call('project.tasks.add', {...add,requestId:'fake',orgId:'fake'}), /unsupported/i);
     await assert.rejects(call('project.tasks.add', {...add,projectId:other,owner:{kind:'user',id:editor.id}}), /access/i);
     await grant('viewer');
