@@ -1,13 +1,13 @@
 import React,{useEffect,useRef,useSyncExternalStore} from 'react';
 import {PanelRight,X} from 'lucide-react';
-import {DOCK_MIN,setTerminalDock,subscribeTerminalDock,terminalDock} from '../processSummary';
+import {DOCK_MIN,dockMaxHeight,setTerminalDock,subscribeTerminalDock,terminalDock} from '../processSummary';
 import {focusComposer} from '../focus';
 import {useStoreSelector} from '../useStore';
 import {openTerminalTab,toggleTerminal,TerminalsPanel} from './ProcessesTab';
 import './terminal-dock.css';
 import {Tip} from './Tooltip';
 
-const maxHeight=()=>Math.max(DOCK_MIN,Math.round((typeof window!=='undefined'&&Number(window.innerHeight)||800)*0.7));
+const maxHeight=()=>dockMaxHeight(typeof window!=='undefined'?Number(window.innerHeight):800);
 const clamp=(value:number)=>Math.round(Math.max(DOCK_MIN,Math.min(maxHeight(),value)));
 /** ⌃` toggles the bottom panel from anywhere in the window, including inside a shell. */
 const isToggle=(event:KeyboardEvent)=>event.ctrlKey&&!event.metaKey&&!event.altKey&&!event.shiftKey&&(event.code==='Backquote'||event.key==='`');

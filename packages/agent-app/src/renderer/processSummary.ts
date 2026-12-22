@@ -73,6 +73,10 @@ export function subscribeTerminalRequests(listener:()=>void):()=>void {terminalR
  * seeded for new windows from the last choice (localStorage). */
 export interface TerminalDockState {placement:'pane'|'panel';open:boolean;height:number}
 export const DOCK_MIN=160,DOCK_DEFAULT=260;
+/** What the conversation keeps when the bottom terminal is open: its header, a readable stretch of timeline and the composer. */
+export const DOCK_KEEP=420;
+/** The tallest the bottom terminal may be: 70% of the window, but never so tall that fewer than DOCK_KEEP px are left for the conversation. */
+export const dockMaxHeight=(windowHeight:number):number=>{const h=Number.isFinite(windowHeight)&&windowHeight>0?windowHeight:800;return Math.max(DOCK_MIN,Math.min(Math.round(h*0.7),h-DOCK_KEEP));};
 const DOCK_KEY='muster.terminalDock';
 function readDock():TerminalDockState {
   for(const store of [()=>sessionStorage,()=>localStorage]){
