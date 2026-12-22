@@ -58,7 +58,7 @@ const HOST_EXACT = new Set([
   'folder.add', 'folder.remove', 'folder.rename', 'folder.relink', 'folder.move', 'folder.reorder',
   'git.clone.start', 'git.clone.cancel', 'paperclip.config.set', 'paperclip.signin.start', 'paperclip.signin.cancel', 'paperclip.signin.signout', 'paperclip.session.set', 'paperclip.session.clear', 'paperclip.disconnect', 'paperclip.import', 'paperclip.ledger.backfill', 'import.run',
   'terminalAccess.set', 'setup.saveProgress', 'setup.refresh', 'models.policy.setHidden', 'models.policy.setPricing', 'models.policy.reset',
-  'files.runActions.set', 'studio.skill.inputs.save', 'studio.skill.inputs.remove', 'automations.gate.decide', 'automations.webhook.rotate', 'work.inbox.read', 'work.inbox.unread', 'work.inbox.snooze', 'work.inbox.decideBy', 'work.inbox.recommend', 'paperclip.test', 'paperclip.pauseAll', 'paperclip.resumeAll', 'paperclip.agent.pause', 'paperclip.agent.resume', 'paperclip.approval.decide', 'sandbox.syncFromHost', 'sandbox.applyToHost', 'sandbox.browserPlacement.set',
+  'files.runActions.set', 'studio.skill.inputs.save', 'studio.skill.inputs.remove', 'automations.gate.decide', 'automations.webhook.rotate', 'automations.settings.set', 'work.inbox.read', 'work.inbox.unread', 'work.inbox.snooze', 'work.inbox.decideBy', 'work.inbox.recommend', 'paperclip.test', 'paperclip.pauseAll', 'paperclip.resumeAll', 'paperclip.agent.pause', 'paperclip.agent.resume', 'paperclip.approval.decide', 'sandbox.syncFromHost', 'sandbox.applyToHost', 'sandbox.browserPlacement.set',
 ]);
 
 /** Final segments of commands that only read. */
@@ -81,7 +81,7 @@ const READ_EXACT = new Set(['org.imports.pending', 'services.previews', 'search.
   'models.policy.get', 'models.usage.chat', 'models.usage.project', 'memory.status', 'memory.config.get', 'memory.directives.list', 'memory.deletes.list',
   'memory.models.list', 'memory.models.preview', 'memory.recall.preview', 'memory.bank.preview', 'memory.import.preview', 'setup.status', 'setup.progress',
   'sandbox.chatEnvironment.get', 'sandbox.changes', 'sandbox.fileDiff', 'terminalAccess.get', 'import.sources', 'import.list', 'import.preview',
-  'automations.monitoring', 'automations.list', 'automations.runs', 'automations.preview', 'attachments.list', 'attachments.preview', 'attachments.info', 'attachments.read',
+  'automations.monitoring', 'automations.settings.get', 'automations.list', 'automations.runs', 'automations.preview', 'attachments.list', 'attachments.preview', 'attachments.info', 'attachments.read',
   'attachments.asset', 'attachments.document', 'attachments.workbook', 'files.list', 'files.search', 'files.read', 'files.asset', 'files.document',
   'files.workbook', 'files.annotations.list', 'files.runActions.list', 'files.external.inspect', 'extensions.sources.list', 'extensions.catalog',
   'extensions.inventory', 'extensions.review', 'extensions.installed', 'extensions.enablement.list', 'extensions.skills.read', 'ci.repair.list',

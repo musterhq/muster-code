@@ -2,7 +2,7 @@ import {ASSISTANT_FRESH_MS,assistantSource,assistantSourceLabel,type AssistantSo
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import type { Chat, ChatPermissionMode } from '../../shared/protocol.ts';
-import { AUTOMATION_HISTORY, AUTOMATION_MAX, AUTOMATION_MAX_PROMPT, AUTOMATION_REPO_MAX_BACKOFF_MS, AUTOMATION_REPO_POLL_MS, AUTOMATION_WATCH_COOLDOWN_MS, type RepoTriggerEvent, PERMISSION_RANK, type Automation, type AutomationCatchUp, type AutomationInput, type AutomationOverlap, type AutomationPreview, type AutomationRun, type AutomationRunStatus, type AutomationSchedule, type AutomationTarget, type AutomationTrigger, type AutomationView, type AutomationExt, type AutomationGate, DEFAULT_EXT, VARIABLE_VALUE_MAX } from '../../shared/domains/automations-protocol.ts';
+import { AUTOMATION_HISTORY, AUTOMATION_MAX, AUTOMATION_MAX_PROMPT, AUTOMATION_REPO_MAX_BACKOFF_MS, AUTOMATION_REPO_POLL_MS, AUTOMATION_WATCH_COOLDOWN_MS, type RepoTriggerEvent, PERMISSION_RANK, type Automation, type AutomationCatchUp, type AutomationInput, type AutomationOverlap, type AutomationPreview, type AutomationRun, type AutomationRunStatus, type AutomationSchedule, type AutomationTarget, type AutomationTrigger, type AutomationView, type AutomationExt, type AutomationGate, type AutomationSettings, ENABLED_CAP_DEFAULT, ENABLED_CAP_MAX, DEFAULT_EXT, VARIABLE_VALUE_MAX } from '../../shared/domains/automations-protocol.ts';
 import { AUTOMATION_TEMPLATES, builtinValues, checkVariables, renderTemplate, resolveVariables } from '../../shared/automation-templates.ts';
 import { activeSecretStore, SecretStore } from '../secret-store.ts';
 import { WEBHOOK_LIMITS, WebhookListener, newWebhookSecret } from '../automations/webhook.ts';
@@ -70,14 +70,22 @@ function timeZoneOf(value: unknown): string {
   if (typeof value !== 'string' || !validTimeZone(value)) throw new Error('Choose a valid time zone.');
   return value;
 }
+const ENDED = 'This automation has ended, so it no longer runs.';
+const END_TIME = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/;
+/** The end time as a normalized ISO string, or undefined when there is none or it is not a date (stored values are re-read through here, so this never throws). */
+function endsAtOf(value: unknown): string | undefined {
+  if (typeof value !== 'string' || !END_TIME.test(value.trim())) return undefined;
+  const ms = Date.parse(value.trim());
+  return Number.isFinite(ms) ? new Date(ms).toISOString() : undefined;
+}
 function extOf(value: unknown): AutomationExt {
   const v = value && typeof value === 'object' ? value as Record<string, unknown> : {};
   const variables = (Array.isArray(v.variables) ? v.variables : []).map(x => {
     const o = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>;
     return { name: String(o.name ?? '').trim().toLowerCase(), ...(typeof o.label === 'string' && o.label.trim() ? { label: o.label.trim().slice(0, 80) } : {}), ...(typeof o.default === 'string' && o.default !== '' ? { default: o.default.slice(0, VARIABLE_VALUE_MAX + 1) } : {}), ...(o.required === true ? { required: true } : {}) };
   });
-  const limits = storedLimits(v.limits);
-  return { variables, approval: v.approval === true, activityGate: v.activityGate === true, webhook: v.webhook === true, ...(limits ? { limits } : {}) };
+  const limits = storedLimits(v.limits), endsAt = endsAtOf(v.endsAt);
+  return { variables, approval: v.approval === true, activityGate: v.activityGate === true, webhook: v.webhook === true, ...(limits ? { limits } : {}), ...(endsAt ? { endsAt } : {}) };
 }
 function inputOf(raw: Record<string, unknown>): AutomationInput {
   const name = typeof raw.name === 'string' ? raw.name.trim() : '';
@@ -90,6 +98,8 @@ function inputOf(raw: Record<string, unknown>): AutomationInput {
   const overlap = raw.overlap ?? 'skip', catchUp = raw.catchUp ?? 'one';
   if (overlap !== 'skip' && overlap !== 'queue') throw new Error('Invalid overlap policy.');
   if (catchUp !== 'one' && catchUp !== 'none') throw new Error('Invalid catch-up policy.');
+  const given = raw.ext && typeof raw.ext === 'object' ? (raw.ext as Record<string, unknown>).endsAt : undefined;
+  if (given !== undefined && given !== null && given !== '' && endsAtOf(given) === undefined) throw new Error('Choose a valid end time.');
   const target = targetOf(raw.target), ext = extOf(raw.ext);
   const problem = checkVariables([prompt, target.kind === 'task' ? target.titleTemplate ?? '' : ''], ext.variables);
   if (problem) throw new Error(problem);
@@ -106,6 +116,7 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
     CREATE TABLE IF NOT EXISTS automation_runs (id TEXT PRIMARY KEY, automation_id TEXT NOT NULL, scheduled_for INTEGER NOT NULL, trigger TEXT NOT NULL, status TEXT NOT NULL, started_at TEXT, ended_at TEXT, chat_id TEXT, run_id TEXT, reason TEXT, version INTEGER NOT NULL, UNIQUE(automation_id, scheduled_for));
     CREATE INDEX IF NOT EXISTS automation_runs_by_automation ON automation_runs(automation_id, scheduled_for DESC);
     CREATE TABLE IF NOT EXISTS automation_versions (automation_id TEXT NOT NULL, version INTEGER NOT NULL, config TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY(automation_id, version));
+    CREATE TABLE IF NOT EXISTS automation_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS automation_ext (automation_id TEXT PRIMARY KEY, json TEXT NOT NULL, last_fp TEXT, has_secret INTEGER NOT NULL DEFAULT 0);
     CREATE TABLE IF NOT EXISTS automation_run_ext (run_id TEXT PRIMARY KEY, vars TEXT, task_id TEXT, fp TEXT);
     CREATE TABLE IF NOT EXISTS automation_gates (id TEXT PRIMARY KEY, automation_id TEXT NOT NULL, run_id TEXT NOT NULL, trigger TEXT NOT NULL, vars TEXT NOT NULL, status TEXT NOT NULL, created_at TEXT NOT NULL, decided_at TEXT);
@@ -130,6 +141,21 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
   const iso = (ms = automationTiming.now()) => new Date(ms).toISOString();
   // ── Handoff 1222: unattended-run safety (caps, crash-loop breaker, owner alerts) ──────────────────────────────
   const limitsFor = (id: string) => limitsOf(extFor(id).limits);
+  // ── Automation fatigue: an end time, and a cap on how many automations are enabled at once ──────────────────
+  const endedExt = (ext: AutomationExt) => { const at = ext.endsAt ? Date.parse(ext.endsAt) : NaN; return Number.isFinite(at) && at <= automationTiming.now(); };
+  const isEnded = (id: string) => endedExt(extFor(id));
+  const enabledCap = () => { const v = Number((db.prepare("SELECT value FROM automation_settings WHERE key = 'enabledCap'").get() as { value: string } | undefined)?.value); return Number.isInteger(v) && v >= 1 && v <= ENABLED_CAP_MAX ? v : ENABLED_CAP_DEFAULT; };
+  /** Enabled = not paused, not ended and not a once automation whose time has passed. Held (safety) ones are still enabled: the owner resumes them. */
+  const liveCount = () => rows().filter(a => {
+    if (a.paused || isEnded(a.id)) return false;
+    try { const schedule = JSON.parse(a.schedule) as AutomationSchedule; if (schedule.kind === 'once' && nextOccurrence(schedule, a.timezone, a.cursor) === null) return false; } catch { /* count it */ }
+    return true;
+  }).length;
+  /** Refuses to enable one more past the cap. Ones already enabled are never touched, even when the cap is lowered below their number. */
+  const assertRoom = () => {
+    const cap = enabledCap(), n = liveCount();
+    if (n >= cap) throw new Error(`You already have ${n} enabled automation${n === 1 ? '' : 's'} (the limit is ${cap}). Pause or delete one, or raise the limit, before enabling another.`);
+  };
   /** What stops automatic work for this automation right now: the crash-loop breaker first, then the turn and spend caps. */
   const safetyHold = (automation: AutomationRow): SafetyHold | undefined => {
     const tripped = breakerState(db, automation.id);
@@ -239,11 +265,13 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
       if (agentByAutomation(id) && (db.prepare('SELECT state FROM assistant_monitoring WHERE chat_id=? AND source=? AND account=?').get(chatId, source, account) as {state:string}|undefined)?.state !== 'connected')
         return {status:'skipped',reason:'This connection is not active, so the event waits.'};
       if (db.prepare('SELECT 1 FROM assistant_event_seen WHERE chat_id=? AND event_id=?').get(chatId, variables.event_id)) return {status:'duplicate',reason:'This event was already received.'};
+      if (isEnded(id)) return {status:'skipped',reason:ENDED};
       // Held by a cap or the breaker: the event is not recorded as seen, so it stays queued at its watcher and goes through once the hold lifts.
       const held = safetyHold(automation); if (held) { noticeHold(automation, held); return {status:'skipped',reason:holdText(held)}; }
       db.prepare('INSERT OR IGNORE INTO assistant_event_seen(chat_id,event_id,at) VALUES(?,?,?)').run(chatId, variables.event_id, iso());
       db.prepare('DELETE FROM assistant_event_seen WHERE chat_id=? AND rowid NOT IN (SELECT rowid FROM assistant_event_seen WHERE chat_id=? ORDER BY at DESC LIMIT 2000)').run(chatId, chatId);
     }
+    if (isEnded(id)) return { status: 'skipped', reason: ENDED };
     const held = safetyHold(automation); if (held) { noticeHold(automation, held); return { status: 'skipped', reason: holdText(held) }; }
     const at = Math.max(automationTiming.now(), (lastHook.get(id) ?? 0) + 1); lastHook.set(id, at);
     const run = await fireRun(automation, at, 'webhook', 'Webhook', variables);
@@ -385,7 +413,7 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
     const last=db.prepare(`SELECT * FROM automation_runs WHERE automation_id=? AND status NOT IN ('queued','awaiting','running')
       ORDER BY scheduled_for DESC LIMIT 1`).get(automation.id) as RunRow|undefined;
     let next: number | null = null;
-    if (!value.paused) try { next = nextOccurrence(value.schedule, value.timezone, Math.max(now, automation.cursor), automation.anchor); } catch { next = null; }
+    if (!value.paused && !isEnded(automation.id)) try { next = nextOccurrence(value.schedule, value.timezone, Math.max(now, automation.cursor), automation.anchor); } catch { next = null; }
     let issues: string[] = [];
     try { issues = issuesFor(value.target, value.permissionMode, value.schedule); } catch { issues = []; }
     const ext = extFor(automation.id), awaiting = current.filter(run=>run.status==='awaiting').length;
@@ -393,7 +421,7 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
     let done = false;
     if (value.schedule.kind === 'once' && !active) try { done = nextOccurrence(value.schedule, value.timezone, automation.cursor) === null; } catch { done = false; }
     const held = safetyHold(automation), safety = { limits: limitsFor(automation.id), usage: capUsage(db, automation.id, now), ...(held ? { hold: held } : {}) };
-    return { ...value, ext, safety, awaiting, summary: describeSchedule(value.schedule, value.timezone), issues, ...(done ? { done } : {}), ...(next !== null ? { nextRunAt: iso(next) } : {}), ...(last ? { lastRun: runView(last) } : {}), ...(active ? { activeRun: runView(active) } : {}),
+    return { ...value, ext, safety, awaiting, summary: describeSchedule(value.schedule, value.timezone), issues, ...(done ? { done } : {}), ...(endedExt(ext) ? { ended: true } : {}), ...(next !== null ? { nextRunAt: iso(next) } : {}), ...(last ? { lastRun: runView(last) } : {}), ...(active ? { activeRun: runView(active) } : {}),
       ...(ext.webhook ? { webhook: { url: webhookUrl(automation.id), hasSecret: Boolean(extRow(automation.id)?.has_secret) } } : {}) };
   }
   const list = () => rows().map(view);
@@ -513,6 +541,7 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
   /** Starts (or skips, or queues, or holds for approval) one occurrence. Returns undefined when that occurrence already has a run. */
   function start(automation: AutomationRow, scheduledFor: number, trigger: AutomationTrigger, reason?: string, extra?: RunExtra): RunRow | undefined {
     const value = toAutomation(automation), active = activeRuns(automation.id);
+    if (trigger !== 'manual' && isEnded(automation.id)) return insertRun(automation, scheduledFor, trigger, 'skipped', ENDED);
     if (trigger !== 'manual') { const hold = safetyHold(automation); if (hold) return holdRun(automation, scheduledFor, trigger, hold); }
     const running = active.find(run => run.status === 'running'), queued = active.find(run => run.status === 'queued'), awaiting = active.find(run => run.status === 'awaiting');
     const chatBusy = value.target.kind === 'chat' && busy(value.target.chatId);
@@ -590,6 +619,7 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
     if (!automations.length) return;
     for (const automation of automations) {
       if (automation.paused) { drainQueue(automation.id); continue; }
+      if (isEnded(automation.id)) continue; // past its end time: it never fires, and nothing is recorded per missed tick
       let schedule: AutomationSchedule;
       try { schedule = JSON.parse(automation.schedule); } catch { continue; }
       if (schedule.kind !== 'watch' && schedule.kind !== 'repo') {
@@ -780,6 +810,9 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
     const unchanged = current !== undefined && current.schedule === JSON.stringify(input.schedule) && current.timezone === input.timezone;
     if (input.schedule.kind === 'once') { if (!unchanged && nextOccurrence(input.schedule, input.timezone, automationTiming.now()) === null) throw new Error(PASSED); }
     else if (input.schedule.kind !== 'watch' && input.schedule.kind !== 'repo' && nextOccurrence(input.schedule, input.timezone, automationTiming.now(), automationTiming.now()) === null) throw new Error('This schedule never runs.');
+    // An end time must be ahead, except when an edit leaves it as it was (renaming or moving an ended one).
+    const before = current ? extFor(current.id).endsAt : undefined;
+    if (input.ext?.endsAt && input.ext.endsAt !== before && endedExt(input.ext)) throw new Error('That end time has already passed. Choose a time in the future.');
     return input;
   }
 
@@ -880,6 +913,7 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
     'automations.assistant.resume': (raw: Record<string, unknown>) => {
       const chat = personalChat(raw.chatId), link = agentRow(chat.id);
       if (!link) throw new Error('Set up this agent’s inbox first.');
+      if (row(link.automation_id)?.paused) assertRoom();
       db.prepare('UPDATE automations SET paused = 0, cursor = ?, updated_at = ? WHERE id = ?').run(automationTiming.now(), iso(), link.automation_id);
       clearBreaker(db, link.automation_id, automationTiming.now()); // the owner's explicit resume is the only thing that lifts a crash-loop pause
       watchesSynced = false; ensureWatches(); broadcast();
@@ -922,9 +956,18 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
         }))};
       },
       'automations.list': () => { ensureWatches(); return list(); },
+      'automations.settings.get': (): AutomationSettings => ({ enabledCap: enabledCap() }),
+      'automations.settings.set': (raw): AutomationSettings => {
+        const cap = raw.enabledCap;
+        if (typeof cap !== 'number' || !Number.isInteger(cap) || cap < 1 || cap > ENABLED_CAP_MAX) throw new Error(`The limit must be a whole number between 1 and ${ENABLED_CAP_MAX}.`);
+        db.prepare("INSERT INTO automation_settings (key, value) VALUES ('enabledCap', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(String(cap));
+        broadcast();
+        return { enabledCap: enabledCap() };
+      },
       'automations.create': raw => {
         const input = checkedInput(raw);
         if ((db.prepare('SELECT COUNT(*) AS count FROM automations').get() as { count: number }).count >= AUTOMATION_MAX) throw new Error(`Keep at most ${AUTOMATION_MAX} automations.`);
+        if (!endedExt(input.ext ?? DEFAULT_EXT)) assertRoom();
         const now = automationTiming.now(), id = randomUUID();
         const blank: AutomationRow = { id, name: '', prompt: '', target: '', schedule: '', timezone: '', permission_mode: '', overlap: '', catch_up: '', paused: 0, created_at: iso(now), updated_at: iso(now), version: 1, anchor: now, cursor: now, full_access_version: null };
         save(blank, input, raw.acknowledgeFullAccess === true, 1);
@@ -932,6 +975,8 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
       },
       'automations.update': raw => {
         const current = existing(raw.id), input = checkedInput(raw, current), now = automationTiming.now();
+        // Moving an ended automation's end time forward enables it again, so it has to fit under the cap like any other.
+        if (!current.paused && isEnded(current.id) && !endedExt(input.ext ?? DEFAULT_EXT)) assertRoom();
         // A new schedule starts counting from now: no backfill of occurrences the old one would have had.
         const rescheduled = current.schedule !== JSON.stringify(input.schedule) || current.timezone !== input.timezone;
         save({ ...current, ...(rescheduled ? { anchor: now, cursor: now } : {}) }, input, raw.acknowledgeFullAccess === true, current.version + 1);
@@ -949,6 +994,7 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
       },
       'automations.resume': raw => {
         const current = existing(raw.id), now = automationTiming.now();
+        if (current.paused) assertRoom();
         // Resuming never replays what came due while paused. A once time that passed meanwhile is recorded as missed, so it reads done.
         const schedule = toAutomation(current).schedule;
         if (schedule.kind === 'once') { const due = dueBetween(schedule, current.timezone, current.cursor, now); if (due.latest !== null) insertRun(current, due.latest, 'schedule', 'missed', `It did not run: it was due ${onceLabel(schedule.at)} (${current.timezone}) while the automation was paused.`); }
@@ -959,6 +1005,7 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
       },
       'automations.runNow': async raw => {
         const current = existing(raw.id), now = automationTiming.now();
+        if (isEnded(current.id)) throw new Error(ENDED);
         const given = raw.variables && typeof raw.variables === 'object' ? Object.fromEntries(Object.entries(raw.variables as Record<string, unknown>).filter(([, v]) => typeof v === 'string').map(([k, v]) => [k.toLowerCase(), String(v).slice(0, VARIABLE_VALUE_MAX)])) : undefined;
         const run = await fireRun(current, now, 'manual', undefined, given);
         if (!run) throw new Error('A run for this moment already exists.');

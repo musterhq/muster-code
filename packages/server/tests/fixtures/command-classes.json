@@ -44,6 +44,8 @@
  "automations.resume": "write",
  "automations.runNow": "write",
  "automations.runs": "read",
+ "automations.settings.get": "read",
+ "automations.settings.set": "host",
  "automations.templates": "read",
  "automations.update": "write",
  "automations.webhook.rotate": "host",
