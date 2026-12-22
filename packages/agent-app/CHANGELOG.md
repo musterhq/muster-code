@@ -5,6 +5,8 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+- Typechecking moves to tsc-rs 0.9.0 (from 0.8.0): same diagnostics as the official compiler on a deliberately broken file, and about three times faster on this project in a local run.
+
 - Keep the first live update when a server sends it immediately after connecting.
 
 - Long chats use less memory when reopened. Returning to an unchanged chat skips the full history transfer, and large inactive transcripts leave the cache sooner.
