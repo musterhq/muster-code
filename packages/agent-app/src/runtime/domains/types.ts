@@ -51,6 +51,14 @@ export type RunEnvironmentResolver = (chat: Chat, defaultCwd: string) => Promise
 /** G13: a per-agent tool policy decision for an approval request. null: no rule applies and the usual flow decides. */
 export type ToolPolicyResolver = (chat: Chat, method: string, params: Record<string, unknown>) => { effect: 'allow' | 'ask' | 'deny'; message: string } | null;
 
+/** Handoff 1222: the run now working in a chat was started without a person present (a schedule, a watcher, a webhook or a
+ *  connector event). `outsideText` is true when text from outside started it, so risky tool calls always need a person.
+ *  `approvalMs` is how long an approval or question it raises may wait before the run is cancelled. */
+export interface UnattendedRun { automationId: string; automationRunId: string; outsideText: boolean; approvalMs: number }
+export type UnattendedResolver = (chatId: string) => UnattendedRun | null;
+/** An approval or question of an unattended run timed out. Observers record why the run was cancelled; they must not throw. */
+export interface UnattendedExpired { chatId: string; itemId: string; minutes: number }
+
 /** A worktree made for one automated run: its folder (linked to the project) and how to take it back when nothing ran in it. */
 export interface AutomatedWorktree { folderId: string; undo(): Promise<void> }
 export type AutomatedWorktreeResolver = (projectId: string, taskId: string) => Promise<AutomatedWorktree | null>;
@@ -93,6 +101,10 @@ export interface DomainHooks {
   setRemoteFolderRouter?(fn: RemoteFolderRouter | undefined): void;
   /** #147 phase 2: prepares a chat's run on its folder's SSH host. */
   setRemoteAgentResolver?(fn: RemoteAgentResolver | undefined): void;
+  /** Handoff 1222: the single resolver that says whether a chat's current run is unattended (undefined clears it). */
+  setUnattendedResolver?(fn: UnattendedResolver | undefined): void;
+  /** Handoff 1222: an unattended run's approval or question expired and the run is being cancelled. */
+  onUnattendedExpired?(fn: (event: UnattendedExpired) => void): () => void;
   /** #44: approval and question cards opening and closing (a delegating chat mirrors its children's). Optional so bare test contexts need not provide it. */
   onAttention?(fn: (event: AttentionChange) => void): () => void;
   /** #44: replaces the single resolver of extra data a sent message's transcript row carries, by request id (a delegation
