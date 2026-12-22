@@ -4,6 +4,8 @@ import type { Pool, PoolClient } from 'pg';
 import type { ProjectTaskView, TaskOwner } from '../../../agent-app/src/shared/domains/projects-protocol.ts';
 import { PolicyError } from '../policy.ts';
 import type { Principal } from '../auth/accounts.ts';
+import { assertWorkerCommand, workerSchema } from './hosted-workers.ts';
+import { blockers, conflictsAmong, currentFindings } from './task-conflicts.ts';
 import { credential, dependencies, dispatchLease, lease, leaseSchema, type DispatchResult } from './task-leases.ts';
 import { migrationSchema } from './task-migration.ts';
 
@@ -33,7 +35,8 @@ CREATE TABLE IF NOT EXISTS hosted_task_history (
 );
 CREATE INDEX IF NOT EXISTS hosted_task_activity ON hosted_task_history(org_id,project_id,ordinal DESC);
 ${leaseSchema}
-${migrationSchema}`;
+${migrationSchema}
+${workerSchema}`;
 
 type Input = Record<string, unknown>;
 const changesMarker = 'Changes requested:';
@@ -113,6 +116,7 @@ export class HostedTasks {
       const read = ['project.tasks.get','project.tasks.list','project.activity.list','project.work'].includes(command);
       const scope = (await db.query(`SELECT org_id FROM hosted_task_projects WHERE project_id=$1 FOR ${read ? 'SHARE' : 'UPDATE'}`, [project])).rows[0];
       if (!scope) return refuse();
+      await assertWorkerCommand(db, principal, project, command, input);
       await access(db, project, principal.user.id, !read);
       const result = await execute(db, [scope.org_id,project], principal, command, input);
       await db.query('COMMIT');
@@ -144,6 +148,14 @@ async function execute(db: PoolClient, scope: [string,string], principal: Princi
     if (held && (!held.expired || held.ack_id)) task.ready=false;
     return task;
   }
+  // Tickets whose current evidence cites findings; only these can disagree with each other.
+  const conflictsFor = async (task:ProjectTaskView) => {
+    if (!currentFindings(task.evidence,changesMarker).length) return [];
+    const rows = (await db.query(`SELECT h.record FROM hosted_task_latest l JOIN hosted_task_history h USING(org_id,project_id,task_id,revision)
+      WHERE l.org_id=$1 AND l.project_id=$2 AND jsonb_path_exists(h.record->'evidence','$[*] ? (@ starts with "Finding:")')`,scope)).rows;
+    const others = rows.map(r=>r.record as ProjectTaskView).filter(r=>r.id!==task.id);
+    return conflictsAmong([task,...others],changesMarker).get(task.id) ?? [];
+  };
   const list = async () => {
     const rows = await db.query(`SELECT record FROM (SELECT DISTINCT ON (task_id) record ${from}
       ORDER BY task_id,revision DESC) latest ORDER BY (record->>'seq')::int`, scope);
@@ -151,9 +163,11 @@ async function execute(db: PoolClient, scope: [string,string], principal: Princi
     const byId = new Map(leases.map(r=>[r.task_id,{ack_id:r.ack_id,expired:r.expired}]));
     const tasks = rows.rows.map(row=>row.record as ProjectTaskView);
     const verified = new Set(tasks.filter(t=>t.state==='verified').map(t=>t.id));
+    const conflicts = conflictsAmong(tasks,changesMarker);
     for (const task of tasks) {
       task.ready=task.state==='todo' && task.dependencies.every(id=>verified.has(id));
       view(task,byId.get(task.id));
+      if (conflicts.has(task.id)) task.conflicts=conflicts.get(task.id);
     }
     return { items:tasks, truncated:false };
   };
@@ -167,7 +181,10 @@ async function execute(db: PoolClient, scope: [string,string], principal: Princi
     const task = await get();
     task.ready=task.state==='todo' && await ready(task);
     const held = (await db.query(`SELECT ack_id,expires_at<=clock_timestamp() AS expired ${active} AND task_id=$3`,[...scope,task.id])).rows[0];
-    return view(task,held && {ack_id:held.ack_id,expired:held.expired});
+    const seen = view(task,held && {ack_id:held.ack_id,expired:held.expired});
+    const mine = await conflictsFor(task);
+    if (mine.length) seen.conflicts=mine;
+    return seen;
   }
   if (command === 'project.work' || command === 'project.activity.list') {
     const limit = Number((command === 'project.work' ? input.activityLimit : input.limit) ?? 100);
@@ -222,14 +239,18 @@ async function execute(db: PoolClient, scope: [string,string], principal: Princi
     record = await get();
     if (input.revision !== record.revision) throw new PolicyError('Task revision changed.',409,'conflict');
     const held = await lease(db,scope,record.id);
-    if (!dispatch && held && !held.completed && (held.ack_id || !held.expired))
+    // Accepted, then silent past the lease: the ticket shows "needs input". A late heartbeat or completion can no longer revive it,
+    // so a person may send it back, which closes the dead lease and starts a fresh generation of evidence.
+    const stuck = reopen && record.state==='todo' && !!held && !held.completed && !!held.ack_id && held.expired;
+    if (!dispatch && held && !held.completed && (held.ack_id || !held.expired) && !stuck)
       throw new PolicyError('Task locked by lease.',409,'conflict');
     if (!verify && !reopen && record.state!=='todo') throw new PolicyError('Task closed for review.',409,'conflict');
     if (reopen) {
       fields(input,[...common,'id','revision','state','reason']);
       if (input.state!=='todo') throw new PolicyError('Unsupported operation for PostgreSQL tasks.',409,'unsupported');
-      if (record.state!=='review' || !held?.completed || held.actor===actor)
+      if (!stuck && (record.state!=='review' || !held?.completed || held.actor===actor))
         throw new PolicyError('Independent human review required.',403,'forbidden');
+      if (stuck) await db.query('UPDATE hosted_task_leases SET completed=true WHERE org_id=$1 AND project_id=$2 AND task_id=$3 AND expires_at<=clock_timestamp()',[...scope,record.id]);
       // The earlier evidence stays as history; only what follows this marker can support the next approval.
       record.evidence.push(`${changesMarker} ${text(input.reason,1800)}`);
       record.state='todo'; record.status='todo'; record.verification=null;
@@ -243,6 +264,10 @@ async function execute(db: PoolClient, scope: [string,string], principal: Princi
       try { assertConsistentEvidence(notes,false); for (const entry of current) assertConsistentEvidence(entry,false); }
       catch { throw new PolicyError('Verification requires successful evidence.',400,'bad-input'); }
       if (!current.length) throw new PolicyError('Verification requires successful evidence.',400,'bad-input');
+      // Two tickets that report different values for the same source stay in evidence side by side; only a person's recorded decision lets one through.
+      const open = await conflictsFor(record);
+      const stopped = blockers(currentFindings(record.evidence,changesMarker),open,notes);
+      if (stopped.length) throw new PolicyError(stopped[0]!,409,'conflicted');
       record.verification={kind:input.kind==='manual'?'manual':'review',reviewer:actor,notes,verifiedAt:now};
       record.state=record.status='verified';
     } else if (command === 'project.tasks.edit') {

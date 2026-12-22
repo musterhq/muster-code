@@ -22,6 +22,7 @@ import { dispatch, type RpcContext } from './rpc.ts';
 import { resolveRuntimeDir } from './runtime-host.ts';
 import { MusterServer, resolveRendererDir, resolveWebDir } from './server.ts';
 import { runAgentClient } from './cli-agent.ts';
+import { runWorkerProcess, WorkerUsage } from './worker/main.ts';
 import { runWork, WORK_GROUPS } from './cli-work.ts';
 import { runTaskStorage, TASK_STORAGE_USAGE } from './cli-task-storage.ts';
 import type { UserRecord } from './store/types.ts';
@@ -29,7 +30,7 @@ import { VERSION } from './version.ts';
 
 export class UsageError extends Error {}
 export interface Parsed { cmd: string[]; flags: Map<string, string[]>; bools: Set<string> }
-const BOOL_FLAGS = new Set(['version', 'json', 'detach', 'dry-run', 'trust-proxy', 'help', 'password-stdin', 'yes', 'disable']);
+const BOOL_FLAGS = new Set(['version', 'json', 'detach', 'dry-run', 'trust-proxy', 'help', 'password-stdin', 'yes', 'disable', 'once']);
 
 export function parseArgs(argv: string[]): Parsed {
   const cmd: string[] = [], flags = new Map<string, string[]>(), bools = new Set<string>();
@@ -70,6 +71,8 @@ People and access
   users list | role <user> <role> | revoke <user> | restore <user> | reset-password <user> [--password-stdin]
         grant <user> --project <id> [--role owner|editor|viewer] | ungrant <user> --project <id>
   token create [--user U] [--name N] [--ttl 90d|never] | list | revoke <id>
+  worker create --name N --project ID[,ID] [--ttl 30d] [--max-active 1] | list | revoke|pause|resume <id>
+  worker run --server URL --command /abs/program [--arg A] [--state-dir D] [--lanes 1] [--once]   (credential: MUSTER_WORKER_TOKEN or --token-file)
 
 Connectors (several instances per type)
   connectors list | types
@@ -450,6 +453,16 @@ async function cmdAdmin(p: Parsed, dataDir: string) {
         if (sub === 'revoke') { if (!rest[0]) throw new UsageError('Usage: token revoke <id|prefix>'); await call('server.tokens.revoke', { id: rest[0] }); return out(`Revoked token ${rest[0]}.`, { ok: true }); }
         throw new UsageError(`Unknown: token ${sub}`);
       }
+      case 'worker': {
+        if (sub === 'create') {
+          if (!flag(p, 'name') || !flagList(p, 'project').length) throw new UsageError('Usage: worker create --name N --project ID[,ID] [--ttl 30d] [--max-active 1]');
+          const r = await call('server.workers.create', { name: flag(p, 'name'), projectIds: flagList(p, 'project'), ttl: flag(p, 'ttl') ?? '30d', maxActive: Number(flag(p, 'max-active') ?? 1) }) as { token: string; worker: { id: string; expiresAt: string } };
+          return out(`${r.token}\n\nShown once. Worker ${r.worker.id} expires ${r.worker.expiresAt}. Give it to the worker as MUSTER_WORKER_TOKEN (or a 0600 --token-file).`, r);
+        }
+        if (!sub || sub === 'list') { const list = await call('server.workers.list', {}) as Array<Record<string, unknown>>; return out(table(list, ['id', 'name', 'status', 'projectIds', 'maxActive', 'prefix', 'expiresAt', 'revokedAt', 'lastSeen']), list); }
+        if (sub === 'revoke' || sub === 'pause' || sub === 'resume') { if (!rest[0]) throw new UsageError(`Usage: worker ${sub} <id>`); await call(`server.workers.${sub}`, { id: rest[0] }); return out(`Worker ${rest[0]}: ${sub} done.`, { ok: true }); }
+        throw new UsageError(`Unknown: worker ${sub}`);
+      }
       case 'connectors': {
         if (!sub || sub === 'list') {
           const list = await call('server.connectors.list') as Array<Record<string, unknown> & { health: { state: string } | null; rules: unknown[] }>;
@@ -535,12 +548,13 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
     if (command === 'doctor') return await cmdDoctor(dataDir);
     if (command === 'backup') return await cmdBackup(p, dataDir);
     if (command === 'task-storage') return await runTaskStorage(p, dataDir);
-    if (['invite', 'users', 'token', 'connectors', 'cost', 'audit'].includes(command)) return await cmdAdmin(p, dataDir);
+    if (command === 'worker' && p.cmd[1] === 'run') return await runWorkerProcess(p);
+    if (['invite', 'users', 'token', 'worker', 'connectors', 'cost', 'audit'].includes(command)) return await cmdAdmin(p, dataDir);
     if (command === 'agent') return await runAgentClient(p);
     if (WORK_GROUPS.includes(command)) { const exec = await executor(dataDir); try { return await runWork(p, exec); } finally { await exec.close(); } }
     throw new UsageError(`Unknown command "${command}". Run muster-server --help.`);
   } catch (e) {
-    const usage = e instanceof UsageError;
+    const usage = e instanceof UsageError || e instanceof WorkerUsage;
     const message = e instanceof PolicyError || e instanceof Error ? e.message : String(e);
     if (JSON_MODE) process.stdout.write(JSON.stringify({ ok: false, error: message }) + '\n');
     else process.stderr.write(`muster-server: ${message}\n`);

@@ -1,0 +1,93 @@
+/**
+ * Executors run one task in its own working directory. They never see the server, a token, or another task's directory.
+ * Two ship here: a deterministic fake for tests (it counts every real side effect in a file so tests can prove "exactly once"),
+ * and an allow-listed command runner. Neither calls a model.
+ */
+import { spawn } from 'node:child_process';
+import { appendFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { directoryBytes, safeName } from './paths.ts';
+
+export interface Job { runId: string; taskId: string; projectId: string; title: string; acceptance: string; workDir: string;
+  /** Aborts at the per-task deadline, on kill switch, on lease loss and on shutdown. */
+  signal: AbortSignal; budget: { wallMs: number; bytes: number } }
+export interface Outcome { ok: boolean; entries: string[] }
+export interface Executor { run(job: Job): Promise<Outcome> }
+
+export const SECRET = /\bmw_[A-Za-z0-9_-]{20,}\b|\b(?:ghp|gho|github_pat|sk|xox[bpa])[-_][A-Za-z0-9_-]{16,}\b/g;
+/** Evidence is bounded and scrubbed before it leaves the machine: at most 50 entries of 2000 characters, 64 KB in all. */
+export function boundEntries(entries: string[], limits = { entries: 50, chars: 2000, bytes: 65_536 }): string[] {
+  const out: string[] = [];
+  let bytes = 0;
+  for (const raw of entries) {
+    if (out.length >= limits.entries) { out[out.length - 1] = out[out.length - 1]!.slice(0, limits.chars - 40) + ' [more evidence not sent]'; break; }
+    let entry = String(raw).replace(SECRET, '[redacted]').replace(/[\0-\u0008\u000b\u000c\u000e-\u001f]/g, '').trim().slice(0, limits.chars);
+    // The marker that separates evidence generations is reserved for reviewers.
+    if (entry.startsWith('Changes requested:')) entry = `Quoted: ${entry}`;
+    if (!entry) continue;
+    if ((bytes += Buffer.byteLength(entry)) > limits.bytes) { out.push('[remaining evidence omitted: byte budget reached]'); break; }
+    out.push(entry);
+  }
+  return out.length ? out : ['The executor produced no evidence.'];
+}
+
+/**
+ * Deterministic test executor. The title chooses the behaviour: `[hang]` waits until aborted, `[deaf]` ignores the abort and
+ * never returns, `[fail]` reports a known failure, `[slow:N]` takes N ms, `[throw]` throws. Anything else succeeds at once.
+ * Every execution appends `taskId runId` to `effectsFile` BEFORE returning: that line is the side effect tests count.
+ */
+export class FakeExecutor implements Executor {
+  constructor(private readonly effectsFile: string, private readonly onEffect?: (job: Job) => void | Promise<void>) {}
+  async run(job: Job): Promise<Outcome> {
+    await appendFile(this.effectsFile, `${job.taskId} ${job.runId}\n`);
+    await this.onEffect?.(job);
+    const slow = /\[slow:(\d+)\]/.exec(job.title);
+    if (job.title.includes('[deaf]')) return new Promise<Outcome>(() => undefined);
+    if (job.title.includes('[hang]')) { await new Promise<void>(resolve => job.signal.addEventListener('abort', () => resolve(), { once: true })); return { ok: false, entries: ['Aborted.'] }; }
+    if (slow) await new Promise<void>(resolve => { const t = setTimeout(resolve, Number(slow[1])); job.signal.addEventListener('abort', () => { clearTimeout(t); resolve(); }, { once: true }); });
+    if (job.signal.aborted) return { ok: false, entries: ['Aborted.'] };
+    if (job.title.includes('[throw]')) throw new Error('The fake executor was told to throw.');
+    // An artifact whose name comes from the title: proves Unicode and spaces survive in the working directory.
+    await writeFile(join(job.workDir, `${safeName(job.title)}.txt`), `${job.title}\n`);
+    if (job.title.includes('[fail]')) return { ok: false, entries: [`Execution failed: ${job.title}`] };
+    return { ok: true, entries: [`Completed: ${job.title}`, 'Checked 46 received, 4 outstanding.'] };
+  }
+}
+
+export interface CommandSpec { file: string; args: string[] }
+/**
+ * Runs one allow-listed program. The program and arguments are fixed by the operator, never taken from the task; the task is
+ * handed over as `task.json` in the working directory. The environment is built from nothing: no inherited variables, so no
+ * ambient credentials. HOME and TMPDIR point inside the run's directory. The process group is killed at the deadline.
+ */
+export class CommandExecutor implements Executor {
+  constructor(private readonly allow: Record<string, CommandSpec>, private readonly use: string, private readonly maxOutput = 16_384) {
+    const spec = allow[use];
+    if (!spec) throw new Error(`Command "${use}" is not in the allow-list.`);
+    if (!spec.file.startsWith('/') || /[\0]/.test(spec.file)) throw new Error('Allowed commands must be absolute paths.');
+  }
+  async run(job: Job): Promise<Outcome> {
+    const spec = this.allow[this.use]!;
+    await writeFile(join(job.workDir, 'task.json'), JSON.stringify({ id: job.taskId, title: job.title, acceptance: job.acceptance }));
+    const env = { PATH: '/usr/bin:/bin', HOME: job.workDir, TMPDIR: job.workDir, LANG: 'C.UTF-8', MUSTER_TASK_FILE: join(job.workDir, 'task.json') };
+    return new Promise<Outcome>(resolve => {
+      const child = spawn(spec.file, spec.args, { cwd: job.workDir, env, detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'], shell: false });
+      let out = '', truncated = false, killedFor = '', done = false;
+      const take = (chunk: Buffer) => { if (out.length < this.maxOutput) out += chunk.toString('utf8').slice(0, this.maxOutput - out.length); else truncated = true; };
+      child.stdout.on('data', take); child.stderr.on('data', take);
+      const kill = (why: string) => { if (killedFor) return; killedFor = why; try { process.kill(process.platform === 'win32' ? child.pid! : -child.pid!, 'SIGKILL'); } catch { child.kill('SIGKILL'); } };
+      const timer = setTimeout(() => kill(`exceeded its ${Math.round(job.budget.wallMs / 1000)} s time budget`), job.budget.wallMs);
+      const size = setInterval(() => { void directoryBytes(job.workDir, job.budget.bytes).then(n => { if (n > job.budget.bytes) kill(`exceeded its ${job.budget.bytes} byte disk budget`); }); }, 250);
+      const onAbort = () => kill('was aborted');
+      job.signal.addEventListener('abort', onAbort, { once: true });
+      const finish = (outcome: Outcome) => { if (done) return; done = true; clearTimeout(timer); clearInterval(size); job.signal.removeEventListener('abort', onAbort); resolve(outcome); };
+      child.on('error', error => finish({ ok: false, entries: [`Execution failed: could not start (${(error as NodeJS.ErrnoException).code ?? 'error'}).`] }));
+      child.on('close', (code, signal) => {
+        const tail = out.trim() + (truncated ? '\n[output truncated]' : '');
+        if (killedFor) return finish({ ok: false, entries: [`Execution failed: the command ${killedFor}.`, ...(tail ? [tail] : [])] });
+        if (code === 0) return finish({ ok: true, entries: [`The command exited normally.`, ...(tail ? [tail] : [])] });
+        finish({ ok: false, entries: [`Execution failed: exit ${code ?? signal}.`, ...(tail ? [tail] : [])] });
+      });
+    });
+  }
+}

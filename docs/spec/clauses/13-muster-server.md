@@ -87,6 +87,27 @@ Boundaries:
 | [MUS-SPEC-13-1226G](13-muster-server.md#mus-spec-13-1226g) | The Claude lane in a hosted run has no host tools, only the connected-service tools when the server gave them. | [`the Claude lane in a hosted run has no host tools, only the connected-service tools when the server gave them`](../../../packages/agent-app/tests/connected-services-run.test.ts) |
 | [MUS-SPEC-13-1226H](13-muster-server.md#mus-spec-13-1226h) | The runtime opens connected services when a run starts, hands the provider only what the model may use, and closes them however the run ends. | [`the runtime opens connected services when a run starts, hands the provider only what the model may use, and closes them however the run ends`](../../../packages/agent-app/tests/connected-services-run.test.ts) |
 | [MUS-SPEC-13-1226I](13-muster-server.md#mus-spec-13-1226i) | Through the real server a send reaches only the sender's own connected services, and nobody else's chat gets them. | [`through the real server a send reaches only the sender's own connected services, and nobody else's chat gets them`](../../../packages/server/tests/mcp-hosted-wire-http.test.ts) |
+| [MUS-SPEC-13-1229A](13-muster-server.md#mus-spec-13-1229a) | Worker credential issue. | [`Worker credential: only an administrator makes one; the token is shown once and only its hash is stored`](../../../packages/server/tests/worker-credential.test.ts) |
+| [MUS-SPEC-13-1229B](13-muster-server.md#mus-spec-13-1229b) | Worker credential lease operations only. | [`Worker credential: runs claim, ack, heartbeat and complete on its own task and can never review, verify or act as admin`](../../../packages/server/tests/worker-credential.test.ts) |
+| [MUS-SPEC-13-1229C](13-muster-server.md#mus-spec-13-1229c) | A name is not an identity. | [`Worker credential: a forged owner name never claims; a name is not an identity`](../../../packages/server/tests/worker-credential.test.ts) |
+| [MUS-SPEC-13-1229D](13-muster-server.md#mus-spec-13-1229d) | Expired, revoked, paused and foreign credentials. | [`Worker credential: expired, revoked, paused and wrong-tenant credentials are refused, including in the middle of a run`](../../../packages/server/tests/worker-credential.test.ts) |
+| [MUS-SPEC-13-1229E](13-muster-server.md#mus-spec-13-1229e) | Two workers, 20 tickets, kill -9 at three points. | [`Worker runtime: two real worker processes, 20 tickets, kill -9 after the server committed a claim, after a complete, and mid-task: nothing runs twice`](../../../packages/server/tests/worker-runtime.test.ts) |
+| [MUS-SPEC-13-1229F](13-muster-server.md#mus-spec-13-1229f) | Stuck executor is aborted at its deadline. | [`Worker runtime: a stuck executor is aborted at its deadline and the other tickets keep moving`](../../../packages/server/tests/worker-runtime.test.ts) |
+| [MUS-SPEC-13-1229G](13-muster-server.md#mus-spec-13-1229g) | Wall-clock skew does not expire a healthy lease. | [`Worker runtime: a wall-clock jump does not expire a healthy lease, and without heartbeats the same lease does expire`](../../../packages/server/tests/worker-runtime.test.ts) |
+| [MUS-SPEC-13-1229H](13-muster-server.md#mus-spec-13-1229h) | Kill switch: revoke stops, pause pauses and resumes. | [`Worker runtime: revoking the credential stops a running ticket; pausing stops it and the worker resumes later`](../../../packages/server/tests/worker-runtime.test.ts) |
+| [MUS-SPEC-13-1229I](13-muster-server.md#mus-spec-13-1229i) | Full disk never loses or repeats work. | [`Worker runtime: a full disk never runs a ticket without a receipt, never loses a valid receipt, and never re-runs after recovery`](../../../packages/server/tests/worker-runtime.test.ts) |
+| [MUS-SPEC-13-1229J](13-muster-server.md#mus-spec-13-1229j) | Worker paths. | [`Worker paths: Unicode and spaces work; traversal, separators and non-UUID ids are refused`](../../../packages/server/tests/worker-local.test.ts) |
+| [MUS-SPEC-13-1229K](13-muster-server.md#mus-spec-13-1229k) | Worker receipt journal. | [`Worker journal: records are replaced atomically, leftovers are cleaned, damage is reported not hidden`](../../../packages/server/tests/worker-local.test.ts) |
+| [MUS-SPEC-13-1229L](13-muster-server.md#mus-spec-13-1229l) | Worker backoff on the monotonic clock. | [`Worker backoff: 1s, 5s, 30s then 120s, measured on the monotonic clock only`](../../../packages/server/tests/worker-local.test.ts) |
+| [MUS-SPEC-13-1229M](13-muster-server.md#mus-spec-13-1229m) | Worker evidence is bounded and scrubbed. | [`Worker evidence is bounded and scrubbed before it leaves the machine`](../../../packages/server/tests/worker-local.test.ts) |
+| [MUS-SPEC-13-1229N](13-muster-server.md#mus-spec-13-1229n) | Command executor is allow-listed and clean. | [`Command executor: allow-listed program, empty environment, no ambient credentials, killed at its deadline and byte budget`](../../../packages/server/tests/worker-local.test.ts) |
+| [MUS-SPEC-13-1229O](13-muster-server.md#mus-spec-13-1229o) | Fairness with 500 ineligible tickets. | [`Worker fairness: 500 ineligible tickets in one project do not hide another project's single eligible ticket, and busy projects do not monopolise a worker`](../../../packages/server/tests/worker-fairness.test.ts) |
+| [MUS-SPEC-13-1229P](13-muster-server.md#mus-spec-13-1229p) | Claim-next latency at 10,000 tickets. | [`Worker claim-next latency with 10,000 tickets (measured, one machine, local PostgreSQL)`](../../../packages/server/tests/worker-fairness.test.ts) |
+| [MUS-SPEC-13-1229Q](13-muster-server.md#mus-spec-13-1229q) | Conflicting findings: rules. | [`Conflicting findings: pure rules — values compare sensibly, only the current evidence generation counts, a decision must name an observed value in the ticket's favour`](../../../packages/server/tests/worker-conflicts.test.ts) |
+| [MUS-SPEC-13-1229R](13-muster-server.md#mus-spec-13-1229r) | Conflicting findings need a human decision. | [`Conflicting findings: two workers disagree about one cited source; both stay, both tickets are marked conflicted, and only a person's recorded decision lets the agreeing one through`](../../../packages/server/tests/worker-conflicts.test.ts) |
+| [MUS-SPEC-13-1229S](13-muster-server.md#mus-spec-13-1229s) | A worker cannot forge the reviewer marker. | [`Conflicting findings: a worker cannot forge the reviewer marker, and findings about different sources never conflict`](../../../packages/server/tests/worker-conflicts.test.ts) |
+| [MUS-SPEC-13-1229T](13-muster-server.md#mus-spec-13-1229t) | Worker history resumes from a durable cursor. | [`Worker history: pages are repeatable, a crash or a dropped connection resumes from the durable cursor, and no ordinal is applied twice`](../../../packages/server/tests/worker-history.test.ts) |
+| [MUS-SPEC-13-1229U](13-muster-server.md#mus-spec-13-1229u) | Worker command line: private token file, allow-listed command, no leaks. | [`muster-server worker run: a real command, a token file that must be private, no token on the command line or in any output`](../../../packages/server/tests/worker-cli.test.ts) |
 | [MUS-SPEC-13-1077A](13-muster-server.md#mus-spec-13-1077a) | hosted setup reflects workspace access, provider readiness and organisation memory (#1077). | [`admins review setup and change optional team controls`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
 | [MUS-SPEC-13-1077B](13-muster-server.md#mus-spec-13-1077b) | employees can send without configuring a model (#1077). | [`members send with the default when policy is unavailable`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
 | [MUS-SPEC-13-1077C](13-muster-server.md#mus-spec-13-1077c) | the team policy follows the server without polling and never crosses people (#1077). | [`policy follows server events, focus and the signed-in person without polling`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
@@ -980,4 +1001,235 @@ Boundaries:
 - Test: `packages/server/tests/mcp-hosted-wire-http.test.ts::through the real server a send reaches only the sender's own connected services, and nobody else's chat gets them`
 - Environment: Real server on loopback, stub runtime, loopback fake service.
 - Known gaps: The runtime is a stub; the real bundle is covered by 13-1226H.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1229a"></a>
+#### MUS-SPEC-13-1229A: Worker credential issue (worker runtime)
+
+- Precondition: An administrator on a PostgreSQL workspace.
+- Action: An administrator creates a worker credential; a member and the worker itself try to.
+- Expected result: Only an administrator can. The token is shown once; only its SHA-256 is stored; it is tenant-bound and expires.
+- Test: `packages/server/tests/worker-credential.test.ts::Worker credential: only an administrator makes one; the token is shown once and only its hash is stored`
+- Environment: Private socket PostgreSQL or local files, real child processes where a crash is claimed; fake executor, no model or external service.
+- Known gaps: The credential is a bearer token over plain HTTP in tests; transport security is the deployment's job. No worker roster in the UI.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1229b"></a>
+#### MUS-SPEC-13-1229B: Worker credential lease operations only (worker runtime)
+
+- Precondition: A worker with one assigned ticket and two humans.
+- Action: The worker claims, accepts, renews and completes its ticket over `/worker/v1/rpc`, then tries to review, verify, read other tickets, call `/rpc` and act as admin.
+- Expected result: The lease path works end to end; everything else is refused with 403 and the worker token is not accepted by `/rpc`.
+- Test: `packages/server/tests/worker-credential.test.ts::Worker credential: runs claim, ack, heartbeat and complete on its own task and can never review, verify or act as admin`
+- Environment: Private socket PostgreSQL or local files, real child processes where a crash is claimed; fake executor, no model or external service.
+- Known gaps: One machine; the gateway is mounted on a bare HTTP server, not the full `MusterServer`.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1229c"></a>
+#### MUS-SPEC-13-1229C: A name is not an identity (worker runtime)
+
+- Precondition: Two workers and a ticket owned by one of them.
+- Action: The other worker sends the owner's name and ids in the request.
+- Expected result: It never claims; ownership comes from the credential only.
+- Test: `packages/server/tests/worker-credential.test.ts::Worker credential: a forged owner name never claims; a name is not an identity`
+- Environment: Private socket PostgreSQL or local files, real child processes where a crash is claimed; fake executor, no model or external service.
+- Known gaps: None known beyond the shared limits above.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1229d"></a>
+#### MUS-SPEC-13-1229D: Expired, revoked, paused and foreign credentials (worker runtime)
+
+- Precondition: Workers in two tenants, one expiring, one revoked, one paused.
+- Action: Each calls the door, including in the middle of a run.
+- Expected result: All are refused (401 or 409 paused); a run in progress cannot complete after revocation.
+- Test: `packages/server/tests/worker-credential.test.ts::Worker credential: expired, revoked, paused and wrong-tenant credentials are refused, including in the middle of a run`
+- Environment: Private socket PostgreSQL or local files, real child processes where a crash is claimed; fake executor, no model or external service.
+- Known gaps: Expiry is checked on the server clock; a token already copied elsewhere is only stopped by revoking it.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1229e"></a>
+#### MUS-SPEC-13-1229E: Two workers, 20 tickets, kill -9 at three points (worker runtime)
+
+- Precondition: Real PostgreSQL; two real worker processes; 20 tickets; an effects file counts executions.
+- Action: One process is killed -9 after the server committed a claim but before it read the answer, one mid-task, and one after complete but before the answer; the survivors and restarts continue.
+- Expected result: Every ticket reaches review exactly once; the effects file shows no ticket executed twice; the mid-task ticket becomes `needs-input` instead of being re-run.
+- Test: `packages/server/tests/worker-runtime.test.ts::Worker runtime: two real worker processes, 20 tickets, kill -9 after the server committed a claim, after a complete, and mid-task: nothing runs twice`
+- Environment: Private socket PostgreSQL or local files, real child processes where a crash is claimed; fake executor, no model or external service.
+- Known gaps: Both workers run on one machine: cross-host orchestration is not proven. A crashed mid-task ticket needs a human to reopen it.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1229f"></a>
+#### MUS-SPEC-13-1229F: Stuck executor is aborted at its deadline (worker runtime)
+
+- Precondition: A worker with several tickets, one whose executor never returns.
+- Action: The stuck ticket passes its wall-time budget.
+- Expected result: The executor is aborted, the ticket ends `needs-input` with an explicit reason and is not retried; the other tickets are completed.
+- Test: `packages/server/tests/worker-runtime.test.ts::Worker runtime: a stuck executor is aborted at its deadline and the other tickets keep moving`
+- Environment: Private socket PostgreSQL or local files, real child processes where a crash is claimed; fake executor, no model or external service.
+- Known gaps: An in-process executor that ignores its abort is left behind and counted; only the command executor kills its process group.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1229g"></a>
+#### MUS-SPEC-13-1229G: Wall-clock skew does not expire a healthy lease (worker runtime)
+
+- Precondition: A worker whose wall clock jumps an hour; a control worker that sends no heartbeats.
+- Action: Both run past the lease time to live.
+- Expected result: The heartbeating worker keeps its lease and completes; the silent control loses it and its late result is refused (`orphaned-result`).
+- Test: `packages/server/tests/worker-runtime.test.ts::Worker runtime: a wall-clock jump does not expire a healthy lease, and without heartbeats the same lease does expire`
+- Environment: Private socket PostgreSQL or local files, real child processes where a crash is claimed; fake executor, no model or external service.
+- Known gaps: The lease expiry is simulated by SQL in tests; the real 30 s time to live is not waited for.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1229h"></a>
+#### MUS-SPEC-13-1229H: Kill switch: revoke stops, pause pauses and resumes (worker runtime)
+
+- Precondition: A worker running a long ticket.
+- Action: The administrator revokes; for a second worker, pauses then resumes.
+- Expected result: Revocation stops the run within about a heartbeat and ends the process; a paused worker abandons the run, claims nothing, and picks up work after resume.
+- Test: `packages/server/tests/worker-runtime.test.ts::Worker runtime: revoking the credential stops a running ticket; pausing stops it and the worker resumes later`
+- Environment: Private socket PostgreSQL or local files, real child processes where a crash is claimed; fake executor, no model or external service.
+- Known gaps: A paused or revoked run lapses to `needs-input` and holds a project slot until a person reopens it.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1229i"></a>
+#### MUS-SPEC-13-1229I: Full disk never loses or repeats work (worker runtime)
+
+- Precondition: A worker whose journal directory fails writes with ENOSPC.
+- Action: The disk fills before the `executing` receipt, then before the `executed` receipt.
+- Expected result: Nothing runs without its receipt; the last valid receipt and the artifact stay intact; a restart runs the first ticket once and marks the second `unknown-outcome` instead of running it again.
+- Test: `packages/server/tests/worker-runtime.test.ts::Worker runtime: a full disk never runs a ticket without a receipt, never loses a valid receipt, and never re-runs after recovery`
+- Environment: Private socket PostgreSQL or local files, real child processes where a crash is claimed; fake executor, no model or external service.
+- Known gaps: Only the journal write is faulted; a full disk under the executor's own files is not exercised.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1229j"></a>
+#### MUS-SPEC-13-1229J: Worker paths (worker runtime)
+
+- Precondition: Directories with Unicode and spaces.
+- Action: Work directories and artifact names are built from titles and ids, including `../` and separators.
+- Expected result: Unicode and spaces work; traversal, separators and non-UUID ids are refused.
+- Test: `packages/server/tests/worker-local.test.ts::Worker paths: Unicode and spaces work; traversal, separators and non-UUID ids are refused`
+- Environment: Private socket PostgreSQL or local files, real child processes where a crash is claimed; fake executor, no model or external service.
+- Known gaps: Windows reserved names are not handled.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1229k"></a>
+#### MUS-SPEC-13-1229K: Worker receipt journal (worker runtime)
+
+- Precondition: A journal directory with a half-written temporary file and a damaged record.
+- Action: Write, replace, list, sweep and forget records.
+- Expected result: Records are replaced atomically, listing never touches a temporary file, a sweep removes leftovers, and damage is reported rather than hidden.
+- Test: `packages/server/tests/worker-local.test.ts::Worker journal: records are replaced atomically, leftovers are cleaned, damage is reported not hidden`
+- Environment: Private socket PostgreSQL or local files, real child processes where a crash is claimed; fake executor, no model or external service.
+- Known gaps: Atomicity is tested by injected failures, not by pulling power.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1229l"></a>
+#### MUS-SPEC-13-1229L: Worker backoff on the monotonic clock (worker runtime)
+
+- Precondition: A fake clock with a wall clock that jumps.
+- Action: Failures repeat.
+- Expected result: Delays are 1 s, 5 s, 30 s then 120 s, measured on the monotonic clock only.
+- Test: `packages/server/tests/worker-local.test.ts::Worker backoff: 1s, 5s, 30s then 120s, measured on the monotonic clock only`
+- Environment: Private socket PostgreSQL or local files, real child processes where a crash is claimed; fake executor, no model or external service.
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1229m"></a>
+#### MUS-SPEC-13-1229M: Worker evidence is bounded and scrubbed (worker runtime)
+
+- Precondition: Output with tokens, a forged reviewer marker and huge text.
+- Action: The executor outcome is prepared for the server.
+- Expected result: At most 50 entries within the size budget, tokens scrubbed, a forged `Changes requested:` prefix quoted.
+- Test: `packages/server/tests/worker-local.test.ts::Worker evidence is bounded and scrubbed before it leaves the machine`
+- Environment: Private socket PostgreSQL or local files, real child processes where a crash is claimed; fake executor, no model or external service.
+- Known gaps: The scrub is a pattern list, not a guarantee against every secret format.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1229n"></a>
+#### MUS-SPEC-13-1229N: Command executor is allow-listed and clean (worker runtime)
+
+- Precondition: An absolute allow-listed program and ambient secrets in the parent environment.
+- Action: It runs, exceeds its deadline, exceeds its byte budget, and fails.
+- Expected result: The environment is empty apart from per-run HOME and TMPDIR, no ambient credentials reach the child, and the process group is killed at the deadline or byte budget.
+- Test: `packages/server/tests/worker-local.test.ts::Command executor: allow-listed program, empty environment, no ambient credentials, killed at its deadline and byte budget`
+- Environment: Private socket PostgreSQL or local files, real child processes where a crash is claimed; fake executor, no model or external service.
+- Known gaps: No operating-system sandbox: the program runs with the user's permissions.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1229o"></a>
+#### MUS-SPEC-13-1229O: Fairness with 500 ineligible tickets (worker runtime)
+
+- Precondition: One project with 500 blocked or person-owned tickets and 40 eligible; another project with one eligible ticket.
+- Action: A worker scoped to both claims repeatedly.
+- Expected result: The single eligible ticket is claimed first, busy projects do not monopolise the worker, a repeated request id returns the same lease and the worker cap holds.
+- Test: `packages/server/tests/worker-fairness.test.ts::Worker fairness: 500 ineligible tickets in one project do not hide another project's single eligible ticket, and busy projects do not monopolise a worker`
+- Environment: Private socket PostgreSQL or local files, real child processes where a crash is claimed; fake executor, no model or external service.
+- Known gaps: Project capacity is held by accepted tickets that went silent until a person reopens them.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1229p"></a>
+#### MUS-SPEC-13-1229P: Claim-next latency at 10,000 tickets (worker runtime)
+
+- Precondition: 10,001 tickets seeded by SQL, 4,000 blocked.
+- Action: 40 claims over HTTP, each acknowledged and completed.
+- Expected result: The latency is recorded as one number (p50, p95, max) and each claim returns the right ticket.
+- Test: `packages/server/tests/worker-fairness.test.ts::Worker claim-next latency with 10,000 tickets (measured, one machine, local PostgreSQL)`
+- Environment: Private socket PostgreSQL or local files, real child processes where a crash is claimed; fake executor, no model or external service.
+- Known gaps: One machine, local PostgreSQL 14; this is not a capacity claim.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1229q"></a>
+#### MUS-SPEC-13-1229Q: Conflicting findings: rules (worker runtime)
+
+- Precondition: Evidence lines in the `Finding: source | key = value` form.
+- Action: The pure rules are applied.
+- Expected result: Values compare numerically or case-insensitively, only the current evidence generation counts, and a decision must name an observed value in the ticket's favour with a reason.
+- Test: `packages/server/tests/worker-conflicts.test.ts::Conflicting findings: pure rules — values compare sensibly, only the current evidence generation counts, a decision must name an observed value in the ticket's favour`
+- Environment: Private socket PostgreSQL or local files, real child processes where a crash is claimed; fake executor, no model or external service.
+- Known gaps: The convention is text; a finding in another shape is not compared.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1229r"></a>
+#### MUS-SPEC-13-1229R: Conflicting findings need a human decision (worker runtime)
+
+- Precondition: Two workers on different tickets in one project.
+- Action: Both report different values for the same source and key; a reviewer approves.
+- Expected result: Both evidence trails are kept, both tickets show the conflict, a bare approval is refused with 409 `conflicted`, and only a recorded `Resolution:` for the observed value lets the agreeing ticket through; the other is sent back.
+- Test: `packages/server/tests/worker-conflicts.test.ts::Conflicting findings: two workers disagree about one cited source; both stay, both tickets are marked conflicted, and only a person's recorded decision lets the agreeing one through`
+- Environment: Private socket PostgreSQL or local files, real child processes where a crash is claimed; fake executor, no model or external service.
+- Known gaps: Consensus is never computed; the person decides. Conflicts across projects are not compared.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1229s"></a>
+#### MUS-SPEC-13-1229S: A worker cannot forge the reviewer marker (worker runtime)
+
+- Precondition: A worker completing with a reserved prefix, and findings about different sources.
+- Action: The worker submits `Changes requested:` and unrelated findings.
+- Expected result: The reserved marker is refused, and findings about different sources never conflict.
+- Test: `packages/server/tests/worker-conflicts.test.ts::Conflicting findings: a worker cannot forge the reviewer marker, and findings about different sources never conflict`
+- Environment: Private socket PostgreSQL or local files, real child processes where a crash is claimed; fake executor, no model or external service.
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1229t"></a>
+#### MUS-SPEC-13-1229T: Worker history resumes from a durable cursor (worker runtime)
+
+- Precondition: A worker with 7 accepted tickets and a reader process.
+- Action: Pages are asked twice, the reader is killed -9 after applying an entry, and the connection drops.
+- Expected result: A repeated page is identical, the restart resumes from the stored cursor, no ordinal is applied twice, only the in-flight entry is seen again, and revocation ends the read.
+- Test: `packages/server/tests/worker-history.test.ts::Worker history: pages are repeatable, a crash or a dropped connection resumes from the durable cursor, and no ordinal is applied twice`
+- Environment: Private socket PostgreSQL or local files, real child processes where a crash is claimed; fake executor, no model or external service.
+- Known gaps: The reader is a library function and a test process; the worker run loop does not yet call it.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1229u"></a>
+#### MUS-SPEC-13-1229U: Worker command line (worker runtime)
+
+- Precondition: A PostgreSQL workspace with a worker credential and one assigned ticket; the worker program is `/bin/sh` with a fixed argument list.
+- Action: `muster-server worker run --once` is started with a world-readable token file, with no token, with no command, then with a private token file.
+- Expected result: The first three exit 2 and run nothing. The last runs the command once in an isolated directory under the state directory, with an empty environment (the ambient token is not visible to it), and the output becomes evidence. The credential appears in no output, argv or evidence.
+- Test: `packages/server/tests/worker-cli.test.ts::muster-server worker run: a real command, a token file that must be private, no token on the command line or in any output`
+- Environment: Private socket PostgreSQL, a real `muster-server` child process on one machine.
+- Known gaps: Not run from the packaged `dist/muster-server.cjs` binary; one machine only; the command runs with the user's own permissions (no operating-system sandbox).
 - Evidence: UNVERIFIED

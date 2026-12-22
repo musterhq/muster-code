@@ -381,6 +381,29 @@ async function serverCommand(ctx: RpcContext, principal: Principal, command: str
         return { token: r.token, record: rec };
       }
       case 'server.tokens.revoke': await ctx.accounts.revokeToken(user, str(i.id, 'id')); return { ok: true };
+      // Hosted execution workers (PostgreSQL tasks): admin only, and only over a person's own session or token, never a worker credential.
+      case 'server.workers.create': case 'server.workers.list': case 'server.workers.revoke': case 'server.workers.pause': case 'server.workers.resume': {
+        need(user, 'admin', 'manage workers');
+        const workers = ctx.store.hostedWorkers;
+        if (!workers) throw new PolicyError('Workers need PostgreSQL task storage.', 409, 'unsupported');
+        if (command === 'server.workers.list') return workers.list(user.id);
+        if (command === 'server.workers.create') {
+          const made = await workers.create(user.id, { name: i.name, projectIds: i.projectIds, ttl: i.ttl, maxActive: i.maxActive });
+          try {
+            const service = await ctx.accounts.findUser(made.worker.serviceUserId);
+            for (const projectId of made.worker.projectIds) await grant(ctx, user, service, projectId, 'editor');
+          } catch (error) {
+            await workers.revoke(user.id, made.worker.id).catch(() => undefined);
+            throw error;
+          }
+          await ctx.audit.append({ actor: `user:${user.id}`, action: 'worker.created', target: `worker:${made.worker.id}`, detail: { name: made.worker.name, projects: made.worker.projectIds, expiresAt: made.worker.expiresAt } });
+          return made;
+        }
+        const id = str(i.id, 'id');
+        const worker = command === 'server.workers.revoke' ? await workers.revoke(user.id, id) : await workers.setStatus(user.id, id, command === 'server.workers.pause' ? 'paused' : 'active');
+        await ctx.audit.append({ actor: `user:${user.id}`, action: `worker.${({ revoke: 'revoked', pause: 'paused', resume: 'resumed' } as Record<string, string>)[command.slice('server.workers.'.length)]}`, target: `worker:${id}` });
+        return worker;
+      }
       case 'server.access.list': {
         need(user, 'admin', 'see project access');
         const names = await projectNames(ctx);
