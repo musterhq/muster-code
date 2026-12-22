@@ -5,6 +5,7 @@ import type { ProjectTaskView, TaskOwner } from '../../../agent-app/src/shared/d
 import { PolicyError } from '../policy.ts';
 import type { Principal } from '../auth/accounts.ts';
 import { assertWorkerCommand, workerSchema } from './hosted-workers.ts';
+import { blockers, conflictsAmong, currentFindings } from './task-conflicts.ts';
 import { credential, dependencies, dispatchLease, lease, leaseSchema, type DispatchResult } from './task-leases.ts';
 
 // One server database per organisation. Never use the editable display name as an identity.
@@ -145,6 +146,14 @@ async function execute(db: PoolClient, scope: [string,string], principal: Princi
     if (held && (!held.expired || held.ack_id)) task.ready=false;
     return task;
   }
+  // Tickets whose current evidence cites findings; only these can disagree with each other.
+  const conflictsFor = async (task:ProjectTaskView) => {
+    if (!currentFindings(task.evidence,changesMarker).length) return [];
+    const rows = (await db.query(`SELECT h.record FROM hosted_task_latest l JOIN hosted_task_history h USING(org_id,project_id,task_id,revision)
+      WHERE l.org_id=$1 AND l.project_id=$2 AND jsonb_path_exists(h.record->'evidence','$[*] ? (@ starts with "Finding:")')`,scope)).rows;
+    const others = rows.map(r=>r.record as ProjectTaskView).filter(r=>r.id!==task.id);
+    return conflictsAmong([task,...others],changesMarker).get(task.id) ?? [];
+  };
   const list = async () => {
     const rows = await db.query(`SELECT record FROM (SELECT DISTINCT ON (task_id) record ${from}
       ORDER BY task_id,revision DESC) latest ORDER BY (record->>'seq')::int`, scope);
@@ -152,9 +161,11 @@ async function execute(db: PoolClient, scope: [string,string], principal: Princi
     const byId = new Map(leases.map(r=>[r.task_id,{ack_id:r.ack_id,expired:r.expired}]));
     const tasks = rows.rows.map(row=>row.record as ProjectTaskView);
     const verified = new Set(tasks.filter(t=>t.state==='verified').map(t=>t.id));
+    const conflicts = conflictsAmong(tasks,changesMarker);
     for (const task of tasks) {
       task.ready=task.state==='todo' && task.dependencies.every(id=>verified.has(id));
       view(task,byId.get(task.id));
+      if (conflicts.has(task.id)) task.conflicts=conflicts.get(task.id);
     }
     return { items:tasks, truncated:false };
   };
@@ -168,7 +179,10 @@ async function execute(db: PoolClient, scope: [string,string], principal: Princi
     const task = await get();
     task.ready=task.state==='todo' && await ready(task);
     const held = (await db.query(`SELECT ack_id,expires_at<=clock_timestamp() AS expired ${active} AND task_id=$3`,[...scope,task.id])).rows[0];
-    return view(task,held && {ack_id:held.ack_id,expired:held.expired});
+    const seen = view(task,held && {ack_id:held.ack_id,expired:held.expired});
+    const mine = await conflictsFor(task);
+    if (mine.length) seen.conflicts=mine;
+    return seen;
   }
   if (command === 'project.work' || command === 'project.activity.list') {
     const limit = Number((command === 'project.work' ? input.activityLimit : input.limit) ?? 100);
@@ -246,6 +260,10 @@ async function execute(db: PoolClient, scope: [string,string], principal: Princi
       try { assertConsistentEvidence(notes,false); for (const entry of current) assertConsistentEvidence(entry,false); }
       catch { throw new PolicyError('Verification requires successful evidence.',400,'bad-input'); }
       if (!current.length) throw new PolicyError('Verification requires successful evidence.',400,'bad-input');
+      // Two tickets that report different values for the same source stay in evidence side by side; only a person's recorded decision lets one through.
+      const open = await conflictsFor(record);
+      const stopped = blockers(currentFindings(record.evidence,changesMarker),open,notes);
+      if (stopped.length) throw new PolicyError(stopped[0]!,409,'conflicted');
       record.verification={kind:input.kind==='manual'?'manual':'review',reviewer:actor,notes,verifiedAt:now};
       record.state=record.status='verified';
     } else if (command === 'project.tasks.edit') {

@@ -83,13 +83,19 @@ export class ReceiptJournal {
     return record;
   }
 
-  /** Every readable record. A temporary file left by a crash is removed; a record that cannot be read is reported, not hidden. */
+  /** Removes temporary files a crash left behind. Only for startup, before this process writes: a concurrent write owns its temporary file. */
+  async sweep(): Promise<void> {
+    let names: string[];
+    try { names = await this.fs.readdir(this.directory); } catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return; throw error; }
+    for (const name of names) if (name.endsWith('.tmp')) await this.fs.unlink(join(this.directory, name)).catch(() => undefined);
+  }
+
+  /** Every readable record, read-only (safe while the worker is writing). A record that cannot be read is reported, not hidden. */
   async list(): Promise<{ records: RunRecord[]; unreadable: string[] }> {
     let names: string[];
     try { names = await this.fs.readdir(this.directory); } catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { records: [], unreadable: [] }; throw error; }
     const records: RunRecord[] = [], unreadable: string[] = [];
     for (const name of names.sort()) {
-      if (name.endsWith('.tmp')) { await this.fs.unlink(join(this.directory, name)).catch(() => undefined); continue; }
       const id = name.replace(/\.json$/, '');
       if (!name.endsWith('.json') || !ID.test(id)) continue;
       try { const record = await this.read(id); if (record) records.push(record); } catch { unreadable.push(name); }

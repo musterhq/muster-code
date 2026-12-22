@@ -46,7 +46,7 @@ export interface ProjectTaskRecord {
   seq?: number | null;
 }
 /** A task as the Project screen shows it: the record plus facts derived at read time. */
-export interface ProjectTaskView extends ProjectTaskRecord { ready: boolean; verificationStale: boolean; waitingChatId: string | null; waitingRequest?:{id:string;kind:'approval'|'question'} }
+export interface ProjectTaskView extends ProjectTaskRecord { /** Findings another ticket contradicts; the ticket cannot be approved until a person decides which value stands. */ conflicts?: { source: string; key: string; values: { value: string; taskIds: string[] }[] }[]; ready: boolean; verificationStale: boolean; waitingChatId: string | null; waitingRequest?:{id:string;kind:'approval'|'question'} }
 export interface SchedulerSettings { autoDispatch: boolean; paused: boolean; concurrency: number; budgetMinutes: number; permissionMode: ChatPermissionMode; updatedAt: string | null }
 export interface ProjectInstructions { version: number; text: string; updatedAt: string | null }
 export interface ContextSummary { version: number; goalVersion: number; instructionsVersion: number; decisions: number; headSha: string | null; label: string; sources?: ProjectSourceRef[] }

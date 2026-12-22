@@ -44,6 +44,8 @@ test('Worker journal: records are replaced atomically, leftovers are cleaned, da
   const listed = await journal.list();
   assert.deepEqual(listed.records.map(r => r.runId), [id]);
   assert.deepEqual(listed.unreadable, [`${broken}.json`]);
+  assert.equal(readdirSync(dir).filter(n => n.endsWith('.tmp')).length, 1, 'reading never touches a temporary file a concurrent write may own');
+  await journal.sweep();
   assert.deepEqual(readdirSync(dir).filter(n => n.endsWith('.tmp')), []);
   // A record whose content names a different run than its file is refused.
   const other = randomUUID();

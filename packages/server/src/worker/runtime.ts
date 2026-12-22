@@ -84,6 +84,7 @@ export class WorkerRuntime {
   // ---- recovery --------------------------------------------------------------------------------------------------
 
   private async recover() {
+    await this.c.journal.sweep();
     const { records, unreadable } = await this.c.journal.list();
     for (const name of unreadable) this.log('journal-unreadable', { name });
     const order: Phase[] = ['executed', 'acked', 'claimed', 'claiming'];

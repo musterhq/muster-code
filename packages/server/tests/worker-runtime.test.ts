@@ -161,6 +161,7 @@ test('Worker runtime: revoking the credential stops a running ticket; pausing st
   const dir2 = scratch(t);
   const b = inProcess(w, second.token, dir2, { heartbeatMs: 200, idleExit: false });
   const running = b.runtime.run();
+  try {
   await until(() => effects(b.effectsFile).has(job.id), 10_000, 'the second job to start');
   await w.call('server.workers.pause', { id: second.worker.id }, w.adminSession);
   await until(async () => (await b.journal.list()).records.some(r => r.phase === 'abandoned'), 5_000, 'the paused run to be abandoned');
@@ -169,7 +170,7 @@ test('Worker runtime: revoking the credential stops a running ticket; pausing st
   assert.equal((await w.task(p, next.id)).state, 'todo', 'nothing is claimed while paused');
   await w.call('server.workers.resume', { id: second.worker.id }, w.adminSession);
   await until(async () => (await w.task(p, next.id)).state === 'review', 15_000, 'work after resume');
-  b.runtime.stop(); await running;
+  } finally { b.runtime.stop(); await running; }
 });
 
 const fullDisk = (fails: (content: string) => boolean, state: { on: boolean }): FsOps => ({ ...realFs, async open(path: any, flags: any, mode: any) {
@@ -206,7 +207,8 @@ test('Worker runtime: a full disk never runs a ticket without a receipt, never l
   await new Promise(r => setTimeout(r, 1_500));
   a.runtime.stop(); await running1;
   assert.equal(effects(a.effectsFile).size, 0, 'nothing ran without its receipt');
-  const kept = (await a.journal.list()).records;
+  // A stop that lands while a further claim is in flight leaves that claim's receipt ('claiming'); it is replayed, not lost, on restart.
+  const kept = (await a.journal.list()).records.filter(r => r.phase !== 'claiming');
   assert.deepEqual(kept.map(r => r.phase), ['acked'], 'the last valid receipt survived the failed write intact');
   await noTemp();
   // Disk space returns; a restart picks the receipt up and runs the ticket once. The artifact is named from the Unicode title.
