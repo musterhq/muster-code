@@ -35,7 +35,8 @@ export interface TurnRunner {
 }
 /** What the guards have done since this server started: nothing here is silent, each count also has connector events. */
 export interface GuardCounts { duplicates: number; botHeld: number; botBlocked: number; rateLimited: number }
-export interface ConnectorView extends Omit<ConnectorRecord, 'secretRefs'> { guard?: GuardCounts; secrets: Record<string, boolean>; health: ConnectorHealthRecord | null; rules: RoutingRuleRecord[]; label: string; available: boolean; note?: string; webhookPath: string | null }
+export interface ConnectorView extends Omit<ConnectorRecord, 'secretRefs'> { guard?: GuardCounts; secrets: Record<string, boolean>; health: ConnectorHealthRecord | null; rules: RoutingRuleRecord[]; label: string; available: boolean; note?: string; webhookPath: string | null;
+  /** True when the person who set this connector up has been removed from the server: it is suspended until an administrator decides what happens to it. */ ownerRemoved: boolean }
 
 const NAME = /^[a-z0-9][a-z0-9._-]{0,62}$/i;
 const nowIso = () => new Date().toISOString();
@@ -238,7 +239,25 @@ export class ConnectorRegistry {
     return { ...rest, label: type?.label ?? c.type, available: type?.status === 'available', ...(type?.note ? { note: type.note } : {}),
       secrets: Object.fromEntries([...new Set([...needed, ...Object.keys(secretRefs)])].map(s => [s, Boolean(secretRefs[s])])),
       guard: this.count(c.id), health: this.healthState.get(c.id) ?? await this.deps.store.health(c.id), rules: await this.deps.store.rules(c.id),
-      webhookPath: c.mode === 'webhook' || c.mode === 'events' ? `/hooks/${c.type}/${c.webhookPublicId}` : null };
+      webhookPath: c.mode === 'webhook' || c.mode === 'events' ? `/hooks/${c.type}/${c.webhookPublicId}` : null,
+      ownerRemoved: (await this.deps.store.userById(c.ownerUserId))?.status === 'revoked' };
+  }
+
+  /**
+   * A person was removed from the server: every connector they set up is turned off and its adapter stopped. Nothing is deleted, the stored
+   * secrets stay for an administrator to hand over or clear, and turning one back on is a deliberate act (`setEnabled`), not a side effect of
+   * restoring the person. Returns the names suspended; connectors already off are left as they are and not listed.
+   */
+  async suspendOwnedBy(userId: string): Promise<string[]> {
+    const names: string[] = [];
+    for (const c of await this.deps.store.listConnectors()) {
+      if (c.ownerUserId !== userId || !c.enabled) continue;
+      await this.deps.store.updateConnector(c.id, { enabled: false });
+      await this.stopOne(c.id);
+      await this.setHealth(c.id, 'disabled', null);
+      names.push(c.name);
+    }
+    return names;
   }
 
   async test(idOrName: string): Promise<{ ok: boolean; detail: string; latencyMs: number }> {

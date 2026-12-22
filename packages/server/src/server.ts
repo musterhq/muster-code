@@ -16,6 +16,7 @@ import { CredentialDoorGuard } from './abuse-guard.ts';
 import { DEFAULT_COLLECT, type CollectOptions } from './connectors/collect.ts';
 import { hostAllowed, isLoopback, paths, validateBind, writeConfig, type Paths, type ServerConfig } from './config.ts';
 import { ConnectorRegistry, type TurnRunner } from './connectors/registry.ts';
+import { RemovalCascade } from './removal.ts';
 import { HostedMcp } from './mcp-hosted/broker.ts';
 import { HostedRunGateway } from './mcp-hosted/runs.ts';
 import { RunConnectedServices } from './mcp-hosted/wire.ts';
@@ -75,6 +76,7 @@ export class MusterServer {
   notifications!: NotificationBridge;
   runtime: RuntimeHost | null = null;
   registry!: ConnectorRegistry;
+  removal!: RemovalCascade;
   private readonly doors = new CredentialDoorGuard();
   hostedMcp!: HostedMcp;
   /** Opened by the runtime for a person's private turn or watch; the HTTP route below lets that run use the person's connected services. */
@@ -106,6 +108,8 @@ export class MusterServer {
     this.audit = new AuditLog(this.store);
     this.accounts = new Accounts(this.store, this.audit);
     this.agents = new RemoteAgents(this.store, this.audit, () => this.runtime);
+    this.removal = new RemovalCascade({ store: this.store, registry: () => this.registry ?? null, audit: this.audit, log: this.log });
+    this.accounts.onRemoval(userId => this.removal.removed(userId));
     this.notifications = new NotificationBridge({ store: this.store, registry: () => this.registry, runtime: () => this.runtime, publicUrl: () => this.publicUrl(), log: this.log });
     this.runtimeDir = this.paths.runtime;
     this.hostedMcp = new HostedMcp({ store: this.store, secrets: this.secrets, audit: this.audit, callbackUrl: () => this.mcpCallbackUrl(),
@@ -149,6 +153,10 @@ export class MusterServer {
     }
     this.accounts.on('user-revoked', (userId: string) => { this.hostedRuns.closeUser(userId); void this.hostedMcp.reconcile(userId).catch(() => undefined); });
     this.accounts.on('user-revoked', (userId: string) => this.closeClients(c => c.principal.user.id === userId, 'Your access to this Muster Server was revoked.'));
+    // Administrators hear once that someone was removed (the audit entry is the record; this is the live notice). Not the removed person, not members.
+    this.accounts.on('user-removed', (userId: string, by: string) => {
+      for (const c of [...this.clients]) if (ROLE_RANK[c.principal.user.role] >= ROLE_RANK.admin && c.principal.user.id !== userId && c.conn.isOpen) c.conn.send(JSON.stringify({ type: 'server:member-removed', userId, by }));
+    });
     this.accounts.on('session-revoked', (hash: string) => this.hostedMcp.forgetSession(hash));
     this.accounts.on('session-revoked', (hash: string) => this.closeClients(c => c.principal.session?.idHash === hash, 'You were signed out.'));
     this.accounts.on('token-revoked', (id: string) => this.closeClients(c => c.principal.token?.id === id, 'This API token was revoked.'));
@@ -352,7 +360,7 @@ export class MusterServer {
   // ---------------------------------------------------------------- HTTP
   private rpcContext(): RpcContext {
     return {
-      store: this.store, accounts: this.accounts, audit: this.audit, runtime: this.runtime, registry: this.registry, agents: this.agents, notifications: this.notifications, runtimeDir: this.paths.runtime,
+      store: this.store, accounts: this.accounts, audit: this.audit, runtime: this.runtime, registry: this.registry, removal: this.removal, agents: this.agents, notifications: this.notifications, runtimeDir: this.paths.runtime,
       version: VERSION, startedAt: this.startedAt, inviteUrl: token => `${(this.publicUrl() ?? this.url).replace(/\/+$/, '')}/invite/${token}`,
       bumpAccess: () => { this.accessVersion++; this.schedulePush(); }, accessVersion: () => this.accessVersion, hostedMcp: this.hostedMcp, status: () => this.statusSnapshot(),
       orgName: () => this.options.config.orgName ?? null,
