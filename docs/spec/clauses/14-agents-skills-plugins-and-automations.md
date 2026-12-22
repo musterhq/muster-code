@@ -166,6 +166,9 @@ Boundaries:
 | [MUS-SPEC-14-1236H](14-agents-skills-plugins-and-automations.md#mus-spec-14-1236h) | The read passes without a card; each risky call shows a card saying it came from outside text and what it would do; approve-for-session is downgraded to this one call; manual runs and ordinary chats are unchanged. | [`a webhook-started run in Full access still needs a person for a send, a delete and a credential read, and reads freely`](../../../packages/agent-app/tests/unattended-taint-1236.test.ts) |
 | [MUS-SPEC-14-1237A](14-agents-skills-plugins-and-automations.md#mus-spec-14-1237a) | A sender flooding across many threads gets one rate-limited event and one notice; a second flooding sender gets their own. | [`a flood spread over many threads gets one rate-limit notice for the sender, not one per thread`](../../../packages/server/tests/connector-real-1237.test.ts) |
 | [MUS-SPEC-14-1237B](14-agents-skills-plugins-and-automations.md#mus-spec-14-1237b) | After a reconnect the adapter delivers the human posts it missed (since the first connection, last ten minutes at most, not its own, not system posts) exactly once, and nothing on first connect or an empty gap. | [`after a dropped connection the adapter fetches what was posted while it was down, once, newest window only, and not on first connect`](../../../packages/server/tests/connector-real-1237.test.ts) |
+| [MUS-SPEC-14-1239A](14-agents-skills-plugins-and-automations.md#mus-spec-14-1239a) | A webhook- or schedule-started run that makes the same call and gets the same error is given one fixed note on the second time and stopped on the third, with a reason naming the call and the error; the run is recorded as failed, never completed. | [`an unattended run that repeats the same failing call is told once, then stopped as stopped:repeat naming the call and its error`](../../../packages/agent-app/tests/unattended-repeat-1239.test.ts) |
+| [MUS-SPEC-14-1239B](14-agents-skills-plugins-and-automations.md#mus-spec-14-1239b) | Eight tool steps in a row with an identical result stop the run (a note at five); one different result in between starts the count again. | [`an unattended run whose steps keep returning the same result is stopped for making no progress, and a different result starts the count again`](../../../packages/agent-app/tests/unattended-repeat-1239.test.ts) |
+| [MUS-SPEC-14-1239C](14-agents-skills-plugins-and-automations.md#mus-spec-14-1239c) | The same repeated failing call in an ordinary chat or a manual Run now is left alone: no note, no stop. | [`a person typing in a chat, or pressing Run now, is never stopped by the repeat breaker`](../../../packages/agent-app/tests/unattended-repeat-1239.test.ts) |
 
 <a id="mus-spec-14-1031a"></a>
 #### MUS-SPEC-14-1031A: host refusal returns an inbox event to pending for a later drain
@@ -1846,3 +1849,36 @@ An agent can hand a task to a child chat on any provider and model the user has 
 - Environment: In-memory server store, fake connector adapter or a local fake Mattermost server (http plus websocket upgrade) with payload shapes captured from a real Mattermost 12.2.1 server; no external network.
 - Known gaps: Found by cutting the connection to a real Mattermost server (no backfill before the fix). A connector an admin switched off does not replay on re-enable, by design. Only channels the bot is a member of are scanned. Guests, Slack and Telegram are not covered.
 - Evidence: local; cd packages/server && PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/connector-real-1237.test.ts; exit 0; 2 passed, 0 failed, 0 skipped; commit 1683f18c901529b0de2f73c653e2f44e980c2b7b
+
+<a id="mus-spec-14-1239a"></a>
+#### MUS-SPEC-14-1239A: an unattended run that repeats the same failing call is told once, then stopped (stopped:repeat), never reported as succeeded
+
+- Precondition: An unattended agent (webhook-started routine) whose scripted provider makes the same failing shell call over and over, then would have gone on to finish.
+- Action: Wake the agent; the provider reports the identical failing call three times.
+- Expected result: After the second failure one steering note tells the model to change the call; after the third the run is stopped, the run list shows it as failed with a reason starting `stopped:repeat` that names the call and the error, a notice sits in the chat, and the model is never asked for the work that would have followed. It is not recorded as completed.
+- Test: `packages/agent-app/tests/unattended-repeat-1239.test.ts::an unattended run that repeats the same failing call is told once, then stopped as stopped:repeat naming the call and its error`
+- Environment: Local test harness, loopback webhook, in-memory secret store and a scripted provider that emits tool events; no accounts or network.
+- Known gaps: A different error text or different arguments is a different call and starts a new count. The thresholds (2 and 3) are fixed, not a setting. Synthetic fakes only: a scripted provider, not a real model looping on a real tool.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/unattended-repeat-1239.test.ts; exit 0; 3 passed, 0 failed, 0 skipped; commit 1df974ce411d8084b764b6eb6b02856f6dfcaea3
+
+<a id="mus-spec-14-1239b"></a>
+#### MUS-SPEC-14-1239B: an unattended run whose steps keep returning an identical result is stopped for making no progress
+
+- Precondition: An unattended agent whose scripted provider polls with changing arguments but always gets the same answer.
+- Action: Emit steps with the same result: five, then one different, then eight in a row.
+- Expected result: A note arrives at the fifth identical result; the different result resets the count so nothing stops; the eighth identical result in a row ends the run as failed with a reason starting `stopped:repeat` that says no step made progress.
+- Test: `packages/agent-app/tests/unattended-repeat-1239.test.ts::an unattended run whose steps keep returning the same result is stopped for making no progress, and a different result starts the count again`
+- Environment: Local test harness, loopback webhook, in-memory secret store and a scripted provider that emits tool events; no accounts or network.
+- Known gaps: Identity is by the first 2,000 characters of the result with numbers masked, so output that differs only in later text counts as the same. Fixed thresholds. Synthetic fakes only.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/unattended-repeat-1239.test.ts; exit 0; 3 passed, 0 failed, 0 skipped; commit 1df974ce411d8084b764b6eb6b02856f6dfcaea3
+
+<a id="mus-spec-14-1239c"></a>
+#### MUS-SPEC-14-1239C: the repeat breaker never touches a run a person is attending
+
+- Precondition: The same scripted provider as above, driven from a plain chat and from a manual Run now of an automation.
+- Action: Make the identical failing call five times in each.
+- Expected result: No steering note is sent and the run is not stopped; both finish as completed.
+- Test: `packages/agent-app/tests/unattended-repeat-1239.test.ts::a person typing in a chat, or pressing Run now, is never stopped by the repeat breaker`
+- Environment: Local test harness, loopback webhook, in-memory secret store and a scripted provider that emits tool events; no accounts or network.
+- Known gaps: By design the person is the safeguard for attended runs. Synthetic fakes only.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/unattended-repeat-1239.test.ts; exit 0; 3 passed, 0 failed, 0 skipped; commit 1df974ce411d8084b764b6eb6b02856f6dfcaea3

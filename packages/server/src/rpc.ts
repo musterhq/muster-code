@@ -21,10 +21,11 @@ import { cleanOrgName } from './config.ts';
 import { projectTaskCommand } from './project-task-command.ts';
 import { authorizeCommand, parseTeamPolicyInput, PolicyError, readTeamPolicy, ROLE_RANK, TEAM_POLICY_KEY, type CommandClass } from './policy.ts';
 import type { RuntimeHost } from './runtime-host.ts';
+import { PolicyInputError } from './tool-policy.ts';
 import { PROJECT_ROLES, type OrgRole, type ProjectRole, type ServerStore, type UserRecord } from './store/types.ts';
 
 export interface RpcContext {
-  store: ServerStore; accounts: Accounts; audit: AuditLog; runtime: RuntimeHost | null; registry: ConnectorRegistry; removal?: import('./removal.ts').RemovalCascade; agents: RemoteAgents; notifications?: { invalidate(): void }; hostedMcp?: HostedMcp;
+  store: ServerStore; accounts: Accounts; audit: AuditLog; runtime: RuntimeHost | null; registry: ConnectorRegistry; removal?: import('./removal.ts').RemovalCascade; agents: RemoteAgents; notifications?: { invalidate(): void }; toolPolicy?: import('./tool-policy.ts').ToolPolicy; hostedMcp?: HostedMcp;
   runtimeDir: string; version: string; startedAt: number; inviteUrl(token: string): string;
   /** Bumped whenever access or chat ownership changes, so cached per-client views refresh. */
   bumpAccess(): void;
@@ -360,6 +361,13 @@ async function serverCommand(ctx: RpcContext, principal: Principal, command: str
         ctx.bumpAccess();
         await ctx.audit.append({ actor: `user:${user.id}`, action: 'team.policy.changed', target: 'server', detail: { ...policy } });
         return { ...policy, canManage: true };
+      }
+      case 'server.policy.get': case 'server.policy.set': {
+        need(user, 'admin', command === 'server.policy.get' ? 'read the tool policy' : 'change the tool policy');
+        const policy = ctx.toolPolicy; if (!policy) throw new PolicyError('The tool policy is not available on this server.', 400, 'bad-input');
+        if (command === 'server.policy.get') return policy.get();
+        try { return await policy.set(user, { ...(i.mode !== undefined ? { mode: i.mode } : {}), ...(i.rules !== undefined ? { rules: i.rules } : {}) }); }
+        catch (error) { if (error instanceof PolicyInputError) throw new PolicyError(error.message, 400, 'bad-input'); throw error; }
       }
       case 'server.me': return { user: publicUser(user), server: { version: ctx.version, name: ctx.orgName() }, via: principal.via };
       case 'server.assistants.list': {

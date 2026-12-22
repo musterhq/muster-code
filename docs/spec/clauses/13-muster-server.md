@@ -139,6 +139,13 @@ Boundaries:
 | [MUS-SPEC-13-1238G](13-muster-server.md#mus-spec-13-1238g) | Hosted tickets: a removed person's leases end at once and the tickets still assigned to them are listed in the audit entry. | [`removing a person releases the leases they hold at once, lists the tickets still assigned to them, and the ticket can be reopened`](../../../packages/server/tests/revocation-cascade-pg-1238.test.ts) |
 | [MUS-SPEC-13-1238H](13-muster-server.md#mus-spec-13-1238h) | Workers a removed administrator registered stop working at once, with the leases they hold. | [`workers a removed administrator registered stop working at once, with the leases they hold; other administrators' workers keep going`](../../../packages/server/tests/revocation-cascade-pg-1238.test.ts) |
 | [MUS-SPEC-13-1238I](13-muster-server.md#mus-spec-13-1238i) | Removing a person from one project ends their leases there only, and probing a ticket there gets the answer a stranger gets. | [`removing a person from one project ends their leases there only, and a removed person probing a ticket gets the answer a stranger gets`](../../../packages/server/tests/revocation-cascade-pg-1238.test.ts) |
+| [MUS-SPEC-13-1240A](13-muster-server.md#mus-spec-13-1240a) | A tool-policy rule list is validated against a strict schema on save: an unknown fact, key, action or value is refused with a reason, only administrators can save, and a list damaged afterwards is treated as unreadable. | [`a rule list is checked in full when it is saved: unknown facts, unknown keys and bad values are refused and nothing is changed`](../../../packages/server/tests/tool-policy-1240.test.ts) |
+| [MUS-SPEC-13-1240B](13-muster-server.md#mus-spec-13-1240b) | A forbid always beats a permit; unattended initiators cannot send, delete, share, pay or run commands and a bot hand-off cannot widen scope unless a permit names the same facts; a person keeps current behaviour. | [`forbid is evaluated before permit; by default a run nobody is watching cannot send, delete, share, pay or run commands, and a bot hand-off cannot widen its scope`](../../../packages/server/tests/tool-policy-1240.test.ts) |
+| [MUS-SPEC-13-1240C](13-muster-server.md#mus-spec-13-1240c) | The tool policy fails closed: with no table, an unreadable table, a read error or an audit row that cannot be written, a run nobody is watching is refused; a person keeps current behaviour; dry-run never softens it. | [`a missing or unreadable rule table refuses every unattended initiator and never a person, and dry-run does not soften it`](../../../packages/server/tests/tool-policy-1240.test.ts) |
+| [MUS-SPEC-13-1240D](13-muster-server.md#mus-spec-13-1240d) | In dry-run mode a call that a rule or default would refuse goes through and the decision is recorded as would-deny; every decision is exactly one audit row naming the initiator, tool and rule, never the arguments or message. | [`dry-run records what would be refused and lets the call through; every decision is one audit row that carries no arguments or message text`](../../../packages/server/tests/tool-policy-1240.test.ts) |
+| [MUS-SPEC-13-1240E](13-muster-server.md#mus-spec-13-1240e) | Every hosted MCP call a run makes is checked against the tool policy before the connected service is reached; a watch is an automation whatever the caller claims; a bot hand-off cannot leave the workspace it started in. | [`the hosted MCP broker asks the policy first: a watch cannot send or pay and never reaches the service, a person still can, a hand-off cannot leave its workspace`](../../../packages/server/tests/tool-policy-1240.test.ts) |
+| [MUS-SPEC-13-1240F](13-muster-server.md#mus-spec-13-1240f) | A connector reply to the conversation that asked, and a notification to the notify channel, are checked against the tool policy first; a refusal sends nothing and is recorded as a connector event and an audit row; a message a bot started is a hand-off. | [`the connector send path asks the policy before a reply or a notification goes out, and a refusal is recorded and sends nothing`](../../../packages/server/tests/tool-policy-1240.test.ts) |
+| [MUS-SPEC-13-1240G](13-muster-server.md#mus-spec-13-1240g) | server.policy.get and server.policy.set are administrator-only, set audits the change, a bad list is a 400 with a reason, and muster-server policy show, set and dry-run do the same offline. | [`only an administrator reads or sets the rule list and mode, over the RPC and the command line, and a bad list is refused with a reason`](../../../packages/server/tests/tool-policy-1240.test.ts) |
 | [MUS-SPEC-13-1077A](13-muster-server.md#mus-spec-13-1077a) | hosted setup reflects workspace access, provider readiness and organisation memory (#1077). | [`admins review setup and change optional team controls`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
 | [MUS-SPEC-13-1077B](13-muster-server.md#mus-spec-13-1077b) | employees can send without configuring a model (#1077). | [`members send with the default when policy is unavailable`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
 | [MUS-SPEC-13-1077C](13-muster-server.md#mus-spec-13-1077c) | the team policy follows the server without polling and never crosses people (#1077). | [`policy follows server events, focus and the signed-in person without polling`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
@@ -1605,3 +1612,80 @@ Boundaries:
 - Environment: Private socket PostgreSQL 14.
 - Known gaps: None known.
 - Evidence: local; tests/revocation-cascade-pg-1238.test.ts; exit 0; 3 passed, 0 failed, 0 skipped; commit 502b1a84e42bee60fb6d84d0912aba8741696d9a
+
+<a id="mus-spec-13-1240a"></a>
+#### MUS-SPEC-13-1240A: A rule list is checked in full when it is saved, and a refused list changes nothing (tool policy)
+
+- Precondition: A server with the seeded empty rule table and one saved list.
+- Action: Save 17 kinds of bad list (unknown fact, unknown key, bad effect, action, kind or value, duplicate or reserved id, too many rules, not a list), a bad mode, and a list from a member, a viewer and a removed administrator; then damage the stored table by hand.
+- Expected result: Every bad save is refused with a message that names the rule and the field, the stored list is byte-for-byte unchanged, and a hand-damaged table reads as unreadable rather than as no rules.
+- Test: `packages/server/tests/tool-policy-1240.test.ts::a rule list is checked in full when it is saved: unknown facts, unknown keys and bad values are refused and nothing is changed`
+- Environment: Local fakes: in-memory SQLite, a loopback fake connected service, a fake chat connector and a scripted turn runner.
+- Known gaps: None known.
+- Evidence: local; tests/tool-policy-1240.test.ts; exit 0; 7 passed, 0 failed, 0 skipped; commit ae32deef38cd77c0f7db8a2ab586b2f6b26d494e
+
+<a id="mus-spec-13-1240b"></a>
+#### MUS-SPEC-13-1240B: Forbid is evaluated before permit, and the built-in defaults hold unless a rule explicitly allows (tool policy)
+
+- Precondition: The seeded table, then tables with permit and forbid rules that both match.
+- Action: Decide calls for every initiator kind and action, with and without widening; list a permit before a forbid; add broad permits (no initiator named) and then a permit that names the initiator and the widening fact.
+- Expected result: The four unattended kinds are refused for the five dangerous actions and allowed for the rest; a person is allowed everything; the forbid wins over a matching permit; a broad permit never lifts a default and an explicit one lifts exactly the action it names; tool names are classified most-serious-verb first.
+- Test: `packages/server/tests/tool-policy-1240.test.ts::forbid is evaluated before permit; by default a run nobody is watching cannot send, delete, share, pay or run commands, and a bot hand-off cannot widen its scope`
+- Environment: Local fakes: in-memory SQLite, a loopback fake connected service, a fake chat connector and a scripted turn runner.
+- Known gaps: What a tool does is read from its name, so a dangerous tool with an innocent name is classified as a write. Anything the model can name that the heuristic misses is not stopped by the defaults; a tenant forbid on that tool or server is the remedy.
+- Evidence: local; tests/tool-policy-1240.test.ts; exit 0; 7 passed, 0 failed, 0 skipped; commit ae32deef38cd77c0f7db8a2ab586b2f6b26d494e
+
+<a id="mus-spec-13-1240c"></a>
+#### MUS-SPEC-13-1240C: A missing or unreadable rule table refuses every unattended initiator and never a person (tool policy)
+
+- Precondition: A store with no policy table, then a seeded one that is emptied, corrupted, version-bumped or unreadable.
+- Action: Decide calls for each unattended kind and for a person in each state; restart the seeding; set a dry-run table with a broken rule list; make the audit log refuse a write.
+- Expected result: Unattended calls are denied as fail-closed in every broken state, a restart does not write a new table over a fault, a person is allowed, a mode-only save cannot repair an unreadable table, and an unrecordable decision is refused for an unattended initiator.
+- Test: `packages/server/tests/tool-policy-1240.test.ts::a missing or unreadable rule table refuses every unattended initiator and never a person, and dry-run does not soften it`
+- Environment: Local fakes: in-memory SQLite, a loopback fake connected service, a fake chat connector and a scripted turn runner.
+- Known gaps: None known.
+- Evidence: local; tests/tool-policy-1240.test.ts; exit 0; 7 passed, 0 failed, 0 skipped; commit ae32deef38cd77c0f7db8a2ab586b2f6b26d494e
+
+<a id="mus-spec-13-1240d"></a>
+#### MUS-SPEC-13-1240D: Dry-run records what would be refused and lets the call through, one audit row per decision (tool policy)
+
+- Precondition: A table in dry-run mode with one forbid rule.
+- Action: Check three calls (a forbidden pay, a default-forbidden delete, a person's read); switch to enforce and repeat the first.
+- Expected result: The first two are allowed and recorded as would-deny with the rule, the third as allow; three decisions add three rows; in enforce the first is refused with the rule's note; the hash chain still verifies and no argument text is in the log.
+- Test: `packages/server/tests/tool-policy-1240.test.ts::dry-run records what would be refused and lets the call through; every decision is one audit row that carries no arguments or message text`
+- Environment: Local fakes: in-memory SQLite, a loopback fake connected service, a fake chat connector and a scripted turn runner.
+- Known gaps: None known.
+- Evidence: local; tests/tool-policy-1240.test.ts; exit 0; 7 passed, 0 failed, 0 skipped; commit ae32deef38cd77c0f7db8a2ab586b2f6b26d494e
+
+<a id="mus-spec-13-1240e"></a>
+#### MUS-SPEC-13-1240E: The hosted MCP broker asks the tool policy first, by who started the run (tool policy)
+
+- Precondition: Hosted MCP enabled with one connection, a manager connected in two workspaces, a watch run, a turn run and a bot hand-off run.
+- Action: Make read, send, pay and delete calls from each run; try to open a watch claiming to be a person; save forbid and permit rules, dry-run and a missing table; call from a hand-off in another workspace.
+- Expected result: The watch's send, pay and delete are refused and the service log shows they never arrived; the person's send goes through; the claimed-person watch is still an automation; refused calls are rows naming the run and the rule with no argument text; a tenant forbid reaches a person; a permit that names initiator, server and tool lifts exactly that tool; the hand-off is refused outside its workspace; dry-run lets it through; a missing table refuses the watch and not the person; listing tools is not held to it.
+- Test: `packages/server/tests/tool-policy-1240.test.ts::the hosted MCP broker asks the policy first: a watch cannot send or pay and never reaches the service, a person still can, a hand-off cannot leave its workspace`
+- Environment: Local fakes: in-memory SQLite, a loopback fake connected service, a fake chat connector and a scripted turn runner.
+- Known gaps: There is no separate HTTP route for the broker: a run reaches it through the in-process run gateway, which is where the check sits. The browser RPC server.mcp.call (a person at a screen) is not held to the policy. Connector and hand-off runs get no connected services today, so only person and automation initiators reach the broker.
+- Evidence: local; tests/tool-policy-1240.test.ts; exit 0; 7 passed, 0 failed, 0 skipped; commit ae32deef38cd77c0f7db8a2ab586b2f6b26d494e
+
+<a id="mus-spec-13-1240f"></a>
+#### MUS-SPEC-13-1240F: The connector send path asks the tool policy before a reply or notification goes out (tool policy)
+
+- Precondition: A fake connector routed to a project, linked to the owner, with a route that admits bots.
+- Action: Send a person's message; forbid connector replies; send a bot's message under a hand-off forbid and then a person's; switch to dry-run; post a notification, then remove the table and post again.
+- Expected result: The default reply goes out with a row naming the connector and no message text; a forbidden reply is not sent, is recorded as policy-denied, and the turn still ran; the bot's reply is refused as a hand-off while the person on the same route is answered; dry-run sends and records would-deny; a notification goes out with a table and is refused without one.
+- Test: `packages/server/tests/tool-policy-1240.test.ts::the connector send path asks the policy before a reply or a notification goes out, and a refusal is recorded and sends nothing`
+- Environment: Local fakes: in-memory SQLite, a loopback fake connected service, a fake chat connector and a scripted turn runner.
+- Known gaps: Only the agent's reply and the notification are checked. Refusals, rate-limit notices and the 'could not run this request' notice are system messages and are not. There is no connector action that sends to a different conversation yet, so the send default is exercised through the broker, not here.
+- Evidence: local; tests/tool-policy-1240.test.ts; exit 0; 7 passed, 0 failed, 0 skipped; commit ae32deef38cd77c0f7db8a2ab586b2f6b26d494e
+
+<a id="mus-spec-13-1240g"></a>
+#### MUS-SPEC-13-1240G: Only an administrator reads or sets the tool policy, over the RPC and the command line (tool policy)
+
+- Precondition: A server with an owner and a viewer and a member; a data directory with no server running.
+- Action: Call get and set as each role; set a valid list in dry-run; set a list with an unknown fact; run policy show, set --file, dry-run off and dry-run, and set a bad file.
+- Expected result: Viewer and member get 403; the admin sees status, mode, defaults and the fact names; a good set is audited with the mode and rule count; a bad list is a 400 naming the fact and changes nothing; the CLI shows the seeded table, saves a file, flips the mode and refuses the bad file.
+- Test: `packages/server/tests/tool-policy-1240.test.ts::only an administrator reads or sets the rule list and mode, over the RPC and the command line, and a bad list is refused with a reason`
+- Environment: Private data directory, SQLite, no server process.
+- Known gaps: server.policy.* are server commands, not runtime commands, so tests/fixtures/command-classes.json (which pins the runtime command map) has no entry for them; their role is checked in the dispatcher. The CLI is tested offline only, not against a running server over HTTP.
+- Evidence: local; tests/tool-policy-1240.test.ts; exit 0; 7 passed, 0 failed, 0 skipped; commit ae32deef38cd77c0f7db8a2ab586b2f6b26d494e
