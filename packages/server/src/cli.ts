@@ -23,6 +23,7 @@ import { resolveRuntimeDir } from './runtime-host.ts';
 import { MusterServer, resolveRendererDir, resolveWebDir } from './server.ts';
 import { runAgentClient } from './cli-agent.ts';
 import { runWork, WORK_GROUPS } from './cli-work.ts';
+import { runTaskStorage, TASK_STORAGE_USAGE } from './cli-task-storage.ts';
 import type { UserRecord } from './store/types.ts';
 import { VERSION } from './version.ts';
 
@@ -62,6 +63,7 @@ Setup and lifecycle
   status      Version, URL, uptime, memory, people, sessions and connector health
   doctor      Check the install: Node, permissions, key, database, bundles, bind safety, TLS, connectors, audit chains
   backup      Copy the server and runtime databases [--to DIR]
+${TASK_STORAGE_USAGE}
 
 People and access
   invite      Create a single-use invite link  [--role owner|admin|member|viewer] [--expires 7d] [--note TEXT]
@@ -532,6 +534,7 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
     if (command === 'status') return await cmdStatus(dataDir);
     if (command === 'doctor') return await cmdDoctor(dataDir);
     if (command === 'backup') return await cmdBackup(p, dataDir);
+    if (command === 'task-storage') return await runTaskStorage(p, dataDir);
     if (['invite', 'users', 'token', 'connectors', 'cost', 'audit'].includes(command)) return await cmdAdmin(p, dataDir);
     if (command === 'agent') return await runAgentClient(p);
     if (WORK_GROUPS.includes(command)) { const exec = await executor(dataDir); try { return await runWork(p, exec); } finally { await exec.close(); } }
