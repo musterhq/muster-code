@@ -32,6 +32,7 @@ Boundaries:
 | [MUS-SPEC-10-407E](10-terminal-and-processes.md#mus-spec-10-407e) | An app-server closing stdin fails the request without an uncaught EPIPE in the host. | [`a closed app-server input fails the request without an uncaught pipe error`](../../../packages/agent-app/tests/runtime-quality-407.test.ts) |
 | [MUS-SPEC-10-147A](10-terminal-and-processes.md#mus-spec-10-147a) | A terminal opened for a remote folder runs `ssh -t` to the host through the shared connection and starts a login shell in the folder. | [`a terminal in a folder on an SSH host opens a shell there`](../../../packages/agent-app/tests/ssh-workspaces-147.test.ts) |
 | [MUS-SPEC-10-1245A](10-terminal-and-processes.md#mus-spec-10-1245a) | The dock’s largest height is 70% of the window, leaves 420px for the conversation, and, measured live, leaves the timeline at least 200px whatever sits above it (a notice, a setup card, a tall composer); it never goes below its own minimum, and an unmeasured layout falls back to the window rule. | [`the bottom terminal never takes the room the conversation needs, however short the window`](../../../packages/agent-app/tests/terminal-dock-room-1245.test.ts) |
+| [MUS-SPEC-10-1246A](10-terminal-and-processes.md#mus-spec-10-1246a) | The terminal catches up with the live layout at most three renders in a row and then stops; the app never reaches React’s update-depth limit and never shows “Something went wrong in the terminal” for this. | [`the bottom terminal stops re-rendering when the layout cannot give it the height it wants`](../../../packages/agent-app/tests/terminal-dock-settle.test.ts) |
 
 ### What the agent may stop
 
@@ -233,3 +234,16 @@ Boundaries:
 - Environment: Node test of the pure height rule used by the dock.
 - Known gaps: The rule is checked as numbers; the live window was measured in the isolated app at 840px (timeline 200px).
 - Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/terminal-dock-room-1245.test.ts; exit 0; 1 passed, 0 failed, 0 skipped; commit 202ce256ccb9f27c2efa0f6522dbbbdf649dd868
+
+### Fixes from the pilot UI check (1246)
+
+<a id="mus-spec-10-1246a"></a>
+#### MUS-SPEC-10-1246A: The bottom terminal never re-renders in a loop chasing a height the layout cannot give it
+
+- Precondition: The bottom terminal is open and the live layout cannot give it the height it wants (a short window, or a pane covering the conversation).
+- Action: Open the terminal and keep it open while the window changes.
+- Expected result: The terminal catches up with the live layout at most three renders in a row and then stops; the app never reaches React’s update-depth limit and never shows “Something went wrong in the terminal” for this.
+- Test: `packages/agent-app/tests/terminal-dock-settle.test.ts::the bottom terminal stops re-rendering when the layout cannot give it the height it wants`
+- Environment: Node test of the pure settle rule used by the dock.
+- Known gaps: The one observed fault (React error 185 in the terminal area at 390px) was not reproduced a second time; the loop it points at is now bounded.
+- Evidence: UNVERIFIED
