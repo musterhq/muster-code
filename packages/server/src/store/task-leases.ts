@@ -24,6 +24,16 @@ const conflict = (message:string):never => { throw new PolicyError(message,409,'
 
 // Revalidate the actual credential after waiting for the project row lock.
 export async function credential(db:PoolClient, principal:Principal) {
+  if (principal.via === 'worker') {
+    // A worker is a database row, not a session: it is checked here, inside the transaction, so revocation, expiry and pause apply to the very next call.
+    const id = principal.worker?.id;
+    const row = id ? (await db.query(`SELECT w.status FROM hosted_workers w JOIN users u ON u.id=w.service_user_id
+      WHERE w.id=$1 AND w.service_user_id=$2 AND w.revoked_at IS NULL AND w.expires_at>clock_timestamp() AND u.status='active'
+      FOR SHARE OF w`,[id,principal.user.id])).rows[0] : undefined;
+    if (!row) throw new PolicyError('Worker credential is not valid.',401,'auth');
+    if (row.status!=='active') throw new PolicyError('Worker is paused.',409,'paused');
+    return `worker:${id}`;
+  }
   const session = principal.via === 'session';
   const id = session ? principal.session?.idHash : principal.token?.id;
   if (!id || !(await db.query(`SELECT 1 FROM ${session ? 'sessions WHERE id_hash' : 'api_tokens WHERE id'}=$1

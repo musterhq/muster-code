@@ -1,5 +1,6 @@
 import { Pool } from 'pg';
 import { HostedTasks, taskSchema } from './hosted-tasks.ts';
+import { HostedWorkers } from './hosted-workers.ts';
 import { checkVersion, markMigrated, schema, seedTeamPolicy, VERSION } from './schema.ts';
 import { SqlServerStore, type Row } from './sql.ts';
 
@@ -11,7 +12,8 @@ function bind(sql: string) {
 export class PostgresServerStore extends SqlServerStore {
   readonly kind = 'postgres' as const;
   readonly hostedTasks: HostedTasks;
-  private constructor(private readonly pool: Pool) { super(); this.hostedTasks = new HostedTasks(pool); }
+  readonly hostedWorkers: HostedWorkers;
+  private constructor(private readonly pool: Pool) { super(); this.hostedTasks = new HostedTasks(pool); this.hostedWorkers = new HostedWorkers(pool, this.hostedTasks); }
 
   static async open(connectionString: string) {
     const pool = new Pool({ connectionString, max: 8, connectionTimeoutMillis: 10_000, allowExitOnIdle: true });

@@ -4,6 +4,7 @@ import type { Pool, PoolClient } from 'pg';
 import type { ProjectTaskView, TaskOwner } from '../../../agent-app/src/shared/domains/projects-protocol.ts';
 import { PolicyError } from '../policy.ts';
 import type { Principal } from '../auth/accounts.ts';
+import { assertWorkerCommand, workerSchema } from './hosted-workers.ts';
 import { credential, dependencies, dispatchLease, lease, leaseSchema, type DispatchResult } from './task-leases.ts';
 
 // One server database per organisation. Never use the editable display name as an identity.
@@ -31,7 +32,8 @@ CREATE TABLE IF NOT EXISTS hosted_task_history (
   CHECK(record->>'projectId'=project_id AND record->>'id'=task_id::text AND (record->>'revision')::integer=revision)
 );
 CREATE INDEX IF NOT EXISTS hosted_task_activity ON hosted_task_history(org_id,project_id,ordinal DESC);
-${leaseSchema}`;
+${leaseSchema}
+${workerSchema}`;
 
 type Input = Record<string, unknown>;
 const changesMarker = 'Changes requested:';
@@ -111,6 +113,7 @@ export class HostedTasks {
       const read = ['project.tasks.get','project.tasks.list','project.activity.list','project.work'].includes(command);
       const scope = (await db.query(`SELECT org_id FROM hosted_task_projects WHERE project_id=$1 FOR ${read ? 'SHARE' : 'UPDATE'}`, [project])).rows[0];
       if (!scope) return refuse();
+      await assertWorkerCommand(db, principal, project, command, input);
       await access(db, project, principal.user.id, !read);
       const result = await execute(db, [scope.org_id,project], principal, command, input);
       await db.query('COMMIT');

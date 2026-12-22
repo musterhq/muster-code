@@ -20,7 +20,8 @@ const USERNAME = /^[a-z0-9][a-z0-9._-]{1,38}[a-z0-9]$/i;
 export class AuthError extends Error {
   constructor(message: string, readonly status = 401, readonly retryAfterMs = 0) { super(message); this.name = 'AuthError'; }
 }
-export interface Principal { user: UserRecord; via: 'session' | 'token'; session?: SessionRecord; token?: ApiTokenRecord }
+/** `worker` is a hosted execution worker (store/hosted-workers.ts): it is never produced by this class and only the worker gateway accepts it. */
+export interface Principal { user: UserRecord; via: 'session' | 'token' | 'worker'; session?: SessionRecord; token?: ApiTokenRecord; worker?: { id: string } }
 export interface ClientInfo { ip?: string | null; userAgent?: string | null }
 export const isRole = (value: unknown): value is OrgRole => typeof value === 'string' && (ORG_ROLES as readonly string[]).includes(value);
 export const publicUser = (u: UserRecord) => ({ id: u.id, username: u.username, displayName: u.displayName, email: u.email, role: u.role, status: u.status, authProvider: u.authProvider, createdAt: u.createdAt, lastLoginAt: u.lastLoginAt });
@@ -140,6 +141,7 @@ export class Accounts extends EventEmitter {
 
   /** Creates a session for an already-verified user (password today; an optional SSO provider later). */
   async issueSession(user: UserRecord, client: ClientInfo = {}): Promise<{ sessionToken: string; session: SessionRecord }> {
+    if (user.authProvider === 'worker') throw new AuthError('Worker accounts cannot sign in.', 403);
     const sessionToken = newSecret('ms');
     const at = this.iso();
     const session: SessionRecord = { idHash: hashSecret(sessionToken), userId: user.id, csrf: randomBytes(24).toString('base64url'), createdAt: at, expiresAt: this.iso(SESSION_TTL_MS),
@@ -197,6 +199,8 @@ export class Accounts extends EventEmitter {
     if (userId !== actor.id && RANK[actor.role] < RANK.admin) throw new AuthError('Only admins can create tokens for other people.', 403);
     const owner = await this.store.userById(userId);
     if (!owner || owner.status !== 'active') throw new AuthError('No active user with that id.', 404);
+    // A worker's service account acts only through its own revocable worker credential, never through a general API token.
+    if (owner.authProvider === 'worker') throw new AuthError('Worker accounts cannot have API tokens. Create a worker credential instead.', 403);
     const token = newSecret('mst');
     const record: ApiTokenRecord = { id: newId(), userId, name: (input.name ?? 'token').slice(0, 80), tokenHash: hashSecret(token), prefix: token.slice(0, 12),
       createdAt: this.iso(), expiresAt: input.ttl === 'never' ? null : this.iso(parseDuration(input.ttl, 90 * 86_400_000)), lastUsedAt: null, revokedAt: null };
