@@ -566,7 +566,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/browser-form-writing.test.ts::a Plan, Ask or read-only chat still lists every form tool and a blocked call says why and how to fix it`
 - Environment: Node test runner; fake browser host and caller; no Electron.
 - Known gaps: No real model was asked to read the refusal and relay it, and the chat shows no banner for the mode; the person only sees the model’s words.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/browser-form-writing.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit 58c48218b7538232beea0597a5d295681db4b368
 
 <a id="mus-spec-09-1228b"></a>
 #### MUS-SPEC-09-1228B: browser_fill_form and browser_check set several fields and exact states in one call
@@ -577,7 +577,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/browser-form-writing.test.ts::browser_fill_form fills text, checkbox, radio, select, date, range, rich-text and controlled inputs in one call`
 - Environment: Node test runner; linkedom DOM and node:vm worlds running the real page scripts; no Electron.
 - Known gaps: linkedom has no layout, so real clicks, focus rings and a real React app are not exercised; run in the app against a live form to prove them.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/browser-form-writing.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit 58c48218b7538232beea0597a5d295681db4b368
 
 <a id="mus-spec-09-1228c"></a>
 #### MUS-SPEC-09-1228C: browser_type reaches date, range and rich-text fields, and secrets stay masked everywhere
@@ -588,7 +588,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/browser-form-writing.test.ts::browser_type reaches date and range inputs and rich-text editors, and passwords stay masked everywhere`
 - Environment: Node test runner; linkedom DOM and node:vm worlds; no Electron.
 - Known gaps: Text typed by trusted keyboard events into a real page is not covered; masking of the page snapshot reuses #843.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/browser-form-writing.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit 58c48218b7538232beea0597a5d295681db4b368
 
 <a id="mus-spec-09-1228d"></a>
 #### MUS-SPEC-09-1228D: A file goes into a page’s file input only if it lives in the chat’s workspace
@@ -599,7 +599,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/browser-form-writing.test.ts::file upload puts only files from the chat workspace into a file input`
 - Environment: Node test runner; real temp folders and symlinks; linkedom with a stub for File and DataTransfer.
 - Known gaps: The file input of a real Chromium page is not driven; the stubbed File and DataTransfer are not the browser’s.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/browser-form-writing.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit 58c48218b7538232beea0597a5d295681db4b368
 
 <a id="mus-spec-09-1228e"></a>
 #### MUS-SPEC-09-1228E: browser_handle_dialog answers alert, confirm and prompt and reports what the page asked
@@ -610,7 +610,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/browser-form-writing.test.ts::browser_handle_dialog answers alert, confirm and prompt the page raises, and reports what it saw`
 - Environment: Node test runner; node:vm world standing in for the page’s own world.
 - Known gaps: Dialogs raised by an iframe or opened before the tool ran, and the app’s `disableDialogs` setting in a live Electron page, are not proven.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/browser-form-writing.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit 58c48218b7538232beea0597a5d295681db4b368
 
 <a id="mus-spec-09-1228f"></a>
 #### MUS-SPEC-09-1228F: browser_drag presses on one element, moves in steps, and releases on another
@@ -621,4 +621,4 @@ Boundaries:
 - Test: `packages/agent-app/tests/browser-form-writing.test.ts::browser_drag presses on one element, moves, and releases on another with trusted input`
 - Environment: Node test runner; a fake input sink; no Electron.
 - Known gaps: Whether a real drag-and-drop library reacts to these events is not proven.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/browser-form-writing.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit 58c48218b7538232beea0597a5d295681db4b368
