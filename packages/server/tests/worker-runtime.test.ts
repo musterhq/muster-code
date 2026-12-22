@@ -96,3 +96,72 @@ test('Worker runtime: a stuck executor is aborted at its deadline and the other 
   for (const id of [hang.id, deaf.id]) { await expire(w, id); assert.equal((await w.task(p1, id)).state, 'needs-input'); }
   assert.equal(effects(effectsFile).get(hang.id), 1); assert.equal(effects(effectsFile).get(deaf.id), 1);
 });
+
+// Spec: MUS-SPEC-13-WORKER2
+test('Worker runtime: a wall-clock jump does not expire a healthy lease, and without heartbeats the same lease does expire', async t => {
+  if (skip(t)) return;
+  const w = await workspace(t);
+  const [healthyDir, silentDir] = [scratch(t), scratch(t)];
+  const p1 = await w.project('Healthy'), p2 = await w.project('Silent');
+  const lead = await w.person('lead', 'member'); await w.grant(p1, lead, 'editor'); await w.grant(p2, lead, 'editor');
+  const asLead = await w.session('lead');
+  const healthy = await w.createWorker('Healthy', [p1]), silent = await w.createWorker('Silent', [p2]);
+  const a = await w.add(p1, asLead, 'Long job [slow:5000]', { id: healthy.worker.serviceUserId });
+  const b = await w.add(p2, asLead, 'Long job without heartbeats [slow:5000]', { id: silent.worker.serviceUserId });
+  let skew = 0;
+  const clock = (offset: () => number) => ({ wallMs: () => Date.now() + offset(), monoMs: () => Number(process.hrtime.bigint() / 1000n) / 1000,
+    sleep: (ms: number, signal?: AbortSignal) => new Promise<void>(resolve => { if (signal?.aborted) return resolve(); const done = () => { clearTimeout(timer); signal?.removeEventListener('abort', done); resolve(); }; const timer = setTimeout(done, ms); signal?.addEventListener('abort', done, { once: true }); }) });
+  const one = inProcess(w, healthy.token, healthyDir, { clock: clock(() => skew), heartbeatMs: 400 });
+  const two = inProcess(w, silent.token, silentDir, { clock: clock(() => skew), heartbeatMs: 3_600_000, leaseTtlMs: 3_600_000 });
+  const runs = Promise.all([one.runtime.run(), two.runtime.run()]);
+  // Both leases are made short (3 s) once running. Only heartbeats can keep one alive. Then the wall clock jumps an hour forward.
+  await until(async () => (await w.db.query("SELECT 1 FROM hosted_task_leases WHERE ack_id IS NOT NULL AND NOT completed")).rowCount === 2, 10_000, 'both leases accepted');
+  await w.db.query("UPDATE hosted_task_leases SET expires_at=clock_timestamp()+interval '3 seconds' WHERE NOT completed");
+  skew = 3_600_000;
+  await runs;
+  assert.equal((await w.task(p1, a.id)).state, 'review', 'heartbeats on the monotonic clock kept the lease alive across a one hour wall-clock jump');
+  assert.equal((await w.task(p2, b.id)).state, 'needs-input', 'the control: with no heartbeats the same lease expired and the late result was refused');
+  assert.deepEqual((await two.journal.list()).records.map(r => r.phase), ['orphaned-result']);
+});
+
+// Spec: MUS-SPEC-13-WORKER2
+test('Worker runtime: revoking the credential stops a running ticket; pausing stops it and the worker resumes later', async t => {
+  if (skip(t)) return;
+  const w = await workspace(t), dir = scratch(t);
+  const p = await w.project('Kill switch');
+  const lead = await w.person('lead', 'member'); await w.grant(p, lead, 'editor');
+  const asLead = await w.session('lead');
+  const { token, worker } = await w.createWorker('Doomed', [p]);
+  const long = await w.add(p, asLead, 'Long job [slow:20000]', { id: worker.serviceUserId });
+  const { runtime, journal, effectsFile } = inProcess(w, token, dir, { heartbeatMs: 200 });
+  const run = runtime.run();
+  await until(() => effects(effectsFile).has(long.id), 10_000, 'the job to start');
+  const at = Date.now();
+  await w.call('server.workers.revoke', { id: worker.id }, w.adminSession);
+  assert.equal(await run, 'revoked');
+  assert.ok(Date.now() - at < 3_000, 'stopped within a heartbeat or two, not at the 20 s the job wanted');
+  assert.deepEqual((await journal.list()).records.map(r => [r.phase, /revoked/.test(r.reason ?? '')]), [['abandoned', true]]);
+  assert.equal(effects(effectsFile).get(long.id), 1);
+  // Its lease would lapse on its own within 30 s. A lapsed, accepted ticket keeps holding one of the project's two dispatch slots until
+  // a person sends it back, which is the recovery path the second half of this test needs.
+  await expire(w, long.id);
+  const stuck = await w.task(p, long.id);
+  await w.call('project.tasks.setState', { projectId: p, id: long.id, revision: stuck.revision, state: 'todo', reason: 'Credential revoked while running.', requestId: crypto.randomUUID() }, w.adminSession);
+  assert.equal((await w.db.query("SELECT completed FROM hosted_task_leases WHERE task_id=$1", [long.id])).rows[0].completed, true, 'the dead lease is closed');
+  // Pause: the running ticket is stopped; the worker keeps polling, and picks work up again after resume.
+  // Two slots: the stopped ticket's lease stays live on the server for up to 30 s, and counts against the worker until it lapses.
+  const second = await w.createWorker('Pausable', [p], { maxActive: 2 });
+  const job = await w.add(p, asLead, 'Another long job [slow:20000]', { id: second.worker.serviceUserId });
+  const dir2 = scratch(t);
+  const b = inProcess(w, second.token, dir2, { heartbeatMs: 200, idleExit: false });
+  const running = b.runtime.run();
+  await until(() => effects(b.effectsFile).has(job.id), 10_000, 'the second job to start');
+  await w.call('server.workers.pause', { id: second.worker.id }, w.adminSession);
+  await until(async () => (await b.journal.list()).records.some(r => r.phase === 'abandoned'), 5_000, 'the paused run to be abandoned');
+  const next = await w.add(p, asLead, 'After the pause', { id: second.worker.serviceUserId });
+  await new Promise(r => setTimeout(r, 400));
+  assert.equal((await w.task(p, next.id)).state, 'todo', 'nothing is claimed while paused');
+  await w.call('server.workers.resume', { id: second.worker.id }, w.adminSession);
+  await until(async () => (await w.task(p, next.id)).state === 'review', 15_000, 'work after resume');
+  b.runtime.stop(); await running;
+});

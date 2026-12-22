@@ -111,7 +111,8 @@ export function inProcess(w: { gateway: string }, token: string, dir: string, ov
   const effectsFile = join(dir, 'effects.log');
   const journal = new ReceiptJournal(join(dir, 'journal'));
   const runtime = new WorkerRuntime({ transport: new HttpTransport(w.gateway, token), executor: new FakeExecutor(effectsFile), journal, workRoot: join(dir, 'work'),
-    idleExit: true, maxIdleMs: 100, heartbeatMs: 300, abortGraceMs: 200, ...over });
+    idleExit: true, maxIdleMs: 100, heartbeatMs: 300, abortGraceMs: 200,
+    log: process.env.WORKER_LOG ? (event, detail) => console.log('worker', event, JSON.stringify(detail)) : undefined, ...over });
   return { runtime, journal, effectsFile };
 }
 export async function until(check: () => boolean | Promise<boolean>, ms = 20_000, what = 'condition') {

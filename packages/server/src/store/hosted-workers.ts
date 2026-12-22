@@ -208,8 +208,9 @@ export class HostedWorkers {
   private async claimNext(principal: Principal, input: Input) {
     const w = principal.worker!.id;
     const request = typeof input.requestId === 'string' && UUID.test(input.requestId) ? input.requestId : bad('requestId must be a UUID.');
+    // A lease that expired is no longer being worked, so it does not use up the worker's own slots; the ticket waits for a person (needs input).
     const mine = await this.pool.query(`SELECT w.org_id,w.project_ids,w.max_active,w.status,
-      (SELECT count(*)::int FROM hosted_task_leases l WHERE l.credential=$2 AND NOT l.completed AND (l.ack_id IS NOT NULL OR l.expires_at>clock_timestamp())) AS active
+      (SELECT count(*)::int FROM hosted_task_leases l WHERE l.credential=$2 AND NOT l.completed AND l.expires_at>clock_timestamp()) AS active
       FROM hosted_workers w JOIN users u ON u.id=w.service_user_id WHERE w.id=$1 AND w.revoked_at IS NULL AND w.expires_at>clock_timestamp() AND u.status='active'`, [w, `worker:${w}`]);
     const me = mine.rows[0];
     if (!me) throw new PolicyError('Worker credential is not valid.', 401, 'auth');

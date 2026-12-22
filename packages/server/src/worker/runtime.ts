@@ -201,6 +201,7 @@ export class WorkerRuntime {
     try { record = await this.c.journal.write({ ...acked, phase: 'executing', workDir }, this.c.clock.wallMs()); }
     catch (error) { this.log('journal-failed', { runId: acked.runId, error: scrub(String((error as Error).message)) }); throw error; }
     await this.fault('executing-journaled');
+    this.log('executing', { runId: record.runId, taskId: record.taskId });
 
     const control = new AbortController();
     this.controllers.add(control);
@@ -285,6 +286,7 @@ export class WorkerRuntime {
       return;
     }
     await this.fault('completed-confirmed');
+    this.log('completed', { runId: record.runId, taskId: record.taskId });
     await this.c.journal.forget(record.runId);
     // Work directories are kept by default: they hold the artifacts the evidence refers to.
     if (this.c.cleanWorkDirs && record.workDir) await rm(dirname(record.workDir), { recursive: true, force: true }).catch(() => undefined);
