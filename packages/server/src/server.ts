@@ -14,6 +14,7 @@ import { Challenges } from './auth/challenges.ts';
 import { hostAllowed, isLoopback, paths, validateBind, writeConfig, type Paths, type ServerConfig } from './config.ts';
 import { ConnectorRegistry, type TurnRunner } from './connectors/registry.ts';
 import { HostedMcp } from './mcp-hosted/broker.ts';
+import { HostedRunGateway } from './mcp-hosted/runs.ts';
 import { NotificationBridge } from './connectors/notify.ts';
 import { acceptUpgrade, type WsConnection } from './net/ws.ts';
 import { PolicyError, readTeamPolicy, ROLE_RANK } from './policy.ts';
@@ -65,6 +66,8 @@ export class MusterServer {
   runtime: RuntimeHost | null = null;
   registry!: ConnectorRegistry;
   hostedMcp!: HostedMcp;
+  /** Opened by the runtime for a person's private turn or watch; the HTTP route below lets that run use the person's connected services. */
+  hostedRuns!: HostedRunGateway;
   private http?: http.Server | https.Server;
   private clients = new Set<Client>();
   private accessVersion = 0;
@@ -97,6 +100,7 @@ export class MusterServer {
         if (!this.runtime?.running) throw new Error('Workspace lookup is temporarily unavailable.');
         return (await this.runtime.snapshot(true)).projects.some(p => p.id === id);
       } });
+    this.hostedRuns = new HostedRunGateway({ mcp: this.hostedMcp, store: this.store, audit: this.audit });
     this.registry = new ConnectorRegistry({ store: this.store, secrets: this.secrets, audit: this.audit, runner: null, publicUrl: () => this.publicUrl(), log: this.log });
   }
 
@@ -129,7 +133,7 @@ export class MusterServer {
       this.runtime.subscribe(event => { this.agents.notify(event as { type: string; projectId?: unknown }); this.notifications.touch(event as { type: string; projectId?: unknown }); this.fanOut(event); });
       this.registry = new ConnectorRegistry({ store: this.store, secrets: this.secrets, audit: this.audit, runner: this.turnRunner(), publicUrl: () => this.publicUrl(), log: this.log });
     }
-    this.accounts.on('user-revoked', (userId: string) => void this.hostedMcp.reconcile(userId).catch(() => undefined));
+    this.accounts.on('user-revoked', (userId: string) => { this.hostedRuns.closeUser(userId); void this.hostedMcp.reconcile(userId).catch(() => undefined); });
     this.accounts.on('user-revoked', (userId: string) => this.closeClients(c => c.principal.user.id === userId, 'Your access to this Muster Server was revoked.'));
     this.accounts.on('session-revoked', (hash: string) => this.hostedMcp.forgetSession(hash));
     this.accounts.on('session-revoked', (hash: string) => this.closeClients(c => c.principal.session?.idHash === hash, 'You were signed out.'));
@@ -450,6 +454,21 @@ export class MusterServer {
       }
     }
     if (path.startsWith('/agent/v1/')) return this.agentApi(req, res, path, url);
+    // A run (private turn or watch) uses its person's connected services with the run token the runtime opened for it. No cookie, no account token.
+    const runMcp = /^\/run\/v1\/mcp\/(tools|call)$/.exec(path);
+    if (runMcp && req.method === 'POST') {
+      const header = String(req.headers.authorization ?? ''), token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+      try {
+        const b = await this.jsonBody(req, 300 * 1024);
+        // The whole body goes to the gateway: it refuses any field that names a person, workspace or credential instead of quietly ignoring it.
+        const value = runMcp[1] === 'tools' ? await this.hostedRuns.tools(token, b as never) : await this.hostedRuns.call(token, b as never);
+        return this.json(res, 200, { ok: true, value });
+      } catch (error) {
+        if (error instanceof PolicyError) throw error;
+        const message = error instanceof Error ? error.message : 'Request failed.';
+        return this.json(res, /ended or expired/.test(message) ? 401 : 403, { ok: false, error: message, code: /ended or expired/.test(message) ? 'run-ended' : 'forbidden' });
+      }
+    }
     if (path === '/login' || /^\/invite\/[A-Za-z0-9_-]{10,200}$/.test(path)) return this.serveFile(res, join(this.webDir, 'login.html'), "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
     if (/^\/connect\/[A-Za-z0-9_-]{10,100}$/.test(path)) return this.serveFile(res, join(this.webDir, 'connect.html'), "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
     if (path === '/auth.css' || path === '/auth.js' || path === '/connect.js') return this.serveFile(res, join(this.webDir, path.slice(1)));

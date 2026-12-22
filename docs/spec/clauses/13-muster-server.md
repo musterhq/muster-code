@@ -72,6 +72,12 @@ Boundaries:
 | [MUS-SPEC-13-1223E](13-muster-server.md#mus-spec-13-1223e) | Commands that name a stored object by id resolve its owner first. | [`commands that name a canvas, comparison, stash, message or repair by id resolve its owner and refuse when it is not the person's`](../../../packages/server/tests/rbac-coverage.test.ts) |
 | [MUS-SPEC-13-1223F](13-muster-server.md#mus-spec-13-1223f) | Each role is held to its own access on the same request, and revocation applies at once. | [`a viewer, a member and a revoked person are each held to their own access on the same request`](../../../packages/server/tests/rbac-coverage.test.ts) |
 | [MUS-SPEC-13-1223G](13-muster-server.md#mus-spec-13-1223g) | Live events carrying objects, id lists or server settings are filtered per person. | [`live events carrying an object, a list of ids or server configuration reach only the people who may see them`](../../../packages/server/tests/rbac-coverage.test.ts) |
+| [MUS-SPEC-13-1224A](13-muster-server.md#mus-spec-13-1224a) | A private turn and a watch use hosted tools as the person they run for, in one workspace. | [`a private turn and a watch use hosted tools as the person who owns them, in the workspace they run in`](../../../packages/server/tests/mcp-hosted-runs.test.ts) |
+| [MUS-SPEC-13-1224B](13-muster-server.md#mus-spec-13-1224b) | Run tokens expire, end with the run and the person, and are held only as hashes. | [`run tokens expire, end with the run and with the person, and are held only as hashes`](../../../packages/server/tests/mcp-hosted-runs.test.ts) |
+| [MUS-SPEC-13-1224C](13-muster-server.md#mus-spec-13-1224c) | A run loses hosted tools on disconnect, downgrade, workspace deletion, including mid-call. | [`a run loses hosted tools the moment the person disconnects, is downgraded or the workspace goes, including mid-call`](../../../packages/server/tests/mcp-hosted-runs.test.ts) |
+| [MUS-SPEC-13-1224D](13-muster-server.md#mus-spec-13-1224d) | Sign-in state, renewal and account choice refuse wrong, stale and ambiguous use. | [`sign-in state, renewal and account choice refuse wrong, stale and ambiguous use`](../../../packages/server/tests/mcp-hosted-runs.test.ts) |
+| [MUS-SPEC-13-1224E](13-muster-server.md#mus-spec-13-1224e) | No token, code or private result reaches errors, audit, events or stored state. | [`no token, code or private result reaches errors, audit, events or stored state, and the run token is never forwarded`](../../../packages/server/tests/mcp-hosted-runs.test.ts) |
+| [MUS-SPEC-13-1224F](13-muster-server.md#mus-spec-13-1224f) | Runs over HTTP authenticate by run token alone and end with the person. | [`hosted MCP for runs over HTTP: a run token acts as its own person, never a cookie or an account token, and ends with the person`](../../../packages/server/tests/mcp-hosted-http.test.ts) |
 | [MUS-SPEC-13-1077A](13-muster-server.md#mus-spec-13-1077a) | hosted setup reflects workspace access, provider readiness and organisation memory (#1077). | [`admins review setup and change optional team controls`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
 | [MUS-SPEC-13-1077B](13-muster-server.md#mus-spec-13-1077b) | employees can send without configuring a model (#1077). | [`members send with the default when policy is unavailable`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
 | [MUS-SPEC-13-1077C](13-muster-server.md#mus-spec-13-1077c) | the team policy follows the server without polling and never crosses people (#1077). | [`policy follows server events, focus and the signed-in person without polling`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
@@ -800,4 +806,70 @@ Boundaries:
 - Test: `packages/server/tests/rbac-coverage.test.ts::live events carrying an object, a list of ids or server configuration reach only the people who may see them`
 - Environment: Node 24; event filter only.
 - Known gaps: Does not open a real socket; the connection path is covered by the live policy test.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1224a"></a>
+#### MUS-SPEC-13-1224A: A private turn and a watch use hosted tools as the person they run for, in one workspace (1222 handoff)
+
+- Precondition: Two people with their own connected account on one shared definition; a run opened for each, plus a second account for one.
+- Action: Call and list tools from a turn run and a watch run; send user, principal, grant, header, token and workspace fields; call with two accounts connected and none named.
+- Expected result: Each run reaches only its own person's account in its own workspace; identity fields are refused before the service is reached; two accounts without a named choice are refused; the audit says the call came from a run and holds no argument, result or token.
+- Test: `packages/server/tests/mcp-hosted-runs.test.ts::a private turn and a watch use hosted tools as the person who owns them, in the workspace they run in`
+- Environment: Node, in-memory store, loopback fake issuer and MCP service. No network, no real provider.
+- Known gaps: A real provider's consent screen, scopes and token lifetimes are not exercised. The runtime does not yet open runs for provider CLI turns; this is the server side of that handoff.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1224b"></a>
+#### MUS-SPEC-13-1224B: Run tokens expire, end with the run and the person, and are held only as hashes (1222 handoff)
+
+- Precondition: Runs opened for a person with a connected account.
+- Action: Let a token expire, close its run, present garbage, ask for a ten-day lifetime, revoke then restore the person, open 26 runs, open one run id twice.
+- Expected result: Expired, closed and unknown tokens are refused; lifetime is capped; a revoked person's runs are gone for good; the 26th live run is refused; only one token is live per run id; no token is held in the clear.
+- Test: `packages/server/tests/mcp-hosted-runs.test.ts::run tokens expire, end with the run and with the person, and are held only as hashes`
+- Environment: Node, in-memory store, loopback fakes, injected clock.
+- Known gaps: Tokens live in memory; a server restart ends every run, which is the intended fail-closed behaviour.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1224c"></a>
+#### MUS-SPEC-13-1224C: A run loses hosted tools on disconnect, downgrade, workspace deletion, including mid-call (1222 handoff)
+
+- Precondition: A connected person with a live run; a second person with a live watch.
+- Action: Disconnect during a slow tool call; downgrade to viewer; delete the workspace then restore it; make the workspace lookup unavailable.
+- Expected result: The in-flight call returns nothing and the issuer is told to revoke; a viewer cannot call or start a run; a deleted workspace retires the credential and a restore does not revive it; an unavailable lookup does not disconnect anyone; the other person is unaffected.
+- Test: `packages/server/tests/mcp-hosted-runs.test.ts::a run loses hosted tools the moment the person disconnects, is downgraded or the workspace goes, including mid-call`
+- Environment: Node, in-memory store, loopback fakes.
+- Known gaps: An upstream request already sent cannot be cancelled; only its result is dropped.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1224d"></a>
+#### MUS-SPEC-13-1224D: Sign-in state, renewal and account choice refuse wrong, stale and ambiguous use (1222 handoff)
+
+- Precondition: A shared definition and two signed-in people.
+- Action: Finish a sign-in after the state expired, from another session, with a wrong issuer, and after the person lost access during the exchange; renew concurrently, during an issuer outage and after the issuer revokes the refresh token; call with two accounts and none named.
+- Expected result: Every wrong or stale sign-in is refused and consumes its state; a late exchange is not stored; concurrent calls share one renewal; an outage keeps the grant; invalid_grant removes it for good; several accounts without a named one are refused instead of guessed.
+- Test: `packages/server/tests/mcp-hosted-runs.test.ts::sign-in state, renewal and account choice refuse wrong, stale and ambiguous use`
+- Environment: Node, in-memory store, loopback fakes, injected clock.
+- Known gaps: Provider-specific refresh-token rotation and revocation delays are not exercised.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1224e"></a>
+#### MUS-SPEC-13-1224E: No token, code or private result reaches errors, audit, events or stored state (1222 handoff)
+
+- Precondition: A connected person with a live run.
+- Action: Provoke eight failures (unknown connection, bad tool, oversized arguments, bad and truncated run token, upstream 401 on call and on list) and read errors, audit, grant metadata and encrypted store.
+- Expected result: No access token, refresh token, code, run token, authorization header or private result appears in any error, audit entry or readable metadata; the service sees only its own access tokens.
+- Test: `packages/server/tests/mcp-hosted-runs.test.ts::no token, code or private result reaches errors, audit, events or stored state, and the run token is never forwarded`
+- Environment: Node, in-memory store, loopback fakes.
+- Known gaps: Chat transcripts, memory, exports and caches are covered only because the broker never writes results there; the agent runtime that receives the result is outside this test.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1224f"></a>
+#### MUS-SPEC-13-1224F: Runs over HTTP authenticate by run token alone and end with the person (1222 handoff)
+
+- Precondition: A real MusterServer with two signed-in people and live runs opened through the server.
+- Action: POST /run/v1/mcp/tools and /call with run tokens, a session cookie, an account token and nothing; add identity fields; close a run; revoke a person; read the server log and audit.
+- Expected result: Only a live run token is accepted; each run acts as its own person; identity fields get 403; a closed run or revoked person gets 401; no run token, code or result is in the log or audit.
+- Test: `packages/server/tests/mcp-hosted-http.test.ts::hosted MCP for runs over HTTP: a run token acts as its own person, never a cookie or an account token, and ends with the person`
+- Environment: Real server on loopback, stub runtime, loopback fakes.
+- Known gaps: The route is not yet reachable from a provider CLI process; wiring the runtime to open runs and hand the token to the CLI is open.
 - Evidence: UNVERIFIED
