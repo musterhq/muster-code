@@ -1844,4 +1844,4 @@ Boundaries:
 - Test: `packages/server/tests/worker-list-status-1244.test.ts::Worker list: a revoked or expired worker is never shown as active`
 - Environment: Pure function; no server or database. Found by the live black-box run (a worker revoked by a person still printed STATUS active).
 - Known gaps: Only the command line prints this list today.
-- Evidence: local; tests/worker-list-status-1244.test.ts; exit 0; 1 passed, 0 failed, 0 skipped; commit PLACEHOLDER
+- Evidence: local; tests/worker-list-status-1244.test.ts; exit 0; 1 passed, 0 failed, 0 skipped; commit fc3b51567aa43ea35f1536e28cd8acebb11865c9
