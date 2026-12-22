@@ -6,6 +6,7 @@
 import {Platform} from 'react-native';
 import * as Notifications from 'expo-notifications';
 import * as SecureStore from 'expo-secure-store';
+import {alertData,type AlertTarget} from './alert-link';
 
 const KEY = 'muster.localAlerts.android.v1';
 const CHANNEL = 'agent-replies';
@@ -31,10 +32,11 @@ export async function disableLocalAlerts(): Promise<void> {
   await SecureStore.deleteItemAsync(KEY);
 }
 
-export async function notifyAgentReply(): Promise<void> {
+/** The body stays generic; the ids in `data` let a tap open that reply and are never shown. */
+export async function notifyAgentReply(target?: AlertTarget): Promise<void> {
   if (!(await localAlertsEnabled())) return;
   await Notifications.scheduleNotificationAsync({
-    content: {title: 'Muster', body: 'An assistant replied.', data: {kind: 'agent-reply'}},
+    content: {title: 'Muster', body: 'An assistant replied.', data: alertData(target)},
     trigger: {channelId: CHANNEL},
   });
 }

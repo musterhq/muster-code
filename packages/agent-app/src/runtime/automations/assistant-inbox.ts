@@ -26,6 +26,8 @@ export class AssistantInbox {
     this.db.exec('CREATE TABLE IF NOT EXISTS x_sync (account TEXT PRIMARY KEY,identity TEXT,cursor TEXT,initialized INTEGER NOT NULL DEFAULT 0)');
 
     this.db.exec("CREATE TABLE IF NOT EXISTS events (id TEXT PRIMARY KEY,body TEXT, state TEXT DEFAULT 'pending', created INTEGER); CREATE TABLE IF NOT EXISTS source_health (source TEXT NOT NULL, account TEXT NOT NULL, state TEXT NOT NULL, success_at TEXT, failure_at TEXT, queue_depth INTEGER NOT NULL DEFAULT 0, error TEXT, checked_at TEXT NOT NULL, PRIMARY KEY(source,account))");
+    // When the agent holds an event (its account is not connected), the event moves behind the others instead of blocking them.
+    try{this.db.exec('ALTER TABLE events ADD COLUMN tried INTEGER');}catch{/* already there */}
   }
   /** Record account-level watcher health. Excerpts, tokens and provider responses never enter this table. */
   recordHealth(source:AssistantSource,account:string,state:AssistantSourceState,patch:Partial<{lastSuccessAt:string;lastFailureAt:string;queueDepth:number;error:string}>={}): void {
@@ -131,7 +133,7 @@ export class AssistantInbox {
   /** Content-free delivery ledger counts for the local reconcile command. */
   deliveryState(){return Object.fromEntries((this.db.prepare("SELECT state,count(*) AS count FROM events GROUP BY state").all() as Array<{state:string;count:number}>).map(row=>[row.state,row.count]));}
   async deliver(){
-    const next=this.db.prepare("UPDATE events SET state='sending' WHERE id=(SELECT id FROM events WHERE state='pending' ORDER BY rowid LIMIT 1) RETURNING id,body").get() as {id:string;body:string}|undefined;
+    const next=this.db.prepare("UPDATE events SET state='sending' WHERE id=(SELECT id FROM events WHERE state='pending' ORDER BY COALESCE(tried,0),rowid LIMIT 1) RETURNING id,body").get() as {id:string;body:string}|undefined;
     if(!next)return 0;
     const timestamp=Math.floor(Date.now()/1000);
     // A dropped response may have reached the agent. Never blindly replay an ambiguous dispatch.
@@ -151,7 +153,7 @@ export class AssistantInbox {
       this.db.prepare("UPDATE events SET state='sent',body=NULL WHERE id=?").run(next.id);
       return 1;
     }
-    if(res.status===429||result.status==='skipped')this.db.prepare("UPDATE events SET state='pending' WHERE id=?").run(next.id);
+    if(res.status===429||result.status==='skipped')this.db.prepare("UPDATE events SET state='pending',tried=? WHERE id=?").run(Date.now(),next.id);
     else throw Error('Delivery unconfirmed. Review the routine before retrying.');
     return 0;
   }

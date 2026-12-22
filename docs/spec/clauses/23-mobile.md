@@ -244,6 +244,8 @@ Boundaries:
 | [MUS-SPEC-23-966A](23-mobile.md#mus-spec-23-966a) | Only the new file and current connection supply the visible status and content. | [`navigating during a read and reconnecting never displays a previous file`](../../../packages/mobile/tests/file-viewer.test.tsx) |
 | [MUS-SPEC-23-966B](23-mobile.md#mus-spec-23-966b) | The last search wins, capped counts show a plus, and clearing disables navigation. | [`Find keeps only the latest results and indicates capped counts`](../../../packages/mobile/tests/file-viewer.test.tsx) |
 | [MUS-SPEC-23-966C](23-mobile.md#mus-spec-23-966c) | The same file opens without the stale error or a second navigation. | [`a phone can retry an interrupted read without leaving the file`](../../../packages/mobile/tests/file-viewer.test.tsx) |
+| [MUS-SPEC-23-1228A](23-mobile.md#mus-spec-23-1228a) | The body is generic and the data holds only the two opaque ids; the tap resolves to that chat on that computer. | [`a reply alert carries two opaque ids and a generic body, and a tap opens exactly that reply`](../../../packages/mobile/tests/alert-link-1228.test.ts) |
+| [MUS-SPEC-23-1228B](23-mobile.md#mus-spec-23-1228b) | Nothing opens for an unpaired or revoked computer or malformed data, and unsafe ids produce an alert without a link. | [`an alert opens nothing on a computer this phone is not paired with, a revoked one, or with malformed data`](../../../packages/mobile/tests/alert-link-1228.test.ts) |
 
 ### Pairing, the device registry and access
 
@@ -2669,4 +2671,26 @@ Boundaries:
 - Test: `packages/mobile/tests/sidebar-sections.test.tsx::pinned never appears without real data and the eye control stays accessible at narrow and tablet widths`
 - Environment: Local test harness with controlled inputs.
 - Known gaps: Live accounts and packaged releases require separate testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1228a"></a>
+#### MUS-SPEC-23-1228A: a reply alert carries two opaque ids and a generic body, and a tap opens exactly that reply
+
+- Precondition: Local alerts are enabled and a reply arrives while the app is in the background.
+- Action: Schedule the alert for a chat on a computer and resolve its tap.
+- Expected result: The body is generic and the data holds only the two opaque ids; the tap resolves to that chat on that computer.
+- Test: `packages/mobile/tests/alert-link-1228.test.ts::a reply alert carries two opaque ids and a generic body, and a tap opens exactly that reply`
+- Environment: Jest with mocked expo modules; no device and no push service.
+- Known gaps: No real device, no APNs/FCM push and no cold-start check on hardware.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1228b"></a>
+#### MUS-SPEC-23-1228B: an alert opens nothing on a computer this phone is not paired with, a revoked one, or with malformed data
+
+- Precondition: Alert data naming an unpaired computer, a revoked one, no computers and malformed values.
+- Action: Resolve each tap.
+- Expected result: Nothing opens for an unpaired or revoked computer or malformed data, and unsafe ids produce an alert without a link.
+- Test: `packages/mobile/tests/alert-link-1228.test.ts::an alert opens nothing on a computer this phone is not paired with, a revoked one, or with malformed data`
+- Environment: Jest with mocked expo modules; no device and no push service.
+- Known gaps: No real device, no APNs/FCM push and no cold-start check on hardware.
 - Evidence: UNVERIFIED
