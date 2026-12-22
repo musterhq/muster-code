@@ -437,6 +437,7 @@
  "memory.retainFromRun": "write",
  "memory.search": "read",
  "memory.share": "write",
+ "memory.unshare": "write",
  "memory.status": "read",
  "mobile.devices.revoke": "desktop",
  "mobile.devices.setAccess": "desktop",

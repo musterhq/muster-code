@@ -167,6 +167,12 @@ async function afterCommand(ctx: RpcContext, user: UserRecord, command: string, 
   if ((command === 'project.create' && typeof o.id === 'string') || (command === 'org.import.apply' && !i.projectId && typeof o.projectId === 'string')) {
     await grant(ctx, user, user, (o.id ?? o.projectId) as string, 'owner');
   }
+  // Publication and withdrawal of workspace memory are on the record. The entry names the note and the project, never what the note says.
+  if (command === 'memory.share' || command === 'memory.unshare') {
+    const noteId = command === 'memory.share' ? (o.local as { id?: unknown } | undefined)?.id : i.id;
+    if (typeof i.projectId === 'string' && typeof noteId === 'string' && (command === 'memory.unshare' ? o.withdrawn === true : true))
+      await ctx.audit.append({ actor: `user:${user.id}`, action: command === 'memory.share' ? 'memory.published' : 'memory.withdrawn', target: `project:${i.projectId}`, detail: { noteId } });
+  }
   if (TURN_COMMANDS.has(command)) {
     const chatId = typeof o.chatId === 'string' ? o.chatId : typeof i.chatId === 'string' ? i.chatId : typeof i.id === 'string' && command.startsWith('chat.') ? i.id : null;
     if (chatId) {

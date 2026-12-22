@@ -32,6 +32,13 @@ Boundaries:
 | [MUS-SPEC-11-1088B](11-memory.md#mus-spec-11-1088b) | hosted engine failure (#1088) | [`hosted recall checks live access and isolates failed connections`](../../../packages/agent-app/tests/memory-run.test.ts) |
 | [MUS-SPEC-11-1088C](11-memory.md#mus-spec-11-1088c) | workspace settings (#1088) | [`workspace controls follow server grants`](../../../packages/agent-app/tests/server-memory-settings-dom.tsx) |
 | [MUS-SPEC-11-1088D](11-memory.md#mus-spec-11-1088d) | explicit workspace publication (#1088) | [`only explicitly published workspace text crosses actors`](../../../packages/agent-app/tests/memory-run.test.ts) |
+| [MUS-SPEC-11-1225A](11-memory.md#mus-spec-11-1225a) | private memory is never reachable by another person or an administrator (handoff 1222) | [`one person's private memory is never recalled, reflected, browsed or contributed to a run for another person or an administrator`](../../../packages/agent-app/tests/memory-privacy.test.ts) |
+| [MUS-SPEC-11-1225B](11-memory.md#mus-spec-11-1225b) | work with no signed-in person has no memory, and a hosted person's notes never fall back to a shared home folder (handoff 1222) | [`work with no signed-in person (scheduled, background, watch) has no memory access at all`](../../../packages/agent-app/tests/memory-privacy.test.ts) |
+| [MUS-SPEC-11-1225C](11-memory.md#mus-spec-11-1225c) | a failing engine never moves private memory to another scope, engine or the workspace bank (handoff 1222) | [`a failing or unreachable engine never moves a private write or recall to another scope, engine or the workspace bank`](../../../packages/agent-app/tests/memory-privacy.test.ts) |
+| [MUS-SPEC-11-1225D](11-memory.md#mus-spec-11-1225d) | revoked access stops an in-flight answer from reaching the caller (handoff 1222) | [`access revoked while an engine call is in flight stops the answer from reaching the caller`](../../../packages/agent-app/tests/memory-privacy.test.ts) |
+| [MUS-SPEC-11-1225E](11-memory.md#mus-spec-11-1225e) | a published workspace note is withdrawn by its publisher only (handoff 1222) | [`a published workspace note can be withdrawn by the person who published it and by nobody else`](../../../packages/agent-app/tests/memory-privacy.test.ts) |
+| [MUS-SPEC-11-1225F](11-memory.md#mus-spec-11-1225f) | publication and withdrawal are audited without the note text (handoff 1222) | [`publishing and withdrawing workspace memory is audited without the memory text`](../../../packages/server/tests/memory-policy.test.ts) |
+| [MUS-SPEC-11-1225G](11-memory.md#mus-spec-11-1225g) | desktop-only memory stores stay closed to hosted people; accounts differ by tenant, project and person; limits only narrow (handoff 1222) | [`desktop-only memory stores stay closed to hosted people and each person, project and tenant has its own account`](../../../packages/server/tests/memory-policy.test.ts) |
 
 ### Memory suggestions (#471)
 
@@ -224,4 +231,81 @@ Boundaries:
 - Test: `packages/agent-app/tests/memory-run.test.ts::only explicitly published workspace text crosses actors`
 - Environment: Temporary SQLite profiles.
 - Known gaps: No live enterprise deployment.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-11-1225a"></a>
+#### MUS-SPEC-11-1225A: private memory is never reachable by another person or an administrator
+
+- Precondition: Hosted memory domain with three signed-in people (Alice, Bob, an administrator) in one project, a fake in-process Hindsight engine that keeps one store per bank and logs which bank each call touched. Alice has saved a Personal note and a folder note.
+- Action: As Bob and as the administrator: browse, recall, reflect, list, and build the memory context for a run. Then read which banks the engine was asked about.
+- Expected result: Alice gets her own notes. Neither Bob nor the administrator sees any of her text from any of those paths, and the engine is only ever asked about banks derived from the caller's own account.
+- Test: `packages/agent-app/tests/memory-privacy.test.ts::one person's private memory is never recalled, reflected, browsed or contributed to a run for another person or an administrator`
+- Environment: Node test runner; fake engine, temp SQLite database; no network, no real account.
+- Known gaps: The fake engine is a model of Hindsight, not Hindsight. Reflection and consolidation inside a real engine are not exercised. A real Hindsight deployment is not covered (needs approval).
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-11-1225b"></a>
+#### MUS-SPEC-11-1225B: work with no signed-in person has no memory, and a hosted person's notes never fall back to a shared home folder
+
+- Precondition: The real agent service built with a per-request memory scope (the hosted shape), the built memory core, a scratch HOME. Alice saved a note.
+- Action: Read it as Bob and as an administrator. Then run every memory command with no signed-in person (what a scheduled run, a connector wake-up or a background task has). Then read as Alice again and look for a `.muster` folder in the scratch HOME.
+- Expected result: Bob and the administrator see nothing of Alice's. Every memory command refuses with "disabled" when nobody is signed in. Alice still has her note. Nothing was written to the server account's home folder.
+- Test: `packages/agent-app/tests/memory-privacy.test.ts::work with no signed-in person (scheduled, background, watch) has no memory access at all`
+- Environment: Node test runner; needs the built memory core (`dist/runtime/core-memory.cjs`, override with MUSTER_CORE_MEMORY_DIR) and skips when it is missing. HOME is a temp folder.
+- Known gaps: Depends on a built bundle. Red before this change: the per-person folder did not exist, so the memory core silently used the server account's home folder, one store for every person. A real Hindsight deployment is not covered (needs approval).
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-11-1225c"></a>
+#### MUS-SPEC-11-1225C: a failing engine never moves private memory to another scope, engine or the workspace bank
+
+- Precondition: A person whose engine is Hindsight, a fake engine that fails every call, a second person in the same project.
+- Action: Save a note, then browse as the second person, then build the memory context as the first. Then set the workspace limit to local, and to off, and repeat.
+- Expected result: The write is tried once, against the person's own bank only, reports that it was kept in local memory, and lands in no bank and not in the workspace bank. The second person sees nothing. Recall asks only the person's own banks. Local and off make no engine call.
+- Test: `packages/agent-app/tests/memory-privacy.test.ts::a failing or unreachable engine never moves a private write or recall to another scope, engine or the workspace bank`
+- Environment: Node test runner; fake engine; no network.
+- Known gaps: Fail-closed is shown for one failure mode (the call throws). Timeouts and partial writes in a real engine are not. A real Hindsight deployment is not covered (needs approval).
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-11-1225d"></a>
+#### MUS-SPEC-11-1225D: revoked access stops an in-flight answer from reaching the caller
+
+- Precondition: A person with a live grant; a fake engine that revokes the grant while it is answering.
+- Action: Call browse (with a query), recall and reflect, then build the memory context for a run.
+- Expected result: Each call is refused, or returns nothing of the person's notes, and the run gets no sources.
+- Test: `packages/agent-app/tests/memory-privacy.test.ts::access revoked while an engine call is in flight stops the answer from reaching the caller`
+- Environment: Node test runner; fake engine; no network.
+- Known gaps: Red before this change: recall, reflect and browse returned the engine's answer after the grant had gone. The window is one await long, not zero: a revoke after the final check still lets that one answer out. A real Hindsight deployment is not covered (needs approval).
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-11-1225e"></a>
+#### MUS-SPEC-11-1225E: a published workspace note is withdrawn by its publisher only
+
+- Precondition: A hosted project with two people. Alice has a private note and publishes one note to the workspace.
+- Action: As Bob read the workspace notes, try to withdraw Alice's note, then as Alice withdraw it, withdraw it again, and withdraw an unknown id.
+- Expected result: Bob sees the note and cannot withdraw it. Alice's withdrawal removes it for Bob at once, a second withdrawal and an unknown id are refused, and Alice's private note is untouched.
+- Test: `packages/agent-app/tests/memory-privacy.test.ts::a published workspace note can be withdrawn by the person who published it and by nobody else`
+- Environment: Node test runner; temp SQLite database.
+- Known gaps: Notes published before withdrawal existed carry no publisher and cannot be withdrawn through this command; an operator has to remove them. An administrator cannot withdraw another person's note. A real Hindsight deployment is not covered (needs approval).
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-11-1225f"></a>
+#### MUS-SPEC-11-1225F: publication and withdrawal are audited without the note text
+
+- Precondition: The server dispatcher with a runtime that returns a published note.
+- Action: Publish a note whose text contains a distinctive phrase, then withdraw it. Read the audit log.
+- Expected result: Two entries (memory.published, memory.withdrawn) naming the actor, the project and the note id. The phrase is nowhere in the log, and the hash chain verifies.
+- Test: `packages/server/tests/memory-policy.test.ts::publishing and withdrawing workspace memory is audited without the memory text`
+- Environment: Node test runner; in-memory server store; no network.
+- Known gaps: Records the command that succeeded. An administrator removing a note directly from the database leaves no entry. A real Hindsight deployment is not covered (needs approval).
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-11-1225g"></a>
+#### MUS-SPEC-11-1225G: desktop-only memory stores stay closed to hosted people; accounts differ by tenant, project and person; limits only narrow
+
+- Precondition: The server memory policy and dispatcher with two projects and two members.
+- Action: Call every desktop-only memory command under each engine. Derive accounts for different tenant, project and person combinations. Limit one project to local, then switch the organisation off with the lock on.
+- Expected result: Every desktop-only command is refused. Five different tenant, project and person combinations give five accounts, and an administrator's account is not anyone else's. The limit applies to its own project only. The locked organisation switch beats every narrower choice.
+- Test: `packages/server/tests/memory-policy.test.ts::desktop-only memory stores stay closed to hosted people and each person, project and tenant has its own account`
+- Environment: Node test runner; in-memory server store; no network.
+- Known gaps: Pins the derivation and the policy order, not a deployment with many tenants. A real Hindsight deployment is not covered (needs approval).
 - Evidence: UNVERIFIED

@@ -428,7 +428,17 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
     return root;
   };
   const privateRoot = () => memoryRoot(options.dataDir, options.memoryAccess?.().account);
+  // The memory core falls back to $HOME when its folder is missing, which on a shared server is one store for everybody.
+  // A hosted person's folder is therefore created before it is handed over, and a signed-out caller never gets one.
   const memoryContext = (folderId: unknown) => {
+    const context = memoryContextFor(folderId);
+    if (options.memoryAccess) {
+      if (!options.memoryAccess().account) throw new Error('Memory is disabled: no signed-in person.');
+      mkdirSync(context.cwd, {recursive: true, mode: 0o700});
+    }
+    return context;
+  };
+  const memoryContextFor = (folderId: unknown) => {
     if (folderId === undefined || folderId === null) return {cwd: privateRoot(), scopes: [{kind:'user',id:'local'}]};
     // PRJ-X5: a Project's own bank, addressed as domains/memory.ts's virtual `project:<id>` folderId
     // (same format as its own scopeOf/resolveScope). This keeps memoryContext total instead of
