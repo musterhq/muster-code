@@ -156,6 +156,8 @@ Boundaries:
 | [MUS-SPEC-14-1233D](14-agents-skills-plugins-and-automations.md#mus-spec-14-1233d) | The messages run as one turn after the quiet gap; the maximum wait and the cap release a batch; zero turns collecting off; a shutdown never leaves a waiter hanging. | [`rapid messages from one sender in one thread become one turn after a quiet gap, with a max wait and a cap`](../../../packages/server/tests/connector-hardening-1233.test.ts) |
 | [MUS-SPEC-14-1233E](14-agents-skills-plugins-and-automations.md#mus-spec-14-1233e) | The text sits between fixed untrusted-message markers after a fixed instruction line; template tokens, control, zero-width and bidirectional characters are removed; the text cannot close its own block; ordinary text is unchanged. This is defence in depth, not a guarantee. | [`chat text reaches the agent as a labelled untrusted block with template tokens and control characters removed`](../../../packages/server/tests/connector-hardening-1233.test.ts) |
 | [MUS-SPEC-14-1233F](14-agents-skills-plugins-and-automations.md#mus-spec-14-1233f) | The stored sender and excerpt have the structure removed and keep their words; ordinary text is stored unchanged. | [`inbox text loses template tokens, control and hidden characters before it is stored; ordinary text is unchanged`](../../../packages/agent-app/tests/assistant-inbox-untrusted-1233.test.ts) |
+| [MUS-SPEC-14-1237A](14-agents-skills-plugins-and-automations.md#mus-spec-14-1237a) | A sender flooding across many threads gets one rate-limited event and one notice; a second flooding sender gets their own. | [`a flood spread over many threads gets one rate-limit notice for the sender, not one per thread`](../../../packages/server/tests/connector-real-1237.test.ts) |
+| [MUS-SPEC-14-1237B](14-agents-skills-plugins-and-automations.md#mus-spec-14-1237b) | After a reconnect the adapter delivers the human posts it missed (since the first connection, last ten minutes at most, not its own, not system posts) exactly once, and nothing on first connect or an empty gap. | [`after a dropped connection the adapter fetches what was posted while it was down, once, newest window only, and not on first connect`](../../../packages/server/tests/connector-real-1237.test.ts) |
 
 <a id="mus-spec-14-1031a"></a>
 #### MUS-SPEC-14-1031A: host refusal returns an inbox event to pending for a later drain
@@ -1726,3 +1728,25 @@ An agent can hand a task to a child chat on any provider and model the user has 
 - Environment: Node 24, temporary SQLite file; no network.
 - Known gaps: Defence in depth only; the prompt that receives the text already says it is untrusted. The sanitiser is a copy of the server one (the packages share no source).
 - Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/assistant-inbox-untrusted-1233.test.ts; exit 0; 1 passed, 0 failed, 0 skipped; commit 0781daa6e995159d926ff8bc076e123921ec5d2d
+
+<a id="mus-spec-14-1237a"></a>
+#### MUS-SPEC-14-1237A: a sender flooding across many threads is told once, not once per thread
+
+- Precondition: A connector with a route and a per-sender bucket of 8 messages; on Mattermost every top-level post is its own thread.
+- Action: One sender posts 20 messages, each in a new thread, then a second sender posts 12 the same way.
+- Expected result: Eight turns run for the first sender; the rest are shed with one rate-limited event and one notice; the second sender gets their own single notice.
+- Test: `packages/server/tests/connector-real-1237.test.ts::a flood spread over many threads gets one rate-limit notice for the sender, not one per thread`
+- Environment: In-memory server store, fake connector adapter or a local fake Mattermost server (http plus websocket upgrade) with payload shapes captured from a real Mattermost 12.2.1 server; no external network.
+- Known gaps: Found by driving a real Mattermost server (6 notices for one flood before the fix); the real-server run is in the handoff evidence 16-real-mm, not in CI. The throttle is per process and in memory.
+- Evidence: local; cd packages/server && PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/connector-real-1237.test.ts; exit 0; 2 passed, 0 failed, 0 skipped; commit 1683f18c901529b0de2f73c653e2f44e980c2b7b
+
+<a id="mus-spec-14-1237b"></a>
+#### MUS-SPEC-14-1237B: after a websocket drop the Mattermost adapter replays the human posts it missed, once
+
+- Precondition: A Mattermost adapter that has connected once, and a post from before that first connection.
+- Action: The websocket drops; while it is down a person posts a mention, the bot posts, a system post lands and a mention older than ten minutes exists; the adapter reconnects, then drops and reconnects again with nothing new.
+- Expected result: Only the person's recent mention from after the first connection is delivered after the reconnect, exactly once; own, system, too-old, already-seen and pre-connection posts are skipped; an empty gap delivers nothing.
+- Test: `packages/server/tests/connector-real-1237.test.ts::after a dropped connection the adapter fetches what was posted while it was down, once, newest window only, and not on first connect`
+- Environment: In-memory server store, fake connector adapter or a local fake Mattermost server (http plus websocket upgrade) with payload shapes captured from a real Mattermost 12.2.1 server; no external network.
+- Known gaps: Found by cutting the connection to a real Mattermost server (no backfill before the fix). A connector an admin switched off does not replay on re-enable, by design. Only channels the bot is a member of are scanned. Guests, Slack and Telegram are not covered.
+- Evidence: local; cd packages/server && PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/connector-real-1237.test.ts; exit 0; 2 passed, 0 failed, 0 skipped; commit 1683f18c901529b0de2f73c653e2f44e980c2b7b

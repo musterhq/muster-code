@@ -85,7 +85,7 @@ async function fakeMattermost() {
   return { url: `http://127.0.0.1:${port}`, add, deliver, drop, counts, close: () => { for (const s of sockets) s.close(1000, 'bye'); server.close(); } };
 }
 
-// Spec: MUS-SPEC-14-1237B (docs/spec/clauses/14-agents-skills-plugins-and-automations.md#mus-spec-14-1237B)
+// Spec: MUS-SPEC-14-1237B (docs/spec/clauses/14-agents-skills-plugins-and-automations.md#mus-spec-14-1237b)
 test('after a dropped connection the adapter fetches what was posted while it was down, once, newest window only, and not on first connect', async t => {
   const mm = await fakeMattermost(); t.after(() => mm.close());
   const got: InboundMessage[] = []; const health: string[] = [];
