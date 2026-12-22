@@ -23,12 +23,14 @@ const STATUS_FILTERS: { id: WorkspaceStatus; label: string }[] = BOARD_COLUMNS.m
 const tag = (t: MyWorkTask) => t.checkout ? `${badgeText(t.checkout)}${t.checkout.staleDays ? ' · idle' : t.checkout.stale ? ' · quiet' : ''}` : t.why === 'team' && t.assignee ? t.assignee : STATUS_LABEL[t.status];
 
 export function MyWorkPage(): React.ReactElement {
-  const { work, error } = useMyWork(true);
+  const { work, error, forbidden } = useMyWork(true);
   const [orgs, setOrgs] = useState<ReadonlySet<string> | null>(null);
   const [statuses, setStatuses] = useState<ReadonlySet<WorkspaceStatus> | null>(null);
   const [view, setView] = useState<'list' | 'board'>('list');
   const all = useMemo(() => (work?.orgs ?? []).flatMap(o => o.tasks.map(t => ({ task: t, orgId: o.org.id, why: t.why }))), [work]);
   const rows = useMemo(() => applyFilter(all, { orgIds: orgs, statuses }).map(r => r.task), [all, orgs, statuses]);
+  // A hosted member's role may not read orgs.*: not an error, and nothing to retry.
+  if (forbidden) return <div className="ws-page"><PageHeader title={NAMES.myWork}/><ResourceState kind="empty" title="Not part of your role" message="Work across organisations is managed by your administrators. Your own tasks and chats are in the sidebar."/></div>;
   if (!work && error) return <ResourceState kind="error" message="Your work could not be read." detail={error} onRetry={() => void loadMyWork(true)}/>;
   if (!work) return <ResourceState kind="loading" label="Loading your work" rows={4}/>;
   if (!work.connected) return <div className="ws-page"><PageHeader title={NAMES.myWork}/><ResourceState kind="empty" message={`Connect ${NAMES.server} in Settings › ${NAMES.integrations} to see your work across orgs.`}/></div>;

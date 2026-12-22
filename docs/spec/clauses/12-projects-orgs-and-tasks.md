@@ -89,6 +89,7 @@ Boundaries:
 | [MUS-SPEC-12-556B](12-projects-orgs-and-tasks.md#mus-spec-12-556b) | After two overlapping My work reads, a mounted component still shows the newer data. | [`a slower My work read from before an org switch does not overwrite the newer one`](../../../packages/agent-app/tests/hub-store-race.tsx) |
 | [MUS-SPEC-12-556C](12-projects-orgs-and-tasks.md#mus-spec-12-556c) | Opening a task and a project in another org does not reject, leaves the route unchanged and raises an error notice with the reason. | [`a failed org switch is reported and the page stays where it was`](../../../packages/agent-app/tests/org-open-failure.tsx) |
 | [MUS-SPEC-12-556D](12-projects-orgs-and-tasks.md#mus-spec-12-556d) | A failed My work read shows a Retry button; clicking it reads again and clears the error. | [`My work offers Retry after a failed read, and Retry reads again`](../../../packages/agent-app/tests/my-work-retry-dom.tsx) |
+| [MUS-SPEC-12-1244A](12-projects-orgs-and-tasks.md#mus-spec-12-1244a) | A hosted member whose role may not run orgs.* sees My work as not part of their role, with no error, no Retry and no repeat reads. | [`a member refused by the role check sees My work as not part of their role, with no error, no Retry and no repeat reads`](../../../packages/agent-app/tests/my-work-forbidden-dom.tsx) |
 | [MUS-SPEC-12-557A](12-projects-orgs-and-tasks.md#mus-spec-12-557a) | An emoji or a rare character is shown whole, leading spaces are skipped, and an empty name shows a question mark. | [`an org avatar shows the whole first emoji or character of the name`](../../../packages/agent-app/tests/org-avatar-emoji.tsx) |
 | [MUS-SPEC-12-558A](12-projects-orgs-and-tasks.md#mus-spec-12-558a) | After the chosen Group has no items left, the Inbox lists the remaining items instead of an empty list. | [`the Inbox shows the remaining items when the chosen group has none left`](../../../packages/agent-app/tests/inbox-group-stale-dom.tsx) |
 | [MUS-SPEC-12-558B](12-projects-orgs-and-tasks.md#mus-spec-12-558b) | A failed impact check shows its error and a Try again button, and clicking it shows the impact list. | [`archive confirmation offers Try again after a failed impact check`](../../../packages/agent-app/tests/project-confirm-retry-dom.tsx) |
@@ -349,6 +350,17 @@ Boundaries:
 - Test: `packages/agent-app/tests/my-work-retry-dom.tsx::My work offers Retry after a failed read, and Retry reads again`
 - Environment: Node and linkedom: a DOM suite with the real page and a fake bridge; no server.
 - Known gaps: None known.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1244a"></a>
+#### MUS-SPEC-12-1244A: A member refused by the role check sees My work as not part of their role
+
+- Precondition: The app is connected to a hosted server and the signed-in member's role may not run organisation commands, so the server answers orgs.work with 403 "forbidden".
+- Action: Open My work, then let workspace and checkout events arrive.
+- Expected result: The page says "Not part of your role". There is no "could not be read" error and no Retry button, the organisations block stays out of the sidebar, and orgs.work is read once, not again on each event.
+- Test: `packages/agent-app/tests/my-work-forbidden-dom.tsx::a member refused by the role check sees My work as not part of their role, with no error, no Retry and no repeat reads`
+- Environment: Node and linkedom: a DOM suite with the real page and sidebar and a fake bridge that rejects with the runtime's forbidden code; no server.
+- Known gaps: The Organisations card in Settings still shows the raw refusal for a member.
 - Evidence: UNVERIFIED
 
 ### Org avatars

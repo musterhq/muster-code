@@ -11,12 +11,16 @@ export function getBridge(): AgentBridge | null {
 }
 
 export class BridgeError extends Error {
+  /** The runtime's own error code when it sent one ('forbidden' from a hosted server's role check). */
+  readonly code?: string;
   constructor(
     readonly command: string,
     cause: unknown,
   ) {
     super(cause instanceof Error ? cause.message : String(cause));
     this.name = 'BridgeError';
+    const code = (cause as {code?: unknown} | null)?.code;
+    if (typeof code === 'string') this.code = code;
   }
 }
 
