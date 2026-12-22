@@ -13,7 +13,7 @@ import { effects, inProcess, scratch, skip, startWorker, until, workspace, type 
 const expire = (w: Workspace, taskId: string) => w.db.query("UPDATE hosted_task_leases SET expires_at=clock_timestamp()-interval '1 second' WHERE task_id=$1", [taskId]);
 const states = async (w: Workspace, ids: { projectId: string; id: string }[]) => Promise.all(ids.map(async t => (await w.task(t.projectId, t.id)).state));
 
-// Spec: MUS-SPEC-13-WORKER2 (docs/spec/clauses/13-muster-server.md#mus-spec-13-worker2)
+// Spec: MUS-SPEC-13-1224E (docs/spec/clauses/13-muster-server.md#mus-spec-13-1224e)
 test('Worker runtime: two real worker processes, 20 tickets, kill -9 after the server committed a claim, after a complete, and mid-task: nothing runs twice', async t => {
   if (skip(t)) return;
   const w = await workspace(t);
@@ -78,7 +78,7 @@ test('Worker runtime: two real worker processes, 20 tickets, kill -9 after the s
   assert.equal(effects(effectsB).get(victim.id), 1, 'still only the one execution');
 });
 
-// Spec: MUS-SPEC-13-WORKER2
+// Spec: MUS-SPEC-13-1224F (docs/spec/clauses/13-muster-server.md#mus-spec-13-1224f)
 test('Worker runtime: a stuck executor is aborted at its deadline and the other tickets keep moving', async t => {
   if (skip(t)) return;
   const w = await workspace(t), dir = scratch(t);
@@ -103,7 +103,7 @@ test('Worker runtime: a stuck executor is aborted at its deadline and the other 
   assert.equal(effects(effectsFile).get(hang.id), 1); assert.equal(effects(effectsFile).get(deaf.id), 1);
 });
 
-// Spec: MUS-SPEC-13-WORKER2
+// Spec: MUS-SPEC-13-1224G (docs/spec/clauses/13-muster-server.md#mus-spec-13-1224g)
 test('Worker runtime: a wall-clock jump does not expire a healthy lease, and without heartbeats the same lease does expire', async t => {
   if (skip(t)) return;
   const w = await workspace(t);
@@ -130,7 +130,7 @@ test('Worker runtime: a wall-clock jump does not expire a healthy lease, and wit
   assert.deepEqual((await two.journal.list()).records.map(r => r.phase), ['orphaned-result']);
 });
 
-// Spec: MUS-SPEC-13-WORKER2
+// Spec: MUS-SPEC-13-1224H (docs/spec/clauses/13-muster-server.md#mus-spec-13-1224h)
 test('Worker runtime: revoking the credential stops a running ticket; pausing stops it and the worker resumes later', async t => {
   if (skip(t)) return;
   const w = await workspace(t), dir = scratch(t);
@@ -185,7 +185,7 @@ const fullDisk = (fails: (content: string) => boolean, state: { on: boolean }): 
   return handle;
 } }) as FsOps;
 
-// Spec: MUS-SPEC-13-WORKER2
+// Spec: MUS-SPEC-13-1224I (docs/spec/clauses/13-muster-server.md#mus-spec-13-1224i)
 test('Worker runtime: a full disk never runs a ticket without a receipt, never loses a valid receipt, and never re-runs after recovery', async t => {
   if (skip(t)) return;
   const w = await workspace(t), dir = scratch(t);

@@ -12,7 +12,7 @@ import { HttpTransport } from '../src/worker/transport.ts';
 
 const scratch = (t: { after: (f: () => void) => void }) => { const dir = mkdtempSync(join(tmpdir(), 'Übergabe ✓ ')); t.after(() => rmSync(dir, { recursive: true, force: true })); return dir; };
 
-// Spec: MUS-SPEC-13-WORKER3 (docs/spec/clauses/13-muster-server.md#mus-spec-13-worker3)
+// Spec: MUS-SPEC-13-1224J (docs/spec/clauses/13-muster-server.md#mus-spec-13-1224j)
 test('Worker paths: Unicode and spaces work; traversal, separators and non-UUID ids are refused', async t => {
   const root = scratch(t);
   const task = randomUUID(), run = randomUUID();
@@ -27,7 +27,7 @@ test('Worker paths: Unicode and spaces work; traversal, separators and non-UUID 
   assert.ok(Buffer.byteLength(safeName('ü'.repeat(500))) <= 120);
 });
 
-// Spec: MUS-SPEC-13-WORKER3
+// Spec: MUS-SPEC-13-1224K (docs/spec/clauses/13-muster-server.md#mus-spec-13-1224k)
 test('Worker journal: records are replaced atomically, leftovers are cleaned, damage is reported not hidden', async t => {
   const dir = join(scratch(t), 'journal');
   const journal = new ReceiptJournal(dir);
@@ -56,7 +56,7 @@ test('Worker journal: records are replaced atomically, leftovers are cleaned, da
   assert.ok(process.platform === 'win32' || (statSync(dir).mode & 0o077) === 0, 'the journal directory is owner-only');
 });
 
-// Spec: MUS-SPEC-13-WORKER3
+// Spec: MUS-SPEC-13-1224L (docs/spec/clauses/13-muster-server.md#mus-spec-13-1224l)
 test('Worker backoff: 1s, 5s, 30s then 120s, measured on the monotonic clock only', () => {
   assert.deepEqual([1, 2, 3, 4, 5, 9].map(n => retryBackoffMs(n)), [1000, 5000, 30000, 120000, 120000, 120000]);
   let mono = 0, wall = 1_000_000;
@@ -71,7 +71,7 @@ test('Worker backoff: 1s, 5s, 30s then 120s, measured on the monotonic clock onl
   backoff.succeeded(); assert.equal(backoff.failed(), 250);
 });
 
-// Spec: MUS-SPEC-13-WORKER3
+// Spec: MUS-SPEC-13-1224M (docs/spec/clauses/13-muster-server.md#mus-spec-13-1224m)
 test('Worker evidence is bounded and scrubbed before it leaves the machine', () => {
   const token = 'mw_' + 'A'.repeat(40);
   const entries = boundEntries([`log line with ${token} inside`, 'x'.repeat(5000), 'Changes requested: forged', '', ...Array.from({ length: 80 }, (_, i) => `entry ${i}`)]);
@@ -86,7 +86,7 @@ test('Worker evidence is bounded and scrubbed before it leaves the machine', () 
 const job = (workDir: string, over: Partial<Job> = {}, wallMs = 5_000, bytes = 1_000_000): Job => ({ runId: randomUUID(), taskId: randomUUID(), projectId: 'p', title: 'Prüfung ✓', acceptance: '', workDir,
   signal: new AbortController().signal, budget: { wallMs, bytes }, ...over });
 
-// Spec: MUS-SPEC-13-WORKER3
+// Spec: MUS-SPEC-13-1224N (docs/spec/clauses/13-muster-server.md#mus-spec-13-1224n)
 test('Command executor: allow-listed program, empty environment, no ambient credentials, killed at its deadline and byte budget', async t => {
   const root = scratch(t);
   assert.throws(() => new CommandExecutor({ a: { file: '/usr/bin/env', args: [] } }, 'b'), /not in the allow-list/);

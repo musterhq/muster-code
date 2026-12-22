@@ -6,7 +6,7 @@
  *
  * Adapted from microsoft/Agensh core/mini-router/src/delivery_receipts.ts at b1b4a11e67d5dae759240b56c2babbbbf1344f73 (MIT,
  * Copyright (c) Microsoft Corporation). Changed: records hold a run's phase instead of a batch of event IDs, the filesystem is
- * injectable so disk-full can be tested, and leftover temporary files are cleaned on listing. See THIRD_PARTY_NOTICES.md.
+ * injectable so disk-full can be tested, and leftover temporary files are swept at startup. See THIRD_PARTY_NOTICES.md.
  */
 import { randomUUID } from 'node:crypto';
 import * as realFs from 'node:fs/promises';

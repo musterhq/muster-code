@@ -7,7 +7,7 @@ import { skip, workspace, type Workspace } from './worker-harness.ts';
 const uuid = () => randomUUID();
 const MARK = 'Changes requested:';
 
-// Spec: MUS-SPEC-13-WORKER5 (docs/spec/clauses/13-muster-server.md#mus-spec-13-worker5)
+// Spec: MUS-SPEC-13-1224Q (docs/spec/clauses/13-muster-server.md#mus-spec-13-1224q)
 test('Conflicting findings: pure rules — values compare sensibly, only the current evidence generation counts, a decision must name an observed value in the ticket\'s favour', () => {
   assert.ok(sameValue('46', '46.0')); assert.ok(sameValue('1,046', '1046')); assert.ok(sameValue(' Received ', 'received')); assert.ok(!sameValue('46', '50'));
   const old = ['Finding: DN-7 | received = 50', `${MARK} recount`, 'Finding: DN-7 | received = 46'];
@@ -45,7 +45,7 @@ const setup = async (t: Parameters<typeof workspace>[0]) => {
   return { w, p, asReviewer, one, two, docs, receiving, run };
 };
 
-// Spec: MUS-SPEC-13-WORKER5
+// Spec: MUS-SPEC-13-1224R (docs/spec/clauses/13-muster-server.md#mus-spec-13-1224r)
 test('Conflicting findings: two workers disagree about one cited source; both stay, both tickets are marked conflicted, and only a person\'s recorded decision lets the agreeing one through', async t => {
   if (skip(t)) return;
   const { w, p, asReviewer, one, two, docs, receiving, run } = await setup(t);
@@ -80,7 +80,7 @@ test('Conflicting findings: two workers disagree about one cited source; both st
   assert.equal((await w.task(p, receiving.id)).conflicts?.length ?? 0, 0, 'after the send-back the old claim is a prior generation and no longer conflicts');
 });
 
-// Spec: MUS-SPEC-13-WORKER5
+// Spec: MUS-SPEC-13-1224S (docs/spec/clauses/13-muster-server.md#mus-spec-13-1224s)
 test('Conflicting findings: a worker cannot forge the reviewer marker, and findings about different sources never conflict', async t => {
   if (skip(t)) return;
   const { w, p, asReviewer, one, two, docs, receiving, run } = await setup(t);

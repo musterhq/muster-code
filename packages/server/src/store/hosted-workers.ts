@@ -66,7 +66,7 @@ const MAX_TTL_MS = 90 * 86_400_000;
 const PER_PERSON_ACTIVE = 3;
 const CANDIDATES = 8;
 /** What a worker may call. Everything else is refused before any database work. */
-export const WORKER_COMMANDS = ['worker.me', 'worker.claimNext', 'worker.ack', 'worker.heartbeat', 'worker.complete'] as const;
+export const WORKER_COMMANDS = ['worker.me', 'worker.claimNext', 'worker.ack', 'worker.heartbeat', 'worker.complete', 'worker.history'] as const;
 export type WorkerCommand = typeof WORKER_COMMANDS[number];
 
 type Input = Record<string, unknown>;
@@ -190,12 +190,32 @@ export class HostedWorkers {
       return { id: v.id, name: v.name, status: v.status, expiresAt: v.expiresAt, projectIds: v.projectIds, maxActive: v.maxActive };
     });
     if (command === 'worker.claimNext') return this.claimNext(principal, input);
+    if (command === 'worker.history') return this.history(principal, input);
     const projectId = typeof input.projectId === 'string' ? input.projectId : '';
     const scoped = (await this.pool.query('SELECT 1 FROM hosted_workers WHERE id=$1 AND $2=ANY(project_ids) AND \'dispatch\'=ANY(capabilities)', [w, projectId])).rowCount;
     if (!scoped) return forbid('This worker is not scoped to that project.');
     const action = command.slice('worker.'.length);
     const { projectId: _p, ...rest } = input;
     return this.tasks.run(projectId, principal, 'project.tasks.dispatch', { projectId, ...rest, action });
+  }
+
+  /**
+   * What the server accepted from this worker, oldest first, one page at a time. `after` is the ordinal of the last entry the caller
+   * has already processed (exclusive); `next` is the ordinal to send back. The same page can be asked for again and returns the same
+   * entries, so a reader that crashes or reconnects between pages resumes from its own stored cursor without a gap and, if it keys
+   * its work on `ordinal`, without a duplicate. Only this worker's own entries in its scoped projects are visible.
+   */
+  private async history(principal: Principal, input: Input) {
+    const w = principal.worker!.id;
+    const after = input.after === undefined ? '0' : typeof input.after === 'string' && /^\d{1,15}$/.test(input.after) ? input.after : bad('after must be a cursor returned earlier.');
+    const limit = input.limit === undefined ? 50 : Number.isInteger(input.limit) && (input.limit as number) >= 1 && (input.limit as number) <= 100 ? input.limit as number : bad('limit must be 1 to 100.');
+    const rows = (await this.pool.query(`SELECT h.ordinal::text,h.project_id,h.task_id,h.revision,h.operation,h.request_id,h.record->>'state' AS state
+      FROM hosted_workers k JOIN hosted_task_history h ON h.org_id=k.org_id AND h.actor=k.service_user_id AND h.project_id=ANY(k.project_ids)
+      WHERE k.id=$1 AND k.revoked_at IS NULL AND k.expires_at>clock_timestamp() AND h.ordinal>$2::bigint ORDER BY h.ordinal LIMIT $3`, [w, after, limit + 1])).rows;
+    if (!rows.length && !(await this.pool.query('SELECT 1 FROM hosted_workers WHERE id=$1 AND revoked_at IS NULL AND expires_at>clock_timestamp()', [w])).rowCount) throw new PolicyError('Worker credential is not valid.', 401, 'auth');
+    const page = rows.slice(0, limit);
+    return { entries: page.map(r => ({ ordinal: r.ordinal, projectId: r.project_id, taskId: r.task_id, revision: r.revision, operation: r.operation, requestId: r.request_id, state: r.state })),
+      next: page.length ? page[page.length - 1].ordinal : after, more: rows.length > limit };
   }
 
   /**

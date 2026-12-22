@@ -24,7 +24,7 @@ const seed = async (w: Workspace, projectId: string, count: number, owner: strin
 };
 const nowMs = () => Number(process.hrtime.bigint() / 1000n) / 1000;
 
-// Spec: MUS-SPEC-13-WORKER4 (docs/spec/clauses/13-muster-server.md#mus-spec-13-worker4)
+// Spec: MUS-SPEC-13-1224O (docs/spec/clauses/13-muster-server.md#mus-spec-13-1224o)
 test('Worker fairness: 500 ineligible tickets in one project do not hide another project\'s single eligible ticket, and busy projects do not monopolise a worker', async t => {
   if (skip(t)) return;
   const w = await workspace(t);
@@ -62,7 +62,7 @@ test('Worker fairness: 500 ineligible tickets in one project do not hide another
   assert.ok(live <= 4);
 });
 
-// Spec: MUS-SPEC-13-WORKER4
+// Spec: MUS-SPEC-13-1224P (docs/spec/clauses/13-muster-server.md#mus-spec-13-1224p)
 test('Worker claim-next latency with 10,000 tickets (measured, one machine, local PostgreSQL)', async t => {
   if (skip(t)) return;
   const w = await workspace(t);

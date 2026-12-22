@@ -5,7 +5,7 @@ import { skip, workspace, cluster } from './worker-harness.ts';
 
 const uuid = () => randomUUID();
 
-// Spec: MUS-SPEC-13-WORKER1 (docs/spec/clauses/13-muster-server.md#mus-spec-13-worker1)
+// Spec: MUS-SPEC-13-1224A (docs/spec/clauses/13-muster-server.md#mus-spec-13-1224a)
 test('Worker credential: only an administrator makes one; the token is shown once and only its hash is stored', async t => {
   if (skip(t)) return;
   const w = await workspace(t);
@@ -26,7 +26,7 @@ test('Worker credential: only an administrator makes one; the token is shown onc
   void member;
 });
 
-// Spec: MUS-SPEC-13-WORKER1
+// Spec: MUS-SPEC-13-1224B (docs/spec/clauses/13-muster-server.md#mus-spec-13-1224b)
 test('Worker credential: runs claim, ack, heartbeat and complete on its own task and can never review, verify or act as admin', async t => {
   if (skip(t)) return;
   const w = await workspace(t);
@@ -67,7 +67,7 @@ test('Worker credential: runs claim, ack, heartbeat and complete on its own task
   assert.equal((await w.task(otherProject, elsewhere.id)).state, 'todo');
 });
 
-// Spec: MUS-SPEC-13-WORKER1
+// Spec: MUS-SPEC-13-1224C (docs/spec/clauses/13-muster-server.md#mus-spec-13-1224c)
 test('Worker credential: a forged owner name never claims; a name is not an identity', async t => {
   if (skip(t)) return;
   const w = await workspace(t);
@@ -84,7 +84,7 @@ test('Worker credential: a forged owner name never claims; a name is not an iden
   assert.equal(next.body.value.reason, 'empty');
 });
 
-// Spec: MUS-SPEC-13-WORKER1
+// Spec: MUS-SPEC-13-1224D (docs/spec/clauses/13-muster-server.md#mus-spec-13-1224d)
 test('Worker credential: expired, revoked, paused and wrong-tenant credentials are refused, including in the middle of a run', async t => {
   if (skip(t)) return;
   const shared = cluster(t);
