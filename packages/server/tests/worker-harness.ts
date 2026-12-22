@@ -1,6 +1,6 @@
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
@@ -73,3 +73,48 @@ export async function workspace(t: TestContext, shared = cluster(t), database = 
   return { store, db, accounts, admin, adminSession, person, session, call, project, grant, add, task, worker, gateway, createWorker, audit, password, url };
 }
 export type Workspace = Awaited<ReturnType<typeof workspace>>;
+
+/** Starts a real worker process (its own PID, journal and working directory). Resolves with its exit and output. */
+export interface ChildRun { child: ChildProcess; output: () => string; exited: Promise<{ code: number | null; signal: NodeJS.Signals | null }> }
+export function startWorker(t: TestContext, gateway: string, token: string, options: Record<string, unknown>): ChildRun {
+  const child = spawn(process.execPath, ['--experimental-transform-types', '--disable-warning=ExperimentalWarning', '--disable-warning=MODULE_TYPELESS_PACKAGE_JSON',
+    join(import.meta.dirname, 'fixtures', 'worker-child.ts'), JSON.stringify({ gateway, ...options })],
+    { env: { PATH: process.env.PATH, MUSTER_WORKER_TOKEN: token }, stdio: ['ignore', 'pipe', 'pipe'] });
+  let text = '';
+  child.stdout.on('data', d => { text += d; }); child.stderr.on('data', d => { text += d; });
+  t.after(() => { if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL'); });
+  return { child, output: () => text, exited: new Promise(resolve => child.on('exit', (code, signal) => resolve({ code, signal }))) };
+}
+/** Number of times each task's side effect ran (one line per execution in the effects file). */
+export function effects(file: string): Map<string, number> {
+  const counts = new Map<string, number>();
+  if (!existsSync(file)) return counts;
+  for (const line of readFileSync(file, 'utf8').split('\n').filter(Boolean)) { const id = line.split(' ')[0]!; counts.set(id, (counts.get(id) ?? 0) + 1); }
+  return counts;
+}
+
+import { mkdtempSync as makeTemp } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { FakeExecutor } from '../src/worker/executor.ts';
+import { ReceiptJournal } from '../src/worker/journal.ts';
+import { WorkerRuntime, type WorkerConfig } from '../src/worker/runtime.ts';
+import { HttpTransport } from '../src/worker/transport.ts';
+
+/** A scratch directory whose name has a space and non-ASCII characters on purpose (upstream Agensh issue 61). */
+export function scratch(t: TestContext, name = 'Prüfung ✓ worker') {
+  const dir = makeTemp(join(tmpdir(), `${name} `));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+/** A worker running inside the test process (no crash is claimed for these; crash tests use startWorker). */
+export function inProcess(w: { gateway: string }, token: string, dir: string, over: Partial<WorkerConfig> = {}) {
+  const effectsFile = join(dir, 'effects.log');
+  const journal = new ReceiptJournal(join(dir, 'journal'));
+  const runtime = new WorkerRuntime({ transport: new HttpTransport(w.gateway, token), executor: new FakeExecutor(effectsFile), journal, workRoot: join(dir, 'work'),
+    idleExit: true, maxIdleMs: 100, heartbeatMs: 300, abortGraceMs: 200, ...over });
+  return { runtime, journal, effectsFile };
+}
+export async function until(check: () => boolean | Promise<boolean>, ms = 20_000, what = 'condition') {
+  const start = Date.now();
+  while (!(await check())) { if (Date.now() - start > ms) throw new Error(`Timed out waiting for ${what}`); await new Promise(r => setTimeout(r, 50)); }
+}

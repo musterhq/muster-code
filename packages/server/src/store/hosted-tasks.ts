@@ -221,14 +221,18 @@ async function execute(db: PoolClient, scope: [string,string], principal: Princi
     record = await get();
     if (input.revision !== record.revision) throw new PolicyError('Task revision changed.',409,'conflict');
     const held = await lease(db,scope,record.id);
-    if (!dispatch && held && !held.completed && (held.ack_id || !held.expired))
+    // Accepted, then silent past the lease: the ticket shows "needs input". A late heartbeat or completion can no longer revive it,
+    // so a person may send it back, which closes the dead lease and starts a fresh generation of evidence.
+    const stuck = reopen && record.state==='todo' && !!held && !held.completed && !!held.ack_id && held.expired;
+    if (!dispatch && held && !held.completed && (held.ack_id || !held.expired) && !stuck)
       throw new PolicyError('Task locked by lease.',409,'conflict');
     if (!verify && !reopen && record.state!=='todo') throw new PolicyError('Task closed for review.',409,'conflict');
     if (reopen) {
       fields(input,[...common,'id','revision','state','reason']);
       if (input.state!=='todo') throw new PolicyError('Unsupported operation for PostgreSQL tasks.',409,'unsupported');
-      if (record.state!=='review' || !held?.completed || held.actor===actor)
+      if (!stuck && (record.state!=='review' || !held?.completed || held.actor===actor))
         throw new PolicyError('Independent human review required.',403,'forbidden');
+      if (stuck) await db.query('UPDATE hosted_task_leases SET completed=true WHERE org_id=$1 AND project_id=$2 AND task_id=$3 AND expires_at<=clock_timestamp()',[...scope,record.id]);
       // The earlier evidence stays as history; only what follows this marker can support the next approval.
       record.evidence.push(`${changesMarker} ${text(input.reason,1800)}`);
       record.state='todo'; record.status='todo'; record.verification=null;
