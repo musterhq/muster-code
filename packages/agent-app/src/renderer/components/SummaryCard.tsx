@@ -38,6 +38,7 @@ type Folder = {id: string; name: string; path: string};
 type PullRequests = Awaited<ReturnType<typeof fetchPullRequests>>;
 const fetchPullRequests = (folderId: string) => invoke('git.pullRequests', {folderId});
 
+import {summaryTopFor} from './summaryTop';
 /** Full card width, its inset from the conversation's right edge, and the gap it keeps around it. */
 const CARD_WIDTH = 300;
 const CARD_EDGE = 14;
@@ -412,7 +413,15 @@ export function SummaryCard() {
       const box = center.getBoundingClientRect();
       const head = center.querySelector<HTMLElement>('.chat-head')?.getBoundingClientRect();
       const body = content()?.getBoundingClientRect();
-      const top = head ? Math.max(0, Math.round(head.bottom - box.top)) + CARD_GAP : 56;
+      // Whatever sits between the header and the transcript (in document order) pushes the card down with it.
+      const banners: number[] = [];
+      const chatEl = center.querySelector<HTMLElement>('.chat'), bodyEl = content();
+      if (chatEl && bodyEl) for (const child of Array.from(chatEl.children) as HTMLElement[]) {
+        if (child === bodyEl || child.classList.contains('chat-head') || !(child.compareDocumentPosition(bodyEl) & 4 /* DOCUMENT_POSITION_FOLLOWING */)) continue;
+        const rect = child.getBoundingClientRect();
+        if (rect.height > 0 && rect.width > 0) banners.push(rect.bottom);
+      }
+      const top = head ? summaryTopFor(box.top, head.bottom, banners) : 56;
       const bottom = body ? Math.max(0, Math.round(box.bottom - body.bottom)) + CARD_GAP : 16;
       write('--summary-top', `${top}px`);
       write('--summary-bottom', `${bottom}px`);
