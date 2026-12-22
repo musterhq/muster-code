@@ -31,7 +31,13 @@ const DESKTOP_EXACT = new Set([
  *  only until the server pairs phones per person (docs/mobile/DESIGN.md, phase 3). */
 const DESKTOP_PREFIX = ['mcp.', 'plugins.', 'extensions.', 'browser.', 'terminal.', 'processes.', 'computer.', 'musterServer.', 'mobile.'];
 
+/** Families that connect this server to other machines, forges or organisations, or hold the credentials for them. A member never reaches these. */
+const HOST_PREFIX = ['remote.', 'forge.', 'checkout.', 'orgs.'];
+
 const HOST_EXACT = new Set([
+  // Server-wide tools, dictation and model limits, plus Paperclip inbox state shared by everyone, and an existence probe of any path on the host's disk.
+  'office.runtime.download', 'office.runtime.remove', 'office.libraries.remove', 'dictation.config.set', 'models.policy.setContextWindow', 'files.external.inspect',
+  'paperclip.inbox.dismiss', 'paperclip.inbox.restore', 'paperclip.import.restore',
   // Wave 4: the server's agent API acts as one remote agent through these; people never call them.
   'project.remote.tasks', 'project.remote.task', 'project.remote.comment', 'project.remote.state', 'project.remote.doc',
   // Wave 4: SSH hosts and dev-server commands run on the server's own machine, so they are for owners and admins.
@@ -92,7 +98,7 @@ export function classifyCommand(command: string): CommandClass | null {
   if (command.startsWith('server.')) return null; // server.* is dispatched by the server itself, never the runtime
   if (!isCommandName(command)) return null;
   if (DESKTOP_EXACT.has(command) || DESKTOP_PREFIX.some(p => command.startsWith(p))) return 'desktop';
-  if (HOST_EXACT.has(command)) return 'host';
+  if (HOST_EXACT.has(command) || HOST_PREFIX.some(p => command.startsWith(p))) return 'host';
   if (WRITE_EXACT.has(command)) return 'write';
   if (READ_EXACT.has(command)) return 'read';
   const tail = command.slice(command.lastIndexOf('.') + 1);
