@@ -177,6 +177,8 @@ Boundaries:
 | [MUS-SPEC-13-1248D](13-muster-server.md#mus-spec-13-1248d) | A restore closes every open invitation, for people and for agents. | [`Restore: every open invitation (people and agents) is closed, a used or withdrawn one is left alone, and the command line counts them`](../../../packages/server/tests/pg-backup.test.ts) |
 | [MUS-SPEC-13-1250A](13-muster-server.md#mus-spec-13-1250a) | One person's wrong passwords lock that account only; the shared office address is locked only by a flood (100 failures in 15 minutes), so everyone else can still sign in. | [`Login lock: five wrong passwords lock that account, not the address; a different person, and the administrator, still sign in from the same address; a flood across many accounts still locks the address`](../../../packages/server/tests/login-lock-shared-address-1250.test.ts) |
 | [MUS-SPEC-13-1250B](13-muster-server.md#mus-spec-13-1250b) | The server status counts people, not the service accounts of workers. | [`Server status counts people only: worker service accounts are not people`](../../../packages/server/tests/login-lock-shared-address-1250.test.ts) |
+| [MUS-SPEC-13-1251A](13-muster-server.md#mus-spec-13-1251a) | Accepted leases that have run out hold no project slot: after two dead agents the project still dispatches, the dead agents cannot come back, and a person can still send their tickets back. | [`two accepted leases that have expired no longer hold the project: a third ticket can be claimed`](../../../packages/server/tests/lease-capacity-1251.test.ts) |
+| [MUS-SPEC-13-1251B](13-muster-server.md#mus-spec-13-1251b) | A live lease still holds its slot: capacity stays two at a time and counts only leases that have not run out. | [`a live lease still holds its slot: capacity is two at a time, counting only leases that have not run out`](../../../packages/server/tests/lease-capacity-1251.test.ts) |
 | [MUS-SPEC-13-1077A](13-muster-server.md#mus-spec-13-1077a) | hosted setup reflects workspace access, provider readiness and organisation memory (#1077). | [`admins review setup and change optional team controls`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
 | [MUS-SPEC-13-1077B](13-muster-server.md#mus-spec-13-1077b) | employees can send without configuring a model (#1077). | [`members send with the default when policy is unavailable`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
 | [MUS-SPEC-13-1077C](13-muster-server.md#mus-spec-13-1077c) | the team policy follows the server without polling and never crosses people (#1077). | [`policy follows server events, focus and the signed-in person without polling`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
@@ -2062,3 +2064,25 @@ Boundaries:
 - Environment: Real MusterServer on SQLite. Found by a 160-account pilot: 151 people plus 9 workers showed as 160 active.
 - Known gaps: Workers are listed by `worker list`; the status shows no worker count.
 - Evidence: local; tests/login-lock-shared-address-1250.test.ts; exit 0; 2 passed, 0 failed, 0 skipped; commit ad2ddd884ad5cc4786b4b1f5bfa353c6830d2261
+
+<a id="mus-spec-13-1251a"></a>
+#### MUS-SPEC-13-1251A: An expired accepted lease no longer holds a project slot (hosted tickets)
+
+- Precondition: A hosted project on PostgreSQL with one assignee and three tickets X, Y and Z. X and Y are claimed and accepted, so the project is at its capacity of two (a claim for Z answers 409 "Project dispatch capacity reached").
+- Action: Both accepted leases run out (the agents went silent). Claim Z. Then the dead agents send a late heartbeat and a late completion. Then a person sends X back to todo.
+- Expected result: X and Y show `needs-input` to the board, Z is claimed (phase `claimed`), the late heartbeat and completion answer "Lease expired" and the tickets stay `needs-input`, and the person can still send X back.
+- Test: `packages/server/tests/lease-capacity-1251.test.ts::two accepted leases that have expired no longer hold the project: a third ticket can be claimed`
+- Environment: Real temporary PostgreSQL 14 cluster and the real dispatch code; leases are aged with SQL, not by waiting. Found by the 1000-ticket swarm test (S4): two dead agents blocked 21 tickets of one project until a person reopened them.
+- Known gaps: A silent accepted ticket is not reopened for the agent: it stays `needs-input` until a person sends it back, and it is never retried by itself. The work the dead agent may have half done is not undone.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1251b"></a>
+#### MUS-SPEC-13-1251B: A live lease still holds its slot (hosted tickets)
+
+- Precondition: As 13-1251A with four tickets A, B, C and D; A and B are claimed and accepted.
+- Action: Claim C (refused). Let A's lease run out and claim C. Claim D. Let C's unaccepted claim run out and claim D again.
+- Expected result: C is refused with 409 "Project dispatch capacity reached" while A and B are live. After A runs out, C is claimed, and D is then refused again (B live, C live). After C runs out, D is claimed. Capacity stays two and counts only leases that have not run out.
+- Test: `packages/server/tests/lease-capacity-1251.test.ts::a live lease still holds its slot: capacity is two at a time, counting only leases that have not run out`
+- Environment: As 13-1251A.
+- Known gaps: The capacity of two is fixed. It is checked when a claim arrives, so a lease that runs out is only noticed by the next claim.
+- Evidence: UNVERIFIED
