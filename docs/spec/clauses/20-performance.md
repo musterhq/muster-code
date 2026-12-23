@@ -164,7 +164,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/scheduler-bounds-1090.test.ts::a paused owner with ten thousand ready tickets is skipped by the index, not hydrated one by one`
 - Environment: Local temporary project database and actual scheduling logic.
 - Known gaps: A hold decided only by the per-ticket governance check is still evaluated per candidate.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/scheduler-bounds-1090.test.ts; exit 0; 2 passed, 0 failed, 0 skipped; commit 12dc68ae631beb42ff06309ed95dd9895c0c10bf
 
 <a id="mus-spec-20-1090c"></a>
 #### MUS-SPEC-20-1090C: a paused project plans nothing and an unpaused one resumes with the same ledger
@@ -175,4 +175,4 @@ Boundaries:
 - Test: `packages/agent-app/tests/scheduler-bounds-1090.test.ts::a paused project plans nothing and an unpaused one resumes with the same ledger`
 - Environment: Local temporary project database and actual scheduling logic.
 - Known gaps: Selection only. No model sessions.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/scheduler-bounds-1090.test.ts; exit 0; 2 passed, 0 failed, 0 skipped; commit 12dc68ae631beb42ff06309ed95dd9895c0c10bf

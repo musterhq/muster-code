@@ -35,7 +35,7 @@ test('an offline computer says when it was really last reached, not when this ap
   stale.stop();
 });
 
-// Spec: MUS-SPEC-23-1232A (docs/spec/clauses/23-mobile.md#mus-spec-23-1232a)
+// Spec: MUS-SPEC-23-1232C (docs/spec/clauses/23-mobile.md#mus-spec-23-1232c)
 test('the moment a live link drops is saved as last seen, and a reconnect clears it', async () => {
   const first = closable(), second = closable();
   const saved: PairedRecord[] = [];

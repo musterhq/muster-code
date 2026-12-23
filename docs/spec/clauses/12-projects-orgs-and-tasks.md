@@ -1469,7 +1469,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/project-delegation-feedback.test.ts::Assign & start with a model the provider refuses leaves the task failed and its thread says why and what to change`
 - Environment: Node test over the real service with a scripted provider that refuses the model.
 - Known gaps: The Assign & start sheet itself is not driven; its toast reads the same startError field.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/project-delegation-feedback.test.ts; exit 0; 9 passed, 0 failed, 0 skipped; commit b6a74adcd9b31032484737fa73bea17f30c3877a
 
 <a id="mus-spec-12-1266b"></a>
 #### MUS-SPEC-12-1266B: Launch with a specialist whose model is refused fails that ticket with the reason and keeps the lead waiting on it
@@ -1480,7 +1480,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/project-delegation-feedback.test.ts::Launch with a specialist whose model is refused fails that ticket with the reason and keeps the lead waiting on it`
 - Environment: Node test over the real service with a scripted provider that refuses the model.
 - Known gaps: The Launch button is not driven; it calls project.team.launch.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/project-delegation-feedback.test.ts; exit 0; 9 passed, 0 failed, 0 skipped; commit b6a74adcd9b31032484737fa73bea17f30c3877a
 
 <a id="mus-spec-12-1267a"></a>
 #### MUS-SPEC-12-1267A: The first message of a draft inside a project with a lead goes to the lead, not to a plain run
@@ -1491,7 +1491,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/draft-project-lead-dom.tsx::the first message of a draft inside a project with a lead goes to the lead, not to a plain run`
 - Environment: Renderer DOM suite over the real store and draft module with a stubbed bridge.
 - Known gaps: The lead lookup and team message are stubbed; their runtime behaviour is covered by 12-1260D.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && tests/draft-project-lead-dom.tsx (esbuild bundle run under linkedom); exit 0; 3 passed, 0 failed, 0 skipped; commit b6a74adcd9b31032484737fa73bea17f30c3877a
 
 <a id="mus-spec-12-1267b"></a>
 #### MUS-SPEC-12-1267B: A failed handoff to the lead keeps the message in the composer and shows the reason
@@ -1502,7 +1502,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/draft-project-lead-dom.tsx::a failed handoff to the lead keeps the message in the composer and shows the reason`
 - Environment: Renderer DOM suite with a stubbed bridge.
 - Known gaps: None.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && tests/draft-project-lead-dom.tsx (esbuild bundle run under linkedom); exit 0; 3 passed, 0 failed, 0 skipped; commit b6a74adcd9b31032484737fa73bea17f30c3877a
 
 <a id="mus-spec-12-1267c"></a>
 #### MUS-SPEC-12-1267C: Without a lead group, outside a project, or for a slash command the first message is an ordinary send
@@ -1513,4 +1513,4 @@ Boundaries:
 - Test: `packages/agent-app/tests/draft-project-lead-dom.tsx::without a lead group, outside a project, or for a slash command the first message is an ordinary send`
 - Environment: Renderer DOM suite with a stubbed bridge.
 - Known gaps: None.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && tests/draft-project-lead-dom.tsx (esbuild bundle run under linkedom); exit 0; 3 passed, 0 failed, 0 skipped; commit b6a74adcd9b31032484737fa73bea17f30c3877a

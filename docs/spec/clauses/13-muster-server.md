@@ -208,6 +208,8 @@ Boundaries:
 | [MUS-SPEC-13-1265A](13-muster-server.md#mus-spec-13-1265a) | A phone connects to live events with a short-lived single-use ticket. | [`a ticket opens exactly one events connection`](../../../packages/server/tests/events-ticket-1265.test.ts) |
 | [MUS-SPEC-13-1265B](13-muster-server.md#mus-spec-13-1265b) | A ticket cannot be replayed, widened or used after its credential is gone. | [`an expired, revoked or foreign-origin ticket is refused and a ticket is no credential`](../../../packages/server/tests/events-ticket-1265.test.ts) |
 | [MUS-SPEC-13-1265C](13-muster-server.md#mus-spec-13-1265c) | The phone asks for a fresh ticket on every connection and never puts its token in the address. | [`each connection uses a fresh ticket and the token never appears in the address`](../../../packages/mobile/tests/hosted-events.test.ts) |
+| [MUS-SPEC-13-1270A](13-muster-server.md#mus-spec-13-1270a) | The phone's hosted events connection starts with a signed-in foreground session and stops in the background or on sign-out. | [`the hosted events connection starts with a signed-in foreground session and stops in the background or on sign-out`](../../../packages/mobile/tests/hosted-live.test.tsx) |
+| [MUS-SPEC-13-1270B](13-muster-server.md#mus-spec-13-1270b) | A pushed ticket change refreshes the open workspace and the workspace list before the next poll, and a dropped connection is said. | [`a ticket change pushed by the server refreshes the open workspace and the workspace list before the next poll`](../../../packages/mobile/tests/hosted-live.test.tsx) |
 | [MUS-SPEC-13-1258A](13-muster-server.md#mus-spec-13-1258a) | Settings › Server: an administrator can run a readiness check that reports runtime, storage, owner, HTTPS, audit log, tool rules, channels, workers and backups, each as ok, warn or fail with a plain sentence. | [`Readiness: an administrator gets one ok, warn or fail line for runtime, storage, owner, HTTPS, audit log, tool rules, channels, workers and backups`](../../../packages/server/tests/readiness-1258.test.ts) |
 | [MUS-SPEC-13-1258B](13-muster-server.md#mus-spec-13-1258b) | Members and viewers cannot run the readiness check. | [`Readiness: members and viewers are refused`](../../../packages/server/tests/readiness-1258.test.ts) |
 | [MUS-SPEC-13-1258C](13-muster-server.md#mus-spec-13-1258c) | The readiness answer carries no file path, key, token or connector secret. | [`Readiness: the answer carries no file path, key, token or secret`](../../../packages/server/tests/readiness-1258.test.ts) |
@@ -2565,3 +2567,25 @@ Boundaries:
 - Environment: As 13-1260A.
 - Known gaps: None known.
 - Evidence: local; packages/agent-app/tests/server-admin-ui-1258-dom.tsx (esbuild bundle run under linkedom); exit 0; 6 passed, 0 failed, 0 skipped; commit 0f90b890418244ac22074e109cb41950e84e5130
+
+<a id="mus-spec-13-1270a"></a>
+#### MUS-SPEC-13-1270A: the hosted events connection starts with a signed-in foreground session and stops in the background or on sign-out
+
+- Precondition: A phone with a hosted team session.
+- Action: Foreground the app, send it to the background, bring it back, sign out, sign in.
+- Expected result: The events connection starts when there is a session and the app is in the foreground, stops in the background and on sign-out, and starts again on sign-in; no screen has to be open.
+- Test: `packages/mobile/tests/hosted-live.test.tsx::the hosted events connection starts with a signed-in foreground session and stops in the background or on sign-out`
+- Environment: Jest with the hosted client mocked and a fake socket.
+- Known gaps: The lifecycle is driven with a controllable environment; a real device background/foreground cycle is not run.
+- Evidence: local; cd packages/mobile && npx jest --runInBand tests/hosted-live.test.tsx tests/hosted-workspaces.test.tsx tests/hosted-events.test.ts tests/hosted-client.test.ts tests/hosted-screen.test.tsx; exit 0; 34 passed, 0 failed, 0 skipped; commit 66d68393aa1452e7020a51097995f2981d2ee8e8
+
+<a id="mus-spec-13-1270b"></a>
+#### MUS-SPEC-13-1270B: a ticket change pushed by the server refreshes the open workspace and the workspace list before the next poll
+
+- Precondition: The phone is connected to events and shows a workspace and the workspace list.
+- Action: The server pushes projectChanged for a ticket in that workspace, then the socket drops.
+- Expected result: Both screens refresh within a debounce, not at the 30-second poll, and show the new ticket and waiting count; another workspace's change does not refresh this one; after a drop both say live updates are paused while the poll continues.
+- Test: `packages/mobile/tests/hosted-live.test.tsx::a ticket change pushed by the server refreshes the open workspace and the workspace list before the next poll`
+- Environment: Jest with the hosted client mocked and a fake socket.
+- Known gaps: Fake socket, not a real server; the server's per-person event filter is 13-1265.
+- Evidence: local; cd packages/mobile && npx jest --runInBand tests/hosted-live.test.tsx tests/hosted-workspaces.test.tsx tests/hosted-events.test.ts tests/hosted-client.test.ts tests/hosted-screen.test.tsx; exit 0; 34 passed, 0 failed, 0 skipped; commit 66d68393aa1452e7020a51097995f2981d2ee8e8
