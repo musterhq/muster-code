@@ -29,6 +29,7 @@ import type {AutomationView} from '../shared/domains/automations-protocol';
 import {filePresentation} from './components/filePresentation';
 import {cleanIpcError, isNotGitRepository} from './components/resourceErrors';
 import { BridgeError, getBridge, invoke, subscribe } from './bridge';
+import { refusalText } from './roleReasons';
 import { runtimeMessage } from './composerBridge';
 import { focusComposer } from './focus';
 import {newChatTarget,type ChatTarget} from './chatNavigation';
@@ -421,6 +422,9 @@ export function runNoticeAction(id: number): void {
  * ("Error invoking remote method 'muster:invoke': Error: …") — only the underlying message, with the
  * failing command kept as light context. */
 function errorText(cause: unknown): string {
+  // A refusal from a hosted server is said in words (who can help), never as a command name (roleReasons.ts).
+  const refusal = refusalText(cause);
+  if (refusal) return refusal;
   return cause instanceof BridgeError
     ? `${cause.command}: ${cleanIpcError(cause)}`
     : cause instanceof Error

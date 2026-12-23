@@ -38,6 +38,11 @@ import { OwnerPicker } from './OwnerPicker';
 import { agentLabel, chipMentions, mentionMatches, ownerOptions } from '../ownerOptions';
 import { useWorkLoad } from '../workHooks';
 import {TaskEvidence} from './TaskEvidence';
+import {RoleReason} from './RoleReason';
+import {roleGate} from '../roleReasons';
+/** Why the reply box on a shared ticket is off: a worker does the ticket and a reviewer decides it; nothing is typed to it from here. */
+const HOSTED_COMPOSER_NOTE = 'A worker on this server does this ticket and a reviewer accepts it or sends it back. There is nothing to type here.';
+const STATUS_NOTE = roleGate('ticket-status', {orgRole: null, projectRole: null});
 
 const errorText = (cause: unknown) => cause instanceof Error ? cause.message : String(cause);
 const when = (iso: string | null) => iso ? new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : '—';
@@ -300,7 +305,7 @@ function Composer({ detail, snapshot, onSent }: { detail: WorkspaceTaskDetail; s
   const pick = (name: string) => { if (!mention) return; const next = `${text.slice(0, mention.start)}@${name} ${text.slice(mention.start + mention.query.length + 1)}`; setText(next); setMention(null); requestAnimationFrame(() => field.current?.focus()); };
   return <form className="ws-composer" onSubmit={e => { e.preventDefault(); void send(); }}>
     {matches.length > 0 && <ul className="ws-mentions ui-menu" role="listbox" aria-label="Mention a person or agent">{matches.map(m => <li key={`${m.kind ?? 'agent'}:${m.id}`}><button type="button" role="option" aria-selected={false} onMouseDown={e => { e.preventDefault(); pick(m.name); }}><Monogram name={m.name}/>{m.name}{server && <small className="ws-mention-kind">{m.kind === 'user' ? 'Person' : 'Agent'}</small>}</button></li>)}</ul>}
-    <textarea ref={field} rows={2} value={text} disabled={busy || disabled} aria-label={to ? `Message ${to}` : 'Comment'} placeholder={disabled ? detail.composerNote ?? '' : to ? `Message ${to}, or @-mention ${server ? 'someone' : 'an agent'}…` : `Comment, or @-mention ${server ? 'someone' : 'an agent'}…`}
+    <textarea ref={field} rows={2} value={text} disabled={busy || disabled} aria-label={to ? `Message ${to}` : 'Comment'} placeholder={disabled ? detail.composerNote ?? (detail.task.hosted ? HOSTED_COMPOSER_NOTE : '') : to ? `Message ${to}, or @-mention ${server ? 'someone' : 'an agent'}…` : `Comment, or @-mention ${server ? 'someone' : 'an agent'}…`}
       onChange={e => onChange(e.target.value, e.target.selectionStart)} onKeyDown={e => {
         if (matches.length && (e.key === 'Tab' || e.key === 'Enter')) { e.preventDefault(); pick(matches[0].name); return; }
         if (e.key === 'Escape' && mention) { e.preventDefault(); setMention(null); return; }
@@ -354,13 +359,13 @@ function Properties({ detail, snapshot, onOpenTask, onOpenAgent, onOpenRun, onCl
     {tab === 'properties' && <div className="ws-properties-scroll">
       <h3 className="ws-prop-group">Work</h3>
       <dl>
-        <Row label="Status"><span className="ws-status-pick"><TaskStatusIcon status={task.status} size={13}/><select className="ws-select is-bare" aria-label="Status" value={task.status} disabled={busy || task.hosted} onChange={e => void setStatus(e.target.value as WorkspaceStatus)}>{WORKSPACE_STATUSES.map(s => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}</select></span></Row>
+        <Row label="Status"><span className="ws-status-pick"><TaskStatusIcon status={task.status} size={13}/><select className="ws-select is-bare" aria-label="Status" value={task.status} disabled={busy || task.hosted} title={task.hosted ? STATUS_NOTE.reason ?? undefined : undefined} aria-describedby={task.hosted ? 'ticket-status-reason' : undefined} onChange={e => void setStatus(e.target.value as WorkspaceStatus)}>{WORKSPACE_STATUSES.map(s => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}</select></span>{task.hosted && <RoleReason gate={STATUS_NOTE} id="ticket-status-reason"/>}</Row>
         <Row label="Assignee">{editable ? <span className="ws-status-pick">{task.assigneeLabel && <Monogram name={task.assigneeLabel}/>}<OwnerPicker bare label="Assignee" value={task.assigneeId ?? ''} disabled={busy} options={ownerOptions({ agents: assignable, people: snapshot.people ?? [], noneLabel: 'Unassigned', selected: task.assigneeId })} onChange={value => void update({ assigneeId: value || null })}/></span> : task.assigneeLabel ? <span className="ws-inline"><Monogram name={task.assigneeLabel}/><span className="ws-ellipsis">{task.assigneeLabel}</span></span> : <span className="ws-faint">None</span>}</Row>
         <Row label="Project">{project ? ellipsis(project.name) : <span className="ws-faint">None</span>}</Row>
         <Row label="Priority">{editable ? <select className="ws-select is-bare" aria-label="Priority" value={task.priority} disabled={busy} onChange={e => void update({ priority: e.target.value as WorkspacePriority })}>{WORKSPACE_PRIORITIES.map(p => <option key={p} value={p}>{PRIORITY_NAME[p]}</option>)}</select> : PRIORITY_NAME[task.priority]}</Row>
         {task.source === 'local' && !task.hosted && task.projectId ? <><Row label="Labels"><TaskLabelsRow projectId={task.projectId} taskId={task.id} labels={task.labels ?? []} onChanged={onChanged}/></Row><Row label="Goal"><TaskGoalRow projectId={task.projectId} taskId={task.id}/></Row></> : <>{goal && <Row label="Goal">{ellipsis([goal.title, goal.parentId ? snapshot.goals.find(g => g.id === goal.parentId)?.title && `under ${snapshot.goals.find(g => g.id === goal.parentId)!.title}` : null, goal.ownerAgentId ? snapshot.agents.find(a => a.id === goal.ownerAgentId)?.name && `owner ${snapshot.agents.find(a => a.id === goal.ownerAgentId)!.name}` : null].filter(Boolean).join(' · '))}</Row>}{task.labels?.length ? <Row label="Labels"><span className="ws-chips">{task.labels.map(l => <span key={l.name} className="ws-chip" data-tone="faint" style={l.color ? { borderColor: l.color } : undefined}>{l.name}</span>)}</span></Row> : null}</>}
       </dl>
-      <MemorySection taskId={task.id}/>
+      {!task.hosted && <MemorySection taskId={task.id}/>}
       <TaskEvidence detail={detail} agents={snapshot.agents} onOpenAgent={onOpenAgent} onOpenRun={onOpenRun}/>
       <h3 className="ws-prop-group">Relationships</h3>
       <dl>
@@ -369,7 +374,7 @@ function Properties({ detail, snapshot, onOpenTask, onOpenAgent, onOpenRun, onCl
         <Row label="Blocking">{detail.blocking.length ? <span className="ws-chips">{detail.blocking.map(link)}</span> : <span className="ws-faint">None</span>}</Row>
         <Row label="Subtasks">{detail.subtasks.length ? <span className="ws-chips">{detail.subtasks.map(link)}</span> : <span className="ws-faint">None</span>}</Row>
       </dl>
-      {task.source === 'local' && task.projectId && <>
+      {task.source === 'local' && !task.hosted && task.projectId && <>
         <h3 className="ws-prop-group">Pull requests</h3>
         <TaskPullRequests projectId={task.projectId} taskId={task.id}/>
         <h3 className="ws-prop-group">Documents</h3>
