@@ -88,6 +88,14 @@ await check('Progress shows k of N verified as a bar and per named stage, and th
   assert.deepEqual(heads, ['Stage 1 · Plan 1 of 1 ticket verified', 'Stage 2 · Parallel checks 1 of 2 tickets verified', 'Stage 3 · Draft 0 of 1 ticket verified', 'Stage 4 · Independent challenge 0 of 1 ticket verified']);
   assert.match(text(board.host), /Part 5 of 5 of “Close March: 50 invoices against 46 receipts”, split by erin · independent challenge/);
   await board.unmount();
+  // A ticket that came from no request is staged on its own: it never joins the request's "Plan" or inflates its counts.
+  const stray = {...task(9, 'Order new monitors', 'verified', W1, 'x', []), request: undefined};
+  const mixed = await mount(<HostedBoard work={work({}, [...tasks, stray])} projectId="p-fin" name="Finance"/>);
+  const mixedHeads = [...mixed.host.querySelectorAll('.hw-stage h3')].map(h => text(h));
+  assert.deepEqual(mixedHeads, ['Stage 1 1 of 1 ticket verified',
+    'Close March: 50 invoices against 46 receipts · Stage 1 · Plan 1 of 1 ticket verified', 'Close March: 50 invoices against 46 receipts · Stage 2 · Parallel checks 1 of 2 tickets verified',
+    'Close March: 50 invoices against 46 receipts · Stage 3 · Draft 0 of 1 ticket verified', 'Close March: 50 invoices against 46 receipts · Stage 4 · Independent challenge 0 of 1 ticket verified']);
+  await mixed.unmount();
 });
 
 // Spec: MUS-SPEC-13-1400I (docs/spec/clauses/13-muster-server.md#mus-spec-13-1400i)

@@ -59,16 +59,23 @@ export function stagesOf(tasks: ProjectTaskView[]): Map<string, number> {
   return memo;
 }
 
-export interface StageGroup { n: number; name: string | null; items: ProjectTaskView[]; verified: number }
-/** The board's stages: dependency levels, named by the lead's step name when the tickets came from one request. */
+export interface StageGroup { key: string; n: number; name: string | null; request: string | null; items: ProjectTaskView[]; verified: number }
+/** The board's stages. Tickets that came from one request are staged among themselves (dependency levels, named by the lead's step name); tickets that
+ *  came from no request are staged among themselves too, so a request's "Plan" never swallows an unrelated ticket. */
 export function groupsOf(tasks: ProjectTaskView[]): StageGroup[] {
-  const stages = stagesOf(tasks);
-  return [...new Set(stages.values())].sort((a, b) => a - b).map(n => {
-    const items = tasks.filter(t => stages.get(t.id) === n).sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0));
-    const names = [...new Set(items.map(t => t.request?.stage).filter((x): x is string => Boolean(x)))];
-    return { n, name: names.length ? names.join(' · ') : null, items, verified: items.filter(t => t.state === 'verified').length };
+  const scopes = new Map<string, ProjectTaskView[]>();
+  for (const t of tasks) { const k = t.request?.id ?? ''; scopes.set(k, [...(scopes.get(k) ?? []), t]); }
+  const ordered = [...scopes].sort(([a], [b]) => (a === '' ? -1 : b === '' ? 1 : 0));
+  return ordered.flatMap(([scope, own]) => {
+    const stages = stagesOf(own), title = scope ? own[0]!.request!.title : null;
+    return [...new Set(stages.values())].sort((a, b) => a - b).map(n => {
+      const items = own.filter(t => stages.get(t.id) === n).sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0));
+      const names = [...new Set(items.map(t => t.request?.stage).filter((x): x is string => Boolean(x)))];
+      return { key: `${scope}:${n}`, n, name: names.length ? names.join(' · ') : null, request: scopes.size > 1 ? title : null, items, verified: items.filter(t => t.state === 'verified').length };
+    });
   });
 }
+const stageLabel = (g: StageGroup) => `${g.request ? `${g.request} · ` : ''}Stage ${g.n}${g.name ? ` · ${g.name}` : ''}`;
 
 /** Receipts as ordinary activity lines. The line itself names the worker or the person, so no raw account id is shown beside it. */
 function Receipts({ items, limit }: { items: ProjectWork['activity']['items']; limit?: number }) {
@@ -129,8 +136,8 @@ function Progress({ tasks, c }: { tasks: ProjectTaskView[]; c: HostedCapacity })
     <div className="hw-bar" role="progressbar" aria-label="Verified tickets" aria-valuemin={0} aria-valuemax={total} aria-valuenow={verified}>
       <span data-kind="verified" style={{ width: pct(verified) }}/><span data-kind="review" style={{ width: pct(review) }}/><span data-kind="working" style={{ width: pct(working) }}/></div>
     <p className="ws-faint hw-progress-legend">{[`${verified} verified`, review ? `${review} waiting for review` : '', working ? `${working} working` : ''].filter(Boolean).join(' · ')}</p>
-    {groups.length > 1 && <ol className="hw-stage-progress" aria-label="Progress by stage">{groups.map(g => <li key={g.n} data-done={g.verified === g.items.length}>
-      <span className="hw-stage-name">Stage {g.n}{g.name ? ` · ${g.name}` : ''}</span>{' '}<span className="hw-stage-count">{g.verified} of {g.items.length}</span>
+    {groups.length > 1 && <ol className="hw-stage-progress" aria-label="Progress by stage">{groups.map(g => <li key={g.key} data-done={g.verified === g.items.length}>
+      <span className="hw-stage-name">{stageLabel(g)}</span>{' '}<span className="hw-stage-count">{g.verified} of {g.items.length}</span>
       <span className="hw-bar hw-bar-small" aria-hidden="true"><span data-kind="verified" style={{ width: `${(100 * g.verified / g.items.length).toFixed(1)}%` }}/></span></li>)}</ol>}
   </div>;
 }
@@ -249,8 +256,8 @@ export function HostedBoard({ work, projectId, name, onChanged }: { work: Projec
   if (!tasks.length) return <div className="hw-board"><p className="projects-empty">No tickets yet.</p>{onChanged && <SplitRequest work={work} projectId={projectId} onChanged={onChanged}/>}</div>;
   return <section className="hw-board" aria-label="Tickets">
     {onChanged && <SplitRequest work={work} projectId={projectId} onChanged={onChanged}/>}
-    {groups.map(g => <div key={g.n} className="hw-stage" aria-label={`Stage ${g.n}`}>
-      <h3 className="ws-group-title">Stage {g.n}{g.name ? ` · ${g.name}` : ''} <span className="ws-faint">{g.verified} of {plural(g.items.length, 'ticket')} verified</span></h3>
+    {groups.map(g => <div key={g.key} className="hw-stage" aria-label={stageLabel(g)}>
+      <h3 className="ws-group-title">{stageLabel(g)} <span className="ws-faint">{g.verified} of {plural(g.items.length, 'ticket')} verified</span></h3>
       <ul className="hw-tickets">{g.items.map(t => {
         const reasons = whyWaiting(t, tasks, c, key), receipts = work.activity.items.filter(a => a.refId === t.id);
         const state = c.lost.some(l => l.taskId === t.id) ? 'needs-input' : t.state;
