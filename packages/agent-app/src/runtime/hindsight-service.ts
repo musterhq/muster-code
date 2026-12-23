@@ -306,7 +306,15 @@ export class HindsightService {
     });
     const tags = boundedTags(input.tags);
     const selectedBudget = budget(input.budget);
-    return this.call(request, input.signal, (signal) => client.recall({ ...scopeAuth(scope), query, types, budget: selectedBudget, maxTokens, tags, signal }));
+    return this.call(request, input.signal, async (signal) => {
+      try { return await client.recall({ ...scopeAuth(scope), query, types, budget: selectedBudget, maxTokens, tags, signal }); }
+      catch (error) {
+        // A person who has not saved anything yet has no bank: current Hindsight answers 404 "Bank ... not found". That is an empty
+        // memory, not a failed connection, so it must not mark the engine failed or read as an error in the Memory panel.
+        if ((error as { status?: unknown } | null)?.status === 404) return { bankId: this.core.hindsightBankId(scope), results: [] } as HindsightRecallResult;
+        throw error;
+      }
+    });
   }
 
   async reflect(input: HindsightReflectInput): Promise<HindsightReflectResult> {
