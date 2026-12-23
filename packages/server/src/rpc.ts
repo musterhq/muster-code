@@ -3,6 +3,7 @@
  * goes to the agent runtime after the role allowlist (policy.ts) and per-project checks (access.ts), and its result is narrowed to what
  * the caller may see. Turn-starting commands record who started the turn, which is how cost per person is attributed.
  */
+import { MAX_KEEP } from './store/pg-backup-admin.ts';
 import { randomUUID } from 'node:crypto';
 import type { Snapshot } from '../../agent-app/src/shared/protocol.ts';
 import { accessView, authorizeResource, canAccess, canSeeChat, canSeeProject, canWriteProject, filterOutput, indirectLookup, personalizeInput, plainId, PERSONAL_IDS, type AccessView } from './access.ts';
@@ -432,7 +433,7 @@ async function serverCommand(ctx: RpcContext, principal: Principal, command: str
         const backups = ctx.runtime?.running ? await (ctx.runtime.invoke('backups.status', {}) as Promise<{ settings: { enabled: boolean; intervalHours: number }; lastAt: string | null; lastError: string | null; running: boolean }>).catch(() => null) : null;
         const pg = ctx.pgBackups ? await ctx.pgBackups.status() : null, newest = pg?.backups.find(b => b.verified);
         return buildReadiness({ store: status.store, pgBackups: pg ? { count: pg.backups.length, newestVerifiedAt: newest?.createdAt ?? null, lastError: pg.lastError, pendingRestore: pg.pendingRestore?.name ?? null,
-          keyFilesMissing: pg.keys.saveSeparately.filter(k => !k.present).map(k => k.name), keep: pg.keep } : null, runtimeRunning: status.runtime === 'running', tls: status.tls, host: status.host, publicUrl: status.publicUrl, activeOwners: users.filter(u => u.role === 'owner' && u.status === 'active').length,
+          keyFilesMissing: pg.keys.saveSeparately.filter(k => !k.present).map(k => k.name), keep: pg.keep, schedule: { enabled: pg.schedule.enabled, intervalHours: pg.schedule.intervalHours, lastRunAt: pg.lastRunAt } } : null, runtimeRunning: status.runtime === 'running', tls: status.tls, host: status.host, publicUrl: status.publicUrl, activeOwners: users.filter(u => u.role === 'owner' && u.status === 'active').length,
           audit, policy: policy ? { status: policy.status, mode: policy.mode, rules: policy.rules.length, reason: policy.reason } : null,
           connectors: connectors.map(c => ({ name: c.name, enabled: c.enabled, state: c.health?.state ?? 'unknown', lastError: c.health?.lastError ?? null })),
           workers: workers ? workers.map(w => ({ name: w.name, status: w.status, revokedAt: w.revokedAt, expiresAt: w.expiresAt, lastSeen: w.lastSeen, sandbox: w.sandbox })) : null,
@@ -450,6 +451,17 @@ async function serverCommand(ctx: RpcContext, principal: Principal, command: str
         const hooks = { beforePrune: async (e: { name: string; sha256: string; createdAt: string; bytes: number }, why: string) => { await ctx.audit.append({ actor, action: 'backup.pg.prune', target: 'server', detail: { name: e.name, sha256: e.sha256, createdAt: e.createdAt, bytes: e.bytes, reason: why } }); } };
         if (command === 'server.backup.pg.status') return backups.status();
         if (command === 'server.backup.pg.settings') {
+          // `keep` and `schedule` may be sent together or alone; a request with neither is refused as before.
+          let pruned: unknown[] = [];
+          if (i.schedule !== undefined) {
+            const sch = i.schedule && typeof i.schedule === 'object' ? i.schedule as Record<string, unknown> : {};
+            if (i.keep !== undefined && !(typeof i.keep === 'number' && Number.isInteger(i.keep) && i.keep >= 1 && i.keep <= MAX_KEEP)) throw new PolicyError(`Keep must be a whole number from 1 to ${MAX_KEEP}.`, 400, 'bad-request');
+            const schedule = await backups.setSchedule(sch);
+            await ctx.audit.append({ actor, action: 'backup.pg.settings', target: 'server', detail: { schedule: { enabled: schedule.enabled, intervalHours: schedule.intervalHours, atHour: schedule.atHour } } });
+            if (i.keep !== undefined) pruned = (await backups.setKeep(i.keep as number, hooks)).pruned;
+            if (i.keep !== undefined) await ctx.audit.append({ actor, action: 'backup.pg.settings', target: 'server', detail: { keep: i.keep, pruned: pruned.length } });
+            return { keep: (await backups.status()).keep, pruned, schedule, status: await backups.status() };
+          }
           const keep = typeof i.keep === 'number' ? i.keep : Number.NaN;
           const result = await backups.setKeep(keep, hooks);
           await ctx.audit.append({ actor, action: 'backup.pg.settings', target: 'server', detail: { keep: result.keep, pruned: result.pruned.length } });

@@ -17,12 +17,13 @@ export interface ReadinessInput {
   /** Null when the runtime's backups cannot be read (the runtime is stopped). */
   backups: { enabled: boolean; intervalHours: number; lastAt: string | null; lastError: string | null; running: boolean } | null;
   /** PostgreSQL backups taken from this server (null/absent when it is not a PostgreSQL server). `keyFilesMissing` names key files this server does not have; it never carries a path. */
-  pgBackups?: { count: number; newestVerifiedAt: string | null; lastError: string | null; pendingRestore: string | null; keyFilesMissing: string[]; keep: number } | null;
+  pgBackups?: { count: number; newestVerifiedAt: string | null; lastError: string | null; pendingRestore: string | null; keyFilesMissing: string[]; keep: number; schedule?: { enabled: boolean; intervalHours: number; lastRunAt: string | null } } | null;
   now: number;
 }
 const LOOPBACK = new Set(['127.0.0.1', 'localhost', '::1']);
 /** A failure text can name a folder on the server; the page shows what went wrong, never where the server keeps its files. */
 const safe = (text: string): string => text.replace(/(?:[A-Za-z]:)?(?:[\\/][\w.@ -]+){2,}[\\/]?/g, '…').slice(0, 200);
+const HOUR = 3_600_000;
 const PLURAL = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 export function buildReadiness(input: ReadinessInput): ReadinessReport {
@@ -71,6 +72,13 @@ export function buildReadiness(input: ReadinessInput): ReadinessReport {
     else if (!pg.newestVerifiedAt) add('database-backup', 'PostgreSQL backup', 'warn', 'No verified PostgreSQL backup yet. Take one in Settings › Server backups, then test a restore on a spare database.');
     else if (input.now - Date.parse(pg.newestVerifiedAt) > 2 * 86_400_000) add('database-backup', 'PostgreSQL backup', 'warn', `The newest verified PostgreSQL backup is from ${new Date(pg.newestVerifiedAt).toISOString().slice(0, 16).replace('T', ' ')} UTC, more than two days ago.`);
     else add('database-backup', 'PostgreSQL backup', 'ok', `${PLURAL(pg.count, 'backup')} on disk (newest verified ${new Date(pg.newestVerifiedAt).toISOString().slice(0, 16).replace('T', ' ')} UTC); the newest ${pg.keep} verified are kept.${pg.pendingRestore ? ' One is marked for restore.' : ''}`);
+    // Automatic backups are off unless an administrator turns them on, so a hosted server that never did has no backup unless someone remembers.
+    const sch = pg?.schedule;
+    if (sch) {
+      if (!sch.enabled) add('backup-schedule', 'Automatic PostgreSQL backups', 'warn', 'Automatic PostgreSQL backups are off. Turn them on in Settings › Server backups so the database is backed up without anyone having to remember.');
+      else if (!sch.lastRunAt || input.now - Date.parse(sch.lastRunAt) > 2 * sch.intervalHours * HOUR) add('backup-schedule', 'Automatic PostgreSQL backups', 'warn', `Automatic backups are on (every ${PLURAL(sch.intervalHours, 'hour')}) but ${sch.lastRunAt ? `the last backup is older than two intervals (${new Date(sch.lastRunAt).toISOString().slice(0, 16).replace('T', ' ')} UTC)` : 'none has been made yet'}.`);
+      else add('backup-schedule', 'Automatic PostgreSQL backups', 'ok', `On, every ${PLURAL(sch.intervalHours, 'hour')}.`);
+    }
     // The dump never holds the secret key or the chain anchors, so a backup alone cannot rebuild this server. This stays a warning until the operator has stored them elsewhere.
     add('backup-keys', 'Key material for restore', 'warn', `Key material is not included in backups: the secret key and the two chain anchor files must be saved separately.${pg?.keyFilesMissing.length ? ` This server does not currently have: ${pg.keyFilesMissing.join(', ')}.` : ''} Without the original key a restored server cannot read its secrets or verify its audit log.`);
   }

@@ -123,7 +123,7 @@ export class MusterServer {
     this.secrets = new ServerSecrets(this.store, this.box);
     this.audit = openAuditLog(this.store, this.paths, secret);
     const location = databaseLocation(this.paths, this.options.config);
-    if (location !== this.paths.db) this.pgBackups = new PgBackups({ url: location, dir: process.env.MUSTER_SERVER_BACKUP_DIR || join(this.paths.dir, 'backups', 'postgres'), keyFingerprint: keyFingerprint(secret), keep: Number(process.env.MUSTER_SERVER_BACKUP_KEEP) || undefined, keys: [
+    if (location !== this.paths.db) this.pgBackups = new PgBackups({ url: location, dir: process.env.MUSTER_SERVER_BACKUP_DIR || join(this.paths.dir, 'backups', 'postgres'), keyFingerprint: keyFingerprint(secret), keep: Number(process.env.MUSTER_SERVER_BACKUP_KEEP) || undefined, scheduleIntervalHours: Number(process.env.MUSTER_SERVER_BACKUP_INTERVAL_HOURS) || undefined, jitterMs: process.env.MUSTER_SERVER_BACKUP_JITTER_MS ? Number(process.env.MUSTER_SERVER_BACKUP_JITTER_MS) : undefined, keys: [
       { name: 'keys/secret.key', why: 'Decrypts stored secrets and signs both chains. Without it a restore cannot read secrets or verify the audit log.', path: this.paths.key },
       { name: 'keys/audit-chain.keyed-from', why: 'Where the signed audit chain starts; restore refuses a plain chain after it.', path: this.paths.auditAnchor },
       { name: 'keys/receipt-chain.keyed-from', why: 'Where the signed receipt chain starts.', path: this.paths.receiptAnchor }] });
@@ -206,6 +206,7 @@ export class MusterServer {
     writeFileSync(this.paths.pid, String(process.pid), { mode: 0o600 });
     await this.writeStatus();
     this.statusTimer = setInterval(() => { void this.writeStatus(); void this.accounts.resumePendingRemovals().catch(() => undefined); }, 30_000); this.statusTimer.unref();
+    this.startScheduledBackups();
     this.log(`listening on ${this.url} (data ${this.paths.dir})`);
     return this.url;
   }
@@ -221,7 +222,17 @@ export class MusterServer {
     this.schedulePush();
   }
 
+  /** Automatic PostgreSQL backups (off unless an administrator turns them on, or MUSTER_SERVER_BACKUP_INTERVAL_HOURS is set). Every entry is written by `system`. */
+  private startScheduledBackups(): void {
+    const audit = (action: string, detail: Record<string, unknown>) => this.audit.append({ actor: 'system', action, target: 'server', detail }).then(() => undefined);
+    this.pgBackups?.startSchedule({
+      beforePrune: (e, why) => audit('backup.pg.prune', { name: e.name, sha256: e.sha256, createdAt: e.createdAt, bytes: e.bytes, reason: why }),
+      onScheduled: (made, pruned) => audit('backup.pg.scheduled', { name: made.name, bytes: made.bytes, sha256: made.sha256, pruned: pruned.map(p => p.name) }),
+      onFailed: message => { this.log(`scheduled PostgreSQL backup failed: ${message}`); return audit('backup.pg.failed', { error: message, scheduled: true }); } });
+  }
+
   async stop(): Promise<void> {
+    this.pgBackups?.stopSchedule();
     if (this.statusTimer) clearInterval(this.statusTimer);
     this.agents?.closeAll(); this.notifications?.dispose();
     for (const c of this.clients) c.conn.close(1001, 'server stopping');
