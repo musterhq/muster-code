@@ -256,6 +256,7 @@ Boundaries:
 | [MUS-SPEC-13-1277A](13-muster-server.md#mus-spec-13-1277a) | Over the real server's own HTTP door, a worker's file downloads with a signed-in cookie and once with a phone link, a stranger and an unsigned request get nothing, and both downloads are audited. | [`the real server door: a worker attaches a file, a signed-in person and a phone link download the same bytes, and a stranger gets nothing`](../../../packages/server/tests/hosted-outputs-http-1277.test.ts) |
 | [MUS-SPEC-13-1278A](13-muster-server.md#mus-spec-13-1278a) | Opening a hosted ticket by id alone (sidebar, Tasks tab, Inbox) shows the PostgreSQL ticket for the people who may read its project and nothing for anyone else. | [`Hosted ticket page: paperclip.task with only an id returns the PostgreSQL ticket in the page shape, for the people who may read it`](../../../packages/server/tests/hosted-ticket-detail-1278.test.ts) |
 | [MUS-SPEC-13-1278B](13-muster-server.md#mus-spec-13-1278b) | A hosted ticket owned by a person shows that person's name to everyone else and "You" only to its owner, on the ticket page and in the task lists. | [`Hosted ticket owner: a ticket owned by a person carries their name for everyone else and "You" for them`](../../../packages/server/tests/hosted-ticket-detail-1278.test.ts) |
+| [MUS-SPEC-13-1278C](13-muster-server.md#mus-spec-13-1278c) | A member's Outputs and Activity lists, sidebar badge and one project's spend answer from the hosted projects they may read, with nothing from the desktop runtime; a project or list they may not read stays refused. | [`Hosted project views for members: Outputs, Activity, badge and one project's spend answer from the projects they may read, never from the desktop runtime`](../../../packages/server/tests/hosted-ticket-detail-1278.test.ts) |
 | [MUS-SPEC-13-1258A](13-muster-server.md#mus-spec-13-1258a) | Settings › Server: an administrator can run a readiness check that reports runtime, storage, owner, HTTPS, audit log, tool rules, channels, workers and backups, each as ok, warn or fail with a plain sentence. | [`Readiness: an administrator gets one ok, warn or fail line for runtime, storage, owner, HTTPS, audit log, tool rules, channels, workers and backups`](../../../packages/server/tests/readiness-1258.test.ts) |
 | [MUS-SPEC-13-1258B](13-muster-server.md#mus-spec-13-1258b) | Members and viewers cannot run the readiness check. | [`Readiness: members and viewers are refused`](../../../packages/server/tests/readiness-1258.test.ts) |
 | [MUS-SPEC-13-1258C](13-muster-server.md#mus-spec-13-1258c) | The readiness answer carries no file path, key, token or connector secret. | [`Readiness: the answer carries no file path, key, token or secret`](../../../packages/server/tests/readiness-1258.test.ts) |
@@ -2327,7 +2328,7 @@ Boundaries:
 - Test: `packages/server/tests/hosted-snapshot-1257.test.ts::Hosted project snapshot: tickets, worker Roster, live work, review Inbox rows and badge come from the server's tickets`
 - Environment: A real temporary PostgreSQL cluster, the real dispatch code and the server's command dispatcher; the desktop runtime is a stub that answers the way it does for a project with no desktop tickets.
 - Known gaps: A dismissed or snoozed Inbox row of a hosted ticket is not remembered by the badge (the desktop keeps that per person on the desktop runtime).
-- Evidence: local; tests/hosted-snapshot-1257.test.ts (real temporary PostgreSQL); exit 0; 7 passed, 0 failed, 0 skipped; commit 3ceb75bf480ff72fa1b0429f903e623703a88482
+- Evidence: local; tests/hosted-snapshot-1257.test.ts (real temporary PostgreSQL); exit 0; 7 passed, 0 failed, 0 skipped; commit af9848249a18a51890736cd1006c028ee9a4e9b2
 
 <a id="mus-spec-13-1257b"></a>
 #### MUS-SPEC-13-1257B: Hosted receipts reach the Ledger and the cost report
@@ -2356,7 +2357,7 @@ Boundaries:
 
 - Precondition: Two hosted projects with tickets, workers and receipts; a member granted one.
 - Action: The member reads the snapshot, the ledger and the cost report of each project, and asks for the Outputs and Activity lists and the badge.
-- Expected result: Only the granted project's rows appear; the other project's tickets, worker, runs and receipts appear nowhere, the granted project's cost report carries its workers' receipts, asking for the other project's is refused, and the Outputs and Activity lists and the badge (server-wide reads) stay closed to a member as before.
+- Expected result: Only the granted project's rows appear; the other project's tickets, worker, runs and receipts appear nowhere, the granted project's cost report carries its workers' receipts, asking for the other project's is refused, and the Outputs and Activity lists and the badge answer from the granted project alone (13-1278C), with nothing of the other project in them.
 - Test: `packages/server/tests/hosted-snapshot-1257.test.ts::Hosted snapshot: a member sees only the hosted projects they were granted`
 - Environment: As above.
 - Known gaps: None known.
@@ -3141,3 +3142,14 @@ Boundaries:
 - Environment: Real dispatcher over a real PostgreSQL 14 cluster; the desktop runtime is a stub.
 - Known gaps: The creator label on the first thread line still reads "You" for hosted tickets.
 - Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/hosted-ticket-detail-1278.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 2 passed, 0 failed, 0 skipped; commit 1c343d5c5e63a493b81e37b0cb1c111ef48d9c77
+
+<a id="mus-spec-13-1278c"></a>
+#### MUS-SPEC-13-1278C: A member's project views come from the projects they may read
+
+- Precondition: Two PostgreSQL projects with finished tickets and worker receipts, a desktop runtime that holds a row and badge counts of its own, an administrator, a member granted one project, and a member with no grant.
+- Action: Each asks for the Outputs list, the Activity list, the badge and a project's dashboard (spend); the member also asks for the other project's dashboard, a dashboard with no project, and the routines list.
+- Expected result: The administrator still gets the desktop runtime's own rows with the hosted ones; the granted member gets only the granted project's rows and an empty badge; the member with no grant gets empty lists; the granted project's spend is its workers' receipts; the other project's dashboard, a dashboard with no project and the routines list are refused as server-wide data or no access.
+- Test: `packages/server/tests/hosted-ticket-detail-1278.test.ts::Hosted project views for members: Outputs, Activity, badge and one project's spend answer from the projects they may read, never from the desktop runtime`
+- Environment: Real dispatcher and policy over a real PostgreSQL 14 cluster; the desktop runtime is a stub that returns a marked row and counts so a leak shows.
+- Known gaps: Only on a server with PostgreSQL task storage; without it the three reads stay administrator-only. A member's badge counts hosted work only, not their desktop chats.
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/hosted-ticket-detail-1278.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 3 passed, 0 failed, 0 skipped; commit af9848249a18a51890736cd1006c028ee9a4e9b2
