@@ -515,7 +515,7 @@ test('C16: the importer writes no "Edited…" or "Task: todo → …" entries in
   const ws=await h.service.invoke('paperclip.snapshot',{});
   for(const task of ws.tasks.filter(x=>x.projectId===h.oss.id)){
     const detail=await h.service.invoke('paperclip.task',{id:task.id});
-    assert.deepEqual(detail.comments.filter(c=>!c.id.startsWith('pc:')),[],`${task.key}: only imported comments`);
+    assert.deepEqual(detail.comments.filter(c=>!c.id.startsWith('pc:')&&!c.id.startsWith('delegation:')),[],`${task.key}: only imported comments (delegation notices are derived when the thread is read, never written by the importer)`);
   }
 });
 
