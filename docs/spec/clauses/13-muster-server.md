@@ -2345,7 +2345,7 @@ Boundaries:
 - Test: `packages/server/tests/hosted-hardening-1262.test.ts::concurrent worker claims never exceed one person's active-ticket cap`
 - Environment: A real temporary PostgreSQL cluster and the real claim path; the cap is enforced inside the claim transaction under a per-person advisory lock.
 - Known gaps: The cap counts a person's leases across projects; a person (not a worker) claiming their own ticket directly is not capped.
-- Evidence: UNVERIFIED
+- Evidence: local; tests/hosted-hardening-1262.test.ts (real temporary PostgreSQL, concurrency 1); exit 0; 6 passed, 0 failed, 0 skipped; commit de2d4fe3ba182ef3d7989df22637e8d368f2938d
 
 <a id="mus-spec-13-1262b"></a>
 #### MUS-SPEC-13-1262B: A person at their cap does not block another person's tickets
@@ -2356,7 +2356,7 @@ Boundaries:
 - Test: `packages/server/tests/hosted-hardening-1262.test.ts::a person at their cap waits without blocking another person's ticket`
 - Environment: A real temporary PostgreSQL cluster and the real claim path.
 - Known gaps: None known.
-- Evidence: UNVERIFIED
+- Evidence: local; tests/hosted-hardening-1262.test.ts (real temporary PostgreSQL, concurrency 1); exit 0; 6 passed, 0 failed, 0 skipped; commit de2d4fe3ba182ef3d7989df22637e8d368f2938d
 
 <a id="mus-spec-13-1263a"></a>
 #### MUS-SPEC-13-1263A: A project board is bounded
@@ -2367,7 +2367,7 @@ Boundaries:
 - Test: `packages/server/tests/hosted-hardening-1262.test.ts::a project board refuses tickets beyond its limit`
 - Environment: A real temporary PostgreSQL cluster; the board is filled by seeding the history table the way real writes do.
 - Known gaps: The limit counts every ticket in the project, whatever its state. It is a fixed constant, not yet a setting.
-- Evidence: UNVERIFIED
+- Evidence: local; tests/hosted-hardening-1262.test.ts (real temporary PostgreSQL, concurrency 1); exit 0; 6 passed, 0 failed, 0 skipped; commit de2d4fe3ba182ef3d7989df22637e8d368f2938d
 
 <a id="mus-spec-13-1263b"></a>
 #### MUS-SPEC-13-1263B: The ticket list is paged and a page never hides readiness
@@ -2378,7 +2378,7 @@ Boundaries:
 - Test: `packages/server/tests/hosted-hardening-1262.test.ts::the ticket list is paged by a cursor and readiness is right across pages`
 - Environment: A real temporary PostgreSQL cluster and the real list command.
 - Known gaps: A board under the page size answers exactly as before (items and truncated false, no cursor).
-- Evidence: UNVERIFIED
+- Evidence: local; tests/hosted-hardening-1262.test.ts (real temporary PostgreSQL, concurrency 1); exit 0; 6 passed, 0 failed, 0 skipped; commit de2d4fe3ba182ef3d7989df22637e8d368f2938d
 
 <a id="mus-spec-13-1263c"></a>
 #### MUS-SPEC-13-1263C: Ready work beyond the first page is still dispatched first
@@ -2389,7 +2389,7 @@ Boundaries:
 - Test: `packages/server/tests/hosted-hardening-1262.test.ts::an urgent ticket beyond the first page is claimed first`
 - Environment: A real temporary PostgreSQL cluster and the real claim path.
 - Known gaps: This guards the existing indexed claim path; it passed before the board limit was added.
-- Evidence: UNVERIFIED
+- Evidence: local; tests/hosted-hardening-1262.test.ts (real temporary PostgreSQL, concurrency 1); exit 0; 6 passed, 0 failed, 0 skipped; commit de2d4fe3ba182ef3d7989df22637e8d368f2938d
 
 <a id="mus-spec-13-1264a"></a>
 #### MUS-SPEC-13-1264A: The worker list is paged
@@ -2400,7 +2400,7 @@ Boundaries:
 - Test: `packages/server/tests/hosted-hardening-1262.test.ts::the worker list is paged and stays admin only`
 - Environment: A real temporary PostgreSQL cluster and the real command dispatcher.
 - Known gaps: The list stays an array; the cursor is the id of the last worker received.
-- Evidence: UNVERIFIED
+- Evidence: local; tests/hosted-hardening-1262.test.ts (real temporary PostgreSQL, concurrency 1); exit 0; 6 passed, 0 failed, 0 skipped; commit de2d4fe3ba182ef3d7989df22637e8d368f2938d
 
 <a id="mus-spec-13-1265a"></a>
 #### MUS-SPEC-13-1265A: A phone connects to live events with a short-lived single-use ticket
@@ -2411,7 +2411,7 @@ Boundaries:
 - Test: `packages/server/tests/events-ticket-1265.test.ts::a ticket opens exactly one events connection`
 - Environment: A real server on a loopback port with the real upgrade handler.
 - Known gaps: Tickets are kept in the memory of one server process; a restart voids every unused ticket, which only costs a new request.
-- Evidence: UNVERIFIED
+- Evidence: local; tests/events-ticket-1265.test.ts (real server on a loopback port); exit 0; 2 passed, 0 failed, 0 skipped; commit de2d4fe3ba182ef3d7989df22637e8d368f2938d
 
 <a id="mus-spec-13-1265b"></a>
 #### MUS-SPEC-13-1265B: A ticket cannot be replayed, widened or used after its credential is gone
@@ -2422,7 +2422,7 @@ Boundaries:
 - Test: `packages/server/tests/events-ticket-1265.test.ts::an expired, revoked or foreign-origin ticket is refused and a ticket is no credential`
 - Environment: A real server on a loopback port; expiry uses an injected clock on the ticket store.
 - Known gaps: None known.
-- Evidence: UNVERIFIED
+- Evidence: local; tests/events-ticket-1265.test.ts (real server on a loopback port); exit 0; 2 passed, 0 failed, 0 skipped; commit de2d4fe3ba182ef3d7989df22637e8d368f2938d
 
 <a id="mus-spec-13-1265c"></a>
 #### MUS-SPEC-13-1265C: The phone asks for a fresh ticket on every connection and never puts its token in the address
@@ -2433,4 +2433,4 @@ Boundaries:
 - Test: `packages/mobile/tests/hosted-events.test.ts::each connection uses a fresh ticket and the token never appears in the address`
 - Environment: The phone app's own test runner with a fake socket and fake requests.
 - Known gaps: The phone app's hosted data still refreshes by requests; this is the live channel it connects when events are wanted.
-- Evidence: UNVERIFIED
+- Evidence: local; packages/mobile tests/hosted-events.test.ts (jest, fake socket); exit 0; 2 passed, 0 failed, 0 skipped; commit de2d4fe3ba182ef3d7989df22637e8d368f2938d
