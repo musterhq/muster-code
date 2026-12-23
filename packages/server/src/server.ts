@@ -68,6 +68,8 @@ export interface StartOptions {
   noRuntime?: boolean;
   /** Tests only: the clock the events tickets are timed by. */
   eventsTicketClock?: () => number;
+  /** Tests only: the clock and the look interval of the automatic PostgreSQL backup timer, so a soak can run eight hours of schedule in seconds. */
+  backupClock?: () => number; backupTickMs?: number;
 }
 
 export class MusterServer {
@@ -123,7 +125,7 @@ export class MusterServer {
     this.secrets = new ServerSecrets(this.store, this.box);
     this.audit = openAuditLog(this.store, this.paths, secret);
     const location = databaseLocation(this.paths, this.options.config);
-    if (location !== this.paths.db) this.pgBackups = new PgBackups({ url: location, dir: process.env.MUSTER_SERVER_BACKUP_DIR || join(this.paths.dir, 'backups', 'postgres'), keyFingerprint: keyFingerprint(secret), keep: Number(process.env.MUSTER_SERVER_BACKUP_KEEP) || undefined, scheduleIntervalHours: Number(process.env.MUSTER_SERVER_BACKUP_INTERVAL_HOURS) || undefined, jitterMs: process.env.MUSTER_SERVER_BACKUP_JITTER_MS ? Number(process.env.MUSTER_SERVER_BACKUP_JITTER_MS) : undefined, keys: [
+    if (location !== this.paths.db) this.pgBackups = new PgBackups({ url: location, dir: process.env.MUSTER_SERVER_BACKUP_DIR || join(this.paths.dir, 'backups', 'postgres'), keyFingerprint: keyFingerprint(secret), ...(this.options.backupClock ? { now: this.options.backupClock } : {}), ...(this.options.backupTickMs ? { tickMs: this.options.backupTickMs } : {}), keep: Number(process.env.MUSTER_SERVER_BACKUP_KEEP) || undefined, scheduleIntervalHours: Number(process.env.MUSTER_SERVER_BACKUP_INTERVAL_HOURS) || undefined, jitterMs: process.env.MUSTER_SERVER_BACKUP_JITTER_MS ? Number(process.env.MUSTER_SERVER_BACKUP_JITTER_MS) : undefined, keys: [
       { name: 'keys/secret.key', why: 'Decrypts stored secrets and signs both chains. Without it a restore cannot read secrets or verify the audit log.', path: this.paths.key },
       { name: 'keys/audit-chain.keyed-from', why: 'Where the signed audit chain starts; restore refuses a plain chain after it.', path: this.paths.auditAnchor },
       { name: 'keys/receipt-chain.keyed-from', why: 'Where the signed receipt chain starts.', path: this.paths.receiptAnchor }] });
