@@ -95,6 +95,9 @@ Boundaries:
 | [MUS-SPEC-08-911I](08-git-changes-and-review.md#mus-spec-08-911i) | Every shell, the terminal and Muster’s own git carry the setup, and nothing secret is written. | [`agent shells, the terminal and Muster’s own git carry the account setup, and no token or change to the person’s git config is written`](../../../packages/agent-app/tests/git-shell-accounts-911.test.ts) |
 | [MUS-SPEC-08-911J](08-git-changes-and-review.md#mus-spec-08-911j) | With no account that can reach the repository, the person’s own credential helpers decide as they would without Muster. | [`when no signed-in account can reach the repository, the person’s own credential helper still decides, and a typed password is still theirs to keep`](../../../packages/agent-app/tests/git-shell-accounts-911.test.ts) |
 | [MUS-SPEC-08-1245A](08-git-changes-and-review.md#mus-spec-08-1245a) | Its top is the lowest of the header and any visible notice above the transcript, plus a small gap, so the pill never covers notice text. | [`the summary card sits below a notice between the header and the transcript, not on its text`](../../../packages/agent-app/tests/summary-top-banner-1245.test.ts) |
+| [MUS-SPEC-08-1278A](08-git-changes-and-review.md#mus-spec-08-1278a) | The pill totals equal the lines added and removed, the diff has one hunk per edit, every removed line is shown, and every kept line of the file is in the model. | [`an edited file of 64 KB to 512 KB and past: the pill, every hunk, every kept line and every removed line are all there`](../../../packages/agent-app/tests/big-files-512-1278.test.ts) |
+| [MUS-SPEC-08-1278B](08-git-changes-and-review.md#mus-spec-08-1278b) | Up to the budget the whole file is shown as added and the pill counts every line. Past it the kept rows are the first whole lines of the file, the count equals the lines shown, and the change is flagged as cut. | [`a new file of more than 4,000 lines opens complete (it was "changed too much" before); past the 512 KB patch budget the cut is on a line and is flagged`](../../../packages/agent-app/tests/big-files-512-1278.test.ts) |
+| [MUS-SPEC-08-1278C](08-git-changes-and-review.md#mus-spec-08-1278c) | Add-only, remove-only and a block insert are one hunk each with the right line counts; the file where every line differs returns no hunks so the viewer falls back to the Changes list. | [`only-added, only-removed and a block inserted into a big file are one hunk each however long; a file rewritten line by line still falls back to Changes`](../../../packages/agent-app/tests/big-files-512-1278.test.ts) |
 
 ### Refs, dash-named files and submodules
 
@@ -903,3 +906,39 @@ Boundaries:
 - Environment: Node test of the pure placement rule.
 - Known gaps: Pixel placement is confirmed in the isolated app at 390px and 1280px.
 - Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/summary-top-banner-1245.test.ts; exit 0; 1 passed, 0 failed, 0 skipped; commit 202ce256ccb9f27c2efa0f6522dbbbdf649dd868
+
+### Big files to 512 KB and past (1278)
+
+<a id="mus-spec-08-1278a"></a>
+#### MUS-SPEC-08-1278A: An edited file of 64 KB to 512 KB-plus: the pill, every hunk and every kept and removed line are there
+
+- Precondition: An agent edit to a file of 64, 256, 512 and 513 KB: several lines removed, several added, spread through the file.
+- Action: Build the turn file changes, the changed-files pill and the inline diff model with the real pipeline.
+- Expected result: The pill totals equal the lines added and removed, the diff has one hunk per edit, every removed line is shown, and every kept line of the file is in the model.
+- Test: `packages/agent-app/tests/big-files-512-1278.test.ts::an edited file of 64 KB to 512 KB and past: the pill, every hunk, every kept line and every removed line are all there`
+- Environment: Node 24 on macOS, real worker and real pipeline, no mocked engine.
+- Known gaps: Measured model builds: 2 ms at 64 KB, 6 ms at 256 KB, 11 ms at 512 KB and 11 ms at 513 KB. Node, not the DOM or a real browser.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/big-files-512-1278.test.ts; exit 0; 5 passed, 0 failed, 0 skipped; commit 291b33fc04487b48aafee2147238ea6d0d252840
+
+<a id="mus-spec-08-1278b"></a>
+#### MUS-SPEC-08-1278B: A new file of more than 4,000 lines opens complete; past the 512 KB patch budget the cut is on a line and flagged
+
+- Precondition: A file created by the agent at 64, 256 and 512 KB (over 4,000 lines at 256 KB), and one over the 512 KB budget.
+- Action: Build the file change and the inline diff.
+- Expected result: Up to the budget the whole file is shown as added and the pill counts every line. Past it the kept rows are the first whole lines of the file, the count equals the lines shown, and the change is flagged as cut.
+- Test: `packages/agent-app/tests/big-files-512-1278.test.ts::a new file of more than 4,000 lines opens complete (it was "changed too much" before); past the 512 KB patch budget the cut is on a line and is flagged`
+- Environment: Node 24 on macOS, real worker and real pipeline, no mocked engine.
+- Known gaps: Defect found and fixed: before, a new file of more than 4,000 lines made the hunk finder give up and the inline diff said it changed too much. Red was reproduced, then green with the fix in commit 291b33fc. Past the 512 KB patch budget the diff is cut by design and flagged, not complete.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/big-files-512-1278.test.ts; exit 0; 5 passed, 0 failed, 0 skipped; commit 291b33fc04487b48aafee2147238ea6d0d252840
+
+<a id="mus-spec-08-1278c"></a>
+#### MUS-SPEC-08-1278C: Only-added, only-removed and a block inserted into a big file are one hunk each; a rewrite line by line still falls back to Changes
+
+- Precondition: A 256 KB file, plus a block of roughly 4,500 lines inserted into it, and a file where every line differs.
+- Action: Compute the hunks.
+- Expected result: Add-only, remove-only and a block insert are one hunk each with the right line counts; the file where every line differs returns no hunks so the viewer falls back to the Changes list.
+- Test: `packages/agent-app/tests/big-files-512-1278.test.ts::only-added, only-removed and a block inserted into a big file are one hunk each however long; a file rewritten line by line still falls back to Changes`
+- Environment: Node 24 on macOS, real worker and real pipeline, no mocked engine.
+- Known gaps: Measured: the 5,000-line insert takes 4 ms. The fallback for a full rewrite stays by design and is not a complete inline diff.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/big-files-512-1278.test.ts; exit 0; 5 passed, 0 failed, 0 skipped; commit 291b33fc04487b48aafee2147238ea6d0d252840
+
