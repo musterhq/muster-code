@@ -5,7 +5,7 @@ import { PolicyError } from '../policy.ts';
 import type { Principal } from '../auth/accounts.ts';
 import { hashSecret, newSecret, parseDuration } from '../auth/tokens.ts';
 import type { HostedTasks } from './hosted-tasks.ts';
-import { PER_PERSON_ACTIVE } from './task-leases.ts';
+import { CRASH_RETRY_DUE_SQL, PER_PERSON_ACTIVE } from './task-leases.ts';
 
 /**
  * Hosted execution workers (PostgreSQL task path only).
@@ -297,7 +297,7 @@ export class HostedWorkers {
           AND NOT EXISTS (SELECT 1 FROM hosted_task_projects hp WHERE hp.org_id=l.org_id AND hp.project_id=l.project_id AND hp.paused)
           AND NOT EXISTS (SELECT 1 FROM unnest(l.deps) d WHERE NOT EXISTS (SELECT 1 FROM hosted_task_latest v
             WHERE v.org_id=l.org_id AND v.project_id=l.project_id AND v.task_id=d::uuid AND v.state='verified'))
-          AND (s.task_id IS NULL OR s.completed OR (s.ack_id IS NULL AND s.expires_at<=clock_timestamp() AND (s.revision<>l.revision OR s.attempts<5)))
+          AND (s.task_id IS NULL OR s.completed OR (s.ack_id IS NULL AND s.expires_at<=clock_timestamp() AND (s.revision<>l.revision OR s.attempts<5)) OR ${CRASH_RETRY_DUE_SQL})
           -- A lease that ran out (even an accepted one) is not being worked, so it does not count against the requester's active cap.
           AND (SELECT count(*) FROM hosted_task_leases a JOIN hosted_task_latest al ON al.org_id=a.org_id AND al.project_id=a.project_id AND al.task_id=a.task_id
                WHERE al.creator=l.creator AND NOT a.completed AND a.expires_at>clock_timestamp()) < $4

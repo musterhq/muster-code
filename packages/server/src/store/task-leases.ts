@@ -13,12 +13,29 @@ CREATE TABLE IF NOT EXISTS hosted_task_leases (
   PRIMARY KEY(org_id,project_id,task_id),
   FOREIGN KEY(org_id,project_id,task_id,revision) REFERENCES hosted_task_history
 );
-CREATE INDEX IF NOT EXISTS hosted_task_active ON hosted_task_leases(org_id,project_id) WHERE NOT completed;`;
+CREATE INDEX IF NOT EXISTS hosted_task_active ON hosted_task_leases(org_id,project_id) WHERE NOT completed;
+-- Each automatic retry of a run that stopped reporting, kept because the next lease replaces the one that ran out. Append-only history for the ticket thread.
+CREATE TABLE IF NOT EXISTS hosted_task_retries (
+  org_id uuid NOT NULL, project_id text NOT NULL, task_id uuid NOT NULL, revision integer NOT NULL, attempt integer NOT NULL,
+  previous_lease uuid NOT NULL, lease_id uuid NOT NULL, actor text NOT NULL, reason text NOT NULL, at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  PRIMARY KEY(org_id,project_id,task_id,lease_id)
+);`;
 
 /** A project runs at most this many leases at once, whatever its workers' own slots add up to. */
 export const PROJECT_DISPATCH_LIMIT = 2;
 /** One person's tickets run at most this many leases at once, across every project and worker. */
 export const PER_PERSON_ACTIVE = 3;
+/**
+ * A run that was accepted and then stopped reporting (the worker crashed or lost its connection) is handed to the same worker again, at most this many
+ * runs in all, waiting longer each time. After that the ticket waits for a person, as before. The caps and the lease fencing apply to a retry exactly
+ * as to a first claim: it is a claim, taken only when the project and the person have a free slot.
+ */
+export const CRASH_RUNS_MAX = 3;
+/** Seconds to wait after the lease ran out before run 2, and before run 3. */
+export const CRASH_BACKOFF_SECONDS = [30, 120] as const;
+/** The same test in SQL for the worker's candidate query (`s` is the lease row, `l` the ticket's newest revision). */
+export const CRASH_RETRY_DUE_SQL = `(s.ack_id IS NOT NULL AND s.revision=l.revision AND s.attempts<${CRASH_RUNS_MAX} AND s.expires_at<=clock_timestamp()
+  AND s.expires_at+(ARRAY[${CRASH_BACKOFF_SECONDS.join(',')}])[s.attempts]*interval '1 second'<=clock_timestamp())`;
 type Scope = [string,string];
 type Input = Record<string,unknown>;
 export type DispatchResult =
@@ -82,7 +99,17 @@ export async function dispatchLease(db:PoolClient, scope:Scope, task:ProjectTask
     expiresAt:row.expires_at.toISOString(), revision:task.revision,
   });
   if (action==='claim') {
-    if (current?.ack_id && !current.completed) return conflict('Already accepted; cannot retry.');
+    // An accepted run that ran out (the worker stopped reporting) may be retried a bounded number of times; one still held, or out of retries, may not.
+    const crashed = !!current?.ack_id && !current.completed && current.expired;
+    if (current?.ack_id && !current.completed && !crashed) return conflict('Already accepted; cannot retry.');
+    if (crashed) {
+      if (current.revision!==task.revision) return conflict('Already accepted; cannot retry.');
+      if (current.attempts>=CRASH_RUNS_MAX) return conflict('Retry limit reached; the ticket needs a person.');
+      if (current.attempts>=1 && (await db.query(`SELECT $1::timestamptz+$2::int*interval '1 second'>clock_timestamp() AS wait`,[current.expires_at,CRASH_BACKOFF_SECONDS[current.attempts-1]!])).rows[0].wait)
+        return conflict('Crash retry backoff.');
+      if (binding.startsWith('worker:') && (await db.query(`SELECT 1 FROM hosted_workers w WHERE w.id=$1 AND w.status='active' AND w.revoked_at IS NULL AND w.expires_at>clock_timestamp()`,[binding.slice(7)])).rowCount===0)
+        return conflict('The worker is paused or revoked; the ticket needs a person.');
+    }
     // A finished lease belongs to an earlier revision: after a reviewer sends the task back, a new run may claim it.
     if (current && !current.completed && !current.expired) {
       if (current.credential===binding && current.claim_id===request) return result(current);
@@ -115,6 +142,8 @@ export async function dispatchLease(db:PoolClient, scope:Scope, task:ProjectTask
       ON CONFLICT(org_id,project_id,task_id) DO UPDATE SET revision=excluded.revision,lease_id=excluded.lease_id,
       credential=excluded.credential,actor=excluded.actor,claim_id=excluded.claim_id,attempts=excluded.attempts,
       expires_at=excluded.expires_at,deadline=excluded.deadline,ack_id=NULL,heartbeat_id=NULL,completed=false RETURNING *`,[...args,task.revision,randomUUID(),binding,actor,request,attempts])).rows[0];
+    if (crashed) await db.query(`INSERT INTO hosted_task_retries(org_id,project_id,task_id,revision,attempt,previous_lease,lease_id,actor,reason) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+      [...args,task.revision,attempts,current.lease_id,row.lease_id,actor,'The worker stopped reporting during the run (its lease ran out).']);
     return result(row);
   }
   if (!current || current.actor!==actor || current.credential!==binding || current.lease_id!==input.leaseId ||
