@@ -23,6 +23,7 @@ import { RunConnectedServices } from './mcp-hosted/wire.ts';
 import { ToolPolicy } from './tool-policy.ts';
 import { NotificationBridge } from './connectors/notify.ts';
 import { acceptUpgrade, type WsConnection } from './net/ws.ts';
+import { EventsTickets } from './net/events-ticket.ts';
 import { PolicyError, readTeamPolicy, ROLE_RANK } from './policy.ts';
 import { dispatch, grant, viewFor, type RpcContext } from './rpc.ts';
 import { RuntimeHost, resolveRuntimeDir } from './runtime-host.ts';
@@ -62,6 +63,8 @@ export interface StartOptions {
   provider?: unknown;
   /** Skip starting the agent runtime (CLI maintenance commands). */
   noRuntime?: boolean;
+  /** Tests only: the clock the events tickets are timed by. */
+  eventsTicketClock?: () => number;
 }
 
 export class MusterServer {
@@ -97,7 +100,10 @@ export class MusterServer {
   runtimeDir = '';
   url = '';
   readonly log: (line: string) => void;
+  /** Short-lived single-use tickets for opening /events without a long-lived credential in the address. */
+  readonly eventTickets: EventsTickets;
   constructor(readonly options: StartOptions) {
+    this.eventTickets = new EventsTickets({ now: options.eventsTicketClock });
     this.paths = paths(options.dataDir);
     this.log = options.log ?? (line => console.log(`[muster-server] ${line}`));
   }
@@ -158,6 +164,9 @@ export class MusterServer {
       this.registry = new ConnectorRegistry({ store: this.store, secrets: this.secrets, audit: this.audit, runner: this.turnRunner(), publicUrl: () => this.publicUrl(), log: this.log, collect: collectOptions(), policy: this.toolPolicy });
     }
     this.accounts.on('user-revoked', (userId: string) => { this.hostedRuns.closeUser(userId); void this.hostedMcp.reconcile(userId).catch(() => undefined); });
+    this.accounts.on('user-revoked', (userId: string) => this.eventTickets.forget(p => p.user.id === userId));
+    this.accounts.on('session-revoked', (hash: string) => this.eventTickets.forget(p => p.session?.idHash === hash));
+    this.accounts.on('token-revoked', (id: string) => this.eventTickets.forget(p => p.token?.id === id));
     this.accounts.on('user-revoked', (userId: string) => this.closeClients(c => c.principal.user.id === userId, 'Your access to this Muster Server was revoked.'));
     // Administrators hear once that someone was removed (the audit entry is the record; this is the live notice). Not the removed person, not members.
     this.accounts.on('user-removed', (userId: string, by: string) => {
@@ -370,7 +379,7 @@ export class MusterServer {
     return {
       store: this.store, accounts: this.accounts, audit: this.audit, runtime: this.runtime, registry: this.registry, removal: this.removal, agents: this.agents, notifications: this.notifications, runtimeDir: this.paths.runtime,
       version: VERSION, startedAt: this.startedAt, inviteUrl: token => `${(this.publicUrl() ?? this.url).replace(/\/+$/, '')}/invite/${token}`,
-      bumpAccess: () => { this.accessVersion++; this.schedulePush(); }, publish: event => this.fanOut(event), accessVersion: () => this.accessVersion, hostedMcp: this.hostedMcp, toolPolicy: this.toolPolicy, status: () => this.statusSnapshot(),
+      bumpAccess: () => { this.accessVersion++; this.schedulePush(); }, publish: event => this.fanOut(event), accessVersion: () => this.accessVersion, hostedMcp: this.hostedMcp, eventsTickets: this.eventTickets, toolPolicy: this.toolPolicy, status: () => this.statusSnapshot(),
       orgName: () => this.options.config.orgName ?? null,
       setOrgName: async name => { this.options.config.orgName = name; writeConfig(this.paths, this.options.config); },
     };
@@ -628,11 +637,22 @@ export class MusterServer {
 
   private async upgrade(req: http.IncomingMessage, socket: import('node:stream').Duplex, head: Buffer) {
     try {
-      const path = new URL(req.url ?? '/', 'http://local').pathname;
-      if (path !== '/events' || !hostAllowed(req.headers.host, this.options.config)) { socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n'); return; }
-      const principal = await this.principal(req);
-      if (!principal) { socket.end('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n'); return; }
-      if (principal.via === 'session' && !this.sameOrigin(req)) { socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n'); return; }
+      const address = new URL(req.url ?? '/', 'http://local');
+      if (address.pathname !== '/events' || !hostAllowed(req.headers.host, this.options.config)) { socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n'); return; }
+      const ticket = address.searchParams.get('ticket');
+      let principal: Principal | null;
+      if (ticket !== null) {
+        // A ticket is spent by the attempt itself, then the person is checked again: the account may have changed since it was minted.
+        principal = this.eventTickets.consume(ticket);
+        const user = principal ? await this.store.userById(principal.user.id) : null;
+        principal = principal && user && user.status === 'active' ? { ...principal, user } : null;
+        if (!principal) { socket.end('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n'); return; }
+        if (!this.sameOrigin(req)) { socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n'); return; }
+      } else {
+        principal = await this.principal(req);
+        if (!principal) { socket.end('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n'); return; }
+        if (principal.via === 'session' && !this.sameOrigin(req)) { socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n'); return; }
+      }
       const conn = acceptUpgrade(req, socket, head);
       if (!conn) return;
       const client: Client = { conn, principal, viewVersion: -1 };

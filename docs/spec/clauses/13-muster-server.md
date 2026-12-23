@@ -199,6 +199,15 @@ Boundaries:
 | [MUS-SPEC-13-1257E](13-muster-server.md#mus-spec-13-1257e) | A worker's last-seen time moves on every authenticated worker request (a poll, a heartbeat, even a refused command), at most one write per ten seconds, and never for a revoked credential. | [`Worker last seen refreshes on every authenticated request, not only on claim`](../../../packages/server/tests/hosted-snapshot-1257.test.ts) |
 | [MUS-SPEC-13-1257F](13-muster-server.md#mus-spec-13-1257f) | Two workers with the same name are told apart by the tickets they hold, so a silent worker is shown on the right Roster row. | [`Hosted Roster: two workers with the same name are told apart by the tickets they hold`](../../../packages/server/tests/hosted-snapshot-1257.test.ts) |
 | [MUS-SPEC-13-1257G](13-muster-server.md#mus-spec-13-1257g) | The Budget page's observed spend for a hosted project includes what its workers reported this month. | [`Hosted spend: the Budget page's observed spend for a project includes what its workers reported this month`](../../../packages/server/tests/hosted-snapshot-1257.test.ts) |
+| [MUS-SPEC-13-1262A](13-muster-server.md#mus-spec-13-1262a) | Concurrent worker claims never exceed one person's active-ticket cap. | [`concurrent worker claims never exceed one person's active-ticket cap`](../../../packages/server/tests/hosted-hardening-1262.test.ts) |
+| [MUS-SPEC-13-1262B](13-muster-server.md#mus-spec-13-1262b) | A person at their cap does not block another person's tickets. | [`a person at their cap waits without blocking another person's ticket`](../../../packages/server/tests/hosted-hardening-1262.test.ts) |
+| [MUS-SPEC-13-1263A](13-muster-server.md#mus-spec-13-1263a) | A project board is bounded. | [`a project board refuses tickets beyond its limit`](../../../packages/server/tests/hosted-hardening-1262.test.ts) |
+| [MUS-SPEC-13-1263B](13-muster-server.md#mus-spec-13-1263b) | The ticket list is paged and a page never hides readiness. | [`the ticket list is paged by a cursor and readiness is right across pages`](../../../packages/server/tests/hosted-hardening-1262.test.ts) |
+| [MUS-SPEC-13-1263C](13-muster-server.md#mus-spec-13-1263c) | Ready work beyond the first page is still dispatched first. | [`an urgent ticket beyond the first page is claimed first`](../../../packages/server/tests/hosted-hardening-1262.test.ts) |
+| [MUS-SPEC-13-1264A](13-muster-server.md#mus-spec-13-1264a) | The worker list is paged. | [`the worker list is paged and stays admin only`](../../../packages/server/tests/hosted-hardening-1262.test.ts) |
+| [MUS-SPEC-13-1265A](13-muster-server.md#mus-spec-13-1265a) | A phone connects to live events with a short-lived single-use ticket. | [`a ticket opens exactly one events connection`](../../../packages/server/tests/events-ticket-1265.test.ts) |
+| [MUS-SPEC-13-1265B](13-muster-server.md#mus-spec-13-1265b) | A ticket cannot be replayed, widened or used after its credential is gone. | [`an expired, revoked or foreign-origin ticket is refused and a ticket is no credential`](../../../packages/server/tests/events-ticket-1265.test.ts) |
+| [MUS-SPEC-13-1265C](13-muster-server.md#mus-spec-13-1265c) | The phone asks for a fresh ticket on every connection and never puts its token in the address. | [`each connection uses a fresh ticket and the token never appears in the address`](../../../packages/mobile/tests/hosted-events.test.ts) |
 | [MUS-SPEC-13-1077A](13-muster-server.md#mus-spec-13-1077a) | hosted setup reflects workspace access, provider readiness and organisation memory (#1077). | [`admins review setup and change optional team controls`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
 | [MUS-SPEC-13-1077B](13-muster-server.md#mus-spec-13-1077b) | employees can send without configuring a model (#1077). | [`members send with the default when policy is unavailable`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
 | [MUS-SPEC-13-1077C](13-muster-server.md#mus-spec-13-1077c) | the team policy follows the server without polling and never crosses people (#1077). | [`policy follows server events, focus and the signed-in person without polling`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
@@ -2326,3 +2335,102 @@ Boundaries:
 - Environment: A real temporary PostgreSQL cluster, the real dispatch code and the server's command dispatcher; the desktop runtime is a stub.
 - Known gaps: Only the spend figures change; the dashboard's per-day run chart and ticket counts by day still come from the desktop runtime alone. A usage report counts in the month it arrived.
 - Evidence: local; tests/hosted-snapshot-1257.test.ts (real temporary PostgreSQL); exit 0; 7 passed, 0 failed, 0 skipped; commit 3ceb75bf480ff72fa1b0429f903e623703a88482
+
+<a id="mus-spec-13-1262a"></a>
+#### MUS-SPEC-13-1262A: Concurrent worker claims never exceed one person's active-ticket cap
+
+- Precondition: Eight hosted projects, each with one ticket created by the same person and one worker scoped to it; the per-person cap is 3.
+- Action: All eight workers call claimNext at the same instant, in several rounds.
+- Expected result: Exactly three claims succeed and the others are told to wait; the creator never has more than three live leases at any moment.
+- Test: `packages/server/tests/hosted-hardening-1262.test.ts::concurrent worker claims never exceed one person's active-ticket cap`
+- Environment: A real temporary PostgreSQL cluster and the real claim path; the cap is enforced inside the claim transaction under a per-person advisory lock.
+- Known gaps: The cap counts a person's leases across projects; a person (not a worker) claiming their own ticket directly is not capped.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1262b"></a>
+#### MUS-SPEC-13-1262B: A person at their cap does not block another person's tickets
+
+- Precondition: One person has three live leases (their cap); another person has a ready ticket and a worker.
+- Action: The worker claims.
+- Expected result: The first person's fourth ticket waits; the other person's ticket is claimed.
+- Test: `packages/server/tests/hosted-hardening-1262.test.ts::a person at their cap waits without blocking another person's ticket`
+- Environment: A real temporary PostgreSQL cluster and the real claim path.
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1263a"></a>
+#### MUS-SPEC-13-1263A: A project board is bounded
+
+- Precondition: A hosted project that already holds the maximum number of tickets (5,000).
+- Action: Add one more ticket.
+- Expected result: The add is refused with 409 "board is full" and nothing is written; deleting or finishing nothing is required to keep the board readable.
+- Test: `packages/server/tests/hosted-hardening-1262.test.ts::a project board refuses tickets beyond its limit`
+- Environment: A real temporary PostgreSQL cluster; the board is filled by seeding the history table the way real writes do.
+- Known gaps: The limit counts every ticket in the project, whatever its state. It is a fixed constant, not yet a setting.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1263b"></a>
+#### MUS-SPEC-13-1263B: The ticket list is paged and a page never hides readiness
+
+- Precondition: A hosted project with 1,200 tickets, some of which depend on tickets on another page.
+- Action: List tickets with no limit, then follow the returned cursor; ask for a limit above the maximum.
+- Expected result: The first page holds at most 1,000 tickets in ticket order and says truncated with a cursor; the next page continues with no overlap; readiness and verified dependencies are right across pages; a limit above 1,000 is refused with 400.
+- Test: `packages/server/tests/hosted-hardening-1262.test.ts::the ticket list is paged by a cursor and readiness is right across pages`
+- Environment: A real temporary PostgreSQL cluster and the real list command.
+- Known gaps: A board under the page size answers exactly as before (items and truncated false, no cursor).
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1263c"></a>
+#### MUS-SPEC-13-1263C: Ready work beyond the first page is still dispatched first
+
+- Precondition: A hosted project with 1,200 low-priority tickets and one urgent ticket created last, beyond the first page.
+- Action: A worker claims.
+- Expected result: The urgent ticket is claimed first; the other tickets are not scanned one by one to find it.
+- Test: `packages/server/tests/hosted-hardening-1262.test.ts::an urgent ticket beyond the first page is claimed first`
+- Environment: A real temporary PostgreSQL cluster and the real claim path.
+- Known gaps: This guards the existing indexed claim path; it passed before the board limit was added.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1264a"></a>
+#### MUS-SPEC-13-1264A: The worker list is paged
+
+- Precondition: An administrator and five workers.
+- Action: List workers with a limit of two, then follow the cursor; ask for a limit above the maximum; list as a member.
+- Expected result: Pages come in creation order with no overlap and no repeats; the default page is bounded; a limit above 500 is refused with 400; a member is refused.
+- Test: `packages/server/tests/hosted-hardening-1262.test.ts::the worker list is paged and stays admin only`
+- Environment: A real temporary PostgreSQL cluster and the real command dispatcher.
+- Known gaps: The list stays an array; the cursor is the id of the last worker received.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1265a"></a>
+#### MUS-SPEC-13-1265A: A phone connects to live events with a short-lived single-use ticket
+
+- Precondition: A signed-in person with an API token (the phone).
+- Action: Mint a ticket with server.events.ticket, then open /events?ticket=... with no Authorization header.
+- Expected result: The ticket expires within 30 seconds, the connection greets that person, and a second connection with the same ticket is refused with 401.
+- Test: `packages/server/tests/events-ticket-1265.test.ts::a ticket opens exactly one events connection`
+- Environment: A real server on a loopback port with the real upgrade handler.
+- Known gaps: Tickets are kept in the memory of one server process; a restart voids every unused ticket, which only costs a new request.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1265b"></a>
+#### MUS-SPEC-13-1265B: A ticket cannot be replayed, widened or used after its credential is gone
+
+- Precondition: Tickets minted by a person, by a revoked token, and by a worker credential; an expired ticket.
+- Action: Open /events with each; send a valid ticket with a foreign Origin header; use a ticket as a Bearer token on /rpc.
+- Expected result: An expired ticket, a ticket whose token was revoked and a ticket sent from a foreign origin are refused; a worker credential cannot mint; a ticket is never accepted as a credential for any other request.
+- Test: `packages/server/tests/events-ticket-1265.test.ts::an expired, revoked or foreign-origin ticket is refused and a ticket is no credential`
+- Environment: A real server on a loopback port; expiry uses an injected clock on the ticket store.
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1265c"></a>
+#### MUS-SPEC-13-1265C: The phone asks for a fresh ticket on every connection and never puts its token in the address
+
+- Precondition: The phone app with a long-lived API token and a fake socket.
+- Action: Connect, drop the socket, reconnect.
+- Expected result: Each connection mints its own ticket over an authenticated request, the socket address carries only that ticket, and the API token is never part of any address.
+- Test: `packages/mobile/tests/hosted-events.test.ts::each connection uses a fresh ticket and the token never appears in the address`
+- Environment: The phone app's own test runner with a fake socket and fake requests.
+- Known gaps: The phone app's hosted data still refreshes by requests; this is the live channel it connects when events are wanted.
+- Evidence: UNVERIFIED
