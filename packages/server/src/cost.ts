@@ -104,6 +104,18 @@ function add(line: CostLine, row: LedgerRow) {
   if (!line.lastAt || row.endedAt > line.lastAt) line.lastAt = row.endedAt;
 }
 
+/** What a person without administrator rights may see of a report: their own line, totals over that line alone, no count of other people's
+ *  or unattributed turns, and the Ledger's state without how many turns it holds or where it broke. */
+export function ownCostReport(report: CostReport, userId: string): CostReport {
+  const lines = report.lines.filter(l => l.key === userId), totals = blank('total', 'Total');
+  for (const l of lines) {
+    totals.turns += l.turns; totals.inputTokens += l.inputTokens; totals.cachedTokens += l.cachedTokens; totals.outputTokens += l.outputTokens; totals.reasoningTokens += l.reasoningTokens;
+    totals.costUsd += l.costUsd; totals.unpricedTurns += l.unpricedTurns; if (!totals.lastAt || (l.lastAt && l.lastAt > totals.lastAt)) totals.lastAt = l.lastAt;
+  }
+  totals.costUsd = Math.round(totals.costUsd * 1e6) / 1e6;
+  return { since: report.since, by: 'user', totals, lines, unattributed: 0, ledger: { ok: report.ledger.ok, entries: totals.turns, brokenAt: null } };
+}
+
 export async function costReport(input: { runtimeDir: string; store: ServerStore; since?: string | null; by?: 'user' | 'project' | 'model'; projectNames?: Map<string, string>; connectorNames?: Map<string, string> }): Promise<CostReport> {
   const by = input.by ?? 'user';
   const since = input.since ?? null;

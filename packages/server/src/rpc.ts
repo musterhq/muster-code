@@ -9,7 +9,7 @@ import { accessView, authorizeResource, canAccess, canSeeChat, canSeeProject, ca
 import type { Accounts, Principal } from './auth/accounts.ts';
 import { AuthError, publicUser, RANK } from './auth/accounts.ts';
 import type { AuditLog } from './audit.ts';
-import { costReport } from './cost.ts';
+import { costReport, ownCostReport } from './cost.ts';
 import { buildReadiness } from './readiness.ts';
 import { CONNECTOR_TYPES } from './connectors/catalog.ts';
 import type { ConnectorRegistry } from './connectors/registry.ts';
@@ -600,9 +600,9 @@ async function serverCommand(ctx: RpcContext, principal: Principal, command: str
       }
       case 'server.cost': {
         const mine = i.mine === true || RANK[user.role] < RANK.admin;
-        const report = await costReport({ runtimeDir: ctx.runtimeDir, store: ctx.store, since: typeof i.since === 'string' ? i.since : null, by: i.by === 'project' || i.by === 'model' ? i.by : 'user',
+        const report = await costReport({ runtimeDir: ctx.runtimeDir, store: ctx.store, since: typeof i.since === 'string' ? i.since : null, by: !mine && (i.by === 'project' || i.by === 'model') ? i.by : 'user',
           projectNames: await projectNames(ctx), connectorNames: new Map((await ctx.store.listConnectors()).map(c => [c.id, c.name])) });
-        return mine ? { ...report, lines: report.lines.filter(l => l.key === user.id), by: 'user' } : report;
+        return mine ? ownCostReport(report, user.id) : report;
       }
       case 'server.cost.outcomes': {
         need(user, 'admin', 'read the cost per accepted outcome');

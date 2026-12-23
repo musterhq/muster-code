@@ -258,6 +258,7 @@ Boundaries:
 | [MUS-SPEC-13-1278B](13-muster-server.md#mus-spec-13-1278b) | A hosted ticket owned by a person shows that person's name to everyone else and "You" only to its owner, on the ticket page and in the task lists. | [`Hosted ticket owner: a ticket owned by a person carries their name for everyone else and "You" for them`](../../../packages/server/tests/hosted-ticket-detail-1278.test.ts) |
 | [MUS-SPEC-13-1278C](13-muster-server.md#mus-spec-13-1278c) | A member's Outputs and Activity lists, sidebar badge and one project's spend answer from the hosted projects they may read, with nothing from the desktop runtime; a project or list they may not read stays refused. | [`Hosted project views for members: Outputs, Activity, badge and one project's spend answer from the projects they may read, never from the desktop runtime`](../../../packages/server/tests/hosted-ticket-detail-1278.test.ts) |
 | [MUS-SPEC-13-1279A](13-muster-server.md#mus-spec-13-1279a) | A hosted ticket's page offers only what applies to a worker's ticket: no Delegate, status shown but not editable, no Labels, Goal or Services, and a composer note that says a message is not sent to a worker from here; a desktop task keeps every control. | [`a hosted ticket page hides Delegate, status editing, Labels, Goal and Services and says why a message is not sent; a desktop task keeps them`](../../../packages/agent-app/tests/hosted-ticket-controls-1279.tsx) |
+| [MUS-SPEC-13-1280A](13-muster-server.md#mus-spec-13-1280a) | A person who is not an administrator sees, in the cost report, only their own line: totals over that line alone, no count of other people's or unattributed turns, and no size of the whole Ledger; they cannot group by project or model. | [`A person who is not an administrator sees only their own spend: no other person, no unattributed count, no ledger size`](../../../packages/server/tests/cost-own-1280.test.ts) |
 | [MUS-SPEC-13-1258A](13-muster-server.md#mus-spec-13-1258a) | Settings › Server: an administrator can run a readiness check that reports runtime, storage, owner, HTTPS, audit log, tool rules, channels, workers and backups, each as ok, warn or fail with a plain sentence. | [`Readiness: an administrator gets one ok, warn or fail line for runtime, storage, owner, HTTPS, audit log, tool rules, channels, workers and backups`](../../../packages/server/tests/readiness-1258.test.ts) |
 | [MUS-SPEC-13-1258B](13-muster-server.md#mus-spec-13-1258b) | Members and viewers cannot run the readiness check. | [`Readiness: members and viewers are refused`](../../../packages/server/tests/readiness-1258.test.ts) |
 | [MUS-SPEC-13-1258C](13-muster-server.md#mus-spec-13-1258c) | The readiness answer carries no file path, key, token or connector secret. | [`Readiness: the answer carries no file path, key, token or secret`](../../../packages/server/tests/readiness-1258.test.ts) |
@@ -3165,3 +3166,15 @@ Boundaries:
 - Environment: linkedom DOM over the real `TaskView`; the `hosted` flag and composer note are also asserted over a real PostgreSQL 14 cluster in `hosted-ticket-detail-1278.test.ts` (13-1278A).
 - Known gaps: Messaging a worker from the web is not built; the note says so. Rows that read desktop state (Memory) still show their empty state on a hosted ticket.
 - Evidence: local; cd packages/agent-app && esbuild tests/hosted-ticket-controls-1279.tsx then MUSTER_DEVICE_PLATFORM=darwin node dist/tests/hosted-ticket-controls-1279.mjs (macOS 27.2); exit 0; 1 passed, 0 failed, 0 skipped; commit b651caf444d3ed66e3d643054d28a6b8c1ea36ac
+
+<a id="mus-spec-13-1280a"></a>
+#### MUS-SPEC-13-1280A: A person's cost report is their own and nothing of anyone else's
+
+- Precondition: A ledger with turns by two people, one in a project the viewer cannot read, and one turn nobody owns; the viewer is a member.
+- Action: `server.cost` (also with `by: "project"` or `"model"`).
+- Expected result: The report holds only the viewer's line; `totals` are that line's, `unattributed` is 0, `ledger.entries` is the viewer's own turn count and `brokenAt` is null; a member's `by` is always `user`. An administrator still sees everyone.
+- Test: `packages/server/tests/cost-own-1280.test.ts::A person who is not an administrator sees only their own spend: no other person, no unattributed count, no ledger size`
+- Environment: real SQLite store and TurnLedger in a temp directory.
+- Known gaps: The RPC branch that picks `ownCostReport` is covered by this function-level test, not a full server door.
+- Evidence: PENDING
+
