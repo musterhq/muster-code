@@ -229,6 +229,19 @@ Boundaries:
 | [MUS-SPEC-13-1274D](13-muster-server.md#mus-spec-13-1274d) | The macOS profile and the bubblewrap arguments are built from the work directory only. | [`Worker sandbox: the macOS profile and the bubblewrap arguments are built from the work directory only`](../../../packages/server/tests/worker-sandbox-1274.test.ts) |
 | [MUS-SPEC-13-1274E](13-muster-server.md#mus-spec-13-1274e) | The readiness check says how worker commands are confined, and warns when they are not. | [`Worker sandbox: the readiness check says how worker commands are confined, and warns when they are not`](../../../packages/server/tests/worker-sandbox-1274.test.ts) |
 | [MUS-SPEC-13-1274F](13-muster-server.md#mus-spec-13-1274f) | The mode a worker reports is stored, listed to administrators, and an unknown value is ignored. | [`Worker sandbox: the mode a worker reports is stored, listed to administrators, and an unknown value is ignored`](../../../packages/server/tests/worker-sandbox-1274.test.ts) |
+| [MUS-SPEC-13-1275A](13-muster-server.md#mus-spec-13-1275a) | A worker attaches a file under its lease, a person downloads the same bytes, a replay stores nothing twice and the download is audited. | [`a worker attaches a file under its lease, a person downloads the same bytes, a replay stores nothing twice and the download is audited`](../../../packages/server/tests/hosted-outputs-1275.test.ts) |
+| [MUS-SPEC-13-1275B](13-muster-server.md#mus-spec-13-1275b) | Only people who may open the ticket can download its files. | [`only people who may open the ticket can download its files; a worker, a stranger and a signed-out caller get nothing`](../../../packages/server/tests/hosted-outputs-1275.test.ts) |
+| [MUS-SPEC-13-1275C](13-muster-server.md#mus-spec-13-1275c) | Files over 10 MB, a 26th file, a disallowed type, mismatching bytes and a damaged upload are refused. | [`files over 10 MB, a 26th file, a type that is not allowed, bytes that do not match the name and a damaged upload are refused`](../../../packages/server/tests/hosted-outputs-1275.test.ts) |
+| [MUS-SPEC-13-1275D](13-muster-server.md#mus-spec-13-1275d) | A stale, replaced, expired or finished lease cannot attach a file. | [`a stale, replaced, expired or finished lease cannot attach a file`](../../../packages/server/tests/hosted-outputs-1275.test.ts) |
+| [MUS-SPEC-13-1275E](13-muster-server.md#mus-spec-13-1275e) | Html and svg are only ever served as a download, and an editor can remove a file while a viewer cannot. | [`html and svg are stored but only ever served as a download, and an editor can remove a file while a viewer cannot`](../../../packages/server/tests/hosted-outputs-1275.test.ts) |
+| [MUS-SPEC-13-1275F](13-muster-server.md#mus-spec-13-1275f) | The worker uploads what a command left in outputs/ at hand-in and names it in the evidence. | [`the worker uploads what a command left in outputs/ at hand-in and names it in the evidence`](../../../packages/server/tests/hosted-outputs-1275.test.ts) |
+| [MUS-SPEC-13-1275G](13-muster-server.md#mus-spec-13-1275g) | Attached files are part of the PostgreSQL backup and come back byte for byte after a restore. | [`attached files are part of the PostgreSQL backup and come back byte for byte after a restore`](../../../packages/server/tests/hosted-outputs-1275.test.ts) |
+| [MUS-SPEC-13-1275H](13-muster-server.md#mus-spec-13-1275h) | A ticket on the desktop lists each worker file with size and checksum, opens and saves checked copies, and shows too-large and removed files without actions. | [`Hosted files: a ticket lists each worker file with size and checksum, opens and saves checked copies, and shows too-large and removed files without actions`](../../../packages/agent-app/tests/hosted-files-dom.tsx) |
+| [MUS-SPEC-13-1275I](13-muster-server.md#mus-spec-13-1275i) | A phone gets a single-use, 60-second link for one file it may read; the link works once, for that file only, and is audited as a link. | [`a phone gets a single-use, 60-second link for one file it may read; the link works once, for that file only, and is audited as a link`](../../../packages/server/tests/hosted-outputs-1275.test.ts) |
+| [MUS-SPEC-13-1275J](13-muster-server.md#mus-spec-13-1275j) | A download link expires after a minute, is spent by any attempt, is limited per person and dies with its session or person. | [`a download link expires after a minute, is spent by any attempt, is limited per person and dies with its session or person`](../../../packages/server/tests/hosted-outputs-1275.test.ts) |
+| [MUS-SPEC-13-1275K](13-muster-server.md#mus-spec-13-1275k) | The desktop downloads a hosted file with this connection's own sign-in and reads its name and checksum. | [`the backend downloads a hosted file with this connection's own sign-in and reads its name and checksum`](../../../packages/agent-app/tests/hosted-files.test.ts) |
+| [MUS-SPEC-13-1275L](13-muster-server.md#mus-spec-13-1275l) | The desktop keeps a private, checked copy and refuses a file whose checksum is wrong. | [`paperclip.file.fetch keeps a private, checked copy and refuses a file whose checksum is wrong`](../../../packages/agent-app/tests/hosted-files.test.ts) |
+| [MUS-SPEC-13-1275M](13-muster-server.md#mus-spec-13-1275m) | A download never replaces a file in Downloads: report.pdf, report (1).pdf, report (2).pdf. | [`a download never replaces a file in Downloads: report.pdf, report (1).pdf, report (2).pdf`](../../../packages/agent-app/tests/hosted-files.test.ts) |
 | [MUS-SPEC-13-1258A](13-muster-server.md#mus-spec-13-1258a) | Settings › Server: an administrator can run a readiness check that reports runtime, storage, owner, HTTPS, audit log, tool rules, channels, workers and backups, each as ok, warn or fail with a plain sentence. | [`Readiness: an administrator gets one ok, warn or fail line for runtime, storage, owner, HTTPS, audit log, tool rules, channels, workers and backups`](../../../packages/server/tests/readiness-1258.test.ts) |
 | [MUS-SPEC-13-1258B](13-muster-server.md#mus-spec-13-1258b) | Members and viewers cannot run the readiness check. | [`Readiness: members and viewers are refused`](../../../packages/server/tests/readiness-1258.test.ts) |
 | [MUS-SPEC-13-1258C](13-muster-server.md#mus-spec-13-1258c) | The readiness answer carries no file path, key, token or connector secret. | [`Readiness: the answer carries no file path, key, token or secret`](../../../packages/server/tests/readiness-1258.test.ts) |
@@ -2816,3 +2829,146 @@ Boundaries:
 - Environment: As the worker harness (PostgreSQL 14).
 - Known gaps: The value is self-reported by the worker.
 - Evidence: local; tests/worker-sandbox-1274.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 6 passed, 0 failed, 0 skipped; commit 632365e75101d18056e0284d94704cb2b6fa81a7
+
+<a id="mus-spec-13-1275a"></a>
+#### MUS-SPEC-13-1275A: A worker attaches a file under its lease, a person downloads the same bytes, a replay stores nothing twice and the download is audited
+
+- Precondition: A real PostgreSQL cluster, a real worker gateway and a ticket leased to a worker.
+- Action: The worker sends outputs/variance.csv, sends the same request again, and an administrator downloads it.
+- Expected result: The same bytes come back with the stored SHA-256; the replay returns the same record and stores one row; the download is one audit entry that names the file and never copies its content.
+- Test: `packages/server/tests/hosted-outputs-1275.test.ts::a worker attaches a file under its lease, a person downloads the same bytes, a replay stores nothing twice and the download is audited`
+- Environment: PostgreSQL 14 and the worker harness.
+- Known gaps: Not run against a paid hosted fleet.
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/hosted-outputs-1275.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 9 passed, 0 failed, 0 skipped; commit 48bcfd1255bfdb782cabafd32793ea81a9a9f739
+
+<a id="mus-spec-13-1275b"></a>
+#### MUS-SPEC-13-1275B: Only people who may open the ticket can download its files
+
+- Precondition: A file on a ticket in a project where one person is a viewer and another has no access.
+- Action: A viewer, a person outside the project, a worker credential and a signed-out caller each ask for the file.
+- Expected result: The viewer gets the bytes; the stranger gets the same not-found a missing file gets; the worker and the signed-out caller get nothing.
+- Test: `packages/server/tests/hosted-outputs-1275.test.ts::only people who may open the ticket can download its files; a worker, a stranger and a signed-out caller get nothing`
+- Environment: PostgreSQL 14 and the worker harness.
+- Known gaps: None known.
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/hosted-outputs-1275.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 9 passed, 0 failed, 0 skipped; commit 48bcfd1255bfdb782cabafd32793ea81a9a9f739
+
+<a id="mus-spec-13-1275c"></a>
+#### MUS-SPEC-13-1275C: Files over 10 MB, a 26th file, a disallowed type, mismatching bytes and a damaged upload are refused
+
+- Precondition: A leased ticket.
+- Action: The worker sends an 11 MB file, a 26th file, an .exe, a .png that is really text, and a body whose checksum does not match.
+- Expected result: Each is refused with a plain reason and nothing is stored; a too-large file is recorded as "too large, not kept" with its size and checksum.
+- Test: `packages/server/tests/hosted-outputs-1275.test.ts::files over 10 MB, a 26th file, a type that is not allowed, bytes that do not match the name and a damaged upload are refused`
+- Environment: PostgreSQL 14 and the worker harness.
+- Known gaps: None known.
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/hosted-outputs-1275.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 9 passed, 0 failed, 0 skipped; commit 48bcfd1255bfdb782cabafd32793ea81a9a9f739
+
+<a id="mus-spec-13-1275d"></a>
+#### MUS-SPEC-13-1275D: A stale, replaced, expired or finished lease cannot attach a file
+
+- Precondition: A ticket whose lease is replaced, expired and completed in turn.
+- Action: The old worker tries to attach a file after each change.
+- Expected result: Every attempt is refused and no file row exists.
+- Test: `packages/server/tests/hosted-outputs-1275.test.ts::a stale, replaced, expired or finished lease cannot attach a file`
+- Environment: PostgreSQL 14 and the worker harness.
+- Known gaps: None known.
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/hosted-outputs-1275.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 9 passed, 0 failed, 0 skipped; commit 48bcfd1255bfdb782cabafd32793ea81a9a9f739
+
+<a id="mus-spec-13-1275e"></a>
+#### MUS-SPEC-13-1275E: Html and svg are only ever served as a download, and an editor can remove a file while a viewer cannot
+
+- Precondition: An html file, an svg file and a csv file on a ticket; an editor and a viewer.
+- Action: Download each, then a viewer and an editor try to remove one.
+- Expected result: Every download is an attachment with nosniff; html and svg are never served inline; the viewer cannot remove; the editor removes the bytes, the row stays as removed and a worker cannot attach that name again.
+- Test: `packages/server/tests/hosted-outputs-1275.test.ts::html and svg are stored but only ever served as a download, and an editor can remove a file while a viewer cannot`
+- Environment: PostgreSQL 14 and the worker harness.
+- Known gaps: The desktop has no Remove button yet; removal is a server command.
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/hosted-outputs-1275.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 9 passed, 0 failed, 0 skipped; commit 48bcfd1255bfdb782cabafd32793ea81a9a9f739
+
+<a id="mus-spec-13-1275f"></a>
+#### MUS-SPEC-13-1275F: The worker uploads what a command left in outputs/ at hand-in and names it in the evidence
+
+- Precondition: A real worker runtime with a command that writes files into outputs/.
+- Action: The worker hands in the ticket.
+- Expected result: The worker process (not the command) uploads each file under its lease and the evidence names them; an oversized file is reported instead of failing the hand-in.
+- Test: `packages/server/tests/hosted-outputs-1275.test.ts::the worker uploads what a command left in outputs/ at hand-in and names it in the evidence`
+- Environment: PostgreSQL 14 and the worker harness.
+- Known gaps: Run locally, not on a paid hosted fleet.
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/hosted-outputs-1275.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 9 passed, 0 failed, 0 skipped; commit 48bcfd1255bfdb782cabafd32793ea81a9a9f739
+
+<a id="mus-spec-13-1275g"></a>
+#### MUS-SPEC-13-1275G: Attached files are part of the PostgreSQL backup and come back byte for byte after a restore
+
+- Precondition: Stored files and a backup of the database.
+- Action: Back up, wipe the table, restore.
+- Expected result: The files return with identical bytes, names and checksums.
+- Test: `packages/server/tests/hosted-outputs-1275.test.ts::attached files are part of the PostgreSQL backup and come back byte for byte after a restore`
+- Environment: PostgreSQL 14 with pg_dump and psql.
+- Known gaps: None known.
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/hosted-outputs-1275.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 9 passed, 0 failed, 0 skipped; commit 48bcfd1255bfdb782cabafd32793ea81a9a9f739
+
+<a id="mus-spec-13-1275h"></a>
+#### MUS-SPEC-13-1275H: A ticket on the desktop lists each worker file with size and checksum, opens and saves checked copies, and shows too-large and removed files without actions
+
+- Precondition: A hosted ticket with four files: two stored, one too large and one removed.
+- Action: Open the Outputs page, Open one file, Download it from the viewer, Save another, then make the server refuse and fail the checksum.
+- Expected result: Name, size and a short checksum are shown with the full checksum in the tooltip; too-large and removed files have a state and no buttons; Open and Save send the listed checksum; a refusal or mismatch is said in words and nothing opens or saves; a ticket with no files shows no list.
+- Test: `packages/agent-app/tests/hosted-files-dom.tsx::Hosted files: a ticket lists each worker file with size and checksum, opens and saves checked copies, and shows too-large and removed files without actions`
+- Environment: linkedom DOM test built with the esbuild split build.
+- Known gaps: Not a real window; copying into Downloads and revealing it are in the main process (13-1275M).
+- Evidence: local; cd packages/agent-app && node dist/tests/hosted-files-dom.mjs (macOS 27.2); exit 0; 1 passed, 0 failed, 0 skipped; commit 48bcfd1255bfdb782cabafd32793ea81a9a9f739
+
+<a id="mus-spec-13-1275i"></a>
+#### MUS-SPEC-13-1275I: A phone gets a single-use, 60-second link for one file it may read; the link works once, for that file only, and is audited as a link
+
+- Precondition: A stored file; a viewer, a person outside the project, a worker credential, and a removed file.
+- Action: The viewer asks for a link and opens it with no sign-in; the link is used again and on another file; the others ask for links; the file is removed.
+- Expected result: The link serves the file once as an attachment and is then dead; a link for one file opens no other; a stranger, a worker and a missing or removed file get no link; the download is audited as a link; a link made before a removal serves nothing.
+- Test: `packages/server/tests/hosted-outputs-1275.test.ts::a phone gets a single-use, 60-second link for one file it may read; the link works once, for that file only, and is audited as a link`
+- Environment: PostgreSQL 14 and the worker harness.
+- Known gaps: Run through a test HTTP route that calls the same serve function as the real route.
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/hosted-outputs-1275.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 9 passed, 0 failed, 0 skipped; commit 48bcfd1255bfdb782cabafd32793ea81a9a9f739
+
+<a id="mus-spec-13-1275j"></a>
+#### MUS-SPEC-13-1275J: A download link expires after a minute, is spent by any attempt, is limited per person and dies with its session or person
+
+- Precondition: The link store with a controllable clock.
+- Action: Use a link just before and just after a minute, on the wrong file, malformed, as a worker, twenty-one times for one person, and after revocation.
+- Expected result: Expired links fail and are dropped; any attempt spends the link; a worker never gets one; one person is limited to twenty at a time without affecting another; revoked people lose their links.
+- Test: `packages/server/tests/hosted-outputs-1275.test.ts::a download link expires after a minute, is spent by any attempt, is limited per person and dies with its session or person`
+- Environment: Node, no database.
+- Known gaps: Links are held in memory, so a server restart voids unused ones by design.
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/hosted-outputs-1275.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 9 passed, 0 failed, 0 skipped; commit 48bcfd1255bfdb782cabafd32793ea81a9a9f739
+
+<a id="mus-spec-13-1275k"></a>
+#### MUS-SPEC-13-1275K: The desktop downloads a hosted file with this connection's own sign-in and reads its name and checksum
+
+- Precondition: A local HTTP server that answers /api/outputs/<id> with an attachment.
+- Action: Ask the backend for a file, then for a missing, removed and unauthorised one, and with a cap smaller than the file.
+- Expected result: The request carries the connection's bearer and refuses redirects; name and checksum are read from the headers; each failure becomes a plain sentence; the cap stops an oversized body.
+- Test: `packages/agent-app/tests/hosted-files.test.ts::the backend downloads a hosted file with this connection's own sign-in and reads its name and checksum`
+- Environment: Node with a local HTTP server.
+- Known gaps: None known.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test tests/hosted-files.test.ts (macOS 27.2); exit 0; 3 passed, 0 failed, 0 skipped; commit 48bcfd1255bfdb782cabafd32793ea81a9a9f739
+
+<a id="mus-spec-13-1275l"></a>
+#### MUS-SPEC-13-1275L: The desktop keeps a private, checked copy and refuses a file whose checksum is wrong
+
+- Precondition: A server file whose header checksum or list checksum does not match its bytes.
+- Action: Fetch the file through the runtime.
+- Expected result: A good file is cached privately and returned; a mismatch is refused with "Nothing was saved" and nothing is cached.
+- Test: `packages/agent-app/tests/hosted-files.test.ts::paperclip.file.fetch keeps a private, checked copy and refuses a file whose checksum is wrong`
+- Environment: Node.
+- Known gaps: None known.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test tests/hosted-files.test.ts (macOS 27.2); exit 0; 3 passed, 0 failed, 0 skipped; commit 48bcfd1255bfdb782cabafd32793ea81a9a9f739
+
+<a id="mus-spec-13-1275m"></a>
+#### MUS-SPEC-13-1275M: A download never replaces a file in Downloads: report.pdf, report (1).pdf, report (2).pdf
+
+- Precondition: A Downloads folder that already holds report.pdf.
+- Action: Save report.pdf twice more, and try a name with folders in it.
+- Expected result: The names are report.pdf, report (1).pdf and report (2).pdf; nothing is overwritten; only the base name is used.
+- Test: `packages/agent-app/tests/hosted-files.test.ts::a download never replaces a file in Downloads: report.pdf, report (1).pdf, report (2).pdf`
+- Environment: Node with a temporary folder.
+- Known gaps: Revealing the file in the folder needs a real desktop and is not tested.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test tests/hosted-files.test.ts (macOS 27.2); exit 0; 3 passed, 0 failed, 0 skipped; commit 48bcfd1255bfdb782cabafd32793ea81a9a9f739

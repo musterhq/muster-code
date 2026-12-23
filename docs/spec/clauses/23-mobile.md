@@ -94,6 +94,10 @@ Boundaries:
 | [MUS-SPEC-23-1232A](23-mobile.md#mus-spec-23-1232a) | An offline computer says when it was really last reached, saved across launches, or says unknown. | [`an offline computer says when it was really last reached, not when this app run first failed to connect`](../../../packages/mobile/tests/computer-last-seen.test.tsx) |
 | [MUS-SPEC-23-1232B](23-mobile.md#mus-spec-23-1232b) | Two computers with one name get the end of their id on every screen. | [`two computers with one name are told apart on every screen, and a unique name stays plain`](../../../packages/mobile/tests/computer-last-seen.test.tsx) |
 | [MUS-SPEC-23-1232C](23-mobile.md#mus-spec-23-1232c) | A live link's drop time is saved as last seen and cleared on reconnect. | [`the moment a live link drops is saved as last seen, and a reconnect clears it`](../../../packages/mobile/tests/computer-last-seen.test.tsx) |
+| [MUS-SPEC-23-1275A](23-mobile.md#mus-spec-23-1275a) | A ticket on the phone lists its files with size and checksum, opens one through a one-use link, and shows too-large and removed files without an action. | [`a ticket lists its files with size and checksum, opens one through a one-use link, and shows too-large and removed files without an action`](../../../packages/mobile/tests/hosted-workspaces.test.tsx) |
+| [MUS-SPEC-23-1275B](23-mobile.md#mus-spec-23-1275b) | A file that cannot be opened says so in plain words and nothing is opened. | [`a file that cannot be opened says so in plain words and nothing is opened`](../../../packages/mobile/tests/hosted-workspaces.test.tsx) |
+| [MUS-SPEC-23-1275C](23-mobile.md#mus-spec-23-1275c) | A ticket with no files, or a server that cannot list them, shows no Files section and still shows its evidence. | [`a ticket with no files, or a server that cannot list them, shows no Files section and still shows evidence`](../../../packages/mobile/tests/hosted-workspaces.test.tsx) |
+| [MUS-SPEC-23-1275D](23-mobile.md#mus-spec-23-1275d) | The phone reads a ticket's files from the existing outputs list, drops malformed rows, and builds a download link only on the signed-in server. | [`the phone reads a ticket's files from the existing outputs list, drops malformed rows, and builds a download link only on the signed-in server`](../../../packages/mobile/tests/hosted-client.test.ts) |
 | [MUS-SPEC-23-1039A](23-mobile.md#mus-spec-23-1039a) | Render list text, markers, checked items, inline code and table cells in the active palette. | [`native release review lists and tables follow the active text palette`](../../../packages/mobile/tests/markdown.test.tsx) |
 | [MUS-SPEC-23-1040A](23-mobile.md#mus-spec-23-1040a) | Open the matching GitHub page in the system handler and reject unsafe schemes. | [`pressing an inline PR opens the exact GitHub URL and rejects unsafe protocols`](../../../packages/mobile/tests/markdown.test.tsx) |
 | [MUS-SPEC-23-1041A](23-mobile.md#mus-spec-23-1041a) | Switch between the named assistant and the existing phone destinations from a left sidebar. | [`the Chats sidebar opens the signed-in assistant and keeps navigation separate from projects`](../../../packages/mobile/tests/workspace-menu.test.tsx) |
@@ -2779,3 +2783,47 @@ Boundaries:
 - Environment: Jest with the hosted client mocked and a fake socket.
 - Known gaps: Last seen is the moment the link dropped, bounded by the heartbeat.
 - Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1275a"></a>
+#### MUS-SPEC-23-1275A: A ticket on the phone lists its files with size and checksum, opens one through a one-use link, and shows too-large and removed files without an action
+
+- Precondition: A ticket with a stored, a too-large and a removed file.
+- Action: Open the ticket and press Open or save twice.
+- Expected result: Name, size and short checksum show; too-large and removed files say so and have no action; each press asks the server for a fresh link and hands it to the system browser; no "Runs" label appears.
+- Test: `packages/mobile/tests/hosted-workspaces.test.tsx::a ticket lists its files with size and checksum, opens one through a one-use link, and shows too-large and removed files without an action`
+- Environment: Jest with the hosted client mocked.
+- Known gaps: The system browser's download and the share sheet need a real phone.
+- Evidence: local; cd packages/mobile && npx jest --runInBand tests/hosted-client.test.ts tests/hosted-workspaces.test.tsx; exit 0; 27 passed, 0 failed, 0 skipped; commit 48bcfd1255bfdb782cabafd32793ea81a9a9f739
+
+<a id="mus-spec-23-1275b"></a>
+#### MUS-SPEC-23-1275B: A file that cannot be opened says so in plain words and nothing is opened
+
+- Precondition: A stored file whose link request fails with not-found, then with a server error.
+- Action: Press Open or save.
+- Expected result: "This file is no longer available." then "Could not open this file…"; the system browser is not called.
+- Test: `packages/mobile/tests/hosted-workspaces.test.tsx::a file that cannot be opened says so in plain words and nothing is opened`
+- Environment: Jest with the hosted client mocked.
+- Known gaps: Offline state is covered by the disabled button, not asserted here.
+- Evidence: local; cd packages/mobile && npx jest --runInBand tests/hosted-client.test.ts tests/hosted-workspaces.test.tsx; exit 0; 27 passed, 0 failed, 0 skipped; commit 48bcfd1255bfdb782cabafd32793ea81a9a9f739
+
+<a id="mus-spec-23-1275c"></a>
+#### MUS-SPEC-23-1275C: A ticket with no files, or a server that cannot list them, shows no Files section and still shows its evidence
+
+- Precondition: A server that rejects the file listing.
+- Action: Open the ticket.
+- Expected result: No Files heading; evidence and review are shown as before.
+- Test: `packages/mobile/tests/hosted-workspaces.test.tsx::a ticket with no files, or a server that cannot list them, shows no Files section and still shows evidence`
+- Environment: Jest with the hosted client mocked.
+- Known gaps: None known.
+- Evidence: local; cd packages/mobile && npx jest --runInBand tests/hosted-client.test.ts tests/hosted-workspaces.test.tsx; exit 0; 27 passed, 0 failed, 0 skipped; commit 48bcfd1255bfdb782cabafd32793ea81a9a9f739
+
+<a id="mus-spec-23-1275d"></a>
+#### MUS-SPEC-23-1275D: The phone reads a ticket's files from the existing outputs list, drops malformed rows, and builds a download link only on the signed-in server
+
+- Precondition: A signed-in session and an outputs list with rows for several tickets and projects, some malformed.
+- Action: List the files for one ticket and ask for a link, including a response that names another host.
+- Expected result: Only that ticket's well-formed files are returned; a link is joined to the signed-in server's own address and any other address is refused; bad ids are refused before any request.
+- Test: `packages/mobile/tests/hosted-client.test.ts::the phone reads a ticket's files from the existing outputs list, drops malformed rows, and builds a download link only on the signed-in server`
+- Environment: Jest with fetch mocked.
+- Known gaps: None known.
+- Evidence: local; cd packages/mobile && npx jest --runInBand tests/hosted-client.test.ts tests/hosted-workspaces.test.tsx; exit 0; 27 passed, 0 failed, 0 skipped; commit 48bcfd1255bfdb782cabafd32793ea81a9a9f739
