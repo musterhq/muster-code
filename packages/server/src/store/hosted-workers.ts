@@ -7,6 +7,7 @@ import type { Principal } from '../auth/accounts.ts';
 import { hashSecret, newSecret, parseDuration } from '../auth/tokens.ts';
 import type { HostedTasks } from './hosted-tasks.ts';
 import { CRASH_RETRY_DUE_SQL, PER_PERSON_ACTIVE } from './task-leases.ts';
+import { claimGate } from './hosted-always-on.ts';
 
 /**
  * Hosted execution workers (PostgreSQL task path only).
@@ -295,6 +296,9 @@ export class HostedWorkers {
         task: { id: task.id, title: task.title, acceptance: task.acceptance, priority: task.priority } };
     };
     if (won) return reply(won);
+    // Quiet hours and the agent's own spend cap apply to what it starts, not to a claim it already won or to what it holds (heartbeats and results are other commands).
+    const gate = await claimGate(this.pool, w);
+    if (gate) return { phase: 'idle', ...gate };
     if (me.active >= me.max_active) return { phase: 'idle', reason: 'worker-quota', retryAfterMs: 2000 };
     const candidates = (await this.pool.query(`
       SELECT c.project_id,c.task_id,c.revision FROM unnest($2::text[]) AS p(project_id)

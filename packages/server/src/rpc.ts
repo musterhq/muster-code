@@ -611,6 +611,35 @@ async function serverCommand(ctx: RpcContext, principal: Principal, command: str
         await ctx.audit.append({ actor: `user:${user.id}`, action: `worker.${({ revoke: 'revoked', pause: 'paused', resume: 'resumed' } as Record<string, string>)[command.slice('server.workers.'.length)]}`, target: `worker:${id}` });
         return worker;
       }
+      // Always-on agents (a worker is a persistent computer): what it is doing, why it last woke, when it wakes next, what it costs; and the rules that wake it.
+      case 'server.agents.status': case 'server.agents.configure': case 'server.agents.wake': case 'server.agents.stop': {
+        const always = ctx.store.alwaysOn;
+        if (!always) throw new PolicyError('Always-on agents need PostgreSQL task storage.', 409, 'unsupported');
+        if (principal.via === 'worker') throw new PolicyError('A worker credential cannot manage agents.', 403, 'forbidden');
+        const projectId = str(i.projectId, 'projectId');
+        const isAdmin = RANK[user.role] >= RANK.admin;
+        const grants = isAdmin ? [] : await ctx.store.projectAccessFor(user.id);
+        if (command === 'server.agents.status') {
+          if (!isAdmin && !grants.some(a => a.projectId === projectId)) throw new PolicyError('No project access.', 403, 'forbidden');
+          return { agents: await always.status(projectId) };
+        }
+        const workerId = str(i.workerId, 'workerId');
+        if (command === 'server.agents.wake') {
+          if (!(await always.status(projectId, workerId)).length) throw new PolicyError('No such agent in this project.', 404, 'not-found');
+          const r = await always.wake({ workerId, source: 'person', reason: `Asked by ${user.displayName || user.username}`, dedupeKey: `person:${str(i.requestId, 'requestId')}`, requester: user.id, title: str(i.title, 'title'), text: typeof i.text === 'string' ? i.text : '' });
+          await ctx.audit.append({ actor: `user:${user.id}`, action: `agent.wake.${r.duplicate ? 'duplicate' : r.status}`, target: `worker:${workerId}`, detail: { via: 'person', taskId: r.taskId } });
+          return r;
+        }
+        // Setting the rules is an owner's job: an administrator, or the owner of every project the computer works in (it is one machine with one budget).
+        if (!isAdmin) {
+          const scope = await always.workerProjects(workerId);
+          if (!scope.length || !scope.every(p => grants.some(a => a.projectId === p && a.role === 'owner'))) throw new PolicyError('Only admins, or the owner of every project this computer works in, can change when it wakes.', 403, 'forbidden');
+        }
+        if (command === 'server.agents.stop') { await always.clear(workerId); await ctx.audit.append({ actor: `user:${user.id}`, action: 'agent.always-on.stopped', target: `worker:${workerId}` }); return { agents: await always.status(projectId, workerId) }; }
+        const view = await always.configure(user.id, workerId, { projectId, schedule: i.schedule, quiet: i.quiet, dailyCostCapUsd: i.dailyCostCapUsd, dailyWakeCap: i.dailyWakeCap, connectorIds: i.connectorIds });
+        await ctx.audit.append({ actor: `user:${user.id}`, action: 'agent.always-on.configured', target: `worker:${workerId}`, detail: { projectId, schedule: view.schedule?.everySeconds ?? null, quiet: view.quiet, dailyCapMicro: view.cost.dailyCapMicro, dailyWakeCap: view.cost.dailyWakeCap, connectors: view.connectorIds } });
+        return { agents: [view] };
+      }
       case 'server.access.list': {
         need(user, 'admin', 'see project access');
         const names = await projectNames(ctx);

@@ -326,6 +326,12 @@ Boundaries:
 | [MUS-SPEC-13-1294D](13-muster-server.md#mus-spec-13-1294d) | Simulated live preview can be dragged freely and resized from the keyboard in every emulated mode and zoom. | [`Simulated live preview can be dragged freely and resized from the keyboard in every emulated mode and zoom`](../../../packages/agent-app/tests/a11y-sim-1294.test.ts) |
 | [MUS-SPEC-13-1294E](13-muster-server.md#mus-spec-13-1294e) | Simulated reduced motion stops streaming fades and looping animations while normal motion still plays them. | [`Simulated reduced motion stops streaming fades and looping animations while normal motion still plays them`](../../../packages/agent-app/tests/a11y-sim-1294.test.ts) |
 | [MUS-SPEC-13-1294F](13-muster-server.md#mus-spec-13-1294f) | Simulated forced colours show the four live preview states by shape and border, not by colour alone. | [`Simulated forced colours show the four live preview states by shape and border, not by colour alone`](../../../packages/agent-app/tests/a11y-sim-1294.test.ts) |
+| [MUS-SPEC-13-1300A](13-muster-server.md#mus-spec-13-1300a) | SIMULATED Slack wakes a persistent computer: a linked writer's message becomes one ticket for it, once, and the computer finishes it. | [`SIMULATED Slack wakes a persistent computer: a linked writer's message becomes one ticket for it, once, and the computer finishes it`](../../../packages/server/tests/always-on-1300.test.ts) |
+| [MUS-SPEC-13-1300B](13-muster-server.md#mus-spec-13-1300b) | a schedule wakes the computer once per slot, once across servers, and a long outage fires once and not a flood. | [`a schedule wakes the computer once per slot, once across servers, and a long outage fires once and not a flood`](../../../packages/server/tests/always-on-1300.test.ts) |
+| [MUS-SPEC-13-1300C](13-muster-server.md#mus-spec-13-1300c) | an idle computer sleeps and costs nothing; quiet hours hold wakes and release them once; a spend cap and a wake cap stop new work. | [`an idle computer sleeps and costs nothing; quiet hours hold wakes and release them once; a spend cap and a wake cap stop new work`](../../../packages/server/tests/always-on-1300.test.ts) |
+| [MUS-SPEC-13-1300D](13-muster-server.md#mus-spec-13-1300d) | a computer killed mid-run resumes the same ticket, and a replayed wake in between makes no second ticket. | [`a computer killed mid-run resumes the same ticket, and a replayed wake in between makes no second ticket`](../../../packages/server/tests/always-on-1300.test.ts) |
+| [MUS-SPEC-13-1300E](13-muster-server.md#mus-spec-13-1300e) | the agent view and its controls follow the roles: readers see state, owners set the rules, writers wake it, nobody outside sees it, a worker credential cannot. | [`the agent view and its controls follow the roles: readers see state, owners set the rules, writers wake it, nobody outside sees it, a worker credential cannot`](../../../packages/server/tests/always-on-1300.test.ts) |
+| [MUS-SPEC-13-1300F](13-muster-server.md#mus-spec-13-1300f) | Settings › Server shows each always-on agent's state, doing now, last wake, next wake and cost today, hides itself without PostgreSQL task storage, and never names an engine. | [`Always-on agents: each agent shows its state, why it last woke, when it next will and what it cost; asleep is plain, never "working"`](../../../packages/agent-app/tests/always-on-panel-1300-dom.tsx) |
 
 <a id="mus-spec-13-575a"></a>
 #### MUS-SPEC-13-575A: A server value named like an object key falls back to the default
@@ -3733,3 +3739,69 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Environment: As 13-1286A.
 - Known gaps: Simulated. The proxy is the test itself setting a header from loopback, not a real nginx or Caddy.
 - Evidence: local; node --experimental-transform-types --test --test-concurrency=1 tests/https-dry-run-1286.test.ts (simulated: macOS 27.2, openssl 4.1.0, loopback self-signed TLS); exit 0; 3 passed, 0 failed, 0 skipped; commit ccfeb4044ba061349cca4e3ca0597fabfb6cf7b4
+
+<a id="mus-spec-13-1300a"></a>
+#### MUS-SPEC-13-1300A: SIMULATED Slack wakes a persistent computer: a linked writer's message becomes one ticket for it, once, and the computer finishes it
+
+- Precondition: A project on PostgreSQL tasks with a worker (a persistent computer) set to take wakes from one connector; a Slack connector with a rule for one channel, run against the simulated Slack in tests/fakes; one linked editor, one linked person with no project access, one unlinked Slack user.
+- Action: Post a signed channel message; post the same message again, after a connector stop and start, and as a direct wake with the same key; post messages from the unlinked user, the no-access user and the editor after losing the grant; point the agent at a different connector and post again; then run the worker.
+- Expected result: The first message makes exactly one ticket owned by the agent's service user and made by the linked person, and an acknowledgement is posted in the thread. Replays, a restart and a direct wake with the same key make no second ticket and report a duplicate. The unlinked user, the no-access user, the person who lost access and a connector not on the agent's list each make nothing. The wake record keeps the reason, not the message. The worker takes the ticket to review and the agent goes back to sleeping.
+- Test: `packages/server/tests/always-on-1300.test.ts::SIMULATED Slack wakes a persistent computer: a linked writer's message becomes one ticket for it, once, and the computer finishes it`
+- Environment: Real PostgreSQL 14 on loopback, the real server store, claim path, worker runtime (fake executor) and RPC layer.
+- Known gaps: Simulated Slack: a local server speaking the Slack web and events wire with a signing secret. It is not a real workspace, real workspace permissions or real delivery timing, rate limits or retries from Slack. The ticket body is the message text, which is on the board like any ticket.
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/always-on-1300.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 5 passed, 0 failed, 0 skipped; commit 0ad378863e54b8b47d146824fded4cd03f3f7bd8
+
+<a id="mus-spec-13-1300b"></a>
+#### MUS-SPEC-13-1300B: a schedule wakes the computer once per slot, once across servers, and a long outage fires once and not a flood
+
+- Precondition: An agent with an hourly schedule set by an administrator.
+- Action: Set a schedule under a minute (refused) and an hourly one; make the slot due and run four ticks at once; make it three days overdue and tick twice; let the setter lose project access and make it due; pause the computer and make it due.
+- Expected result: The slot goes out exactly once across concurrent ticks; the next wake is an hour away; three missed days make one extra ticket, not seventy-two; a schedule whose setter lost access makes no ticket (counted as skipped); a paused computer fires nothing and shows no next wake.
+- Test: `packages/server/tests/always-on-1300.test.ts::a schedule wakes the computer once per slot, once across servers, and a long outage fires once and not a flood`
+- Environment: Real PostgreSQL 14 on loopback, the real server store, claim path, worker runtime (fake executor) and RPC layer.
+- Known gaps: The clock is moved by editing next_wake_at in SQL, not by waiting an hour. Concurrent ticks are four callers on one pool in one process, not four server processes. A crash between taking a slot and creating the ticket would lose that one slot.
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/always-on-1300.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 5 passed, 0 failed, 0 skipped; commit 0ad378863e54b8b47d146824fded4cd03f3f7bd8
+
+<a id="mus-spec-13-1300c"></a>
+#### MUS-SPEC-13-1300C: an idle computer sleeps and costs nothing; quiet hours hold wakes and release them once; a spend cap and a wake cap stop new work
+
+- Precondition: A fresh agent, then an agent with a daily spend cap, a daily wake cap and quiet hours that contain the database's now.
+- Action: Poll for work with nothing assigned, wake the agent, run the ticket with the fake executor reporting cost, poll again; set a cap under the spend and wake it, then assign it a ticket by hand; set a wake cap; set quiet hours, wake it twice and poll; end quiet hours and tick twice.
+- Expected result: An idle poll answers "nothing to do" with no lease and no usage row; spend is shown per agent and priced by the server from the reported tokens (not the amount the fake claimed); after the run the agent is asleep. Over the spend cap a wake is refused with the reason and a claim answers idle with reason budget, and raising the cap restores both. A wake cap refuses further wakes without making a ticket. In quiet hours wakes are held (not lost), the claim answers idle with reason quiet-hours, and when they end exactly the held wakes are released, once.
+- Test: `packages/server/tests/always-on-1300.test.ts::an idle computer sleeps and costs nothing; quiet hours hold wakes and release them once; a spend cap and a wake cap stop new work`
+- Environment: Real PostgreSQL 14 on loopback, the real server store, claim path, worker runtime (fake executor) and RPC layer.
+- Known gaps: Sleeping is the ledger's state (nothing assigned, nothing running, nothing accruing cost). It is not host power management: whether the machine behind a worker is suspended or terminated is the operator's infrastructure and was not exercised. Cost comes from the fake executor's synthetic usage, not from a real model bill.
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/always-on-1300.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 5 passed, 0 failed, 0 skipped; commit 0ad378863e54b8b47d146824fded4cd03f3f7bd8
+
+<a id="mus-spec-13-1300d"></a>
+#### MUS-SPEC-13-1300D: a computer killed mid-run resumes the same ticket, and a replayed wake in between makes no second ticket
+
+- Precondition: An agent that has woken, claimed and acknowledged a ticket.
+- Action: Expire its lease (a killed process stops heartbeating); read the agent state; replay the same wake and send a new one; claim again as the restarted computer; acknowledge and complete.
+- Expected result: The agent shows as stopped reporting with the ticket it was on; the replayed wake is a duplicate pointing at the same ticket; the new claim returns the same ticket as a retry (one retry row), not a new ticket; after completion there are exactly two tickets for two distinct requests, and the first is in review.
+- Test: `packages/server/tests/always-on-1300.test.ts::a computer killed mid-run resumes the same ticket, and a replayed wake in between makes no second ticket`
+- Environment: Real PostgreSQL 14 on loopback, the real server store, claim path, worker runtime (fake executor) and RPC layer.
+- Known gaps: The process is not killed for real: the lease is expired in SQL, which is what the server sees after a real kill. The runtime's own recovery after a real kill is covered by 13-1267 and the worker runtime suite.
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/always-on-1300.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 5 passed, 0 failed, 0 skipped; commit 0ad378863e54b8b47d146824fded4cd03f3f7bd8
+
+<a id="mus-spec-13-1300e"></a>
+#### MUS-SPEC-13-1300E: the agent view and its controls follow the roles: readers see state, owners set the rules, writers wake it, nobody outside sees it, a worker credential cannot
+
+- Precondition: A project with an administrator, a project owner, an editor, a viewer, a person with no access and a worker.
+- Action: Read the agents as each of them; try to change the rules as an editor, viewer and stranger and as the owner; wake it as a viewer and as an editor, twice with one request id, and for an unknown agent; call the three commands with the worker credential; stop the agent.
+- Expected result: The viewer sees the same fixed set of fields (no engine name); the stranger gets 403; only the owner (or an administrator) can change rules; a viewer cannot wake it, an editor can, and a retried request is answered not repeated; an unknown agent is 404; the worker credential gets 403 on every agents command; configure, wake and duplicate are in the audit trail; stopping removes schedule and connectors but keeps the wake history.
+- Test: `packages/server/tests/always-on-1300.test.ts::the agent view and its controls follow the roles: readers see state, owners set the rules, writers wake it, nobody outside sees it, a worker credential cannot`
+- Environment: Real PostgreSQL 14 on loopback, the real server store, claim path, worker runtime (fake executor) and RPC layer.
+- Known gaps: Roles are the server's own, exercised through its RPC layer. There is no browser or phone here; the screen is 13-1300F. A person who owns only some of a multi-project computer's projects cannot change it (one machine, one budget); that rule is in the code and not separately tested.
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/always-on-1300.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 5 passed, 0 failed, 0 skipped; commit 0ad378863e54b8b47d146824fded4cd03f3f7bd8
+
+<a id="mus-spec-13-1300f"></a>
+#### MUS-SPEC-13-1300F: Always-on agents: each agent shows its state, why it last woke, when it next will and what it cost; asleep is plain, never "working"
+
+- Precondition: A stubbed server bridge answering `server.agents.status` for two projects: a sleeping agent, a working agent with a schedule and a cap, and an agent at its spend cap with held wakes.
+- Action: Mount the Always-on agents block as an administrator; then answer "unsupported", then a plain failure, then an empty list.
+- Expected result: Each row shows its project, a plain state label (asleep is "asleep", never "working"), what it is doing, the last wake reason and time or "never", the next wake, and cost today against its cap; no engine name appears. With no PostgreSQL task storage the block is absent; a plain failure shows as an alert; an empty list says no workers yet.
+- Test: `packages/agent-app/tests/always-on-panel-1300-dom.tsx::Always-on agents: each agent shows its state, why it last woke, when it next will and what it cost; asleep is plain, never "working"`
+- Environment: linkedom DOM and a stubbed bridge; no network, no Electron, no real server.
+- Known gaps: Read-only. There is no screen yet to set a schedule, quiet hours, caps or connectors (the `server.agents.configure` command exists and is tested in 13-1300E), no phone layout, and no real-browser or real-phone check. The block is in Settings › Server, administrators only; a project owner who is not an administrator has no screen for it.
+- Evidence: local; node_modules/.bin/esbuild tests/always-on-panel-1300-dom.tsx (bundle) && node dist/tests/always-on-panel-1300-dom.mjs (macOS 27.2, linkedom); exit 0; 2 passed, 0 failed, 0 skipped; commit 91f9fec019c5d34126b90e9372ae858dc5ae82b6

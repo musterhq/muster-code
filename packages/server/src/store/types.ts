@@ -59,6 +59,7 @@ export interface ConnectorThreadRecord { connectorId: string; conversationKey: s
 export interface ServerStore {
   readonly hostedTasks?: import('./hosted-tasks.ts').HostedTasks;
   readonly hostedWorkers?: import('./hosted-workers.ts').HostedWorkers;
+  readonly alwaysOn?: import('./hosted-always-on.ts').AlwaysOn;
   readonly kind: 'sqlite' | 'postgres';
   close(): Promise<void>;
   meta(key: string): Promise<string | null>;

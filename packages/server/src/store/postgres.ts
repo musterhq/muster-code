@@ -1,6 +1,7 @@
 import { Pool } from 'pg';
 import { HostedTasks, taskSchema } from './hosted-tasks.ts';
 import { HostedWorkers } from './hosted-workers.ts';
+import { AlwaysOn } from './hosted-always-on.ts';
 import { checkVersion, markMigrated, schema, seedTeamPolicy, VERSION } from './schema.ts';
 import { SqlServerStore, type Row } from './sql.ts';
 
@@ -13,7 +14,8 @@ export class PostgresServerStore extends SqlServerStore {
   readonly kind = 'postgres' as const;
   readonly hostedTasks: HostedTasks;
   readonly hostedWorkers: HostedWorkers;
-  private constructor(private readonly pool: Pool) { super(); this.hostedTasks = new HostedTasks(pool); this.hostedWorkers = new HostedWorkers(pool, this.hostedTasks); }
+  readonly alwaysOn: AlwaysOn;
+  private constructor(private readonly pool: Pool) { super(); this.hostedTasks = new HostedTasks(pool); this.hostedWorkers = new HostedWorkers(pool, this.hostedTasks); this.alwaysOn = new AlwaysOn(pool, this.hostedTasks, id => this.userById(id)); }
 
   static async open(connectionString: string) {
     const pool = new Pool({ connectionString, max: 8, connectionTimeoutMillis: 10_000, allowExitOnIdle: true });

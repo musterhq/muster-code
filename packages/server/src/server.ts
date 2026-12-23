@@ -32,6 +32,7 @@ import { RuntimeHost, resolveRuntimeDir } from './runtime-host.ts';
 import { createSecretBox, loadSecretKey, ServerSecrets, type SecretBox } from './secret-box.ts';
 import { databaseLocation } from './config.ts';
 import { PgBackups } from './store/pg-backup-admin.ts';
+import { hostedWakeProject, hostedWakeReply, isHostedWake, wakeHosted } from './hosted-wake.ts';
 import { openServerStore } from './store/sqlite.ts';
 import type { ServerStore } from './store/types.ts';
 import { VERSION } from './version.ts';
@@ -97,6 +98,7 @@ export class MusterServer {
   private accessVersion = 0;
   private startedAt = Date.now();
   private statusTimer?: NodeJS.Timeout;
+  private alwaysTimer?: NodeJS.Timeout;
   private webDir = '';
   private rendererDir = '';
   private indexHtml = '';
@@ -207,6 +209,8 @@ export class MusterServer {
     await this.writeStatus();
     this.statusTimer = setInterval(() => { void this.writeStatus(); void this.accounts.resumePendingRemovals().catch(() => undefined); }, 30_000); this.statusTimer.unref();
     this.startScheduledBackups();
+    // Always-on agents: due schedules fire and wakes held for quiet hours are released. Every server may run this; the database hands each slot out once.
+    if (this.store.alwaysOn) { this.alwaysTimer = setInterval(() => { void this.store.alwaysOn!.tick().catch(error => this.log(`always-on tick failed: ${(error as Error).message}`)); }, 15_000); this.alwaysTimer.unref(); }
     this.log(`listening on ${this.url} (data ${this.paths.dir})`);
     return this.url;
   }
@@ -233,6 +237,7 @@ export class MusterServer {
 
   async stop(): Promise<void> {
     this.pgBackups?.stopSchedule();
+    if (this.alwaysTimer) clearInterval(this.alwaysTimer);
     if (this.statusTimer) clearInterval(this.statusTimer);
     this.agents?.closeAll(); this.notifications?.dispose();
     for (const c of this.clients) c.conn.close(1001, 'server stopping');
@@ -285,8 +290,10 @@ export class MusterServer {
     };
     return {
       projectExists: async id => (await runtime.snapshot(true)).projects.some(p => p.id === id),
-      chatProject: async chatId => (await runtime.snapshot(true)).chats.find(c => c.id === chatId)?.projectId ?? null,
-      reply: async ({ projectId, agentId, chatId, text, actor, connectorId, provider, model }) => {
+      chatProject: async chatId => isHostedWake(chatId) ? hostedWakeProject(chatId) : (await runtime.snapshot(true)).chats.find(c => c.id === chatId)?.projectId ?? null,
+      reply: async ({ projectId, agentId, chatId, text, actor, connectorId, provider, model, eventId, title }) => {
+        // A thread that began as a wake of an always-on computer stays one: each new message is another wake, never a runtime chat.
+        if (isHostedWake(chatId) || await this.store.hostedTasks?.owns(projectId)) return wakeHosted(this.store, this.audit, { projectId, agentId, connectorId, actor, title: title || text.slice(0, 120), text, eventId });
         let id = chatId;
         if (!id || !(await runtime.snapshot(true)).chats.some(c => c.id === id)) {
           const chat = await runtime.invoke('chat.create', { projectId }) as { id: string };
@@ -301,8 +308,8 @@ export class MusterServer {
         this.accessVersion++;
         return { chatId: id, runId };
       },
-      task: async ({ projectId, title, text, actor, connectorId }) => {
-        if (await this.store.hostedTasks?.owns(projectId)) throw new PolicyError('Connector execution is unsupported for PostgreSQL tasks.',409,'unsupported');
+      task: async ({ projectId, agentId, title, text, actor, connectorId, eventId }) => {
+        if (await this.store.hostedTasks?.owns(projectId)) return wakeHosted(this.store, this.audit, { projectId, agentId, connectorId, actor, title, text, eventId });
         const task = await runtime.invoke('project.tasks.create', { projectId, title, acceptance: text, dependencies: [] }) as { id: string; revision: number };
         const started = await runtime.invoke('project.tasks.start', { projectId, id: task.id, revision: task.revision, requestId: randomUUID() }) as { chatId: string; runId: string };
         await this.store.setChatOwner(started.chatId, actor, new Date().toISOString());
@@ -310,7 +317,8 @@ export class MusterServer {
         this.accessVersion++;
         return { chatId: started.chatId, runId: started.runId, taskId: task.id };
       },
-      wait: (chatId, timeoutMs, runId) => this.waitForTurn(chatId, timeoutMs, runId),
+      wait: async (chatId, timeoutMs, runId) => isHostedWake(chatId) ? hostedWakeReply(runId)
+        : this.waitForTurn(chatId, timeoutMs, runId),
     };
   }
 
