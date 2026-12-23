@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import type { HostedCapacity, ProjectTaskView, TaskState } from '../../shared/domains/projects-protocol';
+import type { HostedCapacity, ProjectTaskView, RunControlResult, TaskOwner, TaskState } from '../../shared/domains/projects-protocol';
 import { keyPrefixOf } from '../../shared/domains/project-team-protocol';
 import { formatUsd } from '../../shared/model-catalog';
 import { invoke } from '../bridge';
@@ -39,6 +39,7 @@ export function whyWaiting(task: ProjectTaskView, tasks: ProjectTaskView[], capa
   if (task.state === 'todo' && !open.length && !lost && mine && task.ready !== false) {
     if (capacity.waitingFor === 'capacity') reasons.push(`Waiting for capacity: ${capacity.inUse} of ${capacity.limit} worker slots are in use`);
     else if (capacity.waitingFor === 'paused') reasons.push('Waiting: the project is paused');
+    else if (capacity.waitingFor === 'budget') reasons.push('Waiting: the monthly budget is reached; a person can raise it in the Budget settings');
     else if (capacity.waitingFor === 'worker') reasons.push('Ready: the next free worker will claim it');
   }
   return reasons;
@@ -58,6 +59,17 @@ export function stagesOf(tasks: ProjectTaskView[]): Map<string, number> {
   return memo;
 }
 
+export interface StageGroup { n: number; name: string | null; items: ProjectTaskView[]; verified: number }
+/** The board's stages: dependency levels, named by the lead's step name when the tickets came from one request. */
+export function groupsOf(tasks: ProjectTaskView[]): StageGroup[] {
+  const stages = stagesOf(tasks);
+  return [...new Set(stages.values())].sort((a, b) => a - b).map(n => {
+    const items = tasks.filter(t => stages.get(t.id) === n).sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0));
+    const names = [...new Set(items.map(t => t.request?.stage).filter((x): x is string => Boolean(x)))];
+    return { n, name: names.length ? names.join(' · ') : null, items, verified: items.filter(t => t.state === 'verified').length };
+  });
+}
+
 /** Receipts as ordinary activity lines. The line itself names the worker or the person, so no raw account id is shown beside it. */
 function Receipts({ items, limit }: { items: ProjectWork['activity']['items']; limit?: number }) {
   return <ul className="project-activity-list" aria-label="Activity">{(limit ? items.slice(0, limit) : items).map(a =>
@@ -68,6 +80,85 @@ function Tile({ label, value, hint }: { label: string; value: React.ReactNode; h
   return <div className="hw-tile"><span className="hw-tile-label">{label}</span><strong className="hw-tile-value">{value}</strong>{hint && <span className="hw-tile-hint">{hint}</span>}</div>;
 }
 
+const newId = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+const SAID: Record<'pause' | 'resume' | 'cancel' | 'restart', (r: RunControlResult) => string> = {
+  pause: r => r.changed ? 'Paused. No new ticket starts; work a worker already holds finishes or its lease runs out.' : 'Already paused.',
+  resume: r => r.changed ? 'Resumed. Workers claim tickets again.' : 'Already working.',
+  cancel: r => r.changed ? `Cancelled ${plural(r.cancelled, 'open ticket')}${r.inFlight ? `; ${plural(r.inFlight, 'ticket')} already held by a worker ${r.inFlight === 1 ? 'is' : 'are'} left to finish` : ''}.` : 'Nothing open to cancel.',
+  restart: r => r.changed ? `Restarted: ${plural(r.restarted, 'cancelled ticket')} back on the board.` : 'Nothing cancelled to restart.',
+};
+
+/**
+ * Pause, resume, cancel and restart. Only the project's owner and administrators are shown the buttons (`capacity.you.canControl`);
+ * the server checks the same thing again, so a button a person should not have would still be refused.
+ */
+export function RunControls({ work, projectId, onChanged }: { work: ProjectWork & { capacity: HostedCapacity }; projectId: string; onChanged: () => void }): React.ReactElement | null {
+  const c = work.capacity, [busy, setBusy] = useState(false), [said, setSaid] = useState(''), [error, setError] = useState(''), [confirm, setConfirm] = useState(false);
+  if (!c.you?.canControl) return null;
+  const open = work.tasks.items.filter(t => t.state === 'todo' || t.state === 'backlog' || t.state === 'blocked').length, cancelled = work.tasks.items.filter(t => t.state === 'cancelled').length;
+  const act = async (command: 'pause' | 'resume' | 'cancel' | 'restart') => {
+    setBusy(true); setError(''); setConfirm(false);
+    try { const r = await invoke(`project.tasks.${command}` as const, { projectId, requestId: newId() }); setSaid(SAID[command](r)); onChanged(); }
+    catch (e) { setError(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
+  };
+  return <div className="hw-controls" role="group" aria-label="Project controls">
+    {c.runPaused ? <button type="button" className="settings-button" disabled={busy} onClick={() => void act('resume')}>Resume</button>
+      : <button type="button" className="settings-button secondary" disabled={busy} onClick={() => void act('pause')}>Pause</button>}
+    {confirm ? <>
+      <button type="button" className="settings-button danger" disabled={busy} onClick={() => void act('cancel')}>Cancel {plural(open, 'open ticket')}</button>
+      <button type="button" className="settings-button secondary" disabled={busy} onClick={() => setConfirm(false)}>Keep them</button></>
+      : <button type="button" className="settings-button secondary" disabled={busy || open === 0} onClick={() => setConfirm(true)}>Cancel open tickets…</button>}
+    {cancelled > 0 && <button type="button" className="settings-button secondary" disabled={busy} onClick={() => void act('restart')}>Restart {plural(cancelled, 'cancelled ticket')}</button>}
+    {said && <span className="ws-faint hw-said" role="status">{said}</span>}
+    {error && <span className="field-error" role="alert">{error}</span>}
+  </div>;
+}
+
+/** Overall progress, the stage each ticket belongs to and whether work is going on, paused or stopped by the budget. */
+function Progress({ tasks, c }: { tasks: ProjectTaskView[]; c: HostedCapacity }) {
+  const live = tasks.filter(t => t.state !== 'cancelled'), total = live.length, count = (...s: TaskState[]) => live.filter(t => s.includes(t.state)).length;
+  const verified = count('verified'), review = count('review', 'implemented'), working = count('running');
+  const groups = groupsOf(live), pct = (n: number) => total ? `${(100 * n / total).toFixed(1)}%` : '0%';
+  const state = c.budget?.reached ? { tone: 'danger' as const, label: 'Budget reached', text: 'No new ticket starts until a person raises the monthly budget; work a worker already holds finishes.' }
+    : c.runPaused ? { tone: 'warn' as const, label: 'Paused', text: 'No new ticket starts; work a worker already holds finishes or its lease runs out.' }
+    : c.paused ? { tone: 'faint' as const, label: 'Archived', text: 'The project is archived.' }
+    : { tone: 'ok' as const, label: working || c.waiting ? 'Working' : 'Idle', text: '' };
+  return <div className="hw-progress">
+    <div className="hw-progress-head"><StateChip tone={state.tone}>{state.label}</StateChip>{state.text && <span className="hw-progress-note">{state.text}</span>}
+      <strong className="hw-progress-count">{verified} of {total} verified</strong></div>
+    <div className="hw-bar" role="progressbar" aria-label="Verified tickets" aria-valuemin={0} aria-valuemax={total} aria-valuenow={verified}>
+      <span data-kind="verified" style={{ width: pct(verified) }}/><span data-kind="review" style={{ width: pct(review) }}/><span data-kind="working" style={{ width: pct(working) }}/></div>
+    <p className="ws-faint hw-progress-legend">{[`${verified} verified`, review ? `${review} waiting for review` : '', working ? `${working} working` : ''].filter(Boolean).join(' · ')}</p>
+    {groups.length > 1 && <ol className="hw-stage-progress" aria-label="Progress by stage">{groups.map(g => <li key={g.n} data-done={g.verified === g.items.length}>
+      <span className="hw-stage-name">Stage {g.n}{g.name ? ` · ${g.name}` : ''}</span>{' '}<span className="hw-stage-count">{g.verified} of {g.items.length}</span>
+      <span className="hw-bar hw-bar-small" aria-hidden="true"><span data-kind="verified" style={{ width: `${(100 * g.verified / g.items.length).toFixed(1)}%` }}/></span></li>)}</ol>}
+  </div>;
+}
+
+/** Request, lead, specialists, independent challenge and the person's decision, read from the tickets a lead made from one request. */
+export function DelegationMap({ work }: { work: ProjectWork & { capacity: HostedCapacity } }): React.ReactElement | null {
+  const c = work.capacity, tasks = work.tasks.items;
+  const ownerOf = (t: ProjectTaskView) => c.workers.find(w => w.serviceUserId === t.owner.id)?.name ?? c.running.find(r => r.taskId === t.id)?.worker ?? 'A person';
+  const requests = [...new Map(tasks.filter(t => t.request).map(t => [t.request!.id, t.request!])).values()];
+  if (!requests.length) return null;
+  return <section className="hw-delegation" aria-label="Delegation map">
+    <h3 className="ws-group-title">Who is doing what</h3>
+    {requests.map(r => {
+      const mine = tasks.filter(t => t.request?.id === r.id && t.state !== 'cancelled'), parts = mine.filter(t => t.request!.role === 'part'), challenge = mine.filter(t => t.request!.role === 'challenge');
+      const by = new Map<string, ProjectTaskView[]>(); for (const t of parts) by.set(ownerOf(t), [...(by.get(ownerOf(t)) ?? []), t]);
+      const final = challenge[0] ?? null, open = mine.filter(t => t !== final && t.state !== 'verified').length;
+      const decision = !final ? null : final.state === 'verified' ? `Approved${final.verification?.reviewer ? ` by ${final.verification.reviewer}` : ''}` : final.state === 'review' || final.state === 'implemented' ? 'Waiting for a person to decide' : open ? `Not yet: ${plural(open, 'ticket')} still open` : 'Waiting for the challenge';
+      return <div key={r.id} className="hw-request"><p className="hw-request-title">{r.title}</p>
+        <ul className="hw-tree">
+          <li><span className="hw-role">Lead</span> {r.by}<span className="ws-faint"> split it into {plural(r.total, 'ticket')}</span></li>
+          <li><span className="hw-role">Specialists</span>{' '}{[...by].map(([name, ts]) => <span key={name} className="hw-spec">{name}<span className="ws-faint"> {plural(ts.length, 'ticket')}, {ts.filter(t => t.state === 'verified').length} verified</span>{' '}</span>)}</li>
+          {final && <li><span className="hw-role">Independent challenge</span> {ownerOf(final)}<span className="ws-faint"> · {LABEL[final.state].toLowerCase()}</span></li>}
+          {decision && <li><span className="hw-role">Final decision</span> {decision}</li>}
+        </ul></div>;
+    })}
+  </section>;
+}
+
 /** The overview strip on the project's Dashboard. */
 export function HostedWorkStrip({ work, projectId, name, onShowTasks, onChanged }: { work: ProjectWork & { capacity: HostedCapacity }; projectId: string; name: string; onShowTasks: () => void; onChanged: () => void }): React.ReactElement {
   const { capacity: c } = work, { budgetUsd } = useTicketKeys(projectId, name);
@@ -75,21 +166,28 @@ export function HostedWorkStrip({ work, projectId, name, onShowTasks, onChanged 
   useEffect(() => { const t = setInterval(onChanged, 20_000); return () => clearInterval(t); }, [onChanged]);
   const tasks = work.tasks.items.filter(t => t.state !== 'cancelled'), verified = tasks.filter(t => t.state === 'verified').length;
   const inReview = tasks.filter(t => t.state === 'review').length;
+  const limit = c.budget ? c.budget.limitUsd : budgetUsd, o = c.outcome;
   const lines: { tone: 'ok' | 'warn' | 'accent'; label?: string; text: string }[] = [
     ...c.running.map(r => ({ tone: 'accent' as const, text: r.accepted ? `${r.worker ?? 'A worker'} is working on ${r.title}` : `${r.worker ?? 'A worker'} claimed ${r.title} and has not accepted it yet` })),
     ...c.lost.map(l => ({ tone: 'warn' as const, text: `${l.worker ?? 'A worker'} stopped reporting on ${l.title}, ${relativeTime(l.expiredAt)}; it is retried automatically up to 3 attempts, then it needs a person` })),
   ];
   if (c.waiting) lines.push({ tone: 'warn', text: c.waitingFor === 'capacity' ? `${plural(c.waiting, 'ticket')} waiting for capacity: ${c.inUse} of ${c.limit} worker slots are in use`
     : c.waitingFor === 'no-worker' ? `${plural(c.waiting, 'ticket')} ready, but no worker is active on this project`
+    : c.waitingFor === 'budget' ? `${plural(c.waiting, 'ticket')} ready; the monthly budget is reached`
     : c.waitingFor === 'paused' ? `${plural(c.waiting, 'ticket')} ready; the project is paused` : `${plural(c.waiting, 'ticket')} ready for the next free worker` });
   if (inReview) lines.push({ tone: 'accent', label: 'Waiting', text: `${plural(inReview, 'ticket')} waiting for an independent review` });
   return <section className="hw-strip ws-section" aria-label="Project progress">
+    <Progress tasks={work.tasks.items} c={c}/>
+    <RunControls work={work} projectId={projectId} onChanged={onChanged}/>
     <div className="hw-tiles">
       <Tile label="Verified" value={`${verified} of ${tasks.length}`} hint={tasks.length ? `${Math.round(100 * verified / tasks.length)}% done` : 'no tickets yet'}/>
       <Tile label="Worker slots" value={c.limit ? `${c.inUse} of ${c.limit} in use` : 'None active'}
         hint={c.workers.length ? plural(c.workers.filter(w => !w.paused).length, 'active worker') + (c.workers.some(w => w.paused) ? `, ${c.workers.filter(w => w.paused).length} paused` : '') : 'no worker on this project'}/>
-      <Tile label="Cost so far" value={formatUsd(c.cost.usd)} hint={<>{budgetUsd !== null ? `monthly budget ${formatUsd(budgetUsd)}` : 'no budget set'}{c.cost.synthetic ? ' · includes test workers, not billed' : ''}</>}/>
+      <Tile label="Cost so far" value={formatUsd(c.cost.usd)} hint={<>{limit !== null && limit !== undefined ? `monthly budget ${formatUsd(limit)}${c.budget ? ` · ${formatUsd(c.budget.usedUsd)} used this month${c.budget.reached ? ' · budget reached' : ''}` : ''}` : 'no budget set'}{c.cost.synthetic ? ' · includes test workers, not billed' : ''}</>}/>
+      {o && <Tile label="Cost per accepted outcome" value={o.costPerAcceptedUsd === null ? 'None yet' : formatUsd(o.costPerAcceptedUsd)}
+        hint={o.accepted ? `${plural(o.accepted, 'ticket')} approved by a person${o.loadedCostPerAcceptedUsd !== null && o.loadedCostPerAcceptedUsd !== o.costPerAcceptedUsd ? ` · ${formatUsd(o.loadedCostPerAcceptedUsd)} counting all spend` : ''}${o.wastedUsd > 0 ? ` · ${formatUsd(o.wastedUsd)} spent on work that was sent back` : ''}` : 'no ticket approved by a person yet'}/>}
     </div>
+    <DelegationMap work={work}/>
     <h3 className="ws-group-title">What is happening</h3>
     {lines.length ? <ul className="hw-happening" aria-label="What is happening">{lines.map((l, i) => <li key={i}><StateChip tone={l.tone}>{l.label ?? (l.tone === 'warn' ? 'Attention' : 'Now')}</StateChip> {l.text}</li>)}</ul>
       : <p className="ws-faint hw-happening-empty">{tasks.length && verified === tasks.length ? 'Everything is verified.' : 'Nothing is running right now.'}</p>}
@@ -99,16 +197,60 @@ export function HostedWorkStrip({ work, projectId, name, onShowTasks, onChanged 
   </section>;
 }
 
+/** Split one request into tickets: one line per ticket, a stage name before a colon, tickets of one stage side by side, each stage after the one above it. */
+export function SplitRequest({ work, projectId, onChanged }: { work: ProjectWork & { capacity: HostedCapacity }; projectId: string; onChanged: () => void }): React.ReactElement | null {
+  const c = work.capacity, [open, setOpen] = useState(false), [title, setTitle] = useState(''), [lines, setLines] = useState(''), [by, setBy] = useState(''), [challenge, setChallenge] = useState(true);
+  const [reviewTitle, setReviewTitle] = useState('Challenge the result: what is missing or wrong?'), [reviewBy, setReviewBy] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState(''), [said, setSaid] = useState('');
+  if (!c.you?.canEdit) return null;
+  const ownerOf = (id: string): TaskOwner | undefined => id ? { kind: 'user', id } : undefined;
+  const submit = async () => {
+    const rows = lines.split('\n').map(l => l.trim()).filter(Boolean);
+    if (!title.trim()) { setError('Name the request.'); return; }
+    if (!rows.length) { setError('Add at least one ticket, one per line.'); return; }
+    const parts: { title: string; stage?: string; owner?: TaskOwner; after?: number[] }[] = []; let prev: number[] = [], cur: number[] = [], last: string | null = null;
+    for (const row of rows) {
+      const m = /^([^:]{1,40}):\s*(.+)$/.exec(row), stage = m ? m[1]!.trim() : undefined, text = m ? m[2]!.trim() : row;
+      if (parts.length && !(stage && stage === last)) { prev = cur; cur = []; }
+      parts.push({ title: text, ...(stage ? { stage } : {}), ...(ownerOf(by) ? { owner: ownerOf(by) } : {}), ...(prev.length ? { after: prev } : {}) });
+      cur.push(parts.length - 1); last = stage ?? null;
+    }
+    setBusy(true); setError('');
+    try {
+      const r = await invoke('project.tasks.fanOut', { projectId, requestId: newId(), title: title.trim(), parts,
+        ...(challenge ? { review: { title: reviewTitle.trim() || 'Challenge the result', ...(ownerOf(reviewBy) ? { owner: ownerOf(reviewBy) } : {}) } } : {}) });
+      setSaid(`Created ${plural(r.tickets.length, 'ticket')} from the request.`); setOpen(false); setTitle(''); setLines(''); onChanged();
+    } catch (e) { setError(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
+  };
+  const pick = (value: string, set: (v: string) => void, label: string) => <label className="hw-field">{label}<select value={value} disabled={busy} onChange={e => set(e.target.value)}>
+    <option value="">A person (me)</option>{c.workers.map(w => <option key={w.serviceUserId} value={w.serviceUserId}>{w.name}</option>)}</select></label>;
+  return <div className="hw-split">
+    {said && !open && <span className="ws-faint hw-said" role="status">{said}</span>}
+    {!open ? <button type="button" className="settings-button secondary" onClick={() => { setOpen(true); setSaid(''); }}>Split a request</button>
+      : <form className="hw-split-form" aria-label="Split a request" onSubmit={e => { e.preventDefault(); void submit(); }}>
+        <label className="hw-field">Request<input type="text" value={title} maxLength={200} disabled={busy} onChange={e => setTitle(e.target.value)} placeholder="Reconcile 50 invoices against 46 receipts"/></label>
+        <label className="hw-field">Tickets, one per line<textarea rows={5} value={lines} disabled={busy} onChange={e => setLines(e.target.value)}
+          placeholder={'Plan: List the checks\nChecks: Invoices 1 to 25\nChecks: Invoices 26 to 50\nDraft: Write the reconciliation'}/></label>
+        <p className="ws-faint hw-hint">Start a line with a stage name and a colon. Tickets with the same stage go side by side; each stage waits for the one above it.</p>
+        {pick(by, setBy, 'Tickets are done by')}
+        <label className="hw-check"><input type="checkbox" checked={challenge} disabled={busy} onChange={e => setChallenge(e.target.checked)}/> Add an independent challenge at the end</label>
+        {challenge && <><label className="hw-field">Challenge<input type="text" value={reviewTitle} maxLength={200} disabled={busy} onChange={e => setReviewTitle(e.target.value)}/></label>{pick(reviewBy, setReviewBy, 'Challenged by')}</>}
+        {error && <p className="field-error" role="alert">{error}</p>}
+        <div className="hw-controls"><button type="submit" className="settings-button" disabled={busy}>{busy ? 'Creating…' : 'Create tickets'}</button>
+          <button type="button" className="settings-button secondary" disabled={busy} onClick={() => { setOpen(false); setError(''); }}>Cancel</button></div>
+      </form>}
+  </div>;
+}
+
 /** The board on the project's Tasks tab: tickets in dependency stages, each with its owner, state, reasons it waits, evidence and receipts. */
-export function HostedBoard({ work, projectId, name }: { work: ProjectWork & { capacity: HostedCapacity }; projectId: string; name: string }): React.ReactElement {
+export function HostedBoard({ work, projectId, name, onChanged }: { work: ProjectWork & { capacity: HostedCapacity }; projectId: string; name: string; onChanged?: () => void }): React.ReactElement {
   const { key } = useTicketKeys(projectId, name), tasks = work.tasks.items, c = work.capacity;
-  const stages = useMemo(() => stagesOf(tasks), [tasks]);
-  const groups = useMemo(() => [...new Set(stages.values())].sort((a, b) => a - b).map(n => ({ n, items: tasks.filter(t => stages.get(t.id) === n).sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0)) })), [tasks, stages]);
+  const groups = useMemo(() => groupsOf(tasks), [tasks]);
   const ownerOf = (t: ProjectTaskView) => c.workers.find(w => w.serviceUserId === t.owner.id)?.name ?? (c.running.find(r => r.taskId === t.id)?.worker) ?? 'A person';
-  if (!tasks.length) return <p className="projects-empty">No tickets yet.</p>;
+  if (!tasks.length) return <div className="hw-board"><p className="projects-empty">No tickets yet.</p>{onChanged && <SplitRequest work={work} projectId={projectId} onChanged={onChanged}/>}</div>;
   return <section className="hw-board" aria-label="Tickets">
+    {onChanged && <SplitRequest work={work} projectId={projectId} onChanged={onChanged}/>}
     {groups.map(g => <div key={g.n} className="hw-stage" aria-label={`Stage ${g.n}`}>
-      <h3 className="ws-group-title">Stage {g.n} <span className="ws-faint">{plural(g.items.length, 'ticket')}</span></h3>
+      <h3 className="ws-group-title">Stage {g.n}{g.name ? ` · ${g.name}` : ''} <span className="ws-faint">{g.verified} of {plural(g.items.length, 'ticket')} verified</span></h3>
       <ul className="hw-tickets">{g.items.map(t => {
         const reasons = whyWaiting(t, tasks, c, key), receipts = work.activity.items.filter(a => a.refId === t.id);
         const state = c.lost.some(l => l.taskId === t.id) ? 'needs-input' : t.state;
@@ -118,6 +260,7 @@ export function HostedBoard({ work, projectId, name }: { work: ProjectWork & { c
               <StateChip tone={TONE[state]}>{LABEL[state]}</StateChip><span className="ws-faint hw-owner">{ownerOf(t)}</span></summary>
             <div className="hw-detail">
               {reasons.map(r => <p key={r} className="hw-reason">{r}</p>)}
+              {t.request && <p className="ws-faint">Part {t.request.position} of {t.request.total} of “{t.request.title}”, split by {t.request.by}{t.request.role === 'challenge' ? ' · independent challenge' : ''}</p>}
               {t.acceptance && <p className="hw-acceptance">{t.acceptance}</p>}
               <p className="ws-faint">Revision {t.revision} · {t.evidence.length ? plural(t.evidence.length, 'evidence entry', 'evidence entries') : 'no evidence yet'}{t.dependencies.length ? ` · depends on ${plural(t.dependencies.length, 'ticket')}` : ''}</p>
               {t.evidence.length > 0 && <ul className="hw-evidence">{t.evidence.slice(-3).map((e, i) => <li key={i}>{e}</li>)}</ul>}

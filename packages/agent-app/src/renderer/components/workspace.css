@@ -262,6 +262,45 @@ button.dash-agent-task:hover { background: var(--bg-hover); }
 .hw-strip { gap: 12px; }
 .hw-strip .ws-group-title { margin-top: 10px; }
 
+/* Orchestration on a hosted project: overall progress, stage progress, run controls, delegation map, split-a-request form. */
+.hw-progress { display: flex; flex-direction: column; gap: 6px; }
+.hw-progress-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; }
+.hw-progress-note { flex: 1 1 220px; min-width: 0; color: var(--text-dim); font-size: var(--fs-12); overflow-wrap: anywhere; }
+.hw-progress-count { margin-left: auto; font-size: var(--fs-14); font-variant-numeric: tabular-nums; }
+.hw-bar { display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: var(--bg-raised); border: 1px solid var(--hairline); }
+.hw-bar > span { display: block; height: 100%; }
+.hw-bar > [data-kind='verified'] { background: var(--ok); }
+.hw-bar > [data-kind='review'] { background: color-mix(in srgb, var(--accent) 70%, transparent); }
+.hw-bar > [data-kind='working'] { background: var(--accent); }
+.hw-bar-small { height: 5px; grid-column: 1 / -1; }
+.hw-progress-legend { margin: 0; font-size: var(--fs-12); }
+.hw-stage-progress { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.hw-stage-progress li { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; row-gap: 3px; font-size: var(--fs-13); }
+.hw-stage-name { min-width: 0; overflow-wrap: anywhere; }
+.hw-stage-count { color: var(--text-dim); font-variant-numeric: tabular-nums; }
+.hw-stage-progress li[data-done='true'] .hw-stage-count { color: var(--ok); }
+.hw-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.hw-said { flex: 1 1 100%; font-size: var(--fs-12); overflow-wrap: anywhere; }
+.hw-controls .settings-button.danger { background: var(--danger); color: var(--bg); border-color: var(--danger); }
+.hw-delegation { display: flex; flex-direction: column; gap: 8px; }
+.hw-request { border: 1px solid var(--hairline); border-radius: var(--radius-10); background: var(--bg-raised); padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+.hw-request-title { margin: 0; font-size: var(--fs-13); font-weight: 600; overflow-wrap: anywhere; }
+.hw-tree { list-style: none; margin: 0; padding: 0 0 0 10px; border-left: 2px solid var(--hairline); display: flex; flex-direction: column; gap: 5px; font-size: var(--fs-13); }
+.hw-tree li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; min-width: 0; overflow-wrap: anywhere; }
+.hw-role { color: var(--text-faint); font-size: var(--fs-12); min-width: 128px; }
+.hw-spec { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-right: 8px; }
+.hw-split { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.hw-split-form { display: flex; flex-direction: column; gap: 8px; width: 100%; max-width: 640px; padding: 12px; border: 1px solid var(--hairline); border-radius: var(--radius-10); background: var(--bg-raised); }
+.hw-field { display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-12); color: var(--text-dim); }
+.hw-field input, .hw-field textarea, .hw-field select { font: inherit; font-size: var(--fs-13); color: var(--text); background: var(--bg); border: 1px solid var(--hairline); border-radius: 8px; padding: 7px 9px; min-width: 0; }
+.hw-check { display: flex; align-items: center; gap: 8px; font-size: var(--fs-13); }
+.hw-hint { margin: 0; font-size: var(--fs-12); }
+@media (max-width: 480px) {
+  .hw-role { min-width: 0; flex: 1 1 100%; }
+  .hw-controls .settings-button { flex: 1 1 140px; min-height: 40px; }
+  .hw-progress-count { margin-left: 0; flex: 1 1 100%; }
+}
+
 /* 13-1282: at 400% zoom (a 320px-wide window) the project page keeps its title readable: the header wraps its actions
    under the name, the page gutters narrow, and the top bar shows only the Back button's icon and the project name
    beside the toggle and history buttons it must clear. */
