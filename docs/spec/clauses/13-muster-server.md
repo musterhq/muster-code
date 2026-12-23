@@ -159,6 +159,8 @@ Boundaries:
 | [MUS-SPEC-13-1242E](13-muster-server.md#mus-spec-13-1242e) | The server decides which workers are synthetic and holds a real worker's reported cost to what its tokens can cost. | [`Usage integrity: the server decides which workers are synthetic and holds a real worker's cost to what its tokens can cost`](../../../packages/server/tests/usage-integrity-1242.test.ts) |
 | [MUS-SPEC-13-1243A](13-muster-server.md#mus-spec-13-1243a) | A command left running by a worker that was killed -9 is stopped when that worker starts again. | [`Worker orphan: a command left running by a worker that was killed -9 is stopped when the worker starts again, and nothing else is touched`](../../../packages/server/tests/worker-orphan-1243.test.ts) |
 | [MUS-SPEC-13-1244A](13-muster-server.md#mus-spec-13-1244a) | The worker list shows a revoked or expired worker as revoked or expired, never active. | [`Worker list: a revoked or expired worker is never shown as active`](../../../packages/server/tests/worker-list-status-1244.test.ts) |
+| [MUS-SPEC-13-1247A](13-muster-server.md#mus-spec-13-1247a) | A command may write usage.json; the executor reads it bounded and validated, and anything wrong means no usage, never an error. | [`Command usage: a command may write usage.json next to its result; the executor reads it bounded and validated, and anything wrong means no usage, never an error`](../../../packages/server/tests/worker-command-usage-1247.test.ts) |
+| [MUS-SPEC-13-1247B](13-muster-server.md#mus-spec-13-1247b) | A real command worker's usage.json reaches the cost report as real spend, and an oversized cost is clamped. | [`Command usage: a real command worker reports usage.json through the gateway; the cost report counts it as real spend, and an oversized cost is clamped`](../../../packages/server/tests/worker-command-usage-1247.test.ts) |
 | [MUS-SPEC-13-1077A](13-muster-server.md#mus-spec-13-1077a) | hosted setup reflects workspace access, provider readiness and organisation memory (#1077). | [`admins review setup and change optional team controls`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
 | [MUS-SPEC-13-1077B](13-muster-server.md#mus-spec-13-1077b) | employees can send without configuring a model (#1077). | [`members send with the default when policy is unavailable`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
 | [MUS-SPEC-13-1077C](13-muster-server.md#mus-spec-13-1077c) | the team policy follows the server without polling and never crosses people (#1077). | [`policy follows server events, focus and the signed-in person without polling`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
@@ -1845,3 +1847,25 @@ Boundaries:
 - Environment: Pure function; no server or database. Found by the live black-box run (a worker revoked by a person still printed STATUS active).
 - Known gaps: Only the command line prints this list today.
 - Evidence: local; tests/worker-list-status-1244.test.ts; exit 0; 1 passed, 0 failed, 0 skipped; commit fc3b51567aa43ea35f1536e28cd8acebb11865c9
+
+<a id="mus-spec-13-1247a"></a>
+#### MUS-SPEC-13-1247A: A command's usage.json is read as untrusted input and never fails a ticket (worker)
+
+- Precondition: A worker runs an allow-listed command that writes a `usage.json` ({inputTokens, outputTokens, costMicro, model}) in its work directory; other commands write garbage, an oversized file, a directory, extra fields or nothing.
+- Action: Run each through the command executor.
+- Expected result: A valid file gives a usage (tokens, dollars from whole millionths, the model, a wall time the executor measured, no synthetic label, provider "command"). Not JSON, wrong types, negative or fractional numbers, a cost beyond $1000, a missing or control-character model, an extra field such as `accepted`, a file over 4 KB, a link or a directory all give no usage and the ticket's result is unchanged. A command that failed after writing the file still reports what it spent.
+- Test: `packages/server/tests/worker-command-usage-1247.test.ts::Command usage: a command may write usage.json next to its result; the executor reads it bounded and validated, and anything wrong means no usage, never an error`
+- Environment: Real child processes on the local machine; no server or database.
+- Known gaps: The numbers are the command's own claim; the server only bounds them (13-1247B). The command executor has no OS sandbox.
+- Evidence: local; tests/worker-command-usage-1247.test.ts; exit 0; 2 passed, 0 failed, 0 skipped; commit 1e9411c7cef7b04301dbaf55df7b409d76aeb7db
+
+<a id="mus-spec-13-1247b"></a>
+#### MUS-SPEC-13-1247B: A real command worker's usage reaches the cost report as real spend and is clamped (worker, cost)
+
+- Precondition: PostgreSQL task store; a non-synthetic command worker with three tickets: one whose command writes a plausible usage.json, one that claims $900 for 20 tokens, one that writes none.
+- Action: Run the worker in process against the real gateway, approve the three tickets as a person, read `server.cost.outcomes`.
+- Expected result: The plausible report is stored as given and not synthetic. The absurd one is stored at what 20 tokens can cost (`(in+out)*150+50000` micro-dollars) with the claimed figure kept as `reportedCostMicro`. The silent ticket has no usage row and the report counts it as accepted without usage. The report is not labelled synthetic and totals only the two stored figures.
+- Test: `packages/server/tests/worker-command-usage-1247.test.ts::Command usage: a real command worker reports usage.json through the gateway; the cost report counts it as real spend, and an oversized cost is clamped`
+- Environment: Real PostgreSQL 14 on loopback and the real worker gateway; the command is a shell script, no model runs, so the dollar figures are what a script wrote, not a bill.
+- Known gaps: Not a measurement of a real model bill: no worker here calls a model. A program that wants to be counted must write the file itself.
+- Evidence: local; tests/worker-command-usage-1247.test.ts; exit 0; 2 passed, 0 failed, 0 skipped; commit 1e9411c7cef7b04301dbaf55df7b409d76aeb7db
