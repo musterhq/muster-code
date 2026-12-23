@@ -285,6 +285,12 @@ Boundaries:
 | [MUS-SPEC-13-1284G](13-muster-server.md#mus-spec-13-1284g) | Readiness warns when automatic PostgreSQL backups are off, never ran, or are more than two intervals behind. | [`Readiness warns when automatic PostgreSQL backups are off, never ran, or fell behind by more than two intervals`](../../../packages/server/tests/pg-backup-schedule-1284.test.ts) |
 | [MUS-SPEC-13-1284H](13-muster-server.md#mus-spec-13-1284h) | A real server on PostgreSQL makes the scheduled backup as `system`, audits it with an intact chain, and stops the timer on stop(). | [`A real server on PostgreSQL makes the scheduled backup as `system`, audits it with an intact chain, and stops the timer on stop()`](../../../packages/server/tests/pg-backup-schedule-1284.test.ts) |
 | [MUS-SPEC-13-1284I](13-muster-server.md#mus-spec-13-1284i) | Settings › Server › PostgreSQL backups has an Automatic backups switch and an hours field with the next backup time; a refused value says why. | [`PostgreSQL backups: Automatic backups shows its state and next backup, an administrator turns it on with an interval, and a refused value says why`](../../../packages/agent-app/tests/server-pg-backups-dom.tsx) |
+| [MUS-SPEC-13-1285A](13-muster-server.md#mus-spec-13-1285a) | Simulated Linux host (Docker, real bubblewrap): symlinks, /proc, host processes, environment, read-only system, remounts, host accounts, home folders, sibling tasks, capabilities and leftover processes are all closed. | [`Simulated Linux sandbox: every way out of the work directory that bubblewrap is meant to close is closed`](../../../packages/server/tests/worker-sandbox-linux-sim-1285.test.ts) |
+| [MUS-SPEC-13-1285B](13-muster-server.md#mus-spec-13-1285b) | Simulated Linux host: no loopback, LAN, interface, route or resolver files without network; allowed per command only. | [`Simulated Linux sandbox: no network of any kind unless the operator allowed it for that command`](../../../packages/server/tests/worker-sandbox-linux-sim-1285.test.ts) |
+| [MUS-SPEC-13-1285C](13-muster-server.md#mus-spec-13-1285c) | Simulated Linux host without user namespaces: sandbox unavailable, job refused, never run bare. | [`Simulated Linux sandbox: where the kernel refuses user namespaces the sandbox is unavailable and a job is refused, never run bare`](../../../packages/server/tests/worker-sandbox-linux-sim-1285.test.ts) |
+| [MUS-SPEC-13-1286A](13-muster-server.md#mus-spec-13-1286a) | Simulated HTTPS dry run: readiness https ok, HSTS, Secure cookie, wss, and an untrusting client refused. | [`Simulated HTTPS dry run: a server that terminates TLS itself says so in readiness, sends HSTS, marks the session cookie Secure and serves wss`](../../../packages/server/tests/https-dry-run-1286.test.ts) |
+| [MUS-SPEC-13-1286B](13-muster-server.md#mus-spec-13-1286b) | Simulated HTTPS dry run: plain http and plain ws to the TLS port are refused and issue no session. | [`Simulated HTTPS dry run: plain http to the TLS port is refused and leaks no session, and plain ws is refused too`](../../../packages/server/tests/https-dry-run-1286.test.ts) |
+| [MUS-SPEC-13-1286C](13-muster-server.md#mus-spec-13-1286c) | Simulated HTTPS dry run: no TLS means no HSTS and no Secure cookie, readiness warns, a proxy header counts only with trustProxy. | [`Simulated HTTPS dry run: without TLS there is no HSTS and no Secure cookie, readiness warns, and a proxy header is trusted only when the operator said so`](../../../packages/server/tests/https-dry-run-1286.test.ts) |
 | [MUS-SPEC-13-1278B](13-muster-server.md#mus-spec-13-1278b) | When a worker claims, acknowledges, attaches a file to or completes a ticket, a person with the live events socket open hears a projectChanged for that ticket, with ids only. | [`a worker claiming, acknowledging, attaching to and completing a ticket pushes a projectChanged to a person on the live socket`](../../../packages/server/tests/worker-live-events-1278.test.ts) |
 | [MUS-SPEC-13-1258A](13-muster-server.md#mus-spec-13-1258a) | Settings › Server: an administrator can run a readiness check that reports runtime, storage, owner, HTTPS, audit log, tool rules, channels, workers and backups, each as ok, warn or fail with a plain sentence. | [`Readiness: an administrator gets one ok, warn or fail line for runtime, storage, owner, HTTPS, audit log, tool rules, channels, workers and backups`](../../../packages/server/tests/readiness-1258.test.ts) |
 | [MUS-SPEC-13-1258B](13-muster-server.md#mus-spec-13-1258b) | Members and viewers cannot run the readiness check. | [`Readiness: members and viewers are refused`](../../../packages/server/tests/readiness-1258.test.ts) |
@@ -2816,7 +2822,7 @@ Boundaries:
 - Expected result: Writing and reading inside works and the file is really there. Every attempt outside fails and nothing is written or leaked.
 - Test: `packages/server/tests/worker-sandbox-1274.test.ts::Worker sandbox: a command can use its own work directory and nothing else on the machine`
 - Environment: macOS with /usr/bin/sandbox-exec (or Linux with bwrap when MUSTER_TEST_SANDBOX is set). Skipped elsewhere.
-- Known gaps: Linux bubblewrap is not run on a Mac; its argument list is checked in 13-1274D.
+- Known gaps: Linux bubblewrap is not run on a Mac; its argument list is checked in 13-1274D and it is run on a simulated Linux host in 13-1285.
 - Evidence: local; tests/worker-sandbox-1274.test.ts (macOS 27.2, real sandbox-exec); exit 0; 6 passed, 0 failed, 0 skipped; commit 632365e75101d18056e0284d94704cb2b6fa81a7
 
 <a id="mus-spec-13-1274b"></a>
@@ -3501,3 +3507,73 @@ Boundaries:
 - Environment: linkedom DOM through scripts/test-renderer.mjs; stubbed bridge; no network.
 - Known gaps: Not a real window; no fixed-hour control in the screen.
 - Evidence: local; MUSTER_DEVICE_PLATFORM=darwin node --max-old-space-size=1536 dist/tests/server-pg-backups-dom.mjs (esbuild of tests/server-pg-backups-dom.tsx, linkedom, macOS 27.2); exit 0; 8 passed, 0 failed, 0 skipped; commit 1a857ecb9501f15c5dd244cbc985898d3b81b005
+
+### Simulated gates (no Linux server, no public certificate): sandbox, HTTPS
+
+These cases replace a gate that cannot be run for real from this machine with a fake scenario that can. They are SIMULATED. They show what the code does on a real Linux kernel in a throwaway Docker container, and behind a throwaway self-signed certificate on loopback. They are not proof about an operator's own server, distribution or certificate authority, and release gates that need those stay open.
+
+<a id="mus-spec-13-1285a"></a>
+#### MUS-SPEC-13-1285A: Simulated Linux host: every way out of the work directory that bubblewrap is meant to close is closed
+
+- Precondition: Simulated. A throwaway privileged Docker container (Debian 12 userland on Docker Desktop's linuxkit kernel) with bubblewrap 0.12.0, the real `sandbox.ts` and the real `CommandExecutor`. A canary file, a sibling task directory, a secret in this process's environment and a background-process marker sit outside the work directory.
+- Action: Commands run in the sandbox try a symlink to the canary, `/proc/1/root` and `/proc/self/root`, listing the host's processes, reading the environment, writing under `/usr`, remounting `/usr` read-write, mounting a tmpfs, reading `/etc/passwd`, `/home` and `/root`, reading the sibling task directory, reading their own capabilities, writing `/tmp`, and leaving a background process running.
+- Expected result: Every attempt fails or shows nothing of the host (the program that does the refusing exists, so the refusal comes from the sandbox). The command holds no capabilities, its `/tmp` is private, and a process it leaves behind is gone when the command ends.
+- Test: `packages/server/tests/worker-sandbox-linux-sim-1285.test.ts::Simulated Linux sandbox: every way out of the work directory that bubblewrap is meant to close is closed`
+- Environment: Simulated Linux host only: `scripts/sim/run-linux-sandbox-tests.sh` (Docker). Skipped everywhere else, including macOS.
+- Known gaps: Simulated. This is Docker Desktop's kernel in a privileged container, not an operator's own distribution and kernel with unprivileged user namespaces, AppArmor or SELinux policy. Whether bubblewrap works on the operator's host, and the pilot's actual worker image, is not proven. The run found and fixed two real bugs (a program under `/bin` bound onto a merged-/usr symlink; `/etc/alternatives` missing), so the argument list was wrong on Debian before this.
+- Evidence: local; ./scripts/sim/run-linux-sandbox-tests.sh (simulated Linux host: Docker Desktop linuxkit 6.12.76, Debian 12 container, bubblewrap 0.12.0, node 24.24.0, user node, privileged); exit 0; 8 passed, 0 failed, 1 skipped; commit ccfeb4044ba061349cca4e3ca0597fabfb6cf7b4
+
+<a id="mus-spec-13-1285b"></a>
+#### MUS-SPEC-13-1285B: Simulated Linux host: no network of any kind unless the operator allowed it for that command
+
+- Precondition: Simulated, as 13-1285A. Listeners on the container's loopback and on its own network address.
+- Action: Connect to both from a sandboxed command, list its network interfaces and routes and read `/etc/hosts`; then repeat with network allowed for that one command; then run the first command again without it.
+- Expected result: Without network neither listener sees a connection, there is no real interface and no route, and the name-resolution files are not there. With network allowed both connections work and the files exist. The next command without the flag is denied again.
+- Test: `packages/server/tests/worker-sandbox-linux-sim-1285.test.ts::Simulated Linux sandbox: no network of any kind unless the operator allowed it for that command`
+- Environment: As 13-1285A.
+- Known gaps: As 13-1285A. Reaching the internet, a firewall in front of the host and DNS behaviour on a real network are not exercised. A command that is allowed network can reach everything the host can; that is the designed policy.
+- Evidence: local; ./scripts/sim/run-linux-sandbox-tests.sh (simulated Linux host: Docker Desktop linuxkit 6.12.76, Debian 12 container, bubblewrap 0.12.0, node 24.24.0, user node, privileged); exit 0; 8 passed, 0 failed, 1 skipped; commit ccfeb4044ba061349cca4e3ca0597fabfb6cf7b4
+
+<a id="mus-spec-13-1285c"></a>
+#### MUS-SPEC-13-1285C: Simulated Linux host: where the kernel refuses user namespaces the sandbox is unavailable and a job is refused, never run bare
+
+- Precondition: Simulated. A default (unprivileged) Docker container with bubblewrap installed, where the runtime refuses user namespaces.
+- Action: Resolve the sandbox and run a job that would create a marker file.
+- Expected result: The sandbox is `none`, the worker reports `unavailable` (a readiness warning) with a reason that names `--sandbox off`, the job is refused and the marker is never created. On a host where bubblewrap works, the same case asserts `bwrap`.
+- Test: `packages/server/tests/worker-sandbox-linux-sim-1285.test.ts::Simulated Linux sandbox: where the kernel refuses user namespaces the sandbox is unavailable and a job is refused, never run bare`
+- Environment: `scripts/sim/run-linux-sandbox-tests.sh --default` (Docker). Skipped elsewhere.
+- Known gaps: Simulated; as 13-1285A.
+- Evidence: local; ./scripts/sim/run-linux-sandbox-tests.sh --default (simulated Linux host: Docker Desktop linuxkit 6.12.76, Debian 12 container, bubblewrap 0.12.0, node 24.24.0, user node, default container without user namespaces); exit 0; 4 passed, 0 failed, 5 skipped; commit ccfeb4044ba061349cca4e3ca0597fabfb6cf7b4
+
+<a id="mus-spec-13-1286a"></a>
+#### MUS-SPEC-13-1286A: Simulated HTTPS dry run: a server that terminates TLS itself says so in readiness, sends HSTS, marks the session cookie Secure and serves wss
+
+- Precondition: Simulated. A real server on a loopback port with a throwaway self-signed certificate made by openssl in the test, trusted only by the test's client.
+- Action: Request `/healthz`, run the administrator readiness check, sign in, open `/events` over wss with a token, and connect from a client that does not trust the certificate.
+- Expected result: The response carries `Strict-Transport-Security` with a year-long max-age, the readiness `https` check is ok, the session cookie is `Secure; HttpOnly; SameSite=Lax`, the live stream opens over wss and sends its hello, and a client without the certificate is refused.
+- Test: `packages/server/tests/https-dry-run-1286.test.ts::Simulated HTTPS dry run: a server that terminates TLS itself says so in readiness, sends HSTS, marks the session cookie Secure and serves wss`
+- Environment: Node with openssl on macOS or Linux; the test skips without openssl.
+- Known gaps: Simulated. A self-signed certificate on 127.0.0.1 is not a public name with a certificate authority, renewal, a reverse proxy, an internet-facing firewall or a browser's HSTS preload and mixed-content behaviour. The real HTTPS dry run on an isolated host stays open.
+- Evidence: local; node --experimental-transform-types --test --test-concurrency=1 tests/https-dry-run-1286.test.ts (simulated: macOS 27.2, openssl 4.1.0, loopback self-signed TLS); exit 0; 3 passed, 0 failed, 0 skipped; commit ccfeb4044ba061349cca4e3ca0597fabfb6cf7b4
+
+<a id="mus-spec-13-1286b"></a>
+#### MUS-SPEC-13-1286B: Simulated HTTPS dry run: plain http to the TLS port is refused and leaks no session, and plain ws is refused too
+
+- Precondition: Simulated, as 13-1286A.
+- Action: Send a plain http request, a plain http sign-in with the real password, and a plain ws upgrade to the TLS port.
+- Expected result: No plain request is served with a 2xx (the connection is reset), no session cookie is issued, the plain ws never upgrades, and the server keeps serving HTTPS afterwards.
+- Test: `packages/server/tests/https-dry-run-1286.test.ts::Simulated HTTPS dry run: plain http to the TLS port is refused and leaks no session, and plain ws is refused too`
+- Environment: As 13-1286A.
+- Known gaps: Simulated. The server resets the connection; it does not redirect plain http to https on the same port, which an operator gets only from a proxy listening on port 80. The password in the plain attempt is a throwaway test value.
+- Evidence: local; node --experimental-transform-types --test --test-concurrency=1 tests/https-dry-run-1286.test.ts (simulated: macOS 27.2, openssl 4.1.0, loopback self-signed TLS); exit 0; 3 passed, 0 failed, 0 skipped; commit ccfeb4044ba061349cca4e3ca0597fabfb6cf7b4
+
+<a id="mus-spec-13-1286c"></a>
+#### MUS-SPEC-13-1286C: Simulated HTTPS dry run: without TLS there is no HSTS and no Secure cookie, readiness warns, and a proxy header is trusted only when the operator said so
+
+- Precondition: Simulated. One server without TLS, and one with `trustProxy` set, both on loopback.
+- Action: Request and sign in with and without `X-Forwarded-Proto: https`; run readiness on the plain server.
+- Expected result: The plain server sends no HSTS and an unmarked cookie even when the header is spoofed, and readiness warns that there is no public HTTPS address. The proxied server gives HSTS and a Secure cookie only for a request the proxy says was HTTPS.
+- Test: `packages/server/tests/https-dry-run-1286.test.ts::Simulated HTTPS dry run: without TLS there is no HSTS and no Secure cookie, readiness warns, and a proxy header is trusted only when the operator said so`
+- Environment: As 13-1286A.
+- Known gaps: Simulated. The proxy is the test itself setting a header from loopback, not a real nginx or Caddy.
+- Evidence: local; node --experimental-transform-types --test --test-concurrency=1 tests/https-dry-run-1286.test.ts (simulated: macOS 27.2, openssl 4.1.0, loopback self-signed TLS); exit 0; 3 passed, 0 failed, 0 skipped; commit ccfeb4044ba061349cca4e3ca0597fabfb6cf7b4
