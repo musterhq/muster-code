@@ -125,6 +125,10 @@ export class HostedWorkers {
       const org = (await db.query('SELECT id FROM hosted_task_org')).rows[0].id;
       const found = await db.query('SELECT project_id FROM hosted_task_projects WHERE org_id=$1 AND project_id=ANY($2::text[])', [org, projects]);
       if (found.rowCount !== projects.length) bad('Every project must use PostgreSQL task storage.');
+      // One live computer per name (ignoring case and spacing): the lock makes two simultaneous creates of one name take turns, so the second sees the first.
+      await db.query(`SELECT pg_advisory_xact_lock(hashtextextended('worker-name:'||$1||':'||lower($2),0))`, [org, name]);
+      const taken = await db.query(`SELECT name FROM hosted_workers WHERE org_id=$1 AND revoked_at IS NULL AND expires_at>clock_timestamp() AND lower(btrim(name))=lower($2) LIMIT 1`, [org, name]);
+      if (taken.rowCount) throw new PolicyError(`A computer named "${taken.rows[0].name}" already exists. Pick another name, or revoke that computer first.`, 409, 'duplicate-name');
       const username = `worker-${id.slice(0, 8)}`, at = new Date().toISOString();
       await db.query(`INSERT INTO users(id,username,display_name,email,password_hash,role,status,auth_provider,created_at,updated_at,last_login_at)
         VALUES($1,$2,$3,NULL,NULL,'member','active','worker',$4,$4,NULL)`, [randomUUID(), username, name, at]);
