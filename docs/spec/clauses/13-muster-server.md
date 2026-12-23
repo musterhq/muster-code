@@ -2120,7 +2120,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/server-admin-ui-1252-dom.tsx::Workers panel: an administrator sees every worker with its true state; members and viewers never see it`
 - Environment: Renderer DOM test on linkedom with a stubbed `window.musterServer`; the server side of the same commands is covered by the worker tests.
 - Known gaps: The list has no lane count: the server does not report lanes, so none is shown.
-- Evidence: UNVERIFIED
+- Evidence: local; node run-one.mjs packages/agent-app server-admin-ui-1252-dom; exit 0; 7 passed, 0 failed, 0 skipped; commit 47e4ba64bce576a32029061fe5f3816314e3bdf5
 
 <a id="mus-spec-13-1252b"></a>
 #### MUS-SPEC-13-1252B: Settings › Server: a new worker credential is shown once (web UI)
@@ -2131,7 +2131,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/server-admin-ui-1252-dom.tsx::Workers panel: a new worker credential is shown once with a warning and a copy button, and never again`
 - Environment: Renderer DOM test on linkedom with a stubbed bridge and a spy on the clipboard and the console.
 - Known gaps: The credential lives only in component state; a browser extension that reads the page while it is shown can still see it.
-- Evidence: UNVERIFIED
+- Evidence: local; node run-one.mjs packages/agent-app server-admin-ui-1252-dom; exit 0; 7 passed, 0 failed, 0 skipped; commit 47e4ba64bce576a32029061fe5f3816314e3bdf5
 
 <a id="mus-spec-13-1252c"></a>
 #### MUS-SPEC-13-1252C: Settings › Server: pause, resume and revoke a worker with a confirmation (web UI)
@@ -2142,7 +2142,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/server-admin-ui-1252-dom.tsx::Workers panel: pause and resume act at once; revoke asks first and Cancel changes nothing`
 - Environment: Renderer DOM test on linkedom with a stubbed bridge that keeps worker state.
 - Known gaps: A revoke does not end a ticket the worker already holds: its lease runs out by itself and the ticket then shows `needs-input` (13-1251A).
-- Evidence: UNVERIFIED
+- Evidence: local; node run-one.mjs packages/agent-app server-admin-ui-1252-dom; exit 0; 7 passed, 0 failed, 0 skipped; commit 47e4ba64bce576a32029061fe5f3816314e3bdf5
 
 <a id="mus-spec-13-1252d"></a>
 #### MUS-SPEC-13-1252D: Settings › Server: no PostgreSQL task storage (web UI)
@@ -2153,7 +2153,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/server-admin-ui-1252-dom.tsx::Workers panel: a server without PostgreSQL task storage says so plainly instead of showing an error`
 - Environment: Renderer DOM test on linkedom with a stubbed bridge.
 - Known gaps: The page cannot start PostgreSQL storage; that is a server setting.
-- Evidence: UNVERIFIED
+- Evidence: local; node run-one.mjs packages/agent-app server-admin-ui-1252-dom; exit 0; 7 passed, 0 failed, 0 skipped; commit 47e4ba64bce576a32029061fe5f3816314e3bdf5
 
 <a id="mus-spec-13-1253a"></a>
 #### MUS-SPEC-13-1253A: Settings › Server: section jump list (web UI)
@@ -2164,7 +2164,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/server-admin-ui-1252-dom.tsx::Server page: a jump list reaches every section; members do not get one`
 - Environment: Renderer DOM test on linkedom with a stubbed bridge.
 - Known gaps: The list scrolls the page; it does not highlight the section in view.
-- Evidence: UNVERIFIED
+- Evidence: local; node run-one.mjs packages/agent-app server-admin-ui-1252-dom; exit 0; 7 passed, 0 failed, 0 skipped; commit 47e4ba64bce576a32029061fe5f3816314e3bdf5
 
 <a id="mus-spec-13-1253b"></a>
 #### MUS-SPEC-13-1253B: Settings › Server: Add a person is an invite link (web UI)
@@ -2175,7 +2175,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/server-admin-ui-1252-dom.tsx::Server page: adding a person is an invite link, and no screen creates a password for someone else`
 - Environment: Renderer DOM test on linkedom with a stubbed bridge.
 - Known gaps: None known.
-- Evidence: UNVERIFIED
+- Evidence: local; node run-one.mjs packages/agent-app server-admin-ui-1252-dom; exit 0; 7 passed, 0 failed, 0 skipped; commit 47e4ba64bce576a32029061fe5f3816314e3bdf5
 
 <a id="mus-spec-13-1253c"></a>
 #### MUS-SPEC-13-1253C: Settings › Server: Configure organisation memory (web UI)
@@ -2186,7 +2186,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/server-admin-ui-1252-dom.tsx::Server page: organisation memory has a Configure link to Settings › Memory`
 - Environment: Renderer DOM test on linkedom with a stubbed bridge and the real app store.
 - Known gaps: The link only navigates; the memory engine itself is set in Settings › Memory.
-- Evidence: UNVERIFIED
+- Evidence: local; node run-one.mjs packages/agent-app server-admin-ui-1252-dom; exit 0; 7 passed, 0 failed, 0 skipped; commit 47e4ba64bce576a32029061fe5f3816314e3bdf5
 
 <a id="mus-spec-13-1254a"></a>
 #### MUS-SPEC-13-1254A: A hosted project reports its worker slots (hosted tickets)
@@ -2197,7 +2197,7 @@ Boundaries:
 - Test: `packages/server/tests/hosted-work-read-1254.test.ts::Project work reports worker slots: the limit, what is in use, who holds it, what waits and which worker went silent`
 - Environment: A real temporary PostgreSQL cluster and the real dispatch code; leases are aged with SQL.
 - Known gaps: A claim or an accept saves no revision and has no timestamp, so it is shown as live state, not as a dated line. Lanes and per-team routing are not modelled.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/hosted-work-read-1254.test.ts; exit 0; 2 passed, 0 failed, 0 skipped; commit 47e4ba64bce576a32029061fe5f3816314e3bdf5
 
 <a id="mus-spec-13-1254b"></a>
 #### MUS-SPEC-13-1254B: Receipts are ordinary activity lines (hosted tickets)
@@ -2208,7 +2208,7 @@ Boundaries:
 - Test: `packages/server/tests/hosted-work-read-1254.test.ts::Receipts are ordinary activity lines in both the project work read and the activity query, and the two agree`
 - Environment: A real temporary PostgreSQL cluster; the activity page is read from the hosted store, as the server merges it with the runtime's own rows.
 - Known gaps: A duplicate trigger that was ignored leaves no record, so there is no such line.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/hosted-work-read-1254.test.ts; exit 0; 2 passed, 0 failed, 0 skipped; commit 47e4ba64bce576a32029061fe5f3816314e3bdf5
 
 <a id="mus-spec-13-1255a"></a>
 #### MUS-SPEC-13-1255A: Dashboard strip (hosted tickets)
@@ -2219,7 +2219,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/server-hosted-work-ui-1255-dom.tsx::Dashboard strip: verified x of n, worker slots, cost against budget and what is happening`
 - Environment: Renderer DOM test on linkedom with a stubbed bridge; the data is the shape `project.work` returns.
 - Known gaps: The remaining organisation budget is not shown: the server keeps no such figure.
-- Evidence: UNVERIFIED
+- Evidence: local; node run-one.mjs packages/agent-app server-hosted-work-ui-1255-dom; exit 0; 3 passed, 0 failed, 0 skipped; commit 47e4ba64bce576a32029061fe5f3816314e3bdf5
 
 <a id="mus-spec-13-1255b"></a>
 #### MUS-SPEC-13-1255B: Board (hosted tickets)
@@ -2230,7 +2230,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/server-hosted-work-ui-1255-dom.tsx::Board: dependency stages, blocked-on reasons, owner, revision, evidence and receipts per ticket`
 - Environment: Renderer DOM test on linkedom with a stubbed bridge.
 - Known gaps: Stages are derived from dependencies; the server has no named stages. There is no send-back button yet.
-- Evidence: UNVERIFIED
+- Evidence: local; node run-one.mjs packages/agent-app server-hosted-work-ui-1255-dom; exit 0; 3 passed, 0 failed, 0 skipped; commit 47e4ba64bce576a32029061fe5f3816314e3bdf5
 
 <a id="mus-spec-13-1255c"></a>
 #### MUS-SPEC-13-1255C: Hosted-only, no engine name, one set of records
@@ -2241,4 +2241,4 @@ Boundaries:
 - Test: `packages/agent-app/tests/server-hosted-work-ui-1255-dom.tsx::Hosted work views stay out of other projects, carry no engine name and agree with each other`
 - Environment: Renderer DOM test on linkedom with a stubbed bridge.
 - Known gaps: Settings › Runs rows for hosted tickets still carry desktop-only controls (pre-existing).
-- Evidence: UNVERIFIED
+- Evidence: local; node run-one.mjs packages/agent-app server-hosted-work-ui-1255-dom; exit 0; 3 passed, 0 failed, 0 skipped; commit 47e4ba64bce576a32029061fe5f3816314e3bdf5
