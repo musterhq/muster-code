@@ -97,6 +97,8 @@ export interface WorkspaceTask {
   pr?: TaskPrSummary | null;
   /** An imported task whose issue no longer exists in Paperclip (cancelled here, kept for the record). */
   removedInPaperclip?: boolean;
+  /** A ticket on a hosted Muster Server (a worker does it): the desktop-only controls (Delegate, status, labels, goal, services) do not apply to it. */
+  hosted?: boolean;
   /** The server's own people fields (ids, never names): who the task is assigned to, who is accountable for it, who opened it. The sidebar,
    *  My work and the Inbox compare these with the signed-in person's id; they never guess from a label. */
   assigneeUserId?: string | null; responsibleUserId?: string | null; createdByUserId?: string | null; createdByAgentId?: string | null;

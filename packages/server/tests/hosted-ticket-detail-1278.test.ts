@@ -30,6 +30,7 @@ async function fixture(t: Parameters<typeof skip>[0]) {
   };
   return { w, make };
 }
+// Spec: MUS-SPEC-13-1279A (docs/spec/clauses/13-muster-server.md#mus-spec-13-1279a)
 
 // Spec: MUS-SPEC-13-1278A (docs/spec/clauses/13-muster-server.md#mus-spec-13-1278a)
 test('Hosted ticket page: paperclip.task with only an id returns the PostgreSQL ticket in the page shape, for the people who may read it', async t => {
@@ -42,6 +43,9 @@ test('Hosted ticket page: paperclip.task with only an id returns the PostgreSQL 
 
   const detail = await w.call('paperclip.task', { id: mine.ticket.id }, w.adminSession) as WorkspaceTaskDetail;
   assert.equal(detail.task.id, mine.ticket.id);
+  assert.equal(detail.task.hosted, true, 'the page knows this ticket is a hosted worker ticket');
+  assert.match(detail.composerNote ?? '', /worker on this server/, 'the composer note says why a message is not sent');
+  assert.equal(detail.addressee, null);
   assert.equal(detail.task.title, 'Reconcile PO-1042 in Quarterly close');
   assert.equal(detail.task.projectId, mine.projectId);
   assert.match(detail.task.key, /^[A-Z]+-\d+$/, 'the page header shows the ticket key');

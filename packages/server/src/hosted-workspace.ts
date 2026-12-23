@@ -47,7 +47,7 @@ async function hostedLocal(d: HostedWorkspace, projects: readonly Listed[]) {
     if (command === 'mailbox.list') return { messages: [], unacked: 0 };
     throw new Error(`Unexpected command ${command}.`);
   }) as unknown as Invoke;
-  return new LocalWorkspace(invoke, () => ({ repo: null, cwd: null }), undefined, id => id === d.viewer ? undefined : names.get(id));
+  return new LocalWorkspace(invoke, () => ({ repo: null, cwd: null }), undefined, id => id === d.viewer ? undefined : names.get(id), true);
 }
 
 /** The workspace rows of the hosted projects, built by the same code that builds the desktop's. */

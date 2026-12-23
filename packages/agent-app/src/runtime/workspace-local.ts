@@ -64,7 +64,9 @@ type RosterRow = { memberId: string; name: string; title: string | null; role: s
 export class LocalWorkspace {
   constructor(private readonly invoke: Invoke, private readonly repoOf: (folderId: string | null) => { repo: string | null; cwd: string | null }, private readonly meta?: () => ImportMeta | undefined,
     /** A ticket owned by a person other than the one looking (a shared server): their name instead of "You". */
-    private readonly personLabel?: (userId: string) => string | undefined) {}
+    private readonly personLabel?: (userId: string) => string | undefined,
+    /** Tickets of a hosted server: workers do them, so the desktop's own delegation and message-to-run semantics are not offered. */
+    private readonly hosted = false) {}
   /** The Paperclip org a project was imported from (none for a project you made). */
   private org(projectId: string, name: string): string | undefined { try { return this.meta?.()?.projectOrg(projectId, name); } catch { return undefined; } }
   /** An imported project whose name or goal you changed since the last import: those stay yours when you import again. */
@@ -100,7 +102,7 @@ export class LocalWorkspace {
       createdAt: task.createdAt, updatedAt: task.updatedAt, startedAt: task.attempts[0]?.startedAt ?? null, completedAt: task.verification?.verifiedAt ?? null,
       live: task.state === 'running' || task.attempts.some(a => a.status === 'running'), blockedByIds: task.dependencies, origin: 'You',
       ...(read.gov.hidden.has(task.id) ? { hidden: true } : {}), ...(read.gov.held.has(task.id) ? { held: true } : {}),
-      ...(imported?.labels.length ? { labels: imported.labels } : {}), ...(imported?.removed ? { removedInPaperclip: true } : {}),
+      ...(imported?.labels.length ? { labels: imported.labels } : {}), ...(imported?.removed ? { removedInPaperclip: true } : {}), ...(this.hosted ? { hosted: true } : {}),
     };
   }
 
@@ -242,7 +244,7 @@ export class LocalWorkspace {
     return {
       task: view, description: task.acceptance, comments, runs: [...task.attempts.map(a => this.run(read, task, a)), ...this.workerRuns(read).filter(r => r.taskId === task.id)].sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
       addressee: agent ? { id: view.assigneeId ?? agentIdOf(read.project.id), label: view.assigneeLabel ?? 'Agent' } : null,
-      composerNote: agent ? (task.attempts.length ? 'Delivered into the task run’s next turn through the project mailbox.' : 'No run yet: your message is held in the task and reaches the agent when it starts.') : 'This task is yours. Assign it to a Roster agent to message its runs.',
+      composerNote: agent ? (task.attempts.length ? 'Delivered into the task run’s next turn through the project mailbox.' : 'No run yet: your message is held in the task and reaches the agent when it starts.') : this.hosted ? 'A worker on this server does this ticket and reports here. Messages to a worker are not sent from here.' : 'This task is yours. Assign it to a Roster agent to message its runs.',
       subtasks: kids.map(t => t.id), blocking: read.work.tasks.items.filter(t => t.dependencies.includes(task.id)).map(t => t.id), receipts: [], cards: delegated,
       mentionable: read.members.filter(m => !m.revokedAt).map(m => ({ id: m.id, name: m.name })),
     };
