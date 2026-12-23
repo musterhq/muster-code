@@ -2846,7 +2846,7 @@ Boundaries:
 - Test: `packages/mobile/tests/workspace-phone-1301.test.tsx::every ticket state has its own tone, a plain text label and a group, and review is the person’s only when the server says so`
 - Environment: Jest with the hosted client mocked or fetch mocked. SIMULATED: no real server or phone.
 - Known gaps: The Android emulator showed the screen against the local demo server, which is not a real phone, a tablet, or the real team server.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/mobile && npx jest --runInBand tests/workspace-phone-1301.test.tsx; exit 0; 7 passed, 0 failed, 0 skipped; commit 941fa8345dfd2ae56cafe6fc15d4956c6dc00a9c
 
 <a id="mus-spec-23-1301b"></a>
 #### MUS-SPEC-23-1301B: tickets are grouped by what they need from the person, in reading order, and empty groups are not drawn
@@ -2857,7 +2857,7 @@ Boundaries:
 - Test: `packages/mobile/tests/workspace-phone-1301.test.tsx::tickets are grouped by what they need from the person, in reading order, and empty groups are not drawn`
 - Environment: Jest with the hosted client mocked or fetch mocked. SIMULATED: no real server or phone.
 - Known gaps: The Android emulator showed the screen against the local demo server, which is not a real phone, a tablet, or the real team server.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/mobile && npx jest --runInBand tests/workspace-phone-1301.test.tsx; exit 0; 7 passed, 0 failed, 0 skipped; commit 941fa8345dfd2ae56cafe6fc15d4956c6dc00a9c
 
 <a id="mus-spec-23-1301c"></a>
 #### MUS-SPEC-23-1301C: the progress strip counts only what the server returned and shows agent cost only when agents were reported
@@ -2868,7 +2868,7 @@ Boundaries:
 - Test: `packages/mobile/tests/workspace-phone-1301.test.tsx::the progress strip counts only what the server returned and shows agent cost only when agents were reported`
 - Environment: Jest with the hosted client mocked or fetch mocked. SIMULATED: no real server or phone.
 - Known gaps: The Android emulator showed the screen against the local demo server, which is not a real phone, a tablet, or the real team server.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/mobile && npx jest --runInBand tests/workspace-phone-1301.test.tsx; exit 0; 7 passed, 0 failed, 0 skipped; commit 941fa8345dfd2ae56cafe6fc15d4956c6dc00a9c
 
 <a id="mus-spec-23-1301d"></a>
 #### MUS-SPEC-23-1301D: the phone shows each state in words beside its dot, groups with counts, and the progress strip, and never an engine name or a Runs page
@@ -2879,7 +2879,7 @@ Boundaries:
 - Test: `packages/mobile/tests/workspace-phone-1301.test.tsx::the phone shows each state in words beside its dot, groups with counts, and the progress strip, and never an engine name or a Runs page`
 - Environment: Jest with the hosted client mocked or fetch mocked. SIMULATED: no real server or phone.
 - Known gaps: The Android emulator showed the screen against the local demo server, which is not a real phone, a tablet, or the real team server.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/mobile && npx jest --runInBand tests/workspace-phone-1301.test.tsx; exit 0; 7 passed, 0 failed, 0 skipped; commit 941fa8345dfd2ae56cafe6fc15d4956c6dc00a9c
 
 <a id="mus-spec-23-1301e"></a>
 #### MUS-SPEC-23-1301E: an open ticket shows what was asked, who holds it and what it waits on, from the server’s own fields
@@ -2890,7 +2890,7 @@ Boundaries:
 - Test: `packages/mobile/tests/workspace-phone-1301.test.tsx::an open ticket shows what was asked, who holds it and what it waits on, from the server’s own fields`
 - Environment: Jest with the hosted client mocked or fetch mocked. SIMULATED: no real server or phone.
 - Known gaps: The Android emulator showed the screen against the local demo server, which is not a real phone, a tablet, or the real team server.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/mobile && npx jest --runInBand tests/workspace-phone-1301.test.tsx; exit 0; 7 passed, 0 failed, 0 skipped; commit 941fa8345dfd2ae56cafe6fc15d4956c6dc00a9c
 
 <a id="mus-spec-23-1301f"></a>
 #### MUS-SPEC-23-1301F: always-on agents are listed read only with state, what they are doing, next wake and cost, and the block is absent when the server cannot report them
@@ -2901,7 +2901,7 @@ Boundaries:
 - Test: `packages/mobile/tests/workspace-phone-1301.test.tsx::always-on agents are listed read only with state, what they are doing, next wake and cost, and the block is absent when the server cannot report them`
 - Environment: Jest with the hosted client mocked or fetch mocked. SIMULATED: no real server or phone.
 - Known gaps: The Android emulator showed the screen against the local demo server, which is not a real phone, a tablet, or the real team server.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/mobile && npx jest --runInBand tests/workspace-phone-1301.test.tsx; exit 0; 7 passed, 0 failed, 0 skipped; commit 941fa8345dfd2ae56cafe6fc15d4956c6dc00a9c
 
 <a id="mus-spec-23-1301g"></a>
 #### MUS-SPEC-23-1301G: an agents call that fails or is missing never takes the ticket list down, and pulling down refreshes both
@@ -2912,7 +2912,7 @@ Boundaries:
 - Test: `packages/mobile/tests/workspace-phone-1301.test.tsx::an agents call that fails or is missing never takes the ticket list down, and pulling down refreshes both`
 - Environment: Jest with the hosted client mocked or fetch mocked. SIMULATED: no real server or phone.
 - Known gaps: The Android emulator showed the screen against the local demo server, which is not a real phone, a tablet, or the real team server.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/mobile && npx jest --runInBand tests/workspace-phone-1301.test.tsx; exit 0; 7 passed, 0 failed, 0 skipped; commit 941fa8345dfd2ae56cafe6fc15d4956c6dc00a9c
 
 <a id="mus-spec-23-1301h"></a>
 #### MUS-SPEC-23-1301H: the phone reads a ticket’s acceptance text, holder kind and dependencies from the task list, bounded and only when sent
@@ -2923,7 +2923,7 @@ Boundaries:
 - Test: `packages/mobile/tests/hosted-client-1301.test.ts::the phone reads a ticket’s acceptance text, holder kind and dependencies from the task list, bounded and only when sent`
 - Environment: Jest with the hosted client mocked or fetch mocked. SIMULATED: no real server or phone.
 - Known gaps: The Android emulator showed the screen against the local demo server, which is not a real phone, a tablet, or the real team server.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/mobile && npx jest --runInBand tests/hosted-client-1301.test.ts; exit 0; 2 passed, 0 failed, 0 skipped; commit 941fa8345dfd2ae56cafe6fc15d4956c6dc00a9c
 
 <a id="mus-spec-23-1301i"></a>
 #### MUS-SPEC-23-1301I: always-on agents are read with server.agents.status, malformed rows are dropped, and a server that cannot answer gives null instead of an error
@@ -2934,4 +2934,4 @@ Boundaries:
 - Test: `packages/mobile/tests/hosted-client-1301.test.ts::always-on agents are read with server.agents.status, malformed rows are dropped, and a server that cannot answer gives null instead of an error`
 - Environment: Jest with the hosted client mocked or fetch mocked. SIMULATED: no real server or phone.
 - Known gaps: The Android emulator showed the screen against the local demo server, which is not a real phone, a tablet, or the real team server.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/mobile && npx jest --runInBand tests/hosted-client-1301.test.ts; exit 0; 2 passed, 0 failed, 0 skipped; commit 941fa8345dfd2ae56cafe6fc15d4956c6dc00a9c
