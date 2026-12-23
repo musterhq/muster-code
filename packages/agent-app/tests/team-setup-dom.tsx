@@ -70,7 +70,7 @@ await check('admins review setup and change optional team controls',async()=>{
   assert.equal(q('[aria-label="Personal agents"]')!.getAttribute('aria-checked'),'true');
   models.click();await delay(60);
   assert.deepEqual(writes[1],{personalAgents:true,showModelControls:true});
-  assert.doesNotMatch(document.body.textContent!.replaceAll('MUSTER_WORKER_TOKEN',''),/sk-[a-z0-9]|apiKey|token/i);
+  assert.doesNotMatch(document.body.textContent!.replaceAll('MUSTER_WORKER_TOKEN',''),/sk-[a-z0-9]|apiKey|mst_[A-Za-z0-9_-]{8,}/i);// the page names API tokens now (an admin section) but never shows a token value or provider key
   projects=[];policy=undefined;root.unmount();
   const next=createRoot(document.getElementById('root')!);next.render(<ServerSettings/>);
   await until(()=>step('teams')?.getAttribute('data-state')==='todo','an empty team is a to-do');
@@ -154,7 +154,7 @@ await check('setup shows unavailable projects with Retry, explains disabled swit
   policy={personalAgents:true,showModelControls:false,canManage:false};
   window.dispatchEvent(new window.Event('muster:team-access'));
   await until(()=>q('[aria-label="Personal agents"]')?.hasAttribute('disabled'),'rights lost mid-session disable the switches');
-  assert.ok(q('[role="status"]')?.textContent?.includes('Only team managers'),'with a stated reason');
+  await until(()=>Array.from(document.querySelectorAll('[role="status"]')).some(n=>n.textContent?.includes('Only team managers')),'with a stated reason')// other sections of the page may carry their own status regions
   assert.equal(q('[aria-label="Personal agents"]')!.getAttribute('aria-describedby')!.split(' ').every(id=>document.getElementById(id)),true,'described by existing nodes');
   view.unmount();
   assert.deepEqual(errors,[]);
