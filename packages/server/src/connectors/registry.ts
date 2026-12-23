@@ -42,6 +42,9 @@ export interface ConnectorView extends Omit<ConnectorRecord, 'secretRefs'> { gua
 const NAME = /^[a-z0-9][a-z0-9._-]{0,62}$/i;
 const nowIso = () => new Date().toISOString();
 
+/** The ingress allowance is this many times the per-sender burst and refill, so the per-sender limit in `handle` normally answers first. */
+const INGRESS_FACTOR = 4;
+
 export class ConnectorRegistry {
   private adapters = new Map<string, ConnectorAdapter>();
   private healthState = new Map<string, ConnectorHealthRecord>();
@@ -51,6 +54,8 @@ export class ConnectorRegistry {
   private readonly now: () => number;
   private readonly loop: LoopGuard;
   private readonly senders: TokenBuckets;
+  /** Taken before anything is written: a wider allowance than `senders`, so chatter and a flood cost a counter, not rows. */
+  private readonly ingress: TokenBuckets;
   private readonly collector: Collector;
   private readonly counts = new Map<string, GuardCounts>();
   private readonly noted = new Map<string, number>();
@@ -67,6 +72,8 @@ export class ConnectorRegistry {
     const clock: Clock = { now: this.now };
     this.loop = new LoopGuard({ clock });
     this.senders = new TokenBuckets({ clock, ...deps.senderLimit });
+    const sender = { capacity: 8, refillPerSec: 0.2, ...deps.senderLimit };
+    this.ingress = new TokenBuckets({ clock, capacity: sender.capacity * INGRESS_FACTOR, refillPerSec: sender.refillPerSec * INGRESS_FACTOR });
     this.retentionMs = deps.inboundRetentionMs ?? 7 * 24 * 3_600_000;
     this.collector = new Collector(deps.collect ?? { quietMs: 0, maxWaitMs: 0, cap: 20 }, deps.timers ?? realTimers, (id, merged) => this.lane(this.laneKey(id, merged), () => this.handle(id, merged)));
   }
@@ -75,7 +82,7 @@ export class ConnectorRegistry {
   private async note(c: ConnectorRecord, m: InboundMessage, status: string, detail: string, counter: keyof GuardCounts): Promise<boolean> {
     this.count(c.id)[counter]++;
     // A flood is one sender, but on Mattermost every top-level post is its own thread, so the key for it is the sender, not the thread.
-    const key = status === 'rate-limited' ? `${c.id}|${m.externalUserId}|${status}` : `${c.id}|${m.conversation.id}|${m.conversation.threadId ?? ''}|${status}`;
+    const key = status === 'rate-limited' || status === 'flood-dropped' ? `${c.id}|${m.externalUserId}|${status}` : `${c.id}|${m.conversation.id}|${m.conversation.threadId ?? ''}|${status}`;
     const last = this.noted.get(key) ?? -Infinity;
     if (this.now() - last < 60_000) return false;
     this.noted.delete(key); this.noted.set(key, this.now());
@@ -362,11 +369,22 @@ export class ConnectorRegistry {
     let batch: Promise<void> | null = null;
     const admitted = this.lane(this.laneKey(connectorId, m), async () => {
       if (this.stopped) return;
+      if (this.ingress.take(`${connectorId}|${m.externalUserId}`)) return this.dropFlood(connectorId, m);
       if (!await this.admit(connectorId, m)) return;
       if (this.collector.enabled) { batch = this.collector.add(connectorId, m); return; }
       await this.handle(connectorId, m);
     });
     return admitted.then(() => batch ?? undefined);
+  }
+
+  /**
+   * Past the ingress allowance (four times the per-sender burst, with the refill to match) a message is dropped before anything is
+   * written: no delivery id is claimed, no 'received' row is made. It adds to the count the status view shows, and one event a minute
+   * per sender says it happened. Nothing is sent back: a flood is not owed a reply, and the per-sender notice stays with `handle`.
+   */
+  private async dropFlood(connectorId: string, m: InboundMessage): Promise<void> {
+    const c = await this.deps.store.connector(connectorId);
+    if (c) await this.note(c, m, 'flood-dropped', `${m.userName} is sending far faster than Muster can take; messages beyond the allowance were dropped without being stored.`, 'rateLimited');
   }
 
   /** At-most-once: the id is recorded before the turn starts, so a crash after this point loses that message rather than running it twice. */

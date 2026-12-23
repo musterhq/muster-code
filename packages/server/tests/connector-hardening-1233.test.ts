@@ -274,3 +274,29 @@ test('credential door guard: bad credentials from one source are shed with Retry
   // A request that authenticated never asks the guard for permission; accepted() only clears counts.
   guard.accepted('worker', '10.0.0.3', 'mw_realworkertoken');
 });
+
+// Spec: MUS-SPEC-13-1248B (docs/spec/clauses/13-muster-server.md#mus-spec-13-1248b)
+test('a flood from one sender is shed before anything is written: no delivery id is claimed and no event row is made past the allowance', async t => {
+  const time = fakeTime();
+  const h = await harness({ now: () => time.clock.now(), senderLimit: { capacity: 2, refillPerSec: 0.01 } }); t.after(() => h.registry.stopAll());
+  let claims = 0; const claim = h.store.claimInbound.bind(h.store);
+  h.store.claimInbound = (async (...args: Parameters<typeof claim>) => { claims++; return claim(...args); }) as typeof h.store.claimInbound;
+  // Chatter nobody mentioned, from one sender, 60 messages: it never reaches the per-sender limit, so only the ingress allowance can stop it.
+  for (let i = 0; i < 60; i++) await h.registry.inbound(h.c.id, m(h, { messageId: `chatter-${i}`, mentioned: false, conversation: { kind: 'channel', id: 'C1', name: '#random', threadId: `t${i}` } }));
+  assert.equal(claims, 8, 'the ingress allowance (4 x the burst of 2) and nothing more was stored');
+  const events = await h.events();
+  assert.equal(events.filter(e => e.status === 'ignored-no-mention').length, 8, 'rows exist only for the eight that were admitted');
+  assert.ok(events.length <= 8 * 2 + 1, `bounded by the allowance, not by the flood: ${events.length} rows for 60 messages`);
+  const dropped = events.filter(e => e.status === 'flood-dropped');
+  assert.equal(dropped.length, 1, 'one notice a minute for the sender');
+  assert.equal(h.sent.length, 0, 'a flood is not answered');
+  assert.equal(h.turns.length, 0);
+  // Another sender is unaffected, and the sender is let back in once the tokens refill.
+  await h.registry.link(h.user, h.c.id, 'U2', h.user.id);
+  await h.registry.inbound(h.c.id, m(h, { messageId: 'other', externalUserId: 'U2', conversation: { kind: 'dm', id: 'D2' } }));
+  assert.equal(h.turns.length, 1, 'a different sender is not limited');
+  await time.advance(400_000);
+  const before = claims;
+  await h.registry.inbound(h.c.id, m(h, { messageId: 'later', conversation: { kind: 'dm', id: 'D1' } }));
+  assert.equal(claims, before + 1, 'tokens come back');
+});
