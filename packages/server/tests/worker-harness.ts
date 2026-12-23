@@ -26,7 +26,8 @@ export function cluster(t: TestContext) {
   return { dir, url: (database = 'postgres') => `postgresql://fixture@localhost/${database}?host=${encodeURIComponent(dir)}` };
 }
 
-export async function workspace(t: TestContext, shared = cluster(t), database = 'postgres') {
+/** `handlers` answer commands the stub runtime would otherwise refuse (what the desktop runtime returns for a project that has no desktop tickets). */
+export async function workspace(t: TestContext, shared = cluster(t), database = 'postgres', handlers: Record<string, (input: any) => unknown> = {}) {
   if (database !== 'postgres') { const c = new Client({ connectionString: shared.url() }); await c.connect(); await c.query(`CREATE DATABASE ${database}`); await c.end(); }
   const url = shared.url(database);
   const store = await openServerStore(url);
@@ -37,6 +38,7 @@ export async function workspace(t: TestContext, shared = cluster(t), database = 
   const runtime = { running: true, snapshot, cachedSnapshot: snapshot,
     async createReservedProject(id: string) { projects.push({ id, folderIds: [] }); return { id }; },
     async invoke(name: string, input?: { id?: string }) {
+      if (handlers[name]) return handlers[name](input);
       if (name === 'project.preview') return { projectId: input?.id, chats: { total: 0, running: 0, items: [] }, tasks: { total: 0, running: 0, open: 0, items: [] } };
       if (name === 'project.archive' || name === 'project.restore') return { id: input?.id, archived: name === 'project.archive' };
       if (name === 'project.members.add') return { id: randomUUID() };

@@ -55,6 +55,10 @@ interface ProjectRead { project: ProjectDetails; work: ProjectWorkState; members
 /** What an import from Paperclip recorded about Muster rows: task keys and parents, each project's roster, thread history. */
 export type ImportMeta = Pick<SqliteImportStore, 'taskMeta' | 'roster' | 'comments' | 'history' | 'projectMeta' | 'projectOrg'>;
 export const memberAgentId = (memberId: string) => `member:${memberId}`;
+/** A server-side worker of a project whose tickets live in PostgreSQL: it takes tickets, so it is a row on the project's Roster. */
+export const workerAgentId = (workerId: string) => `worker:${workerId}`;
+const workerOf = (read: { work: ProjectWorkState }, task: ProjectTaskView) => task.owner.kind === 'user' ? read.work.capacity?.workers.find(w => w.serviceUserId === task.owner.id) : undefined;
+const WORKER_RUN = 'lease:';
 type RosterRow = { memberId: string; name: string; title: string | null; role: string; capabilities: string | null; reportsToMemberId: string | null; runner: { runtime: string; model: string | null } };
 
 export class LocalWorkspace {
@@ -86,11 +90,11 @@ export class LocalWorkspace {
     const agent = task.owner.kind === 'agent';
     let imported: ReturnType<ImportMeta['taskMeta']>; try { imported = this.meta?.()?.taskMeta(task.id); } catch { imported = undefined; }
     // An imported task keeps its Paperclip key (RAG-15) and parent; a Muster task gets the project's prefix and its stable number (OSS-3).
-    const member = agent ? this.rosterMembers(read).find(m => m.id === task.owner.id) : undefined;
+    const member = agent ? this.rosterMembers(read).find(m => m.id === task.owner.id) : undefined, worker = workerOf(read, task);
     return {
       id: task.id, key: imported?.key ?? `${read.prefix}-${task.seq ?? index + 1}`, title: task.title, status: STATE[task.state], priority: PRIORITY[task.priority] ?? 'medium', source: 'local',
       projectId: read.project.id, parentId: task.parentId ?? imported?.parentTaskId ?? null, goalId: null,
-      assigneeId: member ? memberAgentId(member.id) : agent ? agentIdOf(read.project.id) : 'user:local', assigneeLabel: member ? member.name : agent ? DEFAULT_AGENT_NAME : 'You',
+      assigneeId: member ? memberAgentId(member.id) : worker ? workerAgentId(worker.id) : agent ? agentIdOf(read.project.id) : 'user:local', assigneeLabel: member ? member.name : worker ? worker.name : agent ? DEFAULT_AGENT_NAME : 'You',
       createdAt: task.createdAt, updatedAt: task.updatedAt, startedAt: task.attempts[0]?.startedAt ?? null, completedAt: task.verification?.verifiedAt ?? null,
       live: task.state === 'running' || task.attempts.some(a => a.status === 'running'), blockedByIds: task.dependencies, origin: 'You',
       ...(read.gov.hidden.has(task.id) ? { hidden: true } : {}), ...(read.gov.held.has(task.id) ? { held: true } : {}),
@@ -102,6 +106,16 @@ export class LocalWorkspace {
     const status = ATTEMPT[attempt.status] ?? 'failed';
     const member = task.owner.kind === 'agent' ? this.rosterMembers(read).find(m => m.id === task.owner.id) : undefined;
     return { id: attempt.id, agentId: member ? memberAgentId(member.id) : agentIdOf(read.project.id), taskId: task.id, status, trigger: attempt.trigger, source: 'local', createdAt: attempt.startedAt, startedAt: attempt.startedAt, finishedAt: attempt.endedAt, error: attempt.error ?? null, cancellable: status === 'running', chatId: attempt.chatId };
+  }
+
+  /** A hosted ticket has no desktop run. What a worker is doing now is a running run; a ticket whose worker stopped reporting is an interrupted one. */
+  private workerRuns(read: ProjectRead): WorkspaceRun[] {
+    const cap = read.work.capacity, out: WorkspaceRun[] = [];
+    if (!cap) return out;
+    const task = (id: string) => read.work.tasks.items.find(t => t.id === id), agent = (name: string | null) => { const w = cap.workers.find(x => x.name === name); return w ? workerAgentId(w.id) : null; };
+    for (const l of cap.running) if (l.accepted) { const at = task(l.taskId)?.updatedAt ?? l.expiresAt; out.push({ id: `${WORKER_RUN}${l.taskId}`, agentId: agent(l.worker), taskId: l.taskId, status: 'running', trigger: 'worker', source: 'local', createdAt: at, startedAt: at, finishedAt: null, error: null, cancellable: false }); }
+    for (const l of cap.lost) { const at = task(l.taskId)?.updatedAt ?? l.expiredAt; out.push({ id: `${WORKER_RUN}${l.taskId}`, agentId: agent(l.worker), taskId: l.taskId, status: 'interrupted', trigger: 'worker', source: 'local', createdAt: at, startedAt: at, finishedAt: l.expiredAt, error: `${l.worker ?? 'The worker'} stopped reporting.`, cancellable: false }); }
+    return out;
   }
 
   /** The project's Roster as workspace agents: every real agent member with its title, reporting line (to another member,
@@ -137,6 +151,12 @@ export class LocalWorkspace {
         projectId: read.project.id, memberId: m.id,...(m.avatar?{avatar:m.avatar}:{}), runner: m.runner ?? null, instructions: m.instructions ?? '',
       };
     });
+    for (const w of read.work.capacity?.workers ?? []) {
+      const id = workerAgentId(w.id), owned = ownedBy.get(id) ?? [], lost = read.work.capacity!.lost.find(l => l.worker === w.name);
+      out.push({ id, name: w.name, role: 'agent', title: `Worker · ${w.maxActive} ${w.maxActive === 1 ? 'ticket' : 'tickets'} at a time`, model: null, adapter: 'worker', source: 'local',
+        status: w.paused || paused ? 'paused' : owned.some(t => t.live) ? 'running' : lost ? 'error' : 'idle', reportsTo: 'user:local', lastActiveAt: w.lastSeen, error: lost ? `Stopped reporting on “${lost.title}”.` : null,
+        pausable: false, capabilities: null, projectId: read.project.id });
+    }
     const fallback = mine.filter(t => t.assigneeId === agentIdOf(read.project.id));
     if (fallback.length) out.push({ id: agentIdOf(read.project.id), name: DEFAULT_AGENT_NAME, role: 'agent', title: 'Runs tasks with no named owner', model: null, adapter: 'muster', source: 'local', status: paused ? 'paused' : fallback.some(t => t.live) ? 'running' : 'idle', reportsTo: 'user:local', lastActiveAt: lastActive(agentIdOf(read.project.id)), error: null, pausable: true, capabilities: read.project.goal || null, projectId: read.project.id, memberId: DEFAULT_AGENT_ID });
     return out;
@@ -151,6 +171,7 @@ export class LocalWorkspace {
       const mine = ordered.map((task, index) => this.task(read, task, index));
       tasks.push(...mine);
       for (const task of read.work.tasks.items) for (const attempt of task.attempts) runs.push(this.run(read, task, attempt));
+      runs.push(...this.workerRuns(read));
       agents.push(...this.rosterAgents(read, mine));
       const where = this.repoOf(read.project.primaryFolderId);
       projects.push({ id: read.project.id, name: read.project.name, status: 'in_progress', description: read.project.goal, source: 'local', repo: where.repo, cwd: where.cwd, taskCount: mine.length, openCount: mine.filter(t => OPEN_STATUSES.includes(t.status)).length, paused: read.work.scheduler.paused, memory: null, org: this.org(read.project.id, read.project.name) ?? null, ...(this.editedHere(read.project) ? { editedHere: true } : {}) });
@@ -339,9 +360,10 @@ export function localInbox(reads: readonly { project: ProjectDetails; work: Proj
   for (const read of reads) for (const task of read.work.tasks.items) {
     const view = byId.get(task.id);
     if (!view) continue;
-    const kind = task.state === 'needs-input' ? task.waitingRequest?.kind ?? 'question' : task.state === 'review' || task.state === 'implemented' ? 'review' : task.state === 'blocked' ? 'blocked' : task.state === 'failed' ? 'failed_run' : null;
+    const lost = read.work.capacity?.lost.find(l => l.taskId === task.id);
+    const kind = lost ? 'blocked' : task.state === 'needs-input' ? task.waitingRequest?.kind ?? 'question' : task.state === 'review' || task.state === 'implemented' ? 'review' : task.state === 'blocked' ? 'blocked' : task.state === 'failed' ? 'failed_run' : null;
     if (!kind) continue;
-    const why = kind === 'approval' ? 'Review the requested action before the agent continues.' : kind === 'question' ? 'The agent is waiting for your answer.' : kind === 'review' ? 'Ready for your review and verification.' : kind === 'failed_run' ? task.runError || task.attempts[0]?.error || 'The last run failed.' : 'Blocked until a dependency or you unblock it.';
+    const why = lost ? `${lost.worker ?? 'The worker'} stopped reporting. Send the ticket back so another run can pick it up.` : kind === 'approval' ? 'Review the requested action before the agent continues.' : kind === 'question' ? 'The agent is waiting for your answer.' : kind === 'review' ? 'Ready for your review and verification.' : kind === 'failed_run' ? task.runError || task.attempts[0]?.error || 'The last run failed.' : 'Blocked until a dependency or you unblock it.';
     items.push({ id: `task:${task.id}`, ...(task.waitingRequest?{requestId:task.waitingRequest.id}:{}), kind, title: `${view.key} · ${task.title}`, why, severity: kind === 'approval' || kind === 'question' || task.priority <= 1 ? 'high' : 'medium', at: task.updatedAt, taskId: task.id, agentId: view.assigneeId, runId: runs.find(r => r.taskId === task.id)?.id ?? null, projectId: read.project.id, group: read.project.name, source: 'local', chatIds: [...new Set(task.attempts.map(a => a.chatId).filter(Boolean))] });
   }
   items.push(...mailInbox(mail, new Map(reads.map(r => [r.project.id, r.project.name]))));

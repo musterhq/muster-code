@@ -11,6 +11,7 @@ import { credential, dependencies, dispatchLease, lease, leaseSchema, type Dispa
 import { costOutcomes } from './cost-outcomes.ts';
 import { hostedEvents, hostedStats, hostedTickets, readSchema, type HostedSink, type StatsInput } from './hosted-read.ts';
 import { hostedCapacity, hostedFeed } from './hosted-work-read.ts';
+import { hostedActivity, hostedOutputs, hostedReceipts } from './hosted-receipts.ts';
 import { parseUsage, recordUsage, usageSchema } from './task-usage.ts';
 import { migrationSchema } from './task-migration.ts';
 import { handoffAck, handoffBuild, handoffLatest, handoffSchema, hostedActivityQuery, type HandoffContext } from './hosted-handoff.ts';
@@ -136,6 +137,10 @@ export class HostedTasks {
 
   /** Dashboard aggregates over the given hosted projects (null: every active one). The caller has already narrowed the ids to what the person may see. */
   stats(input: StatsInput) { return hostedStats(this.pool,input); }
+  /** What workers reported spending, what they handed in and what happened, read for these hosted projects (already narrowed to what the person may see). */
+  receipts(projectIds: readonly string[], limit: number) { return hostedReceipts(this.pool,projectIds,limit); }
+  outputs(projectIds: readonly string[], limit: number) { return hostedOutputs(this.pool,projectIds,limit); }
+  activity(projectIds: readonly string[], limit: number) { return hostedActivity(this.pool,projectIds,limit); }
   /** Which of these projects this store owns. */
   async ownedAmong(projects: readonly string[]) {
     if (!projects.length) return new Set<string>();
