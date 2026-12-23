@@ -7,6 +7,7 @@ import type { MailboxMessage } from '../shared/domains/mailbox-protocol.ts';
 import type { GovInboxItem } from '../shared/domains/project-governance-protocol.ts';
 import type { ProjectDetails, ProjectMember, ProjectTaskView, ProjectWorkState, TaskPriority, TaskState, TeamSettings } from '../shared/domains/projects-protocol.ts';
 import { DEFAULT_AGENT_ID, DEFAULT_TEAM_SETTINGS, keyPrefixOf, LOCAL_OWNER_ID } from '../shared/domains/project-team-protocol.ts';
+import { cleanReason, failureAdvice } from './delegation-reason.ts';
 import type {
   RunState, TaskCreateInput, WorkspaceAgent, WorkspaceComment, WorkspaceInboxItem, WorkspacePriority, WorkspaceProject, WorkspaceRun, WorkspaceStatus,
   WorkspaceTask, WorkspaceTaskDetail,
@@ -35,14 +36,14 @@ const clean = (value: unknown, label: string, max: number, required = true): str
 };
 
 /** What a person needs to know about an agent task that is not visibly running: never started, queued, or could not run. */
-export function delegationNotice(task: Pick<ProjectTaskView, 'state' | 'runError' | 'attempts' | 'owner'>, agent: string, scheduler: { autoDispatch: boolean; paused: boolean }): string | null {
+export function delegationNotice(task: Pick<ProjectTaskView, 'state' | 'runError' | 'attempts' | 'owner'>, agent: string, scheduler: { autoDispatch: boolean; paused: boolean }, waitingOn: string[] = []): string | null {
   if (task.owner.kind !== 'agent') return null;
   if ((task.state === 'blocked' || task.state === 'failed') && task.runError) {
-    const reason = task.runError.replace(/,?\s*(url|request id):\s*\S+/gi, '').replace(/\s+/g, ' ').trim().replace(/[.\s]*$/, '.').slice(0, 600);
-    const model = /not allowed|not enabled|unknown model|model .* (not found|unavailable)|api key|sign-in|unauthori[sz]ed|\b40[13]\b/i.test(reason);
-    return `${agent} could not finish this task: ${reason} ${model ? `Set a model that works for ${agent} in the Roster (Runner and model), then press Delegate › Start.` : 'Open the run chat to see what happened, then press Delegate › Start to try again.'}`;
+    const reason = cleanReason(task.runError);
+    return `${agent} could not finish this task: ${reason} ${failureAdvice(agent, reason, 'task')}`;
   }
   if (task.state !== 'todo' || task.attempts.length) return null;
+  if (waitingOn.length) return `Waiting for ${waitingOn.slice(0, 3).map(t => `“${t}”`).join(', ')}${waitingOn.length > 3 ? ` and ${waitingOn.length - 3} more` : ''} to be verified before ${agent} starts.`;
   if (scheduler.paused) return `Not started: this project's scheduler is paused. Resume it, or press Delegate › Start to run ${agent} now.`;
   return scheduler.autoDispatch ? `Waiting for auto-dispatch: ${agent} starts this task when the project has a free slot. Press Delegate › Start to run it now.`
     : `Not started: nothing runs this task until you press Delegate › Start, or turn on auto-dispatch for this project.`;
@@ -209,7 +210,7 @@ export class LocalWorkspace {
       ...(mail?.messages ?? []).filter(m => (m.recipient.kind === 'taskRun' && m.recipient.id === task.id) || chats.has(m.sender.chatId ?? m.sender.id) || chats.has(m.recipient.chatId ?? m.recipient.id)).map(m => mailComment(m)),
     ].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
     const agent = task.owner.kind === 'agent';
-    const owner = view.assigneeLabel ?? DEFAULT_AGENT_NAME, why = delegationNotice(task, owner, read.work.scheduler);
+    const owner = view.assigneeLabel ?? DEFAULT_AGENT_NAME, why = delegationNotice(task, owner, read.work.scheduler, task.dependencies.flatMap(d => { const dep = read.work.tasks.items.find(i => i.id === d); return dep && dep.state !== 'verified' ? [dep.title] : []; }));
     if (why) comments.push({ id: `delegation:${task.id}:${task.state}`, author: { kind: 'system', id: null, label: 'Muster' }, body: why, createdAt: task.state === 'todo' ? task.createdAt : task.updatedAt });
     comments.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
     // A Delegated card per subtask: who handed which piece of this work to whom.

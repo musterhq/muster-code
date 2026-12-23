@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {LocalWorkspace} from '../src/runtime/workspace-local.ts';
+import {wave2,until} from './wave2-harness.ts';
 
 const NOW = '2026-12-23T06:48:00.000Z';
 const member = {id: 'm1', kind: 'agent', name: 'Engine parity lead', title: 'Technical audit lead', role: 'lead', revokedAt: null, pausedAt: null, pendingAt: null};
@@ -13,10 +14,10 @@ function task(over: Record<string, unknown>) {
   };
 }
 
-function workspace(t: Record<string, unknown>, scheduler: Record<string, unknown> = {autoDispatch: false, paused: false}) {
+function workspace(t: Record<string, unknown>, scheduler: Record<string, unknown> = {autoDispatch: false, paused: false}, others: Record<string, unknown>[] = []) {
   const invoke = (async (command: string) => {
     if (command === 'project.list') return [{id: 'p1', name: 'Repro Project', archived: false, goal: ''}];
-    if (command === 'project.work') return {tasks: {items: [t]}, decisions: {items: []}, activity: {items: []}, scheduler, dispatching: []};
+    if (command === 'project.work') return {tasks: {items: [t, ...others]}, decisions: {items: []}, activity: {items: []}, scheduler, dispatching: []};
     if (command === 'project.members.list') return {members: [member], settings: undefined};
     if (command === 'project.gov.summary') return {items: [], hidden: [], held: []};
     if (command === 'mailbox.list') return {messages: []};
@@ -60,4 +61,66 @@ test('a task that is running or auto-dispatched gets no "not started" notice and
   const queued = await workspace(task({}), {autoDispatch: true, paused: false}).detail('t1');
   assert.match(notices(queued).join('\n'), /auto-dispatch/i);
   assert.doesNotMatch(notices(queued).join('\n'), /not started/i);
+});
+
+// Spec: MUS-SPEC-12-1260D (docs/spec/clauses/12-projects-orgs-and-tasks.md#mus-spec-12-1260d)
+test('a lead whose model is rejected tells the group chat why and what to change, never just "check the run"', async t => {
+  const h = await wave2(t), projectId = h.project.id;
+  const lead = await h.member('Atlas lead');
+  const {id: chatId} = await h.s.invoke('chat.create', {projectId, folderId: h.folder.id});
+  h.sayWhen(/./, '', {fail: 'Hybrow OmniRoute (explicit models) rejected the request (403). Provider response: unexpected status 403 Forbidden: Model "codex/gpt-5.6-terra" is not allowed for this API key, url: http://127.0.0.1:1/responses, request id: abc-123'});
+  await h.s.invoke('project.team.message', {projectId, chatId, requestId: 'no-model', text: 'Compare Redis and Valkey', memberIds: [lead.id]});
+  const reply = await until(async () => (await h.s.invoke('chat.timeline', {id: chatId})).items.find(i => i.kind === 'assistant'), 'lead reply');
+  const said = String((reply as {text?: string}).text ?? '');
+  assert.match(said, /Atlas lead could not complete this request/);
+  assert.match(said, /not allowed for this API key/);
+  assert.doesNotMatch(said, /request id|127\.0\.0\.1/);
+  assert.match(said, /Set a model that works for Atlas lead/);
+  assert.doesNotMatch(said, /^I could not complete this request\. Open the run/);
+});
+
+// Spec: MUS-SPEC-12-1260E (docs/spec/clauses/12-projects-orgs-and-tasks.md#mus-spec-12-1260e)
+test('a launched plan runs the specialist first, then the lead once the specialist is verified, and both finish with receipts', async t => {
+  const h = await wave2(t), projectId = h.project.id;
+  const lead = await h.member('Atlas lead'), spec = await h.member('Quill specialist', {reportsTo: lead.id});
+  h.sayWhen(/Project task: Report on licensing/, 'Lead summary: licences differ.');
+  h.sayWhen(/Project task: Check the sources/, 'Sources checked: two differences found.');
+  const plan = await h.s.invoke('project.team.launch', {projectId, requestId: 'plan-1234', title: 'Report on licensing', leadId: lead.id, assignments: [{memberId: spec.id, title: 'Check the sources'}]});
+  const childId = plan.children[0]!;
+  await h.settled(childId, 'implemented', 'review');
+  assert.equal((await h.task(plan.parent)).state, 'todo');
+  const child = await h.task(childId);
+  await h.s.invoke('project.tasks.verify', {projectId, id: childId, revision: child.revision, kind: 'manual', notes: 'Checked the sources'});
+  await h.settled(plan.parent, 'implemented', 'review');
+  assert.equal((await h.task(childId)).attempts.at(-1)?.status, 'completed');
+  assert.equal((await h.task(plan.parent)).attempts.at(-1)?.status, 'completed');
+  assert.match(h.calls.at(-1)!.prompt, /Checked the sources/);
+});
+
+// Spec: MUS-SPEC-12-1260F (docs/spec/clauses/12-projects-orgs-and-tasks.md#mus-spec-12-1260f)
+test('a lead task that waits for its specialists names what it waits for instead of saying nobody started it', async () => {
+  const detail = await workspace(task({ready: false, dependencies: ['t2'], title: 'Report on licensing'}), {autoDispatch: false, paused: false}, [task({id: 't2', seq: 2, title: 'Check the sources', state: 'implemented', parentId: 't1'})]).detail('t1');
+  const said = notices(detail).join('\n');
+  assert.match(said, /waiting for “Check the sources”/i);
+  assert.match(said, /verified/i);
+  assert.doesNotMatch(said, /not started/i);
+});
+
+// Spec: MUS-SPEC-12-1260G (docs/spec/clauses/12-projects-orgs-and-tasks.md#mus-spec-12-1260g)
+test('every team-chat turn is told to answer in its final message, so a read-only plan-mode engine still replies and hands off', async t => {
+  const h = await wave2(t), projectId = h.project.id;
+  const lead = await h.member('Atlas lead'), spec = await h.member('Quill specialist', {reportsTo: lead.id});
+  await h.s.invoke('project.agent.gov.set', {projectId, memberId: lead.id, capabilities: {canAssign: true}});
+  h.sayWhen(/Project task: Atlas lead ·/, '@Quill specialist: Check the sources.');
+  h.sayWhen(/Project task: Quill specialist ·/, 'Sources checked.');
+  const {id: chatId} = await h.s.invoke('chat.create', {projectId, folderId: h.folder.id});
+  await h.s.invoke('project.team.message', {projectId, chatId, requestId: 'reply-note', text: 'Compare licences', memberIds: []});
+  await until(async () => (await h.s.invoke('chat.timeline', {id: chatId})).items.some(i => i.data?.groupStage === 'summary'), 'lead summary');
+  assert.ok(h.calls.length >= 3);
+  for (const call of h.calls) {
+    assert.match(call.prompt, /final message/);
+    assert.match(call.prompt, /Do not write a plan file/);
+  }
+  assert.ok(h.calls.some(c => c.prompt.includes('Project task: Quill specialist ·')), 'the specialist got a subtask');
+  void spec;
 });

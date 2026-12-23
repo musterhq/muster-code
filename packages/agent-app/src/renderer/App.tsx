@@ -114,11 +114,6 @@ export function App(): React.ReactElement {
 
   return (
     <TipProvider><div className="app" data-nav-hidden={state.navHidden} data-screen={state.screen}>
-      <Tip label={state.navHidden?'Show sidebar':'Hide sidebar'} shortcut="⌘B"><button type="button" className="nav-toggle icon-button" style={{left:state.navHidden?100:92}} aria-label={state.navHidden?'Show left sidebar':'Hide left sidebar'} aria-expanded={!state.navHidden} aria-keyshortcuts="Meta+B Control+B" onClick={()=>transitionLayout(()=>setNavHidden(!getState().navHidden))}><PanelLeft size={16}/></button></Tip>
-      <div className="nav-history" role="group" aria-label="History" style={{left:state.navHidden?132:state.navWidth-62}}>
-        <Tip label="Back" shortcut="⌘[" disabledReason="Nothing earlier in this window"><button type="button" className="icon-button" aria-label="Back" aria-keyshortcuts="Meta+[" disabled={!history.canBack} onClick={()=>goBack()}><ArrowLeft size={16}/></button></Tip>
-        <Tip label="Forward" shortcut="⌘]" disabledReason="Nothing later to return to"><button type="button" className="icon-button" aria-label="Forward" aria-keyshortcuts="Meta+]" disabled={!history.canForward} onClick={()=>goForward()}><ArrowRight size={16}/></button></Tip>
-      </div>
       <nav
         className="nav"
         hidden={state.navHidden}
@@ -178,6 +173,13 @@ export function App(): React.ReactElement {
         {state.screen==='work'&&state.boot.phase==='ready'&&<AreaBoundary area="the summary card" scope="card"><SummaryCard/></AreaBoundary>}
       </main>
       <AreaBoundary area="the right pane" scope="pane"><ResourcePane suspended={state.screen!=='work'} /></AreaBoundary>
+      {/* Electron builds the window drag region from every app-region box in tree order, last one wins: these absolutely positioned
+          controls must come after every drag strip (.nav::before, the top bars, .chat-head::before) or the drag swallows their clicks. */}
+      <Tip label={state.navHidden?'Show sidebar':'Hide sidebar'} shortcut="⌘B"><button type="button" className="nav-toggle icon-button" style={{left:state.navHidden?100:92}} aria-label={state.navHidden?'Show left sidebar':'Hide left sidebar'} aria-expanded={!state.navHidden} aria-keyshortcuts="Meta+B Control+B" onClick={()=>transitionLayout(()=>setNavHidden(!getState().navHidden))}><PanelLeft size={16}/></button></Tip>
+      <div className="nav-history" role="group" aria-label="History" style={{left:state.navHidden?132:state.navWidth-62}}>
+        <Tip label="Back" shortcut="⌘[" disabledReason="Nothing earlier in this window"><button type="button" className="icon-button" aria-label="Back" aria-keyshortcuts="Meta+[" disabled={!history.canBack} onClick={()=>goBack()}><ArrowLeft size={16}/></button></Tip>
+        <Tip label="Forward" shortcut="⌘]" disabledReason="Nothing later to return to"><button type="button" className="icon-button" aria-label="Forward" aria-keyshortcuts="Meta+]" disabled={!history.canForward} onClick={()=>goForward()}><ArrowRight size={16}/></button></Tip>
+      </div>
       <MenuRename/>
       {state.notices.length > 0 && (
         <div ref={noticeStack.ref} style={noticeStack.style} className="notices" role="log" aria-live="polite" aria-label="Notifications" onPointerEnter={()=>holdNotices(true)} onPointerLeave={()=>holdNotices(false)}>

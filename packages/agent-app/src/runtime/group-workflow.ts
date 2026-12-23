@@ -22,12 +22,14 @@ function reports(members:ProjectMember[],owner:string,policy:Capabilities){
  // A flat team may hand work to peers. A configured reporting tree stays inside the branch.
  return (members.some(m=>m.reportsTo)?direct:members).filter(m=>active(m)&&m.id!==owner&&(caps.trust!=='low-trust'||policy(m.id).trust==='low-trust'));
 }
+/** A team-chat turn runs read-only, and some engines turn read-only into plan mode: the agent then drafts a plan file and never answers or hands off. */
+const REPLY_IN_FINAL_MESSAGE='\nThis is a reply in a team chat, not a plan for approval: write your answer as your final message. Do not write a plan file or wait for plan approval, even if plan mode is on.';
 export function groupPrompt(db:DatabaseSync,task:ProjectTask,members:ProjectMember[],policy:Capabilities){
  if(task.owner.kind!=='agent')return '';
  const step=db.prepare('SELECT summary_for FROM group_steps WHERE task_id=?').get(task.id);
- if(step?.summary_for)return '\nWrite the final report in your own voice. Never dispatch more work from a report.';
+ if(step?.summary_for)return REPLY_IN_FINAL_MESSAGE+'\nWrite the final report in your own voice. Never dispatch more work from a report.';
  const eligible=reports(members,task.owner.id,policy);
- return eligible.length?'\n'+groupInstructions(eligible)+' Delegate independent parts to separate teammates. When their work returns, you will review it. If blocked, explain what you need.':'';
+ return REPLY_IN_FINAL_MESSAGE+(eligible.length?'\n'+groupInstructions(eligible)+' Delegate independent parts to separate teammates. When their work returns, you will review it. If blocked, explain what you need.':'');
 }
 
 /** Called inside the task-store transaction. Completion and the next queue entries commit together. */
