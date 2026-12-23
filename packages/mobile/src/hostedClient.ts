@@ -11,6 +11,10 @@ export interface HostedTimeline {revision:number;items:Array<{id:string;kind:str
 export class HostedClientError extends Error { constructor(message:string,readonly status?:number,readonly code:'auth'|'unsupported'|'network'|'service'|'stale'='service'){super(message);this.name='HostedClientError';} }
 const originOf=(value:string)=>hostedWorkspaceOrigin(value)??(()=>{throw Error('Hosted assistant requires an HTTPS origin.');})();
 let session:{origin:string;token:string}|null=null;
+const sessionListeners=new Set<()=>void>();
+/** Told whenever this phone signs in, signs out or loses its hosted session, so live updates can start or stop with it. */
+export function onSessionChange(listener:()=>void):()=>void{sessionListeners.add(listener);return()=>{sessionListeners.delete(listener);};}
+const sessionChanged=()=>{for(const listener of [...sessionListeners])try{listener();}catch{/* one listener never blocks another */}};
 const secure={getItemAsync:(k:string)=>SecureStore.getItemAsync(k),setItemAsync:(k:string,v:string)=>SecureStore.setItemAsync(k,v),deleteItemAsync:(k:string)=>SecureStore.deleteItemAsync(k)};
 function timeout(ms:number){const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),ms);return {signal:controller.signal,clear:()=>clearTimeout(timer)};}
 async function request<T>(origin:string,path:string,init:RequestInit={},token?:string):Promise<T>{
@@ -31,7 +35,7 @@ async function request<T>(origin:string,path:string,init:RequestInit={},token?:s
     }
     if(response.status===401&&token){
       session=null;
-      await secure.deleteItemAsync(SESSION_KEY);
+      await secure.deleteItemAsync(SESSION_KEY);sessionChanged();
     }
     if(!response.ok||body.ok!==true){
       const code=response.status===401||response.status===403?'auth':
@@ -50,7 +54,7 @@ export async function signIn(origin:string,username:string,password:string):Prom
   const base=originOf(origin), old=await current();
   const result=await request<{token:string}>(base,'/api/auth/token',{method:'POST',body:JSON.stringify({username,password,name:'Muster mobile assistant',ttl:'90d'})});
   if(!result.token)throw Error('Hosted server did not return a token.');
-  await secure.setItemAsync(SESSION_KEY,JSON.stringify({origin:base,token:result.token}));session={origin:base,token:result.token};
+  await secure.setItemAsync(SESSION_KEY,JSON.stringify({origin:base,token:result.token}));session={origin:base,token:result.token};sessionChanged();
   if(old&&old.token!==result.token)await revoke(old);
 }
 async function revoke(saved:{origin:string;token:string}):Promise<boolean>{
@@ -78,7 +82,7 @@ export async function restore():Promise<boolean>{
 export async function signOut():Promise<boolean>{
   const old=await current();
   await secure.deleteItemAsync(SESSION_KEY);
-  session=null;
+  session=null;sessionChanged();
   return !old||await revoke(old);
 }
 export async function listAssistants():Promise<HostedAssistant[]>{const s=await current();if(!s)throw new HostedClientError('Hosted assistant is signed out.',undefined,'auth');try{const result=await request<{assistants?:HostedAssistant[]}>(s.origin,'/rpc',{method:'POST',body:JSON.stringify({command:'server.assistants.list',input:{}})},s.token);return (result.assistants??[]).filter(chat=>chat.assistant===undefined||chat.assistant===true);}catch(error){if(!(error instanceof HostedClientError&&error.code==='unsupported'))throw error;const snapshot=await request<Snapshot>(s.origin,'/rpc',{method:'POST',body:JSON.stringify({command:'app.snapshot',input:null})},s.token);return (snapshot.chats??[]).filter(chat=>chat.assistant===true);}}
