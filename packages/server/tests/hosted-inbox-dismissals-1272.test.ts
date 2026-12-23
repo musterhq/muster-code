@@ -96,7 +96,7 @@ test('a dismissed hosted Inbox row stays dismissed for that person across sessio
   assert.equal((await w.call('paperclip.inbox.dismissed', {}, again) as { items: { id: string }[] }).items.some(i => i.id === row.id), false);
 });
 
-// Spec: MUS-SPEC-13-1272A (docs/spec/clauses/13-muster-server.md#mus-spec-13-1272a)
+// Spec: MUS-SPEC-13-1272B (docs/spec/clauses/13-muster-server.md#mus-spec-13-1272b)
 test('a dismissed row comes back when its ticket changes after the dismissal', () => {
   const dismissed = new Map([['task:1', '2026-12-01T10:00:00.000Z']]);
   assert.equal(stillHidden({ id: 'task:1', at: '2026-12-01T10:00:00.000Z' }, dismissed), true);
