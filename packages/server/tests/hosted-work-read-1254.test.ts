@@ -116,7 +116,7 @@ test('Receipts are ordinary activity lines in both the project work read and the
   await s.accept(lost);
   await s.expire(two.id);
   const after = await s.lines();
-  assert.ok(after.some(l => /^Lease expired: finance-runner-1 stopped reporting; it needs a person to send it back: Post accruals$/.test(l)), JSON.stringify(after));
+  assert.ok(after.some(l => /^Lease expired: finance-runner-1 stopped reporting; it is retried automatically up to 3 attempts, then it needs a person: Post accruals$/.test(l)), JSON.stringify(after));
 
   const query = (extra: object = {}) => (w.store as any).hostedTasks.run(s.projectId, w.adminSession, 'project.activity.query', { projectId: s.projectId, limit: 100, ...extra }) as Promise<{ items: { summary: string }[] }>;
   const capacity = (await s.work()).capacity;

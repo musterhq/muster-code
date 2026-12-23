@@ -34,7 +34,7 @@ export function whyWaiting(task: ProjectTaskView, tasks: ProjectTaskView[], capa
   const label = (d: ProjectTaskView) => `${keyOf(d) ?? d.title}${keyOf(d) ? ` ${d.title}` : ''} (${LABEL[d.state].toLowerCase()})`;
   if (task.state === 'todo' || task.state === 'backlog' || task.state === 'blocked') for (const d of open) reasons.push(`Blocked on ${label(d)}`);
   const lost = capacity.lost.find(l => l.taskId === task.id);
-  if (lost) reasons.push(`${lost.worker ?? 'The worker'} stopped reporting; it needs a person to send it back`);
+  if (lost) reasons.push(`${lost.worker ?? 'The worker'} stopped reporting; it is retried automatically up to 3 attempts, then it needs a person`);
   const mine = capacity.workers.some(w => w.serviceUserId === task.owner.id);
   if (task.state === 'todo' && !open.length && !lost && mine && task.ready !== false) {
     if (capacity.waitingFor === 'capacity') reasons.push(`Waiting for capacity: ${capacity.inUse} of ${capacity.limit} worker slots are in use`);
@@ -77,7 +77,7 @@ export function HostedWorkStrip({ work, projectId, name, onShowTasks, onChanged 
   const inReview = tasks.filter(t => t.state === 'review').length;
   const lines: { tone: 'ok' | 'warn' | 'accent'; label?: string; text: string }[] = [
     ...c.running.map(r => ({ tone: 'accent' as const, text: r.accepted ? `${r.worker ?? 'A worker'} is working on ${r.title}` : `${r.worker ?? 'A worker'} claimed ${r.title} and has not accepted it yet` })),
-    ...c.lost.map(l => ({ tone: 'warn' as const, text: `${l.worker ?? 'A worker'} stopped reporting on ${l.title}, ${relativeTime(l.expiredAt)}; it needs a person to send it back` })),
+    ...c.lost.map(l => ({ tone: 'warn' as const, text: `${l.worker ?? 'A worker'} stopped reporting on ${l.title}, ${relativeTime(l.expiredAt)}; it is retried automatically up to 3 attempts, then it needs a person` })),
   ];
   if (c.waiting) lines.push({ tone: 'warn', text: c.waitingFor === 'capacity' ? `${plural(c.waiting, 'ticket')} waiting for capacity: ${c.inUse} of ${c.limit} worker slots are in use`
     : c.waitingFor === 'no-worker' ? `${plural(c.waiting, 'ticket')} ready, but no worker is active on this project`

@@ -50,7 +50,7 @@ export function receiptLine(r: FeedRow): string {
     case 'project.tasks.setState': return `Sent back by ${r.person ?? 'a reviewer'}: ${r.title}${r.reason ? ` · ${r.reason}` : ''}`;
     case 'project.tasks.dispatch': return r.action === 'complete' ? `Completed by ${who}: ${r.title}${r.cost_micro === null ? '' : ` · cost ${dollars(r.cost_micro)}`}` : r.title;
     case 'lease.retried': return `Retried automatically (run ${r.action} of ${CRASH_RUNS_MAX}): ${r.worker ?? 'the worker'} stopped reporting; ${r.title}`;
-    case 'lease.expired': return `Lease expired: ${r.worker ?? 'the worker'} stopped reporting; it needs a person to send it back: ${r.title}`;
+    case 'lease.expired': return `Lease expired: ${r.worker ?? 'the worker'} stopped reporting; it is retried automatically up to 3 attempts, then it needs a person: ${r.title}`;
     default: return r.title;
   }
 }
