@@ -13,7 +13,7 @@ export interface ReadinessInput {
   policy: { status: string; mode: string; rules: number; reason?: string } | null;
   connectors: Array<{ name: string; enabled: boolean; state: string; lastError: string | null }>;
   /** Null when this server has no PostgreSQL task storage. */
-  workers: Array<{ name: string; status: string; revokedAt: string | null; expiresAt: string; lastSeen: string | null }> | null;
+  workers: Array<{ name: string; status: string; revokedAt: string | null; expiresAt: string; lastSeen: string | null; sandbox?: string | null; /** How the worker says its commands are confined: macos, bwrap, off, unavailable, or null for a worker that predates the report. */ }> | null;
   /** Null when the runtime's backups cannot be read (the runtime is stopped). */
   backups: { enabled: boolean; intervalHours: number; lastAt: string | null; lastError: string | null; running: boolean } | null;
   now: number;
@@ -47,6 +47,13 @@ export function buildReadiness(input: ReadinessInput): ReadinessReport {
     const heard = live.filter(w => w.lastSeen && input.now - Date.parse(w.lastSeen) < 10 * 60_000);
     add('workers', 'Workers', live.length === 0 ? 'warn' : heard.length === 0 ? 'warn' : 'ok',
       live.length === 0 ? 'No active worker: hosted tickets will wait.' : heard.length === 0 ? `${PLURAL(live.length, 'active worker')}, none heard from in the last 10 minutes.` : `${heard.length} of ${PLURAL(live.length, 'active worker')} heard from in the last 10 minutes.`);
+    if (live.length) {
+      const WAYS: Record<string, string> = { macos: 'macOS sandbox', bwrap: 'Linux sandbox (bubblewrap)' };
+      const bare = live.filter(w => w.sandbox === 'off'), unknown = live.filter(w => !w.sandbox || w.sandbox === 'unavailable');
+      if (bare.length) add('worker-sandbox', 'Worker sandbox', 'warn', `${bare.map(w => w.name).join(', ')} ${bare.length === 1 ? 'runs' : 'run'} commands without a sandbox, by the operator's choice: those commands can reach everything that worker can. Start ${bare.length === 1 ? 'it' : 'them'} without --sandbox off to confine them.`);
+      else if (unknown.length) add('worker-sandbox', 'Worker sandbox', 'warn', `${unknown.map(w => w.name).join(', ')} ${unknown.length === 1 ? 'has' : 'have'} not reported a working sandbox (an older worker, or no sandbox tool on its machine). Update it or install the sandbox tool.`);
+      else add('worker-sandbox', 'Worker sandbox', 'ok', `Worker commands are sandboxed (${[...new Set(live.map(w => WAYS[w.sandbox as string] ?? w.sandbox as string))].join(', ')}).`);
+    }
   }
   const b = input.backups;
   if (!b) add('backups', 'Backups', 'warn', 'Backup status is unavailable while the runtime is stopped.');

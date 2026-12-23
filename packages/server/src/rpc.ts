@@ -433,7 +433,7 @@ async function serverCommand(ctx: RpcContext, principal: Principal, command: str
         return buildReadiness({ store: status.store, runtimeRunning: status.runtime === 'running', tls: status.tls, host: status.host, publicUrl: status.publicUrl, activeOwners: users.filter(u => u.role === 'owner' && u.status === 'active').length,
           audit, policy: policy ? { status: policy.status, mode: policy.mode, rules: policy.rules.length, reason: policy.reason } : null,
           connectors: connectors.map(c => ({ name: c.name, enabled: c.enabled, state: c.health?.state ?? 'unknown', lastError: c.health?.lastError ?? null })),
-          workers: workers ? workers.map(w => ({ name: w.name, status: w.status, revokedAt: w.revokedAt, expiresAt: w.expiresAt, lastSeen: w.lastSeen })) : null,
+          workers: workers ? workers.map(w => ({ name: w.name, status: w.status, revokedAt: w.revokedAt, expiresAt: w.expiresAt, lastSeen: w.lastSeen, sandbox: w.sandbox })) : null,
           backups: backups ? { enabled: backups.settings.enabled, intervalHours: backups.settings.intervalHours, lastAt: backups.lastAt, lastError: backups.lastError, running: backups.running } : null, now: Date.now() });
       }
       case 'server.users.list': {

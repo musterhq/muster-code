@@ -24,7 +24,7 @@ export async function workerGateway(workers: HostedWorkers | undefined, req: htt
     if (req.method !== 'POST' || new URL(req.url ?? '/', 'http://local').pathname !== '/worker/v1/rpc') return send(res, 404, { ok: false, error: 'Not found.', code: 'not-found' });
     const auth = req.headers.authorization;
     const token = typeof auth === 'string' && /^Bearer\s+/i.test(auth) ? auth.replace(/^Bearer\s+/i, '').trim() : '';
-    const principal = token ? await workers.authenticate(token) : null;
+    const principal = token ? await workers.authenticate(token, req.headers['x-muster-worker-sandbox']) : null;
     if (!principal) {
       const wait = lock ? lock.guard.rejected('worker', lock.source(), token) : 0;
       return wait ? send(res, 429, { ok: false, error: 'Too many rejected credentials from this address. Try again later.', code: 'rate-limited' }, wait)

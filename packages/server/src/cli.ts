@@ -34,7 +34,7 @@ import { VERSION } from './version.ts';
 
 export class UsageError extends Error {}
 export interface Parsed { cmd: string[]; flags: Map<string, string[]>; bools: Set<string> }
-const BOOL_FLAGS = new Set(['version', 'json', 'detach', 'dry-run', 'trust-proxy', 'help', 'password-stdin', 'yes', 'disable', 'once', 'synthetic', 'all']);
+const BOOL_FLAGS = new Set(['version', 'json', 'detach', 'dry-run', 'trust-proxy', 'help', 'password-stdin', 'yes', 'disable', 'once', 'synthetic', 'all', 'allow-network']);
 
 export function parseArgs(argv: string[]): Parsed {
   const cmd: string[] = [], flags = new Map<string, string[]>(), bools = new Set<string>();
@@ -77,7 +77,7 @@ People and access
         grant <user> --project <id> [--role owner|editor|viewer] | ungrant <user> --project <id>
   token create [--user U] [--name N] [--ttl 90d|never] | list | revoke <id>
   worker create --name N --project ID[,ID] [--ttl 30d] [--max-active 1] [--synthetic] | list [--limit N] [--all] | revoke|pause|resume <id>
-  worker run --server URL --command /abs/program [--arg A] [--state-dir D] [--lanes 1] [--once]   (credential: MUSTER_WORKER_TOKEN or --token-file)
+  worker run --server URL --command /abs/program [--arg A] [--state-dir D] [--lanes 1] [--once] [--sandbox auto|off] [--allow-network] [--read-path DIR]   (credential: MUSTER_WORKER_TOKEN or --token-file)
 
 Connectors (several instances per type)
   connectors list | types
