@@ -224,9 +224,9 @@ test('an administrator exports a PostgreSQL project with its real tickets and hi
   assert.deepEqual(sorted, [...sorted].sort().reverse(), 'newest first');
   assert.equal((await x.w.call('project.export', { projectId: x.hosted }, x.asVic) as { tasks: { items: unknown[] } }).tasks.items.length, 4, 'a viewer reads exactly what the project page shows them');
   assert.equal((await outcome(x.w.call('project.export', { projectId: x.hosted }, x.asEve))).ok, false, 'a stranger cannot export');
-  // Handoff is a different thing: it builds a packet for a chat run, and a hosted ticket is worked by a worker, not a chat.
-  const hand = await outcome(x.w.call('project.handoff.build', { projectId: x.hosted, taskId: x.open.id }, x.w.adminSession));
-  assert.deepEqual([hand.ok, (hand as { status: number }).status], [false, 409]);
+  // Handoff for a hosted ticket is answered by the hosted store since 13-1249; its own cases are in hosted-handoff-1249.test.ts.
+  const hand = await x.w.call('project.handoff.build', { projectId: x.hosted, taskId: x.open.id }, x.w.adminSession) as { version: number };
+  assert.equal(hand.version, 1);
 });
 
 // Spec: MUS-SPEC-13-1241F (docs/spec/clauses/13-muster-server.md#mus-spec-13-1241f)

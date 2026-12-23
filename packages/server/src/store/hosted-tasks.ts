@@ -12,6 +12,7 @@ import { costOutcomes } from './cost-outcomes.ts';
 import { hostedEvents, hostedStats, hostedTickets, readSchema, type HostedSink, type StatsInput } from './hosted-read.ts';
 import { parseUsage, recordUsage, usageSchema } from './task-usage.ts';
 import { migrationSchema } from './task-migration.ts';
+import { handoffAck, handoffBuild, handoffLatest, handoffSchema, hostedActivityQuery, type HandoffContext } from './hosted-handoff.ts';
 
 // One server database per organisation. Never use the editable display name as an identity.
 // Each immutable revision is also its own idempotency receipt and activity entry.
@@ -44,7 +45,8 @@ ${leaseSchema}
 ${migrationSchema}
 ${workerSchema}
 ${usageSchema}
-${readSchema}`;
+${readSchema}
+${handoffSchema}`;
 
 type Input = Record<string, unknown>;
 const changesMarker = 'Changes requested:';
@@ -150,20 +152,20 @@ export class HostedTasks {
     return stageOf(after,d.decision==='approve' ? 'approved' : 'changes_requested');
   }
 
-  async run(project: string, principal: Principal, command: string, input: Input, sink?: HostedSink) {
+  async run(project: string, principal: Principal, command: string, input: Input, sink?: HostedSink, context: HandoffContext = {}) {
     const db = await this.pool.connect();
     const out: Outcome = {};
     let result: unknown, org = '';
     try {
       await db.query('BEGIN');
       // Serialize mutations, including first creates and retries, across server processes.
-      const read = ['project.tasks.get','project.tasks.list','project.activity.list','project.work','project.tasks.reviewView','project.tasks.reviewList','project.events','project.export'].includes(command);
-      const scope = (await db.query(`SELECT org_id FROM hosted_task_projects WHERE project_id=$1 FOR ${read ? 'SHARE' : 'UPDATE'}`, [project])).rows[0];
+      const read = ['project.tasks.get','project.tasks.list','project.activity.list','project.work','project.tasks.reviewView','project.tasks.reviewList','project.events','project.export','project.activity.query','project.handoff.latest','project.handoff.build'].includes(command);
+      const scope = (await db.query(`SELECT org_id FROM hosted_task_projects WHERE project_id=$1 FOR ${read && command !== 'project.handoff.build' ? 'SHARE' : 'UPDATE'}`, [project])).rows[0];
       if (!scope) return refuse();
       org = scope.org_id;
       await assertWorkerCommand(db, principal, project, command, input);
       await access(db, project, principal.user.id, !read);
-      result = await execute(db, [scope.org_id,project], principal, command, input, out);
+      result = await execute(db, [scope.org_id,project], principal, command, input, out, context);
       await db.query('COMMIT');
     } catch (error) {
       await db.query('ROLLBACK').catch(() => undefined);
@@ -191,7 +193,7 @@ export class HostedTasks {
 /** What a write did, reported by execute() so run() can act after the commit. */
 interface Outcome { decision?: { kind: 'approved' | 'changes_requested'; record: ProjectTaskView }; changed?: string }
 
-async function execute(db: PoolClient, scope: [string,string], principal: Principal, command: string, input: Input, out: Outcome = {}) {
+async function execute(db: PoolClient, scope: [string,string], principal: Principal, command: string, input: Input, out: Outcome = {}, context: HandoffContext = {}) {
   const actor = principal.user.id;
   const projectId = scope[1];
   const from = 'FROM hosted_task_history WHERE org_id=$1 AND project_id=$2';
@@ -233,8 +235,8 @@ async function execute(db: PoolClient, scope: [string,string], principal: Princi
     }
     return { items:tasks, truncated:false };
   };
-  const get = async (): Promise<ProjectTaskView> => {
-    const row = (await db.query(`SELECT record ${from} AND task_id::text=$3 ORDER BY revision DESC LIMIT 1`, [...scope,text(input.id)])).rows[0];
+  const get = async (id = text(input.id)): Promise<ProjectTaskView> => {
+    const row = (await db.query(`SELECT record ${from} AND task_id::text=$3 ORDER BY revision DESC LIMIT 1`, [...scope,id])).rows[0];
     if (!row) throw new PolicyError('Task not found.',404,'not-found');
     return row.record;
   };
@@ -257,6 +259,11 @@ async function execute(db: PoolClient, scope: [string,string], principal: Princi
       id:`task:${r.ordinal}`, projectId, actor:`user:${r.actor}`, kind:r.operation, summary:r.title, refId:r.task_id, createdAt:r.at,
     })) };
   };
+  if (command === 'project.activity.query') return hostedActivityQuery(db,scope,input);
+  // Building a packet writes one row, so it holds the project's row lock; reading is allowed to anyone who may open the project.
+  if (command === 'project.handoff.latest') return handoffLatest(db,scope,text(input.taskId));
+  if (command === 'project.handoff.build') return handoffBuild(db,scope,await get(text(input.taskId)),context);
+  if (command === 'project.handoff.ack') return handoffAck(db,scope,actor,input);
   if (command === 'project.events') {
     const limit = input.limit === undefined ? 200 : Number(input.limit);
     return hostedEvents(db,scope,Number(input.after),limit);

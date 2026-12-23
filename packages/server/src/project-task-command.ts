@@ -4,6 +4,7 @@ import type { RuntimeHost } from './runtime-host.ts';
 import type { HostedTasks } from './store/hosted-tasks.ts';
 import type { Principal } from './auth/accounts.ts';
 import { mergeStats, type HostedSink } from './store/hosted-read.ts';
+import { HOSTED_PACKET, type HandoffContext } from './store/hosted-handoff.ts';
 import type { ProjectActivity } from '../../agent-app/src/shared/protocol.ts';
 import type { ProjectStats, ProjectWorkState } from '../../agent-app/src/shared/domains/projects-protocol.ts';
 
@@ -32,6 +33,33 @@ async function dashboard(store: HostedTasks | undefined, runtime: RuntimeHost, i
     if (store) parts.push(named(await store.stats({ projectIds: [...await store.ownedAmong(ids)], days, utcOffsetMinutes, activityLimit })));
   }
   return mergeStats(parts, activityLimit);
+}
+
+const ACTIVITY_ID = /^[a-zA-Z0-9_-]{1,128}$/;
+/** The runtime keeps its own activity for the project (settings, members, decisions); the hosted store keeps the ticket history. One newest-first list. */
+async function mergedActivity(store: HostedTasks, runtime: RuntimeHost, principal: Principal, projectId: string, input: Record<string, unknown>, raw: unknown, sink?: HostedSink) {
+  const hosted = await store.run(projectId, principal, 'project.activity.query', input, sink) as { items: ProjectActivity[]; truncated: boolean; actors: string[] };
+  // A hosted row id ('task:12') is not a runtime id. Plain string order puts every runtime id (hex) below it, so the runtime is asked for
+  // everything at that time, which is exactly what its own rows below a hosted id are.
+  let forRuntime = raw;
+  if (typeof input.before === 'string') {
+    const cut = input.before.lastIndexOf('|');
+    if (cut > 0 && !ACTIVITY_ID.test(input.before.slice(cut + 1))) forRuntime = { ...input, before: `${input.before.slice(0, cut)}|zzzz` };
+  }
+  const own = await runtime.invoke('project.activity.query', forRuntime as never) as { items: ProjectActivity[]; truncated: boolean; actors: string[] };
+  const limit = input.limit === undefined ? 50 : Number(input.limit);
+  const all = [...hosted.items, ...own.items].sort((a, b) => a.createdAt === b.createdAt ? (a.id < b.id ? 1 : -1) : a.createdAt < b.createdAt ? 1 : -1);
+  const items = all.slice(0, limit), truncated = all.length > limit || hosted.truncated || own.truncated, last = items[items.length - 1];
+  return { items, truncated, nextCursor: truncated && last ? `${last.createdAt}|${last.id}` : null, actors: [...new Set([...hosted.actors, ...own.actors])].sort() };
+}
+
+/** What a hosted packet quotes from the desktop runtime (its goal and rules versions, sources, active decisions). Best effort: a runtime that cannot answer gives a packet without it. */
+async function handoffContext(runtime: RuntimeHost, projectId: string): Promise<HandoffContext> {
+  try {
+    const work = await runtime.invoke('project.work', { projectId, activityLimit: 1 } as never) as Partial<ProjectWorkState>;
+    return { goalVersion: work.context?.goalVersion, instructionsVersion: work.context?.instructionsVersion, headSha: work.context?.headSha, sources: work.context?.sources ?? [],
+      decisions: (work.decisions?.items ?? []).filter(d => d.status === 'active').map(d => ({ id: d.id, title: d.title })) };
+  } catch { return {}; }
 }
 
 // Called only after the RPC role, project and team policy checks. Never opt an
@@ -89,6 +117,13 @@ export async function projectTaskCommand(store: HostedTasks | undefined, runtime
   if (typeof projectId !== 'string' || !await store.owns(projectId)) return runtime.invoke(name, raw);
   if (!(await runtime.snapshot(true)).projects.some(p => p.id === projectId))
     throw new PolicyError('Project not found.',404,'not-found');
+  if (name === 'project.activity.query') return mergedActivity(store, runtime, principal, projectId, input, raw, sink);
+  // A packet for a ticket is built from the hosted ticket. A project-level packet, and a packet the desktop runtime built, stay the runtime's.
+  if (name === 'project.handoff.build' || name === 'project.handoff.latest') {
+    if (input.taskId === undefined) return runtime.invoke(name, raw as never);
+    return store.run(projectId,principal,name,input,sink,name === 'project.handoff.build' ? await handoffContext(runtime, projectId) : {});
+  }
+  if (name === 'project.handoff.ack' && !HOSTED_PACKET.test(String(input.packetId))) return runtime.invoke(name, raw as never);
   const result = await store.run(projectId,principal,name,input,sink);
   if (name === 'project.export') {
     // The project row, folders, chats and decisions are the runtime's; the tickets and their history are PostgreSQL's.
