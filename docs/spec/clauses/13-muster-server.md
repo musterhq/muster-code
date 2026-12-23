@@ -2347,6 +2347,7 @@ Boundaries:
 - Test: `packages/server/tests/readiness-1258.test.ts::Readiness: an administrator gets one ok, warn or fail line for runtime, storage, owner, HTTPS, audit log, tool rules, channels, workers and backups`
 - Environment: Renderer-free server test on a real MusterServer over HTTP (SQLite).
 - Known gaps: The workers check appears only with PostgreSQL task storage; the unit test feeds it directly.
+- Evidence: local; packages/server/tests/readiness-1258.test.ts (real MusterServer over HTTP, SQLite); exit 0; 4 passed, 0 failed, 0 skipped; commit 0f90b890418244ac22074e109cb41950e84e5130
 
 <a id="mus-spec-13-1258b"></a>
 #### MUS-SPEC-13-1258B: Readiness check is for administrators only
@@ -2357,6 +2358,7 @@ Boundaries:
 - Test: `packages/server/tests/readiness-1258.test.ts::Readiness: members and viewers are refused`
 - Environment: As 13-1258A.
 - Known gaps: None known.
+- Evidence: local; packages/server/tests/readiness-1258.test.ts (real MusterServer over HTTP, SQLite); exit 0; 4 passed, 0 failed, 0 skipped; commit 0f90b890418244ac22074e109cb41950e84e5130
 
 <a id="mus-spec-13-1258c"></a>
 #### MUS-SPEC-13-1258C: Readiness check never exposes where or how the server keeps its secrets
@@ -2367,6 +2369,7 @@ Boundaries:
 - Test: `packages/server/tests/readiness-1258.test.ts::Readiness: the answer carries no file path, key, token or secret`
 - Environment: As 13-1258A.
 - Known gaps: Only the paths the test plants are searched for.
+- Evidence: local; packages/server/tests/readiness-1258.test.ts (real MusterServer over HTTP, SQLite); exit 0; 4 passed, 0 failed, 0 skipped; commit 0f90b890418244ac22074e109cb41950e84e5130
 
 <a id="mus-spec-13-1258d"></a>
 #### MUS-SPEC-13-1258D: Readiness check does not call a broken state fine
@@ -2377,6 +2380,7 @@ Boundaries:
 - Test: `packages/server/tests/readiness-1258.test.ts::Readiness: a broken state is a fail and a stale one is a warn, never ok`
 - Environment: Unit test of the builder, no server.
 - Known gaps: None known.
+- Evidence: local; packages/server/tests/readiness-1258.test.ts (real MusterServer over HTTP, SQLite); exit 0; 4 passed, 0 failed, 0 skipped; commit 0f90b890418244ac22074e109cb41950e84e5130
 
 <a id="mus-spec-13-1259a"></a>
 #### MUS-SPEC-13-1259A: Setup guide never opens by itself for hosted people
@@ -2387,6 +2391,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/setup-detection.test.ts::hosted people are never walked through the desktop setup guide`
 - Environment: Unit test of `shouldAutoOpenSetup`.
 - Known gaps: The guide can still be opened by hand from Settings; the hosted app has nothing to configure there for employees.
+- Evidence: local; packages/agent-app/tests/setup-detection.test.ts; exit 0; 15 passed, 0 failed, 0 skipped; commit 0f90b890418244ac22074e109cb41950e84e5130
 
 <a id="mus-spec-13-1260a"></a>
 #### MUS-SPEC-13-1260A: Settings › Server: Readiness section
@@ -2397,6 +2402,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/server-admin-ui-1258-dom.tsx::Readiness section: an administrator sees every check with its state and can check again; members never see it`
 - Environment: Renderer DOM test on linkedom with a stubbed bridge.
 - Known gaps: The check is a snapshot; it does not refresh by itself.
+- Evidence: local; packages/agent-app/tests/server-admin-ui-1258-dom.tsx (esbuild bundle run under linkedom); exit 0; 6 passed, 0 failed, 0 skipped; commit 0f90b890418244ac22074e109cb41950e84e5130
 
 <a id="mus-spec-13-1260b"></a>
 #### MUS-SPEC-13-1260B: Settings › Server: API tokens section
@@ -2407,6 +2413,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/server-admin-ui-1258-dom.tsx::API tokens: listed without values, a new one is shown once, revoke asks first; members never see the section`
 - Environment: As 13-1260A.
 - Known gaps: Tokens can only be created for your own account (server rule).
+- Evidence: local; packages/agent-app/tests/server-admin-ui-1258-dom.tsx (esbuild bundle run under linkedom); exit 0; 6 passed, 0 failed, 0 skipped; commit 0f90b890418244ac22074e109cb41950e84e5130
 
 <a id="mus-spec-13-1260c"></a>
 #### MUS-SPEC-13-1260C: Settings › Server: Tool rules section
@@ -2417,6 +2424,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/server-admin-ui-1258-dom.tsx::Tool rules: mode, rules and defaults are shown; dry run saves at once; a refused list shows the reason and changes nothing`
 - Environment: As 13-1260A.
 - Known gaps: Rules are edited as JSON, not with a form.
+- Evidence: local; packages/agent-app/tests/server-admin-ui-1258-dom.tsx (esbuild bundle run under linkedom); exit 0; 6 passed, 0 failed, 0 skipped; commit 0f90b890418244ac22074e109cb41950e84e5130
 
 <a id="mus-spec-13-1260d"></a>
 #### MUS-SPEC-13-1260D: Settings › Server: Backups section
@@ -2427,6 +2435,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/server-admin-ui-1258-dom.tsx::Backups section: administrators see backup status and controls worded for the server; members never see it`
 - Environment: As 13-1260A.
 - Known gaps: Restoring still needs a server restart; this page does not restart it.
+- Evidence: local; packages/agent-app/tests/server-admin-ui-1258-dom.tsx (esbuild bundle run under linkedom); exit 0; 6 passed, 0 failed, 0 skipped; commit 0f90b890418244ac22074e109cb41950e84e5130
 
 <a id="mus-spec-13-1260e"></a>
 #### MUS-SPEC-13-1260E: Settings › Server: jump list reaches the new sections
@@ -2437,6 +2446,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/server-admin-ui-1258-dom.tsx::Jump list: Readiness, API tokens, Tool rules and Backups each have a link that points at a real section`
 - Environment: As 13-1260A.
 - Known gaps: None known.
+- Evidence: local; packages/agent-app/tests/server-admin-ui-1258-dom.tsx (esbuild bundle run under linkedom); exit 0; 6 passed, 0 failed, 0 skipped; commit 0f90b890418244ac22074e109cb41950e84e5130
 
 <a id="mus-spec-13-1260f"></a>
 #### MUS-SPEC-13-1260F: New admin sections name no engine and offer no Runs page
@@ -2447,3 +2457,4 @@ Boundaries:
 - Test: `packages/agent-app/tests/server-admin-ui-1258-dom.tsx::New admin sections use plain words: no engine name and no Runs destination`
 - Environment: As 13-1260A.
 - Known gaps: None known.
+- Evidence: local; packages/agent-app/tests/server-admin-ui-1258-dom.tsx (esbuild bundle run under linkedom); exit 0; 6 passed, 0 failed, 0 skipped; commit 0f90b890418244ac22074e109cb41950e84e5130
