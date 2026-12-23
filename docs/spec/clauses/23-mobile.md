@@ -256,6 +256,15 @@ Boundaries:
 | [MUS-SPEC-23-1228C](23-mobile.md#mus-spec-23-1228c) | a ticket deep link opens only a ticket in the person’s own list and says the same thing for every other id | [`a ticket deep link opens only a ticket in the person’s own list and says the same thing for every other id`](../../../packages/mobile/tests/hosted-workspaces.test.tsx) |
 | [MUS-SPEC-23-1231A](23-mobile.md#mus-spec-23-1231a) | The body is generic and the data holds only the two opaque ids; the tap resolves to that chat on that computer. | [`a reply alert carries two opaque ids and a generic body, and a tap opens exactly that reply`](../../../packages/mobile/tests/alert-link-1228.test.ts) |
 | [MUS-SPEC-23-1231B](23-mobile.md#mus-spec-23-1231b) | Nothing opens for an unpaired or revoked computer or malformed data, and unsafe ids produce an alert without a link. | [`an alert opens nothing on a computer this phone is not paired with, a revoked one, or with malformed data`](../../../packages/mobile/tests/alert-link-1228.test.ts) |
+| [MUS-SPEC-23-1301A](23-mobile.md#mus-spec-23-1301a) | every ticket state has its own tone, a plain text label and a group, and review is the person’s only when the server says so | [`every ticket state has its own tone, a plain text label and a group, and review is the person’s only when the server says so`](../../../packages/mobile/tests/workspace-phone-1301.test.tsx) |
+| [MUS-SPEC-23-1301B](23-mobile.md#mus-spec-23-1301b) | tickets are grouped by what they need from the person, in reading order, and empty groups are not drawn | [`tickets are grouped by what they need from the person, in reading order, and empty groups are not drawn`](../../../packages/mobile/tests/workspace-phone-1301.test.tsx) |
+| [MUS-SPEC-23-1301C](23-mobile.md#mus-spec-23-1301c) | the progress strip counts only what the server returned and shows agent cost only when agents were reported | [`the progress strip counts only what the server returned and shows agent cost only when agents were reported`](../../../packages/mobile/tests/workspace-phone-1301.test.tsx) |
+| [MUS-SPEC-23-1301D](23-mobile.md#mus-spec-23-1301d) | the phone shows each state in words beside its dot, groups with counts, and the progress strip, and never an engine name or a Runs page | [`the phone shows each state in words beside its dot, groups with counts, and the progress strip, and never an engine name or a Runs page`](../../../packages/mobile/tests/workspace-phone-1301.test.tsx) |
+| [MUS-SPEC-23-1301E](23-mobile.md#mus-spec-23-1301e) | an open ticket shows what was asked, who holds it and what it waits on, from the server’s own fields | [`an open ticket shows what was asked, who holds it and what it waits on, from the server’s own fields`](../../../packages/mobile/tests/workspace-phone-1301.test.tsx) |
+| [MUS-SPEC-23-1301F](23-mobile.md#mus-spec-23-1301f) | always-on agents are listed read only with state, what they are doing, next wake and cost, and the block is absent when the server cannot report them | [`always-on agents are listed read only with state, what they are doing, next wake and cost, and the block is absent when the server cannot report them`](../../../packages/mobile/tests/workspace-phone-1301.test.tsx) |
+| [MUS-SPEC-23-1301G](23-mobile.md#mus-spec-23-1301g) | an agents call that fails or is missing never takes the ticket list down, and pulling down refreshes both | [`an agents call that fails or is missing never takes the ticket list down, and pulling down refreshes both`](../../../packages/mobile/tests/workspace-phone-1301.test.tsx) |
+| [MUS-SPEC-23-1301H](23-mobile.md#mus-spec-23-1301h) | the phone reads a ticket’s acceptance text, holder kind and dependencies from the task list, bounded and only when sent | [`the phone reads a ticket’s acceptance text, holder kind and dependencies from the task list, bounded and only when sent`](../../../packages/mobile/tests/hosted-client-1301.test.ts) |
+| [MUS-SPEC-23-1301I](23-mobile.md#mus-spec-23-1301i) | always-on agents are read with server.agents.status, malformed rows are dropped, and a server that cannot answer gives null instead of an error | [`always-on agents are read with server.agents.status, malformed rows are dropped, and a server that cannot answer gives null instead of an error`](../../../packages/mobile/tests/hosted-client-1301.test.ts) |
 
 | [MUS-SPEC-23-1230A](23-mobile.md#mus-spec-23-1230a) | reviewing a shared-server (PostgreSQL) ticket shows its current evidence and decides for the exact revision that was shown | [`reviewing a shared-server (PostgreSQL) ticket shows its current evidence and decides for the exact revision that was shown`](../../../packages/mobile/tests/hosted-client.test.ts) |
 
@@ -2827,3 +2836,102 @@ Boundaries:
 - Environment: Jest with fetch mocked.
 - Known gaps: None known.
 - Evidence: local; cd packages/mobile && npx jest --runInBand tests/hosted-client.test.ts tests/hosted-workspaces.test.tsx; exit 0; 27 passed, 0 failed, 0 skipped; commit 48bcfd1255bfdb782cabafd32793ea81a9a9f739
+
+<a id="mus-spec-23-1301a"></a>
+#### MUS-SPEC-23-1301A: every ticket state has its own tone, a plain text label and a group, and review is the person’s only when the server says so
+
+- Precondition: A workspace holds tickets in every state the server uses.
+- Action: Map each state to its label, tone and group, in light and dark.
+- Expected result: Working, In review, Needs attention, Done, Queued and the rest each have a distinct tone and a text label; a review is the person’s only when the server says so, and an older server’s silence keeps review as theirs.
+- Test: `packages/mobile/tests/workspace-phone-1301.test.tsx::every ticket state has its own tone, a plain text label and a group, and review is the person’s only when the server says so`
+- Environment: Jest with the hosted client mocked or fetch mocked. SIMULATED: no real server or phone.
+- Known gaps: The Android emulator showed the screen against the local demo server, which is not a real phone, a tablet, or the real team server.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1301b"></a>
+#### MUS-SPEC-23-1301B: tickets are grouped by what they need from the person, in reading order, and empty groups are not drawn
+
+- Precondition: A workspace has tickets that need the person, need attention, are working, in review, queued and done.
+- Action: Group the tickets.
+- Expected result: The groups come in the order decision, attention, working, review, queued, done; an empty group is not drawn.
+- Test: `packages/mobile/tests/workspace-phone-1301.test.tsx::tickets are grouped by what they need from the person, in reading order, and empty groups are not drawn`
+- Environment: Jest with the hosted client mocked or fetch mocked. SIMULATED: no real server or phone.
+- Known gaps: The Android emulator showed the screen against the local demo server, which is not a real phone, a tablet, or the real team server.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1301c"></a>
+#### MUS-SPEC-23-1301C: the progress strip counts only what the server returned and shows agent cost only when agents were reported
+
+- Precondition: Tickets with and without a list of always-on agents.
+- Action: Count done, working and waiting tickets, and add agents.
+- Expected result: Done of total, working and waiting come from the tickets; cancelled tickets are not part of the plan; agent count, cost today and the combined cap appear only when agents were reported, and the cap only when every agent has one.
+- Test: `packages/mobile/tests/workspace-phone-1301.test.tsx::the progress strip counts only what the server returned and shows agent cost only when agents were reported`
+- Environment: Jest with the hosted client mocked or fetch mocked. SIMULATED: no real server or phone.
+- Known gaps: The Android emulator showed the screen against the local demo server, which is not a real phone, a tablet, or the real team server.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1301d"></a>
+#### MUS-SPEC-23-1301D: the phone shows each state in words beside its dot, groups with counts, and the progress strip, and never an engine name or a Runs page
+
+- Precondition: A workspace with tickets in several states, on a phone.
+- Action: Open the workspace and the folded Done group.
+- Expected result: Each ticket row names its state in text and by screen-reader value, its dot colour differs by state, headers carry counts, finished work is folded until opened, the strip shows progress, and no engine name or Runs page appears.
+- Test: `packages/mobile/tests/workspace-phone-1301.test.tsx::the phone shows each state in words beside its dot, groups with counts, and the progress strip, and never an engine name or a Runs page`
+- Environment: Jest with the hosted client mocked or fetch mocked. SIMULATED: no real server or phone.
+- Known gaps: The Android emulator showed the screen against the local demo server, which is not a real phone, a tablet, or the real team server.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1301e"></a>
+#### MUS-SPEC-23-1301E: an open ticket shows what was asked, who holds it and what it waits on, from the server’s own fields
+
+- Precondition: A ticket with acceptance text, an agent holder and two dependencies, one of them hidden from the person.
+- Action: Open the ticket, then open one with none of those fields.
+- Expected result: The first shows What was asked, Held by the always-on agent that is working it, and each dependency as done or not done (a hidden one as a ticket the person cannot see); the second shows none of those sections.
+- Test: `packages/mobile/tests/workspace-phone-1301.test.tsx::an open ticket shows what was asked, who holds it and what it waits on, from the server’s own fields`
+- Environment: Jest with the hosted client mocked or fetch mocked. SIMULATED: no real server or phone.
+- Known gaps: The Android emulator showed the screen against the local demo server, which is not a real phone, a tablet, or the real team server.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1301f"></a>
+#### MUS-SPEC-23-1301F: always-on agents are listed read only with state, what they are doing, next wake and cost, and the block is absent when the server cannot report them
+
+- Precondition: Two always-on agents, then a server that cannot report any.
+- Action: Open the workspace both times.
+- Expected result: Each agent shows its state in words, its ticket, its next wake and its cost today against its cap, with no wake, stop or pause control; without agents the block and the agent figures in the strip are absent and the tickets still show.
+- Test: `packages/mobile/tests/workspace-phone-1301.test.tsx::always-on agents are listed read only with state, what they are doing, next wake and cost, and the block is absent when the server cannot report them`
+- Environment: Jest with the hosted client mocked or fetch mocked. SIMULATED: no real server or phone.
+- Known gaps: The Android emulator showed the screen against the local demo server, which is not a real phone, a tablet, or the real team server.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1301g"></a>
+#### MUS-SPEC-23-1301G: an agents call that fails or is missing never takes the ticket list down, and pulling down refreshes both
+
+- Precondition: The agents call fails with a server error.
+- Action: Open the workspace and pull down to refresh.
+- Expected result: The list shows normally and no offline notice appears; pulling down reloads the tickets and the refresh indicator stops; ticket rows are at least 44 points tall.
+- Test: `packages/mobile/tests/workspace-phone-1301.test.tsx::an agents call that fails or is missing never takes the ticket list down, and pulling down refreshes both`
+- Environment: Jest with the hosted client mocked or fetch mocked. SIMULATED: no real server or phone.
+- Known gaps: The Android emulator showed the screen against the local demo server, which is not a real phone, a tablet, or the real team server.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1301h"></a>
+#### MUS-SPEC-23-1301H: the phone reads a ticket’s acceptance text, holder kind and dependencies from the task list, bounded and only when sent
+
+- Precondition: A task list with long acceptance text, a malformed dependency id and a ticket with none of these.
+- Action: Read the tickets.
+- Expected result: Acceptance text is cut at 1500 characters, the holder is agent or user only, a malformed dependency id is dropped, and absent fields stay absent.
+- Test: `packages/mobile/tests/hosted-client-1301.test.ts::the phone reads a ticket’s acceptance text, holder kind and dependencies from the task list, bounded and only when sent`
+- Environment: Jest with the hosted client mocked or fetch mocked. SIMULATED: no real server or phone.
+- Known gaps: The Android emulator showed the screen against the local demo server, which is not a real phone, a tablet, or the real team server.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1301i"></a>
+#### MUS-SPEC-23-1301I: always-on agents are read with server.agents.status, malformed rows are dropped, and a server that cannot answer gives null instead of an error
+
+- Precondition: A reply with good and malformed agent rows, then storage without agents, no access, an older server and a signed-out session.
+- Action: Read the agents.
+- Expected result: One server.agents.status call for the project; malformed rows are dropped; 409, 403, an unknown command and a bad reply give null and keep the session; a 401 is an error so the person is sent to sign in.
+- Test: `packages/mobile/tests/hosted-client-1301.test.ts::always-on agents are read with server.agents.status, malformed rows are dropped, and a server that cannot answer gives null instead of an error`
+- Environment: Jest with the hosted client mocked or fetch mocked. SIMULATED: no real server or phone.
+- Known gaps: The Android emulator showed the screen against the local demo server, which is not a real phone, a tablet, or the real team server.
+- Evidence: UNVERIFIED

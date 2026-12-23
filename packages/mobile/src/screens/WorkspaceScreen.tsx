@@ -2,16 +2,18 @@
  *  A workspace is a server project. Work appears on its tickets as Progress, Evidence and Review; there is no runs screen.
  *  Everything goes through existing server commands, and the server decides what this person may see or do. */
 import {useCallback,useEffect,useRef,useState} from 'react';
-import {ActivityIndicator,AppState,KeyboardAvoidingView,Linking,Platform,Pressable,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
+import {ActivityIndicator,AppState,KeyboardAvoidingView,Linking,Platform,Pressable,RefreshControl,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
+import Animated from 'react-native-reanimated';
 import {useAdaptiveFrame} from '../adaptiveFrame';
 import {Button} from '../components/Button';
 import {Icon} from '../components/Icon';
 import {radius,space,themed,type,useTheme} from '../theme';
 import * as client from '../hostedClient';
 import {useLiveRefresh} from '../hostedLive';
+import {rowEnter,rowExit,rowLayout} from '../motion';
+import {AGENT_LABEL,groupTickets,money,orchestrationOf,statusOf,untilWake,type Tone} from '../workspaceStatus';
 
 const initial=(name:string)=>(name.trim()[0]??'?').toUpperCase();
-const stateLabel=(state:string)=>({running:'Working',review:'In review',implemented:'In review',verified:'Done',failed:'Needs attention',blocked:'Needs attention','needs-input':'Needs input',cancelled:'Cancelled'} as Record<string,string>)[state]??'Queued';
 
 export function WorkspaceList({onOpen}:{onOpen(projectId:string):void}){
   const s=useStyles(),c=useTheme();
@@ -59,7 +61,8 @@ export function WorkspaceScreen({projectId,ticketId}:{projectId:string;ticketId?
   const [workspace,setWorkspace]=useState<client.Workspace|null>(null);
   const [access,setAccess]=useState<Access>('loading');
   const [tickets,setTickets]=useState<client.WorkspaceTicket[]|null>(null);
-  const [offline,setOffline]=useState(false),[tick,setTick]=useState(0),[ended,setEnded]=useState(false);
+  const [offline,setOffline]=useState(false),[tick,setTick]=useState(0),[ended,setEnded]=useState(false),[refreshing,setRefreshing]=useState(false);
+  const [agents,setAgents]=useState<client.WorkspaceAgent[]|null>(null),[doneOpen,setDoneOpen]=useState(false);
   const [openId,setOpenId]=useState<string|null>(null),[linked,setLinked]=useState<'pending'|'opened'|'unavailable'>('pending');
   const [draft,setDraft]=useState(''),[sending,setSending]=useState(false),[sendError,setSendError]=useState('');
   const sendingNow=useRef(false);
@@ -77,11 +80,14 @@ export function WorkspaceScreen({projectId,ticketId}:{projectId:string;ticketId?
         setWorkspace(mine);setAccess(mine.role);setEnded(false);
         const list=await client.workspaceTickets(projectId,mine.name);
         if(live){setTickets(list);setOffline(false);if(ticketId)setLinked(prev=>prev!=='pending'?prev:list.some(t=>t.id===ticketId)?'opened':'unavailable');}
+        // The always-on agents are an extra: an older server, a storage without them or no access to them leaves this block out and never fails the list.
+        const found=await Promise.resolve().then(()=>client.workspaceAgents(projectId)).catch(()=>null);
+        if(live)setAgents(found??null);
       }catch(failure){
         if(!live)return;
         if(isAuth(failure))revoke();
         else{setOffline(true);}
-      }
+      }finally{if(live)setRefreshing(false);}
     }
     void refresh();
     const timer=setInterval(()=>{if(AppState.currentState!=='background')void refresh();},30000);
@@ -90,8 +96,9 @@ export function WorkspaceScreen({projectId,ticketId}:{projectId:string;ticketId?
   },[projectId,tick,revoke,ticketId]);
   useEffect(()=>{if(linked==='opened'&&ticketId)setOpenId(ticketId);},[linked,ticketId]);
   const acting=canAct(access)&&!offline;
-  const mine=(tickets??[]).filter(t=>t.needsYou??t.state==='review');
-  const rest=(tickets??[]).filter(t=>!mine.includes(t));
+  const groups=groupTickets(tickets??[]);
+  const plan=tickets?orchestrationOf(tickets,agents):null;
+  const pull=useCallback(()=>{setRefreshing(true);setTick(n=>n+1);},[]);
   async function send(){
     const text=draft.trim();
     if(!text||sendingNow.current||!acting)return;
@@ -102,19 +109,29 @@ export function WorkspaceScreen({projectId,ticketId}:{projectId:string;ticketId?
   }
   const open=tickets?.find(t=>t.id===openId)??null;
   const wide=pane.rail>0;
-  const detail=open?<Detail key={open.id} projectId={projectId} ticket={open} access={access} offline={offline} onChanged={()=>setTick(n=>n+1)} onRevoked={revoke}/>:null;
+  const detail=open?<Detail key={open.id} projectId={projectId} ticket={open} all={tickets??[]} agents={agents} access={access} offline={offline} onChanged={()=>setTick(n=>n+1)} onRevoked={revoke}/>:null;
   const toggle=(t:client.WorkspaceTicket)=>setOpenId(openId===t.id?null:t.id);
-  const list=<ScrollView style={wide?{width:pane.rail,flexGrow:0}:{flex:1}} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
+  const list=<ScrollView testID="workspace-list" style={wide?{width:pane.rail,flexGrow:0}:{flex:1}} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl refreshing={refreshing} onRefresh={pull} tintColor={c.muted}/>}>
     <Text accessibilityRole="header" style={s.title} numberOfLines={2}>{workspace?.name??'Workspace'}</Text>
     {ended?<Text accessibilityRole="alert" style={s.alert}>Your access to this workspace has ended. Ask the team owner if this is a mistake.</Text>:null}
     {offline&&!ended?<Offline onRetry={()=>setTick(n=>n+1)}/>:null}
     {liveState==='down'&&!offline&&!ended?<Text style={s.muted}>Live updates paused. Reconnecting; this list still refreshes every 30 seconds.</Text>:null}
     {linked==='unavailable'&&!ended?<Text accessibilityRole="alert" style={s.muted}>That ticket isn’t available here.</Text>:null}
     {tickets===null&&!offline&&!ended?<ActivityIndicator/>:null}
-    {mine.length?<><Text style={s.section}>Needs your review</Text>{mine.map(t=><TicketRow key={t.id} ticket={t} on={openId===t.id} onPress={()=>toggle(t)}/>)}</>:null}
-    {!wide&&open&&mine.includes(open)?detail:null}
-    {rest.length?<><Text style={s.section}>Everything else</Text>{rest.map(t=><TicketRow key={t.id} ticket={t} on={openId===t.id} onPress={()=>toggle(t)}/>)}</>:null}
-    {!wide&&open&&!mine.includes(open)?detail:null}
+    {plan&&plan.total?<Strip plan={plan}/>:null}
+    {groups.map(g=>{
+      const isDone=g.id==='done',expanded=!isDone||doneOpen||g.items.some(t=>t.id===openId);
+      return <Animated.View key={g.id} layout={rowLayout} style={s.group}>
+        {isDone?<Pressable accessibilityRole="button" accessibilityLabel={`${g.title}, ${g.items.length}`} accessibilityState={{expanded}} onPress={()=>setDoneOpen(v=>!v)} style={s.sectionRow}>
+          <Text accessibilityRole="header" style={s.section}>{g.title} · {g.items.length}</Text><Icon name={expanded?'chevU':'chevD'} size={16} color={c.muted}/>
+        </Pressable>:<Text accessibilityRole="header" style={s.section}>{g.title} · {g.items.length}</Text>}
+        {expanded?g.items.map(t=><View key={t.id} style={{gap:space.s}}>
+          <TicketRow ticket={t} on={openId===t.id} onPress={()=>toggle(t)}/>
+          {!wide&&open?.id===t.id?detail:null}
+        </View>):null}
+      </Animated.View>;
+    })}
+    {agents&&agents.length?<AgentsBlock agents={agents}/>:null}
     {tickets?.length===0?<Text style={s.muted}>Nothing here yet.{acting?' Describe a result below to get started.':''}</Text>:null}
   </ScrollView>;
   return <View testID="workspace-frame" ref={pane.ref} onLayout={pane.onLayout} style={s.page}><KeyboardAvoidingView style={s.page} behavior={Platform.OS==='ios'?'padding':undefined} keyboardVerticalOffset={pane.frame.y}>
@@ -132,16 +149,53 @@ export function WorkspaceScreen({projectId,ticketId}:{projectId:string;ticketId?
   </KeyboardAvoidingView></View>;
 }
 
+const toneColor=(c:ReturnType<typeof useTheme>,tone:Tone)=>({accent:c.accent,warning:c.warning,danger:c.danger,success:c.success,muted:c.faint})[tone];
 function TicketRow({ticket,on,onPress}:{ticket:client.WorkspaceTicket;on:boolean;onPress():void}){
-  const s=useStyles(),c=useTheme();
-  return <Pressable accessibilityRole="button" accessibilityLabel={'Open '+(ticket.key?ticket.key+' ':'')+ticket.title} accessibilityState={{expanded:on}} onPress={onPress} style={s.ticket}>
-    <View style={[s.dot,{backgroundColor:ticket.needsYou??ticket.state==='review'?c.warning:ticket.state==='verified'?c.success:c.muted}]}/>
-    <View style={{flex:1}}>{ticket.key?<Text style={s.muted}>{ticket.key}</Text>:null}<Text numberOfLines={2} style={s.name}>{ticket.title}</Text><Text style={s.muted}>{stateLabel(ticket.state)}</Text></View>
-    <Icon name={on?'chevU':'chevD'} size={16} color={c.muted}/>
-  </Pressable>;
+  const s=useStyles(),c=useTheme(),st=statusOf(ticket);
+  return <Animated.View layout={rowLayout} entering={rowEnter} exiting={rowExit}>
+    <Pressable accessibilityRole="button" accessibilityLabel={'Open '+(ticket.key?ticket.key+' ':'')+ticket.title} accessibilityValue={{text:st.label}} accessibilityState={{expanded:on}} onPress={onPress} style={({pressed})=>[s.ticket,pressed&&{opacity:.7}]}>
+      <View style={[s.dot,{backgroundColor:toneColor(c,st.tone)}]}/>
+      <View style={{flex:1,gap:2}}>{ticket.key?<Text style={s.muted}>{ticket.key}</Text>:null}<Text numberOfLines={2} style={s.name}>{ticket.title}</Text><Text style={[s.muted,s.statusText]}>{st.label}</Text></View>
+      <Icon name={on?'chevU':'chevD'} size={16} color={c.muted}/>
+    </Pressable>
+  </Animated.View>;
 }
 
-function Detail({projectId,ticket,access,offline,onChanged,onRevoked}:{projectId:string;ticket:client.WorkspaceTicket;access:Access;offline:boolean;onChanged():void;onRevoked():void}){
+/** Where the work stands, counted from what the server returned: tickets done of all, what is moving, what waits on you, and (when the server
+ *  reports its always-on agents) how many are active and what they have cost today. Nothing is estimated and nothing is shown that is not known. */
+function Strip({plan}:{plan:ReturnType<typeof orchestrationOf>}){
+  const s=useStyles(),c=useTheme();
+  const pct=plan.total?Math.round(plan.done/plan.total*100):0;
+  const ag=plan.agents;
+  const bits=[`${plan.working} working now`,plan.needYou?`${plan.needYou} waiting on you`:null,
+    ag?`${ag.active} of ${ag.total} always-on ${ag.total===1?'agent':'agents'} active`:null,
+    ag?`Agents today ${money(ag.costTodayMicro)}${ag.capMicro?` of ${money(ag.capMicro)} cap`:''}`:null].filter((x):x is string=>!!x);
+  return <Animated.View layout={rowLayout} testID="workspace-strip" accessible accessibilityLabel={`Progress: ${plan.done} of ${plan.total} tickets done. ${bits.join('. ')}`} style={s.strip}>
+    <View style={s.stripTop}><Text style={s.stripMain}>{plan.done} of {plan.total} done</Text><Text style={s.muted}>{pct}%</Text></View>
+    <View style={s.bar}><View style={[s.barFill,{width:`${pct}%`,backgroundColor:c.success}]}/></View>
+    <View style={s.chips}>{bits.map(b=><View key={b} style={s.chip}><Text style={s.chipText}>{b}</Text></View>)}</View>
+  </Animated.View>;
+}
+
+/** Read only. Starting, pausing and the wake rules stay with the owners on the web and the desktop app. */
+function AgentsBlock({agents}:{agents:client.WorkspaceAgent[]}){
+  const s=useStyles();
+  return <Animated.View layout={rowLayout} testID="workspace-agents" style={s.group}>
+    <Text accessibilityRole="header" style={s.section}>Always-on agents · {agents.length}</Text>
+    {agents.map(a=>{
+      const wake=a.nextWake?`Wakes ${untilWake(a.nextWake.at)}${a.nextWake.reason==='quiet-hours-end'?' (quiet hours end)':''}`:null;
+      const cost=`${money(a.costTodayMicro)} today${a.dailyCapMicro!==null?` of ${money(a.dailyCapMicro)}`:''}`;
+      const doing=a.doingNow?a.doingNow.title:null;
+      return <View key={a.id} accessible accessibilityLabel={[a.name,AGENT_LABEL[a.state],doing?`working on ${doing}`:null,wake,cost].filter(Boolean).join(', ')} style={s.agent}>
+        <View style={s.stripTop}><Text numberOfLines={1} style={[s.name,{flex:1}]}>{a.name}</Text><View style={s.chip}><Text style={s.chipText}>{AGENT_LABEL[a.state]}</Text></View></View>
+        {doing?<Text numberOfLines={2} style={s.body}>{doing}</Text>:null}
+        <Text style={s.muted}>{[wake,cost].filter(Boolean).join(' · ')}</Text>
+      </View>;
+    })}
+  </Animated.View>;
+}
+
+function Detail({projectId,ticket,all,agents,access,offline,onChanged,onRevoked}:{projectId:string;ticket:client.WorkspaceTicket;all:client.WorkspaceTicket[];agents:client.WorkspaceAgent[]|null;access:Access;offline:boolean;onChanged():void;onRevoked():void}){
   const s=useStyles(),c=useTheme();
   const [data,setData]=useState<client.WorkspaceReview|null>(null),[note,setNote]=useState(''),[confirming,setConfirming]=useState(false),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[tick,setTick]=useState(0);
   const pending=useRef(false);
@@ -185,10 +239,16 @@ function Detail({projectId,ticket,access,offline,onChanged,onRevoked}:{projectId
     }finally{pending.current=false;setBusy(false);}
   }
   const review=data?.review,readOnly=access==='viewer',unknown=access==='loading'||access==='none';
-  return <View style={s.detail}>
+  const holder=agents?.find(a=>a.doingNow?.taskId===ticket.id);
+  const owner=holder?`${holder.name} (always-on agent)`:ticket.owner==='agent'?'an agent':ticket.owner==='user'?'a person':null;
+  const needs=(ticket.dependencies??[]).map(id=>{const t=all.find(x=>x.id===id);return t?{id,text:(t.key?t.key+' ':'')+t.title,done:statusOf(t).group==='done'}:{id,text:'A ticket you can’t see',done:false};});
+  return <Animated.View entering={rowEnter} exiting={rowExit} layout={rowLayout} style={s.detail}>
     <Text style={s.name} numberOfLines={3}>{ticket.title}</Text>
+    {ticket.acceptance?<><Text style={s.label}>What was asked</Text><Text style={s.body} numberOfLines={12}>{ticket.acceptance}</Text></>:null}
     <Text style={s.label}>Progress</Text>
-    <Text style={s.body}>{stateLabel(ticket.state)}{review?` · ${review.kind==='approval'?'Approval':'Review'} ${review.stage} of ${review.stages}`:''}</Text>
+    <Text style={s.body}>{statusOf(ticket).label}{review?` · ${review.kind==='approval'?'Approval':'Review'} ${review.stage} of ${review.stages}`:''}</Text>
+    {owner?<Text style={s.muted}>Held by {owner}</Text>:null}
+    {needs.length?<><Text style={s.label}>Waits on</Text>{needs.map(n=><Text key={n.id} style={n.done?s.muted:s.body}>{n.done?'Done · ':'Not done · '}{n.text}</Text>)}</>:null}
     {review?.lastDecision?<Text style={s.muted}>{review.lastDecision}</Text>:null}
     <Text style={s.label}>Evidence</Text>
     {data===null?<ActivityIndicator/>:data.evidence.summary.length||data.evidence.files.length?<>
@@ -220,7 +280,7 @@ function Detail({projectId,ticket,access,offline,onChanged,onRevoked}:{projectId
         <Button label="Request changes" kind="secondary" disabled={busy||!note.trim()} onPress={()=>void decide('request_changes')}/>
       </>}
     {message?<Text accessibilityRole="alert" style={message.startsWith('Approved')||message.startsWith('Sent')?s.muted:s.error}>{message}</Text>:null}
-  </View>;
+  </Animated.View>;
 }
 
 const useStyles=themed(c=>StyleSheet.create({
@@ -230,9 +290,12 @@ const useStyles=themed(c=>StyleSheet.create({
   muted:{...type.footnote,color:c.muted},body:{...type.subhead,color:c.text},error:{...type.footnote,color:c.danger},
   row:{flexDirection:'row',alignItems:'center',gap:space.m,backgroundColor:c.surface,borderRadius:radius.card,padding:space.l,minHeight:64},
   badge:{width:40,height:40,borderRadius:12,backgroundColor:c.accentTint,alignItems:'center',justifyContent:'center'},badgeText:{...type.headline,color:c.accent},
-  name:{...type.headline,color:c.text,flexShrink:1},pill:{backgroundColor:c.warningTint,borderRadius:12,paddingHorizontal:9,paddingVertical:2},pillText:{...type.footnote,color:c.warning,fontWeight:'700'},
+  name:{...type.headline,color:c.text,flexShrink:1},group:{gap:space.s},sectionRow:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',minHeight:44},statusText:{fontWeight:'600'},
+  strip:{backgroundColor:c.surface,borderRadius:radius.well,padding:space.l,gap:space.s},stripTop:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:space.s},stripMain:{...type.headline,color:c.text},
+  bar:{height:6,borderRadius:3,backgroundColor:c.fill,overflow:'hidden'},barFill:{height:6,borderRadius:3},chips:{flexDirection:'row',flexWrap:'wrap',gap:space.s},chip:{backgroundColor:c.fill,borderRadius:12,paddingHorizontal:10,paddingVertical:4},chipText:{...type.footnote,color:c.text},
+  agent:{backgroundColor:c.surface,borderRadius:radius.well,padding:space.l,gap:space.xs,minHeight:56},pill:{backgroundColor:c.warningTint,borderRadius:12,paddingHorizontal:9,paddingVertical:2},pillText:{...type.footnote,color:c.warning,fontWeight:'700'},
   notice:{flexDirection:'row',alignItems:'center',gap:space.m,backgroundColor:c.surface,borderRadius:radius.well,padding:space.m},
-  ticket:{flexDirection:'row',alignItems:'center',gap:space.m,backgroundColor:c.surface,borderRadius:radius.well,padding:space.l,minHeight:56},dot:{width:8,height:8,borderRadius:4},
+  ticket:{flexDirection:'row',alignItems:'center',gap:space.m,backgroundColor:c.surface,borderRadius:radius.well,padding:space.l,minHeight:56},dot:{width:10,height:10,borderRadius:5},
   detail:{backgroundColor:c.raised,borderRadius:radius.well,padding:space.l,gap:space.s},label:{...type.footnote,color:c.muted,fontWeight:'600',marginTop:space.s},
   file:{...type.code,color:c.text},fileRow:{flexDirection:'row',alignItems:'center',gap:space.m},note:{...type.body,color:c.text,backgroundColor:c.surface,borderRadius:radius.well,padding:space.m,minHeight:72,textAlignVertical:'top'},
   composer:{flexDirection:'row',alignItems:'flex-end',gap:space.s,backgroundColor:c.surface,borderRadius:26,margin:space.m,padding:7},
