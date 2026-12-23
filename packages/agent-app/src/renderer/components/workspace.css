@@ -21,9 +21,9 @@
 .ws-page.pp-host { padding: 0; overflow: hidden; }
 .ws-page.pp-host > * { max-width: none; }
 .pp { flex: 1; min-height: 0; display: flex; flex-direction: column; width: 100%; max-width: 1180px; margin: 0 auto; padding: 22px 32px 0; }
-.pp-head { display: flex; align-items: center; gap: 12px; flex: none; }
+.pp-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; flex: none; }
 .pp-icon { display: inline-grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: var(--radius-8); background: var(--bg-active); color: var(--text-dim); }
-.pp-title { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.pp-title { flex: 1 1 12rem; min-width: min(100%, 12rem); display: flex; flex-direction: column; gap: 2px; }
 .pp-name, .pp-title .project-inline.pp-name { margin: 0; font-size: var(--fs-18); font-weight: 600; letter-spacing: -.01em; color: var(--text); text-align: left; }
 .pp-sub { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0; color: var(--text-faint); font-size: var(--fs-12); }
 .pp-repo { max-width: 460px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: var(--fs-11); }
@@ -261,3 +261,14 @@ button.dash-agent-task:hover { background: var(--bg-hover); }
 .hw-goal { margin: 0; color: var(--text-dim); font-size: var(--fs-14); }
 .hw-strip { gap: 12px; }
 .hw-strip .ws-group-title { margin-top: 10px; }
+
+/* 13-1282: at 400% zoom (a 320px-wide window) the project page keeps its title readable: the header wraps its actions
+   under the name, the page gutters narrow, and the top bar shows only the Back button's icon and the project name
+   beside the toggle and history buttons it must clear. */
+@media (max-width: 480px) {
+  .pp { padding-inline: 16px; }
+  .project-topbar { gap: 8px; padding-right: 12px; }
+  .project-topbar .settings-back { gap: 0; min-width: 32px; min-height: 32px; justify-content: center; font-size: 0; }
+  .project-topbar .settings-back svg { width: 15px; height: 15px; }
+  .project-topbar .ws-crumb > :not(strong) { display: none; }
+}
