@@ -258,3 +258,6 @@ button.dash-agent-task:hover { background: var(--bg-hover); }
 .hw-detail p { margin: 0; }
 .hw-reason { color: var(--text); font-weight: 500; }
 .hw-evidence { margin: 0; padding-left: 18px; color: var(--text-dim); overflow-wrap: anywhere; }
+.hw-goal { margin: 0; color: var(--text-dim); font-size: var(--fs-14, 14px); }
+.hw-strip { gap: 12px; }
+.hw-strip .ws-group-title { margin-top: 10px; }

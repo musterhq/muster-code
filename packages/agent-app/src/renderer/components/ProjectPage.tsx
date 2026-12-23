@@ -136,8 +136,11 @@ export function ProjectPage({ snapshot, projectId, nav, muster, initialTab = 'ta
         : tab === 'roster' ? <RosterPanel snapshot={scoped} projectId={projectId} local={local} nav={nav}>{muster && <WorkingNow projectId={projectId} chats={muster.chats} onOpenChat={muster.onOpenChat}/>}</RosterPanel>
         : tab === 'outputs' ? <div className="pp-outputs"><OutputsPanel snapshot={scoped} projectId={projectId} local={local} nav={nav}/>{muster && <ProjectChangesSection folders={muster.allFolders.filter(f => muster.project.folderIds.includes(f.id))} onReview={f => { openChangesTab(f.id, f.name); muster.onLeave(); }}/>}</div>
         : tab === 'dashboard' ? <div className="pp-stack"><PausedBanner project={summary}/>
-          {board && <HostedWorkStrip work={board} projectId={projectId} name={name} onShowTasks={() => setTab('tasks')} onChanged={hosted.reload}/>}
-          {project && local ? <ProjectHome snapshot={scoped} nav={nav} archived={project.archived} goal={project.goal}
+          {board && project ? <>
+            {project.goal && <p className="hw-goal">{project.goal}</p>}
+            <HostedWorkStrip work={board} projectId={projectId} name={name} onShowTasks={() => setTab('tasks')} onChanged={hosted.reload}/>
+            <StatusCards projectId={projectId} archived={project.archived}/>
+          </> : project && local ? <ProjectHome snapshot={scoped} nav={nav} archived={project.archived} goal={project.goal}
             onTasks={()=>setTab('tasks')} onRoster={()=>setTab('roster')} onNew={()=>setCreating(true)}
             onAdd={()=>setAddingAgent(true)} onSetup={()=>setSetup(true)}>
             <DashboardPage snapshot={scoped} nav={nav} projectId={projectId} onProjectTab={setTab}/>

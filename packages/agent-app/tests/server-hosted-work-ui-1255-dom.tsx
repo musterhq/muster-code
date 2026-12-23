@@ -31,7 +31,7 @@ const tasks = [
 ];
 const activity = [
   {id: 'a1', actor: 'finance-runner-1', summary: 'Completed by finance-runner-1: Collect the invoices · cost $0.0420', createdAt: iso(5e5), refId: 't1'},
-  {id: 'a2', actor: 'Olivia Owner', summary: 'Approved by Olivia Owner (independent reviewer): Collect the invoices', createdAt: iso(4e5), refId: 't1'},
+  {id: 'a2', actor: 'user:665be036-5d9c-4a2b-be63-e691a53d50f9', summary: 'Approved by Olivia Owner (independent reviewer): Collect the invoices', createdAt: iso(4e5), refId: 't1'},
   {id: 'a3', actor: 'finance-runner-1', summary: 'Lease expired: finance-runner-1 stopped reporting; it needs a person to send it back: Archive the inputs', createdAt: iso(1e5), refId: 't6'},
 ];
 const capacity = {limit: 2, projectLimit: 2, workerSlots: 2, inUse: 1, paused: false, waiting: 1, waitingFor: 'capacity' as const,
@@ -62,6 +62,7 @@ await check('Dashboard strip: verified x of n, worker slots, cost against budget
   const latest = text(m.host);
   assert.match(latest, /Completed by finance-runner-1: Collect the invoices · cost \$0\.0420/);
   assert.match(latest, /Lease expired/);
+  assert.equal(/user:[0-9a-f]{6}/.test(latest), false, 'a raw account id is never shown beside a receipt');
   await m.unmount();
 });
 

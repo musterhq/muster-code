@@ -4,7 +4,7 @@ import { keyPrefixOf } from '../../shared/domains/project-team-protocol';
 import { formatUsd } from '../../shared/model-catalog';
 import { invoke } from '../bridge';
 import { StateChip } from './HubParts';
-import { ProjectActivityList, relativeTime, type ProjectWork } from './ProjectTasks';
+import { relativeTime, type ProjectWork } from './ProjectTasks';
 
 /**
  * A project whose tickets are stored on the server and run by workers: how far along it is, how many worker slots are in use, what it
@@ -58,6 +58,12 @@ export function stagesOf(tasks: ProjectTaskView[]): Map<string, number> {
   return memo;
 }
 
+/** Receipts as ordinary activity lines. The line itself names the worker or the person, so no raw account id is shown beside it. */
+function Receipts({ items, limit }: { items: ProjectWork['activity']['items']; limit?: number }) {
+  return <ul className="project-activity-list" aria-label="Activity">{(limit ? items.slice(0, limit) : items).map(a =>
+    <li key={a.id}><div className="project-activity-item"><span className="project-activity-summary">{a.summary}</span><span className="project-activity-meta"><time dateTime={a.createdAt}>{relativeTime(a.createdAt)}</time></span></div></li>)}</ul>;
+}
+
 function Tile({ label, value, hint }: { label: string; value: React.ReactNode; hint?: React.ReactNode }) {
   return <div className="hw-tile"><span className="hw-tile-label">{label}</span><strong className="hw-tile-value">{value}</strong>{hint && <span className="hw-tile-hint">{hint}</span>}</div>;
 }
@@ -69,14 +75,14 @@ export function HostedWorkStrip({ work, projectId, name, onShowTasks, onChanged 
   useEffect(() => { const t = setInterval(onChanged, 20_000); return () => clearInterval(t); }, [onChanged]);
   const tasks = work.tasks.items.filter(t => t.state !== 'cancelled'), verified = tasks.filter(t => t.state === 'verified').length;
   const inReview = tasks.filter(t => t.state === 'review').length;
-  const lines: { tone: 'ok' | 'warn' | 'accent'; text: string }[] = [
+  const lines: { tone: 'ok' | 'warn' | 'accent'; label?: string; text: string }[] = [
     ...c.running.map(r => ({ tone: 'accent' as const, text: r.accepted ? `${r.worker ?? 'A worker'} is working on ${r.title}` : `${r.worker ?? 'A worker'} claimed ${r.title} and has not accepted it yet` })),
     ...c.lost.map(l => ({ tone: 'warn' as const, text: `${l.worker ?? 'A worker'} stopped reporting on ${l.title}, ${relativeTime(l.expiredAt)}; it needs a person to send it back` })),
   ];
   if (c.waiting) lines.push({ tone: 'warn', text: c.waitingFor === 'capacity' ? `${plural(c.waiting, 'ticket')} waiting for capacity: ${c.inUse} of ${c.limit} worker slots are in use`
     : c.waitingFor === 'no-worker' ? `${plural(c.waiting, 'ticket')} ready, but no worker is active on this project`
     : c.waitingFor === 'paused' ? `${plural(c.waiting, 'ticket')} ready; the project is paused` : `${plural(c.waiting, 'ticket')} ready for the next free worker` });
-  if (inReview) lines.push({ tone: 'accent', text: `${plural(inReview, 'ticket')} waiting for an independent review` });
+  if (inReview) lines.push({ tone: 'accent', label: 'Waiting', text: `${plural(inReview, 'ticket')} waiting for an independent review` });
   return <section className="hw-strip ws-section" aria-label="Project progress">
     <div className="hw-tiles">
       <Tile label="Verified" value={`${verified} of ${tasks.length}`} hint={tasks.length ? `${Math.round(100 * verified / tasks.length)}% done` : 'no tickets yet'}/>
@@ -85,10 +91,10 @@ export function HostedWorkStrip({ work, projectId, name, onShowTasks, onChanged 
       <Tile label="Cost so far" value={formatUsd(c.cost.usd)} hint={<>{budgetUsd !== null ? `monthly budget ${formatUsd(budgetUsd)}` : 'no budget set'}{c.cost.synthetic ? ' · includes test workers, not billed' : ''}</>}/>
     </div>
     <h3 className="ws-group-title">What is happening</h3>
-    {lines.length ? <ul className="hw-happening" aria-label="What is happening">{lines.map((l, i) => <li key={i}><StateChip tone={l.tone}>{l.tone === 'warn' ? 'Attention' : 'Now'}</StateChip> {l.text}</li>)}</ul>
+    {lines.length ? <ul className="hw-happening" aria-label="What is happening">{lines.map((l, i) => <li key={i}><StateChip tone={l.tone}>{l.label ?? (l.tone === 'warn' ? 'Attention' : 'Now')}</StateChip> {l.text}</li>)}</ul>
       : <p className="ws-faint hw-happening-empty">{tasks.length && verified === tasks.length ? 'Everything is verified.' : 'Nothing is running right now.'}</p>}
     {work.activity.items.length > 0 && <><h3 className="ws-group-title">Latest</h3>
-      <ProjectActivityList items={work.activity.items} limit={5} resolveRef={() => null} onOpenRef={() => undefined}/>
+      <Receipts items={work.activity.items} limit={5}/>
       <button type="button" className="settings-button secondary hw-all" onClick={onShowTasks}>Open the board</button></>}
   </section>;
 }
@@ -115,7 +121,7 @@ export function HostedBoard({ work, projectId, name }: { work: ProjectWork & { c
               {t.acceptance && <p className="hw-acceptance">{t.acceptance}</p>}
               <p className="ws-faint">Revision {t.revision} · {t.evidence.length ? plural(t.evidence.length, 'evidence entry', 'evidence entries') : 'no evidence yet'}{t.dependencies.length ? ` · depends on ${plural(t.dependencies.length, 'ticket')}` : ''}</p>
               {t.evidence.length > 0 && <ul className="hw-evidence">{t.evidence.slice(-3).map((e, i) => <li key={i}>{e}</li>)}</ul>}
-              {receipts.length > 0 && <ProjectActivityList items={receipts} limit={6} resolveRef={() => null} onOpenRef={() => undefined}/>}
+              {receipts.length > 0 && <Receipts items={receipts} limit={6}/>}
             </div>
           </details>
         </li>;
