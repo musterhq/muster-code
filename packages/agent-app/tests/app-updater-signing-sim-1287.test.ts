@@ -114,9 +114,9 @@ async function world(t:TestContext,running:Signer='A') {
   const make=(live:{fetchImpl:typeof fetch})=>new AppUpdater({current:'1.0.0',arch:ARCH,exe:path.join(installed,'Contents/MacOS/agent'),repo:'o/r',channel:'stable',settingsFile:path.join(root,'updates.json'),stagingDir:path.join(root,'pending'),
     emit:s=>events.push(s),quit:()=>{quits++;},fetch:live.fetchImpl,retryDelaysMs:[0,0],install:{method:'mac-bundle'},platform:'darwin',pid:gone.pid,relaunch});
   const staging=path.join(root,'build');mkdirSync(staging);
-  const release=async(version:string,o:Omit<BundleOptions,'version'>&{sums?:'wrong'}={}) => {
+  const release=async(version:string,o:Omit<BundleOptions,'version'|'signer'>&{signer?:Signer;sums?:'wrong'}={}) => {
     const dir=path.join(staging,version);mkdirSync(dir,{recursive:true});
-    const app=await bundle(dir,{version,...o});
+    const app=await bundle(dir,{signer:'A',version,...o});
     const zip=zipOf(app,path.join(dir,'release.zip'));
     return {version,zip,...(o.sums==='wrong'?{sums:`${'0'.repeat(64)}  ${updateAssetName('mac-bundle',version,ARCH)}\n`}:{})};
   };
