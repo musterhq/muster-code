@@ -285,6 +285,19 @@ Boundaries:
 | [MUS-SPEC-13-1284G](13-muster-server.md#mus-spec-13-1284g) | Readiness warns when automatic PostgreSQL backups are off, never ran, or are more than two intervals behind. | [`Readiness warns when automatic PostgreSQL backups are off, never ran, or fell behind by more than two intervals`](../../../packages/server/tests/pg-backup-schedule-1284.test.ts) |
 | [MUS-SPEC-13-1284H](13-muster-server.md#mus-spec-13-1284h) | A real server on PostgreSQL makes the scheduled backup as `system`, audits it with an intact chain, and stops the timer on stop(). | [`A real server on PostgreSQL makes the scheduled backup as `system`, audits it with an intact chain, and stops the timer on stop()`](../../../packages/server/tests/pg-backup-schedule-1284.test.ts) |
 | [MUS-SPEC-13-1284I](13-muster-server.md#mus-spec-13-1284i) | Settings › Server › PostgreSQL backups has an Automatic backups switch and an hours field with the next backup time; a refused value says why. | [`PostgreSQL backups: Automatic backups shows its state and next backup, an administrator turns it on with an interval, and a refused value says why`](../../../packages/agent-app/tests/server-pg-backups-dom.tsx) |
+| [MUS-SPEC-13-1400A](13-muster-server.md#mus-spec-13-1400a) | Pause stops new claims and says so; resume starts them; a repeated request id is a no-op. | [`Pause stops new claims and says so, resume starts them again, and the same request id twice changes nothing and says nothing new`](../../../packages/server/tests/hosted-orchestration-1400.test.ts) |
+| [MUS-SPEC-13-1400B](13-muster-server.md#mus-spec-13-1400b) | Only a project owner or an administrator may pause, resume, cancel or restart; everyone else is refused and each change is audited. | [`Only the project owner or an administrator may pause, resume, cancel or restart; editors, viewers and workers are refused, and each change is audited`](../../../packages/server/tests/hosted-orchestration-1400.test.ts) |
+| [MUS-SPEC-13-1400C](13-muster-server.md#mus-spec-13-1400c) | Cancel stops every unheld ticket and leaves a held one to finish; restart brings cancelled tickets back. | [`Cancel stops every ticket nothing holds and leaves the held one to finish; restart brings the cancelled ones back`](../../../packages/server/tests/hosted-orchestration-1400.test.ts) |
+| [MUS-SPEC-13-1400D](13-muster-server.md#mus-spec-13-1400d) | A monthly budget stops new claims at the limit and claiming resumes when a person raises it. | [`A monthly budget stops new claims at the limit, says "budget reached", and claiming resumes when a person raises it`](../../../packages/server/tests/hosted-orchestration-1400.test.ts) |
+| [MUS-SPEC-13-1400E](13-muster-server.md#mus-spec-13-1400e) | A request that arrives twice is ignored once recorded and one line says so. | [`A request that arrives twice is ignored once recorded: one completion, no extra cost, and one line that says so`](../../../packages/server/tests/hosted-orchestration-1400.test.ts) |
+| [MUS-SPEC-13-1400F](13-muster-server.md#mus-spec-13-1400f) | A lead splits a request into stage-ordered tickets with an independent challenge; a repeated request id creates nothing twice. | [`A lead splits one request into tickets that wait for earlier parts, with an independent challenge after all of them; the same request id creates nothing twice`](../../../packages/server/tests/hosted-orchestration-1400.test.ts) |
+| [MUS-SPEC-13-1400G](13-muster-server.md#mus-spec-13-1400g) | The project reports cost per accepted outcome and what was wasted on sent-back work. | [`The project reports what each accepted outcome cost, what was wasted on sent-back runs, and nothing it cannot back up`](../../../packages/server/tests/hosted-orchestration-1400.test.ts) |
+| [MUS-SPEC-13-1400H](13-muster-server.md#mus-spec-13-1400h) | The project shows k of N verified as a bar, per named stage, and its state in words. | [`Progress shows k of N verified as a bar and per named stage, and the project state in words`](../../../packages/agent-app/tests/server-orchestration-ui-1400-dom.tsx) |
+| [MUS-SPEC-13-1400I](13-muster-server.md#mus-spec-13-1400i) | The cost tile shows the cost per accepted outcome and the waste, and says so when none is accepted. | [`The cost tile shows what an accepted outcome cost and what was spent on work that was sent back, and says so when nothing is accepted`](../../../packages/agent-app/tests/server-orchestration-ui-1400-dom.tsx) |
+| [MUS-SPEC-13-1400J](13-muster-server.md#mus-spec-13-1400j) | The delegation map shows the lead, the specialists, the independent challenge and the human decision. | [`The delegation map shows the request, its lead, each specialist, the independent challenge and the person's decision`](../../../packages/agent-app/tests/server-orchestration-ui-1400-dom.tsx) |
+| [MUS-SPEC-13-1400K](13-muster-server.md#mus-spec-13-1400k) | The run controls appear only for a person who may use them, ask before cancelling and say what happened. | [`Pause, resume, cancel and restart appear only for a person who may use them, ask before cancelling, and say what happened`](../../../packages/agent-app/tests/server-orchestration-ui-1400-dom.tsx) |
+| [MUS-SPEC-13-1400L](13-muster-server.md#mus-spec-13-1400l) | Split a request turns lines into stages with an independent challenge and shows a refusal. | [`Split a request turns lines into stages that wait for the stage above, with an independent challenge, and shows the server's refusal`](../../../packages/agent-app/tests/server-orchestration-ui-1400-dom.tsx) |
+| [MUS-SPEC-13-1400M](13-muster-server.md#mus-spec-13-1400m) | The orchestration views never name the engine and have no Runs label. | [`The orchestration views never name the engine and have no Runs label`](../../../packages/agent-app/tests/server-orchestration-ui-1400-dom.tsx) |
 | [MUS-SPEC-13-1278B](13-muster-server.md#mus-spec-13-1278b) | When a worker claims, acknowledges, attaches a file to or completes a ticket, a person with the live events socket open hears a projectChanged for that ticket, with ids only. | [`a worker claiming, acknowledging, attaching to and completing a ticket pushes a projectChanged to a person on the live socket`](../../../packages/server/tests/worker-live-events-1278.test.ts) |
 | [MUS-SPEC-13-1258A](13-muster-server.md#mus-spec-13-1258a) | Settings › Server: an administrator can run a readiness check that reports runtime, storage, owner, HTTPS, audit log, tool rules, channels, workers and backups, each as ok, warn or fail with a plain sentence. | [`Readiness: an administrator gets one ok, warn or fail line for runtime, storage, owner, HTTPS, audit log, tool rules, channels, workers and backups`](../../../packages/server/tests/readiness-1258.test.ts) |
 | [MUS-SPEC-13-1258B](13-muster-server.md#mus-spec-13-1258b) | Members and viewers cannot run the readiness check. | [`Readiness: members and viewers are refused`](../../../packages/server/tests/readiness-1258.test.ts) |
@@ -3501,3 +3514,146 @@ Boundaries:
 - Environment: linkedom DOM through scripts/test-renderer.mjs; stubbed bridge; no network.
 - Known gaps: Not a real window; no fixed-hour control in the screen.
 - Evidence: local; MUSTER_DEVICE_PLATFORM=darwin node --max-old-space-size=1536 dist/tests/server-pg-backups-dom.mjs (esbuild of tests/server-pg-backups-dom.tsx, linkedom, macOS 27.2); exit 0; 8 passed, 0 failed, 0 skipped; commit 1a857ecb9501f15c5dd244cbc985898d3b81b005
+
+<a id="mus-spec-13-1400a"></a>
+#### MUS-SPEC-13-1400A: Pause stops new claims and says so, resume starts them again, and the same request id twice changes nothing and says nothing new
+
+- Precondition: A hosted project with two ready tickets, one worker with two slots and one ticket already acknowledged by the worker.
+- Action: An administrator pauses (twice with one request id, then once with a new one), the worker asks for work, the held ticket completes, the administrator resumes and the worker asks again; one request id is then reused for a different action.
+- Expected result: The first pause answers state paused, changed true; the repeat and the second pause change nothing; a claim while paused returns idle although a slot is free; capacity reports runPaused and waitingFor "paused" and still counts the held ticket; exactly one "Paused by admin" line appears; the held ticket still completes; resume lets the next claim through and adds one "Resumed by admin" line; reusing the id for resume is a 409.
+- Test: `packages/server/tests/hosted-orchestration-1400.test.ts::Pause stops new claims and says so, resume starts them again, and the same request id twice changes nothing and says nothing new`
+- Environment: Real RPC dispatch, real worker gateway and a throwaway PostgreSQL 14 cluster; stub agent runtime; leases aged with SQL.
+- Known gaps: Not a deployed server; the pause is project-wide, not per worker.
+- Evidence: local; PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/hosted-orchestration-1400.test.ts (throwaway PostgreSQL 14, macOS 27.2); exit 0; 7 passed, 0 failed, 0 skipped; commit 270a27cd9924b5ccb91479ec7125864d9334f112
+
+<a id="mus-spec-13-1400b"></a>
+#### MUS-SPEC-13-1400B: Only the project owner or an administrator may pause, resume, cancel or restart; editors, viewers and workers are refused, and each change is audited
+
+- Precondition: A project with an editor, a viewer, a project owner who is not an administrator, a member with no grant, and a worker credential.
+- Action: Each of the four commands is sent by the editor, the viewer, the ungranted member and the worker; then the project owner pauses and the administrator resumes; project.work is read by each role.
+- Expected result: Every refusal is 403 (the worker is not accepted at all) and nothing changes; the project owner and the administrator succeed; the audit log holds exactly project.work.pause and project.work.resume for the project and nothing for the refusals; project.work tells each role whether it may control or edit (administrator and owner both, editor edit only, viewer neither); a viewer still reads the receipts.
+- Test: `packages/server/tests/hosted-orchestration-1400.test.ts::Only the project owner or an administrator may pause, resume, cancel or restart; editors, viewers and workers are refused, and each change is audited`
+- Environment: Real RPC dispatch, real worker gateway and a throwaway PostgreSQL 14 cluster; stub agent runtime; leases aged with SQL.
+- Known gaps: The buttons are hidden by capacity.you, which is display only; this case proves the server enforces the rule.
+- Evidence: local; PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/hosted-orchestration-1400.test.ts (throwaway PostgreSQL 14, macOS 27.2); exit 0; 7 passed, 0 failed, 0 skipped; commit 270a27cd9924b5ccb91479ec7125864d9334f112
+
+<a id="mus-spec-13-1400c"></a>
+#### MUS-SPEC-13-1400C: Cancel stops every ticket nothing holds and leaves the held one to finish; restart brings the cancelled ones back
+
+- Precondition: A one-slot project with one ticket held by a worker, one waiting ticket and one ticket that depends on it.
+- Action: An administrator cancels, the worker completes the held ticket, then the administrator restarts.
+- Expected result: Cancel reports cancelled 2, inFlight 1 and pauses claiming; the two unheld tickets are cancelled and the held one is still running; the receipt says "2 open tickets stopped; 1 already held by a worker is left to finish"; restart reports restarted 2, puts both back to todo and the next claim takes the one with no unmet dependency.
+- Test: `packages/server/tests/hosted-orchestration-1400.test.ts::Cancel stops every ticket nothing holds and leaves the held one to finish; restart brings the cancelled ones back`
+- Environment: Real RPC dispatch, real worker gateway and a throwaway PostgreSQL 14 cluster; stub agent runtime; leases aged with SQL.
+- Known gaps: Cancel never revokes a lease a worker holds, by design; the worker finishes or the lease expires.
+- Evidence: local; PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/hosted-orchestration-1400.test.ts (throwaway PostgreSQL 14, macOS 27.2); exit 0; 7 passed, 0 failed, 0 skipped; commit 270a27cd9924b5ccb91479ec7125864d9334f112
+
+<a id="mus-spec-13-1400d"></a>
+#### MUS-SPEC-13-1400D: A monthly budget stops new claims at the limit, says "budget reached", and claiming resumes when a person raises it
+
+- Precondition: A project with three ready tickets, two worker slots and a monthly budget of $0.05 set through the project settings.
+- Action: A worker completes one ticket that cost $0.06; the worker asks again; a person raises the budget to $1, then removes it.
+- Expected result: Capacity reports the budget reached with usedUsd at least 0.06 and waitingFor "budget"; the claim itself returns idle for every worker; raising the budget clears reached and the next claim succeeds; removing the budget reports no limit.
+- Test: `packages/server/tests/hosted-orchestration-1400.test.ts::A monthly budget stops new claims at the limit, says "budget reached", and claiming resumes when a person raises it`
+- Environment: Real RPC dispatch, real worker gateway and a throwaway PostgreSQL 14 cluster; stub agent runtime; leases aged with SQL.
+- Known gaps: The month is the UTC calendar month; spend already in flight when the budget is crossed is not stopped.
+- Evidence: local; PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/hosted-orchestration-1400.test.ts (throwaway PostgreSQL 14, macOS 27.2); exit 0; 7 passed, 0 failed, 0 skipped; commit 270a27cd9924b5ccb91479ec7125864d9334f112
+
+<a id="mus-spec-13-1400e"></a>
+#### MUS-SPEC-13-1400E: A request that arrives twice is ignored once recorded: one completion, no extra cost, and one line that says so
+
+- Precondition: A ticket held by a worker that is acknowledged.
+- Action: The worker sends the same completion request id three times.
+- Expected result: All three are answered 200; cost does not change after the first; the feed has one "Completed by" line and one "Duplicate request ignored: … sent 2 times · $0 extra" line.
+- Test: `packages/server/tests/hosted-orchestration-1400.test.ts::A request that arrives twice is ignored once recorded: one completion, no extra cost, and one line that says so`
+- Environment: Real RPC dispatch, real worker gateway and a throwaway PostgreSQL 14 cluster; stub agent runtime; leases aged with SQL.
+- Known gaps: Counts duplicates the server saw as a repeated request id; connector webhook duplicates reach it the same way.
+- Evidence: local; PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/hosted-orchestration-1400.test.ts (throwaway PostgreSQL 14, macOS 27.2); exit 0; 7 passed, 0 failed, 0 skipped; commit 270a27cd9924b5ccb91479ec7125864d9334f112
+
+<a id="mus-spec-13-1400f"></a>
+#### MUS-SPEC-13-1400F: A lead splits one request into tickets that wait for earlier parts, with an independent challenge after all of them; the same request id creates nothing twice
+
+- Precondition: A project with an editor, a viewer and a worker, and a request of four parts in three stages plus a challenge.
+- Action: The viewer, then the editor, sends project.tasks.fanOut; the editor sends it again; a different title under the same id; parts naming an unknown predecessor.
+- Expected result: The viewer is refused; the editor gets five tickets numbered 1 to 5 with the request, stage and role recorded, the draft waiting on both checks and the challenge waiting on all four parts; the replay returns the same tickets with replayed true and creates none; the changed title is a 409 and the bad predecessor a 400; the feed shows "Created from a request" and one duplicate line.
+- Test: `packages/server/tests/hosted-orchestration-1400.test.ts::A lead splits one request into tickets that wait for earlier parts, with an independent challenge after all of them; the same request id creates nothing twice`
+- Environment: Real RPC dispatch, real worker gateway and a throwaway PostgreSQL 14 cluster; stub agent runtime; leases aged with SQL.
+- Known gaps: The stage is a label the lead supplies; there is no stage template and no automatic routing of an untagged request to a lead.
+- Evidence: local; PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/hosted-orchestration-1400.test.ts (throwaway PostgreSQL 14, macOS 27.2); exit 0; 7 passed, 0 failed, 0 skipped; commit 270a27cd9924b5ccb91479ec7125864d9334f112
+
+<a id="mus-spec-13-1400g"></a>
+#### MUS-SPEC-13-1400G: The project reports what each accepted outcome cost, what was wasted on sent-back runs, and nothing it cannot back up
+
+- Precondition: Two completed tickets, one approved by a person and one sent back with a reason.
+- Action: Read project.work before any ticket is accepted, then after the approval and the send-back.
+- Expected result: Before: zero accepted and no figure. After: one accepted, 0.04 for it, 0.14 counting all spend, 0.10 wasted and one sent-back ticket.
+- Test: `packages/server/tests/hosted-orchestration-1400.test.ts::The project reports what each accepted outcome cost, what was wasted on sent-back runs, and nothing it cannot back up`
+- Environment: Real RPC dispatch, real worker gateway and a throwaway PostgreSQL 14 cluster; stub agent runtime; leases aged with SQL.
+- Known gaps: Costs come from worker-reported usage on a stub model route (synthetic); no real provider bill.
+- Evidence: local; PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/hosted-orchestration-1400.test.ts (throwaway PostgreSQL 14, macOS 27.2); exit 0; 7 passed, 0 failed, 0 skipped; commit 270a27cd9924b5ccb91479ec7125864d9334f112
+
+<a id="mus-spec-13-1400h"></a>
+#### MUS-SPEC-13-1400H: Progress shows k of N verified as a bar and per named stage, and the project state in words
+
+- Precondition: A project.work payload with five tickets in four stages, two verified.
+- Action: Render the strip and the board; then render paused and budget-reached variants.
+- Expected result: A progressbar reads 2 of 5; stages read "Stage n · name k of N"; a paused project says no new ticket starts; a spent budget says "Budget reached", names the monthly budget and the amount used and says tickets are ready but waiting.
+- Test: `packages/agent-app/tests/server-orchestration-ui-1400-dom.tsx::Progress shows k of N verified as a bar and per named stage, and the project state in words`
+- Environment: linkedom DOM through esbuild; stubbed bridge returning the project.work shape; no network.
+- Known gaps: Not a real window or a 390px device; see the screenshots in the evidence folder.
+- Evidence: local; MUSTER_DEVICE_PLATFORM=darwin node --max-old-space-size=1536 dist/tests/server-orchestration-ui-1400-dom.mjs (esbuild of tests/server-orchestration-ui-1400-dom.tsx, linkedom, macOS 27.2); exit 0; 6 passed, 0 failed, 0 skipped; commit 1ca996047873c30a26e5acceb180195fccf307fa
+
+<a id="mus-spec-13-1400i"></a>
+#### MUS-SPEC-13-1400I: The cost tile shows what an accepted outcome cost and what was spent on work that was sent back, and says so when nothing is accepted
+
+- Precondition: Capacity with two accepted tickets, then with none.
+- Action: Render the strip.
+- Expected result: The tile shows $0.06 with "2 tickets approved by a person · $0.09 counting all spend · $0.03 spent on work that was sent back"; with none it reads "None yet" and no figure.
+- Test: `packages/agent-app/tests/server-orchestration-ui-1400-dom.tsx::The cost tile shows what an accepted outcome cost and what was spent on work that was sent back, and says so when nothing is accepted`
+- Environment: linkedom DOM through esbuild; stubbed bridge returning the project.work shape; no network.
+- Known gaps: Synthetic cost on the stub route.
+- Evidence: local; MUSTER_DEVICE_PLATFORM=darwin node --max-old-space-size=1536 dist/tests/server-orchestration-ui-1400-dom.mjs (esbuild of tests/server-orchestration-ui-1400-dom.tsx, linkedom, macOS 27.2); exit 0; 6 passed, 0 failed, 0 skipped; commit 1ca996047873c30a26e5acceb180195fccf307fa
+
+<a id="mus-spec-13-1400j"></a>
+#### MUS-SPEC-13-1400J: The delegation map shows the request, its lead, each specialist, the independent challenge and the person's decision
+
+- Precondition: Five tickets that came from one request, in several states.
+- Action: Render the strip with open, waiting-for-review, approved and non-request variants.
+- Expected result: The map names the request and its lead, each specialist with ticket and verified counts, the challenge owner and state, and the final decision as "Not yet", "Waiting for a person to decide" or "Approved by <name>"; tickets with no request show no map.
+- Test: `packages/agent-app/tests/server-orchestration-ui-1400-dom.tsx::The delegation map shows the request, its lead, each specialist, the independent challenge and the person's decision`
+- Environment: linkedom DOM through esbuild; stubbed bridge returning the project.work shape; no network.
+- Known gaps: Owners are shown by worker name; the lead is the person or agent that split the request.
+- Evidence: local; MUSTER_DEVICE_PLATFORM=darwin node --max-old-space-size=1536 dist/tests/server-orchestration-ui-1400-dom.mjs (esbuild of tests/server-orchestration-ui-1400-dom.tsx, linkedom, macOS 27.2); exit 0; 6 passed, 0 failed, 0 skipped; commit 1ca996047873c30a26e5acceb180195fccf307fa
+
+<a id="mus-spec-13-1400k"></a>
+#### MUS-SPEC-13-1400K: Pause, resume, cancel and restart appear only for a person who may use them, ask before cancelling, and say what happened
+
+- Precondition: Capacity with you.canControl true, false, and canEdit only.
+- Action: Press Pause, Cancel (and keep, then confirm), Resume and Restart; render viewer and editor views; make the server refuse.
+- Expected result: Each press sends its own request id and the command; a status line says what happened with counts; the first Cancel press only asks; a viewer sees no controls and an editor no stop controls but can split a request; a refusal is shown as an alert.
+- Test: `packages/agent-app/tests/server-orchestration-ui-1400-dom.tsx::Pause, resume, cancel and restart appear only for a person who may use them, ask before cancelling, and say what happened`
+- Environment: linkedom DOM through esbuild; stubbed bridge returning the project.work shape; no network.
+- Known gaps: The controls are display-gated by capacity.you; enforcement is in 13-1400B.
+- Evidence: local; MUSTER_DEVICE_PLATFORM=darwin node --max-old-space-size=1536 dist/tests/server-orchestration-ui-1400-dom.mjs (esbuild of tests/server-orchestration-ui-1400-dom.tsx, linkedom, macOS 27.2); exit 0; 6 passed, 0 failed, 0 skipped; commit 1ca996047873c30a26e5acceb180195fccf307fa
+
+<a id="mus-spec-13-1400l"></a>
+#### MUS-SPEC-13-1400L: Split a request turns lines into stages that wait for the stage above, with an independent challenge, and shows the server's refusal
+
+- Precondition: A board for an editor.
+- Action: Open Split a request; submit empty; add a name only; fill tickets with "Stage:" prefixes, choose owners and submit; try again and have the server refuse.
+- Expected result: Empty and incomplete forms say what is missing; the call carries the parts with stage and after indices and the challenge owner; the form closes with "Created 6 tickets from the request."; a server refusal is shown in the form.
+- Test: `packages/agent-app/tests/server-orchestration-ui-1400-dom.tsx::Split a request turns lines into stages that wait for the stage above, with an independent challenge, and shows the server's refusal`
+- Environment: linkedom DOM through esbuild; stubbed bridge returning the project.work shape; no network.
+- Known gaps: The form is plain text lines; no drag and drop.
+- Evidence: local; MUSTER_DEVICE_PLATFORM=darwin node --max-old-space-size=1536 dist/tests/server-orchestration-ui-1400-dom.mjs (esbuild of tests/server-orchestration-ui-1400-dom.tsx, linkedom, macOS 27.2); exit 0; 6 passed, 0 failed, 0 skipped; commit 1ca996047873c30a26e5acceb180195fccf307fa
+
+<a id="mus-spec-13-1400m"></a>
+#### MUS-SPEC-13-1400M: The orchestration views never name the engine and have no Runs label
+
+- Precondition: A board with a duplicate-request line in its activity.
+- Action: Render the strip and the board and read all text.
+- Expected result: No text names the orchestration engine and no "Run" or "Runs" label appears; the duplicate line shows as written.
+- Test: `packages/agent-app/tests/server-orchestration-ui-1400-dom.tsx::The orchestration views never name the engine and have no Runs label`
+- Environment: linkedom DOM through esbuild; stubbed bridge returning the project.work shape; no network.
+- Known gaps: Checks the rendered text only.
+- Evidence: local; MUSTER_DEVICE_PLATFORM=darwin node --max-old-space-size=1536 dist/tests/server-orchestration-ui-1400-dom.mjs (esbuild of tests/server-orchestration-ui-1400-dom.tsx, linkedom, macOS 27.2); exit 0; 6 passed, 0 failed, 0 skipped; commit 1ca996047873c30a26e5acceb180195fccf307fa
