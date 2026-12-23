@@ -15,6 +15,8 @@ CREATE TABLE IF NOT EXISTS hosted_task_leases (
 );
 CREATE INDEX IF NOT EXISTS hosted_task_active ON hosted_task_leases(org_id,project_id) WHERE NOT completed;`;
 
+/** A project runs at most this many leases at once, whatever its workers' own slots add up to. */
+export const PROJECT_DISPATCH_LIMIT = 2;
 type Scope = [string,string];
 type Input = Record<string,unknown>;
 export type DispatchResult =
@@ -91,8 +93,8 @@ export async function dispatchLease(db:PoolClient, scope:Scope, task:ProjectTask
     // Only a lease that has not run out holds a slot, accepted or not: an agent that went silent can no longer heartbeat or
     // complete (see below), so its ticket shows "needs input" and waits for a person without blocking the project.
     const busy = await db.query(`SELECT 1 FROM hosted_task_leases WHERE org_id=$1 AND project_id=$2
-      AND NOT completed AND expires_at>clock_timestamp() LIMIT 2`,scope);
-    if (busy.rows.length>=2) return conflict('Project dispatch capacity reached.');
+      AND NOT completed AND expires_at>clock_timestamp() LIMIT ${PROJECT_DISPATCH_LIMIT}`,scope);
+    if (busy.rows.length>=PROJECT_DISPATCH_LIMIT) return conflict('Project dispatch capacity reached.');
     const row = (await db.query(`INSERT INTO hosted_task_leases
       (org_id,project_id,task_id,revision,lease_id,credential,actor,claim_id,attempts,expires_at,deadline)
       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,clock_timestamp()+interval '30 seconds',clock_timestamp()+interval '30 minutes')

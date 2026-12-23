@@ -187,6 +187,8 @@ Boundaries:
 | [MUS-SPEC-13-1253A](13-muster-server.md#mus-spec-13-1253a) | The Server page has a jump list for administrators that reaches People, Invites, Project access, Workers, Remote agents, Usage, Channels, Audit and Memory; members have none. | [`Server page: a jump list reaches every section; members do not get one`](../../../packages/agent-app/tests/server-admin-ui-1252-dom.tsx) |
 | [MUS-SPEC-13-1253B](13-muster-server.md#mus-spec-13-1253b) | Adding a person on the Server page is an invite link, named as such; no screen sets a password for someone else. | [`Server page: adding a person is an invite link, and no screen creates a password for someone else`](../../../packages/agent-app/tests/server-admin-ui-1252-dom.tsx) |
 | [MUS-SPEC-13-1253C](13-muster-server.md#mus-spec-13-1253c) | The Server page links to Settings › Memory with a Configure button for organisation memory (Hindsight), for administrators only. | [`Server page: organisation memory has a Configure link to Settings › Memory`](../../../packages/agent-app/tests/server-admin-ui-1252-dom.tsx) |
+| [MUS-SPEC-13-1254A](13-muster-server.md#mus-spec-13-1254a) | A hosted project's work read reports its worker slots: the limit, what is in use, who holds each slot, what waits and why, which accepted ticket lost its worker, and what workers reported spending. | [`Project work reports worker slots: the limit, what is in use, who holds it, what waits and which worker went silent`](../../../packages/server/tests/hosted-work-read-1254.test.ts) |
+| [MUS-SPEC-13-1254B](13-muster-server.md#mus-spec-13-1254b) | What happened to a hosted ticket is an ordinary activity line (created, completed once with its cost, approved, sent back, lease expired); the project read and the activity page return the same lines. | [`Receipts are ordinary activity lines in both the project work read and the activity query, and the two agree`](../../../packages/server/tests/hosted-work-read-1254.test.ts) |
 | [MUS-SPEC-13-1077A](13-muster-server.md#mus-spec-13-1077a) | hosted setup reflects workspace access, provider readiness and organisation memory (#1077). | [`admins review setup and change optional team controls`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
 | [MUS-SPEC-13-1077B](13-muster-server.md#mus-spec-13-1077b) | employees can send without configuring a model (#1077). | [`members send with the default when policy is unavailable`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
 | [MUS-SPEC-13-1077C](13-muster-server.md#mus-spec-13-1077c) | the team policy follows the server without polling and never crosses people (#1077). | [`policy follows server events, focus and the signed-in person without polling`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
@@ -2181,4 +2183,26 @@ Boundaries:
 - Test: `packages/agent-app/tests/server-admin-ui-1252-dom.tsx::Server page: organisation memory has a Configure link to Settings › Memory`
 - Environment: Renderer DOM test on linkedom with a stubbed bridge and the real app store.
 - Known gaps: The link only navigates; the memory engine itself is set in Settings › Memory.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1254a"></a>
+#### MUS-SPEC-13-1254A: A hosted project reports its worker slots (hosted tickets)
+
+- Precondition: A PostgreSQL-backed server and a hosted project with a live worker (2 slots) plus a paused, a revoked and an expired worker on the same project. Four tickets owned by the worker, one of them waiting on another.
+- Action: Read `project.work` before any claim, after two claims (one accepted), and after the accepted lease runs out.
+- Expected result: `capacity.workerSlots` counts only the live active worker; `limit` is the smaller of the project cap (2) and those slots; `inUse` counts leases that have not run out; `running` names the worker and whether it accepted; tickets ready but unheld are `waiting`, with `waitingFor` `worker` while slots are free and `capacity` once full; the accepted ticket whose lease ran out is in `lost`, once, and no longer holds a slot; `cost` is the sum of reported spend, labelled synthetic when any came from a test worker.
+- Test: `packages/server/tests/hosted-work-read-1254.test.ts::Project work reports worker slots: the limit, what is in use, who holds it, what waits and which worker went silent`
+- Environment: A real temporary PostgreSQL cluster and the real dispatch code; leases are aged with SQL.
+- Known gaps: A claim or an accept saves no revision and has no timestamp, so it is shown as live state, not as a dated line. Lanes and per-team routing are not modelled.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1254b"></a>
+#### MUS-SPEC-13-1254B: Receipts are ordinary activity lines (hosted tickets)
+
+- Precondition: A hosted project; one ticket completed by a worker with a cost and approved by a person, one completed and sent back with a reason, and one accepted whose lease then ran out.
+- Action: Read the project's activity through `project.work` and through `project.activity.query` (all, and the `runs` category).
+- Expected result: Lines read `Created: …`, `Completed by <worker>: … · cost $0.0420`, `Approved by <person> (independent reviewer): …`, `Sent back by <person>: … · <reason>` and `Lease expired: <worker> stopped reporting; it needs a person to send it back: …`; a ticket is completed once per run; no line is a bare title; both reads return the same set; the `runs` category holds the completions and the expiry, not the creation.
+- Test: `packages/server/tests/hosted-work-read-1254.test.ts::Receipts are ordinary activity lines in both the project work read and the activity query, and the two agree`
+- Environment: A real temporary PostgreSQL cluster; the activity page is read from the hosted store, as the server merges it with the runtime's own rows.
+- Known gaps: A duplicate trigger that was ignored leaves no record, so there is no such line.
 - Evidence: UNVERIFIED

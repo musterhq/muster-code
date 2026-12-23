@@ -13,6 +13,7 @@ import type { PoolClient } from 'pg';
 import type { HandoffAck, HandoffPacket, ProjectSourceRef, ProjectTaskView } from '../../../agent-app/src/shared/domains/projects-protocol.ts';
 import { ACTIVITY_CATEGORIES, activityWindowStart, type ActivityCategory, type ActivityWindow } from '../../../agent-app/src/shared/domains/project-team-protocol.ts';
 import { PolicyError } from '../policy.ts';
+import { FEED_SQL, receiptLine } from './hosted-work-read.ts';
 
 export const handoffSchema = `
 CREATE TABLE IF NOT EXISTS hosted_task_handoffs (
@@ -131,10 +132,9 @@ export async function hostedActivityQuery(db: PoolClient, scope: Scope, input: I
   if (since) where.push(`at >= ${arg(since)} COLLATE "C"`);
   // The order is (time, id) as plain strings, in both stores, so the two lists merge and the cursor means the same in each.
   if (before) where.push(`(at < ${arg(before.at)} COLLATE "C" OR (at = ${arg(before.at)} COLLATE "C" AND rid < ${arg(before.id)} COLLATE "C"))`);
-  const rows = (await db.query(`SELECT * FROM (SELECT 'task:'||ordinal AS rid, 'user:'||actor AS who, operation, task_id::text AS task_id, record->>'updatedAt' AS at, record->>'title' AS title, ${CATEGORY} AS cat
-      FROM hosted_task_history WHERE org_id=$1 AND project_id=$2) h ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
+  const rows = (await db.query(`SELECT * FROM (${FEED_SQL}) h ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
       ORDER BY at COLLATE "C" DESC, rid COLLATE "C" DESC LIMIT ${arg(limit + 1)}`, args)).rows;
   const everyone = (await db.query(`SELECT DISTINCT 'user:'||actor AS who FROM hosted_task_history WHERE org_id=$1 AND project_id=$2 ORDER BY 1`, scope)).rows;
   return { truncated: rows.length > limit, actors: everyone.map(r => String(r.who)),
-    items: rows.slice(0, limit).map(r => ({ id: r.rid, projectId: scope[1], actor: r.who, kind: r.operation, summary: r.title, refId: r.task_id, createdAt: r.at })) };
+    items: rows.slice(0, limit).map(r => ({ id: r.rid, projectId: scope[1], actor: r.who, kind: r.operation, summary: receiptLine(r), refId: r.task_id, createdAt: r.at })) };
 }
