@@ -18,7 +18,7 @@ const rule = (source: string, selector: string): string => {
   return hits.map(m => m[2]).join(' ');
 };
 
-// Spec: MUS-SPEC-13-1282A
+// Spec: MUS-SPEC-13-1282A (docs/spec/clauses/13-muster-server.md#mus-spec-13-1282a)
 test('Reflow guards: page heads, tabs and the Settings top bar wrap instead of clipping at 400% zoom', () => {
   const hub = css('components/hub.css');
   assert.match(rule(hub, '.ws-page-head'), /flex-wrap:\s*wrap/);
@@ -33,7 +33,7 @@ test('Reflow guards: page heads, tabs and the Settings top bar wrap instead of c
   assert.match(rule(css('components/git-tab.css'), '.git-toolbar-summary'), /flex:\s*1 1 auto/);
 });
 
-// Spec: MUS-SPEC-13-1282B
+// Spec: MUS-SPEC-13-1282B (docs/spec/clauses/13-muster-server.md#mus-spec-13-1282b)
 test('Forced-colours and increased-contrast guards: focus keeps an outline and status keeps a shape', () => {
   const styles = css('styles.css');
   const forced = /@media \(forced-colors:\s*active\)\s*\{([^@]*)\}/.exec(styles)?.[1] ?? '';
@@ -50,7 +50,7 @@ test('Forced-colours and increased-contrast guards: focus keeps an outline and s
   assert.match(hubForced, /\.ws-conn-dot\[data-stale='true'\]\s*\{[^}]*border:\s*2px solid CanvasText/);
 });
 
-// Spec: MUS-SPEC-13-1282C
+// Spec: MUS-SPEC-13-1282C (docs/spec/clauses/13-muster-server.md#mus-spec-13-1282c)
 test('Reduced-motion guards: pulses and sliding bars stop, transitions stop, spinners slow, all above the component CSS', () => {
   const block = /@media \(prefers-reduced-motion:\s*reduce\)\s*\{([^@]*)\}\s*$/.exec(css('styles.css'))?.[1] ?? '';
   assert.match(block, /:root \.summary-pill-dot\[data-state='running'\][^{]*\{\s*animation:\s*none/);
@@ -59,7 +59,7 @@ test('Reduced-motion guards: pulses and sliding bars stop, transitions stop, spi
   assert.match(block, /:root \.pip-resize\s*\{\s*transition:\s*none/);
 });
 
-// Spec: MUS-SPEC-13-1282D
+// Spec: MUS-SPEC-13-1282D (docs/spec/clauses/13-muster-server.md#mus-spec-13-1282d)
 test('512 KB limits the real-browser run relied on are still the shipped ones', () => {
   // Protected: complete inline diff
   assert.equal(MAX_CHANGE_DIFF, 512 * 1024, 'a file of exactly 512 KB is diffed whole; one past it is cut with a notice');
