@@ -1409,7 +1409,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/project-delegation-feedback.test.ts::a lead whose model is rejected tells the group chat why and what to change, never just "check the run"`
 - Environment: Node test over the project team harness with a refused runner.
 - Known gaps: The live app run is recorded in ~/.muster-work/review/h1222-work/36-projects/REPORT.md.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/project-delegation-feedback.test.ts; exit 0; 7 passed, 0 failed, 0 skipped; commit 7c94fc6ba4525de85624f7a834bfdc6654864617
 
 <a id="mus-spec-12-1260e"></a>
 #### MUS-SPEC-12-1260E: A launched plan runs the specialist first, then the lead once the specialist is verified, and both finish with receipts
@@ -1420,7 +1420,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/project-delegation-feedback.test.ts::a launched plan runs the specialist first, then the lead once the specialist is verified, and both finish with receipts`
 - Environment: Node test over the project team harness.
 - Known gaps: The live app run is recorded in ~/.muster-work/review/h1222-work/36-projects/REPORT.md.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/project-delegation-feedback.test.ts; exit 0; 7 passed, 0 failed, 0 skipped; commit 7c94fc6ba4525de85624f7a834bfdc6654864617
 
 <a id="mus-spec-12-1260f"></a>
 #### MUS-SPEC-12-1260F: A lead task waiting for its specialists names what it waits for instead of saying nobody started it
@@ -1431,7 +1431,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/project-delegation-feedback.test.ts::a lead task that waits for its specialists names what it waits for instead of saying nobody started it`
 - Environment: Node test over LocalWorkspace.detail.
 - Known gaps: The live app run is recorded in ~/.muster-work/review/h1222-work/36-projects/REPORT.md.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/project-delegation-feedback.test.ts; exit 0; 7 passed, 0 failed, 0 skipped; commit 7c94fc6ba4525de85624f7a834bfdc6654864617
 
 <a id="mus-spec-12-1260g"></a>
 #### MUS-SPEC-12-1260G: Every team-chat turn is told to answer in its final message, so a plan-mode engine still replies and hands off
@@ -1442,7 +1442,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/project-delegation-feedback.test.ts::every team-chat turn is told to answer in its final message, so a read-only plan-mode engine still replies and hands off`
 - Environment: Node test over the group prompt builder and the team harness.
 - Known gaps: The live app run is recorded in ~/.muster-work/review/h1222-work/36-projects/REPORT.md.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/project-delegation-feedback.test.ts; exit 0; 7 passed, 0 failed, 0 skipped; commit 7c94fc6ba4525de85624f7a834bfdc6654864617
 
 <a id="mus-spec-12-1260h"></a>
 #### MUS-SPEC-12-1260H: The sidebar toggle and the Back/Forward buttons are never inside the window drag region, so a real click closes the sidebar
@@ -1453,4 +1453,4 @@ Boundaries:
 - Test: `packages/agent-app/tests/titlebar-drag-regions.test.ts::the sidebar toggle and the history buttons come after every drag strip, so the window drag cannot swallow their clicks`
 - Environment: Node source-order test over App.tsx. The real-window click cannot be sent through CDP, which ignores drag regions.
 - Known gaps: The live app run is recorded in ~/.muster-work/review/h1222-work/36-projects/REPORT.md.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/titlebar-drag-regions.test.ts; exit 0; 1 passed, 0 failed, 0 skipped; commit 7c94fc6ba4525de85624f7a834bfdc6654864617
