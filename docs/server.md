@@ -315,6 +315,19 @@ injected; each Ledger entry shows its hash and the previous one. Receipts writte
 database backup contains the chain, but verifying a signed chain after a restore needs the secret key and `keys/receipt-chain.keyed-from`
 (back it up with `keys/audit-chain.keyed-from`).
 
+**Worker sandbox.** A worker runs its one allowed command inside an operating-system sandbox. On macOS that is `sandbox-exec` with a generated
+deny-by-default profile; on Linux it is bubblewrap (`bwrap`, with user namespaces allowed). The command may read the system programs it needs
+and read and write its own task directory, and nothing else: not the person's home folder, not the server's keys or data folder, not another
+task's directory. It has no network unless the worker was started with `--allow-network`; `--read-path DIR` (repeatable) adds a read-only folder
+that the program needs, such as its own runtime. When no sandbox tool is usable (Windows, Linux without bubblewrap, or a worker already running
+inside another sandbox) the worker refuses every job and says why. The only way to run without one is the operator's explicit
+`--sandbox off` (or `MUSTER_WORKER_SANDBOX=off`): the worker logs a warning at start and Settings › Server › Readiness shows a warning naming it.
+Each worker reports its mode with every request; the server stores it and shows "Worker commands are sandboxed (macOS sandbox)" or the warning.
+The report is the worker's own word, so it is informational, not proof. A sandbox does not limit CPU, memory or disk used inside the task
+directory (the deadline and byte budget do), and on macOS the names and sizes of files outside the directory stay visible; their contents do not.
+Upgrade note: workers older than this release report nothing and show as a warning until they are updated; no migration step is needed (a
+nullable `sandbox` column is added on first start).
+
 **Crashed tickets.** A hosted ticket whose worker accepted it and then stopped reporting is handed out again, at most 3 runs in all, after
 30 seconds and then 120 seconds. Each retry is a line on the ticket thread with the reason. No retry happens while the project or the
 person is at their cap, the project or computer is paused, or the computer is revoked; the old run is fenced out. After the last run the

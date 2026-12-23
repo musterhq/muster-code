@@ -223,6 +223,12 @@ Boundaries:
 | [MUS-SPEC-13-1271B](13-muster-server.md#mus-spec-13-1271b) | Sub-cent cost is kept to the micro-dollar from the worker report to the Ledger, the project report and the spend total. | [`a sub-cent cost survives the receipt, the Ledger entry, the project cost report and the spend total`](../../../packages/server/tests/hosted-cost-precision-1271.test.ts) |
 | [MUS-SPEC-13-1272A](13-muster-server.md#mus-spec-13-1272a) | A person's dismissal of a hosted Inbox row is kept on the server, survives a new session, can be restored, and applies to nobody else. | [`a dismissed hosted Inbox row stays dismissed for that person across sessions, is restorable, and is not dismissed for anyone else`](../../../packages/server/tests/hosted-inbox-dismissals-1272.test.ts) |
 | [MUS-SPEC-13-1272B](13-muster-server.md#mus-spec-13-1272b) | A dismissed hosted Inbox row comes back when its ticket changes after the dismissal. | [`a dismissed row comes back when its ticket changes after the dismissal`](../../../packages/server/tests/hosted-inbox-dismissals-1272.test.ts) |
+| [MUS-SPEC-13-1274A](13-muster-server.md#mus-spec-13-1274a) | A worker command can use its own work directory and nothing else on the machine. | [`Worker sandbox: a command can use its own work directory and nothing else on the machine`](../../../packages/server/tests/worker-sandbox-1274.test.ts) |
+| [MUS-SPEC-13-1274B](13-muster-server.md#mus-spec-13-1274b) | A worker command has no network unless the operator allowed it for that command. | [`Worker sandbox: no network unless the operator allowed it for that command`](../../../packages/server/tests/worker-sandbox-1274.test.ts) |
+| [MUS-SPEC-13-1274C](13-muster-server.md#mus-spec-13-1274c) | With no usable sandbox a job is refused and never run bare; only an explicit off runs unsandboxed. | [`Worker sandbox: with no sandbox tool a job is refused, never run bare; only an explicit off runs unsandboxed`](../../../packages/server/tests/worker-sandbox-1274.test.ts) |
+| [MUS-SPEC-13-1274D](13-muster-server.md#mus-spec-13-1274d) | The macOS profile and the bubblewrap arguments are built from the work directory only. | [`Worker sandbox: the macOS profile and the bubblewrap arguments are built from the work directory only`](../../../packages/server/tests/worker-sandbox-1274.test.ts) |
+| [MUS-SPEC-13-1274E](13-muster-server.md#mus-spec-13-1274e) | The readiness check says how worker commands are confined, and warns when they are not. | [`Worker sandbox: the readiness check says how worker commands are confined, and warns when they are not`](../../../packages/server/tests/worker-sandbox-1274.test.ts) |
+| [MUS-SPEC-13-1274F](13-muster-server.md#mus-spec-13-1274f) | The mode a worker reports is stored, listed to administrators, and an unknown value is ignored. | [`Worker sandbox: the mode a worker reports is stored, listed to administrators, and an unknown value is ignored`](../../../packages/server/tests/worker-sandbox-1274.test.ts) |
 | [MUS-SPEC-13-1258A](13-muster-server.md#mus-spec-13-1258a) | Settings › Server: an administrator can run a readiness check that reports runtime, storage, owner, HTTPS, audit log, tool rules, channels, workers and backups, each as ok, warn or fail with a plain sentence. | [`Readiness: an administrator gets one ok, warn or fail line for runtime, storage, owner, HTTPS, audit log, tool rules, channels, workers and backups`](../../../packages/server/tests/readiness-1258.test.ts) |
 | [MUS-SPEC-13-1258B](13-muster-server.md#mus-spec-13-1258b) | Members and viewers cannot run the readiness check. | [`Readiness: members and viewers are refused`](../../../packages/server/tests/readiness-1258.test.ts) |
 | [MUS-SPEC-13-1258C](13-muster-server.md#mus-spec-13-1258c) | The readiness answer carries no file path, key, token or connector secret. | [`Readiness: the answer carries no file path, key, token or secret`](../../../packages/server/tests/readiness-1258.test.ts) |
@@ -2744,3 +2750,69 @@ Boundaries:
 - Environment: The pure decision function; no database.
 - Known gaps: None known.
 - Evidence: local; tests/hosted-inbox-dismissals-1272.test.ts (pure function); exit 0; 1 passed, 0 failed, 0 skipped; commit d0cda14ee6e86f63fe08f58dc9bb15e72e6e2514
+
+<a id="mus-spec-13-1274a"></a>
+#### MUS-SPEC-13-1274A: A worker command can use its own work directory and nothing else on the machine
+
+- Precondition: A real worker command under the OS sandbox of this machine, with a canary file and another task's directory next to its work directory.
+- Action: The command writes and reads a file in its work directory, then tries to write outside it, read the canary, read another task's directory, list the home folder and climb out with `..`.
+- Expected result: Writing and reading inside works and the file is really there. Every attempt outside fails and nothing is written or leaked.
+- Test: `packages/server/tests/worker-sandbox-1274.test.ts::Worker sandbox: a command can use its own work directory and nothing else on the machine`
+- Environment: macOS with /usr/bin/sandbox-exec (or Linux with bwrap when MUSTER_TEST_SANDBOX is set). Skipped elsewhere.
+- Known gaps: Linux bubblewrap is not run on a Mac; its argument list is checked in 13-1274D.
+- Evidence: local; tests/worker-sandbox-1274.test.ts (macOS 27.2, real sandbox-exec); exit 0; 6 passed, 0 failed, 0 skipped; commit 632365e75101d18056e0284d94704cb2b6fa81a7
+
+<a id="mus-spec-13-1274b"></a>
+#### MUS-SPEC-13-1274B: A worker command has no network unless the operator allowed it for that command
+
+- Precondition: A local TCP listener started by the test and a worker command that connects to it.
+- Action: Run the connection with network not allowed, then with network allowed.
+- Expected result: Not allowed: the connection fails and the listener never sees it. Allowed: the same connection succeeds.
+- Test: `packages/server/tests/worker-sandbox-1274.test.ts::Worker sandbox: no network unless the operator allowed it for that command`
+- Environment: As 13-1274A.
+- Known gaps: None known.
+- Evidence: local; tests/worker-sandbox-1274.test.ts (macOS 27.2, real sandbox-exec); exit 0; 6 passed, 0 failed, 0 skipped; commit 632365e75101d18056e0284d94704cb2b6fa81a7
+
+<a id="mus-spec-13-1274c"></a>
+#### MUS-SPEC-13-1274C: With no usable sandbox a job is refused and never run bare; only an explicit off runs unsandboxed
+
+- Precondition: A machine with no sandbox tool (Linux without bwrap, or Windows), and a worker set to off.
+- Action: Run a command that would create a marker file.
+- Expected result: The job is refused with a reason that names `--sandbox off`, and the marker is not created. With off chosen the command runs as before.
+- Test: `packages/server/tests/worker-sandbox-1274.test.ts::Worker sandbox: with no sandbox tool a job is refused, never run bare; only an explicit off runs unsandboxed`
+- Environment: Any machine; the platform is simulated for the lookup, the executor is real.
+- Known gaps: None known.
+- Evidence: local; tests/worker-sandbox-1274.test.ts (local, any OS); exit 0; 6 passed, 0 failed, 0 skipped; commit 632365e75101d18056e0284d94704cb2b6fa81a7
+
+<a id="mus-spec-13-1274d"></a>
+#### MUS-SPEC-13-1274D: The macOS profile and the bubblewrap arguments are built from the work directory only
+
+- Precondition: A work directory whose path has a space and a non-ASCII character.
+- Action: Build the profile and the bubblewrap arguments with and without network, and with a path that tries to close the profile string.
+- Expected result: Deny by default, network denied unless allowed, only the work directory writable, no home directory mounted, `--die-with-parent`, `--unshare-net` unless allowed; an unsafe path is refused and cannot add a rule.
+- Test: `packages/server/tests/worker-sandbox-1274.test.ts::Worker sandbox: the macOS profile and the bubblewrap arguments are built from the work directory only`
+- Environment: Pure functions; no sandbox tool needed.
+- Known gaps: The Linux arguments are checked here but were not run against a real bwrap on this Mac.
+- Evidence: local; tests/worker-sandbox-1274.test.ts (local, any OS); exit 0; 6 passed, 0 failed, 0 skipped; commit 632365e75101d18056e0284d94704cb2b6fa81a7
+
+<a id="mus-spec-13-1274e"></a>
+#### MUS-SPEC-13-1274E: The readiness check says how worker commands are confined, and warns when they are not
+
+- Precondition: Workers reporting macos, bwrap, off, unavailable or nothing.
+- Action: Build the readiness report.
+- Expected result: All confined: ok, "Worker commands are sandboxed (macOS sandbox, ...)". Any off: warn naming the worker and that it runs without a sandbox. Any that reported nothing or unavailable: warn. No live worker or no worker storage: no line.
+- Test: `packages/server/tests/worker-sandbox-1274.test.ts::Worker sandbox: the readiness check says how worker commands are confined, and warns when they are not`
+- Environment: Pure builder; no server.
+- Known gaps: None known.
+- Evidence: local; tests/worker-sandbox-1274.test.ts (local, any OS); exit 0; 6 passed, 0 failed, 0 skipped; commit 632365e75101d18056e0284d94704cb2b6fa81a7
+
+<a id="mus-spec-13-1274f"></a>
+#### MUS-SPEC-13-1274F: The mode a worker reports is stored, listed to administrators, and an unknown value is ignored
+
+- Precondition: A real PostgreSQL cluster and a real worker gateway.
+- Action: A worker calls with the sandbox header: none, macos, off, then a hostile string.
+- Expected result: Nothing is stored until reported; a change is stored at once; a value that is not a known mode is ignored; a call without the header keeps the last value; the worker list shows it.
+- Test: `packages/server/tests/worker-sandbox-1274.test.ts::Worker sandbox: the mode a worker reports is stored, listed to administrators, and an unknown value is ignored`
+- Environment: As the worker harness (PostgreSQL 14).
+- Known gaps: The value is self-reported by the worker.
+- Evidence: local; tests/worker-sandbox-1274.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 6 passed, 0 failed, 0 skipped; commit 632365e75101d18056e0284d94704cb2b6fa81a7
