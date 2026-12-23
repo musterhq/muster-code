@@ -321,7 +321,7 @@ Boundaries:
 - Test: `packages/server/tests/hindsight-live.test.ts::hosted memory against a real Hindsight: retain, recall, per-person privacy, organisation default and workspace override`
 - Environment: Node test runner with `HINDSIGHT_LIVE_URL`; skipped without it. Real Hindsight 1.4.1, local embeddings and reranker; temporary SQLite.
 - Known gaps: Retain uses chunk extraction, so facts are not model-extracted and `reflect`, observations and consolidation are not exercised. One server, no auth key, no restart of the engine mid-run. Not a production deployment.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/server && HINDSIGHT_LIVE_URL=<throwaway Hindsight 1.4.1> node --experimental-transform-types --test --test-concurrency=1 tests/hindsight-live.test.ts; exit 0; 1 passed, 0 failed, 0 skipped; commit 037ecd8a349ac7ce9d8ca3d0c0b4308e7d2753c4
 
 <a id="mus-spec-11-1261b"></a>
 #### MUS-SPEC-11-1261B: a person with no saved memory is not a failed engine
@@ -332,4 +332,4 @@ Boundaries:
 - Test: `packages/agent-app/tests/hindsight-service.test.ts::recall on a bank nobody has written to is an empty memory, not a failed connection`
 - Environment: Node test runner; stub client.
 - Known gaps: Only recall treats a missing bank as empty. Reflect on a missing bank still fails.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test tests/hindsight-service.test.ts; exit 0; 11 passed, 0 failed, 0 skipped; commit 037ecd8a349ac7ce9d8ca3d0c0b4308e7d2753c4
