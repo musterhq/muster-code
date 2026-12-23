@@ -9,11 +9,11 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { WorkspaceRow, WorkspaceSnapshot } from '../../shared/domains/paperclip-protocol';
 import { samePath } from '../../shared/path-normalize';
 import { OUTPUT_KINDS, OUTPUT_STATUS_LABEL, OUTPUT_STATUSES, type OutputKind, type OutputStatus } from '../../shared/domains/work-protocol';
-import { filterOutputs, outputItems, type OutputItem } from '../outputsModel';
+import { fileSizeLabel, filterOutputs, outputItems, shortSha, type OutputItem } from '../outputsModel';
 import { invoke } from '../bridge';
 import { agoLabel, exactTime } from '../relativeTime';
 import { closeSettings, notifyError, notifySuccess, openFile, openPullRequestTab } from '../store';
-import type { ServerOutputFile } from '../../shared/domains/paperclip-protocol';
+import type { HostedFileRef, ServerOutputFile } from '../../shared/domains/paperclip-protocol';
 import { cleanIpcError } from './resourceErrors';
 import { ServerOutputViewer } from './ServerOutputViewer';
 import { useStore } from '../useStore';
@@ -54,7 +54,16 @@ export function OutputsPanel({ snapshot, projectId, local, nav }: { snapshot: Wo
     catch (cause) { notifyError(cause); } finally { setBusy(null); }
   };
   // A server output has no folder here: Muster fetches it (or finds the same file in the Work locally folder) and shows it.
-  const [loading, setLoading] = useState<string | null>(null), [failed, setFailed] = useState<Record<string, string>>({}), [viewing, setViewing] = useState<{ item: OutputItem; file: ServerOutputFile } | null>(null);
+  const [loading, setLoading] = useState<string | null>(null), [failed, setFailed] = useState<Record<string, string>>({}), [viewing, setViewing] = useState<{ item: OutputItem; file: ServerOutputFile; hosted?: { id: string; sha256: string } } | null>(null);
+  // A file a hosted worker attached to a ticket: downloaded with this sign-in, checked against its SHA-256, then shown here or saved into Downloads.
+  const openHosted = async (i: OutputItem, f: HostedFileRef) => {
+    if (loading) return;
+    setLoading(f.id); setFailed(m => { const { [f.id]: _gone, ...rest } = m; return rest; });
+    try { const file = await invoke('paperclip.file.fetch', { id: f.id, sha256: f.sha256 }); setViewing({ item: { ...i, title: f.name }, file, hosted: { id: f.id, sha256: f.sha256 } }); }
+    catch (cause) { setFailed(m => ({ ...m, [f.id]: cleanIpcError(cause) })); }
+    finally { setLoading(null); }
+  };
+  const saveHosted = (f: HostedFileRef) => void invoke('paperclip.file.save', { id: f.id, sha256: f.sha256 }).then(r => { if (r.saved) notifySuccess(`Saved “${r.fileName}” to Downloads.`); }, cause => setFailed(m => ({ ...m, [f.id]: cleanIpcError(cause) })));
   const openServer = async (i: OutputItem) => {
     if (loading) return;
     setLoading(i.id); setFailed(f => { const { [i.id]: _gone, ...rest } = f; return rest; });
@@ -124,6 +133,17 @@ export function OutputsPanel({ snapshot, projectId, local, nav }: { snapshot: Wo
               {i.at && <span className="ws-row-age" title={exactTime(i.at)}>{agoLabel(i.at)}</span>}
             </div>
             {failed[i.id] && <p className="work-output-error" role="alert">{failed[i.id]}</p>}
+            {i.files.length > 0 && <ul className="work-files" aria-label={`Files from ${i.title}`}>{i.files.map(f => <li key={f.id} className="work-file" data-state={f.state}>
+              <FileText size={13} aria-hidden={true}/>
+              <span className="work-file-name" title={f.name}>{f.name}</span>
+              <span className="work-file-meta">{fileSizeLabel(f.size)} · <span title={f.sha256}>sha {shortSha(f.sha256)}</span></span>
+              {f.state === 'stored' && <>
+                <button type="button" className="settings-button secondary" aria-label={`Open ${f.name}`} disabled={loading === f.id} onClick={() => void openHosted(i, f)}>Open</button>
+                <button type="button" className="settings-button secondary" aria-label={`Save ${f.name} to Downloads`} onClick={() => saveHosted(f)}><Download size={13}/>Save</button></>}
+              {f.state === 'too-large' && <span className="ws-chip" data-tone="warn" title="The worker's file was over 10 MB, so the server did not keep it.">Too large, not kept</span>}
+              {f.state === 'removed' && <span className="ws-chip" data-tone="faint" title="A person removed this file from the server.">Removed</span>}
+              {failed[f.id] && <span className="work-output-error" role="alert">{failed[f.id]}</span>}
+            </li>)}</ul>}
             {st?.status === 'changes_requested' && st.note && <p className="work-output-note"><strong>Changes requested:</strong> {st.note}</p>}
             {asking === i.id && <form className="work-comment-form" onSubmit={e => { e.preventDefault(); void setState(i, 'changes_requested', note.trim()); }}>
               <textarea className="work-comment-text" aria-label={`What should change in ${i.title}?`} rows={2} placeholder="What should change? The owner receives this note." value={note} onChange={e => setNote(e.target.value)} autoFocus/>
@@ -132,7 +152,7 @@ export function OutputsPanel({ snapshot, projectId, local, nav }: { snapshot: Wo
           </li>;
         })}</ul>
       </div>)}
-    {viewing && <ServerOutputViewer title={viewing.item.title} file={viewing.file} serverUrl={viewing.item.output?.href ?? null} projectId={projectId} outputId={viewing.item.id} onClose={() => setViewing(null)}/>}
+    {viewing && <ServerOutputViewer title={viewing.item.title} file={viewing.file} serverUrl={viewing.item.output?.href ?? null} projectId={projectId} outputId={viewing.item.id} {...(viewing.hosted ? { hosted: viewing.hosted } : {})} onClose={() => setViewing(null)}/>}
     {shown.length > CAP && !more && <button type="button" className="ws-link" onClick={() => setMore(true)}>Show {shown.length - CAP} more</button>}
   </section>;
 }

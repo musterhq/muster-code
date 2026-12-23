@@ -34,6 +34,7 @@ export const split = new Set([
   'nav-components',
   'org-components',
   'server-outputs-dom',
+  'hosted-files-dom',
   'git-commit-actions-409-dom',
   'chat-polish-dom',
   'device-noun-dom-win32',

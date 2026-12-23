@@ -41,7 +41,7 @@ export function ServerOutputContents({ file }: { file: ServerOutputFile }): Reac
   </>;
 }
 
-export function ServerOutputViewer({ title, file, serverUrl, projectId, outputId, onClose }: { title: string; file: ServerOutputFile; serverUrl: string | null; projectId: string; outputId: string; onClose: () => void }): React.ReactElement {
+export function ServerOutputViewer({ title, file, serverUrl, projectId, outputId, hosted, onClose }: { title: string; file: ServerOutputFile; serverUrl: string | null; projectId: string; outputId: string; /** A file a hosted worker attached: Download… saves it into Downloads (checked against its SHA-256) and shows it there. */ hosted?: { id: string; sha256: string }; onClose: () => void }): React.ReactElement {
   const [note, setNote] = useState('');
   return <Dialog.Root open onOpenChange={next => { if (!next) onClose(); }}>
     <Dialog.Portal>
@@ -50,7 +50,7 @@ export function ServerOutputViewer({ title, file, serverUrl, projectId, outputId
         <div className="file-dialog-heading">
           <Dialog.Title className="artifact-viewer-title"><FileText size={14} aria-hidden="true"/><span title={title}>{title}</span></Dialog.Title>
           <span className="server-output-actions">
-          <button type="button" className="icon-button" aria-label={`Download ${title}`} title="Download…" onClick={() => void invoke('paperclip.output.save', { id: outputId, projectId }).then(r => setNote(r.saved ? `Saved ${r.fileName}.` : ''), e => setNote(cleanIpcError(e)))}><Download size={14}/></button>
+          <button type="button" className="icon-button" aria-label={`Download ${title}`} title="Download…" onClick={() => void (hosted ? invoke('paperclip.file.save', { id: hosted.id, sha256: hosted.sha256 }) : invoke('paperclip.output.save', { id: outputId, projectId })).then(r => setNote(r.saved ? `Saved ${r.fileName}.` : ''), e => setNote(cleanIpcError(e)))}><Download size={14}/></button>
           {serverUrl && <button type="button" className="icon-button" aria-label={`Open ${title} on server`} title="Open on server" onClick={() => void invoke('link.open', { url: serverUrl }).catch(() => undefined)}><ExternalLink size={14}/></button>}
           <Dialog.Close className="artifact-viewer-close" aria-label="Close"><X size={14}/></Dialog.Close>
           </span>

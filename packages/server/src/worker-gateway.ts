@@ -2,6 +2,8 @@ import type http from 'node:http';
 import { PolicyError } from './policy.ts';
 import type { HostedWorkers } from './store/hosted-workers.ts';
 import type { CredentialDoorGuard } from './abuse-guard.ts';
+import type { Principal } from './auth/accounts.ts';
+import { MAX_OUTPUT_BYTES } from './store/hosted-outputs.ts';
 
 /**
  * POST /worker/v1/rpc: the only door a worker credential opens. It reads the Authorization bearer header and nothing else (no
@@ -21,7 +23,9 @@ export interface DoorLock { guard: CredentialDoorGuard; source(): string }
 export async function workerGateway(workers: HostedWorkers | undefined, req: http.IncomingMessage, res: http.ServerResponse, lock?: DoorLock): Promise<void> {
   try {
     if (!workers) return send(res, 404, { ok: false, error: 'Workers need PostgreSQL task storage.', code: 'unsupported' });
-    if (req.method !== 'POST' || new URL(req.url ?? '/', 'http://local').pathname !== '/worker/v1/rpc') return send(res, 404, { ok: false, error: 'Not found.', code: 'not-found' });
+    const url = new URL(req.url ?? '/', 'http://local');
+    const upload = url.pathname === '/worker/v1/output';
+    if (req.method !== 'POST' || (url.pathname !== '/worker/v1/rpc' && !upload)) return send(res, 404, { ok: false, error: 'Not found.', code: 'not-found' });
     const auth = req.headers.authorization;
     const token = typeof auth === 'string' && /^Bearer\s+/i.test(auth) ? auth.replace(/^Bearer\s+/i, '').trim() : '';
     const principal = token ? await workers.authenticate(token, req.headers['x-muster-worker-sandbox']) : null;
@@ -31,6 +35,7 @@ export async function workerGateway(workers: HostedWorkers | undefined, req: htt
         : send(res, 401, { ok: false, error: 'Worker credential is not valid.', code: 'auth' });
     }
     lock?.guard.accepted('worker', lock.source(), token);
+    if (upload) return await attach(workers, principal, url, req, res);
     if (!String(req.headers['content-type'] ?? '').startsWith('application/json')) throw new PolicyError('Send JSON.', 415, 'bad-input');
     let size = 0; const chunks: Buffer[] = [];
     for await (const chunk of req) { size += (chunk as Buffer).length; if (size > MAX_BODY) throw new PolicyError('Request body too large.', 413, 'too-large'); chunks.push(chunk as Buffer); }
@@ -43,4 +48,21 @@ export async function workerGateway(workers: HostedWorkers | undefined, req: htt
     // Never echo driver or stack details to a worker.
     return send(res, 500, { ok: false, error: 'Worker request failed.', code: 'internal' });
   }
+}
+
+/** POST /worker/v1/output?projectId&taskId&revision&leaseId&requestId&name[&sha256][&tooLarge=1&size=N]: the raw bytes of one file. The body is read only up to the limit. */
+async function attach(workers: HostedWorkers, principal: Principal, url: URL, req: http.IncomingMessage, res: http.ServerResponse) {
+  const q = (key: string) => url.searchParams.get(key) ?? '';
+  const tooLarge = q('tooLarge') === '1';
+  const chunks: Buffer[] = []; let size = 0;
+  if (!tooLarge) {
+    for await (const chunk of req) {
+      size += (chunk as Buffer).length;
+      if (size > MAX_OUTPUT_BYTES) { req.resume(); throw new PolicyError(`A file may be at most ${MAX_OUTPUT_BYTES / 1024 / 1024} MB.`, 413, 'too-large'); }
+      chunks.push(chunk as Buffer);
+    }
+  }
+  const file = await workers.attachFile(principal, { projectId: q('projectId'), taskId: q('taskId'), revision: Number(q('revision')), leaseId: q('leaseId'), requestId: q('requestId'), name: q('name'),
+    ...(q('sha256') ? { sha256: q('sha256') } : {}), ...(tooLarge ? { tooLarge: true, size: Number(q('size')) } : {}) }, Buffer.concat(chunks));
+  return send(res, 200, { ok: true, value: file });
 }

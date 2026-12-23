@@ -198,6 +198,33 @@ export async function workspaceReview(projectId:string,taskId:string):Promise<Wo
     ...(stage.feedback?{feedback:bounded(stage.feedback,500)}:{}),...(last?{lastDecision:bounded(last.by+' · '+(last.decision==='approved'?'Approved':'Changes requested')+(last.note?' · '+last.note:''),500)}:{})}:undefined,
     evidence:{summary,files,tests}};
 }
+/** A file a hosted worker handed in with a ticket's result. Never the bytes: the phone opens or saves it through a one-use link. */
+export interface WorkspaceFile {id:string;name:string;size:number;sha256:string;state:'stored'|'too-large'|'removed'}
+const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+export async function workspaceFiles(projectId:string,taskId:string):Promise<WorkspaceFile[]>{
+  scoped(projectId,taskId);
+  const listed=await rpc<any>('paperclip.list',{kind:'artifacts'});
+  const out:WorkspaceFile[]=[];
+  for(const row of Array.isArray(listed?.rows)?listed.rows:[]){
+    if(row?.projectId!==projectId||row?.taskId!==taskId)continue;
+    for(const f of Array.isArray(row.files)?row.files:[]){
+      if(out.length>=25)break;
+      if(typeof f?.id!=='string'||!UUID.test(f.id)||typeof f.name!=='string'||!/^[0-9a-f]{64}$/.test(f.sha256??'')||!(f.state==='stored'||f.state==='too-large'||f.state==='removed'))continue;
+      out.push({id:f.id,name:bounded(f.name,200),size:count(f.size,1e12),sha256:f.sha256,state:f.state});
+    }
+  }
+  return out;
+}
+/** The address that downloads one file once: made by the server for this signed-in person, valid for about a minute, and joined to the
+ *  server address the person already signed in to (never to anything the response names). Opening it in the system browser saves the file. */
+export async function hostedFileLink(id:string):Promise<string>{
+  if(!UUID.test(id))throw new Error('Invalid file.');
+  const s=await current();if(!s)throw new HostedClientError('Hosted assistant is signed out.',undefined,'auth');
+  const made=await rpc<{path?:unknown}>('server.output.link',{id});
+  const path=typeof made?.path==='string'?made.path:'';
+  if(!new RegExp('^/api/outputs/'+id+'\\?link=ol_[A-Za-z0-9_-]{43}$').test(path))throw new HostedClientError('The server did not return a valid download link.');
+  return s.origin.replace(/\/+$/,'')+path;
+}
 /** Re-reads the review first: a decision is only sent for the review the person was looking at. */
 export async function decideWorkspaceReview(projectId:string,taskId:string,input:{decision:'approve'|'request_changes';note:string;freshness:string}):Promise<void>{
   scoped(projectId,taskId);

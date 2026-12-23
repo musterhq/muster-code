@@ -2,7 +2,7 @@
  *  A workspace is a server project. Work appears on its tickets as Progress, Evidence and Review; there is no runs screen.
  *  Everything goes through existing server commands, and the server decides what this person may see or do. */
 import {useCallback,useEffect,useRef,useState} from 'react';
-import {ActivityIndicator,AppState,KeyboardAvoidingView,Platform,Pressable,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
+import {ActivityIndicator,AppState,KeyboardAvoidingView,Linking,Platform,Pressable,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
 import {useAdaptiveFrame} from '../adaptiveFrame';
 import {Button} from '../components/Button';
 import {Icon} from '../components/Icon';
@@ -45,6 +45,7 @@ function Offline({onRetry}:{onRetry():void}){
 }
 
 const MAX_FILES=20;
+const sizeLabel=(bytes:number)=>bytes<1024?bytes+' B':bytes<1048576?(bytes/1024).toFixed(bytes<10240?1:0)+' KB':(bytes/1048576).toFixed(1)+' MB';
 const isAuth=(failure:unknown)=>(failure as {code?:string}|null)?.code==='auth';
 
 /** `loading` and `none` (no access, or access ended) both mean no composer and no review controls. */
@@ -144,12 +145,30 @@ function Detail({projectId,ticket,access,offline,onChanged,onRevoked}:{projectId
   const s=useStyles(),c=useTheme();
   const [data,setData]=useState<client.WorkspaceReview|null>(null),[note,setNote]=useState(''),[confirming,setConfirming]=useState(false),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[tick,setTick]=useState(0);
   const pending=useRef(false);
+  const [files,setFiles]=useState<client.WorkspaceFile[]>([]),[fileNote,setFileNote]=useState(''),[opening,setOpening]=useState<string|null>(null);
   const load=useCallback(()=>setTick(n=>n+1),[]);
   useEffect(()=>{
     let live=true;
     client.workspaceReview(projectId,ticket.id).then(v=>{if(live)setData(v);},failure=>{if(!live)return;if(isAuth(failure))onRevoked();else setMessage('Could not load this ticket. Check your connection and reopen it.');});
     return()=>{live=false;};
   },[projectId,ticket.id,ticket.revision,tick]);
+  // Files are listed apart from the review: a ticket without any, or a server that cannot list them, still shows its evidence and review.
+  useEffect(()=>{
+    let live=true;
+    client.workspaceFiles(projectId,ticket.id).then(v=>{if(live)setFiles(v);},failure=>{if(live&&isAuth(failure))onRevoked();});
+    return()=>{live=false;};
+  },[projectId,ticket.id,ticket.revision,tick]);
+  /** The server makes a one-use link for this person; the system browser downloads it, which is the phone's own save and share flow. */
+  async function openFile(file:client.WorkspaceFile){
+    if(opening||offline)return;
+    setOpening(file.id);setFileNote('');
+    try{await Linking.openURL(await client.hostedFileLink(file.id));}
+    catch(failure){
+      if(isAuth(failure)){onRevoked();return;}
+      setFileNote((failure as {status?:number}|null)?.status===404?'This file is no longer available.':'Could not open this file. Check your connection and try again.');
+      load();
+    }finally{setOpening(null);}
+  }
   async function decide(decision:'approve'|'request_changes'){
     const review=data?.review;
     if(!review||pending.current||offline||!canAct(access))return;
@@ -177,6 +196,17 @@ function Detail({projectId,ticket,access,offline,onChanged,onRevoked}:{projectId
       {data.evidence.files.slice(0,MAX_FILES).map(f=><Text key={f.path} numberOfLines={1} ellipsizeMode="middle" style={s.file}>{f.path}</Text>)}
       {data.evidence.files.length>MAX_FILES?<Text style={s.muted}>and {data.evidence.files.length-MAX_FILES} more</Text>:null}
     </>:<Text style={s.muted}>No evidence recorded yet.</Text>}
+    {files.length?<>
+      <Text style={s.label}>Files</Text>
+      {files.map(f=><View key={f.id} style={s.fileRow}>
+        <View style={{flex:1}}>
+          <Text numberOfLines={1} ellipsizeMode="middle" style={s.file}>{f.name}</Text>
+          <Text style={s.muted}>{f.state==='stored'?sizeLabel(f.size)+' · sha '+f.sha256.slice(0,12):f.state==='too-large'?'Too large, not kept ('+sizeLabel(f.size)+')':'Removed'}</Text>
+        </View>
+        {f.state==='stored'?<Button label="Open or save" small kind="tint" disabled={offline||opening!==null} busy={opening===f.id} onPress={()=>void openFile(f)}/>:null}
+      </View>)}
+      {fileNote?<Text accessibilityRole="alert" style={s.error}>{fileNote}</Text>:null}
+    </>:null}
     <Text style={s.label}>Review</Text>
     {!review?<Text style={s.muted}>Nothing is waiting on you here.</Text>
       :unknown?<Text style={s.muted}>Checking your access…</Text>
@@ -204,7 +234,7 @@ const useStyles=themed(c=>StyleSheet.create({
   notice:{flexDirection:'row',alignItems:'center',gap:space.m,backgroundColor:c.surface,borderRadius:radius.well,padding:space.m},
   ticket:{flexDirection:'row',alignItems:'center',gap:space.m,backgroundColor:c.surface,borderRadius:radius.well,padding:space.l,minHeight:56},dot:{width:8,height:8,borderRadius:4},
   detail:{backgroundColor:c.raised,borderRadius:radius.well,padding:space.l,gap:space.s},label:{...type.footnote,color:c.muted,fontWeight:'600',marginTop:space.s},
-  file:{...type.code,color:c.text},note:{...type.body,color:c.text,backgroundColor:c.surface,borderRadius:radius.well,padding:space.m,minHeight:72,textAlignVertical:'top'},
+  file:{...type.code,color:c.text},fileRow:{flexDirection:'row',alignItems:'center',gap:space.m},note:{...type.body,color:c.text,backgroundColor:c.surface,borderRadius:radius.well,padding:space.m,minHeight:72,textAlignVertical:'top'},
   composer:{flexDirection:'row',alignItems:'flex-end',gap:space.s,backgroundColor:c.surface,borderRadius:26,margin:space.m,padding:7},
   input:{flex:1,...type.body,color:c.text,padding:10,maxHeight:140},send:{width:44,height:44,borderRadius:22,backgroundColor:c.text,alignItems:'center',justifyContent:'center'},
 }));

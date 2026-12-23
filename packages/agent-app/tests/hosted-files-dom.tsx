@@ -1,0 +1,111 @@
+// DOM checks for hosted worker files: a ticket's Outputs row lists each file a hosted worker attached (name, size, short SHA-256) with Open and
+// Save, a "too large, not kept" and a "removed" state with no actions, and an honest sentence when the server refuses or the checksum fails.
+// Never pass DOM nodes to assert.equal (util.inspect walks the linkedom graph); compare strings, counts and booleans.
+import {createRequire} from 'node:module';
+import assert from 'node:assert/strict';
+import {check} from './dom-check.ts';
+import {setTimeout as delay} from 'node:timers/promises';
+const require=createRequire(import.meta.url);
+const {parseHTML}=require('linkedom');
+const {window}=parseHTML('<html><body><div id="root"></div></body></html>');
+window.document.oninput=null;
+Object.assign(globalThis,{window,document:window.document,HTMLElement:window.HTMLElement,Element:window.Element,Node:window.Node,localStorage:{getItem(){return null},setItem(){}},requestAnimationFrame:(cb:any)=>setTimeout(cb,0),cancelAnimationFrame:clearTimeout,ResizeObserver:class{observe(){}unobserve(){}disconnect(){}},
+  getComputedStyle:()=>({getPropertyValue:()=>'',display:'block',transitionDuration:'0s',transitionDelay:'0s',animationName:'none'}),URL:Object.assign(URL,{createObjectURL:()=>'blob:x',revokeObjectURL(){}})});
+(window.HTMLElement.prototype as any).attachEvent=function(){};(window.HTMLElement.prototype as any).detachEvent=function(){};
+(window.HTMLElement.prototype as any).getBoundingClientRect=function(){return {x:0,y:0,top:0,left:0,right:1000,bottom:800,width:1000,height:800};};
+for(const [key,value] of [['offsetHeight',800],['offsetWidth',1000],['scrollHeight',1600],['clientHeight',800],['scrollWidth',1000],['clientWidth',1000]] as const)Object.defineProperty(window.HTMLElement.prototype,key,{configurable:true,get(){return value;}});
+Object.defineProperty(window.document,'visibilityState',{get(){return 'visible';}});
+(window as any).open=()=>null;
+
+
+const now=new Date().toISOString();
+const calls:{command:string;input:any}[]=[];
+const last=(command:string)=>calls.filter(c=>c.command===command).at(-1);
+const count=(command:string)=>calls.filter(c=>c.command===command).length;
+const SHA1='a'.repeat(64),SHA2='b'.repeat(64),SHA3='c'.repeat(64),SHA4='d'.repeat(64);
+const F1='11111111-1111-4111-8111-111111111111',F2='22222222-2222-4222-8222-222222222222',F3='33333333-3333-4333-8333-333333333333',F4='44444444-4444-4444-8444-444444444444';
+const files=[
+  {id:F1,name:'outputs/report.csv',size:2048,sha256:SHA1,contentType:'text/csv',state:'stored',at:now},
+  {id:F2,name:'summary.pdf',size:3.5*1048576,sha256:SHA2,contentType:'application/pdf',state:'stored',at:now},
+  {id:F3,name:'dump.zip',size:42*1048576,sha256:SHA3,contentType:'application/zip',state:'too-large',at:now},
+  {id:F4,name:'old.txt',size:10,sha256:SHA4,contentType:'text/plain',state:'removed',at:now},
+];
+const rows:any[]=[{id:'task:t-1',title:'Invoice batch',detail:'MUS-1 · done',status:'done',at:now,source:'paperclip',projectId:'p-srv',taskId:'i-1',files}];
+const behaviour:{fetch:(input:any)=>Promise<any>;save:(input:any)=>Promise<any>}={
+  fetch:async input=>({kind:'cached',id:input.id,name:'report.csv',path:'/data/server-outputs/a/b/report.csv',mime:'text/csv',size:2048}),
+  save:async()=>({saved:true,fileName:'report.csv'}),
+};
+window.muster={subscribe(){return()=>{}},async invoke(command:string,input:any){calls.push({command,input});
+ switch(command){
+  case 'paperclip.list':return {kind:'artifacts',rows,note:''};
+  case 'paperclip.file.fetch':return behaviour.fetch(input);
+  case 'paperclip.file.save':return behaviour.save(input);
+  case 'paperclip.output.preview':return {kind:'text',name:'report.csv',mime:'text/csv',size:2048,text:'sku,qty\nA1,3\n'};
+  case 'work.outputs.state':return {states:{},seenAt:null,pullRequests:[]};
+  case 'app.snapshot':return {folders:[],chats:[],projects:[],version:1};
+  default:return {};
+ }
+}} as any;
+const React=await import('react');
+const {createRoot}=await import('react-dom/client');
+const store=await import('../src/renderer/store');
+await store.boot();
+const {OutputsPanel}=await import('../src/renderer/components/WorkOutputs');
+const errors:unknown[]=[];
+const root=createRoot(document.getElementById('root')!,{onUncaughtError:e=>errors.push(e),onRecoverableError:e=>errors.push(e)});
+const text=()=>document.body.textContent??'';
+let inflight=0;const realInvoke=window.muster.invoke.bind(window.muster);window.muster.invoke=async(command:string,input:any)=>{inflight++;try{return await realInvoke(command,input);}finally{inflight--;}};
+const quiet=async()=>{let before='',still=0;for(let i=0;i<75&&still<3;i++){await delay(40);const now=document.body.textContent??'';still=inflight===0&&now===before?still+1:0;before=now;}};
+const click=async(el:Element|null|undefined,ms=40)=>{assert.ok(el,'element to click');(el as any).dispatchEvent(new window.Event('click',{bubbles:true,cancelable:true}));await delay(ms);await quiet();};
+const byLabel=(label:RegExp)=>[...document.querySelectorAll('button')].find(b=>label.test(b.getAttribute('aria-label')??'')||label.test(b.textContent??''));
+const show=async(node:React.ReactNode,ms=60)=>{root.render(<>{node}</>);await delay(ms);await quiet();};
+const nav={onOpenTask(){},onOpenAgent(){},onOpenChat(){}};
+const snap:any={paperclip:null,tasks:[{id:'i-1',key:'MUS-1',title:'Invoice batch',status:'done'}],agents:[],projects:[],goals:[],runs:[],inbox:[],counts:{liveRuns:0,inbox:0,failedRuns:0,openTasks:0},fetchedAt:'1'};
+const items=()=>[...document.querySelectorAll('.work-file')];
+
+// Spec: MUS-SPEC-13-1275H (docs/spec/clauses/13-muster-server.md#mus-spec-13-1275h)
+await check('Hosted files: a ticket lists each worker file with size and checksum, opens and saves checked copies, and shows too-large and removed files without actions', async () => {
+await show(<OutputsPanel snapshot={snap} projectId="p-srv" local={false} nav={nav}/>,200);
+assert.equal(items().length,4,'all four files are listed');
+const first=items()[0]!.textContent!;
+assert.match(first,/outputs\/report\.csv/);assert.match(first,/2 KB/);assert.match(first,/sha aaaaaaaaaaaa/);
+assert.match(items()[1]!.textContent!,/3\.5 MB/);
+assert.equal(document.querySelector('.work-file-meta [title]')!.getAttribute('title'),SHA1,'the full checksum is in the tooltip');
+
+// Too large and removed: a state, and no way to open or save what is not there.
+const [,,big,gone]=items();
+assert.match(big!.textContent!,/Too large, not kept/);assert.match(gone!.textContent!,/Removed/);
+assert.equal(big!.querySelectorAll('button').length,0,'a file that was not kept has no actions');assert.equal(gone!.querySelectorAll('button').length,0,'a removed file has no actions');
+assert.equal(items().filter(li=>li.querySelector('button')).length,2,'only stored files have Open and Save');
+
+// Open downloads with the checksum the list showed and shows the file in the read-only viewer.
+await click(byLabel(/^Open outputs\/report\.csv$/),60);
+assert.deepEqual(last('paperclip.file.fetch')!.input,{id:F1,sha256:SHA1});
+assert.match(text(),/sku,qty/);assert.match(text(),/Read-only copy from the server/);
+// Download… in the viewer saves the same checked file, not an output id.
+await click(byLabel(/^Download outputs\/report\.csv$/));
+assert.deepEqual(last('paperclip.file.save')!.input,{id:F1,sha256:SHA1});assert.match(text(),/Saved report\.csv\./);
+await click(document.querySelector('[aria-label="Close"]'),80);
+
+// Save puts it in Downloads (main reveals it).
+await click(byLabel(/^Save summary\.pdf to Downloads$/));
+assert.deepEqual(last('paperclip.file.save')!.input,{id:F2,sha256:SHA2});
+
+// A refusal or a checksum mismatch is said in words on that file, and nothing opens.
+behaviour.fetch=async()=>{throw new Error("paperclip.file.fetch: Error invoking remote method 'muster:invoke': Error: The file did not arrive intact (checksum mismatch). Nothing was saved.");};
+const opened=count('paperclip.output.preview');
+await click(byLabel(/^Open summary\.pdf$/));
+const alert=document.querySelector('.work-file .work-output-error[role=alert]');
+assert.ok(alert);assert.equal(alert!.textContent,'The file did not arrive intact (checksum mismatch). Nothing was saved.');
+assert.equal(count('paperclip.output.preview'),opened,'a failed download opens nothing');
+behaviour.save=async()=>{throw new Error('paperclip.file.save: Error: This file was removed, or was too large to be kept.');};
+await click(byLabel(/^Save summary\.pdf to Downloads$/));
+assert.ok(/This file was removed, or was too large to be kept\./.test(text()));
+
+// A ticket with no files shows no list.
+rows[0].files=[];
+await show(<OutputsPanel snapshot={{...snap,fetchedAt:'2'}} projectId="p-srv" local={false} nav={nav}/>,200);
+assert.equal(items().length,0);
+assert.deepEqual(errors,[],'no React errors');
+root.unmount();
+});

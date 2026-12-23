@@ -180,3 +180,10 @@
 .work-output-error { margin: 2px 0 0 26px; font-size: var(--fs-12); color: var(--danger); }
 .server-output-actions { display: flex; align-items: center; gap: 4px; margin-left: auto; flex: none; }
 .file-dialog.artifact-viewer .artifact-viewer-title { flex: 1; min-width: 0; }
+
+/* Files a hosted worker attached to a ticket. */
+.work-files { list-style: none; margin: 2px 0 6px 26px; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.work-file { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: var(--fs-12); min-width: 0; }
+.work-file-name { font-weight: 500; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 28ch; }
+.work-file-meta { color: var(--text-dim); }
+.work-file[data-state="removed"] .work-file-name, .work-file[data-state="too-large"] .work-file-name { color: var(--text-dim); text-decoration: line-through; }

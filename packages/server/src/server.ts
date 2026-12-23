@@ -12,6 +12,7 @@ import { AuditLog, deriveChainKey, fileAnchor, openAuditLog } from './audit.ts';
 import { RemoteAgents, waitSeconds } from './agents/remote.ts';
 import { Challenges } from './auth/challenges.ts';
 import { workerGateway } from './worker-gateway.ts';
+import { serveOutput } from './output-download.ts';
 import { CredentialDoorGuard } from './abuse-guard.ts';
 import { DEFAULT_COLLECT, type CollectOptions } from './connectors/collect.ts';
 import { clientAddress, hostAllowed, isLoopback, paths, validateBind, writeConfig, type Paths, type ServerConfig } from './config.ts';
@@ -24,6 +25,7 @@ import { ToolPolicy } from './tool-policy.ts';
 import { NotificationBridge } from './connectors/notify.ts';
 import { acceptUpgrade, type WsConnection } from './net/ws.ts';
 import { EventsTickets } from './net/events-ticket.ts';
+import { OutputLinks } from './net/output-link.ts';
 import { PolicyError, readTeamPolicy, ROLE_RANK } from './policy.ts';
 import { dispatch, grant, viewFor, type RpcContext } from './rpc.ts';
 import { RuntimeHost, resolveRuntimeDir } from './runtime-host.ts';
@@ -102,6 +104,8 @@ export class MusterServer {
   readonly log: (line: string) => void;
   /** Short-lived single-use tickets for opening /events without a long-lived credential in the address. */
   readonly eventTickets: EventsTickets;
+  /** Single-use links that let a phone's system browser download one worker file. */
+  readonly outputLinks = new OutputLinks();
   constructor(readonly options: StartOptions) {
     this.eventTickets = new EventsTickets({ now: options.eventsTicketClock });
     this.paths = paths(options.dataDir);
@@ -166,9 +170,9 @@ export class MusterServer {
       this.registry = new ConnectorRegistry({ store: this.store, secrets: this.secrets, audit: this.audit, runner: this.turnRunner(), publicUrl: () => this.publicUrl(), log: this.log, collect: collectOptions(), policy: this.toolPolicy });
     }
     this.accounts.on('user-revoked', (userId: string) => { this.hostedRuns.closeUser(userId); void this.hostedMcp.reconcile(userId).catch(() => undefined); });
-    this.accounts.on('user-revoked', (userId: string) => this.eventTickets.forget(p => p.user.id === userId));
-    this.accounts.on('session-revoked', (hash: string) => this.eventTickets.forget(p => p.session?.idHash === hash));
-    this.accounts.on('token-revoked', (id: string) => this.eventTickets.forget(p => p.token?.id === id));
+    this.accounts.on('user-revoked', (userId: string) => { this.eventTickets.forget(p => p.user.id === userId); this.outputLinks.forget(p => p.user.id === userId); });
+    this.accounts.on('session-revoked', (hash: string) => { this.eventTickets.forget(p => p.session?.idHash === hash); this.outputLinks.forget(p => p.session?.idHash === hash); });
+    this.accounts.on('token-revoked', (id: string) => { this.eventTickets.forget(p => p.token?.id === id); this.outputLinks.forget(p => p.token?.id === id); });
     this.accounts.on('user-revoked', (userId: string) => this.closeClients(c => c.principal.user.id === userId, 'Your access to this Muster Server was revoked.'));
     // Administrators hear once that someone was removed (the audit entry is the record; this is the live notice). Not the removed person, not members.
     this.accounts.on('user-removed', (userId: string, by: string) => {
@@ -381,7 +385,7 @@ export class MusterServer {
     return {
       store: this.store, accounts: this.accounts, audit: this.audit, runtime: this.runtime, registry: this.registry, removal: this.removal, agents: this.agents, notifications: this.notifications, runtimeDir: this.paths.runtime,
       version: VERSION, startedAt: this.startedAt, inviteUrl: token => `${(this.publicUrl() ?? this.url).replace(/\/+$/, '')}/invite/${token}`,
-      bumpAccess: () => { this.accessVersion++; this.schedulePush(); }, publish: event => this.fanOut(event), accessVersion: () => this.accessVersion, hostedMcp: this.hostedMcp, eventsTickets: this.eventTickets, toolPolicy: this.toolPolicy, status: () => this.statusSnapshot(),
+      bumpAccess: () => { this.accessVersion++; this.schedulePush(); }, publish: event => this.fanOut(event), accessVersion: () => this.accessVersion, hostedMcp: this.hostedMcp, eventsTickets: this.eventTickets, outputLinks: this.outputLinks, toolPolicy: this.toolPolicy, status: () => this.statusSnapshot(),
       orgName: () => this.options.config.orgName ?? null,
       setOrgName: async name => { this.options.config.orgName = name; writeConfig(this.paths, this.options.config); },
     };
@@ -581,6 +585,19 @@ export class MusterServer {
       const b = await this.jsonBody(req, MAX_RPC_BODY);
       const value = await dispatch(this.rpcContext(), principal, b.command, b.input === null ? undefined : b.input);
       return this.json(res, 200, { ok: true, value: value === undefined ? null : value });
+    }
+    const outputPath = /^\/api\/outputs\/([0-9a-f-]{36})$/.exec(path);
+    if (outputPath && req.method === 'GET') {
+      // A phone's system browser carries no sign-in: it arrives with a single-use link made for this one file. The link is spent by the attempt,
+      // then the person is checked again (the account may have changed since), and the ticket's own read rule still decides.
+      const link = url.searchParams.get('link');
+      let reader = principal;
+      if (link !== null) {
+        const made = this.outputLinks.consume(link, outputPath[1]!);
+        const user = made ? await this.store.userById(made.user.id) : null;
+        reader = made && user && user.status === 'active' ? { ...made, user } : null;
+      }
+      return serveOutput(this.store.hostedTasks?.files, this.audit, reader, outputPath[1]!, res, link !== null);
     }
     if (path.startsWith('/api/') || path === '/rpc') return this.json(res, 404, { ok: false, error: 'Not found.', code: 'not-found' });
 

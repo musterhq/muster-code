@@ -27,7 +27,7 @@ import { PolicyInputError } from './tool-policy.ts';
 import { PROJECT_ROLES, type OrgRole, type ProjectRole, type ServerStore, type UserRecord } from './store/types.ts';
 
 export interface RpcContext {
-  store: ServerStore; accounts: Accounts; audit: AuditLog; runtime: RuntimeHost | null; registry: ConnectorRegistry; removal?: import('./removal.ts').RemovalCascade; agents: RemoteAgents; notifications?: { invalidate(): void }; toolPolicy?: import('./tool-policy.ts').ToolPolicy; hostedMcp?: HostedMcp; eventsTickets?: import('./net/events-ticket.ts').EventsTickets;
+  store: ServerStore; accounts: Accounts; audit: AuditLog; runtime: RuntimeHost | null; registry: ConnectorRegistry; removal?: import('./removal.ts').RemovalCascade; agents: RemoteAgents; notifications?: { invalidate(): void }; toolPolicy?: import('./tool-policy.ts').ToolPolicy; hostedMcp?: HostedMcp; eventsTickets?: import('./net/events-ticket.ts').EventsTickets; outputLinks?: import('./net/output-link.ts').OutputLinks;
   runtimeDir: string; version: string; startedAt: number; inviteUrl(token: string): string;
   /** Bumped whenever access or chat ownership changes, so cached per-client views refresh. */
   bumpAccess(): void;
@@ -514,6 +514,24 @@ async function serverCommand(ctx: RpcContext, principal: Principal, command: str
         return { token: r.token, record: rec };
       }
       case 'server.tokens.revoke': await ctx.accounts.revokeToken(user, str(i.id, 'id')); return { ok: true };
+      // Dropping a file a worker attached to a ticket: the project's editors and administrators (the check is the ticket's own write rule).
+      case 'server.output.remove': {
+        const tasks = ctx.store.hostedTasks;
+        if (!tasks) throw new PolicyError('Outputs need PostgreSQL task storage.', 409, 'unsupported');
+        const file = await tasks.files.remove(principal, str(i.id, 'id'));
+        await ctx.audit.append({ actor: `user:${user.id}`, action: 'output.removed', target: `output:${file.id}`, detail: { projectId: file.projectId, taskId: file.taskId, name: file.name, sha256: file.sha256 } });
+        return file;
+      }
+      // A single-use link (60 seconds) so a phone's system browser can download one file it may read. The ticket's own read rule is checked first.
+      case 'server.output.link': {
+        if (principal.via !== 'session' && principal.via !== 'token') throw new PolicyError('Only a signed-in person can download a file.', 403, 'forbidden');
+        const tasks = ctx.store.hostedTasks;
+        if (!tasks) throw new PolicyError('Outputs need PostgreSQL task storage.', 409, 'unsupported');
+        const id = str(i.id, 'id'), file = await tasks.files.peek(principal, id);
+        const made = ctx.outputLinks?.mint(principal, file.id);
+        if (!made) throw new PolicyError('Too many unused links. Try again in a few seconds.', 429, 'rate-limited');
+        return { path: `/api/outputs/${file.id}?link=${made.link}`, expiresInSeconds: made.expiresInSeconds, name: file.name, size: file.size, sha256: file.sha256 };
+      }
       // Hosted execution workers (PostgreSQL tasks): admin only, and only over a person's own session or token, never a worker credential.
       case 'server.workers.create': case 'server.workers.list': case 'server.workers.revoke': case 'server.workers.pause': case 'server.workers.resume': {
         need(user, 'admin', 'manage workers');

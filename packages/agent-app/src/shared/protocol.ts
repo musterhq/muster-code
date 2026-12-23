@@ -315,6 +315,8 @@ export interface Commands extends DomainCommands, BrowserCommands, ScopedCompute
  /** A chat gallery's "Download all": main reads each image through the same chat/folder gates as the preview, asks where to save, and writes one zip. */
  'files.downloadImages': {input:{chatId:string;images:{path:string;folderId?:string}[]};output:{saved:boolean;fileName?:string;count?:number}};
  'paperclip.output.save': {input:{id:string;projectId?:string};output:{saved:boolean;fileName?:string}};
+ /** Saves a hosted worker's file into Downloads (never over an existing file) and reveals it. */
+ 'paperclip.file.save': {input:{id:string;sha256?:string};output:{saved:boolean;fileName?:string}};
  'files.search': { input: {folderId: string; path?: string; query: string}; output: {entries: FileEntry[]; truncated: boolean} };
  'files.read': { input: {folderId: string; path: string}; output: {path: string; text: string; truncated: boolean} };
  'files.chatEdit': { input: {chatId: string; itemId: string; path: string}; output: {path: string; text: string; truncated: boolean} };

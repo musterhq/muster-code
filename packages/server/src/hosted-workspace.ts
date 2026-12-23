@@ -103,8 +103,11 @@ export function hostedUsage(base: UsageReport, receipts: readonly HostedReceipt[
 export async function hostedList(d: HostedWorkspace, base: WorkspaceList, projects: readonly Listed[]): Promise<WorkspaceList> {
   const names = new Map(projects.map(p => [p.id, p.name])), ids = projects.map(p => p.id);
   if (base.kind === 'artifacts') {
-    const rows: WorkspaceRow[] = (await d.store.outputs(ids, 200)).map(o => ({ id: `output:${o.taskId}`, title: o.title, detail: `${names.get(o.projectId) ?? 'Project'} · ${o.note}`.slice(0, 400),
-      status: o.state === 'verified' ? 'verified' : 'review', at: o.at, source: 'local' as const, projectId: o.projectId, taskId: o.taskId, agent: o.worker }));
+    const listed = await d.store.outputs(ids, 200);
+    const files = await d.store.files.filesOf(ids, listed.map(o => o.taskId));
+    const rows: WorkspaceRow[] = listed.map(o => ({ id: `output:${o.taskId}`, title: o.title, detail: `${names.get(o.projectId) ?? 'Project'} · ${o.note}`.slice(0, 400),
+      status: o.state === 'verified' ? 'verified' : 'review', at: o.at, source: 'local' as const, projectId: o.projectId, taskId: o.taskId, agent: o.worker,
+      ...(files.get(o.taskId)?.length ? { files: files.get(o.taskId)!.map(({ id, name, size, sha256, contentType, state, at }) => ({ id, name, size, sha256, contentType, state, at })) } : {}) }));
     return { ...base, rows: [...rows, ...base.rows] };
   }
   const rows: WorkspaceRow[] = (await d.store.activity(ids, 100)).map(a => ({ id: a.id, title: a.summary, detail: names.get(a.projectId) ?? 'Project', status: null, at: a.at, source: 'local' as const, projectId: a.projectId, taskId: a.taskId }));

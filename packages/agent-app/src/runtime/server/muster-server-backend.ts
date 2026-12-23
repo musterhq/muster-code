@@ -171,6 +171,25 @@ export class MusterServerBackend implements ServerBackend {
     return (await this.rpc<{ rows: WorkspaceRow[] }>('paperclip.list', { kind })).rows.map(r => ({ ...r, source: 'paperclip' as const }));
   }
   startFor(taskId: string) { return this.startTask(taskId); }
+  /** A hosted worker's file, read with this connection's own sign-in. The server decides who may read it; a refusal is told in plain words. */
+  async hostedFile(id: string, maxBytes: number): Promise<{ bytes: Buffer; contentType: string | null; name: string | null; sha256: string | null }> {
+    if (!/^[0-9a-f-]{36}$/.test(id)) throw new PaperclipError('This file is not on the server.', 404, 'service');
+    let response: Response;
+    try {
+      response = await this.request(`${this.endpoint.baseUrl}/api/outputs/${id}`, { method: 'GET', redirect: 'error', signal: AbortSignal.timeout(120_000),
+        headers: { accept: '*/*', ...(this.endpoint.token ? { authorization: `Bearer ${this.endpoint.token}` } : {}) } });
+    } catch { throw new PaperclipError(`Muster Server at ${this.endpoint.baseUrl} is not reachable.`, 0, 'network'); }
+    if (response.status === 404) { await response.body?.cancel().catch(() => undefined); throw new PaperclipError('This file is not on the server, or you may not open its ticket.', 404, 'service'); }
+    if (response.status === 410) { await response.body?.cancel().catch(() => undefined); throw new PaperclipError('This file was removed, or was too large to be kept.', 410, 'service'); }
+    if (response.status === 401) { await response.body?.cancel().catch(() => undefined); throw new PaperclipError('Muster Server refused the sign-in (401).', 401, 'auth'); }
+    if (!response.ok) { await response.body?.cancel().catch(() => undefined); throw new PaperclipError(`Muster Server answered ${response.status} for this file.`, response.status, 'service'); }
+    const bytes = Buffer.from(await response.arrayBuffer());
+    if (bytes.byteLength > maxBytes) throw new PaperclipError('This file is larger than Muster will open.', 413, 'service');
+    const disposition = response.headers.get('content-disposition') ?? '';
+    const named = /filename\*=UTF-8''([^;]+)/i.exec(disposition)?.[1];
+    let name: string | null = null; try { name = named ? decodeURIComponent(named) : /filename="([^"]+)"/i.exec(disposition)?.[1] ?? null; } catch { name = null; }
+    return { bytes, contentType: response.headers.get('content-type'), name, sha256: response.headers.get('x-muster-sha256') };
+  }
 
   // --- import: a read-only Paperclip-shaped view of this server's own data (the importer reads one shape) -----------------------
   importReader(): ImportReader {
