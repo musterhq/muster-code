@@ -34,6 +34,20 @@ const clean = (value: unknown, label: string, max: number, required = true): str
   return text;
 };
 
+/** What a person needs to know about an agent task that is not visibly running: never started, queued, or could not run. */
+export function delegationNotice(task: Pick<ProjectTaskView, 'state' | 'runError' | 'attempts' | 'owner'>, agent: string, scheduler: { autoDispatch: boolean; paused: boolean }): string | null {
+  if (task.owner.kind !== 'agent') return null;
+  if ((task.state === 'blocked' || task.state === 'failed') && task.runError) {
+    const reason = task.runError.replace(/,?\s*(url|request id):\s*\S+/gi, '').replace(/\s+/g, ' ').trim().replace(/[.\s]*$/, '.').slice(0, 600);
+    const model = /not allowed|not enabled|unknown model|model .* (not found|unavailable)|api key|sign-in|unauthori[sz]ed|\b40[13]\b/i.test(reason);
+    return `${agent} could not finish this task: ${reason} ${model ? `Set a model that works for ${agent} in the Roster (Runner and model), then press Delegate › Start.` : 'Open the run chat to see what happened, then press Delegate › Start to try again.'}`;
+  }
+  if (task.state !== 'todo' || task.attempts.length) return null;
+  if (scheduler.paused) return `Not started: this project's scheduler is paused. Resume it, or press Delegate › Start to run ${agent} now.`;
+  return scheduler.autoDispatch ? `Waiting for auto-dispatch: ${agent} starts this task when the project has a free slot. Press Delegate › Start to run it now.`
+    : `Not started: nothing runs this task until you press Delegate › Start, or turn on auto-dispatch for this project.`;
+}
+
 interface GovRead { items: GovInboxItem[]; hidden: ReadonlySet<string>; held: ReadonlySet<string> }
 interface ProjectRead { project: ProjectDetails; work: ProjectWorkState; members: ProjectMember[]; prefix: string; settings: TeamSettings; gov: GovRead }
 
@@ -195,13 +209,16 @@ export class LocalWorkspace {
       ...(mail?.messages ?? []).filter(m => (m.recipient.kind === 'taskRun' && m.recipient.id === task.id) || chats.has(m.sender.chatId ?? m.sender.id) || chats.has(m.recipient.chatId ?? m.recipient.id)).map(m => mailComment(m)),
     ].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
     const agent = task.owner.kind === 'agent';
+    const owner = view.assigneeLabel ?? DEFAULT_AGENT_NAME, why = delegationNotice(task, owner, read.work.scheduler);
+    if (why) comments.push({ id: `delegation:${task.id}:${task.state}`, author: { kind: 'system', id: null, label: 'Muster' }, body: why, createdAt: task.state === 'todo' ? task.createdAt : task.updatedAt });
+    comments.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
     // A Delegated card per subtask: who handed which piece of this work to whom.
     const ordered = [...read.work.tasks.items].sort((a, b) => a.createdAt.localeCompare(b.createdAt)), kids = this.children(read, task.id);
     const delegated = kids.map(k => { const v = this.task(read, k, ordered.indexOf(k)); return { kind: 'delegated' as const, id: `delegated:${v.id}`, at: v.createdAt, from: view.assigneeLabel ?? view.origin, to: v.assigneeLabel, taskId: v.id, key: v.key, title: v.title, brief: `${v.key} · ${v.title}` }; });
     return {
       task: view, description: task.acceptance, comments, runs: task.attempts.map(a => this.run(read, task, a)).sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
       addressee: agent ? { id: view.assigneeId ?? agentIdOf(read.project.id), label: view.assigneeLabel ?? 'Agent' } : null,
-      composerNote: agent ? 'Delivered into the task run’s next turn through the project mailbox.' : 'This task is yours. Assign it to a Roster agent to message its runs.',
+      composerNote: agent ? (task.attempts.length ? 'Delivered into the task run’s next turn through the project mailbox.' : 'No run yet: your message is held in the task and reaches the agent when it starts.') : 'This task is yours. Assign it to a Roster agent to message its runs.',
       subtasks: kids.map(t => t.id), blocking: read.work.tasks.items.filter(t => t.dependencies.includes(task.id)).map(t => t.id), receipts: [], cards: delegated,
       mentionable: read.members.filter(m => !m.revokedAt).map(m => ({ id: m.id, name: m.name })),
     };
