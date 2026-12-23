@@ -304,3 +304,7 @@
 .server-worker-credential, .server-worker-command { flex-wrap: wrap; align-items: flex-start; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--hairline); border-radius: var(--radius-10); }
 .server-worker-credential p, .server-worker-command p { margin: 0; }
 .server-worker-credential code, .server-worker-command code { max-width: 100%; overflow-wrap: anywhere; user-select: all; }
+.server-worker-form { justify-content: flex-end; }
+.server-worker-form input[type=text] { width: 220px; }
+.server-worker-form label { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-12); }
+.server-worker-form input[type=number] { width: 64px; }

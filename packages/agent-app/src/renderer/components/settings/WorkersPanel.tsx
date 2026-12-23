@@ -55,10 +55,10 @@ export function WorkersPanel({ server, projects }: { server: ServerBridge; proje
     {mode === 'unsupported' && <p className="project-edit-hint ws-settings-hint" role="status">Workers run hosted tickets and need PostgreSQL task storage. This server does not have it yet.</p>}
     {mode === 'ready' && <>
       <div className="preference-group server-stack"><div className="preference-row"><span className="preference-copy"><strong>Create a worker</strong><span>Its credential is shown once.</span></span>
-        <span className="preference-control server-inline">
+        <span className="preference-control server-inline server-worker-form">
           <input type="text" className="ws-input" aria-label="Worker name" placeholder="Name (finance-runner-1)" maxLength={80} value={form.name} onChange={e => setForm({ ...form, name: e.target.value })}/>
           <select className="ws-select" aria-label="Worker expiry" value={form.ttl} onChange={e => setForm({ ...form, ttl: e.target.value })}>{EXPIRIES.map(([v, label]) => <option key={v} value={v}>{label}</option>)}</select>
-          <input type="number" className="ws-input" aria-label="Max active tickets" min={1} max={16} value={form.maxActive} onChange={e => setForm({ ...form, maxActive: e.target.value })}/>
+          <label className="ws-faint">Max active <input type="number" className="ws-input" aria-label="Max active tickets" min={1} max={16} value={form.maxActive} onChange={e => setForm({ ...form, maxActive: e.target.value })}/></label>
           <button type="button" className="settings-button" disabled={busy || !valid} onClick={create}>Create worker</button>
         </span></div>
         <fieldset className="server-worker-projects"><legend className="ws-faint">Projects it may work on</legend>
