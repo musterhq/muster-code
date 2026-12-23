@@ -14,7 +14,7 @@ import { Challenges } from './auth/challenges.ts';
 import { workerGateway } from './worker-gateway.ts';
 import { CredentialDoorGuard } from './abuse-guard.ts';
 import { DEFAULT_COLLECT, type CollectOptions } from './connectors/collect.ts';
-import { hostAllowed, isLoopback, paths, validateBind, writeConfig, type Paths, type ServerConfig } from './config.ts';
+import { clientAddress, hostAllowed, isLoopback, paths, validateBind, writeConfig, type Paths, type ServerConfig } from './config.ts';
 import { ConnectorRegistry, type TurnRunner } from './connectors/registry.ts';
 import { RemovalCascade } from './removal.ts';
 import { HostedMcp } from './mcp-hosted/broker.ts';
@@ -379,11 +379,7 @@ export class MusterServer {
     if (this.options.config.tlsCert) return true;
     return this.options.config.trustProxy && isLoopback(req.socket.remoteAddress ?? '') && String(req.headers['x-forwarded-proto'] ?? '').split(',')[0]!.trim() === 'https';
   }
-  private clientIp(req: http.IncomingMessage): string {
-    const remote = (req.socket.remoteAddress ?? '').replace(/^::ffff:/, '');
-    if (this.options.config.trustProxy && isLoopback(remote)) { const fwd = String(req.headers['x-forwarded-for'] ?? '').split(',')[0]!.trim(); if (fwd) return fwd; }
-    return remote;
-  }
+  private clientIp(req: http.IncomingMessage): string { return clientAddress(req.socket.remoteAddress, req.headers['x-forwarded-for'], this.options.config); }
   private cookie(req: http.IncomingMessage, name: string): string | undefined {
     for (const part of String(req.headers.cookie ?? '').split(';')) { const [k, ...v] = part.trim().split('='); if (k === name) return decodeURIComponent(v.join('=')); }
     return undefined;

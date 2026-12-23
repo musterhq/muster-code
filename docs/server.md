@@ -135,7 +135,15 @@ muster-server start --public-url https://muster.example.com --trust-proxy --allo
 ```
 
 `--trust-proxy` makes the server honour `X-Forwarded-Proto` and `X-Forwarded-For`, but only from a loopback peer. It needs that to set
-`Secure` cookies and log real client addresses.
+`Secure` cookies and log real client addresses. Without the flag both headers are ignored, whatever the peer is. `X-Forwarded-For` is a list
+every proxy appends to, so the left of it is whatever the caller wrote: the server takes the entry **our own proxy added** (the right end), and
+only if it is a valid IP address. With two proxies in a row (a load balancer in front of Caddy) add `--trusted-proxy-hops 2`; the
+default is 1. If the header is missing, too short or not an address, the peer address is used.
+
+**Abuse limits are per server process.** The login lock, the credential-door lock (worker and run gateways) and the connector sender
+limits keep their counters in memory, so a restart clears them and N server processes would allow N times the attempts. Muster Server is a
+single-process service (see above); do not run two against one database. The tables are bounded (old addresses are dropped), and a valid
+credential is never refused because of failures around it.
 
 ```caddy
 muster.example.com {

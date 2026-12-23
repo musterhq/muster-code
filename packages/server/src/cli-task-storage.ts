@@ -59,7 +59,7 @@ export async function runTaskStorage(p: Parsed, dataDir: string): Promise<void> 
     if (p.bools.has('dry-run')) {
       const r = await migration.rollbackPlan(projectId);
       return out([`Rollback of ${projectId} (migration ${r.migrationId}, ${r.state}): ${r.tasks} tasks, ${r.historyRows} history rows, ${r.editedSinceCutover} edited in PostgreSQL.`,
-        ...r.blockers.map(b => `BLOCKED  ${b.code}${b.count ? ` x${b.count}` : ''}: ${b.message}`), r.ok ? `Ready. Run it with: muster-server task-storage rollback --project ${projectId} --operator USER` : 'Refused: fix the blockers first.'].join('\n'), { ok: r.ok, dryRun: true, ...r });
+        ...r.blockers.map(b => `BLOCKED  ${b.code}${b.count ? ` x${b.count}` : ''}: ${b.message}`), r.ok ? `Ready. Run it with: muster-server task-storage rollback --project ${projectId} --operator USER` : 'Refused: fix the blockers first.'].join('\n'), { ...r, dryRun: true });
     }
     const operator = flag(p, 'operator');
     if (!operator) throw new UsageError('Rolling back deletes this project\'s PostgreSQL history. Name the administrator with --operator USERNAME (or look first with --dry-run).');

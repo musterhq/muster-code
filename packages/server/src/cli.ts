@@ -58,10 +58,10 @@ Usage: muster-server <command> [options]          (--json on any command for mac
 Setup and lifecycle
   init        Create the data directory, secret key and owner account
               [--data-dir DIR] [--username NAME] [--name "Full Name"] [--password-stdin]
-              [--host H] [--port N] [--allowed-host HOST]... [--public-url URL] [--tls-cert F --tls-key F] [--trust-proxy] [--org-name NAME]
+              [--host H] [--port N] [--allowed-host HOST]... [--public-url URL] [--tls-cert F --tls-key F] [--trust-proxy [--trusted-proxy-hops N]] [--org-name NAME]
   start       Run the server in the foreground (use --detach to background it)
               [--host 127.0.0.1] [--port ${DEFAULT_PORT}] [--data-dir DIR] [--allowed-host HOST]... [--tls-cert F --tls-key F]
-              [--public-url URL] [--trust-proxy] [--detach]
+              [--public-url URL] [--trust-proxy [--trusted-proxy-hops N]] [--detach]
   stop        Stop a running server
   status      Version, URL, uptime, memory, people, sessions and connector health
   doctor      Check the install: Node, permissions, key, database, bundles, bind safety, TLS, connectors, audit chains
@@ -240,6 +240,7 @@ function configFromFlags(base: ServerConfig, p: Parsed): ServerConfig {
   if (flag(p, 'tls-key')) c.tlsKey = flag(p, 'tls-key')!;
   if (flag(p, 'public-url')) { const u = flag(p, 'public-url')!; if (!/^https?:\/\/[^/]+/.test(u)) throw new UsageError('--public-url must be an http(s) URL.'); c.publicUrl = u.replace(/\/+$/, ''); }
   if (p.bools.has('trust-proxy')) c.trustProxy = true;
+  if (flag(p, 'trusted-proxy-hops')) { const n = Number(flag(p, 'trusted-proxy-hops')); if (!Number.isInteger(n) || n < 1 || n > 5) throw new UsageError('--trusted-proxy-hops is a whole number from 1 to 5.'); c.trustedProxyHops = n; }
   if (flag(p, 'org-name')) c.orgName = cleanOrgName(flag(p, 'org-name'));
   return c;
 }

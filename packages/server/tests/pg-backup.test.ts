@@ -403,7 +403,7 @@ test('Restore: every open invitation (people and agents) is closed, a used or wi
   try {
     const accounts = new Accounts(store, new AuditLog(store));
     await assert.rejects(accounts.acceptInvite(s.plain.inviteToken, { username: 'latecomer', password: 'a-long-enough-password-1' }), /invite|valid|revoked/i, 'the open invitation does not sign anyone up on the restored server');
-    assert.equal(await store.userByUsername?.('latecomer') ?? null, null, 'and no account was made');
+    assert.equal(await store.userByName('latecomer'), null, 'and no account was made');
     const entry = (await store.iterateAudit()).at(-1)!;
     assert.equal((entry.detail as Record<string, unknown>).revokedInvites, 2, 'on the audit chain');
   } finally { await store.close(); }

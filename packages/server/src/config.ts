@@ -1,5 +1,6 @@
 /** Data directory layout and the non-secret server.json. Secrets never go in server.json. */
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { isIP } from 'node:net';
 import { homedir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
 
@@ -16,12 +17,15 @@ export interface ServerConfig {
   publicUrl: string | null;
   /** Trust X-Forwarded-Proto/For from a reverse proxy on loopback. */
   trustProxy: boolean;
+  /** With `trustProxy`: how many proxies sit in front, counting from the server. The client is the address that many entries from the right of X-Forwarded-For (1 = the one our own proxy added). */
+  trustedProxyHops: number;
   /** What people call this server's organisation (set at init, editable by the owner). Apps show it instead of the address. */
   orgName: string | null;
   createdAt: string;
 }
 export const cleanOrgName = (value: unknown): string | null => { if (typeof value !== 'string') return null; const t = value.replace(/\s+/g, ' ').trim().slice(0, 80); return t || null; };
-export const defaultConfig = (): ServerConfig => ({ version: 1, host: DEFAULT_HOST, port: DEFAULT_PORT, allowedHosts: [], tlsCert: null, tlsKey: null, publicUrl: null, trustProxy: false, orgName: null, createdAt: new Date().toISOString() });
+export const cleanHops = (value: unknown): number => typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 5 ? value : 1;
+export const defaultConfig = (): ServerConfig => ({ version: 1, host: DEFAULT_HOST, port: DEFAULT_PORT, allowedHosts: [], tlsCert: null, tlsKey: null, publicUrl: null, trustProxy: false, trustedProxyHops: 1, orgName: null, createdAt: new Date().toISOString() });
 
 export interface Paths { dir: string; config: string; db: string; key: string; runtime: string; pid: string; log: string }
 export function resolveDataDir(flag?: string, env: NodeJS.ProcessEnv = process.env): string {
@@ -35,7 +39,7 @@ export function paths(dir: string): Paths {
 export function readConfig(p: Paths): ServerConfig | null {
   if (!existsSync(p.config)) return null;
   const raw = JSON.parse(readFileSync(p.config, 'utf8')) as Partial<ServerConfig>;
-  return { ...defaultConfig(), ...raw, orgName: cleanOrgName(raw.orgName), allowedHosts: Array.isArray(raw.allowedHosts) ? raw.allowedHosts.map(String) : [] };
+  return { ...defaultConfig(), ...raw, trustedProxyHops: cleanHops(raw.trustedProxyHops), orgName: cleanOrgName(raw.orgName), allowedHosts: Array.isArray(raw.allowedHosts) ? raw.allowedHosts.map(String) : [] };
 }
 export function writeConfig(p: Paths, config: ServerConfig): void {
   mkdirSync(p.dir, { recursive: true, mode: 0o700 });
@@ -46,6 +50,21 @@ export function writeConfig(p: Paths, config: ServerConfig): void {
 }
 
 export const isLoopback = (host: string) => ['127.0.0.1', 'localhost', '::1', '[::1]'].includes(host) || /^127\./.test(host);
+
+/**
+ * The address a request really came from, for the abuse guards, sessions and audit. X-Forwarded-For is a list that every proxy appends the
+ * address it saw to, so the left of it is whatever the caller chose to send; only the entries our own proxies added can be believed. It is
+ * used only when `trustProxy` is set explicitly AND the TCP peer is loopback (the proxy on this machine). The client is then the entry
+ * `trustedProxyHops` from the right (1 = the address our nearest proxy saw). A header that is missing, too short or not an IP address is
+ * ignored and the peer itself is used, so a spoofed value can only ever be replaced by something no more trusted than the peer.
+ */
+export function clientAddress(peer: string | undefined, forwardedFor: string | string[] | undefined, config: Pick<ServerConfig, 'trustProxy' | 'trustedProxyHops'>): string {
+  const remote = (peer ?? '').replace(/^::ffff:/, '');
+  if (!config.trustProxy || !isLoopback(remote)) return remote;
+  const entries = String(Array.isArray(forwardedFor) ? forwardedFor.join(',') : forwardedFor ?? '').split(',').map(x => x.trim()).filter(Boolean);
+  const hops = cleanHops(config.trustedProxyHops), candidate = entries[entries.length - hops]?.replace(/^\[(.*)\]$/, '$1').replace(/^::ffff:/, '');
+  return candidate && isIP(candidate) ? candidate : remote;
+}
 
 /** Rules for binding. Returns warnings; throws on unsafe configurations. */
 export function validateBind(config: Pick<ServerConfig, 'host' | 'port' | 'allowedHosts' | 'tlsCert' | 'tlsKey' | 'trustProxy'>): string[] {
