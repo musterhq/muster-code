@@ -18,15 +18,19 @@ export interface PgPendingRestore { name: string; requestedAt: string; requested
 export interface PgBackupStatus {
   directory: string; running: boolean; lastRunAt: string | null; lastError: string | null; backups: PgBackupEntry[];
   keep?: number; pendingRestore?: PgPendingRestore | null;
+  schedule?: PgBackupSchedule;
   keys: { included: false; warning?: string; saveSeparately: { name: string; why: string; present: boolean }[] };
   restore: { command: string; stopFirst: string; restoreWith: string[] };
 }
+/** Automatic backups (13-1284): off until an administrator turns them on. `atHour` is kept as the server has it; this panel does not change it. */
+export interface PgBackupSchedule { enabled: boolean; intervalHours: number; atHour: number | null; source: 'off' | 'setting' | 'environment'; nextRunAt: string | null; lastScheduledAt: string | null }
 const errorText = (cause: unknown) => cause instanceof Error ? cause.message : String(cause);
 const valid = (v: unknown): v is PgBackupStatus => !!v && typeof v === 'object' && Array.isArray((v as PgBackupStatus).backups) && Array.isArray((v as PgBackupStatus).keys?.saveSeparately) && typeof (v as PgBackupStatus).restore?.command === 'string';
 
 export function PgBackupsPanel({ server }: { server: ServerBridge }): React.ReactElement | null {
   const [status, setStatus] = useState<PgBackupStatus | null>(null), [error, setError] = useState(''), [done, setDone] = useState(''), [offered, setOffered] = useState(true);
   const [asking, setAsking] = useState<string | null>(null), [keep, setKeep] = useState<string | null>(null);
+  const [auto, setAuto] = useState<boolean | null>(null), [hours, setHours] = useState<string | null>(null);
   const { busy, guarded } = useServerAction();
   const load = useCallback((keepError = false) => server.invoke<PgBackupStatus>('server.backup.pg.status').then(r => { if (valid(r)) { setStatus(r); if (!keepError) setError(''); } else setOffered(false); }, e => { const text = errorText(e); if (/PostgreSQL server/i.test(text)) setOffered(false); else setError(text); }), [server]);
   useEffect(() => { void load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -58,6 +62,16 @@ export function PgBackupsPanel({ server }: { server: ServerBridge }): React.Reac
       if (valid(r.status)) setStatus(r.status); else await load();
     } catch (cause) { setError(errorText(cause)); }
   });
+  const saveSchedule = () => void guarded(async () => {
+    setDone('');
+    const sch = status?.schedule; if (!sch) return;
+    const enabled = auto ?? sch.enabled, intervalHours = Number(hours ?? sch.intervalHours);
+    try {
+      const r = await server.invoke<{ schedule: PgBackupSchedule; status?: PgBackupStatus }>('server.backup.pg.settings', { schedule: { enabled, intervalHours, atHour: intervalHours >= 24 ? sch.atHour : null } });
+      setDone(r.schedule.enabled ? `Automatic backups are on, every ${r.schedule.intervalHours} ${r.schedule.intervalHours === 1 ? 'hour' : 'hours'}.` : 'Automatic backups are off.'); setError(''); setAuto(null); setHours(null);
+      if (valid(r.status)) setStatus(r.status); else await load();
+    } catch (cause) { setError(errorText(cause)); }
+  });
   if (!offered) return null;
   const pending = status?.pendingRestore ?? null, keepNow = keep ?? String(status?.keep ?? '');
   return <section aria-label="PostgreSQL backups" id="server-pg-backups" tabIndex={-1}>
@@ -71,6 +85,13 @@ export function PgBackupsPanel({ server }: { server: ServerBridge }): React.Reac
       <span>After each backup the older ones beyond this number are removed. The newest intact backup and the one marked for restore are never removed.</span></span>
       <span className="preference-control server-inline"><input type="number" min={1} max={365} step={1} aria-label="Backups to keep" className="settings-input" style={{ width: 72 }} value={keepNow} disabled={busy} onChange={e => setKeep(e.target.value)}/>
         <button type="button" className="settings-button secondary" disabled={busy || keep === null || keep === String(status.keep)} onClick={saveKeep}>Save</button></span></div></div>}
+    {status?.schedule && (() => { const sch = status.schedule, on = auto ?? sch.enabled, h = hours ?? String(sch.intervalHours), changed = on !== sch.enabled || h !== String(sch.intervalHours);
+      return <div className="preference-group" data-pg-schedule><div className="preference-row"><span className="preference-copy"><strong>Automatic backups</strong>
+        <span>{sch.enabled ? `On: a backup is taken every ${sch.intervalHours} ${sch.intervalHours === 1 ? 'hour' : 'hours'}${sch.nextRunAt ? `; the next is ${Date.parse(sch.nextRunAt) <= Date.now() ? 'due now' : new Date(sch.nextRunAt).toLocaleString()}` : ''}.` : 'Off. The database is only backed up when you press Back up now.'}
+          {sch.source === 'environment' ? ' Turned on in the server’s settings; saving here replaces that.' : ''}</span></span>
+        <span className="preference-control server-inline"><label className="server-inline"><input type="checkbox" role="switch" aria-label="Automatic backups" checked={on} disabled={busy} onChange={e => setAuto(e.target.checked)}/> {on ? 'On' : 'Off'}</label>
+          <input type="number" min={1} max={168} step={1} aria-label="Hours between backups" className="settings-input" style={{ width: 72 }} value={h} disabled={busy} onChange={e => setHours(e.target.value)}/>
+          <button type="button" className="settings-button secondary" disabled={busy || !changed} onClick={saveSchedule}>Save schedule</button></span></div></div>; })()}
     {status && status.backups.length > 0 && <table className="server-table server-table-wide"><thead><tr><th>Backup</th><th>Size</th><th>Checksum</th><th>Check</th><th/></tr></thead>
       <tbody>{status.backups.map(b => { const other = b.keyMatches === false, marked = pending?.name === b.name; return <tr key={b.name} data-backup={b.name}><td title={exactTime(b.createdAt)}>{new Date(b.createdAt).toLocaleString()}</td><td>{formatBytes(b.bytes)}</td>
         <td><code title={b.sha256}>{b.sha256.slice(0, 12)}…</code></td><td><StateChip tone={b.verified && !other ? 'ok' : 'danger'}>{!b.verified ? 'Damaged' : other ? 'Other key' : 'Intact'}</StateChip></td>

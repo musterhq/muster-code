@@ -32,6 +32,16 @@ export interface PgBackupStatus {
   /** Always separate: the dump never holds these. `present` says whether this server has the file now. `warning` is the text to show next to every backup. */
   keys: { included: false; warning: string; saveSeparately: { name: string; why: string; present: boolean }[] };
   restore: { command: string; stopFirst: string; restoreWith: string[] };
+  schedule: PgBackupSchedule;
+}
+/** Automatic backups: off by default. `source` says where the setting came from (an administrator's saved setting wins over the environment). */
+export interface PgBackupScheduleSetting { enabled: boolean; intervalHours: number; /** UTC hour (0-23) the run is moved to; null means any time once the interval has passed. */ atHour: number | null }
+export interface PgBackupSchedule extends PgBackupScheduleSetting { source: 'off' | 'setting' | 'environment'; nextRunAt: string | null; lastScheduledAt: string | null }
+export interface ScheduleHooks extends PruneHooks {
+  /** A scheduled backup finished. */
+  onScheduled?: (made: PgBackupEntry, pruned: PgBackupEntry[]) => Promise<void> | void;
+  /** A scheduled backup failed (the message is the same one an administrator would be shown). */
+  onFailed?: (message: string) => Promise<void> | void;
 }
 export interface PgBackupsOptions {
   url: string; dir: string; keys: { name: string; why: string; path: string }[]; minGapMs?: number; now?: () => number;
@@ -39,17 +49,28 @@ export interface PgBackupsOptions {
   keep?: number;
   /** Fingerprint of this server's secret key (keyFingerprint in audit.ts), recorded in every backup made here. */
   keyFingerprint?: string | null;
+  /** Interval from MUSTER_SERVER_BACKUP_INTERVAL_HOURS: turns automatic backups on when no saved setting exists. */
+  scheduleIntervalHours?: number;
+  /** How often the timer looks at the clock. Default 60 s. */
+  tickMs?: number;
+  /** Largest random delay before the first look after start-up, so servers restarted together do not all dump at once. Default 60 s. */
+  jitterMs?: number;
 }
 export interface PruneHooks { /** Called before a backup folder is removed; if it throws, that backup is kept. */ beforePrune?: (entry: PgBackupEntry, why: string) => Promise<void> }
 
 export const KEY_WARNING = 'Backups do not include the secret key or the two audit/receipt chain anchor files. Save them somewhere safe and separate: without the original key a restored server cannot read its stored secrets or verify its audit log.';
 const STATE = '.backup-state.json', LOCK = '.backup-state.lock', PENDING = 'pending-restore.json';
 const RUNNING_STALE_MS = 30 * 60_000, LOCK_STALE_MS = 30_000;
-export const DEFAULT_KEEP = 14, MAX_KEEP = 365;
+export const DEFAULT_KEEP = 14, MAX_KEEP = 365, MAX_INTERVAL_HOURS = 168, HOUR_MS = 3_600_000;
 
-interface State { lastStart?: number; lastCheck?: number; runningSince?: number | null; lastRunAt?: string | null; lastError?: string | null; keep?: number }
+interface State { lastStart?: number; lastCheck?: number; runningSince?: number | null; lastRunAt?: string | null; lastError?: string | null; keep?: number;
+  schedule?: PgBackupScheduleSetting; lastScheduledAt?: number | null }
+
+const validInterval = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= MAX_INTERVAL_HOURS;
 
 export class PgBackups {
+  private timers: { first?: NodeJS.Timeout; every?: NodeJS.Timeout } | null = null;
+  private ticking = false;
   constructor(private readonly o: PgBackupsOptions) {}
 
   private get now() { return (this.o.now ?? Date.now)(); }
@@ -78,6 +99,34 @@ export class PgBackups {
     const n = state.keep ?? this.o.keep ?? DEFAULT_KEEP;
     return Number.isInteger(n) && n >= 1 ? Math.min(n, MAX_KEEP) : DEFAULT_KEEP;
   }
+  private scheduleSetting(state = this.readState()): { setting: PgBackupScheduleSetting; source: PgBackupSchedule['source'] } {
+    const saved = state.schedule;
+    if (saved && typeof saved.enabled === 'boolean' && validInterval(saved.intervalHours)) return { setting: { enabled: saved.enabled, intervalHours: saved.intervalHours, atHour: Number.isInteger(saved.atHour) ? saved.atHour : null }, source: saved.enabled ? 'setting' : 'off' };
+    if (validInterval(this.o.scheduleIntervalHours)) return { setting: { enabled: true, intervalHours: this.o.scheduleIntervalHours, atHour: null }, source: 'environment' };
+    return { setting: { enabled: false, intervalHours: 24, atHour: null }, source: 'off' };
+  }
+  /**
+   * When the next automatic backup is due (ms), or null when they are off. The last successful backup of any kind counts, so a backup an administrator
+   * took an hour ago does not trigger another. After a failure the retry waits an hour (or one interval if shorter) instead of trying on every look.
+   * A backup that was missed while the server was down is simply overdue, so it happens once at the next start. With an hour set, the run waits for it.
+   */
+  private nextDue(state: State, setting: PgBackupScheduleSetting, now: number): number | null {
+    if (!setting.enabled) return null;
+    const interval = setting.intervalHours * HOUR_MS, last = state.lastRunAt ? Date.parse(state.lastRunAt) : Number.NaN, known = !Number.isNaN(last);
+    // A server that has never made a backup makes one straight away. With an hour set (intervals of a day or more) the run moves to the first such UTC hour after the last backup plus (interval - 1 day).
+    let due = known ? last + interval : now;
+    if (known && setting.atHour !== null && interval >= 24 * HOUR_MS) {
+      const base = last + interval - 24 * HOUR_MS, d = new Date(base); d.setUTCHours(setting.atHour, 0, 0, 0);
+      if (d.getTime() <= base) d.setUTCDate(d.getUTCDate() + 1);
+      due = d.getTime();
+    }
+    if (state.lastError && state.lastScheduledAt) due = Math.max(due, state.lastScheduledAt + Math.min(interval, HOUR_MS));
+    return due;
+  }
+  private scheduleView(state: State, now = this.now): PgBackupSchedule {
+    const { setting, source } = this.scheduleSetting(state), due = this.nextDue(state, setting, now);
+    return { ...setting, source, nextRunAt: due === null ? null : new Date(Math.max(due, now)).toISOString(), lastScheduledAt: state.lastScheduledAt ? new Date(state.lastScheduledAt).toISOString() : null };
+  }
   private runningNow(state: State, now = this.now): boolean { return !!state.runningSince && now - state.runningSince < RUNNING_STALE_MS; }
 
   private entries(): PgBackupEntry[] {
@@ -101,32 +150,82 @@ export class PgBackups {
       keys: { included: false, warning: KEY_WARNING, saveSeparately: this.o.keys.map(k => ({ name: k.name, why: k.why, present: existsSync(k.path) })) },
       restore: { command: `muster-server restore --from ${join(this.o.dir, '<backup name>')}`,
         stopFirst: 'Stop the Muster Server, then point MUSTER_SERVER_DATABASE_URL at a new, empty PostgreSQL database. Restore refuses a database that already has tables.',
-        restoreWith: this.o.keys.map(k => k.name) } };
+        restoreWith: this.o.keys.map(k => k.name) },
+      schedule: this.scheduleView(state) };
+  }
+
+  /** Saves the automatic-backup setting. It takes effect at the next look of the timer, in every process that shares the folder. */
+  async setSchedule(input: { enabled?: unknown; intervalHours?: unknown; atHour?: unknown }): Promise<PgBackupSchedule> {
+    if (typeof input.enabled !== 'boolean') throw new PolicyError('Say whether automatic backups are on or off.', 400, 'bad-request');
+    if (!validInterval(input.intervalHours)) throw new PolicyError(`Automatic backups run every 1 to ${MAX_INTERVAL_HOURS} hours.`, 400, 'bad-request');
+    const at = input.atHour ?? null;
+    if (at !== null && !(typeof at === 'number' && Number.isInteger(at) && at >= 0 && at <= 23)) throw new PolicyError('The hour must be a whole number from 0 to 23 (UTC).', 400, 'bad-request');
+    if (at !== null && input.intervalHours < 24) throw new PolicyError('A fixed hour only applies to backups every 24 hours or more.', 400, 'bad-request');
+    await this.locked(() => { const s = this.readState(); s.schedule = { enabled: input.enabled as boolean, intervalHours: input.intervalHours as number, atHour: at as number | null }; this.writeState(s); });
+    return this.scheduleView(this.readState());
+  }
+
+  /**
+   * One look at the clock. If an automatic backup is due it takes one through the same gate as "Back up now": the due check is repeated under the
+   * folder's lock, so two server processes that wake together make one backup, and the other quietly does nothing. Never throws.
+   */
+  async tick(hooks: ScheduleHooks = {}): Promise<{ ran: boolean; skipped?: string; made?: PgBackupEntry; error?: string }> {
+    if (this.ticking) return { ran: false, skipped: 'busy' };
+    this.ticking = true;
+    try {
+      const { setting } = this.scheduleSetting(), state = this.readState(), due = this.nextDue(state, setting, this.now);
+      if (due === null || due > this.now) return { ran: false, skipped: due === null ? 'off' : 'not-due' };
+      try {
+        const made = await this.run(hooks, true);
+        await Promise.resolve(hooks.onScheduled?.(made, made.pruned)).catch(() => undefined);
+        return { ran: true, made };
+      } catch (e) {
+        if (e instanceof PolicyError && (e.code === 'busy' || e.code === 'rate-limited' || e.code === 'not-due')) return { ran: false, skipped: e.code };
+        const error = e instanceof Error ? e.message : 'The backup failed.';
+        await Promise.resolve(hooks.onFailed?.(error)).catch(() => undefined);
+        return { ran: false, error };
+      }
+    } finally { this.ticking = false; }
+  }
+
+  /** Starts the timer (unref'd, so it never keeps the process alive). The first look is delayed by a random amount so servers restarted together spread out. Does nothing while the schedule is off, because every look re-reads the setting. */
+  startSchedule(hooks: ScheduleHooks = {}): void {
+    if (this.timers) return;
+    const tickMs = this.o.tickMs ?? 60_000, jitter = this.o.jitterMs ?? 60_000, timers: { first?: NodeJS.Timeout; every?: NodeJS.Timeout } = {};
+    this.timers = timers;
+    const look = () => { void this.tick(hooks); };
+    timers.first = setTimeout(() => { look(); timers.every = setInterval(look, tickMs); timers.every.unref(); }, Math.floor(Math.random() * Math.max(0, jitter)));
+    timers.first.unref();
+  }
+  stopSchedule(): void {
+    if (!this.timers) return;
+    clearTimeout(this.timers.first); clearInterval(this.timers.every); this.timers = null;
   }
 
   /** Check-and-record under the lock: one backup (or restore check) at a time across every process on this folder, and no two within `minGapMs`. */
-  private async gate(kind: 'backup' | 'check'): Promise<void> {
+  private async gate(kind: 'backup' | 'check', scheduled = false): Promise<void> {
     await this.locked(() => {
       const now = this.now, state = this.readState();
       if (kind === 'backup' && this.runningNow(state, now)) throw new PolicyError('A backup is already running.', 409, 'busy');
+      if (scheduled) { const due = this.nextDue(state, this.scheduleSetting(state).setting, now); if (due === null || due > now) throw new PolicyError('No automatic backup is due.', 409, 'not-due'); }
       const last = (kind === 'backup' ? state.lastStart : state.lastCheck) ?? 0;
       const wait = (this.o.minGapMs ?? 30_000) - (now - last);
       if (last && wait > 0) throw new PolicyError(kind === 'backup' ? `A backup just started. Try again in ${Math.ceil(wait / 1000)} seconds.` : `A restore check just ran. Try again in ${Math.ceil(wait / 1000)} seconds.`, 429, 'rate-limited');
-      if (kind === 'backup') { state.lastStart = now; state.runningSince = now; } else state.lastCheck = now;
+      if (kind === 'backup') { state.lastStart = now; state.runningSince = now; if (scheduled) state.lastScheduledAt = now; } else state.lastCheck = now;
       this.writeState(state);
     });
   }
   private async finish(change: (s: State) => void) { await this.locked(() => { const s = this.readState(); change(s); this.writeState(s); }).catch(() => undefined); }
 
   /** One backup at a time; a second request while one runs, or straight after one started, is refused (by any server process that shares the folder). Old backups beyond `keep` are then removed. */
-  async run(hooks: PruneHooks = {}): Promise<PgBackupEntry & { pruned: PgBackupEntry[] }> {
-    await this.gate('backup');
+  async run(hooks: PruneHooks = {}, scheduled = false): Promise<PgBackupEntry & { pruned: PgBackupEntry[] }> {
+    await this.gate('backup', scheduled);
     const name = new Date(this.now).toISOString().replace(/[:.]/g, '-');
     try {
       await backupDatabase(this.o.url, join(this.o.dir, name), { keyFingerprint: this.o.keyFingerprint });
       const made = this.entry(name);
       if (!made) throw new BackupError('The backup finished but could not be read back.');
-      await this.finish(s => { s.runningSince = null; s.lastRunAt = new Date().toISOString(); s.lastError = null; });
+      await this.finish(s => { s.runningSince = null; s.lastRunAt = new Date(this.now).toISOString(); s.lastError = null; });
       // A prune problem never fails the backup that just succeeded; it is reported on the next status.
       const pruned = await this.prune(hooks).catch(() => []);
       return { ...made, pruned };

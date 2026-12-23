@@ -21,6 +21,8 @@ const {act} = await import('react');
 const text = (el: Element | null | undefined) => (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
 const settle = async (ms = 60) => { await act(async () => { await delay(ms); }); };
 const click = async (el: Element | null | undefined) => { assert.ok(el, 'click target'); await act(async () => { (el as HTMLElement).click(); await delay(30); }); };
+// linkedom does not toggle a checkbox on a synthetic click; a browser does, and React reads the new state on click.
+const flip = async (el: Element | null | undefined) => { const i = el as HTMLInputElement; assert.ok(i); i.checked = !i.checked; await act(async () => { i.dispatchEvent(new window.Event('click', {bubbles: true, cancelable: true})); await delay(30); }); };
 const byText = (root: Element | Document, selector: string, t: string) => [...root.querySelectorAll(selector)].find(e => text(e).includes(t));
 const typeInto = async (el: Element | null | undefined, value: string) => {
   assert.ok(el, 'input');
@@ -233,6 +235,42 @@ await check('PostgreSQL backups: the number of backups to keep is shown and an a
   await typeInto(input(), '999'); await click(save()); await settle();
   assert.match(text(s().querySelector('[role="alert"]')), /whole number from 1 to 365/);
   await owner.unmount();
+});
+
+// Spec: MUS-SPEC-13-1284I (docs/spec/clauses/13-muster-server.md#mus-spec-13-1284i)
+await check('PostgreSQL backups: Automatic backups shows its state and next backup, an administrator turns it on with an interval, and a refused value says why', async () => {
+  postgres = true; status = fresh(); status.backups = [entry('b1')];
+  const next = new Date(Date.now() + 5 * 3_600_000).toISOString();
+  status.schedule = {enabled: false, intervalHours: 24, atHour: null, source: 'off', nextRunAt: null, lastScheduledAt: null};
+  handlers['server.backup.pg.settings'] = input => {
+    const sch = input.schedule;
+    if (sch.intervalHours > 168) throw new Error('Automatic backups run every 1 to 168 hours.');
+    status.schedule = {...status.schedule, enabled: sch.enabled, intervalHours: sch.intervalHours, source: sch.enabled ? 'setting' : 'off', nextRunAt: sch.enabled ? next : null};
+    return {keep: status.keep, pruned: [], schedule: status.schedule, status: JSON.parse(JSON.stringify(status))};
+  };
+  const owner = await mount(people[0]);
+  const s = () => sec(owner.host), row = () => s().querySelector('[data-pg-schedule]')!;
+  assert.match(text(row()), /Automatic backups\s*Off\./);
+  assert.equal(/\bRuns?\b/.test(text(s())), false, 'no "Runs" wording in the hosted admin screen');
+  const toggle = () => row().querySelector('input[aria-label="Automatic backups"]') as HTMLInputElement, hours = () => row().querySelector('input[aria-label="Hours between backups"]') as HTMLInputElement, save = () => byText(row(), 'button', 'Save schedule')!;
+  assert.equal(toggle().checked, false); assert.equal(hours().value, '24');
+  assert.equal(save().hasAttribute('disabled'), true, 'nothing to save yet');
+  await flip(toggle()); await typeInto(hours(), '6'); await click(save()); await settle();
+  assert.deepEqual(rpc.filter(c => c.command === 'server.backup.pg.settings').map(c => c.input), [{schedule: {enabled: true, intervalHours: 6, atHour: null}}]);
+  assert.match(text(s().querySelector('[role="status"]')), /^Automatic backups are on, every 6 hours\.$/);
+  assert.match(text(row()), /On: a backup is taken every 6 hours; the next is /);
+  assert.equal(toggle().checked, true);
+  await typeInto(hours(), '999'); await click(save()); await settle();
+  assert.match(text(s().querySelector('[role="alert"]')), /1 to 168 hours/);
+  // Turning it off again.
+  await typeInto(hours(), '6'); await flip(toggle()); await click(save()); await settle();
+  assert.match(text(row()), /Automatic backups\s*Off\./);
+  // Turned on by the server's environment: says so.
+  status.schedule = {enabled: true, intervalHours: 12, atHour: null, source: 'environment', nextRunAt: new Date(Date.now() - 1000).toISOString(), lastScheduledAt: null};
+  await owner.unmount();
+  const again = await mount(people[0]);
+  assert.match(text(sec(again.host).querySelector('[data-pg-schedule]')), /every 12 hours; the next is due now\. Turned on in the server’s settings/);
+  await again.unmount();
 });
 
 console.log('server-pg-backups: ok');

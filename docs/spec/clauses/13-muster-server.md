@@ -276,6 +276,15 @@ Boundaries:
 | [MUS-SPEC-13-1283J](13-muster-server.md#mus-spec-13-1283j) | Restore asks for confirmation; cancelling sends nothing; confirming checks and marks the backup and shows the command with its name. | [`PostgreSQL backups: Restore asks first; cancelling changes nothing; confirming checks and marks the backup and shows the command with its name`](../../../packages/agent-app/tests/server-pg-backups-dom.tsx) |
 | [MUS-SPEC-13-1283K](13-muster-server.md#mus-spec-13-1283k) | A damaged or other-key backup has no usable Restore, a refused restore says why, and an employee never sees the button. | [`PostgreSQL backups: a damaged or other-key backup has no usable Restore; a refused restore says why; an employee never sees the button`](../../../packages/agent-app/tests/server-pg-backups-dom.tsx) |
 | [MUS-SPEC-13-1283L](13-muster-server.md#mus-spec-13-1283l) | An administrator can see and change how many backups are kept. | [`PostgreSQL backups: the number of backups to keep is shown and an administrator can change it; a refused value says why`](../../../packages/agent-app/tests/server-pg-backups-dom.tsx) |
+| [MUS-SPEC-13-1284A](13-muster-server.md#mus-spec-13-1284a) | Automatic PostgreSQL backups are off by default; MUSTER_SERVER_BACKUP_INTERVAL_HOURS turns them on and an administrator's saved setting wins over it. | [`Automatic backups are off by default; the environment turns them on and an administrator's saved setting wins over it`](../../../packages/server/tests/pg-backup-schedule-1284.test.ts) |
+| [MUS-SPEC-13-1284B](13-muster-server.md#mus-spec-13-1284b) | The schedule setting is administrators-only, validated, audited, and can be sent together with the number to keep. | [`Schedule setting: administrators only, validated, audited, and it can be sent with the number to keep`](../../../packages/server/tests/pg-backup-schedule-1284.test.ts) |
+| [MUS-SPEC-13-1284C](13-muster-server.md#mus-spec-13-1284c) | A due automatic backup runs once; a manual backup counts; a backup missed during downtime is made once at start-up; a fixed UTC hour is respected. | [`Timing: a due backup runs once, a manual backup counts, a backup missed while the server was down is made once at start-up, and a fixed hour is respected`](../../../packages/server/tests/pg-backup-schedule-1284.test.ts) |
+| [MUS-SPEC-13-1284D](13-muster-server.md#mus-spec-13-1284d) | Two real server processes that wake at the same moment make one scheduled backup. | [`Two real server processes that wake at the same moment make one scheduled backup`](../../../packages/server/tests/pg-backup-schedule-1284.test.ts) |
+| [MUS-SPEC-13-1284E](13-muster-server.md#mus-spec-13-1284e) | A failed scheduled backup is reported and retried after an hour, not on every look; a prune whose audit write fails removes nothing. | [`A failed scheduled backup is reported, retried after an hour and not on every look, and a prune still writes its audit entry first`](../../../packages/server/tests/pg-backup-schedule-1284.test.ts) |
+| [MUS-SPEC-13-1284F](13-muster-server.md#mus-spec-13-1284f) | The timer never keeps the process alive, looks again on its own, and stops when asked. | [`The timer never keeps the process alive, looks again on its own, and stops when asked`](../../../packages/server/tests/pg-backup-schedule-1284.test.ts) |
+| [MUS-SPEC-13-1284G](13-muster-server.md#mus-spec-13-1284g) | Readiness warns when automatic PostgreSQL backups are off, never ran, or are more than two intervals behind. | [`Readiness warns when automatic PostgreSQL backups are off, never ran, or fell behind by more than two intervals`](../../../packages/server/tests/pg-backup-schedule-1284.test.ts) |
+| [MUS-SPEC-13-1284H](13-muster-server.md#mus-spec-13-1284h) | A real server on PostgreSQL makes the scheduled backup as `system`, audits it with an intact chain, and stops the timer on stop(). | [`A real server on PostgreSQL makes the scheduled backup as `system`, audits it with an intact chain, and stops the timer on stop()`](../../../packages/server/tests/pg-backup-schedule-1284.test.ts) |
+| [MUS-SPEC-13-1284I](13-muster-server.md#mus-spec-13-1284i) | Settings › Server › PostgreSQL backups has an Automatic backups switch and an hours field with the next backup time; a refused value says why. | [`PostgreSQL backups: Automatic backups shows its state and next backup, an administrator turns it on with an interval, and a refused value says why`](../../../packages/agent-app/tests/server-pg-backups-dom.tsx) |
 | [MUS-SPEC-13-1278B](13-muster-server.md#mus-spec-13-1278b) | When a worker claims, acknowledges, attaches a file to or completes a ticket, a person with the live events socket open hears a projectChanged for that ticket, with ids only. | [`a worker claiming, acknowledging, attaching to and completing a ticket pushes a projectChanged to a person on the live socket`](../../../packages/server/tests/worker-live-events-1278.test.ts) |
 | [MUS-SPEC-13-1258A](13-muster-server.md#mus-spec-13-1258a) | Settings › Server: an administrator can run a readiness check that reports runtime, storage, owner, HTTPS, audit log, tool rules, channels, workers and backups, each as ok, warn or fail with a plain sentence. | [`Readiness: an administrator gets one ok, warn or fail line for runtime, storage, owner, HTTPS, audit log, tool rules, channels, workers and backups`](../../../packages/server/tests/readiness-1258.test.ts) |
 | [MUS-SPEC-13-1258B](13-muster-server.md#mus-spec-13-1258b) | Members and viewers cannot run the readiness check. | [`Readiness: members and viewers are refused`](../../../packages/server/tests/readiness-1258.test.ts) |
@@ -3393,3 +3402,102 @@ Boundaries:
 - Environment: linkedom DOM through scripts/test-renderer.mjs; stubbed bridge; no network.
 - Known gaps: Not a real window.
 - Evidence: local; MUSTER_DEVICE_PLATFORM=darwin node --max-old-space-size=1536 dist/tests/server-pg-backups-dom.mjs (esbuild of tests/server-pg-backups-dom.tsx, linkedom, macOS 27.2); exit 0; 7 passed, 0 failed, 0 skipped; commit 3b053bbba31ceffa105c2a058325386823362770
+
+<a id="mus-spec-13-1284a"></a>
+#### MUS-SPEC-13-1284A: Automatic PostgreSQL backups are off by default; MUSTER_SERVER_BACKUP_INTERVAL_HOURS turns them on and an administrator's saved setting wins over it
+
+- Precondition: A hosted PostgreSQL server with no saved schedule; then the environment interval set; then a saved setting.
+- Action: Look at the status and let the timer look at the clock in each state.
+- Expected result: Off: no backup is made, status shows schedule.enabled=false and no next time. Environment 6: on, source "environment". A saved off, or a saved interval, replaces the environment value (source "setting"). Out-of-range environment values are ignored.
+- Test: `packages/server/tests/pg-backup-schedule-1284.test.ts::Automatic backups are off by default; the environment turns them on and an administrator's saved setting wins over it`
+- Environment: Real PostgreSQL 14 and pg_dump on a throwaway cluster; injected clock.
+- Known gaps: Not a real long-running server.
+- Evidence: local; PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/pg-backup-schedule-1284.test.ts (throwaway PostgreSQL 14, macOS 27.2); exit 0; 8 passed, 0 failed, 0 skipped; commit 1a857ecb9501f15c5dd244cbc985898d3b81b005
+
+<a id="mus-spec-13-1284b"></a>
+#### MUS-SPEC-13-1284B: The schedule setting is administrators-only, validated, audited, and can be sent together with the number to keep
+
+- Precondition: A hosted PostgreSQL server; an administrator and a member.
+- Action: Send server.backup.pg.settings with schedule values (valid and invalid) and with keep.
+- Expected result: A member gets 403. Intervals outside 1 to 168 hours, non-integers, a non-boolean "enabled", an hour outside 0 to 23, and an hour with an interval under 24 hours are refused with 400 and change nothing. A valid schedule is saved and audited as backup.pg.settings (actor the administrator); a bad keep sent with a schedule refuses the whole request.
+- Test: `packages/server/tests/pg-backup-schedule-1284.test.ts::Schedule setting: administrators only, validated, audited, and it can be sent with the number to keep`
+- Environment: Real PostgreSQL 14 on a throwaway cluster; the RPC dispatcher.
+- Known gaps: HTTP transport is covered by other tests.
+- Evidence: local; PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/pg-backup-schedule-1284.test.ts (throwaway PostgreSQL 14, macOS 27.2); exit 0; 8 passed, 0 failed, 0 skipped; commit 1a857ecb9501f15c5dd244cbc985898d3b81b005
+
+<a id="mus-spec-13-1284c"></a>
+#### MUS-SPEC-13-1284C: A due automatic backup runs once; a manual backup counts; a backup missed during downtime is made once at start-up; a fixed UTC hour is respected
+
+- Precondition: Schedule every 6 hours; an injected clock.
+- Action: Tick the timer at +1h, +5.9h, +6h; take a manual backup; restart after two days; then a daily schedule at 03:00 UTC.
+- Expected result: A server that never backed up goes straight away; nothing runs before the interval; a manual backup moves the next automatic one; after downtime exactly one catch-up backup is made, not one per missed interval; with an hour set the next backup is the first such UTC hour after the last one.
+- Test: `packages/server/tests/pg-backup-schedule-1284.test.ts::Timing: a due backup runs once, a manual backup counts, a backup missed while the server was down is made once at start-up, and a fixed hour is respected`
+- Environment: Real PostgreSQL 14 and pg_dump; injected clock, no real sleeps.
+- Known gaps: Start-up jitter is covered in 13-1284F.
+- Evidence: local; PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/pg-backup-schedule-1284.test.ts (throwaway PostgreSQL 14, macOS 27.2); exit 0; 8 passed, 0 failed, 0 skipped; commit 1a857ecb9501f15c5dd244cbc985898d3b81b005
+
+<a id="mus-spec-13-1284d"></a>
+#### MUS-SPEC-13-1284D: Two real server processes that wake at the same moment make one scheduled backup
+
+- Precondition: Automatic backups on every hour; three operating-system processes share one backup folder.
+- Action: All three look at the clock at the same instant; a fourth looks afterwards.
+- Expected result: Exactly one makes the backup; the others stand down quietly as busy, not-due or rate-limited; the folder holds one backup; the late process sees it is not due.
+- Test: `packages/server/tests/pg-backup-schedule-1284.test.ts::Two real server processes that wake at the same moment make one scheduled backup`
+- Environment: Real child processes, real PostgreSQL 14 and pg_dump.
+- Known gaps: Processes share one filesystem folder; separate hosts sharing a network folder are not covered.
+- Evidence: local; PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/pg-backup-schedule-1284.test.ts (throwaway PostgreSQL 14, macOS 27.2); exit 0; 8 passed, 0 failed, 0 skipped; commit 1a857ecb9501f15c5dd244cbc985898d3b81b005
+
+<a id="mus-spec-13-1284e"></a>
+#### MUS-SPEC-13-1284E: A failed scheduled backup is reported and retried after an hour, not on every look; a prune whose audit write fails removes nothing
+
+- Precondition: Automatic backups on against a database that cannot be reached; and a server with keep 1.
+- Action: Tick the timer, then 10 minutes later, then after an hour; make the prune audit throw.
+- Expected result: The failure is reported once per attempt (onFailed, which the server writes as backup.pg.failed); the retry waits an hour; nothing is removed without its audit record.
+- Test: `packages/server/tests/pg-backup-schedule-1284.test.ts::A failed scheduled backup is reported, retried after an hour and not on every look, and a prune still writes its audit entry first`
+- Environment: Real PostgreSQL 14 and pg_dump; an unreachable address for the failure.
+- Known gaps: Disk-full and permission failures are not simulated.
+- Evidence: local; PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/pg-backup-schedule-1284.test.ts (throwaway PostgreSQL 14, macOS 27.2); exit 0; 8 passed, 0 failed, 0 skipped; commit 1a857ecb9501f15c5dd244cbc985898d3b81b005
+
+<a id="mus-spec-13-1284f"></a>
+#### MUS-SPEC-13-1284F: The timer never keeps the process alive, looks again on its own, and stops when asked
+
+- Precondition: Automatic backups on; a 40 ms look interval and no start-up jitter.
+- Action: Start the timer twice, wait several looks, stop it, then make a backup due.
+- Expected result: One backup is made and later looks do nothing; both timers are unref'd; a second start changes nothing; after stop no backup is made; a timer with the schedule off does no work.
+- Test: `packages/server/tests/pg-backup-schedule-1284.test.ts::The timer never keeps the process alive, looks again on its own, and stops when asked`
+- Environment: Real timers under 1 s; real PostgreSQL 14 and pg_dump.
+- Known gaps: The default 60 s look interval is not waited for.
+- Evidence: local; PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/pg-backup-schedule-1284.test.ts (throwaway PostgreSQL 14, macOS 27.2); exit 0; 8 passed, 0 failed, 0 skipped; commit 1a857ecb9501f15c5dd244cbc985898d3b81b005
+
+<a id="mus-spec-13-1284g"></a>
+#### MUS-SPEC-13-1284G: Readiness warns when automatic PostgreSQL backups are off, never ran, or are more than two intervals behind
+
+- Precondition: A PostgreSQL server readiness input.
+- Action: Build the readiness report with the schedule off, on and never run, on and 12 hours behind, and on and 13 hours behind (6-hour interval).
+- Expected result: Off, never run and more than two intervals behind are warnings with a plain explanation; on and within two intervals is ok; a SQLite server has no such line.
+- Test: `packages/server/tests/pg-backup-schedule-1284.test.ts::Readiness warns when automatic PostgreSQL backups are off, never ran, or fell behind by more than two intervals`
+- Environment: Pure function.
+- Known gaps: The live readiness RPC is covered by 13-1258.
+- Evidence: local; PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/pg-backup-schedule-1284.test.ts (throwaway PostgreSQL 14, macOS 27.2); exit 0; 8 passed, 0 failed, 0 skipped; commit 1a857ecb9501f15c5dd244cbc985898d3b81b005
+
+<a id="mus-spec-13-1284h"></a>
+#### MUS-SPEC-13-1284H: A real server on PostgreSQL makes the scheduled backup as `system`, audits it with an intact chain, and stops the timer on stop()
+
+- Precondition: A real Muster Server booted on a throwaway PostgreSQL 14 with MUSTER_SERVER_BACKUP_INTERVAL_HOURS=1 and no start-up jitter.
+- Action: Start the server, wait for the first scheduled backup, then stop the server.
+- Expected result: A backup folder appears; a backup.pg.scheduled audit entry with actor "system" names it and its checksum; the audit chain verifies; status shows source "environment" and a future next time; stop() stops the timer.
+- Test: `packages/server/tests/pg-backup-schedule-1284.test.ts::A real server on PostgreSQL makes the scheduled backup as `system`, audits it with an intact chain, and stops the timer on stop()`
+- Environment: Real MusterServer, real PostgreSQL 14 and pg_dump; stub agent runtime.
+- Known gaps: Not a deployed server; no real restart or host sleep.
+- Evidence: local; PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/pg-backup-schedule-1284.test.ts (throwaway PostgreSQL 14, macOS 27.2); exit 0; 8 passed, 0 failed, 0 skipped; commit 1a857ecb9501f15c5dd244cbc985898d3b81b005
+
+<a id="mus-spec-13-1284i"></a>
+#### MUS-SPEC-13-1284I: Settings › Server › PostgreSQL backups has an Automatic backups switch and an hours field with the next backup time; a refused value says why
+
+- Precondition: An administrator on a hosted PostgreSQL server with automatic backups off.
+- Action: Turn the switch on, set 6 hours and press Save schedule; try 999; turn it off; view a server turned on by the environment.
+- Expected result: Save is disabled until something changes; saving sends server.backup.pg.settings with the schedule and says "Automatic backups are on, every 6 hours."; the row shows the next backup; 999 shows the server's refusal; an environment-enabled schedule says so; the word "Runs" does not appear.
+- Test: `packages/agent-app/tests/server-pg-backups-dom.tsx::PostgreSQL backups: Automatic backups shows its state and next backup, an administrator turns it on with an interval, and a refused value says why`
+- Environment: linkedom DOM through scripts/test-renderer.mjs; stubbed bridge; no network.
+- Known gaps: Not a real window; no fixed-hour control in the screen.
+- Evidence: local; MUSTER_DEVICE_PLATFORM=darwin node --max-old-space-size=1536 dist/tests/server-pg-backups-dom.mjs (esbuild of tests/server-pg-backups-dom.tsx, linkedom, macOS 27.2); exit 0; 8 passed, 0 failed, 0 skipped; commit 1a857ecb9501f15c5dd244cbc985898d3b81b005
