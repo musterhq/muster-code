@@ -56,7 +56,7 @@ test('workspaces list what needs me and no runs screen',async()=>{
  await fireEvent.press(screen.getByLabelText('Finance, 1 waiting for you'));
  expect(opened).toHaveBeenCalledWith('p1');
  await render(<WorkspaceScreen projectId="p1"/>);
- expect(await screen.findByText('Needs your review')).toBeTruthy();
+ expect(await screen.findByText("Needs your decision \u00b7 1")).toBeTruthy();
  expect(screen.getByText('Check travel receipts')).toBeTruthy();
  expect(screen.queryByText(/Runs/)).toBeNull();
  await fireEvent.press(screen.getByLabelText('Open Resolve a supplier invoice'));
@@ -242,7 +242,7 @@ test('the workspace screen respects safe areas and keyboard and survives long na
  expect(Boolean(screen.queryByTestId('workspace-detail'))).toBe(width>=720);
  if(width>=720)expect(within(screen.getByTestId('workspace-detail')).getByLabelText('Review note')).toBeTruthy();
  // Contrast of the main text and the secondary text on the screen background.
- const title=screen.getByRole('header'),muted=screen.getByText('Needs your review');
+ const title=screen.getAllByRole('header')[0]!,muted=screen.getByText('Needs your decision \u00b7 1');
  expect(ratio(StyleSheet.flatten(title.props.style).color as string,palette.background)).toBeGreaterThanOrEqual(7);
  expect(ratio(StyleSheet.flatten(muted.props.style).color as string,palette.background)).toBeGreaterThanOrEqual(4.5);
  await rendered.unmount();
