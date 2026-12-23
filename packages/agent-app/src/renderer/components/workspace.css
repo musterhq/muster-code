@@ -238,7 +238,7 @@ button.dash-agent-task:hover { background: var(--bg-hover); }
 .hw-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
 .hw-tile { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid var(--hairline); border-radius: var(--radius-10); background: var(--bg-raised); min-width: 0; }
 .hw-tile-label { color: var(--text-faint); font-size: var(--fs-12); }
-.hw-tile-value { font-size: var(--fs-18, 18px); font-weight: 600; font-variant-numeric: tabular-nums; }
+.hw-tile-value { font-size: var(--fs-18); font-weight: 600; font-variant-numeric: tabular-nums; }
 .hw-tile-hint { color: var(--text-dim); font-size: var(--fs-12); overflow-wrap: anywhere; }
 .hw-happening { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .hw-happening li { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px; font-size: var(--fs-13); color: var(--text); overflow-wrap: anywhere; }
@@ -248,7 +248,7 @@ button.dash-agent-task:hover { background: var(--bg-hover); }
 .hw-stage { display: flex; flex-direction: column; gap: 6px; }
 .hw-tickets { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .hw-ticket { border: 1px solid var(--hairline); border-radius: var(--radius-10); background: var(--bg-raised); }
-.hw-ticket[data-state='needs-input'] { border-color: color-mix(in srgb, var(--warn, #b7791f) 45%, var(--hairline)); }
+.hw-ticket[data-state='needs-input'] { border-color: color-mix(in srgb, var(--warn) 45%, var(--hairline)); }
 .hw-ticket summary { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 9px 12px; cursor: pointer; list-style: none; min-width: 0; }
 .hw-ticket summary::-webkit-details-marker { display: none; }
 .hw-key { color: var(--text-faint); font-size: var(--fs-12); font-variant-numeric: tabular-nums; }
@@ -258,6 +258,6 @@ button.dash-agent-task:hover { background: var(--bg-hover); }
 .hw-detail p { margin: 0; }
 .hw-reason { color: var(--text); font-weight: 500; }
 .hw-evidence { margin: 0; padding-left: 18px; color: var(--text-dim); overflow-wrap: anywhere; }
-.hw-goal { margin: 0; color: var(--text-dim); font-size: var(--fs-14, 14px); }
+.hw-goal { margin: 0; color: var(--text-dim); font-size: var(--fs-14); }
 .hw-strip { gap: 12px; }
 .hw-strip .ws-group-title { margin-top: 10px; }
