@@ -216,7 +216,7 @@ export class MusterServer {
   async statusSnapshot(): Promise<Record<string, unknown>> {
     const mem = process.memoryUsage();
     const connectors = await this.registry.list();
-    const users = await this.store.listUsers();
+    const users = (await this.store.listUsers()).filter(u => u.authProvider !== 'worker'); // a worker's service account is not a person
     return {
       version: VERSION, pid: process.pid, url: this.url, publicUrl: this.options.config.publicUrl, uptimeSec: Math.round((Date.now() - this.startedAt) / 1000),
       rssMb: Math.round(mem.rss / 1048576), heapMb: Math.round(mem.heapUsed / 1048576), store: this.store.kind, dataDir: this.paths.dir,
