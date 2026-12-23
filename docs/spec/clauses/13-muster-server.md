@@ -253,6 +253,7 @@ Boundaries:
 | [MUS-SPEC-13-1276I](13-muster-server.md#mus-spec-13-1276i) | Settings › Server shows administrators a PostgreSQL backups block with the list and the last result and a Back up now button; employees never see it. | [`PostgreSQL backups: an administrator sees the list and the last result, takes a backup now and sees it listed; an employee never sees the block`](../../../packages/agent-app/tests/server-pg-backups-dom.tsx) |
 | [MUS-SPEC-13-1276J](13-muster-server.md#mus-spec-13-1276j) | Restoring is shown as a command, not a button: the note gives the exact command, what to stop first and the key files to restore with the backup. | [`PostgreSQL backups: restore is a command, not a button; the note shows the exact command, what to stop and which key files to restore with it`](../../../packages/agent-app/tests/server-pg-backups-dom.tsx) |
 | [MUS-SPEC-13-1276K](13-muster-server.md#mus-spec-13-1276k) | A failed or refused backup says why and the list stays; a server without PostgreSQL shows no block; a damaged backup is flagged. | [`PostgreSQL backups: a failed or refused backup says why and the list stays; a server without PostgreSQL shows no block; a damaged backup is flagged`](../../../packages/agent-app/tests/server-pg-backups-dom.tsx) |
+| [MUS-SPEC-13-1277A](13-muster-server.md#mus-spec-13-1277a) | Over the real server's own HTTP door, a worker's file downloads with a signed-in cookie and once with a phone link, a stranger and an unsigned request get nothing, and both downloads are audited. | [`the real server door: a worker attaches a file, a signed-in person and a phone link download the same bytes, and a stranger gets nothing`](../../../packages/server/tests/hosted-outputs-http-1277.test.ts) |
 | [MUS-SPEC-13-1258A](13-muster-server.md#mus-spec-13-1258a) | Settings › Server: an administrator can run a readiness check that reports runtime, storage, owner, HTTPS, audit log, tool rules, channels, workers and backups, each as ok, warn or fail with a plain sentence. | [`Readiness: an administrator gets one ok, warn or fail line for runtime, storage, owner, HTTPS, audit log, tool rules, channels, workers and backups`](../../../packages/server/tests/readiness-1258.test.ts) |
 | [MUS-SPEC-13-1258B](13-muster-server.md#mus-spec-13-1258b) | Members and viewers cannot run the readiness check. | [`Readiness: members and viewers are refused`](../../../packages/server/tests/readiness-1258.test.ts) |
 | [MUS-SPEC-13-1258C](13-muster-server.md#mus-spec-13-1258c) | The readiness answer carries no file path, key, token or connector secret. | [`Readiness: the answer carries no file path, key, token or secret`](../../../packages/server/tests/readiness-1258.test.ts) |
@@ -3104,3 +3105,15 @@ Boundaries:
 - Environment: linkedom DOM through scripts/test-renderer.mjs; stubbed bridge; no network.
 - Known gaps: None known.
 - Evidence: local; cd packages/agent-app && MUSTER_DEVICE_PLATFORM=darwin node dist/tests/server-pg-backups-dom.mjs (macOS 27.2); exit 0; 3 passed, 0 failed, 0 skipped; commit 5440b5aa6c91bf00dd8446274261229b0c75322e
+
+
+<a id="mus-spec-13-1277a"></a>
+#### MUS-SPEC-13-1277A: The real server door serves a worker's file to the right people only
+
+- Precondition: A real Muster Server on PostgreSQL, a worker credential holding a lease, an administrator, and a member outside the project.
+- Action: The worker attaches variance.csv on /worker/v1/output; the administrator, the member, an unsigned request and a phone (single-use link, no cookie) each fetch /api/outputs/:id.
+- Expected result: The administrator and the first use of the link get the same bytes as an attachment with nosniff and a sandbox policy; the member and the unsigned request get nothing; a spent link serves nothing; the two downloads are audited without file contents.
+- Test: `packages/server/tests/hosted-outputs-http-1277.test.ts::the real server door: a worker attaches a file, a signed-in person and a phone link download the same bytes, and a stranger gets nothing`
+- Environment: A real MusterServer, PostgreSQL 14, real HTTP on loopback; the agent runtime is a stub.
+- Known gaps: Not run behind HTTPS or a reverse proxy; the phone's system browser itself was not used.
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/hosted-outputs-http-1277.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 1 passed, 0 failed, 0 skipped; commit e9dbca07ab0368c9976c56a61902e1c2b524dad7
