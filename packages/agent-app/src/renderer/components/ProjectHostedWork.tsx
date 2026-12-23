@@ -164,7 +164,10 @@ export function DelegationMap({ work }: { work: ProjectWork & { capacity: Hosted
       const mine = tasks.filter(t => t.request?.id === r.id && t.state !== 'cancelled'), parts = mine.filter(t => t.request!.role === 'part'), challenge = mine.filter(t => t.request!.role === 'challenge');
       const by = new Map<string, ProjectTaskView[]>(); for (const t of parts) by.set(ownerOf(t), [...(by.get(ownerOf(t)) ?? []), t]);
       const final = challenge[0] ?? null, open = mine.filter(t => t !== final && t.state !== 'verified').length;
-      const decision = !final ? null : final.state === 'verified' ? `Approved${final.verification?.reviewer ? ` by ${final.verification.reviewer}` : ''}` : final.state === 'review' || final.state === 'implemented' ? 'Waiting for a person to decide' : open ? `Not yet: ${plural(open, 'ticket')} still open` : 'Waiting for the challenge';
+      // The ticket records the approver's account id; the person's name is on the receipt line the server wrote for that approval.
+      const approver = final && (work.activity.items.find(a => a.summary.startsWith('Approved by ') && a.summary.endsWith(`): ${final.title}`))?.summary.match(/^Approved by (.+?) \(/)?.[1]
+        ?? (/^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(final.verification?.reviewer ?? '') ? undefined : final.verification?.reviewer));
+      const decision = !final ? null : final.state === 'verified' ? `Approved${approver ? ` by ${approver}` : ''}` : final.state === 'review' || final.state === 'implemented' ? 'Waiting for a person to decide' : open ? `Not yet: ${plural(open, 'ticket')} still open` : 'Waiting for the challenge';
       return <div key={r.id} className="hw-request"><p className="hw-request-title">{r.title}</p>
         <ul className="hw-tree">
           <li><span className="hw-role">Lead</span> {r.by}<span className="ws-faint"> split it into {plural(r.total, 'ticket')}</span></li>

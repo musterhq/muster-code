@@ -136,6 +136,14 @@ await check('The delegation map shows the request, its lead, each specialist, th
   assert.match(text(d.host.querySelector('[aria-label="Delegation map"]')), /Final decision Approved by Olivia Owner/);
   assert.match(text(d.host.querySelector('.hw-progress-head')), /5 of 5 verified/);
   await d.unmount();
+  // The server records the approver's account id on the ticket and their name on the receipt line; the map never shows the id.
+  const byId = done.map(t => t.id === 't5' ? {...t, verification: {...t.verification!, reviewer: '58a91516-77b6-4a97-a9ef-038028d385f1'}} : t);
+  const named = await mount(strip(work({}, byId, [{id: 'a9', actor: 'x', summary: `Approved by Demo Owner (independent reviewer): ${byId[4]!.title}`, createdAt: iso(1e3), refId: 't5'}])));
+  assert.match(text(named.host.querySelector('[aria-label="Delegation map"]')), /Final decision Approved by Demo Owner$/);
+  await named.unmount();
+  const unnamed = await mount(strip(work({}, byId)));
+  assert.match(text(unnamed.host.querySelector('[aria-label="Delegation map"]')), /Final decision Approved$/, 'an account id is never shown as a name');
+  await unnamed.unmount();
   const plain = await mount(strip(work({}, tasks.map(t => ({...t, request: undefined})))));
   assert.equal(plain.host.querySelector('[aria-label="Delegation map"]'), null, 'tickets that did not come from a request have no map');
   await plain.unmount();
