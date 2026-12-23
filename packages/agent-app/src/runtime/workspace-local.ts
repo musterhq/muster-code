@@ -238,7 +238,7 @@ export class LocalWorkspace {
     const ordered = [...read.work.tasks.items].sort((a, b) => a.createdAt.localeCompare(b.createdAt)), kids = this.children(read, task.id);
     const delegated = kids.map(k => { const v = this.task(read, k, ordered.indexOf(k)); return { kind: 'delegated' as const, id: `delegated:${v.id}`, at: v.createdAt, from: view.assigneeLabel ?? view.origin, to: v.assigneeLabel, taskId: v.id, key: v.key, title: v.title, brief: `${v.key} · ${v.title}` }; });
     return {
-      task: view, description: task.acceptance, comments, runs: task.attempts.map(a => this.run(read, task, a)).sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+      task: view, description: task.acceptance, comments, runs: [...task.attempts.map(a => this.run(read, task, a)), ...this.workerRuns(read).filter(r => r.taskId === task.id)].sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
       addressee: agent ? { id: view.assigneeId ?? agentIdOf(read.project.id), label: view.assigneeLabel ?? 'Agent' } : null,
       composerNote: agent ? (task.attempts.length ? 'Delivered into the task run’s next turn through the project mailbox.' : 'No run yet: your message is held in the task and reaches the agent when it starts.') : 'This task is yours. Assign it to a Roster agent to message its runs.',
       subtasks: kids.map(t => t.id), blocking: read.work.tasks.items.filter(t => t.dependencies.includes(task.id)).map(t => t.id), receipts: [], cards: delegated,

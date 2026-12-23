@@ -26,8 +26,8 @@ export async function hostedProjects(d: HostedWorkspace): Promise<Listed[]> {
   return all.filter(p => owned.has(p.id));
 }
 
-/** The workspace rows of the hosted projects, built by the same code that builds the desktop's. */
-export async function hostedPart(d: HostedWorkspace, projects: readonly Listed[]): Promise<LocalPart> {
+/** The desktop's own workspace builder, fed by the hosted project reads, over these projects. */
+async function hostedLocal(d: HostedWorkspace, projects: readonly Listed[]) {
   const ids = new Set(projects.map(p => p.id));
   const details = ((await d.runtime.invoke('project.list', undefined as never)) as Listed[]).filter(p => ids.has(p.id));
   const invoke = (async (command: string, input: { projectId?: string }) => {
@@ -39,7 +39,17 @@ export async function hostedPart(d: HostedWorkspace, projects: readonly Listed[]
     if (command === 'mailbox.list') return { messages: [], unacked: 0 };
     throw new Error(`Unexpected command ${command}.`);
   }) as unknown as Invoke;
-  return new LocalWorkspace(invoke, () => ({ repo: null, cwd: null })).snapshot();
+  return new LocalWorkspace(invoke, () => ({ repo: null, cwd: null }));
+}
+
+/** The workspace rows of the hosted projects, built by the same code that builds the desktop's. */
+export async function hostedPart(d: HostedWorkspace, projects: readonly Listed[]): Promise<LocalPart> {
+  return (await hostedLocal(d, projects)).snapshot();
+}
+
+/** One hosted ticket in the shape of the ticket page (header, description, thread, runs), built by the code that builds the desktop's. Throws "no longer exists" for an id that is not among these projects. */
+export async function hostedTaskDetail(d: HostedWorkspace, projects: readonly Listed[], taskId: string) {
+  return (await hostedLocal(d, projects)).detail(taskId);
 }
 
 const RANK = { critical: -1, high: 0, medium: 1, low: 2 } as const;
