@@ -10,6 +10,7 @@ import { blockers, conflictsAmong, currentFindings } from './task-conflicts.ts';
 import { credential, dependencies, dispatchLease, lease, leaseSchema, type DispatchResult } from './task-leases.ts';
 import { costOutcomes } from './cost-outcomes.ts';
 import { hostedEvents, hostedStats, hostedTickets, readSchema, type HostedSink, type StatsInput } from './hosted-read.ts';
+import { hostedCapacity, hostedFeed } from './hosted-work-read.ts';
 import { parseUsage, recordUsage, usageSchema } from './task-usage.ts';
 import { migrationSchema } from './task-migration.ts';
 import { handoffAck, handoffBuild, handoffLatest, handoffSchema, hostedActivityQuery, type HandoffContext } from './hosted-handoff.ts';
@@ -252,13 +253,7 @@ async function execute(db: PoolClient, scope: [string,string], principal: Princi
     if (mine.length) seen.conflicts=mine;
     return seen;
   }
-  const activityOf = async (limit: number) => {
-    const rows = await db.query(`SELECT ordinal,actor,operation,task_id,record->>'updatedAt' AS at,record->>'title' AS title
-      ${from} ORDER BY ordinal DESC LIMIT $3`, [...scope,limit+1]);
-    return { truncated: rows.rows.length > limit, items: rows.rows.slice(0,limit).map(r => ({
-      id:`task:${r.ordinal}`, projectId, actor:`user:${r.actor}`, kind:r.operation, summary:r.title, refId:r.task_id, createdAt:r.at,
-    })) };
-  };
+  const activityOf = (limit: number) => hostedFeed(db,scope,limit);
   if (command === 'project.activity.query') return hostedActivityQuery(db,scope,input);
   // Building a packet writes one row, so it holds the project's row lock; reading is allowed to anyone who may open the project.
   if (command === 'project.handoff.latest') return handoffLatest(db,scope,text(input.taskId));
@@ -275,7 +270,7 @@ async function execute(db: PoolClient, scope: [string,string], principal: Princi
     const activity = await activityOf(limit);
     if (command !== 'project.work') return activity;
     const dispatching = (await db.query(`SELECT task_id ${active} AND expires_at>clock_timestamp()`,scope)).rows.map(r=>r.task_id);
-    return { tasks:await list(), activity, dispatching };
+    return { tasks:await list(), activity, dispatching, capacity:await hostedCapacity(db,scope) };
   }
   const dispatch = command==='project.tasks.dispatch', verify = command==='project.tasks.verify';
   // Sending a reviewed task back for correction is a review decision: same human, independent reviewer rule.

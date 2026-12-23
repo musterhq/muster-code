@@ -74,7 +74,7 @@ export function RemoteAgents({ server, admin }: { server: ServerBridge; admin: b
   const owned = arr<ProjectRow>(projects.value).filter(p => p.permissions?.invite);
   const agentsView = { invites: arr<AgentsView['invites'][number]>(list.value?.invites), agents: arr<AgentsView['agents'][number]>(list.value?.agents) };
   if (!admin && (projects.value === null || !owned.length)) return null;
-  return <section aria-label="Remote agents">
+  return <section aria-label="Remote agents" id="server-remote-agents" tabIndex={-1}>
     <h3 className="preference-group-title">Remote agents</h3>
     <p className="project-edit-hint ws-settings-hint">An agent running on another machine joins one project with a single-use invite. It sees only the tasks assigned to it, and can comment, change their state and save documents. Revoke it any time.</p>
     <div className="preference-group server-stack"><div className="preference-row"><span className="preference-copy"><strong>Invite an agent</strong><span>The invite works once and expires.</span></span>
@@ -112,7 +112,7 @@ export function Channels({ server }: { server: ServerBridge }): React.ReactEleme
     await server.invoke('server.connectors.add', { type, name: name.trim(), mode: activeMode, scope: 'org', secrets: entered }); setAdding(false); setName(''); setSecrets({});
   }, 'Connector added.');
   const selected = connRows.find(c => c.id === open);
-  return <section aria-label="Chat channels">
+  return <section aria-label="Chat channels" id="server-channels" tabIndex={-1}>
     <h3 className="preference-group-title">Chat channels</h3>
     <p className="project-edit-hint ws-settings-hint">Slack, Telegram and Mattermost bots, several of each: people message a bot and an agent answers, and a channel can receive what needs you (one way). Secrets are encrypted on the server and never shown again.</p>
     {(connRows.length ? <table className="server-table"><thead><tr><th>Name</th><th>Type</th><th>State</th><th>Routes</th><th/></tr></thead><tbody>{connRows.map(c => { const state = !c.available ? 'coming soon' : !c.enabled ? 'disabled' : c.health?.state ?? 'unknown';

@@ -82,11 +82,28 @@ export type CoordinatorOp =
   | { op: 'goal'; text: string };
 export interface CoordinatorProposal { key: string; itemId: string; createdAt: string; ops: CoordinatorOp[]; state: 'pending' | 'applied' | 'dismissed' | 'invalid'; error?: string }
 export interface CoordinatorState { chatId: string | null; proposals: CoordinatorProposal[] }
+/** Hosted (PostgreSQL) projects only: the worker slots, who holds them and what waits, read from the same tables the lease protocol writes. */
+export interface HostedCapacity {
+  /** The most leases the project runs at once: its own cap, or the live workers' slots if fewer. */
+  limit: number; projectLimit: number; workerSlots: number; inUse: number;
+  /** Workers that may still work on the project (not revoked, not expired); a paused one is listed and holds no slots. */
+  workers: { id: string; serviceUserId: string; name: string; paused: boolean; maxActive: number; lastSeen: string | null }[];
+  /** Leases that have not run out. `accepted` is false until the worker accepts the claim. */
+  running: { taskId: string; title: string; worker: string | null; accepted: boolean; expiresAt: string }[];
+  /** Accepted tickets whose lease ran out: the worker is lost and a person must send the ticket back. */
+  lost: { taskId: string; title: string; worker: string | null; expiredAt: string }[];
+  /** Ready tickets owned by a worker that nothing holds yet, and why they wait. */
+  waiting: number; waitingFor: 'paused' | 'no-worker' | 'capacity' | 'worker' | null; paused: boolean;
+  /** Everything workers reported spending on the project's tickets. `synthetic` is true when any of it came from a test worker: no bill exists for that part. */
+  cost: { usd: number; synthetic: boolean };
+}
 export interface ProjectWorkState {
   tasks: BoundedList<ProjectTaskView>; decisions: BoundedList<ProjectDecision>; activity: BoundedList<ProjectActivity>;
   scheduler: SchedulerSettings; instructions: ProjectInstructions; context: ContextSummary; coordinator: CoordinatorState;
   /** Tasks the scheduler holds a dispatch lease for right now. */
   dispatching: string[];
+  /** Present when the project's tickets are stored in PostgreSQL. */
+  capacity?: HostedCapacity;
   /** PRJ-07: the change-feed sequence this read reflects; replay project.events after it. */
   eventSeq?: number;
 }

@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Copy, LogOut } from 'lucide-react';
-import { notifySuccess } from '../../store';
+import { notifySuccess, openAppSettings } from '../../store';
 import { useServerAction, type Guarded } from './serverAction';
 import { ProjectPeopleView, RemoteAgents, Channels } from './ServerWork';
 import { TeamSetup } from './TeamSetup';
+import { WorkersPanel } from './WorkersPanel';
 import { ConnectedApps } from './ConnectedApps';
 import { useTeamPolicy } from '../../teamPolicy';
 import { useProjectPeople } from './ServerWork';
@@ -54,14 +55,37 @@ function ServerSections({server, me}: {server: ServerBridge; me: ServerUser}) {
   const projects = useProjectPeople(server);
   const admin = me.role === 'owner' || me.role === 'admin';
   return <div className="server-settings">
+    {admin && <JumpList/>}
     {admin && <TeamSetup server={server} projects={projects}/>}
     <Account server={server} me={me}/>
     {me.role !== 'viewer' && <ConnectedApps server={server} me={me} projects={projects.value} failed={!!projects.error} reload={projects.reload}/>}
     {me.role === 'owner' && <OrgName server={server}/>}
     <ProjectPeopleView server={server} me={me} list={projects}/>
-    {admin ? <><People server={server} me={me} onChange={projects.reload}/><Invites server={server}/><Access server={server} onChange={projects.reload}/><RemoteAgents server={server} admin/><Cost server={server}/><Sessions server={server}/><Channels server={server}/><Audit server={server}/></>
+    {admin ? <><People server={server} me={me} onChange={projects.reload}/><Invites server={server}/><Access server={server} onChange={projects.reload}/><WorkersPanel server={server} projects={projects.value}/><RemoteAgents server={server} admin/><Cost server={server}/><Sessions server={server}/><Channels server={server}/><Audit server={server}/><OrgMemory/></>
       : <><p className="project-edit-hint ws-settings-hint">People, invites, usage and connectors are managed by this server’s owners and admins.</p></>}
   </div>;
+}
+
+/** Where each admin section starts. Each id is on its section; the links scroll to it and move focus there. */
+const JUMPS: Array<[string, string]> = [['People', 'server-people'], ['Invites', 'server-invites'], ['Project access', 'team-project-access'], ['Workers', 'server-workers'], ['Remote agents', 'server-remote-agents'],
+  ['Usage', 'server-usage'], ['Channels', 'server-channels'], ['Audit', 'server-audit'], ['Memory', 'server-memory']];
+function JumpList(): React.ReactElement {
+  const go = (id: string) => (e: React.MouseEvent) => {
+    e.preventDefault();
+    const target = document.getElementById(id);
+    target?.scrollIntoView?.({ block: 'start' });
+    target?.focus?.({ preventScroll: true });
+  };
+  return <nav aria-label="Server sections" className="server-jump">{JUMPS.map(([label, id]) => <a key={id} href={`#${id}`} onClick={go(id)}>{label}</a>)}</nav>;
+}
+
+/** Hindsight and organisation memory are set in Settings › Memory; this is the way there from the Server page. */
+function OrgMemory(): React.ReactElement {
+  return <section aria-label="Organisation memory" id="server-memory" tabIndex={-1}>
+    <h3 className="preference-group-title">Organisation memory</h3>
+    <div className="preference-group"><div className="preference-row"><span className="preference-copy"><strong>Hindsight and organisation memory</strong><span>Choose the memory engine, the Hindsight address, and whether teams may restrict it. These live in Settings › Memory.</span></span>
+      <span className="preference-control"><button type="button" className="settings-button secondary" onClick={() => openAppSettings('memory')}>Configure…</button></span></div></div>
+  </section>;
 }
 
 /** The organisation name apps show for this server (the desktop app's sidebar group reads "<name> · Server"). Owners only. */
@@ -103,7 +127,7 @@ function People({ server, me, onChange }: { server: ServerBridge; me: ServerUser
   const reload = () => { refresh(); onChange(); };
   const [actionError, setActionError] = useState('');
   const { busy, guarded } = useServerAction();
-  return <section aria-label="People">
+  return <section aria-label="People" id="server-people" tabIndex={-1}>
     <h3 className="preference-group-title">People and roles</h3>
     <table className="server-table"><thead><tr><th>Person</th><th>Role</th><th>Status</th><th>Sessions</th><th>Projects</th><th>Last sign-in</th><th/></tr></thead>
       <tbody>{(value ?? []).map(u => <tr key={u.id}>
@@ -128,8 +152,8 @@ function Invites({ server }: { server: ServerBridge }): React.ReactElement {
   const [role, setRole] = useState<Role>('member'), [expires, setExpires] = useState('7d'), [link, setLink] = useState(''), [actionError, setActionError] = useState('');
   const { busy, guarded } = useServerAction();
   const create = () => act(guarded, async () => { const r = await server.invoke<{ url: string }>('server.invites.create', { role, expires }); setLink(r.url); }, reload, undefined, setActionError);
-  return <section aria-label="Invites">
-    <h3 className="preference-group-title">Invites</h3>
+  return <section aria-label="Invites" id="server-invites" tabIndex={-1}>
+    <h3 className="preference-group-title">Add a person: create an invite link</h3>
     <div className="preference-group"><div className="preference-row"><span className="preference-copy"><strong>New invite link</strong><span>Single use. It expires if nobody uses it.</span></span>
       <span className="preference-control server-inline">
         <select className="ws-select" aria-label="Invite role" value={role} onChange={e => setRole(e.target.value as Role)}>{ROLES.filter(r => r !== 'owner').map(r => <option key={r} value={r}>{r}</option>)}</select>
@@ -173,7 +197,7 @@ function Cost({ server }: { server: ServerBridge }): React.ReactElement {
   const [by, setBy] = useState<'user' | 'project' | 'model'>('user');
   const since = new Date(Date.now() - 30 * 86_400_000).toISOString();
   const { value, error } = useServer<CostView>(server, 'server.cost', { by, since });
-  return <section aria-label="Usage and cost">
+  return <section aria-label="Usage and cost" id="server-usage" tabIndex={-1}>
     <h3 className="preference-group-title">Usage and cost, last 30 days</h3>
     <div className="server-inline server-toolbar">
       <select className="ws-select" aria-label="Group by" value={by} onChange={e => setBy(e.target.value as typeof by)}><option value="user">By person</option><option value="project">By project</option><option value="model">By model</option></select>
@@ -202,7 +226,7 @@ function Sessions({ server }: { server: ServerBridge }): React.ReactElement {
 
 function Audit({ server }: { server: ServerBridge }): React.ReactElement {
   const [result, setResult] = useState<{ ok: boolean; entries: number } | null>(null), [error, setError] = useState('');
-  return <section aria-label="Audit">
+  return <section aria-label="Audit" id="server-audit" tabIndex={-1}>
     <h3 className="preference-group-title">Audit</h3>
     <div className="preference-group"><div className="preference-row"><span className="preference-copy"><strong>Verify the audit chain</strong><span>Every sign-in, invite, role change, revoke and connector change is hash-chained.</span></span>
       <span className="preference-control server-inline">

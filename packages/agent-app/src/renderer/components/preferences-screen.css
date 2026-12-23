@@ -291,3 +291,20 @@
 }
 
 .hosted-first-hint { margin: 10px auto 0; max-width: 42ch; color: var(--text-dim); font-size: var(--fs-14); line-height: 1.55; text-align: center; text-wrap: balance; }
+
+/* Settings › Server: jump list and workers (13-1252, 13-1253) */
+.server-jump { position: sticky; top: 0; z-index: 2; display: flex; gap: 4px 14px; overflow-x: auto; margin: 0 0 14px; padding: 8px 0; background: var(--bg); border-bottom: 1px solid var(--hairline); font-size: var(--fs-13); scrollbar-width: none; }
+.server-jump::-webkit-scrollbar { display: none; }
+.server-jump a { flex: none; color: var(--text-dim); text-decoration: none; padding: 2px 0; }
+.server-jump a:hover, .server-jump a:focus-visible { color: var(--text); text-decoration: underline; }
+.server-settings section[id]:focus { outline: none; }
+.server-worker-projects { min-width: 0; margin: 0; padding: 8px 0 0; border: 0; font-size: var(--fs-13); }
+.server-worker-projects legend { padding: 0; font-size: var(--fs-12); }
+.server-worker-projects label { display: inline-flex; align-items: center; gap: 5px; margin: 4px 14px 0 0; overflow-wrap: anywhere; }
+.server-worker-credential, .server-worker-command { flex-wrap: wrap; align-items: flex-start; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--hairline); border-radius: var(--radius-10); }
+.server-worker-credential p, .server-worker-command p { margin: 0; }
+.server-worker-credential code, .server-worker-command code { max-width: 100%; overflow-wrap: anywhere; user-select: all; }
+.server-worker-form { justify-content: flex-end; }
+.server-worker-form input[type=text] { width: 220px; }
+.server-worker-form label { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-12); }
+.server-worker-form input[type=number] { width: 64px; }

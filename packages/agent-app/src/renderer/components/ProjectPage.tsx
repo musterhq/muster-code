@@ -39,6 +39,7 @@ import { ProjectAgentsSection, ProjectChangesSection, ProjectEnvironmentsSection
 import { copyProjectExport, ProjectDecisionSection, ProjectTaskSection, relativeTime, saveProjectExport, useProjectWork, type TaskFilter } from './ProjectTasks';
 import { ResourceState } from './ResourceState';
 import { ProjectHome } from './ProjectHome';
+import { HostedBoard, HostedWorkStrip, isHosted } from './ProjectHostedWork';
 import { AgentSheet, RosterPanel } from './RosterPanel';
 import { ProjectDefaultModel } from './settings/ProjectDefaultModel';
 import { NewTaskSheet } from './HubSetup';
@@ -85,7 +86,8 @@ export function ProjectPage({ snapshot, projectId, nav, muster, initialTab = 'ta
   const project = muster?.project;
   const name = project?.name ?? summary?.name ?? NAMES.projects;
   const local = Boolean(muster) || summary?.source === 'local';
-  const open = scoped ? scoped.tasks.filter(t => OPEN_STATUSES.includes(t.status)).length : 0;
+  const hosted = useProjectWork(projectId, Boolean(muster)), board = isHosted(hosted.work) ? hosted.work : null;
+  const open = board ? board.tasks.items.filter(t => t.state !== 'verified' && t.state !== 'cancelled').length : scoped ? scoped.tasks.filter(t => OPEN_STATUSES.includes(t.status)).length : 0;
   const where = summary?.repo ?? summary?.cwd ?? (muster ? muster.allFolders.find(f => f.id === project?.primaryFolderId)?.path ?? null : null);
   const save = async (patch: { name?: string; goal?: string }) => { if (project) muster!.onUpdated(await invoke('project.update', { id: project.id, ...patch })); await refreshWorkspace(); };
   const restore = async () => { if (!project) return; try { muster!.onUpdated(await invoke('project.restore', { id: project.id })); setStatus('Project restored. Task runs can start again.'); } catch (err) { setStatus(errorText(err)); } };
@@ -100,7 +102,7 @@ export function ProjectPage({ snapshot, projectId, nav, muster, initialTab = 'ta
       <span className="pp-icon" aria-hidden="true"><FolderClosed size={16}/></span>
       <div className="pp-title">
         {project ? <InlineText className="pp-name" label="Project name" placeholder="Name this project" maxLength={256} value={project.name} onSave={next => save({ name: next })}/> : <h1 className="pp-name">{name}</h1>}
-        <p className="pp-sub">{where && <span className="pp-repo" title={where}>{where}</span>}<span>{open} open{scoped ? ` of ${scoped.tasks.length}` : ''}</span>{local && <ProjectStatusChips project={summary}/>}{summary?.source === 'paperclip' && <span className="ws-source">{serverName()}</span>}{project?.archived && <span className="ws-chip" data-tone="warn">Archived</span>}</p>
+        <p className="pp-sub">{where && <span className="pp-repo" title={where}>{where}</span>}<span>{open} open{board ? ` of ${board.tasks.items.length}` : scoped ? ` of ${scoped.tasks.length}` : ''}</span>{local && <ProjectStatusChips project={summary}/>}{summary?.source === 'paperclip' && <span className="ws-source">{serverName()}</span>}{project?.archived && <span className="ws-chip" data-tone="warn">Archived</span>}</p>
         {summary?.source === 'local' && summary.org && <p className="project-edit-hint pp-imported-note">Imported copy from {summary.org}. Paperclip changes arrive when you import again; edits here, including a task's priority or owner, stay in Muster.</p>}
       </div>
       {muster && project && <div className="pp-actions">
@@ -129,11 +131,16 @@ export function ProjectPage({ snapshot, projectId, nav, muster, initialTab = 'ta
     </div>
     <div className="pp-panel" role="tabpanel" id="pp-panel" aria-labelledby={`pp-tab-${tab}`} data-tab={tab}>
       {!scoped ? <ResourceState kind="loading" label="Loading the project" rows={5}/>
+        : tab === 'tasks' && board ? <div className="pp-stack">{!project?.archived && <div className="hw-actions"><button type="button" className="settings-button" onClick={() => setCreating(true)}>New task</button></div>}<HostedBoard work={board} projectId={projectId} name={name}/></div>
         : tab === 'tasks' ? <TaskList snapshot={scoped} tasks={scoped.tasks} scope={projectId} onOpenTask={nav.onOpenTask} onNewTask={project?.archived ? undefined : () => setCreating(true)} emptyMessage={local ? 'No tasks yet. Create one, give it an owner from the Roster, and start it in its own worktree.' : 'No tasks in this project yet.'}/>
         : tab === 'roster' ? <RosterPanel snapshot={scoped} projectId={projectId} local={local} nav={nav}>{muster && <WorkingNow projectId={projectId} chats={muster.chats} onOpenChat={muster.onOpenChat}/>}</RosterPanel>
         : tab === 'outputs' ? <div className="pp-outputs"><OutputsPanel snapshot={scoped} projectId={projectId} local={local} nav={nav}/>{muster && <ProjectChangesSection folders={muster.allFolders.filter(f => muster.project.folderIds.includes(f.id))} onReview={f => { openChangesTab(f.id, f.name); muster.onLeave(); }}/>}</div>
         : tab === 'dashboard' ? <div className="pp-stack"><PausedBanner project={summary}/>
-          {project && local ? <ProjectHome snapshot={scoped} nav={nav} archived={project.archived} goal={project.goal}
+          {board && project ? <>
+            {project.goal && <p className="hw-goal">{project.goal}</p>}
+            <HostedWorkStrip work={board} projectId={projectId} name={name} onShowTasks={() => setTab('tasks')} onChanged={hosted.reload}/>
+            <StatusCards projectId={projectId} archived={project.archived}/>
+          </> : project && local ? <ProjectHome snapshot={scoped} nav={nav} archived={project.archived} goal={project.goal}
             onTasks={()=>setTab('tasks')} onRoster={()=>setTab('roster')} onNew={()=>setCreating(true)}
             onAdd={()=>setAddingAgent(true)} onSetup={()=>setSetup(true)}>
             <DashboardPage snapshot={scoped} nav={nav} projectId={projectId} onProjectTab={setTab}/>

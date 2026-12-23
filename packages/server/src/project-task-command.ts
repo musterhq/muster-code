@@ -138,8 +138,8 @@ export async function projectTaskCommand(store: HostedTasks | undefined, runtime
   if (base.tasks.items.length || base.tasks.truncated) throw new PolicyError('Conflicting runtime tasks.',409,'conflict');
   // The runtime event cursor does not cover SQL revisions.
   const { eventSeq: _, ...work } = base;
-  const { tasks, activity, dispatching } = result as Pick<ProjectWorkState,'tasks'|'activity'|'dispatching'>;
+  const { tasks, activity, dispatching, capacity } = result as Pick<ProjectWorkState,'tasks'|'activity'|'dispatching'|'capacity'>;
   const items = [...activity.items,...base.activity.items].sort((a,b) => b.createdAt.localeCompare(a.createdAt));
   const limit = Number(input.activityLimit ?? 100);
-  return { ...work, tasks, dispatching, activity: { items:items.slice(0,limit), truncated:items.length > limit || activity.truncated || base.activity.truncated } };
+  return { ...work, tasks, dispatching, capacity, activity: { items:items.slice(0,limit), truncated:items.length > limit || activity.truncated || base.activity.truncated } };
 }

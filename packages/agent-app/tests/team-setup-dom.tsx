@@ -70,7 +70,7 @@ await check('admins review setup and change optional team controls',async()=>{
   assert.equal(q('[aria-label="Personal agents"]')!.getAttribute('aria-checked'),'true');
   models.click();await delay(60);
   assert.deepEqual(writes[1],{personalAgents:true,showModelControls:true});
-  assert.doesNotMatch(document.body.textContent!,/sk-[a-z0-9]|apiKey|token/i);
+  assert.doesNotMatch(document.body.textContent!.replaceAll('MUSTER_WORKER_TOKEN',''),/sk-[a-z0-9]|apiKey|token/i);
   projects=[];policy=undefined;root.unmount();
   const next=createRoot(document.getElementById('root')!);next.render(<ServerSettings/>);
   await until(()=>step('teams')?.getAttribute('data-state')==='todo','an empty team is a to-do');
