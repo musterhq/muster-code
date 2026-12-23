@@ -25,6 +25,7 @@ function runtimeStub() {
     'paperclip.snapshot': () => ({ paperclip: null, tasks: [], agents: [{ id: 'user:local', name: 'You', role: 'board', title: 'Owner', model: null, adapter: null, source: 'local', status: 'active', reportsTo: null, lastActiveAt: null, error: null, pausable: false, capabilities: null }],
       projects: known.map(p => ({ id: p.id, name: p.name, status: 'in_progress', description: `Goal of ${p.name}`, source: 'local', repo: null, cwd: null, taskCount: 0, openCount: 0, paused: false, memory: null, org: null })),
       goals: [], runs: [], inbox: [], agentCounts: { active: 0, paused: 0, resumable: { paperclip: 0, local: 0, projects: {} } }, counts: { liveRuns: 0, inbox: 0, failedRuns: 0, openTasks: 0 }, fetchedAt: new Date().toISOString() }),
+    'paperclip.dashboard': () => ({ days: [], runs: [], tasksByDay: [], activity: [], spend: { usd: null, pricedTurns: 0, unpricedTurns: 0, since: new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 1)).toISOString(), source: 'ledger', tokens: 0 }, generatedAt: new Date().toISOString() }),
     'paperclip.badge': () => ({ connected: false, inbox: 0, liveRuns: 0, mail: 0, chatIds: [], company: null, orgs: {} }),
     'paperclip.ledger': () => ({ entries: [], chain: { ok: true, entries: 0, head: '0'.repeat(64), brokenAt: null } }),
     'paperclip.list': (input: { kind: string }) => ({ kind: input.kind, rows: [], note: '' }),
@@ -123,6 +124,26 @@ test("Hosted project snapshot: tickets, worker Roster, live work, review Inbox r
   assert.equal(badge.liveRuns, 1);
 });
 
+// Spec: MUS-SPEC-13-1257F (docs/spec/clauses/13-muster-server.md#mus-spec-13-1257f)
+test('Hosted Roster: two workers with the same name are told apart by the tickets they hold', async t => {
+  if (skip(t)) return;
+  const { w, make } = await fixture(t);
+  const s = await make('Quarterly close');
+  const twin = await w.createWorker('quarterly-runner-1', [s.projectId], { maxActive: 2, synthetic: true });
+  const ticket = await s.add('Post accruals');
+  const lease = await s.claim(); await s.accept(lease); await s.expire(ticket.id);
+
+  const snap = await w.call('paperclip.snapshot', {}, w.adminSession) as WorkspaceSnapshot;
+  const roster = snap.agents.filter(a => a.projectId === s.projectId);
+  assert.equal(roster.length, 2);
+  const holder = roster.find(a => a.id === `worker:${s.worker.id}`)!, other = roster.find(a => a.id === `worker:${twin.worker.id}`)!;
+  assert.equal(holder.status, 'error', 'the worker that went silent holds the ticket');
+  assert.equal(other.status, 'idle', 'its namesake does not');
+  const run = snap.runs.find(r => r.taskId === ticket.id)!;
+  assert.equal(run.agentId, holder.id);
+  assert.equal(snap.tasks.find(x => x.id === ticket.id)!.assigneeId, holder.id);
+});
+
 // Spec: MUS-SPEC-13-1257B (docs/spec/clauses/13-muster-server.md#mus-spec-13-1257b)
 test('Hosted receipts: the Ledger and the project cost report carry what workers reported', async t => {
   if (skip(t)) return;
@@ -158,6 +179,22 @@ test('Hosted receipts: the Ledger and the project cost report carry what workers
   assert.deepEqual(report.tasks.map(x => [x.title, x.costUsd]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
     [['Collect bank statements', 0.05], ['Export general ledger', 0.03], ['Post accruals', 0.02], ['Prepare reconciliation', 0.01]]);
   assert.equal(report.rows.length, 1, 'one provider and model, one row');
+});
+
+// Spec: MUS-SPEC-13-1257G (docs/spec/clauses/13-muster-server.md#mus-spec-13-1257g)
+test("Hosted spend: the Budget page's observed spend for a project includes what its workers reported this month", async t => {
+  if (skip(t)) return;
+  const { w, make } = await fixture(t);
+  const s = await make('Quarterly close'), other = await make('Payroll audit');
+  await story(w, s); await story(w, other);
+
+  const one = await w.call('paperclip.dashboard', { projectId: s.projectId, utcOffsetMinutes: 0 }, w.adminSession) as { spend: { usd: number | null; pricedTurns: number; tokens: number } };
+  assert.equal(one.spend.usd, 0.11, 'only this project\'s four reports');
+  assert.equal(one.spend.pricedTurns, 4);
+  assert.equal(one.spend.tokens, 4800);
+  const all = await w.call('paperclip.dashboard', { utcOffsetMinutes: 0 }, w.adminSession) as { spend: { usd: number | null; pricedTurns: number } };
+  assert.equal(all.spend.usd, 0.22, 'the all-projects page adds both');
+  assert.equal(all.spend.pricedTurns, 8);
 });
 
 // Spec: MUS-SPEC-13-1257C (docs/spec/clauses/13-muster-server.md#mus-spec-13-1257c)

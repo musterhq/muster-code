@@ -1,5 +1,5 @@
 import { LocalWorkspace, type Invoke, type LocalPart } from '../../agent-app/src/runtime/workspace-local.ts';
-import type { LedgerEntry, LedgerView, WorkspaceBadge, WorkspaceInboxItem, WorkspaceList, WorkspaceRow, WorkspaceSnapshot } from '../../agent-app/src/shared/domains/paperclip-protocol.ts';
+import type { DashboardData, LedgerEntry, LedgerView, WorkspaceBadge, WorkspaceInboxItem, WorkspaceList, WorkspaceRow, WorkspaceSnapshot } from '../../agent-app/src/shared/domains/paperclip-protocol.ts';
 import type { ProjectWorkState } from '../../agent-app/src/shared/domains/projects-protocol.ts';
 import type { TaskUsage, UsageReport, UsageRow, UsageTotals } from '../../agent-app/src/shared/model-catalog.ts';
 import type { RuntimeHost } from './runtime-host.ts';
@@ -94,7 +94,9 @@ export function hostedUsage(base: UsageReport, receipts: readonly HostedReceipt[
     totals = add(totals, t); cost = (cost ?? 0) + r.costUsd;
     if (!updatedAt || r.at > updatedAt) updatedAt = r.at;
   }
-  return { ...base, rows: [...rows.values()], totals, costUsd: cost, tasks: [...tasks.values()], updatedAt };
+  // Sums of micro-dollar amounts carry binary noise (0.1150000…02); the report shows what was reported.
+  const clean = (v: number | null) => v === null ? null : Math.round(v * 1e6) / 1e6;
+  return { ...base, rows: [...rows.values()].map(r => ({ ...r, costUsd: clean(r.costUsd) })), totals, costUsd: clean(cost), tasks: [...tasks.values()].map(t => ({ ...t, costUsd: clean(t.costUsd) })), updatedAt };
 }
 
 /** Outputs and activity of the hosted projects, as the same rows the Outputs and Activity pages already list. */
@@ -107,4 +109,12 @@ export async function hostedList(d: HostedWorkspace, base: WorkspaceList, projec
   }
   const rows: WorkspaceRow[] = (await d.store.activity(ids, 100)).map(a => ({ id: a.id, title: a.summary, detail: names.get(a.projectId) ?? 'Project', status: null, at: a.at, source: 'local' as const, projectId: a.projectId, taskId: a.taskId }));
   return { ...base, rows: [...rows, ...base.rows].sort((a, b) => (b.at ?? '').localeCompare(a.at ?? '')) };
+}
+
+/** The Budget page's spend for the month: what the runtime observed plus what workers reported since the same moment. */
+export function hostedSpend(base: DashboardData, receipts: readonly HostedReceipt[]): DashboardData {
+  const since = Date.parse(base.spend.since), mine = receipts.filter(r => !Number.isFinite(since) || Date.parse(r.at) >= since);
+  if (!mine.length) return base;
+  const usd = Math.round(((base.spend.usd ?? 0) + mine.reduce((sum, r) => sum + r.costUsd, 0)) * 1e6) / 1e6;
+  return { ...base, spend: { ...base.spend, usd, pricedTurns: base.spend.pricedTurns + mine.length, tokens: base.spend.tokens + mine.reduce((sum, r) => sum + r.inputTokens + r.outputTokens, 0) } };
 }

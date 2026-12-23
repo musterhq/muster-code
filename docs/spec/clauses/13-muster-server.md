@@ -197,6 +197,8 @@ Boundaries:
 | [MUS-SPEC-13-1257C](13-muster-server.md#mus-spec-13-1257c) | The Outputs and Activity lists of a hosted project carry what workers handed in (evidence and files per ticket) and the ticket receipts. | [`Hosted outputs: the Outputs and Activity lists carry what workers handed in`](../../../packages/server/tests/hosted-snapshot-1257.test.ts) |
 | [MUS-SPEC-13-1257D](13-muster-server.md#mus-spec-13-1257d) | A person sees hosted tickets, workers, receipts and outputs only for projects they were granted. | [`Hosted snapshot: a member sees only the hosted projects they were granted`](../../../packages/server/tests/hosted-snapshot-1257.test.ts) |
 | [MUS-SPEC-13-1257E](13-muster-server.md#mus-spec-13-1257e) | A worker's last-seen time moves on every authenticated worker request (a poll, a heartbeat, even a refused command), at most one write per ten seconds, and never for a revoked credential. | [`Worker last seen refreshes on every authenticated request, not only on claim`](../../../packages/server/tests/hosted-snapshot-1257.test.ts) |
+| [MUS-SPEC-13-1257F](13-muster-server.md#mus-spec-13-1257f) | Two workers with the same name are told apart by the tickets they hold, so a silent worker is shown on the right Roster row. | [`Hosted Roster: two workers with the same name are told apart by the tickets they hold`](../../../packages/server/tests/hosted-snapshot-1257.test.ts) |
+| [MUS-SPEC-13-1257G](13-muster-server.md#mus-spec-13-1257g) | The Budget page's observed spend for a hosted project includes what its workers reported this month. | [`Hosted spend: the Budget page's observed spend for a project includes what its workers reported this month`](../../../packages/server/tests/hosted-snapshot-1257.test.ts) |
 | [MUS-SPEC-13-1077A](13-muster-server.md#mus-spec-13-1077a) | hosted setup reflects workspace access, provider readiness and organisation memory (#1077). | [`admins review setup and change optional team controls`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
 | [MUS-SPEC-13-1077B](13-muster-server.md#mus-spec-13-1077b) | employees can send without configuring a model (#1077). | [`members send with the default when policy is unavailable`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
 | [MUS-SPEC-13-1077C](13-muster-server.md#mus-spec-13-1077c) | the team policy follows the server without polling and never crosses people (#1077). | [`policy follows server events, focus and the signed-in person without polling`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
@@ -2301,4 +2303,26 @@ Boundaries:
 - Test: `packages/server/tests/hosted-snapshot-1257.test.ts::Worker last seen refreshes on every authenticated request, not only on claim`
 - Environment: A real temporary PostgreSQL cluster and the real worker gateway on a real HTTP port.
 - Known gaps: The write is throttled to one per ten seconds per worker on purpose; a worker that polls every second still shows as seen within ten seconds.
+- Evidence: UNVERIFIED: not run yet
+
+<a id="mus-spec-13-1257f"></a>
+#### MUS-SPEC-13-1257F: Workers with the same name stay distinct
+
+- Precondition: A hosted project with two workers named alike; a ticket owned by the first, which accepted it and then ran out of time.
+- Action: Read `paperclip.snapshot` as the administrator.
+- Expected result: The first worker's Roster row is in error and holds the interrupted run and the ticket; its namesake is idle.
+- Test: `packages/server/tests/hosted-snapshot-1257.test.ts::Hosted Roster: two workers with the same name are told apart by the tickets they hold`
+- Environment: A real temporary PostgreSQL cluster, the real dispatch code and the server's command dispatcher; the desktop runtime is a stub.
+- Known gaps: None known.
+- Evidence: UNVERIFIED: not run yet
+
+<a id="mus-spec-13-1257g"></a>
+#### MUS-SPEC-13-1257G: Budget spend includes worker reports
+
+- Precondition: Two hosted projects with the same four usage reports each (total $0.11 and 4,800 tokens per project).
+- Action: Read `paperclip.dashboard` for one project, then for all projects, as the administrator.
+- Expected result: The project's observed spend is $0.11, 4 priced turns and 4,800 tokens; the all-projects page shows $0.22 and 8 turns.
+- Test: `packages/server/tests/hosted-snapshot-1257.test.ts::Hosted spend: the Budget page's observed spend for a project includes what its workers reported this month`
+- Environment: A real temporary PostgreSQL cluster, the real dispatch code and the server's command dispatcher; the desktop runtime is a stub.
+- Known gaps: Only the spend figures change; the dashboard's per-day run chart and ticket counts by day still come from the desktop runtime alone. A usage report counts in the month it arrived.
 - Evidence: UNVERIFIED: not run yet

@@ -112,9 +112,9 @@ export class LocalWorkspace {
   private workerRuns(read: ProjectRead): WorkspaceRun[] {
     const cap = read.work.capacity, out: WorkspaceRun[] = [];
     if (!cap) return out;
-    const task = (id: string) => read.work.tasks.items.find(t => t.id === id), agent = (name: string | null) => { const w = cap.workers.find(x => x.name === name); return w ? workerAgentId(w.id) : null; };
-    for (const l of cap.running) if (l.accepted) { const at = task(l.taskId)?.updatedAt ?? l.expiresAt; out.push({ id: `${WORKER_RUN}${l.taskId}`, agentId: agent(l.worker), taskId: l.taskId, status: 'running', trigger: 'worker', source: 'local', createdAt: at, startedAt: at, finishedAt: null, error: null, cancellable: false }); }
-    for (const l of cap.lost) { const at = task(l.taskId)?.updatedAt ?? l.expiredAt; out.push({ id: `${WORKER_RUN}${l.taskId}`, agentId: agent(l.worker), taskId: l.taskId, status: 'interrupted', trigger: 'worker', source: 'local', createdAt: at, startedAt: at, finishedAt: l.expiredAt, error: `${l.worker ?? 'The worker'} stopped reporting.`, cancellable: false }); }
+    const task = (id: string) => read.work.tasks.items.find(t => t.id === id), agent = (taskId: string) => { const owner = task(taskId)?.owner.id, w = cap.workers.find(x => x.serviceUserId === owner); return w ? workerAgentId(w.id) : null; };
+    for (const l of cap.running) if (l.accepted) { const at = task(l.taskId)?.updatedAt ?? l.expiresAt; out.push({ id: `${WORKER_RUN}${l.taskId}`, agentId: agent(l.taskId), taskId: l.taskId, status: 'running', trigger: 'worker', source: 'local', createdAt: at, startedAt: at, finishedAt: null, error: null, cancellable: false }); }
+    for (const l of cap.lost) { const at = task(l.taskId)?.updatedAt ?? l.expiredAt; out.push({ id: `${WORKER_RUN}${l.taskId}`, agentId: agent(l.taskId), taskId: l.taskId, status: 'interrupted', trigger: 'worker', source: 'local', createdAt: at, startedAt: at, finishedAt: l.expiredAt, error: `${l.worker ?? 'The worker'} stopped reporting.`, cancellable: false }); }
     return out;
   }
 
@@ -152,7 +152,7 @@ export class LocalWorkspace {
       };
     });
     for (const w of read.work.capacity?.workers ?? []) {
-      const id = workerAgentId(w.id), owned = ownedBy.get(id) ?? [], lost = read.work.capacity!.lost.find(l => l.worker === w.name);
+      const id = workerAgentId(w.id), owned = ownedBy.get(id) ?? [], lost = read.work.capacity!.lost.find(l => read.work.tasks.items.find(t => t.id === l.taskId)?.owner.id === w.serviceUserId);
       out.push({ id, name: w.name, role: 'agent', title: `Worker · ${w.maxActive} ${w.maxActive === 1 ? 'ticket' : 'tickets'} at a time`, model: null, adapter: 'worker', source: 'local',
         status: w.paused || paused ? 'paused' : owned.some(t => t.live) ? 'running' : lost ? 'error' : 'idle', reportsTo: 'user:local', lastActiveAt: w.lastSeen, error: lost ? `Stopped reporting on “${lost.title}”.` : null,
         pausable: false, capabilities: null, projectId: read.project.id });
