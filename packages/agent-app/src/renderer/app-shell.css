@@ -52,3 +52,13 @@
   .app[data-nav-hidden='true'] header.chat-head::before,
   .app[data-nav-hidden='true'] header.settings-topbar::before { left: 98px; }
 }
+
+/* Server web UI on a phone: the open sidebar is a drawer over the page, not a column that squeezes it to a sliver. The backdrop closes
+   it. The desktop window cannot be this narrow, so only the web page ever sees this. */
+.nav-backdrop { display: none; }
+@media (max-width: 640px) {
+  .app[data-nav-hidden='false'] .nav { position: fixed; inset: 0 auto 0 0; z-index: 40; width: min(86vw, 320px) !important; border-right: 1px solid var(--hairline); background: var(--nav-solid); }
+  .app[data-nav-hidden='false'] .nav .nav-content { width: auto !important; }
+  .app[data-nav-hidden='false'] .nav-separator { display: none; }
+  .app[data-nav-hidden='false'] .nav-backdrop { display: block; position: fixed; inset: 0; z-index: 39; background: color-mix(in srgb, var(--bg) 55%, transparent); }
+}

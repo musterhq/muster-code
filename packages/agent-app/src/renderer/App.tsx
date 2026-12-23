@@ -2,7 +2,7 @@ import './sharingMask.css';
 import {useNoticePlacement} from './noticePlacement';
 import {transitionLayout} from './layoutMotion';
 import {AlertCircle,ArrowLeft,ArrowRight,Check,CircleCheck,Info,PanelLeft,X} from 'lucide-react';
-import React, { useCallback, useRef,useEffect,useState } from 'react';
+import React, { useCallback, useRef,useEffect,useLayoutEffect,useState } from 'react';
 import {WorkControls} from './components/WorkControls';
 import {NetworkBanner} from './components/NetworkBanner';
 import { ChatView } from './components/ChatView';
@@ -14,6 +14,8 @@ import { ImportConversationsHost } from './components/ImportConversations';
 import { TaskLinkHost } from './components/TaskLinkHost';
 import { HandBackHost, NoticeCountdown } from './components/HandBackHost';
 import { SetupGuideHost } from './components/SetupGuide';
+import { WelcomeTracker } from './components/WelcomeChecklist';
+import { isWebHost } from './webHost';
 import { ResourcePane } from './components/ResourcePane';
 import {LazyAutomationsScreen,LazyBoundary,LazyCompareScreen,LazyHubScreen,LazyMemoryScreen,LazyPreferencesScreen,LazyProjectsScreen,preloadScreens} from './lazyScreens';
 import { SummaryCard } from './components/SummaryCard';
@@ -21,7 +23,8 @@ import { AreaBoundary } from './components/AreaBoundary';
 import {Tip,TipProvider} from './components/Tooltip';
 import { TerminalDock } from './components/TerminalDock';
 import { useNewChatDraft } from './newChatDraft';
-import {installResponsiveNav} from './responsiveNav';
+import {installResponsiveNav,PHONE_NAV_QUERY} from './responsiveNav';
+import {useHubRoute} from './hubStore';
 import {
   NAV_DEFAULT,
   dismissNotice,
@@ -68,7 +71,15 @@ export function App(): React.ReactElement {
   },[state.boot.phase]);
   useEffect(()=>installSendKey(()=>getState().settings['general.sendKey']),[]);
   useEffect(()=>installSystemThemeListener(()=>getState().settings['appearance.theme'],document.documentElement,()=>applyDocumentPreferences(getState().settings)),[]);
-  useEffect(()=>installResponsiveNav({navHidden:()=>getState().navHidden,setNavHidden}),[]);
+  // A layout effect, so the sidebar has already stepped aside on a narrow window before the first paint (no 768px jump).
+  useLayoutEffect(()=>installResponsiveNav({navHidden:()=>getState().navHidden,setNavHidden}),[]);
+  // On a phone the sidebar is a drawer over the page: choosing something closes it, so the page is what the person sees next.
+  const hubNow=useHubRoute();
+  const sawNav=useRef(false);
+  useEffect(()=>{
+    if(!sawNav.current){sawNav.current=true;return;}
+    if(window.matchMedia?.(PHONE_NAV_QUERY).matches&&!getState().navHidden)setNavHidden(true,{persist:false});
+  },[state.screen,state.activeChatId,hubNow.page,hubNow.arg]);
   useEffect(()=>applyDocumentPreferences(state.settings),[state.settings]);
   // PER-01: once the workspace is up, warm the demand-loaded screens on idle.
   useEffect(()=>{if(state.boot.phase==='ready')preloadScreens();},[state.boot.phase]);
@@ -126,6 +137,7 @@ export function App(): React.ReactElement {
           <div className="nav-chats" hidden={state.screen==='settings'}><AreaBoundary area="the sidebar" scope="pane"><Sidebar /></AreaBoundary></div>
         </div>
       </nav>
+      {!state.navHidden&&<div className="nav-backdrop" aria-hidden="true" onClick={()=>setNavHidden(true,{persist:false})}/>}
       <SpotlightSearchHost/>
       <WorkShortcutsHost/>
       <ParallelRunHost/>
@@ -134,6 +146,7 @@ export function App(): React.ReactElement {
       <StopChildrenHost/>
       <HandBackHost/>
       <SetupGuideHost/>
+      {isWebHost()&&<WelcomeTracker/>}
       {!state.navHidden&&<div
         className="nav-separator"
         role="separator"

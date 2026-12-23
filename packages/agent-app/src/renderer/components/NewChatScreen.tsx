@@ -33,6 +33,7 @@ import './sidebar-disclosure.css';
 import './new-chat.css';
 import {sendWithCheckoutGuard} from './ParallelRunGuard';
 import {ConnectModelPrompt,useNoProvider} from './SetupGuide';
+import {WelcomeChecklist} from './WelcomeChecklist';
 import {Tip} from './Tooltip';
 import {MenuPopup} from './AppMenu';
 import {firstReadyModel} from '../../shared/domains/settings-protocol';
@@ -472,7 +473,7 @@ export function NewChatScreen():React.ReactElement {
       <h2 className="chat-empty-prompt">{isWebHost()?'What would you like to work on':'What should we build'}{current.kind!=='none'&&<> in <TargetMenu current={current} options={options} variant="title"/></>}?</h2>
       {/* W6-E: on first run (no chats yet) bring existing Codex / Claude Code sessions in from here, not only from Settings or ⌘K. */}
       {!isWebHost()&&state.snapshot&&state.snapshot.chats.length===0&&<button type="button" className="new-chat-import" data-testid="new-chat-import" onClick={()=>openImportConversations()}>Import conversations from Codex or Claude Code…</button>}
-      {isWebHost()&&current.kind==='none'&&<p className="hosted-first-hint">Start a chat here or choose a project in the sidebar to work with your team.</p>}
+      {isWebHost()&&<WelcomeChecklist fallback={current.kind==='none'?<p className="hosted-first-hint">Start a chat here or choose a project in the sidebar to work with your team.</p>:null}/>}
     </div>
     {noProvider&&<ConnectModelPrompt emphasis={connectAsk}/>}
     <div ref={composerRoot} className="composer new-chat-composer" aria-busy={busy}>

@@ -5,6 +5,9 @@
  */
 export const NAV_AUTO_COLLAPSE_WIDTH = 960;
 
+/** Below this width the open sidebar is a drawer over the page (app-shell.css), not a column beside it. */
+export const PHONE_NAV_QUERY = '(max-width: 640px)';
+
 export function nextAutoNav(input: {narrow: boolean; navHidden: boolean; autoCollapsed: boolean}): {navHidden: boolean; autoCollapsed: boolean} | null {
   if (input.narrow && !input.navHidden && !input.autoCollapsed) return {navHidden: true, autoCollapsed: true};
   if (!input.narrow && input.autoCollapsed) return {navHidden: false, autoCollapsed: false};
