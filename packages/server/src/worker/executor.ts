@@ -4,7 +4,7 @@
  * and an allow-listed command runner. Neither calls a model.
  */
 import { execFileSync, spawn } from 'node:child_process';
-import { appendFile, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { appendFile, lstat, open, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { directoryBytes, safeName } from './paths.ts';
 
@@ -84,6 +84,32 @@ export async function reapOrphans(workRoot: string): Promise<number[]> {
   return reaped;
 }
 
+export const USAGE_FILE = 'usage.json', MAX_USAGE_BYTES = 4096, MAX_COMMAND_COST_MICRO = 1_000_000_000;
+const KNOWN_USAGE = ['inputTokens', 'outputTokens', 'costMicro', 'model'];
+const whole = (v: unknown, max: number): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= max;
+/**
+ * What a command says it spent: a small `usage.json` ({inputTokens, outputTokens, costMicro, model}) in its work directory. It is read
+ * as untrusted input: a regular file (never a link) of at most 4 KB, exactly those fields, whole non-negative numbers within the
+ * server's own limits. Anything else is no usage (null), never an error: the ticket's result does not depend on it. The wall time is
+ * measured here, and the provider and the synthetic label are not the command's to choose (the server sets the label itself).
+ */
+export async function readCommandUsage(workDir: string, durationMs: number): Promise<RunUsage | null> {
+  try {
+    const file = join(workDir, USAGE_FILE);
+    const info = await lstat(file);
+    if (!info.isFile() || info.size > MAX_USAGE_BYTES) return null;
+    const handle = await open(file, 'r');
+    let text: string;
+    try { const buffer = Buffer.alloc(MAX_USAGE_BYTES + 1); const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0); if (bytesRead > MAX_USAGE_BYTES) return null; text = buffer.subarray(0, bytesRead).toString('utf8'); } finally { await handle.close(); }
+    const raw = JSON.parse(text) as Record<string, unknown>;
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw) || Object.keys(raw).some(k => !KNOWN_USAGE.includes(k))) return null;
+    const { inputTokens, outputTokens, costMicro, model } = raw;
+    if (!whole(inputTokens, 2_000_000_000) || !whole(outputTokens, 2_000_000_000) || !whole(costMicro, MAX_COMMAND_COST_MICRO)) return null;
+    if (typeof model !== 'string' || !model.trim() || model.length > 128 || /[\0-\u001f]/.test(model)) return null;
+    return { provider: 'command', model: model.trim(), inputTokens, outputTokens, costUsd: costMicro / 1_000_000, durationMs: Math.min(Math.max(0, Math.round(durationMs)), 86_400_000) };
+  } catch { return null; }
+}
+
 export interface CommandSpec { file: string; args: string[] }
 /**
  * Runs one allow-listed program. The program and arguments are fixed by the operator, never taken from the task; the task is
@@ -100,6 +126,8 @@ export class CommandExecutor implements Executor {
     const spec = this.allow[this.use]!;
     await writeFile(join(job.workDir, 'task.json'), JSON.stringify({ id: job.taskId, title: job.title, acceptance: job.acceptance }));
     const env = { PATH: '/usr/bin:/bin', HOME: job.workDir, TMPDIR: job.workDir, LANG: 'C.UTF-8', MUSTER_TASK_FILE: join(job.workDir, 'task.json') };
+    const started = Date.now();
+    const withUsage = async (outcome: Outcome): Promise<Outcome> => { const usage = await readCommandUsage(job.workDir, Date.now() - started); return usage ? { ...outcome, usage } : outcome; };
     return new Promise<Outcome>(resolve => {
       const child = spawn(spec.file, spec.args, { cwd: job.workDir, env, detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'], shell: false });
       // The command runs in its own process group so a deadline can stop all of it. That also means it outlives a worker killed -9, so its pid is
@@ -115,12 +143,13 @@ export class CommandExecutor implements Executor {
       job.signal.addEventListener('abort', onAbort, { once: true });
       const finish = (outcome: Outcome) => { if (done) return; done = true; void rm(join(job.workDir, PID_FILE), { force: true }).catch(() => undefined); clearTimeout(timer); clearInterval(size); job.signal.removeEventListener('abort', onAbort); resolve(outcome); };
       child.on('error', error => finish({ ok: false, entries: [`Execution failed: could not start (${(error as NodeJS.ErrnoException).code ?? 'error'}).`] }));
-      child.on('close', (code, signal) => {
+      child.on('close', (code, signal) => void closed(code, signal));
+      const closed = async (code: number | null, signal: NodeJS.Signals | null) => {
         const tail = out.trim() + (truncated ? '\n[output truncated]' : '');
-        if (killedFor) return finish({ ok: false, entries: [`Execution failed: the command ${killedFor}.`, ...(tail ? [tail] : [])] });
-        if (code === 0) return finish({ ok: true, entries: [`The command exited normally.`, ...(tail ? [tail] : [])] });
-        finish({ ok: false, entries: [`Execution failed: exit ${code ?? signal}.`, ...(tail ? [tail] : [])] });
-      });
+        if (killedFor) return finish(await withUsage({ ok: false, entries: [`Execution failed: the command ${killedFor}.`, ...(tail ? [tail] : [])] }));
+        if (code === 0) return finish(await withUsage({ ok: true, entries: [`The command exited normally.`, ...(tail ? [tail] : [])] }));
+        finish(await withUsage({ ok: false, entries: [`Execution failed: exit ${code ?? signal}.`, ...(tail ? [tail] : [])] }));
+      };
     });
   }
 }
