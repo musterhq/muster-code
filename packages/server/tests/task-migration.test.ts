@@ -381,7 +381,63 @@ test('the task-storage command plans, applies, verifies and rolls back from the 
   assert.equal(applied.ok, true);
   assert.equal((await run('status', '--project', P)).owner, 'postgres');
   assert.equal((await run('verify', '--project', P)).unchanged, 6);
-  assert.equal((await run('rollback', '--project', P)).tasks, 6);
+  const dry = await run('rollback', '--project', P, '--dry-run');
+  assert.equal(dry.dryRun, true); assert.equal(dry.ok, true); assert.equal(dry.tasks, 6);
+  assert.equal((await run('status', '--project', P)).owner, 'postgres', 'a dry run changes nothing');
+  let err = '';
+  process.stdout.write = ((chunk: string) => { err += chunk; return true; }) as typeof process.stdout.write;
+  try { await main(['task-storage', 'rollback', '--project', P, '--data-dir', dataDir, '--json']); } finally { process.stdout.write = was.write; }
+  assert.match(err, /--operator/, 'a real rollback names who does it'); assert.equal(process.exitCode, 2); process.exitCode = undefined;
+  assert.equal((await run('status', '--project', P)).owner, 'postgres', 'a refused rollback changes nothing');
+  assert.equal((await run('rollback', '--project', P, '--operator', 'olivia')).tasks, 6);
+  const audited = (await w.pg("SELECT actor,target FROM audit WHERE action='task-storage.rollback'"));
+  assert.equal(audited.length, 1, 'one audit row for the rollback'); assert.equal(audited[0].target, `project:${P}`);
   assert.equal((await run('status', '--project', P)).owner, 'sqlite');
   assert.equal(process.exitCode, undefined, 'no command failed');
+});
+
+// Spec: MUS-SPEC-13-1248A (docs/spec/clauses/13-muster-server.md#mus-spec-13-1248a)
+test('a rollback has a dry run, and refuses when the machine that takes the tasks back is no longer what the migration left', async t => {
+  if (skip(t)) return;
+  const w = await world(t);
+  await w.migration().apply({ ...w.options, acknowledge: ['closed-states'], operator: w.admin.id });
+  const editor = await w.principal('eddie');
+  await w.store.hostedTasks.run(P, editor, 'project.tasks.edit', { projectId: P, id: w.ids.a, revision: 0, requestId: 'r1', patch: { title: 'Edited after the move' } });
+  const sqlite = <T>(fn: (db: DatabaseSync) => T) => { const db = new DatabaseSync(w.path); try { return fn(db); } finally { db.close(); } };
+  const state = async () => [await w.store.hostedTasks.owns(P), (await w.pg('SELECT count(*)::int AS n FROM hosted_task_history'))[0].n, dump(w.path).tasks.length, (await w.pg("SELECT state FROM hosted_task_migrations"))[0].state];
+
+  // Dry run: says what it would do and changes nothing, on either store.
+  const before = await state();
+  const plan = await w.migration().rollback({ projectId: P, dryRun: true });
+  assert.equal(plan.dryRun, true); assert.equal(plan.ok, true); assert.equal(plan.tasks, 6); assert.equal(plan.editedSinceCutover, 1); assert.deepEqual(plan.blockers, []);
+  assert.deepEqual(await state(), before);
+  assert.deepEqual(before, [true, 7, 0, 'cutover']);
+
+  // Each way the target can have changed refuses, in the dry run and in the real thing, and a refusal changes nothing.
+  const refuses = async (code: string, pattern: RegExp) => {
+    assert.deepEqual((await w.migration().rollbackPlan(P)).blockers.map(b => b.code), [code]);
+    await assert.rejects(w.migration().rollback({ projectId: P, operator: w.admin.id }), pattern);
+    const now = await state();
+    assert.deepEqual([now[0], now[1], now[3]], [before[0], before[1], before[3]], `${code}: nothing moved`);
+  };
+  const archive = sqlite(db => db.prepare('SELECT * FROM task_migration_archive').all() as Array<{ migration_id: string; table_name: string; row_json: string }>);
+  sqlite(db => db.exec("DELETE FROM task_migration_archive WHERE table_name='tasks'"));
+  await refuses('archive-missing', /archive|original/i);
+  sqlite(db => { for (const r of archive) db.prepare('INSERT INTO task_migration_archive VALUES(?,?,?)').run(r.migration_id, r.table_name, r.row_json); });
+  const fence = sqlite(db => db.prepare('SELECT * FROM task_migration_fence').get() as { project_id: string; migration_id: string; fenced_at: string; added_suspension: number });
+  sqlite(db => db.exec('DELETE FROM task_migration_fence'));
+  await refuses('target-unfenced', /fence/i);
+  sqlite(db => db.prepare('INSERT INTO task_migration_fence VALUES(?,?,?,?)').run(fence.project_id, fence.migration_id, fence.fenced_at, fence.added_suspension));
+  // A runtime that wrote tasks for the project while it lived in PostgreSQL (the fence triggers bypassed by hand).
+  sqlite(db => { db.exec('DROP TRIGGER task_migration_fence_tasks'); db.prepare('INSERT INTO tasks(id,project_id,title,status,dependencies,acceptance,evidence,revision,created_at,updated_at,owner_kind,owner_id,priority,artifacts) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run(randomUUID(), P, 'Written by hand', 'todo', '[]', 'x', '[]', 0, '2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z', 'agent', 'agent', 1, '[]'); });
+  await refuses('target-changed', /rows for this project/);
+  sqlite(db => db.prepare('DELETE FROM tasks WHERE project_id=?').run(P));
+
+  // Back to a clean target: the rollback goes through, keeps the edit, and records who did it.
+  const done = await w.migration().rollback({ projectId: P, operator: w.admin.id });
+  assert.equal(done.dryRun, false); assert.equal(done.tasks, 6);
+  const row = dump(w.path).tasks.find(r => r.id === w.ids.a)!;
+  assert.equal(row.title, 'Edited after the move');
+  const run = (await w.pg('SELECT state,detail FROM hosted_task_migrations'))[0];
+  assert.equal(run.state, 'rolled-back'); assert.equal(run.detail, `rolled back by ${w.admin.id}`);
 });

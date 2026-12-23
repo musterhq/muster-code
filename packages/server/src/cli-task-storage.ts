@@ -6,11 +6,13 @@ import { join } from 'node:path';
 import { Pool } from 'pg';
 import { databaseLocation, paths, readConfig } from './config.ts';
 import { flag, flagList, out, UsageError, type Parsed } from './cli.ts';
+import { AuditLog } from './audit.ts';
 import { openServerStore } from './store/sqlite.ts';
 import { TaskMigration, type MigrationPlan } from './store/task-migration.ts';
 
 export const TASK_STORAGE_USAGE = `  task-storage  Move a project's tasks between this machine's SQLite file and PostgreSQL (opt-in, reversible)
-              plan|apply|verify|status|recover|rollback --project ID [--owner-map KEY=USER]... [--ack closed-states] [--expect-hash H] [--operator USER]`;
+              plan|apply|verify|status|recover|rollback --project ID [--owner-map KEY=USER]... [--ack closed-states] [--expect-hash H] [--operator USER]
+              rollback needs --operator USER and --dry-run shows what it would do (and what refuses it) without changing anything`;
 
 const describe = (plan: MigrationPlan) => [
   `Project ${plan.projectId}: ${plan.counts.tasks} tasks (${Object.entries(plan.counts.byState).map(([k, v]) => `${v} ${k}`).join(', ') || 'none'}), ${plan.counts.evidence} evidence entries, ${plan.counts.attempts} attempts, ${plan.counts.dependencies} dependencies`,
@@ -54,7 +56,16 @@ export async function runTaskStorage(p: Parsed, dataDir: string): Promise<void> 
     if (action === 'verify') { const r = await migration.verify(projectId); return out(`${r.ok ? 'OK' : 'MISMATCH'}: ${r.checked} checked, ${r.unchanged} identical, ${r.changedSince} edited since, ${r.createdSince} created since, ${r.missing.length} missing, ${r.mismatched.length} different.`, r); }
     if (action === 'status') { const s = await migration.status(projectId); return out(`Tasks of ${projectId}: ${s.owner}${s.next ? ` (next: task-storage ${s.next})` : ''}${s.state ? `, migration ${s.state}` : ''}`, s); }
     if (action === 'recover') { const s = await migration.recover(projectId); return out(`Recovered. Tasks of ${projectId}: ${'owner' in s ? s.owner : 'sqlite'}`, s); }
-    const r = await migration.rollback({ projectId });
+    if (p.bools.has('dry-run')) {
+      const r = await migration.rollbackPlan(projectId);
+      return out([`Rollback of ${projectId} (migration ${r.migrationId}, ${r.state}): ${r.tasks} tasks, ${r.historyRows} history rows, ${r.editedSinceCutover} edited in PostgreSQL.`,
+        ...r.blockers.map(b => `BLOCKED  ${b.code}${b.count ? ` x${b.count}` : ''}: ${b.message}`), r.ok ? `Ready. Run it with: muster-server task-storage rollback --project ${projectId} --operator USER` : 'Refused: fix the blockers first.'].join('\n'), { ok: r.ok, dryRun: true, ...r });
+    }
+    const operator = flag(p, 'operator');
+    if (!operator) throw new UsageError('Rolling back deletes this project\'s PostgreSQL history. Name the administrator with --operator USERNAME (or look first with --dry-run).');
+    const operatorId = await user(operator);
+    const r = await migration.rollback({ projectId, operator: operatorId });
+    await new AuditLog(store).append({ actor: `user:${operatorId}`, action: 'task-storage.rollback', target: `project:${projectId}`, detail: { migrationId: r.migrationId, tasks: r.tasks } });
     out(`Rolled back: ${r.tasks} tasks returned to this machine with every change made in PostgreSQL.`, { ok: true, ...r });
   } finally { await pool.end(); await store.close(); }
 }

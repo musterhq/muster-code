@@ -405,8 +405,44 @@ export class TaskMigration {
   }
 
   /** PostgreSQL releases the project (history archived in the migration row), then SQLite takes it back with every newer change. Resumable. */
-  async rollback(options: { projectId: string }) {
+  /**
+   * What a rollback would do, and whether it may. Read-only on both stores. A rollback deletes the project's PostgreSQL history, so it
+   * refuses (blockers) when the machine that is to take the tasks back is no longer what the migration left: the fence is gone, the
+   * archived originals are missing, or the runtime holds live task rows for the project. Edits made in PostgreSQL are not a blocker:
+   * they are written back (`editedSinceCutover`).
+   */
+  async rollbackPlan(projectId: string) {
+    const run = (await this.pool.query("SELECT id,state,counts,created_at FROM hosted_task_migrations WHERE project_id=$1 AND state IN ('cutover','exporting')", [projectId])).rows[0];
+    if (!run) throw new PolicyError('No active migration to roll back.', 404, 'not-found');
+    const blockers: MigrationIssue[] = [];
+    const db = openSqlite(this.sqlitePath, true);
+    let fenced = false, archived = 0, liveRows = 0;
+    try {
+      const has = (name: string) => Boolean(db.prepare('SELECT 1 FROM sqlite_master WHERE name=?').get(name));
+      fenced = has('task_migration_fence') && Boolean(db.prepare('SELECT 1 FROM task_migration_fence WHERE project_id=? AND migration_id=?').get(projectId, run.id));
+      archived = has('task_migration_archive') ? Number((db.prepare("SELECT count(*) AS n FROM task_migration_archive WHERE migration_id=? AND table_name='tasks'").get(run.id) as { n: number }).n) : 0;
+      liveRows = Number((db.prepare('SELECT count(*) AS n FROM tasks WHERE project_id=?').get(projectId) as { n: number }).n);
+    } finally { db.close(); }
+    const expected = Number((run.counts as { tasks?: number })?.tasks ?? 0);
+    if (!fenced) blockers.push({ code: 'target-unfenced', message: 'The runtime no longer holds this migration\'s fence. It may have been changed by hand, so a rollback would not know what to return. Run status and recover first.' });
+    if (archived < expected) blockers.push({ code: 'archive-missing', message: `The runtime kept ${archived} of the ${expected} original tasks. Rolling back would delete the PostgreSQL history without a complete place to return it.`, count: expected - archived });
+    if (liveRows) blockers.push({ code: 'target-changed', message: 'The runtime holds task rows for this project while its storage is in PostgreSQL. Rolling back could overwrite them.', count: liveRows });
+    const scope = (await this.pool.query('SELECT org_id FROM hosted_task_projects WHERE project_id=$1', [projectId])).rows[0];
+    let tasks = 0, historyRows = 0, editedSinceCutover = 0, liveLeases = 0;
+    if (scope) {
+      const rows = (await this.pool.query('SELECT task_id::text AS id,max(revision) AS top,min(revision) AS first,count(*) AS n FROM hosted_task_history WHERE org_id=$1 AND project_id=$2 GROUP BY task_id', [scope.org_id, projectId])).rows;
+      tasks = rows.length; historyRows = rows.reduce((n, r) => n + Number(r.n), 0); editedSinceCutover = rows.filter(r => Number(r.n) > 1).length;
+      liveLeases = (await this.pool.query('SELECT 1 FROM hosted_task_leases WHERE project_id=$1 AND NOT completed AND (ack_id IS NOT NULL OR expires_at>clock_timestamp())', [projectId])).rowCount ?? 0;
+      if (liveLeases) blockers.push({ code: 'live-lease', message: 'Workers still hold leases on this project. Let them finish or expire first.', count: liveLeases });
+    }
+    return { migrationId: run.id as string, state: run.state as string, tasks, historyRows, editedSinceCutover, blockers, ok: blockers.length === 0 };
+  }
+
+  async rollback(options: { projectId: string; dryRun?: boolean; operator?: string }) {
     const { projectId } = options;
+    const plan = await this.rollbackPlan(projectId);
+    if (options.dryRun) return { dryRun: true as const, ...plan };
+    if (plan.blockers.length) throw new PolicyError(`Rollback refused: ${plan.blockers.map(b => b.message).join(' ')}`, 409, 'conflict');
     let run = (await this.pool.query("SELECT id,state,export FROM hosted_task_migrations WHERE project_id=$1 AND state IN ('cutover','exporting')", [projectId])).rows[0];
     if (!run) throw new PolicyError('No active migration to roll back.', 404, 'not-found');
     if (run.state === 'cutover') {
@@ -428,7 +464,7 @@ export class TaskMigration {
       run = (await this.pool.query("SELECT id,state,export FROM hosted_task_migrations WHERE id=$1", [run.id])).rows[0];
     }
     this.restore(run.id, (run.export?.tasks ?? []) as ProjectTaskView[]);
-    await this.pool.query("UPDATE hosted_task_migrations SET state='rolled-back',updated_at=clock_timestamp() WHERE id=$1", [run.id]);
-    return { migrationId: run.id as string, tasks: (run.export?.tasks ?? []).length as number };
+    await this.pool.query("UPDATE hosted_task_migrations SET state='rolled-back',detail=$2,updated_at=clock_timestamp() WHERE id=$1", [run.id, options.operator ? `rolled back by ${options.operator}` : null]);
+    return { dryRun: false as const, migrationId: run.id as string, tasks: (run.export?.tasks ?? []).length as number };
   }
 }
