@@ -381,6 +381,33 @@ test('Restore: every API token and worker key in the backup is revoked on the re
   process.stdout.write = ((chunk: string | Uint8Array) => { output += String(chunk); return true; }) as typeof process.stdout.write;
   try { await main(['restore', '--from', dir, '--data-dir', dataDir]); }
   finally { process.stdout.write = saved.write; if (saved.url === undefined) delete process.env.MUSTER_SERVER_DATABASE_URL; else process.env.MUSTER_SERVER_DATABASE_URL = saved.url; process.exitCode = saved.code; }
-  assert.match(output, /1 API token\(s\) and 1 worker key\(s\) revoked/);
+  assert.match(output, /1 API token\(s\), 1 worker key\(s\) and \d+ open invitation\(s\) revoked/);
   assert.doesNotMatch(output, /Still valid as of the backup/);
+});
+
+// Spec: MUS-SPEC-13-1248D (docs/spec/clauses/13-muster-server.md#mus-spec-13-1248d)
+test('Restore: every open invitation (people and agents) is closed, a used or withdrawn one is left alone, and the command line counts them', async t => {
+  if (skip(t)) return;
+  const s = await seed(t);
+  const now = new Date().toISOString(), later = new Date(Date.now() + 3_600_000).toISOString();
+  const mk = (id: string, over: Record<string, unknown> = {}) => ({ id, tokenHash: `h-${id}`, projectId: s.projectId, agentName: id, title: null, createdBy: s.w.admin.id, createdAt: now, expiresAt: later, usedAt: null, revokedAt: null, note: null, ...over });
+  await s.w.store.createAgentInvite(mk('agent-open')); await s.w.store.createAgentInvite(mk('agent-used', { usedAt: now })); await s.w.store.createAgentInvite(mk('agent-withdrawn', { revokedAt: now }));
+  const withdrawn = await s.w.accounts.createInvite(s.w.admin, { role: 'viewer' });
+  await s.w.store.revokeInvite(withdrawn.invite.id, now);   // withdrawn on the live server before the backup: it must stay withdrawn
+  const dir = join(scratchDir(t), 'b');
+  await backupDatabase(s.w.url, dir);
+  const target = await emptyDatabase(s.shared, 'restored_invites');
+  const report = await restoreDatabase(target, dir, { keepSessions: true });
+  assert.equal(report.invitesRevoked, 2, 'the one open person invitation and the one open agent invitation');
+  const store = await openServerStore(target);
+  try {
+    const accounts = new Accounts(store, new AuditLog(store));
+    await assert.rejects(accounts.acceptInvite(s.plain.inviteToken, { username: 'latecomer', password: 'a-long-enough-password-1' }), /invite|valid|revoked/i, 'the open invitation does not sign anyone up on the restored server');
+    assert.equal(await store.userByUsername?.('latecomer') ?? null, null, 'and no account was made');
+    const entry = (await store.iterateAudit()).at(-1)!;
+    assert.equal((entry.detail as Record<string, unknown>).revokedInvites, 2, 'on the audit chain');
+  } finally { await store.close(); }
+  const rows = await sql<{ id: string; revoked: boolean; used: boolean }>(target, 'SELECT agent_name AS id, revoked_at IS NOT NULL AS revoked, used_at IS NOT NULL AS used FROM agent_invites ORDER BY agent_name');
+  assert.deepEqual(rows.map(r => [r.id, r.revoked, r.used]), [['agent-open', true, false], ['agent-used', false, true], ['agent-withdrawn', true, false]]);
+  assert.equal((await sql<{ n: string }>(s.w.url, 'SELECT count(*) AS n FROM agent_invites WHERE revoked_at IS NULL AND used_at IS NULL'))[0]!.n, '1', 'the source server is not touched');
 });

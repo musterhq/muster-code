@@ -469,7 +469,7 @@ async function cmdRestore(p: Parsed, dataDir: string) {
   }
   out([`Restored ${report.tablesVerified} tables from ${from} and verified them against the manifest (${report.auditEntries} audit entries, chain intact).`,
     `  ${report.leasesExpired} live lease(s) expired, ${report.sessionsRevoked} session(s) revoked${p.bools.has('keep-sessions') ? ' (kept on request)' : ' — people sign in again'}.`,
-    `  ${report.tokensRevoked} API token(s) and ${report.workersRevoked} worker key(s) revoked: a backup can be older than a revocation, so issue new ones. Nothing revoked after the backup was taken can come back.`,
+    `  ${report.tokensRevoked} API token(s), ${report.workersRevoked} worker key(s) and ${report.invitesRevoked} open invitation(s) revoked: a backup can be older than a revocation, so issue new ones (invitations too). Nothing revoked after the backup was taken can come back.`,
     restored.length ? `  Runtime files restored: ${restored.join(', ')} (existing files are never overwritten).` : '  No runtime files were overwritten.',
     '', 'Put keys/secret.key back before starting the server: the encrypted secrets are unreadable without it.'].join('\n'), { ...report, runtimeFilesRestored: restored });
 }
