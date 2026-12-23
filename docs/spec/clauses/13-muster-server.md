@@ -254,6 +254,7 @@ Boundaries:
 | [MUS-SPEC-13-1276J](13-muster-server.md#mus-spec-13-1276j) | Restoring is shown as a command, not a button: the note gives the exact command, what to stop first and the key files to restore with the backup. | [`PostgreSQL backups: restore is a command, not a button; the note shows the exact command, what to stop and which key files to restore with it`](../../../packages/agent-app/tests/server-pg-backups-dom.tsx) |
 | [MUS-SPEC-13-1276K](13-muster-server.md#mus-spec-13-1276k) | A failed or refused backup says why and the list stays; a server without PostgreSQL shows no block; a damaged backup is flagged. | [`PostgreSQL backups: a failed or refused backup says why and the list stays; a server without PostgreSQL shows no block; a damaged backup is flagged`](../../../packages/agent-app/tests/server-pg-backups-dom.tsx) |
 | [MUS-SPEC-13-1277A](13-muster-server.md#mus-spec-13-1277a) | Over the real server's own HTTP door, a worker's file downloads with a signed-in cookie and once with a phone link, a stranger and an unsigned request get nothing, and both downloads are audited. | [`the real server door: a worker attaches a file, a signed-in person and a phone link download the same bytes, and a stranger gets nothing`](../../../packages/server/tests/hosted-outputs-http-1277.test.ts) |
+| [MUS-SPEC-13-1278A](13-muster-server.md#mus-spec-13-1278a) | The phone's live events address follows the server's scheme: https gives wss, and a loopback http test server gives ws instead of a garbled address. | [`a loopback http test server is reached over ws, not a garbled address`](../../../packages/mobile/tests/hosted-events-address.test.ts) |
 | [MUS-SPEC-13-1258A](13-muster-server.md#mus-spec-13-1258a) | Settings › Server: an administrator can run a readiness check that reports runtime, storage, owner, HTTPS, audit log, tool rules, channels, workers and backups, each as ok, warn or fail with a plain sentence. | [`Readiness: an administrator gets one ok, warn or fail line for runtime, storage, owner, HTTPS, audit log, tool rules, channels, workers and backups`](../../../packages/server/tests/readiness-1258.test.ts) |
 | [MUS-SPEC-13-1258B](13-muster-server.md#mus-spec-13-1258b) | Members and viewers cannot run the readiness check. | [`Readiness: members and viewers are refused`](../../../packages/server/tests/readiness-1258.test.ts) |
 | [MUS-SPEC-13-1258C](13-muster-server.md#mus-spec-13-1258c) | The readiness answer carries no file path, key, token or connector secret. | [`Readiness: the answer carries no file path, key, token or secret`](../../../packages/server/tests/readiness-1258.test.ts) |
@@ -3117,3 +3118,14 @@ Boundaries:
 - Environment: A real MusterServer, PostgreSQL 14, real HTTP on loopback; the agent runtime is a stub.
 - Known gaps: Not run behind HTTPS or a reverse proxy; the phone's system browser itself was not used.
 - Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/hosted-outputs-http-1277.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 1 passed, 0 failed, 0 skipped; commit e9dbca07ab0368c9976c56a61902e1c2b524dad7
+
+<a id="mus-spec-13-1278a"></a>
+#### MUS-SPEC-13-1278A: The phone's live events address follows the server's scheme
+
+- Precondition: The phone is signed in to a hosted server, once at an https origin and once at the http loopback origin the app accepts for a test server.
+- Action: The app builds the address of the live events socket from a fresh single-use ticket.
+- Expected result: An https server gives a wss address on its own host; a loopback http test server gives a ws address on the same host and port (before the fix it gave a wss address with the first digit of the host cut off, so the socket never connected and only the 30-second poll kept the screen current).
+- Test: `packages/mobile/tests/hosted-events-address.test.ts::a loopback http test server is reached over ws, not a garbled address`
+- Environment: jest-expo with a stubbed secure store; no network.
+- Known gaps: Found while preparing the Samsung S25 run; the socket itself was not seen connecting on the phone (see the phone run notes).
+- Evidence: local; cd packages/mobile && node_modules/.bin/jest --runInBand tests/hosted-events-address.test.ts (macOS 27.2); exit 0; 2 passed, 0 failed, 0 skipped; commit ca85613b0c70f11fc17cd0b8c3a8a3dc0e440019
