@@ -189,6 +189,9 @@ Boundaries:
 | [MUS-SPEC-13-1253C](13-muster-server.md#mus-spec-13-1253c) | The Server page links to Settings › Memory with a Configure button for organisation memory (Hindsight), for administrators only. | [`Server page: organisation memory has a Configure link to Settings › Memory`](../../../packages/agent-app/tests/server-admin-ui-1252-dom.tsx) |
 | [MUS-SPEC-13-1254A](13-muster-server.md#mus-spec-13-1254a) | A hosted project's work read reports its worker slots: the limit, what is in use, who holds each slot, what waits and why, which accepted ticket lost its worker, and what workers reported spending. | [`Project work reports worker slots: the limit, what is in use, who holds it, what waits and which worker went silent`](../../../packages/server/tests/hosted-work-read-1254.test.ts) |
 | [MUS-SPEC-13-1254B](13-muster-server.md#mus-spec-13-1254b) | What happened to a hosted ticket is an ordinary activity line (created, completed once with its cost, approved, sent back, lease expired); the project read and the activity page return the same lines. | [`Receipts are ordinary activity lines in both the project work read and the activity query, and the two agree`](../../../packages/server/tests/hosted-work-read-1254.test.ts) |
+| [MUS-SPEC-13-1255A](13-muster-server.md#mus-spec-13-1255a) | The project Dashboard of a hosted project shows verified x of n, worker slots in use against the limit, cost so far against the monthly budget, and a short list of what is happening now (who works on what, which ticket lost its worker, what waits for capacity). | [`Dashboard strip: verified x of n, worker slots, cost against budget and what is happening`](../../../packages/agent-app/tests/server-hosted-work-ui-1255-dom.tsx) |
+| [MUS-SPEC-13-1255B](13-muster-server.md#mus-spec-13-1255b) | The Tasks tab of a hosted project is a board in dependency stages; each ticket shows its owner and state, why it waits (blocked on another ticket, waiting for capacity, lost worker), revision, evidence and its own receipts as ordinary activity lines. | [`Board: dependency stages, blocked-on reasons, owner, revision, evidence and receipts per ticket`](../../../packages/agent-app/tests/server-hosted-work-ui-1255-dom.tsx) |
+| [MUS-SPEC-13-1255C](13-muster-server.md#mus-spec-13-1255c) | The hosted board and strip appear only for server-stored projects, name no engine and offer no Runs page or control without a backend, and the strip and the board count the same tickets. | [`Hosted work views stay out of other projects, carry no engine name and agree with each other`](../../../packages/agent-app/tests/server-hosted-work-ui-1255-dom.tsx) |
 | [MUS-SPEC-13-1077A](13-muster-server.md#mus-spec-13-1077a) | hosted setup reflects workspace access, provider readiness and organisation memory (#1077). | [`admins review setup and change optional team controls`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
 | [MUS-SPEC-13-1077B](13-muster-server.md#mus-spec-13-1077b) | employees can send without configuring a model (#1077). | [`members send with the default when policy is unavailable`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
 | [MUS-SPEC-13-1077C](13-muster-server.md#mus-spec-13-1077c) | the team policy follows the server without polling and never crosses people (#1077). | [`policy follows server events, focus and the signed-in person without polling`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
@@ -2205,4 +2208,37 @@ Boundaries:
 - Test: `packages/server/tests/hosted-work-read-1254.test.ts::Receipts are ordinary activity lines in both the project work read and the activity query, and the two agree`
 - Environment: A real temporary PostgreSQL cluster; the activity page is read from the hosted store, as the server merges it with the runtime's own rows.
 - Known gaps: A duplicate trigger that was ignored leaves no record, so there is no such line.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1255a"></a>
+#### MUS-SPEC-13-1255A: Dashboard strip (hosted tickets)
+
+- Precondition: A hosted project with five tickets (two verified, one running, one in review, one waiting on a ticket), a worker holding one of two slots, a lost worker on one ticket, $0.12 spent and a $50 monthly budget.
+- Action: Open the project's Dashboard.
+- Expected result: The strip reads `2 of 5` verified, `1 of 2 in use`, `$0.12` with `monthly budget $50.00`; "What is happening" names who works on what and which ticket lost its worker and needs a person; the latest receipts follow.
+- Test: `packages/agent-app/tests/server-hosted-work-ui-1255-dom.tsx::Dashboard strip: verified x of n, worker slots, cost against budget and what is happening`
+- Environment: Renderer DOM test on linkedom with a stubbed bridge; the data is the shape `project.work` returns.
+- Known gaps: The remaining organisation budget is not shown: the server keeps no such figure.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1255b"></a>
+#### MUS-SPEC-13-1255B: Board (hosted tickets)
+
+- Precondition: The same project.
+- Action: Open the Tasks tab and expand a waiting ticket, a ticket with a lost worker, and a completed ticket.
+- Expected result: Tickets sit in stages (a ticket after its latest dependency); a waiting ticket says `Blocked on <key> <title> (<state>)`; the lost ticket says its worker stopped reporting; the open ticket shows its owner, revision, evidence and its own receipt lines.
+- Test: `packages/agent-app/tests/server-hosted-work-ui-1255-dom.tsx::Board: dependency stages, blocked-on reasons, owner, revision, evidence and receipts per ticket`
+- Environment: Renderer DOM test on linkedom with a stubbed bridge.
+- Known gaps: Stages are derived from dependencies; the server has no named stages. There is no send-back button yet.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1255c"></a>
+#### MUS-SPEC-13-1255C: Hosted-only, no engine name, one set of records
+
+- Precondition: A project with no server-stored tickets (no `capacity`), and the hosted project above.
+- Action: Render the strip and the board for each.
+- Expected result: The non-hosted project shows neither; neither view contains the words Agensh or Runs; the strip's x of n equals the number of tickets on the board.
+- Test: `packages/agent-app/tests/server-hosted-work-ui-1255-dom.tsx::Hosted work views stay out of other projects, carry no engine name and agree with each other`
+- Environment: Renderer DOM test on linkedom with a stubbed bridge.
+- Known gaps: Settings › Runs rows for hosted tickets still carry desktop-only controls (pre-existing).
 - Evidence: UNVERIFIED

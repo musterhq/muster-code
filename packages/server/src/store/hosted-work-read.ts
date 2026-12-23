@@ -56,7 +56,7 @@ export async function hostedFeed(db: PoolClient, scope: Scope, limit: number) {
 
 /** Worker slots for a project. A worker counts only while it is neither revoked nor past its expiry; a paused one holds no slots. */
 export async function hostedCapacity(db: PoolClient, scope: Scope): Promise<HostedCapacity> {
-  const workers = (await db.query(`SELECT id,name,status,max_active,last_seen FROM hosted_workers
+  const workers = (await db.query(`SELECT id,service_user_id,name,status,max_active,last_seen FROM hosted_workers
     WHERE org_id=$1 AND $2=ANY(project_ids) AND revoked_at IS NULL AND expires_at>clock_timestamp() ORDER BY name,id`, scope)).rows;
   const leases = (await db.query(`SELECT l.task_id::text AS task_id, h.record->>'title' AS title, w.name AS worker, l.ack_id IS NOT NULL AS accepted, l.expires_at,
       l.expires_at<=clock_timestamp() AS expired
@@ -81,7 +81,7 @@ export async function hostedCapacity(db: PoolClient, scope: Scope): Promise<Host
   const inUse = running.length;
   return {
     limit, projectLimit: PROJECT_DISPATCH_LIMIT, workerSlots, inUse,
-    workers: workers.map(w => ({ id: w.id as string, name: w.name as string, paused: w.status !== 'active', maxActive: w.max_active as number, lastSeen: w.last_seen ? (w.last_seen as Date).toISOString() : null })),
+    workers: workers.map(w => ({ id: w.id as string, serviceUserId: w.service_user_id as string, name: w.name as string, paused: w.status !== 'active', maxActive: w.max_active as number, lastSeen: w.last_seen ? (w.last_seen as Date).toISOString() : null })),
     running: running.map(l => ({ taskId: l.task_id as string, title: l.title as string, worker: l.worker as string | null, accepted: l.accepted as boolean, expiresAt: (l.expires_at as Date).toISOString() })),
     lost: leases.filter(l => l.expired).map(l => ({ taskId: l.task_id as string, title: l.title as string, worker: l.worker as string | null, expiredAt: (l.expires_at as Date).toISOString() })),
     waiting, paused, cost: { usd: Number(spent.micro) / 1_000_000, synthetic: spent.synthetic === true },

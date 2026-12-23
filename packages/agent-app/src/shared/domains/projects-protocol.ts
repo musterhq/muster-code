@@ -87,7 +87,7 @@ export interface HostedCapacity {
   /** The most leases the project runs at once: its own cap, or the live workers' slots if fewer. */
   limit: number; projectLimit: number; workerSlots: number; inUse: number;
   /** Workers that may still work on the project (not revoked, not expired); a paused one is listed and holds no slots. */
-  workers: { id: string; name: string; paused: boolean; maxActive: number; lastSeen: string | null }[];
+  workers: { id: string; serviceUserId: string; name: string; paused: boolean; maxActive: number; lastSeen: string | null }[];
   /** Leases that have not run out. `accepted` is false until the worker accepts the claim. */
   running: { taskId: string; title: string; worker: string | null; accepted: boolean; expiresAt: string }[];
   /** Accepted tickets whose lease ran out: the worker is lost and a person must send the ticket back. */

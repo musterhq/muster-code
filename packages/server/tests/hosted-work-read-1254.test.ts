@@ -54,6 +54,7 @@ test('Project work reports worker slots: the limit, what is in use, who holds it
   assert.equal(capacity.workerSlots, 2, 'only the live worker\'s own slots count: paused, revoked and expired workers do not');
   assert.equal(capacity.limit, 2);
   assert.deepEqual(capacity.workers.map((x: any) => [x.name, x.paused]).sort(), [['finance-runner-1', false], ['paused-runner', true]]);
+  assert.equal(capacity.workers.find((x: any) => x.name === 'finance-runner-1').serviceUserId, s.worker.serviceUserId, 'the worker is matched to the tickets it owns');
   assert.equal(capacity.waiting, 3, 'three tickets are ready and no worker holds them; the one that depends on another is not counted');
   assert.equal(capacity.waitingFor, 'worker', 'with free slots they simply wait to be claimed');
 

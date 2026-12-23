@@ -233,3 +233,28 @@ button.dash-agent-task:hover { background: var(--bg-hover); }
 .conversation-board .task-col:not(:has(.task-card)):is([data-status="backlog"],[data-status="cancelled"],[data-status="blocked"]) {display:none}
 .conversation-board .task-col:has(.task-card) {order:0}
 .conversation-board .task-col[data-status="in_review"] .task-col-head svg {color:var(--warn)}
+
+/* A hosted project's progress strip and ticket board (13-1255). */
+.hw-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+.hw-tile { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid var(--hairline); border-radius: var(--radius-10); background: var(--bg-raised); min-width: 0; }
+.hw-tile-label { color: var(--text-faint); font-size: var(--fs-12); }
+.hw-tile-value { font-size: var(--fs-18, 18px); font-weight: 600; font-variant-numeric: tabular-nums; }
+.hw-tile-hint { color: var(--text-dim); font-size: var(--fs-12); overflow-wrap: anywhere; }
+.hw-happening { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.hw-happening li { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px; font-size: var(--fs-13); color: var(--text); overflow-wrap: anywhere; }
+.hw-all { align-self: flex-start; }
+.hw-actions { display: flex; justify-content: flex-end; }
+.hw-board { display: flex; flex-direction: column; gap: 16px; }
+.hw-stage { display: flex; flex-direction: column; gap: 6px; }
+.hw-tickets { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.hw-ticket { border: 1px solid var(--hairline); border-radius: var(--radius-10); background: var(--bg-raised); }
+.hw-ticket[data-state='needs-input'] { border-color: color-mix(in srgb, var(--warn, #b7791f) 45%, var(--hairline)); }
+.hw-ticket summary { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 9px 12px; cursor: pointer; list-style: none; min-width: 0; }
+.hw-ticket summary::-webkit-details-marker { display: none; }
+.hw-key { color: var(--text-faint); font-size: var(--fs-12); font-variant-numeric: tabular-nums; }
+.hw-title { flex: 1 1 160px; min-width: 0; font-size: var(--fs-13); font-weight: 500; overflow-wrap: anywhere; }
+.hw-owner { font-size: var(--fs-12); }
+.hw-detail { display: flex; flex-direction: column; gap: 6px; padding: 0 12px 10px; font-size: var(--fs-13); }
+.hw-detail p { margin: 0; }
+.hw-reason { color: var(--text); font-weight: 500; }
+.hw-evidence { margin: 0; padding-left: 18px; color: var(--text-dim); overflow-wrap: anywhere; }
