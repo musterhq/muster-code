@@ -346,6 +346,9 @@ The report is the worker's own word, so it is informational, not proof. A sandbo
 directory (the deadline and byte budget do), and on macOS the names and sizes of files outside the directory stay visible; their contents do not.
 Upgrade note: workers older than this release report nothing and show as a warning until they are updated; no migration step is needed (a
 nullable `sandbox` column is added on first start).
+On Linux the bubblewrap profile has been run, SIMULATED, on a Docker Desktop kernel in a throwaway privileged container
+(`scripts/sim/run-linux-sandbox-tests.sh`, 13-1285); that run found and fixed two real problems on Debian (merged-`/usr` symlinks and
+`/etc/alternatives`). It is not proof for your own distribution and kernel: run your own check with a real worker on that host before relying on it.
 
 **Crashed tickets.** A hosted ticket whose worker accepted it and then stopped reporting is handed out again, at most 3 runs in all, after
 30 seconds and then 120 seconds. Each retry is a line on the ticket thread with the reason. No retry happens while the project or the
