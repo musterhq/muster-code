@@ -1,6 +1,5 @@
 // DOM checks for hosted worker files: a ticket's Outputs row lists each file a hosted worker attached (name, size, short SHA-256) with Open and
 // Save, a "too large, not kept" and a "removed" state with no actions, and an honest sentence when the server refuses or the checksum fails.
-// Spec: MUS-SPEC-13-1275H (docs/spec/clauses/13-muster-server.md#mus-spec-13-1275h)
 // Never pass DOM nodes to assert.equal (util.inspect walks the linkedom graph); compare strings, counts and booleans.
 import {createRequire} from 'node:module';
 import assert from 'node:assert/strict';
@@ -64,6 +63,7 @@ const nav={onOpenTask(){},onOpenAgent(){},onOpenChat(){}};
 const snap:any={paperclip:null,tasks:[{id:'i-1',key:'MUS-1',title:'Invoice batch',status:'done'}],agents:[],projects:[],goals:[],runs:[],inbox:[],counts:{liveRuns:0,inbox:0,failedRuns:0,openTasks:0},fetchedAt:'1'};
 const items=()=>[...document.querySelectorAll('.work-file')];
 
+// Spec: MUS-SPEC-13-1275H (docs/spec/clauses/13-muster-server.md#mus-spec-13-1275h)
 await check('Hosted files: a ticket lists each worker file with size and checksum, opens and saves checked copies, and shows too-large and removed files without actions', async () => {
 await show(<OutputsPanel snapshot={snap} projectId="p-srv" local={false} nav={nav}/>,200);
 assert.equal(items().length,4,'all four files are listed');
