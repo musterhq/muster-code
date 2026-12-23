@@ -22,6 +22,8 @@ const DESKTOP_EXACT = new Set([
   'files.saveCopy', 'chat.export.file', 'project.export.file', 'files.trash', 'files.reveal',
   'files.openWith', 'files.openWith.apps', 'files.openFolderWith', 'files.openFolderWith.apps', 'files.external.reveal', 'files.external.openWith',
   'files.nativeAvailable', 'files.nativeShow', 'files.nativePosition', 'files.nativeHide',
+  // A desktop's own sign-in to a connected Muster Server downloads, saves or removes a hosted worker file; this server's browsers use `server.output.link` and `/api/outputs/:id` instead.
+  'paperclip.file.fetch', 'paperclip.file.remove', 'paperclip.file.save',
   'clipboard.write', 'link.open', 'settings.reveal', 'providers.reveal', 'setup.openTerminal', 'setup.openSystemSettings',
   'plugins.ui.open', 'computer.permissions', 'computer.openPermissionSettings', 'computer.captureSources', 'computer.captureSource',
   'computer.accessibilityText', 'computer.image', 'computer.control', 'computer.lease', 'computer.focusApp', 'providers.captureStatus',
