@@ -2075,7 +2075,7 @@ Boundaries:
 - Test: `packages/server/tests/lease-capacity-1251.test.ts::two accepted leases that have expired no longer hold the project: a third ticket can be claimed`
 - Environment: Real temporary PostgreSQL 14 cluster and the real dispatch code; leases are aged with SQL, not by waiting. Found by the 1000-ticket swarm test (S4): two dead agents blocked 21 tickets of one project until a person reopened them.
 - Known gaps: A silent accepted ticket is not reopened for the agent: it stays `needs-input` until a person sends it back, and it is never retried by itself. The work the dead agent may have half done is not undone.
-- Evidence: UNVERIFIED
+- Evidence: local; tests/lease-capacity-1251.test.ts; exit 0; 3 passed, 0 failed, 0 skipped; commit a921c2d9418f383aa6ff126179c2589a297c8b78
 
 <a id="mus-spec-13-1251b"></a>
 #### MUS-SPEC-13-1251B: A live lease still holds its slot (hosted tickets)
@@ -2086,7 +2086,7 @@ Boundaries:
 - Test: `packages/server/tests/lease-capacity-1251.test.ts::a live lease still holds its slot: capacity is two at a time, counting only leases that have not run out`
 - Environment: As 13-1251A.
 - Known gaps: The capacity of two is fixed. It is checked when a claim arrives, so a lease that runs out is only noticed by the next claim.
-- Evidence: UNVERIFIED
+- Evidence: local; tests/lease-capacity-1251.test.ts; exit 0; 3 passed, 0 failed, 0 skipped; commit a921c2d9418f383aa6ff126179c2589a297c8b78
 
 <a id="mus-spec-13-1251c"></a>
 #### MUS-SPEC-13-1251C: Silent accepted tickets do not use up a requester's active cap (hosted tickets)
@@ -2097,4 +2097,4 @@ Boundaries:
 - Test: `packages/server/tests/lease-capacity-1251.test.ts::three silent accepted tickets no longer stop a requester's next ticket from being dispatched to a worker`
 - Environment: Real temporary PostgreSQL 14 cluster and the real worker gateway; leases are aged with SQL.
 - Known gaps: The cap of three per requester is fixed. The migration check still treats an accepted lease as live (it refuses to move a project while one exists), on purpose.
-- Evidence: UNVERIFIED
+- Evidence: local; tests/lease-capacity-1251.test.ts; exit 0; 3 passed, 0 failed, 0 skipped; commit a921c2d9418f383aa6ff126179c2589a297c8b78
