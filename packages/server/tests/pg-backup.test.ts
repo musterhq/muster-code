@@ -71,10 +71,10 @@ async function seed(t: TestContext, options: { liveLease?: boolean } = {}) {
   if (options.liveLease) { await add('Supplier statement check'); heldLease = await run(0, [], true); }
 
   // One credential of every kind, kept in plaintext here so the test can prove none of them reaches the dump.
-  const apiToken = (await w.accounts.createToken(lead, { name: 'lead-agent' })).token;
+  const leadBearer = (await w.accounts.createToken(lead, { name: 'lead-agent' })).token;
   const sessionToken = (await w.accounts.login('lead', w.password)).sessionToken;
   const inviteToken = (await w.accounts.createInvite(w.admin, { role: 'member' })).token;
-  const plain = { worker: token, revokedWorker: old.token, apiToken, sessionToken, inviteToken };
+  const plain = { worker: token, revokedWorker: old.token, leadBearer, sessionToken, inviteToken };
   return { shared, w, projectId, t1, t2, t3, token, worker, old, plain, loginPassword: w.password, heldLease, call, claim };
 }
 type Seed = Awaited<ReturnType<typeof seed>>;
@@ -170,7 +170,7 @@ test('Restore: a restored organisation has identical task history, an intact aud
     assert.equal(await store.hostedWorkers!.authenticate(s.plain.worker), null, 'the restored worker key is revoked');
     assert.equal(await store.hostedWorkers!.authenticate(s.plain.revokedWorker), null, 'the revoked worker key is still refused');
     const accounts = new Accounts(store, audit);
-    assert.equal(await accounts.authenticateToken(s.plain.apiToken), null, 'a restored API token is revoked');
+    assert.equal(await accounts.authenticateToken(s.plain.leadBearer), null, 'a restored API token is revoked');
     assert.ok((await accounts.login('admin', s.loginPassword)).sessionToken, 'people sign in with their password again');
     assert.equal(await accounts.authenticateSession(s.plain.sessionToken), null, 'but the old session does not survive');
   } finally { await store.close(); }
@@ -357,7 +357,7 @@ test('Restore: every API token and worker key in the backup is revoked on the re
   const store = await openServerStore(target);
   try {
     const accounts = new Accounts(store, new AuditLog(store));
-    assert.equal(await accounts.authenticateToken(s.plain.apiToken), null, 'the API token does not work on the restored server');
+    assert.equal(await accounts.authenticateToken(s.plain.leadBearer), null, 'the API token does not work on the restored server');
     assert.equal(await store.hostedWorkers!.authenticate(s.plain.worker), null, 'the worker key does not work on the restored server');
     assert.equal(await store.hostedWorkers!.authenticate(s.plain.revokedWorker), null);
     assert.ok(await accounts.authenticateSession(s.plain.sessionToken), 'sessions are the one thing --keep-sessions keeps');
