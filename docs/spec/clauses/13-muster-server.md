@@ -326,6 +326,18 @@ Boundaries:
 | [MUS-SPEC-13-1294D](13-muster-server.md#mus-spec-13-1294d) | Simulated live preview can be dragged freely and resized from the keyboard in every emulated mode and zoom. | [`Simulated live preview can be dragged freely and resized from the keyboard in every emulated mode and zoom`](../../../packages/agent-app/tests/a11y-sim-1294.test.ts) |
 | [MUS-SPEC-13-1294E](13-muster-server.md#mus-spec-13-1294e) | Simulated reduced motion stops streaming fades and looping animations while normal motion still plays them. | [`Simulated reduced motion stops streaming fades and looping animations while normal motion still plays them`](../../../packages/agent-app/tests/a11y-sim-1294.test.ts) |
 | [MUS-SPEC-13-1294F](13-muster-server.md#mus-spec-13-1294f) | Simulated forced colours show the four live preview states by shape and border, not by colour alone. | [`Simulated forced colours show the four live preview states by shape and border, not by colour alone`](../../../packages/agent-app/tests/a11y-sim-1294.test.ts) |
+| [MUS-SPEC-13-1295A](13-muster-server.md#mus-spec-13-1295a) | A control that is off for a person's role has one plain sentence saying what is missing and who can help, and a control that is on has none. | [`every control a role cannot use says why in one plain sentence, and an allowed one says nothing`](../../../packages/agent-app/tests/server-ux-roles.test.ts) |
+| [MUS-SPEC-13-1295B](13-muster-server.md#mus-spec-13-1295b) | Every action the page greys out is still refused by the server, with the server's own sentence, before anything reaches the runtime. | [`every action the page greys out for a role is still refused by the server, and the page words that refusal without a command name`](../../../packages/server/tests/rbac-ux-refusals.test.ts) |
+| [MUS-SPEC-13-1295C](13-muster-server.md#mus-spec-13-1295c) | A refusal from the server is shown as who can help, never as a command name, and anything that is not a refusal is left alone. | [`a refusal from the server reads as who can help, never as a command name`](../../../packages/agent-app/tests/server-ux-roles.test.ts) |
+| [MUS-SPEC-13-1295D](13-muster-server.md#mus-spec-13-1295d) | A gated control keeps its place and stays focusable, a note beside it says why, and an allowed control is untouched. | [`a control that is off keeps its place, stays focusable, and a note beside it says why and who can help`](../../../packages/agent-app/tests/welcome-checklist-dom.tsx) |
+| [MUS-SPEC-13-1296A](13-muster-server.md#mus-spec-13-1296a) | The first-run checklist is chosen by who the person is and keeps that choice. | [`the first-run checklist is chosen by who the person is and keeps that choice`](../../../packages/agent-app/tests/server-ux-roles.test.ts) |
+| [MUS-SPEC-13-1296B](13-muster-server.md#mus-spec-13-1296b) | Each checklist step ticks from server state and never from a click on the card, an unknown fact is never done, and a step that cannot be done from here offers no button. | [`each step ticks itself from server state, never from a click on the checklist`](../../../packages/agent-app/tests/server-ux-roles.test.ts) |
+| [MUS-SPEC-13-1296C](13-muster-server.md#mus-spec-13-1296c) | Progress counts finished steps and names the next one. | [`progress counts finished steps and names the next one`](../../../packages/agent-app/tests/server-ux-roles.test.ts) |
+| [MUS-SPEC-13-1296D](13-muster-server.md#mus-spec-13-1296d) | The checklist card ticks as pages are opened, Skip hides it and stores that per person, and replaying it from Help brings it back with progress kept. | [`a reviewer sees the reviewer list, ticked from what they have opened, and Skip hides it until it is replayed with progress kept`](../../../packages/agent-app/tests/welcome-checklist-dom.tsx) |
+| [MUS-SPEC-13-1296E](13-muster-server.md#mus-spec-13-1296e) | The checklist stays the reviewer's after the last ticket is decided, and a project owner and a viewer each get their own list read from the right server state. | [`the checklist stays the reviewer's after the last ticket is decided, and a project lead and a viewer each get their own`](../../../packages/agent-app/tests/welcome-checklist-dom.tsx) |
+| [MUS-SPEC-13-1296F](13-muster-server.md#mus-spec-13-1296f) | An admin's checklist reads people, workers and invites from the server, and a member never asks for an admin-only list. | [`an admin's checklist reads people, workers and invites from the server, and a member never asks for admin-only lists`](../../../packages/agent-app/tests/welcome-checklist-dom.tsx) |
+| [MUS-SPEC-13-1296G](13-muster-server.md#mus-spec-13-1296g) | "Welcome guide" is a palette command on Muster Server's web UI and nowhere else. | [`"Welcome guide" is in the palette on the web only, so the desktop app does not list a walkthrough it cannot run`](../../../packages/agent-app/tests/server-ux-roles.test.ts) |
+| [MUS-SPEC-13-1297A](13-muster-server.md#mus-spec-13-1297a) | A window that starts narrow already has its sidebar folded, so nothing jumps, and widening opens it again unless the person chose otherwise. | [`a window that starts narrow already has its sidebar folded, and widening opens it again; a manual choice wins`](../../../packages/agent-app/tests/server-ux-roles.test.ts) |
 
 <a id="mus-spec-13-575a"></a>
 #### MUS-SPEC-13-575A: A server value named like an object key falls back to the default
@@ -3207,7 +3219,7 @@ Boundaries:
 
 - Precondition: A PostgreSQL ticket a worker does, opened by an administrator with `paperclip.task { id }`; a desktop task opened the same way in the renderer.
 - Action: Open the ticket page and its Properties.
-- Expected result: The task carries `hosted: true` and the composer is disabled with the note that a worker on this server does the ticket and messages to it are not sent from here. The page has no Delegate button, the Status select is disabled, and there are no Labels or Goal rows and no Services tab. A desktop task keeps the Delegate button, an editable Status, Labels, Goal and Services.
+- Expected result: The task carries `hosted: true` and the composer is disabled with the note that a worker on this server does the ticket and messages to it are not sent from here. The page has no Delegate button, the Status select is disabled with a note beside it (also its tooltip and `aria-describedby`) saying a ticket changes status when a reviewer accepts it or sends it back, and there are no Labels or Goal rows and no Services tab. A desktop task keeps the Delegate button, an editable Status with no note, Labels, Goal and Services.
 - Test: `packages/agent-app/tests/hosted-ticket-controls-1279.tsx::a hosted ticket page hides Delegate, status editing, Labels, Goal and Services and says why a message is not sent; a desktop task keeps them`
 - Environment: linkedom DOM over the real `TaskView`; the `hosted` flag and composer note are also asserted over a real PostgreSQL 14 cluster in `hosted-ticket-detail-1278.test.ts` (13-1281A).
 - Known gaps: Messaging a worker from the web is not built; the note says so. Rows that read desktop state (Memory) still show their empty state on a hosted ticket.
@@ -3733,3 +3745,135 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Environment: As 13-1286A.
 - Known gaps: Simulated. The proxy is the test itself setting a header from loopback, not a real nginx or Caddy.
 - Evidence: local; node --experimental-transform-types --test --test-concurrency=1 tests/https-dry-run-1286.test.ts (simulated: macOS 27.2, openssl 4.1.0, loopback self-signed TLS); exit 0; 3 passed, 0 failed, 0 skipped; commit ccfeb4044ba061349cca4e3ca0597fabfb6cf7b4
+
+<a id="mus-spec-13-1295a"></a>
+#### MUS-SPEC-13-1295A: A control that is off for a person's role has one plain sentence saying what is missing and who can help, and a control that is on has none
+
+- Precondition: The role rules as the hosted web UI asks them, for a viewer, a member, an editor, a project owner and an admin.
+- Action: Ask about each guarded action: start a project, change a project, add a ticket, comment, set a ticket's status, invite people, manage workers, add a folder.
+- Expected result: A role that may not do an action gets exactly one sentence under 140 characters naming who can help and never a command name; a role that may gets none; a shared ticket's status is never set by hand. The same sentence is what `title` and `aria-describedby` carry.
+- Test: `packages/agent-app/tests/server-ux-roles.test.ts::every control a role cannot use says why in one plain sentence, and an allowed one says nothing`
+- Environment: Pure role rules in Node.
+- Known gaps: This is the rule table. Which controls use which rule is covered for the gated button (13-1295D) and the hosted ticket page (13-1279A); the sidebar, Projects screen and project page controls use the same hook and were checked by hand in a real browser per role (audit write-up), not by a test.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/server-ux-roles.test.ts (macOS 27.2); exit 0; 7 passed, 0 failed, 0 skipped; commit dd5d8599f0aebdc8a26b0668e77d5a0084acd347
+
+<a id="mus-spec-13-1295b"></a>
+#### MUS-SPEC-13-1295B: Every action the page greys out is still refused by the server, with the server's own sentence, before anything reaches the runtime
+
+- Precondition: A server store with an admin, a project owner, an editor, a project viewer and an organisation viewer; a runtime stub that records what reaches it.
+- Action: Call project.create as a viewer, server.invites.create as an editor and as a viewer, server.workers.list and create as an editor and as a project owner, project.tasks.add as a project viewer and project.archive as an editor; then call project.archive as the project's owner.
+- Expected result: Each greyed action is refused with 403 and the server's sentence, nothing reaches the runtime, the page words each refusal without a command name, and the roles the page leaves on are not refused. A change to a server sentence fails this test and not a person.
+- Test: `packages/server/tests/rbac-ux-refusals.test.ts::every action the page greys out for a role is still refused by the server, and the page words that refusal without a command name`
+- Environment: Real `dispatch` with an in-memory store; the renderer's own `refusalText` over the real messages.
+- Known gaps: Hosted PostgreSQL task storage is not exercised (the refusals come before storage).
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/rbac-ux-refusals.test.ts (macOS 27.2, in-memory SQLite store); exit 0; 1 passed, 0 failed, 0 skipped; commit dd5d8599f0aebdc8a26b0668e77d5a0084acd347
+
+<a id="mus-spec-13-1295c"></a>
+#### MUS-SPEC-13-1295C: A refusal from the server is shown as who can help, never as a command name, and anything that is not a refusal is left alone
+
+- Precondition: The renderer's `refusalText` over the server's real sentences: by role, by project access, admin-only, and an unrecognised 403.
+- Action: Translate each; translate an ordinary network error and a non-error value.
+- Expected result: Role refusals name the missing role and say to ask an admin; project refusals say view-only or owner-only; an unrecognised 403 still gets a plain sentence; other errors return null. No output contains a dotted command name or "Your role".
+- Test: `packages/agent-app/tests/server-ux-roles.test.ts::a refusal from the server reads as who can help, never as a command name`
+- Environment: Pure function in Node.
+- Known gaps: A server sentence with no tailored wording falls back to "You do not have permission to do that. Ask an admin or the project owner."
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/server-ux-roles.test.ts (macOS 27.2); exit 0; 7 passed, 0 failed, 0 skipped; commit dd5d8599f0aebdc8a26b0668e77d5a0084acd347
+
+<a id="mus-spec-13-1295d"></a>
+#### MUS-SPEC-13-1295D: A gated control keeps its place and stays focusable, a note beside it says why, and an allowed control is untouched
+
+- Precondition: The real `RoleReason` and `gatedProps` rendered for a member and for an admin on "invite people".
+- Action: Render both; read the attributes and the note.
+- Expected result: The member's button has `aria-disabled`, a `title` and an `aria-describedby` to the note "Only admins can invite people. Ask an admin." and is not `disabled`, so it stays in the tab order. The admin's button has none of those and no note is drawn.
+- Test: `packages/agent-app/tests/welcome-checklist-dom.tsx::a control that is off keeps its place, stays focusable, and a note beside it says why and who can help`
+- Environment: linkedom DOM, real React components.
+- Known gaps: Tab order across a whole page and how a screen reader reads the note were not measured.
+- Evidence: local; cd packages/agent-app && esbuild tests/welcome-checklist-dom.tsx then MUSTER_DEVICE_PLATFORM=darwin node dist/tests/welcome-checklist-dom.mjs (macOS 27.2); exit 0; 4 passed, 0 failed, 0 skipped; commit dd5d8599f0aebdc8a26b0668e77d5a0084acd347
+
+<a id="mus-spec-13-1296a"></a>
+#### MUS-SPEC-13-1296A: The first-run checklist is chosen by who the person is and keeps that choice
+
+- Precondition: Facts as the web UI reads them for an owner, an admin, a viewer, a project owner, a reviewer and a member.
+- Action: Choose the list for each, including a reviewer whose last ticket was just decided.
+- Expected result: Admin beats viewer beats project lead beats reviewer beats team member; a reviewer stays a reviewer after the last decision so the list does not change under them.
+- Test: `packages/agent-app/tests/server-ux-roles.test.ts::the first-run checklist is chosen by who the person is and keeps that choice`
+- Environment: Pure function in Node.
+- Known gaps: A reviewer is someone with a review item in their Inbox; a person only named on a ticket is not.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/server-ux-roles.test.ts (macOS 27.2); exit 0; 7 passed, 0 failed, 0 skipped; commit dd5d8599f0aebdc8a26b0668e77d5a0084acd347
+
+<a id="mus-spec-13-1296b"></a>
+#### MUS-SPEC-13-1296B: Each checklist step ticks from server state and never from a click on the card, an unknown fact is never done, and a step that cannot be done from here offers no button
+
+- Precondition: Facts for an admin, a project owner, a reviewer, a viewer with no project and a member, and the pages each has opened.
+- Action: Compute each list's steps with known and unknown facts.
+- Expected result: Ticks follow people, invites, projects, workers, model, tickets, review items and pages seen; a fact not known yet is not done and offers no button; "decided" needs a seen ticket and nothing waiting; a step with no action says who can help; each list has four steps or fewer.
+- Test: `packages/agent-app/tests/server-ux-roles.test.ts::each step ticks itself from server state, never from a click on the checklist`
+- Environment: Pure functions in Node.
+- Known gaps: The readers behind the facts are covered by 13-1296E on a fake server, not on PostgreSQL.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/server-ux-roles.test.ts (macOS 27.2); exit 0; 7 passed, 0 failed, 0 skipped; commit dd5d8599f0aebdc8a26b0668e77d5a0084acd347
+
+<a id="mus-spec-13-1296c"></a>
+#### MUS-SPEC-13-1296C: Progress counts finished steps and names the next one
+
+- Precondition: A member with one chat and one page seen, then a member who has done everything.
+- Action: Compute progress for each.
+- Expected result: 2 of 4 with the Inbox next; then 4 of 4, complete, with no next step.
+- Test: `packages/agent-app/tests/server-ux-roles.test.ts::progress counts finished steps and names the next one`
+- Environment: Pure function in Node.
+- Known gaps: None beyond the pure rule.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/server-ux-roles.test.ts (macOS 27.2); exit 0; 7 passed, 0 failed, 0 skipped; commit dd5d8599f0aebdc8a26b0668e77d5a0084acd347
+
+<a id="mus-spec-13-1296d"></a>
+#### MUS-SPEC-13-1296D: The checklist card ticks as pages are opened, Skip hides it and stores that per person, and replaying it from Help brings it back with progress kept
+
+- Precondition: The real `WelcomeChecklist` and `WelcomeTracker` over a fake Muster Server bridge and workspace snapshot, signed in as a member who has a review item.
+- Action: Open the Inbox (mark it seen); press Skip; replay from Help.
+- Expected result: The card reads "Getting started as a reviewer", 0 of 3, then 1 of 3 with the next step marked. Skip removes it, shows the ordinary hint instead and saves `dismissed` for that person. Replay shows it again with the same step ticked.
+- Test: `packages/agent-app/tests/welcome-checklist-dom.tsx::a reviewer sees the reviewer list, ticked from what they have opened, and Skip hides it until it is replayed with progress kept`
+- Environment: linkedom DOM, real React components, a scripted server; no PostgreSQL.
+- Known gaps: A headless Chrome run against a local demo measured the card landing, with a held-height skeleton, at 0.0054 to 0.0088 layout shift on the whole home page at 1440 px; that is a manual run in the audit write-up, not a repeatable test. Invite-to-first-request time and click count were not measured.
+- Evidence: local; cd packages/agent-app && esbuild tests/welcome-checklist-dom.tsx then MUSTER_DEVICE_PLATFORM=darwin node dist/tests/welcome-checklist-dom.mjs (macOS 27.2); exit 0; 4 passed, 0 failed, 0 skipped; commit dd5d8599f0aebdc8a26b0668e77d5a0084acd347
+
+<a id="mus-spec-13-1296e"></a>
+#### MUS-SPEC-13-1296E: The checklist stays the reviewer's after the last ticket is decided, and a project owner and a viewer each get their own list read from the right server state
+
+- Precondition: The same fake server, signed in as a reviewer, a project owner and a viewer with no project.
+- Action: Empty the reviewer's Inbox and refresh; then sign in as the other two.
+- Expected result: The reviewer list does not re-sort. A project owner sees four lead steps with "Add a ticket" ticked from the workspace; a viewer with no project has no button, the view-only note and "Ask an admin to add you".
+- Test: `packages/agent-app/tests/welcome-checklist-dom.tsx::the checklist stays the reviewer's after the last ticket is decided, and a project lead and a viewer each get their own`
+- Environment: linkedom DOM, real React components, a scripted server; no PostgreSQL.
+- Known gaps: The reads are asserted against a fake server, not against the real one.
+- Evidence: local; cd packages/agent-app && esbuild tests/welcome-checklist-dom.tsx then MUSTER_DEVICE_PLATFORM=darwin node dist/tests/welcome-checklist-dom.mjs (macOS 27.2); exit 0; 4 passed, 0 failed, 0 skipped; commit dd5d8599f0aebdc8a26b0668e77d5a0084acd347
+
+<a id="mus-spec-13-1296f"></a>
+#### MUS-SPEC-13-1296F: An admin's checklist reads people, workers and invites from the server, and a member never asks for an admin-only list
+
+- Precondition: The same fake server, signed in as an admin and then as a member.
+- Action: Load the card for each and record the commands sent to the server.
+- Expected result: The admin's card ticks "Invite your team" and "Start a project" from the server, leaves "Add a worker" open and asks for the people list and the workers list; the member's asks for neither.
+- Test: `packages/agent-app/tests/welcome-checklist-dom.tsx::an admin's checklist reads people, workers and invites from the server, and a member never asks for admin-only lists`
+- Environment: linkedom DOM, real React components, a scripted server.
+- Known gaps: The real server refuses these reads for a member anyway (13-1295B); this proves the page does not ask.
+- Evidence: local; cd packages/agent-app && esbuild tests/welcome-checklist-dom.tsx then MUSTER_DEVICE_PLATFORM=darwin node dist/tests/welcome-checklist-dom.mjs (macOS 27.2); exit 0; 4 passed, 0 failed, 0 skipped; commit dd5d8599f0aebdc8a26b0668e77d5a0084acd347
+
+<a id="mus-spec-13-1296g"></a>
+#### MUS-SPEC-13-1296G: "Welcome guide" is a palette command on Muster Server's web UI and nowhere else
+
+- Precondition: The command palette with `window.muster.host` set to `web` and without it.
+- Action: List commands for the query "welcome" and for no query, on the web and as the desktop app.
+- Expected result: On the web it is the only match; as the desktop app it is not listed at all, so no command appears that cannot run.
+- Test: `packages/agent-app/tests/server-ux-roles.test.ts::"Welcome guide" is in the palette on the web only, so the desktop app does not list a walkthrough it cannot run`
+- Environment: Pure palette rows in Node.
+- Known gaps: Activating it (`showWelcomeGuide`) was exercised only by hand in the browser.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/server-ux-roles.test.ts (macOS 27.2); exit 0; 7 passed, 0 failed, 0 skipped; commit dd5d8599f0aebdc8a26b0668e77d5a0084acd347
+
+<a id="mus-spec-13-1297a"></a>
+#### MUS-SPEC-13-1297A: A window that starts narrow already has its sidebar folded, so nothing jumps, and widening opens it again unless the person chose otherwise
+
+- Precondition: A fake window whose width the test changes.
+- Action: Start at 700 px with the store having folded the sidebar and widen to 1200 px; repeat after the person opened it themselves; repeat where the person had hidden it.
+- Expected result: Nothing is changed at start; widening opens the sidebar the store folded; a sidebar the person opened or hid is left as they set it.
+- Test: `packages/agent-app/tests/server-ux-roles.test.ts::a window that starts narrow already has its sidebar folded, and widening opens it again; a manual choice wins`
+- Environment: Pure function in Node.
+- Known gaps: The measured effect (home-page layout shift at 768 px from 0.2744 to 0.0001, and a phone drawer with a backdrop) came from a headless Chrome run against a local demo; it is in the audit write-up and is not a repeatable test.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/server-ux-roles.test.ts (macOS 27.2); exit 0; 7 passed, 0 failed, 0 skipped; commit dd5d8599f0aebdc8a26b0668e77d5a0084acd347

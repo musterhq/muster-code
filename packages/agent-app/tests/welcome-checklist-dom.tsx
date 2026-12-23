@@ -63,7 +63,7 @@ async function signIn(next:Who,{projects=mine,inboxItems=inbox,withTickets=true}
 const click=async(el:Element|null)=>{assert.ok(el,'control exists');await act(async()=>{(el as HTMLElement).click();await delay(30);});};
 
 import {check} from './dom-check.ts';
-// Spec: MUS-SPEC-13-1296B (docs/spec/clauses/13-muster-server.md#mus-spec-13-1296b)
+// Spec: MUS-SPEC-13-1296D (docs/spec/clauses/13-muster-server.md#mus-spec-13-1296d)
 await check('a reviewer sees the reviewer list, ticked from what they have opened, and Skip hides it until it is replayed with progress kept',async()=>{
   await signIn({id:'u-maya',role:'member'});
   assert.equal(text('#welcome-title'),'Getting started as a reviewer');
@@ -87,7 +87,7 @@ await check('a reviewer sees the reviewer list, ticked from what they have opene
   assert.deepEqual(doneTitles(),['Open your Inbox'],'with what was already done still ticked');
 });
 
-// Spec: MUS-SPEC-13-1296B (docs/spec/clauses/13-muster-server.md#mus-spec-13-1296b)
+// Spec: MUS-SPEC-13-1296E (docs/spec/clauses/13-muster-server.md#mus-spec-13-1296e)
 await check('the checklist stays the reviewer\'s after the last ticket is decided, and a project lead and a viewer each get their own',async()=>{
   await signIn({id:'u-maya',role:'member'});
   assert.equal(text('#welcome-title'),'Getting started as a reviewer');
@@ -106,7 +106,7 @@ await check('the checklist stays the reviewer\'s after the last ticket is decide
   assert.match(text('.welcome-step .welcome-hint')!,/Ask an admin to add you/,'the hint says who can help');
 });
 
-// Spec: MUS-SPEC-13-1296B (docs/spec/clauses/13-muster-server.md#mus-spec-13-1296b)
+// Spec: MUS-SPEC-13-1296F (docs/spec/clauses/13-muster-server.md#mus-spec-13-1296f)
 await check('an admin\'s checklist reads people, workers and invites from the server, and a member never asks for admin-only lists',async()=>{
   calls.length=0;
   await signIn({id:'u-ana',role:'admin'},{projects:[{id:'p1',role:'owner',members:[]}],inboxItems:[]});
@@ -123,7 +123,7 @@ await check('an admin\'s checklist reads people, workers and invites from the se
   assert.ok(!calls.includes('server.workers.list')&&!calls.includes('server.users.list'),'admin-only reads are not even asked of a member');
 });
 
-// Spec: MUS-SPEC-13-1295A (docs/spec/clauses/13-muster-server.md#mus-spec-13-1295a)
+// Spec: MUS-SPEC-13-1295D (docs/spec/clauses/13-muster-server.md#mus-spec-13-1295d)
 await check('a control that is off keeps its place, stays focusable, and a note beside it says why and who can help',async()=>{
   const gate=roleGate('invite-people',{orgRole:'member',projectRole:null});
   root.render(<div><button id="invite" {...gatedProps(gate,'why-invite')}>Invite people</button><RoleReason gate={gate} id="why-invite"/><button id="ok" {...gatedProps(roleGate('invite-people',{orgRole:'admin',projectRole:null}))}>Invite people</button><RoleReason gate={roleGate('invite-people',{orgRole:'admin',projectRole:null})}/></div>);

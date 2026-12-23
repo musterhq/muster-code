@@ -38,7 +38,7 @@ test('every control a role cannot use says why in one plain sentence, and an all
   assert.deepEqual([roleName(view('owner')), roleName(admin), roleName(lead), roleName(member), roleName(viewer), roleName(view('member')), roleName(view(null))], ['Owner', 'Admin', 'Project owner', 'Editor', 'Viewer', 'Member', 'Signed in']);
 });
 
-// Spec: MUS-SPEC-13-1295B (docs/spec/clauses/13-muster-server.md#mus-spec-13-1295b)
+// Spec: MUS-SPEC-13-1295C (docs/spec/clauses/13-muster-server.md#mus-spec-13-1295c)
 test('a refusal from the server reads as who can help, never as a command name', () => {
   const forbidden = (message: string) => new BridgeError('project.create', Object.assign(new Error(message), {code: 'forbidden'}));
   assert.equal(refusalText(forbidden('Your role (viewer) cannot run project.create; it needs member or higher.')), 'Viewers can read but not start a project. Ask an admin for member access.');
@@ -70,7 +70,7 @@ test('the first-run checklist is chosen by who the person is and keeps that choi
   assert.equal(welcomeRole(facts({reviewing: 0}), 'employee'), 'employee');
 });
 
-// Spec: MUS-SPEC-13-1296A (docs/spec/clauses/13-muster-server.md#mus-spec-13-1296a)
+// Spec: MUS-SPEC-13-1296B (docs/spec/clauses/13-muster-server.md#mus-spec-13-1296b)
 test('each step ticks itself from server state, never from a click on the checklist', () => {
   const admin = welcomeSteps('admin', facts({orgRole: 'admin', projects: 0, workers: 0, modelConnected: false}), none);
   assert.deepEqual(admin.map(s => [s.id, s.done]), [['invite', false], ['project', false], ['worker', false], ['model', false]]);
@@ -95,7 +95,7 @@ test('each step ticks itself from server state, never from a click on the checkl
   for (const role of ['admin', 'lead', 'reviewer', 'employee', 'viewer'] as const) assert.ok(welcomeSteps(role, facts(), none).length <= 4, `${role}: four steps or fewer`);
 });
 
-// Spec: MUS-SPEC-13-1296A (docs/spec/clauses/13-muster-server.md#mus-spec-13-1296a)
+// Spec: MUS-SPEC-13-1296C (docs/spec/clauses/13-muster-server.md#mus-spec-13-1296c)
 test('progress counts finished steps and names the next one', () => {
   const steps = welcomeSteps('employee', facts({chats: 1}), new Set<WelcomeSeen>(['project']));
   const progress = welcomeProgress(steps);
@@ -106,7 +106,7 @@ test('progress counts finished steps and names the next one', () => {
 
 const idle: CommandContext = {screen: 'work', draftOpen: false, chat: null, canBack: false, canForward: false, slotTitles: [], chatCount: 0};
 
-// Spec: MUS-SPEC-13-1296C (docs/spec/clauses/13-muster-server.md#mus-spec-13-1296c)
+// Spec: MUS-SPEC-13-1296G (docs/spec/clauses/13-muster-server.md#mus-spec-13-1296g)
 test('"Welcome guide" is in the palette on the web only, so the desktop app does not list a walkthrough it cannot run', () => {
   assert.ok(COMMANDS.some(c => c.id === 'show-welcome'));
   const g = globalThis as {window?: unknown};
