@@ -4,6 +4,7 @@
 // Never pass DOM nodes to assert.equal (util.inspect walks the linkedom graph); compare strings, counts and booleans.
 import {createRequire} from 'node:module';
 import assert from 'node:assert/strict';
+import {check} from './dom-check.ts';
 import {setTimeout as delay} from 'node:timers/promises';
 const require=createRequire(import.meta.url);
 const {parseHTML}=require('linkedom');
@@ -63,6 +64,7 @@ const nav={onOpenTask(){},onOpenAgent(){},onOpenChat(){}};
 const snap:any={paperclip:null,tasks:[{id:'i-1',key:'MUS-1',title:'Invoice batch',status:'done'}],agents:[],projects:[],goals:[],runs:[],inbox:[],counts:{liveRuns:0,inbox:0,failedRuns:0,openTasks:0},fetchedAt:'1'};
 const items=()=>[...document.querySelectorAll('.work-file')];
 
+await check('Hosted files: a ticket lists each worker file with size and checksum, opens and saves checked copies, and shows too-large and removed files without actions', async () => {
 await show(<OutputsPanel snapshot={snap} projectId="p-srv" local={false} nav={nav}/>,200);
 assert.equal(items().length,4,'all four files are listed');
 const first=items()[0]!.textContent!;
@@ -106,3 +108,4 @@ await show(<OutputsPanel snapshot={{...snap,fetchedAt:'2'}} projectId="p-srv" lo
 assert.equal(items().length,0);
 assert.deepEqual(errors,[],'no React errors');
 root.unmount();
+});
