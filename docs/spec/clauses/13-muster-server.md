@@ -3601,7 +3601,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/server-orchestration-ui-1400-dom.tsx::Progress shows k of N verified as a bar and per named stage, and the project state in words`
 - Environment: linkedom DOM through esbuild; stubbed bridge returning the project.work shape; no network.
 - Known gaps: Not a real window or a 390px device; see the screenshots in the evidence folder.
-- Evidence: local; MUSTER_DEVICE_PLATFORM=darwin node --max-old-space-size=1536 dist/tests/server-orchestration-ui-1400-dom.mjs (esbuild of tests/server-orchestration-ui-1400-dom.tsx, linkedom, macOS 27.2); exit 0; 6 passed, 0 failed, 0 skipped; commit 1ca996047873c30a26e5acceb180195fccf307fa
+- Evidence: local; MUSTER_DEVICE_PLATFORM=darwin node --max-old-space-size=1536 dist/tests/server-orchestration-ui-1400-dom.mjs (esbuild of tests/server-orchestration-ui-1400-dom.tsx, linkedom, macOS 27.2); exit 0; 6 passed, 0 failed, 0 skipped; commit c9204165f11a8eb57579467c9764a0ea8e2ac9e8
 
 <a id="mus-spec-13-1400i"></a>
 #### MUS-SPEC-13-1400I: The cost tile shows what an accepted outcome cost and what was spent on work that was sent back, and says so when nothing is accepted
@@ -3612,7 +3612,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/server-orchestration-ui-1400-dom.tsx::The cost tile shows what an accepted outcome cost and what was spent on work that was sent back, and says so when nothing is accepted`
 - Environment: linkedom DOM through esbuild; stubbed bridge returning the project.work shape; no network.
 - Known gaps: Synthetic cost on the stub route.
-- Evidence: local; MUSTER_DEVICE_PLATFORM=darwin node --max-old-space-size=1536 dist/tests/server-orchestration-ui-1400-dom.mjs (esbuild of tests/server-orchestration-ui-1400-dom.tsx, linkedom, macOS 27.2); exit 0; 6 passed, 0 failed, 0 skipped; commit 1ca996047873c30a26e5acceb180195fccf307fa
+- Evidence: local; MUSTER_DEVICE_PLATFORM=darwin node --max-old-space-size=1536 dist/tests/server-orchestration-ui-1400-dom.mjs (esbuild of tests/server-orchestration-ui-1400-dom.tsx, linkedom, macOS 27.2); exit 0; 6 passed, 0 failed, 0 skipped; commit c9204165f11a8eb57579467c9764a0ea8e2ac9e8
 
 <a id="mus-spec-13-1400j"></a>
 #### MUS-SPEC-13-1400J: The delegation map shows the request, its lead, each specialist, the independent challenge and the person's decision
@@ -3623,7 +3623,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/server-orchestration-ui-1400-dom.tsx::The delegation map shows the request, its lead, each specialist, the independent challenge and the person's decision`
 - Environment: linkedom DOM through esbuild; stubbed bridge returning the project.work shape; no network.
 - Known gaps: Owners are shown by worker name; the lead is the person or agent that split the request.
-- Evidence: local; MUSTER_DEVICE_PLATFORM=darwin node --max-old-space-size=1536 dist/tests/server-orchestration-ui-1400-dom.mjs (esbuild of tests/server-orchestration-ui-1400-dom.tsx, linkedom, macOS 27.2); exit 0; 6 passed, 0 failed, 0 skipped; commit 1ca996047873c30a26e5acceb180195fccf307fa
+- Evidence: local; MUSTER_DEVICE_PLATFORM=darwin node --max-old-space-size=1536 dist/tests/server-orchestration-ui-1400-dom.mjs (esbuild of tests/server-orchestration-ui-1400-dom.tsx, linkedom, macOS 27.2); exit 0; 6 passed, 0 failed, 0 skipped; commit c9204165f11a8eb57579467c9764a0ea8e2ac9e8
 
 <a id="mus-spec-13-1400k"></a>
 #### MUS-SPEC-13-1400K: Pause, resume, cancel and restart appear only for a person who may use them, ask before cancelling, and say what happened
@@ -3634,7 +3634,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/server-orchestration-ui-1400-dom.tsx::Pause, resume, cancel and restart appear only for a person who may use them, ask before cancelling, and say what happened`
 - Environment: linkedom DOM through esbuild; stubbed bridge returning the project.work shape; no network.
 - Known gaps: The controls are display-gated by capacity.you; enforcement is in 13-1400B.
-- Evidence: local; MUSTER_DEVICE_PLATFORM=darwin node --max-old-space-size=1536 dist/tests/server-orchestration-ui-1400-dom.mjs (esbuild of tests/server-orchestration-ui-1400-dom.tsx, linkedom, macOS 27.2); exit 0; 6 passed, 0 failed, 0 skipped; commit 1ca996047873c30a26e5acceb180195fccf307fa
+- Evidence: local; MUSTER_DEVICE_PLATFORM=darwin node --max-old-space-size=1536 dist/tests/server-orchestration-ui-1400-dom.mjs (esbuild of tests/server-orchestration-ui-1400-dom.tsx, linkedom, macOS 27.2); exit 0; 6 passed, 0 failed, 0 skipped; commit c9204165f11a8eb57579467c9764a0ea8e2ac9e8
 
 <a id="mus-spec-13-1400l"></a>
 #### MUS-SPEC-13-1400L: Split a request turns lines into stages that wait for the stage above, with an independent challenge, and shows the server's refusal
@@ -3645,7 +3645,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/server-orchestration-ui-1400-dom.tsx::Split a request turns lines into stages that wait for the stage above, with an independent challenge, and shows the server's refusal`
 - Environment: linkedom DOM through esbuild; stubbed bridge returning the project.work shape; no network.
 - Known gaps: The form is plain text lines; no drag and drop.
-- Evidence: local; MUSTER_DEVICE_PLATFORM=darwin node --max-old-space-size=1536 dist/tests/server-orchestration-ui-1400-dom.mjs (esbuild of tests/server-orchestration-ui-1400-dom.tsx, linkedom, macOS 27.2); exit 0; 6 passed, 0 failed, 0 skipped; commit 1ca996047873c30a26e5acceb180195fccf307fa
+- Evidence: local; MUSTER_DEVICE_PLATFORM=darwin node --max-old-space-size=1536 dist/tests/server-orchestration-ui-1400-dom.mjs (esbuild of tests/server-orchestration-ui-1400-dom.tsx, linkedom, macOS 27.2); exit 0; 6 passed, 0 failed, 0 skipped; commit c9204165f11a8eb57579467c9764a0ea8e2ac9e8
 
 <a id="mus-spec-13-1400m"></a>
 #### MUS-SPEC-13-1400M: The orchestration views never name the engine and have no Runs label
@@ -3656,4 +3656,4 @@ Boundaries:
 - Test: `packages/agent-app/tests/server-orchestration-ui-1400-dom.tsx::The orchestration views never name the engine and have no Runs label`
 - Environment: linkedom DOM through esbuild; stubbed bridge returning the project.work shape; no network.
 - Known gaps: Checks the rendered text only.
-- Evidence: local; MUSTER_DEVICE_PLATFORM=darwin node --max-old-space-size=1536 dist/tests/server-orchestration-ui-1400-dom.mjs (esbuild of tests/server-orchestration-ui-1400-dom.tsx, linkedom, macOS 27.2); exit 0; 6 passed, 0 failed, 0 skipped; commit 1ca996047873c30a26e5acceb180195fccf307fa
+- Evidence: local; MUSTER_DEVICE_PLATFORM=darwin node --max-old-space-size=1536 dist/tests/server-orchestration-ui-1400-dom.mjs (esbuild of tests/server-orchestration-ui-1400-dom.tsx, linkedom, macOS 27.2); exit 0; 6 passed, 0 failed, 0 skipped; commit c9204165f11a8eb57579467c9764a0ea8e2ac9e8
