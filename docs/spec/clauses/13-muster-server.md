@@ -161,6 +161,8 @@ Boundaries:
 | [MUS-SPEC-13-1244A](13-muster-server.md#mus-spec-13-1244a) | The worker list shows a revoked or expired worker as revoked or expired, never active. | [`Worker list: a revoked or expired worker is never shown as active`](../../../packages/server/tests/worker-list-status-1244.test.ts) |
 | [MUS-SPEC-13-1247A](13-muster-server.md#mus-spec-13-1247a) | A command may write usage.json; the executor reads it bounded and validated, and anything wrong means no usage, never an error. | [`Command usage: a command may write usage.json next to its result; the executor reads it bounded and validated, and anything wrong means no usage, never an error`](../../../packages/server/tests/worker-command-usage-1247.test.ts) |
 | [MUS-SPEC-13-1247B](13-muster-server.md#mus-spec-13-1247b) | A real command worker's usage.json reaches the cost report as real spend, and an oversized cost is clamped. | [`Command usage: a real command worker reports usage.json through the gateway; the cost report counts it as real spend, and an oversized cost is clamped`](../../../packages/server/tests/worker-command-usage-1247.test.ts) |
+| [MUS-SPEC-13-1247C](13-muster-server.md#mus-spec-13-1247c) | Over the real HTTP run gateway an unattended initiator is refused send, delete and unknown tools with an audited deny, and a person is allowed. | [`Unattended runs over the real HTTP run gateway (SQLite): automation, connector and worker initiators are refused send, delete and unknown tools with an audited deny; a person is allowed`](../../../packages/server/tests/tool-policy-http-1247.test.ts) |
+| [MUS-SPEC-13-1247D](13-muster-server.md#mus-spec-13-1247d) | The same refusals hold on PostgreSQL. | [`Unattended runs over the real HTTP run gateway (PostgreSQL): the same refusals, the same audit, the same allowance for a person`](../../../packages/server/tests/tool-policy-http-1247.test.ts) |
 | [MUS-SPEC-13-1077A](13-muster-server.md#mus-spec-13-1077a) | hosted setup reflects workspace access, provider readiness and organisation memory (#1077). | [`admins review setup and change optional team controls`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
 | [MUS-SPEC-13-1077B](13-muster-server.md#mus-spec-13-1077b) | employees can send without configuring a model (#1077). | [`members send with the default when policy is unavailable`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
 | [MUS-SPEC-13-1077C](13-muster-server.md#mus-spec-13-1077c) | the team policy follows the server without polling and never crosses people (#1077). | [`policy follows server events, focus and the signed-in person without polling`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
@@ -1869,3 +1871,25 @@ Boundaries:
 - Environment: Real PostgreSQL 14 on loopback and the real worker gateway; the command is a shell script, no model runs, so the dollar figures are what a script wrote, not a bill.
 - Known gaps: Not a measurement of a real model bill: no worker here calls a model. A program that wants to be counted must write the file itself.
 - Evidence: local; tests/worker-command-usage-1247.test.ts; exit 0; 2 passed, 0 failed, 0 skipped; commit 1e9411c7cef7b04301dbaf55df7b409d76aeb7db
+
+<a id="mus-spec-13-1247c"></a>
+#### MUS-SPEC-13-1247C: Unattended runs are refused dangerous tools at the HTTP run gateway, on SQLite (tool policy)
+
+- Precondition: A real MusterServer with hosted MCP enabled and one person's connected service that offers send_email, delete_file, do_thing (no declared effect), update_note, get_invoice and sync (declared read-only). Run tokens are opened for a person, an automation, a connector wake-up and a worker.
+- Action: `POST /run/v1/mcp/call` with each run token for each tool; then with a body that claims `initiator`, `userId` or `initiatorKind`.
+- Expected result: The automation, connector and worker runs are refused send_email, delete_file and do_thing with a 4xx and a tool-policy reason, and none of those calls reaches the service. They may read (get_invoice, sync). The person's run is allowed all of them. A body that names who started the run or another person is refused whole. Each refusal is one audit row naming the initiator (nine in all) with rule `default:unattended-no-dangerous`; the allowed person calls are recorded too; the arguments are in no audit row.
+- Test: `packages/server/tests/tool-policy-http-1247.test.ts::Unattended runs over the real HTTP run gateway (SQLite): automation, connector and worker initiators are refused send, delete and unknown tools with an audited deny; a person is allowed`
+- Environment: Real MusterServer over loopback HTTP, a fake MCP service on loopback, and PostgreSQL 14 for the second case. Checked to fail when `send` is removed from the dangerous list.
+- Known gaps: The runtime that opens run tokens is a stub here; the initiator comes from the test, not from a real Slack or webhook event (see 13-1242B for the wiring). The default rules only; custom rules are covered in 13-1240.
+- Evidence: local; tests/tool-policy-http-1247.test.ts; exit 0; 2 passed, 0 failed, 0 skipped; commit bb0b41de40261f293aa3c7ab6977610d5b83bb40
+
+<a id="mus-spec-13-1247d"></a>
+#### MUS-SPEC-13-1247D: The same refusals hold when the server runs on PostgreSQL (tool policy)
+
+- Precondition: As 13-1247C, with the MusterServer opened on a real PostgreSQL 14 database instead of SQLite.
+- Action: The same calls with the same run tokens.
+- Expected result: The same nine refusals and audit rows, the same allowance for the person, nothing refused reaches the service. The store in use is the PostgreSQL one.
+- Test: `packages/server/tests/tool-policy-http-1247.test.ts::Unattended runs over the real HTTP run gateway (PostgreSQL): the same refusals, the same audit, the same allowance for a person`
+- Environment: Real MusterServer and PostgreSQL 14 on loopback. Skipped when PostgreSQL is not installed or the user is root.
+- Known gaps: As 13-1247C.
+- Evidence: local; tests/tool-policy-http-1247.test.ts; exit 0; 2 passed, 0 failed, 0 skipped; commit bb0b41de40261f293aa3c7ab6977610d5b83bb40

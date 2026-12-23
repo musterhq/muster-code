@@ -110,7 +110,7 @@ test('Unattended runs over the real HTTP run gateway (SQLite): automation, conne
   assert.equal((await scenario(t)).refused, 9);
 });
 
-// Spec: MUS-SPEC-13-1247C (docs/spec/clauses/13-muster-server.md#mus-spec-13-1247c)
+// Spec: MUS-SPEC-13-1247D (docs/spec/clauses/13-muster-server.md#mus-spec-13-1247d)
 test('Unattended runs over the real HTTP run gateway (PostgreSQL): the same refusals, the same audit, the same allowance for a person', async t => {
   if (skip(t)) return;
   assert.equal((await scenario(t, cluster(t).url())).refused, 9);
