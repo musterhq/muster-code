@@ -3116,7 +3116,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/server-pg-backups-dom.tsx::PostgreSQL backups: restore happens at the server; the note shows the exact command, what to stop and which key files to restore with it`
 - Environment: linkedom DOM through scripts/test-renderer.mjs; stubbed bridge; no network.
 - Known gaps: The command text is the server's; running it is a command-line step and is covered by the restore tests in backup-restore.md.
-- Evidence: UNVERIFIED
+- Evidence: local; MUSTER_DEVICE_PLATFORM=darwin node --max-old-space-size=1536 dist/tests/server-pg-backups-dom.mjs (esbuild of tests/server-pg-backups-dom.tsx, linkedom, macOS 27.2); exit 0; 7 passed, 0 failed, 0 skipped; commit 3b053bbba31ceffa105c2a058325386823362770
 
 <a id="mus-spec-13-1276k"></a>
 #### MUS-SPEC-13-1276K: A failed or refused backup says why and the list stays; a server without PostgreSQL shows no block; a damaged backup is flagged
@@ -3271,7 +3271,7 @@ Boundaries:
 - Test: `packages/server/tests/pg-backup-keep-1283.test.ts::Retention: after each backup only the newest `keep` verified backups stay, every removal is audited, and the newest is never removed`
 - Environment: node:test on a throwaway PostgreSQL 14 cluster with the real pg_dump and pg_restore; synthetic data; the agent runtime is the only stub.
 - Known gaps: Pruning runs after a backup and when keep is lowered; there is no timer, because the server has no scheduled PostgreSQL backup to follow. Folder removal is a plain recursive delete; disk-full or permission failures while deleting are not exercised.
-- Evidence: UNVERIFIED
+- Evidence: local; PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/pg-backup-keep-1283.test.ts (throwaway PostgreSQL 14, macOS 27.2); exit 0; 8 passed, 0 failed, 0 skipped; commit 3b053bbba31ceffa105c2a058325386823362770
 
 <a id="mus-spec-13-1283b"></a>
 #### MUS-SPEC-13-1283B: Retention never removes a backup marked for restore, a damaged backup, or one whose removal cannot be audited
@@ -3282,7 +3282,7 @@ Boundaries:
 - Test: `packages/server/tests/pg-backup-keep-1283.test.ts::Retention: a pending restore, a damaged backup and a backup whose removal cannot be audited are never removed`
 - Environment: node:test on a throwaway PostgreSQL 14 cluster with the real pg_dump and pg_restore; synthetic data; the agent runtime is the only stub.
 - Known gaps: Damaged backups are never deleted automatically, so they can accumulate until an administrator removes them by hand.
-- Evidence: UNVERIFIED
+- Evidence: local; PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/pg-backup-keep-1283.test.ts (throwaway PostgreSQL 14, macOS 27.2); exit 0; 8 passed, 0 failed, 0 skipped; commit 3b053bbba31ceffa105c2a058325386823362770
 
 <a id="mus-spec-13-1283c"></a>
 #### MUS-SPEC-13-1283C: The backup rate limit holds across server processes and restarts
@@ -3293,7 +3293,7 @@ Boundaries:
 - Test: `packages/server/tests/pg-backup-keep-1283.test.ts::Rate limit: a second server process on the same backup folder, or the same server after a restart, is refused too`
 - Environment: node:test on a throwaway PostgreSQL 14 cluster with the real pg_dump and pg_restore; synthetic data; the agent runtime is the only stub.
 - Known gaps: The limit is per backup folder. Two servers that share a database but write to different folders are limited separately.
-- Evidence: UNVERIFIED
+- Evidence: local; PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/pg-backup-keep-1283.test.ts (throwaway PostgreSQL 14, macOS 27.2); exit 0; 8 passed, 0 failed, 0 skipped; commit 3b053bbba31ceffa105c2a058325386823362770
 
 <a id="mus-spec-13-1283d"></a>
 #### MUS-SPEC-13-1283D: Two real processes starting a backup at the same moment make one backup; a restore check is limited the same way
@@ -3304,7 +3304,7 @@ Boundaries:
 - Test: `packages/server/tests/pg-backup-keep-1283.test.ts::Rate limit: while one process is running a backup, another process is told it is busy, and two at the same instant make one backup`
 - Environment: node:test on a throwaway PostgreSQL 14 cluster with the real pg_dump and pg_restore; synthetic data; the agent runtime is the only stub.
 - Known gaps: A process killed mid-backup leaves a running flag that expires after 30 minutes and a lock that is taken over after 30 seconds; those timeouts are not exercised.
-- Evidence: UNVERIFIED
+- Evidence: local; PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/pg-backup-keep-1283.test.ts (throwaway PostgreSQL 14, macOS 27.2); exit 0; 8 passed, 0 failed, 0 skipped; commit 3b053bbba31ceffa105c2a058325386823362770
 
 <a id="mus-spec-13-1283e"></a>
 #### MUS-SPEC-13-1283E: The backup list and the readiness check always say key material is not included and name the files to save
@@ -3315,7 +3315,7 @@ Boundaries:
 - Test: `packages/server/tests/pg-backup-keep-1283.test.ts::Key material: the backup list and the readiness check say the secret key and chain anchors are not included, and name any this server lacks`
 - Environment: node:test on a throwaway PostgreSQL 14 cluster with the real pg_dump and pg_restore; synthetic data; the agent runtime is the only stub.
 - Known gaps: This page cannot know whether the files were saved elsewhere, so the warning never clears by itself.
-- Evidence: UNVERIFIED
+- Evidence: local; PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/pg-backup-keep-1283.test.ts (throwaway PostgreSQL 14, macOS 27.2); exit 0; 8 passed, 0 failed, 0 skipped; commit 3b053bbba31ceffa105c2a058325386823362770
 
 <a id="mus-spec-13-1283f"></a>
 #### MUS-SPEC-13-1283F: A restore under a different secret key is refused with a clear message and leaves the target empty; the original key restores
@@ -3326,7 +3326,7 @@ Boundaries:
 - Test: `packages/server/tests/pg-backup-keep-1283.test.ts::Key material: a restore under a different secret key is refused with a clear message and leaves the target empty; the right key restores`
 - Environment: node:test on a throwaway PostgreSQL 14 cluster with the real pg_dump and pg_restore; synthetic data; the agent runtime is the only stub.
 - Known gaps: The fingerprint only detects a wrong key; the key itself must still be kept by the operator. Backups made before this change carry no fingerprint and are caught by the audit chain instead.
-- Evidence: UNVERIFIED
+- Evidence: local; PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/pg-backup-keep-1283.test.ts (throwaway PostgreSQL 14, macOS 27.2); exit 0; 8 passed, 0 failed, 0 skipped; commit 3b053bbba31ceffa105c2a058325386823362770
 
 <a id="mus-spec-13-1283g"></a>
 #### MUS-SPEC-13-1283G: An administrator can prepare a restore from the admin screen; the backup is checked and marked, the live database is untouched, and it is audited
@@ -3337,7 +3337,7 @@ Boundaries:
 - Test: `packages/server/tests/pg-backup-keep-1283.test.ts::Restore button (server side): an administrator prepares a restore; the backup is checked and marked, the live database is untouched, and it is audited`
 - Environment: node:test on a throwaway PostgreSQL 14 cluster with the real pg_dump and pg_restore; synthetic data; the agent runtime is the only stub.
 - Known gaps: The pending restore on a hosted server is a mark and a command; the restore itself is run at the stopped server and is covered by the restore cases 13-1235A to 13-1235E.
-- Evidence: UNVERIFIED
+- Evidence: local; PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/pg-backup-keep-1283.test.ts (throwaway PostgreSQL 14, macOS 27.2); exit 0; 8 passed, 0 failed, 0 skipped; commit 3b053bbba31ceffa105c2a058325386823362770
 
 <a id="mus-spec-13-1283h"></a>
 #### MUS-SPEC-13-1283H: Only administrators may use the restore and settings calls, and a damaged, unknown or other-key backup is refused and audited
@@ -3348,7 +3348,7 @@ Boundaries:
 - Test: `packages/server/tests/pg-backup-keep-1283.test.ts::Restore button (server side): only an administrator may use it, and a damaged, unknown or other-key backup is refused and audited`
 - Environment: node:test on a throwaway PostgreSQL 14 cluster with the real pg_dump and pg_restore; synthetic data; the agent runtime is the only stub.
 - Known gaps: Authorisation reuses the same admin rule as server.backup.pg.run.
-- Evidence: UNVERIFIED
+- Evidence: local; PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/pg-backup-keep-1283.test.ts (throwaway PostgreSQL 14, macOS 27.2); exit 0; 8 passed, 0 failed, 0 skipped; commit 3b053bbba31ceffa105c2a058325386823362770
 
 <a id="mus-spec-13-1283i"></a>
 #### MUS-SPEC-13-1283I: The PostgreSQL backups block always says key material is not included and names the files
@@ -3359,7 +3359,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/server-pg-backups-dom.tsx::PostgreSQL backups: the block always says key material is not included and names the files; a missing one is flagged`
 - Environment: linkedom DOM through scripts/test-renderer.mjs; stubbed bridge; no network.
 - Known gaps: Not a real window; the real-browser look is in the review folder evidence 41-backup2.
-- Evidence: UNVERIFIED
+- Evidence: local; MUSTER_DEVICE_PLATFORM=darwin node --max-old-space-size=1536 dist/tests/server-pg-backups-dom.mjs (esbuild of tests/server-pg-backups-dom.tsx, linkedom, macOS 27.2); exit 0; 7 passed, 0 failed, 0 skipped; commit 3b053bbba31ceffa105c2a058325386823362770
 
 <a id="mus-spec-13-1283j"></a>
 #### MUS-SPEC-13-1283J: Restore asks for confirmation; cancelling sends nothing; confirming checks and marks the backup and shows the command with its name
@@ -3370,7 +3370,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/server-pg-backups-dom.tsx::PostgreSQL backups: Restore asks first; cancelling changes nothing; confirming checks and marks the backup and shows the command with its name`
 - Environment: linkedom DOM through scripts/test-renderer.mjs; stubbed bridge; no network.
 - Known gaps: Not a real window; the server side is 13-1283G and 13-1283H.
-- Evidence: UNVERIFIED
+- Evidence: local; MUSTER_DEVICE_PLATFORM=darwin node --max-old-space-size=1536 dist/tests/server-pg-backups-dom.mjs (esbuild of tests/server-pg-backups-dom.tsx, linkedom, macOS 27.2); exit 0; 7 passed, 0 failed, 0 skipped; commit 3b053bbba31ceffa105c2a058325386823362770
 
 <a id="mus-spec-13-1283k"></a>
 #### MUS-SPEC-13-1283K: A damaged or other-key backup has no usable Restore, a refused restore says why, and an employee never sees the button
@@ -3381,7 +3381,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/server-pg-backups-dom.tsx::PostgreSQL backups: a damaged or other-key backup has no usable Restore; a refused restore says why; an employee never sees the button`
 - Environment: linkedom DOM through scripts/test-renderer.mjs; stubbed bridge; no network.
 - Known gaps: Not a real window.
-- Evidence: UNVERIFIED
+- Evidence: local; MUSTER_DEVICE_PLATFORM=darwin node --max-old-space-size=1536 dist/tests/server-pg-backups-dom.mjs (esbuild of tests/server-pg-backups-dom.tsx, linkedom, macOS 27.2); exit 0; 7 passed, 0 failed, 0 skipped; commit 3b053bbba31ceffa105c2a058325386823362770
 
 <a id="mus-spec-13-1283l"></a>
 #### MUS-SPEC-13-1283L: An administrator can see and change how many backups are kept
@@ -3392,4 +3392,4 @@ Boundaries:
 - Test: `packages/agent-app/tests/server-pg-backups-dom.tsx::PostgreSQL backups: the number of backups to keep is shown and an administrator can change it; a refused value says why`
 - Environment: linkedom DOM through scripts/test-renderer.mjs; stubbed bridge; no network.
 - Known gaps: Not a real window.
-- Evidence: UNVERIFIED
+- Evidence: local; MUSTER_DEVICE_PLATFORM=darwin node --max-old-space-size=1536 dist/tests/server-pg-backups-dom.mjs (esbuild of tests/server-pg-backups-dom.tsx, linkedom, macOS 27.2); exit 0; 7 passed, 0 failed, 0 skipped; commit 3b053bbba31ceffa105c2a058325386823362770
