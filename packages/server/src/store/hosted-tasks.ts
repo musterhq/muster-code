@@ -13,6 +13,7 @@ import { hostedEvents, hostedStats, hostedTickets, readSchema, type HostedSink, 
 import { hostedCapacity, hostedFeed } from './hosted-work-read.ts';
 import { hostedActivity, hostedOutputs, hostedReceipts } from './hosted-receipts.ts';
 import { parseUsage, recordUsage, usageSchema } from './task-usage.ts';
+import { receiptChainSchema, verifyReceiptChain, type ReceiptSigner } from './receipt-chain.ts';
 import { migrationSchema } from './task-migration.ts';
 import { handoffAck, handoffBuild, handoffLatest, handoffSchema, hostedActivityQuery, type HandoffContext } from './hosted-handoff.ts';
 
@@ -47,6 +48,7 @@ ${leaseSchema}
 ${migrationSchema}
 ${workerSchema}
 ${usageSchema}
+${receiptChainSchema}
 ${readSchema}
 ${handoffSchema}`;
 
@@ -82,6 +84,11 @@ async function assign(db: PoolClient, project: string, value: unknown): Promise<
 
 export class HostedTasks {
   constructor(private readonly pool: Pool) {}
+  private receiptSigner: ReceiptSigner | null = null;
+  /** Signs the receipt chain from now on (the server calls this once with a key derived from its secret). */
+  setReceiptSigner(signer: ReceiptSigner | null) { this.receiptSigner = signer; }
+  /** Checks every worker usage report against the receipt chain (admin; see receipt-chain.ts). */
+  verifyReceipts() { return verifyReceiptChain(this.pool, this.receiptSigner); }
   /** Admin report: cost per accepted outcome over every PostgreSQL project (see cost-outcomes.ts). */
   costOutcomes(options: { by: 'project' | 'person'; since?: string | null }) { return costOutcomes(this.pool, options); }
   async reserve(project: string, actor: string) {
@@ -169,7 +176,7 @@ export class HostedTasks {
 
   async run(project: string, principal: Principal, command: string, input: Input, sink?: HostedSink, context: HandoffContext = {}) {
     const db = await this.pool.connect();
-    const out: Outcome = {};
+    const out: Outcome = { chain: this.receiptSigner };
     let result: unknown, org = '';
     try {
       await db.query('BEGIN');
@@ -206,7 +213,7 @@ export class HostedTasks {
 }
 
 /** What a write did, reported by execute() so run() can act after the commit. */
-interface Outcome { decision?: { kind: 'approved' | 'changes_requested'; record: ProjectTaskView }; changed?: string }
+interface Outcome { decision?: { kind: 'approved' | 'changes_requested'; record: ProjectTaskView }; changed?: string; chain?: ReceiptSigner | null }
 
 async function execute(db: PoolClient, scope: [string,string], principal: Principal, command: string, input: Input, out: Outcome = {}, context: HandoffContext = {}) {
   const actor = principal.user.id;
@@ -386,14 +393,14 @@ async function execute(db: PoolClient, scope: [string,string], principal: Princi
         const spent = input.action==='usage' || input.usage!==undefined ? parseUsage(input.usage) : null;
         if (input.action==='usage') {
           if (record.owner.kind!=='user' || record.owner.id!==actor) throw new PolicyError('Only the assignee may report usage.',403,'forbidden');
-          const recorded = await recordUsage(db,scope,record.id,record.revision,String(input.leaseId),binding,actor,requestId,spent!,true);
+          const recorded = await recordUsage(db,scope,record.id,record.revision,String(input.leaseId),binding,actor,requestId,spent!,true,false,out.chain ?? null);
           return {phase:'usage',recorded};
         }
         record.ready=await ready(record);
         const result = await dispatchLease(db,scope,record,input,binding,actor,requestId);
         // A claim or an accept changes who is working on the ticket without saving a revision; a heartbeat changes nothing anyone sees.
         if (result) { if (input.action==='claim' || input.action==='ack') out.changed = record.id; return result; }
-        if (spent) await recordUsage(db,scope,record.id,record.revision,String(input.leaseId),binding,actor,requestId,spent,true,true);
+        if (spent) await recordUsage(db,scope,record.id,record.revision,String(input.leaseId),binding,actor,requestId,spent,true,true,out.chain ?? null);
         record.state='review';
         record.status='implemented';
       } else fields(input,[...common,'id','revision','entries']);

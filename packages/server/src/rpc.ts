@@ -555,7 +555,12 @@ async function serverCommand(ctx: RpcContext, principal: Principal, command: str
         return report;
       }
       case 'server.audit.list': need(user, 'admin', 'read the audit log'); return ctx.store.listAudit(typeof i.limit === 'number' ? i.limit : 200);
-      case 'server.audit.verify': need(user, 'admin', 'verify the audit log'); return ctx.audit.verify();
+      case 'server.audit.verify': {
+        need(user, 'admin', 'verify the audit log');
+        const audit = await ctx.audit.verify();
+        const receipts = ctx.store.hostedTasks ? await ctx.store.hostedTasks.verifyReceipts() : null;
+        return { ...audit, ok: audit.ok && (receipts?.ok ?? true), audit: { ok: audit.ok }, receipts };
+      }
       case 'server.mcp.status': { const m = ctx.hostedMcp; return { enabled: m ? await m.isEnabled() : false, canManage: RANK[user.role] >= RANK.admin }; }
       case 'server.mcp.connections': case 'server.mcp.connect': case 'server.mcp.disconnect': case 'server.mcp.tools': case 'server.mcp.call':
       case 'server.mcp.enable': case 'server.mcp.define': case 'server.mcp.remove': case 'server.mcp.definitions': {

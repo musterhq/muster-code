@@ -68,10 +68,10 @@ export function hostedBadge(base: WorkspaceBadge, part: LocalPart): WorkspaceBad
 const entry = (r: HostedReceipt): LedgerEntry => ({
   id: `hosted:${r.leaseId}:${r.requestId}`, seq: null, source: 'local', chatId: null, runId: r.leaseId, taskId: r.taskId, projectId: r.projectId, trigger: 'worker', agent: r.worker ?? 'Worker',
   provider: r.provider, model: r.model, tokens: { input: r.inputTokens, cached: 0, output: r.outputTokens, reasoning: 0 }, costUsd: r.costUsd, tools: [], approvals: 0, tests: 0, files: null,
-  startedAt: new Date(Date.parse(r.at) - r.durationMs).toISOString(), endedAt: r.at, durationMs: r.durationMs, outcome: r.outcome, prevHash: null, hash: null,
+  startedAt: new Date(Date.parse(r.at) - r.durationMs).toISOString(), endedAt: r.at, durationMs: r.durationMs, outcome: r.outcome, prevHash: r.prevHash, hash: r.hash,
 });
 
-/** Usage reports are not part of the desktop's hash chain, so their entries carry no hash and the chain's own verdict is left as the runtime gave it. */
+/** A hosted receipt carries its link in the server's receipt chain (not the desktop's chain, whose verdict is left as the runtime gave it; `server.audit.verify` checks the receipt chain). */
 export function hostedLedger(base: LedgerView, receipts: readonly HostedReceipt[], limit: number): LedgerView {
   return { ...base, entries: [...base.entries, ...receipts.map(entry)].sort((a, b) => b.endedAt.localeCompare(a.endedAt)).slice(0, limit) };
 }

@@ -12,6 +12,8 @@ export interface HostedReceipt {
   at: string;
   /** `completed`: the worker handed the ticket in. `running`: its lease is still held. `interrupted`: the lease ran out or the ticket was taken back. */
   outcome: 'completed' | 'running' | 'interrupted';
+  /** The receipt's link in the tamper-evident chain (receipt-chain.ts); null for reports stored before the chain existed. */
+  prevHash: string | null; hash: string | null;
 }
 
 /** What a worker handed in: a ticket waiting for review or already verified, with the first note of its evidence. */
@@ -23,7 +25,7 @@ const iso = (v: unknown) => v instanceof Date ? v.toISOString() : String(v);
 export async function hostedReceipts(pool: Pool, projectIds: readonly string[], limit: number): Promise<HostedReceipt[]> {
   if (!projectIds.length) return [];
   const rows = (await pool.query(`SELECT x.project_id, x.task_id::text AS task_id, x.lease_id::text AS lease_id, x.request_id, x.provider, x.model,
-      x.input_tokens, x.output_tokens, x.cost_micro, x.duration_ms, x.synthetic, x.reported_at, h.record->>'title' AS title, w.name AS worker,
+      x.input_tokens, x.output_tokens, x.cost_micro, x.duration_ms, x.synthetic, x.reported_at, h.record->>'title' AS title, w.name AS worker, rc.prev_hash, rc.hash,
       CASE
         WHEN EXISTS (SELECT 1 FROM hosted_task_history c WHERE c.org_id=x.org_id AND c.project_id=x.project_id AND c.task_id=x.task_id AND c.revision>x.revision
           AND c.operation='project.tasks.dispatch' AND c.payload->>'action'='complete' AND c.actor=x.actor
@@ -34,12 +36,14 @@ export async function hostedReceipts(pool: Pool, projectIds: readonly string[], 
     FROM hosted_task_usage x
     JOIN hosted_task_history h ON h.org_id=x.org_id AND h.project_id=x.project_id AND h.task_id=x.task_id AND h.revision=x.revision
     LEFT JOIN hosted_workers w ON w.service_user_id=x.actor
+    LEFT JOIN hosted_receipt_chain rc ON rc.org_id=x.org_id AND rc.project_id=x.project_id AND rc.task_id=x.task_id AND rc.lease_id=x.lease_id AND rc.request_id=x.request_id
     WHERE x.project_id=ANY($1::text[])
     ORDER BY x.reported_at DESC, x.request_id DESC LIMIT $2`, [[...projectIds], limit])).rows;
   return rows.map(r => ({
     projectId: r.project_id, taskId: r.task_id, leaseId: r.lease_id, requestId: r.request_id, title: r.title ?? 'Task', worker: r.worker ?? null,
     provider: r.provider, model: r.model, inputTokens: Number(r.input_tokens), outputTokens: Number(r.output_tokens), costUsd: Number(r.cost_micro) / 1_000_000,
     durationMs: Number(r.duration_ms), synthetic: r.synthetic === true, at: iso(r.reported_at), outcome: r.outcome,
+    prevHash: r.prev_hash ?? null, hash: r.hash ?? null,
   }));
 }
 
