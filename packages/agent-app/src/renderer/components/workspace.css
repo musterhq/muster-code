@@ -278,6 +278,7 @@ button.dash-agent-task:hover { background: var(--bg-hover); }
 .hw-stage-progress li { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; row-gap: 3px; font-size: var(--fs-13); }
 .hw-stage-name { min-width: 0; overflow-wrap: anywhere; }
 .hw-stage-count { color: var(--text-dim); font-variant-numeric: tabular-nums; }
+.hw-stage-now { grid-column: 1 / -1; font-size: var(--fs-12, 12px); }
 .hw-stage-progress li[data-done='true'] .hw-stage-count { color: var(--ok); }
 .hw-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .hw-said { flex: 1 1 100%; font-size: var(--fs-12); overflow-wrap: anywhere; }

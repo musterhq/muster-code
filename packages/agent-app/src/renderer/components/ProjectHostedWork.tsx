@@ -126,6 +126,12 @@ function Progress({ tasks, c }: { tasks: ProjectTaskView[]; c: HostedCapacity })
   const live = tasks.filter(t => t.state !== 'cancelled'), total = live.length, count = (...s: TaskState[]) => live.filter(t => s.includes(t.state)).length;
   const verified = count('verified'), review = count('review', 'implemented'), working = count('running');
   const groups = groupsOf(live), pct = (n: number) => total ? `${(100 * n / total).toFixed(1)}%` : '0%';
+  // With several requests (or a request beside plain tickets) one row each, naming the stage it is at; the board has every stage.
+  const requests = groups.some(g => g.request) ? [...new Set(groups.map(g => g.key.split(':')[0]!))].map(scope => {
+    const own = groups.filter(g => g.key.split(':')[0] === scope), items = own.flatMap(g => g.items), open = own.find(g => g.verified < g.items.length);
+    const done = items.filter(t => t.state === 'verified').length;
+    return { key: scope, title: own[0]!.request ?? 'Tickets without a request', total: items.length, verified: done, now: open ? (scope ? stageLabel({ ...open, request: null }) : `${items.length - done} not yet verified`) : null };
+  }) : [];
   const state = c.budget?.reached ? { tone: 'danger' as const, label: 'Budget reached', text: 'No new ticket starts until a person raises the monthly budget; work a worker already holds finishes.' }
     : c.runPaused ? { tone: 'warn' as const, label: 'Paused', text: 'No new ticket starts; work a worker already holds finishes or its lease runs out.' }
     : c.paused ? { tone: 'faint' as const, label: 'Archived', text: 'The project is archived.' }
@@ -136,7 +142,11 @@ function Progress({ tasks, c }: { tasks: ProjectTaskView[]; c: HostedCapacity })
     <div className="hw-bar" role="progressbar" aria-label="Verified tickets" aria-valuemin={0} aria-valuemax={total} aria-valuenow={verified}>
       <span data-kind="verified" style={{ width: pct(verified) }}/><span data-kind="review" style={{ width: pct(review) }}/><span data-kind="working" style={{ width: pct(working) }}/></div>
     <p className="ws-faint hw-progress-legend">{[`${verified} verified`, review ? `${review} waiting for review` : '', working ? `${working} working` : ''].filter(Boolean).join(' · ')}</p>
-    {groups.length > 1 && <ol className="hw-stage-progress" aria-label="Progress by stage">{groups.map(g => <li key={g.key} data-done={g.verified === g.items.length}>
+    {requests.length > 0 && <ol className="hw-stage-progress hw-request-progress" aria-label="Progress by request">{requests.map(r => <li key={r.key} data-done={r.verified === r.total}>
+      <span className="hw-stage-name">{r.title}</span>{' '}<span className="hw-stage-count">{r.verified} of {r.total}</span>{' '}
+      <span className="ws-faint hw-stage-now">{r.now ? `Now: ${r.now}` : 'All verified'}</span>
+      <span className="hw-bar hw-bar-small" aria-hidden="true"><span data-kind="verified" style={{ width: `${(100 * r.verified / r.total).toFixed(1)}%` }}/></span></li>)}</ol>}
+    {requests.length === 0 && groups.length > 1 && <ol className="hw-stage-progress" aria-label="Progress by stage">{groups.map(g => <li key={g.key} data-done={g.verified === g.items.length}>
       <span className="hw-stage-name">{stageLabel(g)}</span>{' '}<span className="hw-stage-count">{g.verified} of {g.items.length}</span>
       <span className="hw-bar hw-bar-small" aria-hidden="true"><span data-kind="verified" style={{ width: `${(100 * g.verified / g.items.length).toFixed(1)}%` }}/></span></li>)}</ol>}
   </div>;

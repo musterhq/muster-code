@@ -96,6 +96,12 @@ await check('Progress shows k of N verified as a bar and per named stage, and th
     'Close March: 50 invoices against 46 receipts · Stage 1 · Plan 1 of 1 ticket verified', 'Close March: 50 invoices against 46 receipts · Stage 2 · Parallel checks 1 of 2 tickets verified',
     'Close March: 50 invoices against 46 receipts · Stage 3 · Draft 0 of 1 ticket verified', 'Close March: 50 invoices against 46 receipts · Stage 4 · Independent challenge 0 of 1 ticket verified']);
   await mixed.unmount();
+  // The strip then shows one row per request, at the stage it has reached, and one row for the tickets that came from no request.
+  const strayStrip = await mount(strip(work({}, [...tasks, stray, {...task(10, 'Pay the courier', 'todo', W1, 'x', []), request: undefined}])));
+  assert.deepEqual([...strayStrip.host.querySelectorAll('[aria-label="Progress by request"] li')].map(li => text(li)),
+    ['Tickets without a request 1 of 2 Now: 1 not yet verified', 'Close March: 50 invoices against 46 receipts 2 of 5 Now: Stage 2 · Parallel checks']);
+  assert.equal(strayStrip.host.querySelector('[aria-label="Progress by stage"]'), null);
+  await strayStrip.unmount();
 });
 
 // Spec: MUS-SPEC-13-1400I (docs/spec/clauses/13-muster-server.md#mus-spec-13-1400i)
