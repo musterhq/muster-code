@@ -10,6 +10,7 @@ import type { Accounts, Principal } from './auth/accounts.ts';
 import { AuthError, publicUser, RANK } from './auth/accounts.ts';
 import type { AuditLog } from './audit.ts';
 import { costReport } from './cost.ts';
+import { buildReadiness } from './readiness.ts';
 import { CONNECTOR_TYPES } from './connectors/catalog.ts';
 import type { ConnectorRegistry } from './connectors/registry.ts';
 import type { RemoteAgents } from './agents/remote.ts';
@@ -396,6 +397,17 @@ async function serverCommand(ctx: RpcContext, principal: Principal, command: str
         return made;
       }
       case 'server.status': need(user, 'admin', 'see server status'); return ctx.status();
+      case 'server.readiness': {
+        need(user, 'admin', 'run the readiness check');
+        const status = await ctx.status() as { store: 'sqlite' | 'postgres'; tls: boolean; host: string; publicUrl?: string | null; runtime: string };
+        const [users, audit, policy, connectors, workers] = await Promise.all([ctx.store.listUsers(), ctx.audit.verify(), ctx.toolPolicy?.get() ?? null, ctx.registry.list(), ctx.store.hostedWorkers?.list(user.id) ?? null]);
+        const backups = ctx.runtime?.running ? await (ctx.runtime.invoke('backups.status', {}) as Promise<{ settings: { enabled: boolean; intervalHours: number }; lastAt: string | null; lastError: string | null; running: boolean }>).catch(() => null) : null;
+        return buildReadiness({ store: status.store, runtimeRunning: status.runtime === 'running', tls: status.tls, host: status.host, publicUrl: status.publicUrl, activeOwners: users.filter(u => u.role === 'owner' && u.status === 'active').length,
+          audit, policy: policy ? { status: policy.status, mode: policy.mode, rules: policy.rules.length, reason: policy.reason } : null,
+          connectors: connectors.map(c => ({ name: c.name, enabled: c.enabled, state: c.health?.state ?? 'unknown', lastError: c.health?.lastError ?? null })),
+          workers: workers ? workers.map(w => ({ name: w.name, status: w.status, revokedAt: w.revokedAt, expiresAt: w.expiresAt, lastSeen: w.lastSeen })) : null,
+          backups: backups ? { enabled: backups.settings.enabled, intervalHours: backups.settings.intervalHours, lastAt: backups.lastAt, lastError: backups.lastError, running: backups.running } : null, now: Date.now() });
+      }
       case 'server.users.list': {
         need(user, 'admin', 'list people');
         const [users, sessions, access, names] = [await ctx.store.listUsers(), await ctx.store.listSessions(new Date().toISOString()), await ctx.store.projectAccessList(), await projectNames(ctx)];

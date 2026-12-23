@@ -1,0 +1,60 @@
+/**
+ * The administrator's readiness check (Settings › Server). A pure builder over facts the server already holds, so it can be tested without a
+ * server and cannot leak anything it is not handed: no file paths, keys, tokens or connector secrets ever enter `ReadinessInput`.
+ * `muster-server doctor` checks the same things from the command line against the data folder; this is the version a signed-in admin
+ * can run from the web UI against the live server.
+ */
+export type ReadinessStatus = 'ok' | 'warn' | 'fail';
+export interface ReadinessCheck { id: string; name: string; status: ReadinessStatus; detail: string }
+export interface ReadinessReport { ok: boolean; checkedAt: string; checks: ReadinessCheck[] }
+export interface ReadinessInput {
+  store: 'sqlite' | 'postgres'; runtimeRunning: boolean; tls: boolean; host: string; publicUrl: string | null | undefined; activeOwners: number;
+  audit: { ok: boolean; entries: number; brokenAt: number | null };
+  policy: { status: string; mode: string; rules: number; reason?: string } | null;
+  connectors: Array<{ name: string; enabled: boolean; state: string; lastError: string | null }>;
+  /** Null when this server has no PostgreSQL task storage. */
+  workers: Array<{ name: string; status: string; revokedAt: string | null; expiresAt: string; lastSeen: string | null }> | null;
+  /** Null when the runtime's backups cannot be read (the runtime is stopped). */
+  backups: { enabled: boolean; intervalHours: number; lastAt: string | null; lastError: string | null; running: boolean } | null;
+  now: number;
+}
+const LOOPBACK = new Set(['127.0.0.1', 'localhost', '::1']);
+/** A failure text can name a folder on the server; the page shows what went wrong, never where the server keeps its files. */
+const safe = (text: string): string => text.replace(/(?:[A-Za-z]:)?(?:[\\/][\w.@ -]+){2,}[\\/]?/g, '…').slice(0, 200);
+const PLURAL = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+export function buildReadiness(input: ReadinessInput): ReadinessReport {
+  const checks: ReadinessCheck[] = [];
+  const add = (id: string, name: string, status: ReadinessStatus, detail: string) => checks.push({ id, name, status, detail });
+
+  add('runtime', 'Agent runtime', input.runtimeRunning ? 'ok' : 'fail', input.runtimeRunning ? 'Running.' : 'Stopped: chats and tickets cannot start until it is back.');
+  add('storage', 'Storage', input.store === 'postgres' ? 'ok' : 'warn',
+    input.store === 'postgres' ? 'PostgreSQL holds accounts, tickets and the audit log.' : 'SQLite on this machine. Hosted tickets and workers need PostgreSQL task storage.');
+  add('owner', 'Owner account', input.activeOwners > 0 ? 'ok' : 'fail', input.activeOwners > 0 ? `${PLURAL(input.activeOwners, 'active owner')}.` : 'No active owner: nobody can administer this server.');
+  const https = input.tls || /^https:\/\//i.test(input.publicUrl ?? '');
+  add('https', 'HTTPS', https ? 'ok' : LOOPBACK.has(input.host) ? 'warn' : 'fail',
+    https ? 'People reach this server over HTTPS.' : LOOPBACK.has(input.host)
+      ? 'No public HTTPS address is set. Put this server behind HTTPS before other people sign in.' : 'Open to the network without HTTPS: sign-ins and sessions can be read in transit.');
+  add('audit', 'Audit log', input.audit.ok ? 'ok' : 'fail', input.audit.ok ? `${PLURAL(input.audit.entries, 'entry', 'entries')} verified.` : `The chain is broken at entry ${input.audit.brokenAt ?? 'unknown'}: do not trust history after it.`);
+  if (!input.policy) add('policy', 'Unattended tool rules', 'warn', 'The rule table is not available on this server.');
+  else if (input.policy.status !== 'ok') add('policy', 'Unattended tool rules', 'fail', `The rule table is ${input.policy.status === 'missing' ? 'missing' : 'unreadable'}${input.policy.reason ? ` (${input.policy.reason})` : ''}: runs nobody is watching are refused until you save a rule list.`);
+  else if (input.policy.mode === 'dry-run') add('policy', 'Unattended tool rules', 'warn', `Dry run: ${PLURAL(input.policy.rules, 'rule')} are logged but not enforced.`);
+  else add('policy', 'Unattended tool rules', 'ok', `Enforced, with ${PLURAL(input.policy.rules, 'rule of your own', 'rules of your own')} and the built-in defaults.`);
+  const broken = input.connectors.filter(c => c.enabled && (c.state === 'down' || c.state === 'unauth'));
+  add('channels', 'Channels', broken.length ? 'fail' : 'ok', broken.length ? `Not working: ${broken.map(c => `${c.name}${c.lastError ? ` (${safe(c.lastError)})` : ''}`).join(', ')}.` : input.connectors.length ? `${PLURAL(input.connectors.length, 'channel')} connected.` : 'None set up.');
+  if (input.workers) {
+    const live = input.workers.filter(w => !w.revokedAt && Date.parse(w.expiresAt) > input.now && w.status === 'active');
+    const heard = live.filter(w => w.lastSeen && input.now - Date.parse(w.lastSeen) < 10 * 60_000);
+    add('workers', 'Workers', live.length === 0 ? 'warn' : heard.length === 0 ? 'warn' : 'ok',
+      live.length === 0 ? 'No active worker: hosted tickets will wait.' : heard.length === 0 ? `${PLURAL(live.length, 'active worker')}, none heard from in the last 10 minutes.` : `${heard.length} of ${PLURAL(live.length, 'active worker')} heard from in the last 10 minutes.`);
+  }
+  const b = input.backups;
+  if (!b) add('backups', 'Backups', 'warn', 'Backup status is unavailable while the runtime is stopped.');
+  else if (b.lastError) add('backups', 'Backups', 'fail', `The last backup failed: ${safe(b.lastError)}`);
+  else if (!b.enabled) add('backups', 'Backups', 'warn', 'Automatic backups are off.');
+  else if (!b.lastAt) add('backups', 'Backups', 'warn', 'No backup has been made yet.');
+  else if (input.now - Date.parse(b.lastAt) > 2 * b.intervalHours * 3_600_000) add('backups', 'Backups', 'warn', `The last backup is older than two backup intervals (${new Date(b.lastAt).toISOString().slice(0, 16).replace('T', ' ')} UTC).`);
+  else add('backups', 'Backups', 'ok', `Last backup ${new Date(b.lastAt).toISOString().slice(0, 16).replace('T', ' ')} UTC, every ${b.intervalHours} hours.`);
+  if (input.store === 'postgres') add('database-backup', 'PostgreSQL backup', 'warn', 'Back up PostgreSQL itself with muster-server backup and test a restore. This page cannot verify that.');
+  return { ok: checks.every(c => c.status !== 'fail'), checkedAt: new Date(input.now).toISOString(), checks };
+}

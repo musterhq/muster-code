@@ -5,6 +5,10 @@ import { useServerAction, type Guarded } from './serverAction';
 import { ProjectPeopleView, RemoteAgents, Channels } from './ServerWork';
 import { TeamSetup } from './TeamSetup';
 import { WorkersPanel } from './WorkersPanel';
+import { ReadinessPanel } from './ReadinessPanel';
+import { ApiTokensPanel } from './ApiTokensPanel';
+import { ToolRulesPanel } from './ToolRulesPanel';
+import { BackupsPanel } from './BackupsPanel';
 import { ConnectedApps } from './ConnectedApps';
 import { useTeamPolicy } from '../../teamPolicy';
 import { useProjectPeople } from './ServerWork';
@@ -56,19 +60,20 @@ function ServerSections({server, me}: {server: ServerBridge; me: ServerUser}) {
   const admin = me.role === 'owner' || me.role === 'admin';
   return <div className="server-settings">
     {admin && <JumpList/>}
+    {admin && <ReadinessPanel server={server}/>}
     {admin && <TeamSetup server={server} projects={projects}/>}
     <Account server={server} me={me}/>
     {me.role !== 'viewer' && <ConnectedApps server={server} me={me} projects={projects.value} failed={!!projects.error} reload={projects.reload}/>}
     {me.role === 'owner' && <OrgName server={server}/>}
     <ProjectPeopleView server={server} me={me} list={projects}/>
-    {admin ? <><People server={server} me={me} onChange={projects.reload}/><Invites server={server}/><Access server={server} onChange={projects.reload}/><WorkersPanel server={server} projects={projects.value}/><RemoteAgents server={server} admin/><Cost server={server}/><Sessions server={server}/><Channels server={server}/><Audit server={server}/><OrgMemory/></>
+    {admin ? <><People server={server} me={me} onChange={projects.reload}/><Invites server={server}/><Access server={server} onChange={projects.reload}/><WorkersPanel server={server} projects={projects.value}/><RemoteAgents server={server} admin/><Cost server={server}/><Sessions server={server}/><ApiTokensPanel server={server}/><Channels server={server}/><ToolRulesPanel server={server}/><BackupsPanel hosted/><Audit server={server}/><OrgMemory/></>
       : <><p className="project-edit-hint ws-settings-hint">People, invites, usage and connectors are managed by this server’s owners and admins.</p></>}
   </div>;
 }
 
 /** Where each admin section starts. Each id is on its section; the links scroll to it and move focus there. */
-const JUMPS: Array<[string, string]> = [['People', 'server-people'], ['Invites', 'server-invites'], ['Project access', 'team-project-access'], ['Workers', 'server-workers'], ['Remote agents', 'server-remote-agents'],
-  ['Usage', 'server-usage'], ['Channels', 'server-channels'], ['Audit', 'server-audit'], ['Memory', 'server-memory']];
+const JUMPS: Array<[string, string]> = [['Readiness', 'server-readiness'], ['People', 'server-people'], ['Invites', 'server-invites'], ['Project access', 'team-project-access'], ['Workers', 'server-workers'], ['Remote agents', 'server-remote-agents'],
+  ['Usage', 'server-usage'], ['API tokens', 'server-tokens'], ['Channels', 'server-channels'], ['Tool rules', 'server-tool-rules'], ['Backups', 'server-backups'], ['Audit', 'server-audit'], ['Memory', 'server-memory']];
 function JumpList(): React.ReactElement {
   const go = (id: string) => (e: React.MouseEvent) => {
     e.preventDefault();

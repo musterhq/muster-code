@@ -12,7 +12,9 @@ export function nothingSignedIn(status: Pick<SetupStatus,'readyProviders'|'clis'
   return status.readyProviders.length===0&&!status.clis.some(cli=>cli.signedIn||cli.ready)&&!status.connections.some(row=>row.ready);
 }
 /** Auto-open on launch: not finished, not put off with "Set up later", and nothing signed in. */
-export function shouldAutoOpenSetup(status: Pick<SetupStatus,'readyProviders'|'clis'|'connections'>, progress: SetupProgress): boolean {
+export function shouldAutoOpenSetup(status: Pick<SetupStatus,'readyProviders'|'clis'|'connections'>, progress: SetupProgress, where: {hosted?: boolean}={}): boolean {
+  // Someone using Muster Server in a browser has nothing to connect or add here: the server provides the models and the work happens on its machines.
+  if(where.hosted)return false;
   return !progress.completedAt&&!progress.dismissedAt&&nothingSignedIn(status);
 }
 /** Where a (re)opened guide lands: the saved step, except a finished guide starts over at the checklist's first gap. */
