@@ -17,6 +17,8 @@ CREATE INDEX IF NOT EXISTS hosted_task_active ON hosted_task_leases(org_id,proje
 
 /** A project runs at most this many leases at once, whatever its workers' own slots add up to. */
 export const PROJECT_DISPATCH_LIMIT = 2;
+/** One person's tickets run at most this many leases at once, across every project and worker. */
+export const PER_PERSON_ACTIVE = 3;
 type Scope = [string,string];
 type Input = Record<string,unknown>;
 export type DispatchResult =
@@ -95,6 +97,18 @@ export async function dispatchLease(db:PoolClient, scope:Scope, task:ProjectTask
     const busy = await db.query(`SELECT 1 FROM hosted_task_leases WHERE org_id=$1 AND project_id=$2
       AND NOT completed AND expires_at>clock_timestamp() LIMIT ${PROJECT_DISPATCH_LIMIT}`,scope);
     if (busy.rows.length>=PROJECT_DISPATCH_LIMIT) return conflict('Project dispatch capacity reached.');
+    if (binding.startsWith('worker:')) {
+      // The project lock above does not serialize claims in different projects, so two workers could each see a free slot for the same
+      // person. A per-person lock, held until this transaction ends, makes the count and the insert below one atomic step.
+      const creator = (await db.query('SELECT creator FROM hosted_task_latest WHERE org_id=$1 AND project_id=$2 AND task_id=$3',args)).rows[0]?.creator as string|undefined;
+      if (creator) {
+        await db.query("SELECT pg_advisory_xact_lock(hashtextextended('person-active:'||$1,0))",[creator]);
+        const active = await db.query(`SELECT count(*)::int AS n FROM hosted_task_leases a JOIN hosted_task_latest l
+          ON l.org_id=a.org_id AND l.project_id=a.project_id AND l.task_id=a.task_id
+          WHERE l.creator=$1 AND NOT a.completed AND a.expires_at>clock_timestamp() AND NOT (a.project_id=$2 AND a.task_id=$3)`,[creator,scope[1],task.id]);
+        if (active.rows[0].n>=PER_PERSON_ACTIVE) return conflict('Requester active-ticket limit reached.');
+      }
+    }
     const row = (await db.query(`INSERT INTO hosted_task_leases
       (org_id,project_id,task_id,revision,lease_id,credential,actor,claim_id,attempts,expires_at,deadline)
       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,clock_timestamp()+interval '30 seconds',clock_timestamp()+interval '30 minutes')

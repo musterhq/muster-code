@@ -51,6 +51,9 @@ ${readSchema}
 ${handoffSchema}`;
 
 type Input = Record<string, unknown>;
+/** A board holds at most this many tickets; asking for them comes in pages of at most TASK_PAGE. */
+export const MAX_PROJECT_TASKS = 5000;
+export const TASK_PAGE = 1000;
 const changesMarker = 'Changes requested:';
 const bad = (message: string): never => { throw new PolicyError(message, 400, 'bad-input'); };
 const refuse = (): never => { throw new PolicyError('No project access.', 403, 'forbidden'); };
@@ -119,7 +122,13 @@ export class HostedTasks {
   }
   /** The ticket half of the archive/delete preview, in the shape the desktop runtime returns. */
   async impact(project: string, principal: Principal) {
-    const tasks = (await this.run(project,principal,'project.tasks.list',{projectId:project}) as {items:ProjectTaskView[]}).items;
+    const tasks: ProjectTaskView[] = [];
+    for (let after: number|undefined, page = 0; page <= MAX_PROJECT_TASKS/TASK_PAGE; page++) {
+      const got = await this.run(project,principal,'project.tasks.list',{projectId:project,...(after===undefined?{}:{after})}) as {items:ProjectTaskView[];next?:number};
+      tasks.push(...got.items);
+      if (got.next===undefined) break;
+      after = got.next;
+    }
     const running = (t: ProjectTaskView) => t.state==='running' || t.state==='needs-input';
     const open = (t: ProjectTaskView) => !['verified','cancelled','implemented'].includes(t.state);
     const sorted = [...tasks.filter(running),...tasks.filter(t => !running(t))];
@@ -226,27 +235,36 @@ async function execute(db: PoolClient, scope: [string,string], principal: Princi
     const others = rows.map(r=>r.record as ProjectTaskView).filter(r=>r.id!==task.id);
     return conflictsAmong([task,...others],changesMarker).get(task.id) ?? [];
   };
-  const list = async () => {
-    const rows = await db.query(`SELECT record FROM (SELECT DISTINCT ON (task_id) record ${from}
-      ORDER BY task_id,revision DESC) latest ORDER BY (record->>'seq')::int`, scope);
+  // One page of the board in ticket-number order. Readiness and conflicts are decided against the whole board, not just this page.
+  const list = async (paging: Input = {}) => {
+    const limit = paging.limit === undefined ? TASK_PAGE : Number.isInteger(paging.limit) && (paging.limit as number) >= 1 && (paging.limit as number) <= TASK_PAGE ? paging.limit as number : bad(`limit must be 1 to ${TASK_PAGE}.`);
+    const after = paging.after === undefined ? 0 : Number.isInteger(paging.after) && (paging.after as number) >= 0 ? paging.after as number : bad('after must be a ticket number returned earlier.');
+    const rows = (await db.query(`SELECT h.record FROM hosted_task_latest l JOIN hosted_task_history h USING(org_id,project_id,task_id,revision)
+      WHERE l.org_id=$1 AND l.project_id=$2 AND l.seq>$3 ORDER BY l.seq LIMIT $4`,[...scope,after,limit+1])).rows;
+    const more = rows.length>limit;
+    const tasks = rows.slice(0,limit).map(row=>row.record as ProjectTaskView);
     const leases = (await db.query(`SELECT task_id,ack_id,expires_at<=clock_timestamp() AS expired ${active}`,scope)).rows;
     const byId = new Map(leases.map(r=>[r.task_id,{ack_id:r.ack_id,expired:r.expired}]));
-    const tasks = rows.rows.map(row=>row.record as ProjectTaskView);
-    const verified = new Set(tasks.filter(t=>t.state==='verified').map(t=>t.id));
-    const conflicts = conflictsAmong(tasks,changesMarker);
+    const wanted = [...new Set(tasks.flatMap(t=>t.dependencies))];
+    const verified = new Set(wanted.length ? (await db.query(`SELECT task_id::text AS id FROM hosted_task_latest WHERE org_id=$1 AND project_id=$2
+      AND state='verified' AND task_id=ANY($3::uuid[])`,[...scope,wanted])).rows.map(r=>r.id as string) : []);
+    // Only tickets whose evidence cites findings can disagree with each other, and they may be on any page.
+    const cited = tasks.some(t=>currentFindings(t.evidence,changesMarker).length) ? (await db.query(`SELECT h.record FROM hosted_task_latest l JOIN hosted_task_history h USING(org_id,project_id,task_id,revision)
+      WHERE l.org_id=$1 AND l.project_id=$2 AND jsonb_path_exists(h.record->'evidence','$[*] ? (@ starts with "Finding:")')`,scope)).rows.map(r=>r.record as ProjectTaskView) : [];
+    const conflicts = conflictsAmong(cited,changesMarker);
     for (const task of tasks) {
       task.ready=task.state==='todo' && task.dependencies.every(id=>verified.has(id));
       view(task,byId.get(task.id));
       if (conflicts.has(task.id)) task.conflicts=conflicts.get(task.id);
     }
-    return { items:tasks, truncated:false };
+    return more ? { items:tasks, truncated:true, next:tasks[tasks.length-1]!.seq } : { items:tasks, truncated:false };
   };
   const get = async (id = text(input.id)): Promise<ProjectTaskView> => {
     const row = (await db.query(`SELECT record ${from} AND task_id::text=$3 ORDER BY revision DESC LIMIT 1`, [...scope,id])).rows[0];
     if (!row) throw new PolicyError('Task not found.',404,'not-found');
     return row.record;
   };
-  if (command === 'project.tasks.list') return list();
+  if (command === 'project.tasks.list') return list(input);
   if (command === 'project.tasks.reviewView' || command === 'project.tasks.reviewList')
     return reviewRead(db,scope,principal,command,() => access(db,projectId,actor,true).then(() => true,() => false),get);
   if (command === 'project.tasks.get') {
@@ -309,8 +327,9 @@ async function execute(db: PoolClient, scope: [string,string], principal: Princi
     const priority = input.priority ?? 2;
     if (priority !== 0 && priority !== 1 && priority !== 2 && priority !== 3) return bad('Invalid priority.');
     // Highest number ever used, not a count: migrated tasks start at their current revision, and the floor keeps deleted numbers retired.
-    const seq = (await db.query(`SELECT GREATEST(COALESCE(max((record->>'seq')::int),0),
-      COALESCE((SELECT floor FROM hosted_task_seq_floor WHERE org_id=$1 AND project_id=$2),0))+1 AS seq ${from}`,scope)).rows[0].seq;
+    const board = (await db.query(`SELECT count(*)::int AS n, COALESCE(max(seq),0) AS top FROM hosted_task_latest WHERE org_id=$1 AND project_id=$2`,scope)).rows[0];
+    if (board.n>=MAX_PROJECT_TASKS) throw new PolicyError(`This board is full (${MAX_PROJECT_TASKS} tickets). Close or move some before adding more.`,409,'conflict');
+    const seq = (await db.query(`SELECT GREATEST($3::int,COALESCE((SELECT floor FROM hosted_task_seq_floor WHERE org_id=$1 AND project_id=$2),0))+1 AS seq`,[...scope,board.top])).rows[0].seq;
     record = { id, projectId, seq, title:text(input.title,500), acceptance:input.acceptance ? text(input.acceptance,4000) : '',
       state:'todo', status:'todo', revision:0, createdAt:now, updatedAt:now, priority,
       owner:input.owner === undefined ? {kind:'user',id:actor} : await assign(db,projectId,input.owner),

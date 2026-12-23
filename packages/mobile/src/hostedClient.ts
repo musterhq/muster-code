@@ -169,7 +169,7 @@ export async function workspaces():Promise<Workspace[]>{
 }
 export async function workspaceTickets(projectId:string,workspaceName?:string):Promise<WorkspaceTicket[]>{
   scoped(projectId);
-  const [tasks,summary,team]=await Promise.all([rpc<any>('project.tasks.list',{projectId}),rpc<any>('project.gov.summary',{projectId}).catch(()=>null),rpc<any>('project.team.settings',{projectId}).catch(()=>null)]);
+  const [tasks,summary,team]=await Promise.all([rpc<any>('project.tasks.list',{projectId,limit:200}),rpc<any>('project.gov.summary',{projectId}).catch(()=>null),rpc<any>('project.team.settings',{projectId}).catch(()=>null)]);
   const configured=typeof team?.keyPrefix==='string'&&/^[A-Z][A-Z0-9]{0,7}$/.test(team.keyPrefix)?team.keyPrefix:null;
   const prefix=configured??(workspaceName?.trim()?keyPrefixOf(workspaceName):null);
   const mine=new Set<string>((Array.isArray(summary?.items)?summary.items:[]).filter((i:any)=>i?.taskId).map((i:any)=>i.taskId));
@@ -242,4 +242,17 @@ export async function acceptInvite(link:string,input:{username:string;password:s
   // The server only takes a sign-up from its own origin; a phone has no page origin, so it names the server it is talking to.
   await request(origin,'/api/invites/'+token+'/accept',{method:'POST',headers:{origin},body:JSON.stringify({username:input.username,password:input.password,...(input.displayName?{displayName:input.displayName}:{})})});
   await signIn(origin,input.username,input.password);
+}
+
+/** One short-lived, single-use ticket for the live events socket, asked for over the same authenticated request every other call uses.
+ *  The long-lived token never goes into a socket address: the address carries this ticket, which the server accepts once. */
+export async function mintEventsTicket():Promise<{ticket:string;expiresInSeconds:number}>{
+  const v=await rpc<any>('server.events.ticket',{});
+  if(typeof v?.ticket!=='string'||!/^mt_[A-Za-z0-9_-]{43}$/.test(v.ticket))throw new HostedClientError('The server did not return a ticket.',undefined,'unsupported');
+  return {ticket:v.ticket,expiresInSeconds:count(v.expiresInSeconds,30)};
+}
+/** wss://host/events?ticket=… for the signed-in server (HTTPS only, like every other hosted call). */
+export async function eventsAddress(ticket:string):Promise<string>{
+  const s=await current();if(!s)throw new HostedClientError('Hosted assistant is signed out.',undefined,'auth');
+  return 'wss://'+s.origin.slice('https://'.length)+'/events?ticket='+encodeURIComponent(ticket);
 }

@@ -5,6 +5,7 @@ import { PolicyError } from '../policy.ts';
 import type { Principal } from '../auth/accounts.ts';
 import { hashSecret, newSecret, parseDuration } from '../auth/tokens.ts';
 import type { HostedTasks } from './hosted-tasks.ts';
+import { PER_PERSON_ACTIVE } from './task-leases.ts';
 
 /**
  * Hosted execution workers (PostgreSQL task path only).
@@ -48,6 +49,7 @@ DO $$ BEGIN
       FROM hosted_task_history h ORDER BY h.org_id,h.project_id,h.task_id,h.revision DESC;
   END IF;
 END $$;
+CREATE INDEX IF NOT EXISTS hosted_task_latest_seq ON hosted_task_latest(org_id,project_id,seq);
 CREATE INDEX IF NOT EXISTS hosted_task_latest_todo ON hosted_task_latest(org_id,owner_id,project_id,priority,seq) WHERE state='todo';
 CREATE OR REPLACE FUNCTION hosted_task_latest_sync() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
@@ -65,7 +67,6 @@ CREATE TRIGGER hosted_task_latest_sync AFTER INSERT ON hosted_task_history FOR E
 
 export const WORKER_CAPABILITIES = ['dispatch'] as const;
 const MAX_TTL_MS = 90 * 86_400_000;
-const PER_PERSON_ACTIVE = 3;
 const CANDIDATES = 8;
 /** What a worker may call. Everything else is refused before any database work. */
 export const WORKER_COMMANDS = ['worker.me', 'worker.claimNext', 'worker.ack', 'worker.heartbeat', 'worker.complete', 'worker.usage', 'worker.history'] as const;
@@ -136,8 +137,18 @@ export class HostedWorkers {
     return { token, worker: view(row) };
   }
 
-  async list(actor: string): Promise<WorkerView[]> {
-    return this.tx(async db => { await admin(db, actor); return (await db.query(`${SELECT} ORDER BY w.created_at`)).rows.map(view); });
+  /** One page, oldest first. `after` is the id of the last worker already received; the page is at most `limit` (default 200, most 500). */
+  async list(actor: string, raw?: unknown): Promise<WorkerView[]> {
+    const input = (raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}) as Input;
+    const limit = input.limit === undefined ? 200 : Number.isInteger(input.limit) && (input.limit as number) >= 1 && (input.limit as number) <= 500 ? input.limit as number : bad('limit must be 1 to 500.');
+    const after = input.after === undefined ? undefined : typeof input.after === 'string' && UUID.test(input.after) ? input.after : bad('after must be a worker id returned earlier.');
+    return this.tx(async db => {
+      await admin(db, actor);
+      const rows = after
+        ? (await db.query(`${SELECT} WHERE (w.created_at,w.id)>(SELECT created_at,id FROM hosted_workers WHERE id=$1) ORDER BY w.created_at,w.id LIMIT $2`, [after, limit])).rows
+        : (await db.query(`${SELECT} ORDER BY w.created_at,w.id LIMIT $1`, [limit])).rows;
+      return rows.map(view);
+    });
   }
 
   /** Takes effect on the very next call: every lease operation revalidates the credential inside its transaction. */

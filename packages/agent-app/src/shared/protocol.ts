@@ -291,7 +291,8 @@ export interface Commands extends DomainCommands, BrowserCommands, ScopedCompute
  /** Removes the remembered value a secret card used. */
  'secret.forget': { input: {id: string}; output: void };
  'project.create': { input: {name: string; goal: string; folderIds: string[]; primaryFolderId?: string | null}; output: Project };
- 'project.tasks.list': {input:{projectId:string};output:BoundedList<ProjectTask>};
+ /** `limit`/`after` page a shared server's board (1000 at most, by ticket number); a local board answers whole and ignores them. `next` is the cursor for the following page. */
+ 'project.tasks.list': {input:{projectId:string;limit?:number;after?:number};output:BoundedList<ProjectTask>&{next?:number}};
  'project.tasks.create': {input:{projectId:string;title:string;acceptance:string;dependencies:string[]};output:ProjectTask};
  'project.tasks.start': {input:{projectId:string;id:string;revision:number;requestId:string;folderId?:string};output:{task:ProjectTask;chatId:string;runId:string}};
  'project.tasks.updateStatus': {input:{projectId:string;id:string;status:TaskStatus;evidence?:string[];revision:number};output:ProjectTask};

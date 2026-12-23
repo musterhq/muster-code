@@ -25,7 +25,7 @@ import { PolicyInputError } from './tool-policy.ts';
 import { PROJECT_ROLES, type OrgRole, type ProjectRole, type ServerStore, type UserRecord } from './store/types.ts';
 
 export interface RpcContext {
-  store: ServerStore; accounts: Accounts; audit: AuditLog; runtime: RuntimeHost | null; registry: ConnectorRegistry; removal?: import('./removal.ts').RemovalCascade; agents: RemoteAgents; notifications?: { invalidate(): void }; toolPolicy?: import('./tool-policy.ts').ToolPolicy; hostedMcp?: HostedMcp;
+  store: ServerStore; accounts: Accounts; audit: AuditLog; runtime: RuntimeHost | null; registry: ConnectorRegistry; removal?: import('./removal.ts').RemovalCascade; agents: RemoteAgents; notifications?: { invalidate(): void }; toolPolicy?: import('./tool-policy.ts').ToolPolicy; hostedMcp?: HostedMcp; eventsTickets?: import('./net/events-ticket.ts').EventsTickets;
   runtimeDir: string; version: string; startedAt: number; inviteUrl(token: string): string;
   /** Bumped whenever access or chat ownership changes, so cached per-client views refresh. */
   bumpAccess(): void;
@@ -388,6 +388,13 @@ async function serverCommand(ctx: RpcContext, principal: Principal, command: str
       }
       case 'server.org.set': { need(user, 'owner', 'rename the organisation'); const name = cleanOrgName(i.name); await ctx.setOrgName(name); await ctx.audit.append({ actor: `user:${user.id}`, action: 'org.renamed', target: 'server', detail: { name } }); return { name }; }
       case 'server.password.change': await ctx.accounts.changePassword(user, str(i.current, 'current'), str(i.next, 'next')); return { ok: true };
+      case 'server.events.ticket': {
+        // Over a person's own session or token only: a worker credential cannot open the live stream.
+        if (principal.via !== 'session' && principal.via !== 'token') throw new PolicyError('Only a signed-in person can open the live stream.', 403, 'forbidden');
+        const made = ctx.eventsTickets?.mint(principal);
+        if (!made) throw new PolicyError('Too many unused tickets. Try again in a few seconds.', 429, 'rate-limited');
+        return made;
+      }
       case 'server.status': need(user, 'admin', 'see server status'); return ctx.status();
       case 'server.users.list': {
         need(user, 'admin', 'list people');
@@ -472,7 +479,7 @@ async function serverCommand(ctx: RpcContext, principal: Principal, command: str
         need(user, 'admin', 'manage workers');
         const workers = ctx.store.hostedWorkers;
         if (!workers) throw new PolicyError('Workers need PostgreSQL task storage.', 409, 'unsupported');
-        if (command === 'server.workers.list') return workers.list(user.id);
+        if (command === 'server.workers.list') return workers.list(user.id, { limit: i.limit, after: i.after });
         if (command === 'server.workers.create') {
           const made = await workers.create(user.id, { name: i.name, projectIds: i.projectIds, ttl: i.ttl, maxActive: i.maxActive, synthetic: i.synthetic });
           try {
