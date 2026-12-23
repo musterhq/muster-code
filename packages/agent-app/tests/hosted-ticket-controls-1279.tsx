@@ -40,6 +40,11 @@ assert.ok(![...document.querySelectorAll('[role="tab"]')].some(t=>/Services/.tes
 const composer=document.querySelector<HTMLTextAreaElement>('.ws-thread textarea, textarea')!;
 assert.equal(composer.disabled,true,'a message cannot be typed to a worker from here');
 assert.match(composer.getAttribute('placeholder')??'',/A worker on this server does this ticket/,'the composer says why a message is not sent');
+const status=document.querySelector<HTMLSelectElement>('select[aria-label="Status"]')!;
+const why=document.getElementById(status.getAttribute('aria-describedby')??'none');
+assert.ok(why,'the status picker points at a sentence that says why it is read-only');
+assert.match(why!.textContent!,/reviewer accepts it or sends it back/,'a ticket changes status by a reviewer deciding, in plain words');
+assert.equal(status.getAttribute('title'),why!.textContent,'the same sentence is the tooltip');
 
 // A desktop task keeps every one of them.
 current=detail({}, 'This task is yours. Assign it to a Roster agent to message its runs.');
@@ -47,6 +52,7 @@ root.render(<div/>);await delay(50);
 await mount();
 assert.ok(labels().includes('Labels')&&labels().includes('Goal'),'a desktop task keeps Labels and Goal');
 assert.equal(document.querySelector<HTMLSelectElement>('select[aria-label="Status"]')!.disabled,false);
+assert.ok(!document.querySelector('[data-testid="role-reason"]'),'a desktop task shows no role note');
 assert.ok([...document.querySelectorAll('[role="tab"]')].some(t=>/Services/.test(t.textContent!)),'a desktop task keeps Services');
 });
 root.unmount();

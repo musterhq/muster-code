@@ -3,7 +3,7 @@
  * server's own state (facts) and from the few places they have opened (seen); nothing here is typed in by hand and nothing
  * here grants or refuses anything (the server decides that; roleReasons.ts only explains it).
  */
-import type {OrgRole} from './roleReasons';
+import type {OrgRole} from './roleReasons.ts';
 
 export type WelcomeRole = 'admin' | 'lead' | 'reviewer' | 'employee' | 'viewer';
 export type WelcomeSeen = 'project' | 'inbox' | 'ticket';

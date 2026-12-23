@@ -7,7 +7,7 @@
  *
  * Roles. Organisation: owner, admin, member, viewer. A project adds its own: owner (leads it), editor, viewer.
  */
-import {BridgeError} from './bridge';
+import {BridgeError} from './bridge.ts';
 
 export type OrgRole = 'owner' | 'admin' | 'member' | 'viewer';
 export type ProjectRole = 'owner' | 'editor' | 'viewer';
@@ -100,6 +100,8 @@ export function refusalText(cause: unknown): string | null {
     return role === 'viewer' ? `Viewers can read but not ${action}. Ask an admin for member access.` : `You need ${needs} access to ${action}. Ask an admin.`;
   }
   if (/^You do not have (write|read) access to this project \(needs project owner\)\.?$/.test(message)) return 'Only the project\'s owner or an admin can change this. Ask them.';
+  const writeThrough = /^You do not have write access to the (project|chat|folder) (?:this|it) /.exec(message);
+  if (writeThrough) return writeThrough[1] === 'project' ? 'You have view-only access to this project. Ask its owner to make you an editor.' : `You have view-only access to the ${writeThrough[1]} this is in.`;
   const write = /^You do not have write access to this (project|chat|folder|preview)\.?$/.exec(message);
   if (write) return write[1] === 'project' ? 'You have view-only access to this project. Ask its owner to make you an editor.' : `You have view-only access to this ${write[1]}.`;
   const read = /^You do not have read access to this (\w+)\.?$/.exec(message);
