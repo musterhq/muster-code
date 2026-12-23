@@ -2,7 +2,7 @@ import './sharingMask.css';
 import {useNoticePlacement} from './noticePlacement';
 import {transitionLayout} from './layoutMotion';
 import {AlertCircle,ArrowLeft,ArrowRight,Check,CircleCheck,Info,PanelLeft,X} from 'lucide-react';
-import React, { useCallback, useRef,useEffect,useLayoutEffect,useState } from 'react';
+import React, { useCallback, useRef,useEffect,useState } from 'react';
 import {WorkControls} from './components/WorkControls';
 import {NetworkBanner} from './components/NetworkBanner';
 import { ChatView } from './components/ChatView';
@@ -26,7 +26,7 @@ import { useNewChatDraft } from './newChatDraft';
 import {installResponsiveNav,PHONE_NAV_QUERY} from './responsiveNav';
 import {useHubRoute} from './hubStore';
 import {
-  NAV_DEFAULT,
+  NAV_DEFAULT,navAutoCollapsedAtStart,
   dismissNotice,
   holdNotices,
   runNoticeAction,
@@ -71,8 +71,7 @@ export function App(): React.ReactElement {
   },[state.boot.phase]);
   useEffect(()=>installSendKey(()=>getState().settings['general.sendKey']),[]);
   useEffect(()=>installSystemThemeListener(()=>getState().settings['appearance.theme'],document.documentElement,()=>applyDocumentPreferences(getState().settings)),[]);
-  // A layout effect, so the sidebar has already stepped aside on a narrow window before the first paint (no 768px jump).
-  useLayoutEffect(()=>installResponsiveNav({navHidden:()=>getState().navHidden,setNavHidden}),[]);
+  useEffect(()=>installResponsiveNav({navHidden:()=>getState().navHidden,setNavHidden},window,{startedCollapsed:navAutoCollapsedAtStart}),[]);
   // On a phone the sidebar is a drawer over the page: choosing something closes it, so the page is what the person sees next.
   const hubNow=useHubRoute();
   const sawNav=useRef(false);

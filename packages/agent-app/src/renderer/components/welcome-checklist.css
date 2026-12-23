@@ -1,6 +1,6 @@
 /* Muster Server web UI: the first-run checklist on the home page (welcome.ts). Quiet card, same tokens as the rest. */
 .welcome { width: min(calc(100% - 40px), 560px); margin: 18px auto 0; padding: 12px 14px 8px; border: 1px solid var(--hairline); border-radius: var(--radius-12); background: var(--bg-raised); text-align: left; }
-.welcome-pending { height: 250px; border-color: transparent; background: none; }
+.welcome-pending { box-sizing: border-box; height: 264px; border-color: transparent; background: none; }
 .welcome-head { display: flex; align-items: flex-start; gap: 12px; }
 .welcome-titles { flex: 1; min-width: 0; }
 .welcome-titles h3 { margin: 0; color: var(--text); font-size: var(--fs-14); font-weight: 600; }

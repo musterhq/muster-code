@@ -111,7 +111,8 @@ export function useWelcome(): WelcomeModel | null {
   const screen = useStoreSelector(state => state.screen);
   const server = useServerFacts(web, screen);
   return useMemo(() => {
-    if (!web || !saved || !role?.orgRole || !server) return null;
+    // Wait for the workspace read too (or its failure): the reviewer list comes from it, and a card that re-sorts itself after it appears is worse than a short wait.
+    if (!web || !saved || !role?.orgRole || !server || (!ws.snapshot && !ws.error)) return null;
     const snapshot = ws.snapshot;
     const hosted = (snapshot?.tasks ?? []).filter(t => t.source === 'paperclip' || t.hosted);
     const reviewTask = (snapshot?.inbox ?? []).find(i => i.kind === 'review' && i.taskId);
