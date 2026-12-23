@@ -1954,7 +1954,7 @@ Boundaries:
 - Test: `packages/server/tests/client-address-1248.test.ts::Behind a trusted proxy a caller cannot rotate a made-up X-Forwarded-For to escape the login lock; without trust-proxy the header changes nothing`
 - Environment: Real MusterServer over loopback HTTP on SQLite. Checked to fail when the left entry is used.
 - Known gaps: As 13-1248C: no real proxy is run, and the lock is per process.
-- Evidence: UNVERIFIED
+- Evidence: local; tests/client-address-1248.test.ts; exit 0; 2 passed, 0 failed, 0 skipped; commit ad2ddd884ad5cc4786b4b1f5bfa353c6830d2261
 
 <a id="mus-spec-13-1250a"></a>
 #### MUS-SPEC-13-1250A: One person's wrong passwords do not lock everyone at the same address (server)
@@ -1965,7 +1965,7 @@ Boundaries:
 - Test: `packages/server/tests/login-lock-shared-address-1250.test.ts::Login lock: five wrong passwords lock that account, not the address; a different person, and the administrator, still sign in from the same address; a flood across many accounts still locks the address`
 - Environment: Real MusterServer over loopback HTTP on SQLite. Found by a 160-account pilot: five failed sign-ins from one address locked every account at that address, the administrator included.
 - Known gaps: The lock is in memory and per process. The address allowance is fixed at 100 in 15 minutes.
-- Evidence: UNVERIFIED
+- Evidence: local; tests/login-lock-shared-address-1250.test.ts; exit 0; 2 passed, 0 failed, 0 skipped; commit ad2ddd884ad5cc4786b4b1f5bfa353c6830d2261
 
 <a id="mus-spec-13-1250b"></a>
 #### MUS-SPEC-13-1250B: The server status counts people, not worker accounts (server)
@@ -1976,4 +1976,4 @@ Boundaries:
 - Test: `packages/server/tests/login-lock-shared-address-1250.test.ts::Server status counts people only: worker service accounts are not people`
 - Environment: Real MusterServer on SQLite. Found by a 160-account pilot: 151 people plus 9 workers showed as 160 active.
 - Known gaps: Workers are listed by `worker list`; the status shows no worker count.
-- Evidence: UNVERIFIED
+- Evidence: local; tests/login-lock-shared-address-1250.test.ts; exit 0; 2 passed, 0 failed, 0 skipped; commit ad2ddd884ad5cc4786b4b1f5bfa353c6830d2261
