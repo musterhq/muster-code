@@ -242,6 +242,17 @@ Boundaries:
 | [MUS-SPEC-13-1275K](13-muster-server.md#mus-spec-13-1275k) | The desktop downloads a hosted file with this connection's own sign-in and reads its name and checksum. | [`the backend downloads a hosted file with this connection's own sign-in and reads its name and checksum`](../../../packages/agent-app/tests/hosted-files.test.ts) |
 | [MUS-SPEC-13-1275L](13-muster-server.md#mus-spec-13-1275l) | The desktop keeps a private, checked copy and refuses a file whose checksum is wrong. | [`paperclip.file.fetch keeps a private, checked copy and refuses a file whose checksum is wrong`](../../../packages/agent-app/tests/hosted-files.test.ts) |
 | [MUS-SPEC-13-1275M](13-muster-server.md#mus-spec-13-1275m) | A download never replaces a file in Downloads: report.pdf, report (1).pdf, report (2).pdf. | [`a download never replaces a file in Downloads: report.pdf, report (1).pdf, report (2).pdf`](../../../packages/agent-app/tests/hosted-files.test.ts) |
+| [MUS-SPEC-13-1276A](13-muster-server.md#mus-spec-13-1276a) | An administrator takes a PostgreSQL backup from the server, and the list shows a file whose checksum matches. | [`an administrator takes a PostgreSQL backup now: the file exists, its checksum matches and the list shows it`](../../../packages/server/tests/pg-backup-admin-1276.test.ts) |
+| [MUS-SPEC-13-1276B](13-muster-server.md#mus-spec-13-1276b) | Only administrators can list or take PostgreSQL backups; members, viewers and worker credentials are refused, and a server without PostgreSQL says so. | [`members, viewers and a worker credential cannot list or take backups`](../../../packages/server/tests/pg-backup-admin-1276.test.ts) |
+| [MUS-SPEC-13-1276C](13-muster-server.md#mus-spec-13-1276c) | Only one backup runs at a time, and a second start straight after one began is rate limited. | [`a second backup while one is running is refused, and another straight after one started is rate limited`](../../../packages/server/tests/pg-backup-admin-1276.test.ts) |
+| [MUS-SPEC-13-1276D](13-muster-server.md#mus-spec-13-1276d) | A backup is audited without its contents, and no answer carries a secret, a connection string or file contents. | [`a backup is audited without its contents, and the answer never holds a secret, a connection string or file contents`](../../../packages/server/tests/pg-backup-admin-1276.test.ts) |
+| [MUS-SPEC-13-1276E](13-muster-server.md#mus-spec-13-1276e) | A failed backup says why in plain words, keeps the last error on the status, and is audited. | [`a failed backup says why in plain words and is audited`](../../../packages/server/tests/pg-backup-admin-1276.test.ts) |
+| [MUS-SPEC-13-1276F](13-muster-server.md#mus-spec-13-1276f) | On the desktop, a person who may edit the project can remove a hosted output file after a confirm step, and the row then shows Removed with no Open or Save. | [`Remove a hosted file: editors see it, it asks first, the bytes go and the row shows Removed with no Open or Save`](../../../packages/agent-app/tests/hosted-files-remove-dom.tsx) |
+| [MUS-SPEC-13-1276G](13-muster-server.md#mus-spec-13-1276g) | People who may not edit the project never see Remove, a refusal is said on the file in words, and a local project never asks the server. | [`Remove a hosted file: people who may not edit the project never see Remove, and a refusal is said in words`](../../../packages/agent-app/tests/hosted-files-remove-dom.tsx) |
+| [MUS-SPEC-13-1276H](13-muster-server.md#mus-spec-13-1276h) | The desktop runtime asks the server to remove a hosted file with this connection's sign-in, and a refusal becomes a plain sentence. | [`paperclip.file.remove asks the server to remove that file with this sign-in, and says a refusal in plain words`](../../../packages/agent-app/tests/hosted-files.test.ts) |
+| [MUS-SPEC-13-1276I](13-muster-server.md#mus-spec-13-1276i) | Settings › Server shows administrators a PostgreSQL backups block with the list and the last result and a Back up now button; employees never see it. | [`PostgreSQL backups: an administrator sees the list and the last result, takes a backup now and sees it listed; an employee never sees the block`](../../../packages/agent-app/tests/server-pg-backups-dom.tsx) |
+| [MUS-SPEC-13-1276J](13-muster-server.md#mus-spec-13-1276j) | Restoring is shown as a command, not a button: the note gives the exact command, what to stop first and the key files to restore with the backup. | [`PostgreSQL backups: restore is a command, not a button; the note shows the exact command, what to stop and which key files to restore with it`](../../../packages/agent-app/tests/server-pg-backups-dom.tsx) |
+| [MUS-SPEC-13-1276K](13-muster-server.md#mus-spec-13-1276k) | A failed or refused backup says why and the list stays; a server without PostgreSQL shows no block; a damaged backup is flagged. | [`PostgreSQL backups: a failed or refused backup says why and the list stays; a server without PostgreSQL shows no block; a damaged backup is flagged`](../../../packages/agent-app/tests/server-pg-backups-dom.tsx) |
 | [MUS-SPEC-13-1258A](13-muster-server.md#mus-spec-13-1258a) | Settings › Server: an administrator can run a readiness check that reports runtime, storage, owner, HTTPS, audit log, tool rules, channels, workers and backups, each as ok, warn or fail with a plain sentence. | [`Readiness: an administrator gets one ok, warn or fail line for runtime, storage, owner, HTTPS, audit log, tool rules, channels, workers and backups`](../../../packages/server/tests/readiness-1258.test.ts) |
 | [MUS-SPEC-13-1258B](13-muster-server.md#mus-spec-13-1258b) | Members and viewers cannot run the readiness check. | [`Readiness: members and viewers are refused`](../../../packages/server/tests/readiness-1258.test.ts) |
 | [MUS-SPEC-13-1258C](13-muster-server.md#mus-spec-13-1258c) | The readiness answer carries no file path, key, token or connector secret. | [`Readiness: the answer carries no file path, key, token or secret`](../../../packages/server/tests/readiness-1258.test.ts) |
@@ -2972,3 +2983,124 @@ Boundaries:
 - Environment: Node with a temporary folder.
 - Known gaps: Revealing the file in the folder needs a real desktop and is not tested.
 - Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test tests/hosted-files.test.ts (macOS 27.2); exit 0; 3 passed, 0 failed, 0 skipped; commit 48bcfd1255bfdb782cabafd32793ea81a9a9f739
+
+<a id="mus-spec-13-1276a"></a>
+#### MUS-SPEC-13-1276A: An administrator takes a PostgreSQL backup from the server, and the list shows a file whose checksum matches
+
+- Precondition: A server on a private temporary PostgreSQL 14 with data in it, and an administrator signed in.
+- Action: Call server.backup.pg.status, then server.backup.pg.run, then status again.
+- Expected result: Run writes database.dump and database.manifest.json into a new timestamped folder; the manifest seal and dump size match; status lists exactly that backup as intact with its size and checksum and no error; it names the restore command, what to stop first and the key files to save separately, and says the keys are not included in the backup.
+- Test: `packages/server/tests/pg-backup-admin-1276.test.ts::an administrator takes a PostgreSQL backup now: the file exists, its checksum matches and the list shows it`
+- Environment: Node, real PostgreSQL 14 on a private temporary cluster.
+- Known gaps: Backups are not pruned or retained. The key files are not copied into the backup, by design.
+- Evidence: local; cd packages/server && PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/pg-backup-admin-1276.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 5 passed, 0 failed, 0 skipped; commit 5440b5aa6c91bf00dd8446274261229b0c75322e
+
+<a id="mus-spec-13-1276b"></a>
+#### MUS-SPEC-13-1276B: Only administrators can list or take PostgreSQL backups; members, viewers and worker credentials are refused, and a server without PostgreSQL says so
+
+- Precondition: A PostgreSQL server with an administrator, a member, a viewer and a worker credential; and a server without PostgreSQL.
+- Action: Call both RPCs as each principal, and on the server without PostgreSQL as an administrator.
+- Expected result: Members and viewers get 403; a worker principal gets 403; nothing is written; without PostgreSQL the answer is 409 unsupported.
+- Test: `packages/server/tests/pg-backup-admin-1276.test.ts::members, viewers and a worker credential cannot list or take backups`
+- Environment: Node, real PostgreSQL 14 on a private temporary cluster.
+- Known gaps: None known.
+- Evidence: local; cd packages/server && PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/pg-backup-admin-1276.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 5 passed, 0 failed, 0 skipped; commit 5440b5aa6c91bf00dd8446274261229b0c75322e
+
+<a id="mus-spec-13-1276c"></a>
+#### MUS-SPEC-13-1276C: Only one backup runs at a time, and a second start straight after one began is rate limited
+
+- Precondition: A backup that is still running; then a backup that started less than the minimum gap ago.
+- Action: Start a second run while the first runs, then start another inside the gap.
+- Expected result: The concurrent run is refused with 409 busy and only one backup folder is made; the run inside the gap is refused with 429 rate-limited; the first backup completes normally.
+- Test: `packages/server/tests/pg-backup-admin-1276.test.ts::a second backup while one is running is refused, and another straight after one started is rate limited`
+- Environment: Node, real PostgreSQL 14 on a private temporary cluster; a controllable clock.
+- Known gaps: The limit is a per-process minimum gap of 30 seconds plus a busy flag, not a shared limiter across server processes.
+- Evidence: local; cd packages/server && PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/pg-backup-admin-1276.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 5 passed, 0 failed, 0 skipped; commit 5440b5aa6c91bf00dd8446274261229b0c75322e
+
+<a id="mus-spec-13-1276d"></a>
+#### MUS-SPEC-13-1276D: A backup is audited without its contents, and no answer carries a secret, a connection string or file contents
+
+- Precondition: A PostgreSQL server whose secret key, password and data folder are known to the test.
+- Action: Run a backup as an administrator and read the answers and the audit log.
+- Expected result: The audit log gains backup.pg.run with the name, size and checksum only; the status and audit text contain no key, connection string or password, and the audit entry holds no path.
+- Test: `packages/server/tests/pg-backup-admin-1276.test.ts::a backup is audited without its contents, and the answer never holds a secret, a connection string or file contents`
+- Environment: Node, real PostgreSQL 14 on a private temporary cluster.
+- Known gaps: The check is for the known key, password, path and any connection string, not a general scan for every possible secret.
+- Evidence: local; cd packages/server && PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/pg-backup-admin-1276.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 5 passed, 0 failed, 0 skipped; commit 5440b5aa6c91bf00dd8446274261229b0c75322e
+
+<a id="mus-spec-13-1276e"></a>
+#### MUS-SPEC-13-1276E: A failed backup says why in plain words, keeps the last error on the status, and is audited
+
+- Precondition: A PostgreSQL server whose database cannot be reached.
+- Action: Run a backup as an administrator, then read the status.
+- Expected result: The run fails with 502 and "Cannot connect to PostgreSQL"; status carries lastError and is no longer running; the audit log gains one backup.pg.failed entry.
+- Test: `packages/server/tests/pg-backup-admin-1276.test.ts::a failed backup says why in plain words and is audited`
+- Environment: Node, real PostgreSQL 14 on a private temporary cluster.
+- Known gaps: None known.
+- Evidence: local; cd packages/server && PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/pg-backup-admin-1276.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 5 passed, 0 failed, 0 skipped; commit 5440b5aa6c91bf00dd8446274261229b0c75322e
+
+<a id="mus-spec-13-1276f"></a>
+#### MUS-SPEC-13-1276F: On the desktop, a person who may edit the project can remove a hosted output file after a confirm step, and the row then shows Removed with no Open or Save
+
+- Precondition: A hosted project ticket with stored, removed and too-large files, and a viewer grant that lets the person edit.
+- Action: Open the ticket outputs, press Remove, press Keep, press Remove again and Confirm.
+- Expected result: Remove shows only on stored files; the confirm text says the contents are deleted from the server and the record stays as Removed; Keep sends nothing; Confirm sends paperclip.file.remove with the file id; the row shows Removed and has no Open, Save or Remove.
+- Test: `packages/agent-app/tests/hosted-files-remove-dom.tsx::Remove a hosted file: editors see it, it asks first, the bytes go and the row shows Removed with no Open or Save`
+- Environment: linkedom DOM through scripts/test-renderer.mjs; stubbed bridge; no network.
+- Known gaps: Not a real window.
+- Evidence: local; cd packages/agent-app && MUSTER_DEVICE_PLATFORM=darwin node dist/tests/hosted-files-remove-dom.mjs (macOS 27.2); exit 0; 2 passed, 0 failed, 0 skipped; commit 5440b5aa6c91bf00dd8446274261229b0c75322e
+
+<a id="mus-spec-13-1276g"></a>
+#### MUS-SPEC-13-1276G: People who may not edit the project never see Remove, a refusal is said on the file in words, and a local project never asks the server
+
+- Precondition: A hosted ticket seen by a viewer, one where the server refuses, and a local project.
+- Action: Open the outputs in each case and try Remove where it is shown.
+- Expected result: A viewer sees Open and Save but no Remove; a refusal appears on the file and its state is unchanged; a local project never calls project.members.list.
+- Test: `packages/agent-app/tests/hosted-files-remove-dom.tsx::Remove a hosted file: people who may not edit the project never see Remove, and a refusal is said in words`
+- Environment: linkedom DOM through scripts/test-renderer.mjs; stubbed bridge; no network.
+- Known gaps: The server also refuses a person without edit rights (server.output.remove); that is covered by the server tests for outputs.
+- Evidence: local; cd packages/agent-app && MUSTER_DEVICE_PLATFORM=darwin node dist/tests/hosted-files-remove-dom.mjs (macOS 27.2); exit 0; 2 passed, 0 failed, 0 skipped; commit 5440b5aa6c91bf00dd8446274261229b0c75322e
+
+<a id="mus-spec-13-1276h"></a>
+#### MUS-SPEC-13-1276H: The desktop runtime asks the server to remove a hosted file with this connection's sign-in, and a refusal becomes a plain sentence
+
+- Precondition: A backend with a stubbed server RPC.
+- Action: Run paperclip.file.remove with a valid id, a malformed id and an id the server answers 404 for.
+- Expected result: A valid id calls server.output.remove with {id} and returns id, name and state; a malformed id is refused before any call; a 404 says "This file is not on the server, or you may not change its project."
+- Test: `packages/agent-app/tests/hosted-files.test.ts::paperclip.file.remove asks the server to remove that file with this sign-in, and says a refusal in plain words`
+- Environment: Node, stubbed server RPC.
+- Known gaps: The hosted-web path of paperclip.file.* is not routed on the server yet (pre-existing).
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test tests/hosted-files.test.ts (macOS 27.2); exit 0; 4 passed, 0 failed, 0 skipped; commit 5440b5aa6c91bf00dd8446274261229b0c75322e
+
+<a id="mus-spec-13-1276i"></a>
+#### MUS-SPEC-13-1276I: Settings › Server shows administrators a PostgreSQL backups block with the list and the last result and a Back up now button; employees never see it
+
+- Precondition: A hosted server on PostgreSQL with one backup, seen as an administrator and as an employee.
+- Action: Open Settings › Server, press Back up now, then open it as an employee.
+- Expected result: The administrator sees the backup with size, short checksum and an Intact chip, and the last result; Back up now calls server.backup.pg.run and the new backup is listed; the employee never sees the block.
+- Test: `packages/agent-app/tests/server-pg-backups-dom.tsx::PostgreSQL backups: an administrator sees the list and the last result, takes a backup now and sees it listed; an employee never sees the block`
+- Environment: linkedom DOM through scripts/test-renderer.mjs; stubbed bridge; no network.
+- Known gaps: Not a real window or a real device; the server side is covered by 13-1276A to 13-1276E.
+- Evidence: local; cd packages/agent-app && MUSTER_DEVICE_PLATFORM=darwin node dist/tests/server-pg-backups-dom.mjs (macOS 27.2); exit 0; 3 passed, 0 failed, 0 skipped; commit 5440b5aa6c91bf00dd8446274261229b0c75322e
+
+<a id="mus-spec-13-1276j"></a>
+#### MUS-SPEC-13-1276J: Restoring is shown as a command, not a button: the note gives the exact command, what to stop first and the key files to restore with the backup
+
+- Precondition: A hosted PostgreSQL server with a backup, seen as an administrator.
+- Action: Read the PostgreSQL backups block.
+- Expected result: A note says restoring is a command; it shows the command, what to stop first and each key file, with "(not found on this server)" for a missing one; there is no restore button; the text never contains the word Agensh.
+- Test: `packages/agent-app/tests/server-pg-backups-dom.tsx::PostgreSQL backups: restore is a command, not a button; the note shows the exact command, what to stop and which key files to restore with it`
+- Environment: linkedom DOM through scripts/test-renderer.mjs; stubbed bridge; no network.
+- Known gaps: The command text is the server's; running it is a command-line step and is covered by the restore tests in backup-restore.md.
+- Evidence: local; cd packages/agent-app && MUSTER_DEVICE_PLATFORM=darwin node dist/tests/server-pg-backups-dom.mjs (macOS 27.2); exit 0; 3 passed, 0 failed, 0 skipped; commit 5440b5aa6c91bf00dd8446274261229b0c75322e
+
+<a id="mus-spec-13-1276k"></a>
+#### MUS-SPEC-13-1276K: A failed or refused backup says why and the list stays; a server without PostgreSQL shows no block; a damaged backup is flagged
+
+- Precondition: A server whose run fails, one that refuses, one without PostgreSQL and one with a backup whose seal does not match.
+- Action: Press Back up now in each case.
+- Expected result: The failure or refusal is shown in words and the list stays; the block is hidden when the server has no PostgreSQL or answers something malformed; a damaged backup shows a Damaged chip.
+- Test: `packages/agent-app/tests/server-pg-backups-dom.tsx::PostgreSQL backups: a failed or refused backup says why and the list stays; a server without PostgreSQL shows no block; a damaged backup is flagged`
+- Environment: linkedom DOM through scripts/test-renderer.mjs; stubbed bridge; no network.
+- Known gaps: None known.
+- Evidence: local; cd packages/agent-app && MUSTER_DEVICE_PLATFORM=darwin node dist/tests/server-pg-backups-dom.mjs (macOS 27.2); exit 0; 3 passed, 0 failed, 0 skipped; commit 5440b5aa6c91bf00dd8446274261229b0c75322e
