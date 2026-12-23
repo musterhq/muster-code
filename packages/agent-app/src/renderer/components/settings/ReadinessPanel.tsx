@@ -27,7 +27,7 @@ export function ReadinessPanel({ server }: { server: ServerBridge }): React.Reac
     <div className="preference-group"><div className="preference-row"><span className="preference-copy"><strong data-readiness-summary role="status">{summary}</strong>
       <span>{report ? `Checked ${new Date(report.checkedAt).toLocaleString()}.` : 'Asks this server about its storage, sign-in, secure connection, audit log, tool rules, channels, workers and backups.'}</span></span>
       <span className="preference-control"><button type="button" className="settings-button secondary" disabled={busy} onClick={() => void run()}><RefreshCw size={13} aria-hidden="true"/> Check again</button></span></div></div>
-    {report && <table className="server-table"><thead><tr><th>Check</th><th>State</th><th>What it found</th></tr></thead>
+    {report && <table className="server-table server-table-names"><thead><tr><th>Check</th><th>State</th><th>What it found</th></tr></thead>
       <tbody>{report.checks.map(c => <tr key={c.id} data-check={c.id}><td><strong>{c.name}</strong></td><td><StateChip tone={tones[c.status]}>{words[c.status]}</StateChip></td><td>{c.detail}</td></tr>)}</tbody></table>}
     {error && <p role="alert" className="settings-error">{error}</p>}
   </section>;

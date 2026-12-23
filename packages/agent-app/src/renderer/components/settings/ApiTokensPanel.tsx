@@ -51,7 +51,7 @@ export function ApiTokensPanel({ server }: { server: ServerBridge }): React.Reac
         <button type="button" className="settings-button" onClick={() => setMade(null)}>I have saved it</button>
       </span>
     </div>}
-    {rows && rows.length > 0 ? <table className="server-table"><thead><tr><th>Token</th><th>Person</th><th>Starts with</th><th>Expires</th><th>Last used</th><th>State</th><th/></tr></thead>
+    {rows && rows.length > 0 ? <table className="server-table server-table-wide"><thead><tr><th>Token</th><th>Person</th><th>Starts with</th><th>Expires</th><th>Last used</th><th>State</th><th/></tr></thead>
       <tbody>{rows.map(t => { const state = tokenState(t); return <tr key={t.id}>
         <td><strong>{t.name}</strong></td><td>{names[t.userId] ? `@${names[t.userId]}` : '—'}</td><td><code>{t.prefix}…</code></td>
         <td>{t.expiresAt ? when(t.expiresAt) : 'never'}</td><td>{t.lastUsedAt ? when(t.lastUsedAt) : 'never'}</td>
