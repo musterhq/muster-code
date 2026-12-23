@@ -12,6 +12,8 @@ export const canonical = (value: unknown): string => JSON.stringify(value, (_k, 
 export const KEYED_PREFIX = 'hmac1:';
 /** A key for one purpose, derived from the server secret, so the key that encrypts connector secrets is never the key that signs a chain. */
 export const deriveChainKey = (secret: Buffer, purpose = 'muster-audit-chain-v1'): Buffer => Buffer.from(hkdfSync('sha256', secret, Buffer.alloc(0), purpose, 32));
+/** A one-way fingerprint of the server secret, stored in a backup's manifest so a restore under a different key can be refused with a clear message. It reveals nothing usable: it is a SHA-256 of a key derived for this one purpose. */
+export const keyFingerprint = (secret: Buffer): string => createHash('sha256').update(deriveChainKey(secret, 'muster-backup-key-fingerprint-v1')).digest('hex').slice(0, 32);
 /** One link of a chain: plain SHA-256 without a key (the old format), HMAC-SHA-256 with one. Anyone who can edit the database can recompute the first; only the server can compute the second. */
 export const chainDigest = (key: Buffer | null | undefined, prev: string, text: string): string => key
   ? KEYED_PREFIX + createHmac('sha256', key).update(prev).update('\n').update(text).digest('hex')

@@ -67,7 +67,7 @@ test('a second backup while one is running is refused, and another straight afte
   const second = await w.call('server.backup.pg.run', {}, w.adminSession).then(() => null, (e: { status?: number; code?: string }) => e);
   assert.deepEqual([second?.status, second?.code], [409, 'busy'], 'refused while the first is still running');
   await first;
-  assert.equal(readdirSync(data).length, 1, 'only one backup folder was made');
+  assert.equal(readdirSync(data).filter(n => existsSync(join(data, n, 'database.manifest.json'))).length, 1, 'only one backup folder was made');
 
   const limited = await fixture(t, 60_000);
   await limited.w.call('server.backup.pg.run', {}, limited.w.adminSession);
@@ -83,7 +83,7 @@ test('a backup is audited without its contents, and the answer never holds a sec
   const entries = (await w.store.listAudit(50)).filter(a => a.action === 'backup.pg.run');
   assert.equal(entries.length, 1);
   assert.equal(entries[0]!.actor, `user:${w.admin.id}`);
-  assert.deepEqual(Object.keys(entries[0]!.detail as object).sort(), ['bytes', 'name', 'sha256']);
+  assert.deepEqual(Object.keys(entries[0]!.detail as object).sort(), ['bytes', 'name', 'pruned', 'sha256']);
   const text = JSON.stringify(await w.call('server.backup.pg.status', {}, w.adminSession)) + JSON.stringify(entries);
   assert.equal(text.includes('not-a-real-key'), false);
   assert.equal(/postgres(ql)?:\/\//.test(text), false, 'no connection string');

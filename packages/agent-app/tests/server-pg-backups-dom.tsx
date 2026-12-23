@@ -42,12 +42,14 @@ const SHA = 'ab12cd34ef56'.repeat(5).slice(0, 64);
 const KEY_NOTE = 'secret-key-contents-that-must-never-be-shown';
 const entry = (name: string, extra: object = {}) => ({name, createdAt: new Date(Date.now() - 3_600_000).toISOString(), bytes: 52_428, sha256: SHA, tables: 31, auditEntries: 12, verified: true, ...extra});
 let status: any;
-const fresh = () => ({directory: '/srv/muster/backups/postgres', running: false, lastRunAt: null, lastError: null, backups: [] as any[],
-  keys: {included: false, saveSeparately: [
+const KEY_WARNING = 'Backups do not include the secret key or the two audit/receipt chain anchor files. Save them somewhere safe and separate.';
+const fresh = () => ({directory: '/srv/muster/backups/postgres', running: false, lastRunAt: null, lastError: null, backups: [] as any[], keep: 14, pendingRestore: null as any,
+  keys: {included: false, warning: KEY_WARNING, saveSeparately: [
     {name: 'keys/secret.key', why: 'Decrypts stored secrets and signs both chains.', present: true},
     {name: 'keys/audit-chain.keyed-from', why: 'Where the signed audit chain starts.', present: true},
     {name: 'keys/receipt-chain.keyed-from', why: 'Where the signed receipt chain starts.', present: false}]},
   restore: {command: 'muster-server restore --from /srv/muster/backups/postgres/<backup name>', stopFirst: 'Stop the Muster Server, then point MUSTER_SERVER_DATABASE_URL at a new, empty PostgreSQL database. Restore refuses a database that already has tables.', restoreWith: ['keys/secret.key']}});
+const handlers: Record<string, (input: any) => any> = {};
 let runBehaviour: () => Promise<any> = async () => { throw new Error('unset'); };
 let postgres = true;
 const isAdmin = () => me.role === 'owner' || me.role === 'admin';
@@ -59,6 +61,7 @@ const isAdmin = () => me.role === 'owner' || me.role === 'admin';
       if (!isAdmin()) throw new Error('Only owners and admins can manage database backups.');
       if (!postgres) throw new Error('PostgreSQL backups need a PostgreSQL server.');
       if (command === 'server.backup.pg.status') return JSON.parse(JSON.stringify(status));
+      if (handlers[command]) return handlers[command](input);
       return runBehaviour();
     }
     if (command === 'server.readiness') return {ok: true, checkedAt: new Date().toISOString(), checks: []};
@@ -110,19 +113,18 @@ await check('PostgreSQL backups: an administrator sees the list and the last res
 });
 
 // Spec: MUS-SPEC-13-1276J (docs/spec/clauses/13-muster-server.md#mus-spec-13-1276j)
-await check('PostgreSQL backups: restore is a command, not a button; the note shows the exact command, what to stop and which key files to restore with it', async () => {
+await check('PostgreSQL backups: restore happens at the server; the note shows the exact command, what to stop and which key files to restore with it', async () => {
   postgres = true; status = fresh(); status.backups = [entry('b1')];
   const owner = await mount(people[0]);
   const s = sec(owner.host), note = s.querySelector('[data-pg-restore]')!;
   assert.ok(note, 'the restore note is shown');
-  assert.match(text(note), /Restoring is a command, not a button/);
+  assert.match(text(note), /Restoring happens at the server, on purpose/);
   assert.match(text(note), /Stop the Muster Server, then point MUSTER_SERVER_DATABASE_URL at a new, empty PostgreSQL database/);
   assert.equal(text(note.querySelector('p:last-child code')), 'muster-server restore --from /srv/muster/backups/postgres/<backup name>');
-  const keys = [...note.querySelectorAll('li')].map(li => text(li));
+  const keys = [...s.querySelectorAll('[data-pg-keys] li')].map(li => text(li));
   assert.equal(keys.length, 3);
   assert.ok(keys[0]!.startsWith('keys/secret.key —'), keys[0]);
   assert.ok(keys[2]!.includes('(not found on this server)'), 'a missing key file is said');
-  assert.equal([...s.querySelectorAll('button')].some(b => /restore/i.test(text(b) + (b.getAttribute('aria-label') ?? ''))), false, 'there is no restore button');
   assert.equal(/\bagensh\b/i.test(text(s)), false, 'no engine name');
   assert.equal(text(s).includes(KEY_NOTE), false);
   await owner.unmount();
@@ -139,12 +141,98 @@ await check('PostgreSQL backups: a failed or refused backup says why and the lis
   await click(byText(s(), 'button', 'Back up now')); await settle();
   assert.equal(text(s().querySelector('[role="alert"]')), 'A backup is already running.');
   assert.equal(s().querySelectorAll('tr[data-backup]').length, 1, 'the list is still there');
-  assert.equal(s().querySelector('button[disabled]'), null, 'the button is usable again');
+  assert.equal(byText(s(), 'button', 'Back up now')!.hasAttribute('disabled'), false, 'the button is usable again');
   await owner.unmount();
   postgres = false;
   const sqlite = await mount(people[0]);
   assert.equal(sec(sqlite.host), null, 'a server without PostgreSQL has nothing to show');
   await sqlite.unmount();
+});
+
+// Spec: MUS-SPEC-13-1283I (docs/spec/clauses/13-muster-server.md#mus-spec-13-1283i)
+await check('PostgreSQL backups: the block always says key material is not included and names the files; a missing one is flagged', async () => {
+  postgres = true; status = fresh(); status.backups = [];
+  const owner = await mount(people[0]);
+  const note = sec(owner.host).querySelector('[data-pg-keys]')!;
+  assert.ok(note, 'the key note is shown even with no backup yet');
+  assert.match(text(note), /Key material is not included in a backup\./);
+  assert.match(text(note), /Backups do not include the secret key or the two audit\/receipt chain anchor files/);
+  assert.match(text(note), /keys\/receipt-chain\.keyed-from \(not found on this server\)/);
+  assert.equal(note.getAttribute('data-tone'), 'warn');
+  assert.equal(/\bRuns\b/.test(text(sec(owner.host))), false, 'no "Runs" label');
+  await owner.unmount();
+});
+
+// Spec: MUS-SPEC-13-1283J (docs/spec/clauses/13-muster-server.md#mus-spec-13-1283j)
+await check('PostgreSQL backups: Restore asks first; cancelling changes nothing; confirming checks and marks the backup and shows the command with its name', async () => {
+  postgres = true; status = fresh(); status.backups = [entry('2026-12-22T09-00-00-000Z')];
+  handlers['server.backup.pg.restore.prepare'] = input => { status.pendingRestore = {name: input.name, requestedAt: new Date().toISOString(), requestedBy: 'u1', sha256: SHA}; return {pending: status.pendingRestore, status: JSON.parse(JSON.stringify(status))}; };
+  handlers['server.backup.pg.restore.cancel'] = () => { status.pendingRestore = null; return {status: JSON.parse(JSON.stringify(status))}; };
+  const owner = await mount(people[0]);
+  const s = () => sec(owner.host);
+  assert.equal(s().querySelector('[data-pg-restore-confirm]'), null, 'no dialog until asked');
+  await click(byText(s(), 'tr[data-backup] button', 'Restore'));
+  const dialog = s().querySelector('[role="alertdialog"]')!;
+  assert.ok(dialog, 'a confirm dialog opens');
+  assert.match(text(dialog), /This does not change the running server or its data/);
+  assert.equal(rpc.some(c => c.command.includes('restore')), false, 'nothing is sent before the confirm');
+  await click(byText(dialog, 'button', 'Cancel'));
+  assert.equal(s().querySelector('[role="alertdialog"]'), null);
+  assert.equal(rpc.some(c => c.command.includes('restore')), false, 'cancel sends nothing');
+  await click(byText(s(), 'tr[data-backup] button', 'Restore'));
+  await click(byText(s().querySelector('[role="alertdialog"]')!, 'button', 'Check and mark for restore')); await settle();
+  assert.deepEqual(rpc.filter(c => c.command === 'server.backup.pg.restore.prepare').map(c => c.input), [{name: '2026-12-22T09-00-00-000Z'}]);
+  assert.match(text(s().querySelector('[role="status"]')), /Checked and marked for restore\. The running server was not changed\./);
+  const pending = s().querySelector('[data-pg-pending]')!;
+  assert.ok(pending, 'the pending note is shown');
+  assert.equal(text(pending.querySelector('code')), 'muster-server restore --from /srv/muster/backups/postgres/2026-12-22T09-00-00-000Z');
+  assert.equal(text(s().querySelector('tr[data-backup] .ws-chip[data-tone="accent"]')), 'Marked for restore');
+  await click(byText(pending, 'button', 'Clear the mark')); await settle();
+  assert.equal(s().querySelector('[data-pg-pending]'), null);
+  assert.equal(rpc.filter(c => c.command === 'server.backup.pg.restore.cancel').length, 1);
+  await owner.unmount();
+});
+
+// Spec: MUS-SPEC-13-1283K (docs/spec/clauses/13-muster-server.md#mus-spec-13-1283k)
+await check('PostgreSQL backups: a damaged or other-key backup has no usable Restore; a refused restore says why; an employee never sees the button', async () => {
+  postgres = true; status = fresh();
+  status.backups = [entry('b-good'), entry('b-damaged', {verified: false}), entry('b-other', {keyMatches: false})];
+  handlers['server.backup.pg.restore.prepare'] = async () => { throw new Error('That backup was made under a different server secret key than this server holds.'); };
+  const owner = await mount(people[0]);
+  const s = () => sec(owner.host);
+  const row = (n: string) => s().querySelector(`tr[data-backup="${n}"]`)!;
+  assert.equal(row('b-damaged').querySelector('button')!.hasAttribute('disabled'), true, 'a damaged backup cannot be restored');
+  assert.equal(row('b-other').querySelector('button')!.hasAttribute('disabled'), true, 'an other-key backup cannot be restored');
+  assert.equal(text(row('b-other').querySelector('.ws-chip')), 'Other key');
+  assert.equal(row('b-good').querySelector('button')!.hasAttribute('disabled'), false);
+  await click(row('b-good').querySelector('button')); await click(byText(s().querySelector('[role="alertdialog"]')!, 'button', 'Check and mark for restore')); await settle();
+  assert.match(text(s().querySelector('[role="alert"]')), /different server secret key/);
+  assert.equal(s().querySelector('[data-pg-pending]'), null, 'nothing is marked');
+  await owner.unmount();
+  const member = await mount(people[1]);
+  assert.equal(sec(member.host), null);
+  assert.equal(rpc.some(c => c.command.includes('restore')), false, 'an employee’s browser never asks');
+  await member.unmount();
+});
+
+// Spec: MUS-SPEC-13-1283L (docs/spec/clauses/13-muster-server.md#mus-spec-13-1283l)
+await check('PostgreSQL backups: the number of backups to keep is shown and an administrator can change it; a refused value says why', async () => {
+  postgres = true; status = fresh(); status.backups = [entry('b1')];
+  handlers['server.backup.pg.settings'] = input => { if (input.keep > 365) throw new Error('Keep must be a whole number from 1 to 365.'); status.keep = input.keep; return {keep: input.keep, pruned: input.keep < 2 ? [{name: 'x'}] : [], status: JSON.parse(JSON.stringify(status))}; };
+  const owner = await mount(people[0]);
+  const s = () => sec(owner.host);
+  const input = () => s().querySelector('input[aria-label="Backups to keep"]') as HTMLInputElement;
+  assert.equal(input().value, '14');
+  const save = () => byText(s(), 'button', 'Save')!;
+  assert.equal(save().hasAttribute('disabled'), true, 'nothing to save yet');
+  await typeInto(input(), '3'); await click(save()); await settle();
+  assert.deepEqual(rpc.filter(c => c.command === 'server.backup.pg.settings').map(c => c.input), [{keep: 3}]);
+  assert.match(text(s().querySelector('[role="status"]')), /^Keeping the newest 3\.$/);
+  await typeInto(input(), '1'); await click(save()); await settle();
+  assert.match(text(s().querySelector('[role="status"]')), /Keeping the newest 1\. Removed 1 older backup\./);
+  await typeInto(input(), '999'); await click(save()); await settle();
+  assert.match(text(s().querySelector('[role="alert"]')), /whole number from 1 to 365/);
+  await owner.unmount();
 });
 
 console.log('server-pg-backups: ok');

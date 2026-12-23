@@ -251,7 +251,7 @@ Boundaries:
 | [MUS-SPEC-13-1276G](13-muster-server.md#mus-spec-13-1276g) | People who may not edit the project never see Remove, a refusal is said on the file in words, and a local project never asks the server. | [`Remove a hosted file: people who may not edit the project never see Remove, and a refusal is said in words`](../../../packages/agent-app/tests/hosted-files-remove-dom.tsx) |
 | [MUS-SPEC-13-1276H](13-muster-server.md#mus-spec-13-1276h) | The desktop runtime asks the server to remove a hosted file with this connection's sign-in, and a refusal becomes a plain sentence. | [`paperclip.file.remove asks the server to remove that file with this sign-in, and says a refusal in plain words`](../../../packages/agent-app/tests/hosted-files.test.ts) |
 | [MUS-SPEC-13-1276I](13-muster-server.md#mus-spec-13-1276i) | Settings › Server shows administrators a PostgreSQL backups block with the list and the last result and a Back up now button; employees never see it. | [`PostgreSQL backups: an administrator sees the list and the last result, takes a backup now and sees it listed; an employee never sees the block`](../../../packages/agent-app/tests/server-pg-backups-dom.tsx) |
-| [MUS-SPEC-13-1276J](13-muster-server.md#mus-spec-13-1276j) | Restoring is shown as a command, not a button: the note gives the exact command, what to stop first and the key files to restore with the backup. | [`PostgreSQL backups: restore is a command, not a button; the note shows the exact command, what to stop and which key files to restore with it`](../../../packages/agent-app/tests/server-pg-backups-dom.tsx) |
+| [MUS-SPEC-13-1276J](13-muster-server.md#mus-spec-13-1276j) | Restoring happens at the server: the note gives the exact command, what to stop first and the key files to restore with the backup (the Restore button only checks and marks a backup, 13-1283J). | [`PostgreSQL backups: restore happens at the server; the note shows the exact command, what to stop and which key files to restore with it`](../../../packages/agent-app/tests/server-pg-backups-dom.tsx) |
 | [MUS-SPEC-13-1276K](13-muster-server.md#mus-spec-13-1276k) | A failed or refused backup says why and the list stays; a server without PostgreSQL shows no block; a damaged backup is flagged. | [`PostgreSQL backups: a failed or refused backup says why and the list stays; a server without PostgreSQL shows no block; a damaged backup is flagged`](../../../packages/agent-app/tests/server-pg-backups-dom.tsx) |
 | [MUS-SPEC-13-1277A](13-muster-server.md#mus-spec-13-1277a) | Over the real server's own HTTP door, a worker's file downloads with a signed-in cookie and once with a phone link, a stranger and an unsigned request get nothing, and both downloads are audited. | [`the real server door: a worker attaches a file, a signed-in person and a phone link download the same bytes, and a stranger gets nothing`](../../../packages/server/tests/hosted-outputs-http-1277.test.ts) |
 | [MUS-SPEC-13-1281A](13-muster-server.md#mus-spec-13-1281a) | Opening a hosted ticket by id alone (sidebar, Tasks tab, Inbox) shows the PostgreSQL ticket for the people who may read its project and nothing for anyone else. | [`Hosted ticket page: paperclip.task with only an id returns the PostgreSQL ticket in the page shape, for the people who may read it`](../../../packages/server/tests/hosted-ticket-detail-1278.test.ts) |
@@ -264,6 +264,18 @@ Boundaries:
 | [MUS-SPEC-13-1279A](13-muster-server.md#mus-spec-13-1279a) | A hosted ticket's page offers only what applies to a worker's ticket: no Delegate, status shown but not editable, no Labels, Goal or Services, and a composer note that says a message is not sent to a worker from here; a desktop task keeps every control. | [`a hosted ticket page hides Delegate, status editing, Labels, Goal and Services and says why a message is not sent; a desktop task keeps them`](../../../packages/agent-app/tests/hosted-ticket-controls-1279.tsx) |
 | [MUS-SPEC-13-1280A](13-muster-server.md#mus-spec-13-1280a) | A person who is not an administrator sees, in the cost report, only their own line: totals over that line alone, no count of other people's or unattributed turns, and no size of the whole Ledger; they cannot group by project or model. | [`A person who is not an administrator sees only their own spend: no other person, no unattributed count, no ledger size`](../../../packages/server/tests/cost-own-1280.test.ts) |
 | [MUS-SPEC-13-1278A](13-muster-server.md#mus-spec-13-1278a) | The phone's live events address follows the server's scheme: https gives wss, and a loopback http test server gives ws instead of a garbled address. | [`a loopback http test server is reached over ws, not a garbled address`](../../../packages/mobile/tests/hosted-events-address.test.ts) |
+| [MUS-SPEC-13-1283A](13-muster-server.md#mus-spec-13-1283a) | Retention: after each PostgreSQL backup only the newest `keep` verified backups stay; every removal is audited and the newest verified backup is never removed. | [`Retention: after each backup only the newest `keep` verified backups stay, every removal is audited, and the newest is never removed`](../../../packages/server/tests/pg-backup-keep-1283.test.ts) |
+| [MUS-SPEC-13-1283B](13-muster-server.md#mus-spec-13-1283b) | Retention never removes a backup marked for restore, a damaged backup, or one whose removal cannot be audited. | [`Retention: a pending restore, a damaged backup and a backup whose removal cannot be audited are never removed`](../../../packages/server/tests/pg-backup-keep-1283.test.ts) |
+| [MUS-SPEC-13-1283C](13-muster-server.md#mus-spec-13-1283c) | The backup rate limit holds across server processes and restarts. | [`Rate limit: a second server process on the same backup folder, or the same server after a restart, is refused too`](../../../packages/server/tests/pg-backup-keep-1283.test.ts) |
+| [MUS-SPEC-13-1283D](13-muster-server.md#mus-spec-13-1283d) | Two real processes starting a backup at the same moment make one backup; a restore check is limited the same way. | [`Rate limit: while one process is running a backup, another process is told it is busy, and two at the same instant make one backup`](../../../packages/server/tests/pg-backup-keep-1283.test.ts) |
+| [MUS-SPEC-13-1283E](13-muster-server.md#mus-spec-13-1283e) | The backup list and the readiness check always say key material is not included and name the files to save. | [`Key material: the backup list and the readiness check say the secret key and chain anchors are not included, and name any this server lacks`](../../../packages/server/tests/pg-backup-keep-1283.test.ts) |
+| [MUS-SPEC-13-1283F](13-muster-server.md#mus-spec-13-1283f) | A restore under a different secret key is refused with a clear message and leaves the target empty; the original key restores. | [`Key material: a restore under a different secret key is refused with a clear message and leaves the target empty; the right key restores`](../../../packages/server/tests/pg-backup-keep-1283.test.ts) |
+| [MUS-SPEC-13-1283G](13-muster-server.md#mus-spec-13-1283g) | An administrator can prepare a restore from the admin screen; the backup is checked and marked, the live database is untouched, and it is audited. | [`Restore button (server side): an administrator prepares a restore; the backup is checked and marked, the live database is untouched, and it is audited`](../../../packages/server/tests/pg-backup-keep-1283.test.ts) |
+| [MUS-SPEC-13-1283H](13-muster-server.md#mus-spec-13-1283h) | Only administrators may use the restore and settings calls, and a damaged, unknown or other-key backup is refused and audited. | [`Restore button (server side): only an administrator may use it, and a damaged, unknown or other-key backup is refused and audited`](../../../packages/server/tests/pg-backup-keep-1283.test.ts) |
+| [MUS-SPEC-13-1283I](13-muster-server.md#mus-spec-13-1283i) | The PostgreSQL backups block always says key material is not included and names the files. | [`PostgreSQL backups: the block always says key material is not included and names the files; a missing one is flagged`](../../../packages/agent-app/tests/server-pg-backups-dom.tsx) |
+| [MUS-SPEC-13-1283J](13-muster-server.md#mus-spec-13-1283j) | Restore asks for confirmation; cancelling sends nothing; confirming checks and marks the backup and shows the command with its name. | [`PostgreSQL backups: Restore asks first; cancelling changes nothing; confirming checks and marks the backup and shows the command with its name`](../../../packages/agent-app/tests/server-pg-backups-dom.tsx) |
+| [MUS-SPEC-13-1283K](13-muster-server.md#mus-spec-13-1283k) | A damaged or other-key backup has no usable Restore, a refused restore says why, and an employee never sees the button. | [`PostgreSQL backups: a damaged or other-key backup has no usable Restore; a refused restore says why; an employee never sees the button`](../../../packages/agent-app/tests/server-pg-backups-dom.tsx) |
+| [MUS-SPEC-13-1283L](13-muster-server.md#mus-spec-13-1283l) | An administrator can see and change how many backups are kept. | [`PostgreSQL backups: the number of backups to keep is shown and an administrator can change it; a refused value says why`](../../../packages/agent-app/tests/server-pg-backups-dom.tsx) |
 | [MUS-SPEC-13-1278B](13-muster-server.md#mus-spec-13-1278b) | When a worker claims, acknowledges, attaches a file to or completes a ticket, a person with the live events socket open hears a projectChanged for that ticket, with ids only. | [`a worker claiming, acknowledging, attaching to and completing a ticket pushes a projectChanged to a person on the live socket`](../../../packages/server/tests/worker-live-events-1278.test.ts) |
 | [MUS-SPEC-13-1258A](13-muster-server.md#mus-spec-13-1258a) | Settings › Server: an administrator can run a readiness check that reports runtime, storage, owner, HTTPS, audit log, tool rules, channels, workers and backups, each as ok, warn or fail with a plain sentence. | [`Readiness: an administrator gets one ok, warn or fail line for runtime, storage, owner, HTTPS, audit log, tool rules, channels, workers and backups`](../../../packages/server/tests/readiness-1258.test.ts) |
 | [MUS-SPEC-13-1258B](13-muster-server.md#mus-spec-13-1258b) | Members and viewers cannot run the readiness check. | [`Readiness: members and viewers are refused`](../../../packages/server/tests/readiness-1258.test.ts) |
@@ -3096,15 +3108,15 @@ Boundaries:
 - Evidence: local; cd packages/agent-app && MUSTER_DEVICE_PLATFORM=darwin node dist/tests/server-pg-backups-dom.mjs (macOS 27.2); exit 0; 3 passed, 0 failed, 0 skipped; commit 5440b5aa6c91bf00dd8446274261229b0c75322e
 
 <a id="mus-spec-13-1276j"></a>
-#### MUS-SPEC-13-1276J: Restoring is shown as a command, not a button: the note gives the exact command, what to stop first and the key files to restore with the backup
+#### MUS-SPEC-13-1276J: Restoring happens at the server: the note gives the exact command, what to stop first and the key files to restore with the backup (the Restore button only checks and marks a backup, 13-1283J)
 
 - Precondition: A hosted PostgreSQL server with a backup, seen as an administrator.
 - Action: Read the PostgreSQL backups block.
-- Expected result: A note says restoring is a command; it shows the command, what to stop first and each key file, with "(not found on this server)" for a missing one; there is no restore button; the text never contains the word Agensh.
-- Test: `packages/agent-app/tests/server-pg-backups-dom.tsx::PostgreSQL backups: restore is a command, not a button; the note shows the exact command, what to stop and which key files to restore with it`
+- Expected result: A note says restoring happens at the server on purpose; it shows the command, what to stop first, and a key list where each file is named with "(not found on this server)" for a missing one; the text never contains the word Agensh.
+- Test: `packages/agent-app/tests/server-pg-backups-dom.tsx::PostgreSQL backups: restore happens at the server; the note shows the exact command, what to stop and which key files to restore with it`
 - Environment: linkedom DOM through scripts/test-renderer.mjs; stubbed bridge; no network.
 - Known gaps: The command text is the server's; running it is a command-line step and is covered by the restore tests in backup-restore.md.
-- Evidence: local; cd packages/agent-app && MUSTER_DEVICE_PLATFORM=darwin node dist/tests/server-pg-backups-dom.mjs (macOS 27.2); exit 0; 3 passed, 0 failed, 0 skipped; commit 5440b5aa6c91bf00dd8446274261229b0c75322e
+- Evidence: UNVERIFIED
 
 <a id="mus-spec-13-1276k"></a>
 #### MUS-SPEC-13-1276K: A failed or refused backup says why and the list stays; a server without PostgreSQL shows no block; a damaged backup is flagged
@@ -3249,3 +3261,135 @@ Boundaries:
 - Environment: Source guard in node:test reading the shipped CSS; the looks were measured by script in headless Chrome against a real Muster Server on PostgreSQL 14 with a stub model and synthetic data, receipts under the review folder's 40-a11y evidence.
 - Known gaps: The repository test pins constants only; the existing big-files-512-1278 and file-big-512-dom tests cover the pipeline in a DOM stand-in. The browser run used synthetic code, one Chrome and one server; the big.ts diff pane was checked only up to its first page.
 - Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/a11y-reflow-contrast-motion-1282.test.ts (macOS 27.2); exit 0; 4 passed, 0 failed, 0 skipped; commit d91064cad67760367afd776ccbecd2afc918875c
+
+<a id="mus-spec-13-1283a"></a>
+#### MUS-SPEC-13-1283A: Retention: after each PostgreSQL backup only the newest `keep` verified backups stay; every removal is audited and the newest verified backup is never removed
+
+- Precondition: A hosted server on PostgreSQL with keep set to 2, seen as an administrator.
+- Action: Take four backups with server.backup.pg.run, then set keep to 1 with server.backup.pg.settings, then try keep values 0, -1, 1.5, "x", 1000 and null.
+- Expected result: After the fourth backup the two newest folders remain and one backup.pg.prune audit entry names each removed backup (name, checksum, size, reason) under the acting administrator; the audit chain still verifies. Setting keep to 1 removes one more at once and leaves the newest; every invalid keep value is refused with 400 and removes nothing.
+- Test: `packages/server/tests/pg-backup-keep-1283.test.ts::Retention: after each backup only the newest `keep` verified backups stay, every removal is audited, and the newest is never removed`
+- Environment: node:test on a throwaway PostgreSQL 14 cluster with the real pg_dump and pg_restore; synthetic data; the agent runtime is the only stub.
+- Known gaps: Pruning runs after a backup and when keep is lowered; there is no timer, because the server has no scheduled PostgreSQL backup to follow. Folder removal is a plain recursive delete; disk-full or permission failures while deleting are not exercised.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1283b"></a>
+#### MUS-SPEC-13-1283B: Retention never removes a backup marked for restore, a damaged backup, or one whose removal cannot be audited
+
+- Precondition: keep is 1 and several backups exist; one is marked for restore.
+- Action: Mark the oldest backup for restore, take more backups, damage one dump, make the audit write fail, then clear the mark and take another.
+- Expected result: The marked backup stays however old it is; a backup whose dump no longer matches its manifest is left for the administrator and is not counted as the newest verified one; when the audit write throws, nothing is removed; after the mark is cleared the old backup is removed by the next backup.
+- Test: `packages/server/tests/pg-backup-keep-1283.test.ts::Retention: a pending restore, a damaged backup and a backup whose removal cannot be audited are never removed`
+- Environment: node:test on a throwaway PostgreSQL 14 cluster with the real pg_dump and pg_restore; synthetic data; the agent runtime is the only stub.
+- Known gaps: Damaged backups are never deleted automatically, so they can accumulate until an administrator removes them by hand.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1283c"></a>
+#### MUS-SPEC-13-1283C: The backup rate limit holds across server processes and restarts
+
+- Precondition: Two PgBackups objects (a second process, and the same server after a restart) share one backup folder with a 60-second gap.
+- Action: Take a backup through one, then ask the other two for a backup, then move the clock past the gap and ask again.
+- Expected result: Both are refused with 429 rate-limited and "Try again in N seconds" and make no backup; after the gap either may run and the other is then held back by that run. The last-run time is read from a state file in the backup folder, not from memory.
+- Test: `packages/server/tests/pg-backup-keep-1283.test.ts::Rate limit: a second server process on the same backup folder, or the same server after a restart, is refused too`
+- Environment: node:test on a throwaway PostgreSQL 14 cluster with the real pg_dump and pg_restore; synthetic data; the agent runtime is the only stub.
+- Known gaps: The limit is per backup folder. Two servers that share a database but write to different folders are limited separately.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1283d"></a>
+#### MUS-SPEC-13-1283D: Two real processes starting a backup at the same moment make one backup; a restore check is limited the same way
+
+- Precondition: Two operating-system processes, started together, share one backup folder.
+- Action: Each process calls PgBackups.run at once; a third follows a moment later; then a restore check is repeated within its gap.
+- Expected result: Exactly one of the two backs up; the other is told it is busy (409) or rate limited (429); the third is rate limited; one backup folder exists; the running flag is cleared afterwards; a second restore check inside the gap is refused with 429. A lock file makes the check-and-record step atomic.
+- Test: `packages/server/tests/pg-backup-keep-1283.test.ts::Rate limit: while one process is running a backup, another process is told it is busy, and two at the same instant make one backup`
+- Environment: node:test on a throwaway PostgreSQL 14 cluster with the real pg_dump and pg_restore; synthetic data; the agent runtime is the only stub.
+- Known gaps: A process killed mid-backup leaves a running flag that expires after 30 minutes and a lock that is taken over after 30 seconds; those timeouts are not exercised.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1283e"></a>
+#### MUS-SPEC-13-1283E: The backup list and the readiness check always say key material is not included and name the files to save
+
+- Precondition: A PostgreSQL server with one backup and one chain anchor file missing.
+- Action: Read server.backup.pg.status and run the readiness builder with the same facts.
+- Expected result: The status says keys.included is false with a warning that backups do not include the secret key or the two chain anchor files, and lists each with present true or false. Readiness adds a "Key material for restore" warning naming the files this server lacks and carrying no path; the PostgreSQL backup line is ok with a recent verified backup, warn with none or an old one, and fail after a failed backup.
+- Test: `packages/server/tests/pg-backup-keep-1283.test.ts::Key material: the backup list and the readiness check say the secret key and chain anchors are not included, and name any this server lacks`
+- Environment: node:test on a throwaway PostgreSQL 14 cluster with the real pg_dump and pg_restore; synthetic data; the agent runtime is the only stub.
+- Known gaps: This page cannot know whether the files were saved elsewhere, so the warning never clears by itself.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1283f"></a>
+#### MUS-SPEC-13-1283F: A restore under a different secret key is refused with a clear message and leaves the target empty; the original key restores
+
+- Precondition: A database whose audit log is signed with key A, backed up with and without a key fingerprint, and empty target databases.
+- Action: Restore with key B, with no key, and with key A.
+- Expected result: A backup that carries the key fingerprint is refused before the target is touched. One without a fingerprint is restored, found not to verify, undone and refused with the same message about the different server secret key; the target has no tables in both cases. The manifest holds a one-way fingerprint, never the key. With key A both restore and verify.
+- Test: `packages/server/tests/pg-backup-keep-1283.test.ts::Key material: a restore under a different secret key is refused with a clear message and leaves the target empty; the right key restores`
+- Environment: node:test on a throwaway PostgreSQL 14 cluster with the real pg_dump and pg_restore; synthetic data; the agent runtime is the only stub.
+- Known gaps: The fingerprint only detects a wrong key; the key itself must still be kept by the operator. Backups made before this change carry no fingerprint and are caught by the audit chain instead.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1283g"></a>
+#### MUS-SPEC-13-1283G: An administrator can prepare a restore from the admin screen; the backup is checked and marked, the live database is untouched, and it is audited
+
+- Precondition: A PostgreSQL server with a backup made under this server's key.
+- Action: Call server.backup.pg.restore.prepare for the backup, restore the same folder into a new empty database, then call server.backup.pg.restore.cancel.
+- Expected result: The manifest, dump checksum and pg_restore table of contents are checked; the backup is marked pending (name, who, checksum, no path); no table is created or dropped in the live database and exactly one audit entry is added; the same dump restores into an empty database with the checksum that was checked; cancel clears the mark and is audited. The hosted server never restores over its own database.
+- Test: `packages/server/tests/pg-backup-keep-1283.test.ts::Restore button (server side): an administrator prepares a restore; the backup is checked and marked, the live database is untouched, and it is audited`
+- Environment: node:test on a throwaway PostgreSQL 14 cluster with the real pg_dump and pg_restore; synthetic data; the agent runtime is the only stub.
+- Known gaps: The pending restore on a hosted server is a mark and a command; the restore itself is run at the stopped server and is covered by the restore cases 13-1235A to 13-1235E.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1283h"></a>
+#### MUS-SPEC-13-1283H: Only administrators may use the restore and settings calls, and a damaged, unknown or other-key backup is refused and audited
+
+- Precondition: Members, viewers and a worker credential; a damaged backup; a backup made under another key.
+- Action: Call the restore, cancel and settings commands as each, then prepare unknown, path-like, non-text, damaged and other-key backups.
+- Expected result: Members, viewers and a worker are refused with 403 and nothing is marked; an unknown or path-like name is 404 and a non-text name 400; a damaged backup is 409 unverified and an other-key backup 409 wrong-key with a message naming the secret key; both refusals are audited as backup.pg.restore.refused and nothing is marked.
+- Test: `packages/server/tests/pg-backup-keep-1283.test.ts::Restore button (server side): only an administrator may use it, and a damaged, unknown or other-key backup is refused and audited`
+- Environment: node:test on a throwaway PostgreSQL 14 cluster with the real pg_dump and pg_restore; synthetic data; the agent runtime is the only stub.
+- Known gaps: Authorisation reuses the same admin rule as server.backup.pg.run.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1283i"></a>
+#### MUS-SPEC-13-1283I: The PostgreSQL backups block always says key material is not included and names the files
+
+- Precondition: A hosted PostgreSQL server with no backup yet, seen as an administrator.
+- Action: Open Settings › Server.
+- Expected result: A warning note says key material is not included in a backup, shows the server's warning text and lists each key file, with "(not found on this server)" for a missing one; the block has no "Runs" label.
+- Test: `packages/agent-app/tests/server-pg-backups-dom.tsx::PostgreSQL backups: the block always says key material is not included and names the files; a missing one is flagged`
+- Environment: linkedom DOM through scripts/test-renderer.mjs; stubbed bridge; no network.
+- Known gaps: Not a real window; the real-browser look is in the review folder evidence 41-backup2.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1283j"></a>
+#### MUS-SPEC-13-1283J: Restore asks for confirmation; cancelling sends nothing; confirming checks and marks the backup and shows the command with its name
+
+- Precondition: A backup is listed, seen as an administrator.
+- Action: Press Restore, press Cancel, press Restore again and confirm, then clear the mark.
+- Expected result: A confirm dialog says it does not change the running server; Cancel sends no call; confirming sends server.backup.pg.restore.prepare once with the backup's name and says "Checked and marked for restore. The running server was not changed."; the row shows Marked for restore and the exact command with that name; Clear the mark sends server.backup.pg.restore.cancel.
+- Test: `packages/agent-app/tests/server-pg-backups-dom.tsx::PostgreSQL backups: Restore asks first; cancelling changes nothing; confirming checks and marks the backup and shows the command with its name`
+- Environment: linkedom DOM through scripts/test-renderer.mjs; stubbed bridge; no network.
+- Known gaps: Not a real window; the server side is 13-1283G and 13-1283H.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1283k"></a>
+#### MUS-SPEC-13-1283K: A damaged or other-key backup has no usable Restore, a refused restore says why, and an employee never sees the button
+
+- Precondition: Three backups: intact, damaged, made under another key.
+- Action: Read the rows, restore the intact one against a server that refuses, then open as an employee.
+- Expected result: Restore is disabled for the damaged and the other-key backup (chip "Other key"); a refusal is shown as an alert and nothing is marked; an employee never sees the block or asks for it.
+- Test: `packages/agent-app/tests/server-pg-backups-dom.tsx::PostgreSQL backups: a damaged or other-key backup has no usable Restore; a refused restore says why; an employee never sees the button`
+- Environment: linkedom DOM through scripts/test-renderer.mjs; stubbed bridge; no network.
+- Known gaps: Not a real window.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1283l"></a>
+#### MUS-SPEC-13-1283L: An administrator can see and change how many backups are kept
+
+- Precondition: A hosted PostgreSQL server with keep 14, seen as an administrator.
+- Action: Change the number to 3, then 1, then 999 and press Save.
+- Expected result: The field shows 14 and Save is disabled until it changes; saving sends server.backup.pg.settings with the number and says "Keeping the newest 3."; lowering it says how many older backups were removed; 999 shows the server's refusal.
+- Test: `packages/agent-app/tests/server-pg-backups-dom.tsx::PostgreSQL backups: the number of backups to keep is shown and an administrator can change it; a refused value says why`
+- Environment: linkedom DOM through scripts/test-renderer.mjs; stubbed bridge; no network.
+- Known gaps: Not a real window.
+- Evidence: UNVERIFIED

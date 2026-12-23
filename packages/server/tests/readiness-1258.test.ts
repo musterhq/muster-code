@@ -61,9 +61,9 @@ test('Readiness: an administrator gets one ok, warn or fail line for runtime, st
   assert.equal(by('https').status, 'warn', 'a loopback server with no https public address is not ready for other people');
   assert.equal(by('owner').status, 'ok'); assert.equal(by('audit').status, 'ok'); assert.equal(by('runtime').status, 'ok');
   assert.equal(report.ok, by('backups').status !== 'fail' ? true : false, 'ok means no check failed');
-  // The full eleven-check shape on a healthy PostgreSQL server.
+  // The full twelve-check shape on a healthy PostgreSQL server.
   const healthy = buildReadiness(FINE);
-  assert.deepEqual(healthy.checks.map(c => c.id), ['runtime', 'storage', 'owner', 'https', 'audit', 'policy', 'channels', 'workers', 'worker-sandbox', 'backups', 'database-backup']);
+  assert.deepEqual(healthy.checks.map(c => c.id), ['runtime', 'storage', 'owner', 'https', 'audit', 'policy', 'channels', 'workers', 'worker-sandbox', 'backups', 'database-backup', 'backup-keys']);
   assert.equal(healthy.ok, true);
   assert.equal(healthy.checks.find(c => c.id === 'workers')!.status, 'ok');
 });

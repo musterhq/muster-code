@@ -16,7 +16,7 @@ import { publicUser } from './auth/accounts.ts';
 import { openServerStore } from './store/sqlite.ts';
 import { databaseLocation, cleanOrgName, defaultConfig, DEFAULT_PORT, isLoopback, paths, readConfig, resolveDataDir, validateBind, writeConfig, type ServerConfig } from './config.ts';
 import { verifyLedger } from './cost.ts';
-import { AuditLog, openAuditLog } from './audit.ts';
+import { AuditLog, keyFingerprint, openAuditLog } from './audit.ts';
 import { loadSecretKey } from './secret-box.ts';
 import { backupDatabase, BackupError, restoreDatabase } from './store/pg-backup.ts';
 import { renderOutcomes, type OutcomeReport } from './store/cost-outcomes.ts';
@@ -441,7 +441,9 @@ async function cmdBackup(p: Parsed, dataDir: string) {
   const postgres = location !== pt.db;
   let database: { dumpSha256: string; tables: number; auditEntries: number } | undefined;
   if (postgres) {
-    const manifest = await backupDatabase(location, dest);
+    let fingerprint: string | null = null;
+    try { fingerprint = keyFingerprint(loadSecretKey(pt.key, process.env, false).key); } catch { /* no key here: the backup carries no fingerprint */ }
+    const manifest = await backupDatabase(location, dest, { keyFingerprint: fingerprint });
     files.push(join(dest, 'database.dump'), join(dest, 'database.manifest.json'));
     database = { dumpSha256: manifest.dumpSha256, tables: Object.keys(manifest.tables).length, auditEntries: manifest.audit.entries };
   } else copyDb(pt.db, join(dest, 'server.sqlite'));
@@ -475,7 +477,9 @@ async function cmdRestore(p: Parsed, dataDir: string) {
   }
   const config = readConfig(pt)!;
   if (config.database !== 'postgres') throw new UsageError('This data directory is configured for SQLite. Restore into a data directory configured for PostgreSQL (set MUSTER_SERVER_DATABASE_URL).');
-  const report = await restoreDatabase(databaseLocation(pt, config), from, { keepSessions: p.bools.has('keep-sessions'), openAudit: store => {
+  let heldKey: Buffer | null = null;
+  try { heldKey = loadSecretKey(pt.key, process.env, false).key; } catch { /* no key here yet */ }
+  const report = await restoreDatabase(databaseLocation(pt, config), from, { keepSessions: p.bools.has('keep-sessions'), keyFingerprint: heldKey ? keyFingerprint(heldKey) : null, openAudit: store => {
     // A signed audit log can only be checked with the server's own key. A target that does not have it yet can still restore an older, plain log.
     let secret: Buffer | null = null;
     try { secret = loadSecretKey(pt.key, process.env, false).key; } catch { /* no key here */ }

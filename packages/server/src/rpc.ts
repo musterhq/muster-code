@@ -430,25 +430,53 @@ async function serverCommand(ctx: RpcContext, principal: Principal, command: str
         const status = await ctx.status() as { store: 'sqlite' | 'postgres'; tls: boolean; host: string; publicUrl?: string | null; runtime: string };
         const [users, audit, policy, connectors, workers] = await Promise.all([ctx.store.listUsers(), ctx.audit.verify(), ctx.toolPolicy?.get() ?? null, ctx.registry.list(), ctx.store.hostedWorkers?.list(user.id) ?? null]);
         const backups = ctx.runtime?.running ? await (ctx.runtime.invoke('backups.status', {}) as Promise<{ settings: { enabled: boolean; intervalHours: number }; lastAt: string | null; lastError: string | null; running: boolean }>).catch(() => null) : null;
-        return buildReadiness({ store: status.store, runtimeRunning: status.runtime === 'running', tls: status.tls, host: status.host, publicUrl: status.publicUrl, activeOwners: users.filter(u => u.role === 'owner' && u.status === 'active').length,
+        const pg = ctx.pgBackups ? await ctx.pgBackups.status() : null, newest = pg?.backups.find(b => b.verified);
+        return buildReadiness({ store: status.store, pgBackups: pg ? { count: pg.backups.length, newestVerifiedAt: newest?.createdAt ?? null, lastError: pg.lastError, pendingRestore: pg.pendingRestore?.name ?? null,
+          keyFilesMissing: pg.keys.saveSeparately.filter(k => !k.present).map(k => k.name), keep: pg.keep } : null, runtimeRunning: status.runtime === 'running', tls: status.tls, host: status.host, publicUrl: status.publicUrl, activeOwners: users.filter(u => u.role === 'owner' && u.status === 'active').length,
           audit, policy: policy ? { status: policy.status, mode: policy.mode, rules: policy.rules.length, reason: policy.reason } : null,
           connectors: connectors.map(c => ({ name: c.name, enabled: c.enabled, state: c.health?.state ?? 'unknown', lastError: c.health?.lastError ?? null })),
           workers: workers ? workers.map(w => ({ name: w.name, status: w.status, revokedAt: w.revokedAt, expiresAt: w.expiresAt, lastSeen: w.lastSeen, sandbox: w.sandbox })) : null,
           backups: backups ? { enabled: backups.settings.enabled, intervalHours: backups.settings.intervalHours, lastAt: backups.lastAt, lastError: backups.lastError, running: backups.running } : null, now: Date.now() });
       }
-      // PostgreSQL backups for administrators: list them and take one now. There is no restore command here on purpose (it is a stopped-server, empty-database step).
-      case 'server.backup.pg.status': case 'server.backup.pg.run': {
+      // PostgreSQL backups for administrators: list, take one now, set how many to keep, and prepare a restore. Preparing checks a backup and marks it pending;
+      // the restore itself is a stopped-server, empty-database command, so no call here can overwrite live data.
+      case 'server.backup.pg.status': case 'server.backup.pg.run': case 'server.backup.pg.settings': case 'server.backup.pg.restore.prepare': case 'server.backup.pg.restore.cancel': {
         need(user, 'admin', 'manage database backups');
         if (principal.via !== 'session' && principal.via !== 'token') throw new PolicyError('Only a signed-in person can manage backups.', 403, 'forbidden');
         const backups = ctx.pgBackups;
         if (!backups) throw new PolicyError('PostgreSQL backups need a PostgreSQL server.', 409, 'unsupported');
+        const actor = `user:${user.id}`;
+        // Every removal is written to the audit log first; if that write fails the backup is kept.
+        const hooks = { beforePrune: async (e: { name: string; sha256: string; createdAt: string; bytes: number }, why: string) => { await ctx.audit.append({ actor, action: 'backup.pg.prune', target: 'server', detail: { name: e.name, sha256: e.sha256, createdAt: e.createdAt, bytes: e.bytes, reason: why } }); } };
         if (command === 'server.backup.pg.status') return backups.status();
+        if (command === 'server.backup.pg.settings') {
+          const keep = typeof i.keep === 'number' ? i.keep : Number.NaN;
+          const result = await backups.setKeep(keep, hooks);
+          await ctx.audit.append({ actor, action: 'backup.pg.settings', target: 'server', detail: { keep: result.keep, pruned: result.pruned.length } });
+          return { ...result, status: await backups.status() };
+        }
+        if (command === 'server.backup.pg.restore.prepare') {
+          const name = str(i.name, 'name');
+          try {
+            const pending = await backups.prepareRestore(name, user.id);
+            await ctx.audit.append({ actor, action: 'backup.pg.restore.prepare', target: 'server', detail: { name: pending.name, sha256: pending.sha256 } });
+            return { pending, status: await backups.status() };
+          } catch (e) {
+            if (e instanceof PolicyError && (e.code === 'unverified' || e.code === 'wrong-key')) await ctx.audit.append({ actor, action: 'backup.pg.restore.refused', target: 'server', detail: { name, reason: e.code } });
+            throw e;
+          }
+        }
+        if (command === 'server.backup.pg.restore.cancel') {
+          const was = await backups.cancelRestore();
+          if (was) await ctx.audit.append({ actor, action: 'backup.pg.restore.cancel', target: 'server', detail: { name: was.name } });
+          return { status: await backups.status() };
+        }
         try {
-          const made = await backups.run();
-          await ctx.audit.append({ actor: `user:${user.id}`, action: 'backup.pg.run', target: 'server', detail: { name: made.name, bytes: made.bytes, sha256: made.sha256 } });
+          const made = await backups.run(hooks);
+          await ctx.audit.append({ actor, action: 'backup.pg.run', target: 'server', detail: { name: made.name, bytes: made.bytes, sha256: made.sha256, pruned: made.pruned.map(p => p.name) } });
           return { ...made, status: await backups.status() };
         } catch (e) {
-          if (e instanceof PolicyError && e.code === 'backup-failed') await ctx.audit.append({ actor: `user:${user.id}`, action: 'backup.pg.failed', target: 'server', detail: { error: e.message } });
+          if (e instanceof PolicyError && e.code === 'backup-failed') await ctx.audit.append({ actor, action: 'backup.pg.failed', target: 'server', detail: { error: e.message } });
           throw e;
         }
       }

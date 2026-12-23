@@ -8,7 +8,7 @@ import { extname, join, normalize, sep } from 'node:path';
 import type { AgentEvent, Snapshot } from '../../agent-app/src/shared/protocol.ts';
 import { filterEvent, filterSnapshot, type AccessView } from './access.ts';
 import { Accounts, AuthError, publicUser, type Principal } from './auth/accounts.ts';
-import { AuditLog, deriveChainKey, fileAnchor, openAuditLog } from './audit.ts';
+import { AuditLog, deriveChainKey, fileAnchor, keyFingerprint, openAuditLog } from './audit.ts';
 import { RemoteAgents, waitSeconds } from './agents/remote.ts';
 import { Challenges } from './auth/challenges.ts';
 import { workerGateway } from './worker-gateway.ts';
@@ -123,7 +123,7 @@ export class MusterServer {
     this.secrets = new ServerSecrets(this.store, this.box);
     this.audit = openAuditLog(this.store, this.paths, secret);
     const location = databaseLocation(this.paths, this.options.config);
-    if (location !== this.paths.db) this.pgBackups = new PgBackups({ url: location, dir: process.env.MUSTER_SERVER_BACKUP_DIR || join(this.paths.dir, 'backups', 'postgres'), keys: [
+    if (location !== this.paths.db) this.pgBackups = new PgBackups({ url: location, dir: process.env.MUSTER_SERVER_BACKUP_DIR || join(this.paths.dir, 'backups', 'postgres'), keyFingerprint: keyFingerprint(secret), keep: Number(process.env.MUSTER_SERVER_BACKUP_KEEP) || undefined, keys: [
       { name: 'keys/secret.key', why: 'Decrypts stored secrets and signs both chains. Without it a restore cannot read secrets or verify the audit log.', path: this.paths.key },
       { name: 'keys/audit-chain.keyed-from', why: 'Where the signed audit chain starts; restore refuses a plain chain after it.', path: this.paths.auditAnchor },
       { name: 'keys/receipt-chain.keyed-from', why: 'Where the signed receipt chain starts.', path: this.paths.receiptAnchor }] });

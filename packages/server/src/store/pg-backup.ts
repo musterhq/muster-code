@@ -32,6 +32,8 @@ export interface BackupManifest {
   tables: Record<string, number>;
   history: { rows: number; hash: string | null }; usage: { rows: number; hash: string | null };
   audit: { entries: number; head: string | null };
+  /** One-way fingerprint of the server key that signed this database's chains (see keyFingerprint in audit.ts). Not the key; it only lets a restore say "wrong key" before it touches anything. Absent on older backups. */
+  keyFingerprint?: string | null;
   manifestSha256: string;
 }
 export interface RestoreReport { ok: true; tablesVerified: number; leasesExpired: number; sessionsRevoked: number; tokensRevoked: number; workersRevoked: number; invitesRevoked: number; auditEntries: number; ms: number; dumpSha256: string }
@@ -87,7 +89,7 @@ async function measure(db: Client) {
   return { tables, history, usage, audit, schemaVersion };
 }
 
-export async function backupDatabase(url: string, dir: string): Promise<BackupManifest> {
+export async function backupDatabase(url: string, dir: string, options: { keyFingerprint?: string | null } = {}): Promise<BackupManifest> {
   const env = connectionEnv(url);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   try { chmodSync(dir, 0o700); } catch { /* best effort */ }
@@ -105,13 +107,28 @@ export async function backupDatabase(url: string, dir: string): Promise<BackupMa
     const dumpSha256 = await sha256File(tmp);
     renameSync(tmp, dump);
     const manifest = sealManifest({ format: 1, createdAt: new Date().toISOString(), muster: VERSION, schemaVersion: measured.schemaVersion, pgDump: version, dumpFile: DUMP,
-      dumpBytes: statSync(dump).size, dumpSha256, tables: measured.tables, history: measured.history, usage: measured.usage, audit: measured.audit, manifestSha256: '' });
+      dumpBytes: statSync(dump).size, dumpSha256, tables: measured.tables, history: measured.history, usage: measured.usage, audit: measured.audit,
+      ...(options.keyFingerprint ? { keyFingerprint: options.keyFingerprint } : {}), manifestSha256: '' });
     const manifestTmp = join(dir, `${MANIFEST}.partial`);
     writeFileSync(manifestTmp, JSON.stringify(manifest, null, 2) + '\n', { mode: 0o600 });
     renameSync(manifestTmp, join(dir, MANIFEST));
     return manifest;
   } catch (e) { rmSync(tmp, { force: true }); throw e; }
   finally { await db.query('ROLLBACK').catch(() => undefined); await db.end().catch(() => undefined); }
+}
+
+const WRONG_KEY = 'This backup was made under a different server secret key than the one on this server (or no key is set here), so its secrets cannot be read and its signed audit log cannot be verified. Put the original keys/secret.key (and the two chain anchor files) in place, or set MUSTER_SERVER_SECRET_KEY to the original key, and restore again. Nothing was restored.';
+
+/** Everything about a backup that can be checked without a target database: the manifest's own checksum, the dump's size and SHA-256, and that pg_restore can read its table of contents. Returns the manifest. */
+export async function checkBackup(dir: string): Promise<BackupManifest> {
+  const env = connectionEnv('postgres://localhost/postgres');
+  const manifest = readManifest(dir);
+  const dump = join(dir, DUMP);
+  if (!existsSync(dump)) return fail('The backup has no dump file (database.dump).');
+  if (statSync(dump).size !== manifest.dumpBytes || await sha256File(dump) !== manifest.dumpSha256)
+    return fail('The dump does not match its checksum: it is damaged, incomplete or was replaced. Nothing was restored.');
+  await tool('pg_restore', ['--list', dump], env).catch(() => fail('The dump cannot be read by pg_restore: it is damaged or incomplete. Nothing was restored.'));
+  return manifest;
 }
 
 function readManifest(dir: string): BackupManifest {
@@ -134,16 +151,13 @@ async function wipe(url: string) {
   } finally { await db.end().catch(() => undefined); }
 }
 
-export async function restoreDatabase(url: string, dir: string, options: { keepSessions?: boolean; /** How to open the audit log of the restored database (with the server key); without it a signed log cannot be checked. */ openAudit?: (store: import('./types.ts').ServerStore) => AuditLog } = {}): Promise<RestoreReport> {
+export async function restoreDatabase(url: string, dir: string, options: { keepSessions?: boolean; /** Fingerprint of the key this server holds; a backup made under another key is refused before anything is touched. */ keyFingerprint?: string | null; /** How to open the audit log of the restored database (with the server key); without it a signed log cannot be checked. */ openAudit?: (store: import('./types.ts').ServerStore) => AuditLog } = {}): Promise<RestoreReport> {
   const started = Date.now();
   const env = connectionEnv(url);
   // 1. Everything that can be checked without touching the target.
-  const manifest = readManifest(dir);
+  const manifest = await checkBackup(dir);
   const dump = join(dir, DUMP);
-  if (!existsSync(dump)) return fail('The backup has no dump file (database.dump).');
-  if (statSync(dump).size !== manifest.dumpBytes || await sha256File(dump) !== manifest.dumpSha256)
-    return fail('The dump does not match its checksum: it is damaged, incomplete or was replaced. Nothing was restored.');
-  await tool('pg_restore', ['--list', dump], env).catch(() => fail('The dump cannot be read by pg_restore: it is damaged or incomplete. Nothing was restored.'));
+  if (manifest.keyFingerprint && options.keyFingerprint && manifest.keyFingerprint !== options.keyFingerprint) return fail(WRONG_KEY);
   // 2. The target must be an empty database: a restore never merges into, or replaces, an organisation.
   const probe = new Client({ connectionString: url });
   try { await probe.connect(); } catch { return fail('Cannot connect to the target PostgreSQL database. Check the address, credentials and TLS settings.'); }
@@ -170,7 +184,13 @@ export async function restoreDatabase(url: string, dir: string, options: { keepS
   try {
     const audit = options.openAudit ? options.openAudit(store) : new AuditLog(store);
     const chain = await audit.verify();
-    if (!chain.ok) { await store.close(); await wipe(url); return fail(`The audit chain of the backup does not verify (entry ${chain.brokenAt}). The restore was undone and the target is empty again.`); }
+    if (!chain.ok) {
+      await store.close(); await wipe(url);
+      // A signed chain that cannot be checked is almost always the wrong or a missing key: say so, rather than only "broken".
+      const keyProblem = /signature|no key was given|signed with the server key/i.test(chain.reason ?? '');
+      return fail(keyProblem ? `${WRONG_KEY} The restore was undone and the target is empty again.`
+        : `The audit chain of the backup does not verify (entry ${chain.brokenAt}). The restore was undone and the target is empty again.`);
+    }
     const db = new Client({ connectionString: url });
     await db.connect();
     let leasesExpired = 0, sessionsRevoked = 0, tokensRevoked = 0, workersRevoked = 0, invitesRevoked = 0;

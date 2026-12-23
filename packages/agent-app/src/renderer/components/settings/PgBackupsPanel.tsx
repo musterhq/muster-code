@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { DatabaseBackup } from 'lucide-react';
+import { DatabaseBackup, KeyRound, RotateCcw } from 'lucide-react';
 import type { ServerBridge } from '../../webHost.ts';
 import { agoLabel, exactTime } from '../../relativeTime';
 import { StateChip } from '../HubParts';
@@ -9,13 +9,16 @@ import { useServerAction } from './serverAction';
 /**
  * Settings › Server › PostgreSQL backups (administrators only, 13-1276): the server's own account and task database, which the scheduled
  * backups above do not cover. "Back up now" runs the same checksummed dump as the server command; the list shows each one with its size and
- * checksum. Restore is deliberately not a button: it needs a stopped server and an empty database, so this panel only explains the command.
+ * checksum. "Restore" never changes the running server: it checks the chosen backup, marks it so it is not deleted, and shows the command to run
+ * at the stopped server (13-1283). The panel also says, always, that the secret key and chain anchors are not in a backup.
  * Everything shown is what `server.backup.pg.status` answers: names, sizes and checksums, never file contents, keys or the database address.
  */
-export interface PgBackupEntry { name: string; createdAt: string; bytes: number; sha256: string; tables: number; auditEntries: number; verified: boolean }
+export interface PgBackupEntry { name: string; createdAt: string; bytes: number; sha256: string; tables: number; auditEntries: number; verified: boolean; keyMatches?: boolean | null }
+export interface PgPendingRestore { name: string; requestedAt: string; requestedBy: string; sha256: string }
 export interface PgBackupStatus {
   directory: string; running: boolean; lastRunAt: string | null; lastError: string | null; backups: PgBackupEntry[];
-  keys: { included: false; saveSeparately: { name: string; why: string; present: boolean }[] };
+  keep?: number; pendingRestore?: PgPendingRestore | null;
+  keys: { included: false; warning?: string; saveSeparately: { name: string; why: string; present: boolean }[] };
   restore: { command: string; stopFirst: string; restoreWith: string[] };
 }
 const errorText = (cause: unknown) => cause instanceof Error ? cause.message : String(cause);
@@ -23,6 +26,7 @@ const valid = (v: unknown): v is PgBackupStatus => !!v && typeof v === 'object' 
 
 export function PgBackupsPanel({ server }: { server: ServerBridge }): React.ReactElement | null {
   const [status, setStatus] = useState<PgBackupStatus | null>(null), [error, setError] = useState(''), [done, setDone] = useState(''), [offered, setOffered] = useState(true);
+  const [asking, setAsking] = useState<string | null>(null), [keep, setKeep] = useState<string | null>(null);
   const { busy, guarded } = useServerAction();
   const load = useCallback((keepError = false) => server.invoke<PgBackupStatus>('server.backup.pg.status').then(r => { if (valid(r)) { setStatus(r); if (!keepError) setError(''); } else setOffered(false); }, e => { const text = errorText(e); if (/PostgreSQL server/i.test(text)) setOffered(false); else setError(text); }), [server]);
   useEffect(() => { void load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -34,7 +38,28 @@ export function PgBackupsPanel({ server }: { server: ServerBridge }): React.Reac
       if (valid(made.status)) setStatus(made.status); else await load();
     } catch (cause) { setError(errorText(cause)); await load(true); }
   });
+  const prepare = (name: string) => void guarded(async () => {
+    setDone(''); setAsking(null);
+    try {
+      const r = await server.invoke<{ pending: PgPendingRestore; status?: PgBackupStatus }>('server.backup.pg.restore.prepare', { name });
+      setDone('Checked and marked for restore. The running server was not changed.'); setError('');
+      if (valid(r.status)) setStatus(r.status); else await load();
+    } catch (cause) { setError(errorText(cause)); await load(true); }
+  });
+  const clearPending = () => void guarded(async () => {
+    setDone('');
+    try { const r = await server.invoke<{ status?: PgBackupStatus }>('server.backup.pg.restore.cancel'); setError(''); if (valid(r.status)) setStatus(r.status); else await load(); } catch (cause) { setError(errorText(cause)); }
+  });
+  const saveKeep = () => void guarded(async () => {
+    setDone('');
+    try {
+      const r = await server.invoke<{ keep: number; pruned: unknown[]; status?: PgBackupStatus }>('server.backup.pg.settings', { keep: Number(keep) });
+      setDone(r.pruned.length ? `Keeping the newest ${r.keep}. Removed ${r.pruned.length} older ${r.pruned.length === 1 ? 'backup' : 'backups'}.` : `Keeping the newest ${r.keep}.`); setError(''); setKeep(null);
+      if (valid(r.status)) setStatus(r.status); else await load();
+    } catch (cause) { setError(errorText(cause)); }
+  });
   if (!offered) return null;
+  const pending = status?.pendingRestore ?? null, keepNow = keep ?? String(status?.keep ?? '');
   return <section aria-label="PostgreSQL backups" id="server-pg-backups" tabIndex={-1}>
     <h3 className="preference-group-title">PostgreSQL backups</h3>
     <div className="preference-group"><div className="preference-row"><span className="preference-copy"><strong>Back up the server database</strong>
@@ -42,13 +67,29 @@ export function PgBackupsPanel({ server }: { server: ServerBridge }): React.Reac
       <span className="preference-control"><button type="button" className="settings-button secondary" disabled={busy || !status || status.running} onClick={run}><DatabaseBackup size={13} aria-hidden="true"/> Back up now</button></span></div></div>
     {done && <p className="project-edit-hint ws-settings-hint" role="status">{done}</p>}
     {status?.lastError && <p className="project-edit-hint ws-settings-hint" role="status" data-tone="warn">The last attempt failed: {status.lastError}</p>}
-    {status && status.backups.length > 0 && <table className="server-table server-table-wide"><thead><tr><th>Backup</th><th>Size</th><th>Checksum</th><th>Check</th></tr></thead>
-      <tbody>{status.backups.map(b => <tr key={b.name} data-backup={b.name}><td title={exactTime(b.createdAt)}>{new Date(b.createdAt).toLocaleString()}</td><td>{formatBytes(b.bytes)}</td>
-        <td><code title={b.sha256}>{b.sha256.slice(0, 12)}…</code></td><td><StateChip tone={b.verified ? 'ok' : 'danger'}>{b.verified ? 'Intact' : 'Damaged'}</StateChip></td></tr>)}</tbody></table>}
+    {status && status.keep !== undefined && <div className="preference-group"><div className="preference-row"><span className="preference-copy"><strong>Backups to keep</strong>
+      <span>After each backup the older ones beyond this number are removed. The newest intact backup and the one marked for restore are never removed.</span></span>
+      <span className="preference-control server-inline"><input type="number" min={1} max={365} step={1} aria-label="Backups to keep" className="settings-input" style={{ width: 72 }} value={keepNow} disabled={busy} onChange={e => setKeep(e.target.value)}/>
+        <button type="button" className="settings-button secondary" disabled={busy || keep === null || keep === String(status.keep)} onClick={saveKeep}>Save</button></span></div></div>}
+    {status && status.backups.length > 0 && <table className="server-table server-table-wide"><thead><tr><th>Backup</th><th>Size</th><th>Checksum</th><th>Check</th><th/></tr></thead>
+      <tbody>{status.backups.map(b => { const other = b.keyMatches === false, marked = pending?.name === b.name; return <tr key={b.name} data-backup={b.name}><td title={exactTime(b.createdAt)}>{new Date(b.createdAt).toLocaleString()}</td><td>{formatBytes(b.bytes)}</td>
+        <td><code title={b.sha256}>{b.sha256.slice(0, 12)}…</code></td><td><StateChip tone={b.verified && !other ? 'ok' : 'danger'}>{!b.verified ? 'Damaged' : other ? 'Other key' : 'Intact'}</StateChip></td>
+        <td className="server-inline">{marked ? <StateChip tone="accent">Marked for restore</StateChip> : asking === b.name ? null
+          : <button type="button" className="settings-button secondary" disabled={busy || !b.verified || other} title={!b.verified ? 'This backup is damaged and cannot be restored.' : other ? 'Made under a different server secret key than this server holds.' : undefined}
+              aria-label={`Restore the backup from ${new Date(b.createdAt).toLocaleString()}`} onClick={() => setAsking(b.name)}><RotateCcw size={12} aria-hidden="true"/> Restore</button>}</td></tr>; })}</tbody></table>}
+    {asking && <div className="server-link" role="alertdialog" aria-label="Restore this backup" data-pg-restore-confirm>
+      <p><strong>Restore the backup from {new Date(status?.backups.find(b => b.name === asking)?.createdAt ?? Date.now()).toLocaleString()}?</strong> This does not change the running server or its data. It checks the backup, keeps it from being removed, and shows the command to run at the server, which replaces a database only after you stop the server and point it at an empty one.</p>
+      <span className="server-inline"><button type="button" className="settings-button" disabled={busy} onClick={() => prepare(asking)}>Check and mark for restore</button>
+        <button type="button" className="settings-button secondary" onClick={() => setAsking(null)}>Cancel</button></span></div>}
+    {pending && status && <div className="project-edit-hint ws-settings-hint" role="note" data-pg-pending>
+      <p><strong>Marked for restore:</strong> {new Date(status.backups.find(b => b.name === pending.name)?.createdAt ?? pending.requestedAt).toLocaleString()}. {status.restore.stopFirst} Put the key files below back, then run:</p>
+      <p><code>{status.restore.command.replace('<backup name>', pending.name)}</code></p>
+      <p><button type="button" className="settings-button secondary" disabled={busy} onClick={clearPending}>Clear the mark</button></p></div>}
+    {status && <div className="project-edit-hint ws-settings-hint" role="note" data-pg-keys data-tone="warn">
+      <p><KeyRound size={13} aria-hidden="true"/> <strong>Key material is not included in a backup.</strong> {status.keys.warning ?? 'Keep these files somewhere else as well; a restore cannot read secrets or check the audit log without them:'}</p>
+      <ul>{status.keys.saveSeparately.map(k => <li key={k.name}><code>{k.name}</code> {k.present ? '' : '(not found on this server) '}— {k.why}</li>)}</ul></div>}
     {status && <div className="project-edit-hint ws-settings-hint" role="note" data-pg-restore>
-      <p><strong>A backup does not hold the secret key.</strong> Keep these files somewhere else as well; a restore cannot read secrets or check the audit log without them:</p>
-      <ul>{status.keys.saveSeparately.map(k => <li key={k.name}><code>{k.name}</code> {k.present ? '' : '(not found on this server) '}— {k.why}</li>)}</ul>
-      <p><strong>Restoring is a command, not a button.</strong> It replaces a whole database, so it is done at the server on purpose. {status.restore.stopFirst} Then put the files above back and run:</p>
+      <p><strong>Restoring happens at the server, on purpose.</strong> It replaces a whole database, so the Restore button only checks a backup and marks it. {status.restore.stopFirst} Then put the key files above back and run:</p>
       <p><code>{status.restore.command}</code></p></div>}
     {error && <p role="alert" className="settings-error">{error}</p>}
   </section>;

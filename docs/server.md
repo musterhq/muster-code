@@ -421,13 +421,14 @@ Copies are consistent (`VACUUM INTO`), the folder is `0700` and the files `0600`
 
 On a PostgreSQL server an admin can take a backup without a shell: **Settings › Server › PostgreSQL backups › Back up now**. It writes the same checksummed
 `database.dump` and `database.manifest.json` as `muster-server backup` into `$MUSTER_SERVER_BACKUP_DIR` (default `<data dir>/backups/postgres/<timestamp>/`), and
-the list shows each backup's size, checksum and whether it is intact. RPCs: `server.backup.pg.status` and `server.backup.pg.run`.
+the list shows each backup's size, checksum and whether it is intact. RPCs: `server.backup.pg.status`, `.run`, `.settings` (how many to keep), `.restore.prepare` and `.restore.cancel`.
 
 - Admin only. Worker credentials are refused. Every run is audited (`backup.pg.run`, or `backup.pg.failed` with the error); the answer never carries file contents, paths to secrets or the connection string.
-- One run at a time (`409 busy`), and at most one start per 30 seconds per server process (`429 rate-limited`).
-- Backups are not pruned; delete old folders yourself.
+- One run at a time (`409 busy`), and at most one start per 30 seconds (`429 rate-limited`). The last start and the running flag are kept in `.backup-state.json` in the backup folder under a lock file, so the limit holds across server processes that share the folder and across restarts. Restore checks have the same gap.
+- Retention: after each backup (and when you change it) only the newest `keep` **verified** backups stay (default 14; `MUSTER_SERVER_BACKUP_KEEP` sets the starting value, Settings or `server.backup.pg.settings` changes it, 1 to 365). The newest verified backup and the backup marked for restore are never removed, a damaged backup is never removed automatically, and each removal is first written to the audit log as `backup.pg.prune` (if that write fails the backup is kept).
 - The backup does **not** contain `keys/secret.key`, `keys/audit-chain.keyed-from` or `keys/receipt-chain.keyed-from`. Save them separately and restore them with the database, or secrets and the signed-chain checks fail.
-- There is no restore button. Restoring is the command-line step above: stop the server, then `muster-server restore --from DIR` into an empty database with `MUSTER_SERVER_DATABASE_URL` set.
+- A backup records a one-way fingerprint of the secret key it was made under. `muster-server restore` refuses a backup made under a different key before it touches the target, and an older backup without a fingerprint is undone and refused with the same message when its signed audit log does not verify. Settings › Server and the readiness check both say "Key material is not included in a backup".
+- **Restore** in the list never changes the running server. It checks the backup as a restore would (manifest, dump checksum, `pg_restore --list`, same secret key), marks it as the pending restore (so retention keeps it, audited as `backup.pg.restore.prepare`) and shows the exact command. The restore itself stays a command-line step: stop the server, then `muster-server restore --from DIR` into an empty database with `MUSTER_SERVER_DATABASE_URL` set.
 
 ### Removing a hosted output file
 

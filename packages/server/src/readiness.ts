@@ -16,6 +16,8 @@ export interface ReadinessInput {
   workers: Array<{ name: string; status: string; revokedAt: string | null; expiresAt: string; lastSeen: string | null; sandbox?: string | null; /** How the worker says its commands are confined: macos, bwrap, off, unavailable, or null for a worker that predates the report. */ }> | null;
   /** Null when the runtime's backups cannot be read (the runtime is stopped). */
   backups: { enabled: boolean; intervalHours: number; lastAt: string | null; lastError: string | null; running: boolean } | null;
+  /** PostgreSQL backups taken from this server (null/absent when it is not a PostgreSQL server). `keyFilesMissing` names key files this server does not have; it never carries a path. */
+  pgBackups?: { count: number; newestVerifiedAt: string | null; lastError: string | null; pendingRestore: string | null; keyFilesMissing: string[]; keep: number } | null;
   now: number;
 }
 const LOOPBACK = new Set(['127.0.0.1', 'localhost', '::1']);
@@ -62,6 +64,15 @@ export function buildReadiness(input: ReadinessInput): ReadinessReport {
   else if (!b.lastAt) add('backups', 'Backups', 'warn', 'No backup has been made yet.');
   else if (input.now - Date.parse(b.lastAt) > 2 * b.intervalHours * 3_600_000) add('backups', 'Backups', 'warn', `The last backup is older than two backup intervals (${new Date(b.lastAt).toISOString().slice(0, 16).replace('T', ' ')} UTC).`);
   else add('backups', 'Backups', 'ok', `Last backup ${new Date(b.lastAt).toISOString().slice(0, 16).replace('T', ' ')} UTC, every ${b.intervalHours} hours.`);
-  if (input.store === 'postgres') add('database-backup', 'PostgreSQL backup', 'warn', 'Back up PostgreSQL itself with muster-server backup and test a restore. This page cannot verify that.');
+  if (input.store === 'postgres') {
+    const pg = input.pgBackups;
+    if (!pg) add('database-backup', 'PostgreSQL backup', 'warn', 'Back up PostgreSQL itself with muster-server backup and test a restore. This page cannot verify that.');
+    else if (pg.lastError) add('database-backup', 'PostgreSQL backup', 'fail', `The last PostgreSQL backup failed: ${safe(pg.lastError)}`);
+    else if (!pg.newestVerifiedAt) add('database-backup', 'PostgreSQL backup', 'warn', 'No verified PostgreSQL backup yet. Take one in Settings › Server backups, then test a restore on a spare database.');
+    else if (input.now - Date.parse(pg.newestVerifiedAt) > 2 * 86_400_000) add('database-backup', 'PostgreSQL backup', 'warn', `The newest verified PostgreSQL backup is from ${new Date(pg.newestVerifiedAt).toISOString().slice(0, 16).replace('T', ' ')} UTC, more than two days ago.`);
+    else add('database-backup', 'PostgreSQL backup', 'ok', `${PLURAL(pg.count, 'backup')} on disk (newest verified ${new Date(pg.newestVerifiedAt).toISOString().slice(0, 16).replace('T', ' ')} UTC); the newest ${pg.keep} verified are kept.${pg.pendingRestore ? ' One is marked for restore.' : ''}`);
+    // The dump never holds the secret key or the chain anchors, so a backup alone cannot rebuild this server. This stays a warning until the operator has stored them elsewhere.
+    add('backup-keys', 'Key material for restore', 'warn', `Key material is not included in backups: the secret key and the two chain anchor files must be saved separately.${pg?.keyFilesMissing.length ? ` This server does not currently have: ${pg.keyFilesMissing.join(', ')}.` : ''} Without the original key a restored server cannot read its secrets or verify its audit log.`);
+  }
   return { ok: checks.every(c => c.status !== 'fail'), checkedAt: new Date(input.now).toISOString(), checks };
 }
