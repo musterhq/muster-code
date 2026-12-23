@@ -347,7 +347,7 @@ Boundaries:
 - Test: `packages/server/tests/hindsight-fake-1292.test.ts::SIMULATED Hindsight: the real-engine live suite (retain, recall, per-person privacy, organisation default, workspace override, revocation, secrets) passes against the fake engine over HTTP, which proves the harness and the suite are wired and the suite fails on a leak`
 - Environment: Real Muster client and live suite against a loopback fake engine.
 - Known gaps: This does not replace 11-1261A. The fake has no embeddings, no real extraction and no real reflect; a real Hindsight engine run of the same suite is still required.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/hindsight-fake-1292.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 4 passed, 0 failed, 0 skipped; commit 4f0730345c57ef6710c83c1fdf28488942620a62
 
 <a id="mus-spec-11-1292b"></a>
 #### MUS-SPEC-11-1292B: Reflect answers each person from their own bank only, the engine prompt and model never contain another person's note, and a removed member is refused (simulated Hindsight)
@@ -358,7 +358,7 @@ Boundaries:
 - Test: `packages/server/tests/hindsight-fake-1292.test.ts::SIMULATED Hindsight: reflect answers each person from their own bank only; the prompt the engine builds and the model it asks never contain another person's note, and a member removed from the workspace is refused`
 - Environment: Real Muster memory service and server policy against loopback fakes.
 - Known gaps: Retrieval quality is word overlap in the fake; whether a real engine could blend banks was not tested. Reflect is a write-class call in the server policy, so a removed member is told they lack write access.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/hindsight-fake-1292.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 4 passed, 0 failed, 0 skipped; commit 4f0730345c57ef6710c83c1fdf28488942620a62
 
 <a id="mus-spec-11-1292c"></a>
 #### MUS-SPEC-11-1292C: The organisation default and the workspace override decide before any request leaves; local-only and locked-off settings reach neither retain, recall nor reflect, and a person cannot widen them (simulated Hindsight)
@@ -369,7 +369,7 @@ Boundaries:
 - Test: `packages/server/tests/hindsight-fake-1292.test.ts::SIMULATED Hindsight: the organisation default and the workspace override decide before any request leaves; a local-only workspace and a locked-off organisation reach neither retain, recall nor reflect, and a person cannot widen what the workspace narrowed`
 - Environment: Real Muster memory policy against a loopback fake engine.
 - Known gaps: The admin screens that set these defaults were not driven here.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/hindsight-fake-1292.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 4 passed, 0 failed, 0 skipped; commit 4f0730345c57ef6710c83c1fdf28488942620a62
 
 <a id="mus-spec-11-1292d"></a>
 #### MUS-SPEC-11-1292D: Secrets are scrubbed before retain, an engine without a language model reports reflect as unavailable without leaking, and an outage never turns a refusal into an answer (simulated Hindsight)
@@ -380,4 +380,4 @@ Boundaries:
 - Test: `packages/server/tests/hindsight-fake-1292.test.ts::SIMULATED Hindsight: secrets are scrubbed before retain, an engine without a language model reports reflect as unavailable without leaking, and an engine outage never turns a refusal into an answer`
 - Environment: Real Muster memory service against a loopback fake engine.
 - Known gaps: Real engine error wording and retry behaviour were not observed.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/hindsight-fake-1292.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 4 passed, 0 failed, 0 skipped; commit 4f0730345c57ef6710c83c1fdf28488942620a62

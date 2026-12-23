@@ -1957,7 +1957,7 @@ An agent can hand a task to a child chat on any provider and model the user has 
 - Test: `packages/server/tests/connector-slack-sim-1290.test.ts::SIMULATED Slack Events API: only a correctly signed, fresh request wakes the routed agent; the reply goes back to the thread with the bot token`
 - Environment: Real server connector code and real signature check against a loopback fake Slack; in-memory secret store.
 - Known gaps: This is not Slack. Slack's own retry timing, rate limits, message formats beyond the fields the fake models, and workspace-level app permissions were not exercised. A real signed request from a real workspace is still needed before the pilot.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/connector-slack-sim-1290.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 5 passed, 0 failed, 0 skipped; commit 4f0730345c57ef6710c83c1fdf28488942620a62
 
 <a id="mus-spec-14-1290b"></a>
 #### MUS-SPEC-14-1290B: A redelivered Slack event, a message-plus-mention pair and a re-sent signed body each run one turn, and the dedupe survives a restart (simulated Slack)
@@ -1968,7 +1968,7 @@ An agent can hand a task to a child chat on any provider and model the user has 
 - Test: `packages/server/tests/connector-slack-sim-1290.test.ts::SIMULATED Slack: a redelivered event, the message-plus-mention pair and a re-sent signed body each run one turn, and the dedupe holds across a stop and start`
 - Environment: Real connector dedupe against a loopback fake Slack.
 - Known gaps: The fake redelivers on demand; real Slack's retry headers and timing were not observed.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/connector-slack-sim-1290.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 5 passed, 0 failed, 0 skipped; commit 4f0730345c57ef6710c83c1fdf28488942620a62
 
 <a id="mus-spec-14-1290c"></a>
 #### MUS-SPEC-14-1290C: A Slack event from a channel outside the route, a guest, an unlinked person, a person without write access, or the bot itself wakes nothing (simulated Slack)
@@ -1979,7 +1979,7 @@ An agent can hand a task to a child chat on any provider and model the user has 
 - Test: `packages/server/tests/connector-slack-sim-1290.test.ts::SIMULATED Slack scope: a channel outside the route, a guest, an unlinked person, a person without write access and the bot itself wake nothing`
 - Environment: Real connector scope mapping against a loopback fake Slack.
 - Known gaps: Slack's real user and channel directory (shared channels, Enterprise Grid, other kinds of guest) was not modelled.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/connector-slack-sim-1290.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 5 passed, 0 failed, 0 skipped; commit 4f0730345c57ef6710c83c1fdf28488942620a62
 
 <a id="mus-spec-14-1290d"></a>
 #### MUS-SPEC-14-1290D: Slack Socket Mode events are acknowledged and run once, a disconnect envelope reconnects, and a bad app token ends in "unauth" instead of a loop (simulated Slack)
@@ -1990,7 +1990,7 @@ An agent can hand a task to a child chat on any provider and model the user has 
 - Test: `packages/server/tests/connector-slack-sim-1290.test.ts::SIMULATED Slack Socket Mode: events are acknowledged and run once, a disconnect envelope reconnects, and a bad app token ends in "unauth", not a loop`
 - Environment: Real connector WebSocket client against a loopback fake Slack.
 - Known gaps: Real Slack rotates sockets on its own schedule and rate limits connections.open; neither was observed.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/connector-slack-sim-1290.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 5 passed, 0 failed, 0 skipped; commit 4f0730345c57ef6710c83c1fdf28488942620a62
 
 <a id="mus-spec-14-1290e"></a>
 #### MUS-SPEC-14-1290E: No Slack token or signing secret appears in any log, event, audit row, health record or posted message, and removing the connector stops delivery (simulated Slack)
@@ -2001,4 +2001,4 @@ An agent can hand a task to a child chat on any provider and model the user has 
 - Test: `packages/server/tests/connector-slack-sim-1290.test.ts::SIMULATED Slack: no bot token, app token or signing secret appears in any log, connector event, audit row, health record or posted message, and removing the connector stops delivery`
 - Environment: Real server logging and audit code against a loopback fake Slack.
 - Known gaps: Only the values the fake issued were searched for. Secrets held by a real Slack workspace and its audit log are outside this test. A connector wake into a PostgreSQL-hosted worker computer is unsupported by the server's turn runner (Connector execution is unsupported for PostgreSQL tasks) and is not covered.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/connector-slack-sim-1290.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 5 passed, 0 failed, 0 skipped; commit 4f0730345c57ef6710c83c1fdf28488942620a62

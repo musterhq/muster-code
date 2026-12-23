@@ -3524,7 +3524,7 @@ Boundaries:
 - Test: `packages/server/tests/tool-policy-fake-model-1291.test.ts::SIMULATED model route: a connector-woken run whose model asks to send, delete or call an unknown tool is refused by the server policy, reads the refusal, and still gets its read; a person gets all four (OpenAI and Anthropic wire)`
 - Environment: Real server turn runner and tool policy against a loopback fake model.
 - Known gaps: This is a script, not a model. How a real model reacts to a refusal (retry, argue, give up) was not observed; the policy is checked, not model behaviour. A hosted chat-only run has no host tools, so there is no ask or cross-device approval path here.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/tool-policy-fake-model-1291.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 3 passed, 0 failed, 0 skipped; commit 4f0730345c57ef6710c83c1fdf28488942620a62
 
 <a id="mus-spec-13-1291b"></a>
 #### MUS-SPEC-13-1291B: Every kind of unattended initiator is held to the same rule, a claim of "person" cannot lift it, and a scoped permit rule opens exactly one tool for exactly one kind (simulated model)
@@ -3535,7 +3535,7 @@ Boundaries:
 - Test: `packages/server/tests/tool-policy-fake-model-1291.test.ts::SIMULATED model route: every kind of unattended initiator (watch, worker, hand-off) is held to the same rule, a claim of "person" cannot lift it, and a scoped permit rule opens exactly one tool for exactly one kind`
 - Environment: Real server tool policy against a loopback fake model.
 - Known gaps: Same as 13-1291A: scripted calls, not a real model.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/tool-policy-fake-model-1291.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 3 passed, 0 failed, 0 skipped; commit 4f0730345c57ef6710c83c1fdf28488942620a62
 
 <a id="mus-spec-13-1291c"></a>
 #### MUS-SPEC-13-1291C: A model that names a person, another workspace, a credential or a host tool gets nothing, and a model route that rejects its key fails the run without leaking the key (simulated model)
@@ -3546,7 +3546,7 @@ Boundaries:
 - Test: `packages/server/tests/tool-policy-fake-model-1291.test.ts::SIMULATED model route: a model that names a person, another workspace, a credential or a host tool gets nothing, and a model route that rejects its key fails the run without leaking the key`
 - Environment: Real server turn runner against a loopback fake model.
 - Known gaps: Real providers' error bodies, quota messages and streaming interruptions differ from the fake's.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/tool-policy-fake-model-1291.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 3 passed, 0 failed, 0 skipped; commit 4f0730345c57ef6710c83c1fdf28488942620a62
 
 <a id="mus-spec-13-1293a"></a>
 #### MUS-SPEC-13-1293A: Desktop MCP OAuth: PKCE sign-in works, and a wrong state, an issuer mix-up, a denial, an expired code, an injected code and a replayed code each leave no grant (simulated OAuth issuer)
@@ -3557,7 +3557,7 @@ Boundaries:
 - Test: `packages/server/tests/mcp-oauth-fake-provider-1293.test.ts::SIMULATED OAuth issuer, desktop client: PKCE sign-in works, and a wrong state, an issuer mix-up, a denial, an expired code, an injected code and a replayed code each leave no grant`
 - Environment: Real desktop OAuth client against a loopback fake issuer.
 - Known gaps: This is not a real identity provider. Real issuers' consent screens, discovery quirks, dynamic registration limits and token lifetimes were not exercised.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/mcp-oauth-fake-provider-1293.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 4 passed, 0 failed, 0 skipped; commit 4f0730345c57ef6710c83c1fdf28488942620a62
 
 <a id="mus-spec-13-1293b"></a>
 #### MUS-SPEC-13-1293B: Desktop MCP OAuth: refresh tokens rotate, a stolen old one ends the grant, an outage keeps it, a downgrade never widens it, and revoking reaches the issuer (simulated OAuth issuer)
@@ -3568,7 +3568,7 @@ Boundaries:
 - Test: `packages/server/tests/mcp-oauth-fake-provider-1293.test.ts::SIMULATED OAuth issuer, desktop client: refresh tokens rotate, a stolen old one ends the grant instead of looping, an outage keeps it, a downgrade never widens, and revoking reaches the issuer`
 - Environment: Real desktop OAuth client against a loopback fake issuer.
 - Known gaps: The desktop client ignores the scope in a token response and does not send scope on refresh, so scope is enforced only at the resource.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/mcp-oauth-fake-provider-1293.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 4 passed, 0 failed, 0 skipped; commit 4f0730345c57ef6710c83c1fdf28488942620a62
 
 <a id="mus-spec-13-1293c"></a>
 #### MUS-SPEC-13-1293C: Hosted MCP OAuth broker: a state from another session or person, a wrong issuer, an expired state or code and an injected code connect nothing and are never retried (simulated OAuth issuer)
@@ -3579,7 +3579,7 @@ Boundaries:
 - Test: `packages/server/tests/mcp-oauth-fake-provider-1293.test.ts::SIMULATED OAuth issuer, hosted broker: a state from another session or person, a wrong issuer, an expired state or code and an injected code connect nothing and are never retried`
 - Environment: Real server broker against a loopback fake issuer.
 - Known gaps: A real issuer's redirect behaviour in a real browser was not driven.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/mcp-oauth-fake-provider-1293.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 4 passed, 0 failed, 0 skipped; commit 4f0730345c57ef6710c83c1fdf28488942620a62
 
 <a id="mus-spec-13-1293d"></a>
 #### MUS-SPEC-13-1293D: Hosted MCP OAuth broker: renewals rotate the refresh token, a stolen old one drops the grant and asks for a new sign-in, a downgrade narrows what is usable, and disconnecting revokes at the issuer (simulated OAuth issuer)
@@ -3590,7 +3590,7 @@ Boundaries:
 - Test: `packages/server/tests/mcp-oauth-fake-provider-1293.test.ts::SIMULATED OAuth issuer, hosted broker: renewals rotate the refresh token, a stolen old one drops the grant and asks for a new sign-in, a downgrade narrows what is usable, and disconnecting revokes at the issuer`
 - Environment: Real server broker against a loopback fake issuer.
 - Known gaps: Not a real identity provider; token lifetimes are the fake's.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/mcp-oauth-fake-provider-1293.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 4 passed, 0 failed, 0 skipped; commit 4f0730345c57ef6710c83c1fdf28488942620a62
 
 <a id="mus-spec-13-1294a"></a>
 #### MUS-SPEC-13-1294A: The simulated accessibility run starts only its own headless Chrome, and its checks fail on a page that is broken on purpose
@@ -3601,7 +3601,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/a11y-sim-1294.test.ts::Simulated accessibility run starts only its own headless Chrome and its checks fail on a page that is broken on purpose`
 - Environment: node:test, esbuild, headless Chrome over the DevTools protocol; skipped with a message when no headless shell exists.
 - Known gaps: Emulation is not an operating-system setting. The user's own browser and profile were never touched. This is not the packaged Electron app.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/a11y-sim-1294.test.ts (macOS 27.2); exit 0; 6 passed, 0 failed, 0 skipped; commit 4f0730345c57ef6710c83c1fdf28488942620a62
 
 <a id="mus-spec-13-1294b"></a>
 #### MUS-SPEC-13-1294B: Simulated zoom to 200% and 400% reflows every screen without sideways scrolling or clipped text
@@ -3612,7 +3612,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/a11y-sim-1294.test.ts::Simulated zoom to 200% and 400% reflows every screen without sideways scrolling or clipped text`
 - Environment: Headless Chrome, device-metrics zoom, real renderer CSS.
 - Known gaps: Device-metrics zoom, not browser-native zoom; Safari, phone browsers and the packaged app were not run. Only five screens were measured.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/a11y-sim-1294.test.ts (macOS 27.2); exit 0; 6 passed, 0 failed, 0 skipped; commit 4f0730345c57ef6710c83c1fdf28488942620a62
 
 <a id="mus-spec-13-1294c"></a>
 #### MUS-SPEC-13-1294C: Simulated keyboard walk shows a focus ring on every Tab stop in every emulated mode
@@ -3623,7 +3623,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/a11y-sim-1294.test.ts::Simulated keyboard walk shows a focus ring on every Tab stop in every emulated mode`
 - Environment: Headless Chrome with real key events; the first 40 stops per screen (80 on the control).
 - Known gaps: Ring contrast against each background was not measured. Browser-drawn "auto" rings are accepted as drawn. The packaged app, a screen reader and Windows High Contrast were not used.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/a11y-sim-1294.test.ts (macOS 27.2); exit 0; 6 passed, 0 failed, 0 skipped; commit 4f0730345c57ef6710c83c1fdf28488942620a62
 
 <a id="mus-spec-13-1294d"></a>
 #### MUS-SPEC-13-1294D: Simulated live preview can be dragged freely and resized from the keyboard in every emulated mode and zoom
@@ -3634,7 +3634,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/a11y-sim-1294.test.ts::Simulated live preview can be dragged freely and resized from the keyboard in every emulated mode and zoom`
 - Environment: Headless Chrome with real mouse and key events; stubbed frames.
 - Known gaps: Touch dragging, multi-monitor placement and real browser frames were not tried. At 400% zoom the preview covers most of a 320x200 window.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/a11y-sim-1294.test.ts (macOS 27.2); exit 0; 6 passed, 0 failed, 0 skipped; commit 4f0730345c57ef6710c83c1fdf28488942620a62
 
 <a id="mus-spec-13-1294e"></a>
 #### MUS-SPEC-13-1294E: Simulated reduced motion stops streaming fades and looping animations while normal motion still plays them
@@ -3645,7 +3645,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/a11y-sim-1294.test.ts::Simulated reduced motion stops streaming fades and looping animations while normal motion still plays them`
 - Environment: Headless Chrome with prefers-reduced-motion emulated.
 - Known gaps: Emulation is not the operating-system setting. The running sidebar spinner stops under reduced motion rather than slowing.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/a11y-sim-1294.test.ts (macOS 27.2); exit 0; 6 passed, 0 failed, 0 skipped; commit 4f0730345c57ef6710c83c1fdf28488942620a62
 
 <a id="mus-spec-13-1294f"></a>
 #### MUS-SPEC-13-1294F: Simulated forced colours show the four live preview states by shape and border, not by colour alone
@@ -3656,4 +3656,4 @@ Boundaries:
 - Test: `packages/agent-app/tests/a11y-sim-1294.test.ts::Simulated forced colours show the four live preview states by shape and border, not by colour alone`
 - Environment: Headless Chrome with forced-colors emulated.
 - Known gaps: Windows High Contrast themes and their system colours were not used; Chrome's emulated palette was.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/a11y-sim-1294.test.ts (macOS 27.2); exit 0; 6 passed, 0 failed, 0 skipped; commit 4f0730345c57ef6710c83c1fdf28488942620a62
