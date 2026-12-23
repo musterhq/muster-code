@@ -5,6 +5,7 @@ import type { HostedTasks } from './store/hosted-tasks.ts';
 import type { Principal } from './auth/accounts.ts';
 import { mergeStats, type HostedSink } from './store/hosted-read.ts';
 import { HOSTED_PACKET, type HandoffContext } from './store/hosted-handoff.ts';
+import { stillHidden } from './store/inbox-dismissals.ts';
 import { hostedBadge, hostedLedger, hostedList, hostedPart, hostedProjects, hostedSnapshot, hostedSpend, hostedUsage, type HostedWorkspace } from './hosted-workspace.ts';
 import type { DashboardData, LedgerView, WorkspaceBadge, WorkspaceList, WorkspaceSnapshot } from '../../agent-app/src/shared/domains/paperclip-protocol.ts';
 import type { UsageReport } from '../../agent-app/src/shared/model-catalog.ts';
@@ -61,6 +62,9 @@ async function workspaceView(store: HostedTasks, runtime: RuntimeHost, principal
   if (name === 'paperclip.ledger') return hostedLedger(base as LedgerView, await store.receipts(ids, 1000), typeof input.limit === 'number' ? Math.min(Math.max(input.limit, 1), 1000) : 200);
   if (name === 'paperclip.list') return hostedList(d, base as WorkspaceList, projects);
   const part = await hostedPart(d, projects);
+  // What this person dismissed stays hidden until the ticket changes; other people's Inboxes are not affected.
+  const hidden = new Map((await store.dismissedInbox(principal.user.id)).map(r => [r.id, r.at]));
+  if (hidden.size) part.inbox = part.inbox.filter(row => !(row.id.startsWith('task:') && stillHidden(row, hidden)));
   return name === 'paperclip.badge' ? hostedBadge(base as WorkspaceBadge, part) : hostedSnapshot(base as WorkspaceSnapshot, part, new Set(ids));
 }
 
@@ -97,6 +101,10 @@ export async function projectTaskCommand(store: HostedTasks | undefined, runtime
   const input = (raw ?? {}) as Record<string, unknown>;
   const sink = ctx.sink;
   if (store && WORKSPACE_VIEW.test(name)) return workspaceView(store, runtime, principal, name, raw, ctx);
+  if (store && name === 'paperclip.inbox.dismissed') {
+    const own = await runtime.invoke(name, raw as never) as { items: { id: string; at: string }[] };
+    return { ...own, items: [...own.items, ...await store.dismissedInbox(principal.user.id)] };
+  }
   if (name === 'project.stats' && (ctx.visible || store)) {
     const scoped = typeof input.projectId === 'string' ? input.projectId : undefined;
     if (!scoped || (store && await store.owns(scoped))) {

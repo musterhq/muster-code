@@ -13,6 +13,7 @@ import { hostedEvents, hostedStats, hostedTickets, readSchema, type HostedSink, 
 import { hostedCapacity, hostedFeed } from './hosted-work-read.ts';
 import { hostedActivity, hostedOutputs, hostedReceipts } from './hosted-receipts.ts';
 import { parseUsage, recordUsage, usageSchema } from './task-usage.ts';
+import { dismissInbox, dismissedInbox, inboxDismissalSchema, restoreInbox, ticketProject } from './inbox-dismissals.ts';
 import { receiptChainSchema, verifyReceiptChain, type ReceiptSigner } from './receipt-chain.ts';
 import { migrationSchema } from './task-migration.ts';
 import { handoffAck, handoffBuild, handoffLatest, handoffSchema, hostedActivityQuery, type HandoffContext } from './hosted-handoff.ts';
@@ -49,6 +50,7 @@ ${migrationSchema}
 ${workerSchema}
 ${usageSchema}
 ${receiptChainSchema}
+${inboxDismissalSchema}
 ${readSchema}
 ${handoffSchema}`;
 
@@ -87,6 +89,11 @@ export class HostedTasks {
   private receiptSigner: ReceiptSigner | null = null;
   /** Signs the receipt chain from now on (the server calls this once with a key derived from its secret). */
   setReceiptSigner(signer: ReceiptSigner | null) { this.receiptSigner = signer; }
+  /** The signed-in person's own hidden Inbox rows for hosted tickets (inbox-dismissals.ts). */
+  dismissInbox(userId: string, id: string, at: string) { return dismissInbox(this.pool, userId, id, at); }
+  restoreInbox(userId: string, id: string) { return restoreInbox(this.pool, userId, id); }
+  dismissedInbox(userId: string) { return dismissedInbox(this.pool, userId); }
+  ticketProject(taskId: string) { return ticketProject(this.pool, taskId); }
   /** Checks every worker usage report against the receipt chain (admin; see receipt-chain.ts). */
   verifyReceipts() { return verifyReceiptChain(this.pool, this.receiptSigner); }
   /** Admin report: cost per accepted outcome over every PostgreSQL project (see cost-outcomes.ts). */
