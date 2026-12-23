@@ -13,6 +13,7 @@ import { hostedEvents, hostedStats, hostedTickets, readSchema, type HostedSink, 
 import { hostedCapacity, hostedFeed } from './hosted-work-read.ts';
 import { hostedActivity, hostedOutputs, hostedReceipts } from './hosted-receipts.ts';
 import { parseUsage, recordUsage, usageSchema } from './task-usage.ts';
+import { alwaysOnSchema } from './hosted-always-on.ts';
 import { dismissInbox, dismissedInbox, inboxDismissalSchema, restoreInbox, ticketProject } from './inbox-dismissals.ts';
 import { access } from './task-access.ts';
 import { HostedOutputs, outputSchema } from './hosted-outputs.ts';
@@ -51,6 +52,7 @@ ${leaseSchema}
 ${migrationSchema}
 ${workerSchema}
 ${usageSchema}
+${alwaysOnSchema}
 ${receiptChainSchema}
 ${inboxDismissalSchema}
 ${outputSchema}
