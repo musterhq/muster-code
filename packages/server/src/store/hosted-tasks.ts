@@ -18,6 +18,7 @@ import { dismissInbox, dismissedInbox, inboxDismissalSchema, restoreInbox, ticke
 import { access } from './task-access.ts';
 import { HostedOutputs, outputSchema } from './hosted-outputs.ts';
 import { receiptChainSchema, verifyReceiptChain, type ReceiptSigner } from './receipt-chain.ts';
+import { noteDuplicate, RUN_COMMANDS, runControl, runControlSchema, setBudget, youOn } from './hosted-run-control.ts';
 import { migrationSchema } from './task-migration.ts';
 import { handoffAck, handoffBuild, handoffLatest, handoffSchema, hostedActivityQuery, type HandoffContext } from './hosted-handoff.ts';
 
@@ -57,12 +58,15 @@ ${receiptChainSchema}
 ${inboxDismissalSchema}
 ${outputSchema}
 ${readSchema}
-${handoffSchema}`;
+${handoffSchema}
+${runControlSchema}`;
 
 type Input = Record<string, unknown>;
 /** A board holds at most this many tickets; asking for them comes in pages of at most TASK_PAGE. */
 export const MAX_PROJECT_TASKS = 5000;
 export const TASK_PAGE = 1000;
+/** One request is split into at most this many tickets (the challenge ticket included). */
+export const MAX_FANOUT = 50;
 const changesMarker = 'Changes requested:';
 const bad = (message: string): never => { throw new PolicyError(message, 400, 'bad-input'); };
 const refuse = (): never => { throw new PolicyError('No project access.', 403, 'forbidden'); };
@@ -129,6 +133,8 @@ export class HostedTasks {
       catch { console.warn('A PostgreSQL task project remains pending enrollment.'); }
     }
   }
+  /** The project's monthly budget in dollars (null: none), as the claim query reads it. Idempotent. */
+  setBudget(project: string, usd: number | null) { return setBudget(this.pool,project,usd); }
   /** Archive and restore pause and resume the workers of a project this store owns. Idempotent. */
   async setPaused(project: string, paused: boolean) {
     await this.pool.query('UPDATE hosted_task_projects SET paused=$2 WHERE project_id=$1',[project,paused]);
@@ -217,6 +223,10 @@ export class HostedTasks {
           throw new PolicyError('The decision was saved but its audit entry was not written. Send the same request again.',503,'audit');
         }
       }
+    }
+    if (RUN_COMMANDS.has(command) && (result as { changed: boolean }).changed && sink?.control) {
+      const r = result as { cancelled: number; inFlight: number; restarted: number };
+      await sink.control({ projectId: project, actor: principal.user.id, action: command.slice('project.tasks.'.length) as 'pause', cancelled: r.cancelled, inFlight: r.inFlight, restarted: r.restarted });
     }
     if (out.changed) sink?.changed?.({ projectId: project, taskId: out.changed });
     return result;
@@ -311,8 +321,52 @@ async function execute(db: PoolClient, scope: [string,string], principal: Princi
     const activity = await activityOf(limit);
     if (command !== 'project.work') return activity;
     const dispatching = (await db.query(`SELECT task_id ${active} AND expires_at>clock_timestamp()`,scope)).rows.map(r=>r.task_id);
-    return { tasks:await list(), activity, dispatching, capacity:await hostedCapacity(db,scope) };
+    return { tasks:await list(), activity, dispatching, capacity:{ ...await hostedCapacity(db,scope), you:await youOn(db,scope[1],principal.user.id) } };
   }
+  // A lead splits one request into tickets: parts that may run side by side or after each other, and an optional independent challenge that waits for all of
+  // them. One transaction, so the whole split exists or none of it does; the same request id sent again returns the first split and creates nothing.
+  async function fanOut() {
+    fields(input,['projectId','requestId','title','acceptance','parts','review']);
+    const requestId = text(input.requestId), title = text(input.title,500);
+    const prior = (await db.query(`SELECT record, payload=$4::jsonb AS matches ${from} AND actor=$3 AND operation='project.tasks.fanOut' AND left(request_id,length($5)+1)=$5||':' ORDER BY (record->'request'->>'position')::int`,
+      [...scope,actor,input,requestId])).rows;
+    if (prior.length) {
+      if (prior.some(r=>!r.matches)) throw new PolicyError('Request ID already used.',409,'conflict');
+      await noteDuplicate(db,scope,actor,requestId,prior[0].record.id,command);
+      return { tickets:prior.map(r=>r.record as ProjectTaskView), replayed:true };
+    }
+    if (!Array.isArray(input.parts) || input.parts.length<1 || input.parts.length>MAX_FANOUT) return bad(`A request is split into 1 to ${MAX_FANOUT} tickets.`);
+    const review = input.review === undefined ? null : input.review as Input;
+    if (review !== null && (typeof review!=='object' || Array.isArray(review))) return bad('Invalid review ticket.');
+    const specs = (input.parts as Input[]).map((raw,i) => {
+      if (!raw || typeof raw!=='object' || Array.isArray(raw)) return bad('Invalid ticket in the split.');
+      fields(raw,['title','acceptance','owner','after','stage']);
+      const after = raw.after === undefined ? [] : Array.isArray(raw.after) && raw.after.every(n=>Number.isInteger(n) && (n as number)>=0 && (n as number)<i) ? [...new Set(raw.after as number[])] : bad('A ticket can only wait for tickets listed before it.');
+      return { title:text(raw.title,500), acceptance:raw.acceptance ? text(raw.acceptance,4000) : '', owner:raw.owner, after, stage:raw.stage===undefined ? undefined : text(raw.stage,60), role:'part' as const };
+    });
+    if (review) {
+      fields(review,['title','acceptance','owner','stage']);
+      specs.push({ title:text(review.title,500), acceptance:review.acceptance ? text(review.acceptance,4000) : '', owner:review.owner, after:specs.map((_,i)=>i), stage:review.stage===undefined ? 'Independent challenge' : text(review.stage,60), role:'challenge' as never });
+    }
+    const board = (await db.query(`SELECT count(*)::int AS n, COALESCE(max(seq),0) AS top FROM hosted_task_latest WHERE org_id=$1 AND project_id=$2`,scope)).rows[0];
+    if (board.n+specs.length>MAX_PROJECT_TASKS) throw new PolicyError(`This board is full (${MAX_PROJECT_TASKS} tickets). Close or move some before adding more.`,409,'conflict');
+    const first = (await db.query(`SELECT GREATEST($3::int,COALESCE((SELECT floor FROM hosted_task_seq_floor WHERE org_id=$1 AND project_id=$2),0))+1 AS seq`,[...scope,board.top])).rows[0].seq as number;
+    const by = principal.user.displayName || principal.user.username, now = new Date().toISOString(), ids = specs.map(()=>randomUUID()), made: ProjectTaskView[] = [];
+    for (const [i,spec] of specs.entries()) {
+      const deps = await dependencies(db,scope,ids[i]!,spec.after.map(n=>ids[n]!));
+      const record: ProjectTaskView = { id:ids[i]!, projectId, seq:first+i, title:spec.title, acceptance:spec.acceptance, state:'todo', status:'todo', revision:0, createdAt:now, updatedAt:now,
+        priority:2, owner:spec.owner === undefined ? {kind:'user',id:actor} : await assign(db,projectId,spec.owner), dependencies:deps, evidence:[], artifacts:[], attempts:[], verification:null,
+        permissionMode:null, budgetMinutes:null, blockedBy:null, parentId:null, ready:deps.length===0, verificationStale:false, waitingChatId:null,
+        request:{ id:requestId, title, by, position:i+1, total:specs.length, role:spec.role, ...(spec.stage ? {stage:spec.stage} : {}) } };
+      await db.query(`INSERT INTO hosted_task_history(org_id,project_id,task_id,revision,actor,request_id,operation,payload,record) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+        [...scope,record.id,0,actor,`${requestId}:${i}`,command,input,record]);
+      made.push(record);
+    }
+    out.changed = made[0]!.id;
+    return { tickets:made, replayed:false };
+  }
+  if (RUN_COMMANDS.has(command)) return runControl(db,scope,principal,command,input);
+  if (command === 'project.tasks.fanOut') return fanOut();
   const dispatch = command==='project.tasks.dispatch', verify = command==='project.tasks.verify';
   // Sending a reviewed task back for correction is a review decision: same human, independent reviewer rule.
   const reopen = command==='project.tasks.setState';
@@ -326,6 +380,7 @@ async function execute(db: PoolClient, scope: [string,string], principal: Princi
     AND actor=$3 AND request_id=$4`, [...scope,actor,requestId,command,input])).rows[0];
   if (receipt) {
     if (!receipt.matches) throw new PolicyError('Request ID already used.',409,'conflict');
+    await noteDuplicate(db,scope,actor,requestId,receipt.record.id,command);
     // A replay saved nothing and announces nothing; a decision is trailed again only if its first trail never landed (see run()).
     if (verify || reopen) out.decision = { kind: verify ? 'approved' : 'changes_requested', record: receipt.record };
     if (dispatch) {

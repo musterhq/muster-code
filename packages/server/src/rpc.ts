@@ -153,6 +153,8 @@ export async function dispatch(ctx: RpcContext, principal: Principal, command: u
       sink: {
         // Who accepted or sent back which ticket goes into the tamper-evident chain: ids and the decision, never the reviewer's note.
         decision: async d => { await ctx.audit.append({ actor: d.actor, action: 'project.task.decision', target: `task:${d.taskId}`, detail: { projectId: d.projectId, revision: d.revision, decision: d.decision } }); },
+        // Who paused, resumed, cancelled or restarted a project's work: ids and counts, never ticket text.
+        control: async c => { await ctx.audit.append({ actor: c.actor, action: `project.work.${c.action}`, target: `project:${c.projectId}`, detail: { cancelled: c.cancelled, inFlight: c.inFlight, restarted: c.restarted } }); },
         changed: c => { try { ctx.publish?.({ type: 'projectChanged', projectId: c.projectId, taskId: c.taskId }); } catch { /* a push that fails never fails a saved change */ } },
       } })));
   // The runtime may have taken a while: the person who asked must still be who they were, with access to what they asked for. Checked before this

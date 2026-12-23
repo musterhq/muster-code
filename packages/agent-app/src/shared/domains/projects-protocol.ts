@@ -30,8 +30,12 @@ export type AttemptStatus = 'running' | 'completed' | 'failed' | 'interrupted' |
 export interface TaskAttempt { id: string; chatId: string; runId: string | null; trigger: 'user' | 'scheduler' | 'coordinator'; startedAt: string; endedAt: string | null; status: AttemptStatus; contextVersion: number | null; error?: string }
 export type VerificationKind = 'tests' | 'review' | 'manual';
 export interface TaskVerification { kind: VerificationKind; command?: string; commitSha?: string; folderId?: string; reviewer?: string; notes: string; verifiedAt: string }
+/** One request split into tickets. `stage` is the name the lead gave the step; `role` is `challenge` for the independent challenge that waits for every other part. */
+export interface TaskRequest { id: string; title: string; by: string; position: number; total: number; role: 'part' | 'challenge'; stage?: string }
 export interface ProjectTaskRecord {
   id: string; projectId: string; title: string; status: LegacyTaskStatus; state: TaskState; dependencies: string[]; acceptance: string; evidence: string[];
+  /** Set on the tickets a lead made by splitting one request (project.tasks.fanOut): the request, who split it and where this ticket sits in the split. */
+  request?: TaskRequest;
   runChatId?: string; runRequestId?: string; runError?: string; revision: number; createdAt: string; updatedAt: string;
   owner: TaskOwner; priority: TaskPriority; artifacts: string[]; attempts: TaskAttempt[]; verification: TaskVerification | null;
   /** Most access a run of this task may get; the dispatch clamps it to the Project's permission mode. Null inherits the Project's. */
@@ -93,10 +97,19 @@ export interface HostedCapacity {
   /** Accepted tickets whose lease ran out: the worker is lost and a person must send the ticket back. */
   lost: { taskId: string; title: string; worker: string | null; expiredAt: string }[];
   /** Ready tickets owned by a worker that nothing holds yet, and why they wait. */
-  waiting: number; waitingFor: 'paused' | 'no-worker' | 'capacity' | 'worker' | null; paused: boolean;
+  waiting: number; waitingFor: 'paused' | 'budget' | 'no-worker' | 'capacity' | 'worker' | null;
+  /** Nothing new is claimed: the project is archived, paused by its owner (`runPaused`) or past its monthly budget. */
+  paused: boolean; runPaused: boolean;
+  /** The monthly budget (set in the project's settings) against what workers reported since the first of the month, UTC. */
+  budget: { limitUsd: number | null; usedUsd: number; reached: boolean; since: string };
+  /** What the spend bought: tickets a person approved, and what each cost. `wastedUsd` is spend on runs that were sent back or lost. */
+  outcome: { accepted: number; costPerAcceptedUsd: number | null; loadedCostPerAcceptedUsd: number | null; wastedUsd: number; pendingUsd: number; sentBackTickets: number; crashedTickets: number };
   /** Everything workers reported spending on the project's tickets. `synthetic` is true when any of it came from a test worker: no bill exists for that part. */
   cost: { usd: number; synthetic: boolean };
+  /** What the signed-in person may do here. Only decides which buttons appear: the server checks every command again. */
+  you?: { canControl: boolean; canEdit: boolean };
 }
+export interface RunControlResult { state: 'running' | 'paused'; changed: boolean; cancelled: number; inFlight: number; restarted: number }
 export interface ProjectWorkState {
   tasks: BoundedList<ProjectTaskView>; decisions: BoundedList<ProjectDecision>; activity: BoundedList<ProjectActivity>;
   scheduler: SchedulerSettings; instructions: ProjectInstructions; context: ContextSummary; coordinator: CoordinatorState;
@@ -141,6 +154,13 @@ export interface ProjectsCommands extends ProjectTeamCommands, ProjectGovernance
   'project.team.message': { input:{projectId:string;chatId:string;requestId:string;memberIds:string[];text:string};output:{tasks:string[]} };
   'project.team.launch': { input: {projectId:string; requestId:string; title:string; leadId:string; assignments:{memberId:string; title:string}[]}; output: {parent:string; children:string[]} };
   'project.tasks.add': { input: { projectId: string; title: string; acceptance: string; dependencies: string[]; owner?: TaskOwner; priority?: TaskPriority; permissionMode?: ChatPermissionMode | null; budgetMinutes?: number | null; parentId?: string | null; actor?: 'import' }; output: ProjectTaskView };
+  /** Tickets stored on the server only. Pause stops new claims; cancel also stops every ticket nothing holds; restart brings the cancelled ones back. Owner only. */
+  'project.tasks.pause': { input: { projectId: string; requestId: string }; output: RunControlResult };
+  'project.tasks.resume': { input: { projectId: string; requestId: string }; output: RunControlResult };
+  'project.tasks.cancel': { input: { projectId: string; requestId: string }; output: RunControlResult };
+  'project.tasks.restart': { input: { projectId: string; requestId: string }; output: RunControlResult };
+  /** Tickets stored on the server only: a lead splits one request into tickets (parts that wait for earlier parts, then an optional independent challenge that waits for all of them). */
+  'project.tasks.fanOut': { input: { projectId: string; requestId: string; title: string; acceptance?: string; parts: { title: string; acceptance?: string; owner?: TaskOwner; after?: number[]; stage?: string }[]; review?: { title: string; acceptance?: string; owner?: TaskOwner; stage?: string } }; output: { tickets: ProjectTaskView[]; replayed: boolean } };
   /** Dashboard aggregates over the last `days` days (default 14), bucketed by the caller's UTC offset. Read-only. */
   /** `projectId`: one project's tasks, runs and activity (its Dashboard tab); omitted, every project. */
   'project.stats': { input: { days?: number; utcOffsetMinutes?: number; activityLimit?: number; projectId?: string }; output: ProjectStats };
@@ -177,7 +197,7 @@ export interface ProjectsCommands extends ProjectTeamCommands, ProjectGovernance
 }
 export type ProjectsEvent = never;
 export const PROJECTS_COMMANDS = { ...PROJECT_TEAM_COMMANDS, ...PROJECT_GOVERNANCE_COMMANDS, ...AGENT_TOOLS_COMMANDS, 'project.list': true, 'project.update': true, 'project.linkFolder': true, 'project.unlinkFolder': true, 'project.preview': true, 'project.archive': true, 'project.restore': true, 'project.delete': true,
-  'project.work': true, 'project.tasks.get': true, 'project.origin.get': true, 'project.team.lead':true,'project.team.lead.set':true,'project.team.message': true, 'project.team.launch': true, 'project.tasks.add': true, 'project.stats': true, 'project.tasks.edit': true, 'project.tasks.delete': true, 'project.tasks.setState': true, 'project.tasks.verify': true, 'project.tasks.dispatch': true,
+  'project.work': true, 'project.tasks.get': true, 'project.origin.get': true, 'project.team.lead':true,'project.team.lead.set':true,'project.team.message': true, 'project.team.launch': true, 'project.tasks.add': true, 'project.stats': true, 'project.tasks.edit': true, 'project.tasks.delete': true, 'project.tasks.setState': true, 'project.tasks.verify': true, 'project.tasks.dispatch': true, 'project.tasks.pause': true, 'project.tasks.resume': true, 'project.tasks.cancel': true, 'project.tasks.restart': true, 'project.tasks.fanOut': true,
   'project.decisions.add': true, 'project.decisions.edit': true, 'project.decisions.replace': true, 'project.instructions.set': true, 'project.scheduler.set': true,
   'project.coordinator.start': true, 'project.coordinator.apply': true, 'project.coordinator.dismiss': true,
   'project.sources.list': true, 'project.sources.save': true, 'project.sources.remove': true, 'project.handoff.build': true, 'project.handoff.latest': true, 'project.handoff.ack': true, 'project.events': true } as const satisfies Record<keyof ProjectsCommands, true>;
