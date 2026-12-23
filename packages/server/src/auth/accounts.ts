@@ -33,11 +33,14 @@ export function validateUsername(value: unknown): string {
 
 const PENDING_REMOVALS_KEY = 'removal.pending';
 
+/** Failed sign-ins one address may make in a window before it is locked for everybody. An account locks after five; an office, VPN or proxy shares one address among many people, so a few typos must not lock them all. */
+const ADDRESS_FAILURES = 100;
+
 export class Accounts extends EventEmitter {
   readonly limiter: LoginRateLimiter;
   constructor(private readonly store: ServerStore, private readonly audit: AuditLog, options: { limiter?: LoginRateLimiter; now?: () => number } = {}) {
     super();
-    this.limiter = options.limiter ?? new LoginRateLimiter();
+    this.limiter = options.limiter ?? new LoginRateLimiter({ max: 5, windowMs: 15 * 60_000, lockMs: 60_000, maxFor: key => key.startsWith('ip:') ? ADDRESS_FAILURES : 5 });
     this.now = options.now ?? Date.now;
   }
   private readonly now: () => number;

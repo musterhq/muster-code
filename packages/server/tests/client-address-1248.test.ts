@@ -55,10 +55,10 @@ async function boot(t: TestContext, trustProxy: boolean) {
 // Spec: MUS-SPEC-13-1248E (docs/spec/clauses/13-muster-server.md#mus-spec-13-1248e)
 test('Behind a trusted proxy a caller cannot rotate a made-up X-Forwarded-For to escape the login lock; without trust-proxy the header changes nothing', async t => {
   const trusted = await boot(t, true), codes: number[] = [];
-  for (let n = 0; n < 9; n++) codes.push(await trusted(n));
-  assert.deepEqual(codes.slice(0, 5), [401, 401, 401, 401, 401]);
-  assert.ok(codes.slice(5).every(c => c === 429), `the address the proxy saw is locked after five failures, whatever the caller wrote on the left: ${codes}`);
+  for (let n = 0; n < 104; n++) codes.push(await trusted(n));
+  assert.ok(codes.slice(0, 100).every(c => c === 401), 'failures up to the address allowance are answered normally');
+  assert.ok(codes.slice(100).every(c => c === 429), `the address the proxy saw is locked after the allowance, whatever the caller wrote on the left: ${codes.slice(95)}`);
   const plain = await boot(t, false), plainCodes: number[] = [];
-  for (let n = 0; n < 8; n++) plainCodes.push(await plain(n));
-  assert.deepEqual(plainCodes, [401, 401, 401, 401, 401, 429, 429, 429], 'untrusted: the peer is what locks');
+  for (let n = 0; n < 103; n++) plainCodes.push(await plain(n));
+  assert.ok(plainCodes.slice(0, 100).every(c => c === 401) && plainCodes.slice(100).every(c => c === 429), 'untrusted: the peer is what locks, after the same allowance');
 });

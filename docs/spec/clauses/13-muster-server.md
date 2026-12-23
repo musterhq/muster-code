@@ -168,6 +168,8 @@ Boundaries:
 | [MUS-SPEC-13-1248C](13-muster-server.md#mus-spec-13-1248c) | X-Forwarded-For counts only with an explicit trust-proxy and a loopback peer, from the entry our own proxy added. | [`The client address: X-Forwarded-For counts only when trust-proxy is set and the peer is loopback, and only the entries our own proxies added`](../../../packages/server/tests/client-address-1248.test.ts) |
 | [MUS-SPEC-13-1248E](13-muster-server.md#mus-spec-13-1248e) | Behind a trusted proxy a made-up left entry cannot escape the login lock; without trust-proxy the header changes nothing. | [`Behind a trusted proxy a caller cannot rotate a made-up X-Forwarded-For to escape the login lock; without trust-proxy the header changes nothing`](../../../packages/server/tests/client-address-1248.test.ts) |
 | [MUS-SPEC-13-1248D](13-muster-server.md#mus-spec-13-1248d) | A restore closes every open invitation, for people and for agents. | [`Restore: every open invitation (people and agents) is closed, a used or withdrawn one is left alone, and the command line counts them`](../../../packages/server/tests/pg-backup.test.ts) |
+| [MUS-SPEC-13-1250A](13-muster-server.md#mus-spec-13-1250a) | One person's wrong passwords lock that account only; the shared office address is locked only by a flood (100 failures in 15 minutes), so everyone else can still sign in. | [`Login lock: five wrong passwords lock that account, not the address; a different person, and the administrator, still sign in from the same address; a flood across many accounts still locks the address`](../../../packages/server/tests/login-lock-shared-address-1250.test.ts) |
+| [MUS-SPEC-13-1250B](13-muster-server.md#mus-spec-13-1250b) | The server status counts people, not the service accounts of workers. | [`Server status counts people only: worker service accounts are not people`](../../../packages/server/tests/login-lock-shared-address-1250.test.ts) |
 | [MUS-SPEC-13-1077A](13-muster-server.md#mus-spec-13-1077a) | hosted setup reflects workspace access, provider readiness and organisation memory (#1077). | [`admins review setup and change optional team controls`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
 | [MUS-SPEC-13-1077B](13-muster-server.md#mus-spec-13-1077b) | employees can send without configuring a model (#1077). | [`members send with the default when policy is unavailable`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
 | [MUS-SPEC-13-1077C](13-muster-server.md#mus-spec-13-1077c) | the team policy follows the server without polling and never crosses people (#1077). | [`policy follows server events, focus and the signed-in person without polling`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
@@ -1947,9 +1949,31 @@ Boundaries:
 #### MUS-SPEC-13-1248E: A caller cannot rotate X-Forwarded-For to escape the login lock (server)
 
 - Precondition: A real MusterServer on SQLite, once with `--trust-proxy` and once without.
-- Action: Send nine (eight) failed logins for different account names, each with a different made-up left entry in X-Forwarded-For and the same right entry.
-- Expected result: With trust-proxy the first five get 401 and the rest 429: the address the proxy saw is locked, whatever the caller wrote. Without trust-proxy the header is ignored and the peer address locks in the same way.
+- Action: Send 104 (103) failed logins for different account names, each with a different made-up left entry in X-Forwarded-For and the same right entry.
+- Expected result: With trust-proxy the first 100 get 401 and the rest 429 (the address allowance of 13-1250A): the address the proxy saw is locked, whatever the caller wrote. Without trust-proxy the header is ignored and the peer address locks in the same way, after the same 100.
 - Test: `packages/server/tests/client-address-1248.test.ts::Behind a trusted proxy a caller cannot rotate a made-up X-Forwarded-For to escape the login lock; without trust-proxy the header changes nothing`
 - Environment: Real MusterServer over loopback HTTP on SQLite. Checked to fail when the left entry is used.
 - Known gaps: As 13-1248C: no real proxy is run, and the lock is per process.
-- Evidence: local; tests/client-address-1248.test.ts; exit 0; 2 passed, 0 failed, 0 skipped; commit 4e31ea68e9a7912b4189e3d28de29e5f3ef98b00
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1250a"></a>
+#### MUS-SPEC-13-1250A: One person's wrong passwords do not lock everyone at the same address (server)
+
+- Precondition: A real MusterServer on SQLite with an owner and two more people; everyone signs in from one address (an office, a VPN or a proxy).
+- Action: One person types five wrong passwords. Then a second person and the administrator sign in with the right password from the same address. Then 104 wrong passwords are sent for 104 different account names from that address.
+- Expected result: The first account answers 401 five times, then 429 with Retry-After, even for its right password. The second person and the administrator still get 200. The flood of different names answers 401 up to the address allowance (100 failures in 15 minutes) and 429 after it, and the second person then gets 429 too: a flood is still shed.
+- Test: `packages/server/tests/login-lock-shared-address-1250.test.ts::Login lock: five wrong passwords lock that account, not the address; a different person, and the administrator, still sign in from the same address; a flood across many accounts still locks the address`
+- Environment: Real MusterServer over loopback HTTP on SQLite. Found by a 160-account pilot: five failed sign-ins from one address locked every account at that address, the administrator included.
+- Known gaps: The lock is in memory and per process. The address allowance is fixed at 100 in 15 minutes.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1250b"></a>
+#### MUS-SPEC-13-1250B: The server status counts people, not worker accounts (server)
+
+- Precondition: A real MusterServer on SQLite with one owner, one member and two worker service accounts (auth provider "worker", one active, one disabled).
+- Action: Read the status the command line and the status RPC use.
+- Expected result: `users.total` is 2 and `users.active` is 2: the worker accounts are not counted.
+- Test: `packages/server/tests/login-lock-shared-address-1250.test.ts::Server status counts people only: worker service accounts are not people`
+- Environment: Real MusterServer on SQLite. Found by a 160-account pilot: 151 people plus 9 workers showed as 160 active.
+- Known gaps: Workers are listed by `worker list`; the status shows no worker count.
+- Evidence: UNVERIFIED
