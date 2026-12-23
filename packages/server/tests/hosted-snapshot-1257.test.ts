@@ -129,7 +129,9 @@ test('Hosted Roster: two workers with the same name are told apart by the ticket
   if (skip(t)) return;
   const { w, make } = await fixture(t);
   const s = await make('Quarterly close');
-  const twin = await w.createWorker('quarterly-runner-1', [s.projectId], { maxActive: 2, synthetic: true });
+  // New computers can no longer share a name (13-1268A); one created before that rule is what this checks, so the name is set directly.
+  const twin = await w.createWorker('quarterly-runner-2', [s.projectId], { maxActive: 2, synthetic: true });
+  await w.db.query(`UPDATE hosted_workers SET name='quarterly-runner-1' WHERE id=$1`, [twin.worker.id]);
   const ticket = await s.add('Post accruals');
   const lease = await s.claim(); await s.accept(lease); await s.expire(ticket.id);
 
@@ -166,7 +168,7 @@ test('Hosted receipts: the Ledger and the project cost report carry what workers
   assert.equal(entry(k.two.id).outcome, 'completed');
   assert.equal(entry(k.four.id).outcome, 'running');
   assert.equal(entry(k.three.id).outcome, 'interrupted', 'the silent worker reported usage but never finished');
-  assert.equal(entry(k.one.id).hash, null, 'hosted receipts are not part of the desktop hash chain and do not pretend to be');
+  assert.match(entry(k.one.id).hash ?? '', /^[0-9a-f]{64}$/, 'a hosted receipt carries its link in the server receipt chain (see 13-1269A)');
   assert.equal(entry(k.one.id).chatId, null);
   assert.deepEqual(mine.map(e => e.endedAt), [...mine.map(e => e.endedAt)].sort().reverse(), 'newest first');
   assert.equal(ledger.chain.ok, true);

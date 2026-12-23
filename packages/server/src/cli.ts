@@ -16,6 +16,8 @@ import { publicUser } from './auth/accounts.ts';
 import { openServerStore } from './store/sqlite.ts';
 import { databaseLocation, cleanOrgName, defaultConfig, DEFAULT_PORT, isLoopback, paths, readConfig, resolveDataDir, validateBind, writeConfig, type ServerConfig } from './config.ts';
 import { verifyLedger } from './cost.ts';
+import { AuditLog, openAuditLog } from './audit.ts';
+import { loadSecretKey } from './secret-box.ts';
 import { backupDatabase, BackupError, restoreDatabase } from './store/pg-backup.ts';
 import { renderOutcomes, type OutcomeReport } from './store/cost-outcomes.ts';
 import { parseDuration } from './auth/tokens.ts';
@@ -32,7 +34,7 @@ import { VERSION } from './version.ts';
 
 export class UsageError extends Error {}
 export interface Parsed { cmd: string[]; flags: Map<string, string[]>; bools: Set<string> }
-const BOOL_FLAGS = new Set(['version', 'json', 'detach', 'dry-run', 'trust-proxy', 'help', 'password-stdin', 'yes', 'disable', 'once', 'synthetic']);
+const BOOL_FLAGS = new Set(['version', 'json', 'detach', 'dry-run', 'trust-proxy', 'help', 'password-stdin', 'yes', 'disable', 'once', 'synthetic', 'all']);
 
 export function parseArgs(argv: string[]): Parsed {
   const cmd: string[] = [], flags = new Map<string, string[]>(), bools = new Set<string>();
@@ -74,7 +76,7 @@ People and access
   users list | role <user> <role> | revoke <user> | restore <user> | reset-password <user> [--password-stdin]
         grant <user> --project <id> [--role owner|editor|viewer] | ungrant <user> --project <id>
   token create [--user U] [--name N] [--ttl 90d|never] | list | revoke <id>
-  worker create --name N --project ID[,ID] [--ttl 30d] [--max-active 1] [--synthetic] | list | revoke|pause|resume <id>
+  worker create --name N --project ID[,ID] [--ttl 30d] [--max-active 1] [--synthetic] | list [--limit N] [--all] | revoke|pause|resume <id>
   worker run --server URL --command /abs/program [--arg A] [--state-dir D] [--lanes 1] [--once]   (credential: MUSTER_WORKER_TOKEN or --token-file)
 
 Connectors (several instances per type)
@@ -123,6 +125,22 @@ export const out = (human: string, data: unknown) => { process.stdout.write(JSON
 /** A revoked or expired worker is not "active": the stored status only says active or paused, so the list shows what actually stops it. */
 export function workerRows(list: Array<Record<string, unknown>>, now = Date.now()): Array<Record<string, unknown>> {
   return list.map(w => ({ ...w, status: w.revokedAt ? 'revoked' : typeof w.expiresAt === 'string' && Date.parse(w.expiresAt) <= now ? 'expired' : w.status }));
+}
+/** Every worker, a page at a time (the server hands out at most 500 per page). `--limit N` stops at N and says whether more exist; `--all` is the default and kept for scripts. */
+export async function fetchWorkers(call: (command: string, input: Record<string, unknown>) => Promise<unknown>, p: Parsed): Promise<{ rows: Array<Record<string, unknown>>; truncated: boolean }> {
+  const raw = flag(p, 'limit');
+  const cap = raw === undefined ? Infinity : /^\d+$/.test(raw) && Number(raw) >= 1 ? Number(raw) : (() => { throw new UsageError('--limit must be a whole number of 1 or more.'); })();
+  const rows: Array<Record<string, unknown>> = [];
+  let after: string | undefined;
+  for (;;) {
+    const size = Math.min(500, Number.isFinite(cap) ? cap - rows.length + 1 : 500);
+    const page = await call('server.workers.list', { limit: size, ...(after ? { after } : {}) }) as Array<Record<string, unknown>>;
+    rows.push(...page);
+    if (page.length < size || !page.length) break;
+    if (rows.length > cap) break;
+    after = String(page[page.length - 1]!.id);
+  }
+  return { rows: rows.slice(0, Number.isFinite(cap) ? cap : rows.length), truncated: rows.length > cap };
 }
 export function table(rows: Array<Record<string, unknown>>, columns: string[]): string {
   if (!rows.length) return '(none)';
@@ -388,8 +406,8 @@ async function cmdDoctor(dataDir: string) {
     try {
       const exec = await executor(dataDir);
       try {
-        const audit = await exec.call('server.audit.verify') as { ok: boolean; entries: number; brokenAt: number | null };
-        add('audit chain', audit.ok ? 'ok' : 'fail', audit.ok ? `${audit.entries} entries verified` : `broken at entry ${audit.brokenAt}`);
+        const audit = await exec.call('server.audit.verify') as { ok: boolean; entries: number; brokenAt: number | null; receipts?: { ok: boolean; brokenAt: number | null; reason?: string } | null };
+        add('audit chain', audit.ok ? 'ok' : 'fail', audit.ok ? `${audit.entries} entries verified` : audit.receipts && !audit.receipts.ok ? `receipt chain broken${audit.receipts.reason ? `: ${audit.receipts.reason}` : ''}` : `broken at entry ${audit.brokenAt}`);
         const connectors = await exec.call('server.connectors.list') as Array<{ name: string; type: string; available: boolean; enabled: boolean; secrets: Record<string, boolean>; health: { state: string; lastError: string | null } | null }>;
         for (const c of connectors) {
           const missing = Object.entries(c.secrets).filter(([n, ok]) => !ok && n !== 'webhookSecret').map(([n]) => n);
@@ -457,7 +475,12 @@ async function cmdRestore(p: Parsed, dataDir: string) {
   }
   const config = readConfig(pt)!;
   if (config.database !== 'postgres') throw new UsageError('This data directory is configured for SQLite. Restore into a data directory configured for PostgreSQL (set MUSTER_SERVER_DATABASE_URL).');
-  const report = await restoreDatabase(databaseLocation(pt, config), from, { keepSessions: p.bools.has('keep-sessions') });
+  const report = await restoreDatabase(databaseLocation(pt, config), from, { keepSessions: p.bools.has('keep-sessions'), openAudit: store => {
+    // A signed audit log can only be checked with the server's own key. A target that does not have it yet can still restore an older, plain log.
+    let secret: Buffer | null = null;
+    try { secret = loadSecretKey(pt.key, process.env, false).key; } catch { /* no key here */ }
+    return secret ? openAuditLog(store, pt, secret) : new AuditLog(store);
+  } });
   const restored: string[] = [];
   const runtimeBackup = join(from, 'runtime');
   if (existsSync(runtimeBackup)) {
@@ -517,7 +540,7 @@ async function cmdAdmin(p: Parsed, dataDir: string) {
           const r = await call('server.workers.create', { name: flag(p, 'name'), projectIds: flagList(p, 'project'), ttl: flag(p, 'ttl') ?? '30d', maxActive: Number(flag(p, 'max-active') ?? 1), ...(p.bools.has('synthetic') ? { synthetic: true } : {}) }) as { token: string; worker: { id: string; expiresAt: string } };
           return out(`${r.token}\n\nShown once. Worker ${r.worker.id} expires ${r.worker.expiresAt}. Give it to the worker as MUSTER_WORKER_TOKEN (or a 0600 --token-file).`, r);
         }
-        if (!sub || sub === 'list') { const list = await call('server.workers.list', {}) as Array<Record<string, unknown>>; return out(table(workerRows(list), ['id', 'name', 'status', 'projectIds', 'maxActive', 'prefix', 'expiresAt', 'revokedAt', 'lastSeen']), list); }
+        if (!sub || sub === 'list') { const { rows: list, truncated } = await fetchWorkers(call, p); return out(table(workerRows(list), ['id', 'name', 'status', 'projectIds', 'maxActive', 'prefix', 'expiresAt', 'revokedAt', 'lastSeen']) + (truncated ? `\n(first ${list.length} shown; leave out --limit to list every worker)` : ''), list); }
         if (sub === 'revoke' || sub === 'pause' || sub === 'resume') { if (!rest[0]) throw new UsageError(`Usage: worker ${sub} <id>`); await call(`server.workers.${sub}`, { id: rest[0] }); return out(`Worker ${rest[0]}: ${sub} done.`, { ok: true }); }
         throw new UsageError(`Unknown: worker ${sub}`);
       }
@@ -608,10 +631,11 @@ async function cmdAdmin(p: Parsed, dataDir: string) {
       }
       case 'audit': {
         if (!sub || sub === 'verify') {
-          const a = await call('server.audit.verify') as { ok: boolean; entries: number; brokenAt: number | null; head: string };
+          const a = await call('server.audit.verify') as { ok: boolean; entries: number; brokenAt: number | null; head: string; keyed?: number; legacy?: number; reason?: string; audit?: { ok: boolean }; receipts?: { ok: boolean; entries: number; brokenAt: number | null; head: string; keyed: number; legacy: number; reason?: string } | null };
           const l = verifyLedger(paths(dataDir).runtime);
           if (!a.ok || !l.ok) process.exitCode = 1;
-          return out([`Server audit chain: ${a.ok ? 'ok' : `BROKEN at entry ${a.brokenAt}`} (${a.entries} entries, head ${a.head.slice(0, 16)}…)`, `Turn ledger chain:  ${l.ok ? 'ok' : `BROKEN at entry ${l.brokenAt}`} (${l.entries} entries, head ${l.head.slice(0, 16)}…)`].join('\n'), { ok: a.ok && l.ok, audit: a, ledger: l });
+          const chainOk = a.audit?.ok ?? a.ok, r = a.receipts;
+          return out([`Server audit chain: ${chainOk ? 'ok' : `BROKEN at entry ${a.brokenAt}${a.reason ? ` — ${a.reason}` : ''}`} (${a.entries} entries${a.keyed !== undefined ? `, ${a.keyed} signed${a.legacy ? `, ${a.legacy} from before signing` : ''}` : ''}, head ${a.head.slice(0, 16)}…)`, ...(r ? [`Worker receipts:    ${r.ok ? 'ok' : `BROKEN${r.brokenAt !== null ? ` at receipt link ${r.brokenAt}` : ''}${r.reason ? ` — ${r.reason}` : ''}`} (${r.entries} receipts${r.keyed ? `, ${r.keyed} signed` : ''}${r.legacy ? `, ${r.legacy} from before the chain` : ''}, head ${r.head.slice(0, 16)}…)`] : []), `Turn ledger chain:  ${l.ok ? 'ok' : `BROKEN at entry ${l.brokenAt}`} (${l.entries} entries, head ${l.head.slice(0, 16)}…)`].join('\n'), { ok: a.ok && l.ok, audit: a, ledger: l });
         }
         if (sub === 'list') { const rows = await call('server.audit.list', { limit: Number(flag(p, 'limit') ?? 50) }) as Array<Record<string, unknown>>; return out(table(rows, ['seq', 'at', 'actor', 'action', 'target', 'detail']), rows); }
         throw new UsageError(`Unknown: audit ${sub}`);

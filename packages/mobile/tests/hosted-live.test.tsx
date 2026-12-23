@@ -35,7 +35,7 @@ function environment(){
   appTo:async(next:string)=>{app=next;appListeners.forEach(l=>l(next));await flush();}};
 }
 
-// Spec: MUS-SPEC-13-1270A (docs/spec/clauses/13-muster-server.md#mus-spec-13-1270a)
+// Spec: MUS-SPEC-13-1273A (docs/spec/clauses/13-muster-server.md#mus-spec-13-1273a)
 test('the hosted events connection starts with a signed-in foreground session and stops in the background or on sign-out',async()=>{
  const live=environment();
  const stop=watchHostedLive(live.env);
@@ -53,7 +53,7 @@ test('the hosted events connection starts with a signed-in foreground session an
  expect(live.log.at(-1)).toBe('stop');
 });
 
-// Spec: MUS-SPEC-13-1270B (docs/spec/clauses/13-muster-server.md#mus-spec-13-1270b)
+// Spec: MUS-SPEC-13-1273B (docs/spec/clauses/13-muster-server.md#mus-spec-13-1273b)
 test('a ticket change pushed by the server refreshes the open workspace and the workspace list before the next poll',async()=>{
  api.workspaces.mockResolvedValue([finance]);
  api.workspaceTickets.mockResolvedValue([ticket('t1','Resolve a supplier invoice')]);

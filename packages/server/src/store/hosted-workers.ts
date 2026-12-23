@@ -5,7 +5,7 @@ import { PolicyError } from '../policy.ts';
 import type { Principal } from '../auth/accounts.ts';
 import { hashSecret, newSecret, parseDuration } from '../auth/tokens.ts';
 import type { HostedTasks } from './hosted-tasks.ts';
-import { PER_PERSON_ACTIVE } from './task-leases.ts';
+import { CRASH_RETRY_DUE_SQL, PER_PERSON_ACTIVE } from './task-leases.ts';
 
 /**
  * Hosted execution workers (PostgreSQL task path only).
@@ -125,6 +125,10 @@ export class HostedWorkers {
       const org = (await db.query('SELECT id FROM hosted_task_org')).rows[0].id;
       const found = await db.query('SELECT project_id FROM hosted_task_projects WHERE org_id=$1 AND project_id=ANY($2::text[])', [org, projects]);
       if (found.rowCount !== projects.length) bad('Every project must use PostgreSQL task storage.');
+      // One live computer per name (ignoring case and spacing): the lock makes two simultaneous creates of one name take turns, so the second sees the first.
+      await db.query(`SELECT pg_advisory_xact_lock(hashtextextended('worker-name:'||$1||':'||lower($2),0))`, [org, name]);
+      const taken = await db.query(`SELECT name FROM hosted_workers WHERE org_id=$1 AND revoked_at IS NULL AND expires_at>clock_timestamp() AND lower(btrim(name))=lower($2) LIMIT 1`, [org, name]);
+      if (taken.rowCount) throw new PolicyError(`A computer named "${taken.rows[0].name}" already exists. Pick another name, or revoke that computer first.`, 409, 'duplicate-name');
       const username = `worker-${id.slice(0, 8)}`, at = new Date().toISOString();
       await db.query(`INSERT INTO users(id,username,display_name,email,password_hash,role,status,auth_provider,created_at,updated_at,last_login_at)
         VALUES($1,$2,$3,NULL,NULL,'member','active','worker',$4,$4,NULL)`, [randomUUID(), username, name, at]);
@@ -293,7 +297,7 @@ export class HostedWorkers {
           AND NOT EXISTS (SELECT 1 FROM hosted_task_projects hp WHERE hp.org_id=l.org_id AND hp.project_id=l.project_id AND hp.paused)
           AND NOT EXISTS (SELECT 1 FROM unnest(l.deps) d WHERE NOT EXISTS (SELECT 1 FROM hosted_task_latest v
             WHERE v.org_id=l.org_id AND v.project_id=l.project_id AND v.task_id=d::uuid AND v.state='verified'))
-          AND (s.task_id IS NULL OR s.completed OR (s.ack_id IS NULL AND s.expires_at<=clock_timestamp() AND (s.revision<>l.revision OR s.attempts<5)))
+          AND (s.task_id IS NULL OR s.completed OR (s.ack_id IS NULL AND s.expires_at<=clock_timestamp() AND (s.revision<>l.revision OR s.attempts<5)) OR ${CRASH_RETRY_DUE_SQL})
           -- A lease that ran out (even an accepted one) is not being worked, so it does not count against the requester's active cap.
           AND (SELECT count(*) FROM hosted_task_leases a JOIN hosted_task_latest al ON al.org_id=a.org_id AND al.project_id=a.project_id AND al.task_id=a.task_id
                WHERE al.creator=l.creator AND NOT a.completed AND a.expires_at>clock_timestamp()) < $4

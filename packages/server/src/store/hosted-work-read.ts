@@ -1,6 +1,6 @@
 import type { PoolClient } from 'pg';
 import type { HostedCapacity } from '../../../agent-app/src/shared/domains/projects-protocol.ts';
-import { PROJECT_DISPATCH_LIMIT } from './task-leases.ts';
+import { CRASH_RUNS_MAX, PROJECT_DISPATCH_LIMIT } from './task-leases.ts';
 
 // What a hosted project's board and chat say about its tickets: the receipts of what already happened (one ordinary activity line
 // per saved revision, plus a lease that ran out) and the worker slots. Both are read from the tables the lease protocol writes;
@@ -26,7 +26,14 @@ export const FEED_SQL = `
   FROM hosted_task_leases l
   JOIN hosted_task_history h ON h.org_id=l.org_id AND h.project_id=l.project_id AND h.task_id=l.task_id AND h.revision=l.revision
   LEFT JOIN hosted_workers w ON w.service_user_id=l.actor
-  WHERE l.org_id=$1 AND l.project_id=$2 AND NOT l.completed AND l.ack_id IS NOT NULL AND l.expires_at<=clock_timestamp()`;
+  WHERE l.org_id=$1 AND l.project_id=$2 AND NOT l.completed AND l.ack_id IS NOT NULL AND l.expires_at<=clock_timestamp()
+  UNION ALL
+  SELECT 'retry:'||t.lease_id, 'user:'||t.actor, 'lease.retried', t.task_id::text, to_char(t.at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+    h.record->>'title', 'runs', t.attempt::text, t.reason, w.name, NULL, NULL
+  FROM hosted_task_retries t
+  JOIN hosted_task_history h ON h.org_id=t.org_id AND h.project_id=t.project_id AND h.task_id=t.task_id AND h.revision=t.revision
+  LEFT JOIN hosted_workers w ON w.service_user_id=t.actor
+  WHERE t.org_id=$1 AND t.project_id=$2`;
 
 export interface FeedRow { operation: string; title: string; action: string | null; reason: string | null; worker: string | null; person: string | null; cost_micro: string | number | null }
 
@@ -42,6 +49,7 @@ export function receiptLine(r: FeedRow): string {
     case 'project.tasks.verify': return `Approved by ${r.person ?? 'a reviewer'} (independent reviewer): ${r.title}`;
     case 'project.tasks.setState': return `Sent back by ${r.person ?? 'a reviewer'}: ${r.title}${r.reason ? ` · ${r.reason}` : ''}`;
     case 'project.tasks.dispatch': return r.action === 'complete' ? `Completed by ${who}: ${r.title}${r.cost_micro === null ? '' : ` · cost ${dollars(r.cost_micro)}`}` : r.title;
+    case 'lease.retried': return `Retried automatically (run ${r.action} of ${CRASH_RUNS_MAX}): ${r.worker ?? 'the worker'} stopped reporting; ${r.title}`;
     case 'lease.expired': return `Lease expired: ${r.worker ?? 'the worker'} stopped reporting; it needs a person to send it back: ${r.title}`;
     default: return r.title;
   }

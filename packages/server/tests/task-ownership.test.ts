@@ -262,7 +262,8 @@ test('Hosted dispatch fences workers and requires independent review', async t =
     await assert.rejects(send(claim(await add())),/capacity/i);
     await expire();
     await assert.rejects(send({...accept,action:'heartbeat',requestId:'late'},b),/expired/i);
-    await assert.rejects(send(claim(child)),/accepted/i);
+    // A run that went silent is no longer refused outright: it is retried after a wait (13-1267), so an immediate claim hits the backoff.
+    await assert.rejects(send(claim(child)),/backoff/i);
     assert.equal((await read(child.id)).state,'needs-input');
     // The silent accepted lease holds no slot any more (13-1251A): one live claim is left, so one more fits and then the project is full.
     await send(claim(await add()));

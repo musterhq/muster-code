@@ -1,6 +1,7 @@
 import type { PoolClient } from 'pg';
 import { PolicyError } from '../policy.ts';
 import { lease } from './task-leases.ts';
+import { chainReceipt, type ReceiptSigner } from './receipt-chain.ts';
 
 /**
  * What a worker spent on one run of one ticket. Rows are appended, never edited: the table refuses UPDATE and DELETE, so a report
@@ -66,7 +67,7 @@ type Scope = [string, string];
  * accepted lease at the ticket's current revision: a stale, foreign or unaccepted lease records nothing. Returns false when the same
  * request id already recorded the same numbers (a retry); the same id with different numbers is a conflict.
  */
-export async function recordUsage(db: PoolClient, scope: Scope, taskId: string, revision: number, leaseId: string, binding: string, actor: string, requestId: string, reported: Usage, allowExpired: boolean, finishing = false) {
+export async function recordUsage(db: PoolClient, scope: Scope, taskId: string, revision: number, leaseId: string, binding: string, actor: string, requestId: string, reported: Usage, allowExpired: boolean, finishing = false, signer: ReceiptSigner | null = null) {
   const held = await lease(db, scope, taskId);
   if (!held || held.actor !== actor || held.credential !== binding || held.lease_id !== leaseId || held.revision !== revision || (held.completed && !finishing)) throw new PolicyError('Invalid lease.', 409, 'conflict');
   if (!held.ack_id) throw new PolicyError('Accept the lease before execution.', 409, 'conflict');
@@ -82,5 +83,6 @@ export async function recordUsage(db: PoolClient, scope: Scope, taskId: string, 
   await db.query(`INSERT INTO hosted_task_usage(org_id,project_id,task_id,revision,lease_id,request_id,actor,provider,model,input_tokens,output_tokens,cost_micro,duration_ms,synthetic,payload)
     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
   [...scope, taskId, revision, leaseId, requestId, actor, usage.provider, usage.model, usage.inputTokens, usage.outputTokens, usage.costMicro, usage.durationMs, usage.synthetic, usage]);
+  await chainReceipt(db, scope, taskId, leaseId, requestId, signer);
   return true;
 }

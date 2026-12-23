@@ -20,6 +20,7 @@ import { runActor } from './mcp-hosted/wire.ts';
 import { checkMemoryCommand, memoryEngine, memoryAccess, memoryPreferences, memoryTarget, privateAccount, workspaceMemory } from './memory-policy.ts';
 import { cleanOrgName } from './config.ts';
 import { projectTaskCommand } from './project-task-command.ts';
+import { HOSTED_ITEM } from './store/inbox-dismissals.ts';
 import { authorizeCommand, parseTeamPolicyInput, PolicyError, readTeamPolicy, ROLE_RANK, TEAM_POLICY_KEY, type CommandClass } from './policy.ts';
 import type { RuntimeHost } from './runtime-host.ts';
 import { PolicyInputError } from './tool-policy.ts';
@@ -63,6 +64,31 @@ async function currentUser(ctx: RpcContext, user: UserRecord): Promise<UserRecor
   return fresh;
 }
 
+/**
+ * Dismissing or restoring the Inbox row of a hosted ticket is the signed-in person's own list (inbox-dismissals.ts), allowed to anyone who can read
+ * the project; other Inbox rows keep going to the runtime, whose list is shared and so stays an administrator's.
+ */
+async function hostedInboxCommand(ctx: RpcContext, user: Principal['user'], command: unknown, input: unknown): Promise<unknown | undefined> {
+  const tasks = ctx.store.hostedTasks;
+  if (!tasks) return undefined;
+  // A member has no server-wide list (it is the shared runtime's); what they dismissed is theirs alone. Administrators get the runtime's list plus their own.
+  if (command === 'paperclip.inbox.dismissed') return (await viewFor(ctx, user)).all ? undefined : { items: await tasks.dismissedInbox(user.id) };
+  if (command !== 'paperclip.inbox.dismiss' && command !== 'paperclip.inbox.restore') return undefined;
+  const i = (input && typeof input === 'object' ? input : {}) as { id?: unknown; at?: unknown };
+  const match = typeof i.id === 'string' ? HOSTED_ITEM.exec(i.id) : null;
+  if (!match) return undefined;
+  const project = await tasks.ticketProject(match[1]!);
+  if (!project) return undefined;
+  const view = await viewFor(ctx, user);
+  if (!view.all && !view.projects.has(project)) throw new PolicyError('Project not found.', 404, 'not-found');
+  if (command === 'paperclip.inbox.restore') await tasks.restoreInbox(user.id, i.id as string);
+  else {
+    if (typeof i.at !== 'string' || !i.at || i.at.length > 64) throw new PolicyError('at must be the time shown on the Inbox row.', 400, 'bad-input');
+    await tasks.dismissInbox(user.id, i.id as string, i.at);
+  }
+  return { ok: true };
+}
+
 export async function dispatch(ctx: RpcContext, principal: Principal, command: unknown, input: unknown): Promise<unknown> {
   if (typeof command === 'string' && command.startsWith('project.remote.')) throw new PolicyError('These commands are only reachable through the remote agent API.', 403, 'forbidden');
   if ((principal.session && principal.session.userId !== principal.user.id) || (principal.token && principal.token.userId !== principal.user.id))
@@ -70,6 +96,8 @@ export async function dispatch(ctx: RpcContext, principal: Principal, command: u
   const user = await currentUser(ctx, principal.user);
   principal = { ...principal, user };
   if (typeof command === 'string' && command.startsWith('server.')) return serverCommand(ctx, principal, command, (input && typeof input === 'object' ? input : {}) as Record<string, unknown>);
+  const mine = await hostedInboxCommand(ctx, user, command, input);
+  if (mine !== undefined) return mine;
   const cls = authorizeCommand(command, user.role);
   const name = command as string;
   // A folder path would be read on the server's disk: only a zip (or a catalog team) may be imported over the network.
@@ -555,7 +583,12 @@ async function serverCommand(ctx: RpcContext, principal: Principal, command: str
         return report;
       }
       case 'server.audit.list': need(user, 'admin', 'read the audit log'); return ctx.store.listAudit(typeof i.limit === 'number' ? i.limit : 200);
-      case 'server.audit.verify': need(user, 'admin', 'verify the audit log'); return ctx.audit.verify();
+      case 'server.audit.verify': {
+        need(user, 'admin', 'verify the audit log');
+        const audit = await ctx.audit.verify();
+        const receipts = ctx.store.hostedTasks ? await ctx.store.hostedTasks.verifyReceipts() : null;
+        return { ...audit, ok: audit.ok && (receipts?.ok ?? true), audit: { ok: audit.ok }, receipts };
+      }
       case 'server.mcp.status': { const m = ctx.hostedMcp; return { enabled: m ? await m.isEnabled() : false, canManage: RANK[user.role] >= RANK.admin }; }
       case 'server.mcp.connections': case 'server.mcp.connect': case 'server.mcp.disconnect': case 'server.mcp.tools': case 'server.mcp.call':
       case 'server.mcp.enable': case 'server.mcp.define': case 'server.mcp.remove': case 'server.mcp.definitions': {

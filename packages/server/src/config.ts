@@ -27,13 +27,13 @@ export const cleanOrgName = (value: unknown): string | null => { if (typeof valu
 export const cleanHops = (value: unknown): number => typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 5 ? value : 1;
 export const defaultConfig = (): ServerConfig => ({ version: 1, host: DEFAULT_HOST, port: DEFAULT_PORT, allowedHosts: [], tlsCert: null, tlsKey: null, publicUrl: null, trustProxy: false, trustedProxyHops: 1, orgName: null, createdAt: new Date().toISOString() });
 
-export interface Paths { dir: string; config: string; db: string; key: string; runtime: string; pid: string; log: string }
+export interface Paths { dir: string; config: string; db: string; key: string; auditAnchor: string; receiptAnchor: string; runtime: string; pid: string; log: string }
 export function resolveDataDir(flag?: string, env: NodeJS.ProcessEnv = process.env): string {
   const raw = flag || env.MUSTER_SERVER_DATA_DIR || join(homedir(), '.muster-server');
   return isAbsolute(raw) ? raw : resolve(raw);
 }
 export function paths(dir: string): Paths {
-  return { dir, config: join(dir, 'server.json'), db: join(dir, 'server.sqlite'), key: join(dir, 'keys', 'secret.key'), runtime: join(dir, 'runtime'),
+  return { dir, config: join(dir, 'server.json'), db: join(dir, 'server.sqlite'), key: join(dir, 'keys', 'secret.key'), auditAnchor: join(dir, 'keys', 'audit-chain.keyed-from'), receiptAnchor: join(dir, 'keys', 'receipt-chain.keyed-from'), runtime: join(dir, 'runtime'),
     pid: join(dir, 'server.pid'), log: join(dir, 'logs', 'server.log') };
 }
 export function readConfig(p: Paths): ServerConfig | null {
