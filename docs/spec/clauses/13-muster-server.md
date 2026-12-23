@@ -208,6 +208,19 @@ Boundaries:
 | [MUS-SPEC-13-1265A](13-muster-server.md#mus-spec-13-1265a) | A phone connects to live events with a short-lived single-use ticket. | [`a ticket opens exactly one events connection`](../../../packages/server/tests/events-ticket-1265.test.ts) |
 | [MUS-SPEC-13-1265B](13-muster-server.md#mus-spec-13-1265b) | A ticket cannot be replayed, widened or used after its credential is gone. | [`an expired, revoked or foreign-origin ticket is refused and a ticket is no credential`](../../../packages/server/tests/events-ticket-1265.test.ts) |
 | [MUS-SPEC-13-1265C](13-muster-server.md#mus-spec-13-1265c) | The phone asks for a fresh ticket on every connection and never puts its token in the address. | [`each connection uses a fresh ticket and the token never appears in the address`](../../../packages/mobile/tests/hosted-events.test.ts) |
+| [MUS-SPEC-13-1266A](13-muster-server.md#mus-spec-13-1266a) | `muster-server worker list` pages through every computer, not only the first page. | [`worker list pages through every worker, and --limit stops early`](../../../packages/server/tests/worker-list-paging-1266.test.ts) |
+| [MUS-SPEC-13-1267A](13-muster-server.md#mus-spec-13-1267a) | A hosted ticket whose worker accepted it and then went silent is handed out again after a wait, on a new lease, and the crashed run is fenced out. | [`a run that stopped reporting is retried after a wait, on a new lease, and the old run is fenced out`](../../../packages/server/tests/hosted-crash-retry-1267.test.ts) |
+| [MUS-SPEC-13-1267B](13-muster-server.md#mus-spec-13-1267b) | Retries are bounded, with growing waits; after the last run the ticket waits for a person, and a person sending it back starts a fresh bound. | [`retries are bounded: after the last run it waits for a person, and a person sending it back starts fresh`](../../../packages/server/tests/hosted-crash-retry-1267.test.ts) |
+| [MUS-SPEC-13-1267C](13-muster-server.md#mus-spec-13-1267c) | A retry never goes past the board cap or the per-person cap, and never happens while the project or the worker is paused. | [`a retry is never taken past the project board cap or the person cap, nor while the project or worker is paused`](../../../packages/server/tests/hosted-crash-retry-1267.test.ts) |
+| [MUS-SPEC-13-1268A](13-muster-server.md#mus-spec-13-1268a) | A person cannot have two live computers with the same name; the error says so, also for simultaneous creates. | [`a computer name is unique among live computers, also under concurrent creates, and is free again after revoke`](../../../packages/server/tests/hosted-computers-1268.test.ts) |
+| [MUS-SPEC-13-1269A](13-muster-server.md#mus-spec-13-1269a) | Hosted worker receipts form a hash chain, and verification detects an edited, removed or injected receipt. | [`every worker usage report is a link in a chain, and an edited, removed or injected receipt breaks it`](../../../packages/server/tests/hosted-receipts-chain-1269.test.ts) |
+| [MUS-SPEC-13-1269B](13-muster-server.md#mus-spec-13-1269b) | A signed receipt chain cannot be recomputed by someone with database access but not the server key. | [`a signed receipt chain cannot be recomputed without the server key`](../../../packages/server/tests/hosted-receipts-chain-1269.test.ts) |
+| [MUS-SPEC-13-1270A](13-muster-server.md#mus-spec-13-1270a) | The audit chain is signed with a key derived from the server secret, so a database editor cannot rewrite it. | [`a keyed audit chain cannot be rewritten by someone who can edit the database but does not hold the server key`](../../../packages/server/tests/audit-chain-keyed-1270.test.ts) |
+| [MUS-SPEC-13-1270B](13-muster-server.md#mus-spec-13-1270b) | An audit chain written before keys existed keeps verifying, and signing starts from the first entry after the upgrade. | [`a chain written before keys existed keeps verifying, and is keyed from the first entry after the upgrade`](../../../packages/server/tests/audit-chain-keyed-1270.test.ts) |
+| [MUS-SPEC-13-1271A](13-muster-server.md#mus-spec-13-1271a) | A sub-cent worker cost such as $0.013866 is shown with its precision instead of being rounded to $0.01. | [`small dollar amounts keep the precision workers reported; whole cents and large amounts read as before`](../../../packages/agent-app/tests/usd-precision-1271.test.ts) |
+| [MUS-SPEC-13-1271B](13-muster-server.md#mus-spec-13-1271b) | Sub-cent cost is kept to the micro-dollar from the worker report to the Ledger, the project report and the spend total. | [`a sub-cent cost survives the receipt, the Ledger entry, the project cost report and the spend total`](../../../packages/server/tests/hosted-cost-precision-1271.test.ts) |
+| [MUS-SPEC-13-1272A](13-muster-server.md#mus-spec-13-1272a) | A person's dismissal of a hosted Inbox row is kept on the server, survives a new session, can be restored, and applies to nobody else. | [`a dismissed hosted Inbox row stays dismissed for that person across sessions, is restorable, and is not dismissed for anyone else`](../../../packages/server/tests/hosted-inbox-dismissals-1272.test.ts) |
+| [MUS-SPEC-13-1272B](13-muster-server.md#mus-spec-13-1272b) | A dismissed hosted Inbox row comes back when its ticket changes after the dismissal. | [`a dismissed row comes back when its ticket changes after the dismissal`](../../../packages/server/tests/hosted-inbox-dismissals-1272.test.ts) |
 | [MUS-SPEC-13-1258A](13-muster-server.md#mus-spec-13-1258a) | Settings › Server: an administrator can run a readiness check that reports runtime, storage, owner, HTTPS, audit log, tool rules, channels, workers and backups, each as ok, warn or fail with a plain sentence. | [`Readiness: an administrator gets one ok, warn or fail line for runtime, storage, owner, HTTPS, audit log, tool rules, channels, workers and backups`](../../../packages/server/tests/readiness-1258.test.ts) |
 | [MUS-SPEC-13-1258B](13-muster-server.md#mus-spec-13-1258b) | Members and viewers cannot run the readiness check. | [`Readiness: members and viewers are refused`](../../../packages/server/tests/readiness-1258.test.ts) |
 | [MUS-SPEC-13-1258C](13-muster-server.md#mus-spec-13-1258c) | The readiness answer carries no file path, key, token or connector secret. | [`Readiness: the answer carries no file path, key, token or secret`](../../../packages/server/tests/readiness-1258.test.ts) |
@@ -2565,3 +2578,146 @@ Boundaries:
 - Environment: As 13-1260A.
 - Known gaps: None known.
 - Evidence: local; packages/agent-app/tests/server-admin-ui-1258-dom.tsx (esbuild bundle run under linkedom); exit 0; 6 passed, 0 failed, 0 skipped; commit 0f90b890418244ac22074e109cb41950e84e5130
+
+<a id="mus-spec-13-1266a"></a>
+#### MUS-SPEC-13-1266A: `muster-server worker list` pages through every computer, not only the first page
+
+- Precondition: A server with more computers than one page holds (the list is paged at 100).
+- Action: Run `muster-server worker list`, then with `--limit 3`, then with `--all`.
+- Expected result: The default and `--all` print every computer by following the cursor to the end; `--limit N` stops after N rows and says more exist.
+- Test: `packages/server/tests/worker-list-paging-1266.test.ts::worker list pages through every worker, and --limit stops early`
+- Environment: A loopback stub of the worker list command; no real server.
+- Known gaps: None known.
+- Evidence: local; tests/worker-list-paging-1266.test.ts (real PostgreSQL via the worker harness); exit 0; 1 passed, 0 failed, 0 skipped; commit 024e3252e07adac12cc5a930354e6becb0b19773
+
+<a id="mus-spec-13-1267a"></a>
+#### MUS-SPEC-13-1267A: A hosted ticket whose worker accepted it and then went silent is handed out again after a wait, on a new lease, and the crashed run is fenced out
+
+- Precondition: A worker holds an accepted lease on a ticket and stops reporting (its lease runs out).
+- Action: Claim right after the crash, again after the wait, then try to complete and report usage under the old lease; read the ticket thread.
+- Expected result: No claim is handed out during the wait; after it the same ticket is claimed on a new lease; the old lease is refused with 409 for complete and usage; the thread carries one "Retried automatically (run 2 of 3): ... stopped reporting" line and a retry row records the reason and previous lease.
+- Test: `packages/server/tests/hosted-crash-retry-1267.test.ts::a run that stopped reporting is retried after a wait, on a new lease, and the old run is fenced out`
+- Environment: Real PostgreSQL; lease expiry is moved with SQL instead of waiting.
+- Known gaps: The retry always goes to the worker that claims next, which is normally the same one; a fleet-wide hand-off to a different computer is not decided here.
+- Evidence: local; tests/hosted-crash-retry-1267.test.ts (real PostgreSQL via the worker harness); exit 0; 3 passed, 0 failed, 0 skipped; commit 3acbed9b28e3e88690b6be937ac3f3258243feaf
+
+<a id="mus-spec-13-1267b"></a>
+#### MUS-SPEC-13-1267B: Retries are bounded, with growing waits; after the last run the ticket waits for a person, and a person sending it back starts a fresh bound
+
+- Precondition: A ticket whose worker crashes on every run.
+- Action: Let the lease run out after each accepted run and claim again, past the limit, then send the ticket back as a person and claim.
+- Expected result: Runs 2 and 3 are handed out (3 is the limit, waits 30 s then 120 s); a fourth is refused however long it waited; only two automatic retries are recorded and shown on the thread; a person setting the ticket to todo makes a new revision that runs again and is not counted as an automatic retry.
+- Test: `packages/server/tests/hosted-crash-retry-1267.test.ts::retries are bounded: after the last run it waits for a person, and a person sending it back starts fresh`
+- Environment: As 13-1267A.
+- Known gaps: Hosted tickets have no cancel state: a person ends automatic retries by moving the ticket out of todo, pausing the project or worker, or sending it back.
+- Evidence: local; tests/hosted-crash-retry-1267.test.ts (real PostgreSQL via the worker harness); exit 0; 3 passed, 0 failed, 0 skipped; commit 3acbed9b28e3e88690b6be937ac3f3258243feaf
+
+<a id="mus-spec-13-1267c"></a>
+#### MUS-SPEC-13-1267C: A retry never goes past the board cap or the per-person cap, and never happens while the project or the worker is paused
+
+- Precondition: Two boards, one worker allowed 6 runs, two crashed tickets whose wait has passed, and the board and the person at their caps with other live runs.
+- Action: Claim while capped, free one slot and claim, then pause the projects, then pause the worker, and claim each time.
+- Expected result: Nothing is retried while the board or the person is at its cap; once one slot frees exactly one retry fits and the other still waits; a paused project retries nothing; a paused worker is refused with 409; the retry count stays at one.
+- Test: `packages/server/tests/hosted-crash-retry-1267.test.ts::a retry is never taken past the project board cap or the person cap, nor while the project or worker is paused`
+- Environment: As 13-1267A.
+- Known gaps: None known.
+- Evidence: local; tests/hosted-crash-retry-1267.test.ts (real PostgreSQL via the worker harness); exit 0; 3 passed, 0 failed, 0 skipped; commit 3acbed9b28e3e88690b6be937ac3f3258243feaf
+
+<a id="mus-spec-13-1268a"></a>
+#### MUS-SPEC-13-1268A: A person cannot have two live computers with the same name; the error says so, also for simultaneous creates
+
+- Precondition: A person with one computer called "Build box".
+- Action: Create another computer with the same name (also two at once), revoke the first, then create it again.
+- Expected result: The duplicate is refused with 409 and a message naming the computer and telling the person to pick another name; two simultaneous creates produce exactly one; after a revoke the name is free.
+- Test: `packages/server/tests/hosted-computers-1268.test.ts::a computer name is unique among live computers, also under concurrent creates, and is free again after revoke`
+- Environment: Real PostgreSQL.
+- Known gaps: Existing computers that already share a name keep working; the rule applies to new and renamed computers.
+- Evidence: local; tests/hosted-computers-1268.test.ts (real PostgreSQL via the worker harness); exit 0; 1 passed, 0 failed, 0 skipped; commit 11368324fdb93cb9e0bc21f9830150a85e54fef5
+
+<a id="mus-spec-13-1269a"></a>
+#### MUS-SPEC-13-1269A: Hosted worker receipts form a hash chain, and verification detects an edited, removed or injected receipt
+
+- Precondition: A workspace where workers have reported usage on several tickets.
+- Action: Verify, then edit a receipt, delete one from the middle and insert an unchained one, verifying after each; read the Ledger entries.
+- Expected result: The untouched chain verifies; each tamper is reported by `audit verify` with the first broken receipt; every Ledger entry carries its hash and the previous hash.
+- Test: `packages/server/tests/hosted-receipts-chain-1269.test.ts::every worker usage report is a link in a chain, and an edited, removed or injected receipt breaks it`
+- Environment: Real PostgreSQL, unkeyed chain.
+- Known gaps: Receipts written before the chain existed are accepted as legacy and are not covered.
+- Evidence: local; tests/hosted-receipts-chain-1269.test.ts (real PostgreSQL via the worker harness); exit 0; 2 passed, 0 failed, 0 skipped; commit 68038ffe6ff009f1650afa4b03dd411f4ea7ac26
+
+<a id="mus-spec-13-1269b"></a>
+#### MUS-SPEC-13-1269B: A signed receipt chain cannot be recomputed by someone with database access but not the server key
+
+- Precondition: A receipt chain written with the key derived from the server secret.
+- Action: Verify with the key, with a wrong key and with none, then tamper and rewrite every later hash as a plain chain.
+- Expected result: Verification passes with the key and fails with a wrong key or none; a recomputed chain fails because the signed entries need the key.
+- Test: `packages/server/tests/hosted-receipts-chain-1269.test.ts::a signed receipt chain cannot be recomputed without the server key`
+- Environment: Real PostgreSQL with the key and a key anchor file.
+- Known gaps: After a backup restore the key and `keys/receipt-chain.keyed-from` must be restored too or the signed part cannot verify (docs/server.md).
+- Evidence: local; tests/hosted-receipts-chain-1269.test.ts (real PostgreSQL via the worker harness); exit 0; 2 passed, 0 failed, 0 skipped; commit 68038ffe6ff009f1650afa4b03dd411f4ea7ac26
+
+<a id="mus-spec-13-1270a"></a>
+#### MUS-SPEC-13-1270A: The audit chain is signed with a key derived from the server secret, so a database editor cannot rewrite it
+
+- Precondition: A server configured with a secret, with audit events recorded.
+- Action: Verify, then edit an entry and recompute the plain hashes after it, and verify without the key.
+- Expected result: Entries carry an `hmac1:` hash; the untouched chain verifies; the recomputed chain fails; the key is never written to logs or the audit output.
+- Test: `packages/server/tests/audit-chain-keyed-1270.test.ts::a keyed audit chain cannot be rewritten by someone who can edit the database but does not hold the server key`
+- Environment: Real server paths in a temporary directory.
+- Known gaps: None known.
+- Evidence: local; tests/audit-chain-keyed-1270.test.ts (real PostgreSQL via the worker harness); exit 0; 2 passed, 0 failed, 0 skipped; commit b7be64be38e62ff16545c296828fab6a64ab4966
+
+<a id="mus-spec-13-1270b"></a>
+#### MUS-SPEC-13-1270B: An audit chain written before keys existed keeps verifying, and signing starts from the first entry after the upgrade
+
+- Precondition: A chain of plain-hash entries, then the server restarted with a key.
+- Action: Verify, add entries, verify, then remove the anchor or downgrade an entry.
+- Expected result: The old entries verify as plain, the new ones as signed; the anchor remembers where signing starts; replacing a signed entry by a plain one is detected; the migration needs no manual step and is described in docs/server.md.
+- Test: `packages/server/tests/audit-chain-keyed-1270.test.ts::a chain written before keys existed keeps verifying, and is keyed from the first entry after the upgrade`
+- Environment: As 13-1270A.
+- Known gaps: None known.
+- Evidence: local; tests/audit-chain-keyed-1270.test.ts (real PostgreSQL via the worker harness); exit 0; 2 passed, 0 failed, 0 skipped; commit b7be64be38e62ff16545c296828fab6a64ab4966
+
+<a id="mus-spec-13-1271a"></a>
+#### MUS-SPEC-13-1271A: A sub-cent worker cost such as $0.013866 is shown with its precision instead of being rounded to $0.01
+
+- Precondition: A worker reports a cost of 0.013866 dollars.
+- Action: Format the amount for the Ledger, and format other amounts for comparison.
+- Expected result: It reads $0.0139; 5 cents stays $0.05 and 20 cents $0.20; below a cent is still "<$0.01"; whole dollars and thousands read as before.
+- Test: `packages/agent-app/tests/usd-precision-1271.test.ts::small dollar amounts keep the precision workers reported; whole cents and large amounts read as before`
+- Environment: The shared formatter, in a Node test.
+- Known gaps: Below a cent the figure is a lower bound by design.
+- Evidence: local; tests/usd-precision-1271.test.ts (Node test); exit 0; 1 passed, 0 failed, 0 skipped; commit 11f3be2dcc57b48c12db55441823fe1738bf46a1
+
+<a id="mus-spec-13-1271b"></a>
+#### MUS-SPEC-13-1271B: Sub-cent cost is kept to the micro-dollar from the worker report to the Ledger, the project report and the spend total
+
+- Precondition: A worker reports $0.013866 for a ticket.
+- Action: Read the receipt, the Ledger entry, the project cost report and the spend total.
+- Expected result: Each shows 0.013866, and the totals are the exact sums.
+- Test: `packages/server/tests/hosted-cost-precision-1271.test.ts::a sub-cent cost survives the receipt, the Ledger entry, the project cost report and the spend total`
+- Environment: Real PostgreSQL.
+- Known gaps: None known.
+- Evidence: local; tests/hosted-cost-precision-1271.test.ts (real PostgreSQL via the worker harness); exit 0; 1 passed, 0 failed, 0 skipped; commit 11f3be2dcc57b48c12db55441823fe1738bf46a1
+
+<a id="mus-spec-13-1272a"></a>
+#### MUS-SPEC-13-1272A: A person's dismissal of a hosted Inbox row is kept on the server, survives a new session, can be restored, and applies to nobody else
+
+- Precondition: Two people who can read a hosted ticket that appears in their Inbox.
+- Action: One dismisses the row, signs in again, then restores it.
+- Expected result: The row stays hidden for that person after reconnecting and still shows for the other; restoring brings it back; members can dismiss and restore only rows they can read, and read only their own list.
+- Test: `packages/server/tests/hosted-inbox-dismissals-1272.test.ts::a dismissed hosted Inbox row stays dismissed for that person across sessions, is restorable, and is not dismissed for anyone else`
+- Environment: Real PostgreSQL.
+- Known gaps: Dismissals of runtime (non-hosted) rows keep their own shared store.
+- Evidence: local; tests/hosted-inbox-dismissals-1272.test.ts (real PostgreSQL via the worker harness); exit 0; 1 passed, 0 failed, 0 skipped; commit 81292cfc0f03195be0fa4328b7841e02c245f578
+
+<a id="mus-spec-13-1272b"></a>
+#### MUS-SPEC-13-1272B: A dismissed hosted Inbox row comes back when its ticket changes after the dismissal
+
+- Precondition: A person dismissed a hosted Inbox row at time T.
+- Action: Decide whether the row is still hidden for a ticket updated before T, and for one updated after T.
+- Expected result: A ticket not updated since the dismissal stays hidden; one updated afterwards shows again.
+- Test: `packages/server/tests/hosted-inbox-dismissals-1272.test.ts::a dismissed row comes back when its ticket changes after the dismissal`
+- Environment: The pure decision function; no database.
+- Known gaps: None known.
+- Evidence: local; tests/hosted-inbox-dismissals-1272.test.ts (pure function); exit 0; 1 passed, 0 failed, 0 skipped; commit d0cda14ee6e86f63fe08f58dc9bb15e72e6e2514

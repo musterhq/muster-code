@@ -309,6 +309,20 @@ entry, so the table cannot be rewritten as the old plain chain. Entries before t
 were. Back this file up with the secret key. To check a signed chain somewhere else (a restore, another host) the same secret key is
 needed; without it `audit verify` says so instead of reporting ok.
 
+**Worker receipts.** Each usage report a hosted worker sends is also a link in its own hash chain (`hosted_receipt_chain`, append only), signed
+with a key derived from the same secret key. `audit verify` prints a "Worker receipts" line and fails if a receipt was edited, removed or
+injected; each Ledger entry shows its hash and the previous one. Receipts written before the chain existed are accepted as legacy. The
+database backup contains the chain, but verifying a signed chain after a restore needs the secret key and `keys/receipt-chain.keyed-from`
+(back it up with `keys/audit-chain.keyed-from`).
+
+**Crashed tickets.** A hosted ticket whose worker accepted it and then stopped reporting is handed out again, at most 3 runs in all, after
+30 seconds and then 120 seconds. Each retry is a line on the ticket thread with the reason. No retry happens while the project or the
+person is at their cap, the project or computer is paused, or the computer is revoked; the old run is fenced out. After the last run the
+ticket waits for a person, and sending it back starts a fresh count.
+
+**Inbox dismissals.** Dismissing a hosted Inbox row is stored per person on the server, so it survives a new session or device and does not
+hide the row for anyone else. A row comes back when its ticket changes after the dismissal.
+
 ## The web UI
 
 The browser gets the desktop app's interface with a small bridge in place of Electron. Admins also get **Settings › Server**: people
