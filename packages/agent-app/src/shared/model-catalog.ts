@@ -167,6 +167,8 @@ export function formatUsd(value: number | null | undefined): string {
   if (value === null || value === undefined || !Number.isFinite(value) || value < 0) return '—';
   if (value === 0) return '$0.00';
   if (value < 0.01) return '<$0.01';
+  // Sub-dollar amounts keep the cents a worker reported (0.013866 is $0.0139, not $0.01); whole cents stay as they were ($0.20, $2.80).
+  if (value < 1) { let s = value.toFixed(4); while (s.endsWith('0') && s.length - s.indexOf('.') - 1 > 2) s = s.slice(0, -1); return `$${s}`; }
   return `$${value < 1000 ? value.toFixed(2) : Math.round(value).toLocaleString('en-US')}`;
 }
 
