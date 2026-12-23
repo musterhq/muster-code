@@ -264,6 +264,8 @@ test('Hosted dispatch fences workers and requires independent review', async t =
     await assert.rejects(send({...accept,action:'heartbeat',requestId:'late'},b),/expired/i);
     await assert.rejects(send(claim(child)),/accepted/i);
     assert.equal((await read(child.id)).state,'needs-input');
+    // The silent accepted lease holds no slot any more (13-1251A): one live claim is left, so one more fits and then the project is full.
+    await send(claim(await add()));
     await assert.rejects(send(claim(await add())),/capacity/i);
   } finally { await db.end(); await store.close(); }
 });

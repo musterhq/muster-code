@@ -70,3 +70,27 @@ test('a live lease still holds its slot: capacity is two at a time, counting onl
   await expire(c.id);                      // an unaccepted claim that ran out frees its slot too (unchanged behaviour)
   assert.equal((await dispatch(d.id, 'claim')).phase, 'claimed');
 });
+
+// Spec: MUS-SPEC-13-1251C (docs/spec/clauses/13-muster-server.md#mus-spec-13-1251c)
+test('three silent accepted tickets no longer stop a requester\'s next ticket from being dispatched to a worker', async t => {
+  if (skip(t)) return;
+  const w = await workspace(t);
+  const projectId = await w.project();
+  const { token, worker } = await w.createWorker('Dead and alive', [projectId], { maxActive: 4 });
+  const owner = { id: worker.serviceUserId };
+  const dead: string[] = [];
+  for (const title of ['T1', 'T2', 'T3']) {
+    const task = await w.add(projectId, w.adminSession, title, owner);
+    const claimed = (await w.worker(token, 'worker.claimNext', { requestId: uuid() })).body.value;
+    assert.equal(claimed.task.id, task.id, `${title} is dispatched`);
+    assert.equal((await w.worker(token, 'worker.ack', { projectId, id: task.id, revision: claimed.revision, leaseId: claimed.leaseId, requestId: uuid() })).status, 200);
+    // The agent dies: its lease runs out. Then the next ticket arrives.
+    await w.db.query(`UPDATE hosted_task_leases SET expires_at=clock_timestamp()-interval '1 second' WHERE task_id=$1`, [task.id]);
+    dead.push(task.id);
+  }
+  const next = await w.add(projectId, w.adminSession, 'T4', owner);
+  const claim = (await w.worker(token, 'worker.claimNext', { requestId: uuid() })).body.value;
+  assert.equal(claim.phase, 'claimed', `T4 is dispatched; got ${JSON.stringify(claim)}`);
+  assert.equal(claim.task.id, next.id);
+  for (const id of dead) assert.equal((await w.task(projectId, id)).state, 'needs-input', 'the silent tickets still wait for a person');
+});

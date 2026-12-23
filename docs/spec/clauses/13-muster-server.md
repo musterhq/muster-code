@@ -179,6 +179,7 @@ Boundaries:
 | [MUS-SPEC-13-1250B](13-muster-server.md#mus-spec-13-1250b) | The server status counts people, not the service accounts of workers. | [`Server status counts people only: worker service accounts are not people`](../../../packages/server/tests/login-lock-shared-address-1250.test.ts) |
 | [MUS-SPEC-13-1251A](13-muster-server.md#mus-spec-13-1251a) | Accepted leases that have run out hold no project slot: after two dead agents the project still dispatches, the dead agents cannot come back, and a person can still send their tickets back. | [`two accepted leases that have expired no longer hold the project: a third ticket can be claimed`](../../../packages/server/tests/lease-capacity-1251.test.ts) |
 | [MUS-SPEC-13-1251B](13-muster-server.md#mus-spec-13-1251b) | A live lease still holds its slot: capacity stays two at a time and counts only leases that have not run out. | [`a live lease still holds its slot: capacity is two at a time, counting only leases that have not run out`](../../../packages/server/tests/lease-capacity-1251.test.ts) |
+| [MUS-SPEC-13-1251C](13-muster-server.md#mus-spec-13-1251c) | A requester's active-ticket cap counts only leases that have not run out, so silent accepted tickets do not stop their next ticket from being dispatched to a worker. | [`three silent accepted tickets no longer stop a requester's next ticket from being dispatched to a worker`](../../../packages/server/tests/lease-capacity-1251.test.ts) |
 | [MUS-SPEC-13-1077A](13-muster-server.md#mus-spec-13-1077a) | hosted setup reflects workspace access, provider readiness and organisation memory (#1077). | [`admins review setup and change optional team controls`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
 | [MUS-SPEC-13-1077B](13-muster-server.md#mus-spec-13-1077b) | employees can send without configuring a model (#1077). | [`members send with the default when policy is unavailable`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
 | [MUS-SPEC-13-1077C](13-muster-server.md#mus-spec-13-1077c) | the team policy follows the server without polling and never crosses people (#1077). | [`policy follows server events, focus and the signed-in person without polling`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
@@ -1159,7 +1160,7 @@ Boundaries:
 - Expected result: Revocation stops the run within about a heartbeat and ends the process; a paused worker abandons the run, claims nothing, and picks up work after resume.
 - Test: `packages/server/tests/worker-runtime.test.ts::Worker runtime: revoking the credential stops a running ticket; pausing stops it and the worker resumes later`
 - Environment: Private socket PostgreSQL or local files, real child processes where a crash is claimed; fake executor, no model or external service.
-- Known gaps: A paused or revoked run lapses to `needs-input` and holds a project slot until a person reopens it.
+- Known gaps: A paused or revoked run lapses to `needs-input` until a person reopens it; it holds no project slot once its lease has run out (13-1251A).
 - Evidence: UNVERIFIED
 
 <a id="mus-spec-13-1229i"></a>
@@ -1236,7 +1237,7 @@ Boundaries:
 - Expected result: The single eligible ticket is claimed first, busy projects do not monopolise the worker, a repeated request id returns the same lease and the worker cap holds.
 - Test: `packages/server/tests/worker-fairness.test.ts::Worker fairness: 500 ineligible tickets in one project do not hide another project's single eligible ticket, and busy projects do not monopolise a worker`
 - Environment: Private socket PostgreSQL or local files, real child processes where a crash is claimed; fake executor, no model or external service.
-- Known gaps: Project capacity is held by accepted tickets that went silent until a person reopens them.
+- Known gaps: A ticket whose agent went silent shows `needs-input` until a person reopens it; it no longer holds a project slot (13-1251A).
 - Evidence: UNVERIFIED
 
 <a id="mus-spec-13-1229p"></a>
@@ -1621,7 +1622,7 @@ Boundaries:
 - Expected result: The lease ends at once (the ticket shows as needing input and can be reopened). The one removal audit entry carries `leasesReleased: 1` and both ticket ids under `ticketsStillAssigned`. The old session cannot use the lease. The repeat writes no second entry.
 - Test: `packages/server/tests/revocation-cascade-pg-1238.test.ts::removing a person releases the leases they hold at once, lists the tickets still assigned to them, and the ticket can be reopened`
 - Environment: Private socket PostgreSQL 14.
-- Known gaps: Tickets still assigned are listed, not reassigned: an owner must be a user who can act. An expired accepted lease still counts against project capacity until the ticket is reopened.
+- Known gaps: Tickets still assigned are listed, not reassigned: an owner must be a user who can act. An expired accepted lease no longer counts against project capacity (13-1251A); its ticket waits for a person.
 - Evidence: local; tests/revocation-cascade-pg-1238.test.ts; exit 0; 3 passed, 0 failed, 0 skipped; commit 502b1a84e42bee60fb6d84d0912aba8741696d9a
 
 <a id="mus-spec-13-1238h"></a>
@@ -2085,4 +2086,15 @@ Boundaries:
 - Test: `packages/server/tests/lease-capacity-1251.test.ts::a live lease still holds its slot: capacity is two at a time, counting only leases that have not run out`
 - Environment: As 13-1251A.
 - Known gaps: The capacity of two is fixed. It is checked when a claim arrives, so a lease that runs out is only noticed by the next claim.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1251c"></a>
+#### MUS-SPEC-13-1251C: Silent accepted tickets do not use up a requester's active cap (hosted tickets)
+
+- Precondition: A hosted project on PostgreSQL, one worker with four slots, and one requester (the administrator) who created tickets T1 to T3 owned by the worker. Each was claimed and accepted, and each agent then went silent until its lease ran out. The requester then creates T4.
+- Action: The worker asks for its next ticket.
+- Expected result: T4 is claimed (phase `claimed`). T1 to T3 still show `needs-input`. Before the fix the answer was `idle`, because a requester may have at most three active leases and the three dead accepted ones were counted.
+- Test: `packages/server/tests/lease-capacity-1251.test.ts::three silent accepted tickets no longer stop a requester's next ticket from being dispatched to a worker`
+- Environment: Real temporary PostgreSQL 14 cluster and the real worker gateway; leases are aged with SQL.
+- Known gaps: The cap of three per requester is fixed. The migration check still treats an accepted lease as live (it refuses to move a project while one exists), on purpose.
 - Evidence: UNVERIFIED

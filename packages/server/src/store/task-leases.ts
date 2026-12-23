@@ -88,8 +88,10 @@ export async function dispatchLease(db:PoolClient, scope:Scope, task:ProjectTask
     const attempts = current?.revision===task.revision ? current.attempts+1 : 1;
     if (attempts>5) return conflict('Lease retry limit reached.');
     if (attempts>1 && current?.backing_off) return conflict('Lease retry backoff.');
+    // Only a lease that has not run out holds a slot, accepted or not: an agent that went silent can no longer heartbeat or
+    // complete (see below), so its ticket shows "needs input" and waits for a person without blocking the project.
     const busy = await db.query(`SELECT 1 FROM hosted_task_leases WHERE org_id=$1 AND project_id=$2
-      AND NOT completed AND (ack_id IS NOT NULL OR expires_at>clock_timestamp()) LIMIT 2`,scope);
+      AND NOT completed AND expires_at>clock_timestamp() LIMIT 2`,scope);
     if (busy.rows.length>=2) return conflict('Project dispatch capacity reached.');
     const row = (await db.query(`INSERT INTO hosted_task_leases
       (org_id,project_id,task_id,revision,lease_id,credential,actor,claim_id,attempts,expires_at,deadline)
