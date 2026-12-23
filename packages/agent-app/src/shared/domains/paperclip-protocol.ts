@@ -299,7 +299,11 @@ export interface WorkspaceRow {
   path?: string; taskId?: string | null; agent?: string | null;
   /** A server output (an issue document, an attachment or a work product): what the app needs to fetch, open, download or link it. Muster's own rows have none. */
   output?: ServerOutputRef;
+  /** Files a hosted worker attached to this ticket: what the app lists with an Open or Save action (the bytes come from the server's download route). */
+  files?: HostedFileRef[];
 }
+/** One file a hosted worker handed in with a ticket. `state` is "stored" (can be opened), "too-large" (the worker's file was over the limit and was not kept) or "removed" (a person dropped it). */
+export interface HostedFileRef { id: string; name: string; size: number; sha256: string; contentType: string; state: 'stored' | 'too-large' | 'removed'; at: string }
 /** One output of a connected server project, as the server lists it (`/companies/:id/artifacts`). */
 export interface ServerOutputRef {
   source: 'document' | 'attachment' | 'work_product';
@@ -449,6 +453,8 @@ export interface PaperclipCommands {
   'paperclip.list': { input: { kind: WorkspaceListKind }; output: WorkspaceList };
   /** Opens one server output on this Mac: a local file when the project's Work locally folder holds the same path, else the content downloaded from the server (with this connection's own sign-in) into a private per-server cache. `preferServer` always downloads (for Download…). */
   'paperclip.output.fetch': { input: { id: string; projectId?: string; preferServer?: boolean }; output: ServerOutputFile };
+  /** Downloads one file a hosted worker attached to a ticket (the server's `/api/outputs/:id`) into the private per-server cache, with this connection's own sign-in, and checks it against the SHA-256 the server stored. */
+  'paperclip.file.fetch': { input: { id: string; sha256?: string }; output: ServerOutputFile };
   /** Reads a cached output for Muster's viewer (text up to 2 MB, images up to 10 MB). Only files in the output cache can be read. */
   'paperclip.output.preview': { input: { path: string }; output: ServerOutputPreview };
   /** A Muster screen showing workspace data is visible (true) or not (false). Paperclip polling (the socket's fallback) runs only while one is. */
@@ -484,7 +490,7 @@ export type PaperclipEvent = { type: 'projectsWorkspaceChanged'; scopes: ('tasks
 export const PAPERCLIP_COMMANDS = {
   'paperclip.config.get': true, 'paperclip.config.set': true, 'paperclip.signin.start': true, 'paperclip.signin.status': true, 'paperclip.signin.cancel': true, 'paperclip.signin.signout': true, 'paperclip.disconnect': true, 'paperclip.session.set': true, 'paperclip.session.clear': true, 'paperclip.test': true, 'paperclip.snapshot': true, 'paperclip.task': true,
   'paperclip.comment': true, 'paperclip.task.update': true, 'paperclip.task.create': true, 'paperclip.agent.pause': true, 'paperclip.agent.resume': true,
-  'paperclip.pauseAll': true, 'paperclip.resumeAll': true, 'paperclip.approval.decide': true, 'paperclip.run.cancel': true, 'paperclip.run': true, 'paperclip.costs': true, 'paperclip.memory': true, 'paperclip.list': true, 'paperclip.output.fetch': true, 'paperclip.output.preview': true,
+  'paperclip.pauseAll': true, 'paperclip.resumeAll': true, 'paperclip.approval.decide': true, 'paperclip.run.cancel': true, 'paperclip.run': true, 'paperclip.costs': true, 'paperclip.memory': true, 'paperclip.list': true, 'paperclip.output.fetch': true, 'paperclip.file.fetch': true, 'paperclip.output.preview': true,
   'paperclip.watch': true, 'paperclip.badge': true, 'paperclip.ledger': true, 'paperclip.ledger.backfill': true, 'paperclip.inbox.dismiss': true, 'paperclip.inbox.dismissed': true, 'paperclip.inbox.restore': true, 'paperclip.interaction.respond': true, 'paperclip.attachment.image': true, 'paperclip.import.restore': true, 'paperclip.import': true, 'paperclip.task.start': true, 'paperclip.dashboard': true, 'paperclip.import.plan': true,
 } as const satisfies Record<keyof PaperclipCommands, true>;
 

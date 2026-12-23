@@ -230,6 +230,25 @@ The credential (`msa_…`) is scoped to that project and that one Roster member,
 runs for a remote agent on the server. Revoke it any time (`muster-server agents revoke`): it stops at once and leaves the Roster.
 Claims are rate limited and every step is in the audit chain.
 
+### Files from hosted workers
+
+A hosted worker hands in what a command left in the `outputs/` folder of its work directory when it finishes a ticket. The worker process uploads
+them (never the command, and never from inside the sandbox) under its current lease; a stale, replaced or finished lease is refused, and sending
+the same file again stores nothing twice. Each file is checked on arrival against its SHA-256 and against what its first bytes say it is.
+
+- **Limits:** 10 MB per file and 25 files per ticket. A larger file is not kept: its ticket shows "Too large, not kept" with its size and checksum.
+- **Types:** text (`txt md log csv tsv json patch diff`), `pdf`, images (`png jpg jpeg gif webp`), Office files (`xlsx docx pptx`), `zip`, and
+  `html`, `htm` and `svg`. Anything else, or a file whose bytes do not match its name, is refused.
+- **Storage:** in PostgreSQL (table `hosted_task_outputs`), so the normal backup and restore carry them.
+- **Who can read:** whoever can open the ticket, and nobody else; a ticket a person cannot open answers "not found". Every download is in the audit
+  log with the file's name and checksum, never its content.
+- **How it is served:** `GET /api/outputs/<id>` is always `Content-Disposition: attachment` with `X-Content-Type-Options: nosniff`; `html` and `svg`
+  are never rendered by a browser.
+- **Phones:** a signed-in person can ask for a link (`server.output.link`) that works once, for that file, for 60 seconds, so the phone's browser can
+  save it without carrying a sign-in. Links live in memory, and sign-out, token revoke or removing a person voids them. Those downloads are audited as links.
+- **Removing:** an editor of the project (or an administrator) can remove a file (`server.output.remove`). The bytes are deleted, the row stays as
+  "Removed", and a worker cannot attach that name again.
+
 ## Connectors
 
 A connector is one bot on one platform. You can run several per type, for example two Slack workspaces and three Telegram bots. Each

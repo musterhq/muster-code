@@ -110,6 +110,7 @@ const COMMANDS = {
   'files.saveCopy': true,
   'files.downloadImages': true,
   'paperclip.output.save': true,
+  'paperclip.file.save': true,
   'files.search': true,
   'files.read': true,
   'files.chatEdit': true,

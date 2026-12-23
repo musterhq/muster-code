@@ -221,6 +221,9 @@ export class HostedWorkers {
       email: null, passwordHash: null, role: row.role, status: row.status, authProvider: 'worker', createdAt: row.created_at, updatedAt: row.updated_at, lastLoginAt: null } as Principal['user'] };
   }
 
+  /** A worker's file for the ticket it holds (the gateway reads the bytes and the query; see hosted-outputs.ts). */
+  attachFile(principal: Principal, input: Parameters<HostedTasks['files']['attach']>[1], body: Buffer) { return this.tasks.files.attach(principal, input, body); }
+
   /**
    * The only entry point for a worker credential. The command is matched against a fixed list, the project must be one the
    * worker was scoped to, and the lease functions then check, inside their own transaction, that the credential is still valid

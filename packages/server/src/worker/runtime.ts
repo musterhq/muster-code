@@ -17,12 +17,13 @@
  * the 1s/5s/30s/120s retry steps and monotonic-clock retry deadlines. The server protocol, the executors and the recovery rules
  * above are Muster's own. See THIRD_PARTY_NOTICES.md.
  */
-import { randomUUID } from 'node:crypto';
-import { rm } from 'node:fs/promises';
+import { createHash, randomUUID } from 'node:crypto';
+import { readFile, rm } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { Backoff, systemClock, type Clock } from './clock.ts';
 import { boundEntries, SECRET, type Executor, type Job, type Outcome } from './executor.ts';
 import { ReceiptJournal, TERMINAL, type Phase, type RunRecord } from './journal.ts';
+import { outputNotes, scanOutputs, type Scan } from './outputs.ts';
 import { makeWorkDir, PathRefused } from './paths.ts';
 import { WorkerApiError, WorkerNetworkError, type Transport } from './transport.ts';
 
@@ -227,7 +228,9 @@ export class WorkerRuntime {
         else { await this.settle(record, 'abandoned', first.reason); if (first.fatal) this.stop('revoked'); }
         return;
       }
-      const entries = boundEntries(first.outcome.entries);
+      // Files left in outputs/ are named in the evidence (and uploaded at hand-in), so a reviewer sees what the ticket carries.
+      const notes = this.c.transport.upload ? outputNotes(await scanOutputs(workDir).catch((): Scan => ({ files: [], skipped: [] }))) : [];
+      const entries = boundEntries([...first.outcome.entries.slice(0, 50 - notes.length), ...notes]);
       const executed = await this.persistResult(record, entries, first.outcome.usage);
       if (!executed) return;
       await this.complete(executed);
@@ -278,7 +281,39 @@ export class WorkerRuntime {
     return { lost, stop: () => stopSignal.abort() };
   }
 
+  /**
+   * Hands the files of outputs/ to the server under the lease, before the result. Each request id comes from the run and the file's checksum, so a retry or a
+   * restart sends the same request and the server answers it once. A refusal about one file (type, size, count) is logged and the rest go on; a refusal about the
+   * lease itself means the result will not be accepted either.
+   */
+  private async uploadOutputs(record: RunRecord): Promise<boolean> {
+    const upload = this.c.transport.upload?.bind(this.c.transport);
+    if (!upload || !record.workDir) return true;
+    const scan = await scanOutputs(record.workDir).catch((): Scan => ({ files: [], skipped: [] }));
+    for (const file of scan.files) {
+      const meta = { projectId: record.projectId!, taskId: record.taskId!, revision: record.revision!, leaseId: record.leaseId!, requestId: `${record.runId}.out.${file.sha256.slice(0, 24)}`,
+        name: file.name, sha256: file.sha256, size: file.size, ...(file.tooLarge ? { tooLarge: true } : {}) };
+      const bytes = file.tooLarge ? null : await readFile(file.path).catch(() => null);
+      if (!file.tooLarge && (!bytes || createHash('sha256').update(bytes).digest('hex') !== file.sha256)) { this.log('output-changed', { runId: record.runId, name: file.name }); continue; }
+      const backoff = new Backoff(this.c.clock);
+      for (;;) {
+        try { await upload(meta, bytes, { signal: this.stopper.signal }); break; }
+        catch (error) {
+          if (error instanceof WorkerNetworkError && !this.stopping) { this.log('network', { command: 'output', error: scrub(error.message) }); await this.c.clock.sleep(backoff.failed(), this.stopper.signal); continue; }
+          if (error instanceof WorkerApiError && error.status === 403) {
+            await this.settle(record, 'orphaned-result', `The server did not accept the files: ${error.message}`);
+            return false;
+          }
+          if (error instanceof WorkerApiError && error.status !== 401 && error.code !== 'paused' && error.status < 500) { this.log('output-refused', { runId: record.runId, name: file.name, error: scrub(error.message) }); break; }
+          throw error;
+        }
+      }
+    }
+    return true;
+  }
+
   private async complete(record: RunRecord) {
+    if (!await this.uploadOutputs(record)) return;
     try { await this.send('worker.complete', { ...this.key(record, `${record.runId}.complete`), entries: record.entries, ...(record.usage ? { usage: record.usage } : {}) }, 'complete-response'); }
     catch (error) {
       if (!this.leaseRefusal(error)) throw error;

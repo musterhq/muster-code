@@ -14,6 +14,8 @@ import { hostedCapacity, hostedFeed } from './hosted-work-read.ts';
 import { hostedActivity, hostedOutputs, hostedReceipts } from './hosted-receipts.ts';
 import { parseUsage, recordUsage, usageSchema } from './task-usage.ts';
 import { dismissInbox, dismissedInbox, inboxDismissalSchema, restoreInbox, ticketProject } from './inbox-dismissals.ts';
+import { access } from './task-access.ts';
+import { HostedOutputs, outputSchema } from './hosted-outputs.ts';
 import { receiptChainSchema, verifyReceiptChain, type ReceiptSigner } from './receipt-chain.ts';
 import { migrationSchema } from './task-migration.ts';
 import { handoffAck, handoffBuild, handoffLatest, handoffSchema, hostedActivityQuery, type HandoffContext } from './hosted-handoff.ts';
@@ -51,6 +53,7 @@ ${workerSchema}
 ${usageSchema}
 ${receiptChainSchema}
 ${inboxDismissalSchema}
+${outputSchema}
 ${readSchema}
 ${handoffSchema}`;
 
@@ -68,14 +71,6 @@ function text(value: unknown, max = 128): string {
 function fields(input: Input, allowed: string[]) {
   if (Object.keys(input).some(key => !allowed.includes(key))) bad('Unsupported task field.');
 }
-async function access(db: PoolClient, project: string, user: string, write: boolean) {
-  const account = (await db.query("SELECT role FROM users WHERE id=$1 AND status='active' FOR SHARE", [user])).rows[0];
-  if (!account) return refuse();
-  if (['owner','admin'].includes(account.role)) return;
-  const grant = (await db.query('SELECT role FROM project_access WHERE project_id=$1 AND user_id=$2 FOR SHARE', [project,user])).rows[0];
-  if (!grant || (write && (account.role !== 'member' || !['owner','editor'].includes(grant.role)))) refuse();
-}
-
 async function assign(db: PoolClient, project: string, value: unknown): Promise<TaskOwner> {
   const owner = value as Partial<TaskOwner>;
   if (owner?.kind !== 'user') return bad('Unsupported owner kind.');
@@ -85,7 +80,9 @@ async function assign(db: PoolClient, project: string, value: unknown): Promise<
 }
 
 export class HostedTasks {
-  constructor(private readonly pool: Pool) {}
+  constructor(private readonly pool: Pool) { this.files = new HostedOutputs(pool); }
+  /** Files workers attach to tickets (see hosted-outputs.ts). */
+  readonly files: HostedOutputs;
   private receiptSigner: ReceiptSigner | null = null;
   /** Signs the receipt chain from now on (the server calls this once with a key derived from its secret). */
   setReceiptSigner(signer: ReceiptSigner | null) { this.receiptSigner = signer; }

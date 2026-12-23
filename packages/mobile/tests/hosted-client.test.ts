@@ -1,6 +1,6 @@
 jest.mock('expo-secure-store',()=>({getItemAsync:jest.fn(),setItemAsync:jest.fn(),deleteItemAsync:jest.fn()}));
 import * as SecureStore from 'expo-secure-store';
-import {teamPolicy,workspaceRole,workspaces,workspaceTickets,workspaceReview,decideWorkspaceReview,createWorkspaceRequest,createAssistant,hostedModels,listAssistants,readAssistant,reviewHostedPull,restore,selectHostedModel,sendAssistant,signIn,signOut} from '../src/hostedClient';
+import {teamPolicy,workspaceRole,workspaces,workspaceTickets,workspaceReview,decideWorkspaceReview,createWorkspaceRequest,workspaceFiles,hostedFileLink,createAssistant,hostedModels,listAssistants,readAssistant,reviewHostedPull,restore,selectHostedModel,sendAssistant,signIn,signOut} from '../src/hostedClient';
 import {publicPull} from '../src/publicPull';
 const get=SecureStore.getItemAsync as jest.Mock, set=SecureStore.setItemAsync as jest.Mock, del=SecureStore.deleteItemAsync as jest.Mock;
 const json=(value:unknown,status=200)=>new Response(JSON.stringify(value),{status,headers:{'content-type':'application/json'}});
@@ -235,4 +235,29 @@ test('a workspace ticket keeps the server id and carries the same human key as t
  settings={keyPrefix:null};
  expect((await workspaceTickets('p1'))[0].key).toBeUndefined();
  expect(seen.every(c=>['project.tasks.list','project.gov.summary','project.team.settings'].includes(c))).toBe(true);
+});
+
+const FILE='0b6f0c1e-3c1f-4c55-9d52-1a2b3c4d5e6f', SHA='a'.repeat(64);
+// Spec: MUS-SPEC-23-1275D (docs/spec/clauses/23-mobile.md#mus-spec-23-1275d)
+test('the phone reads a ticket\'s files from the existing outputs list, drops malformed rows, and builds a download link only on the signed-in server',async()=>{
+ get.mockResolvedValue(JSON.stringify({origin:'https://muster.example/',token:'tok'}));
+ const seen:Array<{command:string;input:any}>=[];
+ const link='ol_'+'A'.repeat(43);
+ (global.fetch as jest.Mock).mockImplementation(async(_u:string,init:any)=>{
+  const b=JSON.parse(init.body);seen.push(b);
+  if(b.command==='paperclip.list')return json({ok:true,value:{rows:[
+   {projectId:'p1',taskId:'t1',files:[{id:FILE,name:'a.csv',size:12,sha256:SHA,state:'stored'},{id:'not-a-uuid',name:'x',size:1,sha256:SHA,state:'stored'},{id:FILE,name:'bad.csv',size:1,sha256:'zz',state:'stored'},{id:FILE,name:'odd.csv',size:1,sha256:SHA,state:'weird'}]},
+   {projectId:'p1',taskId:'t2',files:[{id:FILE,name:'other-ticket.csv',size:1,sha256:SHA,state:'stored'}]},
+   {projectId:'p2',taskId:'t1',files:[{id:FILE,name:'other-project.csv',size:1,sha256:SHA,state:'stored'}]},
+  ]}});
+  if(b.command==='server.output.link')return json({ok:true,value:{path:b.input.id===FILE?`/api/outputs/${FILE}?link=${link}`:'https://evil.example/x'}});
+  return json({ok:true,value:{}});
+ });
+ expect(await workspaceFiles('p1','t1')).toEqual([{id:FILE,name:'a.csv',size:12,sha256:SHA,state:'stored'}]);
+ expect(seen.map(c=>c.command)).toEqual(['paperclip.list']);
+ await expect(workspaceFiles('p1/../x','t1')).rejects.toThrow('Invalid workspace.');
+ expect(await hostedFileLink(FILE)).toBe(`https://muster.example/api/outputs/${FILE}?link=${link}`);
+ await expect(hostedFileLink('../etc')).rejects.toThrow('Invalid file.');
+ (global.fetch as jest.Mock).mockImplementationOnce(async()=>json({ok:true,value:{path:'https://evil.example/x'}}));
+ await expect(hostedFileLink(FILE)).rejects.toThrow(/valid download link/);
 });

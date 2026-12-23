@@ -10,7 +10,13 @@ export interface CallOptions {
   afterHeaders?: () => void | Promise<void>;
   signal?: AbortSignal;
 }
-export interface Transport { call(command: string, input: object, options?: CallOptions): Promise<any> }
+/** One file for the ticket a lease is running. `bytes` is null for a file too large to send (the server records that it was not kept). */
+export interface OutputUpload { projectId: string; taskId: string; revision: number; leaseId: string; requestId: string; name: string; sha256: string; size: number; tooLarge?: boolean }
+export interface Transport {
+  call(command: string, input: object, options?: CallOptions): Promise<any>;
+  /** Optional: a transport that cannot send files simply never attaches any. */
+  upload?(meta: OutputUpload, bytes: Buffer | null, options?: CallOptions): Promise<any>;
+}
 
 export class HttpTransport implements Transport {
   readonly #token: string;
@@ -19,13 +25,19 @@ export class HttpTransport implements Transport {
     if (!/^mw_[A-Za-z0-9_-]{20,100}$/.test(token)) throw new Error('That is not a worker credential.');
     this.#token = token;
   }
-  async call(command: string, input: object, options: CallOptions = {}) {
-    const timeout = AbortSignal.timeout(this.timeoutMs);
+  call(command: string, input: object, options: CallOptions = {}) { return this.#send('/worker/v1/rpc', 'application/json', JSON.stringify({ command, input }), options); }
+  upload(meta: OutputUpload, bytes: Buffer | null, options: CallOptions = {}) {
+    const query = new URLSearchParams({ projectId: meta.projectId, taskId: meta.taskId, revision: String(meta.revision), leaseId: meta.leaseId, requestId: meta.requestId, name: meta.name, sha256: meta.sha256,
+      ...(meta.tooLarge ? { tooLarge: '1', size: String(meta.size) } : {}) });
+    return this.#send(`/worker/v1/output?${query}`, 'application/octet-stream', bytes && !meta.tooLarge ? new Blob([new Uint8Array(bytes)]) : '', { ...options }, 120_000);
+  }
+  async #send(path: string, contentType: string, payload: BodyInit, options: CallOptions, timeoutMs = this.timeoutMs) {
+    const timeout = AbortSignal.timeout(timeoutMs);
     const signal = options.signal ? AbortSignal.any([timeout, options.signal]) : timeout;
     let response: Response;
     try {
-      response = await fetch(`${this.baseUrl.replace(/\/+$/, '')}/worker/v1/rpc`, { method: 'POST', signal,
-        headers: { authorization: `Bearer ${this.#token}`, 'content-type': 'application/json', ...(this.sandbox ? { 'x-muster-worker-sandbox': this.sandbox } : {}) }, body: JSON.stringify({ command, input }) });
+      response = await fetch(`${this.baseUrl.replace(/\/+$/, '')}${path}`, { method: 'POST', signal,
+        headers: { authorization: `Bearer ${this.#token}`, 'content-type': contentType, ...(this.sandbox ? { 'x-muster-worker-sandbox': this.sandbox } : {}) }, body: payload });
       await options.afterHeaders?.();
     } catch (error) {
       if (options.signal?.aborted) throw error;

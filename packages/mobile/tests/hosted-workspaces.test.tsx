@@ -11,7 +11,7 @@ import * as client from '../src/hostedClient';
 jest.mock('expo-secure-store',()=>({getItemAsync:jest.fn(async()=>null),setItemAsync:jest.fn(async()=>undefined),deleteItemAsync:jest.fn(async()=>undefined)}));
 jest.mock('../src/hostedClient',()=>({
  inspectInvite:jest.fn(async()=>({role:'member',project:'Finance',expiresAt:'x'})),acceptInvite:jest.fn(),sessionOrigin:jest.fn(async()=>null),
- workspaces:jest.fn(),workspaceTickets:jest.fn(),workspaceReview:jest.fn(),decideWorkspaceReview:jest.fn(),createWorkspaceRequest:jest.fn(),
+ workspaces:jest.fn(),workspaceTickets:jest.fn(),workspaceReview:jest.fn(),decideWorkspaceReview:jest.fn(),createWorkspaceRequest:jest.fn(),workspaceFiles:jest.fn(),hostedFileLink:jest.fn(),
 }));
 const api=client as jest.Mocked<typeof client>;
 const review=(over={})=>({stage:1,stages:2,kind:'review' as const,approver:'You',freshness:'r1',feedback:undefined,lastDecision:undefined,...over});
@@ -23,6 +23,7 @@ beforeEach(()=>{
  api.workspaceTickets.mockResolvedValue([ticket,{id:'t2',title:'Check travel receipts',state:'running',revision:1,updatedAt:'2026-12-20T09:00:00Z'}]);
  api.workspaceReview.mockResolvedValue({review:review(),evidence:{summary:['Checked 3 records'],files:[{path:'invoice-check.xlsx',status:'added'}],tests:0}});
  api.decideWorkspaceReview.mockResolvedValue(undefined);
+ api.workspaceFiles.mockResolvedValue([]);
 });
 
 // Spec: MUS-SPEC-23-1078A (docs/spec/clauses/23-mobile.md#mus-spec-23-1078a)
@@ -278,4 +279,52 @@ test('a ticket deep link opens only a ticket in the person’s own list and says
  expect(await screen.findByText(/Your access to this workspace has ended/)).toBeTruthy();
  expect(api.workspaceReview).not.toHaveBeenCalled();
  expect(screen.queryByText('Resolve a supplier invoice')).toBeNull();
+});
+
+const FILE_ID='0b6f0c1e-3c1f-4c55-9d52-1a2b3c4d5e6f';
+const sha='ab12cd34ef56'+'0'.repeat(52);
+// Spec: MUS-SPEC-23-1275A (docs/spec/clauses/23-mobile.md#mus-spec-23-1275a)
+test('a ticket lists its files with size and checksum, opens one through a one-use link, and shows too-large and removed files without an action',async()=>{
+ api.workspaceFiles.mockResolvedValue([
+  {id:FILE_ID,name:'variance.csv',size:2048,sha256:sha,state:'stored'},
+  {id:'1b6f0c1e-3c1f-4c55-9d52-1a2b3c4d5e6f',name:'scan.pdf',size:20*1048576,sha256:sha,state:'too-large'},
+  {id:'2b6f0c1e-3c1f-4c55-9d52-1a2b3c4d5e6f',name:'old.txt',size:10,sha256:sha,state:'removed'},
+ ]);
+ api.hostedFileLink.mockResolvedValue('https://muster.example/api/outputs/'+FILE_ID+'?link=ol_x');
+ const open=jest.spyOn(Linking,'openURL').mockResolvedValue(undefined as never);
+ await render(<WorkspaceScreen projectId="p1" ticketId="t1"/>);
+ expect(await screen.findByText('variance.csv')).toBeTruthy();
+ expect(screen.getByText('2.0 KB · sha ab12cd34ef56')).toBeTruthy();
+ expect(screen.getByText('Too large, not kept (20.0 MB)')).toBeTruthy();
+ expect(screen.getByText('Removed')).toBeTruthy();
+ expect(screen.getAllByRole('button',{name:'Open or save'})).toHaveLength(1);
+ expect(screen.queryByText(/Runs/)).toBeNull();
+ await fireEvent.press(screen.getByRole('button',{name:'Open or save'}));
+ await waitFor(()=>expect(open).toHaveBeenCalledWith('https://muster.example/api/outputs/'+FILE_ID+'?link=ol_x'));
+ expect(api.hostedFileLink).toHaveBeenCalledWith(FILE_ID);
+ // The link is asked for again on every press: a spent link is never reused.
+ await fireEvent.press(screen.getByRole('button',{name:'Open or save'}));
+ await waitFor(()=>expect(api.hostedFileLink).toHaveBeenCalledTimes(2));
+});
+
+// Spec: MUS-SPEC-23-1275B (docs/spec/clauses/23-mobile.md#mus-spec-23-1275b)
+test('a file that cannot be opened says so in plain words and nothing is opened',async()=>{
+ api.workspaceFiles.mockResolvedValue([{id:FILE_ID,name:'variance.csv',size:5,sha256:sha,state:'stored'}]);
+ const open=jest.spyOn(Linking,'openURL').mockResolvedValue(undefined as never);
+ api.hostedFileLink.mockRejectedValueOnce(Object.assign(new Error('File not found.'),{status:404}));
+ await render(<WorkspaceScreen projectId="p1" ticketId="t1"/>);
+ await fireEvent.press(await screen.findByRole('button',{name:'Open or save'}));
+ expect(await screen.findByText('This file is no longer available.')).toBeTruthy();
+ api.hostedFileLink.mockRejectedValueOnce(Object.assign(new Error('boom'),{status:503}));
+ await fireEvent.press(screen.getByRole('button',{name:'Open or save'}));
+ expect(await screen.findByText(/Could not open this file/)).toBeTruthy();
+ expect(open).not.toHaveBeenCalled();
+});
+
+// Spec: MUS-SPEC-23-1275C (docs/spec/clauses/23-mobile.md#mus-spec-23-1275c)
+test('a ticket with no files, or a server that cannot list them, shows no Files section and still shows evidence',async()=>{
+ api.workspaceFiles.mockRejectedValue(new Error('unsupported'));
+ await render(<WorkspaceScreen projectId="p1" ticketId="t1"/>);
+ expect(await screen.findByText('Checked 3 records')).toBeTruthy();
+ expect(screen.queryByText('Files')).toBeNull();
 });

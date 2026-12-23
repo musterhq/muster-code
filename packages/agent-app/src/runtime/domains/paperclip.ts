@@ -13,7 +13,7 @@
  *   Hidden means no timers at all. Muster's own data needs none: its changes already arrive as events.
  */
 import { execFile } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { basename, join } from 'node:path';
@@ -336,6 +336,8 @@ export function createPaperclipDomain(context: DomainContext, options: Paperclip
     if (!has()) await paperclipPart(false);
     return has() || (kind === 'task' && /^[A-Z][A-Z0-9]*-\d+$/.test(id)) ? 'paperclip' : 'local';
   };
+  /** The most a hosted worker's file may weigh (the server enforces 10 MB; this is the client's own ceiling). */
+  const HOSTED_FILE_BYTES = 10 * 1024 * 1024;
   const api = (): ServerBackend => { const c = connection(); if (!c) throw new Error('Muster Server is not connected. Connect it in Settings › Integrations.'); return c; };
 
   // --- live updates -----------------------------------------------------------------------------------------------------
@@ -1146,6 +1148,19 @@ export function createPaperclipDomain(context: DomainContext, options: Paperclip
       'paperclip.output.fetch': async input => {
         if (typeof input.id !== 'string' || !/^[\w:.-]{1,200}$/.test(input.id)) throw new Error('Unknown output.');
         return openOutput(input.id, typeof input.projectId === 'string' ? input.projectId : undefined, input.preferServer === true);
+      },
+      'paperclip.file.fetch': async input => {
+        if (typeof input.id !== 'string' || !/^[0-9a-f-]{36}$/.test(input.id)) throw new Error('Unknown file.');
+        const sha = typeof input.sha256 === 'string' && /^[0-9a-f]{64}$/.test(input.sha256) ? input.sha256 : null;
+        const c = api();
+        if (!c.hostedFile) throw new Error('This server keeps no worker files.');
+        const file = await c.hostedFile(input.id, HOSTED_FILE_BYTES);
+        // What arrived must be what the server stored (and what the list showed): a mismatch is never saved.
+        const actual = createHash('sha256').update(file.bytes).digest('hex');
+        if ((file.sha256 && file.sha256 !== actual) || (sha && sha !== actual)) throw new Error('The file did not arrive intact (checksum mismatch). Nothing was saved.');
+        const first = sanitizeOutputName(file.name ?? 'file', 'file'), mime = outputMime(file.contentType, first);
+        const path = await storeOutput(outputCache(), `hosted:${input.id}`, first, file.bytes, HOSTED_FILE_BYTES);
+        return { kind: 'cached' as const, id: input.id, name: first, path, mime, size: file.bytes.byteLength };
       },
       'paperclip.attachment.image': async input => {
         // Only an image on the connected server's own attachment route is fetched, and with this connection's own sign-in (an attachment needs it).

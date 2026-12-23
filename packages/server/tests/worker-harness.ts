@@ -9,6 +9,7 @@ import { Client } from 'pg';
 import { Accounts, type Principal } from '../src/auth/accounts.ts';
 import { AuditLog } from '../src/audit.ts';
 import { dispatch, type RpcContext } from '../src/rpc.ts';
+import { OutputLinks } from '../src/net/output-link.ts';
 import { openServerStore } from '../src/store/sqlite.ts';
 import { workerGateway } from '../src/worker-gateway.ts';
 import type { ProjectTaskView } from '../../agent-app/src/shared/domains/projects-protocol.ts';
@@ -55,8 +56,9 @@ export async function workspace(t: TestContext, shared = cluster(t), database = 
     return accounts.acceptInvite(invite.token, { username, password });
   };
   const session = async (username: string) => (await accounts.authenticateSession((await accounts.login(username, password)).sessionToken))!;
+  const outputLinks = new OutputLinks();
   const call = (command: string, input: object, principal: Principal) =>
-    dispatch({ store, runtime, audit, accounts, bumpAccess() {} } as unknown as RpcContext, principal, command, input);
+    dispatch({ store, runtime, audit, accounts, outputLinks, bumpAccess() {} } as unknown as RpcContext, principal, command, input);
   const adminSession = await session('admin');
   const project = async (name = 'Fixture') => (await call('project.create', { name, taskStorage: 'postgres', goal: '', folderIds: [] }, adminSession) as { id: string }).id;
   const grant = (projectId: string, user: { id: string }, role: 'editor' | 'viewer') => store.setProjectAccess({ projectId, userId: user.id, role, memberId: null, createdAt: '', grantedBy: admin.id });
@@ -74,7 +76,7 @@ export async function workspace(t: TestContext, shared = cluster(t), database = 
   };
   const createWorker = async (name: string, projectIds: string[], extra: object = {}) =>
     await call('server.workers.create', { name, projectIds, ...extra }, adminSession) as { token: string; worker: { id: string; serviceUserId: string; serviceUsername: string; projectIds: string[]; expiresAt: string } };
-  return { store, db, accounts, admin, adminSession, person, session, call, project, grant, add, task, worker, gateway, createWorker, audit, password, url };
+  return { store, db, accounts, admin, adminSession, outputLinks, person, session, call, project, grant, add, task, worker, gateway, createWorker, audit, password, url };
 }
 export type Workspace = Awaited<ReturnType<typeof workspace>>;
 
