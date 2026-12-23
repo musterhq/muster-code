@@ -150,7 +150,7 @@ Boundaries:
 | [MUS-SPEC-13-1241B](13-muster-server.md#mus-spec-13-1241b) | A member's dashboard sums only the projects that person was granted, for hosted and desktop-owned projects alike; a stranger is refused a project's counts exactly as for a project that never existed. | [`a member's dashboard and a project's counts show only the projects that person was granted`](../../../packages/server/tests/hosted-converge-1241.test.ts) |
 | [MUS-SPEC-13-1241C](13-muster-server.md#mus-spec-13-1241c) | A PostgreSQL project has a replayable change feed in the runtime feed's shape: dense per-project sequence numbers, bounded pages, a reload signal for a cursor ahead of the server, readable by a viewer and refused to a stranger like a missing project. | [`a PostgreSQL project has a replayable change feed: a cursor returns only what is newer, a viewer may read it, a stranger may not`](../../../packages/server/tests/hosted-converge-1241.test.ts) |
 | [MUS-SPEC-13-1241D](13-muster-server.md#mus-spec-13-1241d) | Each human decision on a PostgreSQL ticket (approve or send back, by the phone commands or the lease protocol) is exactly one tamper-evident audit entry naming who decided and which ticket, written once however often the request is replayed; refused decisions leave nothing. | [`each human decision on a PostgreSQL ticket is one audit-chain entry naming who decided and which ticket, and a replay adds nothing`](../../../packages/server/tests/hosted-converge-1241.test.ts) |
-| [MUS-SPEC-13-1241E](13-muster-server.md#mus-spec-13-1241e) | A hosted project exports with its real tickets and its ticket history merged into the desktop export shape, to anyone who may read the project; a stranger is refused; the chat handoff packet stays unsupported for a ticket a worker, not a chat, runs. | [`an administrator exports a PostgreSQL project with its real tickets and history; a stranger cannot`](../../../packages/server/tests/hosted-converge-1241.test.ts) |
+| [MUS-SPEC-13-1241E](13-muster-server.md#mus-spec-13-1241e) | A hosted project exports with its real tickets and its ticket history merged into the desktop export shape, to anyone who may read the project; a stranger is refused; the handoff packet for a ticket is answered by the hosted store (13-1249C). | [`an administrator exports a PostgreSQL project with its real tickets and history; a stranger cannot`](../../../packages/server/tests/hosted-converge-1241.test.ts) |
 | [MUS-SPEC-13-1241F](13-muster-server.md#mus-spec-13-1241f) | A change to a PostgreSQL ticket publishes one projectChanged event after it commits, only to connected people who can open that project; a refused change and a replay publish nothing. | [`a ticket change publishes one project event after it commits, only to people who can open that project`](../../../packages/server/tests/hosted-converge-1241.test.ts) |
 | [MUS-SPEC-13-1242A](13-muster-server.md#mus-spec-13-1242a) | A tool whose effect nobody can tell is refused for a run nobody watches; a tool can declare what it does, and a name can only make that stricter. | [`a tool whose effect nobody can tell is refused for a run nobody watches, a tool can declare what it does, and a name can only make that stricter`](../../../packages/server/tests/tool-policy-hardening-1242.test.ts) |
 | [MUS-SPEC-13-1242B](13-muster-server.md#mus-spec-13-1242b) | Every run says who started it: opening one without an initiator is refused, and the runtime wiring passes it on so a scheduled or woken run is held to the unattended rules. | [`every run says who started it: opening one without an initiator is refused, and the runtime wiring passes it on so a scheduled or woken run is held to the unattended rules`](../../../packages/server/tests/tool-policy-hardening-1242.test.ts) |
@@ -167,6 +167,13 @@ Boundaries:
 | [MUS-SPEC-13-1248B](13-muster-server.md#mus-spec-13-1248b) | A flood from one connector sender is shed before any delivery id or event row is written. | [`a flood from one sender is shed before anything is written: no delivery id is claimed and no event row is made past the allowance`](../../../packages/server/tests/connector-hardening-1233.test.ts) |
 | [MUS-SPEC-13-1248C](13-muster-server.md#mus-spec-13-1248c) | X-Forwarded-For counts only with an explicit trust-proxy and a loopback peer, from the entry our own proxy added. | [`The client address: X-Forwarded-For counts only when trust-proxy is set and the peer is loopback, and only the entries our own proxies added`](../../../packages/server/tests/client-address-1248.test.ts) |
 | [MUS-SPEC-13-1248E](13-muster-server.md#mus-spec-13-1248e) | Behind a trusted proxy a made-up left entry cannot escape the login lock; without trust-proxy the header changes nothing. | [`Behind a trusted proxy a caller cannot rotate a made-up X-Forwarded-For to escape the login lock; without trust-proxy the header changes nothing`](../../../packages/server/tests/client-address-1248.test.ts) |
+| [MUS-SPEC-13-1249A](13-muster-server.md#mus-spec-13-1249a) | One newest-first list holds the ticket history and the runtime's rows. | [`a hosted project's filtered activity merges the ticket history with the project's own, pages without a gap or a repeat, and honours the filters`](../../../packages/server/tests/hosted-handoff-1249.test.ts) |
+| [MUS-SPEC-13-1249B](13-muster-server.md#mus-spec-13-1249b) | The viewer and the editor read it. | [`hosted activity is read by anyone who may open the project and by nobody else, and a stranger is told what they are told for a project that does not exist`](../../../packages/server/tests/hosted-handoff-1249.test.ts) |
+| [MUS-SPEC-13-1249C](13-muster-server.md#mus-spec-13-1249c) | The first build is version 1 with the ticket's title, state and revision, the project's versions and only the active decision, and no memory. | [`a hosted ticket's handoff packet is versioned, identical content is one packet, and a stale packet is refused with 409 rather than accepted`](../../../packages/server/tests/hosted-handoff-1249.test.ts) |
+| [MUS-SPEC-13-1249D](13-muster-server.md#mus-spec-13-1249d) | A viewer may build and read (build is a read command, as on the desktop) but accepting is a 403. | [`hosted handoff follows the project's roles: a viewer reads and builds but cannot accept, a stranger can do nothing, and a project-level packet stays the runtime's`](../../../packages/server/tests/hosted-handoff-1249.test.ts) |
+| [MUS-SPEC-13-1249E](13-muster-server.md#mus-spec-13-1249e) | The server's own record names a as the owner of the first two and b of the third. | [`removing a person pauses the automations they created, only theirs, says so in the audit entry, and leaves them for an administrator to resume or delete`](../../../packages/server/tests/automation-owner-1249.test.ts) |
+| [MUS-SPEC-13-1249F](13-muster-server.md#mus-spec-13-1249f) | The person is revoked at once whatever happens. | [`when an automation cannot be paused the removal stays pending, is on the record, and is finished by the next sweep without pausing twice`](../../../packages/server/tests/automation-owner-1249.test.ts) |
+| [MUS-SPEC-13-1249G](13-muster-server.md#mus-spec-13-1249g) | Nothing can be paused, the audit entry says the runtime is not running, the removal stays pending. | [`with the agent runtime down a removal is not lost: the automations are paused when the runtime is back`](../../../packages/server/tests/automation-owner-1249.test.ts) |
 | [MUS-SPEC-13-1248D](13-muster-server.md#mus-spec-13-1248d) | A restore closes every open invitation, for people and for agents. | [`Restore: every open invitation (people and agents) is closed, a used or withdrawn one is left alone, and the command line counts them`](../../../packages/server/tests/pg-backup.test.ts) |
 | [MUS-SPEC-13-1077A](13-muster-server.md#mus-spec-13-1077a) | hosted setup reflects workspace access, provider readiness and organisation memory (#1077). | [`admins review setup and change optional team controls`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
 | [MUS-SPEC-13-1077B](13-muster-server.md#mus-spec-13-1077b) | employees can send without configuring a model (#1077). | [`members send with the default when policy is unavailable`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
@@ -1761,10 +1768,10 @@ Boundaries:
 
 - Precondition: A hosted project with four tickets, one approved, and a desktop runtime that holds the project row and one decision.
 - Action: Export as an administrator, as a viewer and as a stranger; build a handoff packet for a ticket.
-- Expected result: The export has the four tickets in their real states, the runtime's decision, and one newest-first activity list that holds both the ticket history and the project's own; the viewer gets the same tickets; the stranger is refused; the handoff packet is a 409.
+- Expected result: The export has the four tickets in their real states, the runtime's decision, and one newest-first activity list that holds both the ticket history and the project's own; the viewer gets the same tickets; the stranger is refused; the handoff packet is built as version 1 (13-1249C covers its rules).
 - Test: `packages/server/tests/hosted-converge-1241.test.ts::an administrator exports a PostgreSQL project with its real tickets and history; a stranger cannot`
 - Environment: A real temporary PostgreSQL cluster, real sessions and grants, the real dispatcher; the desktop runtime is a stub.
-- Known gaps: project.export is a read command, so anyone who can open the project can export it, exactly as for a desktop-owned project (it is not administrator-only). project.handoff.build and .latest/.ack still answer 409 for a hosted ticket: a handoff packet is built for a chat run and a hosted ticket has no chat.
+- Known gaps: project.export is a read command, so anyone who can open the project can export it, exactly as for a desktop-owned project (it is not administrator-only). Hosted handoff and filtered activity were added in 13-1249.
 - Evidence: local; tests/hosted-converge-1241.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit 4cd5927f3ab5c7772627e16983c14fb1bb881d6c
 
 <a id="mus-spec-13-1241f"></a>
@@ -1953,3 +1960,80 @@ Boundaries:
 - Environment: Real MusterServer over loopback HTTP on SQLite. Checked to fail when the left entry is used.
 - Known gaps: As 13-1248C: no real proxy is run, and the lock is per process.
 - Evidence: local; tests/client-address-1248.test.ts; exit 0; 2 passed, 0 failed, 0 skipped; commit 4e31ea68e9a7912b4189e3d28de29e5f3ef98b00
+
+<a id="mus-spec-13-1249a"></a>
+#### MUS-SPEC-13-1249A: Hosted project activity is filtered, merged with the project's own and paged without a gap (server)
+
+- Precondition: A real temporary PostgreSQL cluster; a hosted project with tickets, ann and rev as editors, vic as viewer, eve a stranger; the desktop runtime is a stub that holds three activity rows of its own.
+- Action: Query project.activity.query as an administrator with no filter, with categories runs/tasks/members, with an actor, with a window, and with limit 3 following nextCursor to the end; send six malformed queries.
+- Expected result: One newest-first list holds the ticket history and the runtime's rows; runs are the lease protocol only and tasks everything a person edited; a category only the runtime has reaches only the runtime rows; an actor filter keeps that person; paging three at a time returns the whole list once, in order; a cursor that stopped inside the ticket history reaches the runtime as a time; each malformed query is a 400.
+- Test: `packages/server/tests/hosted-handoff-1249.test.ts::a hosted project's filtered activity merges the ticket history with the project's own, pages without a gap or a repeat, and honours the filters`
+- Environment: Real temporary PostgreSQL 14 cluster (initdb in the test), real HostedTasks store and RPC layer; the desktop runtime is a stub.
+- Known gaps: The ticket history is the only hosted activity: nothing records a ticket comment or a member change except what the runtime keeps. Ordering across the two stores is by ISO time then id as strings, which relies on the runtime's ids being hex UUIDs.
+- Evidence: local; tests/hosted-handoff-1249.test.ts; exit 0; 4 passed, 0 failed, 0 skipped; commit e93bc89847b9d79ae8d199b7e7b49301e9d2bed7
+
+<a id="mus-spec-13-1249b"></a>
+#### MUS-SPEC-13-1249B: Hosted project activity follows the project's roles (server)
+
+- Precondition: As 13-1249A, with a second hosted project.
+- Action: Query a hosted project's activity as a viewer, as an editor, as a stranger, and as a stranger for a project that does not exist.
+- Expected result: The viewer and the editor read it; the stranger gets a 403 identical to the one for an unknown project; a project's page holds only that project's history.
+- Test: `packages/server/tests/hosted-handoff-1249.test.ts::hosted activity is read by anyone who may open the project and by nobody else, and a stranger is told what they are told for a project that does not exist`
+- Environment: Real temporary PostgreSQL 14 cluster (initdb in the test), real HostedTasks store and RPC layer; the desktop runtime is a stub.
+- Known gaps: Workers are refused by the existing worker command allow-list; that refusal is covered by the 13-1236 cases, not repeated here.
+- Evidence: local; tests/hosted-handoff-1249.test.ts; exit 0; 4 passed, 0 failed, 0 skipped; commit e93bc89847b9d79ae8d199b7e7b49301e9d2bed7
+
+<a id="mus-spec-13-1249c"></a>
+#### MUS-SPEC-13-1249C: A hosted ticket's handoff packet is versioned and a stale one is a 409 (server)
+
+- Precondition: As 13-1249A; the runtime stub reports goal version 3, instructions version 2, a head and two decisions, one superseded, and a private memory note.
+- Action: Build, read and accept a handoff for a ticket; accept it twice; accept it with the wrong version; edit the ticket and accept the old packet; build again and accept the new one; accept a packet through another project; build for an unknown ticket.
+- Expected result: The first build is version 1 with the ticket's title, state and revision, the project's versions and only the active decision, and no memory; building the same content again returns the same packet; accepting twice is one acceptance by that person; a wrong version is a 409; after the ticket changes the packet reads as stale and accepting it is a 409, as it still is once a newer packet exists; the new packet is accepted by someone else without a chat; another project's packet is a 404; an unknown ticket is a 404.
+- Test: `packages/server/tests/hosted-handoff-1249.test.ts::a hosted ticket's handoff packet is versioned, identical content is one packet, and a stale packet is refused with 409 rather than accepted`
+- Environment: Real temporary PostgreSQL 14 cluster (initdb in the test), real HostedTasks store and RPC layer; the desktop runtime is a stub.
+- Known gaps: Memory notes are left out of a stored packet on purpose, because the packet is readable by every member and a note may be private; a hosted handoff therefore carries less than a desktop one. The runtime's own check that a chat belongs to the caller still applies to an acceptance that names a chat; it is not exercised here. Only the last 20 versions per ticket and 50 acceptances are kept.
+- Evidence: local; tests/hosted-handoff-1249.test.ts; exit 0; 4 passed, 0 failed, 0 skipped; commit e93bc89847b9d79ae8d199b7e7b49301e9d2bed7
+
+<a id="mus-spec-13-1249d"></a>
+#### MUS-SPEC-13-1249D: Hosted handoff follows the project's roles and leaves project-level packets to the runtime (server)
+
+- Precondition: As 13-1249A.
+- Action: Build a packet as a viewer and try to accept it; build, read and accept as a stranger; ask for a project-level packet (no ticket) and accept a packet the runtime built.
+- Expected result: A viewer may build and read (build is a read command, as on the desktop) but accepting is a 403; a stranger is a 403 on all three and leaves nothing behind; a project-level build and the acceptance of a runtime packet are answered by the runtime, not the hosted store.
+- Test: `packages/server/tests/hosted-handoff-1249.test.ts::hosted handoff follows the project's roles: a viewer reads and builds but cannot accept, a stranger can do nothing, and a project-level packet stays the runtime's`
+- Environment: Real temporary PostgreSQL 14 cluster (initdb in the test), real HostedTasks store and RPC layer; the desktop runtime is a stub.
+- Known gaps: A viewer's build takes the project row lock, so a viewer can briefly delay an editor; this matches the cost of any other read of a hosted project and was not measured.
+- Evidence: local; tests/hosted-handoff-1249.test.ts; exit 0; 4 passed, 0 failed, 0 skipped; commit e93bc89847b9d79ae8d199b7e7b49301e9d2bed7
+
+<a id="mus-spec-13-1249e"></a>
+#### MUS-SPEC-13-1249E: Removing a person pauses the automations they created (server)
+
+- Precondition: A real MusterServer on SQLite with a stub runtime that holds automations. Member a creates one automation and enables a personal assistant (two automations), member b creates one, and one automation exists that the server never recorded.
+- Action: Remove a; remove a again.
+- Expected result: The server's own record names a as the owner of the first two and b of the third; after the removal exactly the first two are paused; b's and the unrecorded one keep running; the removal's audit entry lists the two as automationsSuspended with no cascade error; a second removal writes nothing more.
+- Test: `packages/server/tests/automation-owner-1249.test.ts::removing a person pauses the automations they created, only theirs, says so in the audit entry, and leaves them for an administrator to resume or delete`
+- Environment: Real MusterServer over loopback HTTP on SQLite; the agent runtime is a stub.
+- Known gaps: Automations created before this record existed, or through a path that does not go through the server's RPC, have no owner and are not paused. Pausing is all the server does: resuming, reassigning or deleting is an administrator's choice, and the desktop has no screen that says an automation's owner was removed.
+- Evidence: local; tests/automation-owner-1249.test.ts; exit 0; 3 passed, 0 failed, 0 skipped; commit 5a0c82e3bec28f9c331214c1d7d5266b2a1a7c5a
+
+<a id="mus-spec-13-1249f"></a>
+#### MUS-SPEC-13-1249F: A removal whose automation pause failed stays pending and is finished later (server)
+
+- Precondition: As 13-1249E; the stub runtime refuses to pause, and one owned automation has since been deleted from the runtime.
+- Action: Remove the owner; then let pausing work and run the pending-removal sweep twice.
+- Expected result: The person is revoked at once whatever happens; the audit entry carries the error and the removal is listed as pending; the sweep pauses both automations, writes one completion entry that lists them, and the second sweep does nothing; the deleted automation does not make the removal fail.
+- Test: `packages/server/tests/automation-owner-1249.test.ts::when an automation cannot be paused the removal stays pending, is on the record, and is finished by the next sweep without pausing twice`
+- Environment: Real MusterServer over loopback HTTP on SQLite; the agent runtime is a stub.
+- Known gaps: A failed attempt that had already paused some automations does not list them in its own entry; the completion entry lists only what the retry paused.
+- Evidence: local; tests/automation-owner-1249.test.ts; exit 0; 3 passed, 0 failed, 0 skipped; commit 5a0c82e3bec28f9c331214c1d7d5266b2a1a7c5a
+
+<a id="mus-spec-13-1249g"></a>
+#### MUS-SPEC-13-1249G: A removal with the runtime down is finished when it returns (server)
+
+- Precondition: As 13-1249E; the runtime reports that it is not running.
+- Action: Remove the owner, then report the runtime running and run the sweep.
+- Expected result: Nothing can be paused, the audit entry says the runtime is not running, the removal stays pending; once the runtime is back the sweep pauses the automation.
+- Test: `packages/server/tests/automation-owner-1249.test.ts::with the agent runtime down a removal is not lost: the automations are paused when the runtime is back`
+- Environment: Real MusterServer over loopback HTTP on SQLite; the agent runtime is a stub.
+- Known gaps: The runtime state is faked by overriding its running flag; a real runtime stop and restart was not done.
+- Evidence: local; tests/automation-owner-1249.test.ts; exit 0; 3 passed, 0 failed, 0 skipped; commit 5a0c82e3bec28f9c331214c1d7d5266b2a1a7c5a
