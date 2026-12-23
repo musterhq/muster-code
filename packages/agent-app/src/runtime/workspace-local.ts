@@ -62,7 +62,9 @@ const WORKER_RUN = 'lease:';
 type RosterRow = { memberId: string; name: string; title: string | null; role: string; capabilities: string | null; reportsToMemberId: string | null; runner: { runtime: string; model: string | null } };
 
 export class LocalWorkspace {
-  constructor(private readonly invoke: Invoke, private readonly repoOf: (folderId: string | null) => { repo: string | null; cwd: string | null }, private readonly meta?: () => ImportMeta | undefined) {}
+  constructor(private readonly invoke: Invoke, private readonly repoOf: (folderId: string | null) => { repo: string | null; cwd: string | null }, private readonly meta?: () => ImportMeta | undefined,
+    /** A ticket owned by a person other than the one looking (a shared server): their name instead of "You". */
+    private readonly personLabel?: (userId: string) => string | undefined) {}
   /** The Paperclip org a project was imported from (none for a project you made). */
   private org(projectId: string, name: string): string | undefined { try { return this.meta?.()?.projectOrg(projectId, name); } catch { return undefined; } }
   /** An imported project whose name or goal you changed since the last import: those stay yours when you import again. */
@@ -94,7 +96,7 @@ export class LocalWorkspace {
     return {
       id: task.id, key: imported?.key ?? `${read.prefix}-${task.seq ?? index + 1}`, title: task.title, status: STATE[task.state], priority: PRIORITY[task.priority] ?? 'medium', source: 'local',
       projectId: read.project.id, parentId: task.parentId ?? imported?.parentTaskId ?? null, goalId: null,
-      assigneeId: member ? memberAgentId(member.id) : worker ? workerAgentId(worker.id) : agent ? agentIdOf(read.project.id) : 'user:local', assigneeLabel: member ? member.name : worker ? worker.name : agent ? DEFAULT_AGENT_NAME : 'You',
+      assigneeId: member ? memberAgentId(member.id) : worker ? workerAgentId(worker.id) : agent ? agentIdOf(read.project.id) : 'user:local', assigneeLabel: member ? member.name : worker ? worker.name : agent ? DEFAULT_AGENT_NAME : this.personLabel?.(task.owner.id) ?? 'You',
       createdAt: task.createdAt, updatedAt: task.updatedAt, startedAt: task.attempts[0]?.startedAt ?? null, completedAt: task.verification?.verifiedAt ?? null,
       live: task.state === 'running' || task.attempts.some(a => a.status === 'running'), blockedByIds: task.dependencies, origin: 'You',
       ...(read.gov.hidden.has(task.id) ? { hidden: true } : {}), ...(read.gov.held.has(task.id) ? { held: true } : {}),

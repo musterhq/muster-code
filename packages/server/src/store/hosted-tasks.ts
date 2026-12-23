@@ -161,6 +161,11 @@ export class HostedTasks {
   receipts(projectIds: readonly string[], limit: number) { return hostedReceipts(this.pool,projectIds,limit); }
   outputs(projectIds: readonly string[], limit: number) { return hostedOutputs(this.pool,projectIds,limit); }
   activity(projectIds: readonly string[], limit: number) { return hostedActivity(this.pool,projectIds,limit); }
+  /** The names people go by, for the ids given (a person without a display name goes by their username). */
+  async names(ids: readonly string[]) {
+    if (!ids.length) return new Map<string, string>();
+    return new Map((await this.pool.query(`SELECT id,COALESCE(NULLIF(display_name,''),username) AS name FROM users WHERE id=ANY($1::text[])`,[[...ids]])).rows.map(r => [r.id as string,r.name as string]));
+  }
   /** Which of these projects this store owns. */
   async ownedAmong(projects: readonly string[]) {
     if (!projects.length) return new Set<string>();

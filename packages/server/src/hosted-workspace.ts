@@ -16,6 +16,8 @@ export interface HostedWorkspace {
   work: (projectId: string) => Promise<ProjectWorkState>;
   /** Projects the person may read; null means every project. */
   visible: ReadonlySet<string> | null;
+  /** The person looking: tickets owned by anyone else carry that person's name instead of "You". */
+  viewer?: string;
 }
 
 type Listed = { id: string; name: string; archived?: boolean };
@@ -30,16 +32,22 @@ export async function hostedProjects(d: HostedWorkspace): Promise<Listed[]> {
 async function hostedLocal(d: HostedWorkspace, projects: readonly Listed[]) {
   const ids = new Set(projects.map(p => p.id));
   const details = ((await d.runtime.invoke('project.list', undefined as never)) as Listed[]).filter(p => ids.has(p.id));
+  const names = new Map<string, string>();
   const invoke = (async (command: string, input: { projectId?: string }) => {
     if (command === 'project.list') return details;
-    if (command === 'project.work') return d.work(input.projectId as string);
+    if (command === 'project.work') {
+      const work = await d.work(input.projectId as string);
+      const people = [...new Set(work.tasks.items.filter(t => t.owner.kind === 'user' && t.owner.id !== d.viewer).map(t => t.owner.id))].filter(id => !names.has(id));
+      for (const [id, name] of await d.store.names(people)) names.set(id, name);
+      return work;
+    }
     if (command === 'project.members.list') return d.runtime.invoke(command, input as never);
     // A ticket's review is already the Inbox row of the ticket itself.
     if (command === 'project.gov.summary') return { items: [], hidden: [], held: [] };
     if (command === 'mailbox.list') return { messages: [], unacked: 0 };
     throw new Error(`Unexpected command ${command}.`);
   }) as unknown as Invoke;
-  return new LocalWorkspace(invoke, () => ({ repo: null, cwd: null }));
+  return new LocalWorkspace(invoke, () => ({ repo: null, cwd: null }), undefined, id => id === d.viewer ? undefined : names.get(id));
 }
 
 /** The workspace rows of the hosted projects, built by the same code that builds the desktop's. */

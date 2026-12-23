@@ -39,7 +39,7 @@ async function dashboard(store: HostedTasks | undefined, runtime: RuntimeHost, i
   return mergeStats(parts, activityLimit);
 }
 
-const hostedWorkspaceOf = (store: HostedTasks, runtime: RuntimeHost, principal: Principal, ctx: TaskCommandContext): HostedWorkspace => ({ store, runtime, visible: ctx.visible ?? null,
+const hostedWorkspaceOf = (store: HostedTasks, runtime: RuntimeHost, principal: Principal, ctx: TaskCommandContext): HostedWorkspace => ({ store, runtime, visible: ctx.visible ?? null, viewer: principal.user.id,
   work: projectId => projectTaskCommand(store, runtime, principal, 'project.work', { projectId, activityLimit: 200 }, ctx) as Promise<ProjectWorkState> });
 
 const WORKSPACE_VIEW = /^(paperclip\.(snapshot|badge|ledger|list|dashboard)|models\.usage\.project)$/;

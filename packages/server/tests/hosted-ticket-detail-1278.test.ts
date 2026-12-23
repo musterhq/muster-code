@@ -15,6 +15,9 @@ async function fixture(t: Parameters<typeof skip>[0]) {
   const w = await workspace(t, undefined, 'postgres', {
     'project.list': () => known.map(p => ({ id: p.id, name: p.name, goal: `Goal of ${p.name}`, archived: false, primaryFolderId: null, folderIds: [] })),
     'project.members.list': () => ({ members: [], settings: undefined }),
+    'project.work': () => ({ tasks: { items: [], truncated: false }, activity: { items: [], truncated: false }, dispatching: null, scheduler: { paused: false, autoDispatch: false }, context: {}, decisions: { items: [] }, eventSeq: 0 }),
+    'paperclip.snapshot': () => ({ paperclip: null, tasks: [], agents: [], goals: [], runs: [], inbox: [], agentCounts: { active: 0, paused: 0, resumable: { paperclip: 0, local: 0, projects: {} } }, counts: { liveRuns: 0, inbox: 0, failedRuns: 0, openTasks: 0 }, fetchedAt: new Date().toISOString(),
+      projects: known.map(p => ({ id: p.id, name: p.name, status: 'in_progress', description: '', source: 'local', repo: null, cwd: null, taskCount: 0, openCount: 0, paused: false, memory: null, org: null })) }),
     // What the desktop runtime says for an id it does not hold.
     'paperclip.task': () => { throw new Error('That task no longer exists.'); },
   });
@@ -61,4 +64,24 @@ test('Hosted ticket page: paperclip.task with only an id returns the PostgreSQL 
   await w.person('sam', 'member');
   const sam = await w.session('sam');
   await assert.rejects(() => w.call('paperclip.task', { id: mine.ticket.id }, sam), /(read access|no longer exists|not found)/i);
+});
+
+// Spec: MUS-SPEC-13-1278B (docs/spec/clauses/13-muster-server.md#mus-spec-13-1278b)
+test('Hosted ticket owner: a ticket owned by a person carries their name for everyone else and "You" for them', async t => {
+  if (skip(t)) return;
+  const { w, make } = await fixture(t);
+  const s = await make('Quarterly close');
+  const lea = await w.person('lea', 'member');
+  await w.grant(s.projectId, lea, 'editor');
+  const mine = await w.add(s.projectId, w.adminSession, 'Approve the PO variance', { id: lea.id });
+  const leaSession = await w.session('lea');
+
+  const asAdmin = await w.call('paperclip.task', { id: mine.id }, w.adminSession) as WorkspaceTaskDetail;
+  assert.equal(asAdmin.task.assigneeLabel, 'lea', 'the administrator sees whose ticket it is, not "You"');
+  const asLea = await w.call('paperclip.task', { id: mine.id }, leaSession) as WorkspaceTaskDetail;
+  assert.equal(asLea.task.assigneeLabel, 'You', 'the owner sees "You"');
+
+  const row = async (who: typeof leaSession) => ((await w.call('paperclip.snapshot', {}, who)) as { tasks: { id: string; assigneeLabel: string }[] }).tasks.find(x => x.id === mine.id)!.assigneeLabel;
+  assert.equal(await row(w.adminSession), 'lea');
+  assert.equal(await row(leaSession), 'You');
 });
