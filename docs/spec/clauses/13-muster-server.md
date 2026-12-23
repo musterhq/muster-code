@@ -3178,7 +3178,7 @@ Boundaries:
 - Test: `packages/server/tests/cost-own-1280.test.ts::A person who is not an administrator sees only their own spend: no other person, no unattributed count, no ledger size`
 - Environment: real SQLite store and TurnLedger in a temp directory.
 - Known gaps: The RPC branch that picks `ownCostReport` is covered by this function-level test, not a full server door.
-- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/cost-own-1280.test.ts (macOS 27.2); exit 0; 1 passed, 0 failed, 0 skipped; commit 
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/cost-own-1280.test.ts (macOS 27.2); exit 0; 1 passed, 0 failed, 0 skipped; commit a4d483cda6ae8bd8e96e3452003385c407e914f2
 
 <a id="mus-spec-13-1278a"></a>
 #### MUS-SPEC-13-1278A: The phone's live events address follows the server's scheme
