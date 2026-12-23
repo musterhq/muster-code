@@ -3412,7 +3412,7 @@ Boundaries:
 - Test: `packages/server/tests/pg-backup-schedule-1284.test.ts::Automatic backups are off by default; the environment turns them on and an administrator's saved setting wins over it`
 - Environment: Real PostgreSQL 14 and pg_dump on a throwaway cluster; injected clock.
 - Known gaps: Not a real long-running server.
-- Evidence: UNVERIFIED
+- Evidence: local; PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/pg-backup-schedule-1284.test.ts (throwaway PostgreSQL 14, macOS 27.2); exit 0; 8 passed, 0 failed, 0 skipped; commit 1a857ecb9501f15c5dd244cbc985898d3b81b005
 
 <a id="mus-spec-13-1284b"></a>
 #### MUS-SPEC-13-1284B: The schedule setting is administrators-only, validated, audited, and can be sent together with the number to keep
@@ -3423,7 +3423,7 @@ Boundaries:
 - Test: `packages/server/tests/pg-backup-schedule-1284.test.ts::Schedule setting: administrators only, validated, audited, and it can be sent with the number to keep`
 - Environment: Real PostgreSQL 14 on a throwaway cluster; the RPC dispatcher.
 - Known gaps: HTTP transport is covered by other tests.
-- Evidence: UNVERIFIED
+- Evidence: local; PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/pg-backup-schedule-1284.test.ts (throwaway PostgreSQL 14, macOS 27.2); exit 0; 8 passed, 0 failed, 0 skipped; commit 1a857ecb9501f15c5dd244cbc985898d3b81b005
 
 <a id="mus-spec-13-1284c"></a>
 #### MUS-SPEC-13-1284C: A due automatic backup runs once; a manual backup counts; a backup missed during downtime is made once at start-up; a fixed UTC hour is respected
@@ -3434,7 +3434,7 @@ Boundaries:
 - Test: `packages/server/tests/pg-backup-schedule-1284.test.ts::Timing: a due backup runs once, a manual backup counts, a backup missed while the server was down is made once at start-up, and a fixed hour is respected`
 - Environment: Real PostgreSQL 14 and pg_dump; injected clock, no real sleeps.
 - Known gaps: Start-up jitter is covered in 13-1284F.
-- Evidence: UNVERIFIED
+- Evidence: local; PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/pg-backup-schedule-1284.test.ts (throwaway PostgreSQL 14, macOS 27.2); exit 0; 8 passed, 0 failed, 0 skipped; commit 1a857ecb9501f15c5dd244cbc985898d3b81b005
 
 <a id="mus-spec-13-1284d"></a>
 #### MUS-SPEC-13-1284D: Two real server processes that wake at the same moment make one scheduled backup
@@ -3445,7 +3445,7 @@ Boundaries:
 - Test: `packages/server/tests/pg-backup-schedule-1284.test.ts::Two real server processes that wake at the same moment make one scheduled backup`
 - Environment: Real child processes, real PostgreSQL 14 and pg_dump.
 - Known gaps: Processes share one filesystem folder; separate hosts sharing a network folder are not covered.
-- Evidence: UNVERIFIED
+- Evidence: local; PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/pg-backup-schedule-1284.test.ts (throwaway PostgreSQL 14, macOS 27.2); exit 0; 8 passed, 0 failed, 0 skipped; commit 1a857ecb9501f15c5dd244cbc985898d3b81b005
 
 <a id="mus-spec-13-1284e"></a>
 #### MUS-SPEC-13-1284E: A failed scheduled backup is reported and retried after an hour, not on every look; a prune whose audit write fails removes nothing
@@ -3456,7 +3456,7 @@ Boundaries:
 - Test: `packages/server/tests/pg-backup-schedule-1284.test.ts::A failed scheduled backup is reported, retried after an hour and not on every look, and a prune still writes its audit entry first`
 - Environment: Real PostgreSQL 14 and pg_dump; an unreachable address for the failure.
 - Known gaps: Disk-full and permission failures are not simulated.
-- Evidence: UNVERIFIED
+- Evidence: local; PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/pg-backup-schedule-1284.test.ts (throwaway PostgreSQL 14, macOS 27.2); exit 0; 8 passed, 0 failed, 0 skipped; commit 1a857ecb9501f15c5dd244cbc985898d3b81b005
 
 <a id="mus-spec-13-1284f"></a>
 #### MUS-SPEC-13-1284F: The timer never keeps the process alive, looks again on its own, and stops when asked
@@ -3467,7 +3467,7 @@ Boundaries:
 - Test: `packages/server/tests/pg-backup-schedule-1284.test.ts::The timer never keeps the process alive, looks again on its own, and stops when asked`
 - Environment: Real timers under 1 s; real PostgreSQL 14 and pg_dump.
 - Known gaps: The default 60 s look interval is not waited for.
-- Evidence: UNVERIFIED
+- Evidence: local; PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/pg-backup-schedule-1284.test.ts (throwaway PostgreSQL 14, macOS 27.2); exit 0; 8 passed, 0 failed, 0 skipped; commit 1a857ecb9501f15c5dd244cbc985898d3b81b005
 
 <a id="mus-spec-13-1284g"></a>
 #### MUS-SPEC-13-1284G: Readiness warns when automatic PostgreSQL backups are off, never ran, or are more than two intervals behind
@@ -3478,7 +3478,7 @@ Boundaries:
 - Test: `packages/server/tests/pg-backup-schedule-1284.test.ts::Readiness warns when automatic PostgreSQL backups are off, never ran, or fell behind by more than two intervals`
 - Environment: Pure function.
 - Known gaps: The live readiness RPC is covered by 13-1258.
-- Evidence: UNVERIFIED
+- Evidence: local; PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/pg-backup-schedule-1284.test.ts (throwaway PostgreSQL 14, macOS 27.2); exit 0; 8 passed, 0 failed, 0 skipped; commit 1a857ecb9501f15c5dd244cbc985898d3b81b005
 
 <a id="mus-spec-13-1284h"></a>
 #### MUS-SPEC-13-1284H: A real server on PostgreSQL makes the scheduled backup as `system`, audits it with an intact chain, and stops the timer on stop()
@@ -3489,7 +3489,7 @@ Boundaries:
 - Test: `packages/server/tests/pg-backup-schedule-1284.test.ts::A real server on PostgreSQL makes the scheduled backup as `system`, audits it with an intact chain, and stops the timer on stop()`
 - Environment: Real MusterServer, real PostgreSQL 14 and pg_dump; stub agent runtime.
 - Known gaps: Not a deployed server; no real restart or host sleep.
-- Evidence: UNVERIFIED
+- Evidence: local; PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/pg-backup-schedule-1284.test.ts (throwaway PostgreSQL 14, macOS 27.2); exit 0; 8 passed, 0 failed, 0 skipped; commit 1a857ecb9501f15c5dd244cbc985898d3b81b005
 
 <a id="mus-spec-13-1284i"></a>
 #### MUS-SPEC-13-1284I: Settings › Server › PostgreSQL backups has an Automatic backups switch and an hours field with the next backup time; a refused value says why
@@ -3500,4 +3500,4 @@ Boundaries:
 - Test: `packages/agent-app/tests/server-pg-backups-dom.tsx::PostgreSQL backups: Automatic backups shows its state and next backup, an administrator turns it on with an interval, and a refused value says why`
 - Environment: linkedom DOM through scripts/test-renderer.mjs; stubbed bridge; no network.
 - Known gaps: Not a real window; no fixed-hour control in the screen.
-- Evidence: UNVERIFIED
+- Evidence: local; MUSTER_DEVICE_PLATFORM=darwin node --max-old-space-size=1536 dist/tests/server-pg-backups-dom.mjs (esbuild of tests/server-pg-backups-dom.tsx, linkedom, macOS 27.2); exit 0; 8 passed, 0 failed, 0 skipped; commit 1a857ecb9501f15c5dd244cbc985898d3b81b005
