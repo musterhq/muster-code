@@ -153,7 +153,11 @@ const ADMIN_READS = /^(work\.(overlay|inbox\.state)|search\.workspace|insight\.(
 /**
  * Throws unless the user may run `command` on the resources named in `input`. `snapshot` is the runtime's current (unfiltered) state.
  */
-export function authorizeResource(v: AccessView, command: string, cls: CommandClass, input: unknown, snapshot: Snapshot): void {
+/** Reads that are server-wide for the desktop runtime but that a PostgreSQL deployment answers per person: the badge, the Outputs and Activity lists, and one project's dashboard. */
+const hostedMemberRead = (command: string, i: Record<string, unknown>, hosted: boolean) =>
+  command === 'paperclip.dashboard' ? typeof i.projectId === 'string' && i.projectId !== '' : hosted && (command === 'paperclip.badge' || (command === 'paperclip.list' && (i.kind === 'artifacts' || i.kind === 'audit')));
+
+export function authorizeResource(v: AccessView, command: string, cls: CommandClass, input: unknown, snapshot: Snapshot, hosted = false): void {
   let i = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
   // Project banks use virtual folder ids. Authorize the underlying project instead of a disk folder.
   if (/^(memory|hindsight)\./.test(command) && typeof i.folderId === 'string' && i.folderId.startsWith('project:')) {
@@ -209,7 +213,7 @@ export function authorizeResource(v: AccessView, command: string, cls: CommandCl
   // Roster writes bypass the hosted grant check. Only the server may mirror a lead's reduction.
   if (/^project\.(members\.(add|update|restore|decide)|agent\.(gov\.set|revisions\.restore)|secrets\.grant|team\.lead\.set)$/.test(command))
     deny('project permissions');
-  if (ADMIN_READS.test(command)) throw new PolicyError('Only owners and admins can see server-wide data.', 403, 'forbidden');
+  if (ADMIN_READS.test(command) && !hostedMemberRead(command, i, hosted)) throw new PolicyError('Only owners and admins can see server-wide data.', 403, 'forbidden');
 
   // A workspace goal belongs to every project: only owners and admins edit it.
   if ((command === 'work.goals.save' && i.level === 'workspace') || (command === 'work.goals.remove' && i.workspace === true)) throw new PolicyError('Only owners and admins can edit workspace goals.', 403, 'forbidden');

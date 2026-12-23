@@ -247,13 +247,18 @@ test('Hosted snapshot: a member sees only the hosted projects they were granted'
   const ledger = await w.call('paperclip.ledger', {}, session) as LedgerView;
   assert.equal(ledger.entries.length, 4);
   assert.equal(ledger.entries.every(e => e.projectId === mine.projectId), true);
-  // The Outputs and Activity lists and the sidebar badge are server-wide reads: a member is refused them outright, so nothing of the other project can leak through them.
-  await assert.rejects(w.call('paperclip.list', { kind: 'artifacts' }, session), /server-wide/i);
-  await assert.rejects(w.call('paperclip.list', { kind: 'audit' }, session), /server-wide/i);
+  // The Outputs and Activity lists and the sidebar badge answer for a member from the projects they may read alone (13-1278C), so nothing of the other project can leak through them.
+  for (const kind of ['artifacts', 'audit'] as const) {
+    const list = await w.call('paperclip.list', { kind }, session) as WorkspaceList;
+    assert.ok(list.rows.length > 0 && list.rows.every(r => r.projectId === mine.projectId), kind);
+    assert.equal(JSON.stringify(list).includes(other.projectId) || JSON.stringify(list).includes('Payroll'), false, `${kind}: nothing of the other project`);
+  }
   await assert.rejects(w.call('models.usage.project', { projectId: other.projectId }, session), /read access/i);
   const report = await w.call('models.usage.project', { projectId: mine.projectId }, session) as { costUsd: number | null };
   assert.ok(Math.abs((report.costUsd ?? 0) - 0.11) < 1e-9, 'the granted project\'s cost report carries its workers\' receipts');
-  await assert.rejects(w.call('paperclip.badge', {}, session), /server-wide/i);
+  const badge = await w.call('paperclip.badge', {}, session) as WorkspaceBadge;
+  assert.equal(JSON.stringify(badge).includes(other.projectId), false);
+  assert.equal(badge.liveRuns, 1, 'only the granted project\'s running work');
 });
 
 // Spec: MUS-SPEC-13-1257E (docs/spec/clauses/13-muster-server.md#mus-spec-13-1257e)

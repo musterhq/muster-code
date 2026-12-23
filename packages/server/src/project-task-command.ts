@@ -42,11 +42,16 @@ async function dashboard(store: HostedTasks | undefined, runtime: RuntimeHost, i
 const hostedWorkspaceOf = (store: HostedTasks, runtime: RuntimeHost, principal: Principal, ctx: TaskCommandContext): HostedWorkspace => ({ store, runtime, visible: ctx.visible ?? null, viewer: principal.user.id,
   work: projectId => projectTaskCommand(store, runtime, principal, 'project.work', { projectId, activityLimit: 200 }, ctx) as Promise<ProjectWorkState> });
 
+const emptyView = (name: string, input: Record<string, unknown>) => name === 'paperclip.badge'
+  ? { connected: false, inbox: 0, liveRuns: 0, mail: 0, chatIds: [], company: null, orgs: {} } as WorkspaceBadge
+  : { kind: input.kind, rows: [], note: '' } as WorkspaceList;
+
 const WORKSPACE_VIEW = /^(paperclip\.(snapshot|badge|ledger|list|dashboard)|models\.usage\.project)$/;
 /** The workspace views the web app draws, with the hosted projects' tickets, workers and receipts added to what the runtime knows. */
 async function workspaceView(store: HostedTasks, runtime: RuntimeHost, principal: Principal, name: string, raw: unknown, ctx: TaskCommandContext) {
   const input = (raw ?? {}) as Record<string, unknown>;
-  const base = await runtime.invoke(name, raw as never);
+  // The runtime's badge and Outputs and Activity lists are not narrowed per person, so a person who cannot see everything starts from nothing and gets the hosted projects they may read.
+  const base = ctx.visible && (name === 'paperclip.badge' || name === 'paperclip.list') ? emptyView(name, input) : await runtime.invoke(name, raw as never);
   const d = hostedWorkspaceOf(store, runtime, principal, ctx);
   if (name === 'models.usage.project') {
     if (typeof input.projectId !== 'string' || !await store.owns(input.projectId)) return base;

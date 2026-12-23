@@ -106,10 +106,10 @@ export async function dispatch(ctx: RpcContext, principal: Principal, command: u
   const view = await viewFor(ctx, user);
   let snapshot: Snapshot = view.all ? ctx.runtime.cachedSnapshot() : await ctx.runtime.snapshot(true);
   // Administrators use the cached snapshot (no extra runtime round trip); a chat created a moment ago may not be in it yet, so a refusal is retried once on fresh state.
-  try { authorizeResource(view, name, cls, input, snapshot); } catch (error) {
+  try { authorizeResource(view, name, cls, input, snapshot, Boolean(ctx.store.hostedTasks)); } catch (error) {
     if (!view.all) throw error;
     snapshot = await ctx.runtime.snapshot(true);
-    authorizeResource(view, name, cls, input, snapshot);
+    authorizeResource(view, name, cls, input, snapshot, Boolean(ctx.store.hostedTasks));
   }
   await authorizeWorkspaceWrite(ctx, view, name, input);
   await authorizeStoredObject(ctx, view, snapshot, name, cls, input);
@@ -213,7 +213,7 @@ async function stillAuthorized(ctx: RpcContext, principal: Principal, before: Us
   if (principal.token) { const row = await ctx.store.tokenByHash(principal.token.tokenHash); if (!row || row.revokedAt) throw new PolicyError('This API token was revoked.', 401, 'auth'); }
   if (now.role === before.role && (startVersion === undefined || startVersion === ctx.accessVersion?.())) return view;
   const fresh = await viewFor(ctx, now);
-  try { authorizeCommand(name, now.role); authorizeResource(fresh, name, cls, input, snapshot); }
+  try { authorizeCommand(name, now.role); authorizeResource(fresh, name, cls, input, snapshot, Boolean(ctx.store.hostedTasks)); }
   catch { throw new PolicyError('Your access changed while this request was running.', 403, 'forbidden'); }
   return fresh;
 }
