@@ -31,7 +31,7 @@ async function fixture(t: Parameters<typeof skip>[0]) {
   return { w, make };
 }
 
-// Spec: MUS-SPEC-13-1278A (docs/spec/clauses/13-muster-server.md#mus-spec-13-1278a)
+// Spec: MUS-SPEC-13-1281A (docs/spec/clauses/13-muster-server.md#mus-spec-13-1281a)
 test('Hosted ticket page: paperclip.task with only an id returns the PostgreSQL ticket in the page shape, for the people who may read it', async t => {
   if (skip(t)) return;
   const { w, make } = await fixture(t);
@@ -69,7 +69,7 @@ test('Hosted ticket page: paperclip.task with only an id returns the PostgreSQL 
   await assert.rejects(() => w.call('paperclip.task', { id: mine.ticket.id }, sam), /(read access|no longer exists|not found)/i);
 });
 
-// Spec: MUS-SPEC-13-1278B (docs/spec/clauses/13-muster-server.md#mus-spec-13-1278b)
+// Spec: MUS-SPEC-13-1281B (docs/spec/clauses/13-muster-server.md#mus-spec-13-1281b)
 test('Hosted ticket owner: a ticket owned by a person carries their name for everyone else and "You" for them', async t => {
   if (skip(t)) return;
   const { w, make } = await fixture(t);
@@ -89,7 +89,7 @@ test('Hosted ticket owner: a ticket owned by a person carries their name for eve
   assert.equal(await row(leaSession), 'You');
 });
 
-// Spec: MUS-SPEC-13-1278C (docs/spec/clauses/13-muster-server.md#mus-spec-13-1278c)
+// Spec: MUS-SPEC-13-1281C (docs/spec/clauses/13-muster-server.md#mus-spec-13-1281c)
 test('Hosted project views for members: Outputs, Activity, badge and one project\'s spend answer from the projects they may read, never from the desktop runtime', async t => {
   if (skip(t)) return;
   const known: { id: string; name: string }[] = [];

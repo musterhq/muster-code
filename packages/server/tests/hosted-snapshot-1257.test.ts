@@ -247,7 +247,7 @@ test('Hosted snapshot: a member sees only the hosted projects they were granted'
   const ledger = await w.call('paperclip.ledger', {}, session) as LedgerView;
   assert.equal(ledger.entries.length, 4);
   assert.equal(ledger.entries.every(e => e.projectId === mine.projectId), true);
-  // The Outputs and Activity lists and the sidebar badge answer for a member from the projects they may read alone (13-1278C), so nothing of the other project can leak through them.
+  // The Outputs and Activity lists and the sidebar badge answer for a member from the projects they may read alone (13-1281C), so nothing of the other project can leak through them.
   for (const kind of ['artifacts', 'audit'] as const) {
     const list = await w.call('paperclip.list', { kind }, session) as WorkspaceList;
     assert.ok(list.rows.length > 0 && list.rows.every(r => r.projectId === mine.projectId), kind);

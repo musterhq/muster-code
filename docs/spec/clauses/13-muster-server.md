@@ -254,11 +254,13 @@ Boundaries:
 | [MUS-SPEC-13-1276J](13-muster-server.md#mus-spec-13-1276j) | Restoring is shown as a command, not a button: the note gives the exact command, what to stop first and the key files to restore with the backup. | [`PostgreSQL backups: restore is a command, not a button; the note shows the exact command, what to stop and which key files to restore with it`](../../../packages/agent-app/tests/server-pg-backups-dom.tsx) |
 | [MUS-SPEC-13-1276K](13-muster-server.md#mus-spec-13-1276k) | A failed or refused backup says why and the list stays; a server without PostgreSQL shows no block; a damaged backup is flagged. | [`PostgreSQL backups: a failed or refused backup says why and the list stays; a server without PostgreSQL shows no block; a damaged backup is flagged`](../../../packages/agent-app/tests/server-pg-backups-dom.tsx) |
 | [MUS-SPEC-13-1277A](13-muster-server.md#mus-spec-13-1277a) | Over the real server's own HTTP door, a worker's file downloads with a signed-in cookie and once with a phone link, a stranger and an unsigned request get nothing, and both downloads are audited. | [`the real server door: a worker attaches a file, a signed-in person and a phone link download the same bytes, and a stranger gets nothing`](../../../packages/server/tests/hosted-outputs-http-1277.test.ts) |
-| [MUS-SPEC-13-1278A](13-muster-server.md#mus-spec-13-1278a) | Opening a hosted ticket by id alone (sidebar, Tasks tab, Inbox) shows the PostgreSQL ticket for the people who may read its project and nothing for anyone else. | [`Hosted ticket page: paperclip.task with only an id returns the PostgreSQL ticket in the page shape, for the people who may read it`](../../../packages/server/tests/hosted-ticket-detail-1278.test.ts) |
-| [MUS-SPEC-13-1278B](13-muster-server.md#mus-spec-13-1278b) | A hosted ticket owned by a person shows that person's name to everyone else and "You" only to its owner, on the ticket page and in the task lists. | [`Hosted ticket owner: a ticket owned by a person carries their name for everyone else and "You" for them`](../../../packages/server/tests/hosted-ticket-detail-1278.test.ts) |
-| [MUS-SPEC-13-1278C](13-muster-server.md#mus-spec-13-1278c) | A member's Outputs and Activity lists, sidebar badge and one project's spend answer from the hosted projects they may read, with nothing from the desktop runtime; a project or list they may not read stays refused. | [`Hosted project views for members: Outputs, Activity, badge and one project's spend answer from the projects they may read, never from the desktop runtime`](../../../packages/server/tests/hosted-ticket-detail-1278.test.ts) |
+| [MUS-SPEC-13-1281A](13-muster-server.md#mus-spec-13-1281a) | Opening a hosted ticket by id alone (sidebar, Tasks tab, Inbox) shows the PostgreSQL ticket for the people who may read its project and nothing for anyone else. | [`Hosted ticket page: paperclip.task with only an id returns the PostgreSQL ticket in the page shape, for the people who may read it`](../../../packages/server/tests/hosted-ticket-detail-1278.test.ts) |
+| [MUS-SPEC-13-1281B](13-muster-server.md#mus-spec-13-1281b) | A hosted ticket owned by a person shows that person's name to everyone else and "You" only to its owner, on the ticket page and in the task lists. | [`Hosted ticket owner: a ticket owned by a person carries their name for everyone else and "You" for them`](../../../packages/server/tests/hosted-ticket-detail-1278.test.ts) |
+| [MUS-SPEC-13-1281C](13-muster-server.md#mus-spec-13-1281c) | A member's Outputs and Activity lists, sidebar badge and one project's spend answer from the hosted projects they may read, with nothing from the desktop runtime; a project or list they may not read stays refused. | [`Hosted project views for members: Outputs, Activity, badge and one project's spend answer from the projects they may read, never from the desktop runtime`](../../../packages/server/tests/hosted-ticket-detail-1278.test.ts) |
 | [MUS-SPEC-13-1279A](13-muster-server.md#mus-spec-13-1279a) | A hosted ticket's page offers only what applies to a worker's ticket: no Delegate, status shown but not editable, no Labels, Goal or Services, and a composer note that says a message is not sent to a worker from here; a desktop task keeps every control. | [`a hosted ticket page hides Delegate, status editing, Labels, Goal and Services and says why a message is not sent; a desktop task keeps them`](../../../packages/agent-app/tests/hosted-ticket-controls-1279.tsx) |
 | [MUS-SPEC-13-1280A](13-muster-server.md#mus-spec-13-1280a) | A person who is not an administrator sees, in the cost report, only their own line: totals over that line alone, no count of other people's or unattributed turns, and no size of the whole Ledger; they cannot group by project or model. | [`A person who is not an administrator sees only their own spend: no other person, no unattributed count, no ledger size`](../../../packages/server/tests/cost-own-1280.test.ts) |
+| [MUS-SPEC-13-1278A](13-muster-server.md#mus-spec-13-1278a) | The phone's live events address follows the server's scheme: https gives wss, and a loopback http test server gives ws instead of a garbled address. | [`a loopback http test server is reached over ws, not a garbled address`](../../../packages/mobile/tests/hosted-events-address.test.ts) |
+| [MUS-SPEC-13-1278B](13-muster-server.md#mus-spec-13-1278b) | When a worker claims, acknowledges, attaches a file to or completes a ticket, a person with the live events socket open hears a projectChanged for that ticket, with ids only. | [`a worker claiming, acknowledging, attaching to and completing a ticket pushes a projectChanged to a person on the live socket`](../../../packages/server/tests/worker-live-events-1278.test.ts) |
 | [MUS-SPEC-13-1258A](13-muster-server.md#mus-spec-13-1258a) | Settings › Server: an administrator can run a readiness check that reports runtime, storage, owner, HTTPS, audit log, tool rules, channels, workers and backups, each as ok, warn or fail with a plain sentence. | [`Readiness: an administrator gets one ok, warn or fail line for runtime, storage, owner, HTTPS, audit log, tool rules, channels, workers and backups`](../../../packages/server/tests/readiness-1258.test.ts) |
 | [MUS-SPEC-13-1258B](13-muster-server.md#mus-spec-13-1258b) | Members and viewers cannot run the readiness check. | [`Readiness: members and viewers are refused`](../../../packages/server/tests/readiness-1258.test.ts) |
 | [MUS-SPEC-13-1258C](13-muster-server.md#mus-spec-13-1258c) | The readiness answer carries no file path, key, token or connector secret. | [`Readiness: the answer carries no file path, key, token or secret`](../../../packages/server/tests/readiness-1258.test.ts) |
@@ -3123,8 +3125,8 @@ Boundaries:
 - Known gaps: Not run behind HTTPS or a reverse proxy; the phone's system browser itself was not used.
 - Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/hosted-outputs-http-1277.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 1 passed, 0 failed, 0 skipped; commit e9dbca07ab0368c9976c56a61902e1c2b524dad7
 
-<a id="mus-spec-13-1278a"></a>
-#### MUS-SPEC-13-1278A: A hosted ticket opens by id alone, for the people who may read it
+<a id="mus-spec-13-1281a"></a>
+#### MUS-SPEC-13-1281A: A hosted ticket opens by id alone, for the people who may read it
 
 - Precondition: Two PostgreSQL projects each holding a ticket, a worker that has taken one, an administrator, a member granted only the first project, and a member with no grant.
 - Action: Each person asks for paperclip.task with the ticket id and nothing else, as the web app's ticket page does; the administrator also asks for an id the server does not hold.
@@ -3134,8 +3136,8 @@ Boundaries:
 - Known gaps: The thread shows the ticket's activity only; a worker's comments, cards and subtasks come when workers write them. Drawn in the hosted web UI by the six-role sweep, not by a DOM test.
 - Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/hosted-ticket-detail-1278.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 1 passed, 0 failed, 0 skipped; commit ec1a2888cfcc8774f8432700a42861fa28291bab
 
-<a id="mus-spec-13-1278b"></a>
-#### MUS-SPEC-13-1278B: A person's ticket names its owner, and says "You" only to them
+<a id="mus-spec-13-1281b"></a>
+#### MUS-SPEC-13-1281B: A person's ticket names its owner, and says "You" only to them
 
 - Precondition: A PostgreSQL project, an administrator, and a member with an editor grant who owns a ticket.
 - Action: The administrator and the member each open the ticket (paperclip.task) and read the workspace snapshot.
@@ -3145,8 +3147,8 @@ Boundaries:
 - Known gaps: The creator label on the first thread line still reads "You" for hosted tickets.
 - Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/hosted-ticket-detail-1278.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 2 passed, 0 failed, 0 skipped; commit 1c343d5c5e63a493b81e37b0cb1c111ef48d9c77
 
-<a id="mus-spec-13-1278c"></a>
-#### MUS-SPEC-13-1278C: A member's project views come from the projects they may read
+<a id="mus-spec-13-1281c"></a>
+#### MUS-SPEC-13-1281C: A member's project views come from the projects they may read
 
 - Precondition: Two PostgreSQL projects with finished tickets and worker receipts, a desktop runtime that holds a row and badge counts of its own, an administrator, a member granted one project, and a member with no grant.
 - Action: Each asks for the Outputs list, the Activity list, the badge and a project's dashboard (spend); the member also asks for the other project's dashboard, a dashboard with no project, and the routines list.
@@ -3163,7 +3165,7 @@ Boundaries:
 - Action: Open the ticket page and its Properties.
 - Expected result: The task carries `hosted: true` and the composer is disabled with the note that a worker on this server does the ticket and messages to it are not sent from here. The page has no Delegate button, the Status select is disabled, and there are no Labels or Goal rows and no Services tab. A desktop task keeps the Delegate button, an editable Status, Labels, Goal and Services.
 - Test: `packages/agent-app/tests/hosted-ticket-controls-1279.tsx::a hosted ticket page hides Delegate, status editing, Labels, Goal and Services and says why a message is not sent; a desktop task keeps them`
-- Environment: linkedom DOM over the real `TaskView`; the `hosted` flag and composer note are also asserted over a real PostgreSQL 14 cluster in `hosted-ticket-detail-1278.test.ts` (13-1278A).
+- Environment: linkedom DOM over the real `TaskView`; the `hosted` flag and composer note are also asserted over a real PostgreSQL 14 cluster in `hosted-ticket-detail-1278.test.ts` (13-1281A).
 - Known gaps: Messaging a worker from the web is not built; the note says so. Rows that read desktop state (Memory) still show their empty state on a hosted ticket.
 - Evidence: local; cd packages/agent-app && esbuild tests/hosted-ticket-controls-1279.tsx then MUSTER_DEVICE_PLATFORM=darwin node dist/tests/hosted-ticket-controls-1279.mjs (macOS 27.2); exit 0; 1 passed, 0 failed, 0 skipped; commit b651caf444d3ed66e3d643054d28a6b8c1ea36ac
 
@@ -3176,5 +3178,26 @@ Boundaries:
 - Test: `packages/server/tests/cost-own-1280.test.ts::A person who is not an administrator sees only their own spend: no other person, no unattributed count, no ledger size`
 - Environment: real SQLite store and TurnLedger in a temp directory.
 - Known gaps: The RPC branch that picks `ownCostReport` is covered by this function-level test, not a full server door.
-- Evidence: PENDING
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/cost-own-1280.test.ts (macOS 27.2); exit 0; 1 passed, 0 failed, 0 skipped; commit 
 
+<a id="mus-spec-13-1278a"></a>
+#### MUS-SPEC-13-1278A: The phone's live events address follows the server's scheme
+
+- Precondition: The phone is signed in to a hosted server, once at an https origin and once at the http loopback origin the app accepts for a test server.
+- Action: The app builds the address of the live events socket from a fresh single-use ticket.
+- Expected result: An https server gives a wss address on its own host; a loopback http test server gives a ws address on the same host and port (before the fix it gave a wss address with the first digit of the host cut off, so the socket never connected and only the 30-second poll kept the screen current).
+- Test: `packages/mobile/tests/hosted-events-address.test.ts::a loopback http test server is reached over ws, not a garbled address`
+- Environment: jest-expo with a stubbed secure store; no network.
+- Known gaps: Found while preparing the Samsung S25 run; the socket itself was not seen connecting on the phone (see the phone run notes).
+- Evidence: local; cd packages/mobile && node_modules/.bin/jest --runInBand tests/hosted-events-address.test.ts (macOS 27.2); exit 0; 2 passed, 0 failed, 0 skipped; commit ca85613b0c70f11fc17cd0b8c3a8a3dc0e440019
+
+<a id="mus-spec-13-1278b"></a>
+#### MUS-SPEC-13-1278B: A worker's changes reach a person's open live socket
+
+- Precondition: A real Muster Server on PostgreSQL, a worker credential scoped to a project, and an administrator holding an open live events socket opened with a single-use ticket.
+- Action: The worker claims a ticket, acknowledges it, attaches variance.csv on the output route and completes it.
+- Expected result: After each of the four steps the socket receives a projectChanged carrying that project and ticket ids; the events carry no title, file name or completion note. Before the fix only a person's own change pushed one, so a phone watching a worker's progress waited for its 30-second poll.
+- Test: `packages/server/tests/worker-live-events-1278.test.ts::a worker claiming, acknowledging, attaching to and completing a ticket pushes a projectChanged to a person on the live socket`
+- Environment: A real MusterServer, PostgreSQL 14, real HTTP and WebSocket on loopback; the agent runtime is a stub.
+- Known gaps: Not run behind HTTPS or a proxy; the phone receiving the event was not seen on the device (see the phone run notes); heartbeats and usage reports deliberately push nothing.
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/worker-live-events-1278.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 1 passed, 0 failed, 0 skipped; commit a125faf78127a95368c8e46beef9400193901f3e

@@ -282,8 +282,9 @@ export async function mintEventsTicket():Promise<{ticket:string;expiresInSeconds
   if(typeof v?.ticket!=='string'||!/^mt_[A-Za-z0-9_-]{43}$/.test(v.ticket))throw new HostedClientError('The server did not return a ticket.',undefined,'unsupported');
   return {ticket:v.ticket,expiresInSeconds:count(v.expiresInSeconds,30)};
 }
-/** wss://host/events?ticket=… for the signed-in server (HTTPS only, like every other hosted call). */
+/** wss://host/events?ticket=… for the signed-in server. The scheme follows the server's: https is wss, and the one http the app
+ *  accepts (a loopback test server) is ws. */
 export async function eventsAddress(ticket:string):Promise<string>{
   const s=await current();if(!s)throw new HostedClientError('Hosted assistant is signed out.',undefined,'auth');
-  return 'wss://'+s.origin.slice('https://'.length)+'/events?ticket='+encodeURIComponent(ticket);
+  return s.origin.replace(/^http(s?):/,'ws$1:')+'/events?ticket='+encodeURIComponent(ticket);
 }
