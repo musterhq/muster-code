@@ -298,6 +298,17 @@ Turns on models without a price show as *unpriced*. Prices set under **Settings 
 records every sign-in (successful, failed or throttled), invite, role change, revoke, token, project-access change, connector change,
 refusal, and who started each turn. Editing or deleting any past entry breaks the chain, and `audit verify` reports where.
 
+**Signed chain.** Entries are signed with HMAC-SHA-256 using a key derived (HKDF) from the server secret key, so a person who can edit the
+database but does not hold the key cannot recompute the chain. The key is never stored in the chain or logged. Nothing needs configuring:
+the server secret key is created at `muster-server init` (or supplied as `MUSTER_SERVER_SECRET_KEY`).
+
+*Upgrading an older server.* A chain written before signing existed is continued, not rewritten. On the first write after the upgrade the
+server adds one entry, `audit.chain.keyed`, and from there on every entry is signed. The entry number where signing starts is kept in
+`keys/audit-chain.keyed-from` next to the secret key (mode 0600), outside the database: after that point `audit verify` refuses any plain
+entry, so the table cannot be rewritten as the old plain chain. Entries before that point stay plain hashes and are as strong as they
+were. Back this file up with the secret key. To check a signed chain somewhere else (a restore, another host) the same secret key is
+needed; without it `audit verify` says so instead of reporting ok.
+
 ## The web UI
 
 The browser gets the desktop app's interface with a small bridge in place of Electron. Admins also get **Settings › Server**: people

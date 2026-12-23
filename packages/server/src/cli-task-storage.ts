@@ -6,7 +6,8 @@ import { join } from 'node:path';
 import { Pool } from 'pg';
 import { databaseLocation, paths, readConfig } from './config.ts';
 import { flag, flagList, out, UsageError, type Parsed } from './cli.ts';
-import { AuditLog } from './audit.ts';
+import { openAuditLog } from './audit.ts';
+import { loadSecretKey } from './secret-box.ts';
 import { openServerStore } from './store/sqlite.ts';
 import { TaskMigration, type MigrationPlan } from './store/task-migration.ts';
 
@@ -65,7 +66,7 @@ export async function runTaskStorage(p: Parsed, dataDir: string): Promise<void> 
     if (!operator) throw new UsageError('Rolling back deletes this project\'s PostgreSQL history. Name the administrator with --operator USERNAME (or look first with --dry-run).');
     const operatorId = await user(operator);
     const r = await migration.rollback({ projectId, operator: operatorId });
-    await new AuditLog(store).append({ actor: `user:${operatorId}`, action: 'task-storage.rollback', target: `project:${projectId}`, detail: { migrationId: r.migrationId, tasks: r.tasks } });
+    await openAuditLog(store, pt, loadSecretKey(pt.key, process.env, false).key).append({ actor: `user:${operatorId}`, action: 'task-storage.rollback', target: `project:${projectId}`, detail: { migrationId: r.migrationId, tasks: r.tasks } });
     out(`Rolled back: ${r.tasks} tasks returned to this machine with every change made in PostgreSQL.`, { ok: true, ...r });
   } finally { await pool.end(); await store.close(); }
 }

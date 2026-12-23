@@ -134,7 +134,7 @@ async function wipe(url: string) {
   } finally { await db.end().catch(() => undefined); }
 }
 
-export async function restoreDatabase(url: string, dir: string, options: { keepSessions?: boolean } = {}): Promise<RestoreReport> {
+export async function restoreDatabase(url: string, dir: string, options: { keepSessions?: boolean; /** How to open the audit log of the restored database (with the server key); without it a signed log cannot be checked. */ openAudit?: (store: import('./types.ts').ServerStore) => AuditLog } = {}): Promise<RestoreReport> {
   const started = Date.now();
   const env = connectionEnv(url);
   // 1. Everything that can be checked without touching the target.
@@ -168,7 +168,7 @@ export async function restoreDatabase(url: string, dir: string, options: { keepS
   const { openServerStore } = await import('./sqlite.ts');
   const store = await openServerStore(url);
   try {
-    const audit = new AuditLog(store);
+    const audit = options.openAudit ? options.openAudit(store) : new AuditLog(store);
     const chain = await audit.verify();
     if (!chain.ok) { await store.close(); await wipe(url); return fail(`The audit chain of the backup does not verify (entry ${chain.brokenAt}). The restore was undone and the target is empty again.`); }
     const db = new Client({ connectionString: url });

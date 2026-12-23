@@ -8,7 +8,7 @@ import { extname, join, normalize, sep } from 'node:path';
 import type { AgentEvent, Snapshot } from '../../agent-app/src/shared/protocol.ts';
 import { filterEvent, filterSnapshot, type AccessView } from './access.ts';
 import { Accounts, AuthError, publicUser, type Principal } from './auth/accounts.ts';
-import { AuditLog } from './audit.ts';
+import { AuditLog, openAuditLog } from './audit.ts';
 import { RemoteAgents, waitSeconds } from './agents/remote.ts';
 import { Challenges } from './auth/challenges.ts';
 import { workerGateway } from './worker-gateway.ts';
@@ -111,10 +111,11 @@ export class MusterServer {
   /** Opens the store and secret key (no agent runtime). Used by the CLI for offline admin commands too. */
   async open(createKey = false): Promise<void> {
     mkdirSync(this.paths.dir, { recursive: true, mode: 0o700 });
-    this.box = createSecretBox(loadSecretKey(this.paths.key, process.env, createKey).key);
+    const secret = loadSecretKey(this.paths.key, process.env, createKey).key;
+    this.box = createSecretBox(secret);
     this.store = await openServerStore(databaseLocation(this.paths, this.options.config));
     this.secrets = new ServerSecrets(this.store, this.box);
-    this.audit = new AuditLog(this.store);
+    this.audit = openAuditLog(this.store, this.paths, secret);
     this.toolPolicy = new ToolPolicy({ store: this.store, audit: this.audit });
     // If this write fails the table stays missing, and a missing table refuses every run nobody is watching: it fails closed.
     await this.toolPolicy.seed().catch(error => this.log(`WARNING: could not write the tool policy table (${(error as Error).message}); unattended runs are refused until it exists`));

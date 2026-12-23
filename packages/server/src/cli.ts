@@ -16,6 +16,8 @@ import { publicUser } from './auth/accounts.ts';
 import { openServerStore } from './store/sqlite.ts';
 import { databaseLocation, cleanOrgName, defaultConfig, DEFAULT_PORT, isLoopback, paths, readConfig, resolveDataDir, validateBind, writeConfig, type ServerConfig } from './config.ts';
 import { verifyLedger } from './cost.ts';
+import { AuditLog, openAuditLog } from './audit.ts';
+import { loadSecretKey } from './secret-box.ts';
 import { backupDatabase, BackupError, restoreDatabase } from './store/pg-backup.ts';
 import { renderOutcomes, type OutcomeReport } from './store/cost-outcomes.ts';
 import { parseDuration } from './auth/tokens.ts';
@@ -473,7 +475,12 @@ async function cmdRestore(p: Parsed, dataDir: string) {
   }
   const config = readConfig(pt)!;
   if (config.database !== 'postgres') throw new UsageError('This data directory is configured for SQLite. Restore into a data directory configured for PostgreSQL (set MUSTER_SERVER_DATABASE_URL).');
-  const report = await restoreDatabase(databaseLocation(pt, config), from, { keepSessions: p.bools.has('keep-sessions') });
+  const report = await restoreDatabase(databaseLocation(pt, config), from, { keepSessions: p.bools.has('keep-sessions'), openAudit: store => {
+    // A signed audit log can only be checked with the server's own key. A target that does not have it yet can still restore an older, plain log.
+    let secret: Buffer | null = null;
+    try { secret = loadSecretKey(pt.key, process.env, false).key; } catch { /* no key here */ }
+    return secret ? openAuditLog(store, pt, secret) : new AuditLog(store);
+  } });
   const restored: string[] = [];
   const runtimeBackup = join(from, 'runtime');
   if (existsSync(runtimeBackup)) {
@@ -624,10 +631,10 @@ async function cmdAdmin(p: Parsed, dataDir: string) {
       }
       case 'audit': {
         if (!sub || sub === 'verify') {
-          const a = await call('server.audit.verify') as { ok: boolean; entries: number; brokenAt: number | null; head: string };
+          const a = await call('server.audit.verify') as { ok: boolean; entries: number; brokenAt: number | null; head: string; keyed?: number; legacy?: number; reason?: string };
           const l = verifyLedger(paths(dataDir).runtime);
           if (!a.ok || !l.ok) process.exitCode = 1;
-          return out([`Server audit chain: ${a.ok ? 'ok' : `BROKEN at entry ${a.brokenAt}`} (${a.entries} entries, head ${a.head.slice(0, 16)}…)`, `Turn ledger chain:  ${l.ok ? 'ok' : `BROKEN at entry ${l.brokenAt}`} (${l.entries} entries, head ${l.head.slice(0, 16)}…)`].join('\n'), { ok: a.ok && l.ok, audit: a, ledger: l });
+          return out([`Server audit chain: ${a.ok ? 'ok' : `BROKEN at entry ${a.brokenAt}${a.reason ? ` — ${a.reason}` : ''}`} (${a.entries} entries${a.keyed !== undefined ? `, ${a.keyed} signed${a.legacy ? `, ${a.legacy} from before signing` : ''}` : ''}, head ${a.head.slice(0, 16)}…)`, `Turn ledger chain:  ${l.ok ? 'ok' : `BROKEN at entry ${l.brokenAt}`} (${l.entries} entries, head ${l.head.slice(0, 16)}…)`].join('\n'), { ok: a.ok && l.ok, audit: a, ledger: l });
         }
         if (sub === 'list') { const rows = await call('server.audit.list', { limit: Number(flag(p, 'limit') ?? 50) }) as Array<Record<string, unknown>>; return out(table(rows, ['seq', 'at', 'actor', 'action', 'target', 'detail']), rows); }
         throw new UsageError(`Unknown: audit ${sub}`);
