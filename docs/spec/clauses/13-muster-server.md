@@ -255,6 +255,7 @@ Boundaries:
 | [MUS-SPEC-13-1276K](13-muster-server.md#mus-spec-13-1276k) | A failed or refused backup says why and the list stays; a server without PostgreSQL shows no block; a damaged backup is flagged. | [`PostgreSQL backups: a failed or refused backup says why and the list stays; a server without PostgreSQL shows no block; a damaged backup is flagged`](../../../packages/agent-app/tests/server-pg-backups-dom.tsx) |
 | [MUS-SPEC-13-1277A](13-muster-server.md#mus-spec-13-1277a) | Over the real server's own HTTP door, a worker's file downloads with a signed-in cookie and once with a phone link, a stranger and an unsigned request get nothing, and both downloads are audited. | [`the real server door: a worker attaches a file, a signed-in person and a phone link download the same bytes, and a stranger gets nothing`](../../../packages/server/tests/hosted-outputs-http-1277.test.ts) |
 | [MUS-SPEC-13-1278A](13-muster-server.md#mus-spec-13-1278a) | Opening a hosted ticket by id alone (sidebar, Tasks tab, Inbox) shows the PostgreSQL ticket for the people who may read its project and nothing for anyone else. | [`Hosted ticket page: paperclip.task with only an id returns the PostgreSQL ticket in the page shape, for the people who may read it`](../../../packages/server/tests/hosted-ticket-detail-1278.test.ts) |
+| [MUS-SPEC-13-1278B](13-muster-server.md#mus-spec-13-1278b) | A hosted ticket owned by a person shows that person's name to everyone else and "You" only to its owner, on the ticket page and in the task lists. | [`Hosted ticket owner: a ticket owned by a person carries their name for everyone else and "You" for them`](../../../packages/server/tests/hosted-ticket-detail-1278.test.ts) |
 | [MUS-SPEC-13-1258A](13-muster-server.md#mus-spec-13-1258a) | Settings › Server: an administrator can run a readiness check that reports runtime, storage, owner, HTTPS, audit log, tool rules, channels, workers and backups, each as ok, warn or fail with a plain sentence. | [`Readiness: an administrator gets one ok, warn or fail line for runtime, storage, owner, HTTPS, audit log, tool rules, channels, workers and backups`](../../../packages/server/tests/readiness-1258.test.ts) |
 | [MUS-SPEC-13-1258B](13-muster-server.md#mus-spec-13-1258b) | Members and viewers cannot run the readiness check. | [`Readiness: members and viewers are refused`](../../../packages/server/tests/readiness-1258.test.ts) |
 | [MUS-SPEC-13-1258C](13-muster-server.md#mus-spec-13-1258c) | The readiness answer carries no file path, key, token or connector secret. | [`Readiness: the answer carries no file path, key, token or secret`](../../../packages/server/tests/readiness-1258.test.ts) |
@@ -3129,3 +3130,14 @@ Boundaries:
 - Environment: Real dispatcher and policy over a real PostgreSQL 14 cluster; the desktop runtime is a stub that answers the way it does for an id it does not hold.
 - Known gaps: The thread shows the ticket's activity only; a worker's comments, cards and subtasks come when workers write them. Drawn in the hosted web UI by the six-role sweep, not by a DOM test.
 - Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/hosted-ticket-detail-1278.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 1 passed, 0 failed, 0 skipped; commit ec1a2888cfcc8774f8432700a42861fa28291bab
+
+<a id="mus-spec-13-1278b"></a>
+#### MUS-SPEC-13-1278B: A person's ticket names its owner, and says "You" only to them
+
+- Precondition: A PostgreSQL project, an administrator, and a member with an editor grant who owns a ticket.
+- Action: The administrator and the member each open the ticket (paperclip.task) and read the workspace snapshot.
+- Expected result: The administrator sees the member's name as the owner on the page and in the list; the member sees "You".
+- Test: `packages/server/tests/hosted-ticket-detail-1278.test.ts::Hosted ticket owner: a ticket owned by a person carries their name for everyone else and "You" for them`
+- Environment: Real dispatcher over a real PostgreSQL 14 cluster; the desktop runtime is a stub.
+- Known gaps: The creator label on the first thread line still reads "You" for hosted tickets.
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/hosted-ticket-detail-1278.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 2 passed, 0 failed, 0 skipped; commit 1c343d5c5e63a493b81e37b0cb1c111ef48d9c77
