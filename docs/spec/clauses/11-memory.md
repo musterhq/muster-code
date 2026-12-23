@@ -41,6 +41,10 @@ Boundaries:
 | [MUS-SPEC-11-1225E](11-memory.md#mus-spec-11-1225e) | a published workspace note is withdrawn by its publisher only (handoff 1222) | [`a published workspace note can be withdrawn by the person who published it and by nobody else`](../../../packages/agent-app/tests/memory-privacy.test.ts) |
 | [MUS-SPEC-11-1225F](11-memory.md#mus-spec-11-1225f) | publication and withdrawal are audited without the note text (handoff 1222) | [`publishing and withdrawing workspace memory is audited without the memory text`](../../../packages/server/tests/memory-policy.test.ts) |
 | [MUS-SPEC-11-1225G](11-memory.md#mus-spec-11-1225g) | desktop-only memory stores stay closed to hosted people; accounts differ by tenant, project and person; limits only narrow (handoff 1222) | [`desktop-only memory stores stay closed to hosted people and each person, project and tenant has its own account`](../../../packages/server/tests/memory-policy.test.ts) |
+| [MUS-SPEC-11-1292A](11-memory.md#mus-spec-11-1292a) | The real-engine Hindsight live suite passes against a fake engine over HTTP and fails against a leaky one, which proves the harness and the privacy checks (simulated Hindsight). | [`SIMULATED Hindsight: the real-engine live suite (retain, recall, per-person privacy, organisation default, workspace override, revocation, secrets) passes against the fake engine over HTTP, which proves the harness and the suite are wired and the suite fails on a leak`](../../../packages/server/tests/hindsight-fake-1292.test.ts) |
+| [MUS-SPEC-11-1292B](11-memory.md#mus-spec-11-1292b) | Reflect answers each person from their own bank only, the engine prompt and model never contain another person's note, and a removed member is refused (simulated Hindsight). | [`SIMULATED Hindsight: reflect answers each person from their own bank only; the prompt the engine builds and the model it asks never contain another person's note, and a member removed from the workspace is refused`](../../../packages/server/tests/hindsight-fake-1292.test.ts) |
+| [MUS-SPEC-11-1292C](11-memory.md#mus-spec-11-1292c) | The organisation default and the workspace override decide before any request leaves; local-only and locked-off settings reach neither retain, recall nor reflect, and a person cannot widen them (simulated Hindsight). | [`SIMULATED Hindsight: the organisation default and the workspace override decide before any request leaves; a local-only workspace and a locked-off organisation reach neither retain, recall nor reflect, and a person cannot widen what the workspace narrowed`](../../../packages/server/tests/hindsight-fake-1292.test.ts) |
+| [MUS-SPEC-11-1292D](11-memory.md#mus-spec-11-1292d) | Secrets are scrubbed before retain, an engine without a language model reports reflect as unavailable without leaking, and an outage never turns a refusal into an answer (simulated Hindsight). | [`SIMULATED Hindsight: secrets are scrubbed before retain, an engine without a language model reports reflect as unavailable without leaking, and an engine outage never turns a refusal into an answer`](../../../packages/server/tests/hindsight-fake-1292.test.ts) |
 
 ### Memory suggestions (#471)
 
@@ -333,3 +337,47 @@ Boundaries:
 - Environment: Node test runner; stub client.
 - Known gaps: Only recall treats a missing bank as empty. Reflect on a missing bank still fails.
 - Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test tests/hindsight-service.test.ts; exit 0; 11 passed, 0 failed, 0 skipped; commit 037ecd8a349ac7ce9d8ca3d0c0b4308e7d2753c4
+
+<a id="mus-spec-11-1292a"></a>
+#### MUS-SPEC-11-1292A: The real-engine Hindsight live suite passes against a fake engine over HTTP and fails against a leaky one, which proves the harness and the privacy checks (simulated Hindsight)
+
+- Precondition: A local fake Hindsight engine (per-bank retain, recall by word overlap, list, delete, reflect through a fake model); a second "leaky" proxy that maps every bank to one shared bank.
+- Action: Run tests/hindsight-live.test.ts with HINDSIGHT_LIVE_URL pointing at the fake; run it again through the leaky proxy.
+- Expected result: The suite passes with nothing skipped and no unhandled endpoint against the fake, and fails through the leaky proxy.
+- Test: `packages/server/tests/hindsight-fake-1292.test.ts::SIMULATED Hindsight: the real-engine live suite (retain, recall, per-person privacy, organisation default, workspace override, revocation, secrets) passes against the fake engine over HTTP, which proves the harness and the suite are wired and the suite fails on a leak`
+- Environment: Real Muster client and live suite against a loopback fake engine.
+- Known gaps: This does not replace 11-1261A. The fake has no embeddings, no real extraction and no real reflect; a real Hindsight engine run of the same suite is still required.
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/hindsight-fake-1292.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 4 passed, 0 failed, 0 skipped; commit 4f0730345c57ef6710c83c1fdf28488942620a62
+
+<a id="mus-spec-11-1292b"></a>
+#### MUS-SPEC-11-1292B: Reflect answers each person from their own bank only, the engine prompt and model never contain another person's note, and a removed member is refused (simulated Hindsight)
+
+- Precondition: The fake engine and fake model; two people with a private note each in the same workspace, one then removed.
+- Action: Each person reflects on a question that both notes could answer; the removed member reflects again.
+- Expected result: Each answer draws on that person's bank alone, the model route never sees the other person's note, and the removed member is refused with no request reaching the engine.
+- Test: `packages/server/tests/hindsight-fake-1292.test.ts::SIMULATED Hindsight: reflect answers each person from their own bank only; the prompt the engine builds and the model it asks never contain another person's note, and a member removed from the workspace is refused`
+- Environment: Real Muster memory service and server policy against loopback fakes.
+- Known gaps: Retrieval quality is word overlap in the fake; whether a real engine could blend banks was not tested. Reflect is a write-class call in the server policy, so a removed member is told they lack write access.
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/hindsight-fake-1292.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 4 passed, 0 failed, 0 skipped; commit 4f0730345c57ef6710c83c1fdf28488942620a62
+
+<a id="mus-spec-11-1292c"></a>
+#### MUS-SPEC-11-1292C: The organisation default and the workspace override decide before any request leaves; local-only and locked-off settings reach neither retain, recall nor reflect, and a person cannot widen them (simulated Hindsight)
+
+- Precondition: The fake engine with request logging; a local-only workspace, a locked-off organisation and a person's own setting that tries to widen each.
+- Action: Retain, recall and reflect under each setting.
+- Expected result: Every call is refused locally and the engine's request log stays empty; the person's own choice never widens a restriction.
+- Test: `packages/server/tests/hindsight-fake-1292.test.ts::SIMULATED Hindsight: the organisation default and the workspace override decide before any request leaves; a local-only workspace and a locked-off organisation reach neither retain, recall nor reflect, and a person cannot widen what the workspace narrowed`
+- Environment: Real Muster memory policy against a loopback fake engine.
+- Known gaps: The admin screens that set these defaults were not driven here.
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/hindsight-fake-1292.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 4 passed, 0 failed, 0 skipped; commit 4f0730345c57ef6710c83c1fdf28488942620a62
+
+<a id="mus-spec-11-1292d"></a>
+#### MUS-SPEC-11-1292D: Secrets are scrubbed before retain, an engine without a language model reports reflect as unavailable without leaking, and an outage never turns a refusal into an answer (simulated Hindsight)
+
+- Precondition: The fake engine with and without a model route, and with an outage switch.
+- Action: Retain a note holding a token; reflect with no model; reflect during an outage.
+- Expected result: The stored note holds "Bearer [redacted]"; the model-less reflect rejects and nothing is asked of any model; the outage rejects with an error and asks no model.
+- Test: `packages/server/tests/hindsight-fake-1292.test.ts::SIMULATED Hindsight: secrets are scrubbed before retain, an engine without a language model reports reflect as unavailable without leaking, and an engine outage never turns a refusal into an answer`
+- Environment: Real Muster memory service against a loopback fake engine.
+- Known gaps: Real engine error wording and retry behaviour were not observed.
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/hindsight-fake-1292.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 4 passed, 0 failed, 0 skipped; commit 4f0730345c57ef6710c83c1fdf28488942620a62

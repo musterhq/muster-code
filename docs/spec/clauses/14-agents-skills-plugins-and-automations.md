@@ -174,6 +174,11 @@ Boundaries:
 | [MUS-SPEC-14-1241C](14-agents-skills-plugins-and-automations.md#mus-spec-14-1241c) | The hold lifts, the next wake runs, and only failures after the resume count toward a new pause (two failures do not pause it again). | [`resume lifts the fatigue pause and failures before it no longer count`](../../../packages/agent-app/tests/automation-fatigue-1241.test.ts) |
 | [MUS-SPEC-14-1241D](14-agents-skills-plugins-and-automations.md#mus-spec-14-1241d) | The third create and the enabling resume are refused with a message that names the cap and how to fix it; automations already over the cap keep running; pausing one makes room; a cap outside 1 to 50 is rejected; the default is 20. | [`creating or resuming past the enabled cap is refused with a clear message, existing ones are left alone, and the cap is configurable`](../../../packages/agent-app/tests/automation-fatigue-1241.test.ts) |
 | [MUS-SPEC-14-1241E](14-agents-skills-plugins-and-automations.md#mus-spec-14-1241e) | Before the end it runs; after it the webhook is skipped with an "ended" reason, Run now is refused, the view says ended and an ended automation does not count toward the cap; the invalid and past values are refused with a clear message; the end time survives an edit and a restart of the service. | [`after its end time an automation never fires, shows as ended, and bad end times are refused`](../../../packages/agent-app/tests/automation-fatigue-1241.test.ts) |
+| [MUS-SPEC-14-1290A](14-agents-skills-plugins-and-automations.md#mus-spec-14-1290a) | A correctly signed, fresh Slack event wakes the routed agent once, and an unsigned, stale or wrongly signed one wakes nothing (simulated Slack). | [`SIMULATED Slack Events API: only a correctly signed, fresh request wakes the routed agent; the reply goes back to the thread with the bot token`](../../../packages/server/tests/connector-slack-sim-1290.test.ts) |
+| [MUS-SPEC-14-1290B](14-agents-skills-plugins-and-automations.md#mus-spec-14-1290b) | A redelivered Slack event, a message-plus-mention pair and a re-sent signed body each run one turn, and the dedupe survives a restart (simulated Slack). | [`SIMULATED Slack: a redelivered event, the message-plus-mention pair and a re-sent signed body each run one turn, and the dedupe holds across a stop and start`](../../../packages/server/tests/connector-slack-sim-1290.test.ts) |
+| [MUS-SPEC-14-1290C](14-agents-skills-plugins-and-automations.md#mus-spec-14-1290c) | A Slack event from a channel outside the route, a guest, an unlinked person, a person without write access, or the bot itself wakes nothing (simulated Slack). | [`SIMULATED Slack scope: a channel outside the route, a guest, an unlinked person, a person without write access and the bot itself wake nothing`](../../../packages/server/tests/connector-slack-sim-1290.test.ts) |
+| [MUS-SPEC-14-1290D](14-agents-skills-plugins-and-automations.md#mus-spec-14-1290d) | Slack Socket Mode events are acknowledged and run once, a disconnect envelope reconnects, and a bad app token ends in "unauth" instead of a loop (simulated Slack). | [`SIMULATED Slack Socket Mode: events are acknowledged and run once, a disconnect envelope reconnects, and a bad app token ends in "unauth", not a loop`](../../../packages/server/tests/connector-slack-sim-1290.test.ts) |
+| [MUS-SPEC-14-1290E](14-agents-skills-plugins-and-automations.md#mus-spec-14-1290e) | No Slack token or signing secret appears in any log, event, audit row, health record or posted message, and removing the connector stops delivery (simulated Slack). | [`SIMULATED Slack: no bot token, app token or signing secret appears in any log, connector event, audit row, health record or posted message, and removing the connector stops delivery`](../../../packages/server/tests/connector-slack-sim-1290.test.ts) |
 
 <a id="mus-spec-14-1031a"></a>
 #### MUS-SPEC-14-1031A: host refusal returns an inbox event to pending for a later drain
@@ -1942,3 +1947,58 @@ An agent can hand a task to a child chat on any provider and model the user has 
 - Environment: Local test harness, loopback webhook, in-memory secret store and a scripted provider; no accounts or network.
 - Known gaps: Time is the runtime clock; a machine asleep past the end time simply never fires it on wake. Extending the end time to a later moment makes it live again. Synthetic fakes only.
 - Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/automation-fatigue-1241.test.ts; exit 0; 5 passed, 0 failed, 0 skipped; commit adc4cb92f6851ada693c2d1cc742e357b9f7825f
+
+<a id="mus-spec-14-1290a"></a>
+#### MUS-SPEC-14-1290A: A correctly signed, fresh Slack event wakes the routed agent once, and an unsigned, stale or wrongly signed one wakes nothing (simulated Slack)
+
+- Precondition: A Muster Server connector routed to one workspace and agent, talking to a local fake Slack (Events API over HTTP, Web API, signing secret and bot token held by the fake). No real Slack workspace, account or network.
+- Action: Post an event signed with the right secret and a current timestamp; then post the same event unsigned, with a wrong signature, with a stale timestamp and with a future one; read the thread the fake Slack holds.
+- Expected result: Only the correctly signed, fresh event starts a turn on the routed agent, and the agent's reply is posted back to the same thread with the bot token. Every other request is rejected before any turn starts.
+- Test: `packages/server/tests/connector-slack-sim-1290.test.ts::SIMULATED Slack Events API: only a correctly signed, fresh request wakes the routed agent; the reply goes back to the thread with the bot token`
+- Environment: Real server connector code and real signature check against a loopback fake Slack; in-memory secret store.
+- Known gaps: This is not Slack. Slack's own retry timing, rate limits, message formats beyond the fields the fake models, and workspace-level app permissions were not exercised. A real signed request from a real workspace is still needed before the pilot.
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/connector-slack-sim-1290.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 5 passed, 0 failed, 0 skipped; commit 4f0730345c57ef6710c83c1fdf28488942620a62
+
+<a id="mus-spec-14-1290b"></a>
+#### MUS-SPEC-14-1290B: A redelivered Slack event, a message-plus-mention pair and a re-sent signed body each run one turn, and the dedupe survives a restart (simulated Slack)
+
+- Precondition: The same fake Slack and routed connector as 14-1290A.
+- Action: Deliver the same event twice; deliver the message event and the app-mention event Slack sends for one post; re-send an identical signed body; stop and start the connector and deliver again.
+- Expected result: Exactly one turn runs for each distinct post, and the duplicates are ignored and recorded as duplicates, including after the connector restarts.
+- Test: `packages/server/tests/connector-slack-sim-1290.test.ts::SIMULATED Slack: a redelivered event, the message-plus-mention pair and a re-sent signed body each run one turn, and the dedupe holds across a stop and start`
+- Environment: Real connector dedupe against a loopback fake Slack.
+- Known gaps: The fake redelivers on demand; real Slack's retry headers and timing were not observed.
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/connector-slack-sim-1290.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 5 passed, 0 failed, 0 skipped; commit 4f0730345c57ef6710c83c1fdf28488942620a62
+
+<a id="mus-spec-14-1290c"></a>
+#### MUS-SPEC-14-1290C: A Slack event from a channel outside the route, a guest, an unlinked person, a person without write access, or the bot itself wakes nothing (simulated Slack)
+
+- Precondition: The fake Slack with a routed channel, a second unrouted channel, a guest user, a user not linked to a Muster account, a user with read-only access to the workspace and the bot's own user.
+- Action: Deliver one event from each of those to the connector.
+- Expected result: None of them starts a turn or wakes the agent's computer; each is dropped and the drop is recorded with its reason.
+- Test: `packages/server/tests/connector-slack-sim-1290.test.ts::SIMULATED Slack scope: a channel outside the route, a guest, an unlinked person, a person without write access and the bot itself wake nothing`
+- Environment: Real connector scope mapping against a loopback fake Slack.
+- Known gaps: Slack's real user and channel directory (shared channels, Enterprise Grid, other kinds of guest) was not modelled.
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/connector-slack-sim-1290.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 5 passed, 0 failed, 0 skipped; commit 4f0730345c57ef6710c83c1fdf28488942620a62
+
+<a id="mus-spec-14-1290d"></a>
+#### MUS-SPEC-14-1290D: Slack Socket Mode events are acknowledged and run once, a disconnect envelope reconnects, and a bad app token ends in "unauth" instead of a loop (simulated Slack)
+
+- Precondition: The fake Slack's Socket Mode WebSocket and its connections.open call.
+- Action: Connect, deliver events over the socket, send a disconnect envelope, then repeat with a rejected app token.
+- Expected result: Each envelope is acknowledged and its event runs once; the disconnect causes one reconnect; the rejected token stops the connector in an unauthenticated state without retrying forever.
+- Test: `packages/server/tests/connector-slack-sim-1290.test.ts::SIMULATED Slack Socket Mode: events are acknowledged and run once, a disconnect envelope reconnects, and a bad app token ends in "unauth", not a loop`
+- Environment: Real connector WebSocket client against a loopback fake Slack.
+- Known gaps: Real Slack rotates sockets on its own schedule and rate limits connections.open; neither was observed.
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/connector-slack-sim-1290.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 5 passed, 0 failed, 0 skipped; commit 4f0730345c57ef6710c83c1fdf28488942620a62
+
+<a id="mus-spec-14-1290e"></a>
+#### MUS-SPEC-14-1290E: No Slack token or signing secret appears in any log, event, audit row, health record or posted message, and removing the connector stops delivery (simulated Slack)
+
+- Precondition: The fake Slack with recognisable bot token, app token and signing secret values.
+- Action: Run a full conversation, a rejected request and a failure; collect every log line, connector event, audit row, health record and the messages the fake holds; then remove the connector and deliver again.
+- Expected result: None of the secret values appears anywhere collected; after removal a new event wakes nothing.
+- Test: `packages/server/tests/connector-slack-sim-1290.test.ts::SIMULATED Slack: no bot token, app token or signing secret appears in any log, connector event, audit row, health record or posted message, and removing the connector stops delivery`
+- Environment: Real server logging and audit code against a loopback fake Slack.
+- Known gaps: Only the values the fake issued were searched for. Secrets held by a real Slack workspace and its audit log are outside this test. A connector wake into a PostgreSQL-hosted worker computer is unsupported by the server's turn runner (Connector execution is unsupported for PostgreSQL tasks) and is not covered.
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/connector-slack-sim-1290.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 5 passed, 0 failed, 0 skipped; commit 4f0730345c57ef6710c83c1fdf28488942620a62
