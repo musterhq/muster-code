@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS agent_credentials (id TEXT PRIMARY KEY, token_hash TE
 CREATE TABLE IF NOT EXISTS project_access (project_id TEXT NOT NULL, user_id TEXT NOT NULL REFERENCES users(id), role TEXT NOT NULL, member_id TEXT,
   granted_by TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY (project_id, user_id));
 CREATE TABLE IF NOT EXISTS chat_owners (chat_id TEXT PRIMARY KEY, user_id TEXT NOT NULL, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS automation_owners (automation_id TEXT PRIMARY KEY, user_id TEXT NOT NULL, created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS turn_actors (id ${serial}, chat_id TEXT NOT NULL, user_id TEXT NOT NULL, source TEXT NOT NULL, request_id TEXT, at TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS turn_actors_chat ON turn_actors(chat_id, at);
 CREATE TABLE IF NOT EXISTS audit (seq ${serial}, at TEXT NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL, target TEXT,

@@ -114,6 +114,9 @@ export interface ServerStore {
   chatOwners(userId?: string): Promise<Map<string, string>>;
   /** The person who created this chat (the server's own record), or null. */
   chatOwner(chatId: string): Promise<string | null>;
+  /** Who created an automation through the server (the server's own record; automations made before this record existed have none). */
+  setAutomationOwner(automationId: string, userId: string, at: string): Promise<void>;
+  automationsOwnedBy(userId: string): Promise<string[]>;
   addTurnActor(actor: Omit<TurnActorRecord, 'id'>): Promise<void>;
   turnActors(since?: string): Promise<TurnActorRecord[]>;
   latestTurnUser(chatId:string): Promise<string|null>;

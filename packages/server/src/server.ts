@@ -114,7 +114,7 @@ export class MusterServer {
     await this.toolPolicy.seed().catch(error => this.log(`WARNING: could not write the tool policy table (${(error as Error).message}); unattended runs are refused until it exists`));
     this.accounts = new Accounts(this.store, this.audit);
     this.agents = new RemoteAgents(this.store, this.audit, () => this.runtime);
-    this.removal = new RemovalCascade({ store: this.store, registry: () => this.registry ?? null, audit: this.audit, log: this.log });
+    this.removal = new RemovalCascade({ store: this.store, registry: () => this.registry ?? null, audit: this.audit, runtime: () => this.runtime, log: this.log });
     this.accounts.onRemoval(userId => this.removal.removed(userId));
     this.notifications = new NotificationBridge({ store: this.store, registry: () => this.registry, runtime: () => this.runtime, publicUrl: () => this.publicUrl(), log: this.log });
     this.runtimeDir = this.paths.runtime;

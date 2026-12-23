@@ -36,6 +36,7 @@ export class PostgresServerStore extends SqlServerStore {
         await client.query(seedTeamPolicy);
         await client.query(taskSchema);
         await client.query('CREATE INDEX IF NOT EXISTS chat_owners_user ON chat_owners(user_id)');
+        await client.query('CREATE INDEX IF NOT EXISTS automation_owners_user ON automation_owners(user_id)');
         await client.query('COMMIT');
       } catch (error) {
         await client.query('ROLLBACK').catch(() => undefined);

@@ -241,6 +241,9 @@ async function afterCommand(ctx: RpcContext, user: UserRecord, command: string, 
     const id = typeof o.id === 'string' ? o.id : typeof o.chatId === 'string' ? o.chatId : null;
     if (id) { await ctx.store.setChatOwner(id, user.id, at); ctx.bumpAccess(); }
   }
+  // An automation runs by itself, so the server remembers who made it: removing that person pauses it (RemovalCascade).
+  const automationId = command === 'automations.create' ? o.id : command === 'automations.assistant.enable' ? o.automationId : null;
+  if (typeof automationId === 'string') await ctx.store.setAutomationOwner(automationId, user.id, at);
   if ((command === 'project.create' && typeof o.id === 'string') || (command === 'org.import.apply' && !i.projectId && typeof o.projectId === 'string')) {
     await grant(ctx, user, user, (o.id ?? o.projectId) as string, 'owner');
   }

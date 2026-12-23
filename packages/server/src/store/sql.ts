@@ -132,6 +132,8 @@ export abstract class SqlServerStore implements ServerStore {
     return new Map(rows.map(r => [s(r.chat_id), s(r.user_id)]));
   }
   async chatOwner(chatId: string) { return n((await this.get('SELECT user_id FROM chat_owners WHERE chat_id=?', chatId))?.user_id); }
+  async setAutomationOwner(automationId: string, userId: string, at: string) { await this.run('INSERT INTO automation_owners (automation_id,user_id,created_at) VALUES (?,?,?) ON CONFLICT(automation_id) DO NOTHING', automationId, userId, at); }
+  async automationsOwnedBy(userId: string) { return (await this.all('SELECT automation_id FROM automation_owners WHERE user_id=? ORDER BY created_at, automation_id', userId)).map(r => s(r.automation_id)); }
   async addTurnActor(a: Omit<TurnActorRecord, 'id'>) { await this.run('INSERT INTO turn_actors (chat_id,user_id,source,request_id,at) VALUES (?,?,?,?,?)', a.chatId, a.userId, a.source, a.requestId, a.at); }
   async latestTurnUser(chatId:string) {
     return n((await this.get('SELECT user_id FROM turn_actors WHERE chat_id=? ORDER BY id DESC LIMIT 1',chatId))?.user_id);

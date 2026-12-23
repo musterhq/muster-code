@@ -28,6 +28,7 @@ export class SqliteServerStore extends SqlServerStore {
       }
       this.db.exec(seedTeamPolicy);
       this.db.exec('CREATE INDEX IF NOT EXISTS chat_owners_user ON chat_owners(user_id)');
+      this.db.exec('CREATE INDEX IF NOT EXISTS automation_owners_user ON automation_owners(user_id)');
       this.db.exec('COMMIT');
     } catch (error) { this.db.close(); throw error; }
   }
