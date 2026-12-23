@@ -4,7 +4,7 @@
  * merged), approve / request changes (which tells the task's owner), an arrival cue for what is new since you last looked,
  * and previews through the app's own file viewers and pull request tab.
  */
-import { Box, Check, Download, ExternalLink, FileText, GitPullRequest, Image, Search, Table2, Video, Code2, Type } from 'lucide-react';
+import { Box, Check, Download, ExternalLink, FileText, GitPullRequest, Image, Search, Table2, Trash2, Video, Code2, Type } from 'lucide-react';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { WorkspaceRow, WorkspaceSnapshot } from '../../shared/domains/paperclip-protocol';
 import { samePath } from '../../shared/path-normalize';
@@ -62,6 +62,24 @@ export function OutputsPanel({ snapshot, projectId, local, nav }: { snapshot: Wo
     try { const file = await invoke('paperclip.file.fetch', { id: f.id, sha256: f.sha256 }); setViewing({ item: { ...i, title: f.name }, file, hosted: { id: f.id, sha256: f.sha256 } }); }
     catch (cause) { setFailed(m => ({ ...m, [f.id]: cleanIpcError(cause) })); }
     finally { setLoading(null); }
+  };
+  // Removing a worker's file is for the people who may edit the project; the server decides again when asked. Whoever may not never sees the action.
+  const [canRemove, setCanRemove] = useState(false), [removing, setRemoving] = useState<string | null>(null), [removedNow, setRemovedNow] = useState<ReadonlySet<string>>(new Set());
+  const hostedFileCount = items.reduce((n, i) => n + i.files.filter(f => f.state === 'stored').length, 0);
+  useEffect(() => {
+    setCanRemove(false);
+    if (local || hostedFileCount === 0) return;
+    let live = true;
+    void invoke('project.members.list', { projectId }).then(r => { if (live) setCanRemove(r?.viewerGrant?.canDecide === true); }, () => undefined);
+    return () => { live = false; };
+  }, [local, projectId, hostedFileCount > 0]);
+  const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
+  const removeHosted = async (f: HostedFileRef) => {
+    if (removing) return;
+    setRemoving(f.id); setFailed(m => { const { [f.id]: _gone, ...rest } = m; return rest; });
+    try { await invoke('paperclip.file.remove', { id: f.id }); setRemovedNow(s => new Set(s).add(f.id)); setConfirmRemove(null); notifySuccess(`Removed “${f.name}”. The record stays as Removed.`); list.reload(); }
+    catch (cause) { setFailed(m => ({ ...m, [f.id]: cleanIpcError(cause) })); }
+    finally { setRemoving(null); }
   };
   const saveHosted = (f: HostedFileRef) => void invoke('paperclip.file.save', { id: f.id, sha256: f.sha256 }).then(r => { if (r.saved) notifySuccess(`Saved “${r.fileName}” to Downloads.`); }, cause => setFailed(m => ({ ...m, [f.id]: cleanIpcError(cause) })));
   const openServer = async (i: OutputItem) => {
@@ -133,17 +151,22 @@ export function OutputsPanel({ snapshot, projectId, local, nav }: { snapshot: Wo
               {i.at && <span className="ws-row-age" title={exactTime(i.at)}>{agoLabel(i.at)}</span>}
             </div>
             {failed[i.id] && <p className="work-output-error" role="alert">{failed[i.id]}</p>}
-            {i.files.length > 0 && <ul className="work-files" aria-label={`Files from ${i.title}`}>{i.files.map(f => <li key={f.id} className="work-file" data-state={f.state}>
+            {i.files.length > 0 && <ul className="work-files" aria-label={`Files from ${i.title}`}>{i.files.map(file => { const f = removedNow.has(file.id) ? { ...file, state: 'removed' as const } : file; return <li key={f.id} className="work-file" data-state={f.state}>
               <FileText size={13} aria-hidden={true}/>
               <span className="work-file-name" title={f.name}>{f.name}</span>
               <span className="work-file-meta">{fileSizeLabel(f.size)} · <span title={f.sha256}>sha {shortSha(f.sha256)}</span></span>
               {f.state === 'stored' && <>
                 <button type="button" className="settings-button secondary" aria-label={`Open ${f.name}`} disabled={loading === f.id} onClick={() => void openHosted(i, f)}>Open</button>
-                <button type="button" className="settings-button secondary" aria-label={`Save ${f.name} to Downloads`} onClick={() => saveHosted(f)}><Download size={13}/>Save</button></>}
+                <button type="button" className="settings-button secondary" aria-label={`Save ${f.name} to Downloads`} onClick={() => saveHosted(f)}><Download size={13}/>Save</button>
+                {canRemove && confirmRemove !== f.id && <button type="button" className="settings-button secondary" aria-label={`Remove ${f.name}`} disabled={removing === f.id} onClick={() => setConfirmRemove(f.id)}><Trash2 size={13}/>Remove</button>}
+                {canRemove && confirmRemove === f.id && <span className="work-file-confirm" role="group" aria-label={`Remove ${f.name}?`}>
+                  <span className="work-file-meta">Remove this file? Its contents are deleted from the server. The record stays, shown as Removed.</span>
+                  <button type="button" className="settings-button danger" aria-label={`Confirm removing ${f.name}`} disabled={removing === f.id} onClick={() => void removeHosted(f)}>Remove</button>
+                  <button type="button" className="settings-button secondary" aria-label={`Keep ${f.name}`} disabled={removing === f.id} onClick={() => setConfirmRemove(null)}>Keep</button></span>}</>}
               {f.state === 'too-large' && <span className="ws-chip" data-tone="warn" title="The worker's file was over 10 MB, so the server did not keep it.">Too large, not kept</span>}
               {f.state === 'removed' && <span className="ws-chip" data-tone="faint" title="A person removed this file from the server.">Removed</span>}
               {failed[f.id] && <span className="work-output-error" role="alert">{failed[f.id]}</span>}
-            </li>)}</ul>}
+            </li>; })}</ul>}
             {st?.status === 'changes_requested' && st.note && <p className="work-output-note"><strong>Changes requested:</strong> {st.note}</p>}
             {asking === i.id && <form className="work-comment-form" onSubmit={e => { e.preventDefault(); void setState(i, 'changes_requested', note.trim()); }}>
               <textarea className="work-comment-text" aria-label={`What should change in ${i.title}?`} rows={2} placeholder="What should change? The owner receives this note." value={note} onChange={e => setNote(e.target.value)} autoFocus/>

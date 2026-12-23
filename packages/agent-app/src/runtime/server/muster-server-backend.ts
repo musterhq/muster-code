@@ -191,6 +191,16 @@ export class MusterServerBackend implements ServerBackend {
     return { bytes, contentType: response.headers.get('content-type'), name, sha256: response.headers.get('x-muster-sha256') };
   }
 
+  /** Removes a hosted worker's file (the server allows only editors of the project). A refusal is told in plain words. */
+  async hostedFileRemove(id: string): Promise<{ id: string; name: string; state: string }> {
+    if (!/^[0-9a-f-]{36}$/.test(id)) throw new PaperclipError('This file is not on the server.', 404, 'service');
+    try { const f = await this.rpc<{ id: string; name: string; state: string }>('server.output.remove', { id }); return { id: f.id, name: f.name, state: f.state }; }
+    catch (e) {
+      if (e instanceof PaperclipError && e.status === 404) throw new PaperclipError('This file is not on the server, or you may not change its project.', 404, 'service');
+      throw e;
+    }
+  }
+
   // --- import: a read-only Paperclip-shaped view of this server's own data (the importer reads one shape) -----------------------
   importReader(): ImportReader {
     const self = this, company = { id: SERVER_ORG_ID, get name() { return self.orgName; }, prefix: '' };

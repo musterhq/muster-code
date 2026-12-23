@@ -9,6 +9,7 @@ import { ReadinessPanel } from './ReadinessPanel';
 import { ApiTokensPanel } from './ApiTokensPanel';
 import { ToolRulesPanel } from './ToolRulesPanel';
 import { BackupsPanel } from './BackupsPanel';
+import { PgBackupsPanel } from './PgBackupsPanel';
 import { ConnectedApps } from './ConnectedApps';
 import { useTeamPolicy } from '../../teamPolicy';
 import { useProjectPeople } from './ServerWork';
@@ -66,7 +67,7 @@ function ServerSections({server, me}: {server: ServerBridge; me: ServerUser}) {
     {me.role !== 'viewer' && <ConnectedApps server={server} me={me} projects={projects.value} failed={!!projects.error} reload={projects.reload}/>}
     {me.role === 'owner' && <OrgName server={server}/>}
     <ProjectPeopleView server={server} me={me} list={projects}/>
-    {admin ? <><People server={server} me={me} onChange={projects.reload}/><Invites server={server}/><Access server={server} onChange={projects.reload}/><WorkersPanel server={server} projects={projects.value}/><RemoteAgents server={server} admin/><Cost server={server}/><Sessions server={server}/><ApiTokensPanel server={server}/><Channels server={server}/><ToolRulesPanel server={server}/><BackupsPanel hosted/><Audit server={server}/><OrgMemory/></>
+    {admin ? <><People server={server} me={me} onChange={projects.reload}/><Invites server={server}/><Access server={server} onChange={projects.reload}/><WorkersPanel server={server} projects={projects.value}/><RemoteAgents server={server} admin/><Cost server={server}/><Sessions server={server}/><ApiTokensPanel server={server}/><Channels server={server}/><ToolRulesPanel server={server}/><BackupsPanel hosted/><PgBackupsPanel server={server}/><Audit server={server}/><OrgMemory/></>
       : <><p className="project-edit-hint ws-settings-hint">People, invites, usage and connectors are managed by this server’s owners and admins.</p></>}
   </div>;
 }

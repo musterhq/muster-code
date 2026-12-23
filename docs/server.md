@@ -417,6 +417,23 @@ The runtime also backs up its own databases on a schedule (daily, keep 7, **Sett
 Copies are consistent (`VACUUM INTO`), the folder is `0700` and the files `0600`, and secrets and their key are not included. A restore is checked
 (hashes and SQLite's integrity check) and staged: it is applied when the server starts next, and the data it replaces is kept under `backups/before-restore`.
 
+### PostgreSQL backups from Settings
+
+On a PostgreSQL server an admin can take a backup without a shell: **Settings › Server › PostgreSQL backups › Back up now**. It writes the same checksummed
+`database.dump` and `database.manifest.json` as `muster-server backup` into `$MUSTER_SERVER_BACKUP_DIR` (default `<data dir>/backups/postgres/<timestamp>/`), and
+the list shows each backup's size, checksum and whether it is intact. RPCs: `server.backup.pg.status` and `server.backup.pg.run`.
+
+- Admin only. Worker credentials are refused. Every run is audited (`backup.pg.run`, or `backup.pg.failed` with the error); the answer never carries file contents, paths to secrets or the connection string.
+- One run at a time (`409 busy`), and at most one start per 30 seconds per server process (`429 rate-limited`).
+- Backups are not pruned; delete old folders yourself.
+- The backup does **not** contain `keys/secret.key`, `keys/audit-chain.keyed-from` or `keys/receipt-chain.keyed-from`. Save them separately and restore them with the database, or secrets and the signed-chain checks fail.
+- There is no restore button. Restoring is the command-line step above: stop the server, then `muster-server restore --from DIR` into an empty database with `MUSTER_SERVER_DATABASE_URL` set.
+
+### Removing a hosted output file
+
+On the desktop, a person who may edit the project sees **Remove** on a stored file in the ticket's outputs. After a confirm step the server deletes the bytes and keeps the record as **Removed**
+(`server.output.remove`); a removed row has no Open or Save. People who may not edit the project do not see the button, and the server refuses them as well.
+
 ## Security notes
 
 - Defaults: binds `127.0.0.1`, enforces the `Host` allow-list, and refuses unknown commands. Every runtime command passes a role check

@@ -27,7 +27,7 @@ import { PolicyInputError } from './tool-policy.ts';
 import { PROJECT_ROLES, type OrgRole, type ProjectRole, type ServerStore, type UserRecord } from './store/types.ts';
 
 export interface RpcContext {
-  store: ServerStore; accounts: Accounts; audit: AuditLog; runtime: RuntimeHost | null; registry: ConnectorRegistry; removal?: import('./removal.ts').RemovalCascade; agents: RemoteAgents; notifications?: { invalidate(): void }; toolPolicy?: import('./tool-policy.ts').ToolPolicy; hostedMcp?: HostedMcp; eventsTickets?: import('./net/events-ticket.ts').EventsTickets; outputLinks?: import('./net/output-link.ts').OutputLinks;
+  store: ServerStore; accounts: Accounts; audit: AuditLog; runtime: RuntimeHost | null; registry: ConnectorRegistry; removal?: import('./removal.ts').RemovalCascade; agents: RemoteAgents; notifications?: { invalidate(): void }; toolPolicy?: import('./tool-policy.ts').ToolPolicy; hostedMcp?: HostedMcp; eventsTickets?: import('./net/events-ticket.ts').EventsTickets; outputLinks?: import('./net/output-link.ts').OutputLinks; pgBackups?: import('./store/pg-backup-admin.ts').PgBackups;
   runtimeDir: string; version: string; startedAt: number; inviteUrl(token: string): string;
   /** Bumped whenever access or chat ownership changes, so cached per-client views refresh. */
   bumpAccess(): void;
@@ -435,6 +435,22 @@ async function serverCommand(ctx: RpcContext, principal: Principal, command: str
           connectors: connectors.map(c => ({ name: c.name, enabled: c.enabled, state: c.health?.state ?? 'unknown', lastError: c.health?.lastError ?? null })),
           workers: workers ? workers.map(w => ({ name: w.name, status: w.status, revokedAt: w.revokedAt, expiresAt: w.expiresAt, lastSeen: w.lastSeen, sandbox: w.sandbox })) : null,
           backups: backups ? { enabled: backups.settings.enabled, intervalHours: backups.settings.intervalHours, lastAt: backups.lastAt, lastError: backups.lastError, running: backups.running } : null, now: Date.now() });
+      }
+      // PostgreSQL backups for administrators: list them and take one now. There is no restore command here on purpose (it is a stopped-server, empty-database step).
+      case 'server.backup.pg.status': case 'server.backup.pg.run': {
+        need(user, 'admin', 'manage database backups');
+        if (principal.via !== 'session' && principal.via !== 'token') throw new PolicyError('Only a signed-in person can manage backups.', 403, 'forbidden');
+        const backups = ctx.pgBackups;
+        if (!backups) throw new PolicyError('PostgreSQL backups need a PostgreSQL server.', 409, 'unsupported');
+        if (command === 'server.backup.pg.status') return backups.status();
+        try {
+          const made = await backups.run();
+          await ctx.audit.append({ actor: `user:${user.id}`, action: 'backup.pg.run', target: 'server', detail: { name: made.name, bytes: made.bytes, sha256: made.sha256 } });
+          return { ...made, status: await backups.status() };
+        } catch (e) {
+          if (e instanceof PolicyError && e.code === 'backup-failed') await ctx.audit.append({ actor: `user:${user.id}`, action: 'backup.pg.failed', target: 'server', detail: { error: e.message } });
+          throw e;
+        }
       }
       case 'server.users.list': {
         need(user, 'admin', 'list people');

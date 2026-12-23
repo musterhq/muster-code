@@ -31,6 +31,7 @@ import { dispatch, grant, viewFor, type RpcContext } from './rpc.ts';
 import { RuntimeHost, resolveRuntimeDir } from './runtime-host.ts';
 import { createSecretBox, loadSecretKey, ServerSecrets, type SecretBox } from './secret-box.ts';
 import { databaseLocation } from './config.ts';
+import { PgBackups } from './store/pg-backup-admin.ts';
 import { openServerStore } from './store/sqlite.ts';
 import type { ServerStore } from './store/types.ts';
 import { VERSION } from './version.ts';
@@ -106,6 +107,7 @@ export class MusterServer {
   readonly eventTickets: EventsTickets;
   /** Single-use links that let a phone's system browser download one worker file. */
   readonly outputLinks = new OutputLinks();
+  pgBackups?: PgBackups;
   constructor(readonly options: StartOptions) {
     this.eventTickets = new EventsTickets({ now: options.eventsTicketClock });
     this.paths = paths(options.dataDir);
@@ -120,6 +122,11 @@ export class MusterServer {
     this.store = await openServerStore(databaseLocation(this.paths, this.options.config));
     this.secrets = new ServerSecrets(this.store, this.box);
     this.audit = openAuditLog(this.store, this.paths, secret);
+    const location = databaseLocation(this.paths, this.options.config);
+    if (location !== this.paths.db) this.pgBackups = new PgBackups({ url: location, dir: process.env.MUSTER_SERVER_BACKUP_DIR || join(this.paths.dir, 'backups', 'postgres'), keys: [
+      { name: 'keys/secret.key', why: 'Decrypts stored secrets and signs both chains. Without it a restore cannot read secrets or verify the audit log.', path: this.paths.key },
+      { name: 'keys/audit-chain.keyed-from', why: 'Where the signed audit chain starts; restore refuses a plain chain after it.', path: this.paths.auditAnchor },
+      { name: 'keys/receipt-chain.keyed-from', why: 'Where the signed receipt chain starts.', path: this.paths.receiptAnchor }] });
     this.store.hostedTasks?.setReceiptSigner({ key: deriveChainKey(secret, 'muster-receipt-chain-v1'), anchor: fileAnchor(this.paths.receiptAnchor) });
     this.toolPolicy = new ToolPolicy({ store: this.store, audit: this.audit });
     // If this write fails the table stays missing, and a missing table refuses every run nobody is watching: it fails closed.
@@ -385,7 +392,7 @@ export class MusterServer {
     return {
       store: this.store, accounts: this.accounts, audit: this.audit, runtime: this.runtime, registry: this.registry, removal: this.removal, agents: this.agents, notifications: this.notifications, runtimeDir: this.paths.runtime,
       version: VERSION, startedAt: this.startedAt, inviteUrl: token => `${(this.publicUrl() ?? this.url).replace(/\/+$/, '')}/invite/${token}`,
-      bumpAccess: () => { this.accessVersion++; this.schedulePush(); }, publish: event => this.fanOut(event), accessVersion: () => this.accessVersion, hostedMcp: this.hostedMcp, eventsTickets: this.eventTickets, outputLinks: this.outputLinks, toolPolicy: this.toolPolicy, status: () => this.statusSnapshot(),
+      bumpAccess: () => { this.accessVersion++; this.schedulePush(); }, publish: event => this.fanOut(event), accessVersion: () => this.accessVersion, hostedMcp: this.hostedMcp, eventsTickets: this.eventTickets, outputLinks: this.outputLinks, pgBackups: this.pgBackups, toolPolicy: this.toolPolicy, status: () => this.statusSnapshot(),
       orgName: () => this.options.config.orgName ?? null,
       setOrgName: async name => { this.options.config.orgName = name; writeConfig(this.paths, this.options.config); },
     };

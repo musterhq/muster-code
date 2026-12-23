@@ -455,6 +455,8 @@ export interface PaperclipCommands {
   'paperclip.output.fetch': { input: { id: string; projectId?: string; preferServer?: boolean }; output: ServerOutputFile };
   /** Downloads one file a hosted worker attached to a ticket (the server's `/api/outputs/:id`) into the private per-server cache, with this connection's own sign-in, and checks it against the SHA-256 the server stored. */
   'paperclip.file.fetch': { input: { id: string; sha256?: string }; output: ServerOutputFile };
+  /** Removes one worker file from its ticket (editors of the project only, checked by the server). The file's bytes are deleted on the server; the record stays and is listed as removed. */
+  'paperclip.file.remove': { input: { id: string }; output: { id: string; name: string; state: string } };
   /** Reads a cached output for Muster's viewer (text up to 2 MB, images up to 10 MB). Only files in the output cache can be read. */
   'paperclip.output.preview': { input: { path: string }; output: ServerOutputPreview };
   /** A Muster screen showing workspace data is visible (true) or not (false). Paperclip polling (the socket's fallback) runs only while one is. */
@@ -490,7 +492,7 @@ export type PaperclipEvent = { type: 'projectsWorkspaceChanged'; scopes: ('tasks
 export const PAPERCLIP_COMMANDS = {
   'paperclip.config.get': true, 'paperclip.config.set': true, 'paperclip.signin.start': true, 'paperclip.signin.status': true, 'paperclip.signin.cancel': true, 'paperclip.signin.signout': true, 'paperclip.disconnect': true, 'paperclip.session.set': true, 'paperclip.session.clear': true, 'paperclip.test': true, 'paperclip.snapshot': true, 'paperclip.task': true,
   'paperclip.comment': true, 'paperclip.task.update': true, 'paperclip.task.create': true, 'paperclip.agent.pause': true, 'paperclip.agent.resume': true,
-  'paperclip.pauseAll': true, 'paperclip.resumeAll': true, 'paperclip.approval.decide': true, 'paperclip.run.cancel': true, 'paperclip.run': true, 'paperclip.costs': true, 'paperclip.memory': true, 'paperclip.list': true, 'paperclip.output.fetch': true, 'paperclip.file.fetch': true, 'paperclip.output.preview': true,
+  'paperclip.pauseAll': true, 'paperclip.resumeAll': true, 'paperclip.approval.decide': true, 'paperclip.run.cancel': true, 'paperclip.run': true, 'paperclip.costs': true, 'paperclip.memory': true, 'paperclip.list': true, 'paperclip.output.fetch': true, 'paperclip.file.fetch': true, 'paperclip.file.remove': true, 'paperclip.output.preview': true,
   'paperclip.watch': true, 'paperclip.badge': true, 'paperclip.ledger': true, 'paperclip.ledger.backfill': true, 'paperclip.inbox.dismiss': true, 'paperclip.inbox.dismissed': true, 'paperclip.inbox.restore': true, 'paperclip.interaction.respond': true, 'paperclip.attachment.image': true, 'paperclip.import.restore': true, 'paperclip.import': true, 'paperclip.task.start': true, 'paperclip.dashboard': true, 'paperclip.import.plan': true,
 } as const satisfies Record<keyof PaperclipCommands, true>;
 
