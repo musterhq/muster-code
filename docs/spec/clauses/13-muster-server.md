@@ -2259,7 +2259,7 @@ Boundaries:
 - Test: `packages/server/tests/hosted-snapshot-1257.test.ts::Hosted project snapshot: tickets, worker Roster, live work, review Inbox rows and badge come from the server's tickets`
 - Environment: A real temporary PostgreSQL cluster, the real dispatch code and the server's command dispatcher; the desktop runtime is a stub that answers the way it does for a project with no desktop tickets.
 - Known gaps: A dismissed or snoozed Inbox row of a hosted ticket is not remembered by the badge (the desktop keeps that per person on the desktop runtime).
-- Evidence: UNVERIFIED: not run yet
+- Evidence: local; tests/hosted-snapshot-1257.test.ts (real temporary PostgreSQL); exit 0; 7 passed, 0 failed, 0 skipped; commit 3ceb75bf480ff72fa1b0429f903e623703a88482
 
 <a id="mus-spec-13-1257b"></a>
 #### MUS-SPEC-13-1257B: Hosted receipts reach the Ledger and the cost report
@@ -2270,7 +2270,7 @@ Boundaries:
 - Test: `packages/server/tests/hosted-snapshot-1257.test.ts::Hosted receipts: the Ledger and the project cost report carry what workers reported`
 - Environment: As above.
 - Known gaps: Hosted receipts are not part of the desktop runtime's hash chain, so they show no chain line.
-- Evidence: UNVERIFIED: not run yet
+- Evidence: local; tests/hosted-snapshot-1257.test.ts (real temporary PostgreSQL); exit 0; 7 passed, 0 failed, 0 skipped; commit 3ceb75bf480ff72fa1b0429f903e623703a88482
 
 <a id="mus-spec-13-1257c"></a>
 #### MUS-SPEC-13-1257C: Hosted outputs and activity
@@ -2281,7 +2281,7 @@ Boundaries:
 - Test: `packages/server/tests/hosted-snapshot-1257.test.ts::Hosted outputs: the Outputs and Activity lists carry what workers handed in`
 - Environment: As above.
 - Known gaps: A hosted output has no file to open on this machine; the row shows the evidence text.
-- Evidence: UNVERIFIED: not run yet
+- Evidence: local; tests/hosted-snapshot-1257.test.ts (real temporary PostgreSQL); exit 0; 7 passed, 0 failed, 0 skipped; commit 3ceb75bf480ff72fa1b0429f903e623703a88482
 
 <a id="mus-spec-13-1257d"></a>
 #### MUS-SPEC-13-1257D: A member sees only granted hosted projects
@@ -2292,7 +2292,7 @@ Boundaries:
 - Test: `packages/server/tests/hosted-snapshot-1257.test.ts::Hosted snapshot: a member sees only the hosted projects they were granted`
 - Environment: As above.
 - Known gaps: None known.
-- Evidence: UNVERIFIED: not run yet
+- Evidence: local; tests/hosted-snapshot-1257.test.ts (real temporary PostgreSQL); exit 0; 7 passed, 0 failed, 0 skipped; commit 3ceb75bf480ff72fa1b0429f903e623703a88482
 
 <a id="mus-spec-13-1257e"></a>
 #### MUS-SPEC-13-1257E: Worker last seen follows every authenticated request
@@ -2303,7 +2303,7 @@ Boundaries:
 - Test: `packages/server/tests/hosted-snapshot-1257.test.ts::Worker last seen refreshes on every authenticated request, not only on claim`
 - Environment: A real temporary PostgreSQL cluster and the real worker gateway on a real HTTP port.
 - Known gaps: The write is throttled to one per ten seconds per worker on purpose; a worker that polls every second still shows as seen within ten seconds.
-- Evidence: UNVERIFIED: not run yet
+- Evidence: local; tests/hosted-snapshot-1257.test.ts (real temporary PostgreSQL); exit 0; 7 passed, 0 failed, 0 skipped; commit 3ceb75bf480ff72fa1b0429f903e623703a88482
 
 <a id="mus-spec-13-1257f"></a>
 #### MUS-SPEC-13-1257F: Workers with the same name stay distinct
@@ -2314,7 +2314,7 @@ Boundaries:
 - Test: `packages/server/tests/hosted-snapshot-1257.test.ts::Hosted Roster: two workers with the same name are told apart by the tickets they hold`
 - Environment: A real temporary PostgreSQL cluster, the real dispatch code and the server's command dispatcher; the desktop runtime is a stub.
 - Known gaps: None known.
-- Evidence: UNVERIFIED: not run yet
+- Evidence: local; tests/hosted-snapshot-1257.test.ts (real temporary PostgreSQL); exit 0; 7 passed, 0 failed, 0 skipped; commit 3ceb75bf480ff72fa1b0429f903e623703a88482
 
 <a id="mus-spec-13-1257g"></a>
 #### MUS-SPEC-13-1257G: Budget spend includes worker reports
@@ -2325,4 +2325,4 @@ Boundaries:
 - Test: `packages/server/tests/hosted-snapshot-1257.test.ts::Hosted spend: the Budget page's observed spend for a project includes what its workers reported this month`
 - Environment: A real temporary PostgreSQL cluster, the real dispatch code and the server's command dispatcher; the desktop runtime is a stub.
 - Known gaps: Only the spend figures change; the dashboard's per-day run chart and ticket counts by day still come from the desktop runtime alone. A usage report counts in the month it arrived.
-- Evidence: UNVERIFIED: not run yet
+- Evidence: local; tests/hosted-snapshot-1257.test.ts (real temporary PostgreSQL); exit 0; 7 passed, 0 failed, 0 skipped; commit 3ceb75bf480ff72fa1b0429f903e623703a88482
