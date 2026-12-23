@@ -14,6 +14,12 @@ on:
       - ".github/workflows/mobile-android-apk.yml"
       - "scripts/mobile-apk-ci-verify.mjs"
   workflow_dispatch:
+    inputs:
+      variant:
+        description: "release = the testing APK; debug = the same app that loads its JavaScript from a Metro server on your computer (adb reverse tcp:8081), for live-updating while you build."
+        type: choice
+        options: [release, debug]
+        default: release
 
 concurrency:
   group: mobile-android-apk-${{ github.ref }}
@@ -72,26 +78,32 @@ jobs:
           key: gradle-${{ runner.os }}-arm64-${{ hashFiles('packages/mobile/pnpm-lock.yaml', 'packages/mobile/android/gradle/wrapper/gradle-wrapper.properties', 'packages/mobile/android/build.gradle', 'packages/mobile/android/app/build.gradle', 'packages/mobile/android/gradle.properties') }}
           restore-keys: gradle-${{ runner.os }}-
 
-      - name: Build release APK (debug-signed)
+      - name: Build APK (debug-signed)
         working-directory: packages/mobile/android
+        env:
+          VARIANT: ${{ inputs.variant || 'release' }}
         # arm64-v8a covers current phones and keeps the build time down.
-        run: ./gradlew assembleRelease --no-daemon --build-cache --parallel -PreactNativeArchitectures=arm64-v8a
+        run: ./gradlew "assemble${VARIANT^}" --no-daemon --build-cache --parallel -PreactNativeArchitectures=arm64-v8a
 
       - name: Verify APK architecture and signature
         working-directory: .
-        run: node scripts/mobile-apk-ci-verify.mjs packages/mobile/android/app/build/outputs/apk/release
+        env:
+          VARIANT: ${{ inputs.variant || 'release' }}
+        run: node scripts/mobile-apk-ci-verify.mjs "packages/mobile/android/app/build/outputs/apk/${VARIANT}"
 
       - name: Name the APK
         id: apk
         env:
           # On a pull request GITHUB_SHA is the temporary merge commit; name the APK after the branch's own head.
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          VARIANT: ${{ inputs.variant || 'release' }}
         run: |
           short="${HEAD_SHA::12}"
-          src="$(ls android/app/build/outputs/apk/release/*.apk | head -1)"
+          suffix=""; [ "$VARIANT" = "debug" ] && suffix="-live"
+          src="$(ls "android/app/build/outputs/apk/${VARIANT}"/*.apk | head -1)"
           mkdir -p dist-apk
-          cp "$src" "dist-apk/muster-${short}.apk"
-          echo "name=muster-${short}.apk" >> "$GITHUB_OUTPUT"
+          cp "$src" "dist-apk/muster-${short}${suffix}.apk"
+          echo "name=muster-${short}${suffix}.apk" >> "$GITHUB_OUTPUT"
           ls -l dist-apk
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
