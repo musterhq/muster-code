@@ -215,6 +215,19 @@ async function up() {
   const stuck = want.filter(id => items.find(t => t.id === id)?.state !== 'review');
   if (stuck.length) throw new Error(`The worker did not finish ${stuck.length} ticket(s) in 90 s. See ${join(HOME_DIR, 'worker.log')}.`);
 
+  // 6b. Orchestration to look at: the worker is an always-on agent (daily cap, quiet hours, a Slack-style connector id; no schedule, so it never
+  // makes tickets by itself), and one request is split into stages with an independent challenge. Seeded only; failures here never fail the demo.
+  try {
+    await owner.rpc('server.agents.configure', { projectId: project.id, workerId: state.workerId, dailyCostCapUsd: 5, dailyWakeCap: 20, quiet: { start: '22:00', end: '07:00', tz: 'UTC' }, connectorIds: ['demo-slack'] });
+    const split = await owner.rpc('project.tasks.fanOut', { projectId: project.id, requestId: uuid(), title: 'Reconcile March invoices against receipts',
+      parts: [{ title: 'Plan: list the checks to run', stage: 'Plan', owner: asWorker },
+        { title: 'Checks: invoices 1 to 25', stage: 'Parallel checks', owner: asWorker, after: [0] }, { title: 'Checks: invoices 26 to 50', stage: 'Parallel checks', owner: asWorker, after: [0] },
+        { title: 'Draft: write the reconciliation', stage: 'Draft', owner: asWorker, after: [1, 2] }],
+      review: { title: 'Challenge the draft: what is missing or wrong?', owner: asMaya } });
+    state.fanOut = split.tickets.map(t => t.id); writeState(state);
+    say('Seeded an always-on agent and a split request (plan, parallel checks, draft, independent challenge).');
+  } catch (e) { say(`Note: could not seed the always-on agent or split request (${String(e?.message ?? e).slice(0, 120)}).`); }
+
   // 7. Logins (written once, 0600) and the summary.
   const lines = [`Demo owner     user: owner   password: ${ownerPw}`, `Demo employee  user: maya    password: ${employeePw}`,
     `Spare invite (a new person can sign up):  ${spare.json.url}`, `Server: ${base}${lan ? `   (other devices on your Wi-Fi: http://${lanIp}:${port})` : ''}`];
@@ -255,7 +268,7 @@ async function check() {
   const recv = by.recv && await get(by.recv.id), doc = by.doc && await get(by.doc.id);
   ok(doc?.evidence?.join('\n').match(/invoice INV-204 bills 50 chairs/), 'Document check: the invoice bills 50 chairs (evidence from the worker)');
   ok(recv?.evidence?.join('\n').match(/46 chairs received. Variance 4 outstanding, 92% received/), 'Receiving check: 46 received, 4 outstanding, 92% (evidence from the worker)');
-  ok(items.length === 8, `8 tickets on the board (found ${items.length})`);
+  ok(items.length >= 8, `at least the 8 seeded tickets on the board (found ${items.length})`);
   const flaky = await get(by.flaky.id);
   let refused = null; try { await owner.rpc('project.tasks.verify', { projectId: s.projectId, id: flaky.id, revision: flaky.revision, kind: 'review', notes: 'Reviewed and approved', requestId: uuid() }); } catch (e) { refused = e; }
   ok(refused && /evidence/i.test(refused.message), `Approving the ticket whose tests failed is refused ("${(refused?.message ?? 'was not refused').slice(0, 90)}")`);
