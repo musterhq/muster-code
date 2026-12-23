@@ -44,7 +44,8 @@ test('Worker sandbox: a command can use its own work directory and nothing else 
 
   const outside = join(a.root, 'escaped.txt');
   const write = await run(`echo nope > '${outside}'`);
-  assert.equal(write.ok, false, 'writing outside the work directory fails');
+  // macOS refuses the write. On Linux the sandbox's /tmp is a private tmpfs, so a write under it may succeed inside the sandbox; what matters is that it never reaches the real file system (next line).
+  if (MAC) assert.equal(write.ok, false, 'writing outside the work directory fails');
   assert.equal(existsSync(outside), false, 'and nothing was written there');
 
   const read = await run(`cat '${a.secret}'`);
@@ -109,6 +110,10 @@ test('Worker sandbox: the macOS profile and the bubblewrap arguments are built f
   const at = bw.indexOf('--bind'); assert.deepEqual(bw.slice(at, at + 3), ['--bind', work, work]);
   assert.ok(!bwrapArguments(work, { ...spec, network: true }).includes('--unshare-net'));
   assert.ok(!bw.includes('/home') && !bw.some(x => x === '/root'), 'no home directory is mounted');
+  // A program under /bin, /sbin or /lib is already inside the sandbox through the /usr symlinks; binding onto a symlink makes bwrap fail (found on a simulated Linux host, 13-1285).
+  for (const file of ['/bin/sh', '/sbin/ip', '/lib/x86_64-linux-gnu/ld.so', '/usr/bin/git']) assert.ok(!bwrapArguments(work, { file, args: [] }).includes(file), `${file} is not bound again`);
+  assert.ok(bwrapArguments(work, { file: '/opt/tools/run.sh', args: [] }).includes('/opt/tools/run.sh'), 'a program outside the system is still bound read-only');
+  assert.ok(bw.join(' ').includes('--ro-bind-try /etc/alternatives /etc/alternatives'), 'programs that are links through /etc/alternatives (nc, editor) exist inside');
 });
 
 // Spec: MUS-SPEC-13-1274E (docs/spec/clauses/13-muster-server.md#mus-spec-13-1274e)

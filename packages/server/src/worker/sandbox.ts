@@ -89,9 +89,12 @@ export function bwrapArguments(workDir: string, spec: CommandSpec): string[] {
   if (!spec.network) args.push('--unshare-net');
   args.push('--ro-bind', '/usr', '/usr', '--symlink', 'usr/bin', '/bin', '--symlink', 'usr/sbin', '/sbin', '--symlink', 'usr/lib', '/lib', '--symlink', 'usr/lib64', '/lib64');
   args.push('--ro-bind-try', '/etc/ld.so.cache', '/etc/ld.so.cache', '--ro-bind-try', '/etc/localtime', '/etc/localtime', '--ro-bind-try', '/etc/ssl', '/etc/ssl', '--ro-bind-try', '/etc/ca-certificates', '/etc/ca-certificates');
+  // On Debian and Ubuntu many programs (nc, editor, java, python3 on some images) are links through /etc/alternatives; without it they do not exist inside.
+  args.push('--ro-bind-try', '/etc/alternatives', '/etc/alternatives');
   if (spec.network) args.push('--ro-bind-try', '/etc/resolv.conf', '/etc/resolv.conf', '--ro-bind-try', '/etc/hosts', '/etc/hosts');
   args.push('--proc', '/proc', '--dev', '/dev', '--tmpfs', '/tmp');
-  for (const extra of [spec.file, ...(spec.readPaths ?? [])].map(safePath)) if (!extra.startsWith('/usr/') && !work.startsWith(extra + '/')) args.push('--ro-bind-try', extra, extra);
+  // /bin, /sbin, /lib and /lib64 are symlinks into /usr above (merged-/usr, as on current Debian, Ubuntu and Fedora): bwrap cannot bind onto a symlink, so a program under them is already there.
+  for (const extra of [spec.file, ...(spec.readPaths ?? [])].map(safePath)) if (!/^\/(?:usr|bin|sbin|lib|lib64)\//.test(extra) && !work.startsWith(extra + '/')) args.push('--ro-bind-try', extra, extra);
   args.push('--bind', work, work, '--chdir', work);
   return args;
 }
