@@ -124,3 +124,39 @@ test('every team-chat turn is told to answer in its final message, so a read-onl
   assert.ok(h.calls.some(c => c.prompt.includes('Project task: Quill specialist ·')), 'the specialist got a subtask');
   void spec;
 });
+
+const REFUSED = 'Hybrow OmniRoute (explicit models) rejected the request (403). Provider response: unexpected status 403 Forbidden: Model "codex/gpt-5.6-terra" is not allowed for this API key, url: http://127.0.0.1:1/responses, request id: abc-123';
+
+// Spec: MUS-SPEC-12-1266A (docs/spec/clauses/12-projects-orgs-and-tasks.md#mus-spec-12-1266a)
+test('Assign & start with a model the provider refuses leaves the task failed and its thread says why and what to change', async t => {
+  const h = await wave2(t), projectId = h.project.id;
+  const agent = await h.member('Quill specialist');
+  h.sayWhen(/Compare Redis and Valkey/, '', {fail: REFUSED});
+  const created = await h.s.invoke('paperclip.task.create', {title: 'Compare Redis and Valkey', projectId, assigneeId: `member:${agent.id}`, priority: 'medium', start: true} as never) as {id: string; startError?: string};
+  const local = await h.work(), task = local.tasks.items.find(i => i.title === 'Compare Redis and Valkey')!;
+  await h.settled(task.id, 'failed', 'blocked');
+  const detail = await new LocalWorkspace(((command: string, input?: unknown) => h.s.invoke(command as never, input as never)) as never, () => ({repo: null, cwd: null})).detail(created.id);
+  const said = notices(detail).join('\n');
+  assert.match(said, /Quill specialist could not finish this task/);
+  assert.match(said, /not allowed for this API key/);
+  assert.doesNotMatch(said, /request id|127\.0\.0\.1/);
+  assert.match(said, /Set a model that works for Quill specialist/);
+});
+
+// Spec: MUS-SPEC-12-1266B (docs/spec/clauses/12-projects-orgs-and-tasks.md#mus-spec-12-1266b)
+test('Launch with a specialist whose model is refused fails that ticket with the reason and keeps the lead waiting on it', async t => {
+  const h = await wave2(t), projectId = h.project.id;
+  const lead = await h.member('Atlas lead'), spec = await h.member('Quill specialist', {reportsTo: lead.id});
+  h.sayWhen(/Project task: Check the sources/, '', {fail: REFUSED});
+  const plan = await h.s.invoke('project.team.launch', {projectId, requestId: 'plan-4321', title: 'Report on licensing', leadId: lead.id, assignments: [{memberId: spec.id, title: 'Check the sources'}]});
+  const childId = plan.children[0]!;
+  await h.settled(childId, 'failed', 'blocked');
+  assert.equal((await h.task(plan.parent)).state, 'todo', 'the lead does not start on a failed specialist');
+  const ws = new LocalWorkspace(((command: string, input?: unknown) => h.s.invoke(command as never, input as never)) as never, () => ({repo: null, cwd: null}));
+  const detail = await ws.detail(childId), said = notices(detail).join('\n');
+  assert.match(said, /Quill specialist could not finish this task/);
+  assert.match(said, /not allowed for this API key/);
+  assert.match(said, /Set a model that works for Quill specialist/);
+  const lead2 = notices(await ws.detail(plan.parent)).join('\n');
+  assert.match(lead2, /waiting for “Check the sources”/i);
+});

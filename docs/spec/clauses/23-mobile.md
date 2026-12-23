@@ -91,6 +91,9 @@ Boundaries:
 | [MUS-SPEC-23-1034B](23-mobile.md#mus-spec-23-1034b) | Refuse to repeat an unauthorized timeline request. | [`hosted refresh only falls back for an unsupported revision endpoint and surfaces auth failures`](../../../packages/mobile/tests/hosted-client.test.ts) |
 | [MUS-SPEC-23-1036A](23-mobile.md#mus-spec-23-1036a) | Persist the authenticated computer name while retaining the phone identity. | [`a paired phone updates the host label on reconnect without replacing its keys`](../../../packages/mobile/tests/computer-link.test.ts) |
 | [MUS-SPEC-23-1036B](23-mobile.md#mus-spec-23-1036b) | Show an unambiguous computer label and readable last-seen time. | [`settings distinguishes duplicate computer names and says just now for a fresh offline cache`](../../../packages/mobile/tests/computers-v3.test.tsx) |
+| [MUS-SPEC-23-1232A](23-mobile.md#mus-spec-23-1232a) | An offline computer says when it was really last reached, saved across launches, or says unknown. | [`an offline computer says when it was really last reached, not when this app run first failed to connect`](../../../packages/mobile/tests/computer-last-seen.test.tsx) |
+| [MUS-SPEC-23-1232B](23-mobile.md#mus-spec-23-1232b) | Two computers with one name get the end of their id on every screen. | [`two computers with one name are told apart on every screen, and a unique name stays plain`](../../../packages/mobile/tests/computer-last-seen.test.tsx) |
+| [MUS-SPEC-23-1232C](23-mobile.md#mus-spec-23-1232c) | A live link's drop time is saved as last seen and cleared on reconnect. | [`the moment a live link drops is saved as last seen, and a reconnect clears it`](../../../packages/mobile/tests/computer-last-seen.test.tsx) |
 | [MUS-SPEC-23-1039A](23-mobile.md#mus-spec-23-1039a) | Render list text, markers, checked items, inline code and table cells in the active palette. | [`native release review lists and tables follow the active text palette`](../../../packages/mobile/tests/markdown.test.tsx) |
 | [MUS-SPEC-23-1040A](23-mobile.md#mus-spec-23-1040a) | Open the matching GitHub page in the system handler and reject unsafe schemes. | [`pressing an inline PR opens the exact GitHub URL and rejects unsafe protocols`](../../../packages/mobile/tests/markdown.test.tsx) |
 | [MUS-SPEC-23-1041A](23-mobile.md#mus-spec-23-1041a) | Switch between the named assistant and the existing phone destinations from a left sidebar. | [`the Chats sidebar opens the signed-in assistant and keeps navigation separate from projects`](../../../packages/mobile/tests/workspace-menu.test.tsx) |
@@ -2742,4 +2745,37 @@ Boundaries:
 - Test: `packages/mobile/tests/hosted-client.test.ts::reviewing a shared-server (PostgreSQL) ticket shows its current evidence and decides for the exact revision that was shown`
 - Environment: Jest with the hosted client's network mocked.
 - Known gaps: Mocked server; the server side is 12-1230A–E. No real phone.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1232a"></a>
+#### MUS-SPEC-23-1232A: an offline computer says when it was really last reached, not when this app run first failed to connect
+
+- Precondition: A paired computer that stayed off for three days; the phone has just been opened.
+- Action: Open the computer list while the link is Offline. Also drop a live link and reconnect it.
+- Expected result: Offline reads the saved last-seen time (3d ago), never "just now" from this run; with no saved time it says last seen unknown. The time the live link dropped is saved, and a reconnect clears it.
+- Test: `packages/mobile/tests/computer-last-seen.test.tsx::an offline computer says when it was really last reached, not when this app run first failed to connect`
+- Environment: Jest with the hosted client mocked and a fake socket.
+- Known gaps: Last seen is the moment the link dropped (heartbeat bounded), not a ping from the desktop; a phone killed while connected shows unknown. Physical network changes need device verification.
+- Evidence: local; cd packages/mobile && npx jest --runInBand tests/computer-last-seen.test.tsx tests/computer-link.test.ts tests/computers-v3.test.tsx tests/computers.test.tsx tests/offline-wipe.test.ts; exit 0; 12 passed, 0 failed, 0 skipped; commit 66d68393aa1452e7020a51097995f2981d2ee8e8
+
+<a id="mus-spec-23-1232b"></a>
+#### MUS-SPEC-23-1232B: two computers with one name are told apart on every screen, and a unique name stays plain
+
+- Precondition: Two paired computers both named MacBook Air and one named Build box.
+- Action: Open the switcher, Chats, Needs you and Settings.
+- Expected result: The twins read MacBook Air · 1111 and MacBook Air · 2222 everywhere; Build box stays plain; Settings does not suffix twice.
+- Test: `packages/mobile/tests/computer-last-seen.test.tsx::two computers with one name are told apart on every screen, and a unique name stays plain`
+- Environment: Jest with the hosted client mocked and a fake socket.
+- Known gaps: The suffix is the end of the pairing id, not a name the person chose.
+- Evidence: local; cd packages/mobile && npx jest --runInBand tests/computer-last-seen.test.tsx tests/computer-link.test.ts tests/computers-v3.test.tsx tests/computers.test.tsx tests/offline-wipe.test.ts; exit 0; 12 passed, 0 failed, 0 skipped; commit 66d68393aa1452e7020a51097995f2981d2ee8e8
+
+<a id="mus-spec-23-1232c"></a>
+#### MUS-SPEC-23-1232C: the moment a live link drops is saved as last seen, and a reconnect clears it
+
+- Precondition: A computer's link has been up for a minute.
+- Action: The link drops, then reconnects.
+- Expected result: The drop time is saved on the pairing record as last seen; the reconnect clears it so a phone closed while connected claims nothing stale.
+- Test: `packages/mobile/tests/computer-last-seen.test.tsx::the moment a live link drops is saved as last seen, and a reconnect clears it`
+- Environment: Jest with the hosted client mocked and a fake socket.
+- Known gaps: Last seen is the moment the link dropped, bounded by the heartbeat.
 - Evidence: UNVERIFIED

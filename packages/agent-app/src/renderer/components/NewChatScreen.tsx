@@ -9,7 +9,7 @@ import {invoke,subscribe} from '../bridge';
 import {resolveTarget,targetOptions,type TargetOption} from '../chatNavigation';
 import {readFileBase64,stageAttachment} from '../composerBridge';
 import {focusComposer} from '../focus';
-import {closeNewChat,getNewChatDraft,setNewChatTarget,setNewChatText,submitNewChat,unusedChatIn,useNewChatDraft} from '../newChatDraft';
+import {closeNewChat,getNewChatDraft,sendToProjectLead,setNewChatTarget,setNewChatText,submitNewChat,unusedChatIn,useNewChatDraft} from '../newChatDraft';
 import {loadPlugins,loadProviders,loadSkills,notifyError,notifySuccess,openAppSettings,openPluginsScreen,selectChat,sendMessage,setComposerDraft,type SendExtras} from '../store';
 import {useStore} from '../useStore';
 import {AttachmentStrip,type ComposerAttachment} from './AttachmentStrip';
@@ -442,7 +442,10 @@ export function NewChatScreen():React.ReactElement {
     setNewChatText('');closeNewChat();
     void selectChat(id);
     // CHAT-06: a second run in a checkout where another chat is working asks first (worktree / queue / run / cancel).
-    await sendWithCheckoutGuard(id,{hasAttachments:attachmentIds.length>0},target=>sendMessage(target,text,extras,target===id?attachmentIds:[]));
+    await sendWithCheckoutGuard(id,{hasAttachments:attachmentIds.length>0},async at=>{
+      const lead=at===id&&!attachmentIds.length&&!extras.skillIds&&!extras.pluginIds?await sendToProjectLead(id,target.projectId,text):null;
+      return lead??sendMessage(at,text,extras,at===id?attachmentIds:[]);
+    });
     reset();
     focusComposer();
   };

@@ -14,6 +14,7 @@ import {GestureHandlerRootView} from 'react-native-gesture-handler';
 import {KeyboardProvider} from 'react-native-keyboard-controller';
 import {ConnectionProvider} from '../src/connection/ConnectionProvider';
 import {useTheme} from '../src/theme';
+import {watchHostedLive} from '../src/hostedLive';
 
 function AgentAlerts(){
   const {computers}=useLink(),router=useRouter();
@@ -61,6 +62,8 @@ function WorkspaceNavigation({children}:{children:ReactNode}){
 
 export default function Layout() {
   const c = useTheme();
+  // The hosted live channel follows the hosted session and the foreground, not whichever screen happens to be open.
+  useEffect(()=>watchHostedLive(),[]);
   return (
     <GestureHandlerRootView style={{flex: 1}}>
       <KeyboardProvider>

@@ -262,20 +262,21 @@ export class ProjectTaskStore {
    )`).get(projectId,except,projectId,at,except);
    return Number(row!.n);
  }
- readyForDispatch(projectId:string,at:number,limit:number,automatic:boolean,held?:(task:ProjectTask)=>boolean):ProjectTask[]{
+ readyForDispatch(projectId:string,at:number,limit:number,automatic:boolean,held?:(task:ProjectTask)=>boolean,heldOwners:string[]=[]):ProjectTask[]{
    const slots=limit-this.occupied(projectId,at);
    if(slots<=0)return [];
    const ready:ProjectTask[]=[];
    const source=automatic?'tasks t':`team_queue q JOIN tasks t ON t.id=q.task_id AND q.project_id=t.project_id AND q.revision=t.revision`;
    const rows=this.db.prepare(`SELECT t.* FROM ${source}
      WHERE t.project_id=? AND t.status='todo' AND t.owner_kind='agent'
+       AND NOT (t.owner_kind='agent' AND t.owner_id IN (SELECT value FROM json_each(?)))
        AND NOT EXISTS(SELECT 1 FROM leases WHERE task_id=t.id AND expires_at>?)
        AND NOT EXISTS(SELECT 1 FROM dispatch_receipts WHERE task_id=t.id AND revision=t.revision)
        AND NOT EXISTS(SELECT 1 FROM worker_delivery WHERE task_id=t.id AND phase='waiting' AND revision=t.revision AND due>?)
        AND json_valid(t.dependencies) AND json_type(t.dependencies)='array'
        AND NOT EXISTS(SELECT 1 FROM json_each(t.dependencies) dep WHERE NOT EXISTS
          (SELECT 1 FROM tasks d WHERE d.id=dep.value AND d.project_id=t.project_id AND d.status='verified'))
-     ORDER BY t.priority,t.created_at,t.id`).iterate(projectId,at,at);
+     ORDER BY t.priority,t.created_at,t.id`).iterate(projectId,JSON.stringify(heldOwners),at,at);
    for(const row of rows){
      const candidate=this.task(row);
      if(held?.(candidate))continue;

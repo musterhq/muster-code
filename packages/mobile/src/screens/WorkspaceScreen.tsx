@@ -8,6 +8,7 @@ import {Button} from '../components/Button';
 import {Icon} from '../components/Icon';
 import {radius,space,themed,type,useTheme} from '../theme';
 import * as client from '../hostedClient';
+import {useLiveRefresh} from '../hostedLive';
 
 const initial=(name:string)=>(name.trim()[0]??'?').toUpperCase();
 const stateLabel=(state:string)=>({running:'Working',review:'In review',implemented:'In review',verified:'Done',failed:'Needs attention',blocked:'Needs attention','needs-input':'Needs input',cancelled:'Cancelled'} as Record<string,string>)[state]??'Queued';
@@ -21,8 +22,11 @@ export function WorkspaceList({onOpen}:{onOpen(projectId:string):void}){
     const sub=AppState.addEventListener('change',st=>{if(st==='active')setTick(n=>n+1);});
     return()=>{live=false;sub.remove();};
   },[tick]);
+  // A ticket changing in any workspace may change how many are waiting for you.
+  const liveState=useLiveRefresh(useCallback(()=>setTick(n=>n+1),[]));
   return <ScrollView style={s.page} contentContainerStyle={s.content}>
     <Text accessibilityRole="header" style={s.title}>Workspaces</Text>
+    {liveState==='down'&&!offline?<Text style={s.muted}>Live updates paused. Reconnecting; this list still refreshes every 30 seconds.</Text>:null}
     {offline?<Offline onRetry={()=>setTick(n=>n+1)}/>:null}
     {list===null&&!offline?<ActivityIndicator/>:null}
     {list?.length===0?<Text style={s.muted}>You are not in a workspace yet. Ask your team for an invitation.</Text>:null}
@@ -58,6 +62,8 @@ export function WorkspaceScreen({projectId,ticketId}:{projectId:string;ticketId?
   const [openId,setOpenId]=useState<string|null>(null),[linked,setLinked]=useState<'pending'|'opened'|'unavailable'>('pending');
   const [draft,setDraft]=useState(''),[sending,setSending]=useState(false),[sendError,setSendError]=useState('');
   const sendingNow=useRef(false);
+  // The server says a ticket here changed: refresh now rather than at the next 30-second poll.
+  const liveState=useLiveRefresh(useCallback(()=>setTick(n=>n+1),[]),projectId);
   const revoke=useCallback(()=>{setAccess('none');setTickets(null);setOpenId(null);setDraft('');setWorkspace(null);setEnded(true);},[]);
   useEffect(()=>{
     let live=true;
@@ -101,6 +107,7 @@ export function WorkspaceScreen({projectId,ticketId}:{projectId:string;ticketId?
     <Text accessibilityRole="header" style={s.title} numberOfLines={2}>{workspace?.name??'Workspace'}</Text>
     {ended?<Text accessibilityRole="alert" style={s.alert}>Your access to this workspace has ended. Ask the team owner if this is a mistake.</Text>:null}
     {offline&&!ended?<Offline onRetry={()=>setTick(n=>n+1)}/>:null}
+    {liveState==='down'&&!offline&&!ended?<Text style={s.muted}>Live updates paused. Reconnecting; this list still refreshes every 30 seconds.</Text>:null}
     {linked==='unavailable'&&!ended?<Text accessibilityRole="alert" style={s.muted}>That ticket isn’t available here.</Text>:null}
     {tickets===null&&!offline&&!ended?<ActivityIndicator/>:null}
     {mine.length?<><Text style={s.section}>Needs your review</Text>{mine.map(t=><TicketRow key={t.id} ticket={t} on={openId===t.id} onPress={()=>toggle(t)}/>)}</>:null}

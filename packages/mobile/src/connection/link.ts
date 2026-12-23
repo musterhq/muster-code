@@ -41,8 +41,13 @@ export class ComputerLink {
   /** The link went down (or never came up): Reconnecting now, Offline if it is still down 3 seconds later. */
   private down(error?: string): void {
     const downSince = this.state.downSince ?? Date.now();
+    // The link was up until this moment: that, not when this app run noticed, is when the computer was last seen. It is saved, so
+    // a later app launch against a computer that stayed off still says when it was really last reached.
+    const wasUp = !!this.state.connection;
+    const record = wasUp ? {...this.state.record, lastSeen: Date.now()} : this.state.record;
+    if (wasUp) this.deps.onRecord?.(record);
     const path: LinkPath = this.state.path === 'offline' ? 'offline' : this.state.path === 'connecting' ? 'connecting' : 'reconnecting';
-    this.set({path, connection: null, downSince, ...(error ? {error} : {})});
+    this.set({path, record, connection: null, downSince, ...(error ? {error} : {})});
     if (path !== 'offline' && !this.offlineTimer) {
       this.offlineTimer = setTimeout(() => { this.offlineTimer = undefined; if (!this.state.connection && this.state.path !== 'revoked' && !this.stopped) this.set({path: 'offline'}); }, Math.max(0, downSince + OFFLINE_AFTER_MS - Date.now()));
     }
@@ -60,7 +65,7 @@ export class ComputerLink {
       if (stale()) { connection.close(); return; }
       this.attempt = 0;
       clearTimeout(this.offlineTimer); this.offlineTimer = undefined;
-      let record = this.state.record;
+      let {lastSeen: _lastSeen, ...record} = this.state.record;
       // The authenticated welcome can rename the same computer without pairing it again.
       const name = connection.desktopName?.trim().slice(0, 80);
       if (name && name !== record.desktopName) record = {...record, desktopName: name};
@@ -69,7 +74,7 @@ export class ComputerLink {
         const {lan: _old, ...rest} = record;
         record = connection.lan.length ? {...rest, lan: connection.lan} : rest;
       }
-      if (record !== this.state.record) this.deps.onRecord?.(record);
+      if (_lastSeen !== undefined || record.desktopName !== this.state.record.desktopName || record.lan !== this.state.record.lan) this.deps.onRecord?.(record);
       const {error: _error, ...rest} = this.state;
       this.state = {...rest, record, connection, downSince: null, path: connection.via === 'lan' ? 'lan' : 'relay'};
       this.set({});

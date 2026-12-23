@@ -16,6 +16,8 @@ export interface SchedulerDeps {
   admit?(task: ProjectTask): { ok: boolean; reason?: string };
   /** True while a task's owner is paused on its own (a per-agent hold): the scheduler leaves its tasks alone. */
   held?(task: ProjectTask): boolean;
+  /** Agent ids paused as a whole. Their tickets are skipped by the index, so a paused agent with a long queue costs one lookup. */
+  heldOwners?(projectId: string): string[];
   /** A coordination fault (lost claim, unwritable ledger) that is surfaced instead of thrown into a timer. */
   failed?(projectId: string, message: string): void;
   /** Called once per pass that deferred work, with the reason. */
@@ -44,7 +46,7 @@ export class ProjectScheduler {
   plan(projectId: string): ProjectTask[] {
     const { tasks } = this.deps, s = tasks.schedule(projectId);
     if (s.paused || tasks.isSuspended(projectId) || !this.deps.runnable(projectId)) return [];
-    return tasks.readyForDispatch(projectId, this.now(), s.concurrency, s.autoDispatch, this.deps.held);
+    return tasks.readyForDispatch(projectId, this.now(), s.concurrency, s.autoDispatch, this.deps.held, this.deps.heldOwners?.(projectId));
   }
 
   /** One dispatch pass. Overlapping calls for a Project coalesce into a single follow-up pass. */
