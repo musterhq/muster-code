@@ -276,3 +276,17 @@ test('in-app settings win over the environment and switch clients without leakin
   const bare = new HindsightService({core, env:{}, readConfig:() => undefined, resolveFolderScope:()=>({kind:'workspace',id:'w'})});
   assert.match(bare.status('w').error ?? '', /Memory settings/);
 });
+
+// Spec: MUS-SPEC-11-1261B (docs/spec/clauses/11-memory.md#mus-spec-11-1261b)
+test('recall on a bank nobody has written to is an empty memory, not a failed connection', async () => {
+  const missing = Object.assign(new Error('Hindsight POST /v1/default/banks/x/memories/recall failed with HTTP 404'), {status: 404});
+  const client = {...fakeClient([]), recall: async () => { throw missing; }} as HindsightClientLike;
+  const service = new HindsightService({core, env:{HINDSIGHT_API_URL:'http://memory.local'}, resolveFolderScope:()=>({kind:'workspace',id:'w'}), createClient:()=>client});
+  const result = await service.recall({folderId:'trusted', query:'anything'});
+  assert.deepEqual(result.results, []);
+  assert.equal(service.status('trusted').connection, 'verified', 'an empty bank does not mark the engine failed');
+  const broken = {...fakeClient([]), recall: async () => { throw Object.assign(new Error('boom'), {status: 500}); }} as HindsightClientLike;
+  const other = new HindsightService({core, env:{HINDSIGHT_API_URL:'http://memory.local'}, resolveFolderScope:()=>({kind:'workspace',id:'w'}), createClient:()=>broken});
+  await assert.rejects(other.recall({folderId:'trusted', query:'anything'}), HindsightUnavailableError);
+  assert.equal(other.status('trusted').connection, 'failed', 'a real server error still fails');
+});

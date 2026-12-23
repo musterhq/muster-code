@@ -31,6 +31,8 @@ Boundaries:
 | [MUS-SPEC-11-1088A](11-memory.md#mus-spec-11-1088a) | hosted workspace memory (#1088) | [`workspace memory follows live grants and private scopes`](../../../packages/server/tests/memory-policy.test.ts) |
 | [MUS-SPEC-11-1088B](11-memory.md#mus-spec-11-1088b) | hosted engine failure (#1088) | [`hosted recall checks live access and isolates failed connections`](../../../packages/agent-app/tests/memory-run.test.ts) |
 | [MUS-SPEC-11-1088C](11-memory.md#mus-spec-11-1088c) | workspace settings (#1088) | [`workspace controls follow server grants`](../../../packages/agent-app/tests/server-memory-settings-dom.tsx) |
+| [MUS-SPEC-11-1261A](11-memory.md#mus-spec-11-1261a) | hosted memory against a real Hindsight engine | [`hosted memory against a real Hindsight: retain, recall, per-person privacy, organisation default and workspace override`](../../../packages/server/tests/hindsight-live.test.ts) |
+| [MUS-SPEC-11-1261B](11-memory.md#mus-spec-11-1261b) | a person with no saved memory is not a failed engine | [`recall on a bank nobody has written to is an empty memory, not a failed connection`](../../../packages/agent-app/tests/hindsight-service.test.ts) |
 | [MUS-SPEC-11-1088D](11-memory.md#mus-spec-11-1088d) | explicit workspace publication (#1088) | [`only explicitly published workspace text crosses actors`](../../../packages/agent-app/tests/memory-run.test.ts) |
 | [MUS-SPEC-11-1225A](11-memory.md#mus-spec-11-1225a) | private memory is never reachable by another person or an administrator (handoff 1222) | [`one person's private memory is never recalled, reflected, browsed or contributed to a run for another person or an administrator`](../../../packages/agent-app/tests/memory-privacy.test.ts) |
 | [MUS-SPEC-11-1225B](11-memory.md#mus-spec-11-1225b) | work with no signed-in person has no memory, and a hosted person's notes never fall back to a shared home folder (handoff 1222) | [`work with no signed-in person (scheduled, background, watch) has no memory access at all`](../../../packages/agent-app/tests/memory-privacy.test.ts) |
@@ -308,4 +310,26 @@ Boundaries:
 - Test: `packages/server/tests/memory-policy.test.ts::desktop-only memory stores stay closed to hosted people and each person, project and tenant has its own account`
 - Environment: Node test runner; in-memory server store; no network.
 - Known gaps: Pins the derivation and the policy order, not a deployment with many tenants. A real Hindsight deployment is not covered (needs approval).
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-11-1261a"></a>
+#### MUS-SPEC-11-1261A: hosted memory against a real Hindsight engine
+
+- Precondition: A throwaway Hindsight API server (version 1.4.1, no model route, chunks extraction) on a random local port, `HINDSIGHT_LIVE_URL` set to it. A hosted server store with an administrator and two members who share two workspaces over one folder.
+- Action: Through the server dispatcher and the agent runtime's memory domain, with the shipped Hindsight client: save a note as one member and recall it; recall as the other member; save and recall their own note; set the organisation default to Hindsight, restrict one workspace to local, try a personal choice, lift the restriction, lock the organisation off; remove the second member from the workspace.
+- Expected result: The save is confirmed by the real server and the note comes back from the engine as source `hindsight`. The other member gets nothing of it, and the engine holds nothing of it in their bank (a raw query finds the note in the first member's bank). A second workspace for the same person uses another bank. A workspace limited to local never writes to the engine and refuses engine recall, a personal choice cannot widen it, and lifting it brings the earlier note back. A locked off policy refuses reads and writes. A removed member is refused at once. Every bank the run created is deleted.
+- Test: `packages/server/tests/hindsight-live.test.ts::hosted memory against a real Hindsight: retain, recall, per-person privacy, organisation default and workspace override`
+- Environment: Node test runner with `HINDSIGHT_LIVE_URL`; skipped without it. Real Hindsight 1.4.1, local embeddings and reranker; temporary SQLite.
+- Known gaps: Retain uses chunk extraction, so facts are not model-extracted and `reflect`, observations and consolidation are not exercised. One server, no auth key, no restart of the engine mid-run. Not a production deployment.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-11-1261b"></a>
+#### MUS-SPEC-11-1261B: a person with no saved memory is not a failed engine
+
+- Precondition: The engine answers HTTP 404 (bank not found) to a recall, as Hindsight 1.4.1 does for a bank nobody has written to.
+- Action: Recall for a person with nothing saved; then recall against an engine that answers 500.
+- Expected result: The first recall returns no results and the connection reads as verified. The 500 still fails the recall and marks the connection failed.
+- Test: `packages/agent-app/tests/hindsight-service.test.ts::recall on a bank nobody has written to is an empty memory, not a failed connection`
+- Environment: Node test runner; stub client.
+- Known gaps: Only recall treats a missing bank as empty. Reflect on a missing bank still fails.
 - Evidence: UNVERIFIED
