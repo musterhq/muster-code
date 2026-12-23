@@ -74,8 +74,8 @@ async function seed(t: TestContext, options: { liveLease?: boolean } = {}) {
   const apiToken = (await w.accounts.createToken(lead, { name: 'lead-agent' })).token;
   const sessionToken = (await w.accounts.login('lead', w.password)).sessionToken;
   const inviteToken = (await w.accounts.createInvite(w.admin, { role: 'member' })).token;
-  const plain = { worker: token, revokedWorker: old.token, apiToken, sessionToken, inviteToken, password: w.password };
-  return { shared, w, projectId, t1, t2, t3, token, worker, old, plain, heldLease, call, claim };
+  const plain = { worker: token, revokedWorker: old.token, apiToken, sessionToken, inviteToken };
+  return { shared, w, projectId, t1, t2, t3, token, worker, old, plain, loginPassword: w.password, heldLease, call, claim };
 }
 type Seed = Awaited<ReturnType<typeof seed>>;
 
@@ -108,7 +108,7 @@ test('Backup: a PostgreSQL backup is one checksummed snapshot that holds every t
   // The dump as SQL text: hashes only. (pg_restore -f - turns the compressed custom format into readable SQL.)
   const text = execFileSync('pg_restore', ['-f', '-', join(dest, 'database.dump')], { maxBuffer: 64 << 20, env: { PATH: process.env.PATH } }).toString();
   assert.ok(text.includes('hosted_task_history') && text.includes('46 of 50 chairs received, 4 outstanding'), 'the readable dump holds the finding');
-  for (const [what, secret] of Object.entries(s.plain)) assert.ok(!text.includes(secret), `${what} must not appear in the dump`);
+  for (const [what, secret] of [...Object.entries(s.plain), ['password', s.loginPassword] as const]) assert.ok(!text.includes(secret), `${what} must not appear in the dump`);
   assert.ok(!/mw_[A-Za-z0-9_-]{20,}/.test(text), 'no worker-key shaped string at all');
 
   // A writer that keeps appending while the backup runs cannot tear it: the manifest and the dump come from one snapshot.
@@ -171,7 +171,7 @@ test('Restore: a restored organisation has identical task history, an intact aud
     assert.equal(await store.hostedWorkers!.authenticate(s.plain.revokedWorker), null, 'the revoked worker key is still refused');
     const accounts = new Accounts(store, audit);
     assert.equal(await accounts.authenticateToken(s.plain.apiToken), null, 'a restored API token is revoked');
-    assert.ok((await accounts.login('admin', s.plain.password)).sessionToken, 'people sign in with their password again');
+    assert.ok((await accounts.login('admin', s.loginPassword)).sessionToken, 'people sign in with their password again');
     assert.equal(await accounts.authenticateSession(s.plain.sessionToken), null, 'but the old session does not survive');
   } finally { await store.close(); }
 
@@ -194,7 +194,7 @@ test('Restore: a restored organisation has identical task history, an intact aud
     const runtime = { running: true, snapshot: snap, cachedSnapshot: snap, async invoke() { throw Error('no runtime'); } };
     const { dispatch } = await import('../src/rpc.ts');
     const accounts = new Accounts(live, new AuditLog(live));
-    const admin = (await accounts.authenticateSession((await accounts.login('admin', s.plain.password)).sessionToken))!;
+    const admin = (await accounts.authenticateSession((await accounts.login('admin', s.loginPassword)).sessionToken))!;
     const ctx = { store: live, runtime, audit: new AuditLog(live), accounts, bumpAccess() {} } as never;
     const after = await dispatch(ctx, admin, 'server.cost.outcomes', {}) as { totals: Record<string, unknown> };
     assert.deepEqual(after.totals, before.totals, 'cost per accepted outcome is the same before and after');

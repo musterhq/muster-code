@@ -16,7 +16,8 @@ const BACKUP_ERROR = 'EACCES: cannot write /srv/muster/private-data/backups/2026
 async function boot(t: TestContext) {
   const dir = mkdtempSync(join(tmpdir(), 'muster-readiness-')), runtime = join(dir, 'rt'), web = join(dir, 'web'), renderer = join(dir, 'renderer');
   for (const d of [runtime, web, renderer]) mkdirSync(d, { recursive: true });
-  writeFileSync(join(runtime, 'service.cjs'), `exports.createAgentService = () => ({ async invoke(c) { if (c === 'app.snapshot') return {folders: [], chats: [], version: 1, projects: []}; if (c === 'backups.status') return {settings: {enabled: true, intervalHours: 24, keep: 7}, backups: [], nextAt: null, lastAt: null, lastError: ${JSON.stringify(BACKUP_ERROR)}, running: false, pendingRestore: null, lastRestore: null, dir: '/srv/muster/private-data'}; return null; }, async dispose() {} });`);
+  writeFileSync(join(runtime, 'backup-error.json'), JSON.stringify(BACKUP_ERROR));
+  writeFileSync(join(runtime, 'service.cjs'), `exports.createAgentService = () => ({ async invoke(c) { if (c === 'app.snapshot') return {folders: [], chats: [], version: 1, projects: []}; if (c === 'backups.status') return {settings: {enabled: true, intervalHours: 24, keep: 7}, backups: [], nextAt: null, lastAt: null, lastError: require('./backup-error.json'), running: false, pendingRestore: null, lastRestore: null, dir: '/srv/muster/private-data'}; return null; }, async dispose() {} });`);
   writeFileSync(join(web, 'shim.js'), ''); writeFileSync(join(renderer, 'index.html'), '<html><head><title>Muster Agent</title></head><body><script type="module"></script></body></html>');
   process.env.MUSTER_SERVER_WEB_DIR = web; process.env.MUSTER_SERVER_RENDERER_DIR = renderer; process.env.MUSTER_SERVER_SECRET_KEY = SECRET; delete process.env.MUSTER_SERVER_DATABASE_URL;
   const server = new MusterServer({ dataDir: dir, runtimeDir: runtime, log: () => undefined, config: { ...defaultConfig(), host: '127.0.0.1', port: await freePort() } });
