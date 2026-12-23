@@ -1,4 +1,5 @@
 import {GovernanceStore as RecoveryGovernance} from './governance/store.ts';
+import {failedReplyText} from './delegation-reason.ts';
 import {ProjectTeamStore as RecoveryRoster} from './project-team.ts';
 import { applyPendingRestore } from './backups.ts';
 import {configureGitHubAccounts} from './github-accounts.ts';
@@ -414,7 +415,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
       if(source.status==='completed'&&task.state!=='verified'&&required?.stages.length)continue;
       const link=projectTasks.settleGroup(task,target,answer??'',recoveryTeam.list(task.projectId),source.status!=='completed',id=>policy.agent(task.projectId,id).capabilities);
       if(!store.hasGroupReply(target.chatId,task.id)){
-        store.appendItem(target.chatId,'assistant',answer||'I could not complete this request. Open the run to check what happened.','completed',{
+        store.appendItem(target.chatId,'assistant',answer||failedReplyText(target.name,source.error??task.runError),'completed',{
           ...link,agentName:target.name,agentMemberId:target.memberId,sourceChatId:source.id,groupRequestId:target.requestId,taskId:task.id
         });
       }

@@ -21,6 +21,7 @@ import { createGovernance, type WakeInfo } from './project-governance.ts';
 import { createCodexProjectSync } from '../codex-project-sync.ts';
 import { plural } from '../../shared/wording.ts';
 import { device } from '../../shared/device-noun.ts';
+import { failedReplyText } from '../delegation-reason.ts';
 
 interface ProjectRow { id: string; name: string; goal: string; folder_ids: string; primary_folder_id: string | null; archived: number | null; archived_at: string | null }
 const ID = /^[a-zA-Z0-9_-]{1,128}$/;
@@ -615,9 +616,11 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
     const store=open().tasks,target=store.groupRecipient(task),source=task.runChatId&&ctx.store.chat(task.runChatId);
     if(!target||!source||source.projectId!==task.projectId||ctx.store.chat(target.chatId)?.projectId!==task.projectId)return;
     const answer=completed?ctx.store.lastAssistantItem(source.id)?.text:undefined;
+    // A failed run says why and what to change, not only that something went wrong.
+    const failure=answer?undefined:failedReplyText(target.name,source.error??task.runError);
     const link=store.settleGroup(task,target,answer??'',team.store().list(task.projectId),!completed,id=>gov.agentGov(task.projectId,id).capabilities);
     if(!ctx.store.hasGroupReply(target.chatId,task.id)){
-      const itemId=appendGroup(target.chatId,'assistant',answer||'I could not complete this request. Open the run to check what happened.',{
+      const itemId=appendGroup(target.chatId,'assistant',answer||failure!,{
         ...link,agentName:target.name,agentMemberId:target.memberId,sourceChatId:source.id,groupRequestId:target.requestId,taskId:task.id
       });
       ctx.emit({type:'groupReply',chatId:target.chatId,itemId,agentName:redactSecrets(target.name),failed:!answer});

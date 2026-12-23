@@ -126,6 +126,14 @@ Boundaries:
 | [MUS-SPEC-12-1245A](12-projects-orgs-and-tasks.md#mus-spec-12-1245a) | The card says “Not part of your role” with the note that administrators choose the organisations; there is no raw refusal and no alert. A real failure of the same read still shows its error as an alert. | [`a member refused by the role check sees the Organisations card as not part of their role, not the raw refusal`](../../../packages/agent-app/tests/orgs-card-forbidden-dom.tsx) |
 | [MUS-SPEC-12-1246A](12-projects-orgs-and-tasks.md#mus-spec-12-1246a) | Back to app and the page title sit to the right of the sidebar toggle and the back and forward buttons, as on the other full-page screens; nothing overlaps. | [`every full-page screen header with Back to app clears the sidebar toggle when the sidebar is hidden`](../../../packages/agent-app/tests/screen-topbar-clearance.test.ts) |
 | [MUS-SPEC-12-1246B](12-projects-orgs-and-tasks.md#mus-spec-12-1246b) | The maximized pane’s tabs start to the right of the sidebar toggle and the back and forward buttons; the first tab is never covered. | [`a maximized resource pane keeps its tab strip clear of the sidebar toggle when the sidebar is hidden`](../../../packages/agent-app/tests/screen-topbar-clearance.test.ts) |
+| [MUS-SPEC-12-1260A](12-projects-orgs-and-tasks.md#mus-spec-12-1260a) | The thread says an agent task that was never started is not started and what starts it; the message box says there is no run yet. | [`an agent task that was created but never started says it is waiting for Start and that a message waits for the run`](../../../packages/agent-app/tests/project-delegation-feedback.test.ts) |
+| [MUS-SPEC-12-1260B](12-projects-orgs-and-tasks.md#mus-spec-12-1260b) | The thread shows why an agent task's run could not start and what to change (set a model, then Delegate › Start). | [`an agent task whose run could not start shows why in its thread and what to change`](../../../packages/agent-app/tests/project-delegation-feedback.test.ts) |
+| [MUS-SPEC-12-1260C](12-projects-orgs-and-tasks.md#mus-spec-12-1260c) | A running or auto-dispatched agent task gets no false "not started" notice. | [`a task that is running or auto-dispatched gets no "not started" notice and keeps the mailbox note`](../../../packages/agent-app/tests/project-delegation-feedback.test.ts) |
+| [MUS-SPEC-12-1260D](12-projects-orgs-and-tasks.md#mus-spec-12-1260d) | A lead whose model is refused tells the team chat why and what to change. | [`a lead whose model is rejected tells the group chat why and what to change, never just "check the run"`](../../../packages/agent-app/tests/project-delegation-feedback.test.ts) |
+| [MUS-SPEC-12-1260E](12-projects-orgs-and-tasks.md#mus-spec-12-1260e) | A launched plan runs the specialist first, then the lead once the specialist is verified, and both finish with receipts. | [`a launched plan runs the specialist first, then the lead once the specialist is verified, and both finish with receipts`](../../../packages/agent-app/tests/project-delegation-feedback.test.ts) |
+| [MUS-SPEC-12-1260F](12-projects-orgs-and-tasks.md#mus-spec-12-1260f) | A lead task waiting for its specialists names what it waits for instead of saying nobody started it. | [`a lead task that waits for its specialists names what it waits for instead of saying nobody started it`](../../../packages/agent-app/tests/project-delegation-feedback.test.ts) |
+| [MUS-SPEC-12-1260G](12-projects-orgs-and-tasks.md#mus-spec-12-1260g) | Every team-chat turn is told to answer in its final message, so a plan-mode engine still replies and hands off. | [`every team-chat turn is told to answer in its final message, so a read-only plan-mode engine still replies and hands off`](../../../packages/agent-app/tests/project-delegation-feedback.test.ts) |
+| [MUS-SPEC-12-1260H](12-projects-orgs-and-tasks.md#mus-spec-12-1260h) | The sidebar toggle and the Back/Forward buttons are never inside the window drag region, so a real click closes the sidebar. | [`the sidebar toggle and the history buttons come after every drag strip, so the window drag cannot swallow their clicks`](../../../packages/agent-app/tests/titlebar-drag-regions.test.ts) |
 
 ### Hand-back of a plain folder
 
@@ -1358,3 +1366,91 @@ Boundaries:
 - Environment: Node test over the renderer styles.
 - Known gaps: Pixel placement was confirmed in the isolated app at 1280px.
 - Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/screen-topbar-clearance.test.ts; exit 0; 2 passed, 0 failed, 0 skipped; commit 786e73e141f64c51b051b19081de0135a216a182
+
+<a id="mus-spec-12-1260a"></a>
+#### MUS-SPEC-12-1260A: A Project task assigned to an agent that was never started says so, and says what starts it
+
+- Precondition: A Project has an agent on its Roster and auto-dispatch is off (the default). A task owned by that agent was made with Create task, so no run exists.
+- Action: Open the task.
+- Expected result: The thread shows a notice that the task is not started and that nothing runs it until Delegate › Start is pressed or auto-dispatch is turned on. The message box does not claim a message was delivered to a run; it says there is no run yet and the message is held until the agent starts.
+- Test: `packages/agent-app/tests/project-delegation-feedback.test.ts::an agent task that was created but never started says it is waiting for Start and that a message waits for the run`
+- Environment: Node test over LocalWorkspace.detail with a fake command bridge.
+- Known gaps: The live app run (create, Delegate › Start, failure notice) is recorded in ~/.muster-work/review/h1222-work/36-projects/REPORT.md.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/project-delegation-feedback.test.ts; exit 0; 3 passed, 0 failed, 0 skipped; commit b6aa24b2cc6c627f733f84e338042069886d23bb
+
+<a id="mus-spec-12-1260b"></a>
+#### MUS-SPEC-12-1260B: An agent task whose run could not start shows the reason in its thread and what to change
+
+- Precondition: An agent task was started and its run failed straight away, for example because the agent's model is refused for the account (HTTP 403 "not allowed for this API key"). The task is Blocked.
+- Action: Open the task.
+- Expected result: The thread shows a notice naming the agent and quoting the provider's reason. For a model or sign-in reason it says to set a model that works for that agent in the Roster and press Delegate › Start; for any other reason it says to open the run chat and press Delegate › Start to try again.
+- Test: `packages/agent-app/tests/project-delegation-feedback.test.ts::an agent task whose run could not start shows why in its thread and what to change`
+- Environment: Node test over LocalWorkspace.detail with a failed attempt and a run error.
+- Known gaps: The live app run (create, Delegate › Start, failure notice) is recorded in ~/.muster-work/review/h1222-work/36-projects/REPORT.md.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/project-delegation-feedback.test.ts; exit 0; 3 passed, 0 failed, 0 skipped; commit b6aa24b2cc6c627f733f84e338042069886d23bb
+
+<a id="mus-spec-12-1260c"></a>
+#### MUS-SPEC-12-1260C: A running agent task, or one waiting for auto-dispatch, gets no false "not started" notice
+
+- Precondition: One agent task has a live run. Another has no run while auto-dispatch is on.
+- Action: Open each task.
+- Expected result: The running task shows no delegation notice and keeps the note that messages go into the run's next turn. The waiting task says it is waiting for auto-dispatch and never says it was not started.
+- Test: `packages/agent-app/tests/project-delegation-feedback.test.ts::a task that is running or auto-dispatched gets no "not started" notice and keeps the mailbox note`
+- Environment: Node test over LocalWorkspace.detail.
+- Known gaps: The live app run (create, Delegate › Start, failure notice) is recorded in ~/.muster-work/review/h1222-work/36-projects/REPORT.md.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/project-delegation-feedback.test.ts; exit 0; 3 passed, 0 failed, 0 skipped; commit b6aa24b2cc6c627f733f84e338042069886d23bb
+
+<a id="mus-spec-12-1260d"></a>
+#### MUS-SPEC-12-1260D: A lead whose model is refused tells the team chat why and what to change
+
+- Precondition: A project lead agent has no runner model, so the default model is used and the provider refuses it (HTTP 403 "not allowed for this API key"). A person messages the lead in the project conversation.
+- Action: Send a message with no one tagged (automatic routing to the lead).
+- Expected result: The lead's reply in the conversation says it could not complete the request, quotes the provider's reason without the request URL or id, and says to set a model that works for that agent in the Roster (Runner and model), then send the message again. It never says only "check the run".
+- Test: `packages/agent-app/tests/project-delegation-feedback.test.ts::a lead whose model is rejected tells the group chat why and what to change, never just "check the run"`
+- Environment: Node test over the project team harness with a refused runner.
+- Known gaps: The live app run is recorded in ~/.muster-work/review/h1222-work/36-projects/REPORT.md.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/project-delegation-feedback.test.ts; exit 0; 7 passed, 0 failed, 0 skipped; commit 7c94fc6ba4525de85624f7a834bfdc6654864617
+
+<a id="mus-spec-12-1260e"></a>
+#### MUS-SPEC-12-1260E: A launched plan runs the specialist first, then the lead once the specialist is verified, and both finish with receipts
+
+- Precondition: A project has a launched plan: a specialist child task and a lead parent task that depends on it.
+- Action: Launch the plan (project.team.launch), then verify the specialist's task.
+- Expected result: The specialist runs first and finishes with a receipt. The lead does not start until the specialist is verified; once it is, the lead runs and finishes with a receipt.
+- Test: `packages/agent-app/tests/project-delegation-feedback.test.ts::a launched plan runs the specialist first, then the lead once the specialist is verified, and both finish with receipts`
+- Environment: Node test over the project team harness.
+- Known gaps: The live app run is recorded in ~/.muster-work/review/h1222-work/36-projects/REPORT.md.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/project-delegation-feedback.test.ts; exit 0; 7 passed, 0 failed, 0 skipped; commit 7c94fc6ba4525de85624f7a834bfdc6654864617
+
+<a id="mus-spec-12-1260f"></a>
+#### MUS-SPEC-12-1260F: A lead task waiting for its specialists names what it waits for instead of saying nobody started it
+
+- Precondition: A lead task depends on a specialist task that is implemented but not yet verified, and the lead has no run.
+- Action: Open the lead task.
+- Expected result: The thread says the lead is waiting for the named specialist task to be verified before it starts. It does not say that nobody started it.
+- Test: `packages/agent-app/tests/project-delegation-feedback.test.ts::a lead task that waits for its specialists names what it waits for instead of saying nobody started it`
+- Environment: Node test over LocalWorkspace.detail.
+- Known gaps: The live app run is recorded in ~/.muster-work/review/h1222-work/36-projects/REPORT.md.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/project-delegation-feedback.test.ts; exit 0; 7 passed, 0 failed, 0 skipped; commit 7c94fc6ba4525de85624f7a834bfdc6654864617
+
+<a id="mus-spec-12-1260g"></a>
+#### MUS-SPEC-12-1260G: Every team-chat turn is told to answer in its final message, so a plan-mode engine still replies and hands off
+
+- Precondition: A team chat where a lead hands work to a specialist and the engine's lane maps read-only to plan mode.
+- Action: Build the prompt for each kind of team-chat turn (lead, specialist, report back).
+- Expected result: Every prompt says to write the answer as the final message and not to write a plan file or wait for plan approval, so the turn replies and hands off instead of drafting a plan.
+- Test: `packages/agent-app/tests/project-delegation-feedback.test.ts::every team-chat turn is told to answer in its final message, so a read-only plan-mode engine still replies and hands off`
+- Environment: Node test over the group prompt builder and the team harness.
+- Known gaps: The live app run is recorded in ~/.muster-work/review/h1222-work/36-projects/REPORT.md.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/project-delegation-feedback.test.ts; exit 0; 7 passed, 0 failed, 0 skipped; commit 7c94fc6ba4525de85624f7a834bfdc6654864617
+
+<a id="mus-spec-12-1260h"></a>
+#### MUS-SPEC-12-1260H: The sidebar toggle and the Back/Forward buttons are never inside the window drag region, so a real click closes the sidebar
+
+- Precondition: The signed macOS app with the left sidebar open. Electron builds the window's draggable region from every -webkit-app-region box in tree order, where the last box wins.
+- Action: Click "Hide left sidebar" (or Back) in the top bar. The same applies to "Show left sidebar" and Forward on screens whose top bar is a drag area (Projects, Settings) while the sidebar is hidden.
+- Expected result: The click reaches the button: the sidebar closes. The toggle and the history buttons come after every drag strip in the DOM so their no-drag area is never covered by the sidebar's, the chat header's or a top bar's drag strip.
+- Test: `packages/agent-app/tests/titlebar-drag-regions.test.ts::the sidebar toggle and the history buttons come after every drag strip, so the window drag cannot swallow their clicks`
+- Environment: Node source-order test over App.tsx. The real-window click cannot be sent through CDP, which ignores drag regions.
+- Known gaps: The live app run is recorded in ~/.muster-work/review/h1222-work/36-projects/REPORT.md.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/titlebar-drag-regions.test.ts; exit 0; 1 passed, 0 failed, 0 skipped; commit 7c94fc6ba4525de85624f7a834bfdc6654864617
