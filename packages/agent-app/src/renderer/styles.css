@@ -1119,3 +1119,25 @@ textarea:focus-visible {
 
 /* Duplicate chat names keep their title and reserve a compact suffix in the row. */
 .chat-title-hint { flex:0 1 auto; max-width:42%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text-faint); font-size:var(--fs-10); }
+
+/* 13-1282: forced colours and increased contrast. The composer, search and form fields show focus only by a border or shadow tint, which
+   forced colours replaces and "more contrast" leaves faint. Give them a real outline in those two modes; the normal look is unchanged. */
+@media (forced-colors: active) {
+  div.composer:focus-within, .ws-composer:focus-within, .side-chat-composer:focus-within, .settings-search:focus-within { outline: 2px solid Highlight; outline-offset: 1px; }
+  .ws-input:focus-visible, .ws-select:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid Highlight; outline-offset: 1px; }
+}
+@media (prefers-contrast: more) {
+  div.composer:focus-within, .ws-composer:focus-within, .side-chat-composer:focus-within, .settings-search:focus-within { outline: 2px solid var(--focus-ring, var(--accent)); outline-offset: 1px; }
+  .ws-input:focus-visible, .ws-select:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--focus-ring, var(--accent)); outline-offset: 1px; }
+}
+
+/* 13-1282: operating-system "reduce motion" without the in-app override. Pulses and the sliding indeterminate bar stop (the state still
+   shows: a steady dot, a half-filled bar, a red mic). Rotating spinners are progress feedback, so they stay but turn slowly, as the
+   work-output spinner already does. */
+@media (prefers-reduced-motion: reduce) {
+  :root .summary-pill-dot[data-state='running'], :root .composer-mic.is-listening, :root .tool-glyph.is-active { animation: none; }
+  :root .composer-mic.is-listening { box-shadow: 0 0 0 2px color-mix(in srgb, var(--danger) 40%, transparent); }
+  :root .clone-bar[data-indeterminate] .clone-bar-fill { animation: none; width: 50%; margin-left: 0; opacity: .7; }
+  :root .agent-computer .spin, :root .spinning, :root .pr-spin { animation-duration: 2.4s; }
+  :root .turn-navigation-actions, :root .env-footer-trigger, :root .pip-resize { transition: none; }
+}

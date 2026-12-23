@@ -39,3 +39,16 @@
   :root:not([data-motion='reduce']) main.center:not([data-screen='work']) > :not(.work-surface) { animation: screen-fade-in 140ms cubic-bezier(.2,.75,.25,1) both; }
 }
 @keyframes screen-fade-in { from { opacity: 0; } to { opacity: 1; } }
+
+/* 13-1282: the toggle and history buttons sit 100px/132px in to clear the macOS window controls. The hosted web page has none and,
+   at 400% zoom (a 320px window), that gap plus the title's own padding leaves the conversation title 10px. The desktop window can't be
+   narrower than 760px, so this only applies to the web page: the buttons move to the left edge and the headers clear them there. */
+@media (max-width: 480px) {
+  .app[data-nav-hidden='true'] .nav-toggle { left: 8px !important; }
+  .app[data-nav-hidden='true'] .nav-history { left: 40px !important; }
+  .app[data-nav-hidden='true'] header.chat-head,
+  .app[data-nav-hidden='true'] header.settings-topbar,
+  .app[data-nav-hidden='true'] header.project-topbar { padding-left: 98px; }
+  .app[data-nav-hidden='true'] header.chat-head::before,
+  .app[data-nav-hidden='true'] header.settings-topbar::before { left: 98px; }
+}
