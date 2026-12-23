@@ -1,0 +1,120 @@
+import { LocalWorkspace, type Invoke, type LocalPart } from '../../agent-app/src/runtime/workspace-local.ts';
+import type { DashboardData, LedgerEntry, LedgerView, WorkspaceBadge, WorkspaceInboxItem, WorkspaceList, WorkspaceRow, WorkspaceSnapshot } from '../../agent-app/src/shared/domains/paperclip-protocol.ts';
+import type { ProjectWorkState } from '../../agent-app/src/shared/domains/projects-protocol.ts';
+import type { TaskUsage, UsageReport, UsageRow, UsageTotals } from '../../agent-app/src/shared/model-catalog.ts';
+import type { RuntimeHost } from './runtime-host.ts';
+import type { HostedTasks } from './store/hosted-tasks.ts';
+import type { HostedReceipt } from './store/hosted-receipts.ts';
+
+// The workspace the web app draws (sidebar tasks, Tasks, Roster, Inbox, Ledger, Outputs, Budget) is built by the embedded desktop runtime from its own
+// database. A project whose tickets live in PostgreSQL has none there, so those views read zero. These functions add what the server holds
+// (tickets, workers, usage reports, history) to the runtime's answer, in the same shapes, over only the projects the person may see.
+
+export interface HostedWorkspace {
+  store: HostedTasks; runtime: RuntimeHost;
+  /** The hosted `project.work` for one project: the runtime's own parts plus the PostgreSQL tickets, worker slots and receipts. */
+  work: (projectId: string) => Promise<ProjectWorkState>;
+  /** Projects the person may read; null means every project. */
+  visible: ReadonlySet<string> | null;
+}
+
+type Listed = { id: string; name: string; archived?: boolean };
+/** The hosted projects the person may see, by id, in the runtime's own order. */
+export async function hostedProjects(d: HostedWorkspace): Promise<Listed[]> {
+  const all = ((await d.runtime.invoke('project.list', undefined as never)) as Listed[]).filter(p => !p.archived && (!d.visible || d.visible.has(p.id)));
+  const owned = await d.store.ownedAmong(all.map(p => p.id));
+  return all.filter(p => owned.has(p.id));
+}
+
+/** The workspace rows of the hosted projects, built by the same code that builds the desktop's. */
+export async function hostedPart(d: HostedWorkspace, projects: readonly Listed[]): Promise<LocalPart> {
+  const ids = new Set(projects.map(p => p.id));
+  const details = ((await d.runtime.invoke('project.list', undefined as never)) as Listed[]).filter(p => ids.has(p.id));
+  const invoke = (async (command: string, input: { projectId?: string }) => {
+    if (command === 'project.list') return details;
+    if (command === 'project.work') return d.work(input.projectId as string);
+    if (command === 'project.members.list') return d.runtime.invoke(command, input as never);
+    // A ticket's review is already the Inbox row of the ticket itself.
+    if (command === 'project.gov.summary') return { items: [], hidden: [], held: [] };
+    if (command === 'mailbox.list') return { messages: [], unacked: 0 };
+    throw new Error(`Unexpected command ${command}.`);
+  }) as unknown as Invoke;
+  return new LocalWorkspace(invoke, () => ({ repo: null, cwd: null })).snapshot();
+}
+
+const RANK = { critical: -1, high: 0, medium: 1, low: 2 } as const;
+const URGENT = new Set(['question', 'approval', 'blocked', 'failed_run', 'agent_error', 'budget', 'mention', 'checkout']);
+
+export function hostedSnapshot(base: WorkspaceSnapshot, part: LocalPart, projectIds: ReadonlySet<string>): WorkspaceSnapshot {
+  const theirs = new Map(part.projects.map(p => [p.id, p]));
+  const projects = base.projects.map(p => { const mine = theirs.get(p.id); return mine ? { ...p, taskCount: mine.taskCount, openCount: mine.openCount, paused: mine.paused } : p; });
+  // The runtime knows nothing of a hosted ticket; its own rows for these projects (members, mail) stay and the hosted ones replace what they overlap.
+  const tasks = [...base.tasks.filter(t => !t.projectId || !projectIds.has(t.projectId)), ...part.tasks];
+  const fresh = new Map(part.agents.map(a => [a.id, a]));
+  const agents = [...base.agents.map(a => fresh.get(a.id) ?? a), ...part.agents.filter(a => !base.agents.some(b => b.id === a.id))];
+  const runs = [...base.runs, ...part.runs].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const inbox = [...base.inbox.filter(i => !i.projectId || !projectIds.has(i.projectId) || !i.id.startsWith('task:')), ...part.inbox.filter(i => i.id.startsWith('task:'))]
+    .sort((a, b) => RANK[a.severity] - RANK[b.severity] || b.at.localeCompare(a.at));
+  return { ...base, projects, tasks, agents, runs, inbox,
+    counts: { liveRuns: runs.filter(r => r.status === 'running').length, inbox: inbox.filter(i => i.kind !== 'mail').length, failedRuns: runs.filter(r => r.status === 'failed').length, openTasks: tasks.filter(t => t.status !== 'done' && t.status !== 'cancelled').length } };
+}
+
+/** The sidebar badge counts what is urgent; a hosted project adds its own urgent rows and its running work. */
+export function hostedBadge(base: WorkspaceBadge, part: LocalPart): WorkspaceBadge {
+  const urgent = part.inbox.filter((i: WorkspaceInboxItem) => i.id.startsWith('task:') && URGENT.has(i.kind)).length;
+  return { ...base, inbox: base.inbox + urgent, liveRuns: base.liveRuns + part.runs.filter(r => r.status === 'running').length };
+}
+
+const entry = (r: HostedReceipt): LedgerEntry => ({
+  id: `hosted:${r.leaseId}:${r.requestId}`, seq: null, source: 'local', chatId: null, runId: r.leaseId, taskId: r.taskId, projectId: r.projectId, trigger: 'worker', agent: r.worker ?? 'Worker',
+  provider: r.provider, model: r.model, tokens: { input: r.inputTokens, cached: 0, output: r.outputTokens, reasoning: 0 }, costUsd: r.costUsd, tools: [], approvals: 0, tests: 0, files: null,
+  startedAt: new Date(Date.parse(r.at) - r.durationMs).toISOString(), endedAt: r.at, durationMs: r.durationMs, outcome: r.outcome, prevHash: null, hash: null,
+});
+
+/** Usage reports are not part of the desktop's hash chain, so their entries carry no hash and the chain's own verdict is left as the runtime gave it. */
+export function hostedLedger(base: LedgerView, receipts: readonly HostedReceipt[], limit: number): LedgerView {
+  return { ...base, entries: [...base.entries, ...receipts.map(entry)].sort((a, b) => b.endedAt.localeCompare(a.endedAt)).slice(0, limit) };
+}
+
+const none = (): UsageTotals => ({ inputTokens: 0, cachedInputTokens: 0, cacheWriteTokens: 0, outputTokens: 0, reasoningOutputTokens: 0, requests: 0 });
+const add = (a: UsageTotals, b: UsageTotals): UsageTotals => ({ inputTokens: a.inputTokens + b.inputTokens, cachedInputTokens: a.cachedInputTokens + b.cachedInputTokens, cacheWriteTokens: a.cacheWriteTokens + b.cacheWriteTokens, outputTokens: a.outputTokens + b.outputTokens, reasoningOutputTokens: a.reasoningOutputTokens + b.reasoningOutputTokens, requests: a.requests + b.requests });
+const totalsOf = (r: HostedReceipt): UsageTotals => ({ ...none(), inputTokens: r.inputTokens, outputTokens: r.outputTokens, requests: 1 });
+
+/** What the project spent, runtime and workers together: by provider and model, and by ticket. */
+export function hostedUsage(base: UsageReport, receipts: readonly HostedReceipt[]): UsageReport {
+  if (!receipts.length) return base;
+  const rows = new Map<string, UsageRow>(base.rows.map(r => [`${r.providerId}\u0000${r.model}`, r]));
+  const tasks = new Map<string, TaskUsage>((base.tasks ?? []).map(t => [t.taskId, t]));
+  let totals = base.totals, cost = base.costUsd, updatedAt = base.updatedAt;
+  for (const r of receipts) {
+    const t = totalsOf(r), key = `${r.provider}\u0000${r.model}`, row = rows.get(key);
+    rows.set(key, row ? { ...row, totals: add(row.totals, t), costUsd: (row.costUsd ?? 0) + r.costUsd } : { providerId: r.provider, model: r.model, totals: t, pricing: null, costUsd: r.costUsd });
+    const task = tasks.get(r.taskId);
+    tasks.set(r.taskId, task ? { ...task, totals: add(task.totals, t), costUsd: (task.costUsd ?? 0) + r.costUsd } : { taskId: r.taskId, title: r.title, totals: t, costUsd: r.costUsd, unpricedTokens: 0 });
+    totals = add(totals, t); cost = (cost ?? 0) + r.costUsd;
+    if (!updatedAt || r.at > updatedAt) updatedAt = r.at;
+  }
+  // Sums of micro-dollar amounts carry binary noise (0.1150000…02); the report shows what was reported.
+  const clean = (v: number | null) => v === null ? null : Math.round(v * 1e6) / 1e6;
+  return { ...base, rows: [...rows.values()].map(r => ({ ...r, costUsd: clean(r.costUsd) })), totals, costUsd: clean(cost), tasks: [...tasks.values()].map(t => ({ ...t, costUsd: clean(t.costUsd) })), updatedAt };
+}
+
+/** Outputs and activity of the hosted projects, as the same rows the Outputs and Activity pages already list. */
+export async function hostedList(d: HostedWorkspace, base: WorkspaceList, projects: readonly Listed[]): Promise<WorkspaceList> {
+  const names = new Map(projects.map(p => [p.id, p.name])), ids = projects.map(p => p.id);
+  if (base.kind === 'artifacts') {
+    const rows: WorkspaceRow[] = (await d.store.outputs(ids, 200)).map(o => ({ id: `output:${o.taskId}`, title: o.title, detail: `${names.get(o.projectId) ?? 'Project'} · ${o.note}`.slice(0, 400),
+      status: o.state === 'verified' ? 'verified' : 'review', at: o.at, source: 'local' as const, projectId: o.projectId, taskId: o.taskId, agent: o.worker }));
+    return { ...base, rows: [...rows, ...base.rows] };
+  }
+  const rows: WorkspaceRow[] = (await d.store.activity(ids, 100)).map(a => ({ id: a.id, title: a.summary, detail: names.get(a.projectId) ?? 'Project', status: null, at: a.at, source: 'local' as const, projectId: a.projectId, taskId: a.taskId }));
+  return { ...base, rows: [...rows, ...base.rows].sort((a, b) => (b.at ?? '').localeCompare(a.at ?? '')) };
+}
+
+/** The Budget page's spend for the month: what the runtime observed plus what workers reported since the same moment. */
+export function hostedSpend(base: DashboardData, receipts: readonly HostedReceipt[]): DashboardData {
+  const since = Date.parse(base.spend.since), mine = receipts.filter(r => !Number.isFinite(since) || Date.parse(r.at) >= since);
+  if (!mine.length) return base;
+  const usd = Math.round(((base.spend.usd ?? 0) + mine.reduce((sum, r) => sum + r.costUsd, 0)) * 1e6) / 1e6;
+  return { ...base, spend: { ...base.spend, usd, pricedTurns: base.spend.pricedTurns + mine.length, tokens: base.spend.tokens + mine.reduce((sum, r) => sum + r.inputTokens + r.outputTokens, 0) } };
+}

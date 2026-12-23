@@ -192,6 +192,13 @@ Boundaries:
 | [MUS-SPEC-13-1255A](13-muster-server.md#mus-spec-13-1255a) | The project Dashboard of a hosted project shows verified x of n, worker slots in use against the limit, cost so far against the monthly budget, and a short list of what is happening now (who works on what, which ticket lost its worker, what waits for capacity). | [`Dashboard strip: verified x of n, worker slots, cost against budget and what is happening`](../../../packages/agent-app/tests/server-hosted-work-ui-1255-dom.tsx) |
 | [MUS-SPEC-13-1255B](13-muster-server.md#mus-spec-13-1255b) | The Tasks tab of a hosted project is a board in dependency stages; each ticket shows its owner and state, why it waits (blocked on another ticket, waiting for capacity, lost worker), revision, evidence and its own receipts as ordinary activity lines. | [`Board: dependency stages, blocked-on reasons, owner, revision, evidence and receipts per ticket`](../../../packages/agent-app/tests/server-hosted-work-ui-1255-dom.tsx) |
 | [MUS-SPEC-13-1255C](13-muster-server.md#mus-spec-13-1255c) | The hosted board and strip appear only for server-stored projects, name no engine and offer no Runs page or control without a backend, and the strip and the board count the same tickets. | [`Hosted work views stay out of other projects, carry no engine name and agree with each other`](../../../packages/agent-app/tests/server-hosted-work-ui-1255-dom.tsx) |
+| [MUS-SPEC-13-1257A](13-muster-server.md#mus-spec-13-1257a) | The workspace snapshot of a hosted project carries its real tickets, its worker Roster, its live and lost work and its review Inbox rows, so the sidebar, Tasks, Roster, Inbox and the Inbox badge are not zero. | [`Hosted project snapshot: tickets, worker Roster, live work, review Inbox rows and badge come from the server's tickets`](../../../packages/server/tests/hosted-snapshot-1257.test.ts) |
+| [MUS-SPEC-13-1257B](13-muster-server.md#mus-spec-13-1257b) | The Ledger and the project's cost report list what workers reported spending on hosted tickets, as ordinary receipts with the worker, model, tokens and cost. | [`Hosted receipts: the Ledger and the project cost report carry what workers reported`](../../../packages/server/tests/hosted-snapshot-1257.test.ts) |
+| [MUS-SPEC-13-1257C](13-muster-server.md#mus-spec-13-1257c) | The Outputs and Activity lists of a hosted project carry what workers handed in (evidence and files per ticket) and the ticket receipts. | [`Hosted outputs: the Outputs and Activity lists carry what workers handed in`](../../../packages/server/tests/hosted-snapshot-1257.test.ts) |
+| [MUS-SPEC-13-1257D](13-muster-server.md#mus-spec-13-1257d) | A person sees hosted tickets, workers, receipts and outputs only for projects they were granted. | [`Hosted snapshot: a member sees only the hosted projects they were granted`](../../../packages/server/tests/hosted-snapshot-1257.test.ts) |
+| [MUS-SPEC-13-1257E](13-muster-server.md#mus-spec-13-1257e) | A worker's last-seen time moves on every authenticated worker request (a poll, a heartbeat, even a refused command), at most one write per ten seconds, and never for a revoked credential. | [`Worker last seen refreshes on every authenticated request, not only on claim`](../../../packages/server/tests/hosted-snapshot-1257.test.ts) |
+| [MUS-SPEC-13-1257F](13-muster-server.md#mus-spec-13-1257f) | Two workers with the same name are told apart by the tickets they hold, so a silent worker is shown on the right Roster row. | [`Hosted Roster: two workers with the same name are told apart by the tickets they hold`](../../../packages/server/tests/hosted-snapshot-1257.test.ts) |
+| [MUS-SPEC-13-1257G](13-muster-server.md#mus-spec-13-1257g) | The Budget page's observed spend for a hosted project includes what its workers reported this month. | [`Hosted spend: the Budget page's observed spend for a project includes what its workers reported this month`](../../../packages/server/tests/hosted-snapshot-1257.test.ts) |
 | [MUS-SPEC-13-1077A](13-muster-server.md#mus-spec-13-1077a) | hosted setup reflects workspace access, provider readiness and organisation memory (#1077). | [`admins review setup and change optional team controls`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
 | [MUS-SPEC-13-1077B](13-muster-server.md#mus-spec-13-1077b) | employees can send without configuring a model (#1077). | [`members send with the default when policy is unavailable`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
 | [MUS-SPEC-13-1077C](13-muster-server.md#mus-spec-13-1077c) | the team policy follows the server without polling and never crosses people (#1077). | [`policy follows server events, focus and the signed-in person without polling`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
@@ -2242,3 +2249,80 @@ Boundaries:
 - Environment: Renderer DOM test on linkedom with a stubbed bridge.
 - Known gaps: Settings › Runs rows for hosted tickets still carry desktop-only controls (pre-existing).
 - Evidence: local; node run-one.mjs packages/agent-app server-hosted-work-ui-1255-dom; exit 0; 3 passed, 0 failed, 0 skipped; commit 47e4ba64bce576a32029061fe5f3816314e3bdf5
+
+<a id="mus-spec-13-1257a"></a>
+#### MUS-SPEC-13-1257A: Hosted project snapshot carries the real tickets, Roster and Inbox
+
+- Precondition: A hosted project with one worker (2 slots), three tickets owned by it (one verified, one completed and waiting in review, one accepted and then run out of time) and one ticket waiting to be claimed.
+- Action: Read `paperclip.snapshot` and `paperclip.badge` as the administrator.
+- Expected result: The project's task count and open count equal its tickets; every ticket is a task with the worker as its assignee; the Roster holds the worker with its title, slots and last-seen time as `lastActiveAt`; the live and lost work show as runs (one running, one interrupted); the Inbox holds the review row and the lost-worker row (not twice); `counts` and the badge agree with those rows. Nothing says Agensh and no Runs page is needed.
+- Test: `packages/server/tests/hosted-snapshot-1257.test.ts::Hosted project snapshot: tickets, worker Roster, live work, review Inbox rows and badge come from the server's tickets`
+- Environment: A real temporary PostgreSQL cluster, the real dispatch code and the server's command dispatcher; the desktop runtime is a stub that answers the way it does for a project with no desktop tickets.
+- Known gaps: A dismissed or snoozed Inbox row of a hosted ticket is not remembered by the badge (the desktop keeps that per person on the desktop runtime).
+- Evidence: local; tests/hosted-snapshot-1257.test.ts (real temporary PostgreSQL); exit 0; 7 passed, 0 failed, 0 skipped; commit 3ceb75bf480ff72fa1b0429f903e623703a88482
+
+<a id="mus-spec-13-1257b"></a>
+#### MUS-SPEC-13-1257B: Hosted receipts reach the Ledger and the cost report
+
+- Precondition: The same project; two usage reports from the worker (one on a completed ticket, one on a ticket still running).
+- Action: Read `paperclip.ledger` and `models.usage.project`.
+- Expected result: One ledger entry per report with the worker's name as agent, its provider and model, tokens, cost, duration and an outcome (`completed` or `running`), newest first, with no chain hash; the project cost report adds the reported tokens and dollars to the runtime's own and names each ticket by title.
+- Test: `packages/server/tests/hosted-snapshot-1257.test.ts::Hosted receipts: the Ledger and the project cost report carry what workers reported`
+- Environment: As above.
+- Known gaps: Hosted receipts are not part of the desktop runtime's hash chain, so they show no chain line.
+- Evidence: local; tests/hosted-snapshot-1257.test.ts (real temporary PostgreSQL); exit 0; 7 passed, 0 failed, 0 skipped; commit 3ceb75bf480ff72fa1b0429f903e623703a88482
+
+<a id="mus-spec-13-1257c"></a>
+#### MUS-SPEC-13-1257C: Hosted outputs and activity
+
+- Precondition: The same project; a ticket completed with evidence and one with a file.
+- Action: Read `paperclip.list` for `artifacts` and for `audit`.
+- Expected result: Outputs holds one row per file and one per completed ticket's evidence, each with the ticket, the worker and the project; Activity holds the ticket receipt lines; the runtime's own rows stay.
+- Test: `packages/server/tests/hosted-snapshot-1257.test.ts::Hosted outputs: the Outputs and Activity lists carry what workers handed in`
+- Environment: As above.
+- Known gaps: A hosted output has no file to open on this machine; the row shows the evidence text.
+- Evidence: local; tests/hosted-snapshot-1257.test.ts (real temporary PostgreSQL); exit 0; 7 passed, 0 failed, 0 skipped; commit 3ceb75bf480ff72fa1b0429f903e623703a88482
+
+<a id="mus-spec-13-1257d"></a>
+#### MUS-SPEC-13-1257D: A member sees only granted hosted projects
+
+- Precondition: Two hosted projects with tickets, workers and receipts; a member granted one.
+- Action: The member reads the snapshot, the ledger and the cost report of each project, and asks for the Outputs and Activity lists and the badge.
+- Expected result: Only the granted project's rows appear; the other project's tickets, worker, runs and receipts appear nowhere, the granted project's cost report carries its workers' receipts, asking for the other project's is refused, and the Outputs and Activity lists and the badge (server-wide reads) stay closed to a member as before.
+- Test: `packages/server/tests/hosted-snapshot-1257.test.ts::Hosted snapshot: a member sees only the hosted projects they were granted`
+- Environment: As above.
+- Known gaps: None known.
+- Evidence: local; tests/hosted-snapshot-1257.test.ts (real temporary PostgreSQL); exit 0; 7 passed, 0 failed, 0 skipped; commit 3ceb75bf480ff72fa1b0429f903e623703a88482
+
+<a id="mus-spec-13-1257e"></a>
+#### MUS-SPEC-13-1257E: Worker last seen follows every authenticated request
+
+- Precondition: A worker whose last-seen time was set a minute ago, and a revoked worker.
+- Action: Send `worker.me`, `worker.claimNext` (nothing to claim) and a command workers may not use, each after ageing the last-seen time; send two requests within ten seconds; send one with the revoked credential.
+- Expected result: Each aged request moves the last-seen time to now (and the project's `capacity.workers[].lastSeen` shows it); two requests inside ten seconds write once; the revoked credential is refused and its time does not move.
+- Test: `packages/server/tests/hosted-snapshot-1257.test.ts::Worker last seen refreshes on every authenticated request, not only on claim`
+- Environment: A real temporary PostgreSQL cluster and the real worker gateway on a real HTTP port.
+- Known gaps: The write is throttled to one per ten seconds per worker on purpose; a worker that polls every second still shows as seen within ten seconds.
+- Evidence: local; tests/hosted-snapshot-1257.test.ts (real temporary PostgreSQL); exit 0; 7 passed, 0 failed, 0 skipped; commit 3ceb75bf480ff72fa1b0429f903e623703a88482
+
+<a id="mus-spec-13-1257f"></a>
+#### MUS-SPEC-13-1257F: Workers with the same name stay distinct
+
+- Precondition: A hosted project with two workers named alike; a ticket owned by the first, which accepted it and then ran out of time.
+- Action: Read `paperclip.snapshot` as the administrator.
+- Expected result: The first worker's Roster row is in error and holds the interrupted run and the ticket; its namesake is idle.
+- Test: `packages/server/tests/hosted-snapshot-1257.test.ts::Hosted Roster: two workers with the same name are told apart by the tickets they hold`
+- Environment: A real temporary PostgreSQL cluster, the real dispatch code and the server's command dispatcher; the desktop runtime is a stub.
+- Known gaps: None known.
+- Evidence: local; tests/hosted-snapshot-1257.test.ts (real temporary PostgreSQL); exit 0; 7 passed, 0 failed, 0 skipped; commit 3ceb75bf480ff72fa1b0429f903e623703a88482
+
+<a id="mus-spec-13-1257g"></a>
+#### MUS-SPEC-13-1257G: Budget spend includes worker reports
+
+- Precondition: Two hosted projects with the same four usage reports each (total $0.11 and 4,800 tokens per project).
+- Action: Read `paperclip.dashboard` for one project, then for all projects, as the administrator.
+- Expected result: The project's observed spend is $0.11, 4 priced turns and 4,800 tokens; the all-projects page shows $0.22 and 8 turns.
+- Test: `packages/server/tests/hosted-snapshot-1257.test.ts::Hosted spend: the Budget page's observed spend for a project includes what its workers reported this month`
+- Environment: A real temporary PostgreSQL cluster, the real dispatch code and the server's command dispatcher; the desktop runtime is a stub.
+- Known gaps: Only the spend figures change; the dashboard's per-day run chart and ticket counts by day still come from the desktop runtime alone. A usage report counts in the month it arrived.
+- Evidence: local; tests/hosted-snapshot-1257.test.ts (real temporary PostgreSQL); exit 0; 7 passed, 0 failed, 0 skipped; commit 3ceb75bf480ff72fa1b0429f903e623703a88482

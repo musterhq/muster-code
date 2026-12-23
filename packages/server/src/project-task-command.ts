@@ -5,6 +5,9 @@ import type { HostedTasks } from './store/hosted-tasks.ts';
 import type { Principal } from './auth/accounts.ts';
 import { mergeStats, type HostedSink } from './store/hosted-read.ts';
 import { HOSTED_PACKET, type HandoffContext } from './store/hosted-handoff.ts';
+import { hostedBadge, hostedLedger, hostedList, hostedPart, hostedProjects, hostedSnapshot, hostedSpend, hostedUsage, type HostedWorkspace } from './hosted-workspace.ts';
+import type { DashboardData, LedgerView, WorkspaceBadge, WorkspaceList, WorkspaceSnapshot } from '../../agent-app/src/shared/domains/paperclip-protocol.ts';
+import type { UsageReport } from '../../agent-app/src/shared/model-catalog.ts';
 import type { ProjectActivity } from '../../agent-app/src/shared/protocol.ts';
 import type { ProjectStats, ProjectWorkState } from '../../agent-app/src/shared/domains/projects-protocol.ts';
 
@@ -33,6 +36,32 @@ async function dashboard(store: HostedTasks | undefined, runtime: RuntimeHost, i
     if (store) parts.push(named(await store.stats({ projectIds: [...await store.ownedAmong(ids)], days, utcOffsetMinutes, activityLimit })));
   }
   return mergeStats(parts, activityLimit);
+}
+
+const WORKSPACE_VIEW = /^(paperclip\.(snapshot|badge|ledger|list|dashboard)|models\.usage\.project)$/;
+/** The workspace views the web app draws, with the hosted projects' tickets, workers and receipts added to what the runtime knows. */
+async function workspaceView(store: HostedTasks, runtime: RuntimeHost, principal: Principal, name: string, raw: unknown, ctx: TaskCommandContext) {
+  const input = (raw ?? {}) as Record<string, unknown>;
+  const base = await runtime.invoke(name, raw as never);
+  const d: HostedWorkspace = { store, runtime, visible: ctx.visible ?? null,
+    work: projectId => projectTaskCommand(store, runtime, principal, 'project.work', { projectId, activityLimit: 200 }, ctx) as Promise<ProjectWorkState> };
+  if (name === 'models.usage.project') {
+    if (typeof input.projectId !== 'string' || !await store.owns(input.projectId)) return base;
+    return hostedUsage(base as UsageReport, await store.receipts([input.projectId], 5000));
+  }
+  if (name === 'paperclip.list' && input.kind !== 'artifacts' && input.kind !== 'audit') return base;
+  const projects = await hostedProjects(d);
+  if (!projects.length) return base;
+  const ids = projects.map(p => p.id);
+  if (name === 'paperclip.dashboard') {
+    // One project's page counts only that project; the all-projects page counts every hosted project the person may see.
+    const scoped = typeof input.projectId === 'string' ? ids.filter(id => id === input.projectId) : ids;
+    return scoped.length ? hostedSpend(base as DashboardData, await store.receipts(scoped, 5000)) : base;
+  }
+  if (name === 'paperclip.ledger') return hostedLedger(base as LedgerView, await store.receipts(ids, 1000), typeof input.limit === 'number' ? Math.min(Math.max(input.limit, 1), 1000) : 200);
+  if (name === 'paperclip.list') return hostedList(d, base as WorkspaceList, projects);
+  const part = await hostedPart(d, projects);
+  return name === 'paperclip.badge' ? hostedBadge(base as WorkspaceBadge, part) : hostedSnapshot(base as WorkspaceSnapshot, part, new Set(ids));
 }
 
 const ACTIVITY_ID = /^[a-zA-Z0-9_-]{1,128}$/;
@@ -67,6 +96,7 @@ async function handoffContext(runtime: RuntimeHost, projectId: string): Promise<
 export async function projectTaskCommand(store: HostedTasks | undefined, runtime: RuntimeHost, principal: Principal, name: string, raw: unknown, ctx: TaskCommandContext = {}) {
   const input = (raw ?? {}) as Record<string, unknown>;
   const sink = ctx.sink;
+  if (store && WORKSPACE_VIEW.test(name)) return workspaceView(store, runtime, principal, name, raw, ctx);
   if (name === 'project.stats' && (ctx.visible || store)) {
     const scoped = typeof input.projectId === 'string' ? input.projectId : undefined;
     if (!scoped || (store && await store.owns(scoped))) {
