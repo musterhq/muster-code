@@ -40,7 +40,7 @@ const NOW = Date.parse('2026-12-23T12:00:00Z');
 const FINE: ReadinessInput = {
   store: 'postgres', runtimeRunning: true, tls: true, host: '0.0.0.0', publicUrl: 'https://muster.example.com', activeOwners: 1, audit: { ok: true, entries: 12, brokenAt: null },
   policy: { status: 'ok', mode: 'enforce', rules: 2 }, connectors: [{ name: 'Slack', enabled: true, state: 'ok', lastError: null }],
-  workers: [{ name: 'w1', status: 'active', revokedAt: null, expiresAt: '2027-01-01T00:00:00Z', lastSeen: '2026-12-23T11:58:00Z' }],
+  workers: [{ name: 'w1', status: 'active', revokedAt: null, expiresAt: '2027-01-01T00:00:00Z', lastSeen: '2026-12-23T11:58:00Z', sandbox: 'macos' }],
   backups: { enabled: true, intervalHours: 24, lastAt: '2026-12-23T03:00:00Z', lastError: null, running: false }, now: NOW,
 };
 const statusOf = (input: ReadinessInput, id: string) => buildReadiness(input).checks.find(c => c.id === id)?.status;
@@ -60,9 +60,9 @@ test('Readiness: an administrator gets one ok, warn or fail line for runtime, st
   assert.equal(by('https').status, 'warn', 'a loopback server with no https public address is not ready for other people');
   assert.equal(by('owner').status, 'ok'); assert.equal(by('audit').status, 'ok'); assert.equal(by('runtime').status, 'ok');
   assert.equal(report.ok, by('backups').status !== 'fail' ? true : false, 'ok means no check failed');
-  // The full ten-check shape on a healthy PostgreSQL server.
+  // The full eleven-check shape on a healthy PostgreSQL server.
   const healthy = buildReadiness(FINE);
-  assert.deepEqual(healthy.checks.map(c => c.id), ['runtime', 'storage', 'owner', 'https', 'audit', 'policy', 'channels', 'workers', 'backups', 'database-backup']);
+  assert.deepEqual(healthy.checks.map(c => c.id), ['runtime', 'storage', 'owner', 'https', 'audit', 'policy', 'channels', 'workers', 'worker-sandbox', 'backups', 'database-backup']);
   assert.equal(healthy.ok, true);
   assert.equal(healthy.checks.find(c => c.id === 'workers')!.status, 'ok');
 });

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { SANDBOX_REPORTS } from '../worker/sandbox.ts';
 import type { Pool, PoolClient } from 'pg';
 import type { ProjectTaskView } from '../../../agent-app/src/shared/domains/projects-protocol.ts';
 import { PolicyError } from '../policy.ts';
@@ -31,6 +32,8 @@ CREATE TABLE IF NOT EXISTS hosted_workers (
 );
 -- Set by an administrator when the worker is created: spend reported by a test or evaluation worker is labelled synthetic by the server, never by the worker.
 ALTER TABLE hosted_workers ADD COLUMN IF NOT EXISTS synthetic boolean NOT NULL DEFAULT false;
+-- How the worker says its commands are confined (macos, bwrap, off, unavailable). Self-reported and informational: the readiness check shows it, the server does not rely on it.
+ALTER TABLE hosted_workers ADD COLUMN IF NOT EXISTS sandbox text;
 -- The newest revision of every task, kept by a trigger on the immutable history, so "what may be claimed next" is an index lookup
 -- and not a replay of the history. The history stays the only source of truth; this table is derived and can be rebuilt.
 DO $$ BEGIN
@@ -79,11 +82,11 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 export interface WorkerView {
   id: string; name: string; status: 'active' | 'paused'; createdBy: string; serviceUserId: string; serviceUsername: string;
-  projectIds: string[]; capabilities: string[]; prefix: string; maxActive: number; synthetic: boolean;
+  projectIds: string[]; capabilities: string[]; prefix: string; maxActive: number; synthetic: boolean; sandbox: string | null;
   createdAt: string; expiresAt: string; revokedAt: string | null; lastSeen: string | null;
 }
 const view = (r: Record<string, any>): WorkerView => ({ id: r.id, name: r.name, status: r.status, createdBy: r.created_by, serviceUserId: r.service_user_id,
-  serviceUsername: r.username, projectIds: r.project_ids, capabilities: r.capabilities, prefix: r.prefix, maxActive: r.max_active, synthetic: r.synthetic === true,
+  serviceUsername: r.username, projectIds: r.project_ids, capabilities: r.capabilities, prefix: r.prefix, maxActive: r.max_active, synthetic: r.synthetic === true, sandbox: r.sandbox ?? null,
   createdAt: new Date(r.created_at).toISOString(), expiresAt: new Date(r.expires_at).toISOString(),
   revokedAt: r.revoked_at ? new Date(r.revoked_at).toISOString() : null, lastSeen: r.last_seen ? new Date(r.last_seen).toISOString() : null });
 const SELECT = `SELECT w.*,u.username FROM hosted_workers w JOIN users u ON u.id=w.service_user_id`;
@@ -205,13 +208,15 @@ export class HostedWorkers {
   }
 
   /** Resolves a bearer token to a worker principal, or null. Reads only; the transaction checks run again on every operation. */
-  async authenticate(token: unknown): Promise<Principal | null> {
+  async authenticate(token: unknown, sandbox?: unknown): Promise<Principal | null> {
     if (typeof token !== 'string' || !/^mw_[A-Za-z0-9_-]{20,100}$/.test(token)) return null;
     const row = (await this.pool.query(`SELECT w.id AS worker_id,u.* FROM hosted_workers w JOIN users u ON u.id=w.service_user_id
       WHERE w.credential_hash=$1 AND w.revoked_at IS NULL AND w.expires_at>clock_timestamp() AND u.status='active' AND u.auth_provider='worker'`,
       [hashSecret(token)])).rows[0];
     if (!row) return null;
-    await this.pool.query("UPDATE hosted_workers SET last_seen=clock_timestamp() WHERE id=$1 AND (last_seen IS NULL OR last_seen<clock_timestamp()-interval '10 seconds')", [row.worker_id]).catch(() => undefined);
+    const reported = typeof sandbox === 'string' && SANDBOX_REPORTS.includes(sandbox) ? sandbox : null;
+    await this.pool.query(`UPDATE hosted_workers SET last_seen=clock_timestamp(), sandbox=COALESCE($2,sandbox) WHERE id=$1
+      AND (last_seen IS NULL OR last_seen<clock_timestamp()-interval '10 seconds' OR ($2::text IS NOT NULL AND sandbox IS DISTINCT FROM $2))`, [row.worker_id, reported]).catch(() => undefined);
     return { via: 'worker', worker: { id: row.worker_id }, user: { id: row.id, username: row.username, displayName: row.display_name,
       email: null, passwordHash: null, role: row.role, status: row.status, authProvider: 'worker', createdAt: row.created_at, updatedAt: row.updated_at, lastLoginAt: null } as Principal['user'] };
   }

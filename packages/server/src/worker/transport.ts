@@ -14,7 +14,8 @@ export interface Transport { call(command: string, input: object, options?: Call
 
 export class HttpTransport implements Transport {
   readonly #token: string;
-  constructor(private readonly baseUrl: string, token: string, private readonly timeoutMs = 15_000) {
+  /** `sandbox` is how this worker confines commands (macos, bwrap, off, unavailable); it goes with every request so the server's readiness page can show it. */
+  constructor(private readonly baseUrl: string, token: string, private readonly timeoutMs = 15_000, private readonly sandbox?: string) {
     if (!/^mw_[A-Za-z0-9_-]{20,100}$/.test(token)) throw new Error('That is not a worker credential.');
     this.#token = token;
   }
@@ -24,7 +25,7 @@ export class HttpTransport implements Transport {
     let response: Response;
     try {
       response = await fetch(`${this.baseUrl.replace(/\/+$/, '')}/worker/v1/rpc`, { method: 'POST', signal,
-        headers: { authorization: `Bearer ${this.#token}`, 'content-type': 'application/json' }, body: JSON.stringify({ command, input }) });
+        headers: { authorization: `Bearer ${this.#token}`, 'content-type': 'application/json', ...(this.sandbox ? { 'x-muster-worker-sandbox': this.sandbox } : {}) }, body: JSON.stringify({ command, input }) });
       await options.afterHeaders?.();
     } catch (error) {
       if (options.signal?.aborted) throw error;

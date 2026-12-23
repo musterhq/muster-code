@@ -7,6 +7,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { appendFile, lstat, open, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { directoryBytes, safeName } from './paths.ts';
+import { resolveSandbox, wrap, type Sandbox } from './sandbox.ts';
 
 export interface Job { runId: string; taskId: string; projectId: string; title: string; acceptance: string; workDir: string;
   /** Aborts at the per-task deadline, on kill switch, on lease loss and on shutdown. */
@@ -110,26 +111,36 @@ export async function readCommandUsage(workDir: string, durationMs: number): Pro
   } catch { return null; }
 }
 
-export interface CommandSpec { file: string; args: string[] }
+export interface CommandSpec {
+  file: string; args: string[];
+  /** Set by the operator, never by a task: the command may open network connections. Off by default. */
+  network?: boolean;
+  /** Extra absolute paths the command may read (its interpreter's libraries, a tool directory). Read only. */
+  readPaths?: string[];
+}
 /**
  * Runs one allow-listed program. The program and arguments are fixed by the operator, never taken from the task; the task is
  * handed over as `task.json` in the working directory. The environment is built from nothing: no inherited variables, so no
  * ambient credentials. HOME and TMPDIR point inside the run's directory. The process group is killed at the deadline.
+ * The command also runs inside an OS sandbox (sandbox.ts): its own directory only, no network unless allowed. With no usable sandbox the
+ * job is refused, not run bare; running unconfined takes an explicit `off`.
  */
 export class CommandExecutor implements Executor {
-  constructor(private readonly allow: Record<string, CommandSpec>, private readonly use: string, private readonly maxOutput = 16_384) {
+  constructor(private readonly allow: Record<string, CommandSpec>, private readonly use: string, private readonly maxOutput = 16_384, readonly sandbox: Sandbox = resolveSandbox('auto')) {
     const spec = allow[use];
     if (!spec) throw new Error(`Command "${use}" is not in the allow-list.`);
     if (!spec.file.startsWith('/') || /[\0]/.test(spec.file)) throw new Error('Allowed commands must be absolute paths.');
   }
   async run(job: Job): Promise<Outcome> {
     const spec = this.allow[this.use]!;
+    if (this.sandbox.kind === 'none') return { ok: false, entries: [`Execution refused: ${this.sandbox.reason ?? 'no OS sandbox is available'} The command did not start.`] };
     await writeFile(join(job.workDir, 'task.json'), JSON.stringify({ id: job.taskId, title: job.title, acceptance: job.acceptance }));
     const env = { PATH: '/usr/bin:/bin', HOME: job.workDir, TMPDIR: job.workDir, LANG: 'C.UTF-8', MUSTER_TASK_FILE: join(job.workDir, 'task.json') };
     const started = Date.now();
     const withUsage = async (outcome: Outcome): Promise<Outcome> => { const usage = await readCommandUsage(job.workDir, Date.now() - started); return usage ? { ...outcome, usage } : outcome; };
     return new Promise<Outcome>(resolve => {
-      const child = spawn(spec.file, spec.args, { cwd: job.workDir, env, detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'], shell: false });
+      const launch = wrap(this.sandbox, spec, job.workDir);
+      const child = spawn(launch.file, launch.args, { cwd: job.workDir, env, detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'], shell: false });
       // The command runs in its own process group so a deadline can stop all of it. That also means it outlives a worker killed -9, so its pid is
       // written down here and a restarted worker stops it (reapOrphans) before it takes new work.
       if (child.pid) void writeFile(join(job.workDir, PID_FILE), JSON.stringify({ pid: child.pid, file: spec.file })).catch(() => undefined);
