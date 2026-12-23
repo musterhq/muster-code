@@ -199,6 +199,17 @@ Boundaries:
 | [MUS-SPEC-13-1257E](13-muster-server.md#mus-spec-13-1257e) | A worker's last-seen time moves on every authenticated worker request (a poll, a heartbeat, even a refused command), at most one write per ten seconds, and never for a revoked credential. | [`Worker last seen refreshes on every authenticated request, not only on claim`](../../../packages/server/tests/hosted-snapshot-1257.test.ts) |
 | [MUS-SPEC-13-1257F](13-muster-server.md#mus-spec-13-1257f) | Two workers with the same name are told apart by the tickets they hold, so a silent worker is shown on the right Roster row. | [`Hosted Roster: two workers with the same name are told apart by the tickets they hold`](../../../packages/server/tests/hosted-snapshot-1257.test.ts) |
 | [MUS-SPEC-13-1257G](13-muster-server.md#mus-spec-13-1257g) | The Budget page's observed spend for a hosted project includes what its workers reported this month. | [`Hosted spend: the Budget page's observed spend for a project includes what its workers reported this month`](../../../packages/server/tests/hosted-snapshot-1257.test.ts) |
+| [MUS-SPEC-13-1258A](13-muster-server.md#mus-spec-13-1258a) | Settings › Server: an administrator can run a readiness check that reports runtime, storage, owner, HTTPS, audit log, tool rules, channels, workers and backups, each as ok, warn or fail with a plain sentence. | [`Readiness: an administrator gets one ok, warn or fail line for runtime, storage, owner, HTTPS, audit log, tool rules, channels, workers and backups`](../../../packages/server/tests/readiness-1258.test.ts) |
+| [MUS-SPEC-13-1258B](13-muster-server.md#mus-spec-13-1258b) | Members and viewers cannot run the readiness check. | [`Readiness: members and viewers are refused`](../../../packages/server/tests/readiness-1258.test.ts) |
+| [MUS-SPEC-13-1258C](13-muster-server.md#mus-spec-13-1258c) | The readiness answer carries no file path, key, token or connector secret. | [`Readiness: the answer carries no file path, key, token or secret`](../../../packages/server/tests/readiness-1258.test.ts) |
+| [MUS-SPEC-13-1258D](13-muster-server.md#mus-spec-13-1258d) | An unreadable tool-rule table, a broken channel and a failed backup are fails; an old, missing or switched-off backup, dry-run rules and an unheard worker are warns. | [`Readiness: a broken state is a fail and a stale one is a warn, never ok`](../../../packages/server/tests/readiness-1258.test.ts) |
+| [MUS-SPEC-13-1259A](13-muster-server.md#mus-spec-13-1259a) | Someone who signs in to Muster Server in a browser is never shown the first-run Welcome that asks them to connect a model and add a folder. | [`hosted people are never walked through the desktop setup guide`](../../../packages/agent-app/tests/setup-detection.test.ts) |
+| [MUS-SPEC-13-1260A](13-muster-server.md#mus-spec-13-1260a) | An administrator sees a Readiness section that runs the check on open and again on request, with a state chip, name and sentence per check and a one-line summary. | [`Readiness section: an administrator sees every check with its state and can check again; members never see it`](../../../packages/agent-app/tests/server-admin-ui-1258-dom.tsx) |
+| [MUS-SPEC-13-1260B](13-muster-server.md#mus-spec-13-1260b) | An administrator lists API tokens (never their values), creates one that is shown once, and revokes any after confirming. | [`API tokens: listed without values, a new one is shown once, revoke asks first; members never see the section`](../../../packages/agent-app/tests/server-admin-ui-1258-dom.tsx) |
+| [MUS-SPEC-13-1260C](13-muster-server.md#mus-spec-13-1260c) | An administrator reads the unattended-run rules (mode, own rules, built-in defaults), switches dry run on and off, and saves a rule list that the server checks in full. | [`Tool rules: mode, rules and defaults are shown; dry run saves at once; a refused list shows the reason and changes nothing`](../../../packages/agent-app/tests/server-admin-ui-1258-dom.tsx) |
+| [MUS-SPEC-13-1260D](13-muster-server.md#mus-spec-13-1260d) | An administrator sees the same backup controls as Settings › Storage on the server page, worded for a server, with a note that PostgreSQL is backed up with the server command. | [`Backups section: administrators see backup status and controls worded for the server; members never see it`](../../../packages/agent-app/tests/server-admin-ui-1258-dom.tsx) |
+| [MUS-SPEC-13-1260E](13-muster-server.md#mus-spec-13-1260e) | The administrator jump list also reaches Readiness, Backups, API tokens and Tool rules. | [`Jump list: Readiness, API tokens, Tool rules and Backups each have a link that points at a real section`](../../../packages/agent-app/tests/server-admin-ui-1258-dom.tsx) |
+| [MUS-SPEC-13-1260F](13-muster-server.md#mus-spec-13-1260f) | Readiness, API tokens, Tool rules and Backups use plain product words. | [`New admin sections use plain words: no engine name and no Runs destination`](../../../packages/agent-app/tests/server-admin-ui-1258-dom.tsx) |
 | [MUS-SPEC-13-1077A](13-muster-server.md#mus-spec-13-1077a) | hosted setup reflects workspace access, provider readiness and organisation memory (#1077). | [`admins review setup and change optional team controls`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
 | [MUS-SPEC-13-1077B](13-muster-server.md#mus-spec-13-1077b) | employees can send without configuring a model (#1077). | [`members send with the default when policy is unavailable`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
 | [MUS-SPEC-13-1077C](13-muster-server.md#mus-spec-13-1077c) | the team policy follows the server without polling and never crosses people (#1077). | [`policy follows server events, focus and the signed-in person without polling`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
@@ -2326,3 +2337,113 @@ Boundaries:
 - Environment: A real temporary PostgreSQL cluster, the real dispatch code and the server's command dispatcher; the desktop runtime is a stub.
 - Known gaps: Only the spend figures change; the dashboard's per-day run chart and ticket counts by day still come from the desktop runtime alone. A usage report counts in the month it arrived.
 - Evidence: local; tests/hosted-snapshot-1257.test.ts (real temporary PostgreSQL); exit 0; 7 passed, 0 failed, 0 skipped; commit 3ceb75bf480ff72fa1b0429f903e623703a88482
+
+<a id="mus-spec-13-1258a"></a>
+#### MUS-SPEC-13-1258A: Readiness check lists what an administrator must know
+
+- Precondition: A running server on SQLite with one owner and the stub runtime.
+- Action: Call `server.readiness` as the owner.
+- Expected result: The answer has `ok`, `checkedAt` and checks with ids runtime, storage, owner, https, audit, policy, channels, backups; each has a name, a status of ok, warn or fail and a non-empty detail. SQLite storage is warn, a loopback server without an https public URL is warn, and the report is not `ok:false` unless a check fails.
+- Test: `packages/server/tests/readiness-1258.test.ts::Readiness: an administrator gets one ok, warn or fail line for runtime, storage, owner, HTTPS, audit log, tool rules, channels, workers and backups`
+- Environment: Renderer-free server test on a real MusterServer over HTTP (SQLite).
+- Known gaps: The workers check appears only with PostgreSQL task storage; the unit test feeds it directly.
+
+<a id="mus-spec-13-1258b"></a>
+#### MUS-SPEC-13-1258B: Readiness check is for administrators only
+
+- Precondition: As 13-1258A plus a member and a viewer.
+- Action: Call `server.readiness` as each.
+- Expected result: Both get HTTP 403 and no check list.
+- Test: `packages/server/tests/readiness-1258.test.ts::Readiness: members and viewers are refused`
+- Environment: As 13-1258A.
+- Known gaps: None known.
+
+<a id="mus-spec-13-1258c"></a>
+#### MUS-SPEC-13-1258C: Readiness check never exposes where or how the server keeps its secrets
+
+- Precondition: As 13-1258A with an API token created and a backup error text that names a folder.
+- Action: Call `server.readiness` as the owner and read the whole answer as text.
+- Expected result: The text contains no data folder path, no token value, no secret key and a folder named in a failure text is replaced by an ellipsis.
+- Test: `packages/server/tests/readiness-1258.test.ts::Readiness: the answer carries no file path, key, token or secret`
+- Environment: As 13-1258A.
+- Known gaps: Only the paths the test plants are searched for.
+
+<a id="mus-spec-13-1258d"></a>
+#### MUS-SPEC-13-1258D: Readiness check does not call a broken state fine
+
+- Precondition: The pure readiness builder fed each state.
+- Action: Build a report for an unreadable rule table, a down channel, a failed backup, an old backup, no backup, backups off, dry-run rules, workers none, never heard and heard.
+- Expected result: Each state gives exactly the status named; a report with any fail is `ok:false`.
+- Test: `packages/server/tests/readiness-1258.test.ts::Readiness: a broken state is a fail and a stale one is a warn, never ok`
+- Environment: Unit test of the builder, no server.
+- Known gaps: None known.
+
+<a id="mus-spec-13-1259a"></a>
+#### MUS-SPEC-13-1259A: Setup guide never opens by itself for hosted people
+
+- Precondition: A hosted (web) user with no model signed in and no setup progress.
+- Action: Decide whether the setup guide opens by itself.
+- Expected result: It does not. On the desktop with the same state it still does.
+- Test: `packages/agent-app/tests/setup-detection.test.ts::hosted people are never walked through the desktop setup guide`
+- Environment: Unit test of `shouldAutoOpenSetup`.
+- Known gaps: The guide can still be opened by hand from Settings; the hosted app has nothing to configure there for employees.
+
+<a id="mus-spec-13-1260a"></a>
+#### MUS-SPEC-13-1260A: Settings › Server: Readiness section
+
+- Precondition: The Server page as an owner and as a member, with a stubbed bridge.
+- Action: Open Settings › Server; press Check again.
+- Expected result: The owner sees one row per check with a state chip and the summary "n need attention"; Check again asks again; the member never sees the section and the browser never calls `server.readiness`.
+- Test: `packages/agent-app/tests/server-admin-ui-1258-dom.tsx::Readiness section: an administrator sees every check with its state and can check again; members never see it`
+- Environment: Renderer DOM test on linkedom with a stubbed bridge.
+- Known gaps: The check is a snapshot; it does not refresh by itself.
+
+<a id="mus-spec-13-1260b"></a>
+#### MUS-SPEC-13-1260B: Settings › Server: API tokens section
+
+- Precondition: The Server page as an owner with two tokens, one revoked.
+- Action: Create a token named ci-bot; press Revoke on the other, Cancel, then confirm.
+- Expected result: The list shows name, person, prefix, expiry, last used and state, never a value; the new value appears once with a copy button and is gone after "I have saved it"; Cancel changes nothing; members never see the section.
+- Test: `packages/agent-app/tests/server-admin-ui-1258-dom.tsx::API tokens: listed without values, a new one is shown once, revoke asks first; members never see the section`
+- Environment: As 13-1260A.
+- Known gaps: Tokens can only be created for your own account (server rule).
+
+<a id="mus-spec-13-1260c"></a>
+#### MUS-SPEC-13-1260C: Settings › Server: Tool rules section
+
+- Precondition: The Server page as an owner with a stubbed rule table.
+- Action: Open it; switch dry run; save a list the server refuses; save a valid list.
+- Expected result: The mode, rules and defaults are shown; dry run sends `mode`; a refused list shows the server message and the shown rules are unchanged; a valid list replaces them; members never see the section.
+- Test: `packages/agent-app/tests/server-admin-ui-1258-dom.tsx::Tool rules: mode, rules and defaults are shown; dry run saves at once; a refused list shows the reason and changes nothing`
+- Environment: As 13-1260A.
+- Known gaps: Rules are edited as JSON, not with a form.
+
+<a id="mus-spec-13-1260d"></a>
+#### MUS-SPEC-13-1260D: Settings › Server: Backups section
+
+- Precondition: The Server page as an owner and as a member, backup status stubbed.
+- Action: Open Settings › Server.
+- Expected result: The owner sees Back up automatically, Back up now and the PostgreSQL note and no mention of "the app"; the member sees no Backups section.
+- Test: `packages/agent-app/tests/server-admin-ui-1258-dom.tsx::Backups section: administrators see backup status and controls worded for the server; members never see it`
+- Environment: As 13-1260A.
+- Known gaps: Restoring still needs a server restart; this page does not restart it.
+
+<a id="mus-spec-13-1260e"></a>
+#### MUS-SPEC-13-1260E: Settings › Server: jump list reaches the new sections
+
+- Precondition: As 13-1260A.
+- Action: Read the jump list as the owner.
+- Expected result: Links for Readiness, API tokens, Tool rules and Backups exist, each pointing at a section id that exists; the earlier links keep their order.
+- Test: `packages/agent-app/tests/server-admin-ui-1258-dom.tsx::Jump list: Readiness, API tokens, Tool rules and Backups each have a link that points at a real section`
+- Environment: As 13-1260A.
+- Known gaps: None known.
+
+<a id="mus-spec-13-1260f"></a>
+#### MUS-SPEC-13-1260F: New admin sections name no engine and offer no Runs page
+
+- Precondition: As 13-1260A.
+- Action: Read the text of the four sections as the owner.
+- Expected result: None of Agensh, Paperclip, Runs page or "the app" appears.
+- Test: `packages/agent-app/tests/server-admin-ui-1258-dom.tsx::New admin sections use plain words: no engine name and no Runs destination`
+- Environment: As 13-1260A.
+- Known gaps: None known.

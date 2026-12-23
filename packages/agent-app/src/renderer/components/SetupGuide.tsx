@@ -80,7 +80,7 @@ export function SetupGuideHost(): React.ReactElement|null {
     if(phase!=='ready'||decided.current)return;
     decided.current=true;
     void Promise.all([invoke('setup.progress',{}),refreshSetupStatus()]).then(([progress,status])=>{
-      if(shouldAutoOpenSetup(status,progress)){
+      if(shouldAutoOpenSetup(status,progress,{hosted:isWebHost()})){
         if(!progress.startedAt)void saveProgress({startedAt:new Date().toISOString()});
         openSetupGuide(resumeStep(progress,status));
       }

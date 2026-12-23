@@ -191,7 +191,7 @@ await check('Server page: a jump list reaches every section; members do not get 
   const nav = owner.host.querySelector('nav[aria-label="Server sections"]')!;
   assert.ok(nav, 'an administrator has a jump list');
   const links = [...nav.querySelectorAll('a')].map(a => text(a));
-  assert.deepEqual(links, ['People', 'Invites', 'Project access', 'Workers', 'Remote agents', 'Usage', 'Channels', 'Audit', 'Memory']);
+  assert.deepEqual(links, ['Readiness', 'People', 'Invites', 'Project access', 'Workers', 'Remote agents', 'Usage', 'API tokens', 'Channels', 'Tool rules', 'Backups', 'Audit', 'Memory']);
   for (const a of nav.querySelectorAll('a')) {
     const id = a.getAttribute('href')!.slice(1);
     assert.ok(owner.host.querySelector(`#${id}`), `${text(a)} points at a section that exists`);
