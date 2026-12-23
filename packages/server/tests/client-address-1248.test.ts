@@ -52,17 +52,13 @@ async function boot(t: TestContext, trustProxy: boolean) {
   return async (n: number) => (await fetch(`${url}/api/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json', origin: url, 'x-forwarded-for': `10.9.${n}.1, 198.51.100.7` }, body: JSON.stringify({ username: `nobody${n}`, password: 'wrong password here' }) })).status;
 }
 
-// Spec: MUS-SPEC-13-1248C (docs/spec/clauses/13-muster-server.md#mus-spec-13-1248c)
+// Spec: MUS-SPEC-13-1248E (docs/spec/clauses/13-muster-server.md#mus-spec-13-1248e)
 test('Behind a trusted proxy a caller cannot rotate a made-up X-Forwarded-For to escape the login lock; without trust-proxy the header changes nothing', async t => {
   const trusted = await boot(t, true), codes: number[] = [];
   for (let n = 0; n < 9; n++) codes.push(await trusted(n));
   assert.deepEqual(codes.slice(0, 5), [401, 401, 401, 401, 401]);
   assert.ok(codes.slice(5).every(c => c === 429), `the address the proxy saw is locked after five failures, whatever the caller wrote on the left: ${codes}`);
-});
-
-// Spec: MUS-SPEC-13-1248C (docs/spec/clauses/13-muster-server.md#mus-spec-13-1248c)
-test('Without trust-proxy the same rotating header is ignored: the peer address is what locks', async t => {
-  const plain = await boot(t, false), codes: number[] = [];
-  for (let n = 0; n < 8; n++) codes.push(await plain(n));
-  assert.deepEqual(codes, [401, 401, 401, 401, 401, 429, 429, 429]);
+  const plain = await boot(t, false), plainCodes: number[] = [];
+  for (let n = 0; n < 8; n++) plainCodes.push(await plain(n));
+  assert.deepEqual(plainCodes, [401, 401, 401, 401, 401, 429, 429, 429], 'untrusted: the peer is what locks');
 });
