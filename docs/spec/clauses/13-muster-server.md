@@ -163,6 +163,11 @@ Boundaries:
 | [MUS-SPEC-13-1247B](13-muster-server.md#mus-spec-13-1247b) | A real command worker's usage.json reaches the cost report as real spend, and an oversized cost is clamped. | [`Command usage: a real command worker reports usage.json through the gateway; the cost report counts it as real spend, and an oversized cost is clamped`](../../../packages/server/tests/worker-command-usage-1247.test.ts) |
 | [MUS-SPEC-13-1247C](13-muster-server.md#mus-spec-13-1247c) | Over the real HTTP run gateway an unattended initiator is refused send, delete and unknown tools with an audited deny, and a person is allowed. | [`Unattended runs over the real HTTP run gateway (SQLite): automation, connector and worker initiators are refused send, delete and unknown tools with an audited deny; a person is allowed`](../../../packages/server/tests/tool-policy-http-1247.test.ts) |
 | [MUS-SPEC-13-1247D](13-muster-server.md#mus-spec-13-1247d) | The same refusals hold on PostgreSQL. | [`Unattended runs over the real HTTP run gateway (PostgreSQL): the same refusals, the same audit, the same allowance for a person`](../../../packages/server/tests/tool-policy-http-1247.test.ts) |
+| [MUS-SPEC-13-1248A](13-muster-server.md#mus-spec-13-1248a) | A task-storage rollback has a dry run, and refuses when the machine taking the tasks back is no longer what the migration left. | [`a rollback has a dry run, and refuses when the machine that takes the tasks back is no longer what the migration left`](../../../packages/server/tests/task-migration.test.ts) |
+| [MUS-SPEC-13-1248B](13-muster-server.md#mus-spec-13-1248b) | A flood from one connector sender is shed before any delivery id or event row is written. | [`a flood from one sender is shed before anything is written: no delivery id is claimed and no event row is made past the allowance`](../../../packages/server/tests/connector-hardening-1233.test.ts) |
+| [MUS-SPEC-13-1248C](13-muster-server.md#mus-spec-13-1248c) | X-Forwarded-For counts only with an explicit trust-proxy and a loopback peer, from the entry our own proxy added. | [`The client address: X-Forwarded-For counts only when trust-proxy is set and the peer is loopback, and only the entries our own proxies added`](../../../packages/server/tests/client-address-1248.test.ts) |
+| [MUS-SPEC-13-1248E](13-muster-server.md#mus-spec-13-1248e) | Behind a trusted proxy a made-up left entry cannot escape the login lock; without trust-proxy the header changes nothing. | [`Behind a trusted proxy a caller cannot rotate a made-up X-Forwarded-For to escape the login lock; without trust-proxy the header changes nothing`](../../../packages/server/tests/client-address-1248.test.ts) |
+| [MUS-SPEC-13-1248D](13-muster-server.md#mus-spec-13-1248d) | A restore closes every open invitation, for people and for agents. | [`Restore: every open invitation (people and agents) is closed, a used or withdrawn one is left alone, and the command line counts them`](../../../packages/server/tests/pg-backup.test.ts) |
 | [MUS-SPEC-13-1077A](13-muster-server.md#mus-spec-13-1077a) | hosted setup reflects workspace access, provider readiness and organisation memory (#1077). | [`admins review setup and change optional team controls`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
 | [MUS-SPEC-13-1077B](13-muster-server.md#mus-spec-13-1077b) | employees can send without configuring a model (#1077). | [`members send with the default when policy is unavailable`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
 | [MUS-SPEC-13-1077C](13-muster-server.md#mus-spec-13-1077c) | the team policy follows the server without polling and never crosses people (#1077). | [`policy follows server events, focus and the signed-in person without polling`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
@@ -1893,3 +1898,58 @@ Boundaries:
 - Environment: Real MusterServer and PostgreSQL 14 on loopback. Skipped when PostgreSQL is not installed or the user is root.
 - Known gaps: As 13-1247C.
 - Evidence: local; tests/tool-policy-http-1247.test.ts; exit 0; 2 passed, 0 failed, 0 skipped; commit bb0b41de40261f293aa3c7ab6977610d5b83bb40
+
+<a id="mus-spec-13-1248a"></a>
+#### MUS-SPEC-13-1248A: A task-storage rollback has a dry run and refuses a target that changed (task storage)
+
+- Precondition: A project migrated to PostgreSQL (13-1222), then edited there. The runtime's SQLite file holds the fence and the archived originals.
+- Action: `task-storage rollback --dry-run`; then, one at a time, delete the archived task rows, delete the fence, and write a task row for the project by hand (bypassing the fence trigger); then roll back with and without `--operator` on a clean target.
+- Expected result: The dry run reports the tasks, history rows and edits, changes nothing on either store, and is ready. Each tampered target is named (`archive-missing`, `target-unfenced`, `target-changed`) in the dry run, and the real rollback is refused with 409 and changes nothing. Without `--operator` the command refuses. On a clean target the rollback returns every task including the edit made in PostgreSQL, records `rolled back by <user>` on the migration, and appends one `task-storage.rollback` audit row naming the person and the project.
+- Test: `packages/server/tests/task-migration.test.ts::a rollback has a dry run, and refuses when the machine that takes the tasks back is no longer what the migration left`
+- Environment: Real PostgreSQL 14 and a real runtime SQLite file; the command line is run through `main`. Skipped when PostgreSQL is not installed or the user is root.
+- Known gaps: The target is checked before the PostgreSQL transaction, not inside it; the SQLite fence triggers are what stop a write in between. Concurrent PostgreSQL writers are already fenced by the project row lock and the live-lease check (13-1222E).
+- Evidence: local; tests/task-migration.test.ts; exit 0; 8 passed, 0 failed, 0 skipped; commit cfda75ca4f8c7b7c068a0075da88202b6fbb2490
+
+<a id="mus-spec-13-1248b"></a>
+#### MUS-SPEC-13-1248B: A connector flood costs a counter, not rows (connector)
+
+- Precondition: A connector with a per-sender burst of 2 (the ingress allowance is four times that), and one sender who sends 60 messages nobody mentioned, so the per-sender limit never applies.
+- Action: Deliver the 60 messages; then a message from a second sender; then move time forward and deliver one more from the first.
+- Expected result: Exactly 8 delivery ids are claimed and at most 17 event rows exist (the eight admitted ones plus one notice `flood-dropped` a minute), not 60. Nothing is sent back and no turn runs. The second sender is not limited. After the refill the first sender's message is taken again.
+- Test: `packages/server/tests/connector-hardening-1233.test.ts::a flood from one sender is shed before anything is written: no delivery id is claimed and no event row is made past the allowance`
+- Environment: Real registry on SQLite with a controlled clock; no network.
+- Known gaps: The counters are in memory and per process (see 13-1248C and docs/server.md). A flood that arrives as redeliveries of one id is shed by the same allowance.
+- Evidence: local; tests/connector-hardening-1233.test.ts; exit 0; 12 passed, 0 failed, 0 skipped; commit f39f7099d863d4b289eba8463e38aa6763d4550d
+
+<a id="mus-spec-13-1248c"></a>
+#### MUS-SPEC-13-1248C: X-Forwarded-For is trusted only behind an explicit trusted proxy (server)
+
+- Precondition: A server with or without `--trust-proxy`, and with `--trusted-proxy-hops` of 1 (the default) or 2.
+- Action: Resolve the client address for peers (loopback and not) and headers (spoofed left entry, valid, short, not an IP, several header lines).
+- Expected result: Without `--trust-proxy`, or when the peer is not loopback, the header is ignored. With both, the entry that many places from the right is used, only when it is an IP address; otherwise the peer is used. A saved hop count outside 1 to 5 reads as 1.
+- Test: `packages/server/tests/client-address-1248.test.ts::The client address: X-Forwarded-For counts only when trust-proxy is set and the peer is loopback, and only the entries our own proxies added`
+- Environment: The pure function. The proxy itself (Caddy, nginx) is not run: its overwrite or append behaviour is what the hop count has to match.
+- Known gaps: Door guards stay per process (documented in docs/server.md: one server process per database); no shared counter. Only loopback proxies are trusted; a load balancer on another machine needs a proxy on this machine in front of the server.
+- Evidence: local; tests/client-address-1248.test.ts; exit 0; 1 passed, 0 failed, 0 skipped; commit 4e31ea68e9a7912b4189e3d28de29e5f3ef98b00
+
+<a id="mus-spec-13-1248d"></a>
+#### MUS-SPEC-13-1248D: A restore closes open invitations (backup)
+
+- Precondition: A live server with one open person invitation, one open and one used and one withdrawn agent invitation, and a person invitation withdrawn before the backup.
+- Action: Back up, restore into an empty database, try to accept the open invitation there, and run the restore command.
+- Expected result: The two open invitations (person and agent) are revoked and counted (`invitesRevoked: 2`, on the audit row as `revokedInvites`, and in the command's output). The open invitation signs nobody up and creates no account. The used and the already withdrawn ones are unchanged. The source server is untouched.
+- Test: `packages/server/tests/pg-backup.test.ts::Restore: every open invitation (people and agents) is closed, a used or withdrawn one is left alone, and the command line counts them`
+- Environment: Real PostgreSQL 14, real `pg_dump` and `pg_restore`. Skipped when PostgreSQL is not installed or the user is root.
+- Known gaps: Closes all open invitations, including ones that were still wanted; an admin sends new ones. Link-share tokens outside the invitation tables, if any are added later, need the same treatment.
+- Evidence: local; tests/pg-backup.test.ts; exit 0; 7 passed, 0 failed, 0 skipped; commit 6b9e6b8a51e7e7bff28b200671196a65b8cd3a69
+
+<a id="mus-spec-13-1248e"></a>
+#### MUS-SPEC-13-1248E: A caller cannot rotate X-Forwarded-For to escape the login lock (server)
+
+- Precondition: A real MusterServer on SQLite, once with `--trust-proxy` and once without.
+- Action: Send nine (eight) failed logins for different account names, each with a different made-up left entry in X-Forwarded-For and the same right entry.
+- Expected result: With trust-proxy the first five get 401 and the rest 429: the address the proxy saw is locked, whatever the caller wrote. Without trust-proxy the header is ignored and the peer address locks in the same way.
+- Test: `packages/server/tests/client-address-1248.test.ts::Behind a trusted proxy a caller cannot rotate a made-up X-Forwarded-For to escape the login lock; without trust-proxy the header changes nothing`
+- Environment: Real MusterServer over loopback HTTP on SQLite. Checked to fail when the left entry is used.
+- Known gaps: As 13-1248C: no real proxy is run, and the lock is per process.
+- Evidence: local; tests/client-address-1248.test.ts; exit 0; 2 passed, 0 failed, 0 skipped; commit 4e31ea68e9a7912b4189e3d28de29e5f3ef98b00
