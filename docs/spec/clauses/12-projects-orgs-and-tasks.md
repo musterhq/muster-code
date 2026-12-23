@@ -1371,7 +1371,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/project-delegation-feedback.test.ts::an agent task that was created but never started says it is waiting for Start and that a message waits for the run`
 - Environment: Node test over LocalWorkspace.detail with a fake command bridge.
 - Known gaps: The live app run (create, Delegate › Start, failure notice) is recorded in ~/.muster-work/review/h1222-work/36-projects/REPORT.md.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/project-delegation-feedback.test.ts; exit 0; 3 passed, 0 failed, 0 skipped; commit b6aa24b2cc6c627f733f84e338042069886d23bb
 
 <a id="mus-spec-12-1260b"></a>
 #### MUS-SPEC-12-1260B: An agent task whose run could not start shows the reason in its thread and what to change
@@ -1382,7 +1382,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/project-delegation-feedback.test.ts::an agent task whose run could not start shows why in its thread and what to change`
 - Environment: Node test over LocalWorkspace.detail with a failed attempt and a run error.
 - Known gaps: The live app run (create, Delegate › Start, failure notice) is recorded in ~/.muster-work/review/h1222-work/36-projects/REPORT.md.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/project-delegation-feedback.test.ts; exit 0; 3 passed, 0 failed, 0 skipped; commit b6aa24b2cc6c627f733f84e338042069886d23bb
 
 <a id="mus-spec-12-1260c"></a>
 #### MUS-SPEC-12-1260C: A running agent task, or one waiting for auto-dispatch, gets no false "not started" notice
@@ -1393,4 +1393,4 @@ Boundaries:
 - Test: `packages/agent-app/tests/project-delegation-feedback.test.ts::a task that is running or auto-dispatched gets no "not started" notice and keeps the mailbox note`
 - Environment: Node test over LocalWorkspace.detail.
 - Known gaps: The live app run (create, Delegate › Start, failure notice) is recorded in ~/.muster-work/review/h1222-work/36-projects/REPORT.md.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/project-delegation-feedback.test.ts; exit 0; 3 passed, 0 failed, 0 skipped; commit b6aa24b2cc6c627f733f84e338042069886d23bb
