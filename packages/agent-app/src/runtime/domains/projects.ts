@@ -90,6 +90,7 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
       dispatch: async (task, claim) => { await dispatch(task.projectId, task.id, task.revision, 'scheduler', undefined, undefined, claim); },
       stop: async chatId => { await ctx.invoke('chat.stop', { id: chatId }); },
       runnable: projectId => { const r = maybeRow(projectId); return Boolean(r && !r.archived); },
+      heldOwners: projectId => team.store().list(projectId).filter(m => m.kind === 'agent' && m.pausedAt).map(m => m.id),
       held: task => (task.owner.kind === 'agent' && Boolean(team.member(task.projectId, task.owner.id)?.pausedAt)) || gov.held(task),
       changed: projectId => changed(projectId),
       failed: (projectId, message) => { try { open().tasks.record(projectId, 'scheduler.failed', message.slice(0, 500), null, 'scheduler'); } catch { /* the ledger itself is the fault */ } },

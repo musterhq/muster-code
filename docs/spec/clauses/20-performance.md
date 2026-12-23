@@ -17,6 +17,8 @@ Boundaries:
 | [MUS-SPEC-20-1075C](20-performance.md#mus-spec-20-1075c) | Unpinned history over the 16 MiB text budget is evicted and the small inactive chat stays warm. | [`switching away releases oversized tool history and keeps small chats warm`](../../../packages/agent-app/tests/store-selectors.tsx) |
 | [MUS-SPEC-20-1075D](20-performance.md#mus-spec-20-1075d) | Ordinary clients receive all output. Only exact copies are packed for the renderer. | [`only explicit compact reads omit exactly recoverable output`](../../../packages/agent-app/tests/bounded-timeline-reads-39.test.ts) |
 | [MUS-SPEC-20-1090A](20-performance.md#mus-spec-20-1090a) | Work past the presentation limit can still run. | [`priority and active work beyond the board limit participate in scheduling`](../../../packages/agent-app/tests/task-coordination.test.ts) |
+| [MUS-SPEC-20-1090B](20-performance.md#mus-spec-20-1090b) | A paused agent with a long queue is skipped by the index. | [`a paused owner with ten thousand ready tickets is skipped by the index, not hydrated one by one`](../../../packages/agent-app/tests/scheduler-bounds-1090.test.ts) |
+| [MUS-SPEC-20-1090C](20-performance.md#mus-spec-20-1090c) | A paused project plans nothing and resumes cleanly. | [`a paused project plans nothing and an unpaused one resumes with the same ledger`](../../../packages/agent-app/tests/scheduler-bounds-1090.test.ts) |
 | [MUS-SPEC-20-1075B](20-performance.md#mus-spec-20-1075b) | No extra history read on unchanged focus and one read after a missed change. | [`focus checks revisions and reloads only a changed chat`](../../../packages/agent-app/tests/store-selectors.tsx) |
 | [MUS-SPEC-20-1075A](20-performance.md#mus-spec-20-1075a) | Wire JSON is under 65% of the fixture baseline. Reconstructed history and durable history are deeply equal. | [`long tool results cross the renderer boundary once and reopen intact`](../../../packages/agent-app/tests/bounded-timeline-reads-39.test.ts) |
 | [MUS-SPEC-20-566A](20-performance.md#mus-spec-20-566a) | Building the renderer, the files the first page load pulls in do not include HubSetup.tsx or ProjectTasks.tsx. | [`the startup bundle leaves the hub setup forms and the project task page to their lazy chunks`](../../../packages/agent-app/tests/startup-bundle.test.ts) |
@@ -151,4 +153,26 @@ Boundaries:
 - Test: `packages/agent-app/tests/task-coordination.test.ts::priority and active work beyond the board limit participate in scheduling`
 - Environment: Local temporary project database and actual scheduling logic.
 - Known gaps: This measures selection only. It does not create model sessions.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-20-1090b"></a>
+#### MUS-SPEC-20-1090B: a paused owner with ten thousand ready tickets is skipped by the index, not hydrated one by one
+
+- Precondition: Ten thousand and one urgent tickets belong to a paused agent. Three lower-priority tickets belong to another agent.
+- Action: Plan a two-slot project.
+- Expected result: The two earliest tickets of the other agent are chosen. The paused agent's tickets are excluded in the query, so only the candidates that could start get a per-ticket hold check. Measured locally: 323.5 ms and 10,003 hold checks before, 4.0 ms and 2 after.
+- Test: `packages/agent-app/tests/scheduler-bounds-1090.test.ts::a paused owner with ten thousand ready tickets is skipped by the index, not hydrated one by one`
+- Environment: Local temporary project database and actual scheduling logic.
+- Known gaps: A hold decided only by the per-ticket governance check is still evaluated per candidate.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-20-1090c"></a>
+#### MUS-SPEC-20-1090C: a paused project plans nothing and an unpaused one resumes with the same ledger
+
+- Precondition: The same ledger with more than ten thousand tickets.
+- Action: Pause the project and plan. Resume it and plan again.
+- Expected result: The paused project plans nothing without reading the queue. After resume the same two tickets are chosen.
+- Test: `packages/agent-app/tests/scheduler-bounds-1090.test.ts::a paused project plans nothing and an unpaused one resumes with the same ledger`
+- Environment: Local temporary project database and actual scheduling logic.
+- Known gaps: Selection only. No model sessions.
 - Evidence: UNVERIFIED
