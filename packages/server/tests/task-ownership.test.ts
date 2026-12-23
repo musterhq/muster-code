@@ -131,8 +131,10 @@ test('PostgreSQL owns authenticated project task revisions', async t => {
     assert.deepEqual(await call('project.tasks.list', {projectId}), { items:[saved], truncated:false });
     const work = await call('project.work', {projectId}) as {tasks:{items:unknown[]}; activity:{items:{actor:string}[]}};
     assert.deepEqual(work.tasks.items, [saved]);
-    assert.equal(work.activity.items.length, 3);
-    assert.equal(work.activity.items[2]!.actor, `user:${editor.id}`);
+    // A request id sent again is now one visible "Duplicate request ignored" line (13-1400E); the three real changes are what this checks.
+    const changes = (work.activity.items as {actor:string; summary:string}[]).filter(a => !a.summary.startsWith('Duplicate request ignored'));
+    assert.equal(changes.length, 3);
+    assert.equal(changes[2]!.actor, `user:${editor.id}`);
     await assert.rejects(call('project.tasks.get', {...key, projectId: other}), /not found/i);
     await assert.rejects(call('project.tasks.get', {...key, projectId: other}, member), /access/i);
     await assert.rejects(call('project.tasks.dispatch', key), /unsupported/i);

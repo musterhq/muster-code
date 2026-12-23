@@ -162,6 +162,12 @@ export async function projectTaskCommand(store: HostedTasks | undefined, runtime
     }
     return runtime.invoke(name, raw);
   }
+  // Changing the budget takes effect for the very next claim, not at the next time the project is read.
+  if (store && name === 'project.team.settings.set' && typeof input.projectId === 'string' && await store.owns(input.projectId)) {
+    const saved = await runtime.invoke(name, raw as never) as { monthlyBudgetUsd?: number | null } | undefined;
+    await store.setBudget(input.projectId, saved?.monthlyBudgetUsd ?? null);
+    return saved;
+  }
   if (!store || !/^(project\.(tasks\.|activity\.|work$|stats$|preview$|events$|export$|handoff\.|coordinator\.|team\.launch$)|org\.import\.apply$)/.test(name))
     return runtime.invoke(name, raw);
   const projectId = name === 'project.preview' ? input.id : input.projectId;
@@ -175,6 +181,14 @@ export async function projectTaskCommand(store: HostedTasks | undefined, runtime
     return store.run(projectId,principal,name,input,sink,name === 'project.handoff.build' ? await handoffContext(runtime, projectId) : {});
   }
   if (name === 'project.handoff.ack' && !HOSTED_PACKET.test(String(input.packetId))) return runtime.invoke(name, raw as never);
+  // The monthly budget lives in the project's settings (the runtime's table); the claim query reads the copy in PostgreSQL, refreshed whenever the project is read.
+  if (name === 'project.work') {
+    // A settings read that fails never fails the project read: the limit already stored stays in force.
+    try {
+      const settings = await runtime.invoke('project.team.settings', { projectId } as never) as { monthlyBudgetUsd?: number | null } | undefined;
+      if (settings && settings.monthlyBudgetUsd !== undefined) await store.setBudget(projectId, settings.monthlyBudgetUsd);
+    } catch { /* keep the stored limit */ }
+  }
   const result = await store.run(projectId,principal,name,input,sink);
   if (name === 'project.export') {
     // The project row, folders, chats and decisions are the runtime's; the tickets and their history are PostgreSQL's.

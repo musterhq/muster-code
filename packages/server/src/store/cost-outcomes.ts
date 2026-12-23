@@ -53,10 +53,10 @@ function finish(a: Acc): OutcomeLine {
   return l;
 }
 
-export async function costOutcomes(pool: Pool, options: { by: 'project' | 'person'; since?: string | null }): Promise<OutcomeReport> {
+export async function costOutcomes(pool: Pick<Pool, 'query'>, options: { by: 'project' | 'person'; since?: string | null; project?: string }): Promise<OutcomeReport> {
   const since = options.since ?? null;
   const [tickets, runs, stuck] = await Promise.all([
-    pool.query(`SELECT DISTINCT ON (project_id,task_id) project_id,task_id::text AS task_id,record FROM hosted_task_history ORDER BY project_id,task_id,revision DESC`),
+    pool.query(`SELECT DISTINCT ON (project_id,task_id) project_id,task_id::text AS task_id,record FROM hosted_task_history WHERE ($1::text IS NULL OR project_id=$1) ORDER BY project_id,task_id,revision DESC`, [options.project ?? null]),
     pool.query(`SELECT u.project_id,u.task_id::text AS task_id,u.cost_micro::text AS micro,u.synthetic,
         CASE WHEN c.revision IS NULL THEN CASE WHEN l.lease_id IS NOT NULL AND NOT l.completed AND l.expires_at>clock_timestamp() THEN 'running' ELSE 'crashed' END
              WHEN n.operation='project.tasks.setState' THEN 'rejected' WHEN n.operation='project.tasks.verify' THEN 'accepted' ELSE 'pending' END AS class
@@ -64,8 +64,8 @@ export async function costOutcomes(pool: Pool, options: { by: 'project' | 'perso
       LEFT JOIN hosted_task_history c ON c.org_id=u.org_id AND c.project_id=u.project_id AND c.task_id=u.task_id AND c.operation='project.tasks.dispatch'
         AND c.payload->>'action'='complete' AND c.payload->>'leaseId'=u.lease_id::text
       LEFT JOIN hosted_task_history n ON n.org_id=c.org_id AND n.project_id=c.project_id AND n.task_id=c.task_id AND n.revision=c.revision+1
-      LEFT JOIN hosted_task_leases l ON l.lease_id=u.lease_id`),
-    pool.query(`SELECT project_id,task_id::text AS task_id FROM hosted_task_leases WHERE NOT completed AND ack_id IS NOT NULL AND expires_at<=clock_timestamp()`),
+      LEFT JOIN hosted_task_leases l ON l.lease_id=u.lease_id WHERE ($1::text IS NULL OR u.project_id=$1)`, [options.project ?? null]),
+    pool.query(`SELECT project_id,task_id::text AS task_id FROM hosted_task_leases WHERE NOT completed AND ack_id IS NOT NULL AND expires_at<=clock_timestamp() AND ($1::text IS NULL OR project_id=$1)`, [options.project ?? null]),
   ]);
   const stuckNow = new Set(stuck.rows.map(r => `${r.project_id}/${r.task_id}`));
   const spend = new Map<string, { micro: Record<Cls, number>; reports: number; synthetic: number }>();

@@ -1,6 +1,8 @@
 import type { PoolClient } from 'pg';
 import type { HostedCapacity } from '../../../agent-app/src/shared/domains/projects-protocol.ts';
 import { CRASH_RUNS_MAX, PROJECT_DISPATCH_LIMIT } from './task-leases.ts';
+import { budgetState } from './hosted-run-control.ts';
+import { costOutcomes } from './cost-outcomes.ts';
 
 // What a hosted project's board and chat say about its tickets: the receipts of what already happened (one ordinary activity line
 // per saved revision, plus a lease that ran out) and the worker slots. Both are read from the tables the lease protocol writes;
@@ -33,10 +35,22 @@ export const FEED_SQL = `
   FROM hosted_task_retries t
   JOIN hosted_task_history h ON h.org_id=t.org_id AND h.project_id=t.project_id AND h.task_id=t.task_id AND h.revision=t.revision
   LEFT JOIN hosted_workers w ON w.service_user_id=t.actor
-  WHERE t.org_id=$1 AND t.project_id=$2`;
+  WHERE t.org_id=$1 AND t.project_id=$2
+  UNION ALL
+  SELECT 'run:'||e.id, 'user:'||e.actor, 'run.'||e.action, NULL::text, to_char(e.at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'), NULL::text, 'runs',
+    e.detail->>'count', e.detail->>'inFlight', NULL::text, COALESCE(u.display_name,u.username), NULL
+  FROM hosted_task_run_events e LEFT JOIN users u ON u.id=e.actor
+  WHERE e.org_id=$1 AND e.project_id=$2
+  UNION ALL
+  SELECT 'dup:'||d.request_id, 'user:'||d.actor, 'request.duplicate', d.task_id::text, to_char(d.last_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+    (SELECT h.record->>'title' FROM hosted_task_history h WHERE h.org_id=d.org_id AND h.project_id=d.project_id AND h.task_id=d.task_id ORDER BY h.revision DESC LIMIT 1),
+    'runs', d.times::text, NULL::text, w.name, NULL, NULL
+  FROM hosted_task_duplicates d LEFT JOIN hosted_workers w ON w.service_user_id=d.actor
+  WHERE d.org_id=$1 AND d.project_id=$2`;
 
 export interface FeedRow { operation: string; title: string; action: string | null; reason: string | null; worker: string | null; person: string | null; cost_micro: string | number | null }
 
+const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 const dollars = (micro: string | number) => `$${(Number(micro) / 1_000_000).toFixed(4)}`;
 
 /** The activity line for one row: the fact first, the ticket after it. */
@@ -49,6 +63,14 @@ export function receiptLine(r: FeedRow): string {
     case 'project.tasks.verify': return `Approved by ${r.person ?? 'a reviewer'} (independent reviewer): ${r.title}`;
     case 'project.tasks.setState': return `Sent back by ${r.person ?? 'a reviewer'}: ${r.title}${r.reason ? ` · ${r.reason}` : ''}`;
     case 'project.tasks.dispatch': return r.action === 'complete' ? `Completed by ${who}: ${r.title}${r.cost_micro === null ? '' : ` · cost ${dollars(r.cost_micro)}`}` : r.title;
+    case 'project.tasks.cancel': return `Cancelled: ${r.title}`;
+    case 'project.tasks.restart': return `Back on the board: ${r.title}`;
+    case 'project.tasks.fanOut': return `Created from a request: ${r.title}`;
+    case 'run.paused': return `Paused by ${r.person ?? 'the project owner'}: no new ticket starts; work a worker already holds finishes or its lease runs out`;
+    case 'run.resumed': return `Resumed by ${r.person ?? 'the project owner'}: workers claim tickets again`;
+    case 'run.cancelled': return `Cancelled by ${r.person ?? 'the project owner'}: ${plural(Number(r.action ?? 0), 'open ticket')} stopped${Number(r.reason ?? 0) ? `; ${Number(r.reason)} already held by a worker ${Number(r.reason) === 1 ? 'is' : 'are'} left to finish` : ''}`;
+    case 'run.restarted': return `Restarted by ${r.person ?? 'the project owner'}: ${plural(Number(r.action ?? 0), 'cancelled ticket')} back on the board and workers claim again`;
+    case 'request.duplicate': return `Duplicate request ignored: ${r.title ?? 'a ticket'} · same request ID as one already recorded${Number(r.action ?? 1) > 1 ? `, sent ${r.action} times` : ''} · $0 extra`;
     case 'lease.retried': return `Retried automatically (run ${r.action} of ${CRASH_RUNS_MAX}): ${r.worker ?? 'the worker'} stopped reporting; ${r.title}`;
     case 'lease.expired': return `Lease expired: ${r.worker ?? 'the worker'} stopped reporting; it is retried automatically up to 3 attempts, then it needs a person: ${r.title}`;
     default: return r.title;
@@ -81,7 +103,10 @@ export async function hostedCapacity(db: PoolClient, scope: Scope): Promise<Host
         WHERE v.org_id=l.org_id AND v.project_id=l.project_id AND v.task_id=d::uuid AND v.state='verified'))
       AND (s.task_id IS NULL OR s.completed OR (s.ack_id IS NULL AND s.expires_at<=clock_timestamp()))`, scope)).rows[0].n as number;
   const spent = (await db.query('SELECT COALESCE(sum(cost_micro),0)::bigint AS micro, COALESCE(bool_or(synthetic),false) AS synthetic FROM hosted_task_usage WHERE org_id=$1 AND project_id=$2', scope)).rows[0];
-  const paused = (await db.query('SELECT paused FROM hosted_task_projects WHERE org_id=$1 AND project_id=$2', scope)).rows[0]?.paused === true;
+  const flags = (await db.query('SELECT paused,run_paused FROM hosted_task_projects WHERE org_id=$1 AND project_id=$2', scope)).rows[0];
+  const runPaused = flags?.run_paused === true, paused = flags?.paused === true || runPaused;
+  const budget = await budgetState(db, scope);
+  const accepted = await costOutcomes(db, { by: 'project', project: scope[1] });
   const live = workers.filter(w => w.status === 'active');
   const workerSlots = live.reduce((sum, w) => sum + (w.max_active as number), 0);
   const limit = Math.min(PROJECT_DISPATCH_LIMIT, workerSlots);
@@ -92,7 +117,9 @@ export async function hostedCapacity(db: PoolClient, scope: Scope): Promise<Host
     workers: workers.map(w => ({ id: w.id as string, serviceUserId: w.service_user_id as string, name: w.name as string, paused: w.status !== 'active', maxActive: w.max_active as number, lastSeen: w.last_seen ? (w.last_seen as Date).toISOString() : null })),
     running: running.map(l => ({ taskId: l.task_id as string, title: l.title as string, worker: l.worker as string | null, accepted: l.accepted as boolean, expiresAt: (l.expires_at as Date).toISOString() })),
     lost: leases.filter(l => l.expired).map(l => ({ taskId: l.task_id as string, title: l.title as string, worker: l.worker as string | null, expiredAt: (l.expires_at as Date).toISOString() })),
-    waiting, paused, cost: { usd: Number(spent.micro) / 1_000_000, synthetic: spent.synthetic === true },
-    waitingFor: waiting === 0 ? null : paused ? 'paused' : workerSlots === 0 ? 'no-worker' : inUse >= limit ? 'capacity' : 'worker',
+    waiting, paused, runPaused, cost: { usd: Number(spent.micro) / 1_000_000, synthetic: spent.synthetic === true }, budget,
+    outcome: { accepted: accepted.totals.acceptedTickets, costPerAcceptedUsd: accepted.totals.costPerAcceptedUsd, loadedCostPerAcceptedUsd: accepted.totals.loadedCostPerAcceptedUsd,
+      wastedUsd: accepted.totals.wastedUsd, pendingUsd: accepted.totals.pendingUsd, sentBackTickets: accepted.totals.sentBackTickets, crashedTickets: accepted.totals.crashedTickets },
+    waitingFor: waiting === 0 ? null : paused ? 'paused' : budget.reached ? 'budget' : workerSlots === 0 ? 'no-worker' : inUse >= limit ? 'capacity' : 'worker',
   };
 }
