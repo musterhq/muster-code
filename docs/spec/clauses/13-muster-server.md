@@ -180,6 +180,13 @@ Boundaries:
 | [MUS-SPEC-13-1251A](13-muster-server.md#mus-spec-13-1251a) | Accepted leases that have run out hold no project slot: after two dead agents the project still dispatches, the dead agents cannot come back, and a person can still send their tickets back. | [`two accepted leases that have expired no longer hold the project: a third ticket can be claimed`](../../../packages/server/tests/lease-capacity-1251.test.ts) |
 | [MUS-SPEC-13-1251B](13-muster-server.md#mus-spec-13-1251b) | A live lease still holds its slot: capacity stays two at a time and counts only leases that have not run out. | [`a live lease still holds its slot: capacity is two at a time, counting only leases that have not run out`](../../../packages/server/tests/lease-capacity-1251.test.ts) |
 | [MUS-SPEC-13-1251C](13-muster-server.md#mus-spec-13-1251c) | A requester's active-ticket cap counts only leases that have not run out, so silent accepted tickets do not stop their next ticket from being dispatched to a worker. | [`three silent accepted tickets no longer stop a requester's next ticket from being dispatched to a worker`](../../../packages/server/tests/lease-capacity-1251.test.ts) |
+| [MUS-SPEC-13-1252A](13-muster-server.md#mus-spec-13-1252a) | Settings › Server shows an administrator every worker with its true state (active, paused, revoked or expired); members and viewers never see the Workers section. | [`Workers panel: an administrator sees every worker with its true state; members and viewers never see it`](../../../packages/agent-app/tests/server-admin-ui-1252-dom.tsx) |
+| [MUS-SPEC-13-1252B](13-muster-server.md#mus-spec-13-1252b) | Creating a worker shows its credential once, with a warning and a copy button; it is never shown again, listed or logged, and the command hint never contains it. | [`Workers panel: a new worker credential is shown once with a warning and a copy button, and never again`](../../../packages/agent-app/tests/server-admin-ui-1252-dom.tsx) |
+| [MUS-SPEC-13-1252C](13-muster-server.md#mus-spec-13-1252c) | A worker can be paused and resumed at once; revoking asks first and Cancel changes nothing. | [`Workers panel: pause and resume act at once; revoke asks first and Cancel changes nothing`](../../../packages/agent-app/tests/server-admin-ui-1252-dom.tsx) |
+| [MUS-SPEC-13-1252D](13-muster-server.md#mus-spec-13-1252d) | A server without PostgreSQL task storage explains that in plain words in the Workers section instead of showing an error. | [`Workers panel: a server without PostgreSQL task storage says so plainly instead of showing an error`](../../../packages/agent-app/tests/server-admin-ui-1252-dom.tsx) |
+| [MUS-SPEC-13-1253A](13-muster-server.md#mus-spec-13-1253a) | The Server page has a jump list for administrators that reaches People, Invites, Project access, Workers, Remote agents, Usage, Channels, Audit and Memory; members have none. | [`Server page: a jump list reaches every section; members do not get one`](../../../packages/agent-app/tests/server-admin-ui-1252-dom.tsx) |
+| [MUS-SPEC-13-1253B](13-muster-server.md#mus-spec-13-1253b) | Adding a person on the Server page is an invite link, named as such; no screen sets a password for someone else. | [`Server page: adding a person is an invite link, and no screen creates a password for someone else`](../../../packages/agent-app/tests/server-admin-ui-1252-dom.tsx) |
+| [MUS-SPEC-13-1253C](13-muster-server.md#mus-spec-13-1253c) | The Server page links to Settings › Memory with a Configure button for organisation memory (Hindsight), for administrators only. | [`Server page: organisation memory has a Configure link to Settings › Memory`](../../../packages/agent-app/tests/server-admin-ui-1252-dom.tsx) |
 | [MUS-SPEC-13-1077A](13-muster-server.md#mus-spec-13-1077a) | hosted setup reflects workspace access, provider readiness and organisation memory (#1077). | [`admins review setup and change optional team controls`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
 | [MUS-SPEC-13-1077B](13-muster-server.md#mus-spec-13-1077b) | employees can send without configuring a model (#1077). | [`members send with the default when policy is unavailable`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
 | [MUS-SPEC-13-1077C](13-muster-server.md#mus-spec-13-1077c) | the team policy follows the server without polling and never crosses people (#1077). | [`policy follows server events, focus and the signed-in person without polling`](../../../packages/agent-app/tests/team-setup-dom.tsx) |
@@ -2098,3 +2105,80 @@ Boundaries:
 - Environment: Real temporary PostgreSQL 14 cluster and the real worker gateway; leases are aged with SQL.
 - Known gaps: The cap of three per requester is fixed. The migration check still treats an accepted lease as live (it refuses to move a project while one exists), on purpose.
 - Evidence: local; tests/lease-capacity-1251.test.ts; exit 0; 3 passed, 0 failed, 0 skipped; commit a921c2d9418f383aa6ff126179c2589a297c8b78
+
+<a id="mus-spec-13-1252a"></a>
+#### MUS-SPEC-13-1252A: Settings › Server: the Workers list shows the true state of each worker (administrator) (web UI)
+
+- Precondition: A web UI signed in to a PostgreSQL-backed Muster Server (bridge stubbed with the real `server.workers.list` shape). Four workers: live, paused, one whose `revokedAt` is set while its `status` still reads `active`, and one past its `expiresAt`. Three people: an owner, a member and a viewer.
+- Action: Open Settings › Server as the owner, read the Workers section; then open it as the member and as the viewer.
+- Expected result: The owner's table lists each worker with its name, the project names, max active, last seen (`never` when it has not called) and a state chip: `active`, `paused`, `revoked` and `expired` (the list's raw `status` of a revoked worker is ignored). A revoked worker offers no action. The member's and the viewer's page has no Workers section and their browser never calls `server.workers.*`.
+- Test: `packages/agent-app/tests/server-admin-ui-1252-dom.tsx::Workers panel: an administrator sees every worker with its true state; members and viewers never see it`
+- Environment: Renderer DOM test on linkedom with a stubbed `window.musterServer`; the server side of the same commands is covered by the worker tests.
+- Known gaps: The list has no lane count: the server does not report lanes, so none is shown.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1252b"></a>
+#### MUS-SPEC-13-1252B: Settings › Server: a new worker credential is shown once (web UI)
+
+- Precondition: As 13-1252A, as the owner, with one project Finance.
+- Action: Enter a name, tick Finance, set max active to 3 and press Create worker. Copy the credential. Press `I have saved it`. Reload the page.
+- Expected result: `server.workers.create` is called with the name, the project ids, the chosen expiry (30d by default) and max active. The credential is shown with the words that it is shown once and cannot be shown again, and a Copy credential button puts exactly that credential on the clipboard. A `muster-server worker run --server <this server> --command …` hint with `MUSTER_WORKER_TOKEN` as a placeholder is shown and never contains the credential. After `I have saved it`, and after a reload, the credential is nowhere on the page. The worker row never shows a credential and nothing is written to the console.
+- Test: `packages/agent-app/tests/server-admin-ui-1252-dom.tsx::Workers panel: a new worker credential is shown once with a warning and a copy button, and never again`
+- Environment: Renderer DOM test on linkedom with a stubbed bridge and a spy on the clipboard and the console.
+- Known gaps: The credential lives only in component state; a browser extension that reads the page while it is shown can still see it.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1252c"></a>
+#### MUS-SPEC-13-1252C: Settings › Server: pause, resume and revoke a worker with a confirmation (web UI)
+
+- Precondition: As 13-1252A with one active worker `runner-a`.
+- Action: Press Pause, then Resume. Press Revoke, then Cancel. Press Revoke, then Confirm revoke.
+- Expected result: Pause calls `server.workers.pause` and the chip reads `paused`; Resume calls `server.workers.resume` and it reads `active`. Revoke only asks ("Revoke runner-a? It stops at once and its credential cannot be used again.") and makes no call; Cancel makes no call. Confirm revoke calls `server.workers.revoke` and the chip reads `revoked`.
+- Test: `packages/agent-app/tests/server-admin-ui-1252-dom.tsx::Workers panel: pause and resume act at once; revoke asks first and Cancel changes nothing`
+- Environment: Renderer DOM test on linkedom with a stubbed bridge that keeps worker state.
+- Known gaps: A revoke does not end a ticket the worker already holds: its lease runs out by itself and the ticket then shows `needs-input` (13-1251A).
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1252d"></a>
+#### MUS-SPEC-13-1252D: Settings › Server: no PostgreSQL task storage (web UI)
+
+- Precondition: As 13-1252A, but the server answers `server.workers.list` with 409 `unsupported` ("Workers need PostgreSQL task storage.").
+- Action: Open Settings › Server as the owner.
+- Expected result: The Workers section says "Workers run hosted tickets and need PostgreSQL task storage. This server does not have it yet."; it shows no alert and no Create worker form.
+- Test: `packages/agent-app/tests/server-admin-ui-1252-dom.tsx::Workers panel: a server without PostgreSQL task storage says so plainly instead of showing an error`
+- Environment: Renderer DOM test on linkedom with a stubbed bridge.
+- Known gaps: The page cannot start PostgreSQL storage; that is a server setting.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1253a"></a>
+#### MUS-SPEC-13-1253A: Settings › Server: section jump list (web UI)
+
+- Precondition: As 13-1252A.
+- Action: Open Settings › Server as the owner and as a member.
+- Expected result: The owner has a `Server sections` navigation with links, in this order: People, Invites, Project access, Workers, Remote agents, Usage, Channels, Audit, Memory. Each link points at a section that exists on the page. The member has no such navigation.
+- Test: `packages/agent-app/tests/server-admin-ui-1252-dom.tsx::Server page: a jump list reaches every section; members do not get one`
+- Environment: Renderer DOM test on linkedom with a stubbed bridge.
+- Known gaps: The list scrolls the page; it does not highlight the section in view.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1253b"></a>
+#### MUS-SPEC-13-1253B: Settings › Server: Add a person is an invite link (web UI)
+
+- Precondition: As 13-1252A.
+- Action: Open Settings › Server as the owner.
+- Expected result: The Invites section is headed "Add a person: create an invite link" and has Create link. The only password fields on the page are the person's own Current password and New password.
+- Test: `packages/agent-app/tests/server-admin-ui-1252-dom.tsx::Server page: adding a person is an invite link, and no screen creates a password for someone else`
+- Environment: Renderer DOM test on linkedom with a stubbed bridge.
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1253c"></a>
+#### MUS-SPEC-13-1253C: Settings › Server: Configure organisation memory (web UI)
+
+- Precondition: As 13-1252A.
+- Action: Open Settings › Server as the owner and press Configure… in the Organisation memory section; open the page as a member.
+- Expected result: The owner's page has an Organisation memory section that names Hindsight; Configure… opens Settings on its Memory section. The member's page has no such section.
+- Test: `packages/agent-app/tests/server-admin-ui-1252-dom.tsx::Server page: organisation memory has a Configure link to Settings › Memory`
+- Environment: Renderer DOM test on linkedom with a stubbed bridge and the real app store.
+- Known gaps: The link only navigates; the memory engine itself is set in Settings › Memory.
+- Evidence: UNVERIFIED
