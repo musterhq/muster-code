@@ -29,7 +29,9 @@ const snapshot={projects:[{id:'p1',name:'Payroll',status:'in_progress',descripti
 const mount=async()=>{root.render(<TaskView taskId="t1" snapshot={snapshot as any} onOpenTask={()=>{}} onOpenAgent={()=>{}}/>);await delay(250);};
 const labels=()=>[...document.querySelectorAll('.ws-prop dt')].map(e=>e.textContent!.trim());
 
+import {check} from './dom-check.ts';
 // Spec: MUS-SPEC-13-1279A (docs/spec/clauses/13-muster-server.md#mus-spec-13-1279a)
+await check('a hosted ticket page hides Delegate, status editing, Labels, Goal and Services and says why a message is not sent; a desktop task keeps them',async()=>{
 await mount();
 assert.ok(!document.querySelector('.ws-delegate'),'a hosted ticket offers no Delegate');
 assert.ok(!labels().includes('Labels')&&!labels().includes('Goal'),'no Labels or Goal rows on a hosted ticket');
@@ -46,6 +48,6 @@ await mount();
 assert.ok(labels().includes('Labels')&&labels().includes('Goal'),'a desktop task keeps Labels and Goal');
 assert.equal(document.querySelector<HTMLSelectElement>('select[aria-label="Status"]')!.disabled,false);
 assert.ok([...document.querySelectorAll('[role="tab"]')].some(t=>/Services/.test(t.textContent!)),'a desktop task keeps Services');
+});
 root.unmount();
-console.log('hosted-ticket-controls-1279: ok');
 process.exit(0);
