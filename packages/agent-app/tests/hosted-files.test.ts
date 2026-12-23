@@ -89,3 +89,22 @@ test('a download never replaces a file in Downloads: report.pdf, report (1).pdf,
   assert.equal(await uniqueDownloadPath(dir,'notes'),join(dir,'notes (1)'));
   assert.equal(await uniqueDownloadPath(dir,'../../evil.sh'),join(dir,'evil.sh'),'a name with a path keeps only its last part');
 });
+
+// Spec: MUS-SPEC-13-1276H (docs/spec/clauses/13-muster-server.md#mus-spec-13-1276h)
+test('paperclip.file.remove asks the server to remove that file with this sign-in, and says a refusal in plain words',async t=>{
+  const asked:{command?:string;input?:{id?:string};authorization?:string}[]=[];
+  const fetch=(async(input:string,init:RequestInit={})=>{
+    const url=new URL(input),body=init.body?JSON.parse(String(init.body)):{};
+    if(url.pathname!=='/rpc')return new Response(JSON.stringify({ok:true,value:{server:{name:'Acme',version:'0.2.10'}}}),{status:200});
+    asked.push({command:body.command,input:body.input,authorization:(init.headers as Record<string,string>).authorization});
+    if(body.input.id===GONE)return new Response(JSON.stringify({ok:false,error:'File not found.',code:'not-found'}),{status:404});
+    return new Response(JSON.stringify({ok:true,value:{id:body.input.id,name:'report.csv',state:'removed',sha256:SHA}}),{status:200});
+  }) as never;
+  const backend=new MusterServerBackend({baseUrl:BASE,token:'mst_token'},{fetch});
+  assert.deepEqual(await backend.hostedFileRemove(ID),{id:ID,name:'report.csv',state:'removed'},'only the id, name and state come back');
+  assert.deepEqual(asked,[{command:'server.output.remove',input:{id:ID},authorization:'Bearer mst_token'}]);
+  await assert.rejects(backend.hostedFileRemove(GONE),/not on the server, or you may not change its project/);
+  await assert.rejects(backend.hostedFileRemove('../../x'),/not on the server/);
+  assert.equal(asked.length,2,'a path-shaped id never reaches the server');
+  t.diagnostic('ok');
+});

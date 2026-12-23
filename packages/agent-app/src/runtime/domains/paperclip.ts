@@ -1162,6 +1162,14 @@ export function createPaperclipDomain(context: DomainContext, options: Paperclip
         const path = await storeOutput(outputCache(), `hosted:${input.id}`, first, file.bytes, HOSTED_FILE_BYTES);
         return { kind: 'cached' as const, id: input.id, name: first, path, mime, size: file.bytes.byteLength };
       },
+      'paperclip.file.remove': async input => {
+        if (typeof input.id !== 'string' || !/^[0-9a-f-]{36}$/.test(input.id)) throw new Error('Unknown file.');
+        const c = api();
+        if (!c.hostedFileRemove) throw new Error('This server keeps no worker files.');
+        const removed = await c.hostedFileRemove(input.id);
+        queueEmit(['tasks']);
+        return removed;
+      },
       'paperclip.attachment.image': async input => {
         // Only an image on the connected server's own attachment route is fetched, and with this connection's own sign-in (an attachment needs it).
         const src = typeof input.src === 'string' ? input.src.trim() : '';
