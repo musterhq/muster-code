@@ -8,7 +8,7 @@ import { randomUUID } from 'node:crypto';
 import type { Snapshot } from '../../agent-app/src/shared/protocol.ts';
 import { accessView, authorizeResource, canAccess, canSeeChat, canSeeProject, canWriteProject, filterOutput, indirectLookup, personalizeInput, plainId, PERSONAL_IDS, type AccessView } from './access.ts';
 import type { Accounts, Principal } from './auth/accounts.ts';
-import { AuthError, publicUser, RANK } from './auth/accounts.ts';
+import { AuthError, isPerson, publicUser, RANK } from './auth/accounts.ts';
 import type { AuditLog } from './audit.ts';
 import { costReport, ownCostReport } from './cost.ts';
 import { buildReadiness } from './readiness.ts';
@@ -414,7 +414,7 @@ async function serverCommand(ctx: RpcContext, principal: Principal, command: str
         try { return await policy.set(user, { ...(i.mode !== undefined ? { mode: i.mode } : {}), ...(i.rules !== undefined ? { rules: i.rules } : {}) }); }
         catch (error) { if (error instanceof PolicyInputError) throw new PolicyError(error.message, 400, 'bad-input'); throw error; }
       }
-      case 'server.me': return { user: publicUser(user), server: { version: ctx.version, name: ctx.orgName() }, via: principal.via };
+      case 'server.me': return { user: publicUser(user), server: { version: ctx.version, name: ctx.orgName() }, via: principal.via, person: isPerson(principal) };
       case 'server.assistants.list': {
         if (!ctx.runtime?.running) return { assistants: [] };
         const view = await viewFor(ctx, user), snapshot = ctx.runtime.cachedSnapshot();

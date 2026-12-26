@@ -334,6 +334,15 @@ Boundaries:
 | [MUS-SPEC-13-1310Z](13-muster-server.md#mus-spec-13-1310z) | In the web app the browser's Back and Forward walk the app's own locations. | [`In the web app the browser’s Back and Forward walk the app’s own locations, one history with the in-app arrows, and a reload keeps the place`](../../../packages/agent-app/tests/web-history-1310.test.ts) |
 | [MUS-SPEC-13-1311A](13-muster-server.md#mus-spec-13-1311a) | One change to a project reaches every part of the screen with one read. | [`one change reaches every part of the screen that shows the project, with one read`](../../../packages/agent-app/tests/project-work-shared-1310-dom.tsx) |
 | [MUS-SPEC-13-1311B](13-muster-server.md#mus-spec-13-1311b) | A burst of changes during a slow read costs one more read. | [`a burst of changes during a slow read costs one more read and ends on the newest board`](../../../packages/agent-app/tests/project-work-shared-1310-dom.tsx) |
+| [MUS-SPEC-13-1311C](13-muster-server.md#mus-spec-13-1311c) | The whole project conversation works from the phone. | [`from a phone a person asks the lead, applies its plan, approves every ticket and reads the result`](../../../packages/server/tests/hosted-phone-1311.test.ts) |
+| [MUS-SPEC-13-1311D](13-muster-server.md#mus-spec-13-1311d) | A phone sign-in decides as its person and no other token does. | [`a phone sign-in decides as its person, and every other token, a viewer and the one who did the work are refused`](../../../packages/server/tests/hosted-phone-1311.test.ts) |
+| [MUS-SPEC-13-1311E](13-muster-server.md#mus-spec-13-1311e) | A disagreement is decided on the phone with a reason, and only after it was shown. | [`where tickets disagree the phone shows both values, needs a reason, and never signs for a disagreement the person did not see`](../../../packages/server/tests/hosted-phone-1311.test.ts) |
+| [MUS-SPEC-13-1311F](13-muster-server.md#mus-spec-13-1311f) | A failed lead is said, and a lost answer never doubles a request. | [`a lead without credit is said on the phone, and sending the same words after a lost answer asks the lead once`](../../../packages/server/tests/hosted-phone-1311.test.ts) |
+| [MUS-SPEC-13-1311G](13-muster-server.md#mus-spec-13-1311g) | An existing database is upgraded for phone sign-ins without a new schema version. | [`an existing database learns about phone sign-ins on start, keeps its tokens, and still opens on the version before`](../../../packages/server/tests/hosted-phone-1311.test.ts) |
+| [MUS-SPEC-13-1311H](13-muster-server.md#mus-spec-13-1311h) | The phone shows the plan and only offers what the person may do. | [`the plan shows what each ticket is, who does it and when, and is decided once by the people who may`](../../../packages/mobile/tests/workspace-lead-1311.test.tsx) |
+| [MUS-SPEC-13-1311I](13-muster-server.md#mus-spec-13-1311i) | The phone follows the lead's answer without a pull to refresh. | [`while the lead answers the phone says so and looks again, a failure is said, and a project without a lead shows none of it`](../../../packages/mobile/tests/workspace-lead-1311.test.tsx) |
+| [MUS-SPEC-13-1311J](13-muster-server.md#mus-spec-13-1311j) | A refused action is not the end of access. | [`a refusal keeps the person where they are and says why, and only a lost workspace ends the screen`](../../../packages/mobile/tests/workspace-lead-1311.test.tsx) |
+| [MUS-SPEC-13-1311K](13-muster-server.md#mus-spec-13-1311k) | The phone's review names both values of a disagreement. | [`a ticket others contradict shows both values and cannot be approved without a reason`](../../../packages/mobile/tests/workspace-lead-1311.test.tsx) |
 | [MUS-SPEC-13-1278B](13-muster-server.md#mus-spec-13-1278b) | When a worker claims, acknowledges, attaches a file to or completes a ticket, a person with the live events socket open hears a projectChanged for that ticket, with ids only. | [`a worker claiming, acknowledging, attaching to and completing a ticket pushes a projectChanged to a person on the live socket`](../../../packages/server/tests/worker-live-events-1278.test.ts) |
 | [MUS-SPEC-13-1258A](13-muster-server.md#mus-spec-13-1258a) | Settings › Server: an administrator can run a readiness check that reports runtime, storage, owner, HTTPS, audit log, tool rules, channels, workers and backups, each as ok, warn or fail with a plain sentence. | [`Readiness: an administrator gets one ok, warn or fail line for runtime, storage, owner, HTTPS, audit log, tool rules, channels, workers and backups`](../../../packages/server/tests/readiness-1258.test.ts) |
 | [MUS-SPEC-13-1258B](13-muster-server.md#mus-spec-13-1258b) | Members and viewers cannot run the readiness check. | [`Readiness: members and viewers are refused`](../../../packages/server/tests/readiness-1258.test.ts) |
@@ -4321,6 +4330,105 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Expected result: The screen ends on the newest board after at most two reads.
 - Test: `packages/agent-app/tests/project-work-shared-1310-dom.tsx::a burst of changes during a slow read costs one more read and ends on the newest board`
 - Environment: linkedom with the server bridge stubbed.
+- Known gaps: None.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1311c"></a>
+#### MUS-SPEC-13-1311C: The whole project conversation works from the phone
+
+- Precondition: A PostgreSQL project with two workers, a checker, and its owner signed in on a phone.
+- Action: Send a request, apply the plan, let the workers hand in, approve each ticket, then ask for the result.
+- Expected result: The phone says the lead is answering, then shows its reply and the plan as rows; nothing exists before it is applied; the tickets waiting for the person are counted and listed; the check receives the approved values; every ticket records the person who approved it.
+- Test: `packages/server/tests/hosted-phone-1311.test.ts::from a phone a person asks the lead, applies its plan, approves every ticket and reads the result`
+- Environment: Real PostgreSQL, HTTP sign-in and worker gateway, and the phone's real client running in Node. SIMULATED: the lead's replies and the workers' results.
+- Known gaps: The screen is not part of this test, and it was not run on a real phone.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1311d"></a>
+#### MUS-SPEC-13-1311D: A phone sign-in decides as its person and no other token does
+
+- Precondition: Phones signed in as the owner, an editor and a viewer, a command-line token and a token from Settings.
+- Action: Apply a plan and approve tickets with each of them, including a ticket the person did themselves.
+- Expected result: Only the owner's phone applies the plan; a phone approves what its person may approve; the viewer, the two other tokens and the person who did the work are refused; nobody can make a phone sign-in for someone else; signing out ends it.
+- Test: `packages/server/tests/hosted-phone-1311.test.ts::a phone sign-in decides as its person, and every other token, a viewer and the one who did the work are refused`
+- Environment: Real PostgreSQL, HTTP sign-in and worker gateway, and the phone's real client running in Node. SIMULATED: the lead's replies and the workers' results.
+- Known gaps: A desktop app signed in through the browser holds a token without the phone mark, so by the same rule it is refused. That was not tested.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1311e"></a>
+#### MUS-SPEC-13-1311E: A disagreement is decided on the phone with a reason, and only after it was shown
+
+- Precondition: Two tickets that report a different value for the same source and key, the second one handed in after the first was opened.
+- Action: Approve with what was shown before, then reload, then approve without and with a reason.
+- Expected result: The first try asks to look again; the reload names both values; an approval without a reason is refused; with one, the note holds the value and the reason on one line and the other ticket stays open.
+- Test: `packages/server/tests/hosted-phone-1311.test.ts::where tickets disagree the phone shows both values, needs a reason, and never signs for a disagreement the person did not see`
+- Environment: Real PostgreSQL, HTTP sign-in and worker gateway, and the phone's real client running in Node. SIMULATED: the lead's replies and the workers' results.
+- Known gaps: None.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1311f"></a>
+#### MUS-SPEC-13-1311F: A failed lead is said, and a lost answer never doubles a request
+
+- Precondition: A lead whose model has no credit, and a connection that drops after the server took a message.
+- Action: Send a request, then send the same words again after the drop.
+- Expected result: The phone shows why there is no answer; the second send reaches the same message, so the lead is asked once; after a confirmed send the same words are a new message.
+- Test: `packages/server/tests/hosted-phone-1311.test.ts::a lead without credit is said on the phone, and sending the same words after a lost answer asks the lead once`
+- Environment: Real PostgreSQL, HTTP sign-in and worker gateway, and the phone's real client running in Node. SIMULATED: the lead's replies and the workers' results.
+- Known gaps: The memory of an unconfirmed message is lost when the app is closed.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1311g"></a>
+#### MUS-SPEC-13-1311G: An existing database is upgraded for phone sign-ins without a new schema version
+
+- Precondition: A SQLite and a PostgreSQL database without the new column, each with a token.
+- Action: Start the server twice, then write a token the way the version before does.
+- Expected result: The token is still there and is not a phone's; a phone sign-in is stored; the schema version is unchanged; the older write still works.
+- Test: `packages/server/tests/hosted-phone-1311.test.ts::an existing database learns about phone sign-ins on start, keeps its tokens, and still opens on the version before`
+- Environment: Real SQLite file and real PostgreSQL.
+- Known gaps: The version before was not run; its insert statement was.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1311h"></a>
+#### MUS-SPEC-13-1311H: The phone shows the plan and only offers what the person may do
+
+- Precondition: A waiting plan seen by the project's owner, an editor and a viewer.
+- Action: Read it, tap Apply plan twice, and open it in the other two roles.
+- Expected result: Each row names the ticket, who does it and what it waits for; one decision is sent; the editor can only dismiss and the viewer has no button, and both read who can apply it.
+- Test: `packages/mobile/tests/workspace-lead-1311.test.tsx::the plan shows what each ticket is, who does it and when, and is decided once by the people who may`
+- Environment: Jest with the phone client mocked.
+- Known gaps: None.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1311i"></a>
+#### MUS-SPEC-13-1311I: The phone follows the lead's answer without a pull to refresh
+
+- Precondition: A lead that is answering, one that failed, and a project whose work is not on the shared server.
+- Action: Open each and wait.
+- Expected result: The answer appears by itself and the extra reads then stop; the failure is said in words; the last project shows no lead.
+- Test: `packages/mobile/tests/workspace-lead-1311.test.tsx::while the lead answers the phone says so and looks again, a failure is said, and a project without a lead shows none of it`
+- Environment: Jest with the phone client mocked.
+- Known gaps: None.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1311j"></a>
+#### MUS-SPEC-13-1311J: A refused action is not the end of access
+
+- Precondition: A person who is still in the workspace, and then is not.
+- Action: Let the server refuse an approval and a plan, then remove the person and send a request.
+- Expected result: Both refusals are shown in the server's words and the tickets stay; after the removal the screen ends. A phone that signed in before the change is told to sign in again.
+- Test: `packages/mobile/tests/workspace-lead-1311.test.tsx::a refusal keeps the person where they are and says why, and only a lost workspace ends the screen`
+- Environment: Jest with the phone client mocked.
+- Known gaps: None.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1311k"></a>
+#### MUS-SPEC-13-1311K: The phone's review names both values of a disagreement
+
+- Precondition: A ticket in review that another ticket contradicts.
+- Action: Try to approve, write a reason, then approve.
+- Expected result: Approve is off until there is a reason, and the decision carries it.
+- Test: `packages/mobile/tests/workspace-lead-1311.test.tsx::a ticket others contradict shows both values and cannot be approved without a reason`
+- Environment: Jest with the phone client mocked.
 - Known gaps: None.
 - Evidence: UNVERIFIED
 

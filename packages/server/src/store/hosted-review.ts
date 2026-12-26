@@ -4,7 +4,7 @@ import type { ProjectTaskView } from '../../../agent-app/src/shared/domains/proj
 import type { StageConflict, StageDecision, TaskGovernanceRead, TaskStageState } from '../../../agent-app/src/shared/domains/project-governance-protocol.ts';
 import { CHANGES_MARKER as MARKER, currentEvidence, runFailure } from '../../../agent-app/src/shared/run-result.ts';
 import { PolicyError } from '../policy.ts';
-import type { Principal } from '../auth/accounts.ts';
+import { isPerson, type Principal } from '../auth/accounts.ts';
 import type { TaskConflict } from './task-conflicts.ts';
 
 /**
@@ -22,14 +22,14 @@ export async function reviewRead(db: PoolClient, scope: Scope, principal: Princi
   canWrite: () => Promise<boolean>, load: () => Promise<ProjectTaskView>) {
   const actor = principal.user.id;
   const standing = async (task: ProjectTaskView): Promise<Standing> => {
-    if (principal.via !== 'session' || task.state !== 'review') return 'closed';
+    if (!isPerson(principal) || task.state !== 'review') return 'closed';
     const held = (await db.query('SELECT actor,completed FROM hosted_task_leases WHERE org_id=$1 AND project_id=$2 AND task_id=$3', [...scope, task.id])).rows[0];
     return !held?.completed ? 'closed' : !await canWrite() ? 'view-only' : held.actor === actor ? 'own-work' : 'may-decide';
   };
   if (command === 'project.tasks.reviewList') {
     const rows = (await db.query(`SELECT l.record FROM (SELECT DISTINCT ON (task_id) record FROM hosted_task_history WHERE org_id=$1 AND project_id=$2 ORDER BY task_id,revision DESC) l
       WHERE l.record->>'state'='review' ORDER BY l.record->>'updatedAt' DESC LIMIT 200`, scope)).rows.map(r => r.record as ProjectTaskView);
-    if (principal.via !== 'session' || !rows.length || !await canWrite()) return { items: [] };
+    if (!isPerson(principal) || !rows.length || !await canWrite()) return { items: [] };
     const done = new Set((await db.query('SELECT task_id FROM hosted_task_leases WHERE org_id=$1 AND project_id=$2 AND completed AND actor<>$3', [...scope, actor])).rows.map(r => r.task_id));
     return { items: rows.filter(t => done.has(t.id)).map(t => ({ id: `review:${t.id}:${t.revision}`, kind: 'review' as const, title: t.title, why: runFailure(t.evidence) ? 'Did not finish: send it back to try again' : 'Ready for your review',
       severity: runFailure(t.evidence) ? 'high' as const : 'medium' as const, at: t.updatedAt, taskId: t.id, agentId: null, area: 'tasks' })) };
@@ -43,7 +43,7 @@ export async function reviewRead(db: PoolClient, scope: Scope, principal: Princi
 
 /** Where a person stands on a ticket's review: `closed` when there is nothing to decide. */
 export type Standing = 'may-decide' | 'view-only' | 'own-work' | 'closed';
-export type ReviewRead = { task: ProjectTaskView; eligible: boolean; standing: Standing; decisions: { by: string; at: string; note: string }[] };
+export type ReviewRead = { task: ProjectTaskView; eligible: boolean; standing: Standing; decisions: { by: string; at: string; note: string }[]; conflicts?: StageConflict[] };
 
 /** One time evidence was added to a ticket: a worker's finished attempt, or a person's note. `leaseId` names the attempt; `worker` is null for a person.
  *  `carried` is evidence the ticket already had when the project moved here: the row's actor moved it and did not write it, so nobody is named. */
@@ -65,6 +65,12 @@ export async function handIns(db: PoolClient, scope: Scope, task: ProjectTaskVie
     at: String(r.at), actor: String(r.actor), carried, worker: r.worker_id && !carried ? { id: r.worker_id, name: r.worker } : null, person: r.worker_id || carried ? null : r.person ?? null, entries: task.evidence.slice(r.since, r.upto) }; }) };
 }
 
+/** What this ticket found and other tickets contradict, with the titles of the tickets that do. */
+export const disagreements = (task: ProjectTaskView, conflicts: readonly TaskConflict[], ticket: (id: string) => string): StageConflict[] => conflicts.flatMap(c => {
+  const mine = c.values.find(v => v.taskIds.includes(task.id));
+  return mine ? [{ source: c.source, key: c.key, value: mine.value, others: c.values.filter(v => v !== mine).map(v => ({ value: v.value, tickets: v.taskIds.map(ticket) })) }] : [];
+});
+
 /** What the ticket page shows of a review: the same decision a phone is offered, or why this person is not offered it, and the approval once it is given. */
 export function pageStage(read: ReviewRead, conflicts: readonly TaskConflict[], ticket: (id: string) => string, reviewer: string | null): TaskStageState | null {
   const { task, standing } = read;
@@ -73,12 +79,8 @@ export function pageStage(read: ReviewRead, conflicts: readonly TaskConflict[], 
     return { ...stageOf(read, 'approved')!, approverName: reviewer ?? 'a reviewer', updatedAt: verifiedAt, feedback: !notes || notes === 'Approved.' ? null : notes };
   }
   if (standing === 'closed') return null;
-  const disagree: StageConflict[] = conflicts.flatMap(c => {
-    const mine = c.values.find(v => v.taskIds.includes(task.id));
-    return mine ? [{ source: c.source, key: c.key, value: mine.value, others: c.values.filter(v => v !== mine).map(v => ({ value: v.value, tickets: v.taskIds.map(ticket) })) }] : [];
-  });
-  const stage = stageOf({ ...read, eligible: true })!;
-  return { ...stage, ...(disagree.length ? { conflicts: disagree } : {}), ...(standing === 'may-decide' ? {} : standing === 'own-work'
+  const stage = stageOf({ ...read, eligible: true, conflicts: disagreements(task, conflicts, ticket) })!;
+  return { ...stage, ...(standing === 'may-decide' ? {} : standing === 'own-work'
     ? { approverName: 'someone else', locked: 'You did this work, so someone else has to check it.' }
     : { approverName: 'someone with edit access', locked: 'You have view-only access to this project, so someone who can edit it decides.' }) };
 }
@@ -92,7 +94,7 @@ export function stageOf(read: ReviewRead, status: TaskStageState['status'] = 'aw
   if (status === 'awaiting' && !read.eligible) return null;
   const log = history(read), problem = status === 'awaiting' ? runFailure(read.task.evidence) : null;
   return { taskId: read.task.id, stage: 0, stages: 1, round: log.length, status, kind: 'review', approver: { kind: 'user' }, approverName: 'You', reviewChatId: null,
-    history: log, updatedAt: read.task.updatedAt, feedback: status === 'changes_requested' ? log.at(-1)?.note ?? null : null, reviewedRevision: read.task.revision, ...(problem ? { problem } : {}) };
+    history: log, updatedAt: read.task.updatedAt, feedback: status === 'changes_requested' ? log.at(-1)?.note ?? null : null, reviewedRevision: read.task.revision, ...(problem ? { problem } : {}), ...(status === 'awaiting' && read.conflicts?.length ? { conflicts: read.conflicts } : {}) };
 }
 
 export const govRead = (read: ReviewRead): TaskGovernanceRead => ({ stage: stageOf(read), policy: null, effectivePolicy: null, hold: null, hidden: false, runs: [], monitor: null,

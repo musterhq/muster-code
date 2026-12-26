@@ -22,7 +22,7 @@ import { cluster, inProcess, until } from './worker-harness.ts';
 export const PASSWORD = 'correct horse battery';
 const freePort = () => new Promise<number>(ok => { const l = createServer(); l.listen(0, '127.0.0.1', () => { const { port } = l.address() as { port: number }; l.close(() => ok(port)); }); });
 /** Everything sent to the model for one turn: instructions, the project's context, the board and the message. */
-export type Say = (told: string) => string;
+export type Say = (told: string) => string | Promise<string>;
 export interface Who { cookie: string; csrf: string }
 
 /** `ui`: serve the built web UI from these directories instead of an empty page, for a test that opens it in a browser. */
@@ -48,7 +48,7 @@ export async function leadServer(t: Pick<TestContext, 'after'>, ui?: { web: stri
       const seen = `${input.developerInstructions ?? ''}\n${input.prompt}`; told.push(seen);
       input.onTurnAccepted?.({ threadId: `thr-${input.chat.id}`, turnId: `turn-${told.length}`, dispatchState: 'dispatched' });
       // A `say` that throws is a model that answered with an error (no credit, a rate limit), as a provider reports it.
-      try { return { status: 'completed' as const, finalMessage: say(seen), dispatchState: 'dispatched' as const }; }
+      try { return { status: 'completed' as const, finalMessage: await say(seen), dispatchState: 'dispatched' as const }; }
       catch (error) { return { status: 'failed' as const, finalMessage: '', errorMessage: (error as Error).message, dispatchState: 'dispatched' as const }; }
     },
   };

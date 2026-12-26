@@ -47,13 +47,16 @@ export function planSummary(rows: readonly PlanRow[], others: number, noun: stri
   return [rows.length ? n(rows.length, noun) : '', now > 1 ? `${now} can start at the same time` : '', checks ? n(checks, 'independent check') : '', others ? n(others, 'other change') : ''].filter(Boolean).join(', ');
 }
 
+/** "Finding: PO-118 | ordered quantity = 50" as a person reads it: "PO-118: ordered quantity 50". Any other line is returned as it is. */
+export const plainFinding = (line: string): string => {
+  const m = /^Finding:\s*(.+?)\s*\|\s*(.+?)\s*=\s*(.+)$/.exec(line);
+  return m ? `${m[1]}: ${m[2]} ${m[3]}` : line.replace(/^Finding:\s*/, '');
+};
+
 /** What a ticket handed in, shortest useful form: its findings, or else the first thing it reported. Lines the worker adds itself say nothing. */
 export function handedIn(t: Pick<ProjectTaskView, 'evidence'>, max = 3): {lines: string[]; more: number} {
   const said = currentEvidence(t.evidence).map(e => e.replace(/\s+/g, ' ').trim()).filter(e => e && !/^The command exited normally\.$/.test(e));
-  const found = said.filter(e => e.startsWith('Finding:')).map(e => {
-    const m = /^Finding:\s*(.+?)\s*\|\s*(.+?)\s*=\s*(.+)$/.exec(e);
-    return m ? `${m[1]}: ${m[2]} ${m[3]}` : e.slice(8).trim();
-  });
+  const found = said.filter(e => e.startsWith('Finding:')).map(plainFinding);
   const all = found.length ? found : said.slice(0, 1);
   return {lines: all.slice(0, max).map(l => short(l, 220)), more: Math.max(0, all.length - max)};
 }

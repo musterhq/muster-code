@@ -2,6 +2,8 @@ import * as SecureStore from 'expo-secure-store';
 import {hostedInvite,hostedWorkspaceOrigin} from './hosted-workspace';
 import type {MobileMethods,MobilePullReview} from './shared';
 import {keyPrefixOf} from '../../agent-app/src/shared/domains/project-team-protocol.ts';
+import {resolutionNote} from '../../agent-app/src/shared/run-result.ts';
+import {plainFinding,planRows,planSummary,type PlanRow} from '../../agent-app/src/renderer/leadPlan.ts';
 
 const SESSION_KEY='muster.hostedAssistant.session.v1';
 export interface HostedAssistant {id:string;title:string;assistant?:true;status?:string;updatedAt?:string;model?:string;providerId?:string;folderId?:string;assistantAvatar?:string}
@@ -52,7 +54,7 @@ async function current(){
 }
 export async function signIn(origin:string,username:string,password:string):Promise<void>{
   const base=originOf(origin), old=await current();
-  const result=await request<{token:string}>(base,'/api/auth/token',{method:'POST',body:JSON.stringify({username,password,name:'Muster mobile assistant',ttl:'90d'})});
+  const result=await request<{token:string}>(base,'/api/auth/token',{method:'POST',body:JSON.stringify({username,password,name:'Muster mobile assistant',ttl:'90d',device:'phone'})});
   if(!result.token)throw Error('Hosted server did not return a token.');
   await secure.setItemAsync(SESSION_KEY,JSON.stringify({origin:base,token:result.token}));session={origin:base,token:result.token};sessionChanged();
   if(old&&old.token!==result.token)await revoke(old);
@@ -134,14 +136,17 @@ export async function reviewHostedPull(chatId:string,repo:string,number:number):
 /** Team workspaces (#1078). A workspace is a server project. Every call is an existing command, scoped to one project id, and the
  *  server re-checks the signed-in person's access each time; nothing here widens what the server allows. */
 export type WorkspaceRole='owner'|'editor'|'viewer';
-export interface Workspace {id:string;name:string;role:WorkspaceRole;waiting?:number}
+/** `signInAgain`: this phone signed in before its sign-in counted as the person, so a shared server will not take decisions from it. */
+export interface Workspace {id:string;name:string;role:WorkspaceRole;waiting?:number;signInAgain?:true}
 /** `id` is the server's ticket id, passed through untouched (deep links, decisions and alerts use it). `key` is the human name, PREFIX-number,
  *  built the way the desktop board, the CLI and insight build it; absent until the server has numbered the ticket. */
 export interface WorkspaceTicket {id:string;key?:string;title:string;state:string;revision:number;updatedAt:string;needsYou?:boolean;
   /** What was asked for, who holds the ticket and what it waits on: the server's own fields, bounded. Absent when the server did not send them. */
   acceptance?:string;owner?:'agent'|'user';dependencies?:string[]}
+export interface WorkspaceConflict {source:string;key:string;value:string;others:{value:string;tickets:string[]}[]}
 export interface WorkspaceReview {
-  review?:{stage:number;stages:number;kind:'review'|'approval';approver:string;freshness:string;feedback?:string;lastDecision?:string;/** Why the run did not finish: it can only be tried again. */problem?:string};
+  review?:{stage:number;stages:number;kind:'review'|'approval';approver:string;freshness:string;feedback?:string;lastDecision?:string;/** Why the run did not finish: it can only be tried again. */problem?:string;
+    /** What other tickets report differently. Approving keeps this ticket's value and needs a reason. */conflicts?:WorkspaceConflict[]};
   evidence:{summary:string[];files:{path:string;status:string}[];tests:number};
 }
 const PROJECT_ID=/^[A-Za-z0-9_-]{1,128}$/;
@@ -150,18 +155,21 @@ async function rpc<T>(command:string,input:unknown):Promise<T>{
   return request<T>(s.origin,'/rpc',{method:'POST',body:JSON.stringify({command,input})},s.token);
 }
 const scoped=(projectId:string,taskId?:string)=>{if(!PROJECT_ID.test(projectId)||(taskId!==undefined&&!PROJECT_ID.test(taskId)))throw new Error('Invalid workspace.');};
-const freshnessOf=(stage:any)=>[stage.updatedAt,stage.stage,stage.round,stage.status,stage.history?.length??0].join('|');
+// What other tickets report is part of what was shown: a note must never become the reason for a disagreement the person did not see.
+const freshnessOf=(stage:any)=>[stage.updatedAt,stage.stage,stage.round,stage.status,stage.history?.length??0,...(stage.conflicts?.length?[JSON.stringify(stage.conflicts)]:[])].join('|');
 /** The server's own answer about this person: org role from server.me, project role from server.projects.mine. Anything
  *  missing or unrecognised is no access, and a viewer anywhere is a viewer here. */
-async function access():Promise<{role:(id:string)=>WorkspaceRole|null;projects:Array<{id:string;name:string;role:WorkspaceRole}>}>{
+async function access():Promise<{role:(id:string)=>WorkspaceRole|null;/** May start what the lead proposed: the project's owner or an admin. */leads:(id:string)=>boolean;signInAgain:boolean;projects:Array<{id:string;name:string;role:WorkspaceRole}>}>{
   const [me,mine]=await Promise.all([rpc<any>('server.me',{}),rpc<any>('server.projects.mine',{})]);
   const u=me?.user;
   if(typeof u?.id!=='string'||!u.id.trim()||!['owner','admin','member','viewer'].includes(u.role)||
-    (u.status!==undefined&&u.status!=='active'))return {role:()=>null,projects:[]};
+    (u.status!==undefined&&u.status!=='active'))return {role:()=>null,leads:()=>false,signInAgain:false,projects:[]};
   const orgViewer=u.role==='viewer';
   const projects=(Array.isArray(mine)?mine:[]).filter(p=>typeof p?.id==='string'&&PROJECT_ID.test(p.id)&&(p.role==='owner'||p.role==='editor'||p.role==='viewer'))
     .slice(0,200).map(p=>({id:p.id as string,name:bounded(p.name,120),role:(orgViewer?'viewer':p.role) as WorkspaceRole}));
-  return {role:id=>projects.find(p=>p.id===id)?.role??null,projects};
+  const role=(id:string)=>projects.find(p=>p.id===id)?.role??null;
+  // Only an explicit no counts: an older server does not say.
+  return {role,leads:id=>role(id)==='owner'||(role(id)!==null&&(u.role==='owner'||u.role==='admin')),signInAgain:me.person===false,projects};
 }
 /** The person's current role in one workspace, or null when they no longer have access. Two calls, whatever the project count. */
 export async function workspaceRole(projectId:string):Promise<WorkspaceRole|null>{scoped(projectId);return (await access()).role(projectId);}
@@ -171,7 +179,7 @@ export async function workspaces():Promise<Workspace[]>{
   const waiting=new Map<string,number>();
   for(const item of Array.isArray(snapshot?.inbox)?snapshot.inbox:[])
     if(typeof item?.projectId==='string'&&(item.kind==='review'||item.kind==='approval'||item.kind==='question'))waiting.set(item.projectId,(waiting.get(item.projectId)??0)+1);
-  return acc.projects.slice(0,50).map(p=>({...p,...(snapshot?{waiting:waiting.get(p.id)??0}:{})}));
+  return acc.projects.slice(0,50).map(p=>({...p,...(snapshot?{waiting:waiting.get(p.id)??0}:{}),...(acc.signInAgain?{signInAgain:true as const}:{})}));
 }
 export async function workspaceTickets(projectId:string,workspaceName?:string):Promise<WorkspaceTicket[]>{
   scoped(projectId);
@@ -196,10 +204,12 @@ export async function workspaceReview(projectId:string,taskId:string):Promise<Wo
     for(const f of Array.isArray(receipt?.files)?receipt.files:[])if(files.length<200&&typeof f?.path==='string'&&!/^(?:\/|[A-Za-z]:)|\.\.|[\\\0]/.test(f.path))files.push({path:bounded(f.path,300),status:bounded(f.status,20)});
   }
   // A shared server keeps its tickets in PostgreSQL: the evidence is the ticket's current notes, at the revision the decision will name.
-  const notes=Array.isArray(detail?.evidence?.entries)?detail.evidence.entries.filter((e:unknown)=>typeof e==='string').slice(0,10).map((e:string)=>bounded(e,200)):[];
+  const notes=Array.isArray(detail?.evidence?.entries)?detail.evidence.entries.filter((e:unknown)=>typeof e==='string').slice(0,10).map((e:string)=>bounded(plainFinding(e),200)):[];
   const summary:string[]=[...notes];if(files.length)summary.push(files.length+(files.length===1?' file changed':' files changed'));if(tests)summary.push(tests+(tests===1?' check ran':' checks ran'));
+  const conflicts:WorkspaceConflict[]=(Array.isArray(stage?.conflicts)?stage.conflicts:[]).filter((x:any)=>typeof x?.source==='string'&&typeof x.key==='string'&&typeof x.value==='string').slice(0,20)
+    .map((x:any)=>({source:x.source,key:x.key,value:x.value,others:(Array.isArray(x.others)?x.others:[]).slice(0,10).map((o:any)=>({value:bounded(o?.value,200),tickets:(Array.isArray(o?.tickets)?o.tickets:[]).slice(0,5).map((t:unknown)=>bounded(t,200))}))}));
   return {review:mine?{stage:count(stage.stage,1000)+1,stages:count(stage.stages,1000),kind:stage.kind==='approval'?'approval':'review',approver:bounded(stage.approverName,80)||'You',freshness:freshnessOf(stage),
-    ...(typeof stage.problem==='string'&&stage.problem?{problem:bounded(stage.problem,300)}:{}),...(stage.feedback?{feedback:bounded(stage.feedback,500)}:{}),...(last?{lastDecision:bounded(last.by+' · '+(last.decision==='approved'?'Approved':'Changes requested')+(last.note?' · '+last.note:''),500)}:{})}:undefined,
+    ...(typeof stage.problem==='string'&&stage.problem?{problem:bounded(stage.problem,300)}:{}),...(stage.feedback?{feedback:bounded(stage.feedback,500)}:{}),...(conflicts.length?{conflicts}:{}),...(last?{lastDecision:bounded(last.by+' · '+(last.decision==='approved'?'Approved':'Changes requested')+(last.note?' · '+last.note:''),500)}:{})}:undefined,
     evidence:{summary,files,tests}};
 }
 /** The always-on agents (persistent computers) that work in a workspace: what each is doing now, when it wakes next and what it has cost today. Read only.
@@ -254,16 +264,68 @@ export async function decideWorkspaceReview(projectId:string,taskId:string,input
   if(role!=='owner'&&role!=='editor')throw new HostedClientError('Your access changed.',403,'auth');
   const gov=await rpc<any>('project.gov.task',{projectId,taskId}),stage=gov?.stage;
   if(!stage||freshnessOf(stage)!==input.freshness||stage.approver?.kind!=='user')throw new HostedClientError('This review changed.',409,'stale');
-  await rpc('project.tasks.decide',{projectId,id:taskId,decision:input.decision,note:input.note.trim().slice(0,4000),...(Number.isSafeInteger(stage.reviewedRevision)?{revision:stage.reviewedRevision}:{})});
+  // Where tickets disagree, an approval records that this ticket's value stands and why, in the words the server checks.
+  const said=input.decision==='approve'&&Array.isArray(stage.conflicts)&&stage.conflicts.length?resolutionNote(stage.conflicts,input.note):input.note.trim();
+  await rpc('project.tasks.decide',{projectId,id:taskId,decision:input.decision,note:said.slice(0,4000),...(Number.isSafeInteger(stage.reviewedRevision)?{revision:stage.reviewedRevision}:{})});
 }
-/** Describe a result; the server starts the work through its normal task path. */
+/** What the lead of a shared project last said, and the plan that waits for a decision. `null` for a project without one (its work is not kept on the shared server). */
+export interface WorkspaceLead {
+  canApply:boolean;
+  /** The newest message to the lead, and its answer without the plan's own code. `answering` until the turn has ended. */
+  ask:string|null;reply:string|null;answering:boolean;
+  /** Why the newest message got no answer, for example a model without credit. */
+  problem:string|null;
+  plan:{key:string;request:string|null;summary:string;rows:PlanRow[];otherChanges:number}|null;
+  /** More plans that wait, besides the newest. */
+  morePlans:number;
+  /** Why an applied plan would not start yet. */
+  held:'budget'|'paused'|null;
+}
+const leadWork=async(projectId:string):Promise<any|null>=>{
+  try{const w=await rpc<any>('project.work',{projectId,activityLimit:1});return w?.capacity?w:null;}
+  catch(failure){if((failure as HostedClientError)?.code==='unsupported')return null;throw failure;}
+};
+export async function workspaceLead(projectId:string):Promise<WorkspaceLead|null>{
+  scoped(projectId);
+  const [acc,work]=await Promise.all([access(),leadWork(projectId)]);
+  if(!work)return null;
+  const chatId=typeof work.coordinator?.chatId==='string'?work.coordinator.chatId as string:null;
+  const [timeline,snapshot]=chatId?await Promise.all([rpc<any>('chat.timeline',{id:chatId}),rpc<any>('app.snapshot',null)]):[null,null];
+  const items:any[]=Array.isArray(timeline?.items)?timeline.items:[],asked=items.map(i=>i?.kind).lastIndexOf('user');
+  const said=items.slice(asked+1).filter(i=>i?.kind==='assistant'&&typeof i.text==='string').at(-1);
+  const reply=said?bounded(said.text,12_000).replace(/```muster-tasks[\s\S]*?(?:```|$)/g,'').trim():'';
+  const failed=said?undefined:items.slice(asked+1).filter(i=>i?.kind==='notice'&&i.status==='failed'&&typeof i.text==='string').at(-1);
+  const status=(Array.isArray(snapshot?.chats)?snapshot.chats:[]).find((c:any)=>c?.id===chatId)?.status;
+  const open=(Array.isArray(work.coordinator?.proposals)?work.coordinator.proposals:[]).filter((p:any)=>p?.state==='pending'&&typeof p.key==='string'&&Array.isArray(p.ops)).sort((a:any,b:any)=>String(b.createdAt).localeCompare(String(a.createdAt)));
+  const newest=open[0],canApply=acc.leads(projectId),tasks:any[]=Array.isArray(work.tasks?.items)?work.tasks.items:[];
+  const name=(ref:string)=>{const seq=/^#?(\d{1,9})$/.exec(ref.trim())?.[1],t=tasks.find(x=>seq?x.seq===Number(seq):x.id===ref||(ref.length>=8&&String(x.id).startsWith(ref)));return t?`${t.seq?`#${t.seq} `:''}“${bounded(t.title,80)}”`:null;};
+  const rows=newest?planRows(newest.ops,{hosted:true,mine:canApply,name}):[],others=newest?newest.ops.filter((o:any)=>o?.op!=='create').length:0;
+  return {canApply,ask:asked>=0?bounded(items[asked].text,500)||null:null,reply:reply||null,answering:['running','stopping','queued','waiting','reconnecting'].includes(status),problem:failed?bounded(failed.text,500):null,
+    plan:newest?{key:newest.key,request:bounded(newest.request,300)||null,summary:planSummary(rows,others,'ticket'),rows,otherChanges:others}:null,morePlans:Math.max(0,open.length-1),
+    held:work.capacity.budget?.reached?'budget':work.capacity.runPaused?'paused':null};
+}
+/** Apply or dismiss a plan the person was shown. The server decides who may, and applies one plan once. */
+export async function decideLeadPlan(projectId:string,key:string,decision:'apply'|'dismiss'):Promise<void>{
+  scoped(projectId);
+  await rpc(`project.coordinator.${decision}`,{projectId,key});
+}
+const newRequestId=()=>`mobile-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+/** The message that could not be confirmed. Sending the same words again keeps its id, so a lost answer never becomes two requests to the lead. */
+let unconfirmed:{what:string;requestId:string}|null=null;
+/** Describe a result. On a shared project the lead gets it and proposes a plan; elsewhere the server starts the work through its normal task path. */
 export async function createWorkspaceRequest(projectId:string,text:string):Promise<void>{
   scoped(projectId);
   const body=text.trim().slice(0,3000);if(!body)throw new Error('Describe the result you want.');
   const role=await workspaceRole(projectId);
   if(role!=='owner'&&role!=='editor')throw new HostedClientError('Your access changed.',403,'auth');
+  if(await leadWork(projectId)){
+    const {chatId}=await rpc<{chatId:string}>('project.coordinator.start',{projectId}),what=JSON.stringify([projectId,chatId,body]);
+    if(unconfirmed?.what!==what)unconfirmed={what,requestId:newRequestId()};
+    await rpc('chat.send',{id:chatId,text:body,requestId:unconfirmed.requestId});
+    unconfirmed=null;return;
+  }
   const task=await rpc<{id:string;revision:number}>('project.tasks.create',{projectId,title:body.split('\n')[0]!.slice(0,80),acceptance:body,dependencies:[]});
-  await rpc('project.tasks.start',{projectId,id:task.id,revision:task.revision,requestId:`mobile-${Date.now()}-${Math.random().toString(36).slice(2)}`});
+  await rpc('project.tasks.start',{projectId,id:task.id,revision:task.revision,requestId:newRequestId()});
 }
 
 /** server.teamPolicy.get. Only the exact contract counts; a missing command, an older server or a failed read is no policy. */

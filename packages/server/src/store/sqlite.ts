@@ -26,6 +26,8 @@ export class SqliteServerStore extends SqlServerStore {
         if (!cols.includes('project_role')) this.db.exec('ALTER TABLE invites ADD COLUMN project_role TEXT');
         this.db.exec(markMigrated);
       }
+      // Not a new schema version: an older server ignores this column, so going back to one still works.
+      if (!this.db.prepare("SELECT name FROM pragma_table_info('api_tokens')").all().some(c => c.name === 'device')) this.db.exec('ALTER TABLE api_tokens ADD COLUMN device TEXT');
       this.db.exec(seedTeamPolicy);
       this.db.exec('CREATE INDEX IF NOT EXISTS chat_owners_user ON chat_owners(user_id)');
       this.db.exec('CREATE INDEX IF NOT EXISTS automation_owners_user ON automation_owners(user_id)');

@@ -3,9 +3,9 @@ import { randomUUID } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 import type { ProjectTaskView, TaskOwner } from '../../../agent-app/src/shared/domains/projects-protocol.ts';
 import { PolicyError } from '../policy.ts';
-import type { Principal } from '../auth/accounts.ts';
+import { isPerson, type Principal } from '../auth/accounts.ts';
 import { assertWorkerCommand, workerSchema } from './hosted-workers.ts';
-import { decisionInput, evidenceDetail, govRead, reviewRead, stageOf, type ReviewRead, handIns, pageStage, type TicketPage } from './hosted-review.ts';
+import { decisionInput, disagreements, evidenceDetail, govRead, reviewRead, stageOf, type ReviewRead, handIns, pageStage, type TicketPage } from './hosted-review.ts';
 import { blockers, conflictsAmong, currentFindings } from './task-conflicts.ts';
 import { CHANGES_MARKER, currentEvidence, runFailure } from '../../../agent-app/src/shared/run-result.ts';
 import { credential, dependencies, dispatchLease, lease, leaseSchema, type DispatchResult } from './task-leases.ts';
@@ -345,15 +345,25 @@ async function execute(db: PoolClient, scope: [string,string], principal: Princi
     return row.record;
   };
   if (command === 'project.tasks.list') return list(input);
-  if (command === 'project.tasks.reviewView' || command === 'project.tasks.reviewList')
-    return reviewRead(db,scope,principal,command,() => access(db,projectId,actor,true).then(() => true,() => false),get);
-  if (command === 'project.tasks.page') {
-    const view = await reviewRead(db,scope,principal,command,() => access(db,projectId,actor,true).then(() => true,() => false),get) as ReviewRead;
-    const conflicts = view.task.state==='review' ? await conflictsFor(view.task) : [], cited = [...new Set(conflicts.flatMap(c=>c.values.flatMap(v=>v.taskIds)))];
+  const judge = () => reviewRead(db,scope,principal,command,() => access(db,projectId,actor,true).then(() => true,() => false),get);
+  /** What other tickets report differently from this one, and the titles to name them by. */
+  const disputed = async (task: ProjectTaskView) => {
+    const conflicts = task.state==='review' ? await conflictsFor(task) : [], cited = [...new Set(conflicts.flatMap(c=>c.values.flatMap(v=>v.taskIds)))];
     const titles = new Map<string,string>(cited.length ? (await db.query(`SELECT h.task_id::text AS id,h.record->>'title' AS title FROM hosted_task_latest l JOIN hosted_task_history h USING(org_id,project_id,task_id,revision)
       WHERE l.org_id=$1 AND l.project_id=$2 AND l.task_id=ANY($3::uuid[])`,[...scope,cited])).rows.map(r=>[r.id as string,r.title as string]) : []);
+    return { conflicts, title: (id: string) => titles.get(id) ?? 'another ticket' };
+  };
+  if (command === 'project.tasks.reviewList') return judge();
+  if (command === 'project.tasks.reviewView') {
+    const view = await judge() as ReviewRead;
+    if (!view.eligible) return view;
+    const { conflicts, title } = await disputed(view.task);
+    return { ...view, conflicts: disagreements(view.task,conflicts,title) } satisfies ReviewRead;
+  }
+  if (command === 'project.tasks.page') {
+    const view = await judge() as ReviewRead, { conflicts, title } = await disputed(view.task);
     const by = view.task.verification?.reviewer, reviewer = by ? by===actor ? 'You' : (await db.query(`SELECT COALESCE(NULLIF(display_name,''),username) AS name FROM users WHERE id=$1`,[by])).rows[0]?.name ?? null : null;
-    return { ...await handIns(db,scope,view.task), stage: pageStage(view,conflicts,id=>titles.get(id) ?? 'another ticket',reviewer) } satisfies TicketPage;
+    return { ...await handIns(db,scope,view.task), stage: pageStage(view,conflicts,title,reviewer) } satisfies TicketPage;
   }
   if (command === 'project.tasks.get') {
     const task = await get();
@@ -430,7 +440,7 @@ async function execute(db: PoolClient, scope: [string,string], principal: Princi
       !verify && !reopen && !['project.tasks.add','project.tasks.create','project.tasks.edit','project.tasks.addEvidence'].includes(command))
     throw new PolicyError('Unsupported operation for PostgreSQL tasks.',409,'unsupported');
   const binding = dispatch || verify || reopen ? await credential(db,principal) : '';
-  if ((verify || reopen) && principal.via!=='session') throw new PolicyError('Review requires a human session.',403,'forbidden');
+  if ((verify || reopen) && !isPerson(principal)) throw new PolicyError('Review requires a human session.',403,'forbidden');
   const requestId = text(input.requestId);
   const receipt = (await db.query(`SELECT record, operation=$5 AND payload=$6::jsonb AS matches ${from}
     AND actor=$3 AND request_id=$4`, [...scope,actor,requestId,command,input])).rows[0];

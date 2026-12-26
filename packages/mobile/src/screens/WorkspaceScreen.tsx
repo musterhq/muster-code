@@ -7,6 +7,7 @@ import Animated from 'react-native-reanimated';
 import {useAdaptiveFrame} from '../adaptiveFrame';
 import {Button} from '../components/Button';
 import {Icon} from '../components/Icon';
+import {Markdown} from '../components/Markdown';
 import {radius,space,themed,type,useTheme} from '../theme';
 import {RETRY_NOTE} from '../../../agent-app/src/shared/run-result.ts';
 import * as client from '../hostedClient';
@@ -50,6 +51,10 @@ function Offline({onRetry}:{onRetry():void}){
 const MAX_FILES=20;
 const sizeLabel=(bytes:number)=>bytes<1024?bytes+' B':bytes<1048576?(bytes/1024).toFixed(bytes<10240?1:0)+' KB':(bytes/1048576).toFixed(1)+' MB';
 const isAuth=(failure:unknown)=>(failure as {code?:string}|null)?.code==='auth';
+/** A refusal in the server's own words, which say what to do; anything else gets the fallback. */
+const refusal=(failure:unknown,fallback:string)=>{const f=failure as {status?:number;message?:string}|null;return f?.message&&[400,403,409].includes(f.status??0)?f.message:fallback;};
+/** How often to look again while the lead is writing its answer. */
+const ANSWER_POLL=3000;
 
 /** `loading` and `none` (no access, or access ended) both mean no composer and no review controls. */
 type Access=client.WorkspaceRole|'loading'|'none';
@@ -66,10 +71,21 @@ export function WorkspaceScreen({projectId,ticketId}:{projectId:string;ticketId?
   const [agents,setAgents]=useState<client.WorkspaceAgent[]|null>(null),[doneOpen,setDoneOpen]=useState(false);
   const [openId,setOpenId]=useState<string|null>(null),[linked,setLinked]=useState<'pending'|'opened'|'unavailable'>('pending');
   const [draft,setDraft]=useState(''),[sending,setSending]=useState(false),[sendError,setSendError]=useState('');
+  const [lead,setLead]=useState<client.WorkspaceLead|null>(null);
   const sendingNow=useRef(false);
   // The server says a ticket here changed: refresh now rather than at the next 30-second poll.
   const liveState=useLiveRefresh(useCallback(()=>setTick(n=>n+1),[]),projectId);
-  const revoke=useCallback(()=>{setAccess('none');setTickets(null);setOpenId(null);setDraft('');setWorkspace(null);setEnded(true);},[]);
+  const revoke=useCallback(()=>{setAccess('none');setTickets(null);setOpenId(null);setDraft('');setWorkspace(null);setLead(null);setEnded(true);},[]);
+  /** True when access has really ended. A 403 can also be the server refusing one action, so the person's own list decides: still in it, they stay and read why. */
+  const lost=useCallback(async(failure:unknown):Promise<boolean>=>{
+    if(!isAuth(failure))return false;
+    if((failure as {status?:number}).status===403){
+      const still=await client.workspaces().then(all=>all.find(w=>w.id===projectId),again=>isAuth(again)?undefined:null);
+      if(still){setWorkspace(still);setAccess(still.role);}
+      if(still!==undefined)return false;
+    }
+    revoke();return true;
+  },[projectId,revoke]);
   useEffect(()=>{
     let live=true;
     async function refresh(){
@@ -81,6 +97,9 @@ export function WorkspaceScreen({projectId,ticketId}:{projectId:string;ticketId?
         setWorkspace(mine);setAccess(mine.role);setEnded(false);
         const list=await client.workspaceTickets(projectId,mine.name);
         if(live){setTickets(list);setOffline(false);if(ticketId)setLinked(prev=>prev!=='pending'?prev:list.some(t=>t.id===ticketId)?'opened':'unavailable');}
+        // Null for a project whose work is not on the shared server. A failed read keeps what was shown; the next refresh tries again.
+        const said=await Promise.resolve().then(()=>client.workspaceLead(projectId)).catch(()=>undefined);
+        if(live&&said!==undefined)setLead(said);
         // The always-on agents are an extra: an older server, a storage without them or no access to them leaves this block out and never fails the list.
         const found=await Promise.resolve().then(()=>client.workspaceAgents(projectId)).catch(()=>null);
         if(live)setAgents(found??null);
@@ -96,6 +115,12 @@ export function WorkspaceScreen({projectId,ticketId}:{projectId:string;ticketId?
     return()=>{live=false;clearInterval(timer);sub?.remove();};
   },[projectId,tick,revoke,ticketId]);
   useEffect(()=>{if(linked==='opened'&&ticketId)setOpenId(ticketId);},[linked,ticketId]);
+  // Tickets announce their changes; the lead's typing does not, so look again until its answer is there.
+  useEffect(()=>{
+    if(!lead?.answering||offline)return;
+    const again=setTimeout(()=>{if(AppState.currentState!=='background')void client.workspaceLead(projectId).then(setLead,()=>setLead(v=>v&&{...v}));},ANSWER_POLL);
+    return()=>clearTimeout(again);
+  },[lead,offline,projectId]);
   const acting=canAct(access)&&!offline;
   const groups=groupTickets(tickets??[]);
   const plan=tickets?orchestrationOf(tickets,agents):null;
@@ -105,12 +130,12 @@ export function WorkspaceScreen({projectId,ticketId}:{projectId:string;ticketId?
     if(!text||sendingNow.current||!acting)return;
     sendingNow.current=true;setSending(true);setSendError('');
     try{await client.createWorkspaceRequest(projectId,text);setDraft('');setTick(n=>n+1);}
-    catch(failure){if(isAuth(failure))revoke();else setSendError('Could not send this request. Check your access and try again.');}
+    catch(failure){if(!await lost(failure))setSendError(refusal(failure,'Could not send this request. Check your access and try again.'));}
     finally{sendingNow.current=false;setSending(false);}
   }
   const open=tickets?.find(t=>t.id===openId)??null;
   const wide=pane.rail>0;
-  const detail=open?<Detail key={open.id} projectId={projectId} ticket={open} all={tickets??[]} agents={agents} access={access} offline={offline} onChanged={()=>setTick(n=>n+1)} onRevoked={revoke}/>:null;
+  const detail=open?<Detail key={open.id} projectId={projectId} ticket={open} all={tickets??[]} agents={agents} access={access} offline={offline} onChanged={()=>setTick(n=>n+1)} onLost={lost}/>:null;
   const toggle=(t:client.WorkspaceTicket)=>setOpenId(openId===t.id?null:t.id);
   const list=<ScrollView testID="workspace-list" style={wide?{width:pane.rail,flexGrow:0}:{flex:1}} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl refreshing={refreshing} onRefresh={pull} tintColor={c.muted}/>}>
     <Text accessibilityRole="header" style={s.title} numberOfLines={2}>{workspace?.name??'Workspace'}</Text>
@@ -120,6 +145,8 @@ export function WorkspaceScreen({projectId,ticketId}:{projectId:string;ticketId?
     {linked==='unavailable'&&!ended?<Text accessibilityRole="alert" style={s.muted}>That ticket isn’t available here.</Text>:null}
     {tickets===null&&!offline&&!ended?<ActivityIndicator/>:null}
     {plan&&plan.total?<Strip plan={plan}/>:null}
+    {lead&&workspace?.signInAgain&&canAct(access)?<Text accessibilityRole="alert" style={s.alert}>To approve work here, sign out and sign in again. This phone signed in before the app could approve work on a shared server.</Text>:null}
+    {lead&&(lead.ask||lead.plan)?<LeadBlock projectId={projectId} lead={lead} access={access} offline={offline} onChanged={()=>setTick(n=>n+1)} onLost={lost}/>:null}
     {groups.map(g=>{
       const isDone=g.id==='done',expanded=!isDone||doneOpen||g.items.some(t=>t.id===openId);
       return <Animated.View key={g.id} layout={rowLayout} style={s.group}>
@@ -196,7 +223,47 @@ function AgentsBlock({agents}:{agents:client.WorkspaceAgent[]}){
   </Animated.View>;
 }
 
-function Detail({projectId,ticket,all,agents,access,offline,onChanged,onRevoked}:{projectId:string;ticket:client.WorkspaceTicket;all:client.WorkspaceTicket[];agents:client.WorkspaceAgent[]|null;access:Access;offline:boolean;onChanged():void;onRevoked():void}){
+/** What the lead last answered and the plan that waits. The rows are what the server holds, so what a person reads here is what gets applied. */
+function LeadBlock({projectId,lead,access,offline,onChanged,onLost}:{projectId:string;lead:client.WorkspaceLead;access:Access;offline:boolean;onChanged():void;onLost(failure:unknown):Promise<boolean>}){
+  const s=useStyles(),c=useTheme();
+  const [busy,setBusy]=useState<'apply'|'dismiss'|null>(null),[message,setMessage]=useState<{text:string;bad:boolean}|null>(null);
+  const pending=useRef(false),plan=lead.plan;
+  async function decide(decision:'apply'|'dismiss'){
+    if(!plan||pending.current||offline)return;
+    pending.current=true;setBusy(decision);setMessage(null);
+    try{await client.decideLeadPlan(projectId,plan.key,decision);setMessage({text:decision==='apply'?'Plan applied.':'Plan dismissed.',bad:false});}
+    catch(failure){if(await onLost(failure))return;setMessage({text:refusal(failure,'Could not confirm your decision. Reload and check the plan.'),bad:true});}
+    finally{pending.current=false;setBusy(null);}
+    onChanged();
+  }
+  return <Animated.View layout={rowLayout} testID="workspace-lead" style={s.group}>
+    <Text accessibilityRole="header" style={s.section}>Project lead</Text>
+    <View style={s.agent}>
+      {lead.ask?<Text style={s.muted} numberOfLines={4}>Asked: {lead.ask}</Text>:null}
+      {lead.reply?<Markdown text={lead.reply}/>:null}
+      {lead.answering?<View style={s.answering}><ActivityIndicator size="small" color={c.muted}/><Text accessibilityLiveRegion="polite" style={s.muted}>The lead is answering…</Text></View>:null}
+      {lead.problem&&!lead.answering?<Text accessibilityRole="alert" style={s.error}>The lead could not answer. {lead.problem}</Text>:null}
+    </View>
+    {plan?<View testID="workspace-plan" style={s.detail}>
+      <Text style={s.name}>Plan: {plan.summary}</Text>
+      {plan.request&&plan.request!==lead.ask?<Text style={s.muted} numberOfLines={3}>For: {plan.request}</Text>:null}
+      {plan.rows.map((r,i)=><View key={i} style={{gap:2}}>
+        <Text style={s.body}>{i+1}. {r.title}{r.check?' (independent check)':''}</Text>
+        {r.ask?<Text style={s.muted} numberOfLines={4}>{r.ask}</Text>:null}
+        <Text style={s.muted}>{[r.who,r.urgent,r.after].filter(Boolean).join(' · ')}</Text>
+      </View>)}
+      {lead.held?<Text style={s.muted}>{lead.held==='budget'?'The monthly budget is used up. The tickets are created, but nothing starts until a person raises it.':'The project is paused. The tickets are created, but nothing starts until a person resumes it.'}</Text>:null}
+      {offline?<Text style={s.muted}>You’re offline. Reconnect to decide on this plan.</Text>:<>
+        {lead.canApply?<Button label="Apply plan" kind="primary" disabled={busy!==null} busy={busy==='apply'} onPress={()=>void decide('apply')}/>
+          :<Text style={s.muted}>{access==='viewer'?'You have view-only access to this project. Its owner or an admin applies the plan.':'Only the project’s owner or an admin can apply a plan, because it starts work. Ask them.'}</Text>}
+        {canAct(access)?<Button label="Dismiss" kind="secondary" disabled={busy!==null} busy={busy==='dismiss'} onPress={()=>void decide('dismiss')}/>:null}</>}
+      {lead.morePlans?<Text style={s.muted}>{lead.morePlans===1?'1 older plan also waits.':`${lead.morePlans} older plans also wait.`}</Text>:null}
+    </View>:null}
+    {message?<Text accessibilityRole="alert" style={message.bad?s.error:s.muted}>{message.text}</Text>:null}
+  </Animated.View>;
+}
+
+function Detail({projectId,ticket,all,agents,access,offline,onChanged,onLost}:{projectId:string;ticket:client.WorkspaceTicket;all:client.WorkspaceTicket[];agents:client.WorkspaceAgent[]|null;access:Access;offline:boolean;onChanged():void;onLost(failure:unknown):Promise<boolean>}){
   const s=useStyles(),c=useTheme();
   const [data,setData]=useState<client.WorkspaceReview|null>(null),[note,setNote]=useState(''),[confirming,setConfirming]=useState(false),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[tick,setTick]=useState(0);
   const pending=useRef(false);
@@ -204,22 +271,22 @@ function Detail({projectId,ticket,all,agents,access,offline,onChanged,onRevoked}
   const load=useCallback(()=>setTick(n=>n+1),[]);
   useEffect(()=>{
     let live=true;
-    client.workspaceReview(projectId,ticket.id).then(v=>{if(live)setData(v);},failure=>{if(!live)return;if(isAuth(failure))onRevoked();else setMessage('Could not load this ticket. Check your connection and reopen it.');});
+    client.workspaceReview(projectId,ticket.id).then(v=>{if(live)setData(v);},async failure=>{if(live&&!await onLost(failure))setMessage(refusal(failure,'Could not load this ticket. Check your connection and reopen it.'));});
     return()=>{live=false;};
-  },[projectId,ticket.id,ticket.revision,tick]);
+  },[projectId,ticket.id,ticket.revision,tick,onLost]);
   // Files are listed apart from the review: a ticket without any, or a server that cannot list them, still shows its evidence and review.
   useEffect(()=>{
     let live=true;
-    client.workspaceFiles(projectId,ticket.id).then(v=>{if(live)setFiles(v);},failure=>{if(live&&isAuth(failure))onRevoked();});
+    client.workspaceFiles(projectId,ticket.id).then(v=>{if(live)setFiles(v);},failure=>{if(live)void onLost(failure);});
     return()=>{live=false;};
-  },[projectId,ticket.id,ticket.revision,tick]);
+  },[projectId,ticket.id,ticket.revision,tick,onLost]);
   /** The server makes a one-use link for this person; the system browser downloads it, which is the phone's own save and share flow. */
   async function openFile(file:client.WorkspaceFile){
     if(opening||offline)return;
     setOpening(file.id);setFileNote('');
     try{await Linking.openURL(await client.hostedFileLink(file.id));}
     catch(failure){
-      if(isAuth(failure)){onRevoked();return;}
+      if(await onLost(failure))return;
       setFileNote((failure as {status?:number}|null)?.status===404?'This file is no longer available.':'Could not open this file. Check your connection and try again.');
       load();
     }finally{setOpening(null);}
@@ -235,12 +302,12 @@ function Detail({projectId,ticket,all,agents,access,offline,onChanged,onRevoked}
       setNote('');setConfirming(false);setMessage(decision==='approve'?'Approved.':review.problem?'Sent back to try again.':'Sent back with your note.');onChanged();load();
     }catch(failure){
       setConfirming(false);
-      if(isAuth(failure)){onRevoked();return;}
-      setMessage((failure as {code?:string}).code==='stale'?'This review changed while you were looking. We reloaded it; check it before deciding.':'Could not confirm your decision. Reload and check the current review.');
+      if(await onLost(failure))return;
+      setMessage((failure as {code?:string}).code==='stale'?'This review changed while you were looking. We reloaded it; check it before deciding.':refusal(failure,'Could not confirm your decision. Reload and check the current review.'));
       load();
     }finally{pending.current=false;setBusy(false);}
   }
-  const review=data?.review,readOnly=access==='viewer',unknown=access==='loading'||access==='none';
+  const review=data?.review,disagree=review?.conflicts??[],unexplained=disagree.length>0&&note.trim().length<3,readOnly=access==='viewer',unknown=access==='loading'||access==='none';
   const holder=agents?.find(a=>a.doingNow?.taskId===ticket.id);
   const owner=holder?`${holder.name} (always-on agent)`:ticket.owner==='agent'?'an agent':ticket.owner==='user'?'a person':null;
   const needs=(ticket.dependencies??[]).map(id=>{const t=all.find(x=>x.id===id);return t?{id,text:(t.key?t.key+' ':'')+t.title,done:statusOf(t).group==='done'}:{id,text:'A ticket you can’t see',done:false};});
@@ -277,10 +344,12 @@ function Detail({projectId,ticket,all,agents,access,offline,onChanged,onRevoked}
       :<>
         {review.feedback?<Text style={s.muted}>{review.feedback}</Text>:null}
         {review.problem?<Text accessibilityRole="alert" style={s.error}>The run did not finish. {review.problem} There is no result to approve.</Text>:null}
-        <TextInput accessibilityLabel="Review note" placeholder={review.problem?'Note for the next attempt (optional)':'Add a review note'} placeholderTextColor={c.muted} multiline maxLength={4000} editable={!busy} value={note} onChangeText={setNote} style={s.note}/>
+        {disagree.map(x=><Text key={x.source+'|'+x.key} style={s.body}>Tickets disagree on {x.key}. This one reports {x.value} from {x.source}. {x.others.map(o=>`${o.tickets.map(t=>`“${t}”`).join(', ')} ${o.tickets.length===1?'reports':'report'} ${o.value}`).join('; ')}.</Text>)}
+        {disagree.length?<Text style={s.muted}>Approving keeps this ticket’s {disagree.length===1?'value':'values'} and needs the reason. If the other value is right, request changes instead.</Text>:null}
+        <TextInput accessibilityLabel="Review note" placeholder={review.problem?'Note for the next attempt (optional)':disagree.length?'Why this value stands, or what to change':'Add a review note'} placeholderTextColor={c.muted} multiline maxLength={disagree.length?600:4000} editable={!busy} value={note} onChangeText={setNote} style={s.note}/>
         {review.problem?<Button label="Try again" kind="primary" disabled={busy} busy={busy} onPress={()=>void decide('request_changes')}/>:<>
-        {confirming?<Button label="Confirm approval" kind="primary" busy={busy} onPress={()=>void decide('approve')}/>
-          :<Button label="Approve" kind="primary" disabled={busy} onPress={()=>setConfirming(true)}/>}
+        {confirming?<Button label="Confirm approval" kind="primary" disabled={busy||unexplained} busy={busy} onPress={()=>void decide('approve')}/>
+          :<Button label="Approve" kind="primary" disabled={busy||unexplained} onPress={()=>setConfirming(true)}/>}
         <Button label="Request changes" kind="secondary" disabled={busy||!note.trim()} onPress={()=>void decide('request_changes')}/></>}
       </>}
     {message?<Text accessibilityRole="alert" style={message.startsWith('Approved')||message.startsWith('Sent')?s.muted:s.error}>{message}</Text>:null}
@@ -297,6 +366,7 @@ const useStyles=themed(c=>StyleSheet.create({
   name:{...type.headline,color:c.text,flexShrink:1},group:{gap:space.s},sectionRow:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',minHeight:44},statusText:{fontWeight:'600'},
   strip:{backgroundColor:c.surface,borderRadius:radius.well,padding:space.l,gap:space.s},stripTop:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:space.s},stripMain:{...type.headline,color:c.text},
   bar:{height:6,borderRadius:3,backgroundColor:c.fill,overflow:'hidden'},barFill:{height:6,borderRadius:3},chips:{flexDirection:'row',flexWrap:'wrap',gap:space.s},chip:{backgroundColor:c.fill,borderRadius:12,paddingHorizontal:10,paddingVertical:4},chipText:{...type.footnote,color:c.text},
+  answering:{flexDirection:'row',alignItems:'center',gap:space.s},
   agent:{backgroundColor:c.surface,borderRadius:radius.well,padding:space.l,gap:space.xs,minHeight:56},pill:{backgroundColor:c.warningTint,borderRadius:12,paddingHorizontal:9,paddingVertical:2},pillText:{...type.footnote,color:c.warning,fontWeight:'700'},
   notice:{flexDirection:'row',alignItems:'center',gap:space.m,backgroundColor:c.surface,borderRadius:radius.well,padding:space.m},
   ticket:{flexDirection:'row',alignItems:'center',gap:space.m,backgroundColor:c.surface,borderRadius:radius.well,padding:space.l,minHeight:56},dot:{width:10,height:10,borderRadius:5},
