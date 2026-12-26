@@ -18,6 +18,7 @@ import { activeChat, getState, openGitTab, openAppSettings, openAutomationsScree
 import { openProject } from '../projectFocus';
 import { openHub } from '../hubStore';
 import { openNewTask, openShortcutsCheatsheet } from './WorkShortcuts';
+import { showWelcomeGuide } from './WelcomeChecklist';
 import { runMenuAction, useNavHistory } from '../menuActions';
 import { COMMAND_PREFIX, commandRows, paletteEmptyState, parsePaletteQuery, type CommandContext, type CommandId, type CommandRow } from '../commandPalette';
 import { FileTypeIcon } from './FileTypeIcon';
@@ -383,6 +384,7 @@ function SpotlightSearchPanel({ onClose, initialQuery = '' }: { onClose: () => v
     if (id === 'stop') { const chat = activeChat(); if (chat) void stopChat(chat.id); return; }
     if (id === 'projects') { openProjectsScreen(); return; }
     if (id === 'new-task') { window.setTimeout(openNewTask, 160); return; }
+    if (id === 'show-welcome') { window.setTimeout(showWelcomeGuide, 160); return; }
     if (id === 'show-shortcuts') { window.setTimeout(openShortcutsCheatsheet, 160); return; }
     if (id === 'go-inbox') { openHub('inbox'); return; }
     if (id === 'go-dashboard') { openHub('dashboard'); return; }

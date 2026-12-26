@@ -62,7 +62,7 @@ test('NAV-12: context-dependent prerequisites', () => {
 
 test('NAV-12: rows keep disabled commands listed (after enabled ones), fuzzy by label, keyword or group', () => {
   const all = commandRows('', idle);
-  assert.equal(all.length, COMMANDS.length, 'nothing is hidden for being unavailable');
+  assert.equal(all.length, COMMANDS.filter(c => c.id !== 'show-welcome').length, 'nothing is hidden for being unavailable (the web-only Welcome guide is not offered in the desktop app)');
   const firstDisabled = all.findIndex(row => !row.state.enabled);
   assert.ok(firstDisabled > 0 && all.slice(firstDisabled).every(row => !row.state.enabled), 'enabled first');
   const pin = commandRows('unpin', withChat({pinned: true}));

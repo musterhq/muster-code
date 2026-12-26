@@ -8,6 +8,8 @@ import {CompareRowAction} from './CompareChip';
 import {imeComposing} from '../ime';
 import { OrgSidebar } from './OrgSidebar';
 import { serverBridge, isWebHost, isServerAdmin } from '../webHost';
+import { useGate } from '../serverRole';
+import { WelcomeGuideButton } from './WelcomeChecklist';
 import { activeOrgId } from '../orgStore';
 import { badgeCount, buildActivity } from '../inboxModel';
 import { NAMES } from '../../shared/workspace-names';
@@ -319,6 +321,7 @@ function useMinuteClock():number {
 
 export function Sidebar(): React.ReactElement {
   const personalAgents=usePersonalAgentsVisible();
+  const newProjectGate=useGate('create-project');
   useEffect(()=>{void loadAutomations();return observeChatPulls();},[]);
   const state = useStoreSlice('activeChatId','automations','screen','snapshot');
   // Rows are memoised, so the click handler they receive must keep its identity; it reads the latest closure.
@@ -623,7 +626,7 @@ export function Sidebar(): React.ReactElement {
             <Collapsible.Panel className="nav-group-panel" {...pinDrag.containerProps}>{rows(pinned,context,pinDrag.itemProps)}</Collapsible.Panel>
           </Collapsible.Root>
         )}
-        {shown.folders && <section className="nav-block" aria-label="Folders" {...folderDrag.containerProps}>
+        {shown.folders && !(isWebHost()&&!isServerAdmin()&&snapshot.folders.length===0) && <section className="nav-block" aria-label="Folders" {...folderDrag.containerProps}>
           <div className="nav-heading">
             <span className="nav-heading-title">Folders</span>
             <Tip label="Clone repository…"><button type="button" className="icon-button" aria-label="Clone repository" onClick={() => openCloneSheet()}><GitBranch size={14} strokeWidth={1.75} /></button></Tip>
@@ -650,14 +653,14 @@ export function Sidebar(): React.ReactElement {
           {snapshot.folders.length === 0 && (
             <div className="nav-empty">
               <p>No folders yet.</p>
-              <p>Add a folder to start a chat grounded in real files.</p>
+              <p>{isWebHost()?'Add one on this server so chats can work on real files. Your team\'s shared work is under Projects.':'Add a folder to start a chat grounded in real files.'}</p>
             </div>
           )}
         </section>}
         {shown.projects && <section className="nav-block" aria-label="Projects">
           <div className="nav-heading">
             <span className="nav-heading-title">Projects</span>
-            <span className="nav-heading-actions"><Tip label="Open projects"><button type="button" className="icon-button" aria-label="Open projects" onClick={openProjectsScreen}><LayoutGrid size={14}/></button></Tip><Tip label="New project"><button type="button" className="icon-button" aria-label="New project" onClick={()=>requestNewProject(openProjectsScreen)}><Plus size={15} strokeWidth={1.75}/></button></Tip></span>
+            <span className="nav-heading-actions"><Tip label="Open projects"><button type="button" className="icon-button" aria-label="Open projects" onClick={openProjectsScreen}><LayoutGrid size={14}/></button></Tip><Tip label={newProjectGate.reason??"New project"}><button type="button" className="icon-button" aria-label="New project" aria-disabled={!newProjectGate.allowed||undefined} data-reason={newProjectGate.reason??undefined} onClick={()=>{if(newProjectGate.allowed)requestNewProject(openProjectsScreen);}}><Plus size={15} strokeWidth={1.75}/></button></Tip></span>
           </div>
           {ownProjects.map(renderProject)}
           {orgNames.map(org=><div key={`org:${org}`} className="nav-org" role="group" aria-label={`${org} · ${NAMES.server}`}>
@@ -708,6 +711,7 @@ export function Sidebar(): React.ReactElement {
         </button>:<button type="button" className="nav-footer-action" onClick={openProvidersTab}>
           <CircleUserRound size={15} aria-hidden="true"/><span>Accounts &amp; providers</span>
         </button>}
+        <WelcomeGuideButton/>
       </footer>
       {editedProject&&<EditProjectDialog project={toProjectDetails(editedProject)} allFolders={snapshot.folders} open={projectEdit?.mode==='edit'||projectEdit?.mode==='rename'} selectName={projectEdit?.mode==='rename'}
         onClose={()=>setProjectEdit(current=>current?.mode==='archive'?current:null)} onSaved={project=>notifySuccess(`Saved ${project.name}.`)} onArchive={()=>setProjectEdit({id:editedProject.id,mode:'archive'})}/>}

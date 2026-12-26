@@ -1,3 +1,4 @@
+import {NAV_AUTO_COLLAPSE_WIDTH} from './responsiveNav';
 import {linkChatPull} from './chatPulls';
 import {endsWithTab} from './deviceSessions.ts';
 import {askStopChoice, type StopChoice} from './stopChoice';
@@ -29,6 +30,7 @@ import type {AutomationView} from '../shared/domains/automations-protocol';
 import {filePresentation} from './components/filePresentation';
 import {cleanIpcError, isNotGitRepository} from './components/resourceErrors';
 import { BridgeError, getBridge, invoke, subscribe } from './bridge';
+import { refusalText } from './roleReasons';
 import { runtimeMessage } from './composerBridge';
 import { focusComposer } from './focus';
 import {newChatTarget,type ChatTarget} from './chatNavigation';
@@ -107,6 +109,11 @@ export interface Notice {
   /** A live countdown: the message is re-rendered every second from `format(secondsLeft)` until `endsAt` (ms since epoch). */
   countdown?: { endsAt: number; format: (seconds: number) => string };
 }
+/** A window narrower than the auto-collapse width starts with the sidebar already out of the way, so the first paint is the final layout (no jump when responsiveNav first runs). */
+const NAV_NARROW_AT_START = typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(`(max-width: ${NAV_AUTO_COLLAPSE_WIDTH - 1}px)`).matches && (()=>{try{return localStorage.getItem('muster.navHidden')!=='true';}catch{return true;}})();
+/** True when the sidebar was folded away only because the window was narrow, so widening the window brings it back. */
+export const navAutoCollapsedAtStart: boolean = NAV_NARROW_AT_START;
+
 export type SettingsSection = 'phone' | 'general' | 'appearance' | 'chat' | 'providers' | 'models' | 'memory' | 'plugins' | 'environments' | 'automations' | 'integrations' | 'shortcuts' | 'diagnostics' | 'storage' | 'server';
 
 export type FileBody = {native?: boolean; text: string; truncated: boolean; revision?: string; encodingWarning?: boolean; asset?: Commands['files.asset']['output']; document?:Commands['files.document']['output']; workbook?:Commands['files.workbook']['output']};
@@ -237,7 +244,7 @@ let state: AppState = {
   fileBodies: {},
   diffs: {},
   gitChanges: {},
-  navHidden: readLocal('muster.navHidden')==='true',
+  navHidden: readLocal('muster.navHidden')==='true'||NAV_NARROW_AT_START,
   resourcesHidden: readLocal('muster.resourcesHidden')==='true' || readLocal('muster.resourcesHidden')===null,
   rightPaneMode: readLocal('muster.rightPaneMode')==='activity' ? 'activity' : 'resources',
   showInlineFileDiffs: initialSettings['chat.inlineDiffs'],
@@ -421,6 +428,9 @@ export function runNoticeAction(id: number): void {
  * ("Error invoking remote method 'muster:invoke': Error: …") — only the underlying message, with the
  * failing command kept as light context. */
 function errorText(cause: unknown): string {
+  // A refusal from a hosted server is said in words (who can help), never as a command name (roleReasons.ts).
+  const refusal = refusalText(cause);
+  if (refusal) return refusal;
   return cause instanceof BridgeError
     ? `${cause.command}: ${cleanIpcError(cause)}`
     : cause instanceof Error

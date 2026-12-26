@@ -1,6 +1,7 @@
 /** NAV-12 command palette: every menu and quick action, its shortcut, and whether it can run right now.
  *  Pure (no React, no store) so eligibility is unit-tested; SpotlightSearch renders and executes. */
 import { fuzzyMatch, type FuzzyMatch } from './spotlightModel.ts';
+import { isWebHost } from './webHost.ts';
 
 /** Command-mode prefix inside ⌘K (VS Code/Cursor convention); ⌘⇧P opens the palette already in this mode. */
 export const COMMAND_PREFIX = '>';
@@ -16,7 +17,7 @@ export type CommandId =
   | 'rename-chat' | 'mark-unread' | 'pin-chat' | 'snooze-chat' | 'archive-chat' | 'copy-link' | 'next-chat' | 'prev-chat'
   | 'settings' | 'providers' | 'plugins' | 'memory' | 'automations' | 'projects' | 'stashes' | 'import-conversations'
   | 'git-changes' | 'git-history' | 'git-pull-request'
-  | 'new-task' | 'go-inbox' | 'go-dashboard' | 'go-tasks' | 'go-roster' | 'go-outputs' | 'go-ledger' | 'go-costs' | 'show-shortcuts'
+  | 'new-task' | 'go-inbox' | 'go-dashboard' | 'go-tasks' | 'go-roster' | 'go-outputs' | 'go-ledger' | 'go-costs' | 'show-shortcuts' | 'show-welcome'
   | `chat-${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9}`;
 
 export type CommandGroup = 'Chat' | 'File' | 'View' | 'Go' | 'App';
@@ -100,6 +101,8 @@ export const COMMANDS: readonly CommandDef[] = [
   { id: 'go-ledger', label: 'Go to Ledger', group: 'Go', shortcut: 'g l', keywords: 'receipts timeline audit runs' },
   { id: 'go-costs', label: 'Costs and provider limits', group: 'Go', shortcut: '', keywords: 'spend usage tokens windows quota ledger money' },
   { id: 'show-shortcuts', label: 'Keyboard shortcuts', group: 'App', shortcut: '?', keywords: 'keys cheatsheet help' },
+  // Muster Server's web UI only (commandRows hides it elsewhere): the first-run checklist again.
+  { id: 'show-welcome', label: 'Welcome guide', group: 'App', shortcut: '', keywords: 'help start getting started checklist first run tour walkthrough' },
   // The one Git tab (Changes · History · Pull request) for the chat's folder.
   { id: 'git-changes', label: 'Git: Changes', group: 'View', shortcut: '', keywords: 'diff review stage commit uncommitted working tree status' },
   { id: 'git-history', label: 'Git: History', group: 'View', shortcut: '', keywords: 'log commits compare branches graph blame' },
@@ -163,6 +166,7 @@ export function commandRows(query: string, ctx: CommandContext, commands: readon
   const q = query.trim();
   const rows: Array<CommandRow & { score: number; order: number }> = [];
   commands.forEach((command, order) => {
+    if (command.id === 'show-welcome' && !isWebHost()) return;
     const state = commandState(command.id, ctx);
     const label = state.label ?? command.label;
     if (!q) { rows.push({ command, state, label, labelRanges: [], score: 0, order }); return; }

@@ -309,6 +309,11 @@ export function ConnectModelPrompt({emphasis=false}:{emphasis?:boolean}): React.
       setNote(await startSignIn('codex',codex.loginCommand));
     }catch(cause){notifyError(cause);}finally{setBusy(false);}
   };
+  // On the hosted server the model lives on the server, not in a CLI on this computer: an admin adds an API connection.
+  if(isWebHost())return <div className="connect-model-prompt" role="status" data-testid="connect-model-prompt" data-emphasis={emphasis||undefined}>
+    <span className="connect-model-copy"><strong>Connect a model to start</strong><small>Add an API connection for your team in Settings, Accounts &amp; providers. Your draft is kept.</small></span>
+    <span className="connect-model-actions"><button type="button" className="is-primary" onClick={()=>openSetupGuide('connect',{addConnection:true})}>Add API connection</button></span>
+  </div>;
   return <div className="connect-model-prompt" role="status" data-testid="connect-model-prompt" data-emphasis={emphasis||undefined}>
     <span className="connect-model-copy"><strong>Connect a model to start</strong><small>{note||'Sign in with ChatGPT through the Codex CLI, or add an API connection. Your draft is kept.'}</small></span>
     <span className="connect-model-actions">
