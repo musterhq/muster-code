@@ -352,6 +352,9 @@ Boundaries:
 | [MUS-SPEC-13-1311R](13-muster-server.md#mus-spec-13-1311r) | A ticket that was sent back gets its earlier file again. | [`A ticket that was sent back gets its own earlier file again, and only the files of the approved attempt go on to the next agent`](../../../packages/server/tests/hosted-file-handover-1311.test.ts) |
 | [MUS-SPEC-13-1311S](13-muster-server.md#mus-spec-13-1311s) | An agent fetches only the files its running ticket was handed. | [`An agent can fetch only the files its running ticket was handed, and only while it holds the ticket`](../../../packages/server/tests/hosted-file-handover-1311.test.ts) |
 | [MUS-SPEC-13-1311T](13-muster-server.md#mus-spec-13-1311t) | Work goes on without a file that cannot be fetched. | [`Work goes on without a file that cannot be fetched and says so; a restart or a lost lease during the fetch never runs the work twice`](../../../packages/server/tests/hosted-file-handover-1311.test.ts) |
+| [MUS-SPEC-13-1311U](13-muster-server.md#mus-spec-13-1311u) | A patch is read as the files it changes. | [`A patch is cut into the files git says it changes, and text that does not add up as a patch is not shown as one`](../../../packages/agent-app/tests/patch-files-1311.test.ts) |
+| [MUS-SPEC-13-1311V](13-muster-server.md#mus-spec-13-1311v) | A patch an agent handed in opens as a diff. | [`A patch an agent handed in opens as one diff per file with every changed line, and anything else opens as plain text`](../../../packages/agent-app/tests/hosted-files-dom.tsx) |
+| [MUS-SPEC-13-1311W](13-muster-server.md#mus-spec-13-1311w) | A person can open what they are asked to approve in the web app. | [`In the web app a person who decides on a ticket opens, saves and removes the files it was handed in with, and nobody else gets them`](../../../packages/server/tests/web-files-1311.test.ts) |
 | [MUS-SPEC-13-1278B](13-muster-server.md#mus-spec-13-1278b) | When a worker claims, acknowledges, attaches a file to or completes a ticket, a person with the live events socket open hears a projectChanged for that ticket, with ids only. | [`a worker claiming, acknowledging, attaching to and completing a ticket pushes a projectChanged to a person on the live socket`](../../../packages/server/tests/worker-live-events-1278.test.ts) |
 | [MUS-SPEC-13-1258A](13-muster-server.md#mus-spec-13-1258a) | Settings › Server: an administrator can run a readiness check that reports runtime, storage, owner, HTTPS, audit log, tool rules, channels, workers and backups, each as ok, warn or fail with a plain sentence. | [`Readiness: an administrator gets one ok, warn or fail line for runtime, storage, owner, HTTPS, audit log, tool rules, channels, workers and backups`](../../../packages/server/tests/readiness-1258.test.ts) |
 | [MUS-SPEC-13-1258B](13-muster-server.md#mus-spec-13-1258b) | Members and viewers cannot run the readiness check. | [`Readiness: members and viewers are refused`](../../../packages/server/tests/readiness-1258.test.ts) |
@@ -4504,7 +4507,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Expected result: The third agent finds both patches in its work folder, applies them, runs the test and names the received files in its evidence. Its ticket waits for a person.
 - Test: `packages/server/tests/hosted-file-handover-1311.test.ts::Two agents hand in patches at the same time and a third applies both, runs the test and reports it for a person to approve`
 - Environment: Node with a temporary PostgreSQL database and local HTTP.
-- Known gaps: The model is scripted. Git, the code, the test run, the server, PostgreSQL and the worker gateway are real. The chain was not walked in the web UI or on a phone.
+- Known gaps: The model is scripted. Git, the code, the test run, the server, PostgreSQL and the worker gateway are real. The chain was walked in the web UI at 1440 and 390 px, not on a phone.
 - Evidence: UNVERIFIED
 
 <a id="mus-spec-13-1311r"></a>
@@ -4538,6 +4541,39 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/server/tests/hosted-file-handover-1311.test.ts::Work goes on without a file that cannot be fetched and says so; a restart or a lost lease during the fetch never runs the work twice`
 - Environment: Node with a temporary PostgreSQL database and local HTTP.
 - Known gaps: Failures of the network are injected at the transport.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1311u"></a>
+#### MUS-SPEC-13-1311U: A patch is read as the files it changes
+
+- Precondition: Real git output with a commit message, a rename, a mode change, a deleted, a binary and an accented file, and removed lines that look like patch headers.
+- Action: Split it, and split texts whose line counts do not add up.
+- Expected result: Each file has git's own counts and its facts. Text outside a change is kept as a note. A text that does not add up is not treated as a patch.
+- Test: `packages/agent-app/tests/patch-files-1311.test.ts::A patch is cut into the files git says it changes, and text that does not add up as a patch is not shown as one`
+- Environment: Node with a temporary git repository.
+- Known gaps: Combined diffs of merge commits are shown as plain text.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1311v"></a>
+#### MUS-SPEC-13-1311V: A patch an agent handed in opens as a diff
+
+- Precondition: A ticket with a patch, a damaged patch, a text file and a patch of 23 files.
+- Action: Open each from the ticket's files.
+- Expected result: A patch shows one diff per file with every changed line and no undo. The others show as plain text. Past twenty files the rest are one press away.
+- Test: `packages/agent-app/tests/hosted-files-dom.tsx::A patch an agent handed in opens as one diff per file with every changed line, and anything else opens as plain text`
+- Environment: linkedom with a fake bridge.
+- Known gaps: The look was checked in a real browser at 1440 and 390 px, not in this test.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1311w"></a>
+#### MUS-SPEC-13-1311W: A person can open what they are asked to approve in the web app
+
+- Precondition: A ticket handed in with a patch, a long log, a picture and a PDF; a reviewer, a reader, a stranger and an ended session.
+- Action: Open, save and remove the files through the page's own bridge script, on a secure and a plain page.
+- Expected result: The reviewer reads, saves and removes them. The reader only reads. The stranger gets nothing. A file with another checksum is refused. Each download is in the audit log.
+- Test: `packages/server/tests/web-files-1311.test.ts::In the web app a person who decides on a ticket opens, saves and removes the files it was handed in with, and nobody else gets them`
+- Environment: Node with a temporary PostgreSQL database, local HTTP and a stand-in page.
+- Known gaps: On plain http the browser offers no digest, so the server's stated checksum is compared with the ticket's.
 - Evidence: UNVERIFIED
 
 <a id="mus-spec-13-1295a"></a>

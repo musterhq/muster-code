@@ -102,6 +102,27 @@
     var a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
     setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
   }
+  // ---------------------------------------------------------------- files a worker handed in
+  // Fetched with this person's own session (the server checks that they may open the ticket) and held in memory only, a few at a time, for the viewer.
+  var TEXT_FILE = /\.(txt|md|markdown|log|csv|tsv|json|patch|diff|html?|svg)$/i, PICTURE = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' };
+  var PREVIEW_TEXT = 2 * 1024 * 1024, KEEP_FILES = 3, opened = new Map();
+  function workerFile(input) {
+    var id = String((input && input.id) || ''), expected = input && input.sha256;
+    if (!/^[0-9a-f-]{36}$/.test(id)) return Promise.reject(new Error('Unknown file.'));
+    return ready.then(function () { return fetch('/api/outputs/' + id, { credentials: 'same-origin', cache: 'no-store' }); }).then(function (r) {
+      if (r.status === 401) { signIn(); throw new Error('Your session ended. Sign in again.'); }
+      if (!r.ok) return r.json().catch(function () { return {}; }).then(function (j) { throw new Error(j.error || 'Download failed (HTTP ' + r.status + ').'); });
+      var named = /filename\*=UTF-8''([^;]+)/.exec(r.headers.get('content-disposition') || ''), kept = r.headers.get('x-muster-sha256');
+      return r.arrayBuffer().then(function (bytes) {
+        // Browsers offer the digest on https and on this computer only. On plain http the checksum the server kept is compared with the one the ticket shows.
+        return (window.crypto && crypto.subtle ? crypto.subtle.digest('SHA-256', bytes).then(function (d) { return Array.from(new Uint8Array(d), function (b) { return b.toString(16).padStart(2, '0'); }).join(''); }) : Promise.resolve(kept)).then(function (actual) {
+          if (kept !== actual || (expected && expected !== actual)) throw new Error('The file did not arrive intact (checksum mismatch). Nothing was saved.');
+          return { id: id, name: named ? decodeURIComponent(named[1]) : 'file', bytes: new Uint8Array(bytes) };
+        });
+      });
+    });
+  }
+  function fileType(file) { var ext = (/\.([^.]+)$/.exec(file.name) || [])[1] || ''; return PICTURE[ext.toLowerCase()] || (TEXT_FILE.test(file.name) ? 'text/plain' : 'application/octet-stream'); }
   function snapshotChat(id) { return rpc('app.snapshot').then(function (s) { return (s.chats || []).find(function (c) { return c.id === id; }); }); }
 
   var LOCAL = {
@@ -116,6 +137,30 @@
       var u = new URL(String(input && input.url));
       if (u.protocol !== 'http:' && u.protocol !== 'https:') throw new Error('Unsupported link.');
       window.open(u.href, '_blank', 'noopener,noreferrer');
+    },
+    'paperclip.file.fetch': function (input) {
+      return workerFile(input).then(function (file) {
+        var path = 'web:' + file.id; opened.delete(path); opened.set(path, file);
+        if (opened.size > KEEP_FILES) opened.delete(opened.keys().next().value);
+        return { kind: 'cached', id: file.id, name: file.name, path: path, mime: fileType(file), size: file.bytes.length };
+      });
+    },
+    'paperclip.file.save': function (input) {
+      return workerFile(input).then(function (file) { download(file.name, file.bytes, 'application/octet-stream'); return { saved: true, fileName: file.name }; });
+    },
+    'paperclip.file.remove': function (input) { return rpc('server.output.remove', { id: input && input.id }); },
+    'paperclip.output.preview': function (input) {
+      var path = String((input && input.path) || ''), file = opened.get(path);
+      if (path.indexOf('web:') !== 0) return rpc('paperclip.output.preview', input);
+      if (!file) throw new Error('This file is no longer open. Open it again.');
+      var mime = fileType(file), out = { kind: 'binary', name: file.name, mime: mime, size: file.bytes.length };
+      if (mime === 'text/plain' && file.bytes.subarray(0, 8192).indexOf(0) < 0) return Object.assign(out, { kind: 'text', text: new TextDecoder().decode(file.bytes.subarray(0, PREVIEW_TEXT)), truncated: file.bytes.length > PREVIEW_TEXT });
+      if (mime.indexOf('image/') !== 0) return out;
+      return new Promise(function (resolve, reject) {
+        var reader = new FileReader();
+        reader.onload = function () { resolve(Object.assign(out, { kind: 'image', dataUrl: reader.result })); }; reader.onerror = function () { reject(new Error('This picture could not be read.')); };
+        reader.readAsDataURL(new Blob([file.bytes], { type: mime }));
+      });
     },
     'chat.export.file': function (input) {
       return rpc('chat.export', { id: input.id, format: input.format, redact: input.redact }).then(function (d) {
