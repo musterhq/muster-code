@@ -5,6 +5,9 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+- Managed workspaces refuse revoked, expired, other-user or other-site sign-ins, and sign-ins whose app access was removed.
+- Frappe administrators can run a reusable, rolled-back acceptance check on a disposable PostgreSQL or MariaDB site with synthetic identities.
+- The workspace browser flag now also requires the site-wide browser switch, like every other feature.
 - Enterprise workspaces have their own Settings. The assigned task board and memory navigation are off by default.
 - Read a managed Mattermost inbox in the app and send threaded replies after you confirm them.
 

@@ -32,9 +32,16 @@
     },
     {
       "fieldname": "default_industry",
-      "label": "Default Industry",
+      "label": "Default industry",
       "fieldtype": "Data",
-      "description": "Used when the workspace and its ERP company have no industry. Leave blank for general work."
+      "description": "Used when the workspace has no industry and the ERP company domain is not readable. Leave blank for General."
+    },
+    {
+      "fieldname": "work_guidance",
+      "label": "Work guidance",
+      "fieldtype": "Code",
+      "options": "JSON",
+      "description": "Optional JSON: {\"industries\": {name: text}, \"functions\": {name: text}}. Matching text is added to agent instructions. Guidance never grants access."
     },
     {
       "fieldname": "column_1",
@@ -327,7 +334,7 @@
       "delete": 1
     }
   ],
-  "modified": "2026-12-26 23:30:00.000000",
+  "modified": "2026-12-26 23:45:00.000000",
   "field_order": [
     "overview_tab",
     "start",
@@ -335,6 +342,7 @@
     "section_1",
     "organisation_name",
     "default_industry",
+    "work_guidance",
     "column_1",
     "enabled",
     "block_team",

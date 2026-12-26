@@ -16,11 +16,20 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-13-1123A](13-muster-server.md#mus-spec-13-1123a) | Guidance follows the configured industry and work function, the neutral default adds no order evidence and labels or lessons never grant access. | [`agent work guidance follows site configuration and never grants access`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
 | [MUS-SPEC-13-1120A](13-muster-server.md#mus-spec-13-1120a) | Settings filter withheld sections, apply at once, store only per site and user and ignore invalid values. | [`enterprise settings stay on this device and site and never reveal withheld features`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
+| [MUS-SPEC-13-1120B](13-muster-server.md#mus-spec-13-1120b) | Settings apply theme and motion at once per site and user, hide withheld connections from navigation and search, show company-owned access locked, focus search on open and reset on close. | [`enterprise settings apply at once, hide withheld features, lock company access and keep focus sane`](../../../packages/agent-app/tests/enterprise-settings-1120.test.ts) |
 | [MUS-SPEC-13-1119B](13-muster-server.md#mus-spec-13-1119b) | A reply is sent once only on explicit send, survives a missing confirmation and is not retried on refresh. | [`Mattermost preserves an unconfirmed reply and never retries it on refresh`](../../../packages/mobile/tests/enterprise.test.tsx) |
+| [MUS-SPEC-13-1119D](13-muster-server.md#mus-spec-13-1119d) | A send, project board or Memory panel started in one workspace or account never changes or shows the next one after a switch or revocation. | [`Mattermost send that settles after a workspace or account switch never touches the next scope`](../../../packages/mobile/tests/enterprise.test.tsx) |
+| [MUS-SPEC-13-1119E](13-muster-server.md#mus-spec-13-1119e) | A desktop send, project board, Memory or Inbox panel started in one workspace or account never changes or shows the next one after a switch. | [`Mattermost sends and managed panels never carry state into another workspace or account`](../../../packages/agent-app/tests/mattermost-transitions-1119.test.ts) |
 | [MUS-SPEC-13-1119C](13-muster-server.md#mus-spec-13-1119c) | Opening Mattermost, a channel, a thread or another account clears the previous rows and draft at once; bad timestamps show no time. | [`Mattermost transitions never render stale rows and tolerate missing timestamps`](../../../packages/agent-app/tests/mattermost-transitions-1119.test.ts) |
+| [MUS-SPEC-13-1119F](13-muster-server.md#mus-spec-13-1119f) | One explicit send carries one idempotency key that is reused only for an explicit retry of the same draft; unread counts show, older posts page in, and drafts stay with their scope. | [`Mattermost keys one explicit send, keeps drafts per scope and pages older posts`](../../../packages/mobile/tests/enterprise.test.tsx) |
+| [MUS-SPEC-13-1119G](13-muster-server.md#mus-spec-13-1119g) | Auth failure, revocation, a stale team, a timeout or a disconnect refuses the request without a retry and without exposing other channels. | [`simulated provider failures refuse without retry`](../../../packages/agent-app/tests/mattermost-transitions-1119.test.ts) |
+| [MUS-SPEC-13-1119H](13-muster-server.md#mus-spec-13-1119h) | The desktop app reuses one key per draft, labels unread channels and pages before the oldest loaded post. | [`Mattermost desktop keys one explicit send per draft, labels unread and pages before the oldest post`](../../../packages/agent-app/tests/mattermost-transitions-1119.test.ts) |
+| [MUS-SPEC-13-1119I](13-muster-server.md#mus-spec-13-1119i) | The gateway reports unread counts, pages with `before`, marks only the employee's view and forwards one keyed send per request. | [`gateway pages unread posts and forwards one keyed send`](../../../packages/agent-app/tests/mattermost-transitions-1119.test.ts) |
 | [MUS-SPEC-13-1119A](13-muster-server.md#mus-spec-13-1119a) | Only approved channels and live members can read or send, and changed grants or foreign roots are refused. | [`Mattermost threads and explicit sends stay inside the employee’s approved channels`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
 | [MUS-SPEC-13-1118B](13-muster-server.md#mus-spec-13-1118b) | The project board is hidden by default and writes only an editable task at its current revision. | [`managed project board is hidden by default and writes only an editable task at its revision`](../../../packages/mobile/tests/enterprise.test.tsx) |
+| [MUS-SPEC-13-1118C](13-muster-server.md#mus-spec-13-1118c) | Assigned project tasks open directly with scoped context, page by 100, handle empty, inaccessible and stale tasks, and prefill a team follow-up without sending. | [`managed project tasks open directly, page by 100 and prefill a team follow-up without sending`](../../../packages/mobile/tests/enterprise.test.tsx) |
 | [MUS-SPEC-13-1118A](13-muster-server.md#mus-spec-13-1118a) | Memory stays hidden without an explicit grant while private conversations still load. | [`managed navigation requires explicit grants`](../../../packages/mobile/tests/enterprise.test.tsx) |
 | [MUS-SPEC-13-1116A](13-muster-server.md#mus-spec-13-1116a) | Use only the selected drawing. Preview known geometry and report unsupported objects. Never trust an unrelated version. | [`open drawing geometry locally and verify Autodesk version ownership`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
 | [MUS-SPEC-13-1115A](13-muster-server.md#mus-spec-13-1115a) | A file remains local until send, is treated as untrusted evidence and does not trigger a tool. Frappe can only narrow the selected mode. | [`the managed composer sends only selected files within the employee access ceiling`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
@@ -34,7 +43,22 @@ Boundaries:
 | [MUS-SPEC-13-1110A](13-muster-server.md#mus-spec-13-1110a) | Only the approved resource and current employee can be used. | [`design files and code search use the signed-in grant and the exact assigned resource`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
 | [MUS-SPEC-13-1107A](13-muster-server.md#mus-spec-13-1107a) | Only a supported format from the currently authenticated site is accepted. | [`a managed document opens from a reply and rejects unknown formats and responses from another tenant`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
 | [MUS-SPEC-13-1107C](13-muster-server.md#mus-spec-13-1107c) | Only allowlisted types can be opened, and negated requests do not prepare a document. | [`live records require project access and unambiguous instructions`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
+| [MUS-SPEC-13-1123F](13-muster-server.md#mus-spec-13-1123f) | Lists and searches filter by the user's single active Employee link and its company, never by project or company alone, and use only permission-checked reads. | [`own records stay inside the signed-in employee, company and permitted fields`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
+| [MUS-SPEC-13-1123G](13-muster-server.md#mus-spec-13-1123g) | No type is offered and every read is refused. | not written yet (#1123) |
+| [MUS-SPEC-13-1123H](13-muster-server.md#mus-spec-13-1123h) | Only the user's own permitted record opens; every other target is refused. | not written yet (#1123) |
+| [MUS-SPEC-13-1123I](13-muster-server.md#mus-spec-13-1123i) | The project and company filter is used exactly as before and is never widened. | not written yet (#1123) |
+| [MUS-SPEC-13-1123J](13-muster-server.md#mus-spec-13-1123j) | Nothing is saved or submitted; the stale edit asks the user to reopen. | not written yet (#1123) |
+| [MUS-SPEC-13-1123K](13-muster-server.md#mus-spec-13-1123k) | Only the server-read, permission-filtered projection of the selected custom record reaches the model, marked as untrusted text; client-supplied contents are ignored. | [`a permitted custom record can be discussed, rechecked and reopened in chat`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
+| [MUS-SPEC-13-1123L](13-muster-server.md#mus-spec-13-1123l) | Unknown, unpermitted, overlong, Daily brief, file-combined or non-Agent record requests are refused and the model is never called. | not written yet (#1123) |
+| [MUS-SPEC-13-1123M](13-muster-server.md#mus-spec-13-1123m) | When read access is revoked between the model call and save, the reply and record reference are not saved. | not written yet (#1123) |
+| [MUS-SPEC-13-1123N](13-muster-server.md#mus-spec-13-1123n) | Reopening the conversation keeps the source identity; record text is hidden once access is revoked. | not written yet (#1123) |
+| [MUS-SPEC-13-1123O](13-muster-server.md#mus-spec-13-1123o) | Chat with no record behaves as before; no project, preset or industry behavior is required. | not written yet (#1123) |
+| [MUS-SPEC-13-1123P](13-muster-server.md#mus-spec-13-1123p) | The desktop session forwards only `record_type` and `record` on Agent posts, drops client contents, never forwards it on Team posts, and rejects overlong identities before sending. | [`a selected record reaches the agent as identity only and never its contents`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
+| [MUS-SPEC-13-1123Q](13-muster-server.md#mus-spec-13-1123q) | The mobile composer shows a removable record chip, sends only the record identity on Agent chat, disables file attach while a record is selected, and never sends a record in personal or Team chat. | [`MUS-SPEC-13-1123Q a selected record is sent as identity only and personal mode never sends it`](../../../packages/mobile/tests/record-chat-1123.test.tsx) |
+| [MUS-SPEC-13-1123R](13-muster-server.md#mus-spec-13-1123r) | Neutral chat for unknown tenants, every feature needs site and workspace grants, deny rules only lower, labels and lessons grant nothing, and the run always rolls back. | [`isolated site acceptance workflow keeps generic flows neutral and rolls back`](../../../packages/agent-app/tests/acceptance-workflow-1123.test.ts) |
+| [MUS-SPEC-13-1124A](13-muster-server.md#mus-spec-13-1124a) | A revoked, expired, other-user or other-client OAuth grant, a client whose allowed role was removed, or a disabled user reaches no company content. | [`stale, revoked or foreign OAuth grants reach no company content`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
 | [MUS-SPEC-13-1105A](13-muster-server.md#mus-spec-13-1105a) | A single private update is recorded and no data is delivered after revocation. | [`a scheduled order check delivers once and stops when access changes`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
+| [MUS-SPEC-13-1105B](13-muster-server.md#mus-spec-13-1105b) | A scheduled check with an interval outside 1 to 168 hours never runs, even if stored outside the form. | [`out of bounds interval written outside the form is disabled`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
 | [MUS-SPEC-13-1102A](13-muster-server.md#mus-spec-13-1102a) | No employee, including a manager, may use another account. | [`mail and drive connections require personal consent and reject a changed account or policy`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
 | [MUS-SPEC-13-1101A](13-muster-server.md#mus-spec-13-1101a) | Private or withdrawn knowledge never enters recall. | [`independent reviewers publish a specific revision and recall suppresses withdrawn lessons`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
 | [MUS-SPEC-13-1099D](13-muster-server.md#mus-spec-13-1099d) | Restrictions cannot add privileges and identifiers are tenant-specific. | [`personal restrictions only narrow group access and requests stay inside one tenant`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
@@ -5304,6 +5328,17 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Known gaps: Customer sign-in policies require a deployment test.
 - Evidence: local; cd packages/agent-app && node --test tests/enterprise-entry.test.ts tests/menu.test.ts (macOS, Node 24); exit 0; 16 passed, 0 failed, 0 skipped; commit 25a90dabf7eaa4d300039ab4e23d3aeceb9305e8
 
+<a id="mus-spec-13-1105b"></a>
+#### MUS-SPEC-13-1105B: a scheduled check cannot run continuously by bypassing the interval bounds
+
+- Precondition: A routine row whose interval is zero, negative, empty or above 168 hours, written without form validation.
+- Action: The site scheduler evaluates the routine.
+- Expected result: The worker treats it as ineligible, so the routine is disabled with "Access removed" and nothing is delivered.
+- Test: `packages/agent-app/tests/enterprise-entry.test.ts::out of bounds interval written outside the form is disabled`
+- Environment: Frappe module stub; the Node test runs `integrations/frappe/muster_enterprise/tests/routines.py::RoutineCase::test_out_of_bounds_interval_written_outside_the_form_is_disabled`; no live site or provider.
+- Known gaps: A real-site run through `bench run-tests` is for the coordinator.
+- Evidence: UNVERIFIED
+
 <a id="mus-spec-13-1107c"></a>
 #### MUS-SPEC-13-1107C: live records require project access and unambiguous instructions
 
@@ -5314,6 +5349,138 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Environment: Isolated test fixtures and managed clients.
 - Known gaps: Customer sign-in policies require a deployment test.
 - Evidence: local; cd packages/agent-app && node --test tests/enterprise-entry.test.ts tests/menu.test.ts (macOS, Node 24); exit 0; 16 passed, 0 failed, 0 skipped; commit 25a90dabf7eaa4d300039ab4e23d3aeceb9305e8
+
+<a id="mus-spec-13-1123f"></a>
+#### MUS-SPEC-13-1123F: own records stay inside the signed-in employee and company
+
+- Precondition: Synthetic tenant with controlled test identities and no database.
+- Action: Open and search an opted-in own-record type as an employee of a synthetic tenant.
+- Expected result: Lists and searches filter by the user's single active Employee link and its company, never by project or company alone, and use only permission-checked reads.
+- Test: `packages/agent-app/tests/enterprise-entry.test.ts::own records stay inside the signed-in employee, company and permitted fields`
+- Environment: Dependency-free Frappe adapter. Node wrapper runs the whole Python suite `integrations/frappe/muster_enterprise/tests/self_service.py`, including `SelfService::test_listing_and_search_stay_inside_own_employee_and_company`.
+- Known gaps: Uses a mocked Frappe adapter. It does not run against a live site or database.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1123g"></a>
+#### MUS-SPEC-13-1123G: own-record types are default-deny and fail closed
+
+- Precondition: Synthetic tenant with controlled test identities and no database.
+- Action: Leave the type unlisted, disable records, use a mismatched company, missing, duplicate or companyless Employee, Guest, missing role permission, or an ambiguous or wrong Employee mapping.
+- Expected result: No type is offered and every read is refused.
+- Test: not written yet (#1123)
+- Environment: Dependency-free Frappe adapter. Python test `integrations/frappe/muster_enterprise/tests/self_service.py::SelfService::test_default_deny_and_fail_closed_identity` runs inside the 1123F Node wrapper; no separately named linked test yet.
+- Known gaps: Uses a mocked Frappe adapter. It does not run against a live site or database.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1123h"></a>
+#### MUS-SPEC-13-1123H: direct lookups and prompt targets cannot reach another employee
+
+- Precondition: Synthetic tenant with controlled test identities and no database.
+- Action: Open a known record ID, another employee's record, a record without document permission and an unlisted type.
+- Expected result: Only the user's own permitted record opens; every other target is refused.
+- Test: not written yet (#1123)
+- Environment: Dependency-free Frappe adapter. Python test `integrations/frappe/muster_enterprise/tests/self_service.py::SelfService::test_direct_lookup_and_prompt_targets_cannot_reach_another_employee` runs inside the 1123F Node wrapper; no separately named linked test yet.
+- Known gaps: Uses a mocked Frappe adapter. It does not run against a live site or database.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1123i"></a>
+#### MUS-SPEC-13-1123I: project record scope is unchanged by self-service
+
+- Precondition: Synthetic tenant with controlled test identities and no database.
+- Action: List a project type that is also named as an own-record type.
+- Expected result: The project and company filter is used exactly as before and is never widened.
+- Test: not written yet (#1123)
+- Environment: Dependency-free Frappe adapter. Python test `integrations/frappe/muster_enterprise/tests/self_service.py::SelfService::test_project_scope_is_unchanged_and_never_widened` runs inside the 1123F Node wrapper; no separately named linked test yet.
+- Known gaps: Uses a mocked Frappe adapter. It does not run against a live site or database.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1123j"></a>
+#### MUS-SPEC-13-1123J: own-record updates never save stale, revoked or workflow fields
+
+- Precondition: Synthetic tenant with controlled test identities and no database.
+- Action: Send a stale edit, a docstatus edit, and an edit after the Employee link is removed.
+- Expected result: Nothing is saved or submitted; the stale edit asks the user to reopen.
+- Test: not written yet (#1123)
+- Environment: Dependency-free Frappe adapter. Python test `integrations/frappe/muster_enterprise/tests/self_service.py::SelfService::test_stale_or_revoked_updates_never_save_or_submit` runs inside the 1123F Node wrapper; no separately named linked test yet.
+- Known gaps: Uses a mocked Frappe adapter. It does not run against a live site or database.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1123k"></a>
+#### MUS-SPEC-13-1123K: a permitted custom record reaches the agent as an untrusted server projection
+
+- Precondition: Synthetic site with a custom DocType that has no industry name, and a user with read rights on one record.
+- Action: Post an Agent message with only `record_type` and `record`, plus extra client fields.
+- Expected result: Only the server-read, permission-filtered projection of the selected custom record reaches the model, marked as untrusted text; client-supplied contents are ignored.
+- Test: `packages/agent-app/tests/enterprise-entry.test.ts::a permitted custom record can be discussed, rechecked and reopened in chat`
+- Environment: Dependency-free Frappe adapter. Node wrapper runs the whole Python suite `integrations/frappe/muster_enterprise/tests/record_chat.py`, including `RecordChat::test_selected_custom_record_reaches_model_as_untrusted_server_projection`.
+- Known gaps: Mocked Frappe adapter; no live site or model.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1123l"></a>
+#### MUS-SPEC-13-1123L: record identity, shape and grants are refused before the model
+
+- Precondition: Synthetic site; user lacks the record grant or sends a malformed identity.
+- Action: Post record requests that break each rule.
+- Expected result: Unknown, unpermitted, overlong, Daily brief, file-combined or non-Agent record requests are refused and the model is never called.
+- Test: not written yet (#1123)
+- Environment: Dependency-free Frappe adapter. Python test `integrations/frappe/muster_enterprise/tests/record_chat.py::RecordChat::test_identity_shape_and_grants_are_refused_before_the_model` runs inside the 1123K Node wrapper; no separately named linked test yet.
+- Known gaps: Mocked Frappe adapter.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1123m"></a>
+#### MUS-SPEC-13-1123M: permission revoked during the turn saves nothing
+
+- Precondition: Synthetic site; permission changes halfway through the turn.
+- Action: Post a record question and revoke access before save.
+- Expected result: When read access is revoked between the model call and save, the reply and record reference are not saved.
+- Test: not written yet (#1123)
+- Environment: Dependency-free Frappe adapter. Python test `integrations/frappe/muster_enterprise/tests/record_chat.py::RecordChat::test_permission_revoked_during_the_turn_saves_nothing` runs inside the 1123K Node wrapper; no separately named linked test yet.
+- Known gaps: Mocked Frappe adapter.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1123n"></a>
+#### MUS-SPEC-13-1123N: reopening a record chat rechecks access
+
+- Precondition: Saved record chat; access later revoked.
+- Action: Re-read the conversation before and after revocation.
+- Expected result: Reopening the conversation keeps the source identity; record text is hidden once access is revoked.
+- Test: not written yet (#1123)
+- Environment: Dependency-free Frappe adapter. Python test `integrations/frappe/muster_enterprise/tests/record_chat.py::RecordChat::test_reopen_rechecks_and_hides_revoked_record_text` runs inside the 1123K Node wrapper; no separately named linked test yet.
+- Known gaps: Mocked Frappe adapter.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1123o"></a>
+#### MUS-SPEC-13-1123O: plain chat without a record is unchanged
+
+- Precondition: Unconfigured synthetic tenant.
+- Action: Post an Agent message without a record.
+- Expected result: Chat with no record behaves as before; no project, preset or industry behavior is required.
+- Test: not written yet (#1123)
+- Environment: Dependency-free Frappe adapter. Python test `integrations/frappe/muster_enterprise/tests/record_chat.py::RecordChat::test_plain_chat_without_record_is_unchanged` runs inside the 1123K Node wrapper; no separately named linked test yet.
+- Known gaps: Mocked Frappe adapter.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1123p"></a>
+#### MUS-SPEC-13-1123P: desktop sends a selected record as identity only
+
+- Precondition: Desktop session with a mocked site.
+- Action: Post with record identity plus extra `fields`/`title`, on Agent and Team.
+- Expected result: The desktop session forwards only `record_type` and `record` on Agent posts, drops client contents, never forwards it on Team posts, and rejects overlong identities before sending.
+- Test: `packages/agent-app/tests/enterprise-entry.test.ts::a selected record reaches the agent as identity only and never its contents`
+- Environment: Node test runner, no Electron.
+- Known gaps: No Electron or live site run; UI verified by typecheck only.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1123q"></a>
+#### MUS-SPEC-13-1123Q: mobile sends a selected record as identity only and never in personal mode
+
+- Precondition: Rendered composer with a synthetic custom DocType record.
+- Action: Send with the record selected, then in personal mode and Team.
+- Expected result: The mobile composer shows a removable record chip, sends only the record identity on Agent chat, disables file attach while a record is selected, and never sends a record in personal or Team chat.
+- Test: `packages/mobile/tests/record-chat-1123.test.tsx::MUS-SPEC-13-1123Q a selected record is sent as identity only and personal mode never sends it`
+- Environment: Jest with React Native Testing Library, no device.
+- Known gaps: No device or simulator run.
+- Evidence: UNVERIFIED
 
 <a id="mus-spec-13-1107a"></a>
 #### MUS-SPEC-13-1107A: a managed document opens from a reply and rejects unknown formats and responses from another tenant
@@ -5491,6 +5658,17 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Known gaps: Native ERPNext workflows can reject a requested transition. The desktop board is type-checked but not mounted in a DOM test. No real ERPNext site.
 - Evidence: local; cd packages/mobile && jest --runInBand --no-watchman tests/enterprise.test.tsx (macOS 27.2.1, uncommitted working tree; python3 -B tests/access.py in integrations/frappe/muster_enterprise also ran 5 passed); exit 0; 18 passed, 0 failed, 0 skipped; commit e22d63d4fb8241a2b89eda98b478429e0d2043aa
 
+<a id="mus-spec-13-1118c"></a>
+#### MUS-SPEC-13-1118C: Assigned project tasks open directly and follow up in team chat
+
+- Precondition: A workspace mapped to an ERPNext project with Projects enabled; the employee can read some tasks in it.
+- Action: Open a task directly, open a foreign or deleted task id, page beyond 100 tasks, send a malformed page start and start a team follow-up from a task.
+- Expected result: A directly opened task shows its status, priority, owner, same-project readable dependencies and evidence. A foreign, deleted, moved or unpermitted task is never echoed; the board shows a notice instead. Pages hold 100 tasks; starts that are not non-negative multiples of 100 are refused on the server. Tasks that become unreadable while loading are skipped with a notice. Follow-up prefills only project and task ids in the Team composer and sends only on an explicit send. Priority changes keep native write, workflow and revision checks.
+- Test: `packages/mobile/tests/enterprise.test.tsx::managed project tasks open directly, page by 100 and prefill a team follow-up without sending`
+- Environment: Mobile Jest with isolated components; server against a mocked frappe module. Related checks: `packages/mobile/tests/enterprise.test.tsx::managed project direct task view returns to all tasks`, `::managed project board shows empty and inaccessible task notices` and `integrations/frappe/muster_enterprise/tests/access.py` (`Access.test_managed_project`).
+- Known gaps: Status stays read-only because it is a protected ERP field; only priority is editable. No real ERPNext site. The desktop board is type-checked but not mounted in a DOM test.
+- Evidence: UNVERIFIED
+
 <a id="mus-spec-13-1119a"></a>
 #### MUS-SPEC-13-1119A: Mattermost threads and explicit sends stay inside the employee’s approved channels
 
@@ -5502,6 +5680,39 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Known gaps: Deployment OAuth and network policies require validation by the operator. Mattermost cannot revoke from an OAuth session, so disconnect reports `revoked: false`. No live Mattermost server.
 - Evidence: local; cd packages/agent-app && node --experimental-transform-types --test tests/enterprise-entry.test.ts (macOS 27.2.1, uncommitted working tree; python3 -B tests/mattermost.py in integrations/frappe/muster_enterprise also ran 2 passed); exit 0; 24 passed, 0 failed, 0 skipped; commit e22d63d4fb8241a2b89eda98b478429e0d2043aa
 
+<a id="mus-spec-13-1123a"></a>
+#### MUS-SPEC-13-1123A: agent work guidance comes from site configuration and never grants access
+
+- Precondition: Synthetic Frappe tenants with a multi-department technology workspace, a former construction site, an unconfigured site and hostile approved lessons.
+- Action: Resolve the industry and work function, then answer an employee turn.
+- Expected result: Industry resolves from the workspace override, then the readable ERP company domain, then the site default, then General. Work function is separate: an administrator types any company department name (for example Logistics, Legal, non-English names, punctuation or internal names) as a cleaned label of at most 80 characters, with no fixed list and no code change. It applies only when the cleaned name matches, case-insensitively, a name under `functions` in Work guidance; an absent, unsafe or unconfigured name falls back to General. Only text matching Muster Settings › Work guidance is added, after the fixed safety rules and before the workspace instructions. A migration patch copies the former built-in construction text into Work guidance once and never overwrites central configuration. Unknown tenants receive neutral chat without purchase order evidence unless the order skill is granted. Labels, guidance and lessons are untrusted text and never change grants. The session returns only `industry` and `work_function`, never the site guidance.
+- Test: `packages/agent-app/tests/enterprise-entry.test.ts::agent work guidance follows site configuration and never grants access`
+- Environment: Python unittest with a mocked frappe module; no network connection. Node wrapper runs the whole Python suite `integrations/frappe/muster_enterprise/tests/work_guidance.py`, including `WorkGuidance`.
+- Known gaps: Patch execution on a real bench and model behaviour are not exercised.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1123r"></a>
+#### MUS-SPEC-13-1123R: reusable isolated site acceptance workflow keeps generic flows neutral and rolls back
+
+- Precondition: A disposable Frappe site on PostgreSQL or MariaDB with `allow_tests` enabled, or the offline mocked module; synthetic workspaces for a software tenant (implementation, HR), a field-works tenant, an unknown tenant, a transfer, a revocation and a hostile approved lesson.
+- Action: Run `tests/acceptance_site.py SITE` from the bench, or `python3 -B tests/acceptance_workflow.py` offline.
+- Expected result: Unknown tenants get neutral guidance and no features; guidance follows configuration, not labels; every feature (including the browser flag) needs both site and workspace grants; personal rules only lower; transfer and revocation leave only current workspaces; lesson text grants nothing; the site run refuses without `allow_tests` and always rolls back.
+- Test: `packages/agent-app/tests/acceptance-workflow-1123.test.ts::isolated site acceptance workflow keeps generic flows neutral and rolls back`
+- Environment: Python unittest with a mocked frappe module; no network, accounts or database.
+- Known gaps: Not yet run against real PostgreSQL and MariaDB benches; private mail, own-record and desktop/mobile end-to-end paths are covered only by their existing unit cases.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1124a"></a>
+#### MUS-SPEC-13-1124A: stale, revoked or foreign OAuth grants reach no company content
+
+- Precondition: A tenant site with desktop, mobile and command-line OAuth clients configured, and an enabled user in a workspace group.
+- Action: Call a member method with a bearer grant that is revoked, expired, missing an expiry, issued to another user, issued to a client that is not configured on this site, or missing. Also call it after the client loses the user's allowed role, is set to skip authorisation or becomes confidential, or after the user is disabled.
+- Expected result: Every case raises a permission error before any workspace, project or record lookup. An active grant from a configured client works again once the access is restored. Group membership, a Desk cookie or approved memory never replaces the grant.
+- Test: `packages/agent-app/tests/enterprise-entry.test.ts::stale, revoked or foreign OAuth grants reach no company content`
+- Environment: Node 24 runs `integrations/frappe/muster_enterprise/tests/access.py` (`Access.test_stale_or_foreign_grant`) against a mocked frappe module; no network, accounts or database.
+- Known gaps: Frappe's own token revocation, the identity provider and the desktop and mobile sign-in screens are not exercised. Needs a disposable bench plus device sign-in testing. Related: #1099.
+- Evidence: UNVERIFIED
+
 <a id="mus-spec-13-1120a"></a>
 #### MUS-SPEC-13-1120A: enterprise settings stay on this device and site and never reveal withheld features
 
@@ -5512,6 +5723,17 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Environment: Node test runner with pure preference logic; no network connection.
 - Known gaps: Rendering, focus order and the mobile text size are verified by typecheck and manual review, not an automated renderer test. Preferences do not sync between devices.
 - Evidence: local; cd packages/agent-app && node --experimental-transform-types --test tests/enterprise-entry.test.ts (macOS 27.2.1, uncommitted working tree; red first: module missing; tsc --noEmit clean in packages/agent-app and packages/mobile); exit 0; 24 passed, 0 failed, 0 skipped; commit e22d63d4fb8241a2b89eda98b478429e0d2043aa
+
+<a id="mus-spec-13-1120b"></a>
+#### MUS-SPEC-13-1120B: enterprise settings apply at once, hide withheld features, lock company access and keep focus sane
+
+- Precondition: A signed-in managed employee on desktop with a long synthetic organisation name and address; connections either withheld or enabled by company policy.
+- Action: Open Settings from the keyboard, choose dark theme and reduced motion, switch site, search for a withheld section, open Account, close and reopen the dialog, and reset.
+- Expected result: Theme and motion change the document at once and are stored only for that site and user. Withheld connections never appear in navigation or search until enabled. Access and permissions are shown as a locked row owned by the organisation with no control. Opening focuses search; closing clears the filter so every permitted section returns. Reset restores defaults and forgets only this site and user. Long names wrap inside the row.
+- Test: `packages/agent-app/tests/enterprise-settings-1120.test.ts::enterprise settings apply at once, hide withheld features, lock company access and keep focus sane`
+- Environment: Mounted renderer in linkedom with in-memory storage; no bridge, network or accounts.
+- Known gaps: Narrow-width wrapping, dark/light contrast and OS reduced-motion are checked by CSS review, not a pixel run. Mobile settings are not mounted here.
+- Evidence: UNVERIFIED
 
 <a id="mus-spec-13-1119b"></a>
 #### MUS-SPEC-13-1119B: Mattermost preserves an unconfirmed reply and never retries it on refresh
@@ -5530,6 +5752,72 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Action: Open or close Mattermost, open a channel, open a thread, go back, or change the signed-in account or workspace.
 - Expected result: The previous rows, error and draft disappear in the same render as the transition; channel rows are never rendered as posts. Missing or invalid timestamps show no time and never throw or show "Invalid Date". Reading never posts.
 - Test: `packages/agent-app/tests/mattermost-transitions-1119.test.ts::Mattermost transitions never render stale rows and tolerate missing timestamps`
-- Environment: Node test of the shared timestamp and feed-key helpers plus source checks of the desktop and mobile components; no network, accounts or sends.
+- Environment: Node test of the desktop timestamp and feed-key helpers plus source checks of the desktop component only; no network, accounts or sends. Mobile transitions are covered by the mounted mobile regression in MUS-SPEC-13-1119D.
 - Known gaps: Not a rendered desktop or device run; the one-frame render is checked through keyed state and source checks rather than a mounted component.
-- Evidence: local; cd packages/agent-app && node --experimental-transform-types --test tests/mattermost-transitions-1119.test.ts (macOS, uncommitted working tree); exit 0; 1 passed, 0 failed, 0 skipped; commit e22d63d4fb8241a2b89eda98b478429e0d2043aa
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1119d"></a>
+#### MUS-SPEC-13-1119D: Late Mattermost sends and managed panels never cross workspace or account
+
+- Precondition: A signed-in managed employee on desktop or mobile with Mattermost, Projects or Memory granted in a workspace.
+- Action: Start a Mattermost send that does not settle yet, then switch workspace or account or lose access, and let the send succeed or fail late. Switch user or workspace while the project board or Memory panel is open.
+- Expected result: The earlier draft, rows and busy state go at once. A late result never clears the new draft, never shows "Send unconfirmed" in the new scope and never blocks sending there. Project board and Memory form state are discarded when the user or workspace changes. The server still rechecks channel membership, project assignment and Learning access on every save.
+- Test: `packages/mobile/tests/enterprise.test.tsx::Mattermost send that settles after a workspace or account switch never touches the next scope`
+- Environment: Mobile Jest with simulated delayed Mattermost responses; no network connection. Desktop coverage is MUS-SPEC-13-1119E.
+- Known gaps: No live Mattermost or Frappe server. Related: #1118, #1119.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1119e"></a>
+#### MUS-SPEC-13-1119E: Late desktop Mattermost sends and managed panels never cross workspace or account
+
+- Precondition: A signed-in managed employee on desktop with Mattermost, Projects or Memory granted in a workspace.
+- Action: Start a desktop Mattermost send that does not settle yet, switch workspace or account, start another send there, then let the earlier send succeed or fail late. Switch user or workspace while the project board, Memory or Inbox panel is open.
+- Expected result: A late result never clears the new draft, never shows "Send unconfirmed" in the new scope, never clears the busy state there and never blocks sending there; a duplicate send in the same scope is refused while one is pending. Project board, Memory and Inbox are keyed by user and workspace so their state is discarded on a switch.
+- Test: `packages/agent-app/tests/mattermost-transitions-1119.test.ts::Mattermost sends and managed panels never carry state into another workspace or account`
+- Environment: Node test runner driving the shared `scopedSend` helper used by the desktop Mattermost component with controlled delayed promises, plus source checks that the desktop component sends through `scopedSend` and keys its panels by user and workspace; no network connection.
+- Known gaps: The desktop component is not mounted in a DOM. No live Mattermost or Frappe server. Related: #1118, #1119.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1119f"></a>
+#### MUS-SPEC-13-1119F: Mattermost keys one explicit send, keeps drafts per scope and pages older posts
+
+- Precondition: A signed-in managed employee with Mattermost granted for approved channels in a workspace.
+- Action: Open a channel with unread posts, load older posts, press send twice quickly, change view while the send is pending, let it fail, refresh, retry explicitly, then re-enter workspace A→B→A while a retry is pending and start a new draft.
+- Expected result: Channels show their unread count; older posts are fetched with `before` set to the oldest loaded post; only one send reaches the gateway per press while pending; the draft survives failure and refresh with no automatic resend; an explicit retry of the same draft reuses the same key (`pending_post_id`), and any edited or new draft gets a new key; re-entry clears the draft and the late result is ignored. A first-page channel read marks the channel viewed for the employee only.
+- Test: `packages/mobile/tests/enterprise.test.tsx::Mattermost keys one explicit send, keeps drafts per scope and pages older posts`
+- Environment: Mounted mobile Jest with simulated delayed gateway responses; no network connection. Desktop and gateway coverage is in MUS-SPEC-13-1119H and MUS-SPEC-13-1119I.
+- Known gaps: Deduplication relies on the provider honouring `pending_post_id`. Marking a channel viewed is best-effort. Related: #1119.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1119g"></a>
+#### MUS-SPEC-13-1119G: Simulated provider failures refuse without retry
+
+- Precondition: An employee with a Mattermost grant and a simulated provider.
+- Action: Make the provider return an auth failure, time out, drop the employee from the channel's team, or disconnect the grant, then read and send.
+- Expected result: Every case is refused with a generic error, each failed send reaches the provider exactly once, and no other channel or team is exposed. Disconnect removes the local grant; the response reports `revoked: false` because the provider does not let OAuth sessions deauthorise the app.
+- Test: `packages/agent-app/tests/mattermost-transitions-1119.test.ts::simulated provider failures refuse without retry`
+- Environment: The Node test runs `integrations/frappe/muster_enterprise/tests/mattermost.py::Mattermost::test_simulated_provider_failures_refuse_without_retry` with a simulated provider; no network connection, accounts or secrets.
+- Known gaps: No live Mattermost server. Token revocation at the provider is not performed. Related: #1119.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1119h"></a>
+#### MUS-SPEC-13-1119H: Mattermost desktop keys one explicit send per draft, labels unread and pages before the oldest post
+
+- Precondition: The desktop Mattermost view helpers and component source, with synthetic channels and posts.
+- Action: Draw a draft key twice, clear it, label channels with numeric, zero and invalid unread counts, and ask for the older-page cursor on a short and a full page.
+- Expected result: One draft reuses one key and a cleared draft gets a new one; only a positive unread count is labelled; no cursor is offered once older posts are exhausted; the component sends `nonce: draftKey(nonce)` and passes `before`.
+- Test: `packages/agent-app/tests/mattermost-transitions-1119.test.ts::Mattermost desktop keys one explicit send per draft, labels unread and pages before the oldest post`
+- Environment: Node test of the shared helpers plus source checks; no network connection.
+- Known gaps: The desktop component is not mounted in a DOM. Related: #1119.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1119i"></a>
+#### MUS-SPEC-13-1119I: Mattermost gateway pages unread posts and forwards one keyed send
+
+- Precondition: An employee with a Mattermost grant for an approved channel and a simulated provider.
+- Action: Read the first page, read an older page with `before`, and send once with a key.
+- Expected result: The channel list reports unread counts; the older read passes `before` to the provider; only a first-page read marks the channel viewed for the employee; one send reaches the provider carrying the key as `pending_post_id`.
+- Test: `packages/agent-app/tests/mattermost-transitions-1119.test.ts::gateway pages unread posts and forwards one keyed send`
+- Environment: The Node test runs `integrations/frappe/muster_enterprise/tests/mattermost.py::Mattermost::test_unread_pagination_and_single_keyed_send` with a simulated provider; no network connection, accounts or secrets.
+- Known gaps: No live Mattermost server. Deduplication relies on the provider honouring `pending_post_id`. Related: #1119.
+- Evidence: UNVERIFIED

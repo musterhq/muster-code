@@ -1,5 +1,5 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
-import { Bell, Check, MessageSquare, Palette, Plug, Search, Settings2, UserRound, X } from 'lucide-react';
+import { Bell, Check, Lock, MessageSquare, Palette, Plug, Search, Settings2, UserRound, X } from 'lucide-react';
 import type { Home } from '../main/enterprise/session';
 import { defaults, preferenceKey, restore, sections, type Preferences, type SectionId } from './preferences';
 
@@ -119,6 +119,7 @@ function ThemeTiles(props: { value: Preferences['theme']; set: (v: Preferences['
 export function Appearance({ home, prefs, connections, openConnections }: Props) {
   const { value, change, temporary } = prefs;
   const dialog = useRef<HTMLDialogElement>(null);
+  const field = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
   const [current, setCurrent] = useState<SectionId>('appearance');
   const visible = sections(query, connections);
@@ -173,7 +174,13 @@ export function Appearance({ home, prefs, connections, openConnections }: Props)
             <small>{home.name}</small>
           </span>
         </div>
-        <p className="setting-note">Your organisation manages access and permissions in Frappe.</p>
+        <div className="setting locked" data-locked>
+          <Lock aria-hidden />
+          <span>
+            Access and permissions
+            <small>Managed by {home.name}. Ask your administrator to change them.</small>
+          </span>
+        </div>
         <div className="setting">
           <span>
             Reset settings
@@ -206,12 +213,15 @@ export function Appearance({ home, prefs, connections, openConnections }: Props)
         className="preferences"
         title={home.user}
         aria-label="Settings"
-        onClick={() => dialog.current?.showModal()}
+        onClick={() => {
+          dialog.current?.showModal();
+          field.current?.focus();
+        }}
       >
         <Settings2 aria-hidden />
         <span>Settings</span>
       </button>
-      <dialog className="appearance settings" ref={dialog} aria-labelledby="settings-title">
+      <dialog className="appearance settings" ref={dialog} aria-labelledby="settings-title" onClose={() => setQuery('')}>
         <header>
           <h2 id="settings-title">Settings</h2>
           <button className="settings-close" aria-label="Done" title="Done" onClick={() => dialog.current?.close()}>
@@ -223,6 +233,7 @@ export function Appearance({ home, prefs, connections, openConnections }: Props)
             <label className="settings-search">
               <Search aria-hidden />
               <input
+                ref={field}
                 type="search"
                 placeholder="Search settings"
                 aria-label="Search settings"

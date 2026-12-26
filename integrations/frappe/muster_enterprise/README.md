@@ -47,11 +47,17 @@ In Muster Settings, select the CLI client under **Sign-in and site details** bef
 
 Run `python3 -B tests/access.py` and the desktop enterprise-entry tests. On two disposable sites, use two non-admin accounts in one test group. Send a team message and a private note. The second person should only see the message. Remove them in Desk while they are signed in and verify that their next read and write fail. A Desk session alone must receive HTTP 403 on the home method. Revoke the bearer and verify HTTP 401. Check the native MCP and direct method paths independently.
 
+### Isolated acceptance workflow
+
+Administrator: on a disposable site only, set `"allow_tests": true` in its `site_config.json`, then run `../env/bin/python ../apps/muster_enterprise/tests/acceptance_site.py SITE` from `sites` on the PostgreSQL and the MariaDB bench. It uses synthetic in-memory workspaces, prints PASS or FAIL per case and rolls back. Never enable `allow_tests` on a production site.
+
+End users: sign in to the test site with a synthetic account, confirm an unconfigured workspace shows plain chat only, then ask the administrator to deny one tool and refresh to confirm it disappears.
+
 ## One installation per tenant
 
 Give each independent organisation its own Frappe site, HTTPS origin, database, OAuth clients, keys, worker configuration and Hindsight storage. A Frappe bench may serve multiple sites. A workspace, group, industry label or ERP company inside a shared site is not a tenant boundary. Pin the hostname-to-site mapping at the proxy and reject arbitrary site override headers. Do not clone a populated site as a second tenant. A restoration preserves its site ID, OAuth clients and data.
 
-The employee signs in with a domain. Muster obtains group membership and workspace permissions from that site. Each workspace can carry an industry, otherwise the companion checks the visible ERPNext company domain and finally the site default. Industry is context for the interface and agent, never an authorization grant. Personal display preferences stay local. The desktop keeps one active enterprise account in its managed window. Sign out to switch.
+The employee signs in with a domain. Muster obtains group membership and workspace permissions from that site. Each workspace can carry an industry, otherwise the companion checks the visible ERPNext company domain and finally the site default. Each workspace also has a work function (General, Implementation, Engineering, HR, Administration, Site operations or Custom). Muster Settings › Work guidance maps industry and function names to extra agent instructions as JSON. Industry, function and guidance are context for the interface and agent, never an authorization grant. Personal display preferences stay local. The desktop keeps one active enterprise account in its managed window. Sign out to switch.
 
 ## Configure work in Frappe Desk
 
@@ -84,6 +90,10 @@ Two isolated local Frappe 16.68.0 sites with ERPNext 16.5.0, one on PostgreSQL 1
 ## Records, briefings and filled documents
 
 Enable live records in Muster Settings, then in the workspace. Enter one approved DocType per line. Start with Project, Task, Issue, Purchase Order, Purchase Receipt and Daily brief. The brief uses the current site date to show overdue tasks, incomplete past-due submitted orders and unresolved issues. It returns up to 20 records per accessible category. Each entry opens a fresh, permission-checked view. Frappe remains the place to edit or submit.
+
+**Own records (self-service).** Some record types belong to a person rather than a project. They are off by default. List them under *Own records (self-service)*, one DocType per line. If the type has more than one Employee link, name the field to use, for example `My Request: employee`. Muster shows each person only the records linked to their own single active Employee, in that Employee's company. The company must also match the workspace company if one is set. Frappe role, document, field and User Permission rules still apply. Muster does not give managers team-wide access, never submits documents and never bypasses workflows. If the user's Employee is missing, inactive, duplicated, has no company or belongs to another company, no records are shown.
+
+Limitations: only records linked to the user's own Employee are supported, so team or approver views are not offered. Records are matched by the Employee link only, with no owner-based fallback. Editing uses the same draft-only, no-workflow rules as project records.
 
 Additional supported projections include Purchase Invoice, Supplier Quotation, Sales Order, Delivery Note, Sales Invoice, Stock Entry and Project Update. Material Request, Request for Quotation and Quotation require an explicit project field on that site. A company-wide record is never inferred to belong to a project. New record types require a safe field projection and project filter before they can be made available.
 

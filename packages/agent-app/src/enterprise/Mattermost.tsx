@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { Result } from '../main/enterprise/session';
-import { feedKey, postTime } from './mattermost-view';
+import { channelLabel, draftKey, feedKey, olderBefore, postTime, scopedSend } from './mattermost-view';
 
 type Row = Result['rows'][number];
 
@@ -14,7 +14,13 @@ export function Mattermost({ workspace }: { workspace: string }) {
   const [channel, setChannel] = useState<Row>();
   const [root, setRoot] = useState('');
   const [feed, setFeed] = useState<{ key: string; rows: Row[] }>({ key: '', rows: [] });
-  const [draft, setDraft] = useState('');
+  const [draft, writeDraft] = useState('');
+  const nonce = useRef<string | undefined>(undefined);
+  const setDraft = (text: string) => {
+    if (text !== draft) nonce.current = undefined;
+    writeDraft(text);
+  };
+  const [older, setOlder] = useState<{ key: string; rows: Row[]; done: boolean }>({ key: '', rows: [], done: false });
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState({ key: '', text: '' });
   const [account, setAccount] = useState(workspace);
@@ -25,12 +31,18 @@ export function Mattermost({ workspace }: { workspace: string }) {
     setDraft('');
     setFeed({ key: '', rows: [] });
     setFailure({ key: '', text: '' });
+    setBusy(false);
   }
   const [refresh, setRefresh] = useState(0);
-  const sending = useRef(false);
+  const sending = useRef<string | undefined>(undefined);
+  const current = useRef(account);
+  current.current = account;
   const destination = { workspace, channel: channel?.id || '', root };
   const key = feedKey(workspace, open, destination.channel, root);
-  const rows = feed.key === key ? feed.rows : [];
+  const latest = feed.key === key ? feed.rows : [];
+  const earlier = older.key === key ? older : { rows: [] as Row[], done: false };
+  const rows = [...latest, ...earlier.rows.filter((item) => !latest.some((row) => row.id === item.id))];
+  const before = channel && !earlier.done ? olderBefore(rows.length > latest.length ? rows : latest, !!root) : '';
   const error = failure.key === key ? failure.text : '';
   const setError = (text: string) => setFailure({ key, text });
   const go = (next: () => void) => {
@@ -44,7 +56,7 @@ export function Mattermost({ workspace }: { workspace: string }) {
     let live = true, pending = false;
     if (!open) return;
     async function read() {
-      if (pending || sending.current || document.visibilityState === 'hidden') return;
+      if (pending || sending.current === account || document.visibilityState === 'hidden') return;
       pending = true;
       setBusy(true);
       try {
@@ -74,19 +86,34 @@ export function Mattermost({ workspace }: { workspace: string }) {
   }, [workspace, channel, root, open, refresh]);
 
   async function send() {
-    if (busy || sending.current || !channel || !draft.trim()) return;
-    sending.current = true;
+    if (busy || sending.current === account || !channel || !draft.trim()) return;
+    setBusy(true);
+    await scopedSend(sending, current, account, () => window.entry.run('mattermost_send', { ...destination, body: draft.trim(), nonce: draftKey(nonce) }), {
+      sent: () => {
+        setDraft('');
+        setRefresh((n) => n + 1);
+      },
+      failed: () => {
+        setFeed({ key, rows: [] });
+        setError('Send unconfirmed. Refresh the conversation before sending again. Your draft is here.');
+      },
+      settled: () => setBusy(false),
+    });
+  }
+
+  async function loadOlder() {
+    if (busy || !before) return;
+    const at = account, here = key;
     setBusy(true);
     try {
-      await window.entry.run('mattermost_send', { ...destination, body: draft.trim() });
-      setDraft('');
-      setRefresh((n) => n + 1);
+      const data = (await window.entry.run('mattermost_read', { ...destination, before: before })) as Result;
+      if (current.current !== at) return;
+      const page = Array.isArray(data) ? (data as Row[]) : [];
+      setOlder({ key: here, rows: [...earlier.rows, ...page], done: page.length < 30 });
     } catch {
-      setFeed({ key, rows: [] });
-      setError('Send unconfirmed. Refresh the conversation before sending again. Your draft is here.');
+      if (current.current === at) setError('Couldn’t load older messages. Refresh and try again.');
     } finally {
-      sending.current = false;
-      setBusy(false);
+      if (current.current === at) setBusy(false);
     }
   }
 
@@ -108,7 +135,7 @@ export function Mattermost({ workspace }: { workspace: string }) {
         <small>{channel ? '#' + channel.title + (root ? ' · Thread' : ' · Recent messages') : 'Approved channels'}</small>
         {error ? <p role="alert">{error}</p> : !rows.length && <p>{busy ? 'Checking…' : channel ? 'No messages yet' : 'No available channels'}</p>}
         {rows.map((item) => !channel ? (
-          <button className="inbox-open" key={item.id} onClick={() => go(() => setChannel(item))}>#{item.title}</button>
+          <button className="inbox-open" key={item.id} onClick={() => go(() => setChannel(item))}>{channelLabel(item)}</button>
         ) : (
           <article className="inbox-item" key={item.id}>
             <span className="mm-initials" aria-hidden>{initials(item.author)}</span>
@@ -124,8 +151,9 @@ export function Mattermost({ workspace }: { workspace: string }) {
             {!root && <button disabled={locked} onClick={() => go(() => setRoot(item.root))}>Open thread</button>}
           </article>
         ))}
+        {before && !error && <button disabled={busy} onClick={() => void loadOlder()}>Load older</button>}
         {channel && <footer>
-          <textarea value={draft} disabled={sending.current} maxLength={4000}
+          <textarea value={draft} disabled={sending.current === account} maxLength={4000}
             aria-label={root ? 'Reply in thread' : 'Message channel'}
             placeholder={root ? 'Reply in thread' : 'Message #' + channel.title}
             onChange={(e) => setDraft(e.target.value)} />

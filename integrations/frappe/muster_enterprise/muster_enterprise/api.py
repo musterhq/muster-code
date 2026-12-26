@@ -3,7 +3,7 @@
 import frappe
 import json
 import re
-from muster_enterprise import policy, records as panels
+from muster_enterprise import guidance, policy, records as panels
 
 
 def no_direct_access(doc, user=None, permission_type=None, **kwargs):
@@ -71,8 +71,8 @@ def workspaces(user):
     rows = frappe.get_all("Muster Workspace", filters={"enabled": 1, "user_group": ["in", groups]},
                           fields=["name", "enabled", "agent_avatar","agent_description","allow_annotations","workspace_title", "private_notes", "team_messages",
                                   "allow_orders", "erp_project", "user_group", "show_memory", "allow_projects", "allow_learning", "reviewer_group",
-                                  "industry", "erp_company", "allow_agent", "order_skill", "agent_name",
-                                  "allow_browser","browser_hosts","allow_drawings","allow_drafts","allow_inbox","allow_mattermost","mattermost_channels","allow_github","github_repository","allow_autodesk","autodesk_project","autodesk_folder","allow_documents", "allow_records", "record_kinds", "native_edits", "edit_guidance", "allow_routines", "allow_whatsapp", "whatsapp_groups", "allow_gmail", "allow_drive", "allow_context_files","chat_access","agent_profile", "agent_instructions", "daily_budget", "recall_lessons"],
+                                  "industry", "work_function", "erp_company", "allow_agent", "order_skill", "agent_name",
+                                  "allow_browser","browser_hosts","allow_drawings","allow_drafts","allow_inbox","allow_mattermost","mattermost_channels","allow_github","github_repository","allow_autodesk","autodesk_project","autodesk_folder","allow_documents", "allow_records", "record_kinds", "self_service_kinds", "native_edits", "edit_guidance", "allow_routines", "allow_whatsapp", "whatsapp_groups", "allow_gmail", "allow_drive", "allow_context_files","chat_access","agent_profile", "agent_instructions", "daily_budget", "recall_lessons"],
                           order_by="workspace_title asc")
     return policy.effective(user, rows, settings(), groups)
 
@@ -105,7 +105,7 @@ def home():
     return dict(version=policy.version(), site_id=site.site_id, name=site.organisation_name, user=user, workspaces=[
         dict(id=row.name, name=row.workspace_title, private=bool(row.private_notes),
              memory_navigation=bool(row.show_memory), projects=bool(assigned(row)),
-             team=bool(row.team_messages), orders=can_read_orders(row), industry=row.industry,
+             team=bool(row.team_messages), orders=can_read_orders(row), industry=row.industry, work_function=guidance.function(row),
              browser=bool(row.allowed_hosts),browser_hosts=row.allowed_hosts,drawings=row.allow_drawings, drafts=row.allow_drafts, inbox=row.allow_inbox, agent=agent_available(row), documents=bool(row.allow_documents and can_read_orders(row)),
              records=bool(types := panels.allowed(row)), record_types=types,
              files=bool(row.allow_agent and row.allow_context_files and row.agent_profile),
@@ -269,7 +269,8 @@ def live_revisions(row):
 
 @frappe.whitelist(methods=["POST"])
 def post(workspace: str, visibility: str, body: str, request_id: str = "",
-         conversation: str = "", avatar: str = "", files: str = "", access_mode: str = ""):
+         conversation: str = "", avatar: str = "", files: str = "", access_mode: str = "",
+         record_type: str = "", record: str = ""):
     site, user, row = access(workspace, visibility)
     if visibility not in ("Team", "Private", "Agent") or not body.strip() or len(body) > 4000:
         frappe.throw("Choose a conversation and write between 1 and 4,000 characters.")
@@ -278,7 +279,10 @@ def post(workspace: str, visibility: str, body: str, request_id: str = "",
         deny()
     thread = _thread(site, user, workspace, conversation)
     from muster_enterprise import composer
-    if (files or access_mode) and visibility!="Agent":
+    if (files or access_mode or record_type or record) and visibility!="Agent":
+        deny()
+    if (record_type or record) and (not record_type or not record or files or len(record_type)>100
+                                    or len(record)>140 or record_type=="Daily brief"):
         deny()
     if files and (not thread or not getattr(row,"allow_context_files",False) or not row.agent_profile or not getattr(frappe.local,"mcp_request",None)):
         deny()
@@ -297,10 +301,17 @@ def post(workspace: str, visibility: str, body: str, request_id: str = "",
             if files and (not row.allow_context_files or not row.agent_profile):
                 deny()
             names, excerpts = composer.read(files) if files else ([], "")
+            selected = {}
+            if record_type:
+                if not row.agent_profile:
+                    deny()
+                excerpts = _record_excerpt(row, record_type, record)
+                selected = {"record_type": record_type, "record_id": record}
             shown = body.strip() + ("\n\n📎 " + " · ".join(names) if names else "")
             if not _duplicate(key, shown):
                 if excerpts:
                     answer, units, sources = agent.answer(user,row,body.strip(),conversation=thread,attachments=excerpts)
+                    sources = {**sources, **selected}
                 elif mode=="read-only" and panels.intent(body):
                     answer,units,sources="This chat is read only. Change access to prepare a draft.",0,{}
                 else:
@@ -320,12 +331,22 @@ def post(workspace: str, visibility: str, body: str, request_id: str = "",
                     deny()
                 if thread:
                     _touch_chat(site, user, row, conversation, thread, body, avatar)
-                _insert(workspace, visibility, shown, key, conversation=thread)
+                _insert(workspace, visibility, shown, key, sources=selected, conversation=thread)
                 _insert(workspace, visibility, answer, None, row.agent_name or "Agent", units, sources, thread)
                 frappe.db.commit()
     elif not _duplicate(key, body):
         _insert(workspace, visibility, body, key)
     return messages(workspace, visibility, conversation)
+
+
+def _record_excerpt(row, kind, name):
+    """Server-loaded, permission-filtered display values only. Client text is never record content."""
+    from muster_enterprise import evidence
+    shown = panels.get(row, kind, name)
+    lines = [f"{label}: {value}" for label, value in json.loads(shown["values"])]
+    if shown.get("status"):
+        lines.insert(0, f"Status: {shown['status']}")
+    return evidence.reference(f"{kind} {name}", "\n".join(lines))
 
 
 def _duplicate(key, body):
@@ -344,9 +365,9 @@ def _insert(workspace, visibility, body, key, author=None, units=0, sources=None
 
 
 @frappe.whitelist(methods=["POST"])
-def project(workspace: str):
+def project(workspace: str, start: str = "0", task: str = ""):
     from muster_enterprise.projects import board
-    return board(workspace)
+    return board(workspace, start, task)
 
 
 @frappe.whitelist(methods=["POST"])
@@ -672,14 +693,14 @@ def cad_versions(workspace: str, item: str):
 
 
 @frappe.whitelist(methods=["POST"])
-def mattermost_read(workspace: str, channel: str = "", root: str = ""):
+def mattermost_read(workspace: str, channel: str = "", root: str = "", before: str = ""):
     from muster_enterprise import mattermost
-    return mattermost.request(workspace, channel, root)
+    return mattermost.request(workspace, channel, root, before=before)
 
 
 @frappe.whitelist(methods=["POST"])
-def mattermost_send(workspace: str, channel: str, body: str, root: str = ""):
+def mattermost_send(workspace: str, channel: str, body: str, root: str = "", nonce: str = ""):
     from muster_enterprise import mattermost
     if not body:
         deny()
-    return mattermost.request(workspace, channel, root, body)
+    return mattermost.request(workspace, channel, root, body, nonce=nonce)

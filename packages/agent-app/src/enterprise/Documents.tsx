@@ -96,7 +96,14 @@ function parseSheet(info: Row): Sheet {
   return { info, columns, values };
 }
 
-type PaneProps = { item: Preview; expanded: boolean; toggle: () => void; close: () => void; space: Space };
+type PaneProps = {
+  item: Preview;
+  expanded: boolean;
+  toggle: () => void;
+  close: () => void;
+  space: Space;
+  ask?: (item: Preview & { kind: 'record' }) => void;
+};
 export function DocumentPane(props: PaneProps) {
   const [linked, setLinked] = useState<Preview>();
   const { space, item } = props;
@@ -122,6 +129,7 @@ function PaneContents({
   space,
   back,
   open,
+  ask,
 }: PaneProps & { back?: () => void; open: (value: Preview) => void }) {
   const workspace = space.id;
   const currentPane = useRef(true);
@@ -356,6 +364,11 @@ function PaneContents({
               Open in Frappe
               <ExternalLink />
             </button>
+            {ask && space.agent && canReadRecord(space, item.doctype) && (
+              <button disabled={saving} onClick={() => ask(item)}>
+                Ask in chat
+              </button>
+            )}
             {space.documents && item.doctype === 'Purchase Order' && (
               <button disabled={saving} onClick={() => void recordAction('handover')}>
                 Prepare handover

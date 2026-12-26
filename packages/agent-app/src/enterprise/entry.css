@@ -348,6 +348,30 @@ article header > div {
 .empty p {
   font-size: 15px;
 }
+.starters {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 12px;
+  max-width: 100%;
+}
+.starters button {
+  max-width: 100%;
+  padding: 7px 12px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.starters button:hover,
+.starters button:focus-visible {
+  background: light-dark(#f2f2f4, #26262a);
+}
 .mine,
 .theirs {
   align-self: flex-end;
@@ -2318,7 +2342,21 @@ html[data-text='large'] .enterprise-compose textarea {
 .settings {
   width: min(760px, 95vw);
   max-width: min(760px, 95vw);
+  max-height: min(640px, 92vh);
   padding: 0;
+  overflow: auto;
+}
+.settings .setting > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.settings .setting.locked {
+  justify-content: flex-start;
+  color: var(--dim);
+}
+.settings .setting.locked > svg {
+  flex: none;
+  width: 16px;
 }
 .settings > header {
   display: flex;
@@ -2404,6 +2442,13 @@ html[data-text='large'] .enterprise-compose textarea {
 @media (max-width: 640px) {
   .settings-layout {
     grid-template-columns: 1fr;
+    min-height: 0;
+  }
+  .settings .setting {
+    flex-wrap: wrap;
+  }
+  .theme-tiles > div {
+    flex-wrap: wrap;
   }
   .settings-layout nav {
     flex-direction: row;

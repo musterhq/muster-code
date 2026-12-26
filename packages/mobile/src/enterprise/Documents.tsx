@@ -206,7 +206,8 @@ export function DocumentPane({
   session,
   item,
   close,
-}: Props & {item: Reference; close: () => void}) {
+  ask,
+}: Props & {item: Reference; close: () => void; ask?: (item: Reference) => void}) {
   const s = useStyles(),
     c = useTheme(),
     wide = useWindowDimensions().width >= 840;
@@ -348,6 +349,9 @@ export function DocumentPane({
                 doctype={item.doctype}
                 id={item.id}
               />
+            ) : null}
+            {ask && space.agent && item.doctype && item.doctype !== 'Daily brief' && allowed(space, item) ? (
+              <Button small label="Ask in chat" icon="chats" kind="tint" onPress={() => ask(item)} />
             ) : null}
             {data.footer ? <Text style={s.sub}>{data.footer}</Text> : null}
             {!item.doctype ? (

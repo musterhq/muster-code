@@ -49,6 +49,21 @@ class RoutineCase(unittest.TestCase):
         self.assertEqual(job.last_status,'Access removed')
         self.assertEqual(frappe.session.user,'scheduler')
 
+    # Spec: MUS-SPEC-13-1105B
+    def test_out_of_bounds_interval_written_outside_the_form_is_disabled(self):
+        for hours in (0, -1, None, 169):
+            routines.api = Mock()
+            routines.api.workspaces.return_value = [Row(name="north", allow_routines=1, order_skill=1)]
+            routines.api.agent_available.return_value = True
+            routines.api.can_read_orders.return_value = True
+            frappe.session.user = "buyer"
+            frappe.db.get_value.return_value = 1
+            frappe.get_doc.side_effect = lambda dt, key=None, **kw: Mock(user_has_allowed_role=lambda: True) \
+                if dt == "OAuth Client" else Row(enabled=1, allow_routines=1, allow_agents=1, oauth_client="cli")
+            frappe.get_single.return_value = Row(enabled=1, allow_routines=1, allow_agents=1, oauth_client="cli")
+            job = Row(name="tight", enabled=1, workspace="north", employee="buyer", interval_hours=hours)
+            self.assertIsNone(routines.eligible(job), hours)
+
 
 if __name__ == '__main__':
     unittest.main()

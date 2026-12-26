@@ -23,6 +23,15 @@ KINDS = {
 
 
 def allowed(row):
+    result = _project_allowed(row)
+    if row.allow_records:
+        from muster_enterprise.site_records import self_kinds, self_scope
+        result += [kind for kind in self_kinds(row) if kind not in result and kind not in KINDS
+                   and kind != "Daily brief" and self_scope(row, kind)]
+    return result
+
+
+def _project_allowed(row):
     if not row.allow_records or not row.erp_project or "erpnext" not in frappe.get_installed_apps():
         return []
     if not frappe.has_permission("Project", "read") or not frappe.get_list(
@@ -92,6 +101,9 @@ def _scope(row, kind):
     from muster_enterprise.api import deny
     if kind == "Daily brief" or kind not in allowed(row):
         deny()
+    if kind not in _project_allowed(row):
+        from muster_enterprise.site_records import self_scope
+        return self_scope(row, kind) or deny()
     from muster_enterprise.site_records import project_key
     key = "name" if kind == "Project" else project_key(frappe.get_meta(kind))
     if not key:

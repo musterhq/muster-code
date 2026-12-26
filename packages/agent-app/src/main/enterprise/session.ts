@@ -394,6 +394,8 @@ export class ManagedSession {
     if (method === 'post' && args.visibility === 'Agent') {
       if (args.files) fields.files = string(args.files, 7100000);
       if (args.access_mode) fields.access_mode = string(args.access_mode, 16);
+      if (args.record_type) fields.record_type = string(args.record_type, 100);
+      if (args.record) fields.record = string(args.record, 140);
     }
     if (method === 'post' && args.request_id) fields.request_id = string(args.request_id, 100);
     if (['connect', 'disconnect', 'search'].includes(method)) {
@@ -428,6 +430,10 @@ export class ManagedSession {
       fields.format = args.format;
     }
     if (method === 'cad_versions') fields.item = string(args.item, 200);
+    if (method === 'project') {
+      if (args.start) fields.start = /^\d{1,6}$/.test(args.start) ? args.start : '0';
+      if (args.task) fields.task = string(args.task, 140);
+    }
     if (method === 'project_priority') {
       if (!a.mcp) throw invalid();
       fields.task = string(args.task, 140);
@@ -555,7 +561,7 @@ export class ManagedSession {
     }
     if (!Array.isArray(v.rows)) throw invalid();
     const keys = method === 'project' || method === 'project_priority'
-        ? ['id', 'title', 'status', 'priority', 'due', 'base', 'description', 'dependencies', 'owner', 'evidence', 'priorities', 'editable', 'truncated', 'notice']
+        ? ['id', 'title', 'status', 'priority', 'due', 'base', 'description', 'dependencies', 'owner', 'evidence', 'priorities', 'editable', 'truncated', 'notice', 'start', 'next', 'focus']
         :
       method === 'mattermost_read' || method === 'mattermost_send'
         ? ['id', 'title', 'channel', 'root', 'author', 'body', 'creation']

@@ -17,6 +17,65 @@ def project_key(meta):
     return "project" if "project" in fields else fields[0] if len(fields) == 1 else None
 
 
+def employee_key(meta, chosen=None):
+    """Explicit mapping only. Never guess between several Employee links."""
+    fields = [f.fieldname for f in meta.fields if f.fieldtype == "Link" and f.options == "Employee"
+              and not f.is_virtual]
+    if chosen:
+        return chosen if chosen in fields else None
+    return fields[0] if len(fields) == 1 else None
+
+
+def self_kinds(row):
+    """Opt-in self-service types: one 'DocType' or 'DocType: employee field' per line. Default deny."""
+    result = {}
+    for line in (getattr(row, "self_service_kinds", None) or "").splitlines():
+        kind, _, key = line.partition(":")
+        kind, key = kind.strip(), key.strip()
+        if kind:
+            result[kind] = key or None
+    return result
+
+
+def self_eligible(kind, chosen=None):
+    if (not isinstance(kind, str) or not kind or kind.startswith("Muster ") or kind == "Employee"
+            or not frappe.db.exists("DocType", kind) or not frappe.db.exists("DocType", "Employee")):
+        return False
+    meta = frappe.get_meta(kind)
+    return bool(not (meta.istable or meta.issingle or meta.is_virtual) and employee_key(meta, chosen))
+
+
+def own_employee(row):
+    """The signed-in user's single active Employee, read through Frappe permissions. Fail closed."""
+    user = frappe.session.user
+    if not user or user == "Guest" or not frappe.has_permission("Employee", "read"):
+        return None
+    found = frappe.get_list("Employee", filters={"user_id": user, "status": "Active"},
+                            fields=["name", "company"], limit_page_length=2)
+    if len(found) != 1 or not found[0].get("name") or not found[0].get("company"):
+        return None
+    if getattr(row, "erp_company", None) and found[0].get("company") != row.erp_company:
+        return None
+    return found[0]
+
+
+def self_scope(row, kind):
+    """Filters for the user's own records, or None. Never widens to a company or team query."""
+    if not getattr(row, "allow_records", None):
+        return None
+    kinds = self_kinds(row)
+    if kind not in kinds or not self_eligible(kind, kinds[kind]) or not frappe.has_permission(kind, "read"):
+        return None
+    employee = own_employee(row)
+    if not employee:
+        return None
+    meta = frappe.get_meta(kind)
+    filters = {employee_key(meta, kinds[kind]): employee.name}
+    if meta.has_field("company"):
+        filters["company"] = employee.company
+    return filters
+
+
 def eligible(kind):
     if not isinstance(kind,str) or not kind or kind.startswith("Muster ") or not frappe.db.exists("DocType", kind):
         return False

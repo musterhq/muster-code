@@ -1,15 +1,17 @@
 """Exercise the same workflow on a disposable bench or a dependency-free adapter."""
 from types import SimpleNamespace as Row
 import sys
+import json
 import unittest
 from unittest.mock import Mock, patch
 
-if __name__ == "__main__":
+if __name__ == "__main__" or "frappe" not in sys.modules:
     import os
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
     frappe = sys.modules["frappe"] = Mock()
     frappe.whitelist = lambda **kw: lambda fn: fn
     frappe.PermissionError = PermissionError
+    frappe.DoesNotExistError = LookupError
     frappe.throw.side_effect = PermissionError("Denied")
     from datetime import datetime
     frappe.utils.now_datetime.return_value = datetime(2026, 1, 1)
@@ -19,6 +21,9 @@ if __name__ == "__main__":
         return 1
     frappe.db.get_value.side_effect = value
     frappe.get_single.return_value = Row(enabled=1, site_id="demo", daily_limit=200, block_orders=False, allow_browser=False,allow_inbox=False,allow_drawings=False,allow_drafts=False,allow_documents=False, allow_records=False, allow_routines=False, block_team=False, allow_github=False, allow_autodesk=False, allow_gmail=False, allow_drive=False, block_notes=False, show_model=False, allow_agents=0, allow_learning=0, oauth_client="test", mobile_client="phone", cli_client=None, organisation_name="Test")
+    from muster_enterprise import api
+else:
+    import frappe
     from muster_enterprise import api
 
 
@@ -144,6 +149,36 @@ class Access(unittest.TestCase):
         edit()
         task.save.assert_called_once_with()
         self.assertEqual(task.priority, "Low")
+        # Spec: MUS-SPEC-13-1118C
+        focused = api.project("north", "0", "T1")["rows"]
+        self.assertEqual([r["id"] for r in focused], ["P1", "T1"])
+        self.assertEqual(focused[0]["focus"], "T1")
+        self.assertEqual(focused[1]["dependencies"], '["T2"]')
+        missing = api.project("north", "0", "foreign")["rows"]
+        self.assertEqual(len(missing), 1)
+        self.assertIn("no longer available", missing[0]["notice"])
+        self.assertNotIn("foreign", json.dumps(missing))
+        for bad in ("7", "-100", "abc", "1e3"):
+            with self.assertRaises(PermissionError): api.project("north", bad)
+        pages = []
+        def paged(kind, filters, **kwargs):
+            if kind == "Task" and "name" not in filters:
+                pages.append(kwargs.get("limit_start"))
+                total = [dict(name="T%d" % i) for i in range(250)]
+                return total[kwargs["limit_start"]:kwargs["limit_start"] + kwargs["limit_page_length"]]
+            if kind in ("Comment", "ToDo"):
+                return []
+            return fetch(kind, filters, **kwargs)
+        frappe.get_list.side_effect = paged
+        frappe.get_doc.side_effect = lambda kind, name, **kw: (doc(kind, name) if kind != "Task" else
+            (_ for _ in ()).throw(LookupError()) if name == "T150" else Row(**{**vars(task), "name": name, "depends_on": []}))
+        second = api.project("north", "100")["rows"]
+        self.assertEqual((second[0]["start"], second[0]["next"], len(second)), ("100", "200", 100))
+        self.assertIn("changed access", second[0]["notice"])
+        last = api.project("north", "200")["rows"]
+        self.assertEqual((last[0]["next"], last[0]["truncated"], len(last)), ("", "0", 51))
+        self.assertEqual(pages, [100, 200])
+        frappe.get_list.side_effect, frappe.get_doc.side_effect = fetch, doc
         rule.deny_projects = 1
         restrictions.append(rule)
         with self.assertRaises(PermissionError): api.project("north")
@@ -187,6 +222,48 @@ class Access(unittest.TestCase):
             frappe.get_request_header.return_value = header
             with self.assertRaises(PermissionError):
                 api.home()
+
+    def test_stale_or_foreign_grant(self):
+        # Spec: MUS-SPEC-13-1124A
+        from datetime import datetime
+        frappe.session.user = "buyer"
+        frappe.get_request_header.return_value = "Bearer fixture"
+        good = dict(user="buyer", client="test", status="Active", expiration_time=datetime(2027, 1, 1))
+        client = dict(public=True, skip=False, role=True)
+        state = {"grant": dict(good), "enabled": 1}
+        def value(kind, key, *args, **kwargs):
+            if kind == "OAuth Bearer Token":
+                return Row(**state["grant"]) if state["grant"] else None
+            if kind == "User":
+                return state["enabled"]
+            return 1
+        def get_doc(kind, *args):
+            self.assertEqual(kind, "OAuth Client")
+            return Row(is_public_client=lambda: client["public"], skip_authorization=client["skip"],
+                       user_has_allowed_role=lambda: client["role"])
+        with patch.object(frappe.db, "get_value", side_effect=value), \
+                patch.object(frappe, "get_doc", side_effect=get_doc):
+            self.assertEqual(api.member()[1], "buyer")
+            for change in ({"status": "Revoked"}, {"expiration_time": datetime(2025, 12, 31)},
+                           {"expiration_time": None}, {"user": "lead"}, {"client": "other-site"},
+                           {"client": None}):
+                state["grant"] = dict(good, **change)
+                with self.assertRaises(PermissionError, msg=change):
+                    api.member()
+            state["grant"] = None
+            with self.assertRaises(PermissionError):
+                api.member()
+            state["grant"] = dict(good)
+            for change in ({"role": False}, {"skip": True}, {"public": False}):
+                client.update(change)
+                with self.assertRaises(PermissionError, msg=change):
+                    api.member()
+                client.update(public=True, skip=False, role=True)
+            state["enabled"] = 0
+            with self.assertRaises(PermissionError):
+                api.member()
+            state["enabled"] = 1
+            self.assertEqual(api.member()[1], "buyer")
 
     def test_workspace(self):
         frappe.get_request_header.return_value = "Bearer fixture"

@@ -35,7 +35,7 @@ function fresh(w?: Space): Target | undefined {
   if (!w) return undefined;
   return w.agent ? {id: w.id, tab: 'Agent', conversation: randomUUID()} : {id: w.id};
 }
-type Write = {method: 'project_priority' | 'mark' | 'post' | 'propose' | 'review'; args: Row};
+type Write = {method: 'project' | 'project_priority' | 'mark' | 'post' | 'propose' | 'review'; args: Row};
 type Props = {initial: Home; session: EnterpriseSession; signOut: () => void};
 
 export function Workspace({initial, session, signOut}: Props) {
@@ -72,6 +72,7 @@ export function Workspace({initial, session, signOut}: Props) {
     void SecureStore.setItemAsync(initial.preferencesKey + '.text', largeText ? '0' : '1').catch(() => {});
   }
   const [preview, setPreview] = useState<Reference>();
+  const [chatRecord, setChatRecord] = useState<{space: string; item: Reference}>();
   const [home, setHome] = useState(initial),
     [target, setTarget] = useState<Target | undefined>(() => fresh(initial.workspaces[0]));
   const [rows, setRows] = useState<Row[]>([]),
@@ -79,6 +80,8 @@ export function Workspace({initial, session, signOut}: Props) {
     [failed, setFailed] = useState(false);
   const [sendFailure, setSendFailure] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [seed, setSeed] = useState<string>();
+  const [suggested, suggest] = useState<{scope: string; text: string}>();
   const writing = useRef(false);
   const version = useRef(0),
     running = useRef(false);
@@ -255,6 +258,8 @@ export function Workspace({initial, session, signOut}: Props) {
     if (space) open(space, space.agent || target?.resident ? 'Agent' : undefined);
   };
   const chat = tab === 'Team' || tab === 'Private' || tab === 'Agent' ? tab : undefined;
+  const scope = JSON.stringify([home.version, space?.id, target?.conversation]);
+  const prompt = chat === 'Agent' && !target?.resident && suggested?.scope === scope ? suggested.text : undefined;
   const person = space?.residents.find((r) => r.id === target?.resident);
   const profile =
     space && person
@@ -375,6 +380,7 @@ export function Workspace({initial, session, signOut}: Props) {
                     key={target?.conversation || target?.resident}
                     space={profile}
                     empty={!rows.length && !busy}
+                    use={!target?.resident ? (text) => suggest({scope, text}) : undefined}
                     choose={
                       !busy && target?.conversation && !target.title
                         ? (avatar) => setTarget({...target, avatar})
@@ -472,7 +478,9 @@ export function Workspace({initial, session, signOut}: Props) {
                   <ProjectBoard key={space.id} rows={rows} busy={busy}
                     team={space.team ? () => open(space, 'Team') : undefined}
                     agent={space.agent ? () => void load(fresh(space)) : undefined}
-                    change={(args) => void load(target, {method: 'project_priority', args})} />
+                    change={(args) => void load(target, {method: 'project_priority', args})}
+                    open={(args) => void load(target, {method: 'project', args})}
+                    follow={space.team ? (text) => { setSeed(text); open(space, 'Team'); } : undefined} />
                 ) : null}
                 {tab === 'Memory' ? (
                   <Memory
@@ -495,18 +503,27 @@ export function Workspace({initial, session, signOut}: Props) {
           )}
           {space && (!tab || chat) ? (
             <Composer
-              key={JSON.stringify([space.id, tab, target?.conversation, target?.resident])}
+              key={JSON.stringify([space.id, tab, target?.conversation, target?.resident, prompt ?? ''])}
               tab={chat}
+              initial={chat === 'Team' ? seed : prompt}
               space={space}
               busy={busy}
               personal={!!target?.resident}
+              record={
+                chatRecord && chatRecord.space === space.id && allowedDocument(space, chatRecord.item)
+                  ? chatRecord.item
+                  : undefined
+              }
+              clearRecord={() => setChatRecord(undefined)}
               tools={() => show('tools')}
-              send={(body, extra) =>
-                load(target, {
+              send={(body, extra) => {
+                setSeed(undefined);
+                suggest(undefined);
+                return load(target, {
                   method: 'post',
                   args: {visibility: chat!, body, request_id: randomUUID(), ...extra},
-                })
-              }
+                });
+              }}
             />
           ) : null}
         </View>
@@ -517,6 +534,15 @@ export function Workspace({initial, session, signOut}: Props) {
             session={session}
             item={preview}
             close={() => setPreview(undefined)}
+            ask={
+              space.agent
+                ? (item) => {
+                    const next = target?.tab === 'Agent' && !target.resident ? target : fresh(space);
+                    setChatRecord({space: space.id, item: {id: item.id, title: item.title, doctype: item.doctype}});
+                    void load(next);
+                  }
+                : undefined
+            }
           />
         ) : null}
       </View>

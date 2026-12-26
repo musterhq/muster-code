@@ -1288,11 +1288,152 @@ test('Mattermost preserves an unconfirmed reply and never retries it on refresh'
   expect(sends()).toHaveLength(0);
   await fireEvent.press(screen.getByText('Send reply'));
   await screen.findByText(/Send unconfirmed/);
-  expect(sends()).toEqual([['mattermost_send', 'north', {channel: 'channel', root: 'parent', body: 'Check inventory'}]]);
+  expect(sends()).toEqual([['mattermost_send', 'north', {channel: 'channel', root: 'parent', body: 'Check inventory', nonce: expect.stringMatching(/^[A-Za-z0-9_-]{16,64}$/)}]]);
   await fireEvent.press(screen.getByText('Refresh Mattermost'));
   await screen.findByText('Hello');
   expect(screen.getByDisplayValue('Check inventory')).toBeTruthy();
   expect(sends()).toHaveLength(1);
+});
+
+// Spec: MUS-SPEC-13-1119D (docs/spec/clauses/13-muster-server.md#mus-spec-13-1119d)
+test('Mattermost send that settles after a workspace or account switch never touches the next scope', async () => {
+  const {Mattermost} = require('../src/enterprise/Mattermost');
+  const pending: Array<{resolve: () => void; reject: (e: Error) => void}> = [];
+  const reply = (label: string) => async (action: string, _workspace: string, args: {channel?: string}) => {
+    if (action === 'mattermost_send') return new Promise((resolve, reject) => pending.push({resolve: () => resolve([]), reject}));
+    return args.channel ? [{id: `${label}-post`, root: 'parent', body: `${label} hello`, author: 'buyer', creation: '123'}] : [{id: 'channel', title: `${label} desk`}];
+  };
+  const north = {rows: jest.fn(reply('North'))};
+  const south = {rows: jest.fn(reply('South'))};
+  const open = async (label: string, text: string) => {
+    await fireEvent.press(await screen.findByText(`#${label} desk`));
+    await act(async () => {});
+    await fireEvent.press(await screen.findByText('Open thread'));
+    await act(async () => {});
+    await screen.findByText(`${label} hello`);
+    await fireEvent.changeText(screen.getByLabelText('Reply in thread'), text);
+  };
+  for (const outcome of ['reject', 'resolve'] as const) {
+    const view = await render(<Mattermost workspace="north" session={north} />);
+    await fireEvent.press(screen.getByText('Mattermost'));
+    await open('North', 'North secret');
+    await fireEvent.press(screen.getByText('Send reply'));
+    expect(pending).toHaveLength(1);
+    await view.rerender(<Mattermost workspace={outcome === 'reject' ? 'south' : 'north'} session={south} />);
+    expect(screen.queryByDisplayValue('North secret')).toBeNull();
+    expect(screen.queryByText('North hello')).toBeNull();
+    await open('South', 'South note');
+    const late = pending.shift()!;
+    await act(async () => outcome === 'reject' ? late.reject(new Error('revoked')) : late.resolve());
+    expect(screen.getByDisplayValue('South note')).toBeTruthy();
+    expect(screen.queryByText(/Send unconfirmed/)).toBeNull();
+    expect(screen.queryByText('North hello')).toBeNull();
+    expect(south.rows.mock.calls.filter(([method]) => method === 'mattermost_send')).toHaveLength(0);
+    await act(async () => view.unmount());
+  }
+});
+
+// Spec: MUS-SPEC-13-1119F (docs/spec/clauses/13-muster-server.md#mus-spec-13-1119f)
+test('Mattermost keys one explicit send, keeps drafts per scope and pages older posts', async () => {
+  const {Mattermost} = require('../src/enterprise/Mattermost');
+  const pending: Array<{resolve: () => void; reject: (e: Error) => void}> = [];
+  const rows = jest.fn(async (action: string, _workspace: string, args: {channel?: string; before?: string; nonce?: string}) => {
+    if (action === 'mattermost_send') return new Promise((resolve, reject) => pending.push({resolve: () => resolve([]), reject}));
+    if (!args.channel) return [{id: 'channel', title: 'Desk', unread: 3}, {id: 'other', title: 'Other', unread: 0}];
+    if (args.before) return [{id: 'old', root: 'old', body: 'Older', author: 'peer', creation: '1'}];
+    return Array.from({length: 30}, (_, n) => ({id: 'p' + n, root: 'p' + n, body: 'Post ' + n, author: 'peer', creation: String(100 + n)}));
+  });
+  const sends = () => rows.mock.calls.filter(([method]) => method === 'mattermost_send');
+  const view = await render(<Mattermost workspace="a" session={{rows}} />);
+  try {
+    await fireEvent.press(screen.getByText('Mattermost'));
+    expect(await screen.findByText('#Desk · 3 unread')).toBeTruthy();
+    await fireEvent.press(screen.getByText('#Desk · 3 unread'));
+    await screen.findByText('Post 0');
+    await fireEvent.press(screen.getByText('Load older'));
+    expect(await screen.findByText('Older')).toBeTruthy();
+    expect(screen.getByText('Post 29')).toBeTruthy();
+    expect(rows.mock.calls.at(-1)).toEqual(['mattermost_read', 'a', {channel: 'channel', root: '', before: 'p29'}]);
+    await fireEvent.changeText(screen.getByLabelText('Message channel'), 'Ship it');
+    await fireEvent.press(screen.getByText('Send message'));
+    await fireEvent.press(screen.getByText('Send message'));
+    expect(sends()).toHaveLength(1);
+    const nonce = sends()[0][2].nonce;
+    expect(nonce).toMatch(/^[A-Za-z0-9_-]{16,64}$/);
+    await fireEvent.press(screen.getByText('All channels'));
+    expect(screen.getByLabelText('Message channel')).toBeTruthy();
+    await act(async () => pending.shift()!.reject(new Error('timeout')));
+    expect(await screen.findByText(/Send unconfirmed/)).toBeTruthy();
+    expect(screen.getByDisplayValue('Ship it')).toBeTruthy();
+    await fireEvent.press(screen.getByText('Refresh Mattermost'));
+    await screen.findByText('Post 0');
+    expect(screen.getByDisplayValue('Ship it')).toBeTruthy();
+    expect(sends()).toHaveLength(1);
+    await fireEvent.press(screen.getByText('Send message'));
+    expect(sends()).toHaveLength(2);
+    expect(sends()[1][2].nonce).toBe(nonce);
+    await view.rerender(<Mattermost workspace="b" session={{rows}} />);
+    await view.rerender(<Mattermost workspace="a" session={{rows}} />);
+    expect(screen.queryByDisplayValue('Ship it')).toBeNull();
+    await act(async () => pending.shift()!.resolve());
+    expect(screen.queryByText(/Send unconfirmed/)).toBeNull();
+    await fireEvent.press(await screen.findByText('#Desk · 3 unread'));
+    await screen.findByText('Post 0');
+    await fireEvent.changeText(screen.getByLabelText('Message channel'), 'Fresh note');
+    await fireEvent.press(screen.getByText('Send message'));
+    expect(sends()).toHaveLength(3);
+    expect(sends()[2][2].nonce).not.toBe(nonce);
+    await act(async () => pending.shift()!.resolve());
+  } finally {
+    await act(async () => view.unmount());
+  }
+});
+
+// Spec: MUS-SPEC-13-1118C (docs/spec/clauses/13-muster-server.md#mus-spec-13-1118c)
+test('managed project tasks open directly, page by 100 and prefill a team follow-up without sending', async () => {
+  const {ProjectBoard, followUp} = require('../src/enterprise/ProjectBoard');
+  const open = jest.fn();
+  const follow = jest.fn();
+  const task = {id: 'T1', title: 'Inspect valve', status: 'Open', priority: 'High', base: 'v1', editable: '0', evidence: 'Gauge photo'};
+  await render(
+    <ProjectBoard busy={false} change={jest.fn()} open={open} follow={follow}
+      rows={[{id: 'P1', title: 'Mill upgrades', start: '0', next: '100'}, task]} />,
+  );
+  expect(screen.queryByText('Previous 100')).toBeNull();
+  await press('Next 100');
+  expect(open).toHaveBeenLastCalledWith({start: '100'});
+  await press('Inspect valve');
+  expect(screen.getByText('Gauge photo')).toBeTruthy();
+  await press('Open task');
+  expect(open).toHaveBeenLastCalledWith({task: 'T1'});
+  await press('Follow up in team chat');
+  expect(follow).toHaveBeenCalledWith('Follow-up on P1 task T1: ');
+  expect(followUp({id: 'P1', title: 'Secret'}, {...task, title: 'Secret'})).not.toContain('Secret');
+});
+
+test('managed project direct task view returns to all tasks', async () => {
+  const {ProjectBoard} = require('../src/enterprise/ProjectBoard');
+  const open = jest.fn();
+  const task = {id: 'T1', title: 'Inspect valve', status: 'Open', priority: 'High', base: 'v1', editable: '0', evidence: 'Gauge photo'};
+  await render(
+    <ProjectBoard busy={false} change={jest.fn()} open={open}
+      rows={[{id: 'P1', title: 'Mill upgrades', start: '0', focus: 'T1'}, task]} />,
+  );
+  expect(screen.getByText('Gauge photo')).toBeTruthy();
+  expect(screen.queryByText('Open task')).toBeNull();
+  expect(screen.queryByText('Next 100')).toBeNull();
+  await press('All tasks');
+  expect(open).toHaveBeenLastCalledWith({});
+});
+
+test('managed project board shows empty and inaccessible task notices', async () => {
+  const {ProjectBoard} = require('../src/enterprise/ProjectBoard');
+  await render(
+    <ProjectBoard busy={false} change={jest.fn()} open={jest.fn()}
+      rows={[{id: 'P1', title: 'Mill upgrades', start: '0', notice: 'This task is no longer available to you.'}]} />,
+  );
+  expect(screen.getByText('No visible tasks yet.')).toBeTruthy();
+  expect(screen.getByText('This task is no longer available to you.')).toBeTruthy();
 });
 
 // Spec: MUS-SPEC-13-1118B (docs/spec/clauses/13-muster-server.md#mus-spec-13-1118b)

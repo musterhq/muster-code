@@ -5,9 +5,13 @@ import frappe
 from muster_enterprise import api, policy
 
 DOCTYPE = "Muster Routine"
+MIN_HOURS, MAX_HOURS = 1, 168
 
 
 def eligible(job):
+    hours = getattr(job, "interval_hours", None)
+    if not isinstance(hours, int) or isinstance(hours, bool) or not MIN_HOURS <= hours <= MAX_HOURS:
+        return None
     if job.employee in ("Guest","Administrator") or frappe.session.user != job.employee:
         return None
     if not frappe.db.get_value("User",job.employee,"enabled"):

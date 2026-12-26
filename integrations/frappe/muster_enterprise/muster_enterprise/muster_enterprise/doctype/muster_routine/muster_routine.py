@@ -6,7 +6,8 @@ class MusterRoutine(Document):
     def validate(self):
         if self.employee in ("Administrator", "Guest") or not frappe.db.get_value("User", self.employee, "enabled"):
             frappe.throw("Select an active employee.")
-        if not 1 <= (self.interval_hours or 0) <= 168:
+        from muster_enterprise.routines import MAX_HOURS, MIN_HOURS
+        if not MIN_HOURS <= (self.interval_hours or 0) <= MAX_HOURS:
             frappe.throw("Choose a repeat interval of 1 to 168 hours.")
         if self.enabled:
             from muster_enterprise.routines import eligible

@@ -7,6 +7,8 @@ from muster_enterprise import providers
 from muster_enterprise.google import _require
 
 ID = re.compile("[a-z0-9]{26}")
+NONCE = re.compile("[A-Za-z0-9_-]{16,64}")
+PAGE = 30
 
 
 def origin():
@@ -29,9 +31,11 @@ def channels(site, row):
     return sorted(selected)
 
 
-def request(workspace, channel="", root="", body=None):
+def request(workspace, channel="", root="", body=None, before="", nonce=""):
     sending = body is not None
     _require(not root or ID.fullmatch(root))
+    _require(not before or (ID.fullmatch(before) and channel and not root and not sending))
+    _require(not nonce or (sending and NONCE.fullmatch(nonce)))
     _require(not sending or (isinstance(body, str) and body.strip() and len(body) <= 4000))
     site, target, headers, verify = providers._grant(workspace, "mattermost")
     host, *approved = target.split("|")
@@ -43,6 +47,15 @@ def request(workspace, channel="", root="", body=None):
 
     user = call("/users/me").get("id", "")
     _require(ID.fullmatch(user))
+    teams = []
+
+    def joined():
+        if not teams:
+            listed = call("/users/me/teams", optional=True)
+            teams.append({team.get("id") for team in listed if isinstance(team, dict)
+                          and ID.fullmatch(team.get("id") or "") and not team.get("delete_at")}
+                         if isinstance(listed, list) else set())
+        return teams[0]
 
     def membership(key):
         base = "/channels/" + key
@@ -50,8 +63,11 @@ def request(workspace, channel="", root="", body=None):
         if member.get("user_id") != user or member.get("channel_id") != key:
             return None
         item = call(base, optional=True)
-        if item.get("id") == key and item.get("type") in ("O", "P") and not item.get("delete_at"):
-            return dict(id=key, title=item.get("display_name") or key)
+        if (item.get("id") == key and item.get("type") in ("O", "P") and not item.get("delete_at")
+                and item.get("team_id") in joined()):
+            seen, total = member.get("msg_count"), item.get("total_msg_count")
+            unread = total - seen if isinstance(seen, int) and isinstance(total, int) and total > seen else 0
+            return dict(id=key, title=item.get("display_name") or key, unread=unread)
 
     if not channel:
         choices = [item for key in approved if (item := membership(key))]
@@ -67,13 +83,16 @@ def request(workspace, channel="", root="", body=None):
         data = dict(channel_id=channel, message=body.strip())
         if root:
             data["root_id"] = root
+        if nonce:
+            data["pending_post_id"] = nonce
         verify()
         posted = call("/posts", data)
         _require(posted.get("channel_id") == channel and (posted.get("root_id") or "") == root
                  and posted.get("user_id") == user and ID.fullmatch(posted.get("id", "")))
         return dict(site_id=site.site_id, rows=[dict(id=posted["id"])])
 
-    result = call("/posts/" + root + "/thread" if root else "/channels/" + channel + "/posts?per_page=30")
+    page = "/channels/" + channel + "/posts?per_page=" + str(PAGE) + ("&before=" + before if before else "")
+    result = call("/posts/" + root + "/thread" if root else page)
     posts = [post for key, post in result["posts"].items()
              if ID.fullmatch(key) and post.get("id") == key and post.get("channel_id") == channel
              and not post.get("delete_at") and ID.fullmatch(post.get("user_id", ""))
@@ -89,4 +108,10 @@ def request(workspace, channel="", root="", body=None):
                  body=(p.get("message") or "[Attachment or system update]")[:16000]) for p in posts]
     _require(membership(channel))
     verify()
+    if not before:
+        try:
+            providers._http("POST", host + "/api/v4/channels/members/me/view", headers=headers,
+                            json=dict(channel_id=channel))
+        except (OSError, ValueError):
+            pass
     return dict(site_id=site.site_id, rows=rows)

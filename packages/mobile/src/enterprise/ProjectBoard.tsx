@@ -12,22 +12,31 @@ function list(value?: string): string[] {
   return [];
 }
 
+export function followUp(project: Row, task: Row) {
+  return `Follow-up on ${project.id} task ${task.id}: `;
+}
+
 export function ProjectBoard({
   rows,
   busy,
   team,
   agent,
   change,
+  open,
+  follow,
 }: {
   rows: Row[];
   busy: boolean;
+  open?: (args: Row) => void;
+  follow?: (text: string) => void;
   team?: () => void;
   agent?: () => void;
   change: (args: Row) => void;
 }) {
   const s = useStyles();
-  const [selected, select] = useState<string>();
   const [project, ...tasks] = rows;
+  const [selected, select] = useState<string | undefined>(project.focus || undefined);
+  const start = Number(project.start) || 0;
   const done = tasks.filter((task) => task.status === 'Completed').length;
   return (
     <>
@@ -52,6 +61,17 @@ export function ProjectBoard({
       {project.truncated === '1' ? (
         <Text style={s.sub}>Showing the 100 most recently updated tasks and their visible dependencies.</Text>
       ) : null}
+      {open && (project.focus || start || project.next) ? (
+        <View style={s.row}>
+          {project.focus || start ? <Button small label="All tasks" disabled={busy} onPress={() => open({})} /> : null}
+          {!project.focus && start >= 100 ? (
+            <Button small label="Previous 100" disabled={busy} onPress={() => open({start: String(start - 100)})} />
+          ) : null}
+          {!project.focus && project.next ? (
+            <Button small label="Next 100" disabled={busy} onPress={() => open({start: project.next})} />
+          ) : null}
+        </View>
+      ) : null}
       {tasks.map((task) => {
         const dependencies = list(task.dependencies);
         return selected === task.id ? (
@@ -61,6 +81,16 @@ export function ProjectBoard({
             <Text style={s.sub}>{[task.status, task.owner, task.due && 'Due ' + task.due].filter(Boolean).join(' · ')}</Text>
             {task.description ? <Text style={s.body}>{task.description}</Text> : null}
             {dependencies.length ? <Text style={s.body}>Depends on {dependencies.join(', ')}</Text> : null}
+            {(open && project.focus !== task.id) || follow ? (
+              <View style={s.row}>
+                {open && project.focus !== task.id ? (
+                  <Button small label="Open task" disabled={busy} onPress={() => open({task: task.id})} />
+                ) : null}
+                {follow ? (
+                  <Button small label="Follow up in team chat" disabled={busy} onPress={() => follow(followUp(project, task))} />
+                ) : null}
+              </View>
+            ) : null}
             {task.editable === '1' ? (
               <View style={s.row}>
                 <Text style={s.sub}>Priority</Text>

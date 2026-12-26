@@ -83,32 +83,74 @@ def related(kind, ids):
     return result
 
 
-def board(workspace):
+def offset(value):
+    value = str(value or "0")
+    if not re.fullmatch(r"\d{1,6}", value) or int(value) % LIMIT:
+        api.deny()
+    return int(value)
+
+
+def row_of(doc, row, ids, owners, evidence, can_edit):
+    fields = site_records.form(row, doc) if can_edit else []
+    choices = next((f["options"] for f in fields if f["key"] == "priority" and f["type"] == "Select"), [])
+    doc.apply_fieldlevel_read_permissions()
+    links = [d.task for d in doc.depends_on or [] if d.task in ids]
+    return dict(id=doc.name, title=doc.subject or doc.name, status=doc.status or "",
+                priority=doc.priority or "", due=due(doc.exp_end_date), base=str(doc.modified),
+                description=text(doc.description, 4000),
+                dependencies=json.dumps(links), owner=", ".join(owners.get(doc.name, [])),
+                evidence="\n".join(evidence.get(doc.name, [])), priorities=json.dumps(choices),
+                editable="1" if choices else "0")
+
+
+def readable(name, project):
+    # A task that was deleted, moved or restricted since the list loaded is skipped, never shown.
+    try:
+        doc = frappe.get_doc("Task", name)
+        doc.check_permission("read")
+    except (frappe.DoesNotExistError, frappe.PermissionError):
+        return None
+    return doc if doc.project == project else None
+
+
+def board(workspace, start="0", task=""):
     site, row, project = scope(workspace)
-    matches = frappe.get_list("Task", filters={"project": row.erp_project}, fields=["name"],
-                              order_by="modified desc, name asc", limit_page_length=LIMIT + 1)
-    ids = {m["name"] for m in matches[:LIMIT]}
+    first = offset(start)
+    filters = {"project": row.erp_project}
+    if task:
+        if not isinstance(task, str) or len(task) > 140:
+            api.deny()
+        filters["name"] = task
+    matches = frappe.get_list("Task", filters=filters, fields=["name"], order_by="modified desc, name asc",
+                              limit_start=0 if task else first, limit_page_length=1 if task else LIMIT + 1)
+    page = matches[:1] if task else matches[:LIMIT]
+    ids = {m["name"] for m in page}
+    if task:
+        doc = readable(task, row.erp_project) if page else None
+        ids |= {d.task for d in (doc.depends_on or [] if doc else [])}
+        ids = {i for i in ids if i == task or frappe.get_list("Task", filters={"project": row.erp_project, "name": i},
+                                                             fields=["name"], limit_page_length=1)}
     owners = related("ToDo", ids)
     evidence = related("Comment", ids)
-    rows = [dict(id=project["name"], title=project.get("project_name") or project["name"],
-                 truncated="1" if len(matches) > LIMIT else "0")]
+    header = dict(id=project["name"], title=project.get("project_name") or project["name"],
+                  start=str(first), next=str(first + LIMIT) if not task and len(matches) > LIMIT else "",
+                  truncated="1" if not task and len(matches) > LIMIT else "0", focus="")
+    rows = [header]
     can_edit = bool(getattr(frappe.local, "mcp_request", None) and row.allow_records
                     and "Task" in records.allowed(row))
-    for item in matches[:LIMIT]:
-        doc = frappe.get_doc("Task", item["name"])
-        doc.check_permission("read")
-        if doc.project != row.erp_project:
-            api.deny()
-        fields = site_records.form(row, doc) if can_edit else []
-        choices = next((f["options"] for f in fields if f["key"] == "priority" and f["type"] == "Select"), [])
-        doc.apply_fieldlevel_read_permissions()
-        links = [d.task for d in doc.depends_on or [] if d.task in ids]
-        rows.append(dict(id=doc.name, title=doc.subject or doc.name, status=doc.status or "",
-                         priority=doc.priority or "", due=due(doc.exp_end_date), base=str(doc.modified),
-                         description=text(doc.description, 4000),
-                         dependencies=json.dumps(links), owner=", ".join(owners.get(doc.name, [])),
-                         evidence="\n".join(evidence.get(doc.name, [])), priorities=json.dumps(choices),
-                         editable="1" if choices else "0"))
+    skipped = 0
+    for item in page:
+        doc = readable(item["name"], row.erp_project)
+        if doc is None:
+            skipped += 1
+            continue
+        rows.append(row_of(doc, row, ids, owners, evidence, can_edit))
+    if task and len(rows) > 1:
+        header["focus"] = rows[1]["id"]
+    if task and len(rows) == 1:
+        header["notice"] = "This task is no longer available to you. It may have moved, closed or changed access."
+    elif skipped:
+        header["notice"] = "Some tasks changed access while loading and are not shown."
     return dict(site_id=site.site_id, rows=rows)
 
 
@@ -116,6 +158,7 @@ def change_priority(workspace, task, base, priority):
     _, row, _ = scope(workspace)
     # Reuse the native editor's MCP, field, origin, workflow and revision checks.
     outcome = site_records.update(row, "Task", task, base, json.dumps({"priority": priority}))
-    result = board(workspace)
-    result["rows"][0]["notice"] = outcome["notice"]
+    result = board(workspace, task=task)
+    if len(result["rows"]) > 1:
+        result["rows"][0]["notice"] = outcome["notice"]
     return result

@@ -37,7 +37,8 @@ def effective(user, rows, site, groups):
         if not restrict(row, [r for r in exceptions if r.workspace == row.name]):
             continue
         row.allowed_hosts=[]
-        if site.allow_browser and row.allow_browser:
+        row.allow_browser = bool(site.allow_browser and row.allow_browser)
+        if row.allow_browser:
             approved={h.strip().lower() for h in (site.browser_hosts or "").splitlines() if h.strip()}
             row.allowed_hosts=list(dict.fromkeys(h.strip().lower() for h in (row.browser_hosts or "").splitlines()
                                       if h.strip().lower() in approved))
@@ -80,7 +81,9 @@ def effective(user, rows, site, groups):
         from muster_enterprise import memory_config
         row.recall_lessons = bool(row.allow_learning and memory_config.recall_enabled(site) and row.recall_lessons)
         row.reviewer = row.allow_learning and row.reviewer_group in groups
-        row.industry = row.industry or company_domain(row) or site.default_industry or "General"
+        from muster_enterprise import guidance
+        row.industry = guidance.industry(row, site)
+        row.work_function = guidance.function(row, site)
         result.append(row)
     return result
 

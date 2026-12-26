@@ -52,6 +52,7 @@ import { Appearance, usePreferences } from './Appearance';
 import { sendsOnEnter } from './preferences';
 import { Connections, allowedServices } from './Connections';
 import { Records } from './Records';
+import { Starters } from './Starters';
 import { attachment, canReadRecord, FileCard, DocumentPane, type Preview } from './Documents';
 import { Drafts, type DraftSession } from './Drafts';
 import { Inbox } from './Inbox';
@@ -306,7 +307,7 @@ function App() {
   );
 }
 
-type Mutation = { op: 'project_priority' | 'post' | 'propose' | 'review'; args: Record<string, string> };
+type Mutation = { op: 'project' | 'project_priority' | 'post' | 'propose' | 'review'; args: Record<string, string> };
 function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
   const [account, setAccount] = useState(home);
   const [accessChange, setAccessChange] = useState<number>();
@@ -414,6 +415,7 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
   const [popover, pop] = useState<'tools' | 'access' | 'capture'>();
   const [windows, setWindows] = useState<{ id: string; name: string; thumbnail: string }[]>([]);
   const [files, setFiles] = useState<{ name: string; data: string }[]>([]);
+  const [chatRecord, setChatRecord] = useState<{ space: string; item: Preview & { kind: 'record' } }>();
   const [fileProblem, problem] = useState('');
   const [reading, setReading] = useState(false);
   const filePicker = useRef<HTMLInputElement>(null);
@@ -455,7 +457,17 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
         problem('Couldn’t show this plan. Try an ASCII DXF under 12 MB or check the DWG converter.');
     }
   }
-  const canAdd = !!(space?.files && active === 'Agent');
+  const record =
+    space && active === 'Agent' && chatRecord?.space === space.id && canReadRecord(space, chatRecord.item.doctype)
+      ? chatRecord.item
+      : undefined;
+  const canAdd = !!(space?.files && active === 'Agent' && !record);
+  function askAbout(item: Preview & { kind: 'record' }) {
+    if (!space?.agent || busy === 'sending') return;
+    if (active !== 'Agent') select(space.id, 'Agent');
+    setChatRecord({ space: space.id, item });
+    requestAnimationFrame(() => composer.current?.focus());
+  }
   const generation = useRef(0);
   useEffect(() => {
     generation.current++;
@@ -714,6 +726,7 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
         if (active === 'Agent') setHistoryVersion((v) => v + 1);
         drafts.current.delete(scope);
         setFiles([]);
+        setChatRecord(undefined);
         problem('');
         setDraft('');
         follow.current = true;
@@ -1009,7 +1022,7 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
                 <Drafts space={space} cache={editors.current} />
               ) : active === 'Inbox' ? (
                 <Inbox
-                  key={JSON.stringify([space.id, account.version])}
+                  key={JSON.stringify([account.user, space.id, account.version])}
                   space={space}
                   open={showPreview}
                   observe={observeInbox}
@@ -1029,12 +1042,15 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
                   refresh={() => void load(undefined, true)}
                 />
               ) : active === 'Projects' && rows.length ? (
-                <ProjectBoard rows={rows} busy={!!busy}
+                <ProjectBoard key={`${account.user}:${space.id}`} rows={rows} busy={!!busy}
                   team={space.team ? () => select(space.id, 'Team') : undefined}
                   agent={space.agent ? () => resume(crypto.randomUUID()) : undefined}
-                  change={(args) => void load({ op: 'project_priority', args })} />
+                  change={(args) => void load({ op: 'project_priority', args })}
+                  open={(args) => void load({ op: 'project', args })}
+                  follow={space.team ? (text) => { select(space.id, 'Team'); setDraft(text); } : undefined} />
               ) : active === 'Memory' && busy !== 'loading' ? (
                 <Memory
+                  key={`${account.user}:${space.id}`}
                   rows={rows}
                   user={account.user}
                   reviewer={space.reviewer}
@@ -1065,6 +1081,15 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
                   )}
                   <h2>{busy === 'loading' ? 'Loading…' : detail.empty}</h2>
                   <p>{active === 'Agent' && space.agent_description ? space.agent_description : detail.hint}</p>
+                  {active === 'Agent' && busy !== 'loading' ? (
+                    <Starters
+                      space={space}
+                      use={(prompt) => {
+                        setDraft(prompt);
+                        requestAnimationFrame(() => composer.current?.focus());
+                      }}
+                    />
+                  ) : null}
                 </div>
               ) : (
                 rows.map((row, index) => {
@@ -1103,14 +1128,17 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
                 className="composer enterprise-compose"
                 onSubmit={(e) => {
                   e.preventDefault();
-                  if (!busy && !reading && (draft.trim() || files.length))
+                  if (!busy && !reading && (draft.trim() || files.length || record))
                     void load({
                       op: 'post',
                       args: {
-                        body: draft.trim() || 'Explain the attached material.',
+                        body:
+                          draft.trim() ||
+                          (record ? 'Explain the selected record.' : 'Explain the attached material.'),
                         request_id: crypto.randomUUID(),
                         ...(active === 'Agent' ? { access_mode: currentMode[0] } : {}),
                         ...(canAdd && files.length ? { files: JSON.stringify(files) } : {}),
+                        ...(record ? { record_type: record.doctype, record: record.id } : {}),
                       },
                     });
                 }}
@@ -1146,6 +1174,22 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
                       e.target.value = '';
                     }}
                   />
+                  {record && (
+                    <section className="file-chips">
+                      <button
+                        type="button"
+                        aria-label={'Remove ' + record.doctype + ' ' + record.title}
+                        disabled={!!busy}
+                        onClick={() => setChatRecord(undefined)}
+                      >
+                        <span>
+                          {record.doctype} · {record.title}
+                        </span>
+                        <ClosePanel />
+                      </button>
+                      <p>The site checks your access again before the agent reads this record.</p>
+                    </section>
+                  )}
                   {canAdd && files.length > 0 && (
                     <section className="file-chips">
                       {files.map((f) => (
@@ -1400,6 +1444,7 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
           expanded={expanded}
           toggle={() => setExpanded((value) => !value)}
           close={() => showPreview()}
+          ask={space.agent ? askAbout : undefined}
         />
       )}
     </div>

@@ -12,9 +12,15 @@ function list(value: string): string[] {
   return [];
 }
 
-export function ProjectBoard({ rows, busy, team, agent, change }: {
+export function followUp(project: Row, task: Row) {
+  return `Follow-up on ${project.id} task ${task.id}: `;
+}
+
+export function ProjectBoard({ rows, busy, team, agent, change, open, follow }: {
   rows: Row[];
   busy: boolean;
+  open?: (args: Row) => void;
+  follow?: (text: string) => void;
   team?: () => void;
   agent?: () => void;
   change: (args: Row) => void;
@@ -38,6 +44,11 @@ export function ProjectBoard({ rows, busy, team, agent, change }: {
     </div>
     {project.notice && <p role="status">{project.notice}</p>}
     {project.truncated === '1' && <p role="status">Showing the 100 most recently updated tasks and their visible dependencies.</p>}
+    {open && (project.focus || (project.start && project.start !== '0') || project.next) && <div className="project-actions">
+      {(project.focus || (project.start && project.start !== '0')) && <button disabled={busy} onClick={() => open({})}>All tasks</button>}
+      {!project.focus && Number(project.start) >= 100 && <button disabled={busy} onClick={() => open({ start: String(Number(project.start) - 100) })}>Previous 100</button>}
+      {!project.focus && project.next && <button disabled={busy} onClick={() => open({ start: project.next })}>Next 100</button>}
+    </div>}
     {stages.map((level) => <section key={level} className="hw-stage">
       <h3>Stage {level}</h3>
       <ul className="hw-tickets">
@@ -47,6 +58,10 @@ export function ProjectBoard({ rows, busy, team, agent, change }: {
             {task.description && <p>{task.description}</p>}
             {dependencies.length > 0 && <p>Depends on {dependencies.join(', ')}</p>}
             {task.due && <p>Due {task.due}</p>}
+            {(open || follow) && <div className="project-actions">
+              {open && project.focus !== id && <button disabled={busy} onClick={() => open({ task: id })}>Open task</button>}
+              {follow && <button disabled={busy} onClick={() => follow(followUp(project, task))}>Follow up in team chat</button>}
+            </div>}
             {task.editable === '1' ? (
               <form className="project-actions" key={task.base} onSubmit={(event) => {
                 event.preventDefault();

@@ -298,6 +298,13 @@ export class EnterpriseSession {
     const grant = this.grant;
     if (!grant) throw invalid();
     if ((method === 'update_record' || method === 'project_priority') && !grant.mcp) throw invalid();
+    if (method === 'project') {
+      const {start, task} = args;
+      args = {
+        ...(typeof start === 'string' && start ? {start: /^\d{1,6}$/.test(start) ? start : '0'} : {}),
+        ...(typeof task === 'string' && task ? {task: task.slice(0, 140)} : {}),
+      };
+    }
     let data: Record<string, unknown>;
     if (
       grant.mcp &&
@@ -624,7 +631,7 @@ export class EnterpriseSession {
         );
       }
       const keys = method === 'project' || method === 'project_priority'
-        ? ['id', 'title', 'status', 'priority', 'due', 'base', 'description', 'dependencies', 'owner', 'evidence', 'priorities', 'editable', 'truncated', 'notice']
+        ? ['id', 'title', 'status', 'priority', 'due', 'base', 'description', 'dependencies', 'owner', 'evidence', 'priorities', 'editable', 'truncated', 'notice', 'start', 'next', 'focus']
         :
         method === 'prepare'
           ? ['document_id', 'document_title']

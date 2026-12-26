@@ -19,6 +19,7 @@ import {Button} from '../components/Button';
 import {useTheme, type} from '../theme';
 import {Portrait} from './Portrait';
 import {tabs, type Space, type Tab, type Home, type EnterpriseSession, type Row} from './session';
+import {Starters} from './Starters';
 import {useStyles} from './ui';
 
 type Tool = Exclude<Tab, 'Agent'>;
@@ -398,17 +399,23 @@ export function Composer({
   busy,
   tools,
   send,
+  initial,
   personal,
+  record,
+  clearRecord,
 }: {
   personal?: boolean;
+  record?: {id: string; title: string; doctype?: string};
+  clearRecord?: () => void;
   tab?: Conversation;
   space: Space;
   busy: boolean;
   tools: () => void;
   send: (value: string, extra: Row) => Promise<boolean>;
+  initial?: string;
 }) {
   const c = useTheme(),
-    [text, setText] = useState('');
+    [text, setText] = useState(initial ?? '');
   const [panel, setPanel] = useState<'files' | 'access'>();
   const [chosen, choose] = useState(1);
   const [files, setFiles] = useState<Array<{name: string; data: string; size: number}>>([]);
@@ -418,7 +425,8 @@ export function Composer({
   const ids = ['read-only', 'workspace', 'auto', 'full'];
   const cap = Math.max(0, ids.indexOf(space.chat_access || 'workspace'));
   const effective = Math.min(chosen, cap);
-  const canAttach = space.files && tab === 'Agent' && !personal;
+  const selected = tab === 'Agent' && !personal && record?.doctype && record.doctype !== 'Daily brief' ? record : undefined;
+  const canAttach = space.files && tab === 'Agent' && !personal && !selected;
   const generation = useRef(0);
   useLayoutEffect(() => {
     generation.current++;
@@ -462,7 +470,7 @@ export function Composer({
         <Button label="Chat tools" icon="plus" onPress={tools} />
       </View>
     ) : null;
-  const disabled = busy || picking || (!text.trim() && !files.length);
+  const disabled = busy || picking || (!text.trim() && !files.length && !selected);
   return (
     <View
       style={{
@@ -548,6 +556,20 @@ export function Composer({
           {error}
         </Text>
       )}
+      {selected ? (
+        <>
+          <Button
+            icon="x"
+            small
+            label={'Remove ' + selected.doctype + ' ' + (selected.title || selected.id)}
+            disabled={busy}
+            onPress={() => clearRecord?.()}
+          />
+          <Text style={{...type.footnote, color: c.muted}}>
+            The site checks your access again before the agent reads this record.
+          </Text>
+        </>
+      ) : null}
       {files.map((f) => (
         <Button
           key={f.name}
@@ -567,7 +589,7 @@ export function Composer({
           alignItems: 'flex-end',
         }}
       >
-        {tab === 'Agent' && !personal ? (
+        {tab === 'Agent' && !personal && !selected ? (
           <Control label="Add files and more" icon="plus" press={() => setPanel('files')} />
         ) : null}
         <TextInput
@@ -596,11 +618,13 @@ export function Composer({
           onPress={async () => {
             if (
               await send(
-                text.trim() || 'Explain the attached material.',
+                text.trim() || (selected ? 'Explain the selected record.' : 'Explain the attached material.'),
                 tab === 'Agent' && !personal
                   ? {
                       access_mode: ids[effective]!,
-                      ...(files.length
+                      ...(selected
+                        ? {record_type: selected.doctype!, record: selected.id}
+                        : files.length
                         ? {files: JSON.stringify(files.map(({name, data}) => ({name, data})))}
                         : {}),
                     }
@@ -610,6 +634,7 @@ export function Composer({
               setText('');
               setFiles([]);
               setError('');
+              if (selected) clearRecord?.();
             }
           }}
           style={{
@@ -666,10 +691,12 @@ export function Introduction({
   space,
   empty,
   choose,
+  use,
 }: {
   space: Space;
   empty: boolean;
   choose?: (key: string) => void;
+  use?: (prompt: string) => void;
 }) {
   const [editing, edit] = useState(false);
   const s = useStyles();
@@ -709,6 +736,7 @@ export function Introduction({
         {space.agent_description ? (
           <Text style={[s.sub, empty && {textAlign: 'center'}]}>{space.agent_description}</Text>
         ) : null}
+        {empty && use ? <Starters space={space} use={use} /> : null}
       </View>
     </View>
   );
