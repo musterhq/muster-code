@@ -181,13 +181,63 @@ export function classifyEffect(tool: string, declared?: DeclaredEffect | null): 
   return named;
 }
 
+/** The decision for one call against a loaded table: the whole policy, with no side effects. */
+function evaluate(loaded: Loaded, facts: CallFacts): Decision {
+  const unattended = facts.initiator.kind !== 'person';
+  const base = { action: facts.action };
+  if (loaded.status !== 'ok') {
+    const why = loaded.status === 'missing' ? 'the rule table is missing' : loaded.reason;
+    if (unattended) return { ...base, allow: false, outcome: 'deny', mode: 'enforce', rule: 'fail-closed', reason: `${why}, so a run nobody is watching is refused` };
+    return { ...base, allow: true, outcome: 'allow', mode: 'enforce', rule: 'none', reason: `${why}; a person's call is not held to it` };
+  }
+  const { mode, rules } = loaded.table;
+  const numbered = rules.map((rule, i) => ({ rule, id: rule.id ?? `rule-${i + 1}` }));
+  const done = (hit: { rule: string; reason: string } | null): Decision => {
+    if (!hit) return { ...base, allow: true, outcome: 'allow', mode, rule: 'none', reason: 'no rule forbids this' };
+    return { ...base, allow: mode === 'dry-run', outcome: mode === 'dry-run' ? 'would-deny' : 'deny', mode, rule: hit.rule, reason: hit.reason };
+  };
+  const forbid = numbered.find(r => r.rule.effect === 'forbid' && ruleMatches(r.rule, facts));
+  if (forbid) return done({ rule: forbid.id, reason: forbid.rule.note ?? `rule ${forbid.id} forbids ${facts.action}` });
+  for (const builtin of DEFAULT_RULES) {
+    if (!ruleMatches(builtin, facts)) continue;
+    const lifted = numbered.find(r => r.rule.effect === 'permit' && r.rule.action !== '*' && ruleMatches(r.rule, facts) && Object.keys(builtin.when).every(name => Object.hasOwn(r.rule.when ?? {}, name)));
+    if (lifted) return { ...base, allow: true, outcome: 'allow', mode, rule: lifted.id, reason: `${lifted.id} explicitly allows this` };
+    return done({ rule: builtin.id, reason: builtin.text });
+  }
+  return done(null);
+}
+
+// ---------------------------------------------------------------- replay before rollout
+const REPLAY_LIMIT = 500, REPLAY_SCAN = 5000, REPLAY_EXAMPLES = 5;
+export type ReplayOutcome = 'allowed' | 'refused' | 'noted';
+export interface PolicyReplay {
+  /** Recorded decisions tried (the newest 500). */ replayed: number; mode: Mode; /** A draft list or mode was tried, not the saved one. */ draft: boolean;
+  allowed: number; refused: number; /** Would be refused but only noted, because the mode is dry run. */ noted: number;
+  /** Calls whose outcome would differ from what was recorded. */ changed: number;
+  examples: Array<{ tool: string; initiator: InitiatorKind; action: Action; before: ReplayOutcome; after: ReplayOutcome; rule: string; at: string }>;
+}
+const word = (outcome: string): ReplayOutcome => outcome === 'allow' ? 'allowed' : outcome === 'would-deny' ? 'noted' : 'refused';
+/** The call again, from what its audit row kept (never the arguments or the message: they were never recorded). */
+function factsOf(detail: Record<string, unknown>, rowTarget: string | null): CallFacts | null {
+  const who = plain(detail.initiator) ? detail.initiator : null;
+  if (!who || !(INITIATOR_KINDS as readonly unknown[]).includes(who.kind) || !isString(who.id)) return null;
+  if (!isString(detail.tool) || !(ACTIONS as readonly unknown[]).includes(detail.action)) return null;
+  const target = isString(detail.target) ? detail.target : undefined;
+  // An MCP call's row is targeted `mcp:<server>/<tool>`; the server name is also in the detail.
+  const mcp = rowTarget?.startsWith('mcp:') ? /^mcp:([^/]*)\/(.*)$/.exec(rowTarget) : null;
+  const server = isString(detail.server) ? detail.server : mcp?.[1];
+  return { initiator: { kind: who.kind as InitiatorKind, id: who.id }, tool: detail.tool, action: detail.action as Action,
+    ...(server ? { mcp: { server, tool: mcp?.[2] ?? '' } } : {}), ...(target ? { target } : {}),
+    ...(isString(detail.route) ? { route: detail.route } : {}), widens: detail.widens === true };
+}
+
 // ---------------------------------------------------------------- the policy
 interface Table { mode: Mode; rules: Rule[] }
 type Loaded = { status: 'ok'; table: Table } | { status: 'missing' } | { status: 'unloadable'; reason: string };
 export interface PolicyView { status: Loaded['status']; reason?: string; mode: Mode; rules: Rule[]; defaults: Array<{ id: string; text: string }>; facts: string[]; actions: string[] }
 
 export class ToolPolicy {
-  constructor(private readonly deps: { store: Pick<ServerStore, 'meta' | 'setMeta'>; audit: AuditLog }) {}
+  constructor(private readonly deps: { store: Pick<ServerStore, 'meta' | 'setMeta'> & Partial<Pick<ServerStore, 'listAudit'>>; audit: AuditLog }) {}
 
   private async load(): Promise<Loaded> {
     let raw: string | null;
@@ -230,30 +280,34 @@ export class ToolPolicy {
   }
 
   /** The decision, with no side effects. */
-  async decide(facts: CallFacts): Promise<Decision> {
-    const unattended = facts.initiator.kind !== 'person';
-    const loaded = await this.load();
-    const base = { action: facts.action };
-    if (loaded.status !== 'ok') {
-      const why = loaded.status === 'missing' ? 'the rule table is missing' : loaded.reason;
-      if (unattended) return { ...base, allow: false, outcome: 'deny', mode: 'enforce', rule: 'fail-closed', reason: `${why}, so a run nobody is watching is refused` };
-      return { ...base, allow: true, outcome: 'allow', mode: 'enforce', rule: 'none', reason: `${why}; a person's call is not held to it` };
+  async decide(facts: CallFacts): Promise<Decision> { return evaluate(await this.load(), facts); }
+
+  /**
+   * Replay before rollout: the current rules, or a draft list and mode, tried against the newest recorded decisions. Read-only: nothing is
+   * saved and no audit row is written. A draft is checked exactly as `set` would check it, so a list that replays is a list that saves.
+   */
+  async replay(input: { rules?: unknown; mode?: unknown }): Promise<PolicyReplay> {
+    if (input.mode !== undefined && !(MODES as readonly unknown[]).includes(input.mode)) throw new PolicyInputError(`mode must be ${MODES.join(' or ')}.`);
+    const current = await this.load();
+    const draft = input.rules !== undefined || input.mode !== undefined;
+    const table: Loaded = input.rules === undefined && input.mode === undefined ? current
+      : { status: 'ok', table: { mode: (input.mode as Mode | undefined) ?? (current.status === 'ok' ? current.table.mode : 'enforce'),
+        rules: input.rules !== undefined ? validateRules(input.rules) : current.status === 'ok' ? current.table.rules : [] } };
+    if (!this.deps.store.listAudit) throw new PolicyInputError('This server cannot read its recorded decisions.');
+    const rows = (await this.deps.store.listAudit(REPLAY_SCAN)).filter(r => r.action === 'tool.policy.decision').slice(0, REPLAY_LIMIT);
+    const out: PolicyReplay = { replayed: 0, mode: table.status === 'ok' ? table.table.mode : 'enforce', draft, allowed: 0, refused: 0, noted: 0, changed: 0, examples: [] };
+    for (const row of rows) {
+      const facts = factsOf(row.detail, row.target);
+      if (!facts) continue;
+      const after = evaluate(table, facts), before = word(String(row.detail.outcome)), now = word(after.outcome);
+      out.replayed++;
+      if (now === 'allowed') out.allowed++; else if (now === 'refused') out.refused++; else out.noted++;
+      if (before !== now) {
+        out.changed++;
+        if (out.examples.length < REPLAY_EXAMPLES) out.examples.push({ tool: facts.mcp ? `${facts.mcp.server}/${facts.mcp.tool}` : facts.tool, initiator: facts.initiator.kind, action: facts.action, before, after: now, rule: after.rule, at: row.at });
+      }
     }
-    const { mode, rules } = loaded.table;
-    const numbered = rules.map((rule, i) => ({ rule, id: rule.id ?? `rule-${i + 1}` }));
-    const done = (hit: { rule: string; reason: string } | null): Decision => {
-      if (!hit) return { ...base, allow: true, outcome: 'allow', mode, rule: 'none', reason: 'no rule forbids this' };
-      return { ...base, allow: mode === 'dry-run', outcome: mode === 'dry-run' ? 'would-deny' : 'deny', mode, rule: hit.rule, reason: hit.reason };
-    };
-    const forbid = numbered.find(r => r.rule.effect === 'forbid' && ruleMatches(r.rule, facts));
-    if (forbid) return done({ rule: forbid.id, reason: forbid.rule.note ?? `rule ${forbid.id} forbids ${facts.action}` });
-    for (const builtin of DEFAULT_RULES) {
-      if (!ruleMatches(builtin, facts)) continue;
-      const lifted = numbered.find(r => r.rule.effect === 'permit' && r.rule.action !== '*' && ruleMatches(r.rule, facts) && Object.keys(builtin.when).every(name => Object.hasOwn(r.rule.when ?? {}, name)));
-      if (lifted) return { ...base, allow: true, outcome: 'allow', mode, rule: lifted.id, reason: `${lifted.id} explicitly allows this` };
-      return done({ rule: builtin.id, reason: builtin.text });
-    }
-    return done(null);
+    return out;
   }
 
   /** Decide, write the one audit row, and throw when the call must not go ahead. */

@@ -108,6 +108,8 @@ export interface HostedCapacity {
   outcome: { accepted: number; costPerAcceptedUsd: number | null; loadedCostPerAcceptedUsd: number | null; wastedUsd: number; pendingUsd: number; sentBackTickets: number; crashedTickets: number };
   /** Everything workers reported spending on the project's tickets. `synthetic` is true when any of it came from a test worker: no bill exists for that part. */
   cost: { usd: number; synthetic: boolean };
+  /** This project's measured runs, for estimates: each ticket's latest finished run (newest 50 tickets), its median run time and cost. */
+  history?: { tickets: number; medianRunMs: number | null; medianRunUsd: number | null };
   /** What the signed-in person may do here. Only decides which buttons appear: the server checks every command again. */
   you?: { canControl: boolean; canEdit: boolean };
 }

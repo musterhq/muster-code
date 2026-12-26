@@ -86,6 +86,13 @@ export async function hostedFeed(db: PoolClient, scope: Scope, limit: number) {
     id: r.rid as string, projectId: scope[1], actor: r.who as string, kind: r.operation as string, summary: receiptLine(r), refId: r.task_id as string | null, createdAt: r.at as string })) };
 }
 
+const HISTORY_TICKETS = 50;
+const median = (values: number[]): number | null => {
+  if (!values.length) return null;
+  const v = [...values].sort((x, y) => x - y), mid = v.length >> 1;
+  return v.length % 2 ? v[mid]! : (v[mid - 1]! + v[mid]!) / 2;
+};
+
 /** Worker slots for a project. A worker counts only while it is neither revoked nor past its expiry; a paused one holds no slots. */
 export async function hostedCapacity(db: PoolClient, scope: Scope): Promise<HostedCapacity> {
   const workers = (await db.query(`SELECT id,service_user_id,name,status,max_active,last_seen FROM hosted_workers
@@ -109,6 +116,12 @@ export async function hostedCapacity(db: PoolClient, scope: Scope): Promise<Host
   const runPaused = flags?.run_paused === true, paused = flags?.paused === true || runPaused;
   const budget = await budgetState(db, scope);
   const accepted = await costOutcomes(db, { by: 'project', project: scope[1] });
+  // What "Compare execution plans" estimates from: each ticket's latest run that a worker finished (its usage summed per lease), newest 50 tickets.
+  const runs = (await db.query(`SELECT ms, micro FROM (
+      SELECT DISTINCT ON (c.task_id) c.ordinal, (SELECT sum(u.duration_ms) FROM hosted_task_usage u WHERE u.org_id=c.org_id AND u.project_id=c.project_id AND u.task_id=c.task_id AND u.lease_id::text=c.payload->>'leaseId')::float8 AS ms,
+        (SELECT sum(u.cost_micro) FROM hosted_task_usage u WHERE u.org_id=c.org_id AND u.project_id=c.project_id AND u.task_id=c.task_id AND u.lease_id::text=c.payload->>'leaseId')::float8 AS micro
+      FROM hosted_task_history c WHERE c.org_id=$1 AND c.project_id=$2 AND c.operation='project.tasks.dispatch' AND c.payload->>'action'='complete'
+      ORDER BY c.task_id, c.ordinal DESC) t WHERE ms IS NOT NULL ORDER BY ordinal DESC LIMIT ${HISTORY_TICKETS}`, scope)).rows;
   const live = workers.filter(w => w.status === 'active');
   const workerSlots = live.reduce((sum, w) => sum + (w.max_active as number), 0);
   const limit = Math.min(PROJECT_DISPATCH_LIMIT, workerSlots);
@@ -122,6 +135,7 @@ export async function hostedCapacity(db: PoolClient, scope: Scope): Promise<Host
     waiting, paused, runPaused, cost: { usd: Number(spent.micro) / 1_000_000, synthetic: spent.synthetic === true }, budget,
     outcome: { accepted: accepted.totals.acceptedTickets, costPerAcceptedUsd: accepted.totals.costPerAcceptedUsd, loadedCostPerAcceptedUsd: accepted.totals.loadedCostPerAcceptedUsd,
       wastedUsd: accepted.totals.wastedUsd, pendingUsd: accepted.totals.pendingUsd, sentBackTickets: accepted.totals.sentBackTickets, crashedTickets: accepted.totals.crashedTickets },
+    history: { tickets: runs.length, medianRunMs: median(runs.map(r => Number(r.ms))), medianRunUsd: (m => m === null ? null : m / 1_000_000)(median(runs.map(r => Number(r.micro)))) },
     waitingFor: waiting === 0 ? null : paused ? 'paused' : budget.reached ? 'budget' : workerSlots === 0 ? 'no-worker' : inUse >= limit ? 'capacity' : 'worker',
   };
 }

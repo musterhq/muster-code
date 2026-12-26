@@ -2,10 +2,12 @@ import React, { useEffect, useMemo, useState } from 'react';
 import type { HostedCapacity, ProjectTaskView, RunControlResult, TaskOwner, TaskState } from '../../shared/domains/projects-protocol';
 import { keyPrefixOf } from '../../shared/domains/project-team-protocol';
 import { formatUsd } from '../../shared/model-catalog';
+import { comparePlans, MIN_HISTORY, parseSplitLines, stageSizes } from '../../shared/plan-compare.ts';
 import { runFailure } from '../../shared/run-result.ts';
 import { invoke } from '../bridge';
 import { StateChip } from './HubParts';
 import { relativeTime, type ProjectWork } from './ProjectTasks';
+import { formatDuration } from './turnStatusModel';
 
 /**
  * A project whose tickets are stored on the server and run by workers: how far along it is, how many worker slots are in use, what it
@@ -237,16 +239,9 @@ export function SplitRequest({ work, projectId, onChanged }: { work: ProjectWork
   if (!c.you?.canEdit) return null;
   const ownerOf = (id: string): TaskOwner | undefined => id ? { kind: 'user', id } : undefined;
   const submit = async () => {
-    const rows = lines.split('\n').map(l => l.trim()).filter(Boolean);
     if (!title.trim()) { setError('Name the request.'); return; }
-    if (!rows.length) { setError('Add at least one ticket, one per line.'); return; }
-    const parts: { title: string; stage?: string; owner?: TaskOwner; after?: number[] }[] = []; let prev: number[] = [], cur: number[] = [], last: string | null = null;
-    for (const row of rows) {
-      const m = /^([^:]{1,40}):\s*(.+)$/.exec(row), stage = m ? m[1]!.trim() : undefined, text = m ? m[2]!.trim() : row;
-      if (parts.length && !(stage && stage === last)) { prev = cur; cur = []; }
-      parts.push({ title: text, ...(stage ? { stage } : {}), ...(ownerOf(by) ? { owner: ownerOf(by) } : {}), ...(prev.length ? { after: prev } : {}) });
-      cur.push(parts.length - 1); last = stage ?? null;
-    }
+    const parts: { title: string; stage?: string; owner?: TaskOwner; after?: number[] }[] = parseSplitLines(lines).map(p => ({ ...p, ...(ownerOf(by) ? { owner: ownerOf(by) } : {}) }));
+    if (!parts.length) { setError('Add at least one ticket, one per line.'); return; }
     setBusy(true); setError('');
     try {
       const r = await invoke('project.tasks.fanOut', { projectId, requestId: newId(), title: title.trim(), parts,
@@ -267,11 +262,26 @@ export function SplitRequest({ work, projectId, onChanged }: { work: ProjectWork
         {pick(by, setBy, 'Tickets are done by')}
         <label className="hw-check"><input type="checkbox" checked={challenge} disabled={busy} onChange={e => setChallenge(e.target.checked)}/> Add an independent challenge at the end</label>
         {challenge && <><label className="hw-field">Challenge<input type="text" value={reviewTitle} maxLength={200} disabled={busy} onChange={e => setReviewTitle(e.target.value)}/></label>{pick(reviewBy, setReviewBy, 'Challenged by')}</>}
+        <PlanCompare lines={lines} challenge={challenge} c={c}/>
         {error && <p className="field-error" role="alert">{error}</p>}
         <div className="hw-controls"><button type="submit" className="settings-button" disabled={busy}>{busy ? 'Creating…' : 'Create tickets'}</button>
           <button type="button" className="settings-button secondary" disabled={busy} onClick={() => { setOpen(false); setError(''); }}>Cancel</button></div>
       </form>}
   </div>;
+}
+
+/** Compare execution plans (13-1440C): the split as typed, estimated from this project's measured runs; never shown as a forecast. */
+function PlanCompare({ lines, challenge, c }: { lines: string; challenge: boolean; c: HostedCapacity }): React.ReactElement | null {
+  const r = useMemo(() => comparePlans({ stages: stageSizes(parseSplitLines(lines)), challenge, slots: c.limit, projectSlots: c.projectLimit,
+    history: c.history ?? { tickets: 0, medianRunMs: null, medianRunUsd: null } }), [lines, challenge, c.limit, c.projectLimit, c.history]);
+  if (!r.tickets) return null;
+  return <section className="hw-plans" aria-label="Compare execution plans">
+    <h4 className="ws-group-title">Compare execution plans</h4>
+    {!r.ok ? <p className="ws-faint hw-hint" role="status">Not enough history yet: this project has {plural(r.basis, 'finished ticket')} and an estimate needs {MIN_HISTORY}, so {plural(r.need, 'more')} to go.</p>
+      : <><p className="ws-faint hw-hint">Estimate from this project's last {plural(r.basis, 'ticket')}: the median run time and cost, for {plural(r.tickets, 'ticket')}. Review time and sent-back work are not included.</p>
+        <ul className="hw-plan-list">{r.plans.map(p => <li key={p.key} data-plan={p.key}><strong>{p.label}</strong> <span className="hw-plan-figures">about {formatDuration(p.wallMs)}{p.costUsd === null ? ' · cost not reported' : ` · ${formatUsd(p.costUsd)}`}</span>
+          <span className="ws-faint hw-plan-how">{p.how}</span></li>)}</ul></>}
+  </section>;
 }
 
 /** The board on the project's Tasks tab: tickets in dependency stages, each with its owner, state, reasons it waits, evidence and receipts. */

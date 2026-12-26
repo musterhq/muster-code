@@ -416,6 +416,14 @@ async function serverCommand(ctx: RpcContext, principal: Principal, command: str
         try { return await policy.set(user, { ...(i.mode !== undefined ? { mode: i.mode } : {}), ...(i.rules !== undefined ? { rules: i.rules } : {}) }); }
         catch (error) { if (error instanceof PolicyInputError) throw new PolicyError(error.message, 400, 'bad-input'); throw error; }
       }
+      case 'server.policy.replay': {
+        // Replay before rollout: read-only, but it reads every recorded tool decision, so only an administrator at a browser session may run it.
+        need(user, 'admin', 'replay the tool policy');
+        if (principal.via !== 'session') throw new PolicyError('Only a signed-in person can replay the tool policy.', 403, 'forbidden');
+        const policy = ctx.toolPolicy; if (!policy) throw new PolicyError('The tool policy is not available on this server.', 400, 'bad-input');
+        try { return await policy.replay({ ...(i.rules !== undefined ? { rules: i.rules } : {}), ...(i.mode !== undefined ? { mode: i.mode } : {}) }); }
+        catch (error) { if (error instanceof PolicyInputError) throw new PolicyError(error.message, 400, 'bad-input'); throw error; }
+      }
       case 'server.me': return { user: publicUser(user), server: { version: ctx.version, name: ctx.orgName() }, via: principal.via, person: isPerson(principal) };
       case 'server.assistants.list': {
         if (!ctx.runtime?.running) return { assistants: [] };

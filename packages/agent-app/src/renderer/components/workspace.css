@@ -281,6 +281,12 @@ button.dash-agent-task:hover { background: var(--bg-hover); }
 .hw-stage-now { grid-column: 1 / -1; font-size: var(--fs-12); }
 .hw-stage-progress li[data-done='true'] .hw-stage-count { color: var(--ok); }
 .hw-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+/* Compare execution plans in the split form: one row per plan, the figures beside the name and the explanation under them. */
+.hw-plans { display: grid; gap: 6px; }
+.hw-plan-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.hw-plan-list li { display: grid; grid-template-columns: auto 1fr; column-gap: 8px; row-gap: 2px; align-items: baseline; }
+.hw-plan-figures { font-variant-numeric: tabular-nums; color: var(--text); }
+.hw-plan-how { grid-column: 1 / -1; font-size: var(--fs-12); overflow-wrap: anywhere; }
 .hw-said { flex: 1 1 100%; font-size: var(--fs-12); overflow-wrap: anywhere; }
 .hw-controls .settings-button.danger { background: var(--danger); color: var(--bg); border-color: var(--danger); }
 /* On a ticket the controls sit at the end of the title row, like the header's other actions, with their note under them. */

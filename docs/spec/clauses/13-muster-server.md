@@ -376,6 +376,11 @@ Boundaries:
 | [MUS-SPEC-13-1430C](13-muster-server.md#mus-spec-13-1430c) | Restart one cancelled ticket; refuse restarting an open one or cancelling a finished one. | [`Restarting one cancelled ticket puts it back on the board for a worker; restarting a ticket that is not cancelled, or cancelling one that is not open, is refused`](../../../packages/server/tests/hosted-ticket-cancel-1430.test.ts) |
 | [MUS-SPEC-13-1430D](13-muster-server.md#mus-spec-13-1430d) | Per-ticket cancel/restart: owner or admin, session only, idempotent. | [`Only the project owner or an administrator may cancel or restart one ticket, from a person's session, and the same request id twice changes nothing`](../../../packages/server/tests/hosted-ticket-cancel-1430.test.ts) |
 | [MUS-SPEC-13-1430E](13-muster-server.md#mus-spec-13-1430e) | Ticket page: Cancel ticket with confirm, Restart ticket, hidden without permission. | [`On a hosted ticket, Cancel ticket asks once before it stops the work and Restart ticket brings a cancelled one back, and neither is offered to someone who may not use them`](../../../packages/agent-app/tests/hosted-ticket-cancel-1430-dom.tsx) |
+| [MUS-SPEC-13-1440A](13-muster-server.md#mus-spec-13-1440a) | Run history: median run time and cost of the last finished run of up to 50 tickets. | [`The project's run history is read from what its workers reported: the median run time and run cost of the last finished run of up to 50 tickets`](../../../packages/server/tests/plan-history-1440.test.ts) |
+| [MUS-SPEC-13-1440B](13-muster-server.md#mus-spec-13-1440b) | Compare plans: single agent, fixed team, adaptive team from measured history; not enough history under 3 tickets. | [`Compare execution plans estimates a single agent, the split as written and an adaptive team from the project's measured run time and cost and its worker slots, and says when there is not enough history`](../../../packages/agent-app/tests/plan-compare-1440.test.ts) |
+| [MUS-SPEC-13-1440C](13-muster-server.md#mus-spec-13-1440c) | Split form: Compare execution plans labelled as an estimate; Not enough history yet when too few. | [`The split form shows Compare execution plans for what is typed, labelled as an estimate from this project's last tickets, and Not enough history yet when there are too few`](../../../packages/agent-app/tests/plan-compare-1440-dom.tsx) |
+| [MUS-SPEC-13-1440D](13-muster-server.md#mus-spec-13-1440d) | Policy replay: draft rules against recorded decisions; counts, changes, examples; no side effects; admin session only. | [`Replay before rollout runs the current or a draft rule list against the recorded tool decisions and says what would be allowed and refused and what would change, with no side effects, for an administrator's session only`](../../../packages/server/tests/policy-replay-1440.test.ts) |
+| [MUS-SPEC-13-1440E](13-muster-server.md#mus-spec-13-1440e) | Tool rules: Replay before rollout shows counts and examples for the draft without saving. | [`Settings › Server › Tool rules has Replay before rollout: it replays the draft in the box and shows the counts and examples without saving`](../../../packages/agent-app/tests/policy-replay-1440-dom.tsx) |
 | [MUS-SPEC-13-1278B](13-muster-server.md#mus-spec-13-1278b) | When a worker claims, acknowledges, attaches a file to or completes a ticket, a person with the live events socket open hears a projectChanged for that ticket, with ids only. | [`a worker claiming, acknowledging, attaching to and completing a ticket pushes a projectChanged to a person on the live socket`](../../../packages/server/tests/worker-live-events-1278.test.ts) |
 | [MUS-SPEC-13-1258A](13-muster-server.md#mus-spec-13-1258a) | Settings › Server: an administrator can run a readiness check that reports runtime, storage, owner, HTTPS, audit log, tool rules, channels, workers and backups, each as ok, warn or fail with a plain sentence. | [`Readiness: an administrator gets one ok, warn or fail line for runtime, storage, owner, HTTPS, audit log, tool rules, channels, workers and backups`](../../../packages/server/tests/readiness-1258.test.ts) |
 | [MUS-SPEC-13-1258B](13-muster-server.md#mus-spec-13-1258b) | Members and viewers cannot run the readiness check. | [`Readiness: members and viewers are refused`](../../../packages/server/tests/readiness-1258.test.ts) |
@@ -4830,6 +4835,61 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Environment: The renderer DOM suite (esbuild, linkedom), stubbed bridge.
 - Known gaps: Rendered with linkedom, not a real browser.
 - Evidence: local; packages/agent-app esbuild split build of tests/hosted-ticket-cancel-1430-dom.tsx then node (linkedom, macOS 27.2); exit 0; 1 passed, 0 failed, 0 skipped; commit a75535978a5be5ec5dfe4e3140f7129465780dec
+
+<a id="mus-spec-13-1440a"></a>
+#### MUS-SPEC-13-1440A: The project's run history is read from what its workers reported: the median run time and run cost of the last finished run of up to 50 tickets
+
+- Precondition: A hosted project on a throwaway PostgreSQL cluster with one worker; some tickets finished with usage reports, one crashed run and one ticket that ran twice.
+- Action: Read `project.work` as an administrator before any run, after two runs and after five runs.
+- Expected result: With no runs the history says 0 tickets and no medians; after runs it counts each ticket once (its latest finished run), and the medians are the measured duration and cost of those runs; a crashed run that never completed is not counted.
+- Test: `packages/server/tests/plan-history-1440.test.ts::The project's run history is read from what its workers reported: the median run time and run cost of the last finished run of up to 50 tickets`
+- Environment: Real RPC dispatch, the real worker gateway and a throwaway PostgreSQL cluster.
+- Known gaps: Run time is what the worker reported per usage report (summed per run); queueing and review time are not in it.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1440b"></a>
+#### MUS-SPEC-13-1440B: Compare execution plans estimates a single agent, the split as written and an adaptive team from the project's measured run time and cost and its worker slots, and says when there is not enough history
+
+- Precondition: A split of stages with known sizes, an optional independent challenge, a run history and the project's slots.
+- Action: Estimate the three plans.
+- Expected result: Single agent runs every ticket one after another; the fixed team runs each stage up to the worker slots at once, stage after stage; the adaptive team does the same with every slot the project allows, and says so when that is no different; all three cost the tickets times the median run cost; with fewer than 3 tickets of history there is no estimate, only how many more are needed.
+- Test: `packages/agent-app/tests/plan-compare-1440.test.ts::Compare execution plans estimates a single agent, the split as written and an adaptive team from the project's measured run time and cost and its worker slots, and says when there is not enough history`
+- Environment: Node unit test.
+- Known gaps: An estimate from medians, not a forecast: sent-back work, review time and runs that vary widely are not in it.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1440c"></a>
+#### MUS-SPEC-13-1440C: The split form shows Compare execution plans for what is typed, labelled as an estimate from this project's last tickets, and Not enough history yet when there are too few
+
+- Precondition: The hosted project dashboard in the shared renderer with a stubbed bridge, once with 2 tickets of history and once with 12.
+- Action: Open Split a request and type four tickets in three stages with the challenge on.
+- Expected result: With 12 tickets the panel is headed Compare execution plans, says Estimate from this project's last 12 tickets and lists Single agent, Fixed team and Adaptive team with a time and a cost each; with 2 it says Not enough history yet and how many more finished tickets are needed; creating the tickets is unchanged.
+- Test: `packages/agent-app/tests/plan-compare-1440-dom.tsx::The split form shows Compare execution plans for what is typed, labelled as an estimate from this project's last tickets, and Not enough history yet when there are too few`
+- Environment: The renderer DOM suite (esbuild, linkedom), stubbed bridge.
+- Known gaps: Rendered with linkedom, not a real browser.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1440d"></a>
+#### MUS-SPEC-13-1440D: Replay before rollout runs the current or a draft rule list against the recorded tool decisions and says what would be allowed and refused and what would change, with no side effects, for an administrator's session only
+
+- Precondition: A server with recorded tool decisions from people, automations and a connector, an administrator, an owner, a member, a viewer and an API token.
+- Action: Replay with no draft, with a draft that forbids send for connectors, with a draft in dry-run mode and with an invalid draft; then read the rules and the audit log; the member, viewer and token try it.
+- Expected result: The replay lists how many recorded calls would be allowed, refused, and only noted (dry run), how many differ from what was recorded, and up to 5 examples with the tool, who started the run and the rule; the current rules replayed match what was recorded; an invalid draft is refused with its reason; the stored rules and the audit log are unchanged; the member and viewer get 403 and a token is refused.
+- Test: `packages/server/tests/policy-replay-1440.test.ts::Replay before rollout runs the current or a draft rule list against the recorded tool decisions and says what would be allowed and refused and what would change, with no side effects, for an administrator's session only`
+- Environment: Real RPC dispatch, an in-memory SQLite server store and the real tool policy.
+- Known gaps: Replays the newest 500 recorded decisions; calls made before the policy existed are not in the log. The policy has no 'ask' outcome, so there is no would-ask count.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1440e"></a>
+#### MUS-SPEC-13-1440E: Settings › Server › Tool rules has Replay before rollout: it replays the draft in the box and shows the counts and examples without saving
+
+- Precondition: Settings › Server › Tool rules in the shared renderer with a stubbed bridge.
+- Action: Edit the draft and press Replay before rollout; then type invalid JSON and press it again.
+- Expected result: It sends server.policy.replay with the draft, never server.policy.set, and shows the counts, how many would change and the examples; invalid JSON is refused in the panel and nothing is sent.
+- Test: `packages/agent-app/tests/policy-replay-1440-dom.tsx::Settings › Server › Tool rules has Replay before rollout: it replays the draft in the box and shows the counts and examples without saving`
+- Environment: The renderer DOM suite (esbuild, linkedom), stubbed bridge.
+- Known gaps: Rendered with linkedom, not a real browser.
+- Evidence: UNVERIFIED
 
 <a id="mus-spec-13-1295a"></a>
 #### MUS-SPEC-13-1295A: A control that is off for a person's role has one plain sentence saying what is missing and who can help, and a control that is on has none

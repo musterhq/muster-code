@@ -5,6 +5,7 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+- Muster Server: splitting a request now compares one agent, the team as written and an adaptive team, estimated from the project's own measured runs, and Settings › Server › Tool rules can replay a draft against recorded tool decisions before you save it.
 - Muster Server: a project owner or administrator can cancel one ticket from its page (a worker running it is stopped and charged nothing more) and restart it later, without pausing the rest of the project.
 - Muster Server: starting a server during a PostgreSQL backup no longer freezes it and the workers, and a request made while PostgreSQL is unreachable gets a retryable "try again" answer instead of an error naming the database socket.
 - On a phone-width screen, Esc closes the sidebar and puts focus back on the button that opened it. On a server's ticket, the disabled Comment box and Send button now say why they are off when you hover or focus them, and the getting-started list's New ticket and Add someone open their form as soon as the project is on screen instead of after a fixed delay.
