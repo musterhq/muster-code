@@ -88,7 +88,10 @@ export function attribute(rows: readonly LedgerRow[], actors: readonly TurnActor
     const list = byChat.get(row.chatId) ?? [];
     let actor: TurnActorRecord | undefined;
     for (const a of list) if (Date.parse(a.at) <= start) actor = a; else break;
-    out.set(row.id, actor?.userId ?? owners.get(row.chatId) ?? null);
+    // The audit and ownership records identify the linked person. Group channel spend by
+    // the server-assigned connector so it stays distinct from that person's own chat.
+    const channel = actor?.source.match(/^connector(?:-task)?:(.+)$/)?.[1];
+    out.set(row.id, channel ? `connector:${channel}` : actor?.userId ?? owners.get(row.chatId) ?? null);
   }
   return out;
 }
@@ -99,6 +102,18 @@ function add(line: CostLine, row: LedgerRow) {
   line.inputTokens += row.tokens?.input ?? 0; line.cachedTokens += row.tokens?.cached ?? 0; line.outputTokens += row.tokens?.output ?? 0; line.reasoningTokens += row.tokens?.reasoning ?? 0;
   if (typeof row.costUsd === 'number') line.costUsd += row.costUsd; else line.unpricedTurns++;
   if (!line.lastAt || row.endedAt > line.lastAt) line.lastAt = row.endedAt;
+}
+
+/** What a person without administrator rights may see of a report: their own line, totals over that line alone, no count of other people's
+ *  or unattributed turns, and the Ledger's state without how many turns it holds or where it broke. */
+export function ownCostReport(report: CostReport, userId: string): CostReport {
+  const lines = report.lines.filter(l => l.key === userId), totals = blank('total', 'Total');
+  for (const l of lines) {
+    totals.turns += l.turns; totals.inputTokens += l.inputTokens; totals.cachedTokens += l.cachedTokens; totals.outputTokens += l.outputTokens; totals.reasoningTokens += l.reasoningTokens;
+    totals.costUsd += l.costUsd; totals.unpricedTurns += l.unpricedTurns; if (!totals.lastAt || (l.lastAt && l.lastAt > totals.lastAt)) totals.lastAt = l.lastAt;
+  }
+  totals.costUsd = Math.round(totals.costUsd * 1e6) / 1e6;
+  return { since: report.since, by: 'user', totals, lines, unattributed: 0, ledger: { ok: report.ledger.ok, entries: totals.turns, brokenAt: null } };
 }
 
 export async function costReport(input: { runtimeDir: string; store: ServerStore; since?: string | null; by?: 'user' | 'project' | 'model'; projectNames?: Map<string, string>; connectorNames?: Map<string, string> }): Promise<CostReport> {

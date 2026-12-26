@@ -1,0 +1,16 @@
+.team-progress{display:flex;flex-wrap:wrap;gap:2px 12px;align-items:baseline;margin:0 0 10px;font-size:var(--fs-13);color:var(--text)}
+.team-progress span{color:var(--text-dim);font-size:var(--fs-12)}
+.team-strip{min-width:0;margin-top:8px;font-size:var(--fs-12)}
+.team-strip-row{display:flex;align-items:center;gap:8px;min-width:0}
+.team-strip-text{display:flex;flex-direction:column;min-width:0;flex:1}
+.team-strip-text strong{font-size:var(--fs-12);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.team-strip-text small{color:var(--text-dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.team-strip-action{padding:3px 10px;border-radius:var(--radius-full);background:var(--accent);color:var(--bg);font-size:var(--fs-12);font-weight:600;flex:none}
+.team-strip-toggle{display:grid;place-items:center;width:24px;height:24px;border-radius:var(--radius-full);color:var(--text-dim);flex:none}
+.team-strip-toggle:hover{background:var(--bg-hover)}
+.team-strip-toggle[aria-expanded=true] svg{transform:rotate(180deg)}
+.team-evidence{display:grid;gap:4px;margin-top:6px;padding:8px 10px;border-radius:var(--radius-12);background:var(--bg-hover);color:var(--text-dim)}
+.team-evidence p{display:flex;gap:6px;align-items:flex-start;margin:0;overflow-wrap:anywhere}
+.team-evidence-run{display:flex;gap:4px;align-items:center}
+.team-evidence-run button{display:inline-flex;gap:6px;align-items:center;color:var(--text-dim);min-width:0}
+.team-evidence-run button:hover{color:var(--accent)}

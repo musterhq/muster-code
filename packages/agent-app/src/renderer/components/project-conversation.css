@@ -33,3 +33,4 @@
 .group-lead:hover {background:var(--bg-hover)}
 .group-lead small {color:var(--text-dim);font-size:var(--fs-12)}
 .project-person-dialog .message-member {margin:4px 0 8px; width:100%}
+.group-ticket{margin-left:36px;max-width:min(420px,calc(100% - 36px))}

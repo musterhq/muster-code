@@ -16,6 +16,10 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-14-1084A](14-agents-skills-plugins-and-automations.md#mus-spec-14-1084a) | A personal agent reports it can receive work only while a connection is fresh, and reading that status starts no run. | [`an agent is ready only with a fresh connection and reading its status starts no run`](../../../packages/agent-app/tests/assistant-readiness.test.ts) |
+| [MUS-SPEC-14-1084B](14-agents-skills-plugins-and-automations.md#mus-spec-14-1084b) | Pausing stops real wakes: held approvals close, later events stay queued untouched, and a restart keeps it paused. | [`pausing an agent stops wakes for waiting and new events, resume delivers once, and a restart stays paused`](../../../packages/agent-app/tests/assistant-readiness.test.ts) |
+| [MUS-SPEC-14-1084C](14-agents-skills-plugins-and-automations.md#mus-spec-14-1084c) | Two agents stay separate, a duplicate event wakes once and a revoked connection is refused for that agent only. | [`two agents keep their own connections, a duplicate event wakes once and revoking one connection stops only that agent`](../../../packages/agent-app/tests/assistant-readiness.test.ts) |
+| [MUS-SPEC-14-1084D](14-agents-skills-plugins-and-automations.md#mus-spec-14-1084d) | The agent profile shows what needs attention and guides from set-up to working, with pause and resume, and never polls. | [`the agent profile guides setup, shows real readiness, pauses and resumes, and does not poll`](../../../packages/agent-app/tests/assistant-readiness-dom.tsx) |
 | [MUS-SPEC-14-1058G](14-agents-skills-plugins-and-automations.md#mus-spec-14-1058g) | Drop unknown services, constrain counters, and replace malformed states with a generic error. | [`an invalid watcher cannot impersonate a healthy source or display raw diagnostics`](../../../packages/agent-app/tests/assistant-monitoring.test.ts) |
 | [MUS-SPEC-14-1063A](14-agents-skills-plugins-and-automations.md#mus-spec-14-1063a) | Keep the selected character and reject unrecognized keys. | [`project roster avatar keys persist through add and update and reject unknown values`](../../../packages/agent-app/tests/project-team-avatar.test.ts) |
 | [MUS-SPEC-14-1062A](14-agents-skills-plugins-and-automations.md#mus-spec-14-1062a) | Preserve valid choices and reject arbitrary paths. | [`named assistant avatars persist, map to mobile summaries and reject unsupported values`](../../../packages/agent-app/tests/assistant-avatar.test.ts) |
@@ -134,6 +138,47 @@ Boundaries:
 | [MUS-SPEC-14-44N](14-agents-skills-plugins-and-automations.md#mus-spec-14-44n) | The provider still gets the report as the wake turn's message; the transcript row carries kind delegation-report with the child id, title, state finished and the first line of the reply; the user's own message is not marked. | [`the wake-up report is marked as a delegation report in the parent's transcript, not as the user's message`](../../../packages/agent-app/tests/delegation-44.test.ts) |
 | [MUS-SPEC-14-44O](14-agents-skills-plugins-and-automations.md#mus-spec-14-44o) | The delegation tool server alone does not keep a Full access router chat on the Codex client; the Messages route drops it; a Workspace chat stays on Codex. | [`the delegation tool server does not keep a Full access router chat off its Claude route; that route drops it`](../../../packages/agent-app/tests/delegation-44.test.ts) |
 | [MUS-SPEC-14-147A](14-agents-skills-plugins-and-automations.md#mus-spec-14-147a) | Every server in the CLI’s config is the relay script in `~/.muster-remote` on the host with the forwarded port. | [`Muster’s tools reach the CLI on the host through the reverse-forwarded relay`](../../../packages/agent-app/tests/ssh-agents-147.test.ts) |
+| [MUS-SPEC-14-117A](14-agents-skills-plugins-and-automations.md#mus-spec-14-117a) | The provider receives the current bearer only in secret overrides. The grant stays out of settings and is removed on revoke. | [`HTTP MCP signs in with PKCE, renews while idle and revokes`](../../../packages/agent-app/tests/mcp-client.test.ts) |
+| [MUS-SPEC-14-117B](14-agents-skills-plugins-and-automations.md#mus-spec-14-117b) | Neither case opens the browser or accepts a grant. | [`MCP OAuth rejects mismatched metadata and insecure destinations before sign-in`](../../../packages/agent-app/tests/mcp-client.test.ts) |
+| [MUS-SPEC-14-117C](14-agents-skills-plugins-and-automations.md#mus-spec-14-117c) | One refresh is in flight. Transient errors keep valid access; invalid grants require sign-in without surfacing response bodies. | [`MCP renewal keeps a grant during outages but clears a rejected refresh`](../../../packages/agent-app/tests/mcp-client.test.ts) |
+| [MUS-SPEC-14-117D](14-agents-skills-plugins-and-automations.md#mus-spec-14-117d) | Desktop HTTP settings preserve OAuth inputs, wait for browser sign-in before testing, support cancellation and revoke access. | [`HTTP MCP settings open sign-in and let the user cancel, retry and revoke`](../../../packages/agent-app/tests/mcp-oauth-settings-dom.tsx) |
+| [MUS-SPEC-14-1228A](14-agents-skills-plugins-and-automations.md#mus-spec-14-1228a) | Only the first agent's own inbox routine gets runs; the other agent and the routine get none; a wrong secret is refused; a body cannot choose its destination; the ordinary routine refuses inbox events; no turn starts before approval. | [`an event for one agent never starts or queues work for another agent, a project chat or an ordinary routine`](../../../packages/agent-app/tests/assistant-wake-scope-1228.test.ts) |
+| [MUS-SPEC-14-1228B](14-agents-skills-plugins-and-automations.md#mus-spec-14-1228b) | An event waits (is kept, not dropped and not woken) until that agent's watcher reports that exact account connected; a revoked event is dropped; restoring needs a fresh heartbeat; a held event never blocks a later event for a connected account. | [`an agent only wakes for accounts it was given: nothing connected, disconnected or revoked-and-restored is woken until its watcher reports in`](../../../packages/agent-app/tests/assistant-wake-scope-1228.test.ts) |
+| [MUS-SPEC-14-1228C](14-agents-skills-plugins-and-automations.md#mus-spec-14-1228c) | Paused delivers nothing and shows it cannot receive; resume accepts one approval and one queued run and keeps the other 58 in the watcher; declining one promotes the queued run and makes room for exactly one more; pausing again closes everything waiting; no turn starts without approval. | [`pause really stops wakes and resume gives a bounded catch-up: one approval waiting, one queued, the rest kept, never a flood`](../../../packages/agent-app/tests/assistant-wake-scope-1228.test.ts) |
+| [MUS-SPEC-14-1228D](14-agents-skills-plugins-and-automations.md#mus-spec-14-1228d) | An ordinary chat removes no profile; deleting an agent removes its inbox routine, secret, connection records and private browser profile; the other agent keeps its routine; the old hook wakes nothing. | [`deleting an agent removes its inbox routine, secret, connection records and browser profile, and its old hook wakes nothing`](../../../packages/agent-app/tests/assistant-wake-scope-1228.test.ts) |
+| [MUS-SPEC-14-1228E](14-agents-skills-plugins-and-automations.md#mus-spec-14-1228e) | Each agent has its own profile and session (never the shared project or personal one); a tab cannot be repointed at another profile; an unsafe id is refused rather than merged. | [`two agents get different profiles and sessions, never the shared project or personal one`](../../../packages/agent-app/tests/agent-browser-profile-1228.test.ts) |
+| [MUS-SPEC-14-1228F](14-agents-skills-plugins-and-automations.md#mus-spec-14-1228f) | Its tabs close and its storage, cache, auth cache and saved sessions are cleared; the other agent's tab and cookies are untouched; an invalid profile id is refused. | [`removing an agent erases only its own profile: its tabs close, its storage, cache and saved sessions go, the other agent keeps everything`](../../../packages/agent-app/tests/agent-browser-profile-1228.test.ts) |
+| [MUS-SPEC-14-1228G](14-agents-skills-plugins-and-automations.md#mus-spec-14-1228g) | Only the project the member can write to can be routed; viewer and no-grant projects, org scope and another person's connector are all refused. | [`nobody can register a wake route into a project they cannot write to, or manage another person’s connector`](../../../packages/server/tests/connector-wake-scope-1228.test.ts) |
+| [MUS-SPEC-14-1228H](14-agents-skills-plugins-and-automations.md#mus-spec-14-1228h) | A wake lands only in the routed project and agent for the linked writer; a linked member without write access, and a stranger, start nothing; disabling stops wakes at once and re-enabling replays nothing; losing the grant or removing the connector stops the next message. | [`a wake lands only in the routed project and agent for the linked owner; pause, removal and lost access stop delivery at once, with no catch-up flood`](../../../packages/server/tests/connector-wake-scope-1228.test.ts) |
+| [MUS-SPEC-14-1233A](14-agents-skills-plugins-and-automations.md#mus-spec-14-1233a) | The duplicate starts no second turn and is noted as duplicate-ignored (also after the restart); a new id runs; old records are pruned after the retention window and the table stays bounded. | [`a redelivered chat message never runs a second turn, and the record survives a restart`](../../../packages/server/tests/connector-hardening-1233.test.ts) |
+| [MUS-SPEC-14-1233B](14-agents-skills-plugins-and-automations.md#mus-spec-14-1233b) | A bot message is held with a visible bot-held reason (and the command that allows it) unless the route allows bots; the loop stops at the hop cap of 4 with a bot-blocked reason, a human message resets it, a fast pair cools down for five minutes, and a refusal is never sent to a bot. | [`a bot message wakes an agent only through a route that allows bots, and says why when it does not`](../../../packages/server/tests/connector-hardening-1233.test.ts) |
+| [MUS-SPEC-14-1233C](14-agents-skills-plugins-and-automations.md#mus-spec-14-1233c) | The burst beyond the bucket is shed with a rate-limited event and one notice reply, the sender may send again after the refill, and the other sender is unaffected. | [`one sender cannot flood a connector: a token bucket sheds the burst, one notice is sent, and others are unaffected`](../../../packages/server/tests/connector-hardening-1233.test.ts) |
+| [MUS-SPEC-14-1233D](14-agents-skills-plugins-and-automations.md#mus-spec-14-1233d) | The messages run as one turn after the quiet gap; the maximum wait and the cap release a batch; zero turns collecting off; a shutdown never leaves a waiter hanging. | [`rapid messages from one sender in one thread become one turn after a quiet gap, with a max wait and a cap`](../../../packages/server/tests/connector-hardening-1233.test.ts) |
+| [MUS-SPEC-14-1233E](14-agents-skills-plugins-and-automations.md#mus-spec-14-1233e) | The text sits between fixed untrusted-message markers after a fixed instruction line; template tokens, control, zero-width and bidirectional characters are removed; the text cannot close its own block; ordinary text is unchanged. This is defence in depth, not a guarantee. | [`chat text reaches the agent as a labelled untrusted block with template tokens and control characters removed`](../../../packages/server/tests/connector-hardening-1233.test.ts) |
+| [MUS-SPEC-14-1233F](14-agents-skills-plugins-and-automations.md#mus-spec-14-1233f) | The stored sender and excerpt have the structure removed and keep their words; ordinary text is stored unchanged. | [`inbox text loses template tokens, control and hidden characters before it is stored; ordinary text is unchanged`](../../../packages/agent-app/tests/assistant-inbox-untrusted-1233.test.ts) |
+| [MUS-SPEC-14-1236A](14-agents-skills-plugins-and-automations.md#mus-spec-14-1236a) | The first two wakes run; the next is held with a reason naming the cap, the reset time and the fix; no model call is made; the owner gets one notice however many wakes are dropped; the hold is visible on the automation; the window resets after an hour. | [`an agent over its hourly turn cap is held: no model call, a visible reason with the fix, one notice, and the window resets`](../../../packages/agent-app/tests/unattended-safety-1236.test.ts) |
+| [MUS-SPEC-14-1236B](14-agents-skills-plugins-and-automations.md#mus-spec-14-1236b) | The fourth wake and its retries are held with the daily reason; only the owner raising the cap lets the next wake run before the window rolls over. | [`the daily turn cap holds across hours, and only the owner raising the cap continues early`](../../../packages/agent-app/tests/unattended-safety-1236.test.ts) |
+| [MUS-SPEC-14-1236C](14-agents-skills-plugins-and-automations.md#mus-spec-14-1236c) | Cost is read from the existing turn ledger by run id; the third wake is held with a reason naming the cap; the owner is told once; the window resets after a day. | [`the daily dollar cap counts real ledger cost, and a held agent asks its owner instead of silently dropping work`](../../../packages/agent-app/tests/unattended-safety-1236.test.ts) |
+| [MUS-SPEC-14-1236D](14-agents-skills-plugins-and-automations.md#mus-spec-14-1236d) | The defaults are 6 turns an hour, 40 a day, $5 a day, a 30 minute approval expiry and a breaker of 3 failures in 60 minutes; bad values fall back to the defaults; a value equal to the default is not stored. | [`defaults are conservative, bad values fall back, and only non-default limits are stored`](../../../packages/agent-app/tests/unattended-safety-1236.test.ts) |
+| [MUS-SPEC-14-1236E](14-agents-skills-plugins-and-automations.md#mus-spec-14-1236e) | The card expires, the provider is answered with a decline (never an approval), the run ends as interrupted with an "approval expired" reason naming the minutes, and the late approve is refused with a clear message. An ordinary chat keeps its two hour window. | [`a pending approval from an unattended run expires after the configured minutes, cancels the run as "approval expired" and a late click is refused`](../../../packages/agent-app/tests/unattended-safety-1236.test.ts) |
+| [MUS-SPEC-14-1236F](14-agents-skills-plugins-and-automations.md#mus-spec-14-1236f) | The third failure pauses the wake path (no model call, a reason with the fix), the owner is told once, time passing does not lift it, Resume does; failures outside the window and manual runs do not trip it. | [`three failed wake runs in the window pause the wake path and alert the owner once; only an explicit resume continues`](../../../packages/agent-app/tests/unattended-safety-1236.test.ts) |
+| [MUS-SPEC-14-1236G](14-agents-skills-plugins-and-automations.md#mus-spec-14-1236g) | Reads and edits inside the folder pass; sends, spends, deletes and credential reads are named; a command that cannot be shown to be read-only is "unverified" and treated as risky (fail closed). | [`the classifier names send, spend, delete and credential calls and lets read-only calls through`](../../../packages/agent-app/tests/unattended-taint-1236.test.ts) |
+| [MUS-SPEC-14-1236H](14-agents-skills-plugins-and-automations.md#mus-spec-14-1236h) | The read passes without a card; each risky call shows a card saying it came from outside text and what it would do; approve-for-session is downgraded to this one call; manual runs and ordinary chats are unchanged. | [`a webhook-started run in Full access still needs a person for a send, a delete and a credential read, and reads freely`](../../../packages/agent-app/tests/unattended-taint-1236.test.ts) |
+| [MUS-SPEC-14-1237A](14-agents-skills-plugins-and-automations.md#mus-spec-14-1237a) | A sender flooding across many threads gets one rate-limited event and one notice; a second flooding sender gets their own. | [`a flood spread over many threads gets one rate-limit notice for the sender, not one per thread`](../../../packages/server/tests/connector-real-1237.test.ts) |
+| [MUS-SPEC-14-1237B](14-agents-skills-plugins-and-automations.md#mus-spec-14-1237b) | After a reconnect the adapter delivers the human posts it missed (since the first connection, last ten minutes at most, not its own, not system posts) exactly once, and nothing on first connect or an empty gap. | [`after a dropped connection the adapter fetches what was posted while it was down, once, newest window only, and not on first connect`](../../../packages/server/tests/connector-real-1237.test.ts) |
+| [MUS-SPEC-14-1239A](14-agents-skills-plugins-and-automations.md#mus-spec-14-1239a) | A webhook- or schedule-started run that makes the same call and gets the same error is given one fixed note on the second time and stopped on the third, with a reason naming the call and the error; the run is recorded as failed, never completed. | [`an unattended run that repeats the same failing call is told once, then stopped as stopped:repeat naming the call and its error`](../../../packages/agent-app/tests/unattended-repeat-1239.test.ts) |
+| [MUS-SPEC-14-1239B](14-agents-skills-plugins-and-automations.md#mus-spec-14-1239b) | Eight tool steps in a row with an identical result stop the run (a note at five); one different result in between starts the count again. | [`an unattended run whose steps keep returning the same result is stopped for making no progress, and a different result starts the count again`](../../../packages/agent-app/tests/unattended-repeat-1239.test.ts) |
+| [MUS-SPEC-14-1239C](14-agents-skills-plugins-and-automations.md#mus-spec-14-1239c) | The same repeated failing call in an ordinary chat or a manual Run now is left alone: no note, no stop. | [`a person typing in a chat, or pressing Run now, is never stopped by the repeat breaker`](../../../packages/agent-app/tests/unattended-repeat-1239.test.ts) |
+| [MUS-SPEC-14-1241A](14-agents-skills-plugins-and-automations.md#mus-spec-14-1241a) | After the fifth failure the automation is paused (not deleted) with a hold that names five failures in a row and the last error and says how to resume; the owner gets one notice; the sixth wake makes no model call. The crash-loop rule (3 in an hour) did not fire because the failures were spread out. | [`a routine that fails five times in a row, however far apart, is paused once with the last error, and the next wake makes no model call`](../../../packages/agent-app/tests/automation-fatigue-1241.test.ts) |
+| [MUS-SPEC-14-1241B](14-agents-skills-plugins-and-automations.md#mus-spec-14-1241b) | No pause in either case: the success starts the count again, and manual runs are the owner acting and are neither counted as failures nor as successes. | [`failures broken by a success, or caused by Run now, never reach the fatigue count`](../../../packages/agent-app/tests/automation-fatigue-1241.test.ts) |
+| [MUS-SPEC-14-1241C](14-agents-skills-plugins-and-automations.md#mus-spec-14-1241c) | The hold lifts, the next wake runs, and only failures after the resume count toward a new pause (two failures do not pause it again). | [`resume lifts the fatigue pause and failures before it no longer count`](../../../packages/agent-app/tests/automation-fatigue-1241.test.ts) |
+| [MUS-SPEC-14-1241D](14-agents-skills-plugins-and-automations.md#mus-spec-14-1241d) | The third create and the enabling resume are refused with a message that names the cap and how to fix it; automations already over the cap keep running; pausing one makes room; a cap outside 1 to 50 is rejected; the default is 20. | [`creating or resuming past the enabled cap is refused with a clear message, existing ones are left alone, and the cap is configurable`](../../../packages/agent-app/tests/automation-fatigue-1241.test.ts) |
+| [MUS-SPEC-14-1241E](14-agents-skills-plugins-and-automations.md#mus-spec-14-1241e) | Before the end it runs; after it the webhook is skipped with an "ended" reason, Run now is refused, the view says ended and an ended automation does not count toward the cap; the invalid and past values are refused with a clear message; the end time survives an edit and a restart of the service. | [`after its end time an automation never fires, shows as ended, and bad end times are refused`](../../../packages/agent-app/tests/automation-fatigue-1241.test.ts) |
+| [MUS-SPEC-14-1290A](14-agents-skills-plugins-and-automations.md#mus-spec-14-1290a) | A correctly signed, fresh Slack event wakes the routed agent once, and an unsigned, stale or wrongly signed one wakes nothing (simulated Slack). | [`SIMULATED Slack Events API: only a correctly signed, fresh request wakes the routed agent; the reply goes back to the thread with the bot token`](../../../packages/server/tests/connector-slack-sim-1290.test.ts) |
+| [MUS-SPEC-14-1290B](14-agents-skills-plugins-and-automations.md#mus-spec-14-1290b) | A redelivered Slack event, a message-plus-mention pair and a re-sent signed body each run one turn, and the dedupe survives a restart (simulated Slack). | [`SIMULATED Slack: a redelivered event, the message-plus-mention pair and a re-sent signed body each run one turn, and the dedupe holds across a stop and start`](../../../packages/server/tests/connector-slack-sim-1290.test.ts) |
+| [MUS-SPEC-14-1290C](14-agents-skills-plugins-and-automations.md#mus-spec-14-1290c) | A Slack event from a channel outside the route, a guest, an unlinked person, a person without write access, or the bot itself wakes nothing (simulated Slack). | [`SIMULATED Slack scope: a channel outside the route, a guest, an unlinked person, a person without write access and the bot itself wake nothing`](../../../packages/server/tests/connector-slack-sim-1290.test.ts) |
+| [MUS-SPEC-14-1290D](14-agents-skills-plugins-and-automations.md#mus-spec-14-1290d) | Slack Socket Mode events are acknowledged and run once, a disconnect envelope reconnects, and a bad app token ends in "unauth" instead of a loop (simulated Slack). | [`SIMULATED Slack Socket Mode: events are acknowledged and run once, a disconnect envelope reconnects, and a bad app token ends in "unauth", not a loop`](../../../packages/server/tests/connector-slack-sim-1290.test.ts) |
+| [MUS-SPEC-14-1290E](14-agents-skills-plugins-and-automations.md#mus-spec-14-1290e) | No Slack token or signing secret appears in any log, event, audit row, health record or posted message, and removing the connector stops delivery (simulated Slack). | [`SIMULATED Slack: no bot token, app token or signing secret appears in any log, connector event, audit row, health record or posted message, and removing the connector stops delivery`](../../../packages/server/tests/connector-slack-sim-1290.test.ts) |
 
 <a id="mus-spec-14-1031a"></a>
 #### MUS-SPEC-14-1031A: host refusal returns an inbox event to pending for a later drain
@@ -1462,3 +1507,498 @@ An agent can hand a task to a child chat on any provider and model the user has 
 - Environment: Local test harness with controlled inputs.
 - Known gaps: Live accounts and packaged releases require separate testing.
 - Evidence: UNVERIFIED
+
+<a id="mus-spec-14-117a"></a>
+#### MUS-SPEC-14-117A: HTTP MCP signs in with PKCE, renews while idle and revokes
+
+- Precondition: An HTTP server with an OAuth challenge, path issuer and private encrypted storage fixture.
+- Action: Authorize on loopback, reopen the database and secret store, rotate while idle, revoke, restart again and switch to manual bearer.
+- Expected result: The provider receives the current bearer only in secret overrides. The grant stays out of settings and is removed on revoke.
+- Test: `packages/agent-app/tests/mcp-client.test.ts::HTTP MCP signs in with PKCE, renews while idle and revokes`
+- Environment: Node 24, loopback fixtures and synthetic keys.
+- Known gaps: No production issuer or real keychain.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-117b"></a>
+#### MUS-SPEC-14-117B: MCP OAuth rejects mismatched metadata and insecure destinations before sign-in
+
+- Precondition: An HTTP MCP server configured for browser sign-in.
+- Action: Offer a mismatched issuer, then a non-loopback plain HTTP token endpoint.
+- Expected result: Neither case opens the browser or accepts a grant.
+- Test: `packages/agent-app/tests/mcp-client.test.ts::MCP OAuth rejects mismatched metadata and insecure destinations before sign-in`
+- Environment: Node 24, loopback issuer.
+- Known gaps: No public network.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-117c"></a>
+#### MUS-SPEC-14-117C: MCP renewal keeps a grant during outages but clears a rejected refresh
+
+- Precondition: An authorized server has an expiring token.
+- Action: Race renewals through an outage, reopen the store, retry successfully, then reject the rotated grant and restart.
+- Expected result: One refresh is in flight. Transient errors keep valid access; invalid grants require sign-in without surfacing response bodies.
+- Test: `packages/agent-app/tests/mcp-client.test.ts::MCP renewal keeps a grant during outages but clears a rejected refresh`
+- Environment: Node 24, loopback issuer and controlled clock.
+- Known gaps: No real provider.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-117d"></a>
+#### MUS-SPEC-14-117D: HTTP MCP settings open sign-in and let the user cancel, retry and revoke
+
+- Precondition: MCP settings open with an HTTP server and a fixture bridge.
+- Action: Select OAuth, save, cancel the browser wait, sign in again, inspect the edited settings and revoke.
+- Expected result: Desktop HTTP settings preserve OAuth inputs, wait for browser sign-in before testing, support cancellation and revoke access.
+- Test: `packages/agent-app/tests/mcp-oauth-settings-dom.tsx::HTTP MCP settings open sign-in and let the user cancel, retry and revoke`
+- Environment: React with linkedom and a recording bridge.
+- Known gaps: No browser or live sign-in.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-1084a"></a>
+#### MUS-SPEC-14-1084A: an agent is ready only with a fresh connection and reading its status starts no run
+
+- Precondition: A new named agent, then a set-up inbox, then signed heartbeats, a stale one and an error.
+- Action: Read the agent's status after each step.
+- Expected result: Status moves from needs-setup to needs-connection to working, then to attention when the connection goes stale or errors. No run or provider call happens.
+- Test: `packages/agent-app/tests/assistant-readiness.test.ts::an agent is ready only with a fresh connection and reading its status starts no run`
+- Environment: Local test harness, fake local inbound adapter and a scripted provider; no accounts or network.
+- Known gaps: No real provider account, no hosted server and no isolated computer.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-1084b"></a>
+#### MUS-SPEC-14-1084B: pausing an agent stops wakes for waiting and new events, resume delivers once, and a restart stays paused
+
+- Precondition: An agent has one approval waiting and a second inbound event pending.
+- Action: Pause, deliver, resume, then pause again and restart the service.
+- Expected result: No approval or run starts while paused, the queued event is kept, resume delivers it once, and the restarted service starts nothing.
+- Test: `packages/agent-app/tests/assistant-readiness.test.ts::pausing an agent stops wakes for waiting and new events, resume delivers once, and a restart stays paused`
+- Environment: Local test harness, fake local inbound adapter and a scripted provider; no accounts or network.
+- Known gaps: No real provider account, no hosted server and no isolated computer.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-1084c"></a>
+#### MUS-SPEC-14-1084C: two agents keep their own connections, a duplicate event wakes once and revoking one connection stops only that agent
+
+- Precondition: Two agents each have a connected source and the same event reaches both.
+- Action: Send a duplicate, revoke one agent's connection, then send another event to both and restore.
+- Expected result: Each agent gets its own approval, the duplicate adds none, the revoked event is dropped for that agent, the other agent still receives it, and restoring needs a fresh heartbeat.
+- Test: `packages/agent-app/tests/assistant-readiness.test.ts::two agents keep their own connections, a duplicate event wakes once and revoking one connection stops only that agent`
+- Environment: Local test harness, fake local inbound adapter and a scripted provider; no accounts or network.
+- Known gaps: No real provider account, no hosted server and no isolated computer.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-1084d"></a>
+#### MUS-SPEC-14-1084D: the agent profile guides setup, shows real readiness, pauses and resumes, and does not poll
+
+- Precondition: An agent profile with a recording bridge for each readiness state.
+- Action: Open the profile, set up, pause, resume and wait.
+- Expected result: Each state shows its own next step, no state says online unless it can receive work, pause and resume call the runtime, and idle time makes no extra reads.
+- Test: `packages/agent-app/tests/assistant-readiness-dom.tsx::the agent profile guides setup, shows real readiness, pauses and resumes, and does not poll`
+- Environment: Local test harness, fake local inbound adapter and a scripted provider; no accounts or network.
+- Known gaps: No real provider account, no hosted server and no isolated computer.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-1228a"></a>
+#### MUS-SPEC-14-1228A: an event for one agent never starts or queues work for another agent, a project chat or an ordinary routine
+
+- Precondition: Two named agents and an ordinary routine on a project chat, each with its own signed hook.
+- Action: Post an event for the first agent through its inbox watcher, post with the wrong agent's secret, add a body that names another chat, and post an inbox event into the ordinary routine.
+- Expected result: Only the first agent's own inbox routine gets runs; the other agent and the routine get none; a wrong secret is refused; a body cannot choose its destination; the ordinary routine refuses inbox events; no turn starts before approval.
+- Test: `packages/agent-app/tests/assistant-wake-scope-1228.test.ts::an event for one agent never starts or queues work for another agent, a project chat or an ordinary routine`
+- Environment: Local test harness, loopback webhook, in-memory secret store and scripted provider; no accounts or network.
+- Known gaps: Synthetic fakes only: not proof against a real Gmail, WhatsApp, Mattermost or Chrome account, or a real isolated computer.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/assistant-wake-scope-1228.test.ts; exit 0; 4 passed, 0 failed, 0 skipped; commit f8e3fac77ccefb29e521b0abe7e1962e84d60fa5
+
+<a id="mus-spec-14-1228b"></a>
+#### MUS-SPEC-14-1228B: an agent only wakes for accounts it was given: nothing connected, disconnected or revoked-and-restored is woken until its watcher reports in
+
+- Precondition: Two agents of one person with different accounts; one never connected, one disconnected, one revoked then restored.
+- Action: Deliver events for an unconnected account, an account another agent connected, a disconnected account, a revoked account and a restored account, with and without a fresh heartbeat.
+- Expected result: An event waits (is kept, not dropped and not woken) until that agent's watcher reports that exact account connected; a revoked event is dropped; restoring needs a fresh heartbeat; a held event never blocks a later event for a connected account.
+- Test: `packages/agent-app/tests/assistant-wake-scope-1228.test.ts::an agent only wakes for accounts it was given: nothing connected, disconnected or revoked-and-restored is woken until its watcher reports in`
+- Environment: Local test harness, loopback webhook, in-memory secret store and scripted provider; no accounts or network.
+- Known gaps: Synthetic fakes only: not proof against a real Gmail, WhatsApp, Mattermost or Chrome account, or a real isolated computer.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/assistant-wake-scope-1228.test.ts; exit 0; 4 passed, 0 failed, 0 skipped; commit f8e3fac77ccefb29e521b0abe7e1962e84d60fa5
+
+<a id="mus-spec-14-1228c"></a>
+#### MUS-SPEC-14-1228C: pause really stops wakes and resume gives a bounded catch-up: one approval waiting, one queued, the rest kept, never a flood
+
+- Precondition: A connected agent with 60 events waiting while paused.
+- Action: Pause, deliver, resume, deliver until nothing more is accepted, decline one approval, then pause again.
+- Expected result: Paused delivers nothing and shows it cannot receive; resume accepts one approval and one queued run and keeps the other 58 in the watcher; declining one promotes the queued run and makes room for exactly one more; pausing again closes everything waiting; no turn starts without approval.
+- Test: `packages/agent-app/tests/assistant-wake-scope-1228.test.ts::pause really stops wakes and resume gives a bounded catch-up: one approval waiting, one queued, the rest kept, never a flood`
+- Environment: Local test harness, loopback webhook, in-memory secret store and scripted provider; no accounts or network.
+- Known gaps: Synthetic fakes only: not proof against a real Gmail, WhatsApp, Mattermost or Chrome account, or a real isolated computer.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/assistant-wake-scope-1228.test.ts; exit 0; 4 passed, 0 failed, 0 skipped; commit f8e3fac77ccefb29e521b0abe7e1962e84d60fa5
+
+<a id="mus-spec-14-1228d"></a>
+#### MUS-SPEC-14-1228D: deleting an agent removes its inbox routine, secret, connection records and browser profile, and its old hook wakes nothing
+
+- Precondition: Two named agents and an ordinary chat, with a browser host registered.
+- Action: Delete the ordinary chat, then delete the first agent, then post to its old hook.
+- Expected result: An ordinary chat removes no profile; deleting an agent removes its inbox routine, secret, connection records and private browser profile; the other agent keeps its routine; the old hook wakes nothing.
+- Test: `packages/agent-app/tests/assistant-wake-scope-1228.test.ts::deleting an agent removes its inbox routine, secret, connection records and browser profile, and its old hook wakes nothing`
+- Environment: Local test harness, loopback webhook, in-memory secret store and scripted provider; no accounts or network.
+- Known gaps: Synthetic fakes only: not proof against a real Gmail, WhatsApp, Mattermost or Chrome account, or a real isolated computer.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/assistant-wake-scope-1228.test.ts; exit 0; 4 passed, 0 failed, 0 skipped; commit f8e3fac77ccefb29e521b0abe7e1962e84d60fa5
+
+<a id="mus-spec-14-1228e"></a>
+#### MUS-SPEC-14-1228E: two agents get different profiles and sessions, never the shared project or personal one
+
+- Precondition: Two agents and a project chat open tabs on the same site.
+- Action: Open all three, then try to repoint one agent's tab at the other agent's profile and build profiles from unsafe ids.
+- Expected result: Each agent has its own profile and session (never the shared project or personal one); a tab cannot be repointed at another profile; an unsafe id is refused rather than merged.
+- Test: `packages/agent-app/tests/agent-browser-profile-1228.test.ts::two agents get different profiles and sessions, never the shared project or personal one`
+- Environment: Controller with fake Electron views and sessions; no real Chromium cookie store.
+- Known gaps: Synthetic fakes only: not proof against a real Gmail, WhatsApp, Mattermost or Chrome account, or a real isolated computer.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/agent-browser-profile-1228.test.ts; exit 0; 2 passed, 0 failed, 0 skipped; commit f8e3fac77ccefb29e521b0abe7e1962e84d60fa5
+
+<a id="mus-spec-14-1228f"></a>
+#### MUS-SPEC-14-1228F: removing an agent erases only its own profile: its tabs close, its storage, cache and saved sessions go, the other agent keeps everything
+
+- Precondition: Two agents with open tabs and saved sessions.
+- Action: Remove the first agent's profile.
+- Expected result: Its tabs close and its storage, cache, auth cache and saved sessions are cleared; the other agent's tab and cookies are untouched; an invalid profile id is refused.
+- Test: `packages/agent-app/tests/agent-browser-profile-1228.test.ts::removing an agent erases only its own profile: its tabs close, its storage, cache and saved sessions go, the other agent keeps everything`
+- Environment: Controller with fake Electron views and sessions; no real Chromium cookie store.
+- Known gaps: Synthetic fakes only: not proof against a real Gmail, WhatsApp, Mattermost or Chrome account, or a real isolated computer.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/agent-browser-profile-1228.test.ts; exit 0; 2 passed, 0 failed, 0 skipped; commit f8e3fac77ccefb29e521b0abe7e1962e84d60fa5
+
+<a id="mus-spec-14-1228g"></a>
+#### MUS-SPEC-14-1228G: nobody can register a wake route into a project they cannot write to, or manage another person’s connector
+
+- Precondition: A member with an editor grant on one project, a viewer grant on another and none on a third, plus a second member with no grants.
+- Action: Try to route messages into each project, add a viewer-scoped project connector, add an org connector, and change someone else's connector.
+- Expected result: Only the project the member can write to can be routed; viewer and no-grant projects, org scope and another person's connector are all refused.
+- Test: `packages/server/tests/connector-wake-scope-1228.test.ts::nobody can register a wake route into a project they cannot write to, or manage another person’s connector`
+- Environment: In-memory server store, fake connector adapter and scripted turn runner; no workspace, no network.
+- Known gaps: Synthetic fakes only: not proof against a real Gmail, WhatsApp, Mattermost or Chrome account, or a real isolated computer.
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/connector-wake-scope-1228.test.ts; exit 0; 2 passed, 0 failed, 0 skipped; commit f8e3fac77ccefb29e521b0abe7e1962e84d60fa5
+
+<a id="mus-spec-14-1228h"></a>
+#### MUS-SPEC-14-1228H: a wake lands only in the routed project and agent for the linked owner; pause, removal and lost access stop delivery at once, with no catch-up flood
+
+- Precondition: An org connector routed to one project and agent, with two linked members and one stranger.
+- Action: Message from each, disable then re-enable the connector, remove the writer's grant, then remove the connector.
+- Expected result: A wake lands only in the routed project and agent for the linked writer; a linked member without write access, and a stranger, start nothing; disabling stops wakes at once and re-enabling replays nothing; losing the grant or removing the connector stops the next message.
+- Test: `packages/server/tests/connector-wake-scope-1228.test.ts::a wake lands only in the routed project and agent for the linked owner; pause, removal and lost access stop delivery at once, with no catch-up flood`
+- Environment: In-memory server store, fake connector adapter and scripted turn runner; no workspace, no network.
+- Known gaps: Synthetic fakes only: not proof against a real Gmail, WhatsApp, Mattermost or Chrome account, or a real isolated computer.
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/connector-wake-scope-1228.test.ts; exit 0; 2 passed, 0 failed, 0 skipped; commit f8e3fac77ccefb29e521b0abe7e1962e84d60fa5
+
+<a id="mus-spec-14-1233a"></a>
+#### MUS-SPEC-14-1233A: a redelivered chat message never runs a second turn, and the record survives a restart
+
+- Precondition: A connector with a route and a person who is allowed to write, and a store that is closed and reopened part way through.
+- Action: Deliver one message id twice, deliver it again after a restart, and deliver a message with a new id; age the records past the retention window.
+- Expected result: The duplicate starts no second turn and is noted as duplicate-ignored (also after the restart); a new id runs; old records are pruned after the retention window and the table stays bounded.
+- Test: `packages/server/tests/connector-hardening-1233.test.ts::a redelivered chat message never runs a second turn, and the record survives a restart`
+- Environment: In-memory server store, fake connector adapter, scripted turn runner and an injectable clock; no network, no real chat platform.
+- Known gaps: Delivery is at most once: the id is claimed before the turn, so a crash between the claim and the turn loses that one message rather than running it twice. Synthetic fakes only: adapter bot tagging is not exercised against live Slack, Telegram or Mattermost payloads. Limiters and counters are per process, in memory, and reset on restart.
+- Evidence: local; cd packages/server && PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/connector-hardening-1233.test.ts; exit 0; 11 passed, 0 failed, 0 skipped; commit 0781daa6e995159d926ff8bc076e123921ec5d2d
+
+<a id="mus-spec-14-1233b"></a>
+#### MUS-SPEC-14-1233B: a bot message wakes an agent only through a route that allows bots, and says why when it does not
+
+- Precondition: A route that does not allow bots, one that does (bots=true), and a human who posts between bot messages.
+- Action: Send bot messages with and without a bot-allowing route, run two bots in a loop past four hops, reset with a human message, and send a fast pair of bots.
+- Expected result: A bot message is held with a visible bot-held reason (and the command that allows it) unless the route allows bots; the loop stops at the hop cap of 4 with a bot-blocked reason, a human message resets it, a fast pair cools down for five minutes, and a refusal is never sent to a bot.
+- Test: `packages/server/tests/connector-hardening-1233.test.ts::a bot message wakes an agent only through a route that allows bots, and says why when it does not`
+- Environment: In-memory server store, fake connector adapter, scripted turn runner and an injectable clock; no network, no real chat platform.
+- Known gaps: Synthetic fakes only: adapter bot tagging is not exercised against live Slack, Telegram or Mattermost payloads. Limiters and counters are per process, in memory, and reset on restart. The hop count is per process.
+- Evidence: local; cd packages/server && PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/connector-hardening-1233.test.ts; exit 0; 11 passed, 0 failed, 0 skipped; commit 0781daa6e995159d926ff8bc076e123921ec5d2d
+
+<a id="mus-spec-14-1233c"></a>
+#### MUS-SPEC-14-1233C: one sender cannot flood a connector: a token bucket sheds the burst, one notice is sent, and others are unaffected
+
+- Precondition: A connector with a route and a per-sender bucket of 8 messages refilled at one every five seconds.
+- Action: One sender sends a burst, then waits for a refill; another sender sends at the same time.
+- Expected result: The burst beyond the bucket is shed with a rate-limited event and one notice reply, the sender may send again after the refill, and the other sender is unaffected.
+- Test: `packages/server/tests/connector-hardening-1233.test.ts::one sender cannot flood a connector: a token bucket sheds the burst, one notice is sent, and others are unaffected`
+- Environment: In-memory server store, fake connector adapter, scripted turn runner and an injectable clock; no network, no real chat platform.
+- Known gaps: Synthetic fakes only: adapter bot tagging is not exercised against live Slack, Telegram or Mattermost payloads. Limiters and counters are per process, in memory, and reset on restart. The bucket size is a constructor option, not a per-connector setting.
+- Evidence: local; cd packages/server && PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/connector-hardening-1233.test.ts; exit 0; 11 passed, 0 failed, 0 skipped; commit 0781daa6e995159d926ff8bc076e123921ec5d2d
+
+<a id="mus-spec-14-1233d"></a>
+#### MUS-SPEC-14-1233D: rapid messages from one sender in one thread become one turn after a quiet gap, with a max wait and a cap
+
+- Precondition: Collecting on with a 1.5 second quiet gap, an 8 second maximum wait and a cap of 20, on an injected clock.
+- Action: Send several messages quickly, keep sending past the maximum wait, exceed the cap, switch collecting off, and stop the server with messages waiting.
+- Expected result: The messages run as one turn after the quiet gap; the maximum wait and the cap release a batch; zero turns collecting off; a shutdown never leaves a waiter hanging.
+- Test: `packages/server/tests/connector-hardening-1233.test.ts::rapid messages from one sender in one thread become one turn after a quiet gap, with a max wait and a cap`
+- Environment: In-memory server store, fake connector adapter, scripted turn runner and an injectable clock; no network, no real chat platform.
+- Known gaps: Collecting adds about 1.5 seconds before a turn starts and is configured by environment (MUSTER_SERVER_CONNECTOR_COLLECT_MS), not per connector. Synthetic fakes only: adapter bot tagging is not exercised against live Slack, Telegram or Mattermost payloads. Limiters and counters are per process, in memory, and reset on restart.
+- Evidence: local; cd packages/server && PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/connector-hardening-1233.test.ts; exit 0; 11 passed, 0 failed, 0 skipped; commit 0781daa6e995159d926ff8bc076e123921ec5d2d
+
+<a id="mus-spec-14-1233e"></a>
+#### MUS-SPEC-14-1233E: chat text reaches the agent as a labelled untrusted block with template tokens and control characters removed
+
+- Precondition: Chat text that contains chat-template tokens, instruction markers, control and zero-width characters and a forged end marker.
+- Action: Frame the text for the agent and read the result.
+- Expected result: The text sits between fixed untrusted-message markers after a fixed instruction line; template tokens, control, zero-width and bidirectional characters are removed; the text cannot close its own block; ordinary text is unchanged. This is defence in depth, not a guarantee.
+- Test: `packages/server/tests/connector-hardening-1233.test.ts::chat text reaches the agent as a labelled untrusted block with template tokens and control characters removed`
+- Environment: Node 24, no server.
+- Known gaps: Not a defence against a model that follows injected text anyway: the real controls are the person's project access, the route scope and tool permissions.
+- Evidence: local; cd packages/server && PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/connector-hardening-1233.test.ts; exit 0; 11 passed, 0 failed, 0 skipped; commit 0781daa6e995159d926ff8bc076e123921ec5d2d
+
+<a id="mus-spec-14-1233f"></a>
+#### MUS-SPEC-14-1233F: inbox text loses template tokens, control and hidden characters before it is stored; ordinary text is unchanged
+
+- Precondition: An assistant inbox with a signed local hook.
+- Action: Add events whose sender and excerpt hold template tokens, instruction markers, control and zero-width characters, and ordinary events with accents, quotes and tabs.
+- Expected result: The stored sender and excerpt have the structure removed and keep their words; ordinary text is stored unchanged.
+- Test: `packages/agent-app/tests/assistant-inbox-untrusted-1233.test.ts::inbox text loses template tokens, control and hidden characters before it is stored; ordinary text is unchanged`
+- Environment: Node 24, temporary SQLite file; no network.
+- Known gaps: Defence in depth only; the prompt that receives the text already says it is untrusted. The sanitiser is a copy of the server one (the packages share no source).
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/assistant-inbox-untrusted-1233.test.ts; exit 0; 1 passed, 0 failed, 0 skipped; commit 0781daa6e995159d926ff8bc076e123921ec5d2d
+
+<a id="mus-spec-14-1236a"></a>
+#### MUS-SPEC-14-1236A: an agent over its hourly turn cap is held: no model call, a visible reason with the fix, one notice, and the window resets
+
+- Precondition: An unattended agent (webhook-started routine) with an hourly cap of 2 turns, nobody watching.
+- Action: Wake it three times and more, then move the clock past the hour.
+- Expected result: The first two wakes run; the next is held with a reason naming the cap, the reset time and the fix; no model call is made; the owner gets one notice however many wakes are dropped; the hold is visible on the automation; the window resets after an hour.
+- Test: `packages/agent-app/tests/unattended-safety-1236.test.ts::an agent over its hourly turn cap is held: no model call, a visible reason with the fix, one notice, and the window resets`
+- Environment: Local test harness, loopback webhook, in-memory secret store and scripted provider; no accounts or network.
+- Known gaps: Counting is of unattended turns started, recorded at dispatch, so a retried wake cannot slip past. It is not a billing figure. Synthetic fakes only: a scripted provider, loopback webhook and in-memory secret store. Not proof against a real connector, a real model price list or a real device.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/unattended-safety-1236.test.ts; exit 0; 8 passed, 0 failed, 0 skipped; commit 5f82c67aff25b33dee680f008959aa837598e529
+
+<a id="mus-spec-14-1236b"></a>
+#### MUS-SPEC-14-1236B: the daily turn cap holds across hours, and only the owner raising the cap continues early
+
+- Precondition: An agent with a daily cap of 3 turns and a high hourly cap.
+- Action: Run 3 turns spread over hours, wake it again, retry, then raise the cap through the normal edit.
+- Expected result: The fourth wake and its retries are held with the daily reason; only the owner raising the cap lets the next wake run before the window rolls over.
+- Test: `packages/agent-app/tests/unattended-safety-1236.test.ts::the daily turn cap holds across hours, and only the owner raising the cap continues early`
+- Environment: Local test harness, loopback webhook, in-memory secret store and scripted provider; no accounts or network.
+- Known gaps: Rolling 24 hour window, not a calendar day. A manual Run now is counted but never held (it is the owner acting). Synthetic fakes only: a scripted provider, loopback webhook and in-memory secret store. Not proof against a real connector, a real model price list or a real device.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/unattended-safety-1236.test.ts; exit 0; 8 passed, 0 failed, 0 skipped; commit 5f82c67aff25b33dee680f008959aa837598e529
+
+<a id="mus-spec-14-1236c"></a>
+#### MUS-SPEC-14-1236C: the daily dollar cap counts real ledger cost, and a held agent asks its owner instead of silently dropping work
+
+- Precondition: An agent with a $5 daily cap and a model price set so a turn costs about $3.
+- Action: Run two turns, wake it again, then move the clock a day.
+- Expected result: Cost is read from the existing turn ledger by run id; the third wake is held with a reason naming the cap; the owner is told once; the window resets after a day.
+- Test: `packages/agent-app/tests/unattended-safety-1236.test.ts::the daily dollar cap counts real ledger cost, and a held agent asks its owner instead of silently dropping work`
+- Environment: Local test harness, loopback webhook, in-memory secret store and scripted provider; no accounts or network.
+- Known gaps: A model with no known price reports no cost, so the dollar cap cannot see it (turn caps still apply). Cost lands after the turn settles, so one turn can overshoot the cap. Synthetic fakes only: a scripted provider, loopback webhook and in-memory secret store. Not proof against a real connector, a real model price list or a real device.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/unattended-safety-1236.test.ts; exit 0; 8 passed, 0 failed, 0 skipped; commit 5f82c67aff25b33dee680f008959aa837598e529
+
+<a id="mus-spec-14-1236d"></a>
+#### MUS-SPEC-14-1236D: defaults are conservative, bad values fall back, and only non-default limits are stored
+
+- Precondition: A new automation with no limits set.
+- Action: Read its safety view; pass negative, text and NaN limits to the parser.
+- Expected result: The defaults are 6 turns an hour, 40 a day, $5 a day, a 30 minute approval expiry and a breaker of 3 failures in 60 minutes; bad values fall back to the defaults; a value equal to the default is not stored.
+- Test: `packages/agent-app/tests/unattended-safety-1236.test.ts::defaults are conservative, bad values fall back, and only non-default limits are stored`
+- Environment: Local test harness, loopback webhook, in-memory secret store and scripted provider; no accounts or network.
+- Known gaps: The defaults are a judgement, not measured from real use; the owner can change each limit. Synthetic fakes only: a scripted provider, loopback webhook and in-memory secret store. Not proof against a real connector, a real model price list or a real device.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/unattended-safety-1236.test.ts; exit 0; 8 passed, 0 failed, 0 skipped; commit 5f82c67aff25b33dee680f008959aa837598e529
+
+<a id="mus-spec-14-1236e"></a>
+#### MUS-SPEC-14-1236E: a pending approval from an unattended run expires after the configured minutes, cancels the run as "approval expired" and a late click is refused
+
+- Precondition: A webhook-started run whose provider asks for approval, with an approval expiry of 10 minutes; and an ordinary chat as control.
+- Action: Let the deadline pass and sweep; then click approve on the expired card. In the control chat, read the deadline.
+- Expected result: The card expires, the provider is answered with a decline (never an approval), the run ends as interrupted with an "approval expired" reason naming the minutes, and the late approve is refused with a clear message. An ordinary chat keeps its two hour window.
+- Test: `packages/agent-app/tests/unattended-safety-1236.test.ts::a pending approval from an unattended run expires after the configured minutes, cancels the run as "approval expired" and a late click is refused`
+- Environment: Local test harness, loopback webhook, in-memory secret store and scripted provider; no accounts or network.
+- Known gaps: Applies to approvals and questions raised by a run; the start-the-run gate does not expire. The expiry is checked by the sweep and the timer; a machine asleep past the deadline expires it on wake. Synthetic fakes only: a scripted provider, loopback webhook and in-memory secret store. Not proof against a real connector, a real model price list or a real device.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/unattended-safety-1236.test.ts; exit 0; 8 passed, 0 failed, 0 skipped; commit 5f82c67aff25b33dee680f008959aa837598e529
+
+<a id="mus-spec-14-1236f"></a>
+#### MUS-SPEC-14-1236F: three failed wake runs in the window pause the wake path and alert the owner once; only an explicit resume continues
+
+- Precondition: An unattended agent whose provider fails every run.
+- Action: Fail three wake runs, wake again, wait three hours, then resume; separately, fail runs spread beyond the window and use Run now.
+- Expected result: The third failure pauses the wake path (no model call, a reason with the fix), the owner is told once, time passing does not lift it, Resume does; failures outside the window and manual runs do not trip it.
+- Test: `packages/agent-app/tests/unattended-safety-1236.test.ts::three failed wake runs in the window pause the wake path and alert the owner once; only an explicit resume continues`
+- Environment: Local test harness, loopback webhook, in-memory secret store and scripted provider; no accounts or network.
+- Known gaps: Counts failed non-manual runs of that automation, not provider outages across agents. Synthetic fakes only: a scripted provider, loopback webhook and in-memory secret store. Not proof against a real connector, a real model price list or a real device.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/unattended-safety-1236.test.ts; exit 0; 8 passed, 0 failed, 0 skipped; commit 5f82c67aff25b33dee680f008959aa837598e529
+
+<a id="mus-spec-14-1236g"></a>
+#### MUS-SPEC-14-1236G: the classifier names send, spend, delete and credential calls and lets read-only calls through
+
+- Precondition: Commands, app tool calls and file changes of the kinds an agent makes.
+- Action: Classify each.
+- Expected result: Reads and edits inside the folder pass; sends, spends, deletes and credential reads are named; a command that cannot be shown to be read-only is "unverified" and treated as risky (fail closed).
+- Test: `packages/agent-app/tests/unattended-taint-1236.test.ts::the classifier names send, spend, delete and credential calls and lets read-only calls through`
+- Environment: Local test harness, loopback webhook, in-memory secret store and scripted provider; no accounts or network.
+- Known gaps: A rule list, not a proof: a hostile prompt may find a spelling it misses. It reuses the Auto-access read-only list so there is one definition of safe reads. Synthetic fakes only: a scripted provider, loopback webhook and in-memory secret store. Not proof against a real connector, a real model price list or a real device.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/unattended-taint-1236.test.ts; exit 0; 4 passed, 0 failed, 0 skipped; commit 5f82c67aff25b33dee680f008959aa837598e529
+
+<a id="mus-spec-14-1236h"></a>
+#### MUS-SPEC-14-1236H: a webhook-started run in Full access still needs a person for a send, a delete and a credential read, and reads freely
+
+- Precondition: A webhook routine in Full access whose provider asks for a read, a push, a delete and a credential read; a manual run and an ordinary Full access chat as controls.
+- Action: Post the webhook; answer each card; run the same calls manually and in a plain chat.
+- Expected result: The read passes without a card; each risky call shows a card saying it came from outside text and what it would do; approve-for-session is downgraded to this one call; manual runs and ordinary chats are unchanged.
+- Test: `packages/agent-app/tests/unattended-taint-1236.test.ts::a webhook-started run in Full access still needs a person for a send, a delete and a credential read, and reads freely`
+- Environment: Local test harness, loopback webhook, in-memory secret store and scripted provider; no accounts or network.
+- Known gaps: A deliberate exception to "Full access never asks", for outside-text runs only. Calls a provider trusts on its own never reach this path; Muster cannot gate them. Synthetic fakes only: a scripted provider, loopback webhook and in-memory secret store. Not proof against a real connector, a real model price list or a real device.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/unattended-taint-1236.test.ts; exit 0; 4 passed, 0 failed, 0 skipped; commit 5f82c67aff25b33dee680f008959aa837598e529
+
+<a id="mus-spec-14-1237a"></a>
+#### MUS-SPEC-14-1237A: a sender flooding across many threads is told once, not once per thread
+
+- Precondition: A connector with a route and a per-sender bucket of 8 messages; on Mattermost every top-level post is its own thread.
+- Action: One sender posts 20 messages, each in a new thread, then a second sender posts 12 the same way.
+- Expected result: Eight turns run for the first sender; the rest are shed with one rate-limited event and one notice; the second sender gets their own single notice.
+- Test: `packages/server/tests/connector-real-1237.test.ts::a flood spread over many threads gets one rate-limit notice for the sender, not one per thread`
+- Environment: In-memory server store, fake connector adapter or a local fake Mattermost server (http plus websocket upgrade) with payload shapes captured from a real Mattermost 12.2.1 server; no external network.
+- Known gaps: Found by driving a real Mattermost server (6 notices for one flood before the fix); the real-server run is in the handoff evidence 16-real-mm, not in CI. The throttle is per process and in memory.
+- Evidence: local; cd packages/server && PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/connector-real-1237.test.ts; exit 0; 2 passed, 0 failed, 0 skipped; commit 1683f18c901529b0de2f73c653e2f44e980c2b7b
+
+<a id="mus-spec-14-1237b"></a>
+#### MUS-SPEC-14-1237B: after a websocket drop the Mattermost adapter replays the human posts it missed, once
+
+- Precondition: A Mattermost adapter that has connected once, and a post from before that first connection.
+- Action: The websocket drops; while it is down a person posts a mention, the bot posts, a system post lands and a mention older than ten minutes exists; the adapter reconnects, then drops and reconnects again with nothing new.
+- Expected result: Only the person's recent mention from after the first connection is delivered after the reconnect, exactly once; own, system, too-old, already-seen and pre-connection posts are skipped; an empty gap delivers nothing.
+- Test: `packages/server/tests/connector-real-1237.test.ts::after a dropped connection the adapter fetches what was posted while it was down, once, newest window only, and not on first connect`
+- Environment: In-memory server store, fake connector adapter or a local fake Mattermost server (http plus websocket upgrade) with payload shapes captured from a real Mattermost 12.2.1 server; no external network.
+- Known gaps: Found by cutting the connection to a real Mattermost server (no backfill before the fix). A connector an admin switched off does not replay on re-enable, by design. Only channels the bot is a member of are scanned. Guests, Slack and Telegram are not covered.
+- Evidence: local; cd packages/server && PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/connector-real-1237.test.ts; exit 0; 2 passed, 0 failed, 0 skipped; commit 1683f18c901529b0de2f73c653e2f44e980c2b7b
+
+<a id="mus-spec-14-1239a"></a>
+#### MUS-SPEC-14-1239A: an unattended run that repeats the same failing call is told once, then stopped (stopped:repeat), never reported as succeeded
+
+- Precondition: An unattended agent (webhook-started routine) whose scripted provider makes the same failing shell call over and over, then would have gone on to finish.
+- Action: Wake the agent; the provider reports the identical failing call three times.
+- Expected result: After the second failure one steering note tells the model to change the call; after the third the run is stopped, the run list shows it as failed with a reason starting `stopped:repeat` that names the call and the error, a notice sits in the chat, and the model is never asked for the work that would have followed. It is not recorded as completed.
+- Test: `packages/agent-app/tests/unattended-repeat-1239.test.ts::an unattended run that repeats the same failing call is told once, then stopped as stopped:repeat naming the call and its error`
+- Environment: Local test harness, loopback webhook, in-memory secret store and a scripted provider that emits tool events; no accounts or network.
+- Known gaps: A different error text or different arguments is a different call and starts a new count. The thresholds (2 and 3) are fixed, not a setting. Synthetic fakes only: a scripted provider, not a real model looping on a real tool.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/unattended-repeat-1239.test.ts; exit 0; 3 passed, 0 failed, 0 skipped; commit 1df974ce411d8084b764b6eb6b02856f6dfcaea3
+
+<a id="mus-spec-14-1239b"></a>
+#### MUS-SPEC-14-1239B: an unattended run whose steps keep returning an identical result is stopped for making no progress
+
+- Precondition: An unattended agent whose scripted provider polls with changing arguments but always gets the same answer.
+- Action: Emit steps with the same result: five, then one different, then eight in a row.
+- Expected result: A note arrives at the fifth identical result; the different result resets the count so nothing stops; the eighth identical result in a row ends the run as failed with a reason starting `stopped:repeat` that says no step made progress.
+- Test: `packages/agent-app/tests/unattended-repeat-1239.test.ts::an unattended run whose steps keep returning the same result is stopped for making no progress, and a different result starts the count again`
+- Environment: Local test harness, loopback webhook, in-memory secret store and a scripted provider that emits tool events; no accounts or network.
+- Known gaps: Identity is by the first 2,000 characters of the result with numbers masked, so output that differs only in later text counts as the same. Fixed thresholds. Synthetic fakes only.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/unattended-repeat-1239.test.ts; exit 0; 3 passed, 0 failed, 0 skipped; commit 1df974ce411d8084b764b6eb6b02856f6dfcaea3
+
+<a id="mus-spec-14-1239c"></a>
+#### MUS-SPEC-14-1239C: the repeat breaker never touches a run a person is attending
+
+- Precondition: The same scripted provider as above, driven from a plain chat and from a manual Run now of an automation.
+- Action: Make the identical failing call five times in each.
+- Expected result: No steering note is sent and the run is not stopped; both finish as completed.
+- Test: `packages/agent-app/tests/unattended-repeat-1239.test.ts::a person typing in a chat, or pressing Run now, is never stopped by the repeat breaker`
+- Environment: Local test harness, loopback webhook, in-memory secret store and a scripted provider that emits tool events; no accounts or network.
+- Known gaps: By design the person is the safeguard for attended runs. Synthetic fakes only.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/unattended-repeat-1239.test.ts; exit 0; 3 passed, 0 failed, 0 skipped; commit 1df974ce411d8084b764b6eb6b02856f6dfcaea3
+
+<a id="mus-spec-14-1241a"></a>
+#### MUS-SPEC-14-1241A: an automation that keeps failing pauses itself after N failures in a row, however slowly they come
+
+- Precondition: A routine started by a webhook, a scripted provider that fails every run, a fatigue setting of 5 (default) and a crash-loop window of one minute with failures spread ten minutes apart.
+- Action: Five automatic runs fail ten minutes apart, then a sixth wake arrives.
+- Expected result: After the fifth failure the automation is paused (not deleted) with a hold that names five failures in a row and the last error and says how to resume; the owner gets one notice; the sixth wake makes no model call. The crash-loop rule (3 in an hour) did not fire because the failures were spread out.
+- Test: `packages/agent-app/tests/automation-fatigue-1241.test.ts::a routine that fails five times in a row, however far apart, is paused once with the last error, and the next wake makes no model call`
+- Environment: Local test harness, loopback webhook, in-memory secret store and a scripted provider; no accounts or network.
+- Known gaps: Fixed default 5; the setting accepts 3 to 20 and anything else falls back to 5. Reuses the crash-loop pause state and resume, so there is one pause, one notice and one resume. Synthetic fakes only.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/automation-fatigue-1241.test.ts; exit 0; 5 passed, 0 failed, 0 skipped; commit adc4cb92f6851ada693c2d1cc742e357b9f7825f
+
+<a id="mus-spec-14-1241b"></a>
+#### MUS-SPEC-14-1241B: a success resets the count, and skipped runs, held runs and Run now do not count either way
+
+- Precondition: The same routine with a fatigue setting of 3.
+- Action: Fail twice, succeed once, fail twice more; separately fail twice then press Run now with a failing prompt twice.
+- Expected result: No pause in either case: the success starts the count again, and manual runs are the owner acting and are neither counted as failures nor as successes.
+- Test: `packages/agent-app/tests/automation-fatigue-1241.test.ts::failures broken by a success, or caused by Run now, never reach the fatigue count`
+- Environment: Local test harness, loopback webhook, in-memory secret store and a scripted provider; no accounts or network.
+- Known gaps: Skipped and missed runs are neutral by design. Synthetic fakes only.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/automation-fatigue-1241.test.ts; exit 0; 5 passed, 0 failed, 0 skipped; commit adc4cb92f6851ada693c2d1cc742e357b9f7825f
+
+<a id="mus-spec-14-1241c"></a>
+#### MUS-SPEC-14-1241C: the owner resumes a fatigued automation with the existing resume command, and the count starts again
+
+- Precondition: An automation paused by fatigue.
+- Action: Call automations.resume, then fail again twice.
+- Expected result: The hold lifts, the next wake runs, and only failures after the resume count toward a new pause (two failures do not pause it again).
+- Test: `packages/agent-app/tests/automation-fatigue-1241.test.ts::resume lifts the fatigue pause and failures before it no longer count`
+- Environment: Local test harness, loopback webhook, in-memory secret store and a scripted provider; no accounts or network.
+- Known gaps: The same command lifts a crash-loop pause; there is no separate button and no UI work here. Synthetic fakes only.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/automation-fatigue-1241.test.ts; exit 0; 5 passed, 0 failed, 0 skipped; commit adc4cb92f6851ada693c2d1cc742e357b9f7825f
+
+<a id="mus-spec-14-1241d"></a>
+#### MUS-SPEC-14-1241D: at most 20 automations may be enabled at once (configurable); creating or enabling past the cap is refused
+
+- Precondition: A workspace with a cap of 2 set through automations.settings.set, and one more enabled automation than the cap already present from before the cap was lowered.
+- Action: Create a third automation, resume a paused one, then pause one and create another; read and set the cap with values 0, 3 and 500.
+- Expected result: The third create and the enabling resume are refused with a message that names the cap and how to fix it; automations already over the cap keep running; pausing one makes room; a cap outside 1 to 50 is rejected; the default is 20.
+- Test: `packages/agent-app/tests/automation-fatigue-1241.test.ts::creating or resuming past the enabled cap is refused with a clear message, existing ones are left alone, and the cap is configurable`
+- Environment: Local test harness, loopback webhook, in-memory secret store and a scripted provider; no accounts or network.
+- Known gaps: Counted per workspace (this runtime), not per person: the desktop runtime has one owner, and the hosted server checks people separately. Inbox agent setup does not go through the cap. Synthetic fakes only.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/automation-fatigue-1241.test.ts; exit 0; 5 passed, 0 failed, 0 skipped; commit adc4cb92f6851ada693c2d1cc742e357b9f7825f
+
+<a id="mus-spec-14-1241e"></a>
+#### MUS-SPEC-14-1241E: an automation with an end time never fires after it, shows as ended, and an invalid or past end time is refused
+
+- Precondition: A routine with endsAt a few minutes ahead, a warped clock and a webhook.
+- Action: Fire before the end time, move the clock past it, fire by webhook and by Run now, then try to save an end time that is not a date or is already past.
+- Expected result: Before the end it runs; after it the webhook is skipped with an "ended" reason, Run now is refused, the view says ended and an ended automation does not count toward the cap; the invalid and past values are refused with a clear message; the end time survives an edit and a restart of the service.
+- Test: `packages/agent-app/tests/automation-fatigue-1241.test.ts::after its end time an automation never fires, shows as ended, and bad end times are refused`
+- Environment: Local test harness, loopback webhook, in-memory secret store and a scripted provider; no accounts or network.
+- Known gaps: Time is the runtime clock; a machine asleep past the end time simply never fires it on wake. Extending the end time to a later moment makes it live again. Synthetic fakes only.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/automation-fatigue-1241.test.ts; exit 0; 5 passed, 0 failed, 0 skipped; commit adc4cb92f6851ada693c2d1cc742e357b9f7825f
+
+<a id="mus-spec-14-1290a"></a>
+#### MUS-SPEC-14-1290A: A correctly signed, fresh Slack event wakes the routed agent once, and an unsigned, stale or wrongly signed one wakes nothing (simulated Slack)
+
+- Precondition: A Muster Server connector routed to one workspace and agent, talking to a local fake Slack (Events API over HTTP, Web API, signing secret and bot token held by the fake). No real Slack workspace, account or network.
+- Action: Post an event signed with the right secret and a current timestamp; then post the same event unsigned, with a wrong signature, with a stale timestamp and with a future one; read the thread the fake Slack holds.
+- Expected result: Only the correctly signed, fresh event starts a turn on the routed agent, and the agent's reply is posted back to the same thread with the bot token. Every other request is rejected before any turn starts.
+- Test: `packages/server/tests/connector-slack-sim-1290.test.ts::SIMULATED Slack Events API: only a correctly signed, fresh request wakes the routed agent; the reply goes back to the thread with the bot token`
+- Environment: Real server connector code and real signature check against a loopback fake Slack; in-memory secret store.
+- Known gaps: This is not Slack. Slack's own retry timing, rate limits, message formats beyond the fields the fake models, and workspace-level app permissions were not exercised. A real signed request from a real workspace is still needed before the pilot.
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/connector-slack-sim-1290.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 5 passed, 0 failed, 0 skipped; commit 4f0730345c57ef6710c83c1fdf28488942620a62
+
+<a id="mus-spec-14-1290b"></a>
+#### MUS-SPEC-14-1290B: A redelivered Slack event, a message-plus-mention pair and a re-sent signed body each run one turn, and the dedupe survives a restart (simulated Slack)
+
+- Precondition: The same fake Slack and routed connector as 14-1290A.
+- Action: Deliver the same event twice; deliver the message event and the app-mention event Slack sends for one post; re-send an identical signed body; stop and start the connector and deliver again.
+- Expected result: Exactly one turn runs for each distinct post, and the duplicates are ignored and recorded as duplicates, including after the connector restarts.
+- Test: `packages/server/tests/connector-slack-sim-1290.test.ts::SIMULATED Slack: a redelivered event, the message-plus-mention pair and a re-sent signed body each run one turn, and the dedupe holds across a stop and start`
+- Environment: Real connector dedupe against a loopback fake Slack.
+- Known gaps: The fake redelivers on demand; real Slack's retry headers and timing were not observed.
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/connector-slack-sim-1290.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 5 passed, 0 failed, 0 skipped; commit 4f0730345c57ef6710c83c1fdf28488942620a62
+
+<a id="mus-spec-14-1290c"></a>
+#### MUS-SPEC-14-1290C: A Slack event from a channel outside the route, a guest, an unlinked person, a person without write access, or the bot itself wakes nothing (simulated Slack)
+
+- Precondition: The fake Slack with a routed channel, a second unrouted channel, a guest user, a user not linked to a Muster account, a user with read-only access to the workspace and the bot's own user.
+- Action: Deliver one event from each of those to the connector.
+- Expected result: None of them starts a turn or wakes the agent's computer; each is dropped and the drop is recorded with its reason.
+- Test: `packages/server/tests/connector-slack-sim-1290.test.ts::SIMULATED Slack scope: a channel outside the route, a guest, an unlinked person, a person without write access and the bot itself wake nothing`
+- Environment: Real connector scope mapping against a loopback fake Slack.
+- Known gaps: Slack's real user and channel directory (shared channels, Enterprise Grid, other kinds of guest) was not modelled.
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/connector-slack-sim-1290.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 5 passed, 0 failed, 0 skipped; commit 4f0730345c57ef6710c83c1fdf28488942620a62
+
+<a id="mus-spec-14-1290d"></a>
+#### MUS-SPEC-14-1290D: Slack Socket Mode events are acknowledged and run once, a disconnect envelope reconnects, and a bad app token ends in "unauth" instead of a loop (simulated Slack)
+
+- Precondition: The fake Slack's Socket Mode WebSocket and its connections.open call.
+- Action: Connect, deliver events over the socket, send a disconnect envelope, then repeat with a rejected app token.
+- Expected result: Each envelope is acknowledged and its event runs once; the disconnect causes one reconnect; the rejected token stops the connector in an unauthenticated state without retrying forever.
+- Test: `packages/server/tests/connector-slack-sim-1290.test.ts::SIMULATED Slack Socket Mode: events are acknowledged and run once, a disconnect envelope reconnects, and a bad app token ends in "unauth", not a loop`
+- Environment: Real connector WebSocket client against a loopback fake Slack.
+- Known gaps: Real Slack rotates sockets on its own schedule and rate limits connections.open; neither was observed.
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/connector-slack-sim-1290.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 5 passed, 0 failed, 0 skipped; commit 4f0730345c57ef6710c83c1fdf28488942620a62
+
+<a id="mus-spec-14-1290e"></a>
+#### MUS-SPEC-14-1290E: No Slack token or signing secret appears in any log, event, audit row, health record or posted message, and removing the connector stops delivery (simulated Slack)
+
+- Precondition: The fake Slack with recognisable bot token, app token and signing secret values.
+- Action: Run a full conversation, a rejected request and a failure; collect every log line, connector event, audit row, health record and the messages the fake holds; then remove the connector and deliver again.
+- Expected result: None of the secret values appears anywhere collected; after removal a new event wakes nothing.
+- Test: `packages/server/tests/connector-slack-sim-1290.test.ts::SIMULATED Slack: no bot token, app token or signing secret appears in any log, connector event, audit row, health record or posted message, and removing the connector stops delivery`
+- Environment: Real server logging and audit code against a loopback fake Slack.
+- Known gaps: Only the values the fake issued were searched for. Secrets held by a real Slack workspace and its audit log are outside this test. A connector wake into a PostgreSQL-hosted worker computer is unsupported by the server's turn runner (Connector execution is unsupported for PostgreSQL tasks) and is not covered.
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/connector-slack-sim-1290.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 5 passed, 0 failed, 0 skipped; commit 4f0730345c57ef6710c83c1fdf28488942620a62

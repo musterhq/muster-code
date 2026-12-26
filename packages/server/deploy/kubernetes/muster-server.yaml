@@ -1,0 +1,87 @@
+# User-managed Kubernetes install of Muster Server: ONE organisation, ONE writer.
+# Replicas must stay at 1. Two server processes on one data volume or one database would both own the runtime, the queue and the
+# lease table; real high availability needs tested failover and durable ownership, which this release does not claim.
+# Build and push the image yourself (docker build -f packages/server/Dockerfile -t REGISTRY/muster-server:VERSION .), then replace
+# the placeholders in CAPITALS. Create the two secrets first (see docs/deploy-kubernetes.md). Nothing here contacts any service.
+apiVersion: v1
+kind: Namespace
+metadata: { name: muster }
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: muster-server, namespace: muster }
+data:
+  MUSTER_SERVER_OWNER: admin
+  MUSTER_SERVER_ALLOWED_HOSTS: muster.example.com
+  MUSTER_SERVER_PUBLIC_URL: https://muster.example.com
+  MUSTER_SERVER_TRUST_PROXY: "1"            # the ingress terminates TLS and sets X-Forwarded-*
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: { name: muster-server, namespace: muster }
+spec:
+  serviceName: muster-server
+  replicas: 1                                # never more than one
+  podManagementPolicy: OrderedReady
+  updateStrategy: { type: RollingUpdate }
+  selector: { matchLabels: { app: muster-server } }
+  template:
+    metadata: { labels: { app: muster-server } }
+    spec:
+      terminationGracePeriodSeconds: 45      # the server stops accepting work, closes sockets and exits within 15 s of SIGTERM
+      securityContext: { runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001, fsGroup: 10001, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: muster
+          image: REGISTRY/muster-server:VERSION
+          imagePullPolicy: IfNotPresent
+          envFrom: [{ configMapRef: { name: muster-server } }]
+          env:
+            - { name: MUSTER_SERVER_OWNER_PASSWORD_FILE, value: /run/secrets/owner/password }   # read once, on the first start only
+            - name: MUSTER_SERVER_DATABASE_URL                                                   # optional: PostgreSQL task storage and server state
+              valueFrom: { secretKeyRef: { name: muster-server-database, key: url, optional: true } }
+          ports: [{ name: http, containerPort: 7470 }]
+          readinessProbe: { httpGet: { path: /healthz, port: http }, periodSeconds: 10, timeoutSeconds: 5, failureThreshold: 3 }
+          livenessProbe: { httpGet: { path: /healthz, port: http }, initialDelaySeconds: 30, periodSeconds: 30, timeoutSeconds: 5, failureThreshold: 4 }
+          resources: { requests: { cpu: 250m, memory: 512Mi }, limits: { memory: 2Gi } }
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: false, capabilities: { drop: [ALL] } }
+          volumeMounts:
+            - { name: data, mountPath: /data }
+            - { name: owner, mountPath: /run/secrets/owner, readOnly: true }
+      volumes:
+        - name: owner
+          secret: { secretName: muster-server-owner, optional: true }   # delete after the first start
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec: { accessModes: [ReadWriteOnce], resources: { requests: { storage: 20Gi } } }   # database, secret key, runtime state: back this up
+---
+apiVersion: v1
+kind: Service
+metadata: { name: muster-server, namespace: muster }
+spec:
+  selector: { app: muster-server }
+  ports: [{ name: http, port: 80, targetPort: http }]
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: muster-server
+  namespace: muster
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"     # long-lived WebSocket event stream
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+spec:
+  tls: [{ hosts: [muster.example.com], secretName: muster-server-tls }]
+  rules:
+    - host: muster.example.com
+      http: { paths: [{ path: /, pathType: Prefix, backend: { service: { name: muster-server, port: { name: http } } } }] }
+---
+# Only the ingress controller may reach the server. Outbound is left open because agents call model providers and connectors; tighten to your policy.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: muster-server, namespace: muster }
+spec:
+  podSelector: { matchLabels: { app: muster-server } }
+  policyTypes: [Ingress]
+  ingress:
+    - from: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: ingress-nginx } } }]
+      ports: [{ port: 7470 }]

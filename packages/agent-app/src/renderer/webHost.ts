@@ -24,3 +24,8 @@ export function requestedProject(): string | null {
   if (!isWebHost()) return null;
   try { return new URLSearchParams(window.location.search).get('project'); } catch { return null; }
 }
+/** `&ticket=<id>` beside it: the desktop's "Decide on" link goes to the ticket itself. */
+export function requestedTicket(): string | null {
+  if (!isWebHost()) return null;
+  try { const id = new URLSearchParams(window.location.search).get('ticket'); return id && /^[0-9a-f-]{36}$/i.test(id) ? id : null; } catch { return null; }
+}

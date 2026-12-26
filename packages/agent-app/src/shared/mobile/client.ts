@@ -29,6 +29,8 @@ export interface PairedRecord {
   relayUrl: string; route: string; desktopKey: string; desktopName: string; deviceId: string;
   publicKey: string; privateKey: string;
   lan?: string[];
+  /** When the link last went down after being up (ms). Set only while the computer is unreachable; cleared on reconnect. */
+  lastSeen?: number;
 }
 
 export interface MobileConnection {

@@ -59,6 +59,11 @@ Boundaries:
 | [MUS-SPEC-01-401C](01-chat-and-composer.md#mus-spec-01-401c) | The suggestion is gone once anything is typed, and is not shown while a turn runs. | [`the suggestion hides once you type and while a turn runs`](../../../packages/agent-app/tests/follow-up-401-dom.tsx) |
 | [MUS-SPEC-01-401D](01-chat-and-composer.md#mus-spec-01-401d) | A "Switched to <model> · <effort> effort" divider sits above each message whose turn ran a different model or effort than the turn before; none above the first message, an unchanged turn, or messages with no record. | [`a divider marks the message where the model or effort changed`](../../../packages/agent-app/tests/follow-up-401-dom.tsx) |
 | [MUS-SPEC-01-920A](01-chat-and-composer.md#mus-spec-01-920a) | With the real stylesheet, the Fast row and the model button fit the composer at the smallest window, in both themes and at narrow widths, without clipping or squeezing the model list. | [`the Fast row and the model button fit the composer in the real stylesheet`](../../../packages/agent-app/tests/fast-920.browser.tsx) |
+| [MUS-SPEC-01-975A](01-chat-and-composer.md#mus-spec-01-975a) | Switch recent chats without including hidden environments or sending a draft. | [`switch recent chats in included environments`](../../../packages/agent-app/tests/sidebar-navigation.tsx) |
+| [MUS-SPEC-01-975B](01-chat-and-composer.md#mus-spec-01-975b) | Only unclaimed Escape interrupts; fork branches at the last complete answer. | [`interrupt and fork a busy chat`](../../../packages/agent-app/tests/composer-s3a-components.tsx) |
+| [MUS-SPEC-01-975C](01-chat-and-composer.md#mus-spec-01-975c) | Review keys without inserting them and choose scoped commands. | [`review synthetic keys and choose route suggestions`](../../../packages/agent-app/tests/composer-s3a-components.tsx) |
+| [MUS-SPEC-01-975D](01-chat-and-composer.md#mus-spec-01-975d) | An audio-capable model can stage an unsent voice attachment. | [`voice note is an unsent attachment, not a transcript`](../../../packages/agent-app/tests/composer-dictation-840-dom.tsx) |
+| [MUS-SPEC-01-975E](01-chat-and-composer.md#mus-spec-01-975e) | A provider question never borrows or overwrites the message draft. | [`answer privately without using the chat draft`](../../../packages/agent-app/tests/composer-s3a-components.tsx) |
 
 ### Imported chats keep their own model
 
@@ -570,4 +575,59 @@ The model button says Fast when the chat will ask for the faster tier and Fast p
 - Test: `packages/agent-app/tests/finishing-919.browser.tsx::the checkout warning follows the current run and waits for confirmation when the checkout becomes free`
 - Environment: Browser with simulated runtime snapshots.
 - Known gaps: Simultaneous writes from unrelated applications cannot be detected.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-01-975a"></a>
+#### MUS-SPEC-01-975A: Switch between recent chats in the included environments
+
+- Precondition: Three chats have been visited out of sidebar order. Two are on the host and one uses a sandbox.
+- Action: Filter environments, tap Ctrl+Tab twice, hold to cycle in both directions, cancel and then commit.
+- Expected result: Visits come before recency fill. Hidden chats are skipped. A tap switches without flashing a list, a hold shows a stable list, Escape and blur cancel, and release selects once. No draft is submitted.
+- Test: `packages/agent-app/tests/sidebar-navigation.tsx::switch recent chats in included environments`
+- Environment: Renderer DOM fixture and simulated IPC; native menu declaration tested separately.
+- Known gaps: Browser-reserved shortcuts may not reach the renderer outside the desktop app.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-01-975b"></a>
+#### MUS-SPEC-01-975B: Interrupt and branch safely in a busy chat
+
+- Precondition: A prior answer, a tool and an unfinished turn exist. A draft is open.
+- Action: Press Escape during composition, with an overlay and then without; choose /fork while a new reply streams.
+- Expected result: Only a plain unclaimed Escape stops once. Draft text survives. The fork uses the last completed answer before this turn, never the live tail or a partial chunk. A missing answer does not send /fork. Late completion cannot steal another chat.
+- Test: `packages/agent-app/tests/composer-s3a-components.tsx::interrupt and fork a busy chat`
+- Environment: Renderer, simulated IPC; existing scratch continuity suite exercises local storage.
+- Known gaps: No live provider.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-01-975c"></a>
+#### MUS-SPEC-01-975C: Review pasted keys and use scoped suggestions
+
+- Precondition: A project chat with a local skill and a route advertising native commands.
+- Action: Paste two synthetic assignments, remove one and opt in to saving the other; pick /skill:name and a provider command.
+- Expected result: No values reach drafts, history, error messages or send. Only explicit save to encrypted project storage is allowed. Unknown keys and duplicate names are never silently saved. Suggestions attach the selected skill or insert the chosen route's command without sending.
+- Test: `packages/agent-app/tests/composer-s3a-components.tsx::review synthetic keys and choose route suggestions`
+- Environment: Renderer with a fake vault and provider inventory.
+- Known gaps: No live vault or provider access.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-01-975d"></a>
+#### MUS-SPEC-01-975D: Record a voice attachment without dictating it
+
+- Precondition: A recorder and an explicitly audio-capable model are available.
+- Action: Start and finish a note; switch to a route without audio support.
+- Expected result: Only the opted-in note stages an audio attachment. It is not sent or transcribed automatically. Other models offer dictation instead.
+- Test: `packages/agent-app/tests/composer-dictation-840-dom.tsx::voice note is an unsent attachment, not a transcript`
+- Environment: Renderer with fake microphone and fake attachment IPC.
+- Known gaps: Provider capability and delivery depend on the runtime.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-01-975e"></a>
+#### MUS-SPEC-01-975E: Keep provider answers separate from the chat draft
+
+- Precondition: An unsent chat draft exists when the provider asks for a private answer.
+- Action: Advance by digit in a multi-question request. In a private question, paste and type a synthetic answer, let autosave run, collapse and reopen, retry after a failed submission, then dismiss a new request.
+- Expected result: Keyboard focus follows the next question. The private answer starts empty and stays masked, including on retry. Neither the draft, chat history, key review, notices, transport diagnostics, local storage nor other IPC receives it. Only explicit submission sends it to the question handler, preserving whitespace. The original draft survives unchanged.
+- Test: `packages/agent-app/tests/composer-s3a-components.tsx::answer privately without using the chat draft`
+- Environment: Renderer with an in-memory question handler and fake storage.
+- Known gaps: No live provider or OS input method.
 - Evidence: UNVERIFIED

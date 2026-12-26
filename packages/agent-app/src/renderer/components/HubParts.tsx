@@ -103,7 +103,7 @@ export function Receipt({ entry, defaultOpen = false }: { entry: LedgerEntry; de
       <div><dt>Tools</dt><dd>{entry.tools.length ? entry.tools.map(t => `${t.name} ×${t.count}`).join(', ') : entry.toolsState === 'unfetched' ? 'Not fetched from the server (open the run to read them)' : 'None recorded'}{entry.approvals ? ` · ${entry.approvals} approvals` : ''}</dd></div>
       <div><dt>Files</dt><dd>{entry.files === null ? 'Not observed (no Git baseline for this turn)' : entry.files.length === 0 ? 'No changes' : <ul className="ws-receipt-files">{entry.files.map(f => <li key={f.path}><code>{f.status === 'added' ? '+' : f.status === 'deleted' ? '−' : '~'}</code><span>{f.path}</span>{f.added !== null && <code className="ws-diff-count">+{f.added} −{f.removed ?? 0}</code>}<code className="ws-faint">{short(f.before)} → {short(f.after)}</code></li>)}</ul>}</dd></div>
       <div><dt>Time</dt><dd>{entry.startedAt ? new Date(entry.startedAt).toLocaleString() : '—'} → {new Date(entry.endedAt).toLocaleString()}</dd></div>
-      {entry.hash && <div><dt>Chain</dt><dd><code>#{entry.seq} · {short(entry.prevHash)} → {short(entry.hash)}</code></dd></div>}
+      {entry.hash && <div><dt>Chain</dt><dd><code>{entry.seq !== null && `#${entry.seq} · `}{short(entry.prevHash)} → {short(entry.hash)}</code></dd></div>}
       {entry.source === 'history' && <div><dt>Chain</dt><dd>Imported history: rebuilt from saved chats, not part of the verified chain</dd></div>}
     </dl>}
   </div>;

@@ -9,6 +9,7 @@ import {haptics} from '../haptics';
 import {Button} from '../components/Button';
 import {Icon} from '../components/Icon';
 import {font, radius, space, themed, type, useTheme} from '../theme';
+import {KeyboardFit} from '../components/KeyboardFit';
 import {CHANGE_WORD, changeColor} from './FilesScreen';
 
 export const aheadWords = (status: Pick<MobileGitStatus, 'ahead' | 'behind' | 'upstream'>): string => !status.upstream ? 'Not published yet'
@@ -42,7 +43,7 @@ export function SourceControlScreen({connection, chatId, onSwitchBranch, onOpenP
   if (!status) return <View style={styles.screen}><Text style={error ? styles.error : styles.muted}>{error ?? 'Loading…'}</Text></View>;
   const ready = canAct && chosen.size > 0 && message.trim().length > 0 && !status.conflicted;
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+    <KeyboardFit style={styles.screen}><ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
       <View style={styles.branch}>
         <View style={styles.tile}><Icon name="branch" size={18} color={c.accent} stroke={1.9} /></View>
         <View style={styles.body}>
@@ -81,7 +82,7 @@ export function SourceControlScreen({connection, chatId, onSwitchBranch, onOpenP
       {canAct ? <Pressable accessibilityRole="button" accessibilityLabel="Open a pull request" onPress={onOpenPullRequest} style={styles.link}>
         <Icon name="branch" size={16} color={c.accent} stroke={2.2} /><Text style={styles.linkText}>Open a pull request</Text>
       </Pressable> : null}
-    </ScrollView>
+    </ScrollView></KeyboardFit>
   );
 }
 const useStyles = themed(c => StyleSheet.create({

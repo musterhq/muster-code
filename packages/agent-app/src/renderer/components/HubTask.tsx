@@ -37,11 +37,18 @@ import { CheckoutNotes, CheckoutProperties, WorkLocallyBar } from './CheckoutPan
 import { OwnerPicker } from './OwnerPicker';
 import { agentLabel, chipMentions, mentionMatches, ownerOptions } from '../ownerOptions';
 import { useWorkLoad } from '../workHooks';
+import {HostedFiles, useCanRemoveFiles} from './HostedFiles';
+import {HostedTicketControl} from './HostedTicketControl';
 import {TaskEvidence} from './TaskEvidence';
+import {RoleReason} from './RoleReason';
+import {roleGate} from '../roleReasons';
+/** Why the reply box on a shared ticket is off: a worker does the ticket and a reviewer decides it; nothing is typed to it from here. */
+const HOSTED_COMPOSER_NOTE = 'A worker on this server does this ticket and a reviewer accepts it or sends it back. There is nothing to type here.';
+const STATUS_NOTE = roleGate('ticket-status', {orgRole: null, projectRole: null});
 
 const errorText = (cause: unknown) => cause instanceof Error ? cause.message : String(cause);
 const when = (iso: string | null) => iso ? new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : '—';
-import { foldEntries, type Entry } from '../taskThreadModel';
+import { foldEntries, handedIn, type Entry } from '../taskThreadModel';
 import { serverName } from '../serverName';
 /** "@Implementer A" or "@CTO" at the start of a message, or anywhere in it: who the turn is addressed to. */
 export function addressed(body: string, names: readonly string[], self: string): string | null {
@@ -108,9 +115,10 @@ function Thread({ detail, snapshot, onChanged, onOpenTask, onOpenAgent, properti
     const cards: Entry[] = detail.cards.map(card => ({ kind: 'card', id: card.id, at: card.at, card }));
     return foldEntries([...turns, ...cards].sort((a, b) => a.id === 'description' ? -1 : b.id === 'description' ? 1 : a.at.localeCompare(b.at)));
   }, [detail, task.origin, task.createdAt, task.assigneeLabel]);
+  const canRemove = useCanRemoveFiles(task.projectId, !!task.hosted && detail.comments.some(c => c.files?.some(f => f.state === 'stored')));
   const scroller = useRef<HTMLDivElement>(null);
   // Keyed by entry id so a refetch that inserts or reorders entries never reuses another entry's measured height.
-  const virtualizer = useVirtualizer({ count: entries.length, getScrollElement: () => scroller.current, estimateSize: i => entries[i]?.kind === 'card' ? 64 : entries[i]?.kind === 'fold' || entries[i]?.kind === 'notice' ? 32 : entries[i]?.kind === 'turn' && !entries[i].comment.body ? 72 : 160, getItemKey: i => entries[i]?.id ?? i, overscan: 4 });
+  const virtualizer = useVirtualizer({ count: entries.length, getScrollElement: () => scroller.current, estimateSize: i => entries[i]?.kind === 'card' ? 64 : entries[i]?.kind === 'fold' || entries[i]?.kind === 'notice' ? 32 : entries[i]?.kind === 'turn' && !entries[i].comment.body && !handedIn(entries[i].comment) ? 72 : 160, getItemKey: i => entries[i]?.id ?? i, overscan: 4 });
   const [atEnd, setAtEnd] = useState(true);
   const first = useRef(true);
   // Open at the newest message; follow new ones only while already at the end.
@@ -126,10 +134,11 @@ function Thread({ detail, snapshot, onChanged, onOpenTask, onOpenAgent, properti
   const who = (name: string | null) => { const id = name ? agentByName.get(name) : undefined; return id ? <button type="button" className="ws-name-link" onClick={() => onOpenAgent(id)}>{name}</button> : <span>{name ?? 'Someone'}</span>; };
   return <section className="ws-thread" aria-label={`${task.key} conversation`}>
     <div className="ws-thread-head">
-      <TaskStatusIcon status={task.status} size={16}/><h1 className="ws-thread-title">{task.title}</h1><span className="ws-key">{task.key}</span><LabelChips labels={task.labels}/>{task.live && <LiveCount count={1}/>}{task.removedInPaperclip && <StateChip tone="warn">Removed in Paperclip</StateChip>}{detail.governance?.hold && <StateChip tone={detail.governance.hold.mode === 'cancel' ? 'danger' : 'warn'}>{detail.governance.hold.mode === 'cancel' ? 'Cancelled with parent' : 'On hold'}</StateChip>}
+      <TaskStatusIcon status={task.status} size={16}/><h1 className="ws-thread-title">{task.title}</h1><span className="ws-key">{task.key}</span><LabelChips labels={task.labels}/>{task.live && <LiveCount count={1}/>}{task.removedInPaperclip && <StateChip tone="warn">Removed in {serverName()}</StateChip>}{detail.governance?.hold && <StateChip tone={detail.governance.hold.mode === 'cancel' ? 'danger' : 'warn'}>{detail.governance.hold.mode === 'cancel' ? 'Cancelled with parent' : 'On hold'}</StateChip>}
       {task.source === 'paperclip' && <span className="ws-source">{serverName()}</span>}
       <WorkLocallyBar detail={detail}/>
-      {task.source==='local' && task.projectId && !task.live && task.status!=='done' && task.status!=='cancelled' &&
+      {task.hosted && detail.hostedControl?.canControl && <HostedTicketControl task={task} onChanged={onChanged}/>}
+      {task.source==='local' && !task.hosted && task.projectId && !task.live && task.status!=='done' && task.status!=='cancelled' &&
         <TaskDelegation projectId={task.projectId} taskId={task.id} snapshot={snapshot} onChanged={onChanged}/>}
       {!propertiesOpen && <Tip label="Show properties"><button type="button" className="icon-button ws-thread-toggle" aria-label="Show properties" onClick={onToggleProperties}><PanelRight size={15}/></button></Tip>}
     </div>
@@ -138,17 +147,20 @@ function Thread({ detail, snapshot, onChanged, onOpenTask, onOpenAgent, properti
       {entries.length === 0 ? <ResourceState kind="empty" message="No messages yet. Write to the owner below."/> : <div style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
         {virtualizer.getVirtualItems().map(item => { const e = entries[item.index]; return <div key={e.id} data-index={item.index} ref={virtualizer.measureElement} className="ws-thread-item" style={{ transform: `translateY(${item.start}px)` }}>
           {e.kind === 'fold' ? <WorkedFold receipts={e.receipts} at={e.at}/> : e.kind === 'notice' ? <NoticeRow text={e.text} at={e.at}/>
-          : e.kind === 'card' ? <Card card={e.card} taskId={task.id} projectId={task.projectId ?? ''} who={who} onOpenTask={onOpenTask} onChanged={onChanged}/>
-            : <article className={`ws-message${e.comment.body ? '' : ' is-quiet'}`} aria-label={`${e.comment.author.label}${e.to ? ` to ${e.to}` : ''}, ${agoLabel(e.at)}`}>
+          : e.kind === 'card' ? <Card card={e.card} taskId={task.id} projectId={task.projectId ?? ''} hosted={!!task.hosted} who={who} onOpenTask={onOpenTask} onChanged={onChanged}/>
+            : <article className={`ws-message${e.comment.body || handedIn(e.comment) ? '' : ' is-quiet'}`} aria-label={`${e.comment.author.label}${e.to ? ` to ${e.to}` : ''}, ${agoLabel(e.at)}`}>
                 <header className="ws-message-head"> {e.comment.author.kind==='agent'&&e.comment.author.id?<button type="button" className="icon-button" aria-label={'Open agent '+e.comment.author.label} onClick={()=>onOpenAgent(e.comment.author.id!)}>
                 <AgentPortrait name={e.comment.author.label} avatar={snapshot.agents.find(a=>a.id===e.comment.author.id)?.avatar} size={24}/>
               </button>:<Monogram name={e.comment.author.label} kind={e.comment.author.kind}/>}
                   <span className="ws-message-author">{who(e.comment.author.label)}{e.to && <><ArrowRight size={12} className="ws-message-arrow" aria-hidden="true"/>{who(e.to)}</>}</span>
-                  {!e.comment.body && <span className="ws-message-turn">ran a turn</span>}
+                  {!e.comment.body && !handedIn(e.comment) && <span className="ws-message-turn">{task.hosted ? 'finished an attempt' : 'ran a turn'}</span>}
                   <time className="ws-message-time" dateTime={e.at} title={exactTime(e.at)}>{new Date(e.at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })} · {agoLabel(e.at)}</time>
-                  {task.source === 'local' && task.projectId && e.comment.author.kind === 'agent' && e.comment.body && <VoteButtons projectId={task.projectId} taskId={task.id} subject="message" subjectId={e.comment.id} excerpt={e.comment.body.slice(0, 200)} votes={votes} onChanged={onVotesChanged}/>}</header>
+                  {task.source === 'local' && !task.hosted && task.projectId && e.comment.author.kind === 'agent' && e.comment.body && <VoteButtons projectId={task.projectId} taskId={task.id} subject="message" subjectId={e.comment.id} excerpt={e.comment.body.slice(0, 200)} votes={votes} onChanged={onVotesChanged}/>}</header>
                 {e.comment.body && <div className="ws-message-body"><MessageBody text={e.comment.body}
                   reports={task.source==='local' && e.comment.author.kind==='agent' && !!e.comment.runChatId && detail.runs.some(run=>run.chatId===e.comment.runChatId && run.source==='local')}/></div>}
+                {!!e.comment.findings?.length && <div className="ws-findings"><table aria-label={`What ${e.comment.author.label} found`}><thead><tr><th scope="col">Source</th><th scope="col">What</th><th scope="col">Value</th></tr></thead>
+                  <tbody>{e.comment.findings.map((f, i) => <tr key={i}><td>{f.source}</td><td>{f.key}</td><td>{f.value}</td></tr>)}</tbody></table></div>}
+                {!!e.comment.files?.length && <HostedFiles files={e.comment.files} title={e.comment.author.label} projectId={task.projectId ?? ''} canRemove={canRemove} onRemoved={onChanged}/>}
                 {e.receipt && <Receipt entry={e.receipt}/>}
               </article>}
         </div>; })}
@@ -160,7 +172,7 @@ function Thread({ detail, snapshot, onChanged, onOpenTask, onOpenAgent, properti
 }
 
 /** System cards between turns, built from the app's card and chip styles. */
-function Card({ card, taskId, projectId, who, onOpenTask, onChanged }: { card: ThreadCard; taskId: string; projectId: string; who: (name: string | null) => React.ReactNode; onOpenTask: (id: string) => void; onChanged: () => void }): React.ReactElement {
+function Card({ card, taskId, projectId, hosted, who, onOpenTask, onChanged }: { card: ThreadCard; taskId: string; projectId: string; hosted: boolean; who: (name: string | null) => React.ReactNode; onOpenTask: (id: string) => void; onChanged: () => void }): React.ReactElement {
   if (card.kind === 'delegated') return <div className="ws-card-sys" data-kind="delegated">
     <GitBranch size={14} aria-hidden="true"/><span className="ws-card-sys-text"><strong>Delegated</strong> {who(card.from)}<ArrowRight size={12} aria-hidden="true" className="ws-message-arrow"/>{who(card.to)} · <button type="button" className="ws-link" onClick={() => onOpenTask(card.taskId)}>{card.key}</button> {card.title}</span>
     <time className="ws-message-time" title={exactTime(card.at)}>{agoLabel(card.at)}</time>
@@ -179,7 +191,7 @@ function Card({ card, taskId, projectId, who, onOpenTask, onChanged }: { card: T
   if (card.kind === 'secret') return <SecretRequestCard proposal={card.proposal} secureStorage={card.secureStorage} projectId={projectId} onChanged={onChanged}/>;
   if (card.kind === 'ask') return <InteractionCard interaction={card.interaction} projectId={projectId} onChanged={onChanged}/>;
   if (card.kind === 'suggestion') return <SuggestionCard suggestion={card.suggestion} projectId={projectId} onChanged={onChanged}/>;
-  if (card.kind === 'stage') return <StageCard stage={card.stage} taskId={taskId} projectId={projectId} onChanged={onChanged}/>;
+  if (card.kind === 'stage') return <StageCard stage={card.stage} taskId={taskId} projectId={projectId} hosted={hosted} onChanged={onChanged}/>;
   return <div className="ws-card-sys" data-kind="needs" data-status={card.status}>
     <CircleHelp size={14} aria-hidden="true"/><span className="ws-card-sys-text"><strong>{card.status === 'pending' ? 'Needs you' : card.status === 'failed' ? 'Did not go through' : 'Decision'}</strong>{card.from ? <> · {who(card.from)} asks</> : null}</span>
     <time className="ws-message-time" title={exactTime(card.at)}>{agoLabel(card.at)}</time>
@@ -268,8 +280,8 @@ function Composer({ detail, snapshot, onSent }: { detail: WorkspaceTaskDetail; s
     } catch (cause) { notifyError(cause); } finally { setBusy(false); }
   };
   const to = detail.addressee?.label;
-  const disabled = detail.task.source === 'local' && !detail.addressee;
-  const server = detail.task.source === 'paperclip';
+  const disabled = !!detail.task.hosted || (detail.task.source === 'local' && !detail.addressee);
+  const server = detail.task.source === 'paperclip' && !detail.task.hosted;
   // People first when the query matches, then agents; a server comment turns the typed @Name into the chip Paperclip's own composer writes.
   const matches = mention ? mentionMatches(detail.mentionable, mention.query) : [];
   const people = snapshot.people ?? [];
@@ -298,23 +310,27 @@ function Composer({ detail, snapshot, onSent }: { detail: WorkspaceTaskDetail; s
     setMention(at ? { query: at[2], start: caret - at[2].length - 1 } : null);
   };
   const pick = (name: string) => { if (!mention) return; const next = `${text.slice(0, mention.start)}@${name} ${text.slice(mention.start + mention.query.length + 1)}`; setText(next); setMention(null); requestAnimationFrame(() => field.current?.focus()); };
+  // Why the composer is off, said once and pointed at by both controls, so Comment and Send each carry the reason as a tooltip too.
+  const why = disabled ? detail.composerNote ?? (detail.task.hosted ? HOSTED_COMPOSER_NOTE : '') : '';
+  const whyId = why ? `ws-composer-why-${detail.task.id}` : undefined;
   return <form className="ws-composer" onSubmit={e => { e.preventDefault(); void send(); }}>
+    {whyId && <span id={whyId} className="visually-hidden">{why}</span>}
     {matches.length > 0 && <ul className="ws-mentions ui-menu" role="listbox" aria-label="Mention a person or agent">{matches.map(m => <li key={`${m.kind ?? 'agent'}:${m.id}`}><button type="button" role="option" aria-selected={false} onMouseDown={e => { e.preventDefault(); pick(m.name); }}><Monogram name={m.name}/>{m.name}{server && <small className="ws-mention-kind">{m.kind === 'user' ? 'Person' : 'Agent'}</small>}</button></li>)}</ul>}
-    <textarea ref={field} rows={2} value={text} disabled={busy || disabled} aria-label={to ? `Message ${to}` : 'Comment'} placeholder={disabled ? detail.composerNote ?? '' : to ? `Message ${to}, or @-mention ${server ? 'someone' : 'an agent'}…` : `Comment, or @-mention ${server ? 'someone' : 'an agent'}…`}
+    <textarea ref={field} rows={2} value={text} disabled={busy || disabled} aria-label={to ? `Message ${to}` : 'Comment'} title={why || undefined} aria-describedby={whyId} placeholder={disabled ? why : to ? `Message ${to}, or @-mention ${server ? 'someone' : 'an agent'}…` : `Comment, or @-mention ${server ? 'someone' : 'an agent'}…`}
       onChange={e => onChange(e.target.value, e.target.selectionStart)} onKeyDown={e => {
         if (matches.length && (e.key === 'Tab' || e.key === 'Enter')) { e.preventDefault(); pick(matches[0].name); return; }
         if (e.key === 'Escape' && mention) { e.preventDefault(); setMention(null); return; }
         if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); }
       }}/>
     <div className="ws-composer-foot">
-      {local && <div className="task-toggle ws-composer-mode" role="radiogroup" aria-label="What this is">{(['message', 'note'] as const).map(m => <Tip key={m} label={m === 'message' ? 'Delivered to the owner’s next turn; wakes it if it is set to wake on comments' : 'For the people on this task: written in the thread, never sent to the agent'}><button type="button" role="radio" aria-checked={mode === m} className="ws-filter" aria-pressed={mode === m} onClick={() => setMode(m)}>{m === 'message' ? 'Message' : 'Note'}</button></Tip>)}</div>}
+      {local && !detail.task.hosted && <div className="task-toggle ws-composer-mode" role="radiogroup" aria-label="What this is">{(['message', 'note'] as const).map(m => <Tip key={m} label={m === 'message' ? 'Delivered to the owner’s next turn; wakes it if it is set to wake on comments' : 'For the people on this task: written in the thread, never sent to the agent'}><button type="button" role="radio" aria-checked={mode === m} className="ws-filter" aria-pressed={mode === m} onClick={() => setMode(m)}>{m === 'message' ? 'Message' : 'Note'}</button></Tip>)}</div>}
       {local && owners.length > 1 && <select className="ws-select is-bare ws-composer-owner" aria-label="Assign to" value={owners.find(a => a.id === detail.task.assigneeId)?.id ?? ''} disabled={busy} onChange={e => e.target.value && void assign(e.target.value)}><option value="" disabled>Assign to…</option>{owners.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select>}
       {server && serverOwners.length > 1 && <OwnerPicker label="Assign to" value={detail.task.assigneeId ?? ''} disabled={busy} bare options={serverOwners} onChange={value => void assignServer(value, serverOwners.find(o => o.value === value)?.label ?? 'They')}/>}
       {target && target.id !== detail.task.assigneeId && <button type="button" className="settings-button secondary ws-composer-hand" disabled={busy} onClick={() => void assign(target.id)}>Hand this to {target.name}</button>}
       {mentionedOwner && mentionedOwner.value !== detail.task.assigneeId && <button type="button" className="settings-button secondary ws-composer-hand" disabled={busy} onClick={() => void assignServer(mentionedOwner.value, mentionedOwner.name)}>Hand this to {mentionedOwner.name}</button>}
       <span className="ws-composer-note">{to ? <><Monogram name={to}/>{to}</> : null}{detail.composerNote && !disabled ? <span className="ws-faint">{to ? ' · ' : ''}{detail.composerNote}</span> : null}</span>
       {stoppable && <StopButton taskId={detail.task.id} projectId={detail.task.projectId!} onChanged={onSent}/>}
-      <Tip label="Send (Enter)"><button type="submit" className="ws-send" aria-label="Send" disabled={!text.trim() || busy || disabled}><ArrowUp size={15}/></button></Tip>
+      <Tip label="Send (Enter)" disabledReason={why || null}><button type="submit" className="ws-send" aria-label="Send" aria-describedby={whyId} disabled={!text.trim() || busy || disabled}><ArrowUp size={15}/></button></Tip>
     </div>
   </form>;
 }
@@ -341,26 +357,26 @@ function Properties({ detail, snapshot, onOpenTask, onOpenAgent, onOpenRun, onCl
     setBusy(true);
     try { await invoke('paperclip.task.update', { taskId: task.id, ...changes }); onChanged(); } catch (cause) { notifyError(cause); } finally { setBusy(false); }
   };
-  const editable = task.source === 'paperclip';
+  const editable = task.source === 'paperclip' && !task.hosted;
   const assignable = snapshot.agents.filter(a => a.source === 'paperclip' && (a.status !== 'terminated' || a.id === task.assigneeId));
   const lastRun = detail.runs[0];
   const ellipsis = (text: string) => <span className="ws-inline" title={text}><span className="ws-ellipsis">{text}</span></span>;
   return <aside className="ws-properties" aria-label="Properties">
     <header className="ws-properties-head"><h2>Properties</h2><Tip label="Hide properties"><button type="button" className="icon-button" aria-label="Hide properties" onClick={onClose}><X size={15}/></button></Tip></header>
-    <div className="ws-filters ws-prop-tabs" role="tablist" aria-label="Task side panel">{(['properties', 'runs', 'activity', ...(task.source === 'local' && task.projectId ? ['services' as const] : [])] as const).map(t => <button key={t} type="button" role="tab" aria-selected={tab === t} className="ws-filter" aria-pressed={tab === t} onClick={() => setTab(t)}>{t === 'properties' ? 'Properties' : t === 'runs' ? `Runs${detail.runs.length ? ` ${detail.runs.length}` : ''}` : t === 'activity' ? 'Activity' : 'Services'}</button>)}</div>
+    <div className="ws-filters ws-prop-tabs" role="tablist" aria-label="Task side panel">{(['properties', ...(task.hosted ? [] : ['runs' as const]), 'activity', ...(task.source === 'local' && !task.hosted && task.projectId ? ['services' as const] : [])] as const).map(t => <button key={t} type="button" role="tab" aria-selected={tab === t} className="ws-filter" aria-pressed={tab === t} onClick={() => setTab(t)}>{t === 'properties' ? 'Properties' : t === 'runs' ? `Runs${detail.runs.length ? ` ${detail.runs.length}` : ''}` : t === 'activity' ? 'Activity' : 'Services'}</button>)}</div>
     {tab === 'runs' && <div className="ws-properties-scroll"><TaskRuns detail={detail} onOpenRun={onOpenRun}/></div>}
     {tab === 'activity' && <div className="ws-properties-scroll"><TaskActivity detail={detail}/></div>}
     {tab === 'services' && task.projectId && <div className="ws-properties-scroll"><ServicesPanel projectId={task.projectId} taskId={task.id}/></div>}
     {tab === 'properties' && <div className="ws-properties-scroll">
       <h3 className="ws-prop-group">Work</h3>
       <dl>
-        <Row label="Status"><span className="ws-status-pick"><TaskStatusIcon status={task.status} size={13}/><select className="ws-select is-bare" aria-label="Status" value={task.status} disabled={busy} onChange={e => void setStatus(e.target.value as WorkspaceStatus)}>{WORKSPACE_STATUSES.map(s => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}</select></span></Row>
+        <Row label="Status"><span className="ws-status-pick"><TaskStatusIcon status={task.status} size={13}/><select className="ws-select is-bare" aria-label="Status" value={task.status} disabled={busy || task.hosted} title={task.hosted ? STATUS_NOTE.reason ?? undefined : undefined} aria-describedby={task.hosted ? 'ticket-status-reason' : undefined} onChange={e => void setStatus(e.target.value as WorkspaceStatus)}>{WORKSPACE_STATUSES.map(s => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}</select></span>{task.hosted && <RoleReason gate={STATUS_NOTE} id="ticket-status-reason"/>}</Row>
         <Row label="Assignee">{editable ? <span className="ws-status-pick">{task.assigneeLabel && <Monogram name={task.assigneeLabel}/>}<OwnerPicker bare label="Assignee" value={task.assigneeId ?? ''} disabled={busy} options={ownerOptions({ agents: assignable, people: snapshot.people ?? [], noneLabel: 'Unassigned', selected: task.assigneeId })} onChange={value => void update({ assigneeId: value || null })}/></span> : task.assigneeLabel ? <span className="ws-inline"><Monogram name={task.assigneeLabel}/><span className="ws-ellipsis">{task.assigneeLabel}</span></span> : <span className="ws-faint">None</span>}</Row>
         <Row label="Project">{project ? ellipsis(project.name) : <span className="ws-faint">None</span>}</Row>
         <Row label="Priority">{editable ? <select className="ws-select is-bare" aria-label="Priority" value={task.priority} disabled={busy} onChange={e => void update({ priority: e.target.value as WorkspacePriority })}>{WORKSPACE_PRIORITIES.map(p => <option key={p} value={p}>{PRIORITY_NAME[p]}</option>)}</select> : PRIORITY_NAME[task.priority]}</Row>
-        {task.source === 'local' && task.projectId ? <><Row label="Labels"><TaskLabelsRow projectId={task.projectId} taskId={task.id} labels={task.labels ?? []} onChanged={onChanged}/></Row><Row label="Goal"><TaskGoalRow projectId={task.projectId} taskId={task.id}/></Row></> : <>{goal && <Row label="Goal">{ellipsis([goal.title, goal.parentId ? snapshot.goals.find(g => g.id === goal.parentId)?.title && `under ${snapshot.goals.find(g => g.id === goal.parentId)!.title}` : null, goal.ownerAgentId ? snapshot.agents.find(a => a.id === goal.ownerAgentId)?.name && `owner ${snapshot.agents.find(a => a.id === goal.ownerAgentId)!.name}` : null].filter(Boolean).join(' · '))}</Row>}{task.labels?.length ? <Row label="Labels"><span className="ws-chips">{task.labels.map(l => <span key={l.name} className="ws-chip" data-tone="faint" style={l.color ? { borderColor: l.color } : undefined}>{l.name}</span>)}</span></Row> : null}</>}
+        {task.source === 'local' && !task.hosted && task.projectId ? <><Row label="Labels"><TaskLabelsRow projectId={task.projectId} taskId={task.id} labels={task.labels ?? []} onChanged={onChanged}/></Row><Row label="Goal"><TaskGoalRow projectId={task.projectId} taskId={task.id}/></Row></> : <>{goal && <Row label="Goal">{ellipsis([goal.title, goal.parentId ? snapshot.goals.find(g => g.id === goal.parentId)?.title && `under ${snapshot.goals.find(g => g.id === goal.parentId)!.title}` : null, goal.ownerAgentId ? snapshot.agents.find(a => a.id === goal.ownerAgentId)?.name && `owner ${snapshot.agents.find(a => a.id === goal.ownerAgentId)!.name}` : null].filter(Boolean).join(' · '))}</Row>}{task.labels?.length ? <Row label="Labels"><span className="ws-chips">{task.labels.map(l => <span key={l.name} className="ws-chip" data-tone="faint" style={l.color ? { borderColor: l.color } : undefined}>{l.name}</span>)}</span></Row> : null}</>}
       </dl>
-      <MemorySection taskId={task.id}/>
+      {!task.hosted && <MemorySection taskId={task.id}/>}
       <TaskEvidence detail={detail} agents={snapshot.agents} onOpenAgent={onOpenAgent} onOpenRun={onOpenRun}/>
       <h3 className="ws-prop-group">Relationships</h3>
       <dl>
@@ -369,7 +385,7 @@ function Properties({ detail, snapshot, onOpenTask, onOpenAgent, onOpenRun, onCl
         <Row label="Blocking">{detail.blocking.length ? <span className="ws-chips">{detail.blocking.map(link)}</span> : <span className="ws-faint">None</span>}</Row>
         <Row label="Subtasks">{detail.subtasks.length ? <span className="ws-chips">{detail.subtasks.map(link)}</span> : <span className="ws-faint">None</span>}</Row>
       </dl>
-      {task.source === 'local' && task.projectId && <>
+      {task.source === 'local' && !task.hosted && task.projectId && <>
         <h3 className="ws-prop-group">Pull requests</h3>
         <TaskPullRequests projectId={task.projectId} taskId={task.id}/>
         <h3 className="ws-prop-group">Documents</h3>
@@ -377,14 +393,14 @@ function Properties({ detail, snapshot, onOpenTask, onOpenAgent, onOpenRun, onCl
         <h3 className="ws-prop-group">Skill</h3>
         <SkillFromTask projectId={task.projectId} taskId={task.id}/>
       </>}
-      <h3 className="ws-prop-group">Execution</h3>
+      {!task.hosted && <><h3 className="ws-prop-group">Execution</h3>
       <dl>
         <Row label="Live run">{task.live ? <LiveCount count={1}/> : <span className="ws-faint">None</span>}</Row>
         <Row label="Last run">{lastRun ? <span className="ws-inline" title={explainRunError(lastRun.error) ?? undefined}><StateChip tone={runTone(lastRun.status)}>{RUN_STATE_LABEL[lastRun.status]}</StateChip><span className="ws-ellipsis" title={exactTime(lastRun.createdAt)}>{lastRun.finishedAt ? `${duration(lastRun.startedAt, lastRun.finishedAt) || '0s'} · ${agoLabel(lastRun.finishedAt)}` : agoLabel(lastRun.createdAt)}</span></span> : <span className="ws-faint">None</span>}</Row>
         {lastRun && onOpenRun && <Row label="Run details"><button type="button" className="ws-link" onClick={() => onOpenRun(lastRun.id)}>Open the run page</button></Row>}
         {lastRun?.chatId && <Row label="Run chat"><button type="button" className="ws-link" onClick={() => { void selectChat(lastRun.chatId!); closeSettings(); }}>Open run chat</button></Row>}
         <Row label="Runs">{detail.runs.length || <span className="ws-faint">None</span>}</Row>
-      </dl>
+      </dl></>}
       <CheckoutProperties detail={detail}/>
       {task.source === 'local' && task.projectId && detail.governance && <GovernanceProperties task={task} governance={detail.governance} projectId={task.projectId} onChanged={onChanged}/>}
       <h3 className="ws-prop-group">About</h3>

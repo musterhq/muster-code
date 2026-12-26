@@ -9,12 +9,17 @@ const root=join(import.meta.dirname,'../../..');
 test('required verify rejects failed, skipped and cancelled platform jobs',()=>{
  const workflow=readFileSync(join(root,'.github/workflows/agent-app-ci.yml'),'utf8');
  const gate=workflow.split('\n  verify:\n')[1]!;
- assert.match(gate,/needs: \[linux-tests, macos-tests\]/);
+ assert.match(gate,/needs: \[linux-tests, server-tests, macos-tests\]/);
  assert.match(gate,/if: always\(\)/);
  const command=gate.split('run: |\n')[1]!;
- for(const linux of ['success','failure','skipped','cancelled'])for(const mac of ['success','failure','skipped','cancelled']){
-   assert.equal(spawnSync('bash',['-e','-c',command],{env:{LINUX_RESULT:linux,MAC_RESULT:mac}}).status===0,linux==='success'&&mac==='success');
+ const results=['success','failure','skipped','cancelled'];
+ for(const linux of results)for(const server of results)for(const mac of results){
+   assert.equal(spawnSync('bash',['-e','-c',command],{env:{LINUX_RESULT:linux,SERVER_RESULT:server,MAC_RESULT:mac}}).status===0,linux==='success'&&server==='success'&&mac==='success');
  }
+ // The hosted server's PostgreSQL suites skip themselves without initdb, so the job must prove it is there before it runs them.
+ const server=workflow.split('\n  server-tests:\n')[1]!.split('\n  macos-tests:\n')[0]!;
+ assert.ok(server.indexOf('initdb" --version')>0&&server.indexOf('initdb" --version')<server.indexOf('run: npm test'));
+ assert.ok(server.indexOf('bwrap --ro-bind')>0&&server.indexOf('bwrap --ro-bind')<server.indexOf('run: npm test'));
 });
 // Spec: MUS-SPEC-18-1051A (docs/spec/clauses/18-updates-release-and-packaging.md#mus-spec-18-1051a)
 test('the APK gate rejects mixed architectures, failed signing and ambiguous outputs',t=>{

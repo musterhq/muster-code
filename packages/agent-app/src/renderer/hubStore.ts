@@ -28,6 +28,12 @@ export function openHub(page: HubPage, arg: string | null = null, from?: { page:
   for (const l of routeListeners) l();
   openHubScreen();
 }
+/** Go back to a page exactly as it was, breadcrumb included. */
+export function restoreHub(to: HubRoute): void {
+  route = to;
+  for (const l of routeListeners) l();
+  openHubScreen();
+}
 /** The current route, outside React (tests, command handlers). */
 export function hubRoute(): HubRoute { return route; }
 export function useHubRoute(): HubRoute { return useSyncExternalStore(l => { routeListeners.add(l); return () => routeListeners.delete(l); }, () => route); }

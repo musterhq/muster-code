@@ -1,5 +1,7 @@
 import {useWindowDimensions} from 'react-native';
-import {useState} from 'react';
+import {useEffect,useState} from 'react';
+import * as Notifications from 'expo-notifications';
+import {resolveAlertTarget} from '../src/alert-link';
 import {ComputerSwitcher} from '../src/components/ComputerSwitcher';
 import type {ReactNode} from 'react';
 import {WorkspaceMenu,MenuButton,type Destination} from '../src/components/WorkspaceMenu';
@@ -12,9 +14,20 @@ import {GestureHandlerRootView} from 'react-native-gesture-handler';
 import {KeyboardProvider} from 'react-native-keyboard-controller';
 import {ConnectionProvider} from '../src/connection/ConnectionProvider';
 import {useTheme} from '../src/theme';
+import {watchHostedLive} from '../src/hostedLive';
 
 function AgentAlerts(){
   const {computers}=useLink(),router=useRouter();
+  // Tapping an alert (including the one that launched the app) opens that reply, only on a computer this phone is still paired with.
+  useEffect(()=>{
+    const open=(response:Notifications.NotificationResponse|null)=>{
+      const route=resolveAlertTarget(response?.notification.request.content.data,computers);
+      if(route)router.push(route);
+    };
+    void Notifications.getLastNotificationResponseAsync().then(open).catch(()=>{});
+    const sub=Notifications.addNotificationResponseReceivedListener(open);
+    return ()=>sub.remove();
+  },[computers]);
   return <ReplyBanner views={computers} onOpen={(id,computer)=>router.push({pathname:'/chat/[id]',params:{id,computer}})}/>;
 }
 
@@ -27,6 +40,7 @@ function WorkspaceNavigation({children}:{children:ReactNode}){
   function navigate(to:Destination,id?:string){
     switch(to){
       case 'hosted':return router.navigate({pathname:'/hosted',params:{assistantId:id??''}});
+      case 'workspaces':return router.navigate('/workspaces');
       case 'chat':if(id&&selected)router.navigate({pathname:'/chat/[id]',params:{id,computer:selected.id}});return;
       case 'search':return router.navigate({pathname:'/',params:{search:String(Date.now())}});
       case 'computer':return setSwitcher(true);
@@ -48,6 +62,8 @@ function WorkspaceNavigation({children}:{children:ReactNode}){
 
 export default function Layout() {
   const c = useTheme();
+  // The hosted live channel follows the hosted session and the foreground, not whichever screen happens to be open.
+  useEffect(()=>watchHostedLive(),[]);
   return (
     <GestureHandlerRootView style={{flex: 1}}>
       <KeyboardProvider>
@@ -58,6 +74,8 @@ export default function Layout() {
             <Stack.Screen name="(tabs)" options={{headerShown: false}} />
             <Stack.Screen name="pair" options={{title: 'Pair with your computer'}} />
             <Stack.Screen name="hosted" options={{title: "Hosted workspace",headerBackVisible:true,headerLeft:()=> <MenuButton/>}} />
+            <Stack.Screen name="workspaces" options={{title: 'Team workspaces',headerBackVisible:true,headerLeft:()=> <MenuButton/>}} />
+            <Stack.Screen name="workspace/[id]" options={{title: 'Workspace'}} />
             <Stack.Screen name="chat/[id]" options={{title: ''}} />
             <Stack.Screen name="new-chat" options={{title: 'New chat', presentation: 'formSheet', sheetGrabberVisible: true, sheetAllowedDetents: [0.6, 1], sheetCornerRadius: 38}} />
             <Stack.Screen name="changes" options={{title: 'Changes'}} />

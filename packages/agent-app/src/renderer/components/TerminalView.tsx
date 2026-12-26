@@ -5,14 +5,14 @@ import type {FitAddon} from '@xterm/addon-fit';
 import type {SearchAddon} from '@xterm/addon-search';
 import {invoke,subscribe} from '../bridge';
 import {copyText} from '../clipboard';
-import {openBrowserTab} from '../store';
+import {openTerminalLink} from '../store';
 import type {TerminalReplay} from '../../shared/process-protocol';
 import './terminal.css';
 
 /** One xterm per PTY for the life of the window. Tab switches move its host element
  * between containers; the emulator, scrollback and selection are never rebuilt. */
 interface Live {
-  id:string;host:HTMLDivElement;term?:Terminal;fit?:FitAddon;search?:SearchAddon;
+  id:string;chatId:string;host:HTMLDivElement;term?:Terminal;fit?:FitAddon;search?:SearchAddon;
   opening?:Promise<void>;end:number;queue:{data:string;start:number}[];syncing:boolean;
   readOnly:boolean;omittedLines:number;truncatedBytes:number;following:boolean;
   listeners:Set<()=>void>;resizeTimer?:ReturnType<typeof setTimeout>;disposed:boolean;
@@ -59,11 +59,11 @@ if(typeof window!=='undefined')window.addEventListener('muster-theme-change',()=
   const next=terminalTheme();
   for(const entry of registry.values()){const term=entry.term;if(!term)continue;const now=term.options.theme;if(now?.background!==next.background||now?.foreground!==next.foreground)term.options.theme=next;}
 });
-function live(id:string):Live {
+function live(id:string,chatId:string):Live {
   let entry=registry.get(id);
   if(!entry){
     const host=document.createElement('div');host.className='terminal-host';
-    entry={id,host,end:0,queue:[],syncing:false,readOnly:false,omittedLines:0,truncatedBytes:0,following:true,listeners:new Set(),disposed:false};
+    entry={id,chatId,host,end:0,queue:[],syncing:false,readOnly:false,omittedLines:0,truncatedBytes:0,following:true,listeners:new Set(),disposed:false};
     registry.set(id,entry);listen();
   }
   return entry;
@@ -80,7 +80,7 @@ function open(entry:Live,readOnly:boolean):Promise<void> {
     });
     const fit=new FitAddon(),search=new SearchAddon();
     term.loadAddon(fit);term.loadAddon(search);
-    term.loadAddon(new WebLinksAddon((event,uri)=>{event.preventDefault();openBrowserTab(uri);}));
+    term.loadAddon(new WebLinksAddon((event,uri)=>{event.preventDefault();if(!entry.disposed)void openTerminalLink(entry.chatId,uri);}));
     term.attachCustomKeyEventHandler(event=>{
       if(event.type!=='keydown'||!event.metaKey)return true;
       const key=event.key.toLowerCase();
@@ -126,10 +126,10 @@ export function terminalText(id:string):string {
 export function clearTerminal(id:string):void {registry.get(id)?.term?.clear();}
 export function scrollTerminalToBottom(id:string):void {const term=registry.get(id)?.term;term?.scrollToBottom();term?.focus();}
 
-export function TerminalView({id,readOnly=false,visible=true}:{id:string;readOnly?:boolean;visible?:boolean}) {
+export function TerminalView({id,chatId,readOnly=false,visible=true}:{id:string;chatId:string;readOnly?:boolean;visible?:boolean}) {
   const container=useRef<HTMLDivElement>(null);
   const [,render]=useState(0),[finding,setFinding]=useState(false),[query,setQuery]=useState(''),[error,setError]=useState('');
-  const entry=live(id);
+  const entry=live(id,chatId);
   useLayoutEffect(()=>{
     const parent=container.current;if(!parent)return;
     parent.appendChild(entry.host);

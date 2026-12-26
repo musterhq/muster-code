@@ -8,6 +8,9 @@
 .app[data-nav-hidden='true'] .chat-head::before { left: 196px; }
 .app[data-nav-hidden='true'] .settings-topbar { padding-left: 196px; }
 .app[data-nav-hidden='true'] .settings-topbar::before { left: 196px; }
+.app[data-nav-hidden='true'] .project-topbar { padding-left: 196px; }
+/* A maximized resource pane covers the chat header, so its tab strip must also clear the floating toggle and history buttons. */
+.app[data-nav-hidden='true'] .workspace[data-maximized='true'] .workspace-head { padding-left: 196px; }
 
 .menu-rename { position: fixed; top: 56px; left: 50%; transform: translateX(-50%); z-index: 40; display: grid; gap: 6px; min-width: 320px; max-width: min(520px, calc(100vw - 32px)); padding: 10px 12px 12px; border: 1px solid var(--hairline); border-radius: var(--radius-10); background: var(--bg-raised); box-shadow: 0 12px 32px color-mix(in srgb, var(--shadow-ink) 40%, transparent); -webkit-app-region: no-drag; }
 .menu-rename label { color: var(--text-faint); font-size: var(--font-caption); }
@@ -36,3 +39,26 @@
   :root:not([data-motion='reduce']) main.center:not([data-screen='work']) > :not(.work-surface) { animation: screen-fade-in 140ms cubic-bezier(.2,.75,.25,1) both; }
 }
 @keyframes screen-fade-in { from { opacity: 0; } to { opacity: 1; } }
+
+/* 13-1282: the toggle and history buttons sit 100px/132px in to clear the macOS window controls. The hosted web page has none and,
+   at 400% zoom (a 320px window), that gap plus the title's own padding leaves the conversation title 10px. The desktop window can't be
+   narrower than 760px, so this only applies to the web page: the buttons move to the left edge and the headers clear them there. */
+@media (max-width: 480px) {
+  .app[data-nav-hidden='true'] .nav-toggle { left: 8px !important; }
+  .app[data-nav-hidden='true'] .nav-history { left: 40px !important; }
+  .app[data-nav-hidden='true'] header.chat-head,
+  .app[data-nav-hidden='true'] header.settings-topbar,
+  .app[data-nav-hidden='true'] header.project-topbar { padding-left: 98px; }
+  .app[data-nav-hidden='true'] header.chat-head::before,
+  .app[data-nav-hidden='true'] header.settings-topbar::before { left: 98px; }
+}
+
+/* Server web UI on a phone: the open sidebar is a drawer over the page, not a column that squeezes it to a sliver. The backdrop closes
+   it. The desktop window cannot be this narrow, so only the web page ever sees this. */
+.nav-backdrop { display: none; }
+@media (max-width: 640px) {
+  .app[data-nav-hidden='false'] .nav { position: fixed; inset: 0 auto 0 0; z-index: 40; width: min(86vw, 320px) !important; border-right: 1px solid var(--hairline); background: var(--nav-solid); }
+  .app[data-nav-hidden='false'] .nav .nav-content { width: auto !important; }
+  .app[data-nav-hidden='false'] .nav-separator { display: none; }
+  .app[data-nav-hidden='false'] .nav-backdrop { display: block; position: fixed; inset: 0; z-index: 39; background: color-mix(in srgb, var(--bg) 55%, transparent); }
+}

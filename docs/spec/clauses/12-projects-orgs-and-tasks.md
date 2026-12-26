@@ -16,6 +16,27 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-12-1089A](12-projects-orgs-and-tasks.md#mus-spec-12-1089a) | Failed and unconfirmed checks keep dependent tickets blocked. | [`unsuccessful test evidence cannot release dependent work`](../../../packages/agent-app/tests/project-tasks.test.ts) |
+| [MUS-SPEC-12-1222A](12-projects-orgs-and-tasks.md#mus-spec-12-1222a) | An untagged 50/46 message reaches the lead, runs two checks in parallel and reports one variance. | [`an untagged 50 ordered / 46 received message goes to the lead, runs two checks in parallel and reports one variance`](../../../packages/agent-app/tests/finance-delegation.test.ts) |
+| [MUS-SPEC-12-1080A](12-projects-orgs-and-tasks.md#mus-spec-12-1080a) | Each ticket shows its roster owner, parallel work and unmet dependencies, counting cancelled and off-page ones as the runtime does. | [`a team ticket shows its owner, parallel progress and the dependency it waits on`](../../../packages/agent-app/tests/team-tickets.tsx) |
+| [MUS-SPEC-12-1080B](12-projects-orgs-and-tasks.md#mus-spec-12-1080b) | Evidence loads only when opened, lists documents and work products, closes the board, then opens the real run chat or run details. | [`team ticket evidence lists documents and work products, opens the run chat and closes the board first`](../../../packages/agent-app/tests/team-tickets.tsx) |
+| [MUS-SPEC-12-1080C](12-projects-orgs-and-tasks.md#mus-spec-12-1080c) | The next action follows a server grant bound to the current account. Matching a display name cannot unlock an action. | [`the next ticket action follows the authenticated viewer and denies when unknown`](../../../packages/agent-app/tests/team-tickets.tsx) |
+| [MUS-SPEC-12-1086A](12-projects-orgs-and-tasks.md#mus-spec-12-1086a) | Confirm only actual sends. | [`receipt follows send and evidence follows completion`](../../../packages/agent-app/tests/project-worker.test.ts) |
+| [MUS-SPEC-12-1086B](12-projects-orgs-and-tasks.md#mus-spec-12-1086b) | Stop uncertain work. | [`restart reconciles lost acknowledgements without replay`](../../../packages/agent-app/tests/project-worker.test.ts) |
+| [MUS-SPEC-12-1086C](12-projects-orgs-and-tasks.md#mus-spec-12-1086c) | Bound retries. | [`transient refusals back off then escalate`](../../../packages/agent-app/tests/project-worker.test.ts) |
+| [MUS-SPEC-12-1086D](12-projects-orgs-and-tasks.md#mus-spec-12-1086d) | Respect changed authority. | [`pause or narrower access during send cancels the start`](../../../packages/agent-app/tests/project-worker.test.ts) |
+| [MUS-SPEC-12-1086E](12-projects-orgs-and-tasks.md#mus-spec-12-1086e) | One slow project cannot starve the rest. | [`a slow project does not starve other projects and shutdown or idleness cost nothing`](../../../packages/agent-app/tests/project-fairness.test.ts) |
+| [MUS-SPEC-12-1086F](12-projects-orgs-and-tasks.md#mus-spec-12-1086f) | A repeated message is one paid turn. | [`a repeated message makes one paid turn across a restart while other scopes still run`](../../../packages/agent-app/tests/project-efficiency.test.ts) |
+| [MUS-SPEC-12-1086G](12-projects-orgs-and-tasks.md#mus-spec-12-1086g) | Shorter context, same evidence. | [`reports keep conflicting evidence but never repeat identical or inherited context`](../../../packages/agent-app/tests/project-efficiency.test.ts) |
+| [MUS-SPEC-12-1086H](12-projects-orgs-and-tasks.md#mus-spec-12-1086h) | Measured workflow requests. | [`the representative workflow makes one request per distinct piece of work`](../../../packages/agent-app/tests/project-efficiency.test.ts) |
+| [MUS-SPEC-12-1081F](12-projects-orgs-and-tasks.md#mus-spec-12-1081f) | A late start cannot link a chat. | [`a failing lease heartbeat is contained, surfaced, stops renewing and blocks the late start`](../../../packages/agent-app/tests/task-coordination.test.ts) |
+| [MUS-SPEC-12-1081G](12-projects-orgs-and-tasks.md#mus-spec-12-1081g) | No renewal after shutdown. | [`shutting down during a slow start stops the heartbeat and never touches the closed ledger`](../../../packages/agent-app/tests/task-coordination.test.ts) |
+| [MUS-SPEC-12-1081H](12-projects-orgs-and-tasks.md#mus-spec-12-1081h) | One handoff, no duplicate on retry. | [`a receipt write error after the run was accepted neither fails the start nor allows a duplicate`](../../../packages/agent-app/tests/task-coordination.test.ts) |
+| [MUS-SPEC-12-1081E](12-projects-orgs-and-tasks.md#mus-spec-12-1081e) | One analyst, one reviewer and one report. | [`a repeated invoice handoff keeps one independent review`](../../../packages/agent-app/tests/group-delegation.test.ts) |
+| [MUS-SPEC-12-1081A](12-projects-orgs-and-tasks.md#mus-spec-12-1081a) | Only one more start is allowed. | [`two dispatchers sharing one ledger never exceed the project limit or start a refund check twice`](../../../packages/agent-app/tests/task-coordination.test.ts) |
+| [MUS-SPEC-12-1081B](12-projects-orgs-and-tasks.md#mus-spec-12-1081b) | The first start remains exclusive. | [`a slow start keeps its claim while its dispatcher is alive, so a second dispatcher does not repeat the handoff`](../../../packages/agent-app/tests/task-coordination.test.ts) |
+| [MUS-SPEC-12-1081C](12-projects-orgs-and-tasks.md#mus-spec-12-1081c) | Only the replacement can link a chat. | [`a dispatcher that dies mid-start is recovered once after its claim expires and expired claims are cleared`](../../../packages/agent-app/tests/task-coordination.test.ts) |
+| [MUS-SPEC-12-1081D](12-projects-orgs-and-tasks.md#mus-spec-12-1081d) | Only failed work retries until an explicit edit. | [`a handoff the provider already accepted is not delivered again for the same revision, but a failed start can be retried`](../../../packages/agent-app/tests/task-coordination.test.ts) |
 | [MUS-SPEC-12-1069B](12-projects-orgs-and-tasks.md#mus-spec-12-1069b) | Escalate without using another provider. | [`a missing reviewer model escalates without substituting the project default`](../../../packages/agent-app/tests/team-review-loop.test.ts) |
 | [MUS-SPEC-12-1069A](12-projects-orgs-and-tasks.md#mus-spec-12-1069a) | Only the reviewed revision reaches the group. | [`a project specialist rejects a missed negative path and only the reviewed revision reaches the team`](../../../packages/agent-app/tests/team-review-loop.test.ts) |
 | [MUS-SPEC-12-1068B](12-projects-orgs-and-tasks.md#mus-spec-12-1068b) | Restore the missing reply without any repeated execution or duplicate ticket. | [`recovering a team after the summary commits restores missing replies without dispatching any agent twice`](../../../packages/agent-app/tests/group-delegation.test.ts) |
@@ -68,6 +89,7 @@ Boundaries:
 | [MUS-SPEC-12-556B](12-projects-orgs-and-tasks.md#mus-spec-12-556b) | After two overlapping My work reads, a mounted component still shows the newer data. | [`a slower My work read from before an org switch does not overwrite the newer one`](../../../packages/agent-app/tests/hub-store-race.tsx) |
 | [MUS-SPEC-12-556C](12-projects-orgs-and-tasks.md#mus-spec-12-556c) | Opening a task and a project in another org does not reject, leaves the route unchanged and raises an error notice with the reason. | [`a failed org switch is reported and the page stays where it was`](../../../packages/agent-app/tests/org-open-failure.tsx) |
 | [MUS-SPEC-12-556D](12-projects-orgs-and-tasks.md#mus-spec-12-556d) | A failed My work read shows a Retry button; clicking it reads again and clears the error. | [`My work offers Retry after a failed read, and Retry reads again`](../../../packages/agent-app/tests/my-work-retry-dom.tsx) |
+| [MUS-SPEC-12-1244A](12-projects-orgs-and-tasks.md#mus-spec-12-1244a) | A hosted member whose role may not run orgs.* sees My work as not part of their role, with no error, no Retry and no repeat reads. | [`a member refused by the role check sees My work as not part of their role, with no error, no Retry and no repeat reads`](../../../packages/agent-app/tests/my-work-forbidden-dom.tsx) |
 | [MUS-SPEC-12-557A](12-projects-orgs-and-tasks.md#mus-spec-12-557a) | An emoji or a rare character is shown whole, leading spaces are skipped, and an empty name shows a question mark. | [`an org avatar shows the whole first emoji or character of the name`](../../../packages/agent-app/tests/org-avatar-emoji.tsx) |
 | [MUS-SPEC-12-558A](12-projects-orgs-and-tasks.md#mus-spec-12-558a) | After the chosen Group has no items left, the Inbox lists the remaining items instead of an empty list. | [`the Inbox shows the remaining items when the chosen group has none left`](../../../packages/agent-app/tests/inbox-group-stale-dom.tsx) |
 | [MUS-SPEC-12-558B](12-projects-orgs-and-tasks.md#mus-spec-12-558b) | A failed impact check shows its error and a Try again button, and clicking it shows the impact list. | [`archive confirmation offers Try again after a failed impact check`](../../../packages/agent-app/tests/project-confirm-retry-dom.tsx) |
@@ -81,6 +103,42 @@ Boundaries:
 | [MUS-SPEC-12-890C](12-projects-orgs-and-tasks.md#mus-spec-12-890c) | Check-out starts a chat, sets in_progress, keeps it on you and posts the check-out comment; hand-back sets in_review, assigns the reviewer agent and posts the summary with a Multica mention; nothing goes to routes Multica lacks. | [`working a Multica issue from a chat: check-out moves it to in_progress with a comment, hand-back moves it to in_review for the reviewer with a summary that mentions them`](../../../packages/agent-app/tests/multica-integration.test.ts) |
 | [MUS-SPEC-12-890D](12-projects-orgs-and-tasks.md#mus-spec-12-890d) | With a Multica connection the top bar reads “Multica · Acme”, the issue and project badges say Multica, the Projects group reads “Acme · Multica”, the sidebar org row names Multica, and no page says Muster Server. | [`a Multica server is called Multica in the top bar, on an issue, on a project, in the Projects list and on the sidebar org`](../../../packages/agent-app/tests/multica-labels-dom.tsx) |
 | [MUS-SPEC-12-890E](12-projects-orgs-and-tasks.md#mus-spec-12-890e) | With a Paperclip connection the top bar and the issue badge still read Muster Server and never Multica. | [`a Paperclip-backed connection keeps the Muster Server name`](../../../packages/agent-app/tests/multica-labels-dom.tsx) |
+| [MUS-SPEC-12-1227A](12-projects-orgs-and-tasks.md#mus-spec-12-1227a) | An untagged request reaches the top lead and fans out through a tree. | [`an untagged request reaches the top lead, fans out through two branches, and every join waits for all of its children`](../../../packages/agent-app/tests/hierarchy-delegation.test.ts) |
+| [MUS-SPEC-12-1227B](12-projects-orgs-and-tasks.md#mus-spec-12-1227b) | A manager hands work only to its direct reports. | [`a manager cannot skip a level: a CEO naming a specialist two levels down is refused and the specialist never runs`](../../../packages/agent-app/tests/hierarchy-delegation.test.ts) |
+| [MUS-SPEC-12-1227C](12-projects-orgs-and-tasks.md#mus-spec-12-1227c) | Several equal leads, a paused chosen lead or a reporting loop refuse to guess. | [`equal leads, a missing top lead and a reporting loop refuse to guess and say what to do`](../../../packages/agent-app/tests/hierarchy-delegation.test.ts) |
+| [MUS-SPEC-12-1227D](12-projects-orgs-and-tasks.md#mus-spec-12-1227d) | When the top of the tree is held, the refusal names who to resume. | [`with the top of the tree paused or revoked, the request is refused and the reason names who to resume`](../../../packages/agent-app/tests/hierarchy-delegation.test.ts) |
+| [MUS-SPEC-12-1227E](12-projects-orgs-and-tasks.md#mus-spec-12-1227e) | A lead without assign permission or an unavailable model cannot dispatch. | [`a lead whose assign permission was revoked cannot dispatch, and an unavailable lead model stops before any child starts`](../../../packages/agent-app/tests/hierarchy-delegation.test.ts) |
+| [MUS-SPEC-12-1227F](12-projects-orgs-and-tasks.md#mus-spec-12-1227f) | Every delegated task states its owner, purpose, scope and return. | [`every delegated task states its owner, purpose, scope, expected result, budget, revision, evidence and return destination`](../../../packages/agent-app/tests/hierarchy-delegation.test.ts) |
+| [MUS-SPEC-12-1227G](12-projects-orgs-and-tasks.md#mus-spec-12-1227g) | A failed, paused or own reviewer is never replaced by the implementer. | [`an unavailable, paused or silent reviewer escalates to a person and the implementer never reviews its own work`](../../../packages/agent-app/tests/hierarchy-delegation.test.ts) |
+| [MUS-SPEC-12-1227H](12-projects-orgs-and-tasks.md#mus-spec-12-1227h) | A verdict applies once and only to the revision that was reviewed. | [`a verdict is applied once: a repeated decision is refused, and an approval of work edited during review is not accepted`](../../../packages/agent-app/tests/hierarchy-delegation.test.ts) |
+| [MUS-SPEC-12-1227I](12-projects-orgs-and-tasks.md#mus-spec-12-1227i) | An exhausted project budget stops new requests and tells waiting managers. | [`when the project budget is spent, a new request is refused with what to change, and a manager waiting on a gated report is told instead of left hanging`](../../../packages/agent-app/tests/hierarchy-delegation.test.ts) |
+| [MUS-SPEC-12-1227J](12-projects-orgs-and-tasks.md#mus-spec-12-1227j) | A specialist that cannot start is reported to its manager, not retried forever. | [`a specialist whose model is unavailable is refused at hand-off and the manager reports the blocker to the next level`](../../../packages/agent-app/tests/hierarchy-delegation.test.ts) |
+| [MUS-SPEC-12-1227K](12-projects-orgs-and-tasks.md#mus-spec-12-1227k) | A hire cannot exceed the agent that proposed it. | [`an agent that proposes a hire cannot widen access: the hire holds the proposer’s permission ceiling and folders, and a revision keeps them`](../../../packages/agent-app/tests/hierarchy-delegation.test.ts) |
+| [MUS-SPEC-12-1227L](12-projects-orgs-and-tasks.md#mus-spec-12-1227l) | Disagreement between specialists keeps names and sources. | [`two specialists citing the same source with different numbers stay separate and named; identical findings are stated once with every author`](../../../packages/agent-app/tests/hierarchy-delegation.test.ts) |
+| [MUS-SPEC-12-1228A](12-projects-orgs-and-tasks.md#mus-spec-12-1228a) | one ticket keeps one id and one number on every read, through edits and request replays | [`one ticket keeps one id and one number on every read, through edits and request replays`](../../../packages/server/tests/ticket-ids.test.ts) |
+| [MUS-SPEC-12-1228B](12-projects-orgs-and-tasks.md#mus-spec-12-1228b) | the human ticket key is the project prefix and the stable number, and finishing work never renumbers | [`the human ticket key is the project prefix and the stable number, and finishing work never renumbers`](../../../packages/server/tests/ticket-ids.test.ts) |
+| [MUS-SPEC-12-1228C](12-projects-orgs-and-tasks.md#mus-spec-12-1228c) | a deep link to a ticket answers the same way for a real id, a made-up id and a project the person cannot see, and leaks no title | [`a deep link to a ticket answers the same way for a real id, a made-up id and a project the person cannot see, and leaks no title`](../../../packages/server/tests/ticket-ids.test.ts) |
+| [MUS-SPEC-12-1230A](12-projects-orgs-and-tasks.md#mus-spec-12-1230a) | a PostgreSQL ticket in review shows an independent editor a review stage at its exact revision, and nobody else | [`a PostgreSQL ticket in review shows an independent editor a review stage at its exact revision, and nobody else`](../../../packages/server/tests/pg-mobile-review.test.ts) |
+| [MUS-SPEC-12-1230B](12-projects-orgs-and-tasks.md#mus-spec-12-1230b) | approving from the phone verifies exactly the revision the person saw, and a revision that moved is refused untouched | [`approving from the phone verifies exactly the revision the person saw, and a revision that moved is refused untouched`](../../../packages/server/tests/pg-mobile-review.test.ts) |
+| [MUS-SPEC-12-1230C](12-projects-orgs-and-tasks.md#mus-spec-12-1230c) | whoever did the work, a viewer and a worker credential cannot decide on the phone path either | [`whoever did the work, a viewer and a worker credential cannot decide on the phone path either`](../../../packages/server/tests/pg-mobile-review.test.ts) |
+| [MUS-SPEC-12-1230D](12-projects-orgs-and-tasks.md#mus-spec-12-1230d) | requesting changes needs a note, returns the ticket to the same assignee with the note, and repeats safely | [`requesting changes needs a note, returns the ticket to the same assignee with the note, and repeats safely`](../../../packages/server/tests/pg-mobile-review.test.ts) |
+| [MUS-SPEC-12-1230E](12-projects-orgs-and-tasks.md#mus-spec-12-1230e) | review reads answer the same for a made-up ticket and another workspace's ticket, show no one else's data, and never reach the desktop runtime for PostgreSQL projects | [`review reads answer the same for a made-up ticket and another workspace's ticket, show no one else's data, and never reach the desktop runtime for PostgreSQL projects`](../../../packages/server/tests/pg-mobile-review.test.ts) |
+| [MUS-SPEC-12-1245A](12-projects-orgs-and-tasks.md#mus-spec-12-1245a) | The card says “Not part of your role” with the note that administrators choose the organisations; there is no raw refusal and no alert. A real failure of the same read still shows its error as an alert. | [`a member refused by the role check sees the Organisations card as not part of their role, not the raw refusal`](../../../packages/agent-app/tests/orgs-card-forbidden-dom.tsx) |
+| [MUS-SPEC-12-1246A](12-projects-orgs-and-tasks.md#mus-spec-12-1246a) | Back to app and the page title sit to the right of the sidebar toggle and the back and forward buttons, as on the other full-page screens; nothing overlaps. | [`every full-page screen header with Back to app clears the sidebar toggle when the sidebar is hidden`](../../../packages/agent-app/tests/screen-topbar-clearance.test.ts) |
+| [MUS-SPEC-12-1246B](12-projects-orgs-and-tasks.md#mus-spec-12-1246b) | The maximized pane’s tabs start to the right of the sidebar toggle and the back and forward buttons; the first tab is never covered. | [`a maximized resource pane keeps its tab strip clear of the sidebar toggle when the sidebar is hidden`](../../../packages/agent-app/tests/screen-topbar-clearance.test.ts) |
+| [MUS-SPEC-12-1260A](12-projects-orgs-and-tasks.md#mus-spec-12-1260a) | The thread says an agent task that was never started is not started and what starts it; the message box says there is no run yet. | [`an agent task that was created but never started says it is waiting for Start and that a message waits for the run`](../../../packages/agent-app/tests/project-delegation-feedback.test.ts) |
+| [MUS-SPEC-12-1260B](12-projects-orgs-and-tasks.md#mus-spec-12-1260b) | The thread shows why an agent task's run could not start and what to change (set a model, then Delegate › Start). | [`an agent task whose run could not start shows why in its thread and what to change`](../../../packages/agent-app/tests/project-delegation-feedback.test.ts) |
+| [MUS-SPEC-12-1260C](12-projects-orgs-and-tasks.md#mus-spec-12-1260c) | A running or auto-dispatched agent task gets no false "not started" notice. | [`a task that is running or auto-dispatched gets no "not started" notice and keeps the mailbox note`](../../../packages/agent-app/tests/project-delegation-feedback.test.ts) |
+| [MUS-SPEC-12-1260D](12-projects-orgs-and-tasks.md#mus-spec-12-1260d) | A lead whose model is refused tells the team chat why and what to change. | [`a lead whose model is rejected tells the group chat why and what to change, never just "check the run"`](../../../packages/agent-app/tests/project-delegation-feedback.test.ts) |
+| [MUS-SPEC-12-1260E](12-projects-orgs-and-tasks.md#mus-spec-12-1260e) | A launched plan runs the specialist first, then the lead once the specialist is verified, and both finish with receipts. | [`a launched plan runs the specialist first, then the lead once the specialist is verified, and both finish with receipts`](../../../packages/agent-app/tests/project-delegation-feedback.test.ts) |
+| [MUS-SPEC-12-1260F](12-projects-orgs-and-tasks.md#mus-spec-12-1260f) | A lead task waiting for its specialists names what it waits for instead of saying nobody started it. | [`a lead task that waits for its specialists names what it waits for instead of saying nobody started it`](../../../packages/agent-app/tests/project-delegation-feedback.test.ts) |
+| [MUS-SPEC-12-1260G](12-projects-orgs-and-tasks.md#mus-spec-12-1260g) | Every team-chat turn is told to answer in its final message, so a plan-mode engine still replies and hands off. | [`every team-chat turn is told to answer in its final message, so a read-only plan-mode engine still replies and hands off`](../../../packages/agent-app/tests/project-delegation-feedback.test.ts) |
+| [MUS-SPEC-12-1266A](12-projects-orgs-and-tasks.md#mus-spec-12-1266a) | Assign & start with a model the provider refuses leaves the task failed and its thread says why and what to change. | [`Assign & start with a model the provider refuses leaves the task failed and its thread says why and what to change`](../../../packages/agent-app/tests/project-delegation-feedback.test.ts) |
+| [MUS-SPEC-12-1266B](12-projects-orgs-and-tasks.md#mus-spec-12-1266b) | Launch with a specialist whose model is refused fails that ticket with the reason and keeps the lead waiting on it. | [`Launch with a specialist whose model is refused fails that ticket with the reason and keeps the lead waiting on it`](../../../packages/agent-app/tests/project-delegation-feedback.test.ts) |
+| [MUS-SPEC-12-1267A](12-projects-orgs-and-tasks.md#mus-spec-12-1267a) | The first message of a draft inside a project with a lead goes to the lead, not to a plain run. | [`the first message of a draft inside a project with a lead goes to the lead, not to a plain run`](../../../packages/agent-app/tests/draft-project-lead-dom.tsx) |
+| [MUS-SPEC-12-1267B](12-projects-orgs-and-tasks.md#mus-spec-12-1267b) | A failed handoff to the lead keeps the message in the composer and shows the reason. | [`a failed handoff to the lead keeps the message in the composer and shows the reason`](../../../packages/agent-app/tests/draft-project-lead-dom.tsx) |
+| [MUS-SPEC-12-1267C](12-projects-orgs-and-tasks.md#mus-spec-12-1267c) | Without a lead group, outside a project, or for a slash command the first message is an ordinary send. | [`without a lead group, outside a project, or for a slash command the first message is an ordinary send`](../../../packages/agent-app/tests/draft-project-lead-dom.tsx) |
+| [MUS-SPEC-12-1260H](12-projects-orgs-and-tasks.md#mus-spec-12-1260h) | The sidebar toggle and the Back/Forward buttons are never inside the window drag region, so a real click closes the sidebar. | [`the sidebar toggle and the history buttons come after every drag strip, so the window drag cannot swallow their clicks`](../../../packages/agent-app/tests/titlebar-drag-regions.test.ts) |
 
 ### Hand-back of a plain folder
 
@@ -308,6 +366,17 @@ Boundaries:
 - Test: `packages/agent-app/tests/my-work-retry-dom.tsx::My work offers Retry after a failed read, and Retry reads again`
 - Environment: Node and linkedom: a DOM suite with the real page and a fake bridge; no server.
 - Known gaps: None known.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1244a"></a>
+#### MUS-SPEC-12-1244A: A member refused by the role check sees My work as not part of their role
+
+- Precondition: The app is connected to a hosted server and the signed-in member's role may not run organisation commands, so the server answers orgs.work with 403 "forbidden".
+- Action: Open My work, then let workspace and checkout events arrive.
+- Expected result: The page says "Not part of your role". There is no "could not be read" error and no Retry button, the organisations block stays out of the sidebar, and orgs.work is read once, not again on each event.
+- Test: `packages/agent-app/tests/my-work-forbidden-dom.tsx::a member refused by the role check sees My work as not part of their role, with no error, no Retry and no repeat reads`
+- Environment: Node and linkedom: a DOM suite with the real page and sidebar and a fake bridge that rejects with the runtime's forbidden code; no server.
+- Known gaps: The Organisations card in Settings still shows the raw refusal for a member.
 - Evidence: UNVERIFIED
 
 ### Org avatars
@@ -791,6 +860,96 @@ Boundaries:
 - Known gaps: Live accounts and packaged releases require separate testing.
 - Evidence: UNVERIFIED
 
+### Task coordination and recovery (#1081)
+
+<a id="mus-spec-12-1081f"></a>
+#### MUS-SPEC-12-1081F: Heartbeat failure
+
+- Precondition: A slow start holds a claim.
+- Action: Renewal fails with a locked database.
+- Expected result: The timer stops, the failure is shown in activity and the late start is refused.
+- Test: `packages/agent-app/tests/task-coordination.test.ts::a failing lease heartbeat is contained, surfaced, stops renewing and blocks the late start`
+- Environment: Temporary SQLite store with injected failures.
+- Known gaps: Failures are injected, not produced by a real disk or lock.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1081g"></a>
+#### MUS-SPEC-12-1081G: Shutdown during start
+
+- Precondition: A slow start is in flight.
+- Action: Dispose the scheduler and close the ledger.
+- Expected result: No timer fires or writes afterwards and nothing is reported as failed.
+- Test: `packages/agent-app/tests/task-coordination.test.ts::shutting down during a slow start stops the heartbeat and never touches the closed ledger`
+- Environment: Temporary SQLite store with injected failures.
+- Known gaps: Failures are injected, not produced by a real disk or lock.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1081h"></a>
+#### MUS-SPEC-12-1081H: Receipt error
+
+- Precondition: A run was accepted.
+- Action: The receipt write fails.
+- Expected result: The start still counts and a retry sends nothing again.
+- Test: `packages/agent-app/tests/task-coordination.test.ts::a receipt write error after the run was accepted neither fails the start nor allows a duplicate`
+- Environment: Temporary SQLite store with injected failures.
+- Known gaps: Failures are injected, not produced by a real disk or lock.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1081e"></a>
+#### MUS-SPEC-12-1081E: Independent review
+
+- Precondition: A lead repeats an identical invoice route.
+- Action: Send the request and replay it.
+- Expected result: One analyst, one reviewer and one report.
+- Test: `packages/agent-app/tests/group-delegation.test.ts::a repeated invoice handoff keeps one independent review`
+- Environment: Local service and scripted provider.
+- Known gaps: Exact routes only.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1081a"></a>
+#### MUS-SPEC-12-1081A: Shared capacity
+
+- Precondition: Two project slots are available.
+- Action: A second dispatcher takes one during admission.
+- Expected result: Only one more start is allowed.
+- Test: `packages/agent-app/tests/task-coordination.test.ts::two dispatchers sharing one ledger never exceed the project limit or start a refund check twice`
+- Environment: Temporary SQLite stores.
+- Known gaps: Local scheduling only.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1081b"></a>
+#### MUS-SPEC-12-1081B: Slow start
+
+- Precondition: A start takes longer than its lease.
+- Action: A second scheduler checks the queue.
+- Expected result: The first start remains exclusive.
+- Test: `packages/agent-app/tests/task-coordination.test.ts::a slow start keeps its claim while its dispatcher is alive, so a second dispatcher does not repeat the handoff`
+- Environment: Temporary SQLite store.
+- Known gaps: Requires a responsive event loop.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1081c"></a>
+#### MUS-SPEC-12-1081C: Takeover
+
+- Precondition: An invoice claim is abandoned before chat linkage.
+- Action: Advance time and attempt a late start during takeover.
+- Expected result: Only the replacement can link a chat.
+- Test: `packages/agent-app/tests/task-coordination.test.ts::a dispatcher that dies mid-start is recovered once after its claim expires and expired claims are cleared`
+- Environment: Synthetic clock and SQLite.
+- Known gaps: Simulated process loss.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1081d"></a>
+#### MUS-SPEC-12-1081D: Acceptance
+
+- Precondition: One start succeeds and another fails before acceptance.
+- Action: Reopen the ledger and retry.
+- Expected result: Only failed work retries until an explicit edit.
+- Test: `packages/agent-app/tests/task-coordination.test.ts::a handoff the provider already accepted is not delivered again for the same revision, but a failed start can be retried`
+- Environment: Synthetic dispatch adapter.
+- Known gaps: Cannot infer unacknowledged provider effects.
+- Evidence: UNVERIFIED
+
 <a id="mus-spec-12-1069a"></a>
 #### MUS-SPEC-12-1069A: a project specialist rejects a missed negative path and only the reviewed revision reaches the team
 
@@ -812,3 +971,546 @@ Boundaries:
 - Environment: Local test harness with controlled inputs.
 - Known gaps: Live accounts and packaged releases require separate testing.
 - Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1080a"></a>
+#### MUS-SPEC-12-1080A: a team ticket shows its owner, parallel progress and the dependency it waits on
+
+- Precondition: Tickets exist with an owner, a parallel run and a dependency.
+- Action: Open the team board.
+- Expected result: Each ticket shows its roster owner, parallel work and unmet dependencies, counting cancelled and off-page ones as the runtime does.
+- Test: `packages/agent-app/tests/team-tickets.tsx::a team ticket shows its owner, parallel progress and the dependency it waits on`
+- Environment: Local test harness with controlled inputs.
+- Known gaps: Live accounts and packaged releases require separate testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1080b"></a>
+#### MUS-SPEC-12-1080B: team ticket evidence lists documents and work products, opens the run chat and closes the board first
+
+- Precondition: A ticket has a document, an artifact and a review note, and another has nothing.
+- Action: Open the evidence and the run chat and run details links.
+- Expected result: Evidence loads only when opened, lists documents and work products, closes the board, then opens the real run chat or run details.
+- Test: `packages/agent-app/tests/team-tickets.tsx::team ticket evidence lists documents and work products, opens the run chat and closes the board first`
+- Environment: Local test harness with controlled inputs.
+- Known gaps: Live accounts and packaged releases require separate testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1080c"></a>
+#### MUS-SPEC-12-1080C: the next ticket action follows the authenticated viewer and denies when unknown
+
+- Precondition: A review ticket is open for an editor, a viewer, an unknown hosted person and the desktop owner.
+- Action: Resolve the next action for each viewer.
+- Expected result: The next action follows a server grant bound to the current account. Matching a display name cannot unlock an action.
+- Test: `packages/agent-app/tests/team-tickets.tsx::the next ticket action follows the authenticated viewer and denies when unknown`
+- Environment: Local test harness with controlled inputs.
+- Known gaps: Live accounts and packaged releases require separate testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1089a"></a>
+#### MUS-SPEC-12-1089A: unsuccessful test evidence cannot release dependent work
+
+- Precondition: A ticket awaiting verification has a dependent task.
+- Action: Submit failed, negated, incomplete and contradictory test reports, then supply a successful result.
+- Expected result: No unsuccessful report advances the ticket or its dependent. An explicit passing result with zero failures unlocks the next step.
+- Test: `packages/agent-app/tests/project-tasks.test.ts::unsuccessful test evidence cannot release dependent work`
+- Environment: Local project store and task actions with synthetic test evidence.
+- Known gaps: Checks inconsistencies in reported results. It cannot independently attest an external test execution.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1086a"></a>
+#### MUS-SPEC-12-1086A: Worker delivery
+
+- Precondition: An agent owns a ready ticket.
+- Action: Observe the chat commit and let the worker finish.
+- Expected result: A durable checkpoint precedes acceptance. The receipt follows the chat commit and completion links evidence without verifying the ticket.
+- Test: `packages/agent-app/tests/project-worker.test.ts::receipt follows send and evidence follows completion`
+- Environment: Temporary service and local model.
+- Known gaps: No remote provider.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1086b"></a>
+#### MUS-SPEC-12-1086B: Interrupted delivery
+
+- Precondition: A crash leaves a checkpoint with or without a committed message.
+- Action: Restart the service, enable dispatch and try a direct wake of the blocked ticket.
+- Expected result: Recover only matching acceptance, escalate uncertain work for inspection and never automatically repeat it.
+- Test: `packages/agent-app/tests/project-worker.test.ts::restart reconciles lost acknowledgements without replay`
+- Environment: Temporary SQLite crash images.
+- Known gaps: No machine power loss.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1086c"></a>
+#### MUS-SPEC-12-1086C: Retry limits
+
+- Precondition: The local transport reports temporary contention before acceptance.
+- Action: Tick before and after successive retry deadlines.
+- Expected result: Keep one logical request, wait at least 1, 5, 30 and 120 seconds, then block after five refusals with a recovery instruction.
+- Test: `packages/agent-app/tests/project-worker.test.ts::transient refusals back off then escalate`
+- Environment: Local service with injected contention.
+- Known gaps: No remote queue.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1086d"></a>
+#### MUS-SPEC-12-1086D: Cancellation before acceptance
+
+- Precondition: A worker is preparing a message.
+- Action: Pause dispatch or narrow its grant before acceptance.
+- Expected result: No model call or acceptance. A later retry must pass current authority and budget checks.
+- Test: `packages/agent-app/tests/project-worker.test.ts::pause or narrower access during send cancels the start`
+- Environment: Temporary service and local model.
+- Known gaps: No remote policy propagation.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1086e"></a>
+#### MUS-SPEC-12-1086E: Fair scheduling
+
+- Precondition: Three local projects have ready tickets and one dispatch is slow.
+- Action: Run scheduler rounds, then shut down and try an idle round.
+- Expected result: Every project gets a turn while the slow one runs, in-flight work counts against the global cap, and idle or disposed rounds do nothing.
+- Test: `packages/agent-app/tests/project-fairness.test.ts::a slow project does not starve other projects and shutdown or idleness cost nothing`
+- Environment: Temporary SQLite ledger.
+- Known gaps: No real CPU measurement.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1086f"></a>
+#### MUS-SPEC-12-1086F: Repeated message
+
+- Precondition: A group message is queued and the app restarts.
+- Action: Send the same text with new request ids, other agents, other chats and different wording.
+- Expected result: The same agents, chat and text are one piece of work, including after restart and replay. Different scopes, indentation and quoted values must stay distinct.
+- Test: `packages/agent-app/tests/project-efficiency.test.ts::a repeated message makes one paid turn across a restart while other scopes still run`
+- Environment: Real service with a fake local model.
+- Known gaps: Only repeats while work is pending are merged.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1086g"></a>
+#### MUS-SPEC-12-1086G: Shorter context
+
+- Precondition: A manager, reviewers and parallel checkers answer.
+- Action: Read the prompts each step receives.
+- Expected result: Identical outcomes appear once with every author named. Conflicting or negative results stay complete. A reviewer does not get the manager plan again.
+- Test: `packages/agent-app/tests/project-efficiency.test.ts::reports keep conflicting evidence but never repeat identical or inherited context`
+- Environment: Real service with a fake local model.
+- Known gaps: Prompt size is measured, not model quality.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1086h"></a>
+#### MUS-SPEC-12-1086H: Measured workflow
+
+- Precondition: A fixed invoice and coding workflow includes repeats and a negative review.
+- Action: Run it and count requests and prompt bytes.
+- Expected result: Each distinct piece of work makes one request. Metrics are written when requested.
+- Test: `packages/agent-app/tests/project-efficiency.test.ts::the representative workflow makes one request per distinct piece of work`
+- Environment: Real service with a fake local model.
+- Known gaps: Tokens are estimated from bytes.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1222a"></a>
+#### MUS-SPEC-12-1222A: untagged 50/46 request is delegated in parallel and reported once (1222 handoff)
+
+- Precondition: A desktop project has a lead agent that may assign and two specialists (document check, receiving check) reporting to it, with scripted providers.
+- Action: A member sends "We ordered 50 chairs, received 46…" without tagging anyone, then sends the same request id again.
+- Expected result: The lead is chosen automatically, starts both checks, which overlap in time and run read-only, and one joined report shows 4 outstanding and 92% received. The repeated send replays the first result and starts no agent.
+- Test: `packages/agent-app/tests/finance-delegation.test.ts::an untagged 50 ordered / 46 received message goes to the lead, runs two checks in parallel and reports one variance`
+- Environment: Real agent service and SQLite on a temporary data directory with a scripted provider; no model or network.
+- Known gaps: Scripted replies, so it proves routing, parallelism and joining, not model judgement. The desktop runtime keeps its own tickets; the PostgreSQL chain is covered by MUS-SPEC-13-1087D.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1227a"></a>
+#### MUS-SPEC-12-1227A: an untagged request reaches the top lead, fans out through two branches, and every join waits for all of its children
+
+- Precondition: CEO→CTO/CFO→lead→specialist with a scripted provider; two branches have several specialists and joins.
+- Action: Send an untagged request to the project chat.
+- Expected result: The CEO is chosen, both branches run in parallel read-only, each manager gets one Report back only after all of its children return, and the CEO answers once; repeating the request starts nothing.
+- Test: `packages/agent-app/tests/hierarchy-delegation.test.ts::an untagged request reaches the top lead, fans out through two branches, and every join waits for all of its children`
+- Environment: Real agent service and SQLite on a temporary data directory with a scripted provider; no account, model or network.
+- Known gaps: Scripted replies prove routing, parallelism and joins, not model judgement. Desktop SQLite runtime only; the hosted PostgreSQL chain does not run this group workflow.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1227b"></a>
+#### MUS-SPEC-12-1227B: a manager cannot skip a level: a CEO naming a specialist two levels down is refused and the specialist never runs
+
+- Precondition: The same tree.
+- Action: The CEO names a specialist that does not report to it.
+- Expected result: The hand-off is refused with a reason and the specialist never starts.
+- Test: `packages/agent-app/tests/hierarchy-delegation.test.ts::a manager cannot skip a level: a CEO naming a specialist two levels down is refused and the specialist never runs`
+- Environment: Real agent service and SQLite on a temporary data directory with a scripted provider; no account, model or network.
+- Known gaps: Scripted provider; SQLite runtime only.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1227c"></a>
+#### MUS-SPEC-12-1227C: equal leads, a missing top lead and a reporting loop refuse to guess and say what to do
+
+- Precondition: Teams with equal roots, a paused preferred lead, and a loop.
+- Action: Send an untagged request.
+- Expected result: The request is refused with an action (choose a lead in Project team, fix who reports to whom); no task is created and the provider is not called.
+- Test: `packages/agent-app/tests/hierarchy-delegation.test.ts::equal leads, a missing top lead and a reporting loop refuse to guess and say what to do`
+- Environment: Real agent service and SQLite on a temporary data directory with a scripted provider; no account, model or network.
+- Known gaps: The message names the screen to use; there is no UI test of that screen here.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1227d"></a>
+#### MUS-SPEC-12-1227D: with the top of the tree paused or revoked, the request is refused and the reason names who to resume
+
+- Precondition: A CEO who is paused or revoked.
+- Action: Send an untagged request.
+- Expected result: The request is refused and the reason names the held member and says to resume, restore or approve them or add an agent. Nobody else is silently chosen.
+- Test: `packages/agent-app/tests/hierarchy-delegation.test.ts::with the top of the tree paused or revoked, the request is refused and the reason names who to resume`
+- Environment: Real agent service and SQLite on a temporary data directory with a scripted provider; no account, model or network.
+- Known gaps: SQLite runtime only.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1227e"></a>
+#### MUS-SPEC-12-1227E: a lead whose assign permission was revoked cannot dispatch, and an unavailable lead model stops before any child starts
+
+- Precondition: A lead with each condition.
+- Action: Send an untagged request, or let the lead answer with a hand-off.
+- Expected result: An unavailable model is refused before anything is created and names the model and where to change it. A lead without permission is blocked with a message naming the missing permission; no child starts.
+- Test: `packages/agent-app/tests/hierarchy-delegation.test.ts::a lead whose assign permission was revoked cannot dispatch, and an unavailable lead model stops before any child starts`
+- Environment: Real agent service and SQLite on a temporary data directory with a scripted provider; no account, model or network.
+- Known gaps: Scripted model catalogue; the real provider list is not exercised.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1227f"></a>
+#### MUS-SPEC-12-1227F: every delegated task states its owner, purpose, scope, expected result, budget, revision, evidence and return destination
+
+- Precondition: A lead delegates to a specialist.
+- Action: Read the child task and its group rows.
+- Expected result: Owner, purpose (title), acceptance, read-only scope, parent, revision, evidence, attempts, dependencies and a run budget exist. The return destination is stored only in the group tables.
+- Test: `packages/agent-app/tests/hierarchy-delegation.test.ts::every delegated task states its owner, purpose, scope, expected result, budget, revision, evidence and return destination`
+- Environment: Real agent service and SQLite on a temporary data directory with a scripted provider; no account, model or network.
+- Known gaps: There is no structured expiry or expected-result field and group children carry no dependencies; these are recorded in GAPS.md, not added.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1227g"></a>
+#### MUS-SPEC-12-1227G: an unavailable, paused or silent reviewer escalates to a person and the implementer never reviews its own work
+
+- Precondition: A policy with an agent review stage.
+- Action: Submit work for review under each reviewer condition.
+- Expected result: The stage goes to a person with the reason. The task owner never reviews and no other agent is substituted.
+- Test: `packages/agent-app/tests/hierarchy-delegation.test.ts::an unavailable, paused or silent reviewer escalates to a person and the implementer never reviews its own work`
+- Environment: Real agent service and SQLite on a temporary data directory with a scripted provider; no account, model or network.
+- Known gaps: Scripted reviewer replies.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1227h"></a>
+#### MUS-SPEC-12-1227H: a verdict is applied once: a repeated decision is refused, and an approval of work edited during review is not accepted
+
+- Precondition: An agent review is in flight.
+- Action: Decide twice; edit the task during the review and then approve.
+- Expected result: The second decision is refused. A verdict for an older revision is not applied; the stage goes to a person with a message naming both revisions.
+- Test: `packages/agent-app/tests/hierarchy-delegation.test.ts::a verdict is applied once: a repeated decision is refused, and an approval of work edited during review is not accepted`
+- Environment: Real agent service and SQLite on a temporary data directory with a scripted provider; no account, model or network.
+- Known gaps: There is no UI for “send back for new review”.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1227i"></a>
+#### MUS-SPEC-12-1227I: when the project budget is spent, a new request is refused with what to change, and a manager waiting on a gated report is told instead of left hanging
+
+- Precondition: A 1,000-token monthly budget and a delegation in flight.
+- Action: Let spend pass the budget, then send another request.
+- Expected result: Running work finishes, the gated report does not start, the person sees a blocked reply naming the budget, and a new request is refused with “Raise the budget”.
+- Test: `packages/agent-app/tests/hierarchy-delegation.test.ts::when the project budget is spent, a new request is refused with what to change, and a manager waiting on a gated report is told instead of left hanging`
+- Environment: Real agent service and SQLite on a temporary data directory with a scripted provider; no account, model or network.
+- Known gaps: Spend is read from the turn ledger, written after a run settles, so a child can start inside that short lag; the stop is bounded, not instant.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1227j"></a>
+#### MUS-SPEC-12-1227J: a specialist whose model is unavailable is refused at hand-off and the manager reports the blocker to the next level
+
+- Precondition: A lead delegates to an unavailable specialist and an available one.
+- Action: Run the delegation.
+- Expected result: The unavailable specialist never runs; the lead gets one Report back naming it and the working specialist’s result.
+- Test: `packages/agent-app/tests/hierarchy-delegation.test.ts::a specialist whose model is unavailable is refused at hand-off and the manager reports the blocker to the next level`
+- Environment: Real agent service and SQLite on a temporary data directory with a scripted provider; no account, model or network.
+- Known gaps: Only budget and “choose a model” refusals are converted; other start failures keep the existing three-strikes breaker.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1227k"></a>
+#### MUS-SPEC-12-1227K: an agent that proposes a hire cannot widen access: the hire holds the proposer’s permission ceiling and folders, and a revision keeps them
+
+- Precondition: A proposer with a read-only ceiling and one folder.
+- Action: Propose a hire, then revise the proposal.
+- Expected result: The hire has the same ceiling and folders.
+- Test: `packages/agent-app/tests/hierarchy-delegation.test.ts::an agent that proposes a hire cannot widen access: the hire holds the proposer’s permission ceiling and folders, and a revision keeps them`
+- Environment: Real agent service and SQLite on a temporary data directory with a scripted provider; no account, model or network.
+- Known gaps: The proposer’s containment setting is not copied (recorded in GAPS.md).
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1227l"></a>
+#### MUS-SPEC-12-1227L: two specialists citing the same source with different numbers stay separate and named; identical findings are stated once with every author
+
+- Precondition: Four specialists; two disagree and two agree.
+- Action: Run the delegation.
+- Expected result: The Report back lists each disagreeing specialist separately with their own text; identical findings are stated once with all authors.
+- Test: `packages/agent-app/tests/hierarchy-delegation.test.ts::two specialists citing the same source with different numbers stay separate and named; identical findings are stated once with every author`
+- Environment: Real agent service and SQLite on a temporary data directory with a scripted provider; no account, model or network.
+- Known gaps: The runtime preserves text and authors; it does not judge which number is right.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1228a"></a>
+#### MUS-SPEC-12-1228A: one ticket keeps one id and one number on every read, through edits and request replays
+
+- Precondition: A hosted project on PostgreSQL with two tickets; a viewer on an API token.
+- Action: Edit a ticket, send the same edit request again, then read it by get, list, work and activity, as the admin and as the viewer.
+- Expected result: The id and number never change; the replay makes no second revision; activity entries point at the same id.
+- Test: `packages/server/tests/ticket-ids.test.ts::one ticket keeps one id and one number on every read, through edits and request replays`
+- Environment: Real server command dispatcher, accounts and grants on a real temporary PostgreSQL cluster; the agent runtime is a stub and nothing is sent.
+- Known gaps: The surfaces covered are the server's reads. Chat-thread links and the desktop board are not driven here.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1228b"></a>
+#### MUS-SPEC-12-1228B: the human ticket key is the project prefix and the stable number, and finishing work never renumbers
+
+- Precondition: A hosted project named Fixture with three tickets.
+- Action: Finish one ticket, then add another and list all.
+- Expected result: Keys read FIX-1 to FIX-4 in order and no number moves when work finishes.
+- Test: `packages/server/tests/ticket-ids.test.ts::the human ticket key is the project prefix and the stable number, and finishing work never renumbers`
+- Environment: Real server command dispatcher, accounts and grants on a real temporary PostgreSQL cluster; the agent runtime is a stub and nothing is sent.
+- Known gaps: Deleting a ticket is not available on the hosted chain, so number reuse after a delete is not exercised. The server returns seq; each client builds the key.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1228c"></a>
+#### MUS-SPEC-12-1228C: a deep link to a ticket answers the same way for a real id, a made-up id and a project the person cannot see, and leaks no title
+
+- Precondition: Two hosted projects; a member of one only, then removed from it.
+- Action: Open tickets and read list, activity and work by id: real, made-up, in another project, in an unknown project, after removal.
+- Expected result: Every case the person may not see returns one refusal, inside the workspace a foreign id looks like a missing one, and no refusal carries a title.
+- Test: `packages/server/tests/ticket-ids.test.ts::a deep link to a ticket answers the same way for a real id, a made-up id and a project the person cannot see, and leaks no title`
+- Environment: Real server command dispatcher, accounts and grants on a real temporary PostgreSQL cluster; the agent runtime is a stub and nothing is sent.
+- Known gaps: Covers the API. In-flight revocation during a request and cross-tool isolation are tracked under the RBAC items.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1230a"></a>
+#### MUS-SPEC-12-1230A: a PostgreSQL ticket in review shows an independent editor a review stage at its exact revision, and nobody else
+
+- Precondition: A hosted project on PostgreSQL task storage; a ticket worked by one person and handed in for review with evidence; an independent editor, the creator, the worker and a viewer.
+- Action: Read project.gov.task, project.gov.summary and paperclip.task as each person.
+- Expected result: Only a person who did not do the work and can write is shown an awaiting review stage that names the revision; it is in their review list; the evidence is the current generation of notes; the worker and a viewer get no stage and an empty list.
+- Test: `packages/server/tests/pg-mobile-review.test.ts::a PostgreSQL ticket in review shows an independent editor a review stage at its exact revision, and nobody else`
+- Environment: Real server command dispatcher, accounts and grants on a real temporary PostgreSQL cluster; the agent runtime is a stub and nothing is sent.
+- Known gaps: Server side only; the phone screen is covered by 23-1230A. No real phone, push or desktop board was used. The approver is always "a person"; agent reviewers and multi-stage policies do not exist on the hosted chain.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1230b"></a>
+#### MUS-SPEC-12-1230B: approving from the phone verifies exactly the revision the person saw, and a revision that moved is refused untouched
+
+- Precondition: A ticket in review at revision N.
+- Action: Approve at N-1, with an unconfirmed note, and with a good note at N; approve again.
+- Expected result: An older revision is a 409 and an unconfirmed note a 400 with the ticket unchanged; the good decision verifies once at N+1 with the reviewer note; repeating it makes no second revision.
+- Test: `packages/server/tests/pg-mobile-review.test.ts::approving from the phone verifies exactly the revision the person saw, and a revision that moved is refused untouched`
+- Environment: Real server command dispatcher, accounts and grants on a real temporary PostgreSQL cluster; the agent runtime is a stub and nothing is sent.
+- Known gaps: Server side only; the phone screen is covered by 23-1230A. No real phone, push or desktop board was used. The approver is always "a person"; agent reviewers and multi-stage policies do not exist on the hosted chain.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1230c"></a>
+#### MUS-SPEC-12-1230C: whoever did the work, a viewer and a worker credential cannot decide on the phone path either
+
+- Precondition: A ticket in review.
+- Action: Approve and request changes as the person who did the work, as a viewer and with an API token.
+- Expected result: Every attempt is a 403 and the ticket keeps its state and revision.
+- Test: `packages/server/tests/pg-mobile-review.test.ts::whoever did the work, a viewer and a worker credential cannot decide on the phone path either`
+- Environment: Real server command dispatcher, accounts and grants on a real temporary PostgreSQL cluster; the agent runtime is a stub and nothing is sent.
+- Known gaps: Server side only; the phone screen is covered by 23-1230A. No real phone, push or desktop board was used. The approver is always "a person"; agent reviewers and multi-stage policies do not exist on the hosted chain.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1230d"></a>
+#### MUS-SPEC-12-1230D: requesting changes needs a note, returns the ticket to the same assignee with the note, and repeats safely
+
+- Precondition: A ticket in review.
+- Action: Request changes with a blank note, then with a note twice; the assignee works again.
+- Expected result: Blank is a 400; the note sends the ticket back with one new revision and the same assignee; the repeat answers the same; the next review shows round 1 and only the new evidence.
+- Test: `packages/server/tests/pg-mobile-review.test.ts::requesting changes needs a note, returns the ticket to the same assignee with the note, and repeats safely`
+- Environment: Real server command dispatcher, accounts and grants on a real temporary PostgreSQL cluster; the agent runtime is a stub and nothing is sent.
+- Known gaps: Server side only; the phone screen is covered by 23-1230A. No real phone, push or desktop board was used. The approver is always "a person"; agent reviewers and multi-stage policies do not exist on the hosted chain.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1230e"></a>
+#### MUS-SPEC-12-1230E: review reads answer the same for a made-up ticket and another workspace's ticket, show no one else's data, and never reach the desktop runtime for PostgreSQL projects
+
+- Precondition: Two hosted projects and a ticket titled with a marker in the other one; a project the server does not own.
+- Action: Read and decide on a made-up id, on the other project's ticket id, on a project the person was not given, and on an unowned project.
+- Expected result: Foreign and made-up ids are one 404 with no title; an ungranted project is a 403; an unowned project reaches the desktop runtime as before.
+- Test: `packages/server/tests/pg-mobile-review.test.ts::review reads answer the same for a made-up ticket and another workspace's ticket, show no one else's data, and never reach the desktop runtime for PostgreSQL projects`
+- Environment: Real server command dispatcher, accounts and grants on a real temporary PostgreSQL cluster; the agent runtime is a stub and nothing is sent.
+- Known gaps: Server side only; the phone screen is covered by 23-1230A. No real phone, push or desktop board was used. The approver is always "a person"; agent reviewers and multi-stage policies do not exist on the hosted chain.
+- Evidence: UNVERIFIED
+
+### Fixes from the handoff review (1245)
+
+<a id="mus-spec-12-1245a"></a>
+#### MUS-SPEC-12-1245A: A member refused by the role check sees the Organisations card as not part of their role
+
+- Precondition: The app is connected to a hosted server and the signed-in member’s role may not run organisation commands, so the server answers orgs.list with 403 “forbidden”.
+- Action: Open Settings and its Organisations card.
+- Expected result: The card says “Not part of your role” with the note that administrators choose the organisations; there is no raw refusal and no alert. A real failure of the same read still shows its error as an alert.
+- Test: `packages/agent-app/tests/orgs-card-forbidden-dom.tsx::a member refused by the role check sees the Organisations card as not part of their role, not the raw refusal`
+- Environment: Node and linkedom: the real card and a fake bridge that rejects with the runtime’s forbidden code; no server.
+- Known gaps: None.
+- Evidence: local; cd packages/agent-app && tests/orgs-card-forbidden-dom.tsx (linkedom suite, esbuild bundle via a one-suite runner); exit 0; 2 passed, 0 failed, 0 skipped; commit 202ce256ccb9f27c2efa0f6522dbbbdf649dd868
+
+### Fixes from the pilot UI check (1246)
+
+<a id="mus-spec-12-1246a"></a>
+#### MUS-SPEC-12-1246A: The Projects page header stays clear of the sidebar toggle and the back and forward buttons when the sidebar is hidden
+
+- Precondition: The sidebar is hidden and the Projects page is open.
+- Action: Look at the page header at any window width.
+- Expected result: Back to app and the page title sit to the right of the sidebar toggle and the back and forward buttons, as on the other full-page screens; nothing overlaps.
+- Test: `packages/agent-app/tests/screen-topbar-clearance.test.ts::every full-page screen header with Back to app clears the sidebar toggle when the sidebar is hidden`
+- Environment: Node test over the renderer sources: every full-page screen header that carries Back to app has a hidden-sidebar clearance rule.
+- Known gaps: Pixel placement was confirmed in the isolated app at 390px and 1280px.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/screen-topbar-clearance.test.ts; exit 0; 2 passed, 0 failed, 0 skipped; commit 786e73e141f64c51b051b19081de0135a216a182
+
+<a id="mus-spec-12-1246b"></a>
+#### MUS-SPEC-12-1246B: A maximized resource pane keeps its tab strip clear of the sidebar toggle when the sidebar is hidden
+
+- Precondition: The sidebar is hidden and a resource pane tab (for example the Browser) is maximized over the chat.
+- Action: Look at the pane's tab strip.
+- Expected result: The maximized pane’s tabs start to the right of the sidebar toggle and the back and forward buttons; the first tab is never covered.
+- Test: `packages/agent-app/tests/screen-topbar-clearance.test.ts::a maximized resource pane keeps its tab strip clear of the sidebar toggle when the sidebar is hidden`
+- Environment: Node test over the renderer styles.
+- Known gaps: Pixel placement was confirmed in the isolated app at 1280px.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/screen-topbar-clearance.test.ts; exit 0; 2 passed, 0 failed, 0 skipped; commit 786e73e141f64c51b051b19081de0135a216a182
+
+<a id="mus-spec-12-1260a"></a>
+#### MUS-SPEC-12-1260A: A Project task assigned to an agent that was never started says so, and says what starts it
+
+- Precondition: A Project has an agent on its Roster and auto-dispatch is off (the default). A task owned by that agent was made with Create task, so no run exists.
+- Action: Open the task.
+- Expected result: The thread shows a notice that the task is not started and that nothing runs it until Delegate › Start is pressed or auto-dispatch is turned on. The message box does not claim a message was delivered to a run; it says there is no run yet and the message is held until the agent starts.
+- Test: `packages/agent-app/tests/project-delegation-feedback.test.ts::an agent task that was created but never started says it is waiting for Start and that a message waits for the run`
+- Environment: Node test over LocalWorkspace.detail with a fake command bridge.
+- Known gaps: The live app run (create, Delegate › Start, failure notice) is recorded in ~/.muster-work/review/h1222-work/36-projects/REPORT.md.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/project-delegation-feedback.test.ts; exit 0; 3 passed, 0 failed, 0 skipped; commit b6aa24b2cc6c627f733f84e338042069886d23bb
+
+<a id="mus-spec-12-1260b"></a>
+#### MUS-SPEC-12-1260B: An agent task whose run could not start shows the reason in its thread and what to change
+
+- Precondition: An agent task was started and its run failed straight away, for example because the agent's model is refused for the account (HTTP 403 "not allowed for this API key"). The task is Blocked.
+- Action: Open the task.
+- Expected result: The thread shows a notice naming the agent and quoting the provider's reason. For a model or sign-in reason it says to set a model that works for that agent in the Roster and press Delegate › Start; for any other reason it says to open the run chat and press Delegate › Start to try again.
+- Test: `packages/agent-app/tests/project-delegation-feedback.test.ts::an agent task whose run could not start shows why in its thread and what to change`
+- Environment: Node test over LocalWorkspace.detail with a failed attempt and a run error.
+- Known gaps: The live app run (create, Delegate › Start, failure notice) is recorded in ~/.muster-work/review/h1222-work/36-projects/REPORT.md.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/project-delegation-feedback.test.ts; exit 0; 3 passed, 0 failed, 0 skipped; commit b6aa24b2cc6c627f733f84e338042069886d23bb
+
+<a id="mus-spec-12-1260c"></a>
+#### MUS-SPEC-12-1260C: A running agent task, or one waiting for auto-dispatch, gets no false "not started" notice
+
+- Precondition: One agent task has a live run. Another has no run while auto-dispatch is on.
+- Action: Open each task.
+- Expected result: The running task shows no delegation notice and keeps the note that messages go into the run's next turn. The waiting task says it is waiting for auto-dispatch and never says it was not started.
+- Test: `packages/agent-app/tests/project-delegation-feedback.test.ts::a task that is running or auto-dispatched gets no "not started" notice and keeps the mailbox note`
+- Environment: Node test over LocalWorkspace.detail.
+- Known gaps: The live app run (create, Delegate › Start, failure notice) is recorded in ~/.muster-work/review/h1222-work/36-projects/REPORT.md.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/project-delegation-feedback.test.ts; exit 0; 3 passed, 0 failed, 0 skipped; commit b6aa24b2cc6c627f733f84e338042069886d23bb
+
+<a id="mus-spec-12-1260d"></a>
+#### MUS-SPEC-12-1260D: A lead whose model is refused tells the team chat why and what to change
+
+- Precondition: A project lead agent has no runner model, so the default model is used and the provider refuses it (HTTP 403 "not allowed for this API key"). A person messages the lead in the project conversation.
+- Action: Send a message with no one tagged (automatic routing to the lead).
+- Expected result: The lead's reply in the conversation says it could not complete the request, quotes the provider's reason without the request URL or id, and says to set a model that works for that agent in the Roster (Runner and model), then send the message again. It never says only "check the run".
+- Test: `packages/agent-app/tests/project-delegation-feedback.test.ts::a lead whose model is rejected tells the group chat why and what to change, never just "check the run"`
+- Environment: Node test over the project team harness with a refused runner.
+- Known gaps: The live app run is recorded in ~/.muster-work/review/h1222-work/36-projects/REPORT.md.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/project-delegation-feedback.test.ts; exit 0; 7 passed, 0 failed, 0 skipped; commit 7c94fc6ba4525de85624f7a834bfdc6654864617
+
+<a id="mus-spec-12-1260e"></a>
+#### MUS-SPEC-12-1260E: A launched plan runs the specialist first, then the lead once the specialist is verified, and both finish with receipts
+
+- Precondition: A project has a launched plan: a specialist child task and a lead parent task that depends on it.
+- Action: Launch the plan (project.team.launch), then verify the specialist's task.
+- Expected result: The specialist runs first and finishes with a receipt. The lead does not start until the specialist is verified; once it is, the lead runs and finishes with a receipt.
+- Test: `packages/agent-app/tests/project-delegation-feedback.test.ts::a launched plan runs the specialist first, then the lead once the specialist is verified, and both finish with receipts`
+- Environment: Node test over the project team harness.
+- Known gaps: The live app run is recorded in ~/.muster-work/review/h1222-work/36-projects/REPORT.md.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/project-delegation-feedback.test.ts; exit 0; 7 passed, 0 failed, 0 skipped; commit 7c94fc6ba4525de85624f7a834bfdc6654864617
+
+<a id="mus-spec-12-1260f"></a>
+#### MUS-SPEC-12-1260F: A lead task waiting for its specialists names what it waits for instead of saying nobody started it
+
+- Precondition: A lead task depends on a specialist task that is implemented but not yet verified, and the lead has no run.
+- Action: Open the lead task.
+- Expected result: The thread says the lead is waiting for the named specialist task to be verified before it starts. It does not say that nobody started it.
+- Test: `packages/agent-app/tests/project-delegation-feedback.test.ts::a lead task that waits for its specialists names what it waits for instead of saying nobody started it`
+- Environment: Node test over LocalWorkspace.detail.
+- Known gaps: The live app run is recorded in ~/.muster-work/review/h1222-work/36-projects/REPORT.md.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/project-delegation-feedback.test.ts; exit 0; 7 passed, 0 failed, 0 skipped; commit 7c94fc6ba4525de85624f7a834bfdc6654864617
+
+<a id="mus-spec-12-1260g"></a>
+#### MUS-SPEC-12-1260G: Every team-chat turn is told to answer in its final message, so a plan-mode engine still replies and hands off
+
+- Precondition: A team chat where a lead hands work to a specialist and the engine's lane maps read-only to plan mode.
+- Action: Build the prompt for each kind of team-chat turn (lead, specialist, report back).
+- Expected result: Every prompt says to write the answer as the final message and not to write a plan file or wait for plan approval, so the turn replies and hands off instead of drafting a plan.
+- Test: `packages/agent-app/tests/project-delegation-feedback.test.ts::every team-chat turn is told to answer in its final message, so a read-only plan-mode engine still replies and hands off`
+- Environment: Node test over the group prompt builder and the team harness.
+- Known gaps: The live app run is recorded in ~/.muster-work/review/h1222-work/36-projects/REPORT.md.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/project-delegation-feedback.test.ts; exit 0; 7 passed, 0 failed, 0 skipped; commit 7c94fc6ba4525de85624f7a834bfdc6654864617
+
+<a id="mus-spec-12-1260h"></a>
+#### MUS-SPEC-12-1260H: The sidebar toggle and the Back/Forward buttons are never inside the window drag region, so a real click closes the sidebar
+
+- Precondition: The signed macOS app with the left sidebar open. Electron builds the window's draggable region from every -webkit-app-region box in tree order, where the last box wins.
+- Action: Click "Hide left sidebar" (or Back) in the top bar. The same applies to "Show left sidebar" and Forward on screens whose top bar is a drag area (Projects, Settings) while the sidebar is hidden.
+- Expected result: The click reaches the button: the sidebar closes. The toggle and the history buttons come after every drag strip in the DOM so their no-drag area is never covered by the sidebar's, the chat header's or a top bar's drag strip.
+- Test: `packages/agent-app/tests/titlebar-drag-regions.test.ts::the sidebar toggle and the history buttons come after every drag strip, so the window drag cannot swallow their clicks`
+- Environment: Node source-order test over App.tsx. The real-window click cannot be sent through CDP, which ignores drag regions.
+- Known gaps: The live app run is recorded in ~/.muster-work/review/h1222-work/36-projects/REPORT.md.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/titlebar-drag-regions.test.ts; exit 0; 1 passed, 0 failed, 0 skipped; commit 7c94fc6ba4525de85624f7a834bfdc6654864617
+
+<a id="mus-spec-12-1266a"></a>
+#### MUS-SPEC-12-1266A: Assign & start with a model the provider refuses leaves the task failed and its thread says why and what to change
+
+- Precondition: A Roster agent whose model the provider refuses (403, not allowed for this API key).
+- Action: Create a task with Assign & start (paperclip.task.create with start) and let the run fail. Open the task.
+- Expected result: The task is failed, never silent. Its thread says the agent could not finish and quotes the reason without request ids or addresses, then says to set a model that works in the Roster.
+- Test: `packages/agent-app/tests/project-delegation-feedback.test.ts::Assign & start with a model the provider refuses leaves the task failed and its thread says why and what to change`
+- Environment: Node test over the real service with a scripted provider that refuses the model.
+- Known gaps: The Assign & start sheet itself is not driven; its toast reads the same startError field.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/project-delegation-feedback.test.ts; exit 0; 9 passed, 0 failed, 0 skipped; commit b6a74adcd9b31032484737fa73bea17f30c3877a
+
+<a id="mus-spec-12-1266b"></a>
+#### MUS-SPEC-12-1266B: Launch with a specialist whose model is refused fails that ticket with the reason and keeps the lead waiting on it
+
+- Precondition: A launched plan: a lead with one specialist whose model the provider refuses.
+- Action: Launch the plan and let the specialist run fail. Open the specialist ticket and the lead ticket.
+- Expected result: The specialist ticket is failed and its thread names the reason and the fix. The lead ticket stays todo and says it waits for the specialist ticket.
+- Test: `packages/agent-app/tests/project-delegation-feedback.test.ts::Launch with a specialist whose model is refused fails that ticket with the reason and keeps the lead waiting on it`
+- Environment: Node test over the real service with a scripted provider that refuses the model.
+- Known gaps: The Launch button is not driven; it calls project.team.launch.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/project-delegation-feedback.test.ts; exit 0; 9 passed, 0 failed, 0 skipped; commit b6a74adcd9b31032484737fa73bea17f30c3877a
+
+<a id="mus-spec-12-1267a"></a>
+#### MUS-SPEC-12-1267A: The first message of a draft inside a project with a lead goes to the lead, not to a plain run
+
+- Precondition: A New chat draft aimed at a project whose chat has a lead agent group.
+- Action: Type a message and send it.
+- Expected result: The runtime receives one team message for the new chat with no named recipient, so the lead takes it. No plain single-agent run is started, and the text leaves the composer.
+- Test: `packages/agent-app/tests/draft-project-lead-dom.tsx::the first message of a draft inside a project with a lead goes to the lead, not to a plain run`
+- Environment: Renderer DOM suite over the real store and draft module with a stubbed bridge.
+- Known gaps: The lead lookup and team message are stubbed; their runtime behaviour is covered by 12-1260D.
+- Evidence: local; cd packages/agent-app && tests/draft-project-lead-dom.tsx (esbuild bundle run under linkedom); exit 0; 3 passed, 0 failed, 0 skipped; commit b6a74adcd9b31032484737fa73bea17f30c3877a
+
+<a id="mus-spec-12-1267b"></a>
+#### MUS-SPEC-12-1267B: A failed handoff to the lead keeps the message in the composer and shows the reason
+
+- Precondition: The same draft, and the team message is refused (the lead is paused).
+- Action: Send the first message.
+- Expected result: No plain run starts in its place. The text stays in the new chat's composer and the refusal reason is shown as a notice.
+- Test: `packages/agent-app/tests/draft-project-lead-dom.tsx::a failed handoff to the lead keeps the message in the composer and shows the reason`
+- Environment: Renderer DOM suite with a stubbed bridge.
+- Known gaps: None.
+- Evidence: local; cd packages/agent-app && tests/draft-project-lead-dom.tsx (esbuild bundle run under linkedom); exit 0; 3 passed, 0 failed, 0 skipped; commit b6a74adcd9b31032484737fa73bea17f30c3877a
+
+<a id="mus-spec-12-1267c"></a>
+#### MUS-SPEC-12-1267C: Without a lead group, outside a project, or for a slash command the first message is an ordinary send
+
+- Precondition: A draft with no lead group, a draft outside any project, and a draft starting with a slash.
+- Action: Send each.
+- Expected result: Each is one ordinary chat.send and no team message.
+- Test: `packages/agent-app/tests/draft-project-lead-dom.tsx::without a lead group, outside a project, or for a slash command the first message is an ordinary send`
+- Environment: Renderer DOM suite with a stubbed bridge.
+- Known gaps: None.
+- Evidence: local; cd packages/agent-app && tests/draft-project-lead-dom.tsx (esbuild bundle run under linkedom); exit 0; 3 passed, 0 failed, 0 skipped; commit b6a74adcd9b31032484737fa73bea17f30c3877a

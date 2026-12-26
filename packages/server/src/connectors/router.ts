@@ -12,6 +12,8 @@ export function matches(match: RouteMatch, message: InboundMessage): boolean {
   if (match.thread !== undefined && (c.threadId ?? '') !== match.thread) return false;
   if (match.mention !== undefined && match.mention !== message.mentioned) return false;
   if (match.keyword !== undefined && !message.text.toLowerCase().includes(match.keyword.toLowerCase())) return false;
+  // A bot is admitted only by a rule that names bots; the connector's default route never admits one.
+  if (message.bot && match.bots !== true) return false;
   const role = match.senderRole ?? 'internal';
   if (role === 'internal' && message.guest) return false;
   if (role === 'guest' && !message.guest) return false;
@@ -28,7 +30,7 @@ export function route(connector: ConnectorRecord, rules: readonly RoutingRuleRec
   for (const rule of [...rules].sort((a, b) => a.priority - b.priority || a.createdAt.localeCompare(b.createdAt))) if (matches(rule.match, message)) return { action: rule.action, ruleId: rule.id };
   // The fallback never admits guests: a guest needs an explicit senderRole guest|any rule.
   const fallback = defaultRoute(connector);
-  return fallback && !message.guest ? { action: fallback, ruleId: null } : null;
+  return fallback && !message.guest && !message.bot ? { action: fallback, ruleId: null } : null;
 }
 
 /** Parses CLI --match "channel=#support,mention=true,keyword=bug,dm=false,sender=any". */
@@ -43,8 +45,9 @@ export function parseMatch(text: string | undefined): RouteMatch {
     else if (key === 'mention') match.mention = bool(v);
     else if (key === 'keyword') match.keyword = v;
     else if (key === 'thread') match.thread = v;
+    else if (key === 'bots') match.bots = bool(v);
     else if (key === 'sender' || key === 'senderRole') { if (!['internal', 'guest', 'any'].includes(v)) throw new Error('sender must be internal, guest or any.'); match.senderRole = v as RouteMatch['senderRole']; }
-    else throw new Error(`Unknown match key "${key}". Use channel, dm, mention, keyword, thread or sender.`);
+    else throw new Error(`Unknown match key "${key}". Use channel, dm, mention, keyword, thread, bots or sender.`);
   }
   return match;
 }

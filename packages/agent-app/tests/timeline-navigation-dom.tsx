@@ -24,7 +24,7 @@ const {TimelineNavigation}=await import('../src/renderer/components/TimelineNavi
 const {summarizeTurns}=await import('../src/renderer/components/timeline-navigation-model');
 const rows=Array.from({length:80},(_,index)=>({id:(index%2?'a':'u')+Math.floor(index/2),chatId:'one',kind:index%2?'assistant' as const:'user' as const,text:(index%2?'Answer ':'Request ')+Math.floor(index/2),createdAt:'2026-09-19T10:00:00Z'}));
 const errors:unknown[]=[];const root=createRoot(document.getElementById('root')!,{onUncaughtError:error=>errors.push(error)});
-const render=async(items:TimelineItem[]=rows,key='one')=>{root.render(<Timeline key={key} chatId={key} items={items}/>);await delay(70);assert.deepEqual(errors,[]);};
+const render=async(items:TimelineItem[]=rows,key='one')=>{root.render(<Timeline key={key} chatId={key} items={items}/>);await delay(70);assert.equal(errors.length,0,String(errors[0]??''));};
 await render();
 let timeline=document.querySelector('.timeline') as HTMLElement;
 assert.ok(document.querySelector('nav[aria-label="Conversation turns"]'));
@@ -40,7 +40,7 @@ tick.dispatchEvent(new window.Event('mouseout',{bubbles:true}));await delay(10);
 key(tick,'Home');await delay(20);
 assert.equal(document.activeElement?.getAttribute('aria-label'),'Turn 1: Request 0');
 assert.match(document.querySelector('[role="tooltip"]')?.textContent??'',/Answer 0/);
-key(document.activeElement!,'Escape');await delay(10);assert.equal(document.querySelector('[role="tooltip"]'),null);
+key(document.activeElement!,'Escape');await delay(10);assert.equal(!!document.querySelector('[role="tooltip"]'),false);
 const readingAnchor=()=>{
   const row=Array.from(document.querySelectorAll<HTMLElement>('.timeline-row')).find(row=>Number(/translateY\(([-\d.]+)px\)/.exec(row.style.transform)?.[1])+row.offsetHeight>timeline.scrollTop)!;
   return {id:row.dataset.itemId,offset:timeline.scrollTop-Number(/translateY\(([-\d.]+)px\)/.exec(row.style.transform)?.[1])};
@@ -106,7 +106,7 @@ const click=(node:Element|null)=>{assert.ok(node,'clickable element');(node as H
 const thinking=(text:string,status='running')=>[{id:'ru',chatId:'think',kind:'user' as const,text:'Think',createdAt:at(0)},{id:'rr',chatId:'think',kind:'reasoning' as const,status,text,createdAt:at(1)}];
 await render(thinking(''),'think');
 assert.equal(document.querySelector('.reasoning-row.is-empty')?.textContent,'Thinking');
-assert.equal(document.querySelector('.reasoning-trigger'),null,'nothing to open, so no expander');
+assert.equal(!!document.querySelector('.reasoning-trigger'),false,'nothing to open, so no expander');
 await render(thinking('**Plan** first step'),'think');
 const trigger=document.querySelector('.reasoning-trigger');
 assert.equal(trigger?.getAttribute('aria-expanded'),'false');
@@ -142,7 +142,7 @@ await render(edits,'edits');await delay(80);
 const rowsFor=()=>Array.from(document.querySelectorAll('.turn-files .edited-file-row'));
 assert.deepEqual(rowsFor().map(row=>row.querySelector('.tool-row-text')?.textContent),['Edited app.ts','Created notes.md'],'one row per file, outside the work group');
 assert.deepEqual(rowsFor().map(row=>row.querySelector('.diff-stat')?.getAttribute('aria-label')),['2 lines added, 1 removed','2 lines added, 0 removed'],'"- one" in a new markdown file is an addition');
-assert.equal(document.querySelector('.turn-files-pill'),null,'the latest turn\'s pill floats above the composer instead');
+assert.equal(!!document.querySelector('.turn-files-pill'),false,'the latest turn\'s pill floats above the composer instead');
 const appRows=()=>rowsFor()[0].querySelectorAll('.fde .inline-diff-row');
 // A file the turn created is whole in its own patch (MUS-SPEC-08-781G): it is not read, so only the updated file is.
 assert.deepEqual(reads.sort(),['src/app.ts'],'the latest turn opens an updated file from disk and a created file from its own patch');
@@ -154,8 +154,8 @@ assert.equal(removed?.querySelector('.fde-num')?.textContent,'6','a removed line
 assert.equal((removed?.nextElementSibling as HTMLElement|null)?.dataset.line,'6','and sits right above the line that replaced it');
 const transcriptText=document.querySelector('.turn-files')?.textContent??'';
 assert.ok(!transcriptText.includes('@@'),'no hunk headers in the transcript');
-assert.equal(document.querySelector('.turn-files .md-code-lang'),null,'no "diff" language label');
-assert.equal(document.querySelector('.turn-files .fde-hunk-actions'),null,'without a review baseline there are no Keep/Undo controls at all');
+assert.equal(!!document.querySelector('.turn-files .md-code-lang'),false,'no "diff" language label');
+assert.equal(!!document.querySelector('.turn-files .fde-hunk-actions'),false,'without a review baseline there are no Keep/Undo controls at all');
 // "Inline diff length": Changes with context folds unchanged code into expandable rows.
 const stored=new Map<string,string>();(globalThis as any).localStorage={getItem:(key:string)=>stored.get(key)??null,setItem:(key:string,value:string)=>{stored.set(key,value);},removeItem:(key:string)=>{stored.delete(key);}};
 const preferences=readGlobalDiffPreferences();
@@ -190,10 +190,15 @@ assert.equal(appActions().length,2,'each pending change block has Keep/Undo');
 assert.ok(rowsFor()[0].querySelector('.fde-head.is-actions'),'and the file has Keep all / Undo all');
 marks=[{runId:'r1',path:'src/app.ts',hunkId:'*',state:'kept',at:at(30)}];await refreshRunMarks('r1');await delay(80);
 assert.equal(appActions().length,0,'once every hunk is kept the Keep/Undo pills disappear');
-assert.equal(rowsFor()[0].querySelector('.fde-head.is-actions'),null);
+assert.equal(!!rowsFor()[0].querySelector('.fde-head.is-actions'),false);
 assert.equal(rowsFor()[0].querySelectorAll('.fde .inline-diff-row.is-add,.fde .inline-diff-row.is-del').length,0,'and the rows return to normal tint');
 assert.equal(rowsFor()[0].querySelectorAll('.fde .inline-diff-row').length,40,'the whole file still shows');
 // An older turn shows its own pill; a following turn makes this one "not latest".
 await render([...edits,{id:'eu2',chatId:'edits',kind:'user' as const,text:'Thanks',createdAt:at(20)},{id:'ea2',chatId:'edits',kind:'assistant' as const,text:'Sure.',createdAt:at(21)}],'edits');await delay(40);
 assert.equal(document.querySelector('.turn-files-pill')?.textContent,'2 files changed+4-1','every earlier turn that edited files ends with its pill');
-root.unmount();assert.deepEqual(errors,[]);console.log('Timeline DOM checks passed: anchors, keyboard/preview/Escape, jump/back/latest, stream continuity, chat switch, bounded long history, find occurrences/highlights/unfold, worked-for header, live tail, reasoning expand/stream, edited-file rows with whole-file editor diff, inline diff length setting, per-turn pills.');
+root.unmount();
+// The shared highlighter normally stays warm for a minute after the last row closes.
+const {releaseHighlightWorker}=await import('../src/renderer/components/HighlightedCode');
+releaseHighlightWorker();
+assert.equal(errors.length,0,String(errors[0]??''));
+console.log('Timeline DOM checks passed: anchors, keyboard/preview/Escape, jump/back/latest, stream continuity, chat switch, bounded long history, find occurrences/highlights/unfold, worked-for header, live tail, reasoning expand/stream, edited-file rows with whole-file editor diff, inline diff length setting, per-turn pills.');

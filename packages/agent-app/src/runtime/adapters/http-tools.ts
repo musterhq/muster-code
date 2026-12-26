@@ -9,7 +9,7 @@ import {agentCommandEnvironment} from '../command-environment.ts';
 import {killTreeAndEscapees, WINDOWS} from '../process-tree.ts';
 import {redactSecrets} from '../secret-redaction.ts';
 import type {AdapterRunInput} from './types.ts';
-import {BROWSER_TOOL_SPECS, type McpToolResult} from '../../main/agent-tools/browser-tools.ts';
+import {BROWSER_TOOL_SPECS, READ_ONLY_BROWSER_MESSAGE, type McpToolResult} from '../../main/agent-tools/browser-tools.ts';
 import {BROWSER_MCP, browserNote} from '../../shared/computer-use.ts';
 import {ASK_MCP, ASK_USER_SPEC, ASK_USER_TOOL} from '../ask-user.ts';
 import {REQUEST_SECRET_SPEC, REQUEST_SECRET_TOOL} from '../secret-requests.ts';
@@ -43,9 +43,10 @@ const spec = (name: string, description: string, properties: Record<string, unkn
 const string = (description: string) => ({type: 'string', description});
 
 /** #424: the in-app browser as native tools on HTTP routes, with the same names and schemas as the MCP server. Read-only
- *  chats get the ones that only look; the bridge enforces the same rule again. */
-export function browserToolSpecs(access: ToolAccess): FunctionSpec[] {
-  return BROWSER_TOOL_SPECS.filter(tool => access !== 'read-only' || !tool.mutates).map(tool => ({type: 'function' as const, function: {name: tool.name, description: tool.description, parameters: tool.inputSchema}}));
+ *  chats see the same list; a call that would write is refused with READ_ONLY_BROWSER_MESSAGE, and the bridge enforces the same rule again. */
+export function browserToolSpecs(_access: ToolAccess): FunctionSpec[] {
+  // Every tool stays listed at every access level, so the model knows the browser can write; a read-only chat's call is refused with the reason and the fix.
+  return BROWSER_TOOL_SPECS.map(tool => ({type: 'function' as const, function: {name: tool.name, description: tool.description, parameters: tool.inputSchema}}));
 }
 /** How HTTP routes reach main's browser bridge: an in-process caller main registers (main and the runtime are separate bundles). */
 type BrowserCaller = (chatId: string, tool: string, args: unknown, session?: string) => Promise<McpToolResult>;
@@ -262,10 +263,12 @@ async function browserTool(call: ToolCall, args: Record<string, unknown>, ctx: T
   const base = {threadId: ctx.threadId, turnId: ctx.turnId};
   const item = {type: 'mcpToolCall', server: BROWSER_MCP, tool: call.name, arguments: args};
   const caller = browserCaller();
-  const allowed = !!ctx.browser && !!ctx.chatId && !!caller && browserToolSpecs(ctx.access).some(tool => tool.function.name === call.name);
+  const known = BROWSER_TOOL_SPECS.find(tool => tool.name === call.name);
+  const blocked = !!known?.mutates && ctx.access === 'read-only';
+  const allowed = !!ctx.browser && !!ctx.chatId && !!caller && !!known && !blocked;
   ctx.emit('item/started', {...base, item: {...item, id: call.id}});
   const done = (result: ToolResult, shown = result.content): ToolResult => { ctx.emit('item/completed', {...base, item: {...item, id: call.id, status: result.ok ? 'completed' : 'failed', aggregatedOutput: stored(shown), ...(result.ok ? {} : {success: false, error: clip(result.content, 2000)})}}); return result; };
-  if (!allowed) return done({content: !ctx.browser || !caller ? "Muster's in-app browser is not available in this chat." : 'This chat is read-only. Clicking, typing and form changes in the browser are not allowed.', ok: false});
+  if (!allowed) return done({content: !ctx.browser || !caller ? "Muster's in-app browser is not available in this chat." : READ_ONLY_BROWSER_MESSAGE, ok: false});
   let answer: McpToolResult;
   try { answer = await caller!(ctx.chatId!, call.name, args); }
   catch (error) { return done({content: `Muster's browser could not run ${call.name}: ${error instanceof Error ? error.message : String(error)}`, ok: false}); }

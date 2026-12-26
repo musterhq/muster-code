@@ -11,10 +11,12 @@ import type {ComputerView} from '../connection/computers';
 import type {MobileChat} from '../shared';
 import {radius,space,themed,type,useTheme} from '../theme';
 import {haptics} from '../haptics';
+import {personalAgentsAllowed,usePolicy} from '../teamPolicy';
+import {SECTIONS,useSidebarSections,type Section} from '../sidebarSections';
 
-export type Destination='project'|'new-folder-chat'|'computer'|'needs-you'|'projects'|'settings'|'hosted'|'chat'|'search'|'new-chat'|'pair';
+export type Destination='project'|'new-folder-chat'|'computer'|'needs-you'|'projects'|'settings'|'hosted'|'workspaces'|'chat'|'search'|'new-chat'|'pair';
 type Navigate=(name:Destination,id?:string)=>void;
-const Menu=createContext<{open():void;docked:boolean;assistant?:HostedAssistant;quick():void}|null>(null);
+const Menu=createContext<{open():void;docked:boolean;assistant?:HostedAssistant;quick():void;agents:boolean}|null>(null);
 
 export const useWorkspaceMenu=()=>useContext(Menu);
 export function MenuButton(){
@@ -26,7 +28,7 @@ export function MenuButton(){
 }
 export function AssistantShortcut(){
   const menu=useContext(Menu),s=useStyles(),c=useTheme();
-  if(!menu)return null;
+  if(!menu||!menu.agents)return null;
   const name=menu.assistant?.title||'Agents';
   return <Pressable accessibilityRole="button" accessibilityLabel={'Open '+name} onPress={menu.quick} style={s.quick}>
     <AgentAvatar name={name} avatar={menu?.assistant?.assistantAvatar} size={28}/>
@@ -51,17 +53,23 @@ export function WorkspaceMenu({children,navigate,selected,needs,path,width=0}:{
   const toggle=()=>{if(!book&&wide)collapse(!collapsed);else if(!wide)setOpen(true);};
   useEffect(()=>{if(wide)setOpen(false);},[wide]);
   const [people,setPeople]=useState<HostedAssistant[]>([]);
+  const [team,setTeam]=useState(false);
+  const policy=usePolicy(team);
+  const agentsOn=!team||personalAgentsAllowed(policy);
   const [folders,setFolders]=useState<Array<{id:string;name:string}>>([]);
   const [projects,setProjects]=useState<Array<{id:string;name:string}>>([]);
   const [query,setQuery]=useState('');
   const [agentsOpen,setAgentsOpen]=useState(false);
+  const [eyeOpen,setEyeOpen]=useState(false);
+  const sections=useSidebarSections(selected?.id);
   const [expanded,setExpanded]=useState<string|null>(null);
   const [recent,setRecent]=useState<MobileChat[]>([]);
   useEffect(()=>{
     let live=true;
     async function refresh(){
       try{
-        if(!(await sessionOrigin())){if(live)setPeople([]);return;}
+        if(!(await sessionOrigin())){if(live){setPeople([]);setTeam(false);}return;}
+        if(live)setTeam(true);
         const list=await listAssistants();
         if(live)setPeople(list.filter(p=>!('archived' in p&&p.archived)));
       }catch{/* Preserve the current account list during brief network drops. */}
@@ -90,7 +98,7 @@ export function WorkspaceMenu({children,navigate,selected,needs,path,width=0}:{
     search(false);setOpen(false);setQuery('');haptics.select();navigate(name,id);
   }
   function row(icon:IconName,title:string,to:Destination,id?:string,count?:number){
-    const active=to==='chat'?path==='/chat/'+id:to!=='hosted'&&path==='/'+to;
+    const active=to==='chat'?path==='/chat/'+id:to==='workspaces'?path.startsWith('/workspace'):to!=='hosted'&&path==='/'+to;
     return <Pressable key={to+':'+(id??title)} accessibilityRole="button" accessibilityLabel={title}
       accessibilityState={{selected:active}} onPress={()=>go(to,id)}
       style={({pressed})=>[s.row,(active||pressed)&&s.active]}>
@@ -100,7 +108,11 @@ export function WorkspaceMenu({children,navigate,selected,needs,path,width=0}:{
     </Pressable>;
   }
   const local=recent.filter(chat=>chat.assistant);
-  const threads=recent.filter(chat=>!chat.assistant&&!chat.projectId&&!chat.folderId&&!chat.place);
+  // Only chats the computer itself marks pinned; a computer that sends no flag has none, and nothing is invented.
+  const isPinned=(chat:MobileChat)=>(chat as MobileChat&{pinned?:boolean}).pinned===true&&!chat.assistant;
+  const pinned=recent.filter(isPinned);
+  const pinnedKnown=recent.some(chat=>'pinned' in chat);
+  const threads=recent.filter(chat=>!chat.assistant&&!chat.projectId&&!chat.folderId&&!chat.place&&!isPinned(chat));
   const folderMap=new Map(folders.map(f=>[f.id,f.name]));
   for(const chat of recent)if(!chat.assistant&&!chat.projectId&&chat.place&&!chat.folderId&&!folders.some(f=>f.name===chat.place))
     folderMap.set('legacy:'+chat.place,chat.place);
@@ -112,11 +124,25 @@ export function WorkspaceMenu({children,navigate,selected,needs,path,width=0}:{
   const content=<>
       <View style={s.brand}><MusterMark size={22}/><Text style={s.title}>Muster</Text>
         <Pressable accessibilityRole="button" accessibilityLabel="Find a conversation" onPress={()=>{search(v=>!v);setQuery('');}} style={s.toggle}><Icon name="search" size={21} color={c.text}/></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="Show or hide sections" accessibilityState={{expanded:eyeOpen}} onPress={()=>setEyeOpen(v=>!v)} style={s.toggle}><Icon name="eye" size={20} color={eyeOpen?c.accent:c.text}/></Pressable>
         {!docked&&<Pressable accessibilityRole="button" accessibilityLabel="Close sidebar" onPress={()=>setOpen(false)} style={s.toggle}><Icon name="sidebar" size={20} color={c.text}/></Pressable>}
       </View>
+      {eyeOpen?<View testID="sidebar-sections" style={s.popover}>
+        {SECTIONS.map(name=>{
+          const label=name[0]!.toUpperCase()+name.slice(1),unavailable=name==='pinned'&&!pinned.length;
+          return <Pressable key={name} accessibilityRole="switch" accessibilityLabel={label} accessibilityState={{checked:sections.visible[name],disabled:unavailable}}
+            disabled={unavailable} onPress={()=>sections.set(name as Section,!sections.visible[name])} style={[s.switchRow,unavailable&&{opacity:.5}]}>
+            <View style={{flex:1}}><Text style={s.label}>{label}</Text>{unavailable?<Text style={s.total}>{pinnedKnown?'No pinned chats yet':'Pinned chats are not shared by this computer'}</Text>:null}</View>
+            <View style={[s.track,sections.visible[name]&&!unavailable&&{backgroundColor:c.accentFill}]}><View style={[s.knob,sections.visible[name]&&!unavailable&&{alignSelf:'flex-end'}]}/></View>
+          </Pressable>;})}
+        <View style={s.bulk}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Hide all" onPress={()=>sections.setAll(false)} style={s.bulkButton}><Text style={s.label}>Hide all</Text></Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel="Show all" onPress={()=>sections.setAll(true)} style={s.bulkButton}><Text style={s.label}>Show all</Text></Pressable>
+        </View>
+      </View>:null}
       <ScrollView style={{flex:1}} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
 
-        <View style={s.agentRow}>
+        {agentsOn?<View style={s.agentRow}>
           <Pressable accessibilityRole="button" accessibilityLabel={one?.title??'Agents'} style={s.agentMain}
             onPress={()=>go('hosted',one?.id)}>
             <AgentAvatar name={one?.title??'Mira'} avatar={one?.assistantAvatar} size={38}/>
@@ -126,8 +152,8 @@ export function WorkspaceMenu({children,navigate,selected,needs,path,width=0}:{
           </Pressable>
           <Pressable accessibilityLabel="Other agents" accessibilityRole="button" accessibilityState={{expanded:agentsOpen}}
             style={s.toggle} onPress={()=>setAgentsOpen(v=>!v)}><Icon name={agentsOpen?'chevU':'chevD'} size={17} color={c.muted}/></Pressable>
-        </View>
-        {agentsOpen?<View style={s.nested}>
+        </View>:null}
+        {agentsOpen&&agentsOn?<View style={s.nested}>
           {people.filter(person=>person.id!==one?.id).map(person=><Pressable key={person.id} accessibilityRole="button" accessibilityLabel={person.title} onPress={()=>go('hosted',person.id)} style={s.row}><AgentAvatar name={person.title} avatar={person.assistantAvatar} size={24}/><Text style={s.label} numberOfLines={1}>{person.title}</Text></Pressable>)}
           {local.map(chat=>row('sparkle',chat.title,'chat',chat.id))}
           {row('plus','Manage agents','hosted')}
@@ -140,6 +166,10 @@ export function WorkspaceMenu({children,navigate,selected,needs,path,width=0}:{
         </View>}
         {needle?<View>{results.length?results.map(chat=>row('chats',chat.title,'chat',chat.id)):<Text style={s.empty}>No matching chats</Text>}</View>:<>
         {needs>0&&row('needs','Needs you','needs-you',undefined,needs)}
+        {team&&row('cloud','Team workspaces','workspaces')}
+        {sections.visible.pinned&&pinned.length>0?<><Text accessibilityRole="header" style={s.group}>Pinned</Text>
+          {pinned.map(chat=>row('chats',chat.title,'chat',chat.id))}</>:null}
+        {sections.visible.folders?<>
         <Text accessibilityRole="header" style={s.group}>Folders</Text>
         {Array.from(folderMap).map(([id,name])=>{
           const shown=expanded===id;
@@ -161,15 +191,20 @@ export function WorkspaceMenu({children,navigate,selected,needs,path,width=0}:{
           </View>;
         })}
         {!folderMap.size?<Text style={s.empty}>No folders on this computer</Text>:null}
+        </>:null}
+        {sections.visible.projects?<>
         <View style={s.section}>
           <Text accessibilityRole="header" style={[s.group,{flex:1}]}>Projects</Text>
           <Pressable accessibilityRole="button" accessibilityLabel="Manage projects" onPress={()=>go('projects')} style={s.toggle}><Icon name="projects" size={17} color={c.muted}/></Pressable>
         </View>
         <View>{projects.map(p=><Pressable key={p.id} accessibilityRole="button" accessibilityLabel={'Project '+p.name}
           onPress={()=>go('project',p.id)} style={s.row}><Icon name="projects" size={17} color={c.muted}/><Text numberOfLines={1} style={s.label}>{p.name}</Text></Pressable>)}</View>
+        </>:null}
+        {sections.visible.chats?<>
         <Text accessibilityRole="header" style={s.group}>Chats</Text>
         {threads.map(chat=>row('chats',chat.title,'chat',chat.id))}
         {!threads.length?<Text style={s.empty}>No chats yet</Text>:null}
+        </>:null}
         </>}
       </ScrollView>
       <View style={[s.footer,docked&&{flexDirection:"column",alignItems:"stretch"}]}>
@@ -182,7 +217,7 @@ export function WorkspaceMenu({children,navigate,selected,needs,path,width=0}:{
         </View>{newChat}
       </View>
   </>;
-  return <Menu.Provider value={{open:toggle,docked,assistant:one,quick:()=>go('hosted',one?.id??'only')}}>
+  return <Menu.Provider value={{open:toggle,docked,assistant:agentsOn?one:undefined,agents:agentsOn,quick:()=>go('hosted',one?.id??'only')}}>
     <View style={s.shell}>
       {docked?<View testID="workspace-sidebar" style={[s.side,{width:sideWidth,paddingTop:safe.top+4,paddingBottom:safe.bottom+6,paddingLeft:safe.left+8,marginRight:book?fold.bounds.right-fold.bounds.left+12:0}]}>{content}</View>:null}
       <View testID="workspace-detail" style={s.detail}>{children}</View>
@@ -200,6 +235,10 @@ const useStyles=themed(c=>StyleSheet.create({
   side:{paddingHorizontal:8,backgroundColor:c.surface},
   detail:{flex:1,minWidth:0,backgroundColor:c.background},
   toggle:{width:44,height:44,alignItems:'center',justifyContent:'center'},
+  popover:{backgroundColor:c.menu,borderRadius:radius.well,padding:space.s,marginBottom:space.s,borderWidth:StyleSheet.hairlineWidth,borderColor:c.border},
+  switchRow:{flexDirection:'row',alignItems:'center',gap:space.m,minHeight:44,paddingHorizontal:space.m},
+  track:{width:40,height:24,borderRadius:12,backgroundColor:c.fill,padding:2,justifyContent:'center'},knob:{width:20,height:20,borderRadius:10,backgroundColor:'#fff',alignSelf:'flex-start'},
+  bulk:{flexDirection:'row',gap:space.s,paddingTop:space.s},bulkButton:{flex:1,minHeight:44,alignItems:'center',justifyContent:'center',borderRadius:radius.small,backgroundColor:c.fill},
   quick:{flexDirection:'row',alignItems:'center',gap:7,borderRadius:24,backgroundColor:c.surface,paddingHorizontal:14,minHeight:44,maxWidth:'52%'},
   quickText:{...type.headline,fontSize:16,color:c.text,flexShrink:1},
   brand:{flexDirection:'row',alignItems:'center',gap:8,minHeight:54,paddingLeft:10,marginBottom:6},

@@ -10,7 +10,7 @@
  * - `write`: everything else. Members and up, subject to per-project access.
  */
 import { isCommandName } from '../../agent-app/src/main/commands.ts';
-import type { OrgRole } from './store/types.ts';
+import type { OrgRole, ServerStore } from './store/types.ts';
 
 export type CommandClass = 'read' | 'write' | 'host' | 'desktop';
 export const ROLE_RANK: Record<OrgRole, number> = { owner: 4, admin: 3, member: 2, viewer: 1 };
@@ -22,6 +22,9 @@ const DESKTOP_EXACT = new Set([
   'files.saveCopy', 'chat.export.file', 'project.export.file', 'files.trash', 'files.reveal',
   'files.openWith', 'files.openWith.apps', 'files.openFolderWith', 'files.openFolderWith.apps', 'files.external.reveal', 'files.external.openWith',
   'files.nativeAvailable', 'files.nativeShow', 'files.nativePosition', 'files.nativeHide',
+  // A desktop's own sign-in to a connected Muster Server downloads, saves or removes a hosted worker file. This server's browsers never send these: the web shim
+  // answers them from `/api/outputs/:id` and `server.output.remove` with the person's own session.
+  'paperclip.file.fetch', 'paperclip.file.remove', 'paperclip.file.save',
   'clipboard.write', 'link.open', 'settings.reveal', 'providers.reveal', 'setup.openTerminal', 'setup.openSystemSettings',
   'plugins.ui.open', 'computer.permissions', 'computer.openPermissionSettings', 'computer.captureSources', 'computer.captureSource',
   'computer.accessibilityText', 'computer.image', 'computer.control', 'computer.lease', 'computer.focusApp', 'providers.captureStatus',
@@ -29,9 +32,20 @@ const DESKTOP_EXACT = new Set([
 /** Whole families that run on the desktop host: embedded browser, PTY terminals and host processes, Docker scoped computers.
  *  `mobile.` (#326): phone pairing gives a phone the whole runtime, bypassing per-person project access, so it is desktop
  *  only until the server pairs phones per person (docs/mobile/DESIGN.md, phase 3). */
-const DESKTOP_PREFIX = ['browser.', 'terminal.', 'processes.', 'computer.', 'musterServer.', 'mobile.'];
+const DESKTOP_PREFIX = ['mcp.', 'plugins.', 'extensions.', 'browser.', 'terminal.', 'processes.', 'computer.', 'musterServer.', 'mobile.'];
+
+/** Families that connect this server to other machines, forges or organisations, or hold the credentials for them. A member never reaches these. */
+const HOST_PREFIX = ['remote.', 'forge.', 'checkout.', 'orgs.',
+  // The simulators, emulators and phones attached to the server's own machine: booting, installing an app or a helper on them, or watching their screens.
+  'devices.'];
 
 const HOST_EXACT = new Set([
+  // Server-wide tools, dictation and model limits, plus Paperclip inbox state shared by everyone, and an existence probe of any path on the host's disk.
+  'office.runtime.download', 'office.runtime.remove', 'office.libraries.remove', 'dictation.config.set', 'models.policy.setContextWindow', 'files.external.inspect',
+  'paperclip.inbox.dismiss', 'paperclip.inbox.restore', 'paperclip.import.restore',
+  // The connected Paperclip server's outputs and attachments are fetched with the server's own sign-in and cached for the whole connection, with no
+  // project recorded beside them, so a member cannot be limited to their own: administrators only (fail closed; 13-1232C).
+  'paperclip.output.fetch', 'paperclip.output.preview', 'paperclip.attachment.image',
   // Wave 4: the server's agent API acts as one remote agent through these; people never call them.
   'project.remote.tasks', 'project.remote.task', 'project.remote.comment', 'project.remote.state', 'project.remote.doc',
   // Wave 4: SSH hosts and dev-server commands run on the server's own machine, so they are for owners and admins.
@@ -42,13 +56,12 @@ const HOST_EXACT = new Set([
   'providers.cli.update', 'providers.cli.rollback', 'providers.cli.cancel', 'providers.cli.check', 'providers.accounts.add', 'providers.accounts.remove',
   'extensions.sources.add', 'extensions.sources.sync', 'extensions.sources.remove', 'extensions.install', 'extensions.update', 'extensions.rollback',
   'extensions.uninstall', 'extensions.enablement.set', 'extensions.skills.save', 'extensions.skills.restore', 'skills.create',
-  'mcp.servers.add', 'mcp.servers.update', 'mcp.servers.remove', 'mcp.servers.test', 'mcp.revoke', 'mcp.hooks.set',
   'memory.config.set', 'memory.config.test', 'memory.models.save', 'memory.models.delete', 'memory.models.clear', 'memory.models.refresh',
   'memory.bank.delete', 'memory.import.apply',
   'folder.add', 'folder.remove', 'folder.rename', 'folder.relink', 'folder.move', 'folder.reorder',
   'git.clone.start', 'git.clone.cancel', 'paperclip.config.set', 'paperclip.signin.start', 'paperclip.signin.cancel', 'paperclip.signin.signout', 'paperclip.session.set', 'paperclip.session.clear', 'paperclip.disconnect', 'paperclip.import', 'paperclip.ledger.backfill', 'import.run',
   'terminalAccess.set', 'setup.saveProgress', 'setup.refresh', 'models.policy.setHidden', 'models.policy.setPricing', 'models.policy.reset',
-  'files.runActions.set', 'studio.skill.inputs.save', 'studio.skill.inputs.remove', 'automations.gate.decide', 'automations.webhook.rotate', 'work.inbox.read', 'work.inbox.unread', 'work.inbox.snooze', 'work.inbox.decideBy', 'work.inbox.recommend', 'paperclip.test', 'paperclip.pauseAll', 'paperclip.resumeAll', 'paperclip.agent.pause', 'paperclip.agent.resume', 'paperclip.approval.decide', 'sandbox.syncFromHost', 'sandbox.applyToHost', 'sandbox.browserPlacement.set',
+  'files.runActions.set', 'studio.skill.inputs.save', 'studio.skill.inputs.remove', 'automations.gate.decide', 'automations.webhook.rotate', 'automations.settings.set', 'work.inbox.read', 'work.inbox.unread', 'work.inbox.snooze', 'work.inbox.decideBy', 'work.inbox.recommend', 'paperclip.test', 'paperclip.pauseAll', 'paperclip.resumeAll', 'paperclip.agent.pause', 'paperclip.agent.resume', 'paperclip.approval.decide', 'sandbox.syncFromHost', 'sandbox.applyToHost', 'sandbox.browserPlacement.set',
 ]);
 
 /** Final segments of commands that only read. */
@@ -66,12 +79,12 @@ const READ_EXACT = new Set(['org.imports.pending', 'services.previews', 'search.
   'settings.folderModel.get', 'project.handoff.latest', 'project.work', 'paperclip.watch', 'git.info', 'git.worktree.list', 'providers.cli.status',
   'providers.secret.status', 'chat.defaults', 'project.tasks.list', 'project.decisions.list', 'project.activity.list', 'project.activity.query',
   'project.members.list', 'project.team.lead', 'project.team.settings', 'project.chats.preview', 'project.sources.list', 'project.preview', 'project.stats',
-  'mcp.servers.list', 'mcp.servers.tools', 'mcp.servers.logs', 'mcp.hooks.list', 'artifacts.canvas.list', 'artifacts.canvas.get', 'artifacts.canvas.versions',
+  'artifacts.canvas.list', 'artifacts.canvas.get', 'artifacts.canvas.versions',
   'artifacts.canvas.version', 'artifacts.sideChat.list', 'artifacts.read', 'goals.list', 'goals.get', 'mailbox.list', 'mailbox.get', 'stashes.list',
   'models.policy.get', 'models.usage.chat', 'models.usage.project', 'memory.status', 'memory.config.get', 'memory.directives.list', 'memory.deletes.list',
   'memory.models.list', 'memory.models.preview', 'memory.recall.preview', 'memory.bank.preview', 'memory.import.preview', 'setup.status', 'setup.progress',
   'sandbox.chatEnvironment.get', 'sandbox.changes', 'sandbox.fileDiff', 'terminalAccess.get', 'import.sources', 'import.list', 'import.preview',
-  'automations.monitoring', 'automations.list', 'automations.runs', 'automations.preview', 'attachments.list', 'attachments.preview', 'attachments.info', 'attachments.read',
+  'automations.monitoring', 'automations.settings.get', 'automations.list', 'automations.runs', 'automations.preview', 'attachments.list', 'attachments.preview', 'attachments.info', 'attachments.read',
   'attachments.asset', 'attachments.document', 'attachments.workbook', 'files.list', 'files.search', 'files.read', 'files.asset', 'files.document',
   'files.workbook', 'files.annotations.list', 'files.runActions.list', 'files.external.inspect', 'extensions.sources.list', 'extensions.catalog',
   'extensions.inventory', 'extensions.review', 'extensions.installed', 'extensions.enablement.list', 'extensions.skills.read', 'ci.repair.list',
@@ -93,7 +106,7 @@ export function classifyCommand(command: string): CommandClass | null {
   if (command.startsWith('server.')) return null; // server.* is dispatched by the server itself, never the runtime
   if (!isCommandName(command)) return null;
   if (DESKTOP_EXACT.has(command) || DESKTOP_PREFIX.some(p => command.startsWith(p))) return 'desktop';
-  if (HOST_EXACT.has(command)) return 'host';
+  if (HOST_EXACT.has(command) || HOST_PREFIX.some(p => command.startsWith(p))) return 'host';
   if (WRITE_EXACT.has(command)) return 'write';
   if (READ_EXACT.has(command)) return 'read';
   const tail = command.slice(command.lastIndexOf('.') + 1);
@@ -106,6 +119,35 @@ export function minimumRole(cls: CommandClass): OrgRole | null { return cls === 
 
 export class PolicyError extends Error {
   constructor(message: string, readonly status: number, readonly code: string) { super(message); this.name = 'PolicyError'; }
+}
+
+export interface TeamPolicy { personalAgents: boolean; showModelControls: boolean }
+export const TEAM_POLICY_KEY = 'team.policy';
+export function parseTeamPolicyInput(i: Record<string, unknown>): TeamPolicy {
+  if (Object.keys(i).length !== 2 || typeof i.personalAgents !== 'boolean' || typeof i.showModelControls !== 'boolean')
+    throw new PolicyError('Choose both personal agents and model controls.', 400, 'bad-input');
+  return { personalAgents: i.personalAgents, showModelControls: i.showModelControls };
+}
+
+export async function readTeamPolicy(store: ServerStore): Promise<TeamPolicy> {
+  const raw = await store.meta(TEAM_POLICY_KEY);
+  if (raw) {
+    try { return parseTeamPolicyInput(JSON.parse(raw)); } catch { /* An administrator can repair a malformed row. */ }
+  }
+  return { personalAgents: false, showModelControls: false };
+}
+
+const MODEL_CONTROL = /^(providers\.list|models\.policy\.get|chat\.(selectProvider|fallbacks|setFast)|settings\.(projectModel|folderModel)\.(get|set))$/;
+export function checkTeamCommand(policy: TeamPolicy, admin: boolean, name: string, input: Record<string, unknown>) {
+  if (input.actor !== undefined || input.asUserId !== undefined || input.principal !== undefined)
+    throw new PolicyError('Changes are recorded as the signed-in person.', 403, 'forbidden');
+  if (!policy.personalAgents && (input.assistantName !== undefined || input.assistantAvatar !== undefined || input.assistantInstructions !== undefined))
+    throw new PolicyError('Personal agents are turned off for this team.', 403, 'forbidden');
+  if (admin) return;
+  if (name.startsWith('providers.') && (name !== 'providers.list' || input.rescan === true))
+    throw new PolicyError('Only administrators can inspect provider accounts.', 403, 'forbidden');
+  if (!policy.showModelControls && (MODEL_CONTROL.test(name) || input.model !== undefined || input.providerId !== undefined || input.fallbacks !== undefined))
+    throw new PolicyError('Your team manages model choices.', 403, 'forbidden');
 }
 
 const DESKTOP_LABEL: Array<[RegExp, string]> = [

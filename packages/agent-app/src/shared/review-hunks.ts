@@ -40,8 +40,16 @@ export const HUNK_LINE_LIMIT = 20000;
 export function computeHunks(before: string, after: string, timeoutMs = 1500): ReviewHunk[] | null {
   const a = splitLines(before), b = splitLines(after);
   if (a.length > HUNK_LINE_LIMIT || b.length > HUNK_LINE_LIMIT) return null;
-  const parts = diffArrays(a, b, {timeout: timeoutMs, maxEditLength: 4000});
-  if (!parts) return null;
+  // Lines both sides share at the start and end are never edits, and a file that was only added to or only cut from has nothing to search
+  // for: neither may count against the edit-length budget, or a 5,000-line new file would be "too different to diff".
+  let head = 0;
+  while (head < a.length && head < b.length && a[head] === b[head]) head++;
+  let tail = 0;
+  while (tail < a.length - head && tail < b.length - head && a[a.length - 1 - tail] === b[b.length - 1 - tail]) tail++;
+  const midA = a.slice(head, a.length - tail), midB = b.slice(head, b.length - tail);
+  const middle = !midA.length || !midB.length ? [...(midA.length ? [{removed: true, value: midA}] : []), ...(midB.length ? [{added: true, value: midB}] : [])] : diffArrays(midA, midB, {timeout: timeoutMs, maxEditLength: 4000});
+  if (!middle) return null;
+  const parts = [...(head ? [{value: a.slice(0, head)}] : []), ...middle, ...(tail ? [{value: a.slice(a.length - tail)}] : [])] as {added?: boolean; removed?: boolean; value: string[]}[];
   const hunks: ReviewHunk[] = [], seen = new Map<string, number>();
   let oldNo = 1, newNo = 1;
   for (let i = 0; i < parts.length; i++) {

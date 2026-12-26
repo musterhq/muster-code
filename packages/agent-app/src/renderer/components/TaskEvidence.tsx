@@ -6,11 +6,36 @@ import {ModalSheet} from './ModalSheet';
 import {InlineDiff} from './InlineDiff';
 import {notifyError,selectChat} from '../store';
 import {invoke} from '../bridge';
+import {agoLabel,exactTime} from '../relativeTime';
 import {AgentPortrait} from './AgentPortrait';
 import {StateChip,runTone,RUN_STATE_LABEL} from './HubParts';
 import './task-evidence.css';
 
-export function TaskEvidence({detail,agents=[],onOpenAgent,onOpenRun,onCode}:{
+/** A hosted ticket's attempts, newest first: who took it, what came of it, when. A worker on this server has no run or chat to open. */
+function Attempts({detail,agents,onOpenAgent}:{detail:WorkspaceTaskDetail;agents:readonly WorkspaceAgent[];onOpenAgent(id:string):void}){
+  type Row={key:string;id:string|null;name:string;tone:Parameters<typeof StateChip>[0]['tone'];said:string;at:string};
+  const seen=new Set<string>(),rows:Row[]=[];
+  for(const run of detail.runs)rows.push({key:run.id,id:run.agentId,name:agents.find(a=>a.id===run.agentId)?.name??detail.task.assigneeLabel??'Worker',tone:runTone(run.status),said:run.status==='running'?'Working':'Stopped reporting',at:run.finishedAt??run.createdAt});
+  for(const c of detail.comments)if(c.id.startsWith('handin:')){if(c.runId)seen.add(c.runId);rows.push({key:c.id,id:c.author.kind==='agent'?c.author.id:null,name:c.author.label,tone:'ok',said:'Handed in',at:c.createdAt});}
+  for(const r of detail.receipts)if(!seen.has(r.runId))rows.push({key:r.runId,id:agents.find(a=>a.name===r.agent)?.id??null,name:r.agent,tone:runTone(r.outcome),said:r.outcome.replace(/_/g,' '),at:r.endedAt});
+  rows.sort((a,b)=>b.at.localeCompare(a.at));
+  return <section className="task-evidence" aria-label="Task evidence">
+    <header><h3>Evidence</h3><small>{rows.length} {rows.length===1?'attempt':'attempts'}</small></header>
+    {!rows.length?<p className="task-evidence-empty">Nothing handed in yet.</p>:<ul>{rows.map(row=>{
+      const agent=agents.find(a=>a.id===row.id);
+      return <li key={row.key}><div className="task-evidence-row"><div className="task-evidence-main">
+        <button type="button" className="task-evidence-agent" disabled={!agent} onClick={()=>agent&&onOpenAgent(agent.id)}><AgentPortrait name={row.name} avatar={agent?.avatar} size={25}/>{row.name}</button>
+        <div className="task-evidence-meta"><StateChip tone={row.tone}>{row.said}</StateChip><time title={exactTime(row.at)}>{agoLabel(row.at)}</time></div>
+      </div></div></li>;
+    })}</ul>}
+  </section>;
+}
+
+export function TaskEvidence(props:Parameters<typeof RunEvidence>[0]){
+  return props.detail.task?.hosted?<Attempts detail={props.detail} agents={props.agents??[]} onOpenAgent={props.onOpenAgent}/>:<RunEvidence {...props}/>;
+}
+
+function RunEvidence({detail,agents=[],onOpenAgent,onOpenRun,onCode}:{
   detail:WorkspaceTaskDetail;agents?:WorkspaceAgent[];onOpenAgent(id:string):void;onOpenRun?:(id:string)=>void;
   onCode?:(entry:LedgerEntry,path:string)=>Promise<void>;
 }){

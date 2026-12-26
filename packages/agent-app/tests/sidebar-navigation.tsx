@@ -1,5 +1,6 @@
 /** Run with npm run test:renderer (suite sidebar-navigation); dynamic chunks initialize UI after the DOM. */
 import assert from 'node:assert/strict';
+import {check} from './dom-check.ts';
 import {createRequire} from 'node:module';
 import {setTimeout as delay} from 'node:timers/promises';
 const require=createRequire(import.meta.url),{parseHTML}=require('linkedom');
@@ -30,6 +31,7 @@ let folders:any[]=[{id:'folder',name:'Folder',path:'/fixture'}];
 const snapshot=()=>({version:1,chats,folders,projects:[{id:'project',name:'Launch',goal:'Ship it',folderIds:['folder']}],activeChatId:'one'});
 window.muster={subscribe(fn:any){listeners.add(fn);return()=>{listeners.delete(fn);};},async invoke(command:string,input:any){
   calls.push({command,input});
+  if(command==='sandbox.chatEnvironment.get')return {env:input.chatId==='two'?'sandbox':'host'};
   if(command==='chat.contextMenu'){
     // Main runs data actions itself and answers with a fresh snapshot; only renderer UI actions come back.
     if(contextMenuAction==='main:pin'){chats=chats.map(chat=>chat.id===input.id?{...chat,pinned:!chat.pinned}:chat);listener({type:'snapshot',snapshot:snapshot()});return null;}
@@ -69,7 +71,7 @@ const drafts=await import('../src/renderer/newChatDraft'),{NewChatScreen}=await 
 function Shell(){const draft=drafts.useNewChatDraft();return <><Sidebar/>{draft.open&&<NewChatScreen/>}</>;}
 const errors:unknown[]=[];const root=createRoot(document.getElementById('root')!,{onUncaughtError:error=>errors.push(error)});
 await store.boot();root.render(<Shell/>);await delay(60);
-assert.deepEqual(errors,[]);assert.ok(document.querySelector('[aria-label="1 active chats"]'),'running group count remains visible when collapsed');
+assert.equal(errors.length,0,String(errors[0]??''));assert.ok(document.querySelector('[aria-label="1 active chats"]'),'running group count remains visible when collapsed');
 const footerLabels=Array.from(document.querySelectorAll<HTMLElement>('.nav-footer-action')).map(button=>button.textContent);
 assert.deepEqual(footerLabels,['Settings','Skills & plugins','Accounts & providers'],'sidebar utilities remain legible at the minimum navigation width');
 const sections=()=>Array.from(document.querySelector('.nav-scroll')!.children).map(el=>el.getAttribute('aria-label')??el.querySelector('.nav-section-title')?.textContent);
@@ -98,6 +100,29 @@ key(main('loose'),{key:'ArrowDown'});assert.equal(focused.at(-1),'loose','ArrowD
 key(main('loose'),{key:'Home'});assert.equal(focused.at(-1),'one');key(main('one'),{key:'End'});assert.equal(focused.at(-1),'loose');
 key(main('two'),{key:'ArrowUp'});assert.equal(focused.at(-1),'one');
 (document.querySelector('[aria-label="Unpin one"]') as HTMLButtonElement).click();await delay(40);
+// Spec: MUS-SPEC-01-975A (docs/spec/clauses/01-chat-and-composer.md#mus-spec-01-975a)
+await check('switch recent chats in included environments',async()=>{
+  const pressRecent=(shift=false)=>key(document.body,{key:'Tab',ctrlKey:true,shiftKey:shift});
+  const releaseRecent=async()=>{const event=new window.Event('keyup',{bubbles:true});Object.assign(event,{key:'Control'});window.dispatchEvent(event);await delay(25);};
+  const recentVisible=()=>!!document.querySelector('[aria-label="Recent chats"]');
+  for(const id of ['loose','two','one']){await store.selectChat(id);await delay(20);}
+  store.setComposerDraft('one','unsent');
+  assert.ok(pressRecent().defaultPrevented,'Ctrl+Tab is handled before the composer');
+  assert.equal(recentVisible(),false);await releaseRecent();assert.equal(store.getState().activeChatId,'two');
+  pressRecent();await releaseRecent();assert.equal(store.getState().activeChatId,'one','a tap toggles back');
+  pressRecent();await delay(230);assert.equal(recentVisible(),true);
+  pressRecent();await delay(20);assert.equal(document.querySelector('[aria-label="Recent chats"] [aria-selected="true"]')?.textContent,'loose');
+  pressRecent(true);key(document.body,{key:'Escape',ctrlKey:true});await releaseRecent();assert.equal(store.getState().activeChatId,'one');
+  pressRecent(true);window.dispatchEvent(new window.Event('blur'));await releaseRecent();assert.equal(store.getState().activeChatId,'one');
+  const filter=document.querySelector<HTMLButtonElement>('[aria-label="Filter environments"]');assert.ok(filter);filter.click();await delay(35);
+  const toggleEnv=(name:string)=>document.querySelector<HTMLButtonElement>(`[data-environment="${name}"]`)!.click();
+  toggleEnv('sandbox');await delay(80);assert.equal(!!main('two'),false);assert.ok(main('loose'));
+  filter.click();await delay(20);pressRecent();await releaseRecent();assert.equal(store.getState().activeChatId,'loose','skip excluded and archived chats');
+  pressRecent(true);await releaseRecent();assert.equal(store.getState().activeChatId,'one');
+  assert.equal(store.getState().composerDrafts.one.text,'unsent');assert.equal(calls.some(call=>call.command==='chat.send'),false);
+  filter.click();await delay(20);toggleEnv('all');await delay(20);assert.ok(main('two'));filter.click();await delay(15);
+  store.setComposerDraft('one','');
+});
 // New chat is a draft: repeated Cmd+N / New chat clicks create no rows until the first message is sent.
 const creates=()=>calls.filter(call=>call.command==='chat.create');
 const sends=()=>calls.filter(call=>call.command==='chat.send');
@@ -265,8 +290,8 @@ drafts.closeNewChat();await delay(20);
 (document.querySelector('[aria-label="Add folder"]') as HTMLButtonElement).click();await delay(50);
 assert.equal(document.querySelector('[data-testid="new-chat"] .new-chat-target-chip')?.getAttribute('aria-label'),'Start in: Added','the draft targets the new folder');
 drafts.closeNewChat();folders=folders.filter(folder=>folder.id!=='added');listener({type:'snapshot',snapshot:snapshot()});await delay(20);
-assert.deepEqual(errors,[]);
-assert.deepEqual(errors,[]);
+assert.equal(errors.length,0,String(errors[0]??''));
+assert.equal(errors.length,0,String(errors[0]??''));
 // One search surface: the Search chats command and ⌘K open the Spotlight panel, never an inline sidebar field.
 const {closeSpotlightSearch,isSpotlightSearchOpen}=await import('../src/renderer/components/SpotlightSearch');
 window.dispatchEvent(new window.Event('muster:search-chats'));await delay(40);
@@ -278,6 +303,12 @@ const group=main('two').closest('.nav-section')!.querySelector('.nav-disclosure'
 await store.selectChat('two');await delay(45);
 assert.equal(group.getAttribute('aria-expanded'),'true');assert.equal(scrolls.at(-1),'two');
 const count=scrolls.length;listener({type:'snapshot',snapshot:{...snapshot(),chats:chats.map(chat=>({...chat,updatedAt:'stream-update'}))}});await delay(35);assert.equal(scrolls.length,count,'stream updates do not force sidebar scrolling');
+// Also covers MUS-SPEC-16-2A — even the already selected row can jump to a pending request.
+listener({type:'snapshot',snapshot:{...snapshot(),attention:{totalRequests:1,chats:[{chatId:'two',chatTitle:'two',approvalCount:1,questionCount:0,requests:[{itemId:'approve-two',kind:'approval',createdAt:'now'}]}]}}});await delay(40);
+const badge=main('two').querySelector('.chat-attention-badge')!;
+assert.match(badge.textContent!,/Needs you/);badge.dispatchEvent(new window.Event('click',{bubbles:true}));await delay(30);
+assert.deepEqual(store.getState().pendingJump,{chatId:'two',itemId:'approve-two'});
+listener({type:'snapshot',snapshot:snapshot()});await delay(25);assert.equal(store.getState().pendingJump,undefined);
 const selected=document.querySelector('[data-chat-id="two"] .chat-row-main')!;
 const timelineReadsBeforeDoubleClick=calls.filter(call=>call.command==='chat.timeline').length;
 selected.dispatchEvent(new window.Event('click',{bubbles:true}));selected.dispatchEvent(new window.Event('click',{bubbles:true}));selected.dispatchEvent(new window.Event('dblclick',{bubbles:true}));await delay(20);
@@ -294,7 +325,7 @@ assert.ok(chats.find(chat=>chat.id==='two')?.pinned,'a data action run by main r
 assert.ok(document.querySelector('[aria-label="Unpin two"]'),'and the row reflects it');
 contextMenuAction='rename';
 const keyboard=new window.Event('keydown',{bubbles:true,cancelable:true});Object.assign(keyboard,{key:'F10',shiftKey:true});document.querySelector('[data-chat-id="two"] .chat-row-main')!.dispatchEvent(keyboard);await delay(70);
-assert.deepEqual(errors,[]);assert.ok(!document.querySelector('[role="menu"]'),'native menu is not redrawn as a custom renderer popover');
+assert.equal(errors.length,0,String(errors[0]??''));assert.ok(!document.querySelector('[role="menu"]'),'native menu is not redrawn as a custom renderer popover');
 assert.ok(calls.some(call=>call.command==='chat.contextMenu'&&call.input.id==='two'),'Shift+F10 opens the native menu for the focused chat');
 await delay(20);assert.ok(document.querySelector('[aria-label="Chat title"]'),'native Rename action enters the existing rename flow');
 const rename=document.querySelector('[aria-label="Chat title"]') as HTMLInputElement;
@@ -420,7 +451,7 @@ assert.equal(selectedRowIds().length,0);
   assert.deepEqual(selectedRowIds().sort(),ids.slice(from,to+1).sort(),'Shift-click with no anchor ranges from the active chat');
   key(main(far),{key:'Escape'});await delay(20);
 }
-assert.deepEqual(errors,[]);
+assert.equal(errors.length,0,String(errors[0]??''));
 // CHAT-15 Snoozed group and Wake now · UX-12/UX-23 pin reorder and NAV-05 folder reorder through their keyboard
 // equivalents (⌥⇧↑/⌥⇧↓ produce the same full-order commands a drop does).
 {
@@ -455,6 +486,6 @@ assert.deepEqual(errors,[]);
   assert.ok(!key(main('zz'),{key:'ArrowDown',altKey:true,shiftKey:true}).defaultPrevented,'an unpinned row has nothing to reorder');
   (window as any).muster.invoke=baseInvoke;
 }
-assert.deepEqual(errors,[]);
-root.unmount();await delay(20);assert.deepEqual(errors,[]);
+assert.equal(errors.length,0,String(errors[0]??''));
+root.unmount();await delay(20);assert.equal(errors.length,0,String(errors[0]??''));
 console.log('PASS: unread rows, folder menu, rename and relink, sidebar hierarchy, row age and hover actions, roving focus, draft New chat (no stray rows, folder/None targets, reuse, folder-row parity), draft composer parity (runtime default model, Plan mode, Goal, Full access acknowledgement, Sketch, per-folder access memory, / skills, @ files/folders/plugins), search command, double-click rename, selection reveal, stable streaming scroll, native context menu routing, authoritative pin and cancelled rename, multiselect (Cmd-click toggle, Shift-click range, count bar, aria-live announcements, Esc clears, plain click opens and clears, batch Archive, pruning deleted chats, partial-failure Delete keeps the refused chats selected)');

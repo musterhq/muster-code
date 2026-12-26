@@ -15,6 +15,10 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-15-1085A](15-settings-and-themes.md#mus-spec-15-1085a) | Each section switch hides only its own section and header. | [`every section switch hides only its own section, with no blank gap, and the header actions stay`](../../../packages/agent-app/tests/sidebar-visibility-dom.tsx) |
+| [MUS-SPEC-15-1085B](15-settings-and-themes.md#mus-spec-15-1085b) | Hide all and Show all restore the exact sidebar. | [`Hide all and Show all work in one click, keep the current chat, order and expansion, and restore after restart`](../../../packages/agent-app/tests/sidebar-visibility-dom.tsx) |
+| [MUS-SPEC-15-1085C](15-settings-and-themes.md#mus-spec-15-1085c) | The popover is keyboard operable. | [`the popover is keyboard operable, closes on Escape with focus back, and closes on an outside click`](../../../packages/agent-app/tests/sidebar-visibility-dom.tsx) |
+| [MUS-SPEC-15-1085D](15-settings-and-themes.md#mus-spec-15-1085d) | Hidden sections never hide data and bad storage is safe. | [`hidden sections never hide data from search and invalid storage falls back to everything visible`](../../../packages/agent-app/tests/sidebar-visibility-dom.tsx) |
 | [MUS-SPEC-15-1005B](15-settings-and-themes.md#mus-spec-15-1005b) | Open and close the dark palette. Both selected themes remain identifiable. | [`appearance previews the selected themes before opening the palette`](../../../packages/agent-app/tests/settings-shell.tsx) |
 | [MUS-SPEC-15-1005A](15-settings-and-themes.md#mus-spec-15-1005a) | Reveal the spelling source and locate the compact section selector and mobile opt-in. | [`general preferences reveal scope on demand and offer compact navigation`](../../../packages/agent-app/tests/settings-shell.tsx) |
 | [MUS-SPEC-15-995A](15-settings-and-themes.md#mus-spec-15-995a) | The full navigation remains grouped. The setup checklist can be expanded without hiding everyday preferences. | [`app preferences group the navigation and leave setup available on demand`](../../../packages/agent-app/tests/settings-shell.tsx) |
@@ -41,6 +45,7 @@ Boundaries:
 | [MUS-SPEC-15-147D](15-settings-and-themes.md#mus-spec-15-147d) | Settings › Environments lists the config hosts with an Add button, shows a host waiting for its key with the fingerprint and a Trust button, sends the shown fingerprint, and offers a folder path field for a connected host. | [`the SSH workspaces panel adds a config host and shows the fingerprint before trusting`](../../../packages/agent-app/tests/ssh-workspaces-147-dom.tsx) |
 | [MUS-SPEC-15-147E](15-settings-and-themes.md#mus-spec-15-147e) | Trust asks ssh again before writing anything: a changed key is refused after a disconnect and after a restart, Muster’s known_hosts keeps the old key and nothing connects; a host behind a jump host is refused instead of scanned directly. | [`a changed host key is refused after a disconnect or a restart, and a jump host is never scanned directly`](../../../packages/agent-app/tests/ssh-workspaces-147.test.ts) |
 | [MUS-SPEC-15-147F](15-settings-and-themes.md#mus-spec-15-147f) | The choice defaults to the host’s own login and says Muster sends no key; choosing your key calls remote.hosts.agentCredentials and says it goes as a variable for that run only. | [`agents on a host sign in with the host’s own login unless you choose to pass your key`](../../../packages/agent-app/tests/ssh-workspaces-147-dom.tsx) |
+| [MUS-SPEC-15-975A](15-settings-and-themes.md#mus-spec-15-975a) | Mask streamed text and editable fields without replacing their contents. | [`screen sharing masks streamed text and fields without rewriting them`](../../../packages/agent-app/tests/settings-shell.tsx) |
 
 ### Built-in themes
 
@@ -332,4 +337,61 @@ Boundaries:
 - Test: `packages/agent-app/tests/settings-shell.tsx::appearance previews the selected themes before opening the palette`
 - Environment: Renderer test.
 - Known gaps: Native hardware.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-15-975a"></a>
+#### MUS-SPEC-15-975A: Mask sensitive text for screen sharing
+
+- Precondition: The window contains rich text, code, and an editable field.
+- Action: Enable the General setting, type into a field, append streamed text, then disable it.
+- Expected result: Recognizable sensitive text is covered, including split inline tokens. Values, selection content, syntax spans and unrelated Find highlights remain intact. Turning it off removes the mask and observers.
+- Test: `packages/agent-app/tests/settings-shell.tsx::screen sharing masks streamed text and fields without rewriting them`
+- Environment: Renderer fixture with synthetic values.
+- Known gaps: Best effort, not redaction; native browser surfaces, images and other windows are outside this renderer.
+- Evidence: UNVERIFIED
+
+### Sidebar visibility (#1085)
+
+<a id="mus-spec-15-1085a"></a>
+#### MUS-SPEC-15-1085A: Each section switch hides only its own section and header.
+
+- Precondition: Four sections are listed.
+- Action: Switch each section off and on.
+- Expected result: Its header and rows disappear with no gap; the other sections, search, New chat and the footer stay.
+- Test: `packages/agent-app/tests/sidebar-visibility-dom.tsx::every section switch hides only its own section, with no blank gap, and the header actions stay`
+- Environment: linkedom with the real sidebar and a temporary chat store; no live app or accounts.
+- Known gaps: Screenshots in the review folder cover real layout and both themes.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-15-1085b"></a>
+#### MUS-SPEC-15-1085B: Hide all and Show all restore the exact sidebar.
+
+- Precondition: Chats exist in several sections and one is open.
+- Action: Hide all with archived and snoozed conversations present, Show all, hide two sections and restart.
+- Expected result: Rows keep their order and the open chat; defaults store nothing; the choice survives a restart.
+- Test: `packages/agent-app/tests/sidebar-visibility-dom.tsx::Hide all and Show all work in one click, keep the current chat, order and expansion, and restore after restart`
+- Environment: linkedom with the real sidebar and a temporary chat store; no live app or accounts.
+- Known gaps: Screenshots in the review folder cover real layout and both themes.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-15-1085c"></a>
+#### MUS-SPEC-15-1085C: The popover is keyboard operable.
+
+- Precondition: The sections control is open.
+- Action: Press Escape or click outside.
+- Expected result: It closes and Escape returns focus to the trigger.
+- Test: `packages/agent-app/tests/sidebar-visibility-dom.tsx::the popover is keyboard operable, closes on Escape with focus back, and closes on an outside click`
+- Environment: linkedom with the real sidebar and a temporary chat store; no live app or accounts.
+- Known gaps: Screenshots in the review folder cover real layout and both themes.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-15-1085d"></a>
+#### MUS-SPEC-15-1085D: Hidden sections never hide data and bad storage is safe.
+
+- Precondition: A pinned chat's section is hidden and storage is damaged.
+- Action: Search and read preferences.
+- Expected result: Search finds the chat, damaged storage shows everything, and each hosted user has separate preferences.
+- Test: `packages/agent-app/tests/sidebar-visibility-dom.tsx::hidden sections never hide data from search and invalid storage falls back to everything visible`
+- Environment: linkedom with the real sidebar and a temporary chat store; no live app or accounts.
+- Known gaps: Screenshots in the review folder cover real layout and both themes.
 - Evidence: UNVERIFIED

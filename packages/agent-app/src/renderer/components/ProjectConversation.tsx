@@ -1,36 +1,48 @@
-import React,{createContext,useContext,useEffect,useState,type ReactNode} from 'react';
+import React,{createContext,useContext,useEffect,useMemo,useState,type ReactNode} from 'react';
 import {openHub} from '../hubStore';
 import {ArrowUpRight,ChevronDown,Columns3} from 'lucide-react';
-import {DEFAULT_AGENT_ID,type ProjectMember} from '../../shared/domains/project-team-protocol';
+import {DEFAULT_AGENT_ID,type MemberAccess,type ProjectMember} from '../../shared/domains/project-team-protocol';
 import {agentAvatarKey} from '../../shared/agent-avatars';
 import {invoke} from '../bridge';
 import {GroupThread} from './GroupThread';
 import type {TimelineItem} from '../../shared/protocol';
 import {selectChat} from '../store';
+import {useWorkspace} from '../hubStore';
+import {TicketStrip} from './TeamTickets';
+import {currentViewer,viewerCan} from '../teamTickets';
+import type {WorkspaceTask} from '../../shared/domains/paperclip-protocol';
 import {ModalSheet} from './ModalSheet';
 import {AgentPortrait,AvatarPicker} from './AgentPortrait';
 import './project-conversation.css';
 
 const ConversationBoard=React.lazy(()=>import('./ConversationBoard'));
-interface Team {projectId:string;items:readonly TimelineItem[]; members:ProjectMember[];show(member?:ProjectMember):void}
+interface Team {projectId:string;items:readonly TimelineItem[]; members:ProjectMember[];roster:ProjectMember[];canDecide:boolean;tickets:ReadonlyMap<string,WorkspaceTask>;closeBoard():void;show(member?:ProjectMember):void}
 const TeamContext=createContext<Team|null>(null);
 
 export function ProjectConversation({projectId,items,children}:{projectId?:string;items:readonly TimelineItem[];children:ReactNode}){
   const [members,setMembers]=useState<ProjectMember[]>([]);
+  const [roster,setRoster]=useState<{members:ProjectMember[];access:Record<string,MemberAccess>;projectId?:string;viewerGrant?:{userId:string;canDecide:boolean}}>({members:[],access:{}});
   const [selected,select]=useState<ProjectMember|null>();
   const [board,setBoard]=useState(false);
   const [failed,setFailed]=useState(false);
   useEffect(()=>{
+    setMembers([]);setRoster({members:[],access:{}});setBoard(false);select(undefined);
     if(!projectId)return;
-    let live=true;
-    const load=()=>void invoke('project.members.list',{projectId}).then(result=>{
-      if(!live)return;
+    let live=true,sequence=0;
+    const load=()=>{
+      const request=++sequence;
+      void invoke('project.members.list',{projectId}).then(result=>{
+      if(!live||request!==sequence)return;
       setFailed(false);
+      setRoster({projectId,viewerGrant:result?.viewerGrant,members:result?.members??[],access:result?.access??{}});
       setMembers((result?.members??[]).filter(m=>m.kind==='agent'&&m.id!==DEFAULT_AGENT_ID&&!m.pendingAt&&!m.revokedAt));
-    },()=>{if(live)setFailed(true);});
+      },()=>{if(live&&request===sequence){setFailed(true);setRoster({members:[],access:{}});setMembers([]);}});
+    };
+    const changed=()=>{setRoster({members:[],access:{}});setMembers([]);setBoard(false);select(undefined);load();};
     load();
     window.addEventListener('focus',load);
-    return ()=>{live=false;window.removeEventListener('focus',load);};
+    window.addEventListener('muster:team-access',changed);
+    return ()=>{live=false;window.removeEventListener('focus',load);window.removeEventListener('muster:team-access',changed);};
   },[projectId]);
   useEffect(()=>{
     if(!projectId)return;
@@ -49,10 +61,14 @@ export function ProjectConversation({projectId,items,children}:{projectId?:strin
     window.addEventListener('muster:project-board',show);
     return()=>window.removeEventListener('muster:project-board',show);
   },[projectId]);
+  const wantsTickets=board||items.some(item=>typeof item.data?.taskId==='string');
+  const {snapshot}=useWorkspace(!!projectId&&wantsTickets);
+  const tickets=useMemo(()=>new Map((snapshot?.tasks??[]).filter(t=>t.projectId===projectId).map(t=>[t.id,t] as const)),[snapshot,projectId]);
+  const canDecide=roster.projectId===projectId&&viewerCan(roster.members,roster.access,currentViewer(),roster.viewerGrant);
   if(!projectId)return <>{children}</>;
-  return <TeamContext.Provider value={{projectId,members,items,show:member=>select(member??null)}}>
+  return <TeamContext.Provider value={{projectId,members,items,roster:roster.members.filter(m=>!m.revokedAt),canDecide,tickets,closeBoard:()=>setBoard(false),show:member=>select(member??null)}}>
     {children}
-    {board&&<React.Suspense fallback={null}><ConversationBoard id={projectId} close={()=>setBoard(false)}/></React.Suspense>}
+    {board&&<React.Suspense fallback={null}><ConversationBoard id={projectId} tasks={[...tickets.values()]} tickets={tickets} roster={roster.members.filter(m=>!m.revokedAt)} canDecide={canDecide} close={()=>setBoard(false)}/></React.Suspense>}
     <ModalSheet open={selected!==undefined} title={selected?.name??'Project team'} className="team-dialog project-person-dialog" onClose={()=>select(undefined)}>
       {selected?<MemberEditor key={selected.id} member={selected} done={updated=>{
         setMembers(rows=>rows.map(row=>row.id===updated.id?updated:row));select(undefined);
@@ -121,12 +137,15 @@ export function GroupReply({name,memberId,run,children,taskId}:{taskId?:string;n
   const matches=team?.members.filter(m=>memberId?m.id===memberId:m.name===name)??[];
   const member=matches.length===1?matches[0]:undefined;
   const label=member?.name??name;
+  const task=taskId?team?.tickets.get(taskId):undefined;
   return <div className="group-reply">
     <button type="button" className="group-person" disabled={!member} aria-label={'Open '+label+' profile'} onClick={()=>member&&team?.show(member)}>
       <AgentPortrait name={label} avatar={member?.avatar} size={34}/>
       <strong>{label}</strong>{member?.title&&member.title!==label&&<span>{member.title}</span>}
     </button>
     <div className="group-bubble">{children}</div>
+    {task&&team&&<div className="group-ticket"><TicketStrip task={task} tasks={team.tickets} roster={team.roster} canDecide={team.canDecide} showOwner={false}
+      onNavigate={team.closeBoard} onOpenTicket={id=>openHub('task',id,{page:'project',arg:team.projectId})}/></div>}
     <div className="group-links">
     {taskId&&team&&<button type="button" className="group-run" onClick={()=>openHub('task',taskId,{page:'project',arg:team.projectId})}>Open ticket</button>}
     <button type="button" className="group-run" onClick={()=>void selectChat(run)}>Open run <ArrowUpRight size={13}/></button></div>

@@ -1,4 +1,5 @@
 import {selectProjectLead} from '../project-lead.ts';
+import { REMOTE_PROVIDER } from '../../shared/domains/agent-tools-protocol.ts';
 import { execFile } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
@@ -7,16 +8,20 @@ import { redactSecrets } from '../secret-redaction.ts';
 import type { MemoryRecord } from '../../shared/domains/memory-protocol.ts';
 import { clampPermission, isReady, parseCoordinatorBlocks, PRIORITY_LABEL, TASK_STATES, type ContextSummary, type HandoffAck, type HandoffMemoryRef, type HandoffPacket, type ProjectSource, type ProjectSourceKind, type ProjectSourceRef, type ProjectSourceVersion, type CoordinatorOp, type CoordinatorProposal, type CoordinatorState, type ProjectDetails, type ProjectImpact, type ProjectTaskView, type ProjectWorkState, type TaskEdit, type TaskOwner, type TaskPriority, type TaskState, type VerificationKind } from '../../shared/domains/projects-protocol.ts';
 import { ProjectScheduler } from '../project-scheduler.ts';
+import { deliveryFence } from '../project-worker.ts';
+import { FairTicker } from '../project-fairness.ts';
+type StartClaim = { holder: string; now(): number; alive(): boolean };
 import { sharedResourceScheduler } from '../resource-scheduler.ts';
 import { ProjectEventLog } from '../project-event-log.ts';
 import { ProjectTaskStore, type Actor, type ProjectTask } from '../project-tasks.ts';
 import { PROMPT_CONTRIBUTION_MAX_BYTES } from './hooks.ts';
-import type { DomainContext, DomainModule } from './types.ts';
+import type { DomainContext, DomainModule, ProposalSettler } from './types.ts';
 import { createProjectTeam } from './project-team.ts';
 import { createGovernance, type WakeInfo } from './project-governance.ts';
 import { createCodexProjectSync } from '../codex-project-sync.ts';
 import { plural } from '../../shared/wording.ts';
 import { device } from '../../shared/device-noun.ts';
+import { failedReplyText } from '../delegation-reason.ts';
 
 interface ProjectRow { id: string; name: string; goal: string; folder_ids: string; primary_folder_id: string | null; archived: number | null; archived_at: string | null }
 const ID = /^[a-zA-Z0-9_-]{1,128}$/;
@@ -35,6 +40,8 @@ const ordered = (folderIds: string[], primary: string | null) => primary && fold
 const ACTIVE = new Set(['running', 'stopping']);
 const HEAD_TTL_MS = 5_000, TICK_MS = 30_000;
 const clip = (s: string, n: number) => s.length > n ? `${s.slice(0, n - 1)}…` : s;
+/** How long a lead's turn waits for the server's board; below the contributor limit, so a slow board is said out loud instead of dropping the whole context. */
+const LEAD_BRIEF_MS = 1_500;
 /** #157: a task's thread in the run packet. Rows read from the store, bytes the thread may take of the packet, and the clip per message. */
 const THREAD_FETCH = 40, THREAD_BYTES = 2_400, THREAD_MESSAGE_CHARS = 300;
 /**
@@ -79,13 +86,16 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
     db.exec("CREATE TABLE IF NOT EXISTS project_handoffs (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, task_key TEXT NOT NULL, version INTEGER NOT NULL, hash TEXT NOT NULL, task_revision INTEGER, packet TEXT NOT NULL, acks TEXT NOT NULL DEFAULT '[]', created_at TEXT NOT NULL, UNIQUE (project_id, task_key, version))");
     tasks = new ProjectTaskStore(ctx.dataDir);
     const store = tasks;
+    store.reconcileWorkers(id=>ctx.store.receipt(id));
     scheduler = new ProjectScheduler({
       tasks: store,
-      dispatch: async task => { await dispatch(task.projectId, task.id, task.revision, 'scheduler'); },
+      dispatch: async (task, claim) => { await dispatch(task.projectId, task.id, task.revision, 'scheduler', undefined, undefined, claim); },
       stop: async chatId => { await ctx.invoke('chat.stop', { id: chatId }); },
       runnable: projectId => { const r = maybeRow(projectId); return Boolean(r && !r.archived); },
+      heldOwners: projectId => team.store().list(projectId).filter(m => m.kind === 'agent' && m.pausedAt).map(m => m.id),
       held: task => (task.owner.kind === 'agent' && Boolean(team.member(task.projectId, task.owner.id)?.pausedAt)) || gov.held(task),
       changed: projectId => changed(projectId),
+      failed: (projectId, message) => { try { open().tasks.record(projectId, 'scheduler.failed', message.slice(0, 500), null, 'scheduler'); } catch { /* the ledger itself is the fault */ } },
       // PER-06: automated runs queue (stay todo) while the machine is under memory/CPU pressure or agent slots are full.
       admit: () => resources.admits('agent'),
       deferred: (projectId, reason) => { const key = `${reason.split(' (')[0]}@${Math.floor(Date.now() / 600_000)}`; if (deferredReasons.get(projectId) === key) return; deferredReasons.set(projectId, key); open().tasks.record(projectId, 'scheduler.deferred', `Dispatch deferred: ${reason}`, null, 'scheduler'); },
@@ -227,12 +237,31 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
       ' {"op":"goal","text":"the project mission in one to three sentences"}]', '```',
       'Priorities: 0 urgent, 1 high, 2 normal, 3 low. Agent-owned ready tasks can be auto-dispatched; verification is always a human step.'];
   }
+  /**
+   * The lead of a project whose tickets are on Muster Server. The rules come first and the board last, both bounded by the server, and the project's own
+   * context gets the room that is left: the prompt block is capped, and a cut may shorten background but never the rules or the board.
+   */
+  async function hostedLead(projectId: string): Promise<{ rules: string; board: string } | null> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await Promise.race([ctx.hooks.coordinatorBrief?.(projectId) ?? Promise.resolve(null),
+        new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('timeout')), LEAD_BRIEF_MS); timer.unref?.(); })]);
+    } catch { return { rules: 'You are this project\'s lead. The ticket board could not be read just now. Propose no changes: say that the board could not be read and ask the person to send the message again.', board: '' }; }
+    finally { if (timer) clearTimeout(timer); }
+  }
+  function leadText(brief: { rules: string; board: string }, context: string): string {
+    const room = PROMPT_CONTRIBUTION_MAX_BYTES - Buffer.byteLength(brief.rules) - Buffer.byteLength(brief.board) - 80;
+    const fits = Buffer.byteLength(context) <= room ? context : room > 200 ? `${Buffer.from(context).subarray(0, room).toString('utf8').replace(/\uFFFD+$/, '')}\n[Project context shortened]` : '';
+    return [brief.rules, ...(fits ? ['', fits] : []), ...(brief.board ? ['', brief.board] : [])].join('\n');
+  }
   const contributor = async ({ chat, folder }: { chat: Chat; folder?: { id: string } }) => {
     if (disposed || !chat.projectId || !maybeRow(chat.projectId)) return null;
     const { tasks: store } = open(), projectId = chat.projectId;
     const { lines, summary } = await projectContext(projectId, folder?.id ?? chat.folderId);
     const task = store.taskForChat(chat.id), coordinator = store.coordinator(projectId) === chat.id;
     lastPacket.set(chat.id, summary.version);
+    const lead = coordinator && !task ? await hostedLead(projectId) : null;
+    if (lead) return { label: `Project context v${summary.version} (${summary.label})`, text: leadText(lead, lines.join('\n')) };
     // A task chat receives the task's handoff packet; the run start acknowledges the version it received (PRJ-18).
     const handoff = task ? await buildHandoff(projectId, task.id).catch(() => undefined) : undefined;
     if (handoff) lastHandoff.set(chat.id, { packetId: handoff.id, version: handoff.version });
@@ -398,9 +427,10 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
   }
 
   // ── Dispatch ──────────────────────────────────────────────────────────────
+  let fences: ReturnType<typeof deliveryFence> | undefined;
   const taskPrompt = (t: ProjectTask) => `Project task: ${t.title}\nTask ID: ${t.id}\nAcceptance criteria:\n${t.acceptance || '(not specified)'}\n\nWork only within the selected Project folder. Implement the task, report concrete changes and relevant verification, and do not claim the task is verified. Work autonomously and do the next obvious step without asking; stop to ask only before a destructive or irreversible action, or when a choice is genuinely ambiguous. End with a short summary of what you did and what is left, not a question.`;
   /** One agent run for a task: a scoped chat at the clamped permission mode, claimed on the task before the send. */
-  async function dispatch(projectId: string, taskId: string, rev: number, trigger: 'user' | 'scheduler' | 'coordinator', folderId?: string, wake?: WakeInfo): Promise<{ chatId: string; runId: string }> {
+  async function dispatch(projectId: string, taskId: string, rev: number, trigger: 'user' | 'scheduler' | 'coordinator', folderId?: string, wake?: WakeInfo, claim?: StartClaim): Promise<{ chatId: string; runId: string }> {
     let made: Awaited<ReturnType<NonNullable<typeof ctx.hooks.automatedWorktree>>> = null;
     // An automated run (the scheduler, a wake) of an imported project's task works in a worktree of its own, never in the project's checkout. The
     // worktree is made only once the task is known to be startable, and if it cannot be made the run does not start rather than fall back to the
@@ -414,15 +444,16 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
       }
       return made?.folderId;
     };
-    try { return await dispatchOne(projectId, taskId, rev, trigger, folderId, wake, lazyFolder); }
+    try { return await dispatchOne(projectId, taskId, rev, trigger, folderId, wake, lazyFolder, claim); }
     catch (cause) {
       // Nothing ran: take back the worktree this attempt made (one the task already had is kept).
       if (made) await (made as { undo(): Promise<void> }).undo().catch(() => undefined);
       gov.dispatchFailed(taskId, cause);
+      refuseGroupChild(projectId, taskId, cause);
       throw cause;
     } finally { gov.release(taskId); }
   }
-  async function dispatchOne(projectId: string, taskId: string, rev: number, trigger: 'user' | 'scheduler' | 'coordinator', folderId?: string, wake?: WakeInfo, lazyFolder?: () => Promise<string | undefined>): Promise<{ chatId: string; runId: string }> {
+  async function dispatchOne(projectId: string, taskId: string, rev: number, trigger: 'user' | 'scheduler' | 'coordinator', folderId?: string, wake?: WakeInfo, lazyFolder?: () => Promise<string | undefined>, claim?: StartClaim): Promise<{ chatId: string; runId: string }> {
     const { tasks: store } = open(), project = toDetails(row(projectId));
     if (project.archived) throw new Error('This Project is archived. Restore it before starting tasks.');
     const task = store.assertCanStartTask({ projectId, id: taskId, revision: rev });
@@ -471,26 +502,59 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
       await ctx.invoke('chat.update', { id: chat.id, title: `Task · ${task.title}`.slice(0, 256), mode: 'agent', draft: prompt });
       await ctx.invoke('chat.setPermissionMode', { id: chat.id, permissionMode: access, ...(access === 'full' ? { acknowledgeFullAccess: true } : {}) });
     } catch (err) { await ctx.invoke('chat.update', { id: chat.id, archived: true }).catch(() => undefined); throw err; }
-    const requestId = randomUUID();
-    try { store.startTask({ projectId, id: taskId, revision: rev, requestId, chatId: chat.id }, actor); }
+    const requestId = store.workerId(task);
+    const guards = fences ??= deliveryFence(ctx.db());
+    const check = () => {
+      if (disposed) throw Error('Worker stopped.');
+      if (claim) store.checkLease(taskId,claim);
+      const current = store.getTask(taskId), schedule = store.schedule(projectId);
+      if (current?.state !== 'running' || current.runChatId !== chat.id || current.revision !== rev+1 ||
+          schedule.paused || store.isSuspended(projectId) || row(projectId).archived) throw Error('Worker paused or ticket changed.');
+      const stop = gov.gate(task);
+      if (stop) throw Error(stop);
+      const owner = task.owner.kind === 'agent' ? team.member(projectId,task.owner.id) : undefined;
+      const live = team.runAccess(projectId,task.owner,trigger);
+      if (owner?.pausedAt || (held && !owner) || !live.active || !live.canDispatch || !live.permissionMode ||
+          !live.folderIds.includes(target) || !toDetails(row(projectId)).folderIds.includes(target) ||
+          gov.clampAccess(projectId,task.owner,clampPermission(clampPermission(task.permissionMode,schedule.permissionMode),live.permissionMode)) !== access)
+        throw Error('Worker access changed. Review this ticket before reopening it.');
+    };
+    try { store.startTask({ projectId, id: taskId, revision: rev, requestId, chatId: chat.id,worker:true }, actor, claim); }
     catch (err) { await ctx.invoke('chat.update', { id: chat.id, archived: true }).catch(() => undefined); throw err; }
-    pendingTrigger.set(chat.id, trigger);
-    gov.beforeSend(projectId, chat.id, task, wake, trigger);
-    await gov.prepareDispatch(task, ctx.store.folder(target)?.path ?? null).catch(() => undefined);
-    changed(projectId, taskId);
-    try { const { runId } = await ctx.invoke('chat.send', { id: chat.id, text: prompt, requestId }); return { chatId: chat.id, runId }; }
-    catch (err) {
+    guards.set(requestId,check);
+    try {
+      pendingTrigger.set(chat.id, trigger);
+      gov.beforeSend(projectId, chat.id, task, wake, trigger);
+      await gov.prepareDispatch(task, ctx.store.folder(target)?.path ?? null).catch(() => undefined);
+      changed(projectId, taskId);
+      check();
+      await ctx.invoke('chat.send', { id: chat.id, text: prompt, requestId });
+    } catch (err) {
       pendingTrigger.delete(chat.id);
-      store.failTaskStart({ projectId, id: taskId, requestId, chatId: chat.id, reason: err instanceof Error ? err.message : 'The agent run could not be dispatched.' });
-      changed(projectId, taskId); throw err;
+      if (disposed) throw err;
+      const receipt = ctx.store.receipt(requestId);
+      if (!receipt || receipt.chatId !== chat.id) {
+        store.refuseWorker(task,chat.id,requestId,err,!receipt && Boolean(claim?.alive()));
+        changed(projectId, taskId); throw err;
+      }
+    } finally { guards.delete(requestId); }
+    const receipt = ctx.store.receipt(requestId);
+    if (receipt?.chatId !== chat.id) {
+      store.refuseWorker(task,chat.id,requestId,null,false);
+      throw Error('Unconfirmed delivery. Review the linked chat before reopening this ticket.');
     }
+    try { store.confirmWorker(chat.id,requestId,receipt.runId); }
+    catch { /* The durable chat receipt is reconciled on reopen. Never undo accepted work. */ }
+    return {chatId:chat.id,runId:receipt.runId};
   }
   async function background() {
     if (disposed) return;
     const { tasks: store, scheduler: s } = open();
     await s.enforceBudgets().catch(() => undefined);
-    for (const projectId of store.autoProjects()) if (!disposed) await s.tick(projectId).catch(() => undefined);
+    ticker ??= new FairTicker({ projects: () => store.autoProjects().sort(), tick: projectId => s.tick(projectId), maxConcurrent: 4, sliceMs: 2_000 });
+    await ticker.round();
   }
+  let ticker: FairTicker | undefined;
   ctx.hooks.setToolPolicy?.((chat, method, params) => gov.decideTool(chat, method, params));
   ctx.hooks.setCommitIdentity?.(folderId => gov.identityForFolder(folderId));
   ctx.hooks.setTaskWorktreeRecorder?.((projectId, taskId, folderId) => gov.noteWorktree(projectId, taskId, folderId));
@@ -548,13 +612,37 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
     });
   }
 
+  /** A delegated child that can never start until a person acts (the project budget is spent, or the agent's model is not available) is
+   *  not retried forever: it is blocked, and the manager that waits on it hears why, so it can report the blocker to the next level. */
+  function refuseGroupChild(projectId:string,taskId:string,cause:unknown){
+    const why=cause instanceof Error?cause.message:String(cause);
+    if(!/monthly budget|^Choose a model for/i.test(why))return;
+    const store=open().tasks,task=store.getTask(taskId),target=task&&store.groupRecipient(task);
+    if(!task||!target||task.projectId!==projectId||task.state!=='todo'||ctx.store.chat(target.chatId)?.projectId!==projectId)return;
+    try {
+      const blocked=store.setState({projectId,id:taskId,revision:task.revision,state:'blocked',reason:why.slice(0,500)},'system');
+      const link=store.settleGroup(blocked,target,`${target.name} did not start: ${why}`,team.store().list(projectId),true,id=>gov.agentGov(projectId,id).capabilities);
+      if(!ctx.store.hasGroupReply(target.chatId,taskId)){
+        const itemId=appendGroup(target.chatId,'assistant',redactSecrets(`${target.name} could not start. ${why}`),{
+          ...link,agentName:target.name,agentMemberId:target.memberId,groupRequestId:target.requestId,taskId
+        });
+        ctx.emit({type:'groupReply',chatId:target.chatId,itemId,agentName:redactSecrets(target.name),failed:true});
+      }
+      store.markDelivered(taskId);
+      open().tasks.record(projectId,'task.group-refused',`${target.name} was not started (${clip(why,160)}); the manager was told.`,taskId,'system');
+      changed(projectId,taskId);
+    } catch { /* the task stays as it was; the scheduler's own failure handling still applies */ }
+  }
+
   function deliverGroup(task:ProjectTask,completed:boolean){
     const store=open().tasks,target=store.groupRecipient(task),source=task.runChatId&&ctx.store.chat(task.runChatId);
     if(!target||!source||source.projectId!==task.projectId||ctx.store.chat(target.chatId)?.projectId!==task.projectId)return;
     const answer=completed?ctx.store.lastAssistantItem(source.id)?.text:undefined;
+    // A failed run says why and what to change, not only that something went wrong.
+    const failure=answer?undefined:failedReplyText(target.name,source.error??task.runError);
     const link=store.settleGroup(task,target,answer??'',team.store().list(task.projectId),!completed,id=>gov.agentGov(task.projectId,id).capabilities);
     if(!ctx.store.hasGroupReply(target.chatId,task.id)){
-      const itemId=appendGroup(target.chatId,'assistant',answer||'I could not complete this request. Open the run to check what happened.',{
+      const itemId=appendGroup(target.chatId,'assistant',answer||failure!,{
         ...link,agentName:target.name,agentMemberId:target.memberId,sourceChatId:source.id,groupRequestId:target.requestId,taskId:task.id
       });
       ctx.emit({type:'groupReply',chatId:target.chatId,itemId,agentName:redactSecrets(target.name),failed:!answer});
@@ -596,11 +684,15 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
     const { tasks: store } = open(), chatId = store.coordinator(projectId);
     if (!chatId || !ctx.store.chat(chatId)) return { chatId: null, proposals: [] };
     const marks = store.coordinatorMarks(projectId), proposals: CoordinatorProposal[] = [];
-    const items = open().db.prepare("SELECT id, text, created_at FROM timeline WHERE chat_id = ? AND kind = 'assistant' AND text LIKE '%```muster-tasks%' ORDER BY seq DESC LIMIT 30").all(chatId) as { id: string; text: string; created_at: string }[];
-    for (const item of items.reverse()) parseCoordinatorBlocks(item.text).forEach((block, i) => {
+    const items = open().db.prepare("SELECT id, seq, text, created_at FROM timeline WHERE chat_id = ? AND kind = 'assistant' AND text LIKE '%```muster-tasks%' ORDER BY seq DESC LIMIT 30").all(chatId) as { id: string; seq: number; text: string; created_at: string }[];
+    const asked = open().db.prepare("SELECT text FROM timeline WHERE chat_id = ? AND kind = 'user' AND seq < ? ORDER BY seq DESC LIMIT 1");
+    for (const item of items.reverse()) {
+     const request = clip(redactSecrets((asked.get(chatId, item.seq) as { text: string } | undefined)?.text ?? '').replace(/\s+/g, ' ').trim(), 200);
+     parseCoordinatorBlocks(item.text).forEach((block, i) => {
       const key = `${item.id}:${i}`, mark = marks.get(key);
-      proposals.push({ key, itemId: item.id, createdAt: item.created_at, ops: block.ops, state: block.error ? 'invalid' : mark?.state ?? 'pending', ...(block.error ? { error: block.error } : {}) });
-    });
+      proposals.push({ key, itemId: item.id, createdAt: item.created_at, ops: block.ops, ...(request ? { request } : {}), state: block.error ? 'invalid' : mark?.state ?? 'pending', ...(block.error ? { error: block.error } : {}) });
+     });
+    }
     return { chatId, proposals };
   }
   async function work(projectId: string, activityLimit: number): Promise<ProjectWorkState> {
@@ -704,6 +796,22 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
     return found;
   };
 
+  /** Tickets on Muster Server come first, so a proposal it settles is applied even if it was dismissed in the meantime; settling twice changes nothing. */
+  const settle: ProposalSettler = ({ projectId, key, goal, decisions, changes }) => {
+    const { tasks: store } = open(), found = coordinatorState(projectId).proposals.find(p => p.key === key);
+    if (!found || found.state === 'invalid') throw new Error('That proposal is no longer in the coordinator chat.');
+    if (found.state === 'applied') return found;
+    if (goal !== undefined) update({ id: projectId, goal });
+    store.tx(() => {
+      for (const d of decisions) store.createDecision({ projectId, title: d.title, rationale: d.rationale, scope: d.scope, relatedTaskIds: [] }, 'coordinator');
+      store.markProposal(projectId, key, 'applied');
+      store.record(projectId, 'coordinator.applied', `Applied ${plural(changes, 'coordinator change')}`, store.coordinator(projectId));
+    });
+    changed(projectId);
+    return { ...found, state: 'applied' };
+  };
+  ctx.hooks.setProposalSettler?.(settle);
+
   const team = createProjectTeam(ctx, { tasks: () => open().tasks, details: projectId => toDetails(row(projectId)), exists: projectId => Boolean(maybeRow(projectId)), changed });
   const gov = createGovernance(ctx, { teamReview, tasks: () => open().tasks, details: projectId => toDetails(row(projectId)), exists: projectId => Boolean(maybeRow(projectId)), team, dispatch, expectRun: (chatId, trigger) => { pendingTrigger.set(chatId, trigger); }, changed });
   return {
@@ -760,8 +868,11 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
         changed(projectId,'',true);
         return {ok:true};
       },
-      'project.team.message': input => {
+      'project.team.message': async input => {
         const projectId=project(input),chatId=id(input.chatId),requestId=id(input.requestId);
+        // Awaited before any state is read, so nothing below can interleave with another message to the same conversation.
+        const stop=await gov.budgetStop(projectId);
+        if(stop)throw Error(stop);
         const details=toDetails(row(projectId)),chat=ctx.store.chat(chatId);
         if(!chat||chat.projectId!==projectId||chat.archived||details.archived||!details.primaryFolderId||chat.folderId!==details.primaryFolderId)throw Error('Use an active chat in the primary project folder.');
         if(!['idle','completed','failed','interrupted'].includes(chat.status))throw Error('Wait for this conversation to finish.');
@@ -777,6 +888,10 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
         const agents=selected.map(memberId=>{
           const agent=team.member(projectId,memberId);
           if(!agent||agent.kind!=='agent'||agent.revokedAt||agent.pausedAt||agent.pendingAt)throw Error('Choose active agents from this project.');
+          // A request to an agent whose model cannot run would sit in the queue with no reply. Say so now and say what to change.
+          const providers=ctx.modelCatalog?.().providers;
+          if(agent.runner&&providers&&agent.runner.providerId!==REMOTE_PROVIDER&&!providers.some(p=>p.id===agent.runner!.providerId&&p.available))
+            throw Error(`${agent.name}’s model is not available here (${agent.runner.providerId}). Change ${agent.name}’s model in Project team, or choose another ${automatic?'lead':'agent'}.`);
           return {id:memberId,name:agent.name};
         });
         const result=open().tasks.groupMessage(projectId,chatId,requestId,message,agents,automatic);
@@ -884,6 +999,6 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
       void background();
       timer = setInterval(() => void background(), TICK_MS); timer.unref?.();
     },
-    dispose() { ctx.hooks.setToolPolicy?.(undefined); ctx.hooks.setCommitIdentity?.(undefined); ctx.hooks.setTaskWorktreeRecorder?.(undefined); gov.dispose(); team.dispose(); codexSync.dispose(); disposed = true; if (timer) clearInterval(timer); timer = undefined; tasks?.close(); tasks = undefined; scheduler = undefined; db = undefined; },
+    dispose() { ctx.hooks.setToolPolicy?.(undefined); ctx.hooks.setProposalSettler?.(undefined); ctx.hooks.setCommitIdentity?.(undefined); ctx.hooks.setTaskWorktreeRecorder?.(undefined); gov.dispose(); team.dispose(); codexSync.dispose(); disposed = true; ticker?.dispose(); if (timer) clearInterval(timer); timer = undefined; scheduler?.dispose(); tasks?.close(); tasks = undefined; scheduler = undefined; db = undefined; },
   };
 }

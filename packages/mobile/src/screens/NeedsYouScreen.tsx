@@ -13,6 +13,7 @@ import {offlineOf} from '../offline/connection';
 import {ApprovalCard, offlineNote, useApprovalResponse} from '../components/ApprovalCard';
 import {QuestionCard} from '../components/QuestionCard';
 import {SwipeRow} from '../components/SwipeRow';
+import {KeyboardFit} from '../components/KeyboardFit';
 import {space, themed, type} from '../theme';
 
 export interface NeedsSource { id: string; name: string; connection: MobileConnection }
@@ -106,13 +107,13 @@ export function NeedsYouScreen({connection, sources: given, onOpen}: {connection
       const loaded = all.every(entry => entry.needs);
       const waiting = all.reduce((sum, entry) => sum + (entry.needs?.length ?? 0), 0);
       return (
-        <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+        <KeyboardFit style={styles.screen}><ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <LargeTitle title="Needs you"><Text style={styles.count}>{!loaded ? 'Loading…' : waiting ? `${waiting} waiting` : 'Nothing waiting'}{sources.length > 1 ? <Text style={styles.countSub}> · all computers</Text> : null}</Text></LargeTitle>
           <View style={styles.cards}>
             {all.map(({source, needs, error}) => <NeedsSection key={source.id} source={source} heading={sources.length > 1 && Boolean(needs?.length)} needs={needs} error={error} onAnswered={onAnswered} {...(onOpen ? {onOpen} : {})} />)}
           </View>
           {loaded && !waiting ? <AllClear answered={answered} celebrate={answered.length > 0} /> : null}
-        </ScrollView>
+        </ScrollView></KeyboardFit>
       );
     }}</Sources>
   );

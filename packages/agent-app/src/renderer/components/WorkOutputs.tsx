@@ -15,6 +15,7 @@ import { agoLabel, exactTime } from '../relativeTime';
 import { closeSettings, notifyError, notifySuccess, openFile, openPullRequestTab } from '../store';
 import type { ServerOutputFile } from '../../shared/domains/paperclip-protocol';
 import { cleanIpcError } from './resourceErrors';
+import { HostedFiles, useCanRemoveFiles } from './HostedFiles';
 import { ServerOutputViewer } from './ServerOutputViewer';
 import { useStore } from '../useStore';
 import { useWorkLoad } from '../workHooks';
@@ -55,6 +56,7 @@ export function OutputsPanel({ snapshot, projectId, local, nav }: { snapshot: Wo
   };
   // A server output has no folder here: Muster fetches it (or finds the same file in the Work locally folder) and shows it.
   const [loading, setLoading] = useState<string | null>(null), [failed, setFailed] = useState<Record<string, string>>({}), [viewing, setViewing] = useState<{ item: OutputItem; file: ServerOutputFile } | null>(null);
+  const hostedFileCount = items.reduce((n, i) => n + i.files.filter(f => f.state === 'stored').length, 0), canRemove = useCanRemoveFiles(projectId, !local && hostedFileCount > 0);
   const openServer = async (i: OutputItem) => {
     if (loading) return;
     setLoading(i.id); setFailed(f => { const { [i.id]: _gone, ...rest } = f; return rest; });
@@ -124,6 +126,7 @@ export function OutputsPanel({ snapshot, projectId, local, nav }: { snapshot: Wo
               {i.at && <span className="ws-row-age" title={exactTime(i.at)}>{agoLabel(i.at)}</span>}
             </div>
             {failed[i.id] && <p className="work-output-error" role="alert">{failed[i.id]}</p>}
+            <HostedFiles files={i.files} title={i.title} projectId={projectId} canRemove={canRemove} onRemoved={list.reload}/>
             {st?.status === 'changes_requested' && st.note && <p className="work-output-note"><strong>Changes requested:</strong> {st.note}</p>}
             {asking === i.id && <form className="work-comment-form" onSubmit={e => { e.preventDefault(); void setState(i, 'changes_requested', note.trim()); }}>
               <textarea className="work-comment-text" aria-label={`What should change in ${i.title}?`} rows={2} placeholder="What should change? The owner receives this note." value={note} onChange={e => setNote(e.target.value)} autoFocus/>

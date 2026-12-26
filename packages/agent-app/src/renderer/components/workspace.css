@@ -21,9 +21,9 @@
 .ws-page.pp-host { padding: 0; overflow: hidden; }
 .ws-page.pp-host > * { max-width: none; }
 .pp { flex: 1; min-height: 0; display: flex; flex-direction: column; width: 100%; max-width: 1180px; margin: 0 auto; padding: 22px 32px 0; }
-.pp-head { display: flex; align-items: center; gap: 12px; flex: none; }
+.pp-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; flex: none; }
 .pp-icon { display: inline-grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: var(--radius-8); background: var(--bg-active); color: var(--text-dim); }
-.pp-title { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.pp-title { flex: 1 1 12rem; min-width: min(100%, 12rem); display: flex; flex-direction: column; gap: 2px; }
 .pp-name, .pp-title .project-inline.pp-name { margin: 0; font-size: var(--fs-18); font-weight: 600; letter-spacing: -.01em; color: var(--text); text-align: left; }
 .pp-sub { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0; color: var(--text-faint); font-size: var(--fs-12); }
 .pp-repo { max-width: 460px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: var(--fs-11); }
@@ -233,3 +233,91 @@ button.dash-agent-task:hover { background: var(--bg-hover); }
 .conversation-board .task-col:not(:has(.task-card)):is([data-status="backlog"],[data-status="cancelled"],[data-status="blocked"]) {display:none}
 .conversation-board .task-col:has(.task-card) {order:0}
 .conversation-board .task-col[data-status="in_review"] .task-col-head svg {color:var(--warn)}
+
+/* A hosted project's progress strip and ticket board (13-1255). */
+.hw-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+.hw-tile { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid var(--hairline); border-radius: var(--radius-10); background: var(--bg-raised); min-width: 0; }
+.hw-tile-label { color: var(--text-faint); font-size: var(--fs-12); }
+.hw-tile-value { font-size: var(--fs-18); font-weight: 600; font-variant-numeric: tabular-nums; }
+.hw-tile-hint { color: var(--text-dim); font-size: var(--fs-12); overflow-wrap: anywhere; }
+.hw-happening { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.hw-happening li { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px; font-size: var(--fs-13); color: var(--text); overflow-wrap: anywhere; }
+.hw-all { align-self: flex-start; }
+.hw-actions { display: flex; justify-content: flex-end; }
+.hw-board { display: flex; flex-direction: column; gap: 16px; }
+.hw-stage { display: flex; flex-direction: column; gap: 6px; }
+.hw-tickets { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.hw-ticket { border: 1px solid var(--hairline); border-radius: var(--radius-10); background: var(--bg-raised); }
+.hw-ticket[data-state='needs-input'] { border-color: color-mix(in srgb, var(--warn) 45%, var(--hairline)); }
+.hw-ticket summary { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 9px 12px; cursor: pointer; list-style: none; min-width: 0; }
+.hw-ticket summary::-webkit-details-marker { display: none; }
+.hw-key { color: var(--text-faint); font-size: var(--fs-12); font-variant-numeric: tabular-nums; }
+.hw-title { flex: 1 1 160px; min-width: 0; font-size: var(--fs-13); font-weight: 500; overflow-wrap: anywhere; }
+.hw-owner { font-size: var(--fs-12); }
+.hw-detail { display: flex; flex-direction: column; gap: 6px; padding: 0 12px 10px; font-size: var(--fs-13); }
+.hw-detail p { margin: 0; }
+.hw-reason { color: var(--text); font-weight: 500; }
+.hw-evidence { margin: 0; padding-left: 18px; color: var(--text-dim); overflow-wrap: anywhere; }
+.hw-goal { margin: 0; color: var(--text-dim); font-size: var(--fs-14); }
+.hw-strip { gap: 12px; }
+.hw-strip .ws-group-title { margin-top: 10px; }
+
+/* Orchestration on a hosted project: overall progress, stage progress, run controls, delegation map, split-a-request form. */
+.hw-progress { display: flex; flex-direction: column; gap: 6px; }
+.hw-progress-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; }
+.hw-progress-note { flex: 1 1 220px; min-width: 0; color: var(--text-dim); font-size: var(--fs-12); overflow-wrap: anywhere; }
+.hw-progress-count { margin-left: auto; font-size: var(--fs-14); font-variant-numeric: tabular-nums; }
+.hw-bar { display: flex; height: 8px; border-radius: var(--radius-4); overflow: hidden; background: var(--bg-raised); border: 1px solid var(--hairline); }
+.hw-bar > span { display: block; height: 100%; }
+.hw-bar > [data-kind='verified'] { background: var(--ok); }
+.hw-bar > [data-kind='review'] { background: color-mix(in srgb, var(--accent) 70%, transparent); }
+.hw-bar > [data-kind='working'] { background: var(--accent); }
+.hw-bar-small { height: 5px; grid-column: 1 / -1; }
+.hw-progress-legend { margin: 0; font-size: var(--fs-12); }
+.hw-stage-progress { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.hw-stage-progress li { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; row-gap: 3px; font-size: var(--fs-13); }
+.hw-stage-name { min-width: 0; overflow-wrap: anywhere; }
+.hw-stage-count { color: var(--text-dim); font-variant-numeric: tabular-nums; }
+.hw-stage-now { grid-column: 1 / -1; font-size: var(--fs-12); }
+.hw-stage-progress li[data-done='true'] .hw-stage-count { color: var(--ok); }
+.hw-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+/* Compare execution plans in the split form: one row per plan, the figures beside the name and the explanation under them. */
+.hw-plans { display: grid; gap: 6px; }
+.hw-plan-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.hw-plan-list li { display: grid; grid-template-columns: auto 1fr; column-gap: 8px; row-gap: 2px; align-items: baseline; }
+.hw-plan-figures { font-variant-numeric: tabular-nums; color: var(--text); }
+.hw-plan-how { grid-column: 1 / -1; font-size: var(--fs-12); overflow-wrap: anywhere; }
+.hw-said { flex: 1 1 100%; font-size: var(--fs-12); overflow-wrap: anywhere; }
+.hw-controls .settings-button.danger { background: var(--danger); color: var(--bg); border-color: var(--danger); }
+/* On a ticket the controls sit at the end of the title row, like the header's other actions, with their note under them. */
+.ws-ticket-control { margin-left: auto; justify-content: flex-end; }
+.ws-ticket-control .hw-said { text-align: right; }
+.hw-delegation { display: flex; flex-direction: column; gap: 8px; }
+.hw-request { border: 1px solid var(--hairline); border-radius: var(--radius-10); background: var(--bg-raised); padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+.hw-request-title { margin: 0; font-size: var(--fs-13); font-weight: 600; overflow-wrap: anywhere; }
+.hw-tree { list-style: none; margin: 0; padding: 0 0 0 10px; border-left: 2px solid var(--hairline); display: flex; flex-direction: column; gap: 5px; font-size: var(--fs-13); }
+.hw-tree li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; min-width: 0; overflow-wrap: anywhere; }
+.hw-role { color: var(--text-faint); font-size: var(--fs-12); min-width: 128px; }
+.hw-spec { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-right: 8px; }
+.hw-split { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.hw-split-form { display: flex; flex-direction: column; gap: 8px; width: 100%; max-width: 640px; padding: 12px; border: 1px solid var(--hairline); border-radius: var(--radius-10); background: var(--bg-raised); }
+.hw-field { display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-12); color: var(--text-dim); }
+.hw-field input, .hw-field textarea, .hw-field select { font: inherit; font-size: var(--fs-13); color: var(--text); background: var(--bg); border: 1px solid var(--hairline); border-radius: var(--radius-8); padding: 7px 9px; min-width: 0; }
+.hw-check { display: flex; align-items: center; gap: 8px; font-size: var(--fs-13); }
+.hw-hint { margin: 0; font-size: var(--fs-12); }
+@media (max-width: 480px) {
+  .hw-role { min-width: 0; flex: 1 1 100%; }
+  .hw-controls .settings-button { flex: 1 1 140px; min-height: 40px; }
+  .hw-progress-count { margin-left: 0; flex: 1 1 100%; }
+}
+
+/* 13-1282: at 400% zoom (a 320px-wide window) the project page keeps its title readable: the header wraps its actions
+   under the name, the page gutters narrow, and the top bar shows only the Back button's icon and the project name
+   beside the toggle and history buttons it must clear. */
+@media (max-width: 480px) {
+  .pp { padding-inline: 16px; }
+  .project-topbar { gap: 8px; padding-right: 12px; }
+  .project-topbar .settings-back { gap: 0; min-width: 32px; min-height: 32px; justify-content: center; font-size: 0; }
+  .project-topbar .settings-back svg { width: 15px; height: 15px; }
+  .project-topbar .ws-crumb > :not(strong) { display: none; }
+}

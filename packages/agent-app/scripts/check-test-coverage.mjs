@@ -19,7 +19,11 @@ const support = {
   'tests/fast-920.browser.tsx': 'driven by tests/run-fast-920.mjs',
   'tests/virtual-file-source.browser.tsx': 'driven by tests/run-virtual-file-source.mjs',
   'tests/sidebar-chrome-403.browser.tsx': 'browser review fixture served by tests/serve-sidebar-chrome-403.mjs',
+  'tests/sidebar-visibility-1085.browser.tsx': 'browser review fixture served by tests/serve-sidebar-visibility-1085.mjs',
+  'tests/serve-sidebar-visibility-1085.mjs': 'manual screenshot server for the sidebar visibility review',
   'tests/serve-sidebar-chrome-403.mjs': 'manual screenshot server for the sidebar chrome review',
+  'tests/team-setup.browser.tsx': 'isolated visual review fixture for the hosted setup screen (#1077), built by hand for screenshots; its behaviour runs in team-setup-dom',
+  'tests/workspace-memory.browser.tsx': 'isolated visual review fixture for workspace memory settings, built by hand for screenshots; its behaviour runs in server-memory-settings-dom',
   'tests/ui-sweep.browser.tsx': 'browser visual fixture served by scripts/ui-sweep-preview.mjs',
   'tests/ui-sweep-fixture.ts': 'shared fixture for ui-sweep-dom and the ui-sweep browser fixture',
   'tests/terminal-load-retry-dom.tsx': 'driven by tests/terminal-load-retry.test.ts',
@@ -56,6 +60,8 @@ const support = {
   'tests/fixtures/model-fixtures.ts': '3D model fixtures shared by the model and three-engine suites',
   'tests/fixtures/compressed-models.ts': 'Draco and meshopt model fixtures shared by the 3D suites',
   'tests/large-logo-729.electron.ts': 'nativeImage check run by npm run test:electron',
+  'tests/a11y-sim-1294-driver.mjs': 'headless Chrome driver used by tests/a11y-sim-1294.test.ts',
+  'tests/a11y-sim-1294.browser.tsx': 'page built and driven by tests/a11y-sim-1294-driver.mjs',
   'tests/server-e2e/server-workflows.e2e.ts': 'real Muster Server workflows run by npm run test:server-e2e',
   'tests/server-e2e/real-server.ts': 'real Muster Server harness for npm run test:server-e2e',
 };
@@ -65,6 +71,8 @@ for (const entry of globSync(['tests/**/*', 'test/**/*'], {cwd: root})) {
   if (!/\.(?:[cm]?[jt]sx?)$/.test(file)) continue;
   if (!node.has(file) && !renderer.has(file) && !support[file]) problems.push(`${file} belongs to no test runner`);
 }
+// A support file the renderer job still discovers would be run as a suite and fail there (it happened to a browser page).
+for (const file of Object.keys(support)) if (renderer.has(file)) problems.push(`${file} is listed as support but test:renderer would run it: exclude it in scripts/renderer-suites.mjs`);
 for (const name of Object.keys(excluded)) {
   if (!support[`tests/${name}.tsx`]) problems.push(`Excluded renderer ${name} has no owning runner`);
 }

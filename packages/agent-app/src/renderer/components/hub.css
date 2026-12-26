@@ -3,9 +3,10 @@
 
 /* Screen ---------------------------------------------------------------------------------------------------------- */
 .ws-screen { min-width: 0; }
-.ws-topbar .ws-crumb { flex: 1; min-width: 0; display: inline-flex; align-items: center; gap: 8px; }
+.ws-topbar .ws-crumb { flex: 1; min-width: 0; display: inline-flex; align-items: center; gap: 8px; overflow: hidden; }
 .ws-crumb strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); font-weight: 500; }
-.ws-crumb-link { flex: none; color: var(--text-faint); -webkit-app-region: no-drag; }
+/* A long project name gives way before the ticket's own name, and is cut with an ellipsis instead of running off a narrow window. */
+.ws-crumb-link { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-faint); -webkit-app-region: no-drag; }
 .ws-crumb-link:hover:not(.is-static) { color: var(--text); }
 .ws-crumb-link.is-static { cursor: default; }
 .ws-topbar-origin { display: inline-flex; align-items: center; gap: 6px; flex: none; color: var(--text-faint); font-size: var(--font-caption); }
@@ -17,11 +18,11 @@
 .ws-page { flex: 1; min-height: 0; overflow-y: auto; padding: 24px 32px 40px; display: flex; flex-direction: column; gap: 18px; }
 .ws-page.ws-page > * { width: 100%; max-width: 1080px; margin-left: auto; margin-right: auto; }
 .ws-page-fill { overflow: hidden; padding-bottom: 0; }
-.ws-page-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex: none; }
-.ws-page-title { min-width: 0; }
+.ws-page-head { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 12px 16px; flex: none; }
+.ws-page-title { min-width: min(100%, 14rem); flex: 1 1 14rem; }
 .ws-page-title h1 { margin: 0; font-size: var(--fs-22); font-weight: 600; letter-spacing: -.01em; }
 .ws-page-title p { margin: 4px 0 0; color: var(--text-dim); font-size: var(--fs-13); line-height: 1.5; }
-.ws-page-actions { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 8px; flex: none; }
+.ws-page-actions { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 8px; flex: 0 1 auto; max-width: 100%; min-width: 0; }
 .ws-section { display: flex; flex-direction: column; gap: 10px; flex: none; }
 .ws-section-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .ws-section-head h2, .ws-group-title { margin: 0; font-size: var(--fs-15); font-weight: 600; }
@@ -123,7 +124,7 @@ button.ws-row:disabled { cursor: default; }
 .ws-connection-details > div { display: flex; gap: 8px; min-width: 0; }
 .ws-connection-details dt { flex: 0 0 110px; color: var(--text-faint); }
 .ws-connection-details dd { margin: 0; min-width: 0; overflow-wrap: anywhere; color: var(--text); }
-.ws-segmented.is-inline { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--hairline); border-radius: var(--radius-8); }
+.ws-segmented.is-inline { display: inline-flex; flex-wrap: wrap; max-width: 100%; gap: 2px; padding: 2px; border: 1px solid var(--hairline); border-radius: var(--radius-8); }
 .ws-segment { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; padding: 10px 12px; border: 1px solid var(--hairline); border-radius: var(--radius-10); text-align: left; }
 .ws-segmented.is-inline .ws-segment { padding: 3px 10px; border: 0; border-radius: var(--radius-6); }
 .ws-segment:hover { background: var(--bg-hover); }
@@ -250,6 +251,7 @@ button.ws-row:disabled { cursor: default; }
 .ws-composer { position: relative; flex: none; width: calc(100% - 48px); max-width: 812px; margin: 8px auto 16px; padding: 10px 12px 8px; border: 1px solid var(--hairline); border-radius: var(--radius-16); background: var(--bg-raised); box-shadow: var(--shadow-xs); }
 .ws-composer:focus-within { border-color: var(--focus-ring); box-shadow: var(--shadow-xs), 0 0 0 2px color-mix(in srgb, var(--focus-ring) 35%, transparent); }
 .ws-composer textarea { display: block; width: 100%; min-height: 44px; max-height: 200px; border: 0; outline: 0; resize: none; background: transparent; color: var(--text); font: inherit; font-size: var(--chat-font-size); line-height: 1.5; }
+.ws-composer textarea:disabled { field-sizing: content; }
 .ws-composer textarea::placeholder { color: var(--text-faint); }
 .ws-composer-foot { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
 .ws-composer-note { flex: 1; min-width: 0; display: inline-flex; align-items: center; gap: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-dim); font-size: var(--fs-12); }
@@ -353,3 +355,21 @@ button.ws-row:disabled { cursor: default; }
   .ws-task.has-evidence { grid-template-columns:minmax(0,1fr); }
   .ws-evidence { position:absolute; inset:0; z-index:5; border:0; }
 }
+
+/* 13-1282: forced colours replaces background colours, so the "live" task glyph (a filled dot with no border) and the connection dot would
+   vanish. Keep them as system-coloured shapes: a filled dot means running, a ring means queued, a tick means done, a dashed ring means cancelled. */
+@media (forced-colors: active) {
+  .ws-tree-glyph { forced-color-adjust: none; border-color: CanvasText; color: CanvasText; }
+  .ws-tree-glyph[data-state='live'] { background: Highlight; border: 0; }
+  .ws-tree-glyph[data-state='live'][data-status='blocked'], .ws-tree-glyph[data-state='live'][data-status='in_review'] { background: Highlight; outline: 2px solid CanvasText; outline-offset: 1px; }
+  .ws-conn-dot { forced-color-adjust: none; background: CanvasText; }
+  .ws-conn-dot[data-stale='true'] { background: Canvas; border: 2px solid CanvasText; box-sizing: border-box; }
+}
+
+/* The values a ticket handed in, under the turn that reported them. */
+.ws-findings { margin-top: 6px; overflow-x: auto; }
+.ws-findings table { border-collapse: collapse; font-size: var(--fs-13); }
+.ws-findings th, .ws-findings td { padding: 4px 16px 4px 0; border-bottom: 1px solid var(--hairline); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.ws-findings th { color: var(--text-faint); font-size: var(--fs-12); font-weight: 500; }
+.ws-findings td:last-child { font-variant-numeric: tabular-nums; }
+.ws-message .work-files { margin-left: 0; margin-top: 8px; }

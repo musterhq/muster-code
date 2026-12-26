@@ -13,7 +13,10 @@ window.HTMLElement.prototype.getBoundingClientRect=()=>({height:200,width:600,to
 Object.assign(globalThis,{window,document:window.document,Node:window.Node,HTMLElement:window.HTMLElement,HTMLButtonElement:window.HTMLButtonElement,Element:window.Element,ShadowRoot:window.ShadowRoot,MutationObserver:window.MutationObserver,ResizeObserver:class{observe(){}disconnect(){}},localStorage:{getItem(){return null;},setItem(){}},requestAnimationFrame:(callback:any)=>setTimeout(callback,0),cancelAnimationFrame:clearTimeout,getComputedStyle:()=>style});
 let chat:any={id:'chat',title:'Process checks',folderId:null,draft:'',pinned:false,archived:false,status:'completed',updatedAt:'',mode:'agent',permissionMode:'workspace',model:'model'};
 const calls:{command:string;input:any}[]=[],listeners=new Set<(event:any)=>void>();
-const snapshot=()=>({chats:[chat],folders:[],projects:[],version:1,activeChatId:'chat'});
+const remote={...chat,id:'other',folderId:'ssh',projectId:'trip'};
+const snapshot=()=>({chats:[chat,remote],folders:[{id:'ssh',path:'ssh://fixture/dev',name:'Remote'}],projects:[],version:1,activeChatId:'chat'});
+const forward={hostId:'fixture',localPort:6100,remotePort:5173,url:'http://127.0.0.1:6100/'};
+let forwardLookup=async()=>({forwards:[forward]});
 const emit=(event:any)=>{for(const listener of listeners)listener(event);};
 const row={chatId:'chat',processId:'process:fixture',generation:1,sequence:1,status:'running',label:'Fixture server',purpose:'server',startedAt:'2026-09-19T01:00:00Z',updatedAt:'2026-09-19T01:00:00Z',command:'fixture',output:'old output',truncated:false,exitCode:null};
 let pendingAttach:((value:any)=>void)|undefined,leaseId='';
@@ -26,6 +29,7 @@ let confirmAnswer=false;const confirms:string[]=[];(window as any).confirm=(text
 (window as any).muster={subscribe(listener:any){listeners.add(listener);return()=>listeners.delete(listener);},async invoke(command:string,input:any){
   calls.push({command,input});
   if(command==='app.snapshot')return snapshot();
+  if(command==='remote.forward.list')return forwardLookup();
   if(command==='processes.attach'){leaseId=input.leaseId;return new Promise(resolve=>{pendingAttach=resolve;});}
   if(command==='processes.stop')return {...row,status:'stopped',sequence:6,signal:'SIGTERM'};
   if(command==='terminal.list')return terminalList;
@@ -87,10 +91,10 @@ terminalList=[];created=0;calls.length=0;
 // Terminals default to the bottom panel; these checks cover the right-pane (Settings › Right) form.
 {const dock=await import('../src/renderer/processSummary');assert.equal(dock.terminalDock().placement,'panel','bottom panel is the default');dock.setTerminalDock({placement:'pane',open:false},false);}
 await store.boot();store.openProcessesTab('chat','Terminal');root.render(<ProcessesTab chatId="chat"/>);await delay(60);
-assert.deepEqual(errors,[]);
+assert.equal(errors.length,0,String(errors[0]??''));
 // S3-E: one resource, one level. No Terminals/Commands/Agent tabs inside the pane; a conversation
 // without a shell gets one, without Full access.
-assert.equal(document.querySelector('[aria-label="Terminal views"]'),null,'no nested view tabs');
+assert.equal(!!document.querySelector('[aria-label="Terminal views"]'),false,'no nested view tabs');
 assert.equal(document.querySelector('.terminal-pane-head h2')?.textContent,'Terminal');
 for(let end=Date.now()+3000;Date.now()<end&&!count('terminal.create');)await delay(10);
 assert.equal(count('terminal.create'),1,`terminal.create never sent; calls=${calls.map(c=>c.command).join(',')}`);
@@ -113,13 +117,15 @@ assert.match(server!.textContent??'',/vite.*Listening.*:5174/);
 assert.match(document.querySelector('.terminal-port-note')?.textContent??'',/agent is listening on :5174/);
 click('.terminal-shell-row .terminal-port');await delay(20);
 assert.ok(store.getState().tabs.some(tab=>tab.kind==='browser'&&(tab.url??'').startsWith('http://localhost:5173')),'open in browser');
+// Also covers MUS-SPEC-09-975B — the listener and emulator use the same browser route.
+assert.equal(store.getState().tabs.find(tab=>tab.kind==='browser')?.chatId,'chat','terminal listener must bind to the source chat');
 // Stopping an agent-owned server needs a confirmation; declining sends nothing.
 click('[aria-label="Stop the agent’s server on port 5174"]');await delay(20);
 assert.equal(confirms.length,1);assert.match(confirms[0],/vite server on port 5174/);
 assert.equal(count('processes.stopListener'),0);
 confirmAnswer=true;click('[aria-label="Stop the agent’s server on port 5174"]');await delay(40);
 assert.ok(calls.some(call=>call.command==='processes.stopListener'&&call.input.id==='listener:agent'&&call.input.chatId==='chat'));
-assert.equal(document.querySelector('.terminal-server'),null,'the stopped server leaves the list');
+assert.equal(!!document.querySelector('.terminal-server'),false,'the stopped server leaves the list');
 confirmAnswer=false;
 // A second shell, then exit and close: the PTY is killed and its row removed.
 click('[aria-label="New terminal"]');await delay(30);
@@ -136,7 +142,7 @@ assert.equal((document.querySelector('.process-launcher button[type="submit"]') 
 // Event received after subscribing but before the attach snapshot cannot rewind.
 emit({type:'processSession',leaseId,session:{...row,sequence:3,output:'newest streamed output'}});
 pendingAttach!({chatId:'chat',sessions:[row]});await delay(45);
-assert.deepEqual(errors,[]);
+assert.equal(errors.length,0,String(errors[0]??''));
 assert.equal(document.querySelector('.process-output')?.textContent,'newest streamed output');
 assert.equal(document.querySelectorAll('[data-kind="command"] .process-row').length,1);
 emit({type:'processSession',leaseId:'stale-viewer',session:{...row,sequence:4,output:'must not render'}});await delay(15);
@@ -172,7 +178,7 @@ assert.ok(calls.some(call=>call.command==='chat.stop'&&call.input.id==='chat'));
 click('article[aria-label^="npm run dev"] .agent-command-actions button');await delay(20);
 assert.ok(calls.some(call=>call.command==='clipboard.write'&&call.input.text==='npm run dev'));
 root.unmount();await delay(20);assert.equal(calls.filter(call=>call.command==='processes.stop').length,stopCount);
-assert.deepEqual(errors,[]);
+assert.equal(errors.length,0,String(errors[0]??''));
 // RUN-03: after a restart the PTY is gone; say so and offer a fresh shell instead.
 terminalList=[{...terminal,id:'terminal:old',status:'ended'}];
 const {setTerminalPaneView}=await import('../src/renderer/processSummary');setTerminalPaneView('restarted','terminals');
@@ -187,7 +193,7 @@ const summary=await import('../src/renderer/processSummary'),{TerminalDock}=awai
 summary.setTerminalDock({placement:'panel',open:true});await delay(20);
 assert.match(text(),/Terminals are shown in the bottom panel/);
 assert.equal(host.querySelectorAll('.terminal-chip').length,0,'the pane does not mount a second copy of the shells');
-assert.equal(host.querySelector('.terminal-surface'),null,'no emulator in the pane while shells live in the bottom panel');
+assert.equal(!!host.querySelector('.terminal-surface'),false,'no emulator in the pane while shells live in the bottom panel');
 assert.equal(host.querySelectorAll('.terminal-shell-row').length,1,'the shell is still listed');
 second.unmount();
 const dockHost=document.createElement('div');document.body.appendChild(dockHost);
@@ -221,7 +227,7 @@ store.closeTab('processes:restarted');
 await delay(30);
 assert.ok(calls.some(call=>call.command==='terminal.kill'&&call.input.id==='terminal:live'),'closing the Terminal tab kills its running shell');
 assert.equal(calls.filter(call=>call.command==='terminal.kill').length,killsBefore+1,'only the running terminal — an already-ended one is left alone');
-assert.deepEqual(errors,[]);
+assert.equal(errors.length,0,String(errors[0]??''));
 // #586: a shell whose create resolves after its pane is gone is closed, not left running with nothing to show it.
 // Spec: MUS-SPEC-10-634A (docs/spec/clauses/10-terminal-and-processes.md#mus-spec-10-634a)
 await check('a terminal that finishes starting after its pane closed is shut down',async()=>{
@@ -250,5 +256,38 @@ await check('a terminal error shows as plain text without the internal call wrap
   assert.equal(host.querySelector('.terminal-error')?.textContent,'Close a terminal before opening another (maximum 12).');
   capped.unmount();host.remove();createError=undefined;
 });
-assert.deepEqual(errors,[]);
+// Spec: MUS-SPEC-09-975B (docs/spec/clauses/09-browser-and-previews.md#mus-spec-09-975b)
+await check('terminal links stay in their source chat',async()=>{
+  const tabs=()=>store.getState().tabs.filter(tab=>tab.kind==='browser');
+  const link=store.openTerminalLink;
+  await link('chat','http://0.0.0.0:5173/');
+  assert.equal(tabs().length,1,'wildcard normalized and reused');
+  await link('chat','https://docs.example.test/');
+  const local=tabs().at(-1)!.id;
+  assert.equal(count('remote.forward.list'),0);
+  await store.selectChat('other');
+  await link('other','https://docs.example.test/');
+  assert.notEqual(tabs()[0]?.id,local);
+  assert.equal(tabs()[0]?.browserProfileId,'project-trip');
+  await link('other','https://[::1]:5173/report?q=1#log');
+  assert.equal(tabs()[1]?.url,'https://127.0.0.1:6100/report?q=1#log');
+  assert.equal(tabs()[1]?.chatId,'other');
+  assert.equal(calls.find(call=>call.command==='remote.forward.list')?.input.folderId,'ssh');
+  await link('other','http://localhost:6000/');
+  await link('other','file:///not-a-web-page');
+  await link('other','http://user:fixture@example.test/');
+  await link('chat','http://localhost:5173/stale');
+  forwardLookup=async()=>{throw Error('offline');};
+  await link('other','http://127.0.0.1:5173/no');
+  assert.equal(tabs().length,2,'no active-machine fallback');
+  let release!:()=>void;
+  forwardLookup=async()=>{await new Promise<void>(resolve=>{release=resolve;});return {forwards:[forward]};};
+  const pending=link('other','http://localhost:5173/late');
+  await store.selectChat('chat');
+  release();await pending;
+  assert.equal(store.getState().activeChatId,'chat');
+  assert.equal(tabs().some(tab=>tab.url?.includes('/late')),false);
+  assert.equal(calls.some(c=>c.command.startsWith('remote.')&&c.command!=='remote.forward.list'),false);
+});
+assert.equal(errors.length,0,String(errors[0]??''));
 console.log('Process component checks passed: one-level Terminal list (shells, commands, agent commands and servers with owner/status/ports, open in browser, confirmed agent stops), PTY terminals (auto-open, new, exit, close, restart note), Full gate, subscribe/snapshot race, stale lease exclusion, detach/reopen, Stop after downgrade, agent commands, the bottom terminal panel, and closing the Terminal tab ending its running shells.');

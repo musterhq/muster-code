@@ -58,6 +58,18 @@ Boundaries:
 | [MUS-SPEC-09-911L](09-browser-and-previews.md#mus-spec-09-911l) | The Jira address is opened in the Work store (the blank page in the first store is let go) rather than navigated in the wrong store; the second address in that tab is navigated in place and main is not asked again. The unknown address is navigated in the usual store, and the Google address typed after it is navigated in place too: a tab already showing a page is never moved. | [`the first address typed into a blank tab picks the store, and a tab already showing a page keeps its own`](../../../packages/agent-app/tests/chrome-signins-911-tab-dom.tsx) |
 | [MUS-SPEC-09-911M](09-browser-and-previews.md#mus-spec-09-911m) | The menu lists each copied Chrome profile as “Chrome · <name>” with “Copied from Chrome” and leaves out the profile that was not copied; choosing Work moves the tab there and tells main the pick for that site so it wins next time; the pick is kept across a reload. The second tab opens in the store the person chose and main is not asked. | [`the profile menu offers the copied stores, and a store the person picked is never replaced and is remembered for the site`](../../../packages/agent-app/tests/chrome-signins-911-tab-dom.tsx) |
 | [MUS-SPEC-09-911N](09-browser-and-previews.md#mus-spec-09-911n) | The Jira page still opens, in the usual store; the file address opens in the usual store and is never sent to main; the local address opens in the usual store. | [`when main cannot say which store fits, or the page is not a website, the tab opens where it would have`](../../../packages/agent-app/tests/chrome-signins-911-tab-dom.tsx) |
+| [MUS-SPEC-09-975B](09-browser-and-previews.md#mus-spec-09-975b) | Terminal links use the originating chat and approved forwards only. | [`terminal links stay in their source chat`](../../../packages/agent-app/tests/processes-components.tsx) |
+| [MUS-SPEC-09-1228A](09-browser-and-previews.md#mus-spec-09-1228a) | Every form-changing tool (click, type, select, fill form, check, file upload, dialog, drag) is listed at every access level in the same order; each refused call returns one message that names the cause (Plan/Ask mode or Read-only access) and the fix (switch to Agent mode with Workspace access); a refused HTTP call never reaches the browser while a snapshot still does; the instructions for codex, claude and native routes say the same and name the form tools. | [`a Plan, Ask or read-only chat still lists every form tool and a blocked call says why and how to fix it`](../../../packages/agent-app/tests/browser-form-writing.test.ts) |
+| [MUS-SPEC-09-1228B](09-browser-and-previews.md#mus-spec-09-1228b) | All eight values are in the page, and the controlled input was told once through its input event; the call names the number filled; a bad field is reported by name while the others still go in and the call is an error; more than 40 fields is refused; checking sets the state asked for and never toggles. | [`browser_fill_form fills text, checkbox, radio, select, date, range, rich-text and controlled inputs in one call`](../../../packages/agent-app/tests/browser-form-writing.test.ts) |
+| [MUS-SPEC-09-1228C](09-browser-and-previews.md#mus-spec-09-1228c) | A date value is set because characters cannot be typed into it; clearing a rich-text editor tells the page; the password and the secret value never appear in the action text or the result, while the page did receive them. | [`browser_type reaches date and range inputs and rich-text editors, and passwords stay masked everywhere`](../../../packages/agent-app/tests/browser-form-writing.test.ts) |
+| [MUS-SPEC-09-1228D](09-browser-and-previews.md#mus-spec-09-1228d) | Only the PDF loads, with its name and type; every other request is refused and the outside file’s contents appear nowhere; the file reaches the input with a change event; a chat with no workspace folder cannot upload. | [`file upload puts only files from the chat workspace into a file input`](../../../packages/agent-app/tests/browser-form-writing.test.ts) |
+| [MUS-SPEC-09-1228E](09-browser-and-previews.md#mus-spec-09-1228e) | Dialogs are answered in the page itself and the native ones never open; accept returns true and the prompt text, dismiss returns false and null; status lists each question without changing the policy; an unknown action is an error. | [`browser_handle_dialog answers alert, confirm and prompt the page raises, and reports what it saw`](../../../packages/agent-app/tests/browser-form-writing.test.ts) |
+| [MUS-SPEC-09-1228F](09-browser-and-previews.md#mus-spec-09-1228f) | The page receives a move, a press, several moves and a release, in that order; a missing target is an error. | [`browser_drag presses on one element, moves, and releases on another with trusted input`](../../../packages/agent-app/tests/browser-form-writing.test.ts) |
+| [MUS-SPEC-09-1245A](09-browser-and-previews.md#mus-spec-09-1245a) | The spot and width are read back for this window only; a bad record is ignored and the preview starts inline. Nothing snaps the view back or moves it. | [`a placed preview is kept for this window across a reload, and a bad record is ignored`](../../../packages/agent-app/tests/pip-layout.test.ts) |
+| [MUS-SPEC-09-1245B](09-browser-and-previews.md#mus-spec-09-1245b) | The top-left stays put, the width stays within 200–640px and inside the window, and the aspect ratio is kept. | [`resizing keeps the top-left where it is, stays within the width limits and inside the window`](../../../packages/agent-app/tests/pip-layout.test.ts) |
+| [MUS-SPEC-09-1245C](09-browser-and-previews.md#mus-spec-09-1245c) | The view is placed at the saved spot and width without moving, and it does not snap to its inline position. | [`a preview parked by the user is back in the same spot and size after the window reloads, and stays there`](../../../packages/agent-app/tests/pip-placement-dom.tsx) |
+| [MUS-SPEC-09-1245D](09-browser-and-previews.md#mus-spec-09-1245d) | The handle is a labelled slider; each key changes the width by 16px (64px with Shift) within the limits, and the new width is saved. | [`a placed preview has a resize handle: the arrow keys widen and narrow it within limits, and the size is kept`](../../../packages/agent-app/tests/pip-placement-dom.tsx) |
+| [MUS-SPEC-09-1245E](09-browser-and-previews.md#mus-spec-09-1245e) | The saved placement is cleared and the handle is gone. | [`returning the preview to the chat forgets the kept spot`](../../../packages/agent-app/tests/pip-placement-dom.tsx) |
 
 ### Page background
 
@@ -536,3 +548,139 @@ Boundaries:
 - Environment: Local test harness with controlled inputs.
 - Known gaps: Live accounts and packaged releases require separate testing.
 - Evidence: UNVERIFIED
+
+<a id="mus-spec-09-975b"></a>
+#### MUS-SPEC-09-975B: Open terminal links in the originating chat
+
+- Precondition: Two chats display terminals, one in a remote folder with an existing port forward.
+- Action: Click a listener or terminal link, revisit it, then switch chats while a forward lookup is outstanding.
+- Expected result: Use only the source workspace and its browser profile. Map remote loopback through an existing folder forward, preserving the path. Refuse invalid links, missing forwards and stale clicks without opening a connection or granting control.
+- Test: `packages/agent-app/tests/processes-components.tsx::terminal links stay in their source chat`
+- Environment: Renderer with simulated terminals and read-only forward responses.
+- Known gaps: No live SSH, web traffic or native browser session.
+- Evidence: UNVERIFIED
+
+### Forms and the agent’s browser (1228)
+
+<a id="mus-spec-09-1228a"></a>
+#### MUS-SPEC-09-1228A: A Plan, Ask or read-only chat still lists every form tool, and a blocked call says why and how to fix it
+
+- Precondition: The browser tools exist on every route; a chat is in Plan or Ask mode or has Read-only access; the model calls a form tool; the page is never touched.
+- Action: List the browser tools for read-only and workspace access, call each form-changing tool with `readOnly`, call one through an HTTP route with read-only access, and read the instructions given to every model style.
+- Expected result: Every form-changing tool (click, type, select, fill form, check, file upload, dialog, drag) is listed at every access level in the same order; each refused call returns one message that names the cause (Plan/Ask mode or Read-only access) and the fix (switch to Agent mode with Workspace access); a refused HTTP call never reaches the browser while a snapshot still does; the instructions for codex, claude and native routes say the same and name the form tools.
+- Test: `packages/agent-app/tests/browser-form-writing.test.ts::a Plan, Ask or read-only chat still lists every form tool and a blocked call says why and how to fix it`
+- Environment: Node test runner; fake browser host and caller; no Electron.
+- Known gaps: No real model was asked to read the refusal and relay it, and the chat shows no banner for the mode; the person only sees the model’s words.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/browser-form-writing.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit 58c48218b7538232beea0597a5d295681db4b368
+
+<a id="mus-spec-09-1228b"></a>
+#### MUS-SPEC-09-1228B: browser_fill_form and browser_check set several fields and exact states in one call
+
+- Precondition: A page with a text input, checkbox, radio pair, select, date input, range, rich-text editor and a React-style controlled input, run in a real DOM.
+- Action: Fill eight fields in one call; fill a list holding a missing selector and an unknown select option; fill 200 fields; ask a checkbox to be unchecked twice.
+- Expected result: All eight values are in the page, and the controlled input was told once through its input event; the call names the number filled; a bad field is reported by name while the others still go in and the call is an error; more than 40 fields is refused; checking sets the state asked for and never toggles.
+- Test: `packages/agent-app/tests/browser-form-writing.test.ts::browser_fill_form fills text, checkbox, radio, select, date, range, rich-text and controlled inputs in one call`
+- Environment: Node test runner; linkedom DOM and node:vm worlds running the real page scripts; no Electron.
+- Known gaps: linkedom has no layout, so real clicks, focus rings and a real React app are not exercised; run in the app against a live form to prove them.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/browser-form-writing.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit 58c48218b7538232beea0597a5d295681db4b368
+
+<a id="mus-spec-09-1228c"></a>
+#### MUS-SPEC-09-1228C: browser_type reaches date, range and rich-text fields, and secrets stay masked everywhere
+
+- Precondition: The same page; a password field and a field marked `secret`.
+- Action: Type into a date input, clear and type into a rich-text editor, type and fill a password, fill an ordinary field with `secret` set.
+- Expected result: A date value is set because characters cannot be typed into it; clearing a rich-text editor tells the page; the password and the secret value never appear in the action text or the result, while the page did receive them.
+- Test: `packages/agent-app/tests/browser-form-writing.test.ts::browser_type reaches date and range inputs and rich-text editors, and passwords stay masked everywhere`
+- Environment: Node test runner; linkedom DOM and node:vm worlds; no Electron.
+- Known gaps: Text typed by trusted keyboard events into a real page is not covered; masking of the page snapshot reuses #843.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/browser-form-writing.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit 58c48218b7538232beea0597a5d295681db4b368
+
+<a id="mus-spec-09-1228d"></a>
+#### MUS-SPEC-09-1228D: A file goes into a page’s file input only if it lives in the chat’s workspace
+
+- Precondition: A workspace folder with a PDF, a 3 MB file and a symlink to a file outside; a separate folder with a file; a page with a file input.
+- Action: Load the PDF; try the outside file by absolute path, by `../`, through the symlink, a missing file, `/etc/passwd`, no paths, eleven paths and three 3 MB files; run the tool with and without a workspace.
+- Expected result: Only the PDF loads, with its name and type; every other request is refused and the outside file’s contents appear nowhere; the file reaches the input with a change event; a chat with no workspace folder cannot upload.
+- Test: `packages/agent-app/tests/browser-form-writing.test.ts::file upload puts only files from the chat workspace into a file input`
+- Environment: Node test runner; real temp folders and symlinks; linkedom with a stub for File and DataTransfer.
+- Known gaps: The file input of a real Chromium page is not driven; the stubbed File and DataTransfer are not the browser’s.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/browser-form-writing.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit 58c48218b7538232beea0597a5d295681db4b368
+
+<a id="mus-spec-09-1228e"></a>
+#### MUS-SPEC-09-1228E: browser_handle_dialog answers alert, confirm and prompt and reports what the page asked
+
+- Precondition: A page whose alert, confirm and prompt would open native dialogs.
+- Action: Arm accept with prompt text, raise each dialog, read the status, switch to dismiss, raise them again, and send an unknown action.
+- Expected result: Dialogs are answered in the page itself and the native ones never open; accept returns true and the prompt text, dismiss returns false and null; status lists each question without changing the policy; an unknown action is an error.
+- Test: `packages/agent-app/tests/browser-form-writing.test.ts::browser_handle_dialog answers alert, confirm and prompt the page raises, and reports what it saw`
+- Environment: Node test runner; node:vm world standing in for the page’s own world.
+- Known gaps: Dialogs raised by an iframe or opened before the tool ran, and the app’s `disableDialogs` setting in a live Electron page, are not proven.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/browser-form-writing.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit 58c48218b7538232beea0597a5d295681db4b368
+
+<a id="mus-spec-09-1228f"></a>
+#### MUS-SPEC-09-1228F: browser_drag presses on one element, moves in steps, and releases on another
+
+- Precondition: A page with a source and a target element.
+- Action: Drag from `#a` to `#b`; drag with no target.
+- Expected result: The page receives a move, a press, several moves and a release, in that order; a missing target is an error.
+- Test: `packages/agent-app/tests/browser-form-writing.test.ts::browser_drag presses on one element, moves, and releases on another with trusted input`
+- Environment: Node test runner; a fake input sink; no Electron.
+- Known gaps: Whether a real drag-and-drop library reacts to these events is not proven.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/browser-form-writing.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit 58c48218b7538232beea0597a5d295681db4b368
+
+### Fixes from the handoff review (1245)
+
+<a id="mus-spec-09-1245a"></a>
+#### MUS-SPEC-09-1245A: A placed preview is kept for this window across a reload, and a bad record is ignored
+
+- Precondition: A live view has been dropped at a chosen spot in the window.
+- Action: Save the placement, reload, and also try corrupt, partial and out-of-range records.
+- Expected result: The spot and width are read back for this window only; a bad record is ignored and the preview starts inline. Nothing snaps the view back or moves it.
+- Test: `packages/agent-app/tests/pip-layout.test.ts::a placed preview is kept for this window across a reload, and a bad record is ignored`
+- Environment: Node test with an in-memory session store.
+- Known gaps: Session storage only: a new window starts inline.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/pip-layout.test.ts; exit 0; 8 passed, 0 failed, 0 skipped; commit 202ce256ccb9f27c2efa0f6522dbbbdf649dd868
+
+<a id="mus-spec-09-1245b"></a>
+#### MUS-SPEC-09-1245B: Resizing keeps the top-left where it is, stays within the width limits and inside the window
+
+- Precondition: A placed live view.
+- Action: Resize by a horizontal drag from its corner, including past both limits and past the window edge.
+- Expected result: The top-left stays put, the width stays within 200–640px and inside the window, and the aspect ratio is kept.
+- Test: `packages/agent-app/tests/pip-layout.test.ts::resizing keeps the top-left where it is, stays within the width limits and inside the window`
+- Environment: Node test of the pure resize rule.
+- Known gaps: None.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/pip-layout.test.ts; exit 0; 8 passed, 0 failed, 0 skipped; commit 202ce256ccb9f27c2efa0f6522dbbbdf649dd868
+
+<a id="mus-spec-09-1245c"></a>
+#### MUS-SPEC-09-1245C: A preview parked by the user is back in the same spot and size after the window reloads, and stays there
+
+- Precondition: A saved placement exists and the same live view reappears after a reload.
+- Action: Render the live view and wait past the anchor poll.
+- Expected result: The view is placed at the saved spot and width without moving, and it does not snap to its inline position.
+- Test: `packages/agent-app/tests/pip-placement-dom.tsx::a preview parked by the user is back in the same spot and size after the window reloads, and stays there`
+- Environment: Node and linkedom: the real component with seeded session storage.
+- Known gaps: Pointer dragging is confirmed in the isolated app.
+- Evidence: local; cd packages/agent-app && tests/pip-placement-dom.tsx (linkedom suite, esbuild bundle via a one-suite runner); exit 0; 3 passed, 0 failed, 0 skipped; commit 202ce256ccb9f27c2efa0f6522dbbbdf649dd868
+
+<a id="mus-spec-09-1245d"></a>
+#### MUS-SPEC-09-1245D: A placed preview has a resize handle: the arrow keys widen and narrow it within limits, and the size is kept
+
+- Precondition: A placed live view.
+- Action: Focus the handle and press the arrow keys, with and without Shift.
+- Expected result: The handle is a labelled slider; each key changes the width by 16px (64px with Shift) within the limits, and the new width is saved.
+- Test: `packages/agent-app/tests/pip-placement-dom.tsx::a placed preview has a resize handle: the arrow keys widen and narrow it within limits, and the size is kept`
+- Environment: Node and linkedom: the real component and its handle.
+- Known gaps: Pointer resizing is confirmed in the isolated app.
+- Evidence: local; cd packages/agent-app && tests/pip-placement-dom.tsx (linkedom suite, esbuild bundle via a one-suite runner); exit 0; 3 passed, 0 failed, 0 skipped; commit 202ce256ccb9f27c2efa0f6522dbbbdf649dd868
+
+<a id="mus-spec-09-1245e"></a>
+#### MUS-SPEC-09-1245E: Returning the preview to the chat forgets the kept spot
+
+- Precondition: A placed live view with a saved placement.
+- Action: Return the preview to the chat.
+- Expected result: The saved placement is cleared and the handle is gone.
+- Test: `packages/agent-app/tests/pip-placement-dom.tsx::returning the preview to the chat forgets the kept spot`
+- Environment: Node and linkedom: the real component.
+- Known gaps: None.
+- Evidence: local; cd packages/agent-app && tests/pip-placement-dom.tsx (linkedom suite, esbuild bundle via a one-suite runner); exit 0; 3 passed, 0 failed, 0 skipped; commit 202ce256ccb9f27c2efa0f6522dbbbdf649dd868

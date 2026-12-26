@@ -5,7 +5,7 @@
  * so they share the live runtime (Roster mirror, connector restarts). When the server is stopped they run directly on the data directory.
  */
 import { spawn } from 'node:child_process';
-import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import https from 'node:https';
 import { createServer } from 'node:net';
@@ -13,21 +13,28 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { createInterface } from 'node:readline';
 import { publicUser } from './auth/accounts.ts';
-import { cleanOrgName, defaultConfig, DEFAULT_PORT, isLoopback, paths, readConfig, resolveDataDir, validateBind, writeConfig, type ServerConfig } from './config.ts';
+import { openServerStore } from './store/sqlite.ts';
+import { databaseLocation, cleanOrgName, defaultConfig, DEFAULT_PORT, isLoopback, paths, readConfig, resolveDataDir, validateBind, writeConfig, type ServerConfig } from './config.ts';
 import { verifyLedger } from './cost.ts';
+import { AuditLog, keyFingerprint, openAuditLog } from './audit.ts';
+import { loadSecretKey } from './secret-box.ts';
+import { backupDatabase, BackupError, restoreDatabase } from './store/pg-backup.ts';
+import { renderOutcomes, type OutcomeReport } from './store/cost-outcomes.ts';
 import { parseDuration } from './auth/tokens.ts';
 import { PolicyError } from './policy.ts';
 import { dispatch, type RpcContext } from './rpc.ts';
 import { resolveRuntimeDir } from './runtime-host.ts';
 import { MusterServer, resolveRendererDir, resolveWebDir } from './server.ts';
 import { runAgentClient } from './cli-agent.ts';
+import { runWorkerProcess, WorkerUsage } from './worker/main.ts';
 import { runWork, WORK_GROUPS } from './cli-work.ts';
+import { runTaskStorage, TASK_STORAGE_USAGE } from './cli-task-storage.ts';
 import type { UserRecord } from './store/types.ts';
 import { VERSION } from './version.ts';
 
 export class UsageError extends Error {}
 export interface Parsed { cmd: string[]; flags: Map<string, string[]>; bools: Set<string> }
-const BOOL_FLAGS = new Set(['version', 'json', 'detach', 'dry-run', 'trust-proxy', 'help', 'password-stdin', 'yes', 'disable']);
+const BOOL_FLAGS = new Set(['version', 'json', 'detach', 'dry-run', 'trust-proxy', 'help', 'password-stdin', 'yes', 'disable', 'once', 'synthetic', 'all', 'allow-network']);
 
 export function parseArgs(argv: string[]): Parsed {
   const cmd: string[] = [], flags = new Map<string, string[]>(), bools = new Set<string>();
@@ -53,20 +60,24 @@ Usage: muster-server <command> [options]          (--json on any command for mac
 Setup and lifecycle
   init        Create the data directory, secret key and owner account
               [--data-dir DIR] [--username NAME] [--name "Full Name"] [--password-stdin]
-              [--host H] [--port N] [--allowed-host HOST]... [--public-url URL] [--tls-cert F --tls-key F] [--trust-proxy] [--org-name NAME]
+              [--host H] [--port N] [--allowed-host HOST]... [--public-url URL] [--tls-cert F --tls-key F] [--trust-proxy [--trusted-proxy-hops N]] [--org-name NAME]
   start       Run the server in the foreground (use --detach to background it)
               [--host 127.0.0.1] [--port ${DEFAULT_PORT}] [--data-dir DIR] [--allowed-host HOST]... [--tls-cert F --tls-key F]
-              [--public-url URL] [--trust-proxy] [--detach]
+              [--public-url URL] [--trust-proxy [--trusted-proxy-hops N]] [--detach]
   stop        Stop a running server
   status      Version, URL, uptime, memory, people, sessions and connector health
   doctor      Check the install: Node, permissions, key, database, bundles, bind safety, TLS, connectors, audit chains
-  backup      Copy the server and runtime databases [--to DIR]
+  backup      Copy the server database (PostgreSQL: a checksummed dump and manifest) and the runtime files [--to DIR]
+  restore     Rebuild a server from a backup into an EMPTY PostgreSQL database [--from DIR] [--keep-sessions]
+${TASK_STORAGE_USAGE}
 
 People and access
   invite      Create a single-use invite link  [--role owner|admin|member|viewer] [--expires 7d] [--note TEXT]
   users list | role <user> <role> | revoke <user> | restore <user> | reset-password <user> [--password-stdin]
         grant <user> --project <id> [--role owner|editor|viewer] | ungrant <user> --project <id>
   token create [--user U] [--name N] [--ttl 90d|never] | list | revoke <id>
+  worker create --name N --project ID[,ID] [--location local|cloud] [--ttl 30d] [--max-active 1] [--synthetic] | list [--limit N] [--all] | revoke|pause|resume <id>
+  worker run --server URL --command /abs/program [--arg A] [--state-dir D] [--lanes 1] [--once] [--sandbox auto|off] [--allow-network] [--read-path DIR]   (credential: MUSTER_WORKER_TOKEN or --token-file)
 
 Connectors (several instances per type)
   connectors list | types
@@ -96,15 +107,51 @@ Remote agents (G28)
 
 Reports
   cost report [--since 30d|2026-09-01] [--by user|project|model]
+  cost outcomes [--since 30d|2026-09-01] [--by project|person] [--json]   cost per ACCEPTED outcome (PostgreSQL projects; admin)
   audit verify | audit list [--limit N]
 
-Environment: MUSTER_SERVER_DATA_DIR (default ~/.muster-server), MUSTER_SERVER_SECRET_KEY (instead of keys/secret.key).
+Tool policy (who started a run decides what its tools may do; admin)
+  policy show [--json]                                     the mode, the rules and the built-in defaults
+  policy set --file RULES.json [--mode enforce|dry-run]    replace the rule list (a JSON list; checked in full before it is saved)
+  policy dry-run [on|off]                                  record what would be refused without refusing (off = enforce)
+
+Environment: MUSTER_SERVER_DATABASE_URL (optional PostgreSQL connection string), MUSTER_SERVER_DATA_DIR (default ~/.muster-server), MUSTER_SERVER_SECRET_KEY (instead of keys/secret.key).
 Docs: https://github.com/musterhq/muster-code/blob/main/docs/server.md`;
 
 // ------------------------------------------------------------------ output
 let JSON_MODE = false;
 export const jsonMode = () => JSON_MODE;
 export const out = (human: string, data: unknown) => { process.stdout.write(JSON_MODE ? JSON.stringify(data, null, 2) + '\n' : human.endsWith('\n') ? human : human + '\n'); };
+/** A revoked or expired worker is not "active": the stored status only says active or paused, so the list shows what actually stops it. */
+/** The columns of `worker list`. `location` is local (an office computer) or cloud. */
+export const WORKER_LIST_COLUMNS = ['id', 'name', 'status', 'location', 'projectIds', 'maxActive', 'prefix', 'expiresAt', 'revokedAt', 'lastSeen'];
+/** What `worker create` sends. Without --location the server makes it an office computer. */
+export function workerCreateInput(p: Parsed): Record<string, unknown> {
+  if (!flag(p, 'name') || !flagList(p, 'project').length) throw new UsageError('Usage: worker create --name N --project ID[,ID] [--location local|cloud] [--ttl 30d] [--max-active 1] [--synthetic]');
+  const location = flag(p, 'location');
+  if (location !== undefined && location !== 'local' && location !== 'cloud') throw new UsageError('--location must be local (an office computer) or cloud.');
+  return { name: flag(p, 'name'), projectIds: flagList(p, 'project'), ttl: flag(p, 'ttl') ?? '30d', maxActive: Number(flag(p, 'max-active') ?? 1),
+    ...(location ? { location } : {}), ...(p.bools.has('synthetic') ? { synthetic: true } : {}) };
+}
+export function workerRows(list: Array<Record<string, unknown>>, now = Date.now()): Array<Record<string, unknown>> {
+  return list.map(w => ({ ...w, status: w.revokedAt ? 'revoked' : typeof w.expiresAt === 'string' && Date.parse(w.expiresAt) <= now ? 'expired' : w.status }));
+}
+/** Every worker, a page at a time (the server hands out at most 500 per page). `--limit N` stops at N and says whether more exist; `--all` is the default and kept for scripts. */
+export async function fetchWorkers(call: (command: string, input: Record<string, unknown>) => Promise<unknown>, p: Parsed): Promise<{ rows: Array<Record<string, unknown>>; truncated: boolean }> {
+  const raw = flag(p, 'limit');
+  const cap = raw === undefined ? Infinity : /^\d+$/.test(raw) && Number(raw) >= 1 ? Number(raw) : (() => { throw new UsageError('--limit must be a whole number of 1 or more.'); })();
+  const rows: Array<Record<string, unknown>> = [];
+  let after: string | undefined;
+  for (;;) {
+    const size = Math.min(500, Number.isFinite(cap) ? cap - rows.length + 1 : 500);
+    const page = await call('server.workers.list', { limit: size, ...(after ? { after } : {}) }) as Array<Record<string, unknown>>;
+    rows.push(...page);
+    if (page.length < size || !page.length) break;
+    if (rows.length > cap) break;
+    after = String(page[page.length - 1]!.id);
+  }
+  return { rows: rows.slice(0, Number.isFinite(cap) ? cap : rows.length), truncated: rows.length > cap };
+}
 export function table(rows: Array<Record<string, unknown>>, columns: string[]): string {
   if (!rows.length) return '(none)';
   const cell = (v: unknown) => v === null || v === undefined ? '-' : typeof v === 'object' ? JSON.stringify(v) : String(v);
@@ -203,7 +250,7 @@ async function executor(dataDir: string): Promise<Exec> {
   await server.open(false);
   const owner = (await server.store.listUsers()).find(u => u.role === 'owner' && u.status === 'active') ?? null;
   if (!owner) throw new Error('This server has no active owner. Run: muster-server init');
-  const ctx: RpcContext = { store: server.store, accounts: server.accounts, audit: server.audit, runtime: null, registry: server.registry, agents: server.agents, runtimeDir: p.runtime,
+  const ctx: RpcContext = { store: server.store, accounts: server.accounts, audit: server.audit, runtime: null, registry: server.registry, agents: server.agents, toolPolicy: server.toolPolicy, runtimeDir: p.runtime,
     version: VERSION, startedAt: Date.now(), inviteUrl: token => `${baseUrl(readConfig(p)!)}/invite/${token}`, bumpAccess: () => undefined,
     orgName: () => readConfig(p)?.orgName ?? null, setOrgName: async name => { writeConfig(p, { ...readConfig(p)!, orgName: name }); },
     status: async () => ({ running: false }) };
@@ -221,6 +268,7 @@ function configFromFlags(base: ServerConfig, p: Parsed): ServerConfig {
   if (flag(p, 'tls-key')) c.tlsKey = flag(p, 'tls-key')!;
   if (flag(p, 'public-url')) { const u = flag(p, 'public-url')!; if (!/^https?:\/\/[^/]+/.test(u)) throw new UsageError('--public-url must be an http(s) URL.'); c.publicUrl = u.replace(/\/+$/, ''); }
   if (p.bools.has('trust-proxy')) c.trustProxy = true;
+  if (flag(p, 'trusted-proxy-hops')) { const n = Number(flag(p, 'trusted-proxy-hops')); if (!Number.isInteger(n) || n < 1 || n > 5) throw new UsageError('--trusted-proxy-hops is a whole number from 1 to 5.'); c.trustedProxyHops = n; }
   if (flag(p, 'org-name')) c.orgName = cleanOrgName(flag(p, 'org-name'));
   return c;
 }
@@ -232,6 +280,8 @@ async function cmdInit(p: Parsed, dataDir: string) {
   const existing = readConfig(pt);
   const config = configFromFlags(existing ?? defaultConfig(), p);
   const warnings = validateBind(config);
+  databaseLocation(pt, config);
+  config.database = process.env.MUSTER_SERVER_DATABASE_URL ? 'postgres' : 'sqlite';
   writeConfig(pt, config);
   const server = new MusterServer({ dataDir, config, noRuntime: true, log: () => undefined });
   await server.open(true);
@@ -332,12 +382,22 @@ async function cmdDoctor(dataDir: string) {
       add('secret key', keyMode !== null && keyMode & 0o077 ? 'fail' : 'ok', process.env.MUSTER_SERVER_SECRET_KEY ? 'from MUSTER_SERVER_SECRET_KEY' : `${pt.key} mode ${keyMode!.toString(8)}`);
     } catch { add('secret key', 'fail', `missing ${pt.key}; connector and provider secrets cannot be read`); }
     try {
-      const db = new DatabaseSync(pt.db, { readOnly: true });
-      const integrity = (db.prepare('PRAGMA quick_check').get() as { quick_check: string }).quick_check;
-      const owners = (db.prepare("SELECT COUNT(*) AS c FROM users WHERE role='owner' AND status='active'").get() as { c: number }).c;
-      db.close();
-      add('database', integrity === 'ok' ? 'ok' : 'fail', `${pt.db}: ${integrity}`);
-      add('owner', owners > 0 ? 'ok' : 'fail', `${owners} active owner${owners === 1 ? '' : 's'}`);
+      const location = databaseLocation(pt, config);
+      if (location !== pt.db) {
+        const store = await openServerStore(location);
+        try {
+          const owners = (await store.listUsers()).filter(u => u.role === 'owner' && u.status === 'active').length;
+          add('database', 'ok', 'PostgreSQL');
+          add('owner', owners ? 'ok' : 'fail', `${owners} active owners`);
+        } finally { await store.close(); }
+      } else {
+        const db = new DatabaseSync(pt.db, { readOnly: true });
+        const integrity = (db.prepare('PRAGMA quick_check').get() as { quick_check: string }).quick_check;
+        const owners = (db.prepare("SELECT COUNT(*) AS c FROM users WHERE role='owner' AND status='active'").get() as { c: number }).c;
+        db.close();
+        add('database', integrity === 'ok' ? 'ok' : 'fail', `${pt.db}: ${integrity}`);
+        add('owner', owners > 0 ? 'ok' : 'fail', `${owners} active owner${owners === 1 ? '' : 's'}`);
+      }
     } catch (e) { add('database', 'fail', (e as Error).message); }
     try { const w = validateBind(config); add('bind', w.length ? 'warn' : 'ok', w.join(' ') || `${config.host}:${config.port}${config.allowedHosts.length ? ` allowed ${config.allowedHosts.join(', ')}` : ''}`); }
     catch (e) { add('bind', 'fail', (e as Error).message); }
@@ -356,8 +416,8 @@ async function cmdDoctor(dataDir: string) {
     try {
       const exec = await executor(dataDir);
       try {
-        const audit = await exec.call('server.audit.verify') as { ok: boolean; entries: number; brokenAt: number | null };
-        add('audit chain', audit.ok ? 'ok' : 'fail', audit.ok ? `${audit.entries} entries verified` : `broken at entry ${audit.brokenAt}`);
+        const audit = await exec.call('server.audit.verify') as { ok: boolean; entries: number; brokenAt: number | null; receipts?: { ok: boolean; brokenAt: number | null; reason?: string } | null };
+        add('audit chain', audit.ok ? 'ok' : 'fail', audit.ok ? `${audit.entries} entries verified` : audit.receipts && !audit.receipts.ok ? `receipt chain broken${audit.receipts.reason ? `: ${audit.receipts.reason}` : ''}` : `broken at entry ${audit.brokenAt}`);
         const connectors = await exec.call('server.connectors.list') as Array<{ name: string; type: string; available: boolean; enabled: boolean; secrets: Record<string, boolean>; health: { state: string; lastError: string | null } | null }>;
         for (const c of connectors) {
           const missing = Object.entries(c.secrets).filter(([n, ok]) => !ok && n !== 'webhookSecret').map(([n]) => n);
@@ -387,7 +447,16 @@ async function cmdBackup(p: Parsed, dataDir: string) {
     db.exec(`VACUUM INTO '${target.replace(/'/g, "''")}'`); db.close(); chmodSync(target, 0o600); files.push(target);
   };
   const copyFile = (src: string, target: string) => { writeFileSync(target, readFileSync(src), { mode: 0o600 }); files.push(target); };
-  copyDb(pt.db, join(dest, 'server.sqlite'));
+  const location = databaseLocation(pt, readConfig(pt)!);
+  const postgres = location !== pt.db;
+  let database: { dumpSha256: string; tables: number; auditEntries: number } | undefined;
+  if (postgres) {
+    let fingerprint: string | null = null;
+    try { fingerprint = keyFingerprint(loadSecretKey(pt.key, process.env, false).key); } catch { /* no key here: the backup carries no fingerprint */ }
+    const manifest = await backupDatabase(location, dest, { keyFingerprint: fingerprint });
+    files.push(join(dest, 'database.dump'), join(dest, 'database.manifest.json'));
+    database = { dumpSha256: manifest.dumpSha256, tables: Object.keys(manifest.tables).length, auditEntries: manifest.audit.entries };
+  } else copyDb(pt.db, join(dest, 'server.sqlite'));
   copyFile(pt.config, join(dest, 'server.json'));
   if (existsSync(pt.runtime)) for (const name of readdirSync(pt.runtime)) {
     const src = join(pt.runtime, name);
@@ -395,7 +464,52 @@ async function cmdBackup(p: Parsed, dataDir: string) {
     if (name.endsWith('.sqlite')) copyDb(src, join(dest, 'runtime', name));
     else if (name.endsWith('.json')) copyFile(src, join(dest, 'runtime', name));
   }
-  out([`Backup written to ${dest} (${files.length} files)`, '', 'The secret key is NOT included. Back up keys/secret.key separately (or keep MUSTER_SERVER_SECRET_KEY in your secret manager).'].join('\n'), { ok: true, dir: dest, files });
+  out([postgres ? `PostgreSQL backup written to ${dest}: ${database!.tables} tables, ${database!.auditEntries} audit entries, SHA-256 ${database!.dumpSha256.slice(0, 16)}… (${files.length} files)` : `Backup written to ${dest} (${files.length} files)`, '',
+    'The secret key is NOT included. Back up keys/secret.key separately (or keep MUSTER_SERVER_SECRET_KEY in your secret manager).',
+    'Keep the backup as private as the database: it holds every ticket, chat reference and audit entry. Test a restore into an empty database before you rely on it.'].join('\n'),
+  { ok: true, dir: dest, files, serverDatabaseIncluded: true, database });
+}
+
+async function cmdRestore(p: Parsed, dataDir: string) {
+  const from = flag(p, 'from');
+  if (!from) throw new UsageError('Usage: restore --from DIR [--keep-sessions]   (the target is MUSTER_SERVER_DATABASE_URL and must be an empty PostgreSQL database)');
+  if (!existsSync(join(from, 'database.manifest.json'))) {
+    if (existsSync(join(from, 'server.sqlite'))) throw new UsageError('This is a SQLite backup. Stop the server and copy server.sqlite (and runtime/) back into the data directory by hand; restore only rebuilds PostgreSQL servers.');
+    throw new BackupError('The backup has no manifest (database.manifest.json). It cannot be checked, so it is not restored.');
+  }
+  const pt = paths(dataDir);
+  if (!existsSync(pt.config)) {
+    // A fresh host: the settings come from the backup, the secret key must already be in place.
+    if (!existsSync(join(from, 'server.json'))) throw new Error('The backup has no server.json and this data directory has no configuration.');
+    mkdirSync(dataDir, { recursive: true, mode: 0o700 });
+    copyFileSync(join(from, 'server.json'), pt.config);
+    chmodSync(pt.config, 0o600);
+  }
+  const config = readConfig(pt)!;
+  if (config.database !== 'postgres') throw new UsageError('This data directory is configured for SQLite. Restore into a data directory configured for PostgreSQL (set MUSTER_SERVER_DATABASE_URL).');
+  let heldKey: Buffer | null = null;
+  try { heldKey = loadSecretKey(pt.key, process.env, false).key; } catch { /* no key here yet */ }
+  const report = await restoreDatabase(databaseLocation(pt, config), from, { keepSessions: p.bools.has('keep-sessions'), keyFingerprint: heldKey ? keyFingerprint(heldKey) : null, openAudit: store => {
+    // A signed audit log can only be checked with the server's own key. A target that does not have it yet can still restore an older, plain log.
+    let secret: Buffer | null = null;
+    try { secret = loadSecretKey(pt.key, process.env, false).key; } catch { /* no key here */ }
+    return secret ? openAuditLog(store, pt, secret) : new AuditLog(store);
+  } });
+  const restored: string[] = [];
+  const runtimeBackup = join(from, 'runtime');
+  if (existsSync(runtimeBackup)) {
+    mkdirSync(pt.runtime, { recursive: true, mode: 0o700 });
+    for (const name of readdirSync(runtimeBackup)) {
+      const target = join(pt.runtime, name);
+      if (existsSync(target)) continue;
+      copyFileSync(join(runtimeBackup, name), target); chmodSync(target, 0o600); restored.push(name);
+    }
+  }
+  out([`Restored ${report.tablesVerified} tables from ${from} and verified them against the manifest (${report.auditEntries} audit entries, chain intact).`,
+    `  ${report.leasesExpired} live lease(s) expired, ${report.sessionsRevoked} session(s) revoked${p.bools.has('keep-sessions') ? ' (kept on request)' : ' — people sign in again'}.`,
+    `  ${report.tokensRevoked} API token(s), ${report.workersRevoked} worker key(s) and ${report.invitesRevoked} open invitation(s) revoked: a backup can be older than a revocation, so issue new ones (invitations too). Nothing revoked after the backup was taken can come back.`,
+    restored.length ? `  Runtime files restored: ${restored.join(', ')} (existing files are never overwritten).` : '  No runtime files were overwritten.',
+    '', 'Put keys/secret.key back before starting the server: the encrypted secrets are unreadable without it.'].join('\n'), { ...report, runtimeFilesRestored: restored });
 }
 
 async function cmdAdmin(p: Parsed, dataDir: string) {
@@ -433,6 +547,15 @@ async function cmdAdmin(p: Parsed, dataDir: string) {
         if (!sub || sub === 'list') { const list = await call('server.tokens.list', { all: true }) as Array<Record<string, unknown>>; return out(table(list, ['id', 'prefix', 'name', 'userId', 'createdAt', 'expiresAt', 'lastUsedAt', 'revokedAt']), list); }
         if (sub === 'revoke') { if (!rest[0]) throw new UsageError('Usage: token revoke <id|prefix>'); await call('server.tokens.revoke', { id: rest[0] }); return out(`Revoked token ${rest[0]}.`, { ok: true }); }
         throw new UsageError(`Unknown: token ${sub}`);
+      }
+      case 'worker': {
+        if (sub === 'create') {
+          const r = await call('server.workers.create', workerCreateInput(p)) as { token: string; worker: { id: string; expiresAt: string } };
+          return out(`${r.token}\n\nShown once. Worker ${r.worker.id} expires ${r.worker.expiresAt}. Give it to the worker as MUSTER_WORKER_TOKEN (or a 0600 --token-file).`, r);
+        }
+        if (!sub || sub === 'list') { const { rows: list, truncated } = await fetchWorkers(call, p); return out(table(workerRows(list), WORKER_LIST_COLUMNS) + (truncated ? `\n(first ${list.length} shown; leave out --limit to list every worker)` : ''), list); }
+        if (sub === 'revoke' || sub === 'pause' || sub === 'resume') { if (!rest[0]) throw new UsageError(`Usage: worker ${sub} <id>`); await call(`server.workers.${sub}`, { id: rest[0] }); return out(`Worker ${rest[0]}: ${sub} done.`, { ok: true }); }
+        throw new UsageError(`Unknown: worker ${sub}`);
       }
       case 'connectors': {
         if (!sub || sub === 'list') {
@@ -480,7 +603,13 @@ async function cmdAdmin(p: Parsed, dataDir: string) {
         throw new UsageError(`Unknown: connectors ${sub}`);
       }
       case 'cost': {
-        if (sub && sub !== 'report') throw new UsageError('Usage: cost report [--since 30d] [--by user|project|model]');
+        if (sub === 'outcomes') {
+          const by = flag(p, 'by') ?? 'project';
+          if (by !== 'project' && by !== 'person') throw new UsageError('--by must be project or person.');
+          const r = await call('server.cost.outcomes', { by, ...(flag(p, 'since') ? { since: since(flag(p, 'since')) } : {}) }) as OutcomeReport;
+          return out(renderOutcomes(r), r);
+        }
+        if (sub && sub !== 'report') throw new UsageError('Usage: cost report [--since 30d] [--by user|project|model] | cost outcomes [--since 30d] [--by project|person]');
         const by = flag(p, 'by') ?? 'user';
         if (!['user', 'project', 'model'].includes(by)) throw new UsageError('--by must be user, project or model.');
         const r = await call('server.cost', { since: since(flag(p, 'since') ?? '30d'), by }) as { lines: Array<Record<string, unknown>>; totals: Record<string, unknown>; unattributed: number; ledger: { ok: boolean; entries: number } };
@@ -488,12 +617,38 @@ async function cmdAdmin(p: Parsed, dataDir: string) {
         const rows = [...r.lines, { ...r.totals, label: 'TOTAL' }].map(l => ({ [by]: l.label, turns: l.turns, input: l.inputTokens, cached: l.cachedTokens, output: l.outputTokens, cost: money(l.costUsd), unpriced: l.unpricedTurns, last: l.lastAt }));
         return out(`${table(rows, [by, 'turns', 'input', 'cached', 'output', 'cost', 'unpriced', 'last'])}\n\nLedger chain ${r.ledger.ok ? 'verified' : 'BROKEN'} (${r.ledger.entries} entries). Unpriced turns ran on models without a price (set one under Settings › Models).`, r);
       }
+      case 'policy': {
+        type View = { status: string; reason?: string; mode: string; rules: Array<Record<string, unknown>>; defaults: Array<{ id: string; text: string }> };
+        const show = (v: View) => [`Tool policy: ${v.status === 'ok' ? v.mode : `${v.status.toUpperCase()}${v.reason ? ` (${v.reason})` : ''}: runs nobody is watching are refused until a rule list is saved`}`,
+          v.rules.length ? table(v.rules.map((r, i) => ({ id: r.id ?? `rule-${i + 1}`, effect: r.effect, action: JSON.stringify(r.action), when: JSON.stringify(r.when ?? {}) })), ['id', 'effect', 'action', 'when']) : 'No rules of your own.',
+          'Built-in defaults (always on unless a permit rule names the same facts):', ...v.defaults.map(d => `  ${d.id}: ${d.text}`)].join('\n');
+        if (!sub || sub === 'show') { const v = await call('server.policy.get') as View; return out(show(v), v); }
+        if (sub === 'dry-run') {
+          const arg = rest[0] ?? 'on';
+          if (arg !== 'on' && arg !== 'off') throw new UsageError('Usage: policy dry-run [on|off]');
+          const v = await call('server.policy.set', { mode: arg === 'on' ? 'dry-run' : 'enforce' }) as View; return out(show(v), v);
+        }
+        if (sub === 'set') {
+          const file = flag(p, 'file'), mode = flag(p, 'mode');
+          if (!file && !mode) throw new UsageError('Usage: policy set --file RULES.json [--mode enforce|dry-run]');
+          if (mode && mode !== 'enforce' && mode !== 'dry-run') throw new UsageError('--mode must be enforce or dry-run.');
+          let rules: unknown;
+          if (file) {
+            if (!existsSync(file)) throw new Error(`No file ${file}.`);
+            // Read here, send the parsed list: the server never reads arbitrary paths on behalf of a client.
+            try { const parsed = JSON.parse(readFileSync(file, 'utf8')) as unknown; rules = Array.isArray(parsed) ? parsed : (parsed as { rules?: unknown }).rules; } catch { throw new Error(`${file} is not valid JSON.`); }
+          }
+          const v = await call('server.policy.set', { ...(rules !== undefined ? { rules } : {}), ...(mode ? { mode } : {}) }) as View; return out(show(v), v);
+        }
+        throw new UsageError('Usage: policy show | policy set --file RULES.json [--mode enforce|dry-run] | policy dry-run [on|off]');
+      }
       case 'audit': {
         if (!sub || sub === 'verify') {
-          const a = await call('server.audit.verify') as { ok: boolean; entries: number; brokenAt: number | null; head: string };
+          const a = await call('server.audit.verify') as { ok: boolean; entries: number; brokenAt: number | null; head: string; keyed?: number; legacy?: number; reason?: string; audit?: { ok: boolean }; receipts?: { ok: boolean; entries: number; brokenAt: number | null; head: string; keyed: number; legacy: number; reason?: string } | null };
           const l = verifyLedger(paths(dataDir).runtime);
           if (!a.ok || !l.ok) process.exitCode = 1;
-          return out([`Server audit chain: ${a.ok ? 'ok' : `BROKEN at entry ${a.brokenAt}`} (${a.entries} entries, head ${a.head.slice(0, 16)}…)`, `Turn ledger chain:  ${l.ok ? 'ok' : `BROKEN at entry ${l.brokenAt}`} (${l.entries} entries, head ${l.head.slice(0, 16)}…)`].join('\n'), { ok: a.ok && l.ok, audit: a, ledger: l });
+          const chainOk = a.audit?.ok ?? a.ok, r = a.receipts;
+          return out([`Server audit chain: ${chainOk ? 'ok' : `BROKEN at entry ${a.brokenAt}${a.reason ? ` — ${a.reason}` : ''}`} (${a.entries} entries${a.keyed !== undefined ? `, ${a.keyed} signed${a.legacy ? `, ${a.legacy} from before signing` : ''}` : ''}, head ${a.head.slice(0, 16)}…)`, ...(r ? [`Worker receipts:    ${r.ok ? 'ok' : `BROKEN${r.brokenAt !== null ? ` at receipt link ${r.brokenAt}` : ''}${r.reason ? ` — ${r.reason}` : ''}`} (${r.entries} receipts${r.keyed ? `, ${r.keyed} signed` : ''}${r.legacy ? `, ${r.legacy} from before the chain` : ''}, head ${r.head.slice(0, 16)}…)`] : []), `Turn ledger chain:  ${l.ok ? 'ok' : `BROKEN at entry ${l.brokenAt}`} (${l.entries} entries, head ${l.head.slice(0, 16)}…)`].join('\n'), { ok: a.ok && l.ok, audit: a, ledger: l });
         }
         if (sub === 'list') { const rows = await call('server.audit.list', { limit: Number(flag(p, 'limit') ?? 50) }) as Array<Record<string, unknown>>; return out(table(rows, ['seq', 'at', 'actor', 'action', 'target', 'detail']), rows); }
         throw new UsageError(`Unknown: audit ${sub}`);
@@ -518,12 +673,15 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
     if (command === 'status') return await cmdStatus(dataDir);
     if (command === 'doctor') return await cmdDoctor(dataDir);
     if (command === 'backup') return await cmdBackup(p, dataDir);
-    if (['invite', 'users', 'token', 'connectors', 'cost', 'audit'].includes(command)) return await cmdAdmin(p, dataDir);
+    if (command === 'restore') return await cmdRestore(p, dataDir);
+    if (command === 'task-storage') return await runTaskStorage(p, dataDir);
+    if (command === 'worker' && p.cmd[1] === 'run') return await runWorkerProcess(p);
+    if (['invite', 'users', 'token', 'worker', 'connectors', 'cost', 'audit', 'policy'].includes(command)) return await cmdAdmin(p, dataDir);
     if (command === 'agent') return await runAgentClient(p);
     if (WORK_GROUPS.includes(command)) { const exec = await executor(dataDir); try { return await runWork(p, exec); } finally { await exec.close(); } }
     throw new UsageError(`Unknown command "${command}". Run muster-server --help.`);
   } catch (e) {
-    const usage = e instanceof UsageError;
+    const usage = e instanceof UsageError || e instanceof WorkerUsage;
     const message = e instanceof PolicyError || e instanceof Error ? e.message : String(e);
     if (JSON_MODE) process.stdout.write(JSON.stringify({ ok: false, error: message }) + '\n');
     else process.stderr.write(`muster-server: ${message}\n`);

@@ -1,4 +1,5 @@
 /** Memory settings, tombstones and the bounded recall text that agent runs receive. */
+import { createHash } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
@@ -38,7 +39,7 @@ export class MemoryConfigStore {
   private sessionKey?: string;
   private decrypted?: { cipher: string; key: string };
   private readonly path: string;
-  constructor(dataDir: string, private readonly box: () => SecretBox | undefined, private readonly env: Record<string, string | undefined> = process.env) {
+  constructor(dataDir: string, private readonly box: () => SecretBox | undefined, private readonly env: Record<string, string | undefined> = process.env, private readonly hosted = false) {
     this.path = join(dataDir, 'memory-config.json');
   }
 
@@ -104,7 +105,7 @@ export class MemoryConfigStore {
     const next: StoredConfig = { version: 1, endpoint, autoRecall: input.autoRecall, autoRetain: input.autoRetain };
     // Keys belong to an origin (scheme, host and port), not just to the settings row.
     const origin = (value: string) => { try { return new URL(value).origin; } catch { return undefined; } };
-    const changedOrigin = origin(current.endpoint) !== origin(endpoint);
+    const changedOrigin = this.hosted ? current.endpoint !== endpoint : origin(current.endpoint) !== origin(endpoint);
     let sessionKey = changedOrigin ? undefined : this.sessionKey;
     if (input.apiKey === undefined) {
       if (!changedOrigin && current.apiKey) next.apiKey = current.apiKey;
@@ -380,4 +381,13 @@ export function isDuplicateOffer(history: readonly OfferRecord[], text: string, 
 /** Appends to a chat's recent-offer history, bounded so it never grows unbounded across a long session. */
 export function recordOffer(history: readonly OfferRecord[], text: string, now = Date.now()): OfferRecord[] {
   return [...history, { text, at: now }].slice(-OFFER_DEDUPE_MAX);
+}
+
+/** Hosted memory is private even if two people open the same repository. Desktop keeps its existing identities. */
+export function hostedBank(account: string, folderId: string) {
+  const kind = folderId === 'personal' ? 'user' : folderId.startsWith('project:') ? 'project' : 'workspace';
+  return { kind, id: createHash('sha256').update(JSON.stringify([account, folderId])).digest('hex').slice(0, 32) };
+}
+export function memoryRoot(dataDir: string, account?: string) {
+  return account === undefined ? dataDir : join(dataDir, 'account-memory', hostedBank(account, 'personal').id);
 }

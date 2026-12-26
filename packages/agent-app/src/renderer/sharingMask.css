@@ -1,0 +1,18 @@
+/* Adapted from broadcast.css at 7d83e0ca. Copyright (c) 2026 T3 Tools Inc. MIT. */
+::highlight(muster-sharing) {
+  color: transparent;
+  background-color: var(--text-muted);
+  text-shadow: none;
+}
+:is(input, textarea)[data-sharing-mask] {
+  -webkit-text-security: disc;
+  caret-color: var(--text);
+}
+@supports not (-webkit-text-security: disc) {
+  :is(input, textarea)[data-sharing-mask], :is(input, textarea)[data-sharing-mask]::selection {
+    color: transparent !important;
+    text-shadow: none;
+    forced-color-adjust: none;
+  }
+}
+[data-sharing-mask]:not(input, textarea) { clip-path: inset(50%); }

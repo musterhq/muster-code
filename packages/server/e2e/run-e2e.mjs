@@ -138,13 +138,21 @@ try {
     ws.on('close', (code, reason) => { closeInfo = { code, reason }; });
     await until(() => events.some(e => e.type === 'server:hello'), 5000);
     chatId = (await member.ok('chat.create', { projectId })).id;
-    await member.ok('chat.selectProvider', { id: chatId, providerId, model: 'mock-1' });
+    const teamPolicy = await member.ok('server.teamPolicy.get');
+    assert.deepEqual(teamPolicy, { personalAgents: false, showModelControls: false, canManage: false });
+    const selection = { id: chatId, providerId, model: 'mock-1' };
+    assert.equal((await member.rpc('chat.selectProvider', selection)).status, 403, 'only the team default is allowed');
+    // A fresh member must be able to work with the configured project default without selecting a model.
     await member.ok('chat.send', { id: chatId, text: 'What is our refund policy?', requestId: 'e2e-r1' });
     const done = await until(async () => (await member.ok('app.snapshot')).chats.find(c => c.id === chatId)?.status === 'completed', 30_000);
     assert.ok(done, 'turn completed');
     assert.ok(events.some(e => e.type === 'timelinePatch' && e.chatId === chatId), 'timeline events streamed over the WebSocket');
     const tl = await member.ok('chat.timeline', { id: chatId });
     assert.match(tl.items.find(i => i.kind === 'assistant')?.text ?? '', /Mock agent reply to: What is our refund policy\?/);
+    await owner.ok('server.teamPolicy.set', { personalAgents: false, showModelControls: true });
+    await member.ok('chat.selectProvider', selection);
+    await owner.ok('server.teamPolicy.set', { personalAgents: false, showModelControls: false });
+    assert.equal((await member.rpc('chat.selectProvider', selection)).status, 403, 'disabling choice applies immediately');
     // Negative checks on the same session.
     assert.equal((await member.rpc('chat.send', { id: chatId, text: 'x', requestId: 'r' }, { withCsrf: false })).status, 403, 'CSRF required');
     assert.equal((await member.rpc('providers.save', { name: 'x', endpoint: model.url })).status, 403, 'members cannot change providers');
@@ -194,6 +202,13 @@ try {
   });
 
   await step('Telegram message → task in the project → reply posted back → Ledger', async () => {
+    const requestsBefore = model.requests.length;
+    tg.push('@muster_e2e_bot Unverified question');
+    assert.ok(await until(() => tg.sent.find(m => /only answers linked/.test(m.text)), 12_000), 'unknown sender gets linking instructions');
+    assert.equal(model.requests.length, requestsBefore, 'unverified sender reaches no model');
+    for (const [id, externalId] of [['support-bot', '4242'], ['acme-slack', 'U_ANA'], ['town', 'u_ana']]) {
+      await owner.ok('server.connectors.link', { id, externalId, userId: 'mel' });
+    }
     tg.push('@muster_e2e_bot Order 1042 never arrived, can you check?');
     const reply = await until(() => tg.sent.find(m => /Mock agent reply/.test(m.text)), 45_000);
     assert.ok(reply, 'Telegram reply posted');
@@ -317,14 +332,15 @@ try {
     report.cli = { tasks: key, org: imp.json.created.length, backup: bk.json.id };
   });
 
-  await step('G29: a project owner invites someone to their project; they get that project only; a non-owner cannot', async () => {
+  await step('G29: an admin invites a project editor, project leads can narrow access but cannot grant it', async () => {
     assert.equal((await cli(['users', 'grant', 'mel', '--project', projectId, '--role', 'owner'])).code, 0);
     const pat = client(base), mel = client(base);
     const li = await mel.req('POST', '/api/auth/login', { username: 'mel', password: 'mel-password-123' }); assert.equal(li.status, 200, li.text); mel.csrf = li.json.csrf;
     const mine = await mel.ok('server.projects.mine'); assert.ok(mine.some(p => p.id === projectId && p.canManage && p.members.length >= 2));
     const bad = await mel.rpc('server.invites.create', { projectId, role: 'admin', projectRole: 'editor' }); assert.equal(bad.status, 403, 'a project owner cannot invite an admin');
     assert.equal((await mel.rpc('server.invites.create', { role: 'member' })).status, 403, 'and cannot invite to the server');
-    const inv = await mel.ok('server.invites.create', { projectId, role: 'member', projectRole: 'editor', expires: '1d' });
+    assert.equal((await mel.rpc('server.invites.create', { projectId, role: 'member', projectRole: 'editor' })).status, 403);
+    const inv = await owner.ok('server.invites.create', { projectId, role: 'member', projectRole: 'editor', expires: '1d' });
     const token = inv.url.split('/invite/')[1];
     assert.equal((await pat.req('GET', `/api/invites/${token}`)).json.project, 'Support desk');
     const su = await pat.req('POST', `/api/invites/${token}/accept`, { username: 'pat', password: 'pat-password-123' }); assert.equal(su.status, 200, su.text); pat.csrf = su.json.csrf;

@@ -77,7 +77,7 @@ test('C20/G31: starter agents, the empty-project test, the launch summary and on
   assert.equal(needsSetup({ tasks: 0, agents: 0 }), true); assert.equal(needsSetup({ tasks: 1, agents: 0 }), false); assert.equal(needsSetup({ tasks: 0, agents: 1 }), false);
   assert.deepEqual(launchLines({ goal: false, agents: [], task: null, interview: false }).length, 2);
   const full = launchLines({ goal: true, agents: ['A', 'B'], task: 'OSS-1 · Plan', interview: true });
-  assert.match(full[1]!, /Agents on the Roster: A, B/); assert.match(full[2]!, /OSS-1 · Plan/); assert.match(full[3]!, /Coordinator/);
+  assert.match(full[1]!, /Agents on the Roster: A, B/); assert.match(full[2]!, /OSS-1 · Plan/); assert.match(full[3]!, /coordinator chat.*nothing changes until you apply it/);
   assert.match(describeOp({ op: 'goal', text: 'Ship it.' }), /^Mission: “Ship it\.”/);
   assert.match(describeOp({ op: 'create', title: 'Write the plan', owner: 'user' }), /Add task “Write the plan” \(yours\)/);
   assert.match(describeOp({ op: 'status', id: 'abc', state: 'review' }), /Move task abc to review/);

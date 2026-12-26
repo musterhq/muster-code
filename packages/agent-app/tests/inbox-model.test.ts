@@ -42,6 +42,8 @@ test('waiting chats badge only while unread; pending approvals and questions alw
     [{chatId:'ask',chatTitle:'Chat ask',approvalCount:1,questionCount:0,requests:[{itemId:'x',kind:'approval',createdAt:ago(3),sourceLabel:'Provider approval'}]}]),null,NOW);
   assert.deepEqual(items.map(i=>i.id).sort(),['chat-needs:ask','chat-needs:w-new','chat-needs:w-read']);
   assert.equal(badgeCount(items),2);
+  // Also covers MUS-SPEC-16-2A
+  assert.deepEqual(items.find(i=>i.id==='chat-needs:ask')?.action,{kind:'chat',chatId:'ask',itemId:'x'});
 });
 
 test('Dismiss hides an item at its time only: a new failure in the same chat shows and badges again',()=>{
@@ -54,4 +56,12 @@ test('Dismiss hides an item at its time only: a new failure in the same chat sho
   const ws={inbox:[{id:'task:t1',kind:'failed_run',title:'LP-1',why:'tests failed',severity:'high',at:failedAt,taskId:'t1',agentId:null,runId:null,group:'Launch',source:'local'}]} as any;
   assert.equal(buildActivity(app([]),ws,NOW).length,1);
   assert.equal(buildActivity(app([]),ws,NOW,[],new Map([['ws:task:t1',failedAt]])).length,0);
+});
+
+// Also covers MUS-SPEC-16-2A
+test('Inbox can open either pending action in a single chat independently',()=>{
+  const requests=['approval','question'].map((kind,i)=>({kind,itemId:`item-${i}`,createdAt:ago(2-i),sourceLabel:`Provider ${kind}`}));
+  const items=buildActivity(app([chat('ask','running')],[{chatId:'ask',approvalCount:1,questionCount:1,requests}]),null,NOW);
+  assert.equal(new Set(items.map(item=>item.id)).size,2);
+  for(const request of requests)assert.deepEqual(items.find(i=>i.kind===request.kind)?.action,{kind:'chat',chatId:'ask',itemId:request.itemId});
 });

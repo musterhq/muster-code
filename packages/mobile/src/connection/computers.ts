@@ -14,6 +14,8 @@ export interface ComputerView {
   connection: MobileConnection | null;
   /** When the link went down (for "last seen"). */
   downSince?: number | null;
+  /** When the computer was last actually reached (saved across app launches); null when this phone has no record of it. */
+  lastSeen?: number | null;
   error?: string;
 }
 export interface ComputersDeps { store: ComputerStore; cache: OfflineCache | null; connect(record: PairedRecord): Promise<MobileConnection>; heartbeat?: boolean }
@@ -81,11 +83,15 @@ export class Computers {
     return connection;
   }
   private changed(): void {
+    const counts = new Map<string, number>();
+    for (const link of this.links.values()) counts.set(link.state.record.desktopName, (counts.get(link.state.record.desktopName) ?? 0) + 1);
     this.snapshot = [...this.links.values()].map(link => {
       const {state} = link;
       const connection = state.connection ? this.connectionFor(link, state.connection) : state.path === 'revoked' ? null : this.standIn(link);
-      return {id: link.id, name: state.record.desktopName, path: state.path, access: state.connection?.access ?? null, connection,
-        downSince: state.downSince, ...(state.error ? {error: state.error} : {})};
+      // Two computers with one name (two Macs called "MacBook Air") get the end of their id, so every screen tells them apart.
+      const name = (counts.get(state.record.desktopName) ?? 0) > 1 ? state.record.desktopName + ' · ' + link.id.slice(-4) : state.record.desktopName;
+      return {id: link.id, name, path: state.path, access: state.connection?.access ?? null, connection,
+        downSince: state.downSince, lastSeen: state.record.lastSeen ?? null, ...(state.error ? {error: state.error} : {})};
     });
     for (const listener of [...this.listeners]) listener();
   }

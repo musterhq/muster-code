@@ -9,6 +9,7 @@ import {createAgentService} from '../src/runtime/service.ts';
 import type {ProviderAdapter,ProviderInput} from '../src/runtime/provider.ts';
 import type {Commands} from '../src/shared/protocol.ts';
 import {DOMAIN_COMMANDS,DOMAIN_NAMES} from '../src/shared/domains/index.ts';
+import {HOSTED_ONLY_COMMANDS} from '../src/shared/domains/projects-protocol.ts';
 import {DOMAIN_FACTORIES,createDomains} from '../src/runtime/domains/index.ts';
 import {bounded,createDomainHooks} from '../src/runtime/domains/hooks.ts';
 import {automationTiming} from '../src/runtime/domains/automations.ts';
@@ -22,7 +23,10 @@ const call=(service:{invoke:Function},command:string,input:unknown)=>service.inv
 test('every named domain has a runtime module; duplicate commands fail at startup',t=>{
   assert.deepEqual(Object.keys(DOMAIN_FACTORIES).sort(),[...DOMAIN_NAMES].sort());
   const db=new DatabaseSync(':memory:');const dataDir=mkdtempSync(join(tmpdir(),'muster-domain-'));t.after(()=>{db.close();rmSync(dataDir,{recursive:true,force:true});});const context={dataDir,db:()=>db,hooks:createDomainHooks().hooks} as unknown as DomainContext;
-  assert.equal(createDomains(context).handlers.size,Object.keys(DOMAIN_COMMANDS).length);
+  // Named one by one, not counted: a command that loses its handler fails here by name, and one the server alone answers is on the list that says so.
+  const {handlers}=createDomains(context);
+  assert.deepEqual(Object.keys(DOMAIN_COMMANDS).filter(name=>!handlers.has(name)).sort(),[...HOSTED_ONLY_COMMANDS].sort());
+  assert.deepEqual([...handlers.keys()].filter(name=>!(name in DOMAIN_COMMANDS)),[]);
   const twice:DomainFactory=()=>({handlers:{'x.y':()=>1}});
   assert.throws(()=>createDomains(context,[twice,twice]),/registered twice/);
 });

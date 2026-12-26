@@ -125,3 +125,19 @@
 @media (prefers-reduced-motion:no-preference) {
   :root:not([data-motion='reduce']) .pip-drag-preview { animation:pip-lift 160ms cubic-bezier(.2,.75,.25,1); }
 }
+
+/* The corner handle that resizes a placed preview (a drag, or the arrow keys when focused); only a placed cluster has one. */
+.pip-resize { position:absolute; right:-4px; bottom:-4px; z-index:11; width:20px; height:20px; border-radius:50%; cursor:nwse-resize; touch-action:none; opacity:0; transition:opacity 120ms ease; }
+.pip-resize::after { content:''; position:absolute; right:7px; bottom:7px; width:9px; height:9px; border-right:2px solid var(--on-media); border-bottom:2px solid var(--on-media); border-radius:0 0 var(--radius-4) 0; filter:drop-shadow(0 0 2px color-mix(in srgb, var(--shadow-ink) 60%, transparent)); }
+.pip-stack:hover .pip-resize, .pip-resize:focus-visible, .pip-resize:active { opacity:1; }
+.pip-resize:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+
+/* 13-1294: forced colours replace every background colour and drop shadows, so the four preview states (live, stale, disconnected, failed)
+   were one identical dot. Each now has its own shape, as the task glyphs do: live a filled dot, stale a ring, disconnected a dashed ring,
+   failed a filled square. The border keeps the mark visible over any picture. The aria-label already names the state. */
+@media (forced-colors: active) {
+  .pip-card-status { box-sizing:border-box; width:12px; height:12px; border:2px solid CanvasText; background:Canvas; box-shadow:none; }
+  .pip-card-status.is-live { background:Highlight; }
+  .pip-card-status.is-disconnected { border-style:dashed; }
+  .pip-card-status.is-failed { border-radius:0; background:CanvasText; }
+}

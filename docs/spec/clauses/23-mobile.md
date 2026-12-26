@@ -27,6 +27,17 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-23-1078A](23-mobile.md#mus-spec-23-1078a) | Show an invitation to a team workspace and pairing a local computer as two separate first-run choices. | [`first-run separates a team workspace invitation from pairing a computer`](../../../packages/mobile/tests/hosted-workspaces.test.tsx) |
+| [MUS-SPEC-23-1078B](23-mobile.md#mus-spec-23-1078b) | List workspaces with only the requests that need the person, and keep chats, folders and projects out of them. | [`workspaces list what needs me and no runs screen`](../../../packages/mobile/tests/hosted-workspaces.test.tsx) |
+| [MUS-SPEC-23-1078C](23-mobile.md#mus-spec-23-1078c) | Approve only the review the person was shown, require a note to request changes and explain offline or read-only states. | [`a hosted approval is current, confirmed once and honest when offline or read-only`](../../../packages/mobile/tests/hosted-workspaces.test.tsx) |
+| [MUS-SPEC-23-1078D](23-mobile.md#mus-spec-23-1078d) | Use only existing task commands, never the pairing link, and never ask for a password inside the invitation step. | [`team workspace calls use the existing server commands only`](../../../packages/mobile/tests/hosted-client.test.ts) |
+| [MUS-SPEC-23-1078E](23-mobile.md#mus-spec-23-1078e) | Hide the composer and the review controls whenever the role is missing, still loading, read-only or revoked, on first load and on every refresh. | [`composer and review fail closed while the role is missing, read-only or revoked`](../../../packages/mobile/tests/hosted-workspaces.test.tsx) |
+| [MUS-SPEC-23-1078F](23-mobile.md#mus-spec-23-1078f) | Load the workspace list and its waiting counts with a fixed number of server calls however many workspaces there are. | [`the workspace list makes a constant number of calls for any number of projects`](../../../packages/mobile/tests/hosted-client.test.ts) |
+| [MUS-SPEC-23-1078G](23-mobile.md#mus-spec-23-1078g) | Join from an invitation inside the app through the existing invite endpoint, with a secure session, HTTPS or loopback only, consent before changing server and no link or token in logs. | [`an invitation signs a person up in the app over a safe origin with consent and no leaked link`](../../../packages/mobile/tests/hosted-workspaces.test.tsx) |
+| [MUS-SPEC-23-1078H](23-mobile.md#mus-spec-23-1078h) | Show personal agents and model choices only when the server team policy allows them, and hide both when the policy is missing or older. | [`personal agents and model controls follow the server team policy and fail closed`](../../../packages/mobile/tests/team-policy.test.tsx) |
+| [MUS-SPEC-23-1078I](23-mobile.md#mus-spec-23-1078i) | Keep the workspace screen usable at 320 and tablet widths in both themes with safe areas, keyboard avoidance, long names and long evidence. | [`the workspace screen respects safe areas and keyboard and survives long names at 320 and tablet widths in both themes`](../../../packages/mobile/tests/hosted-workspaces.test.tsx) |
+| [MUS-SPEC-23-1085A](23-mobile.md#mus-spec-23-1085a) | Hide and show Pinned, Folders, Projects and Chats from an eye control, one by one or all at once, remembered per computer. | [`sidebar sections hide and show independently, persist per computer and never hide the way back`](../../../packages/mobile/tests/sidebar-sections.test.tsx) |
+| [MUS-SPEC-23-1085B](23-mobile.md#mus-spec-23-1085b) | Show Pinned only when the computer reports pinned chats, and never invent them; keep the eye control reachable and labelled at narrow and tablet widths. | [`pinned never appears without real data and the eye control stays accessible at narrow and tablet widths`](../../../packages/mobile/tests/sidebar-sections.test.tsx) |
 | [MUS-SPEC-23-1073A](23-mobile.md#mus-spec-23-1073a) | Reserve the Options target while the model label shrinks and remains accessible. | [`long provider names leave room for Options and keep the full model accessible`](../../../packages/mobile/tests/start-conversation.test.tsx) |
 | [MUS-SPEC-23-1072A](23-mobile.md#mus-spec-23-1072a) | Keep the relative filename and remove the full checkout path. | [`phone chat titles keep folder-relative context without exposing the host path`](../../../packages/agent-app/tests/mobile-phase3-326.test.ts) |
 | [MUS-SPEC-23-1070A](23-mobile.md#mus-spec-23-1070a) | Only the fresh acting decision succeeds once. | [`paired ticket decisions require acting access and one fresh review per stage`](../../../packages/agent-app/tests/mobile-326.test.ts) |
@@ -38,7 +49,7 @@ Boundaries:
 | [MUS-SPEC-23-1065A](23-mobile.md#mus-spec-23-1065a) | Open the linked conversation. | [`project board filters status lanes and opens actual task conversations`](../../../packages/mobile/tests/project-board.test.tsx) |
 | [MUS-SPEC-23-1066A](23-mobile.md#mus-spec-23-1066a) | Use the lead and retain an unresolved draft for correction. | [`untagged project messages use the lead and preserve drafts when no lead is available`](../../../packages/mobile/tests/chat-screen.test.tsx) |
 | [MUS-SPEC-23-1062A](23-mobile.md#mus-spec-23-1062a) | Save the avatar without losing the draft. | [`a phone changes the selected agent avatar without losing the current draft`](../../../packages/mobile/tests/hosted-screen.test.tsx) |
-| [MUS-SPEC-23-1058E](23-mobile.md#mus-spec-23-1058e) | Only the selected agent’s connection information is displayed. | [`hosted assistant shows scoped connected source health with honest labels`](../../../packages/mobile/tests/hosted-screen.test.tsx) |
+| [MUS-SPEC-23-1058E](23-mobile.md#mus-spec-23-1058e) | Only the selected agent’s connection information is displayed. Revoked accounts are labeled explicitly. | [`hosted assistant shows scoped connected source health with honest labels`](../../../packages/mobile/tests/hosted-screen.test.tsx) |
 | [MUS-SPEC-23-1064A](23-mobile.md#mus-spec-23-1064a) | Show scoped replies with authors and stage indicators. | [`group thread shows scoped replies, stages, depth and agent profile actions`](../../../packages/mobile/tests/group-thread.test.tsx) |
 | [MUS-SPEC-23-1046A](23-mobile.md#mus-spec-23-1046a) | List only accessible named agents and omit private drafts. | [`server assistant listing is chat-scoped and omits ordinary chat data`](../../../packages/server/tests/policy.test.ts) |
 | [MUS-SPEC-23-1057E](23-mobile.md#mus-spec-23-1057e) | Open the matching pane only on inward horizontal edge gestures. | [`inward swipes open the corresponding chat pane and leave scroll and mid-screen gestures alone`](../../../packages/mobile/tests/chat-edges.test.tsx) |
@@ -80,6 +91,13 @@ Boundaries:
 | [MUS-SPEC-23-1034B](23-mobile.md#mus-spec-23-1034b) | Refuse to repeat an unauthorized timeline request. | [`hosted refresh only falls back for an unsupported revision endpoint and surfaces auth failures`](../../../packages/mobile/tests/hosted-client.test.ts) |
 | [MUS-SPEC-23-1036A](23-mobile.md#mus-spec-23-1036a) | Persist the authenticated computer name while retaining the phone identity. | [`a paired phone updates the host label on reconnect without replacing its keys`](../../../packages/mobile/tests/computer-link.test.ts) |
 | [MUS-SPEC-23-1036B](23-mobile.md#mus-spec-23-1036b) | Show an unambiguous computer label and readable last-seen time. | [`settings distinguishes duplicate computer names and says just now for a fresh offline cache`](../../../packages/mobile/tests/computers-v3.test.tsx) |
+| [MUS-SPEC-23-1232A](23-mobile.md#mus-spec-23-1232a) | An offline computer says when it was really last reached, saved across launches, or says unknown. | [`an offline computer says when it was really last reached, not when this app run first failed to connect`](../../../packages/mobile/tests/computer-last-seen.test.tsx) |
+| [MUS-SPEC-23-1232B](23-mobile.md#mus-spec-23-1232b) | Two computers with one name get the end of their id on every screen. | [`two computers with one name are told apart on every screen, and a unique name stays plain`](../../../packages/mobile/tests/computer-last-seen.test.tsx) |
+| [MUS-SPEC-23-1232C](23-mobile.md#mus-spec-23-1232c) | A live link's drop time is saved as last seen and cleared on reconnect. | [`the moment a live link drops is saved as last seen, and a reconnect clears it`](../../../packages/mobile/tests/computer-last-seen.test.tsx) |
+| [MUS-SPEC-23-1275A](23-mobile.md#mus-spec-23-1275a) | A ticket on the phone lists its files with size and checksum, opens one through a one-use link, and shows too-large and removed files without an action. | [`a ticket lists its files with size and checksum, opens one through a one-use link, and shows too-large and removed files without an action`](../../../packages/mobile/tests/hosted-workspaces.test.tsx) |
+| [MUS-SPEC-23-1275B](23-mobile.md#mus-spec-23-1275b) | A file that cannot be opened says so in plain words and nothing is opened. | [`a file that cannot be opened says so in plain words and nothing is opened`](../../../packages/mobile/tests/hosted-workspaces.test.tsx) |
+| [MUS-SPEC-23-1275C](23-mobile.md#mus-spec-23-1275c) | A ticket with no files, or a server that cannot list them, shows no Files section and still shows its evidence. | [`a ticket with no files, or a server that cannot list them, shows no Files section and still shows evidence`](../../../packages/mobile/tests/hosted-workspaces.test.tsx) |
+| [MUS-SPEC-23-1275D](23-mobile.md#mus-spec-23-1275d) | The phone reads a ticket's files from the existing outputs list, drops malformed rows, and builds a download link only on the signed-in server. | [`the phone reads a ticket's files from the existing outputs list, drops malformed rows, and builds a download link only on the signed-in server`](../../../packages/mobile/tests/hosted-client.test.ts) |
 | [MUS-SPEC-23-1039A](23-mobile.md#mus-spec-23-1039a) | Render list text, markers, checked items, inline code and table cells in the active palette. | [`native release review lists and tables follow the active text palette`](../../../packages/mobile/tests/markdown.test.tsx) |
 | [MUS-SPEC-23-1040A](23-mobile.md#mus-spec-23-1040a) | Open the matching GitHub page in the system handler and reject unsafe schemes. | [`pressing an inline PR opens the exact GitHub URL and rejects unsafe protocols`](../../../packages/mobile/tests/markdown.test.tsx) |
 | [MUS-SPEC-23-1041A](23-mobile.md#mus-spec-23-1041a) | Switch between the named assistant and the existing phone destinations from a left sidebar. | [`the Chats sidebar opens the signed-in assistant and keeps navigation separate from projects`](../../../packages/mobile/tests/workspace-menu.test.tsx) |
@@ -233,6 +251,22 @@ Boundaries:
 | [MUS-SPEC-23-966A](23-mobile.md#mus-spec-23-966a) | Only the new file and current connection supply the visible status and content. | [`navigating during a read and reconnecting never displays a previous file`](../../../packages/mobile/tests/file-viewer.test.tsx) |
 | [MUS-SPEC-23-966B](23-mobile.md#mus-spec-23-966b) | The last search wins, capped counts show a plus, and clearing disables navigation. | [`Find keeps only the latest results and indicates capped counts`](../../../packages/mobile/tests/file-viewer.test.tsx) |
 | [MUS-SPEC-23-966C](23-mobile.md#mus-spec-23-966c) | The same file opens without the stale error or a second navigation. | [`a phone can retry an interrupted read without leaving the file`](../../../packages/mobile/tests/file-viewer.test.tsx) |
+| [MUS-SPEC-23-1228A](23-mobile.md#mus-spec-23-1228a) | a workspace ticket keeps the server id and carries the same human key as the desktop and the CLI | [`a workspace ticket keeps the server id and carries the same human key as the desktop and the CLI`](../../../packages/mobile/tests/hosted-client.test.ts) |
+| [MUS-SPEC-23-1228B](23-mobile.md#mus-spec-23-1228b) | a workspace ticket row shows its key so it can be named across chat, board and CLI | [`a workspace ticket row shows its key so it can be named across chat, board and CLI`](../../../packages/mobile/tests/hosted-workspaces.test.tsx) |
+| [MUS-SPEC-23-1228C](23-mobile.md#mus-spec-23-1228c) | a ticket deep link opens only a ticket in the person’s own list and says the same thing for every other id | [`a ticket deep link opens only a ticket in the person’s own list and says the same thing for every other id`](../../../packages/mobile/tests/hosted-workspaces.test.tsx) |
+| [MUS-SPEC-23-1231A](23-mobile.md#mus-spec-23-1231a) | The body is generic and the data holds only the two opaque ids; the tap resolves to that chat on that computer. | [`a reply alert carries two opaque ids and a generic body, and a tap opens exactly that reply`](../../../packages/mobile/tests/alert-link-1228.test.ts) |
+| [MUS-SPEC-23-1231B](23-mobile.md#mus-spec-23-1231b) | Nothing opens for an unpaired or revoked computer or malformed data, and unsafe ids produce an alert without a link. | [`an alert opens nothing on a computer this phone is not paired with, a revoked one, or with malformed data`](../../../packages/mobile/tests/alert-link-1228.test.ts) |
+| [MUS-SPEC-23-1301A](23-mobile.md#mus-spec-23-1301a) | every ticket state has its own tone, a plain text label and a group, and review is the person’s only when the server says so | [`every ticket state has its own tone, a plain text label and a group, and review is the person’s only when the server says so`](../../../packages/mobile/tests/workspace-phone-1301.test.tsx) |
+| [MUS-SPEC-23-1301B](23-mobile.md#mus-spec-23-1301b) | tickets are grouped by what they need from the person, in reading order, and empty groups are not drawn | [`tickets are grouped by what they need from the person, in reading order, and empty groups are not drawn`](../../../packages/mobile/tests/workspace-phone-1301.test.tsx) |
+| [MUS-SPEC-23-1301C](23-mobile.md#mus-spec-23-1301c) | the progress strip counts only what the server returned and shows agent cost only when agents were reported | [`the progress strip counts only what the server returned and shows agent cost only when agents were reported`](../../../packages/mobile/tests/workspace-phone-1301.test.tsx) |
+| [MUS-SPEC-23-1301D](23-mobile.md#mus-spec-23-1301d) | the phone shows each state in words beside its dot, groups with counts, and the progress strip, and never an engine name or a Runs page | [`the phone shows each state in words beside its dot, groups with counts, and the progress strip, and never an engine name or a Runs page`](../../../packages/mobile/tests/workspace-phone-1301.test.tsx) |
+| [MUS-SPEC-23-1301E](23-mobile.md#mus-spec-23-1301e) | an open ticket shows what was asked, who holds it and what it waits on, from the server’s own fields | [`an open ticket shows what was asked, who holds it and what it waits on, from the server’s own fields`](../../../packages/mobile/tests/workspace-phone-1301.test.tsx) |
+| [MUS-SPEC-23-1301F](23-mobile.md#mus-spec-23-1301f) | always-on agents are listed read only with state, what they are doing, next wake and cost, and the block is absent when the server cannot report them | [`always-on agents are listed read only with state, what they are doing, next wake and cost, and the block is absent when the server cannot report them`](../../../packages/mobile/tests/workspace-phone-1301.test.tsx) |
+| [MUS-SPEC-23-1301G](23-mobile.md#mus-spec-23-1301g) | an agents call that fails or is missing never takes the ticket list down, and pulling down refreshes both | [`an agents call that fails or is missing never takes the ticket list down, and pulling down refreshes both`](../../../packages/mobile/tests/workspace-phone-1301.test.tsx) |
+| [MUS-SPEC-23-1301H](23-mobile.md#mus-spec-23-1301h) | the phone reads a ticket’s acceptance text, holder kind and dependencies from the task list, bounded and only when sent | [`the phone reads a ticket’s acceptance text, holder kind and dependencies from the task list, bounded and only when sent`](../../../packages/mobile/tests/hosted-client-1301.test.ts) |
+| [MUS-SPEC-23-1301I](23-mobile.md#mus-spec-23-1301i) | always-on agents are read with server.agents.status, malformed rows are dropped, and a server that cannot answer gives null instead of an error | [`always-on agents are read with server.agents.status, malformed rows are dropped, and a server that cannot answer gives null instead of an error`](../../../packages/mobile/tests/hosted-client-1301.test.ts) |
+
+| [MUS-SPEC-23-1230A](23-mobile.md#mus-spec-23-1230a) | reviewing a shared-server (PostgreSQL) ticket shows its current evidence and decides for the exact revision that was shown | [`reviewing a shared-server (PostgreSQL) ticket shows its current evidence and decides for the exact revision that was shown`](../../../packages/mobile/tests/hosted-client.test.ts) |
 
 ### Pairing, the device registry and access
 
@@ -2412,7 +2446,7 @@ Boundaries:
 
 - Precondition: A hosted agent reports account activity.
 - Action: Open its profile and close it.
-- Expected result: Only the selected agent’s connection information is displayed.
+- Expected result: Only the selected agent’s connection information is displayed. Revoked accounts are labeled explicitly.
 - Test: `packages/mobile/tests/hosted-screen.test.tsx::hosted assistant shows scoped connected source health with honest labels`
 - Environment: Local test harness with controlled inputs.
 - Known gaps: Live accounts and packaged releases require separate testing.
@@ -2538,3 +2572,366 @@ Boundaries:
 - Environment: Local test harness with controlled inputs.
 - Known gaps: Live accounts and packaged releases require separate testing.
 - Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1078a"></a>
+#### MUS-SPEC-23-1078A: first-run separates a team workspace invitation from pairing a computer
+
+- Precondition: A person opens the app with nothing set up.
+- Action: Read the first screen, then choose each path.
+- Expected result: Two labelled choices appear; the team path asks for the invitation or server address and never shows a pairing code field, and the computer path keeps the pairing link field. An invitation link continues in the app, not the browser.
+- Test: `packages/mobile/tests/hosted-workspaces.test.tsx::first-run separates a team workspace invitation from pairing a computer`
+- Environment: Local test harness with controlled inputs.
+- Known gaps: Live accounts and packaged releases require separate testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1078b"></a>
+#### MUS-SPEC-23-1078B: workspaces list what needs me and no runs screen
+
+- Precondition: A signed-in team member belongs to two workspaces, one with a request waiting on them.
+- Action: Open the workspace list and one workspace.
+- Expected result: Each workspace shows its waiting count; the open workspace shows Progress, Evidence and Review on its tickets and has no Runs destination.
+- Test: `packages/mobile/tests/hosted-workspaces.test.tsx::workspaces list what needs me and no runs screen`
+- Environment: Local test harness with controlled inputs.
+- Known gaps: Live accounts and packaged releases require separate testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1078c"></a>
+#### MUS-SPEC-23-1078C: a hosted approval is current, confirmed once and honest when offline or read-only
+
+- Precondition: A review is waiting, then changes, goes offline or the role is read-only.
+- Action: Approve, request changes without a note, retry after the review changed, and view it read-only.
+- Expected result: Exactly one decision is sent for the fresh review; a stale review is refused and reloaded; read-only and offline show a reason instead of buttons.
+- Test: `packages/mobile/tests/hosted-workspaces.test.tsx::a hosted approval is current, confirmed once and honest when offline or read-only`
+- Environment: Local test harness with controlled inputs.
+- Known gaps: Live accounts and packaged releases require separate testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1078d"></a>
+#### MUS-SPEC-23-1078D: team workspace calls use the existing server commands only
+
+- Precondition: A signed-in phone loads workspaces, reviews and decides.
+- Action: Record every command the client sends.
+- Expected result: Reject absent, invalid and revoked account identities even if a project claims editor access. Only server.me, server.projects.mine, server.teamPolicy.get, paperclip.snapshot, project.gov.summary, project.tasks.list, project.gov.task, paperclip.task, project.tasks.decide, project.tasks.create and project.tasks.start are used, each scoped to the project, and a changed review is refused before any write.
+- Test: `packages/mobile/tests/hosted-client.test.ts::team workspace calls use the existing server commands only`
+- Environment: Local test harness with controlled inputs.
+- Known gaps: Live accounts and packaged releases require separate testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1078e"></a>
+#### MUS-SPEC-23-1078E: composer and review fail closed while the role is missing, read-only or revoked
+
+- Precondition: A person opens a workspace whose role is loading, absent, viewer, editor, then revoked.
+- Action: Load, open a review, refresh after the role changes, and decide after a 403.
+- Expected result: No composer or approve control appears until an editor or owner role is confirmed; revocation clears tickets, drafts and the open review and says access ended; after a 403 the action is never retried, and access ends only when the workspace is gone from the person's own list.
+- Test: `packages/mobile/tests/hosted-workspaces.test.tsx::composer and review fail closed while the role is missing, read-only or revoked`
+- Environment: Local test harness with controlled inputs.
+- Known gaps: Live accounts and packaged releases require separate testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1078f"></a>
+#### MUS-SPEC-23-1078F: the workspace list makes a constant number of calls for any number of projects
+
+- Precondition: A member belongs to forty projects with waiting requests in some.
+- Action: Load the list.
+- Expected result: Exactly one call each to server.me, server.projects.mine and paperclip.snapshot, and none per project; counts match the snapshot inbox.
+- Test: `packages/mobile/tests/hosted-client.test.ts::the workspace list makes a constant number of calls for any number of projects`
+- Environment: Local test harness with controlled inputs.
+- Known gaps: Live accounts and packaged releases require separate testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1078g"></a>
+#### MUS-SPEC-23-1078G: an invitation signs a person up in the app over a safe origin with consent and no leaked link
+
+- Precondition: A person pastes an invitation link.
+- Action: Review the invitation, enter a name and password, and join, including from a different saved server.
+- Expected result: The existing invite endpoints are used with the server origin; the password is cleared and only a device token is stored; plain HTTP is refused except on loopback; a different saved server needs explicit consent; no console output holds the link or token.
+- Test: `packages/mobile/tests/hosted-workspaces.test.tsx::an invitation signs a person up in the app over a safe origin with consent and no leaked link`
+- Environment: Local test harness with controlled inputs.
+- Known gaps: Live accounts and packaged releases require separate testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1078h"></a>
+#### MUS-SPEC-23-1078H: personal agents and model controls follow the server team policy and fail closed
+
+- Precondition: A signed-in team phone reads server.teamPolicy.get.
+- Action: Open Agents and an agent chat under each policy, an older server and a failed read.
+- Expected result: Do not read agent lists or history when policy denies them. Agents, Create agent and the model picker appear only for personalAgents and showModelControls true (managers keep the picker); anything else shows team workspaces only; standalone phones are unchanged.
+- Test: `packages/mobile/tests/team-policy.test.tsx::personal agents and model controls follow the server team policy and fail closed`
+- Environment: Local test harness with controlled inputs.
+- Known gaps: Live accounts and packaged releases require separate testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1078i"></a>
+#### MUS-SPEC-23-1078I: the workspace screen respects safe areas and keyboard and survives long names at 320 and tablet widths in both themes
+
+- Precondition: A workspace has very long ticket names and many long evidence paths.
+- Action: Render the real screen at 320 and 1024 wide, dark and light, with device insets.
+- Expected result: The composer clears the bottom and side insets inside a keyboard-avoiding frame; long text truncates; evidence is capped; tablet shows list and detail side by side; text keeps AA contrast.
+- Test: `packages/mobile/tests/hosted-workspaces.test.tsx::the workspace screen respects safe areas and keyboard and survives long names at 320 and tablet widths in both themes`
+- Environment: Local test harness with controlled inputs.
+- Known gaps: Live accounts and packaged releases require separate testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1085a"></a>
+#### MUS-SPEC-23-1085A: sidebar sections hide and show independently, persist per computer and never hide the way back
+
+- Precondition: A phone sidebar lists folders, projects and ordinary chats for two computers.
+- Action: Open the eye control, switch sections off one by one, Hide all, reopen, switch computers, and search.
+- Expected result: Two taps before the next render both persist, even when a saved preference finishes loading late. A hidden section disappears with its header and leaves no gap; Hide all keeps search, New chat, Inbox, Settings and 24/7 agents; choices return after a restart for that computer only and defaults are all visible; invalid saved data falls back to all visible; search still finds hidden chats.
+- Test: `packages/mobile/tests/sidebar-sections.test.tsx::sidebar sections hide and show independently, persist per computer and never hide the way back`
+- Environment: Local test harness with controlled inputs.
+- Known gaps: Live accounts and packaged releases require separate testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1085b"></a>
+#### MUS-SPEC-23-1085B: pinned never appears without real data and the eye control stays accessible at narrow and tablet widths
+
+- Precondition: A computer sends no pinned flag, then one pinned chat; the window is 320 and tablet wide.
+- Action: Open the sidebar and the eye control.
+- Expected result: No Pinned header or rows without data and the Pinned switch says why it is unavailable; with data the section appears and can be hidden; switches have names and checked state and touch targets are at least 44 points.
+- Test: `packages/mobile/tests/sidebar-sections.test.tsx::pinned never appears without real data and the eye control stays accessible at narrow and tablet widths`
+- Environment: Local test harness with controlled inputs.
+- Known gaps: Live accounts and packaged releases require separate testing.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1228a"></a>
+#### MUS-SPEC-23-1228A: a workspace ticket keeps the server id and carries the same human key as the desktop and the CLI
+
+- Precondition: A hosted workspace whose tickets carry a number; the server may or may not expose a key prefix to this person.
+- Action: Load the workspace's tickets with and without a configured prefix and without a workspace name.
+- Expected result: The id passes through unchanged; the key is PREFIX-number from the configured prefix or the workspace name; no key without a number or any prefix.
+- Test: `packages/mobile/tests/hosted-client.test.ts::a workspace ticket keeps the server id and carries the same human key as the desktop and the CLI`
+- Environment: Jest with a faked network; no server.
+- Known gaps: Derivation is a shared function, not a server field, so a server that renames the prefix rule must change both.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1228b"></a>
+#### MUS-SPEC-23-1228B: a workspace ticket row shows its key so it can be named across chat, board and CLI
+
+- Precondition: A workspace screen with a keyed ticket and an unkeyed one.
+- Action: Open the screen.
+- Expected result: The keyed row shows its key and names it in its accessible label; the unkeyed row is unchanged.
+- Test: `packages/mobile/tests/hosted-workspaces.test.tsx::a workspace ticket row shows its key so it can be named across chat, board and CLI`
+- Environment: Jest component test with the hosted client mocked.
+- Known gaps: The desktop board row still shows no key (recorded in 1c-ids/GAPS.md).
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1228c"></a>
+#### MUS-SPEC-23-1228C: a ticket deep link opens only a ticket in the person’s own list and says the same thing for every other id
+
+- Precondition: A workspace screen opened with a ticket id from an alert or link.
+- Action: Open with a listed id, with ids that are foreign, hidden or never existed, and after access ends.
+- Expected result: Only a listed ticket opens; every other id shows one neutral note and loads no review; ended access shows the access-ended note and no ticket.
+- Test: `packages/mobile/tests/hosted-workspaces.test.tsx::a ticket deep link opens only a ticket in the person’s own list and says the same thing for every other id`
+- Environment: Jest component test with the hosted client mocked.
+- Known gaps: No alert yet carries a ticket id, so only the link path is covered; a push payload with a ticket id is not built.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1231a"></a>
+#### MUS-SPEC-23-1231A: a reply alert carries two opaque ids and a generic body, and a tap opens exactly that reply
+
+- Precondition: Local alerts are enabled and a reply arrives while the app is in the background.
+- Action: Schedule the alert for a chat on a computer and resolve its tap.
+- Expected result: The body is generic and the data holds only the two opaque ids; the tap resolves to that chat on that computer.
+- Test: `packages/mobile/tests/alert-link-1228.test.ts::a reply alert carries two opaque ids and a generic body, and a tap opens exactly that reply`
+- Environment: Jest with mocked expo modules; no device and no push service.
+- Known gaps: No real device, no APNs/FCM push and no cold-start check on hardware.
+- Evidence: local; cd packages/mobile && npx jest --runInBand tests/alert-link-1228.test.ts; exit 0; 2 passed, 0 failed, 0 skipped; commit f8e3fac77ccefb29e521b0abe7e1962e84d60fa5
+
+<a id="mus-spec-23-1231b"></a>
+#### MUS-SPEC-23-1231B: an alert opens nothing on a computer this phone is not paired with, a revoked one, or with malformed data
+
+- Precondition: Alert data naming an unpaired computer, a revoked one, no computers and malformed values.
+- Action: Resolve each tap.
+- Expected result: Nothing opens for an unpaired or revoked computer or malformed data, and unsafe ids produce an alert without a link.
+- Test: `packages/mobile/tests/alert-link-1228.test.ts::an alert opens nothing on a computer this phone is not paired with, a revoked one, or with malformed data`
+- Environment: Jest with mocked expo modules; no device and no push service.
+- Known gaps: No real device, no APNs/FCM push and no cold-start check on hardware.
+- Evidence: local; cd packages/mobile && npx jest --runInBand tests/alert-link-1228.test.ts; exit 0; 2 passed, 0 failed, 0 skipped; commit f8e3fac77ccefb29e521b0abe7e1962e84d60fa5
+
+<a id="mus-spec-23-1230a"></a>
+#### MUS-SPEC-23-1230A: reviewing a shared-server (PostgreSQL) ticket shows its current evidence and decides for the exact revision that was shown
+
+- Precondition: A workspace on a shared server whose tickets are in PostgreSQL; the review answers carry a reviewed revision and evidence notes.
+- Action: Open the review, request changes with a note, try to approve after the ticket moved, then use the desktop-runtime answer shape.
+- Expected result: The evidence notes show (bounded); the decision names the shown revision; a moved ticket sends nothing; the older shape is sent as before.
+- Test: `packages/mobile/tests/hosted-client.test.ts::reviewing a shared-server (PostgreSQL) ticket shows its current evidence and decides for the exact revision that was shown`
+- Environment: Jest with the hosted client's network mocked.
+- Known gaps: Mocked server; the server side is 12-1230A–E. No real phone.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1232a"></a>
+#### MUS-SPEC-23-1232A: an offline computer says when it was really last reached, not when this app run first failed to connect
+
+- Precondition: A paired computer that stayed off for three days; the phone has just been opened.
+- Action: Open the computer list while the link is Offline. Also drop a live link and reconnect it.
+- Expected result: Offline reads the saved last-seen time (3d ago), never "just now" from this run; with no saved time it says last seen unknown. The time the live link dropped is saved, and a reconnect clears it.
+- Test: `packages/mobile/tests/computer-last-seen.test.tsx::an offline computer says when it was really last reached, not when this app run first failed to connect`
+- Environment: Jest with the hosted client mocked and a fake socket.
+- Known gaps: Last seen is the moment the link dropped (heartbeat bounded), not a ping from the desktop; a phone killed while connected shows unknown. Physical network changes need device verification.
+- Evidence: local; cd packages/mobile && npx jest --runInBand tests/computer-last-seen.test.tsx tests/computer-link.test.ts tests/computers-v3.test.tsx tests/computers.test.tsx tests/offline-wipe.test.ts; exit 0; 12 passed, 0 failed, 0 skipped; commit 66d68393aa1452e7020a51097995f2981d2ee8e8
+
+<a id="mus-spec-23-1232b"></a>
+#### MUS-SPEC-23-1232B: two computers with one name are told apart on every screen, and a unique name stays plain
+
+- Precondition: Two paired computers both named MacBook Air and one named Build box.
+- Action: Open the switcher, Chats, Needs you and Settings.
+- Expected result: The twins read MacBook Air · 1111 and MacBook Air · 2222 everywhere; Build box stays plain; Settings does not suffix twice.
+- Test: `packages/mobile/tests/computer-last-seen.test.tsx::two computers with one name are told apart on every screen, and a unique name stays plain`
+- Environment: Jest with the hosted client mocked and a fake socket.
+- Known gaps: The suffix is the end of the pairing id, not a name the person chose.
+- Evidence: local; cd packages/mobile && npx jest --runInBand tests/computer-last-seen.test.tsx tests/computer-link.test.ts tests/computers-v3.test.tsx tests/computers.test.tsx tests/offline-wipe.test.ts; exit 0; 12 passed, 0 failed, 0 skipped; commit 66d68393aa1452e7020a51097995f2981d2ee8e8
+
+<a id="mus-spec-23-1232c"></a>
+#### MUS-SPEC-23-1232C: the moment a live link drops is saved as last seen, and a reconnect clears it
+
+- Precondition: A computer's link has been up for a minute.
+- Action: The link drops, then reconnects.
+- Expected result: The drop time is saved on the pairing record as last seen; the reconnect clears it so a phone closed while connected claims nothing stale.
+- Test: `packages/mobile/tests/computer-last-seen.test.tsx::the moment a live link drops is saved as last seen, and a reconnect clears it`
+- Environment: Jest with the hosted client mocked and a fake socket.
+- Known gaps: Last seen is the moment the link dropped, bounded by the heartbeat.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1275a"></a>
+#### MUS-SPEC-23-1275A: A ticket on the phone lists its files with size and checksum, opens one through a one-use link, and shows too-large and removed files without an action
+
+- Precondition: A ticket with a stored, a too-large and a removed file.
+- Action: Open the ticket and press Open or save twice.
+- Expected result: Name, size and short checksum show; too-large and removed files say so and have no action; each press asks the server for a fresh link and hands it to the system browser; no "Runs" label appears.
+- Test: `packages/mobile/tests/hosted-workspaces.test.tsx::a ticket lists its files with size and checksum, opens one through a one-use link, and shows too-large and removed files without an action`
+- Environment: Jest with the hosted client mocked.
+- Known gaps: The system browser's download and the share sheet need a real phone.
+- Evidence: local; cd packages/mobile && npx jest --runInBand tests/hosted-client.test.ts tests/hosted-workspaces.test.tsx; exit 0; 27 passed, 0 failed, 0 skipped; commit 48bcfd1255bfdb782cabafd32793ea81a9a9f739
+
+<a id="mus-spec-23-1275b"></a>
+#### MUS-SPEC-23-1275B: A file that cannot be opened says so in plain words and nothing is opened
+
+- Precondition: A stored file whose link request fails with not-found, then with a server error.
+- Action: Press Open or save.
+- Expected result: "This file is no longer available." then "Could not open this file…"; the system browser is not called.
+- Test: `packages/mobile/tests/hosted-workspaces.test.tsx::a file that cannot be opened says so in plain words and nothing is opened`
+- Environment: Jest with the hosted client mocked.
+- Known gaps: Offline state is covered by the disabled button, not asserted here.
+- Evidence: local; cd packages/mobile && npx jest --runInBand tests/hosted-client.test.ts tests/hosted-workspaces.test.tsx; exit 0; 27 passed, 0 failed, 0 skipped; commit 48bcfd1255bfdb782cabafd32793ea81a9a9f739
+
+<a id="mus-spec-23-1275c"></a>
+#### MUS-SPEC-23-1275C: A ticket with no files, or a server that cannot list them, shows no Files section and still shows its evidence
+
+- Precondition: A server that rejects the file listing.
+- Action: Open the ticket.
+- Expected result: No Files heading; evidence and review are shown as before.
+- Test: `packages/mobile/tests/hosted-workspaces.test.tsx::a ticket with no files, or a server that cannot list them, shows no Files section and still shows evidence`
+- Environment: Jest with the hosted client mocked.
+- Known gaps: None known.
+- Evidence: local; cd packages/mobile && npx jest --runInBand tests/hosted-client.test.ts tests/hosted-workspaces.test.tsx; exit 0; 27 passed, 0 failed, 0 skipped; commit 48bcfd1255bfdb782cabafd32793ea81a9a9f739
+
+<a id="mus-spec-23-1275d"></a>
+#### MUS-SPEC-23-1275D: The phone reads a ticket's files from the existing outputs list, drops malformed rows, and builds a download link only on the signed-in server
+
+- Precondition: A signed-in session and an outputs list with rows for several tickets and projects, some malformed.
+- Action: List the files for one ticket and ask for a link, including a response that names another host.
+- Expected result: Only that ticket's well-formed files are returned; a link is joined to the signed-in server's own address and any other address is refused; bad ids are refused before any request.
+- Test: `packages/mobile/tests/hosted-client.test.ts::the phone reads a ticket's files from the existing outputs list, drops malformed rows, and builds a download link only on the signed-in server`
+- Environment: Jest with fetch mocked.
+- Known gaps: None known.
+- Evidence: local; cd packages/mobile && npx jest --runInBand tests/hosted-client.test.ts tests/hosted-workspaces.test.tsx; exit 0; 27 passed, 0 failed, 0 skipped; commit 48bcfd1255bfdb782cabafd32793ea81a9a9f739
+
+<a id="mus-spec-23-1301a"></a>
+#### MUS-SPEC-23-1301A: every ticket state has its own tone, a plain text label and a group, and review is the person’s only when the server says so
+
+- Precondition: A workspace holds tickets in every state the server uses.
+- Action: Map each state to its label, tone and group, in light and dark.
+- Expected result: Working, In review, Needs attention, Done, Queued and the rest each have a distinct tone and a text label; a review is the person’s only when the server says so, and an older server’s silence keeps review as theirs.
+- Test: `packages/mobile/tests/workspace-phone-1301.test.tsx::every ticket state has its own tone, a plain text label and a group, and review is the person’s only when the server says so`
+- Environment: Jest with the hosted client mocked or fetch mocked. SIMULATED: no real server or phone.
+- Known gaps: The Android emulator showed the screen against the local demo server, which is not a real phone, a tablet, or the real team server.
+- Evidence: local; cd packages/mobile && npx jest --runInBand tests/workspace-phone-1301.test.tsx; exit 0; 7 passed, 0 failed, 0 skipped; commit 941fa8345dfd2ae56cafe6fc15d4956c6dc00a9c
+
+<a id="mus-spec-23-1301b"></a>
+#### MUS-SPEC-23-1301B: tickets are grouped by what they need from the person, in reading order, and empty groups are not drawn
+
+- Precondition: A workspace has tickets that need the person, need attention, are working, in review, queued and done.
+- Action: Group the tickets.
+- Expected result: The groups come in the order decision, attention, working, review, queued, done; an empty group is not drawn.
+- Test: `packages/mobile/tests/workspace-phone-1301.test.tsx::tickets are grouped by what they need from the person, in reading order, and empty groups are not drawn`
+- Environment: Jest with the hosted client mocked or fetch mocked. SIMULATED: no real server or phone.
+- Known gaps: The Android emulator showed the screen against the local demo server, which is not a real phone, a tablet, or the real team server.
+- Evidence: local; cd packages/mobile && npx jest --runInBand tests/workspace-phone-1301.test.tsx; exit 0; 7 passed, 0 failed, 0 skipped; commit 941fa8345dfd2ae56cafe6fc15d4956c6dc00a9c
+
+<a id="mus-spec-23-1301c"></a>
+#### MUS-SPEC-23-1301C: the progress strip counts only what the server returned and shows agent cost only when agents were reported
+
+- Precondition: Tickets with and without a list of always-on agents.
+- Action: Count done, working and waiting tickets, and add agents.
+- Expected result: Done of total, working and waiting come from the tickets; cancelled tickets are not part of the plan; agent count, cost today and the combined cap appear only when agents were reported, and the cap only when every agent has one.
+- Test: `packages/mobile/tests/workspace-phone-1301.test.tsx::the progress strip counts only what the server returned and shows agent cost only when agents were reported`
+- Environment: Jest with the hosted client mocked or fetch mocked. SIMULATED: no real server or phone.
+- Known gaps: The Android emulator showed the screen against the local demo server, which is not a real phone, a tablet, or the real team server.
+- Evidence: local; cd packages/mobile && npx jest --runInBand tests/workspace-phone-1301.test.tsx; exit 0; 7 passed, 0 failed, 0 skipped; commit 941fa8345dfd2ae56cafe6fc15d4956c6dc00a9c
+
+<a id="mus-spec-23-1301d"></a>
+#### MUS-SPEC-23-1301D: the phone shows each state in words beside its dot, groups with counts, and the progress strip, and never an engine name or a Runs page
+
+- Precondition: A workspace with tickets in several states, on a phone.
+- Action: Open the workspace and the folded Done group.
+- Expected result: Each ticket row names its state in text and by screen-reader value, its dot colour differs by state, headers carry counts, finished work is folded until opened, the strip shows progress, and no engine name or Runs page appears.
+- Test: `packages/mobile/tests/workspace-phone-1301.test.tsx::the phone shows each state in words beside its dot, groups with counts, and the progress strip, and never an engine name or a Runs page`
+- Environment: Jest with the hosted client mocked or fetch mocked. SIMULATED: no real server or phone.
+- Known gaps: The Android emulator showed the screen against the local demo server, which is not a real phone, a tablet, or the real team server.
+- Evidence: local; cd packages/mobile && npx jest --runInBand tests/workspace-phone-1301.test.tsx; exit 0; 7 passed, 0 failed, 0 skipped; commit 941fa8345dfd2ae56cafe6fc15d4956c6dc00a9c
+
+<a id="mus-spec-23-1301e"></a>
+#### MUS-SPEC-23-1301E: an open ticket shows what was asked, who holds it and what it waits on, from the server’s own fields
+
+- Precondition: A ticket with acceptance text, an agent holder and two dependencies, one of them hidden from the person.
+- Action: Open the ticket, then open one with none of those fields.
+- Expected result: The first shows What was asked, Held by the always-on agent that is working it, and each dependency as done or not done (a hidden one as a ticket the person cannot see); the second shows none of those sections.
+- Test: `packages/mobile/tests/workspace-phone-1301.test.tsx::an open ticket shows what was asked, who holds it and what it waits on, from the server’s own fields`
+- Environment: Jest with the hosted client mocked or fetch mocked. SIMULATED: no real server or phone.
+- Known gaps: The Android emulator showed the screen against the local demo server, which is not a real phone, a tablet, or the real team server.
+- Evidence: local; cd packages/mobile && npx jest --runInBand tests/workspace-phone-1301.test.tsx; exit 0; 7 passed, 0 failed, 0 skipped; commit 941fa8345dfd2ae56cafe6fc15d4956c6dc00a9c
+
+<a id="mus-spec-23-1301f"></a>
+#### MUS-SPEC-23-1301F: always-on agents are listed read only with state, what they are doing, next wake and cost, and the block is absent when the server cannot report them
+
+- Precondition: Two always-on agents, then a server that cannot report any.
+- Action: Open the workspace both times.
+- Expected result: Each agent shows its state in words, its ticket, its next wake and its cost today against its cap, with no wake, stop or pause control; without agents the block and the agent figures in the strip are absent and the tickets still show.
+- Test: `packages/mobile/tests/workspace-phone-1301.test.tsx::always-on agents are listed read only with state, what they are doing, next wake and cost, and the block is absent when the server cannot report them`
+- Environment: Jest with the hosted client mocked or fetch mocked. SIMULATED: no real server or phone.
+- Known gaps: The Android emulator showed the screen against the local demo server, which is not a real phone, a tablet, or the real team server.
+- Evidence: local; cd packages/mobile && npx jest --runInBand tests/workspace-phone-1301.test.tsx; exit 0; 7 passed, 0 failed, 0 skipped; commit 941fa8345dfd2ae56cafe6fc15d4956c6dc00a9c
+
+<a id="mus-spec-23-1301g"></a>
+#### MUS-SPEC-23-1301G: an agents call that fails or is missing never takes the ticket list down, and pulling down refreshes both
+
+- Precondition: The agents call fails with a server error.
+- Action: Open the workspace and pull down to refresh.
+- Expected result: The list shows normally and no offline notice appears; pulling down reloads the tickets and the refresh indicator stops; ticket rows are at least 44 points tall.
+- Test: `packages/mobile/tests/workspace-phone-1301.test.tsx::an agents call that fails or is missing never takes the ticket list down, and pulling down refreshes both`
+- Environment: Jest with the hosted client mocked or fetch mocked. SIMULATED: no real server or phone.
+- Known gaps: The Android emulator showed the screen against the local demo server, which is not a real phone, a tablet, or the real team server.
+- Evidence: local; cd packages/mobile && npx jest --runInBand tests/workspace-phone-1301.test.tsx; exit 0; 7 passed, 0 failed, 0 skipped; commit 941fa8345dfd2ae56cafe6fc15d4956c6dc00a9c
+
+<a id="mus-spec-23-1301h"></a>
+#### MUS-SPEC-23-1301H: the phone reads a ticket’s acceptance text, holder kind and dependencies from the task list, bounded and only when sent
+
+- Precondition: A task list with long acceptance text, a malformed dependency id and a ticket with none of these.
+- Action: Read the tickets.
+- Expected result: Acceptance text is cut at 1500 characters, the holder is agent or user only, a malformed dependency id is dropped, and absent fields stay absent.
+- Test: `packages/mobile/tests/hosted-client-1301.test.ts::the phone reads a ticket’s acceptance text, holder kind and dependencies from the task list, bounded and only when sent`
+- Environment: Jest with the hosted client mocked or fetch mocked. SIMULATED: no real server or phone.
+- Known gaps: The Android emulator showed the screen against the local demo server, which is not a real phone, a tablet, or the real team server.
+- Evidence: local; cd packages/mobile && npx jest --runInBand tests/hosted-client-1301.test.ts; exit 0; 2 passed, 0 failed, 0 skipped; commit 941fa8345dfd2ae56cafe6fc15d4956c6dc00a9c
+
+<a id="mus-spec-23-1301i"></a>
+#### MUS-SPEC-23-1301I: always-on agents are read with server.agents.status, malformed rows are dropped, and a server that cannot answer gives null instead of an error
+
+- Precondition: A reply with good and malformed agent rows, then storage without agents, no access, an older server and a signed-out session.
+- Action: Read the agents.
+- Expected result: One server.agents.status call for the project; malformed rows are dropped; 409, 403, an unknown command and a bad reply give null and keep the session; a 401 is an error so the person is sent to sign in.
+- Test: `packages/mobile/tests/hosted-client-1301.test.ts::always-on agents are read with server.agents.status, malformed rows are dropped, and a server that cannot answer gives null instead of an error`
+- Environment: Jest with the hosted client mocked or fetch mocked. SIMULATED: no real server or phone.
+- Known gaps: The Android emulator showed the screen against the local demo server, which is not a real phone, a tablet, or the real team server.
+- Evidence: local; cd packages/mobile && npx jest --runInBand tests/hosted-client-1301.test.ts; exit 0; 2 passed, 0 failed, 0 skipped; commit 941fa8345dfd2ae56cafe6fc15d4956c6dc00a9c

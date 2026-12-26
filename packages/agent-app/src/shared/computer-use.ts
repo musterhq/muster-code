@@ -14,7 +14,7 @@ const COMPUTER_USE_SERVER = /computer-use|unified-computer-use|cua_repl|node_rep
 const COMPUTER_USE_TOOL = /^(listApps|list_apps|snapshot|getAppState|get_app_state|click|double_click|doubleClick|right_click|type|typeText|type_text|key|press_key|pressKey|scroll|drag|move|screenshot|open_app|openApp)$/i;
 const BROWSER_SERVER = /^muster[_-]browser$/i;
 
-export const BROWSER_TOOLS = ['browser_navigate', 'browser_snapshot', 'browser_click', 'browser_type', 'browser_press_key', 'browser_hover', 'browser_select_option', 'browser_scroll', 'browser_screenshot', 'browser_go_back', 'browser_reload', 'browser_wait_for', 'browser_console_messages'] as const;
+export const BROWSER_TOOLS = ['browser_navigate', 'browser_snapshot', 'browser_click', 'browser_type', 'browser_press_key', 'browser_hover', 'browser_select_option', 'browser_fill_form', 'browser_check', 'browser_file_upload', 'browser_handle_dialog', 'browser_drag', 'browser_scroll', 'browser_screenshot', 'browser_go_back', 'browser_reload', 'browser_wait_for', 'browser_console_messages'] as const;
 /** How a route reaches Muster's in-app browser: as MCP tools (Codex, Claude Code, OpenCode, Grok), as native function tools
  *  (HTTP routes), or not at all (CLIs that take no MCP config from Muster, and chat-only APIs). */
 export type BrowserToolStyle = 'codex' | 'claude' | 'opencode' | 'acp' | 'native' | 'none';
@@ -35,6 +35,8 @@ export function browserToolName(style: BrowserToolStyle, tool: string): string {
 }
 const BROWSER_WHEN = `When the user says "in-app browser", "the browser", "Muster's browser", "here" or "in the side pane", or asks to open, check or test a page or local app URL without naming another browser, use these tools: not Safari or Chrome, not the computer-use plugin, and not curl.`;
 const BROWSER_LIVE = 'The user watches this browser live and may take control; if a tool says the user has control, stop and wait for them.';
+/** Said on every route: what the browser can write, and what a refusal means, so the model never claims the browser has no writing tools. */
+const BROWSER_WRITING = 'Writing into pages works: click, type, fill_form (several fields at once, including checkboxes, radios, selects, dates and rich-text editors), check, select_option, file_upload (files from the workspace folder), handle_dialog and drag. To test a page like a user, fill it in and submit it. These are blocked only when the chat is in Plan/Ask mode or has Read-only access: the tool then says so, and you should tell the person to switch to Agent mode with Workspace access instead of saying the browser cannot write.';
 const BROWSER_SESSION = 'Each chat drives one browser tab. A sub-agent working in parallel with others passes its own short session name (for example session: "reviewer") on every browser call to get its own tab.';
 /** The browser instructions for a route, with the exact tool names; the plain "no browser here" note for a route without one. */
 export function browserNote(style: BrowserToolStyle): string {
@@ -44,7 +46,7 @@ export function browserNote(style: BrowserToolStyle): string {
   const how = style === 'codex' ? `For web pages prefer the ${BROWSER_MCP} MCP tools (${tools}).`
     : style === 'native' ? `For web pages use the browser tools of this chat: ${tools}.`
     : `For web pages use the ${BROWSER_MCP} MCP server's tools, named exactly: ${tools}.`;
-  return `Muster has an in-app browser shown to the user in the right pane. ${how} ${BROWSER_WHEN} Flow: ${name('browser_navigate')}, ${name('browser_snapshot')}, act on [ref=eN], re-snapshot. ${BROWSER_LIVE} ${BROWSER_SESSION} ${previewNote(name)}`;
+  return `Muster has an in-app browser shown to the user in the right pane. ${how} ${BROWSER_WHEN} Flow: ${name('browser_navigate')}, ${name('browser_snapshot')}, act on [ref=eN], re-snapshot. ${BROWSER_WRITING} ${BROWSER_LIVE} ${BROWSER_SESSION} ${previewNote(name)}`;
 }
 export const PREVIEW_TOOLS = ['render_html', 'preview_open', 'preview_close'] as const;
 /** #html-preview: how the agent shows its work. Same server, so the same naming as the browser tools. */

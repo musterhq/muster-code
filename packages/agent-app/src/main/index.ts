@@ -25,9 +25,11 @@ import { isCommandName } from './commands.ts';
 import {createImageMenu} from './image-menu.ts';
 import { fileOperation, mutablePath } from '../runtime/file-operations.ts';
 import { accessSync, constants as fsConstants, existsSync, readFileSync, promises as fs } from 'node:fs';
+import { uniqueDownloadPath } from './download-path.ts';
 import { resolveInside } from '../runtime/paths.ts';
 import {archiveNames,zipStore} from './zip.ts';
 import {BrowserWorkspaceController} from './browser-workspace.ts';
+import {registerAgentBrowserHost} from '../runtime/agent-browser-registry.ts';
 import {BrowserBridge,BROWSER_BRIDGE_START_KEY} from './agent-tools/browser-bridge.ts';
 import {COMPUTER_MCP_LAUNCHER_ENV,writeComputerLauncher} from './agent-tools/computer-launcher.ts';
 import {TERMINAL_MCP_LAUNCHER_ENV,TERMINAL_READ_MAX_BYTES,TerminalToolHost} from '../runtime/terminal-agent-tools.ts';
@@ -401,6 +403,7 @@ async function main(): Promise<void> {
   }});
   const browserWorkspace = new BrowserWorkspaceController(window, onEvent, undefined, {vault: new BrowserSessionVault(path.join(app.getPath('userData'), 'browser-sessions.json'), electronSecretBox), passwords: browserPasswords});
   window.on('close', () => browserWorkspace.persistSessions());
+  registerAgentBrowserHost({clearProfile: profileId => browserWorkspace.removeProfile(profileId)});
   // #911: sign-ins copied from Chrome profiles, one cookie store per profile. Only host names are kept on disk.
   const chromeSignIns = new ChromeSignIns({root: () => chromeRoot(), keychainPassword: () => chromeKeychainPassword(), cookieStore: partition => session.fromPartition(partition).cookies, indexFile: path.join(app.getPath('userData'), 'browser-signins.json')});
   const pluginUi = new PluginUiRegistry();
@@ -872,6 +875,18 @@ async function main(): Promise<void> {
       if(result.canceled||!result.filePath)return {saved:false};
       await fs.copyFile(file.path,result.filePath);
       return {saved:true,fileName:path.basename(result.filePath)};
+    }
+    if(command==='paperclip.file.save'){
+      if(!service||!window||window.isDestroyed())throw new Error('Agent service is unavailable.');
+      const request=input as Commands['paperclip.file.save']['input'];
+      if(!request||typeof request.id!=='string'||!/^[0-9a-f-]{36}$/.test(request.id)||(request.sha256!==undefined&&!/^[0-9a-f]{64}$/.test(String(request.sha256))))throw new Error('Invalid Download request.');
+      // The runtime downloads with this connection's sign-in and checks the SHA-256; main only puts the checked copy into Downloads.
+      const file=await service.invoke('paperclip.file.fetch',{id:request.id,...(request.sha256?{sha256:request.sha256}:{})});
+      if(file.kind!=='cached'||!file.path)throw new Error('The server has no file to download.');
+      const target=await uniqueDownloadPath(app.getPath('downloads'),file.name);
+      await fs.copyFile(file.path,target,fsConstants.COPYFILE_EXCL);
+      shell.showItemInFolder(target);
+      return {saved:true,fileName:path.basename(target)};
     }
     if(command==='chat.export.file'){
       if(!service||!window||window.isDestroyed())throw new Error('Agent service is unavailable.');

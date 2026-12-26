@@ -7,6 +7,10 @@ import { openHub, useHubRoute, useInboxBadge, useInboxDismissals, useWorkspace, 
 import {CompareRowAction} from './CompareChip';
 import {imeComposing} from '../ime';
 import { OrgSidebar } from './OrgSidebar';
+import { serverBridge, isWebHost, isServerAdmin } from '../webHost';
+import { useGate } from '../serverRole';
+import { WelcomeGuideButton } from './WelcomeChecklist';
+import { activeOrgId } from '../orgStore';
 import { badgeCount, buildActivity } from '../inboxModel';
 import { NAMES } from '../../shared/workspace-names';
 import { taskWorktreeFolderIds } from '../taskWorktrees';
@@ -49,6 +53,7 @@ import {
 } from 'lucide-react';
 import {installLabel,installsInPlace,installUpdate,updateSummary,useUpdateStatus} from '../updates';
 import { requestNewProject } from '../projectIntent';
+import { usePersonalAgentsVisible } from '../teamPolicy';
 import {Collapsible} from '@base-ui/react/collapsible';
 import {Menu} from '@base-ui/react/menu';
 import {PreviewCard} from '@base-ui/react/preview-card';
@@ -91,6 +96,9 @@ import {useDragReorder,useReorderAutoscroll,type ItemDragProps} from './useDragR
 import {compactAge,exactTime,relativeLabel} from '../relativeTime';
 import './sidebar-disclosure.css';
 import './sidebar-agent.css';
+import {EnvironmentFilter, RecentChats, useEnvironmentFilter} from './RecentChats';
+import {SidebarVisibilityControl} from './SidebarVisibility';
+import {readVisibility, saveVisibility} from '../sidebarVisibility';
 import {useProcessSummary} from '../processSummary';
 import {isActiveProcess} from '../../shared/process-protocol';
 import {invoke} from '../bridge';
@@ -132,7 +140,8 @@ function ChatRowImpl({ chat, titleHint, now, tabbable, onFocusRow, selected, sel
   const activeId = useStoreSelector(state => state.activeChatId);
   const active = !drafting && activeId === chat.id;
   const activeProcesses = processSummary?.sessions.filter(session => session.chatId === chat.id && isActiveProcess(session.status)).length ?? 0;
-  const pendingAttention = useStoreSelector(state => state.snapshot?.attention?.chats.find(item => item.chatId === chat.id)?.requests.length ?? 0);
+  const requests = useStoreSelector(state => state.snapshot?.attention?.chats.find(item => item.chatId === chat.id)?.requests);
+  const pendingAttention = requests?.length ?? 0;
   const folder = useStoreSelector(state => state.snapshot?.folders.find(item => item.id === chat.folderId));
   // An unsent draft shows at once from the composer, before the runtime echoes it back.
   const hasDraft = useStoreSelector(state => { const local = state.composerDrafts[chat.id]; return local ? local.text.length > 0 : Boolean(chat.draft); });
@@ -210,7 +219,7 @@ function ChatRowImpl({ chat, titleHint, now, tabbable, onFocusRow, selected, sel
             if(event.key==='ContextMenu'||(event.shiftKey&&event.key==='F10')){event.preventDefault();const rect=event.currentTarget.getBoundingClientRect();void showNativeMenu(rect.left,rect.bottom);}
             else if(event.key==='F2'){event.preventDefault();beginRename();}
           }}
-          onClick={event => { if(event.metaKey||event.ctrlKey||event.shiftKey){event.preventDefault();onRowClick(chat.id,event);return;} onRowClick(chat.id,event); closeNewChat(); if(getState().activeChatId!==chat.id||getState().screen!=='work')void selectChat(chat.id); }}
+          onClick={event => { if(event.metaKey||event.ctrlKey||event.shiftKey){event.preventDefault();onRowClick(chat.id,event);return;} onRowClick(chat.id,event); closeNewChat(); if(pendingAttention||getState().activeChatId!==chat.id||getState().screen!=='work')void selectChat(chat.id,requests?.[0]?.itemId); }}
           onDoubleClick={event=>{event.preventDefault();beginRename();}}
         >
           <StatusDot status={rowStatus} unread={chat.unread} />
@@ -218,9 +227,9 @@ function ChatRowImpl({ chat, titleHint, now, tabbable, onFocusRow, selected, sel
             {chat.title}
           </span>
           {titleHint&&<span className="chat-title-hint" title={titleHint}>{titleHint}</span>}
-          {(activeProcesses > 0 || pendingAttention > 0) && <span className="chat-row-status" aria-label={[activeProcesses ? `${plural(activeProcesses, 'local command')} running` : '', pendingAttention ? `${plural(pendingAttention, 'request')} need input` : ''].filter(Boolean).join(', ')} title={[activeProcesses ? `${activeProcesses} running` : '', pendingAttention ? `${pendingAttention} need input` : ''].filter(Boolean).join(' · ')}>
+          {(activeProcesses > 0 || pendingAttention > 0) && <span className="chat-row-status" aria-label={[activeProcesses ? `${plural(activeProcesses, 'local command')} running` : '', pendingAttention ? `Needs you: ${plural(pendingAttention, 'request')}` : ''].filter(Boolean).join(', ')} title={[activeProcesses ? `${activeProcesses} running` : '', pendingAttention ? `${pendingAttention} need input` : ''].filter(Boolean).join(' · ')}>
             {activeProcesses > 0 && <span className="chat-running-badge" aria-hidden="true">{activeProcesses}</span>}
-            {pendingAttention > 0 && <span className="chat-attention-badge" aria-hidden="true">{pendingAttention}</span>}
+            {pendingAttention > 0 && <span className="chat-attention-badge" aria-hidden="true">Needs you · {pendingAttention}</span>}
           </span>}
           {hasDraft && <span className="chat-draft-dot" title="Unsent draft" />}
         </PreviewCard.Trigger>
@@ -311,6 +320,8 @@ function useMinuteClock():number {
 }
 
 export function Sidebar(): React.ReactElement {
+  const personalAgents=usePersonalAgentsVisible();
+  const newProjectGate=useGate('create-project');
   useEffect(()=>{void loadAutomations();return observeChatPulls();},[]);
   const state = useStoreSlice('activeChatId','automations','screen','snapshot');
   // Rows are memoised, so the click handler they receive must keep its identity; it reads the latest closure.
@@ -330,6 +341,14 @@ export function Sidebar(): React.ReactElement {
   const [archiveBusy,setArchiveBusy] = useState(false);
   const [collapsed, setCollapsed] = useState(() => readCollapsed(localStorage));
   const [sort,setSort]=useState<ChatSort>(()=>readChatSort(localStorage));
+  // Hosted users keep their own choice; the desktop's own preferences use the personal scope.
+  const orgId=activeOrgId();
+  const account=serverBridge()?.info().user?.id;
+  const visibilityScope=account?JSON.stringify([orgId??null,account]):orgId?`org:${orgId}`:'personal';
+  const [shown,setShown]=useState(()=>readVisibility(localStorage,visibilityScope));
+  const shownScope=useRef(visibilityScope);
+  useEffect(()=>{if(shownScope.current!==visibilityScope){shownScope.current=visibilityScope;setShown(readVisibility(localStorage,visibilityScope));}},[visibilityScope]);
+  const changeShown=(next:typeof shown)=>{setShown(next);saveVisibility(localStorage,next,visibilityScope);};
   const nav=useRef<HTMLDivElement>(null);
   // UX-12/UX-23 pinned-chat and NAV-05 folder drag reorder; ⌥⇧↑/⌥⇧↓ is the keyboard equivalent.
   const liveChats=snapshotChats(state.snapshot);
@@ -343,7 +362,9 @@ export function Sidebar(): React.ReactElement {
   // WRK-13: side chats live in the right pane until promoted; the sidebar leaves them out.
   const hiddenSide = useHiddenSideChats();
   useEffect(ensureArtifactSync, []);
-  const snapshot = useMemo(() => state.snapshot && hiddenSide.size && state.snapshot.chats.some(chat => hiddenSide.has(chat.id)) ? {...state.snapshot, chats: state.snapshot.chats.filter(chat => !hiddenSide.has(chat.id))} : state.snapshot, [state.snapshot, hiddenSide]);
+  const base = useMemo(() => state.snapshot && hiddenSide.size && state.snapshot.chats.some(chat => hiddenSide.has(chat.id)) ? {...state.snapshot, chats: state.snapshot.chats.filter(chat => !hiddenSide.has(chat.id))} : state.snapshot, [state.snapshot, hiddenSide]);
+  const {filtered:snapshot, excluded, setExcluded} = useEnvironmentFilter(base);
+  useEffect(()=>setSelection(clearSelection()),[excluded]);
 
   useLayoutEffect(()=>{
     if(!snapshot)return;
@@ -472,12 +493,12 @@ export function Sidebar(): React.ReactElement {
   const archivedOpen = showArchived;
   // Visible row order drives roving focus; it mirrors the render order below.
   const visible=[
-    ...(isOpen('pinned')?pinned:[]),
-    ...folderGroups.flatMap(group=>isOpen(group.gid)?group.chats:[]),
-    ...projectGroups.flatMap(group=>isOpen(group.gid)?group.chats:[]),
-    ...(isOpen('chats')?orphanChats:[]),
-    ...(isOpen('snoozed')?snoozedChats:[]),
-    ...(archivedOpen?archived:[]),
+    ...(shown.pinned&&isOpen('pinned')?pinned:[]),
+    ...(shown.folders?folderGroups.flatMap(group=>isOpen(group.gid)?group.chats:[]):[]),
+    ...(shown.projects?projectGroups.flatMap(group=>isOpen(group.gid)?group.chats:[]):[]),
+    ...(shown.chats&&isOpen('chats')?orphanChats:[]),
+    ...(shown.chats&&isOpen('snoozed')?snoozedChats:[]),
+    ...(shown.chats&&archivedOpen?archived:[]),
   ].map(chat=>chat.id);
   // UX-22: Cmd/Ctrl-click toggles a row, Shift-click ranges from the last anchor; a plain click keeps
   // opening the chat (below) and drops any selection.
@@ -549,12 +570,15 @@ export function Sidebar(): React.ReactElement {
 
   return (
     <div className="nav-inner">
+      <RecentChats chats={snapshot.chats} active={state.activeChatId}/>
       <CloneRepositorySheet/>
       <div className="nav-brand-row">
       <button type="button" className="nav-brand" aria-label="Muster home" title="Home" onClick={newChatHere}>
         <BrandMark size={20} />
         <span className="nav-brand-word">Muster</span>
       </button>
+        <EnvironmentFilter excluded={excluded} setExcluded={setExcluded}/>
+        <SidebarVisibilityControl visibility={shown} onChange={changeShown}/>
         <Menu.Root><Tip label={`Sort chats: ${sort==='recent'?'Recent activity':sort==='name'?'Name':'Active first'}`}><Menu.Trigger className="icon-button nav-sort-trigger" aria-label="Sort chats"><ListFilter size={14}/></Menu.Trigger></Tip><Menu.Portal><Menu.Positioner side="bottom" align="end" sideOffset={4} className="chat-menu-positioner"><Menu.Popup className="ui-menu chat-menu"><Menu.RadioGroup value={sort} onValueChange={value=>{if(isChatSort(value))setSort(value);}}>{([['recent','Recent activity'],['name','Name'],['active','Active first']] as const).map(([value,label])=><Menu.RadioItem key={value} value={value}><span className="chat-sort-check">{sort===value&&<Check size={14}/>}</span><span>{label}</span></Menu.RadioItem>)}</Menu.RadioGroup></Menu.Popup></Menu.Positioner></Menu.Portal></Menu.Root>
         <Tip label="Search chats" shortcut="⌘K"><button className="icon-button" aria-label="Search chats" type="button" onClick={()=>openSpotlightSearch()}><Search size={16}/></button></Tip>
       </div>
@@ -563,7 +587,7 @@ export function Sidebar(): React.ReactElement {
         <button type="button" className={`tool-button${draft.open&&state.screen==='work'?' is-active':''}`} title={activeFolder?`New chat in ${activeFolder.name} (⌘N)`:'New chat (⌘N)'} aria-keyshortcuts="Meta+N Control+N" aria-current={draft.open&&state.screen==='work'?'page':undefined} onClick={newChatHere}>
           <SquarePen size={15} /><span>New chat</span>
         </button>
-        <AssistantHome people={snapshot.chats.filter(c=>c.assistant&&!c.archived)} current={state.screen==='work'&&!draft.open?state.activeChatId:null}/>
+        {personalAgents&&<AssistantHome people={snapshot.chats.filter(c=>c.assistant&&!c.archived)} current={state.screen==='work'&&!draft.open?state.activeChatId:null}/>}
         <button type="button" className="tool-button" title="Search chats (⌘K)" aria-keyshortcuts="Meta+K Control+K" onClick={() => openSpotlightSearch()} aria-haspopup="dialog">
           <Search size={15} /><span>Search chats</span>
         </button>
@@ -596,13 +620,13 @@ export function Sidebar(): React.ReactElement {
       <FolderDefaultModelSheet/>
       {autoscroll.rejected&&<div className="nav-drag-hint" role="status">{autoscroll.rejected}</div>}
       <div className="nav-scroll" ref={nav} tabIndex={-1} onKeyDown={onNavKey} onKeyUp={event=>{if(event.key===' '&&(event.target as HTMLElement).classList?.contains('chat-row-main'))event.preventDefault();}} onDragOver={autoscroll.onDragOver} onDragLeave={autoscroll.onDragLeave}>
-        {pinned.length > 0 && (
+        {shown.pinned && pinned.length > 0 && (
           <Collapsible.Root className="nav-section" open={isOpen('pinned')} onOpenChange={value=>toggleGroup('pinned',value)}>
             <GroupHead title="Pinned" tooltip="Pinned · drag or ⌥⇧↑/⌥⇧↓ to reorder" chats={pinned} icon={<Pin size={12}/>}/>
             <Collapsible.Panel className="nav-group-panel" {...pinDrag.containerProps}>{rows(pinned,context,pinDrag.itemProps)}</Collapsible.Panel>
           </Collapsible.Root>
         )}
-        <section className="nav-block" aria-label="Folders" {...folderDrag.containerProps}>
+        {shown.folders && !(isWebHost()&&!isServerAdmin()&&snapshot.folders.length===0) && <section className="nav-block" aria-label="Folders" {...folderDrag.containerProps}>
           <div className="nav-heading">
             <span className="nav-heading-title">Folders</span>
             <Tip label="Clone repository…"><button type="button" className="icon-button" aria-label="Clone repository" onClick={() => openCloneSheet()}><GitBranch size={14} strokeWidth={1.75} /></button></Tip>
@@ -629,14 +653,14 @@ export function Sidebar(): React.ReactElement {
           {snapshot.folders.length === 0 && (
             <div className="nav-empty">
               <p>No folders yet.</p>
-              <p>Add a folder to start a chat grounded in real files.</p>
+              <p>{isWebHost()?'Add one on this server so chats can work on real files. Your team\'s shared work is under Projects.':'Add a folder to start a chat grounded in real files.'}</p>
             </div>
           )}
-        </section>
-        <section className="nav-block" aria-label="Projects">
+        </section>}
+        {shown.projects && <section className="nav-block" aria-label="Projects">
           <div className="nav-heading">
             <span className="nav-heading-title">Projects</span>
-            <span className="nav-heading-actions"><Tip label="Open projects"><button type="button" className="icon-button" aria-label="Open projects" onClick={openProjectsScreen}><LayoutGrid size={14}/></button></Tip><Tip label="New project"><button type="button" className="icon-button" aria-label="New project" onClick={()=>requestNewProject(openProjectsScreen)}><Plus size={15} strokeWidth={1.75}/></button></Tip></span>
+            <span className="nav-heading-actions"><Tip label="Open projects"><button type="button" className="icon-button" aria-label="Open projects" onClick={openProjectsScreen}><LayoutGrid size={14}/></button></Tip><Tip label={newProjectGate.reason??"New project"}><button type="button" className="icon-button" aria-label="New project" aria-disabled={!newProjectGate.allowed||undefined} data-reason={newProjectGate.reason??undefined} onClick={()=>{if(newProjectGate.allowed)requestNewProject(openProjectsScreen);}}><Plus size={15} strokeWidth={1.75}/></button></Tip></span>
           </div>
           {ownProjects.map(renderProject)}
           {orgNames.map(org=><div key={`org:${org}`} className="nav-org" role="group" aria-label={`${org} · ${NAMES.server}`}>
@@ -645,15 +669,15 @@ export function Sidebar(): React.ReactElement {
           </div>)}
 
           {snapshot.projects.length === 0 && <button type="button" className="nav-quiet-row" onClick={()=>requestNewProject(openProjectsScreen)}><Layers size={14} aria-hidden="true"/><span>Create a project</span></button>}
-        </section>
-        <OrgSidebar/>
-        {orphanChats.length === 0 && (
+        </section>}
+        {shown.projects && <OrgSidebar/>}
+        {shown.chats && orphanChats.length === 0 && (
           <section className="nav-block" aria-label="Chats">
             <div className="nav-heading"><span className="nav-heading-title">Chats</span></div>
             <button type="button" className="nav-quiet-row" onClick={()=>openNewChat({})}><MessageCircle size={14} aria-hidden="true"/><span>Start a chat without a folder</span></button>
           </section>
         )}
-        {orphanChats.length > 0 && (
+        {shown.chats && orphanChats.length > 0 && (
           <Collapsible.Root className="nav-section" open={isOpen('chats')} onOpenChange={value=>toggleGroup('chats',value)}>
             <GroupHead title="Chats" chats={orphanChats} icon={<MessageCircle size={12}/>}>
               <Tip label="New chat without a folder"><button type="button" className="icon-button" aria-label="New chat without a folder" onClick={()=>openNewChat({})}><SquarePen size={13}/></button></Tip>
@@ -661,13 +685,13 @@ export function Sidebar(): React.ReactElement {
             <Collapsible.Panel className="nav-group-panel">{rows(orphanChats,context)}</Collapsible.Panel>
           </Collapsible.Root>
         )}
-        {snoozedChats.length > 0 && (
+        {shown.chats && snoozedChats.length > 0 && (
           <Collapsible.Root className="nav-section" open={isOpen('snoozed')} onOpenChange={value=>toggleGroup('snoozed',value)}>
             <GroupHead title={`Snoozed (${snoozedChats.length})`} tooltip="Snoozed chats come back unread, with one notification, when they wake" chats={snoozedChats} icon={<AlarmClock size={12}/>}/>
             <Collapsible.Panel className="nav-group-panel">{rows(snoozedChats,context)}</Collapsible.Panel>
           </Collapsible.Root>
         )}
-        {archived.length > 0 && (
+        {shown.chats && archived.length > 0 && (
           <Collapsible.Root className="nav-section" open={archivedOpen} onOpenChange={setShowArchived}>
             <GroupHead title={`Archived (${archived.length})`} icon={<Archive size={12}/>}/>
             <Collapsible.Panel className="nav-group-panel">{rows(archived,context)}</Collapsible.Panel>
@@ -679,12 +703,15 @@ export function Sidebar(): React.ReactElement {
         <button type="button" className="nav-footer-action" onClick={()=>openAppSettings('general')}>
           <SlidersHorizontal size={15} aria-hidden="true"/><span>Settings</span>
         </button>
-        <button type="button" className="nav-footer-action" onClick={()=>openPluginsScreen('skills')}>
+        {!isWebHost()&&<button type="button" className="nav-footer-action" onClick={()=>openPluginsScreen('skills')}>
           <Puzzle size={15} aria-hidden="true"/><span>Skills &amp; plugins</span>
-        </button>
-        <button type="button" className="nav-footer-action" onClick={openProvidersTab}>
+        </button>}
+        {isWebHost()&&!isServerAdmin()?<button type="button" className="nav-footer-action" onClick={()=>openAppSettings('server')}>
+          <CircleUserRound size={15} aria-hidden="true"/><span>My account</span>
+        </button>:<button type="button" className="nav-footer-action" onClick={openProvidersTab}>
           <CircleUserRound size={15} aria-hidden="true"/><span>Accounts &amp; providers</span>
-        </button>
+        </button>}
+        <WelcomeGuideButton/>
       </footer>
       {editedProject&&<EditProjectDialog project={toProjectDetails(editedProject)} allFolders={snapshot.folders} open={projectEdit?.mode==='edit'||projectEdit?.mode==='rename'} selectName={projectEdit?.mode==='rename'}
         onClose={()=>setProjectEdit(current=>current?.mode==='archive'?current:null)} onSaved={project=>notifySuccess(`Saved ${project.name}.`)} onArchive={()=>setProjectEdit({id:editedProject.id,mode:'archive'})}/>}

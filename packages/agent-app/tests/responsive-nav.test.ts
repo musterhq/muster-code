@@ -29,3 +29,34 @@ test('at 900 pixels the sidebar steps aside and returns when widened', async () 
  assert.equal(hidden,true,'the conversation has the full width at 900px');
  width=1200;change();assert.equal(hidden,false,'the sidebar returns after widening');dispose();
 });
+
+// Spec: MUS-SPEC-13-1420A (docs/spec/clauses/13-muster-server.md#mus-spec-13-1420a)
+test('on a phone, Esc closes the sidebar drawer and gives focus back to the button that opened it; an open dialog keeps Esc', async () => {
+  const {installDrawerEscape} = await import('../src/renderer/responsiveNav.ts');
+  let phone = true, hidden = true, dialog = false;
+  const focused: string[] = [];
+  const el = (name: string) => ({name, isConnected: true, focus() { focused.push(name); }});
+  const opener = el('opener'), toggle = el('toggle'), body = el('body');
+  const doc = {body, activeElement: body as any, querySelector: (sel: string) => sel === '.nav-toggle' ? toggle : (dialog && sel.includes('role="dialog"') ? {} : null)};
+  let onKey: ((e: any) => void) | undefined;
+  const win = {document: doc, matchMedia: () => ({get matches() { return phone; }}), addEventListener: (_: string, fn: any) => { onKey = fn; }, removeEventListener() {}} as unknown as Window;
+  const escape = installDrawerEscape({navHidden: () => hidden, setNavHidden: value => { hidden = value; }}, win);
+  const press = (key = 'Escape') => { const e = {key, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; }}; onKey!(e); return e; };
+
+  // The person taps the menu button: it has focus as the drawer opens.
+  doc.activeElement = opener; hidden = false; escape.opened(); doc.activeElement = el('a nav row');
+  assert.equal(press('a').defaultPrevented, false, 'other keys are left alone');
+  assert.equal(hidden, false);
+  dialog = true; press(); assert.equal(hidden, false, 'a dialog over the drawer owns Esc'); dialog = false;
+  const e = press();
+  assert.equal(hidden, true, 'Esc closes the drawer'); assert.equal(e.defaultPrevented, true);
+  assert.deepEqual(focused, ['opener'], 'focus goes back to the button that opened it');
+
+  // Opened with nothing focused: focus lands on the sidebar toggle instead of nowhere.
+  doc.activeElement = body; hidden = false; escape.opened(); press();
+  assert.equal(hidden, true); assert.deepEqual(focused, ['opener', 'toggle']);
+
+  // A wide window has a sidebar column, not a drawer: Esc does nothing to it.
+  phone = false; hidden = false; press(); assert.equal(hidden, false, 'no drawer, no change');
+  escape.dispose();
+});

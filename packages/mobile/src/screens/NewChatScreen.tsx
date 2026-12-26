@@ -7,6 +7,7 @@ import {errorText, READ_ONLY_NOTE, requestId, useAccess} from '../hooks';
 import {haptics} from '../haptics';
 import {Icon} from '../components/Icon';
 import {Button} from '../components/Button';
+import {KeyboardFit} from '../components/KeyboardFit';
 import {radius, space, themed, type, useTheme} from '../theme';
 
 type Options = MobileMethods['chat.options']['result'];
@@ -68,7 +69,7 @@ export function NewChatScreen({connection, onCreated, initialProjectId, initialF
     } catch (failure) { setError(errorText(failure)); } finally { setBusy(false); }
   };
   return (
-    <View style={styles.screen}>
+    <KeyboardFit style={styles.screen}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View style={styles.mode}>{['Chat','Agent'].map((label,i)=><Pressable key={label} accessibilityRole="button" accessibilityState={{selected:assistant===!!i}} onPress={()=>setAssistant(!!i)} style={[styles.modeChoice,assistant===!!i&&{backgroundColor:colors.raised}]}><Text style={styles.choiceLabel}>{label}</Text></Pressable>)}</View>
         {assistant?<><Text style={styles.label}>Name your agent</Text><TextInput style={[styles.task,{minHeight:52}]} accessibilityLabel="Agent name" placeholder="Mira" placeholderTextColor={colors.muted} value={name} onChangeText={setName} maxLength={48}/><Text style={styles.detail}>One ongoing conversation on {connection.desktopName}. Your computer must be awake to run work.</Text></>:<TextInput style={styles.task} placeholder="What should the agent do?" placeholderTextColor={colors.muted} value={task} onChangeText={setTask} multiline autoFocus={false} />}
@@ -88,7 +89,7 @@ export function NewChatScreen({connection, onCreated, initialProjectId, initialF
         {error ? <Text style={styles.error}>{error}</Text> : null}
       </ScrollView>
       {options ? <View style={styles.bottom}><Button label={busy ? 'Starting…' : assistant?'Create agent':'Start chat'} kind="primary" busy={busy} disabled={!providerId || !model || (assistant&&!name.trim())} onPress={() => void start()} /></View> : null}
-    </View>
+    </KeyboardFit>
   );
 }
 const useStyles = themed(colors => StyleSheet.create({

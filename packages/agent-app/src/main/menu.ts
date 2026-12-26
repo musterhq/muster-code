@@ -112,8 +112,9 @@ export function buildMenuTemplate(deps: MenuDeps): MenuItemConstructorOptions[] 
         item('Archive Chat', 'archive-chat', 'Shift+CmdOrCtrl+A'),
         item('Copy Chat Link', 'copy-link'),
         { type: 'separator' },
-        item('Next Chat', 'next-chat', 'Ctrl+Tab'),
-        item('Previous Chat', 'prev-chat', 'Ctrl+Shift+Tab'),
+        // Renderer owns Ctrl+Tab through keyup; an accelerator consumes the initial keydown.
+        item('Next Chat', 'next-chat'),
+        item('Previous Chat', 'prev-chat'),
         { type: 'separator' },
         ...([1, 2, 3, 4, 5, 6, 7, 8, 9] as const).map((slot) => item(`Chat ${slot}`, `chat-${slot}`, `CmdOrCtrl+${slot}`)),
       ],
