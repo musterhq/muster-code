@@ -4146,7 +4146,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/agent-app/tests/enterprise-entry.test.ts::a managed site accepts only a compatible public client and authenticates its owner`
 - Environment: Node 24 with an isolated site adapter. Run the site checks with a disposable Frappe fixture.
 - Known gaps: The local fixture cannot validate a customer deployment.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --test tests/enterprise-entry.test.ts tests/menu.test.ts (Node 24); exit 0; 10 passed, 0 failed, 0 skipped; commit d50500b8870ac1f62db90ddcebe9360e6d84d97e
 
 <a id="mus-spec-13-1100a"></a>
 #### MUS-SPEC-13-1100A: first launch offers individual work without contacting a company
@@ -4157,7 +4157,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/agent-app/tests/enterprise-entry.test.ts::first launch offers individual work without contacting a company`
 - Environment: Node 24 with an isolated site adapter. Run the site checks with a disposable Frappe fixture.
 - Known gaps: The local fixture cannot validate a customer deployment.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --test tests/enterprise-entry.test.ts tests/menu.test.ts (Node 24); exit 0; 10 passed, 0 failed, 0 skipped; commit d50500b8870ac1f62db90ddcebe9360e6d84d97e
 
 <a id="mus-spec-13-1100b"></a>
 #### MUS-SPEC-13-1100B: switching organisations clears the previous session and denies stale data
@@ -4168,7 +4168,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/agent-app/tests/enterprise-entry.test.ts::switching organisations clears the previous session and denies stale data`
 - Environment: Node 24 with an isolated site adapter. Run the site checks with a disposable Frappe fixture.
 - Known gaps: The local fixture cannot validate a customer deployment.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --test tests/enterprise-entry.test.ts tests/menu.test.ts (Node 24); exit 0; 10 passed, 0 failed, 0 skipped; commit d50500b8870ac1f62db90ddcebe9360e6d84d97e
 
 <a id="mus-spec-13-1099b"></a>
 #### MUS-SPEC-13-1099B: site membership limits private conversations, shared work and order reads
@@ -4179,7 +4179,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/agent-app/tests/enterprise-entry.test.ts::site membership limits private conversations, shared work and order reads`
 - Environment: Node 24 with an isolated site adapter. Run the site checks with a disposable Frappe fixture.
 - Known gaps: The local fixture cannot validate a customer deployment.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --test tests/enterprise-entry.test.ts tests/menu.test.ts (Node 24); exit 0; 10 passed, 0 failed, 0 skipped; commit d50500b8870ac1f62db90ddcebe9360e6d84d97e
 
 <a id="mus-spec-13-1100c"></a>
 #### MUS-SPEC-13-1100C: an established profile can open a separate organisation window from File
@@ -4190,7 +4190,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/agent-app/tests/enterprise-entry.test.ts::an established profile can open a separate organisation window from File`
 - Environment: Node 24 and the desktop menu command surface.
 - Known gaps: The menu fixture does not launch Electron.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --test tests/enterprise-entry.test.ts tests/menu.test.ts (Node 24); exit 0; 10 passed, 0 failed, 0 skipped; commit d50500b8870ac1f62db90ddcebe9360e6d84d97e
 
 <a id="mus-spec-13-1099c"></a>
 #### MUS-SPEC-13-1099C: company content requires OAuth even when a browser session is present
@@ -4201,4 +4201,4 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/agent-app/tests/enterprise-entry.test.ts::company content requires OAuth even when a browser session is present`
 - Environment: Python site adapter invoked by Node 24.
 - Known gaps: The adapter cannot validate an external identity provider.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --test tests/enterprise-entry.test.ts tests/menu.test.ts (Node 24); exit 0; 10 passed, 0 failed, 0 skipped; commit d50500b8870ac1f62db90ddcebe9360e6d84d97e
