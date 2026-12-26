@@ -3659,7 +3659,7 @@ Boundaries:
 - Test: `packages/server/tests/sim-load-1287.test.ts::Simulated load at scale (opt-in): thousands of accounts, workers and tickets, with latency, fairness and cost reported`
 - Environment: Node 24 with PostgreSQL 14 binaries on PATH; macOS or Linux.
 - Known gaps: Simulated control plane only: 2,000 scripted workers on one laptop are not 2,000 live models.
-- Evidence: UNVERIFIED: opt-in simulated run in progress
+- Evidence: local; MUSTER_SIM_LOAD=1 MUSTER_SIM_SOAK=1 node --experimental-transform-types --test --test-concurrency=1 --test-name-pattern=opt-in tests/sim-load-1287.test.ts (simulated: macOS 27.2, throwaway PostgreSQL 14, 2000 scripted workers then 150 over 8 compressed hours); exit 0; 2 passed, 0 failed, 0 skipped; commit 66721de94b2519b28036b6211b1860c49600ad9b
 
 <a id="mus-spec-13-1287d"></a>
 #### MUS-SPEC-13-1287D: Simulated eight-hour soak (opt-in): hourly bursts on a fake backup clock with the server and PostgreSQL killed along the way
@@ -3670,7 +3670,7 @@ Boundaries:
 - Test: `packages/server/tests/sim-load-1287.test.ts::Simulated eight-hour soak (opt-in): hourly bursts on a fake backup clock with the server and PostgreSQL killed along the way`
 - Environment: Node 24 with PostgreSQL 14 binaries on PATH; macOS or Linux.
 - Known gaps: Time-compressed: real eight-hour memory growth and idle behaviour are not measured.
-- Evidence: UNVERIFIED: opt-in simulated run in progress
+- Evidence: local; MUSTER_SIM_LOAD=1 MUSTER_SIM_SOAK=1 node --experimental-transform-types --test --test-concurrency=1 --test-name-pattern=opt-in tests/sim-load-1287.test.ts (simulated: macOS 27.2, throwaway PostgreSQL 14, 2000 scripted workers then 150 over 8 compressed hours); exit 0; 2 passed, 0 failed, 0 skipped; commit 66721de94b2519b28036b6211b1860c49600ad9b
 
 <a id="mus-spec-13-1287e"></a>
 #### MUS-SPEC-13-1287E: Starting a server while a PostgreSQL backup holds its snapshot does not wait on the backup, and does not block the workers
