@@ -88,6 +88,20 @@ await check('Progress shows k of N verified as a bar and per named stage, and th
   assert.deepEqual(heads, ['Stage 1 · Plan 1 of 1 ticket verified', 'Stage 2 · Parallel checks 1 of 2 tickets verified', 'Stage 3 · Draft 0 of 1 ticket verified', 'Stage 4 · Independent challenge 0 of 1 ticket verified']);
   assert.match(text(board.host), /Part 5 of 5 of “Close March: 50 invoices against 46 receipts”, split by erin · independent challenge/);
   await board.unmount();
+  // A ticket that came from no request is staged on its own: it never joins the request's "Plan" or inflates its counts.
+  const stray = {...task(9, 'Order new monitors', 'verified', W1, 'x', []), request: undefined};
+  const mixed = await mount(<HostedBoard work={work({}, [...tasks, stray])} projectId="p-fin" name="Finance"/>);
+  const mixedHeads = [...mixed.host.querySelectorAll('.hw-stage h3')].map(h => text(h));
+  assert.deepEqual(mixedHeads, ['Stage 1 1 of 1 ticket verified',
+    'Close March: 50 invoices against 46 receipts · Stage 1 · Plan 1 of 1 ticket verified', 'Close March: 50 invoices against 46 receipts · Stage 2 · Parallel checks 1 of 2 tickets verified',
+    'Close March: 50 invoices against 46 receipts · Stage 3 · Draft 0 of 1 ticket verified', 'Close March: 50 invoices against 46 receipts · Stage 4 · Independent challenge 0 of 1 ticket verified']);
+  await mixed.unmount();
+  // The strip then shows one row per request, at the stage it has reached, and one row for the tickets that came from no request.
+  const strayStrip = await mount(strip(work({}, [...tasks, stray, {...task(10, 'Pay the courier', 'todo', W1, 'x', []), request: undefined}])));
+  assert.deepEqual([...strayStrip.host.querySelectorAll('[aria-label="Progress by request"] li')].map(li => text(li)),
+    ['Tickets without a request 1 of 2 Now: 1 not yet verified', 'Close March: 50 invoices against 46 receipts 2 of 5 Now: Stage 2 · Parallel checks']);
+  assert.equal(strayStrip.host.querySelector('[aria-label="Progress by stage"]'), null);
+  await strayStrip.unmount();
 });
 
 // Spec: MUS-SPEC-13-1400I (docs/spec/clauses/13-muster-server.md#mus-spec-13-1400i)
@@ -122,6 +136,14 @@ await check('The delegation map shows the request, its lead, each specialist, th
   assert.match(text(d.host.querySelector('[aria-label="Delegation map"]')), /Final decision Approved by Olivia Owner/);
   assert.match(text(d.host.querySelector('.hw-progress-head')), /5 of 5 verified/);
   await d.unmount();
+  // The server records the approver's account id on the ticket and their name on the receipt line; the map never shows the id.
+  const byId = done.map(t => t.id === 't5' ? {...t, verification: {...t.verification!, reviewer: '58a91516-77b6-4a97-a9ef-038028d385f1'}} : t);
+  const named = await mount(strip(work({}, byId, [{id: 'a9', actor: 'x', summary: `Approved by Demo Owner (independent reviewer): ${byId[4]!.title}`, createdAt: iso(1e3), refId: 't5'}])));
+  assert.match(text(named.host.querySelector('[aria-label="Delegation map"]')), /Final decision Approved by Demo Owner$/);
+  await named.unmount();
+  const unnamed = await mount(strip(work({}, byId)));
+  assert.match(text(unnamed.host.querySelector('[aria-label="Delegation map"]')), /Final decision Approved$/, 'an account id is never shown as a name');
+  await unnamed.unmount();
   const plain = await mount(strip(work({}, tasks.map(t => ({...t, request: undefined})))));
   assert.equal(plain.host.querySelector('[aria-label="Delegation map"]'), null, 'tickets that did not come from a request have no map');
   await plain.unmount();
