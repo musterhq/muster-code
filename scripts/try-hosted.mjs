@@ -84,7 +84,11 @@ const uuid = () => crypto.randomUUID();
 // ---------------------------------------------------------------------------------------------------------- build
 function ensureBuilt() {
   const dist = join(REPO, 'packages', 'server', 'dist', 'muster-server.cjs'), app = join(REPO, 'packages', 'agent-app');
-  const rebuild = has('--rebuild');
+  // A build is reused only when it was made from the same commit with no local edits; otherwise the demo would quietly serve old screens.
+  const stamp = join(REPO, 'packages', 'server', 'dist', '.try-hosted-source');
+  const source = (() => { try { const git = args => execFileSync('git', args, { cwd: REPO, encoding: 'utf8' }).trim(); return `${git(['rev-parse', 'HEAD'])}${git(['status', '--porcelain', '--', 'packages/agent-app/src', 'packages/server/src', 'packages/server/web']) ? '+dirty' : ''}`; } catch { return ''; } })();
+  const current = existsSync(stamp) ? readFileSync(stamp, 'utf8').trim() : '';
+  const rebuild = has('--rebuild') || !source || source.endsWith('+dirty') || current !== source;
   if (!rebuild && existsSync(dist) && existsSync(join(REPO, 'packages', 'server', 'dist', 'runtime', 'service.cjs'))) return;
   for (const pkg of ['agent-app', 'server']) if (!existsSync(join(REPO, 'packages', pkg, 'node_modules'))) {
     say(`Installing packages/${pkg} (first time only, a few minutes)...`);
@@ -93,6 +97,7 @@ function ensureBuilt() {
   say('Building the app and the server (about a minute)...');
   execFileSync('node', ['scripts/build.mjs'], { cwd: app, stdio: ['ignore', 'ignore', 'inherit'] });
   execFileSync('node', ['scripts/build.mjs'], { cwd: join(REPO, 'packages', 'server'), stdio: ['ignore', 'ignore', 'inherit'] });
+  if (source) writeFileSync(stamp, `${source}\n`);
 }
 
 // ----------------------------------------------------------------------------------------------- the demo command

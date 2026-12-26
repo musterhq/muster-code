@@ -12,7 +12,7 @@ You need Node 24 and PostgreSQL 14 (`brew install postgresql@14`). In the Muster
 scripts/try-hosted.sh up
 ```
 
-The first run builds the app (about a minute). It then prints a web address and two logins (the owner and an employee). They are also saved
+The first run builds the app (about a minute), and it builds again whenever the code has changed since the last build, so the demo always shows the current screens. It then prints a web address and two logins (the owner and an employee). They are also saved
 in `~/.muster-work/try-hosted/logins.txt`, readable only by you.
 
 ## What you will see
