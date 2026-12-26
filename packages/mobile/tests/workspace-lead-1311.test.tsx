@@ -40,6 +40,11 @@ test('the plan shows what each ticket is, who does it and when, and is decided o
  expect(await screen.findByText('Plan applied.')).toBeTruthy();
  expect(api.decideLeadPlan.mock.calls).toEqual([['p1','k1','apply']]);
  await waitFor(()=>expect(screen.queryByTestId('workspace-plan')).toBeNull());
+ // What was done with that plan is not said under the next question.
+ api.workspaceLead.mockResolvedValue(lead({ask:'And the desks?',plan:null}));
+ await fireEvent.changeText(screen.getByLabelText('Describe the result you want'),'And the desks?');
+ await fireEvent.press(screen.getByLabelText('Send request'));
+ expect(await screen.findByText('Asked: And the desks?')).toBeTruthy();expect(screen.queryByText('Plan applied.')).toBeNull();
  await first.unmount();
  // An editor may turn it down but not start it; a viewer reads it.
  api.workspaceLead.mockResolvedValue(lead({canApply:false,held:'budget',morePlans:2}));
@@ -120,4 +125,24 @@ test('a ticket others contradict shows both values and cannot be approved withou
  await fireEvent.press(screen.getByRole('button',{name:'Approve'}));
  await fireEvent.press(await screen.findByRole('button',{name:'Confirm approval'}));
  await waitFor(()=>expect(api.decideWorkspaceReview).toHaveBeenCalledWith('p1','t1',{decision:'approve',note:'Signed for 46.',freshness:'r1'}));
+});
+
+// Spec: MUS-SPEC-13-1311N (docs/spec/clauses/13-muster-server.md#mus-spec-13-1311n)
+test('a ticket names the agent that did it, before and after, and does not guess when the account is not one it knows',async()=>{
+ const agent={id:'w1',account:'u-7',name:'orders-runner',state:'sleeping' as const,doingNow:null,nextWake:null,costTodayMicro:0,dailyCapMicro:null};
+ const ticket={id:'t1',title:'Count the chairs',state:'review',revision:1,updatedAt:'2026-12-20T10:00:00Z',needsYou:true,owner:'user' as const,ownerId:'u-7'};
+ const open=async(over:object,read:object={},who:Omit<typeof agent,'account'>=agent)=>{
+  api.workspaceAgents.mockResolvedValue([who]);api.workspaceTickets.mockResolvedValue([{...ticket,...over}]);api.workspaceReview.mockResolvedValue({evidence:{summary:[],files:[],tests:0},...read});
+  const view=await render(<WorkspaceScreen projectId="p1"/>);
+  await fireEvent.press(await screen.findByLabelText(/^Open Count the chairs/));await screen.findByText('Progress');
+  return view;
+ };
+ const review={stage:1,stages:1,kind:'review' as const,approver:'You',freshness:'r1'};
+ let view=await open({},{review});expect(await screen.findByText('Done by orders-runner (always-on agent)')).toBeTruthy();await view.unmount();
+ view=await open({},{review:{...review,problem:'The run broke.'}});expect(await screen.findByText('The run broke.',{exact:false})).toBeTruthy();expect(screen.getByText('Held by orders-runner (always-on agent)')).toBeTruthy();await view.unmount();
+ view=await open({state:'todo',needsYou:false});expect(screen.getByText('Held by orders-runner (always-on agent)')).toBeTruthy();await view.unmount();
+ view=await open({ownerId:'u-9'},{review});await screen.findByText('Review');expect(screen.queryByText(/Done by|Held by|a person/)).toBeNull();await view.unmount();
+ // An older server sends neither account: two unknowns are not a match.
+ const {account:_,...old}=agent;
+ view=await open({ownerId:undefined},{review},old);await screen.findByText('Review');expect(screen.queryByText(/Done by|Held by/)).toBeNull();await view.unmount();
 });

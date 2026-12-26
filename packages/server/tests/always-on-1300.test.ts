@@ -271,7 +271,7 @@ test('the agent view and its controls follow the roles: readers see state, owner
   const { w } = f;
   await f.configure({ schedule: { everySeconds: 7200, title: 'Hourly sweep' }, quiet: await f.window(false), dailyCostCapUsd: 5, dailyWakeCap: 20, connectorIds: ['c-1'] });
   const v = await f.status(f.sessions.vic);
-  assert.deepEqual(Object.keys(v).sort(), ['connectorIds', 'cost', 'doingNow', 'heldWakes', 'lastSeen', 'lastWake', 'name', 'nextWake', 'projectId', 'quiet', 'schedule', 'state', 'workerId']);
+  assert.deepEqual(Object.keys(v).sort(), ['accountId', 'connectorIds', 'cost', 'doingNow', 'heldWakes', 'lastSeen', 'lastWake', 'name', 'nextWake', 'projectId', 'quiet', 'schedule', 'state', 'workerId']);
   assert.deepEqual([v.name, v.state, v.schedule, v.cost.dailyCapMicro, v.cost.dailyWakeCap], ['Ops box', 'sleeping', { everySeconds: 7200, title: 'Hourly sweep' }, 5_000_000, 20]);
   assert.doesNotMatch(JSON.stringify(v), /agensh/i, 'no engine name in what the page is given');
 

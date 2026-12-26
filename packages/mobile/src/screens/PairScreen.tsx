@@ -10,6 +10,7 @@ import {Button} from '../components/Button';
 import {errorText} from '../hooks';
 import {font, radius, space, themed, type, useTheme} from '../theme';
 import {Icon} from '../components/Icon';
+import {KeyboardFit} from '../components/KeyboardFit';
 import {PairedMoment} from './Moments';
 import {InviteJoin} from './InviteJoin';
 import {forgetHostedWorkspace, hostedInvite, hostedWorkspaceOrigin, loadHostedWorkspace, saveHostedWorkspace} from '../hosted-workspace';
@@ -78,7 +79,7 @@ export function PairScreen({pairWith, store, onPaired, onDone, scanner, initialL
   useEffect(() => { if (initialLink) void pair(initialLink); }, [initialLink]);
   if (paired) return <View style={styles.screen}><PairedMoment name={paired} onContinue={() => onDone?.()} /></View>;
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+    <KeyboardFit style={styles.screen}><ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
       <MusterMark size={40}/><Text style={styles.title} accessibilityRole="header">{path === 'team' ? 'Join your team' : 'Pair with your computer'}</Text>
       {!busy && !checkCode ? <View style={styles.tabs} accessibilityRole="tablist">
         {([['team', 'Team workspace'], ['computer', 'My computer']] as const).map(([key, label]) => <Pressable key={key} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{selected: path === key}} onPress={() => { setPath(key); setError(null); setHostedError(null); }} style={[styles.tab, path === key && styles.tabOn]}><Text style={[styles.tabText, path === key && styles.tabTextOn]}>{label}</Text></Pressable>)}
@@ -118,7 +119,7 @@ export function PairScreen({pairWith, store, onPaired, onDone, scanner, initialL
       {onOrganisation && !busy && !inviteLink ? <Button label="Sign in to your organisation" kind="plain" onPress={onOrganisation} /> : null}
       {error && !checkCode ? <Text style={styles.error}>{error}</Text> : null}
       {path === 'computer' || busy ? <Text style={styles.muted}>A new phone can read your chats. To send, steer or answer from it, choose Can act for it on your computer.</Text> : null}
-    </ScrollView>
+    </ScrollView></KeyboardFit>
   );
 }
 const useStyles = themed(colors => StyleSheet.create({

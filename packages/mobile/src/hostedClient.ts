@@ -142,7 +142,7 @@ export interface Workspace {id:string;name:string;role:WorkspaceRole;waiting?:nu
  *  built the way the desktop board, the CLI and insight build it; absent until the server has numbered the ticket. */
 export interface WorkspaceTicket {id:string;key?:string;title:string;state:string;revision:number;updatedAt:string;needsYou?:boolean;
   /** What was asked for, who holds the ticket and what it waits on: the server's own fields, bounded. Absent when the server did not send them. */
-  acceptance?:string;owner?:'agent'|'user';dependencies?:string[]}
+  acceptance?:string;owner?:'agent'|'user';ownerId?:string;dependencies?:string[]}
 export interface WorkspaceConflict {source:string;key:string;value:string;others:{value:string;tickets:string[]}[]}
 export interface WorkspaceReview {
   review?:{stage:number;stages:number;kind:'review'|'approval';approver:string;freshness:string;feedback?:string;lastDecision?:string;/** Why the run did not finish: it can only be tried again. */problem?:string;
@@ -190,7 +190,7 @@ export async function workspaceTickets(projectId:string,workspaceName?:string):P
   const hidden=new Set<string>(Array.isArray(summary?.hidden)?summary.hidden:[]);
   return (Array.isArray(tasks?.items)?tasks.items:[]).filter((t:any)=>typeof t?.id==='string'&&!hidden.has(t.id)).slice(0,200)
     .map((t:any)=>({id:t.id,...(prefix&&Number.isSafeInteger(t.seq)&&t.seq>0?{key:prefix+'-'+t.seq}:{}),title:bounded(t.title,200),state:bounded(t.state,40),revision:count(t.revision,1e9),updatedAt:bounded(t.updatedAt,40),...(summary?{needsYou:mine.has(t.id)}:{}),
-      ...(typeof t.acceptance==='string'&&t.acceptance.trim()?{acceptance:bounded(t.acceptance,1500)}:{}),...(t.owner?.kind==='agent'||t.owner?.kind==='user'?{owner:t.owner.kind}:{}),
+      ...(typeof t.acceptance==='string'&&t.acceptance.trim()?{acceptance:bounded(t.acceptance,1500)}:{}),...(t.owner?.kind==='agent'||t.owner?.kind==='user'?{owner:t.owner.kind,...(typeof t.owner.id==='string'?{ownerId:bounded(t.owner.id,80)}:{})}:{}),
       ...(Array.isArray(t.dependencies)&&t.dependencies.length?{dependencies:t.dependencies.filter((d:unknown)=>typeof d==='string'&&PROJECT_ID.test(d)).slice(0,20)}:{})}));
 }
 export async function workspaceReview(projectId:string,taskId:string):Promise<WorkspaceReview>{
@@ -216,7 +216,7 @@ export async function workspaceReview(projectId:string,taskId:string):Promise<Wo
  *  `null` when this server or this person cannot read them (older server, no PostgreSQL storage, no access): the screen then simply shows nothing. */
 export type AgentState='working'|'waiting'|'needs-input'|'sleeping'|'quiet'|'paused'|'budget'|'revoked';
 const AGENT_STATES:readonly string[]=['working','waiting','needs-input','sleeping','quiet','paused','budget','revoked'];
-export interface WorkspaceAgent {id:string;name:string;state:AgentState;doingNow:{taskId:string;title:string}|null;nextWake:{at:string;reason:'schedule'|'quiet-hours-end'}|null;costTodayMicro:number;dailyCapMicro:number|null}
+export interface WorkspaceAgent {id:string;/** The account its tickets are filed under. Absent from an older server. */account?:string;name:string;state:AgentState;doingNow:{taskId:string;title:string}|null;nextWake:{at:string;reason:'schedule'|'quiet-hours-end'}|null;costTodayMicro:number;dailyCapMicro:number|null}
 export async function workspaceAgents(projectId:string):Promise<WorkspaceAgent[]|null>{
   scoped(projectId);
   let r:any;
@@ -224,7 +224,7 @@ export async function workspaceAgents(projectId:string):Promise<WorkspaceAgent[]
   catch(failure){if((failure as HostedClientError)?.code==='auth'&&(failure as HostedClientError).status===401)throw failure;return null;}
   if(!Array.isArray(r?.agents))return null;
   return r.agents.slice(0,50).filter((a:any)=>typeof a?.workerId==='string'&&AGENT_STATES.includes(a.state)).map((a:any)=>({
-    id:a.workerId,name:bounded(a.name,80)||'Agent',state:a.state as AgentState,
+    id:a.workerId,...(typeof a.accountId==='string'?{account:a.accountId}:{}),name:bounded(a.name,80)||'Agent',state:a.state as AgentState,
     doingNow:typeof a.doingNow?.taskId==='string'?{taskId:a.doingNow.taskId,title:bounded(a.doingNow.title,200)}:null,
     nextWake:typeof a.nextWake?.at==='string'&&(a.nextWake.reason==='schedule'||a.nextWake.reason==='quiet-hours-end')?{at:bounded(a.nextWake.at,40),reason:a.nextWake.reason}:null,
     costTodayMicro:count(a.cost?.todayMicro,1e15),dailyCapMicro:a.cost?.dailyCapMicro==null?null:count(a.cost.dailyCapMicro,1e15)}));
