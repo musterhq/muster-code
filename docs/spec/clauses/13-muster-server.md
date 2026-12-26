@@ -415,6 +415,9 @@ Boundaries:
 | [MUS-SPEC-13-1296F](13-muster-server.md#mus-spec-13-1296f) | An admin's checklist reads people, workers and invites from the server, and a member never asks for an admin-only list. | [`an admin's checklist reads people, workers and invites from the server, and a member never asks for admin-only lists`](../../../packages/agent-app/tests/welcome-checklist-dom.tsx) |
 | [MUS-SPEC-13-1296G](13-muster-server.md#mus-spec-13-1296g) | "Welcome guide" is a palette command on Muster Server's web UI and nowhere else. | [`"Welcome guide" is in the palette on the web only, so the desktop app does not list a walkthrough it cannot run`](../../../packages/agent-app/tests/server-ux-roles.test.ts) |
 | [MUS-SPEC-13-1297A](13-muster-server.md#mus-spec-13-1297a) | A window that starts narrow already has its sidebar folded, so nothing jumps, and widening opens it again unless the person chose otherwise. | [`a window that starts narrow already has its sidebar folded, and widening opens it again; a manual choice wins`](../../../packages/agent-app/tests/server-ux-roles.test.ts) |
+| [MUS-SPEC-13-1420A](13-muster-server.md#mus-spec-13-1420a) | On a phone the open sidebar drawer closes on Esc and focus returns to the button that opened it; an open dialog keeps Esc, and a wide window is untouched. | [`on a phone, Esc closes the sidebar drawer and gives focus back to the button that opened it; an open dialog keeps Esc`](../../../packages/agent-app/tests/responsive-nav.test.ts) |
+| [MUS-SPEC-13-1420B](13-muster-server.md#mus-spec-13-1420b) | On a hosted ticket the disabled Comment box and Send button each carry the reason they are off, as a tooltip and as their accessible description, in the composer placeholder's words. | [`on a hosted ticket the disabled Comment box and Send button each carry the reason, as a tooltip and as their description`](../../../packages/agent-app/tests/hosted-ticket-controls-1279.tsx) |
+| [MUS-SPEC-13-1420C](13-muster-server.md#mus-spec-13-1420c) | The first-run checklist's "New ticket" and "Add someone" open their form once the project page is on screen, taken at mount or on the event, once, and never on a timer. | [`the checklist buttons Add someone and New ticket open their form when the project page is on screen, with no timer`](../../../packages/agent-app/tests/project-action-1420.tsx) |
 
 <a id="mus-spec-13-575a"></a>
 #### MUS-SPEC-13-575A: A server value named like an object key falls back to the default
@@ -4790,3 +4793,36 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Environment: Pure function in Node.
 - Known gaps: The measured effect (home-page layout shift at 768 px from 0.2744 to 0.0001, and a phone drawer with a backdrop) came from a headless Chrome run against a local demo; it is in the audit write-up and is not a repeatable test.
 - Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/server-ux-roles.test.ts (macOS 27.2); exit 0; 7 passed, 0 failed, 0 skipped; commit dd5d8599f0aebdc8a26b0668e77d5a0084acd347
+
+<a id="mus-spec-13-1420a"></a>
+#### MUS-SPEC-13-1420A: On a phone, Esc closes the sidebar drawer and focus goes back to the button that opened it
+
+- Precondition: A fake phone-width window with the sidebar drawer open and focus on the button that opened it.
+- Action: Press another key; press Esc with a dialog open; press Esc; open it again with nothing focused and press Esc; repeat on a wide window.
+- Expected result: Other keys and Esc under a dialog leave the drawer open. Esc closes the drawer without persisting, is consumed, and focus returns to the opener, or to the sidebar toggle when nothing had focus. A wide window's sidebar is not changed by Esc.
+- Test: `packages/agent-app/tests/responsive-nav.test.ts::on a phone, Esc closes the sidebar drawer and gives focus back to the button that opened it; an open dialog keeps Esc`
+- Environment: Pure function in Node with a fake window; the App wires it with the store.
+- Known gaps: Not driven on a real phone or in a real browser; touch users still close it with the backdrop.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1420b"></a>
+#### MUS-SPEC-13-1420B: A hosted ticket's disabled Comment and Send each say why they are off
+
+- Precondition: A hosted ticket (`hosted: true`) opened in the renderer, so its composer is disabled.
+- Action: Read the Comment box and Send button.
+- Expected result: The Comment box's title and the sentence its `aria-describedby` points at equal its placeholder reason; Send points at the same sentence and sits in a tooltip anchor that shows the reason on hover although the button is disabled.
+- Test: `packages/agent-app/tests/hosted-ticket-controls-1279.tsx::on a hosted ticket the disabled Comment box and Send button each carry the reason, as a tooltip and as their description`
+- Environment: linkedom DOM in Node.
+- Known gaps: Hover rendering of the tooltip is the shared Tip component's and is not re-checked here; no screen-reader run.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1420c"></a>
+#### MUS-SPEC-13-1420C: The checklist's New ticket and Add someone open their form once the project page is there, with no timer
+
+- Precondition: The first-run checklist on Muster Server's web UI, a project with a members list, and a second project.
+- Action: Ask for Add someone before the members list mounts; mount it. Remount without a request, then ask while it is on screen. Ask for another project and another action.
+- Expected result: Opening the project happens at once and the request waits; the list opens its Add form at mount and uses the request once; a request made while the list is up opens the form on the event; another project's or another action's request is not taken. The checklist source has no fixed delay before New ticket.
+- Test: `packages/agent-app/tests/project-action-1420.tsx::the checklist buttons Add someone and New ticket open their form when the project page is on screen, with no timer`
+- Environment: linkedom DOM in Node.
+- Known gaps: The project page's own New ticket sheet opening on the request is wired but not mounted in this test (the page is heavy); on a server-hosted project, Add someone still only opens the project, since people join hosted projects from Settings › Server.
+- Evidence: UNVERIFIED
