@@ -78,13 +78,15 @@ export interface HandoffPacket {
   stale: boolean;
 }
 export type CoordinatorOp =
-  | { op: 'create'; ref?: string; title: string; acceptance?: string; dependsOn?: string[]; owner?: 'user' | 'agent'; priority?: TaskPriority }
-  | { op: 'update'; id: string; title?: string; acceptance?: string; dependsOn?: string[]; owner?: 'user' | 'agent'; priority?: TaskPriority }
+  | { op: 'create'; ref?: string; title: string; acceptance?: string; dependsOn?: string[]; owner?: 'user' | 'agent'; priority?: TaskPriority;
+      /** Server-stored projects only: who does it (a worker or a person, by name), the stage it belongs to, and whether it is the independent check of the tickets listed before it. */
+      assignee?: string; stage?: string; review?: boolean }
+  | { op: 'update'; id: string; title?: string; acceptance?: string; dependsOn?: string[]; owner?: 'user' | 'agent'; priority?: TaskPriority; assignee?: string }
   | { op: 'status'; id: string; state: 'todo' | 'blocked' | 'review' | 'implemented' | 'cancelled'; reason?: string }
   | { op: 'decision'; title: string; rationale?: string; scope?: string; relatedTaskIds?: string[] }
   /** The project's mission: replaces its shared goal when you apply it (the setup interview ends with one). */
   | { op: 'goal'; text: string };
-export interface CoordinatorProposal { key: string; itemId: string; createdAt: string; ops: CoordinatorOp[]; state: 'pending' | 'applied' | 'dismissed' | 'invalid'; error?: string }
+export interface CoordinatorProposal { key: string; itemId: string; createdAt: string; ops: CoordinatorOp[]; /** What the person asked just before it, shortened. */ request?: string; state: 'pending' | 'applied' | 'dismissed' | 'invalid'; error?: string }
 export interface CoordinatorState { chatId: string | null; proposals: CoordinatorProposal[] }
 /** Hosted (PostgreSQL) projects only: the worker slots, who holds them and what waits, read from the same tables the lease protocol writes. */
 export interface HostedCapacity {
@@ -235,9 +237,12 @@ export function layoutTaskGraph(tasks: readonly Pick<ProjectTaskRecord, 'id' | '
 }
 
 /** Extracts every fenced ```muster-tasks block from coordinator text. Each block is a JSON array of ops (or one op). */
+const COORDINATOR_BLOCK = /```muster-tasks[^\n]*\n([\s\S]*?)```/g;
+/** Which plan block of a message starts at `start`: the number in its proposal's key (`<item id>:<number>`). */
+export const coordinatorBlockIndex = (text: string, start: number): number => [...text.matchAll(COORDINATOR_BLOCK)].filter(m => m.index < start).length;
 export function parseCoordinatorBlocks(text: string): { ops: CoordinatorOp[]; error?: string }[] {
   const out: { ops: CoordinatorOp[]; error?: string }[] = [];
-  for (const match of text.matchAll(/```muster-tasks[^\n]*\n([\s\S]*?)```/g)) {
+  for (const match of text.matchAll(COORDINATOR_BLOCK)) {
     try { const raw: unknown = JSON.parse(match[1]!); const list = Array.isArray(raw) ? raw : [raw]; if (!list.length || list.length > 50) throw new Error('A block holds 1–50 operations.'); out.push({ ops: list.map(validateOp) }); }
     catch (err) { out.push({ ops: [], error: err instanceof Error ? err.message : 'Unreadable block.' }); }
   }
@@ -248,11 +253,13 @@ const strs = (v: unknown, field: string): string[] | undefined => { if (v === un
 const prio = (v: unknown): TaskPriority | undefined => { if (v === undefined) return undefined; if (v !== 0 && v !== 1 && v !== 2 && v !== 3) throw new Error('Priority must be 0–3.'); return v; };
 const ownerKind = (v: unknown): 'user' | 'agent' | undefined => { if (v === undefined) return undefined; if (v !== 'user' && v !== 'agent') throw new Error('Owner must be "user" or "agent".'); return v; };
 const compact = <T extends object>(o: T): T => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T;
+/** An optional short label; an empty one counts as not given. */
+const name = (v: unknown, field: string, max: number): string | undefined => str(v, field, max, true)?.trim() || undefined;
 function validateOp(raw: unknown): CoordinatorOp {
   if (!raw || typeof raw !== 'object') throw new Error('Each operation must be an object.');
   const o = raw as Record<string, unknown>;
-  if (o.op === 'create') return compact<CoordinatorOp>({ op: 'create', ref: str(o.ref, 'ref', 64, true), title: str(o.title, 'title', 500)!.trim(), acceptance: str(o.acceptance, 'acceptance', 4000, true), dependsOn: strs(o.dependsOn, 'dependsOn'), owner: ownerKind(o.owner), priority: prio(o.priority) });
-  if (o.op === 'update') return compact<CoordinatorOp>({ op: 'update', id: str(o.id, 'task id', 128)!, title: str(o.title, 'title', 500, true), acceptance: str(o.acceptance, 'acceptance', 4000, true), dependsOn: strs(o.dependsOn, 'dependsOn'), owner: ownerKind(o.owner), priority: prio(o.priority) });
+  if (o.op === 'create') return compact<CoordinatorOp>({ op: 'create', ref: str(o.ref, 'ref', 64, true), title: str(o.title, 'title', 500)!.trim(), acceptance: str(o.acceptance, 'acceptance', 4000, true), dependsOn: strs(o.dependsOn, 'dependsOn'), owner: ownerKind(o.owner), priority: prio(o.priority), assignee: name(o.assignee, 'assignee', 128), stage: name(o.stage, 'stage', 60), review: o.review === true ? true : undefined });
+  if (o.op === 'update') return compact<CoordinatorOp>({ op: 'update', id: str(o.id, 'task id', 128)!, title: str(o.title, 'title', 500, true), acceptance: str(o.acceptance, 'acceptance', 4000, true), dependsOn: strs(o.dependsOn, 'dependsOn'), owner: ownerKind(o.owner), priority: prio(o.priority), assignee: name(o.assignee, 'assignee', 128) });
   if (o.op === 'status') { const state = o.state; if (state !== 'todo' && state !== 'blocked' && state !== 'review' && state !== 'implemented' && state !== 'cancelled') throw new Error('Coordinator status must be todo, blocked, review, implemented or cancelled.'); return compact<CoordinatorOp>({ op: 'status', id: str(o.id, 'task id', 128)!, state, reason: str(o.reason, 'reason', 2000, true) }); }
   if (o.op === 'goal') return { op: 'goal', text: str(o.text, 'goal', 4000)!.trim() };
   if (o.op === 'decision') return compact<CoordinatorOp>({ op: 'decision', title: str(o.title, 'decision title', 500)!.trim(), rationale: str(o.rationale, 'rationale', 8000, true), scope: str(o.scope, 'scope', 500, true), relatedTaskIds: strs(o.relatedTaskIds, 'relatedTaskIds') });

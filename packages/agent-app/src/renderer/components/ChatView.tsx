@@ -147,7 +147,7 @@ function TimelineCardImpl({ item, nextAt, reveal, turn, tail=false, actions, edi
       const content = (
         <div className="msg msg-assistant">
           {typeof item.data?.groupProblem==='string'&&<p className="group-blocker" role="status">{item.data.groupProblem}</p>}
-          <MessageBody text={item.text} animate linkFiles reports chatId={item.chatId} />
+          <MessageBody text={item.text} animate linkFiles reports chatId={item.chatId} itemId={item.id} />
           {gallery&&<TurnGallery chatId={item.chatId} paths={gallery}/>}
           {meta&&<MessageMeta text={item.text} createdAt={item.createdAt} label="Copy response" actions={actions}/>}
         </div>

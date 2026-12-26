@@ -106,6 +106,20 @@ test('an open ticket shows what was asked, who holds it and what it waits on, fr
  expect(screen.queryByText('Waits on')).toBeNull();
 });
 
+// Spec: MUS-SPEC-13-1310K (docs/spec/clauses/13-muster-server.md#mus-spec-13-1310k)
+test('a ticket whose run broke says why and can only be tried again',async()=>{
+ const review={stage:1,stages:1,kind:'review' as const,approver:'You',freshness:'2:open'};
+ api.workspaceReview.mockResolvedValue({evidence:{summary:['Execution failed: Your credit balance is too low.'],files:[],tests:0},review:{...review,problem:'Your credit balance is too low.'}});
+ api.decideWorkspaceReview.mockResolvedValue(undefined as never);
+ await render(<WorkspaceScreen projectId="p1"/>);
+ await fireEvent.press(await screen.findByLabelText('Open DIA-3 Ticket t3'));
+ expect(await screen.findByText('The run did not finish. Your credit balance is too low. There is no result to approve.')).toBeTruthy();
+ expect(screen.queryByText('Approve')).toBeNull();expect(screen.queryByText('Request changes')).toBeNull();
+ await fireEvent.press(screen.getByText('Try again'));
+ await waitFor(()=>expect(api.decideWorkspaceReview).toHaveBeenCalledWith('p1','t3',{decision:'request_changes',note:'The run did not finish. Try again.',freshness:'2:open'}));
+ expect(await screen.findByText('Sent back to try again.')).toBeTruthy();
+});
+
 // Spec: MUS-SPEC-23-1301F (docs/spec/clauses/23-mobile.md#mus-spec-23-1301f)
 test('always-on agents are listed read only with state, what they are doing, next wake and cost, and the block is absent when the server cannot report them',async()=>{
  const now=Date.now();

@@ -32,6 +32,7 @@ import { RuntimeHost, resolveRuntimeDir } from './runtime-host.ts';
 import { createSecretBox, loadSecretKey, ServerSecrets, type SecretBox } from './secret-box.ts';
 import { databaseLocation } from './config.ts';
 import { PgBackups } from './store/pg-backup-admin.ts';
+import { coordinatorBrief } from './hosted-coordinator.ts';
 import { hostedWakeProject, hostedWakeReply, isHostedWake, wakeHosted } from './hosted-wake.ts';
 import { openServerStore } from './store/sqlite.ts';
 import type { ServerStore } from './store/types.ts';
@@ -171,7 +172,7 @@ export class MusterServer {
       .replace('<script type="module"', '<script src="/muster-web-shim.js"></script><script type="module"')
       .replace('<title>Muster Agent</title>', '<title>Muster Server</title>');
     if (!this.options.noRuntime) {
-      this.runtime = new RuntimeHost({ dataDir: this.paths.runtime, runtimeDir: runtimeBundle, box: this.box, provider: this.options.provider, connectedServices: ref => this.connectedServices.openIfConnected(ref) });
+      this.runtime = new RuntimeHost({ dataDir: this.paths.runtime, runtimeDir: runtimeBundle, box: this.box, provider: this.options.provider, coordinatorBrief: coordinatorBrief(() => this.store.hostedTasks), connectedServices: ref => this.connectedServices.openIfConnected(ref) });
       this.runtime.start();
       const initial = await this.runtime.snapshot(true);
       await this.store.hostedTasks?.reconcile(initial.projects.map(project => project.id));

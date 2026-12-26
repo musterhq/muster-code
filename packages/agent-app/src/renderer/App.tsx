@@ -41,7 +41,7 @@ import {
 } from './store';
 import { useStoreSelector, useStoreSlice } from './useStore';
 import { focusComposer } from './focus';
-import {goBack,goForward,installMenuActions,requestRename,useNavHistory,useRenameRequest} from './menuActions';
+import {goBack,goForward,installMenuActions,resumeLocation,requestRename,useNavHistory,useRenameRequest} from './menuActions';
 import {applyDocumentPreferences,installSendKey,installSystemThemeListener} from './components/settings/preferences';
 import {requestedProject, serverBridge} from './webHost.ts';
 import {openAppSettings} from './store';
@@ -67,7 +67,8 @@ export function App(): React.ReactElement {
       return;
     }
     const id=requestedProject();
-    if(id&&getState().snapshot?.projects.some(p=>p.id===id)){openProject(id);window.history.replaceState(null,'',window.location.pathname);}
+    if(id&&getState().snapshot?.projects.some(p=>p.id===id)){openProject(id);window.history.replaceState(window.history.state,'',window.location.pathname);}
+    else resumeLocation();
   },[state.boot.phase]);
   useEffect(()=>installSendKey(()=>getState().settings['general.sendKey']),[]);
   useEffect(()=>installSystemThemeListener(()=>getState().settings['appearance.theme'],document.documentElement,()=>applyDocumentPreferences(getState().settings)),[]);

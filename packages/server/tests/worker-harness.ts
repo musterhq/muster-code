@@ -18,7 +18,7 @@ import type { ProjectTaskView } from '../../agent-app/src/shared/domains/project
 // The agent runtime is a stub: no model runs and nothing external is contacted.
 export const skip = (t: TestContext) => spawnSync('initdb', ['--version']).error || process.getuid?.() === 0 ? (t.skip('requires non-root PostgreSQL'), true) : false;
 
-export function cluster(t: TestContext) {
+export function cluster(t: Pick<TestContext, 'after'>) {
   const dir = mkdtempSync('/tmp/muster-worker-');
   const run = (cmd: string, ...args: string[]) => execFileSync(cmd, ['-D', join(dir, 'data'), ...args], { env: { PATH: process.env.PATH, LC_ALL: 'C', HOME: dir } });
   run('initdb', '-A', 'trust', '-U', 'fixture', '-E', 'UTF8', '--no-sync');

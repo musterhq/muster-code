@@ -5,8 +5,9 @@ import type { ProjectTaskView, TaskOwner } from '../../../agent-app/src/shared/d
 import { PolicyError } from '../policy.ts';
 import type { Principal } from '../auth/accounts.ts';
 import { assertWorkerCommand, workerSchema } from './hosted-workers.ts';
-import { decisionInput, evidenceDetail, govRead, reviewRead, stageOf, type ReviewRead } from './hosted-review.ts';
+import { decisionInput, evidenceDetail, govRead, reviewRead, stageOf, type ReviewRead, handIns, pageStage, type TicketPage } from './hosted-review.ts';
 import { blockers, conflictsAmong, currentFindings } from './task-conflicts.ts';
+import { CHANGES_MARKER, currentEvidence, runFailure } from '../../../agent-app/src/shared/run-result.ts';
 import { credential, dependencies, dispatchLease, lease, leaseSchema, type DispatchResult } from './task-leases.ts';
 import { costOutcomes } from './cost-outcomes.ts';
 import { hostedEvents, hostedStats, hostedTickets, readSchema, type HostedSink, type StatsInput } from './hosted-read.ts';
@@ -16,6 +17,9 @@ import { parseUsage, recordUsage, usageSchema } from './task-usage.ts';
 import { alwaysOnSchema } from './hosted-always-on.ts';
 import { dismissInbox, dismissedInbox, inboxDismissalSchema, restoreInbox, ticketProject } from './inbox-dismissals.ts';
 import { access } from './task-access.ts';
+import { insertTickets, MAX_PROJECT_TASKS } from './ticket-insert.ts';
+import { ticketContext, type TicketContext } from './ticket-context.ts';
+import { applyProposal, leadBoard, proposalRows, PROPOSAL_PREFIX, type LeadBoard, type ProposalInput, type ProposalResult } from './hosted-proposal.ts';
 import { HostedOutputs, outputSchema } from './hosted-outputs.ts';
 import { receiptChainSchema, verifyReceiptChain, type ReceiptSigner } from './receipt-chain.ts';
 import { noteDuplicate, RUN_COMMANDS, runControl, runControlSchema, setBudget, youOn } from './hosted-run-control.ts';
@@ -62,12 +66,12 @@ ${handoffSchema}
 ${runControlSchema}`;
 
 type Input = Record<string, unknown>;
-/** A board holds at most this many tickets; asking for them comes in pages of at most TASK_PAGE. */
-export const MAX_PROJECT_TASKS = 5000;
+// A board holds at most MAX_PROJECT_TASKS tickets; asking for them comes in pages of at most TASK_PAGE.
+export { MAX_PROJECT_TASKS } from './ticket-insert.ts';
 export const TASK_PAGE = 1000;
 /** One request is split into at most this many tickets (the challenge ticket included). */
 export const MAX_FANOUT = 50;
-const changesMarker = 'Changes requested:';
+const changesMarker = CHANGES_MARKER;
 const bad = (message: string): never => { throw new PolicyError(message, 400, 'bad-input'); };
 const refuse = (): never => { throw new PolicyError('No project access.', 403, 'forbidden'); };
 function text(value: unknown, max = 128): string {
@@ -166,7 +170,9 @@ export class HostedTasks {
   /** Dashboard aggregates over the given hosted projects (null: every active one). The caller has already narrowed the ids to what the person may see. */
   stats(input: StatsInput) { return hostedStats(this.pool,input); }
   /** What workers reported spending, what they handed in and what happened, read for these hosted projects (already narrowed to what the person may see). */
-  receipts(projectIds: readonly string[], limit: number) { return hostedReceipts(this.pool,projectIds,limit); }
+  receipts(projectIds: readonly string[], limit: number, taskId: string|null = null) { return hostedReceipts(this.pool,projectIds,limit,taskId); }
+  /** What the ticket page adds to a ticket: what was handed in and the review as this person may act on it. Not reachable by command name. */
+  page(project: string, principal: Principal, id: string) { return this.run(project,principal,'project.tasks.page',{id}) as Promise<TicketPage>; }
   outputs(projectIds: readonly string[], limit: number) { return hostedOutputs(this.pool,projectIds,limit); }
   activity(projectIds: readonly string[], limit: number) { return hostedActivity(this.pool,projectIds,limit); }
   /** The names people go by, for the ids given (a person without a display name goes by their username). */
@@ -180,6 +186,42 @@ export class HostedTasks {
     return new Set((await this.pool.query('SELECT project_id FROM hosted_task_projects WHERE project_id=ANY($1::text[])',[[...projects]])).rows.map(r => r.project_id as string));
   }
 
+  /** The person's approval of a proposal from the project's conversation (hosted-proposal.ts). Not reachable by command name: only coordinatorCommand calls it. */
+  async applyProposal(project: string, principal: Principal, input: ProposalInput, sink?: HostedSink) {
+    const done = await this.run(project,principal,APPLY_PROPOSAL,input as unknown as Input,sink) as ProposalResult, first = done.tickets[0] ?? done.edited[0];
+    if (sink?.proposal) {
+      const write = () => sink.proposal!({ projectId:project, actor:principal.user.id, key:input.key, created:done.tickets.length, changed:done.edited.length, decisions:done.decisions.length, goal:done.goal!==undefined });
+      // A proposal of only decisions or a goal writes no ticket to mark; its entry is written each time it is tried.
+      if (!first) await write();
+      else await this.trailOnce([(await this.pool.query('SELECT org_id FROM hosted_task_projects WHERE project_id=$1',[project])).rows[0].org_id,project],first,write,
+        'The tickets were created but the audit entry was not written. Apply the proposal again to finish; nothing is created twice.');
+    }
+    return done;
+  }
+  /** Whether an approved proposal already made or changed tickets. */
+  async proposalApplied(project: string, key: string) {
+    const org = (await this.pool.query('SELECT org_id FROM hosted_task_projects WHERE project_id=$1',[project])).rows[0]?.org_id as string|undefined;
+    return !!org && (await proposalRows(this.pool as never,[org,project],key)).size>0;
+  }
+  /** What a worker that just claimed a ticket is told besides the ticket: the request, the approved results it waited for, the last review's reason (ticket-context.ts). */
+  async claimContext(project: string, task: ProjectTaskView): Promise<TicketContext|undefined> {
+    const org = (await this.pool.query('SELECT org_id FROM hosted_task_projects WHERE project_id=$1',[project])).rows[0]?.org_id as string|undefined;
+    return org ? ticketContext(this.pool,[org,project],task) : undefined;
+  }
+  /** What the project's lead is told about its board; null when this store does not own the project. The caller is the server itself, never a request. */
+  async leadBoard(project: string): Promise<LeadBoard|null> {
+    if (!await this.owns(project)) return null;
+    const db = await this.pool.connect();
+    try {
+      await db.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+      const org = (await db.query('SELECT org_id FROM hosted_task_projects WHERE project_id=$1',[project])).rows[0].org_id as string;
+      const board = await leadBoard(db,[org,project]);
+      await db.query('COMMIT');
+      return board;
+    } catch (error) { await db.query('ROLLBACK').catch(() => undefined); throw error; }
+    finally { db.release(); }
+  }
+
   /** The desktop's review commands, answered from the hosted history for a project this store owns (see hosted-review.ts). */
   async review(project: string, principal: Principal, name: string, input: Input, sink?: HostedSink) {
     if (name === 'project.gov.summary') return { items: (await this.run(project,principal,'project.tasks.reviewList',{}) as { items: unknown[] }).items, hidden: [], held: [] };
@@ -191,14 +233,27 @@ export class HostedTasks {
     return stageOf(after,d.decision==='approve' ? 'approved' : 'changes_requested');
   }
 
+  /** Writes one audit entry for a saved revision, once: the marker row silences a replay, and is withdrawn when the entry could not be written, so asking again writes it. */
+  private async trailOnce(scope: [string,string], record: Pick<ProjectTaskView,'id'|'revision'>, write: () => Promise<void>, failed: string) {
+    const key = [...scope,record.id,record.revision];
+    if (!(await this.pool.query('INSERT INTO hosted_task_audited(org_id,project_id,task_id,revision) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING',key)).rowCount) return;
+    try { await write(); }
+    catch {
+      await this.pool.query('DELETE FROM hosted_task_audited WHERE org_id=$1 AND project_id=$2 AND task_id=$3 AND revision=$4',key).catch(() => undefined);
+      throw new PolicyError(failed,503,'audit');
+    }
+  }
+
   async run(project: string, principal: Principal, command: string, input: Input, sink?: HostedSink, context: HandoffContext = {}) {
+    // An approved proposal is recognised by these request ids, so nobody may write one by hand and make a proposal look applied.
+    if (typeof input.requestId === 'string' && input.requestId.trimStart().startsWith(PROPOSAL_PREFIX)) bad('This request ID is reserved.');
     const db = await this.pool.connect();
     const out: Outcome = { chain: this.receiptSigner };
     let result: unknown, org = '';
     try {
       await db.query('BEGIN');
       // Serialize mutations, including first creates and retries, across server processes.
-      const read = ['project.tasks.get','project.tasks.list','project.activity.list','project.work','project.tasks.reviewView','project.tasks.reviewList','project.events','project.export','project.activity.query','project.handoff.latest','project.handoff.build'].includes(command);
+      const read = ['project.tasks.get','project.tasks.list','project.activity.list','project.work','project.tasks.reviewView','project.tasks.page','project.tasks.reviewList','project.events','project.export','project.activity.query','project.handoff.latest','project.handoff.build'].includes(command);
       const scope = (await db.query(`SELECT org_id FROM hosted_task_projects WHERE project_id=$1 FOR ${read && command !== 'project.handoff.build' ? 'SHARE' : 'UPDATE'}`, [project])).rows[0];
       if (!scope) return refuse();
       org = scope.org_id;
@@ -214,15 +269,9 @@ export class HostedTasks {
     // Committed. A decision is trailed once: the marker row is what makes a replay silent, and it is withdrawn if the entry cannot be written,
     // so sending the same request again trails it.
     if (sink?.decision && out.decision) {
-      const { kind, record } = out.decision, key = [org,project,record.id,record.revision];
-      const first = await this.pool.query('INSERT INTO hosted_task_audited(org_id,project_id,task_id,revision) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING',key);
-      if (first.rowCount) {
-        try { await sink.decision({ projectId: project, taskId: record.id, revision: record.revision, actor: principal.user.id, decision: kind }); }
-        catch {
-          await this.pool.query('DELETE FROM hosted_task_audited WHERE org_id=$1 AND project_id=$2 AND task_id=$3 AND revision=$4',key).catch(() => undefined);
-          throw new PolicyError('The decision was saved but its audit entry was not written. Send the same request again.',503,'audit');
-        }
-      }
+      const { kind, record } = out.decision;
+      await this.trailOnce([org,project],record,() => sink.decision!({ projectId: project, taskId: record.id, revision: record.revision, actor: principal.user.id, decision: kind }),
+        'The decision was saved but its audit entry was not written. Send the same request again.');
     }
     if (RUN_COMMANDS.has(command) && (result as { changed: boolean }).changed && sink?.control) {
       const r = result as { cancelled: number; inFlight: number; restarted: number };
@@ -232,6 +281,9 @@ export class HostedTasks {
     return result;
   }
 }
+
+/** Internal: no request can name it, because only names that start with "project." reach run(). */
+const APPLY_PROPOSAL = 'proposal:apply';
 
 /** What a write did, reported by execute() so run() can act after the commit. */
 interface Outcome { decision?: { kind: 'approved' | 'changes_requested'; record: ProjectTaskView }; changed?: string; chain?: ReceiptSigner | null }
@@ -295,6 +347,14 @@ async function execute(db: PoolClient, scope: [string,string], principal: Princi
   if (command === 'project.tasks.list') return list(input);
   if (command === 'project.tasks.reviewView' || command === 'project.tasks.reviewList')
     return reviewRead(db,scope,principal,command,() => access(db,projectId,actor,true).then(() => true,() => false),get);
+  if (command === 'project.tasks.page') {
+    const view = await reviewRead(db,scope,principal,command,() => access(db,projectId,actor,true).then(() => true,() => false),get) as ReviewRead;
+    const conflicts = view.task.state==='review' ? await conflictsFor(view.task) : [], cited = [...new Set(conflicts.flatMap(c=>c.values.flatMap(v=>v.taskIds)))];
+    const titles = new Map<string,string>(cited.length ? (await db.query(`SELECT h.task_id::text AS id,h.record->>'title' AS title FROM hosted_task_latest l JOIN hosted_task_history h USING(org_id,project_id,task_id,revision)
+      WHERE l.org_id=$1 AND l.project_id=$2 AND l.task_id=ANY($3::uuid[])`,[...scope,cited])).rows.map(r=>[r.id as string,r.title as string]) : []);
+    const by = view.task.verification?.reviewer, reviewer = by ? by===actor ? 'You' : (await db.query(`SELECT COALESCE(NULLIF(display_name,''),username) AS name FROM users WHERE id=$1`,[by])).rows[0]?.name ?? null : null;
+    return { ...await handIns(db,scope,view.task), stage: pageStage(view,conflicts,id=>titles.get(id) ?? 'another ticket',reviewer) } satisfies TicketPage;
+  }
   if (command === 'project.tasks.get') {
     const task = await get();
     task.ready=task.state==='todo' && await ready(task);
@@ -348,22 +408,18 @@ async function execute(db: PoolClient, scope: [string,string], principal: Princi
       fields(review,['title','acceptance','owner','stage']);
       specs.push({ title:text(review.title,500), acceptance:review.acceptance ? text(review.acceptance,4000) : '', owner:review.owner, after:specs.map((_,i)=>i), stage:review.stage===undefined ? 'Independent challenge' : text(review.stage,60), role:'challenge' as never });
     }
-    const board = (await db.query(`SELECT count(*)::int AS n, COALESCE(max(seq),0) AS top FROM hosted_task_latest WHERE org_id=$1 AND project_id=$2`,scope)).rows[0];
-    if (board.n+specs.length>MAX_PROJECT_TASKS) throw new PolicyError(`This board is full (${MAX_PROJECT_TASKS} tickets). Close or move some before adding more.`,409,'conflict');
-    const first = (await db.query(`SELECT GREATEST($3::int,COALESCE((SELECT floor FROM hosted_task_seq_floor WHERE org_id=$1 AND project_id=$2),0))+1 AS seq`,[...scope,board.top])).rows[0].seq as number;
-    const by = principal.user.displayName || principal.user.username, now = new Date().toISOString(), ids = specs.map(()=>randomUUID()), made: ProjectTaskView[] = [];
-    for (const [i,spec] of specs.entries()) {
-      const deps = await dependencies(db,scope,ids[i]!,spec.after.map(n=>ids[n]!));
-      const record: ProjectTaskView = { id:ids[i]!, projectId, seq:first+i, title:spec.title, acceptance:spec.acceptance, state:'todo', status:'todo', revision:0, createdAt:now, updatedAt:now,
-        priority:2, owner:spec.owner === undefined ? {kind:'user',id:actor} : await assign(db,projectId,spec.owner), dependencies:deps, evidence:[], artifacts:[], attempts:[], verification:null,
-        permissionMode:null, budgetMinutes:null, blockedBy:null, parentId:null, ready:deps.length===0, verificationStale:false, waitingChatId:null,
-        request:{ id:requestId, title, by, position:i+1, total:specs.length, role:spec.role, ...(spec.stage ? {stage:spec.stage} : {}) } };
-      await db.query(`INSERT INTO hosted_task_history(org_id,project_id,task_id,revision,actor,request_id,operation,payload,record) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-        [...scope,record.id,0,actor,`${requestId}:${i}`,command,input,record]);
-      made.push(record);
-    }
+    const by = principal.user.displayName || principal.user.username, ids = specs.map(()=>randomUUID()), owners: TaskOwner[] = [];
+    for (const spec of specs) owners.push(spec.owner === undefined ? {kind:'user',id:actor} : await assign(db,projectId,spec.owner));
+    const made = await insertTickets(db,scope,actor,command,specs.map((spec,i) => ({ id:ids[i]!, title:spec.title, acceptance:spec.acceptance, owner:owners[i]!, dependencies:spec.after.map(n=>ids[n]!), priority:2,
+      requestId:`${requestId}:${i}`, payload:input, request:{ id:requestId, title, by, position:i+1, total:specs.length, role:spec.role, ...(spec.stage ? {stage:spec.stage} : {}) } })));
     out.changed = made[0]!.id;
     return { tickets:made, replayed:false };
+  }
+  if (command === APPLY_PROPOSAL) {
+    const done = await applyProposal(db,scope,{ id:actor, name:principal.user.displayName || principal.user.username },input as unknown as ProposalInput,
+      edit => execute(db,scope,principal,'project.tasks.edit',edit) as Promise<ProjectTaskView>);
+    if (!done.replayed) out.changed = (done.tickets[0] ?? done.edited[0])?.id;
+    return done;
   }
   if (RUN_COMMANDS.has(command)) return runControl(db,scope,principal,command,input);
   if (command === 'project.tasks.fanOut') return fanOut();
@@ -433,10 +489,14 @@ async function execute(db: PoolClient, scope: [string,string], principal: Princi
         throw new PolicyError('Independent human review required.',403,'forbidden');
       const notes=text(input.notes,4000);
       // The reviewer's note and every entry of the current evidence generation must be consistent with a successful result.
-      const current = record.evidence.slice(record.evidence.findLastIndex(e=>e.startsWith(changesMarker))+1);
-      try { assertConsistentEvidence(notes,false); for (const entry of current) assertConsistentEvidence(entry,false); }
-      catch { throw new PolicyError('Verification requires successful evidence.',400,'bad-input'); }
-      if (!current.length) throw new PolicyError('Verification requires successful evidence.',400,'bad-input');
+      const current = currentEvidence(record.evidence), failure = runFailure(record.evidence);
+      // A run that broke hands in why. That is a reason to try again, never a result: approving it would start whatever waits for this ticket.
+      if (failure) throw new PolicyError(`This run did not finish: ${failure} Send it back to try again.`,409,'run-failed');
+      const reads = (line:string) => { try { assertConsistentEvidence(line,false); return true; } catch { return false; } };
+      if (!reads(notes)) throw new PolicyError('Your note does not confirm the result. Say what you checked, for example "46 on the slip and 46 in the count".',400,'bad-input');
+      if (!current.length) throw new PolicyError('Nothing was handed in since the last review, so there is nothing to approve.',400,'bad-input');
+      const doubtful = current.find(entry=>!reads(entry));
+      if (doubtful) throw new PolicyError(`The evidence says "${doubtful.replace(/\s+/g,' ').slice(0,160)}", which reads as a failed or unfinished check. Send it back and say what is missing.`,400,'bad-input');
       // Two tickets that report different values for the same source stay in evidence side by side; only a person's recorded decision lets one through.
       const open = await conflictsFor(record);
       const stopped = blockers(currentFindings(record.evidence,changesMarker),open,notes);
@@ -447,7 +507,8 @@ async function execute(db: PoolClient, scope: [string,string], principal: Princi
       fields(input,[...common,'id','revision','patch']);
       const patch = input.patch as Input;
       if (!patch || typeof patch !== 'object' || !Object.keys(patch).length) return bad('Missing edit.');
-      fields(patch,['owner','title','acceptance','dependencies']);
+      fields(patch,['owner','title','acceptance','dependencies','priority']);
+      if (patch.priority !== undefined) record.priority = patch.priority === 0 || patch.priority === 1 || patch.priority === 2 || patch.priority === 3 ? patch.priority : bad('Invalid priority.');
       if (patch.dependencies!==undefined) record.dependencies=await dependencies(db,scope,record.id,patch.dependencies);
       if (patch.owner !== undefined) record.owner = await assign(db,projectId,patch.owner);
       if (patch.title !== undefined) record.title = text(patch.title,500);

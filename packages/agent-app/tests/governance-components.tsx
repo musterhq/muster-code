@@ -109,6 +109,14 @@ click(button(/^Request changes$/));await delay(20);assert.deepEqual(last('projec
 click(button(/^Approve$/));await delay(20);assert.equal(last('project.tasks.decide')!.input.decision,'approve');
 assert.match(text(),/1 earlier decision/);
 
+// A run that broke has no result (13-1310G): the card says why, offers Try again (a note is optional) and has no Approve.
+root.render(<StageCard key="broke" stage={{...stage,problem:'Your credit balance is too low.'}} taskId="t1" projectId="p" onChanged={()=>{}}/>);await delay(20);
+assert.match(text(),/The run did not finish\. Your credit balance is too low\. There is no result to approve\./);
+assert.equal(button(/^Approve$/),undefined);assert.equal(button(/^Request changes$/),undefined);
+click(button(/^Try again$/));await delay(20);assert.deepEqual(last('project.tasks.decide')!.input,{projectId:'p',id:'t1',decision:'request_changes',note:'The run did not finish. Try again.'});
+await setValue(document.querySelector('textarea[aria-label="Note for the owner"]'),'Credit added.');await delay(5);
+click(button(/^Try again$/));await delay(20);assert.equal(last('project.tasks.decide')!.input.note,'Credit added.');
+
 // Stop: split menu with the three variants.
 root.render(<StopButton taskId="t1" projectId="p" onChanged={()=>{}}/>);await delay(10);
 click(button(/More ways to stop/));await delay(10);

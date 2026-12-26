@@ -20,6 +20,8 @@ export const TERMINAL: readonly Phase[] = ['completed', 'abandoned', 'unknown-ou
 export interface RunRecord {
   version: 1; runId: string; phase: Phase;
   projectId?: string; taskId?: string; revision?: number; leaseId?: string; title?: string; acceptance?: string;
+  /** What the server sent with the claim (approved results, the last review). Data for the ticket, kept so a restart before the run still has it. */
+  context?: Record<string, unknown>;
   /** Bounded evidence the executor produced; kept until the server has confirmed it. */
   entries?: string[]; workDir?: string; reason?: string;
   /** What the run spent, kept with the evidence so a crash between 'executed' and 'completed' still reports it once. */

@@ -1,7 +1,7 @@
 /** Hook registry behind DomainContext.hooks, plus the bounded runners the service calls. */
 import { isAbsolute } from 'node:path';
 import type { AgentEvent, Chat, Folder, ProviderInfo } from '../../shared/protocol.ts';
-import type { AttentionChange, AutomatedWorktreeResolver, TaskHistoryBriefResolver, ChatDefaults, ChatRemoval, ChatDefaultsResolver, CommandCompleted, DomainHooks, PromptContributor, UnattendedExpired, UnattendedResolver, UnattendedRun, ProviderEventInfo, ReasoningEffort, RunEnvironmentResolver, RemoteFolderRouter, ToolPolicyResolver, RunOptions, RunOptionsContributor, RunSettled, RunStarted, RemoteAgentResolver, RemoteAgentRun } from './types.ts';
+import type { AttentionChange, AutomatedWorktreeResolver, CoordinatorBriefResolver, ProposalSettler, TaskHistoryBriefResolver, ChatDefaults, ChatRemoval, ChatDefaultsResolver, CommandCompleted, DomainHooks, PromptContributor, UnattendedExpired, UnattendedResolver, UnattendedRun, ProviderEventInfo, ReasoningEffort, RunEnvironmentResolver, RemoteFolderRouter, ToolPolicyResolver, RunOptions, RunOptionsContributor, RunSettled, RunStarted, RemoteAgentResolver, RemoteAgentRun } from './types.ts';
 
 export const PROMPT_CONTRIBUTOR_TIMEOUT_MS = 2_000;
 export const PROMPT_CONTRIBUTION_MAX_BYTES = 8 * 1024;
@@ -39,6 +39,8 @@ export function createDomainHooks() {
   let automated: AutomatedWorktreeResolver | undefined;
   let contextWindow: ((providerId: string, model: string) => number | undefined) | undefined;
   let historyBrief: TaskHistoryBriefResolver | undefined;
+  let leadBrief: CoordinatorBriefResolver | undefined;
+  let settler: ProposalSettler | undefined;
   let remoteRouter: RemoteFolderRouter | undefined;
   let remoteAgent: RemoteAgentResolver | undefined;
   let sendData: ((chatId: string, requestId: string) => Record<string, unknown> | undefined) | undefined;
@@ -60,6 +62,10 @@ export function createDomainHooks() {
     automatedWorktree(projectId, taskId) { return automated ? automated(projectId, taskId) : Promise.resolve(null); },
     setTaskHistoryBrief(fn) { historyBrief = fn; },
     async taskHistoryBrief(input) { try { return historyBrief ? await historyBrief(input) : null; } catch { return null; } },
+    setCoordinatorBrief(fn) { leadBrief = fn; },
+    coordinatorBrief: async projectId => leadBrief ? leadBrief(projectId) : null,
+    setProposalSettler(fn) { settler = fn; },
+    settleProposal(input) { if (!settler) throw new Error('Projects are not available.'); return settler(input); },
     commitIdentity(folderId) { try { return commitIdentity?.(folderId) ?? null; } catch { return null; } },
     onCommand: fn => add(commands, fn),
     onChatRemoval: fn => add(removals, fn),

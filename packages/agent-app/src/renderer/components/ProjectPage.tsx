@@ -33,6 +33,7 @@ import { scopeToProject } from './ProjectHub';
 import { HandoffCard, SourcesCard } from './ProjectKnowledge';
 import { ProjectMembersSection } from './ProjectMembers';
 import { CoordinatorCard, InstructionsCard } from './ProjectOverview';
+import { LeadPanel } from './LeadPlan';
 import { GovernanceSection, SecretsSection } from './ProjectGovernance';
 import { ChatsTab, FoldersTab, InlineText } from './ProjectParts';
 import { ProjectAgentsSection, ProjectChangesSection, ProjectEnvironmentsSection, ProjectMemorySection } from './ProjectSections';
@@ -142,6 +143,7 @@ export function ProjectPage({ snapshot, projectId, nav, muster, initialTab = 'ta
         : tab === 'dashboard' ? <div className="pp-stack"><PausedBanner project={summary}/>
           {board && project ? <>
             {project.goal && <p className="hw-goal">{project.goal}</p>}
+            <LeadPanel projectId={projectId} name={name} work={board} archived={project.archived} onOpenChat={muster!.onOpenChat} onChanged={hosted.reload}/>
             <HostedWorkStrip work={board} projectId={projectId} name={name} onShowTasks={() => setTab('tasks')} onChanged={hosted.reload}/>
             <StatusCards projectId={projectId} archived={project.archived}/>
           </> : project && local ? <ProjectHome snapshot={scoped} nav={nav} archived={project.archived} goal={project.goal}

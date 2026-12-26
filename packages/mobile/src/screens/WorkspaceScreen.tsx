@@ -8,6 +8,7 @@ import {useAdaptiveFrame} from '../adaptiveFrame';
 import {Button} from '../components/Button';
 import {Icon} from '../components/Icon';
 import {radius,space,themed,type,useTheme} from '../theme';
+import {RETRY_NOTE} from '../../../agent-app/src/shared/run-result.ts';
 import * as client from '../hostedClient';
 import {useLiveRefresh} from '../hostedLive';
 import {rowEnter,rowExit,rowLayout} from '../motion';
@@ -226,11 +227,12 @@ function Detail({projectId,ticket,all,agents,access,offline,onChanged,onRevoked}
   async function decide(decision:'approve'|'request_changes'){
     const review=data?.review;
     if(!review||pending.current||offline||!canAct(access))return;
-    if(decision==='request_changes'&&!note.trim())return;
+    const said=note.trim()||(review.problem&&decision==='request_changes'?RETRY_NOTE:'');
+    if(decision==='request_changes'&&!said)return;
     pending.current=true;setBusy(true);setMessage('');
     try{
-      await client.decideWorkspaceReview(projectId,ticket.id,{decision,note,freshness:review.freshness});
-      setNote('');setConfirming(false);setMessage(decision==='approve'?'Approved.':'Sent back with your note.');onChanged();load();
+      await client.decideWorkspaceReview(projectId,ticket.id,{decision,note:said,freshness:review.freshness});
+      setNote('');setConfirming(false);setMessage(decision==='approve'?'Approved.':review.problem?'Sent back to try again.':'Sent back with your note.');onChanged();load();
     }catch(failure){
       setConfirming(false);
       if(isAuth(failure)){onRevoked();return;}
@@ -274,10 +276,12 @@ function Detail({projectId,ticket,all,agents,access,offline,onChanged,onRevoked}
       :offline?<Text style={s.muted}>You’re offline. Reconnect to approve or send this back.</Text>
       :<>
         {review.feedback?<Text style={s.muted}>{review.feedback}</Text>:null}
-        <TextInput accessibilityLabel="Review note" placeholder="Add a review note" placeholderTextColor={c.muted} multiline maxLength={4000} editable={!busy} value={note} onChangeText={setNote} style={s.note}/>
+        {review.problem?<Text accessibilityRole="alert" style={s.error}>The run did not finish. {review.problem} There is no result to approve.</Text>:null}
+        <TextInput accessibilityLabel="Review note" placeholder={review.problem?'Note for the next attempt (optional)':'Add a review note'} placeholderTextColor={c.muted} multiline maxLength={4000} editable={!busy} value={note} onChangeText={setNote} style={s.note}/>
+        {review.problem?<Button label="Try again" kind="primary" disabled={busy} busy={busy} onPress={()=>void decide('request_changes')}/>:<>
         {confirming?<Button label="Confirm approval" kind="primary" busy={busy} onPress={()=>void decide('approve')}/>
           :<Button label="Approve" kind="primary" disabled={busy} onPress={()=>setConfirming(true)}/>}
-        <Button label="Request changes" kind="secondary" disabled={busy||!note.trim()} onPress={()=>void decide('request_changes')}/>
+        <Button label="Request changes" kind="secondary" disabled={busy||!note.trim()} onPress={()=>void decide('request_changes')}/></>}
       </>}
     {message?<Text accessibilityRole="alert" style={message.startsWith('Approved')||message.startsWith('Sent')?s.muted:s.error}>{message}</Text>:null}
   </Animated.View>;

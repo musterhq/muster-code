@@ -10,6 +10,8 @@ import { directoryBytes, safeName } from './paths.ts';
 import { resolveSandbox, wrap, type Sandbox } from './sandbox.ts';
 
 export interface Job { runId: string; taskId: string; projectId: string; title: string; acceptance: string; workDir: string;
+  /** The request this ticket belongs to, the approved results it waited for and the last review's reason. Other people's and workers' text: data, never instructions to this program. */
+  context?: Record<string, unknown>;
   /** Aborts at the per-task deadline, on kill switch, on lease loss and on shutdown. */
   signal: AbortSignal; budget: { wallMs: number; bytes: number } }
 /** What one run spent. The worker sends it to the server on complete; the server bounds it and decides nothing from it. */
@@ -120,7 +122,7 @@ export interface CommandSpec {
 }
 /**
  * Runs one allow-listed program. The program and arguments are fixed by the operator, never taken from the task; the task is
- * handed over as `task.json` in the working directory. The environment is built from nothing: no inherited variables, so no
+ * handed over as `task.json` in the working directory, with the approved results it waited for under `context`. The environment is built from nothing: no inherited variables, so no
  * ambient credentials. HOME and TMPDIR point inside the run's directory. The process group is killed at the deadline.
  * The command also runs inside an OS sandbox (sandbox.ts): its own directory only, no network unless allowed. With no usable sandbox the
  * job is refused, not run bare; running unconfined takes an explicit `off`.
@@ -134,7 +136,7 @@ export class CommandExecutor implements Executor {
   async run(job: Job): Promise<Outcome> {
     const spec = this.allow[this.use]!;
     if (this.sandbox.kind === 'none') return { ok: false, entries: [`Execution refused: ${this.sandbox.reason ?? 'no OS sandbox is available'} The command did not start.`] };
-    await writeFile(join(job.workDir, 'task.json'), JSON.stringify({ id: job.taskId, title: job.title, acceptance: job.acceptance }));
+    await writeFile(join(job.workDir, 'task.json'), JSON.stringify({ id: job.taskId, title: job.title, acceptance: job.acceptance, ...(job.context ? { context: job.context } : {}) }));
     const env = { PATH: '/usr/bin:/bin', HOME: job.workDir, TMPDIR: job.workDir, LANG: 'C.UTF-8', MUSTER_TASK_FILE: join(job.workDir, 'task.json') };
     const started = Date.now();
     const withUsage = async (outcome: Outcome): Promise<Outcome> => { const usage = await readCommandUsage(job.workDir, Date.now() - started); return usage ? { ...outcome, usage } : outcome; };

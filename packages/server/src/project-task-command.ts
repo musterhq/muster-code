@@ -5,6 +5,7 @@ import type { HostedTasks } from './store/hosted-tasks.ts';
 import type { Principal } from './auth/accounts.ts';
 import { mergeStats, type HostedSink } from './store/hosted-read.ts';
 import { HOSTED_PACKET, type HandoffContext } from './store/hosted-handoff.ts';
+import { coordinatorCommand } from './hosted-coordinator.ts';
 import { stillHidden } from './store/inbox-dismissals.ts';
 import { hostedBadge, hostedLedger, hostedList, hostedPart, hostedProjects, hostedSnapshot, hostedSpend, hostedTaskDetail, hostedUsage, type HostedWorkspace } from './hosted-workspace.ts';
 import type { DashboardData, LedgerView, WorkspaceBadge, WorkspaceList, WorkspaceSnapshot } from '../../agent-app/src/shared/domains/paperclip-protocol.ts';
@@ -137,7 +138,7 @@ export async function projectTaskCommand(store: HostedTasks | undefined, runtime
   // (only those the person may read); any other id is still the desktop's.
   if (store && name === 'paperclip.task' && typeof input.projectId !== 'string' && typeof input.id === 'string') {
     const d = hostedWorkspaceOf(store, runtime, principal, ctx), projects = await hostedProjects(d);
-    if (projects.length) try { return await hostedTaskDetail(d, projects, input.id); } catch (error) { if (!/no longer exists/.test(error instanceof Error ? error.message : '')) throw error; }
+    if (projects.length) try { return await hostedTaskDetail(d, projects, input.id, principal); } catch (error) { if (!/no longer exists/.test(error instanceof Error ? error.message : '')) throw error; }
   }
   // The desktop's review commands read the desktop runtime's own database. For a hosted ticket they are answered from the hosted history.
   if (store && /^(project\.gov\.(task|summary)|paperclip\.task|project\.tasks\.decide)$/.test(name)) {
@@ -174,6 +175,7 @@ export async function projectTaskCommand(store: HostedTasks | undefined, runtime
   if (typeof projectId !== 'string' || !await store.owns(projectId)) return runtime.invoke(name, raw);
   if (!(await runtime.snapshot(true)).projects.some(p => p.id === projectId))
     throw new PolicyError('Project not found.',404,'not-found');
+  if (name.startsWith('project.coordinator.')) return coordinatorCommand(store, runtime, principal, name, projectId, input, sink);
   if (name === 'project.activity.query') return mergedActivity(store, runtime, principal, projectId, input, raw, sink);
   // A packet for a ticket is built from the hosted ticket. A project-level packet, and a packet the desktop runtime built, stay the runtime's.
   if (name === 'project.handoff.build' || name === 'project.handoff.latest') {

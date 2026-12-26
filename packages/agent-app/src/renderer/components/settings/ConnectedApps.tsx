@@ -35,7 +35,7 @@ export function ConnectedApps({server,me,projects,failed,reload}:Props) {
 
   useEffect(()=>{
     if(callback.has('mcp')){
-      window.history.replaceState(null,'',window.location.pathname);
+      window.history.replaceState(window.history.state,'',window.location.pathname);
       section.current?.scrollIntoView?.({block:'center'});
     }
     const refresh=()=>{

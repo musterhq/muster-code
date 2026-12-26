@@ -152,7 +152,8 @@ export class WorkerRuntime {
       const claim = await this.send('worker.claimNext', { requestId: record.runId }, 'claim-response');
       if (claim.phase === 'idle') { await this.c.journal.forget(record.runId); return { reason: claim.reason, retryAfterMs: claim.retryAfterMs ?? 1000 }; }
       record = await this.c.journal.write({ ...record, phase: claim.phase === 'accepted' ? 'acked' : 'claimed', projectId: claim.projectId, taskId: claim.task.id,
-        revision: claim.revision, leaseId: claim.leaseId, title: claim.task.title, acceptance: claim.task.acceptance }, this.c.clock.wallMs());
+        revision: claim.revision, leaseId: claim.leaseId, title: claim.task.title, acceptance: claim.task.acceptance,
+        ...(claim.task.context && typeof claim.task.context === 'object' ? { context: claim.task.context } : {}) }, this.c.clock.wallMs());
       await this.fault('claimed-journaled');
     }
     if (record.phase === 'claimed') {
@@ -208,7 +209,7 @@ export class WorkerRuntime {
     const control = new AbortController();
     this.controllers.add(control);
     const heartbeat = this.heartbeats(record, control);
-    const job: Job = { runId: record.runId, taskId: record.taskId!, projectId: record.projectId!, title: record.title ?? '', acceptance: record.acceptance ?? '',
+    const job: Job = { runId: record.runId, taskId: record.taskId!, projectId: record.projectId!, title: record.title ?? '', acceptance: record.acceptance ?? '', ...(record.context ? { context: record.context } : {}),
       workDir, signal: control.signal, budget: { wallMs: this.c.taskWallMs, bytes: this.c.taskBytes } };
     const deadline = new AbortController();
     try {

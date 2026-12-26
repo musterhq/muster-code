@@ -104,3 +104,20 @@ await check('Hosted work views stay out of other projects, carry no engine name 
   assert.equal(m.host.querySelectorAll('button').length, 1, 'the only control is the link to the board: nothing without a backend');
   await m.unmount();
 });
+
+// Spec: MUS-SPEC-13-1310J (docs/spec/clauses/13-muster-server.md#mus-spec-13-1310j)
+await check('Work that broke reads as not finished, says why and what to do, and is not counted as waiting for a review', async () => {
+  const broke = (n: number, evidence: string[]) => task(n, `Broken ${n}`, 'review', {evidence});
+  const w = work({tasks: {items: [...tasks, broke(7, ['Execution failed: Your credit balance is too low to access the API.']), broke(8, ['Execution failed: exit 1', 'Changes requested: Try again.', 'Execution failed: 429 rate limited']),
+    broke(9, ['Aborted.']), broke(10, ['Execution refused: the sandbox could not start']), broke(11, ['Execution failed: exit 1', 'Changes requested: Try again.', 'Finding: a | b = 1'])], truncated: false}});
+  const m = await mount(<div><HostedWorkStrip work={w} projectId="p-fin" name="Finance" onShowTasks={noop} onChanged={noop}/><HostedBoard work={w} projectId="p-fin" name="Finance"/></div>);
+  const happening = text(m.host.querySelector('[aria-label="What is happening"]'));
+  assert.match(happening, /Broken 7 did not finish: Your credit balance is too low to access the API\. A person has to choose Try again/);
+  assert.match(happening, /Broken 8 did not finish: 429 rate limited\. A person/, 'only the latest attempt is quoted');
+  assert.match(happening, /1 more ticket did not finish/); assert.match(happening, /2 tickets waiting for an independent review/, 'the ledger review and the ticket that worked the second time');
+  const row = (title: string) => [...m.host.querySelectorAll('.hw-ticket')].find(r => text(r.querySelector('.hw-title')) === title)!;
+  assert.match(text(row('Broken 9').querySelector('summary')), /Did not finish/); assert.match(text(row('Broken 9')), /It was stopped before it finished\. Open the ticket and choose Try again\./);
+  assert.match(text(row('Broken 11').querySelector('summary')), /In review/i); assert.doesNotMatch(text(row('Broken 11')), /choose Try again/);
+  assert.equal(/\bruns?\b/i.test(text(m.host)), false, 'still no run label');
+  await m.unmount();
+});

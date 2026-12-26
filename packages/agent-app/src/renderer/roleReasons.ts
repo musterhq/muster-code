@@ -18,6 +18,9 @@ export type GuardedAction =
   | 'edit-project'     // project owner (rename, settings, members)
   | 'add-ticket'       // editor or higher on the project
   | 'comment'          // editor or higher on the project
+  | 'talk-to-lead'     // editor or higher on the project: the lead only proposes, but a turn costs money
+  | 'apply-plan'       // project owner: it creates tickets and starts workers
+  | 'dismiss-plan'     // editor or higher on the project
   | 'ticket-status'    // never by hand on a shared ticket: a reviewer decides
   | 'invite-people'    // admin
   | 'manage-workers'   // admin
@@ -40,6 +43,8 @@ export function roleName(view: RoleView): string {
   return view.orgRole === 'member' ? 'Member' : 'Signed in';
 }
 
+const EDITOR_ONLY = {'add-ticket': 'add tickets', comment: 'comment', 'talk-to-lead': 'write to the lead', 'dismiss-plan': 'decide on plans'} as const;
+
 /** May this person do `action` here, and if not, why in words they can act on. Admins pass everything the server allows admins. */
 export function roleGate(action: GuardedAction, view: RoleView): Gate {
   const admin = isAdmin(view.orgRole);
@@ -50,12 +55,15 @@ export function roleGate(action: GuardedAction, view: RoleView): Gate {
     case 'edit-project':
       if (admin || view.projectRole === 'owner') return allow;
       return deny(viewer ? 'You have view-only access to this project. Ask its owner or an admin to change it.' : 'Only the project\'s owner or an admin can change its settings. Ask them.');
+    case 'apply-plan':
+      if (admin || view.projectRole === 'owner') return allow;
+      return deny(viewer ? 'You have view-only access to this project. Its owner or an admin applies the plan.' : 'Only the project\'s owner or an admin can apply a plan, because it starts work. Ask them.');
     case 'add-ticket':
     case 'comment':
+    case 'talk-to-lead':
+    case 'dismiss-plan':
       if (admin || view.projectRole === 'owner' || (view.projectRole === 'editor' && view.orgRole !== 'viewer')) return allow;
-      return deny(action === 'comment'
-        ? 'You have view-only access to this project, so you cannot comment. Ask the project owner to make you an editor.'
-        : 'You have view-only access to this project, so you cannot add tickets. Ask the project owner to make you an editor.');
+      return deny(`You have view-only access to this project, so you cannot ${EDITOR_ONLY[action]}. Ask the project owner to make you an editor.`);
     case 'ticket-status':
       return deny('A shared ticket changes status when a reviewer accepts it or sends it back, so it is read-only here.');
     case 'invite-people':
@@ -76,6 +84,8 @@ const COMMAND_NOUN: Array<[RegExp, string]> = [
   [/^project\.create$/, 'start a project'],
   [/^project\.tasks\.(add|update|edit|move|delete|reorder)/, 'change tickets'],
   [/^project\.tasks\.(verify|accept|reject|send)/, 'decide on tickets'],
+  [/^project\.coordinator\.start/, 'write to the lead'],
+  [/^project\.coordinator\./, 'decide on plans'],
   [/^project\.(update|rename|settings|archive|delete)/, 'change this project'],
   [/^project\.(members|team|access)\./, 'change who is on this project'],
   [/^work\./, 'change this'],

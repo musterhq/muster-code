@@ -22,6 +22,7 @@ import {remarkProseBreaks} from '../markdown-breaks';
 import {remarkRichFences} from '../markdown-rich-fences';
 import {richKindOfFence} from '../../shared/rich-fence';
 import {RichFence, RichPreload} from './RichFence';
+import {coordinatorBlockIndex} from '../../shared/domains/projects-protocol';
 import remarkMath from 'remark-math';
 import {mathKind, mayContainMath, REMARK_MATH_OPTIONS} from '../../shared/markdown-math';
 import {fenceIsClosed} from '../../shared/rich-fence';
@@ -133,6 +134,9 @@ function InlineCode({node, className, children, ...props}: {node?: unknown; clas
 const ReportsContext = React.createContext(false);
 /** #829: the chat a reply belongs to, so its drawn visuals offer Edit. Unset everywhere else (documents, comments, skills). */
 const VisualChatContext = React.createContext<string | undefined>(undefined);
+/** The message a reply is, so a plan from a project's lead is drawn as the plan the server knows (LeadPlan.tsx). Unset everywhere else, where it stays code. */
+const MessageItemContext = React.createContext<string | undefined>(undefined);
+const LeadPlan = React.lazy(() => import('./LeadPlan'));
 
 function Pre({ children, node }: { children?: React.ReactNode; node?: unknown }): React.ReactElement {
   const child = Array.isArray(children) ? children[0] : children;
@@ -140,6 +144,7 @@ function Pre({ children, node }: { children?: React.ReactNode; node?: unknown })
   const reports = React.useContext(ReportsContext);
   const math = React.useContext(MathContext);
   const chatId = React.useContext(VisualChatContext);
+  const itemId = React.useContext(MessageItemContext);
   if (React.isValidElement<{ className?: string; children?: React.ReactNode }>(child)) {
     const lang = /language-([\w+-]+)/.exec(child.props.className ?? '')?.[1];
     // The fence's closing newline is not a code line (QA: a blank line trailed every block).
@@ -157,7 +162,7 @@ function Pre({ children, node }: { children?: React.ReactNode; node?: unknown })
     }
     // Copying across a drawn fence gives back the fence as written (markdown-clipboard.ts).
     if (rich && !open && (rich !== 'report' || reports)) return <div className="md-rich" data-markdown-rich="" data-markdown-copy={serializeCodeBlockToMarkdown(text, lang)}><RichFence kind={rich} source={text} {...(chatId ? {chatId} : {})}/></div>;
-    return (
+    const code = (
       <div className="md-code" data-language={lang ?? 'text'}>
         {rich && open && (rich !== 'report' || reports) && <RichPreload kind={rich}/>}
         <div className="md-code-head">
@@ -170,6 +175,13 @@ function Pre({ children, node }: { children?: React.ReactNode; node?: unknown })
         <pre className={`md-code-body${wrap ? ' is-wrapped' : ''}`}><HighlightedCode source={text} language={lang ?? 'text'}/></pre>
       </div>
     );
+    const start = (node as Positioned | undefined)?.position?.start?.offset, written = authored(math.source, node);
+    if (lang === 'muster-tasks' && chatId && itemId && start !== undefined && written?.includes('```muster-tasks')) {
+      return <div className="md-rich" data-markdown-rich="" data-markdown-copy={serializeCodeBlockToMarkdown(text, lang)}><React.Suspense fallback={code}>
+        <LeadPlan chatId={chatId} itemId={itemId} index={coordinatorBlockIndex(math.source, start)} written={written} closed={fenceIsClosed(math.source, start, start + written.length)} code={code}/>
+      </React.Suspense></div>;
+    }
+    return code;
   }
   return <pre>{children}</pre>;
 }
@@ -274,7 +286,7 @@ function ServerImage({src, alt}: {src: string; alt?: string}): React.ReactElemen
 import { localImagePath } from '../local-image-path';
 export { localImagePath };
 
-function MessageBodyContent({ text, resourceContext, animate = false, linkFiles = false, asDocument = false, reports = false, chatId }: { text: string; resourceContext?: ResourceContext; animate?: boolean; linkFiles?: boolean; asDocument?: boolean; reports?: boolean; /** #829: the reply's chat; its visuals offer Edit. */ chatId?: string }): React.ReactElement {
+function MessageBodyContent({ text, resourceContext, animate = false, linkFiles = false, asDocument = false, reports = false, chatId, itemId }: { text: string; resourceContext?: ResourceContext; animate?: boolean; linkFiles?: boolean; asDocument?: boolean; reports?: boolean; /** #829: the reply's chat; its visuals offer Edit. */ chatId?: string; /** The reply itself, so a plan in it can be applied where it stands. */ itemId?: string }): React.ReactElement {
   // Replies link the files they mention (markdown-file-links.ts); documents and previews render as written.
   // Agent prose keeps its single line breaks (markdown-breaks.ts); a Markdown document keeps CommonMark soft
   // breaks, so a hard-wrapped README still reads as flowing paragraphs.
@@ -329,6 +341,7 @@ function MessageBodyContent({ text, resourceContext, animate = false, linkFiles 
   return (
     <ReportsContext.Provider value={reports}>
     <VisualChatContext.Provider value={chatId}>
+    <MessageItemContext.Provider value={itemId}>
     <MathContext.Provider value={math}>
     <div className="md-body" ref={body} onCopy={onCopy}>
       <ReactMarkdown
@@ -343,6 +356,7 @@ function MessageBodyContent({ text, resourceContext, animate = false, linkFiles 
       <SelectionQuote container={body} />
     </div>
     </MathContext.Provider>
+    </MessageItemContext.Provider>
     </VisualChatContext.Provider>
     </ReportsContext.Provider>
   );
@@ -357,6 +371,7 @@ export const MessageBody = React.memo(MessageBodyContent, (previous, next) =>
   previous.asDocument === next.asDocument &&
   previous.reports === next.reports &&
   previous.chatId === next.chatId &&
+  previous.itemId === next.itemId &&
   previous.resourceContext?.folderId === next.resourceContext?.folderId &&
   previous.resourceContext?.path === next.resourceContext?.path,
 );

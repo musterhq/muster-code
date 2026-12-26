@@ -22,7 +22,7 @@ export interface HostedOutput { projectId: string; taskId: string; title: string
 const iso = (v: unknown) => v instanceof Date ? v.toISOString() : String(v);
 
 /** Newest-first usage reports of these projects (the caller has already narrowed them to what the person may see). */
-export async function hostedReceipts(pool: Pool, projectIds: readonly string[], limit: number): Promise<HostedReceipt[]> {
+export async function hostedReceipts(pool: Pool, projectIds: readonly string[], limit: number, taskId: string | null = null): Promise<HostedReceipt[]> {
   if (!projectIds.length) return [];
   const rows = (await pool.query(`SELECT x.project_id, x.task_id::text AS task_id, x.lease_id::text AS lease_id, x.request_id, x.provider, x.model,
       x.input_tokens, x.output_tokens, x.cost_micro, x.duration_ms, x.synthetic, x.reported_at, h.record->>'title' AS title, w.name AS worker, rc.prev_hash, rc.hash,
@@ -37,8 +37,8 @@ export async function hostedReceipts(pool: Pool, projectIds: readonly string[], 
     JOIN hosted_task_history h ON h.org_id=x.org_id AND h.project_id=x.project_id AND h.task_id=x.task_id AND h.revision=x.revision
     LEFT JOIN hosted_workers w ON w.service_user_id=x.actor
     LEFT JOIN hosted_receipt_chain rc ON rc.org_id=x.org_id AND rc.project_id=x.project_id AND rc.task_id=x.task_id AND rc.lease_id=x.lease_id AND rc.request_id=x.request_id
-    WHERE x.project_id=ANY($1::text[])
-    ORDER BY x.reported_at DESC, x.request_id DESC LIMIT $2`, [[...projectIds], limit])).rows;
+    WHERE x.project_id=ANY($1::text[]) AND ($3::uuid IS NULL OR x.task_id=$3::uuid)
+    ORDER BY x.reported_at DESC, x.request_id DESC LIMIT $2`, [[...projectIds], limit, taskId])).rows;
   return rows.map(r => ({
     projectId: r.project_id, taskId: r.task_id, leaseId: r.lease_id, requestId: r.request_id, title: r.title ?? 'Task', worker: r.worker ?? null,
     provider: r.provider, model: r.model, inputTokens: Number(r.input_tokens), outputTokens: Number(r.output_tokens), costUsd: Number(r.cost_micro) / 1_000_000,
