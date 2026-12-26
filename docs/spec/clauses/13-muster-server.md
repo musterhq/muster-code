@@ -3934,7 +3934,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/server/tests/hosted-orchestration-1400.test.ts::Cancel stops every open ticket, the one a worker holds too; restart brings the cancelled ones back`
 - Environment: Real RPC dispatch, real worker gateway and a throwaway PostgreSQL 14 cluster; stub agent runtime; leases aged with SQL.
 - Known gaps: Superseded by 13-1410B: cancel now also stops the held ticket and fences its lease.
-- Evidence: local; PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/hosted-orchestration-1400.test.ts (throwaway PostgreSQL 14, macOS 27.2); exit 0; 7 passed, 0 failed, 0 skipped; commit 270a27cd9924b5ccb91479ec7125864d9334f112
+- Evidence: local; cd packages/server && PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/hosted-orchestration-1400.test.ts (throwaway PostgreSQL 14, macOS 27.2); exit 0; 7 passed, 0 failed, 0 skipped; commit 0a7d4852db8169ecf20b6e7f0291306e6df8ef1f
 
 <a id="mus-spec-13-1400d"></a>
 #### MUS-SPEC-13-1400D: A monthly budget stops new claims at the limit, says "budget reached", and claiming resumes when a person raises it
@@ -4660,7 +4660,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/server/tests/hosted-orchfin-1410.test.ts::An unassigned ticket goes to the project's highest eligible lead, and to the person who added it when there is none`
 - Environment: Real RPC dispatch and a throwaway PostgreSQL cluster; stub agent runtime.
 - Known gaps: "Lead" is the project owner grant; the desktop roster's reporting lines are not consulted on the server. A ticket cannot be stored without an owner, so with no eligible lead it falls back to its creator instead of staying unassigned. A lead's plan already names each owner or picks a worker.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/server && PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/hosted-orchfin-1410.test.ts (throwaway PostgreSQL 14, macOS 27.2); exit 0; 3 passed, 0 failed, 0 skipped; commit 0a7d4852db8169ecf20b6e7f0291306e6df8ef1f
 
 <a id="mus-spec-13-1410b"></a>
 #### MUS-SPEC-13-1410B: Cancelling stops a ticket a worker holds too: its lease is fenced, late heartbeats, costs and results are refused and cost nothing
@@ -4671,7 +4671,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/server/tests/hosted-orchfin-1410.test.ts::Cancelling stops a ticket a worker holds too: its lease is fenced, late heartbeats, costs and results are refused and cost nothing`
 - Environment: Real RPC dispatch, real worker gateway and a throwaway PostgreSQL cluster.
 - Known gaps: The worker's own process learns of the cancel at its next call; nothing kills it remotely.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/server && PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/hosted-orchfin-1410.test.ts (throwaway PostgreSQL 14, macOS 27.2); exit 0; 3 passed, 0 failed, 0 skipped; commit 0a7d4852db8169ecf20b6e7f0291306e6df8ef1f
 
 <a id="mus-spec-13-1410c"></a>
 #### MUS-SPEC-13-1410C: A lease that ran out reads "Worker lost, lease expired, completed work kept" in the activity and on the board
@@ -4682,7 +4682,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/server/tests/hosted-orchfin-1410.test.ts::A lease that ran out reads "Worker lost, lease expired, completed work kept" in the activity and on the board`
 - Environment: Real RPC dispatch and a throwaway PostgreSQL cluster; the board wording is checked in packages/agent-app/tests/server-hosted-work-ui-1255-dom.tsx.
 - Known gaps: None beyond the lease being aged with SQL.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/server && PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/hosted-orchfin-1410.test.ts (throwaway PostgreSQL 14, macOS 27.2); exit 0; 3 passed, 0 failed, 0 skipped; commit 0a7d4852db8169ecf20b6e7f0291306e6df8ef1f
 
 <a id="mus-spec-13-1295a"></a>
 #### MUS-SPEC-13-1295A: A control that is off for a person's role has one plain sentence saying what is missing and who can help, and a control that is on has none
