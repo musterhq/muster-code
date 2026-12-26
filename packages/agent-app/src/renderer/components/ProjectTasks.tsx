@@ -1,5 +1,4 @@
 import { AlertTriangle, CheckCircle2, Circle, Hand, Plus, Trash2, X, XCircle } from 'lucide-react';
-import {ProjectEventCursor, replayProjectEvents} from '../../shared/project-events';
 import React, { useEffect, useState } from 'react';
 import type { Folder, Project, ProjectDecision } from '../../shared/protocol';
 import { PRIORITY_LABEL, type ProjectTaskView, type ProjectWorkState, type TaskOwner, type TaskPriority, type TaskState, type VerificationKind } from '../../shared/domains/projects-protocol';
@@ -15,9 +14,6 @@ import type { UsageReport } from '../../shared/model-catalog';
 import { agoLabel, exactTime } from '../relativeTime.ts';
 import { plural } from '../../shared/wording.ts';
 
-/** PRJ-07: last applied Project change-feed sequence, shared by every Project view. */
-const projectFeedCursor = new ProjectEventCursor();
-
 const STATE_LABEL: Record<TaskState, string> = { backlog: 'Backlog', todo: 'To do', running: 'Running', 'needs-input': 'Needs input', blocked: 'Blocked', review: 'Review', implemented: 'Implemented', verified: 'Verified', failed: 'Failed', cancelled: 'Cancelled' };
 const OWNER_LABEL: Record<TaskOwner['kind'], string> = { user: 'You', agent: 'Agent' };
 
@@ -30,38 +26,9 @@ function StatusIcon({ state }: { state: TaskState }) {
   return <Circle size={14} className="task-status-icon" aria-hidden="true"/>;
 }
 
-/** Loads a Project's whole work state — tasks (with readiness/staleness), decisions, activity, scheduler, instructions,
- * context and coordinator — in one read, and reloads on projectChanged. Sections share one instance. */
+/** A Project's whole work state: tasks (with readiness/staleness), decisions, activity, scheduler, instructions, context and coordinator. Read once for every view of it (projectWork.ts). */
 export type ProjectWork = ProjectWorkState;
-export function useProjectWork(projectId: string, enabled = true): { work: ProjectWork | null; error: string; reload: () => void } {
-  const [work, setWork] = useState<ProjectWork | null>(null);
-  const [error, setError] = useState('');
-  const [reloadKey, setReloadKey] = useState(0);
-  useEffect(() => { setWork(null); }, [projectId]);
-  useEffect(() => {
-    if (!enabled) return;
-    let cancelled = false;
-    setError('');
-    invoke('project.work', { projectId, activityLimit: 100 }).then(w => { if (cancelled) return; if (w.eventSeq !== undefined) projectFeedCursor.reset(projectId, w.eventSeq); setWork(w); })
-      .catch(err => { if (!cancelled) setError(err instanceof Error ? err.message : 'Could not load project state.'); });
-    return () => { cancelled = true; };
-  }, [projectId, reloadKey, enabled]);
-  // PRJ-07: sequenced events. A duplicate is ignored; an in-order or gapped event reloads (the reload is the snapshot).
-  useEffect(() => window.muster?.subscribe(event => { if (event.type === 'projectChanged' && event.projectId === projectId && projectFeedCursor.observe(projectId, event.seq) !== 'duplicate') setReloadKey(k => k + 1); }), [projectId]);
-  // Events are suppressed while the window is hidden: on return, replay from the last seen sequence.
-  useEffect(() => {
-    let alive = true;
-    const replay = () => {
-      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
-      if (projectFeedCursor.last(projectId) === undefined) return;
-      void replayProjectEvents(projectId, projectFeedCursor, after => invoke('project.events', { projectId, after }))
-        .then(result => { if (alive && result.changed) setReloadKey(k => k + 1); }).catch(() => {});
-    };
-    window.addEventListener('focus', replay); document.addEventListener('visibilitychange', replay);
-    return () => { alive = false; window.removeEventListener('focus', replay); document.removeEventListener('visibilitychange', replay); };
-  }, [projectId]);
-  return { work, error, reload: () => setReloadKey(k => k + 1) };
-}
+export { useProjectWork } from '../projectWork';
 
 /** Copies the bounded Project export to the clipboard; resolves to a status line. */
 export async function copyProjectExport(project: Project, folderCount: number): Promise<string> {
