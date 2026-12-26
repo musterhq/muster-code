@@ -283,6 +283,9 @@ button.dash-agent-task:hover { background: var(--bg-hover); }
 .hw-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .hw-said { flex: 1 1 100%; font-size: var(--fs-12); overflow-wrap: anywhere; }
 .hw-controls .settings-button.danger { background: var(--danger); color: var(--bg); border-color: var(--danger); }
+/* On a ticket the controls sit at the end of the title row, like the header's other actions, with their note under them. */
+.ws-ticket-control { margin-left: auto; justify-content: flex-end; }
+.ws-ticket-control .hw-said { text-align: right; }
 .hw-delegation { display: flex; flex-direction: column; gap: 8px; }
 .hw-request { border: 1px solid var(--hairline); border-radius: var(--radius-10); background: var(--bg-raised); padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
 .hw-request-title { margin: 0; font-size: var(--fs-13); font-weight: 600; overflow-wrap: anywhere; }
