@@ -40,7 +40,7 @@ import { ProjectAgentsSection, ProjectChangesSection, ProjectEnvironmentsSection
 import { copyProjectExport, ProjectDecisionSection, ProjectTaskSection, relativeTime, saveProjectExport, useProjectWork, type TaskFilter } from './ProjectTasks';
 import { ResourceState } from './ResourceState';
 import { ProjectHome } from './ProjectHome';
-import { HostedBoard, HostedWorkStrip, isHosted } from './ProjectHostedWork';
+import { HostedBoard, HostedWorkStrip, isHosted, RouteField } from './ProjectHostedWork';
 import { AgentSheet, RosterPanel } from './RosterPanel';
 import { ProjectDefaultModel } from './settings/ProjectDefaultModel';
 import { NewTaskSheet } from './HubSetup';
@@ -204,7 +204,8 @@ function MusterSettings({ context, snapshot, section, onSection, onEdit, onArchi
     <div className="pp-settings-body"><h2 className="pp-settings-title">{SECTIONS.find(s=>s.id===section)?.label}</h2>
       {needsWork && error ? <ResourceState kind="error" message="This project’s work could not be loaded." detail={error} onRetry={reload}/>
         : needsWork && !work ? <ResourceState kind="loading" label="Loading project" rows={4}/>
-        : section === 'general' ? <GeneralSettings project={project} meta={snapshot.projects[0]} onUpdated={onUpdated} onEdit={onEdit} onArchive={onArchive} onDelete={onDelete} onRestore={onRestore} onOpenChat={onOpenChat}>
+        : section === 'general' ? <GeneralSettings project={project} meta={snapshot.projects[0]} onUpdated={onUpdated} onEdit={onEdit} onArchive={onArchive} onDelete={onDelete} onRestore={onRestore} onOpenChat={onOpenChat}
+            fields={isHosted(work) ? <RouteField projectId={project.id} capacity={work.capacity} onChanged={reload}/> : null}>
             <InstructionsCard projectId={project.id} instructions={work!.instructions} onChanged={reload}/>
             <CoordinatorCard projectId={project.id} coordinator={work!.coordinator} archived={project.archived} onOpenChat={onOpenChat} onChanged={reload}/>
           </GeneralSettings>
@@ -229,7 +230,7 @@ function MusterSettings({ context, snapshot, section, onSection, onEdit, onArchi
 }
 
 /** General: name and goal, task keys, default model, approval to add agents, the project's rules, and the danger zone. */
-function GeneralSettings({ project, meta, onUpdated, onEdit, onArchive, onDelete, onRestore, children }: { project: ProjectDetails; meta: WorkspaceProject | undefined; onUpdated: (p: ProjectDetails) => void; onEdit: () => void; onArchive: () => void; onDelete: () => void; onRestore: () => void; onOpenChat: (id: string) => void; children: React.ReactNode }): React.ReactElement {
+function GeneralSettings({ project, meta, onUpdated, onEdit, onArchive, onDelete, onRestore, fields, children }: { project: ProjectDetails; meta: WorkspaceProject | undefined; onUpdated: (p: ProjectDetails) => void; onEdit: () => void; onArchive: () => void; onDelete: () => void; onRestore: () => void; onOpenChat: (id: string) => void; /** More rows for the list (a hosted project's Where work runs). */ fields?: React.ReactNode; children: React.ReactNode }): React.ReactElement {
   const [settings, setSettings] = useState<TeamSettings | null>(null);
   const [prefix, setPrefix] = useState('');
   useEffect(() => { let live = true; invoke('project.team.settings', { projectId: project.id }).then(s => { if (live) { setSettings(s); setPrefix(s.keyPrefix ?? ''); } }, () => { if (live) setSettings({ ...DEFAULT_TEAM_SETTINGS }); }); return () => { live = false; }; }, [project.id]);
@@ -249,6 +250,7 @@ function GeneralSettings({ project, meta, onUpdated, onEdit, onArchive, onDelete
         <span className="ws-faint">Tasks read {(prefix || keyPrefixOf(project.name))}-1, {(prefix || keyPrefixOf(project.name))}-2…</span></dd></div>
       <div><dt>Default model</dt><dd>{project.archived ? <span className="ws-faint">Restore the project to change it.</span> : <ProjectDefaultModel projectId={project.id}/>}</dd></div>
       <div><dt>Adding agents</dt><dd><label className="pp-check"><input type="checkbox" checked={settings?.requireHireApproval ?? false} disabled={!settings} onChange={e => void change({ requireHireApproval: e.target.checked })}/>Require approval to add an agent <span className="ws-faint">(new agents wait in the Inbox until you approve them)</span></label></dd></div>
+      {fields}
       <div><dt>Folders and more</dt><dd><button type="button" className="settings-button secondary" onClick={onEdit}><Settings2 size={13}/>Edit project…</button></dd></div>
     </dl>
     <div className="project-overview-cols">{children}</div>

@@ -24,6 +24,7 @@ import { HostedOutputs, outputSchema } from './hosted-outputs.ts';
 import { receiptChainSchema, verifyReceiptChain, type ReceiptSigner } from './receipt-chain.ts';
 import { noteDuplicate, RUN_COMMANDS, runControl, runControlSchema, setBudget, youOn } from './hosted-run-control.ts';
 import { migrationSchema } from './task-migration.ts';
+import { routeSchema } from './hosted-routing.ts';
 import { handoffAck, handoffBuild, handoffLatest, handoffSchema, hostedActivityQuery, type HandoffContext } from './hosted-handoff.ts';
 
 // One server database per organisation. Never use the editable display name as an identity.
@@ -63,7 +64,8 @@ ${inboxDismissalSchema}
 ${outputSchema}
 ${readSchema}
 ${handoffSchema}
-${runControlSchema}`;
+${runControlSchema}
+${routeSchema}`;
 
 type Input = Record<string, unknown>;
 // A board holds at most MAX_PROJECT_TASKS tickets; asking for them comes in pages of at most TASK_PAGE.
@@ -290,8 +292,8 @@ export class HostedTasks {
         'The decision was saved but its audit entry was not written. Send the same request again.');
     }
     if (RUN_COMMANDS.has(command) && (result as { changed: boolean }).changed && sink?.control) {
-      const r = result as { cancelled: number; inFlight: number; restarted: number; taskId?: string };
-      await sink.control({ projectId: project, actor: principal.user.id, action: command.slice('project.tasks.'.length) as 'pause', cancelled: r.cancelled, inFlight: r.inFlight, restarted: r.restarted, ...(r.taskId ? { taskId: r.taskId } : {}) });
+      const r = result as { cancelled: number; inFlight: number; restarted: number; taskId?: string; route?: string };
+      await sink.control({ projectId: project, actor: principal.user.id, action: command.slice('project.tasks.'.length) as 'pause', cancelled: r.cancelled, inFlight: r.inFlight, restarted: r.restarted, ...(r.taskId ? { taskId: r.taskId } : {}), ...(r.route ? { route: r.route } : {}) });
     }
     if (out.changed) sink?.changed?.({ projectId: project, taskId: out.changed });
     return result;
@@ -545,7 +547,7 @@ async function execute(db: PoolClient, scope: [string,string], principal: Princi
         // What a run cost is attributed to the lease it ran under. It never changes the ticket and never says whether the work was accepted.
         const spent = input.action==='usage' || input.usage!==undefined ? parseUsage(input.usage) : null;
         if (input.action==='usage') {
-          if (record.owner.kind!=='user' || record.owner.id!==actor) throw new PolicyError('Only the assignee may report usage.',403,'forbidden');
+          if ((record.owner.kind!=='user' || record.owner.id!==actor) && (await lease(db,scope,record.id))?.actor!==actor) throw new PolicyError('Only the assignee may report usage.',403,'forbidden');
           const recorded = await recordUsage(db,scope,record.id,record.revision,String(input.leaseId),binding,actor,requestId,spent!,true,false,out.chain ?? null);
           return {phase:'usage',recorded};
         }

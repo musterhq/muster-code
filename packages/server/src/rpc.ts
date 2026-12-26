@@ -155,8 +155,8 @@ export async function dispatch(ctx: RpcContext, principal: Principal, command: u
       sink: {
         // Who accepted or sent back which ticket goes into the tamper-evident chain: ids and the decision, never the reviewer's note.
         decision: async d => { await ctx.audit.append({ actor: d.actor, action: 'project.task.decision', target: `task:${d.taskId}`, detail: { projectId: d.projectId, revision: d.revision, decision: d.decision } }); },
-        // Who paused, resumed, cancelled or restarted a project's work: ids and counts, never ticket text.
-        control: async c => { await ctx.audit.append({ actor: c.actor, action: `project.work.${c.action}`, target: `project:${c.projectId}`, detail: { cancelled: c.cancelled, inFlight: c.inFlight, restarted: c.restarted, ...(c.taskId ? { taskId: c.taskId } : {}) } }); },
+        // Who paused, resumed, cancelled, restarted or re-routed a project's work: ids, counts and the route, never ticket text.
+        control: async c => { await ctx.audit.append({ actor: c.actor, action: `project.work.${c.action}`, target: `project:${c.projectId}`, detail: c.action === 'route' ? { route: c.route } : { cancelled: c.cancelled, inFlight: c.inFlight, restarted: c.restarted, ...(c.taskId ? { taskId: c.taskId } : {}) } }); },
         // Who turned a proposal of the project conversation into tickets: the proposal's id and counts, never its text.
         proposal: async p => { await ctx.audit.append({ actor: p.actor, action: 'project.proposal.applied', target: `project:${p.projectId}`, detail: { proposal: p.key, created: p.created, changed: p.changed, decisions: p.decisions, goal: p.goal } }); },
         changed: c => { try { ctx.publish?.({ type: 'projectChanged', projectId: c.projectId, taskId: c.taskId }); } catch { /* a push that fails never fails a saved change */ } },
@@ -619,7 +619,7 @@ async function serverCommand(ctx: RpcContext, principal: Principal, command: str
         if (!workers) throw new PolicyError('Workers need PostgreSQL task storage.', 409, 'unsupported');
         if (command === 'server.workers.list') return workers.list(user.id, { limit: i.limit, after: i.after });
         if (command === 'server.workers.create') {
-          const made = await workers.create(user.id, { name: i.name, projectIds: i.projectIds, ttl: i.ttl, maxActive: i.maxActive, synthetic: i.synthetic });
+          const made = await workers.create(user.id, { name: i.name, projectIds: i.projectIds, ttl: i.ttl, maxActive: i.maxActive, synthetic: i.synthetic, location: i.location });
           try {
             const service = await ctx.accounts.findUser(made.worker.serviceUserId);
             for (const projectId of made.worker.projectIds) await grant(ctx, user, service, projectId, 'editor');
@@ -627,7 +627,7 @@ async function serverCommand(ctx: RpcContext, principal: Principal, command: str
             await workers.revoke(user.id, made.worker.id).catch(() => undefined);
             throw error;
           }
-          await ctx.audit.append({ actor: `user:${user.id}`, action: 'worker.created', target: `worker:${made.worker.id}`, detail: { name: made.worker.name, projects: made.worker.projectIds, expiresAt: made.worker.expiresAt } });
+          await ctx.audit.append({ actor: `user:${user.id}`, action: 'worker.created', target: `worker:${made.worker.id}`, detail: { name: made.worker.name, projects: made.worker.projectIds, expiresAt: made.worker.expiresAt, location: made.worker.location } });
           return made;
         }
         const id = str(i.id, 'id');

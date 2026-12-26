@@ -384,6 +384,14 @@ Boundaries:
 | [MUS-SPEC-13-1440C](13-muster-server.md#mus-spec-13-1440c) | Split form: Compare execution plans labelled as an estimate; Not enough history yet when too few. | [`The split form shows Compare execution plans for what is typed, labelled as an estimate from this project's last tickets, and Not enough history yet when there are too few`](../../../packages/agent-app/tests/plan-compare-1440-dom.tsx) |
 | [MUS-SPEC-13-1440D](13-muster-server.md#mus-spec-13-1440d) | Policy replay: draft rules against recorded decisions; counts, changes, examples; no side effects; admin session only. | [`Replay before rollout runs the current or a draft rule list against the recorded tool decisions and says what would be allowed and refused and what would change, with no side effects, for an administrator's session only`](../../../packages/server/tests/policy-replay-1440.test.ts) |
 | [MUS-SPEC-13-1440E](13-muster-server.md#mus-spec-13-1440e) | Tool rules: Replay before rollout shows counts and examples for the draft without saving. | [`Settings › Server › Tool rules has Replay before rollout: it replays the draft in the box and shows the counts and examples without saving`](../../../packages/agent-app/tests/policy-replay-1440-dom.tsx) |
+| [MUS-SPEC-13-1450A](13-muster-server.md#mus-spec-13-1450a) | Location: set at create (office or cloud), stored, listed; existing workers read as office computers and existing projects as hybrid. | [`A worker's location is set when it is created, stored and listed, and the migration reads every existing worker as an office computer and every existing project as hybrid`](../../../packages/server/tests/hosted-routing-1450.test.ts) |
+| [MUS-SPEC-13-1450B](13-muster-server.md#mus-spec-13-1450b) | Local-only: a cloud computer never claims; with no office computer online the dashboard says why; an office computer runs every ticket. | [`A local-only project never goes to a cloud computer: while no office computer is online its tickets wait and the dashboard says why, and an office computer then runs them all`](../../../packages/server/tests/hosted-routing-1450.test.ts) |
+| [MUS-SPEC-13-1450C](13-muster-server.md#mus-spec-13-1450c) | Cloud-only: an office computer never claims; a cloud computer runs its own tickets and the office computer's. | [`A cloud-only project never goes to an office computer: the office computer claims nothing and a cloud computer runs every ticket, its own and the office computer's`](../../../packages/server/tests/hosted-routing-1450.test.ts) |
+| [MUS-SPEC-13-1450D](13-muster-server.md#mus-spec-13-1450d) | Hybrid: office computers first; when none was seen within the liveness window a cloud computer takes over and the receipt says "moved to the cloud: no office computer online". | [`A hybrid project prefers office computers: while one is online the cloud computer claims nothing, and once it stops the cloud computer takes over with a receipt that says it moved to the cloud because no office computer was online`](../../../packages/server/tests/hosted-routing-1450.test.ts) |
+| [MUS-SPEC-13-1450E](13-muster-server.md#mus-spec-13-1450e) | Route setting: owner or admin from a person's session; audited; one activity line; idempotent; 403 for others. | [`Only the project owner or an administrator sets where a project runs, from a person's session; the change is audited, shown once in the activity and the same request is not applied twice`](../../../packages/server/tests/hosted-routing-1450.test.ts) |
+| [MUS-SPEC-13-1450F](13-muster-server.md#mus-spec-13-1450f) | Project Settings: Where work runs for a hosted project, for owners and admins only; dashboard says "waiting for an office computer". | [`Project settings offers Where work runs for a hosted project only to someone who may change it, and the dashboard says a local-only project is waiting for an office computer`](../../../packages/agent-app/tests/hosted-routing-1450-dom.tsx) |
+| [MUS-SPEC-13-1450G](13-muster-server.md#mus-spec-13-1450g) | Settings › Server › Workers: create as office or cloud computer; the list shows where each runs. | [`Settings › Server › Workers creates a worker as an office computer or a cloud computer and lists where each one runs`](../../../packages/agent-app/tests/hosted-routing-1450-dom.tsx) |
+| [MUS-SPEC-13-1450H](13-muster-server.md#mus-spec-13-1450h) | CLI: worker create --location local or cloud; list shows location. | [`The command line creates a worker with --location local or cloud, refuses any other place, and worker list shows a location column`](../../../packages/server/tests/worker-cli-location-1450.test.ts) |
 | [MUS-SPEC-13-1278B](13-muster-server.md#mus-spec-13-1278b) | When a worker claims, acknowledges, attaches a file to or completes a ticket, a person with the live events socket open hears a projectChanged for that ticket, with ids only. | [`a worker claiming, acknowledging, attaching to and completing a ticket pushes a projectChanged to a person on the live socket`](../../../packages/server/tests/worker-live-events-1278.test.ts) |
 | [MUS-SPEC-13-1258A](13-muster-server.md#mus-spec-13-1258a) | Settings › Server: an administrator can run a readiness check that reports runtime, storage, owner, HTTPS, audit log, tool rules, channels, workers and backups, each as ok, warn or fail with a plain sentence. | [`Readiness: an administrator gets one ok, warn or fail line for runtime, storage, owner, HTTPS, audit log, tool rules, channels, workers and backups`](../../../packages/server/tests/readiness-1258.test.ts) |
 | [MUS-SPEC-13-1258B](13-muster-server.md#mus-spec-13-1258b) | Members and viewers cannot run the readiness check. | [`Readiness: members and viewers are refused`](../../../packages/server/tests/readiness-1258.test.ts) |
@@ -4926,6 +4934,94 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Environment: The renderer DOM suite (esbuild, linkedom), stubbed bridge.
 - Known gaps: Rendered with linkedom, not a real browser.
 - Evidence: local; cd packages/agent-app && esbuild tests/policy-replay-1440-dom.tsx then MUSTER_DEVICE_PLATFORM=darwin node dist/tests/policy-replay-1440-dom/policy-replay-1440-dom.mjs (macOS 27.2); exit 0; 1 passed, 0 failed, 0 skipped; commit 68ef092be215ddb69549a36ad48e1d1c8cd29730
+
+<a id="mus-spec-13-1450a"></a>
+#### MUS-SPEC-13-1450A: A worker's location is set when it is created, stored and listed, and the migration reads every existing worker as an office computer and every existing project as hybrid
+
+- Precondition: A hosted project on a throwaway PostgreSQL cluster.
+- Action: Create one worker with no location, one with `location: 'local'`, one with `location: 'cloud'` and one with `location: 'moon'`; list the workers; drop the new columns to stand for a database from before this change, put rows back and run the schema again.
+- Expected result: The first two are `local`, the third `cloud`, the fourth is refused with 400 and nothing is created; `server.workers.list` and `project.work` capacity carry each worker's location; after the schema runs on the old-shape tables every worker is `local` and every project's route is `hybrid`, and running it again changes nothing.
+- Test: `packages/server/tests/hosted-routing-1450.test.ts::A worker's location is set when it is created, stored and listed, and the migration reads every existing worker as an office computer and every existing project as hybrid`
+- Environment: Real RPC dispatch and a throwaway PostgreSQL cluster.
+- Known gaps: The command-line flag and list column are covered by MUS-SPEC-13-1450H.
+- Evidence: local; cd packages/server && PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/hosted-routing-1450.test.ts (throwaway PostgreSQL 14 cluster, two real worker processes, macOS 27.2); exit 0; 5 passed, 0 failed, 0 skipped; commit f58293de9c62da5e8fc95ed59a9afcdaa19b5a19
+
+<a id="mus-spec-13-1450b"></a>
+#### MUS-SPEC-13-1450B: A local-only project never goes to a cloud computer: while no office computer is online its tickets wait and the dashboard says why, and an office computer then runs them all
+
+- Precondition: A local-only project with one office worker and one cloud worker, each run as its own real worker process; one ticket owned by each.
+- Action: Start the cloud worker process alone and let it go idle; read the dashboard; then start the office worker process.
+- Expected result: The cloud process runs nothing and no lease is ever held by it; the capacity says `waitingFor: local-machine`; the office process runs both tickets (the cloud worker's one too), and that ticket's activity says "moved to an office computer: this project stays on local machines". Asking to claim as the cloud worker returns idle.
+- Test: `packages/server/tests/hosted-routing-1450.test.ts::A local-only project never goes to a cloud computer: while no office computer is online its tickets wait and the dashboard says why, and an office computer then runs them all`
+- Environment: Real RPC dispatch, the real worker gateway, two real worker processes (fake executor) and a throwaway PostgreSQL cluster.
+- Known gaps: The executor is the fake one; nothing runs a model.
+- Evidence: local; cd packages/server && PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/hosted-routing-1450.test.ts (throwaway PostgreSQL 14 cluster, two real worker processes, macOS 27.2); exit 0; 5 passed, 0 failed, 0 skipped; commit f58293de9c62da5e8fc95ed59a9afcdaa19b5a19
+
+<a id="mus-spec-13-1450c"></a>
+#### MUS-SPEC-13-1450C: A cloud-only project never goes to an office computer: the office computer claims nothing and a cloud computer runs every ticket, its own and the office computer's
+
+- Precondition: A cloud-only project with one office worker and one cloud worker as real processes; one ticket owned by each.
+- Action: Start the office worker process alone, then the cloud worker process.
+- Expected result: The office process runs nothing; the cloud process runs both and the office computer's ticket says "moved to the cloud: this project runs on cloud computers only". Asking to claim as the office worker returns idle.
+- Test: `packages/server/tests/hosted-routing-1450.test.ts::A cloud-only project never goes to an office computer: the office computer claims nothing and a cloud computer runs every ticket, its own and the office computer's`
+- Environment: Real RPC dispatch, the real worker gateway, two real worker processes and a throwaway PostgreSQL cluster.
+- Known gaps: The executor is the fake one.
+- Evidence: local; cd packages/server && PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/hosted-routing-1450.test.ts (throwaway PostgreSQL 14 cluster, two real worker processes, macOS 27.2); exit 0; 5 passed, 0 failed, 0 skipped; commit f58293de9c62da5e8fc95ed59a9afcdaa19b5a19
+
+<a id="mus-spec-13-1450d"></a>
+#### MUS-SPEC-13-1450D: A hybrid project prefers office computers: while one is online the cloud computer claims nothing, and once it stops the cloud computer takes over with a receipt that says it moved to the cloud because no office computer was online
+
+- Precondition: A hybrid project with one office worker and one cloud worker as real processes; tickets owned by the office worker.
+- Action: Run the office process (it finishes its tickets and stops); add one more ticket for it; start the cloud process at once; wait out the liveness window (30 seconds since the office computer was last seen); start the cloud process again.
+- Expected result: While the office computer is online the office process runs every ticket and the cloud process runs none; once the office computer has not been seen for 30 seconds the cloud process runs the new ticket and the activity says "<cloud worker> claimed <title>: moved to the cloud: no office computer online"; the ticket keeps its owner, and the completion and its cost are recorded for the cloud worker.
+- Test: `packages/server/tests/hosted-routing-1450.test.ts::A hybrid project prefers office computers: while one is online the cloud computer claims nothing, and once it stops the cloud computer takes over with a receipt that says it moved to the cloud because no office computer was online`
+- Environment: Real RPC dispatch, the real worker gateway, two real worker processes, a real 30-second wait and a throwaway PostgreSQL cluster.
+- Known gaps: Liveness is the server's last-seen time (updated at most every 10 seconds per worker), not a network probe.
+- Evidence: local; cd packages/server && PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/hosted-routing-1450.test.ts (throwaway PostgreSQL 14 cluster, two real worker processes, macOS 27.2); exit 0; 5 passed, 0 failed, 0 skipped; commit f58293de9c62da5e8fc95ed59a9afcdaa19b5a19
+
+<a id="mus-spec-13-1450e"></a>
+#### MUS-SPEC-13-1450E: Only the project owner or an administrator sets where a project runs, from a person's session; the change is audited, shown once in the activity and the same request is not applied twice
+
+- Precondition: A hosted project with an editor, a viewer and a worker.
+- Action: Set the route as an editor, a viewer, a member with no grant and a worker; then as a member who owns the project set office computers only twice with one request id; as the administrator set cloud-only; send an unknown route.
+- Expected result: The editor, viewer and member are refused with 403 and the worker is refused; an unknown route is 400; the owner's change is saved once (the replay reports `changed: false` and adds no line), the administrator's too; the audit log has `project.work.route` with the route; the activity has one line per change, for example "Where work runs set by lena: office computers only"; the dashboard capacity reports the route.
+- Test: `packages/server/tests/hosted-routing-1450.test.ts::Only the project owner or an administrator sets where a project runs, from a person's session; the change is audited, shown once in the activity and the same request is not applied twice`
+- Environment: Real RPC dispatch and a throwaway PostgreSQL cluster.
+- Known gaps: None beyond the scratch cluster.
+- Evidence: local; cd packages/server && PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/hosted-routing-1450.test.ts (throwaway PostgreSQL 14 cluster, two real worker processes, macOS 27.2); exit 0; 5 passed, 0 failed, 0 skipped; commit f58293de9c62da5e8fc95ed59a9afcdaa19b5a19
+
+<a id="mus-spec-13-1450f"></a>
+#### MUS-SPEC-13-1450F: Project settings offers Where work runs for a hosted project only to someone who may change it, and the dashboard says a local-only project is waiting for an office computer
+
+- Precondition: The project General settings field and the dashboard strip in the shared renderer with a stubbed bridge.
+- Action: Render the field with and without permission, change it; render the strip with `waitingFor: local-machine`.
+- Expected result: With permission a select offers the three routes and changing it sends one `project.tasks.route` with the project id, the route and a request id; without permission the route is shown as text and nothing can be sent; the strip says "1 ticket waiting for an office computer (this project stays on local machines)".
+- Test: `packages/agent-app/tests/hosted-routing-1450-dom.tsx::Project settings offers Where work runs for a hosted project only to someone who may change it, and the dashboard says a local-only project is waiting for an office computer`
+- Environment: The renderer DOM suite (esbuild, linkedom), stubbed bridge.
+- Known gaps: Rendered with linkedom, not a real browser.
+- Evidence: local; cd packages/agent-app && esbuild tests/hosted-routing-1450-dom.tsx then MUSTER_DEVICE_PLATFORM=darwin node dist/tests/hosted-routing-1450-dom.mjs (macOS 27.2); exit 0; 2 passed, 0 failed, 0 skipped; commit f58293de9c62da5e8fc95ed59a9afcdaa19b5a19
+
+<a id="mus-spec-13-1450g"></a>
+#### MUS-SPEC-13-1450G: Settings › Server › Workers creates a worker as an office computer or a cloud computer and lists where each one runs
+
+- Precondition: Settings › Server › Workers in the shared renderer with a stubbed server bridge.
+- Action: Pick Cloud computer and create a worker; read the list.
+- Expected result: `server.workers.create` is sent with `location: 'cloud'` (an office computer is the default and is sent without a location, which the server reads as local); the list has a Runs on column reading Office computer or Cloud computer.
+- Test: `packages/agent-app/tests/hosted-routing-1450-dom.tsx::Settings › Server › Workers creates a worker as an office computer or a cloud computer and lists where each one runs`
+- Environment: The renderer DOM suite (esbuild, linkedom), stubbed bridge.
+- Known gaps: Rendered with linkedom, not a real browser.
+- Evidence: local; cd packages/agent-app && esbuild tests/hosted-routing-1450-dom.tsx then MUSTER_DEVICE_PLATFORM=darwin node dist/tests/hosted-routing-1450-dom.mjs (macOS 27.2); exit 0; 2 passed, 0 failed, 0 skipped; commit f58293de9c62da5e8fc95ed59a9afcdaa19b5a19
+
+<a id="mus-spec-13-1450h"></a>
+#### MUS-SPEC-13-1450H: The command line creates a worker with --location local or cloud, refuses any other place, and worker list shows a location column
+
+- Precondition: The server command line's argument parser.
+- Action: Build the create request from `worker create --name N --project P --location cloud`, from the same without `--location`, and from `--location moon`; render a worker list.
+- Expected result: The request carries `location: 'cloud'`; without the flag it carries none (the server defaults to an office computer); `moon` is a usage error naming local and cloud; the list table has a location column with each worker's value.
+- Test: `packages/server/tests/worker-cli-location-1450.test.ts::The command line creates a worker with --location local or cloud, refuses any other place, and worker list shows a location column`
+- Environment: Node, no server.
+- Known gaps: The request is not sent to a server here; 1450A covers what the server does with it.
+- Evidence: local; cd packages/server && node --experimental-transform-types --test tests/worker-cli-location-1450.test.ts (macOS 27.2); exit 0; 1 passed, 0 failed, 0 skipped; commit f58293de9c62da5e8fc95ed59a9afcdaa19b5a19
 
 <a id="mus-spec-13-1295a"></a>
 #### MUS-SPEC-13-1295A: A control that is off for a person's role has one plain sentence saying what is missing and who can help, and a control that is on has none

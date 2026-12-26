@@ -6,6 +6,7 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 ## Unreleased
 
 - The phone app can cancel one ticket on a shared project, after a confirm, and restart a cancelled one, for the project's owner or an admin; a worker already on it is stopped and nothing more is charged.
+- Muster Server: each worker is an office computer or a cloud computer (`worker create --location`, Settings › Server › Workers), and each hosted project's owner chooses where its work runs: office computers only, office first with the cloud taking over when none is online (the receipt says so), or cloud computers only.
 - Muster Server: splitting a request now compares one agent, the team as written and an adaptive team, estimated from the project's own measured runs, and Settings › Server › Tool rules can replay a draft against recorded tool decisions before you save it.
 - Muster Server: a project owner or administrator can cancel one ticket from its page (a worker running it is stopped and charged nothing more) and restart it later, without pausing the rest of the project.
 - Muster Server: starting a server during a PostgreSQL backup no longer freezes it and the workers, and a request made while PostgreSQL is unreachable gets a retryable "try again" answer instead of an error naming the database socket.
