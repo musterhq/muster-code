@@ -6,8 +6,9 @@ import { isPerson, type Principal } from '../auth/accounts.ts';
 // Who may stop and start a project's work, what it cost against the budget, and the requests that arrived twice.
 //
 // A project's work is "running" unless a person paused it. Pausing stops workers claiming anything new (a ticket a worker already holds
-// finishes or its lease runs out; nothing is killed). Cancelling pauses, and moves every ticket that nothing holds to Cancelled; a ticket a worker is
-// working on is left to finish and the receipt says how many. Restarting moves the cancelled tickets back to To do and resumes. All four are
+// finishes or its lease runs out; nothing is killed). Cancelling pauses and moves every open ticket to Cancelled, including one a worker is working on:
+// that lease is fenced (closed and past its expiry), so the worker's next heartbeat, cost report or result is refused and costs nothing; the receipt
+// says how many were running. Restarting moves the cancelled tickets back to To do and resumes. All four are
 // owner commands (the project's owner, or an administrator of the server), are refused for workers and for anything but a person's session,
 // and each leaves one receipt row that shows in the project's activity. The same request id sent twice does nothing the second time.
 //
@@ -116,8 +117,12 @@ export async function runControl(db: PoolClient, scope: Scope, principal: Princi
       LEFT JOIN hosted_task_leases s ON s.org_id=l.org_id AND s.project_id=l.project_id AND s.task_id=l.task_id
       WHERE l.org_id=$1 AND l.project_id=$2 AND l.state IN ('todo','backlog','blocked') ORDER BY l.seq FOR UPDATE OF l`, scope)).rows;
     for (const r of rows) {
-      if (r.held) { inFlight++; continue; }
       const record = r.record as ProjectTaskView;
+      if (r.held) {
+        // Fence the run: the new revision already refuses its heartbeat and result; closing the lease also refuses a late cost report and frees the slot.
+        await db.query('UPDATE hosted_task_leases SET completed=true, expires_at=least(expires_at,clock_timestamp()) WHERE org_id=$1 AND project_id=$2 AND task_id=$3 AND NOT completed', [...scope, record.id]);
+        inFlight++;
+      }
       record.state = 'cancelled'; record.status = LEGACY_STATUS.cancelled; record.ready = false;
       await save(record, 'project.tasks.cancel', 'cancel', `${requestId}:${record.id}`);
       cancelled++;

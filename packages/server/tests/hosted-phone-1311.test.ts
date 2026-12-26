@@ -105,7 +105,7 @@ test('a phone sign-in decides as its person, and every other token, a viewer and
   await assert.rejects(vic.decideWorkspaceReview(f.projectId, ticket!.id, { decision: 'approve', note: 'x', freshness: 'x' }), refused(403, /access changed/));
 
   // Erin does a ticket of her own: her phone is not asked to approve it, and the server refuses it. The owner's phone may.
-  const web = await b.login('erin'), own = await b.ok(web, 'project.tasks.add', { projectId: f.projectId, title: 'Call the supplier', acceptance: 'Say what they said.', dependencies: [], requestId: uuid() });
+  const web = await b.login('erin'), own = await b.ok(web, 'project.tasks.add', { projectId: f.projectId, title: 'Call the supplier', acceptance: 'Say what they said.', dependencies: [], owner: { kind: 'user', id: (await b.server.store.userByName('erin'))!.id }, requestId: uuid() });
   let at = { projectId: f.projectId, id: own.id, revision: own.revision };
   const lease = await b.ok(web, 'project.tasks.dispatch', { ...at, action: 'claim', requestId: uuid() }); at = { ...at, revision: lease.task?.revision ?? lease.revision ?? at.revision };
   const ack = await b.ok(web, 'project.tasks.dispatch', { ...at, leaseId: lease.leaseId, action: 'ack', requestId: uuid() }); at = { ...at, revision: ack.task?.revision ?? ack.revision ?? at.revision };

@@ -68,11 +68,11 @@ export function receiptLine(r: FeedRow): string {
     case 'project.tasks.fanOut': return `Created from a request: ${r.title}`;
     case 'run.paused': return `Paused by ${r.person ?? 'the project owner'}: no new ticket starts; work a worker already holds finishes or its lease runs out`;
     case 'run.resumed': return `Resumed by ${r.person ?? 'the project owner'}: workers claim tickets again`;
-    case 'run.cancelled': return `Cancelled by ${r.person ?? 'the project owner'}: ${plural(Number(r.action ?? 0), 'open ticket')} stopped${Number(r.reason ?? 0) ? `; ${Number(r.reason)} already held by a worker ${Number(r.reason) === 1 ? 'is' : 'are'} left to finish` : ''}`;
+    case 'run.cancelled': return `Cancelled by ${r.person ?? 'the project owner'}: ${plural(Number(r.action ?? 0), 'open ticket')} stopped${Number(r.reason ?? 0) ? `, ${Number(r.reason)} of them while a worker was running ${Number(r.reason) === 1 ? 'it; anything it sends now is refused' : 'them; anything they send now is refused'}` : ''}`;
     case 'run.restarted': return `Restarted by ${r.person ?? 'the project owner'}: ${plural(Number(r.action ?? 0), 'cancelled ticket')} back on the board and workers claim again`;
     case 'request.duplicate': return `Duplicate request ignored: ${r.title ?? 'a ticket'} · same request ID as one already recorded${Number(r.action ?? 1) > 1 ? `, sent ${r.action} times` : ''} · $0 extra`;
     case 'lease.retried': return `Retried automatically (run ${r.action} of ${CRASH_RUNS_MAX}): ${r.worker ?? 'the worker'} stopped reporting; ${r.title}`;
-    case 'lease.expired': return `Lease expired: ${r.worker ?? 'the worker'} stopped reporting; it is retried automatically up to 3 attempts, then it needs a person: ${r.title}`;
+    case 'lease.expired': return `Worker lost, lease expired, completed work kept: ${r.worker ?? 'the worker'} stopped reporting; it is retried automatically up to 3 attempts, then it needs a person: ${r.title}`;
     default: return r.title;
   }
 }

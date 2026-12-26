@@ -96,7 +96,7 @@ test('PostgreSQL owns authenticated project task revisions', async t => {
     await grant('editor');
     const add = { projectId, title: 'Deliver', dependencies: [], acceptance: 'Tests', requestId: 'add' };
     const task = await call('project.tasks.add', add, member) as ProjectTaskView;
-    assert.deepEqual(task.owner, {kind:'user',id:editor.id});
+    assert.deepEqual(task.owner, {kind:'user',id:owner.id}, 'nobody named: the project lead gets it (13-1410A)');
     assert.deepEqual(await call('project.tasks.add', add, member), task);
     await assert.rejects(call('project.tasks.add', {...add, title: 'Changed'}, member), /request/i);
     const key = { projectId, id: task.id };
