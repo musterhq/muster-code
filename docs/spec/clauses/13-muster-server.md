@@ -4785,7 +4785,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/server/tests/hosted-ticket-cancel-1430.test.ts::Cancelling one ticket stops only that ticket: the project keeps running, the others are untouched, its dependants stay waiting and one line says who did it`
 - Environment: Real RPC dispatch, the real worker gateway and a throwaway PostgreSQL cluster.
 - Known gaps: None beyond the scratch cluster.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/server && PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/hosted-ticket-cancel-1430.test.ts (throwaway PostgreSQL 14 cluster, macOS 27.2); exit 0; 4 passed, 0 failed, 0 skipped; commit a75535978a5be5ec5dfe4e3140f7129465780dec
 
 <a id="mus-spec-13-1430b"></a>
 #### MUS-SPEC-13-1430B: Cancelling one ticket a worker is running fences its lease: late heartbeats, costs and results are refused, nothing is charged and the slot is freed
@@ -4796,7 +4796,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/server/tests/hosted-ticket-cancel-1430.test.ts::Cancelling one ticket a worker is running fences its lease: late heartbeats, costs and results are refused, nothing is charged and the slot is freed`
 - Environment: Real RPC dispatch, the real worker gateway and a throwaway PostgreSQL cluster.
 - Known gaps: The worker's own process is not killed; it stops when its next call is refused.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/server && PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/hosted-ticket-cancel-1430.test.ts (throwaway PostgreSQL 14 cluster, macOS 27.2); exit 0; 4 passed, 0 failed, 0 skipped; commit a75535978a5be5ec5dfe4e3140f7129465780dec
 
 <a id="mus-spec-13-1430c"></a>
 #### MUS-SPEC-13-1430C: Restarting one cancelled ticket puts it back on the board for a worker; restarting a ticket that is not cancelled, or cancelling one that is not open, is refused
@@ -4807,7 +4807,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/server/tests/hosted-ticket-cancel-1430.test.ts::Restarting one cancelled ticket puts it back on the board for a worker; restarting a ticket that is not cancelled, or cancelling one that is not open, is refused`
 - Environment: Real RPC dispatch, the real worker gateway and a throwaway PostgreSQL cluster.
 - Known gaps: None beyond the scratch cluster.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/server && PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/hosted-ticket-cancel-1430.test.ts (throwaway PostgreSQL 14 cluster, macOS 27.2); exit 0; 4 passed, 0 failed, 0 skipped; commit a75535978a5be5ec5dfe4e3140f7129465780dec
 
 <a id="mus-spec-13-1430d"></a>
 #### MUS-SPEC-13-1430D: Only the project owner or an administrator may cancel or restart one ticket, from a person's session, and the same request id twice changes nothing
@@ -4818,7 +4818,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/server/tests/hosted-ticket-cancel-1430.test.ts::Only the project owner or an administrator may cancel or restart one ticket, from a person's session, and the same request id twice changes nothing`
 - Environment: Real RPC dispatch, the real worker gateway and a throwaway PostgreSQL cluster.
 - Known gaps: None beyond the scratch cluster.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/server && PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/hosted-ticket-cancel-1430.test.ts (throwaway PostgreSQL 14 cluster, macOS 27.2); exit 0; 4 passed, 0 failed, 0 skipped; commit a75535978a5be5ec5dfe4e3140f7129465780dec
 
 <a id="mus-spec-13-1430e"></a>
 #### MUS-SPEC-13-1430E: On a hosted ticket, Cancel ticket asks once before it stops the work and Restart ticket brings a cancelled one back, and neither is offered to someone who may not use them
@@ -4829,7 +4829,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/agent-app/tests/hosted-ticket-cancel-1430-dom.tsx::On a hosted ticket, Cancel ticket asks once before it stops the work and Restart ticket brings a cancelled one back, and neither is offered to someone who may not use them`
 - Environment: The renderer DOM suite (esbuild, linkedom), stubbed bridge.
 - Known gaps: Rendered with linkedom, not a real browser.
-- Evidence: UNVERIFIED
+- Evidence: local; packages/agent-app esbuild split build of tests/hosted-ticket-cancel-1430-dom.tsx then node (linkedom, macOS 27.2); exit 0; 1 passed, 0 failed, 0 skipped; commit a75535978a5be5ec5dfe4e3140f7129465780dec
 
 <a id="mus-spec-13-1295a"></a>
 #### MUS-SPEC-13-1295A: A control that is off for a person's role has one plain sentence saying what is missing and who can help, and a control that is on has none
