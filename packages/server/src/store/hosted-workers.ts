@@ -9,13 +9,15 @@ import { hashSecret, newSecret, parseDuration } from '../auth/tokens.ts';
 import type { HostedTasks } from './hosted-tasks.ts';
 import { CRASH_RETRY_DUE_SQL, PER_PERSON_ACTIVE } from './task-leases.ts';
 import { claimGate } from './hosted-always-on.ts';
+import { LOCATIONS, ROUTE_ALLOWS_SQL, USABLE_SQL, type WorkerLocation } from './hosted-routing.ts';
 
 /**
  * Hosted execution workers (PostgreSQL task path only).
  *
  * A worker is NOT a person and NOT a session. It is an authenticated, expiring, revocable, tenant-bound credential whose only
  * power is the four lease operations (claim, ack, heartbeat, complete) on tasks in the projects it was scoped to when an
- * administrator created it, and only on tasks whose owner is the worker's own service account. The service account is a
+ * administrator created it, and only on tasks whose owner is the worker's own service account (or, when the project's route keeps a
+ * worker of the other kind off the project, that worker's tickets: see hosted-routing.ts). The service account is a
  * `users` row (authProvider 'worker', no password, no sessions, no API tokens) so ordinary assignment, roster and access
  * rules apply to it; the credential is what the server trusts. Caller-supplied names, loopback and internal-network origin
  * never grant anything: the only thing that does is a token whose SHA-256 is in `hosted_workers`.
@@ -85,10 +87,12 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 export interface WorkerView {
   id: string; name: string; status: 'active' | 'paused'; createdBy: string; serviceUserId: string; serviceUsername: string;
   projectIds: string[]; capabilities: string[]; prefix: string; maxActive: number; synthetic: boolean; sandbox: string | null;
+  /** An office computer (`local`, an approved machine) or a cloud computer. Set when the worker is created. */
+  location: WorkerLocation;
   createdAt: string; expiresAt: string; revokedAt: string | null; lastSeen: string | null;
 }
 const view = (r: Record<string, any>): WorkerView => ({ id: r.id, name: r.name, status: r.status, createdBy: r.created_by, serviceUserId: r.service_user_id,
-  serviceUsername: r.username, projectIds: r.project_ids, capabilities: r.capabilities, prefix: r.prefix, maxActive: r.max_active, synthetic: r.synthetic === true, sandbox: r.sandbox ?? null,
+  serviceUsername: r.username, projectIds: r.project_ids, capabilities: r.capabilities, prefix: r.prefix, maxActive: r.max_active, synthetic: r.synthetic === true, sandbox: r.sandbox ?? null, location: r.location === 'cloud' ? 'cloud' : 'local',
   createdAt: new Date(r.created_at).toISOString(), expiresAt: new Date(r.expires_at).toISOString(),
   revokedAt: r.revoked_at ? new Date(r.revoked_at).toISOString() : null, lastSeen: r.last_seen ? new Date(r.last_seen).toISOString() : null });
 const SELECT = `SELECT w.*,u.username FROM hosted_workers w JOIN users u ON u.id=w.service_user_id`;
@@ -112,8 +116,10 @@ export class HostedWorkers {
   }
 
   /** Admin only. The token is returned once; only its hash is stored. */
-  async create(actor: string, input: { name: unknown; projectIds: unknown; ttl?: unknown; maxActive?: unknown; synthetic?: unknown }) {
+  async create(actor: string, input: { name: unknown; projectIds: unknown; ttl?: unknown; maxActive?: unknown; synthetic?: unknown; location?: unknown }) {
     if (input.synthetic !== undefined && typeof input.synthetic !== 'boolean') bad('synthetic must be true or false.');
+    // Where it runs decides which projects' tickets it may claim (hosted-routing.ts). An office computer unless the administrator says cloud.
+    const location = input.location === undefined || input.location === null ? 'local' : (LOCATIONS as readonly unknown[]).includes(input.location) ? input.location as WorkerLocation : bad('location must be local (an office computer) or cloud.');
     const name = typeof input.name === 'string' ? input.name.trim() : '';
     if (!name || name.length > 80 || /[\0\n\r]/.test(name)) bad('A worker needs a name of up to 80 characters.');
     const projects = Array.isArray(input.projectIds) ? [...new Set(input.projectIds)] : [];
@@ -138,9 +144,9 @@ export class HostedWorkers {
       await db.query(`INSERT INTO users(id,username,display_name,email,password_hash,role,status,auth_provider,created_at,updated_at,last_login_at)
         VALUES($1,$2,$3,NULL,NULL,'member','active','worker',$4,$4,NULL)`, [randomUUID(), username, name, at]);
       const user = (await db.query('SELECT id FROM users WHERE username=$1', [username])).rows[0].id;
-      await db.query(`INSERT INTO hosted_workers(id,org_id,name,created_by,service_user_id,project_ids,capabilities,credential_hash,prefix,max_active,expires_at,synthetic)
-        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,clock_timestamp()+$11::bigint*interval '1 millisecond',$12)`,
-        [id, org, name, actor, user, projects, [...WORKER_CAPABILITIES], hashSecret(token), token.slice(0, 11), maxActive, ttl, input.synthetic === true]);
+      await db.query(`INSERT INTO hosted_workers(id,org_id,name,created_by,service_user_id,project_ids,capabilities,credential_hash,prefix,max_active,expires_at,synthetic,location)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,clock_timestamp()+$11::bigint*interval '1 millisecond',$12,$13)`,
+        [id, org, name, actor, user, projects, [...WORKER_CAPABILITIES], hashSecret(token), token.slice(0, 11), maxActive, ttl, input.synthetic === true, location]);
       return (await db.query(`${SELECT} WHERE w.id=$1`, [id])).rows[0];
     });
     return { token, worker: view(row) };
@@ -284,7 +290,7 @@ export class HostedWorkers {
     const w = principal.worker!.id;
     const request = typeof input.requestId === 'string' && UUID.test(input.requestId) ? input.requestId : bad('requestId must be a UUID.');
     // A lease that expired is no longer being worked, so it does not use up the worker's own slots; the ticket waits for a person (needs input).
-    const mine = await this.pool.query(`SELECT w.org_id,w.project_ids,w.max_active,w.status,
+    const mine = await this.pool.query(`SELECT w.org_id,w.project_ids,w.max_active,w.status,w.location,
       (SELECT count(*)::int FROM hosted_task_leases l WHERE l.credential=$2 AND NOT l.completed AND l.expires_at>clock_timestamp()) AS active
       FROM hosted_workers w JOIN users u ON u.id=w.service_user_id WHERE w.id=$1 AND w.revoked_at IS NULL AND w.expires_at>clock_timestamp() AND u.status='active'`, [w, `worker:${w}`]);
     const me = mine.rows[0];
@@ -309,10 +315,15 @@ export class HostedWorkers {
     if (me.active >= me.max_active) return { phase: 'idle', reason: 'worker-quota', retryAfterMs: 2000 };
     const candidates = (await this.pool.query(`
       SELECT c.project_id,c.task_id,c.revision FROM unnest($2::text[]) AS p(project_id)
+      -- The project's route decides whether this worker may claim there at all, and whose tickets it may take: its own, and those of workers
+      -- of the other kind (the route keeps them off this project, or on a hybrid project no office computer is online). See hosted-routing.ts.
+      JOIN hosted_task_projects hp ON hp.org_id=$1 AND hp.project_id=p.project_id AND ${ROUTE_ALLOWS_SQL('$7::text', 'hp')}
+      CROSS JOIN LATERAL (SELECT array_append(ARRAY(SELECT o.service_user_id FROM hosted_workers o WHERE o.org_id=$1 AND o.location<>$7::text
+        AND ${USABLE_SQL('o', 'p.project_id')}), $3::text) AS ids) owners
       CROSS JOIN LATERAL (
         SELECT l.project_id,l.task_id,l.revision,l.priority,l.seq FROM hosted_task_latest l
         LEFT JOIN hosted_task_leases s ON s.org_id=l.org_id AND s.project_id=l.project_id AND s.task_id=l.task_id
-        WHERE l.org_id=$1 AND l.project_id=p.project_id AND l.state='todo' AND l.owner_id=$3
+        WHERE l.org_id=$1 AND l.project_id=p.project_id AND l.state='todo' AND l.owner_id=ANY(owners.ids)
           AND NOT EXISTS (SELECT 1 FROM hosted_task_projects hp WHERE hp.org_id=l.org_id AND hp.project_id=l.project_id AND ${NO_NEW_WORK_SQL('hp')})
           AND NOT EXISTS (SELECT 1 FROM unnest(l.deps) d WHERE NOT EXISTS (SELECT 1 FROM hosted_task_latest v
             WHERE v.org_id=l.org_id AND v.project_id=l.project_id AND v.task_id=d::uuid AND v.state='verified'))
@@ -323,7 +334,7 @@ export class HostedWorkers {
         ORDER BY l.priority,l.seq LIMIT $5) c
       ORDER BY (SELECT count(*) FROM hosted_task_leases a WHERE a.org_id=$1 AND a.project_id=p.project_id AND NOT a.completed),
         c.priority, md5(p.project_id||$6), c.seq LIMIT $5`,
-      [me.org_id, me.project_ids, principal.user.id, PER_PERSON_ACTIVE, CANDIDATES, request])).rows;
+      [me.org_id, me.project_ids, principal.user.id, PER_PERSON_ACTIVE, CANDIDATES, request, me.location])).rows;
     for (const c of candidates) {
       try {
         const lease = await this.tasks.run(c.project_id, principal, 'project.tasks.dispatch',

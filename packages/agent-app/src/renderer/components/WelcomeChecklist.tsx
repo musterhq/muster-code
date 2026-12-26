@@ -4,6 +4,7 @@ import {isWebHost} from '../webHost';
 import {openAppSettings, openProjectsScreen} from '../store';
 import {openProject} from '../projectFocus';
 import {requestNewProject} from '../projectIntent';
+import {requestProjectAction} from '../projectActionIntent';
 import {openHub, useHubRoute} from '../hubStore';
 import {useStoreSelector} from '../useStore';
 import {openNewChat} from '../newChatDraft';
@@ -25,8 +26,10 @@ function run(action: WelcomeAction, model: WelcomeModel): void {
     case 'workers': return settingsAt('server-workers');
     case 'connect-model': return openSetupGuide('connect', {addConnection: true});
     case 'new-project': return requestNewProject(openProjectsScreen);
-    case 'open-project': case 'add-member': return model.projectId ? openProject(model.projectId) : openProjectsScreen();
-    case 'new-task': if (model.projectId) openProject(model.projectId); else openProjectsScreen(); window.setTimeout(openNewTask, 400); return;
+    case 'open-project': return model.projectId ? openProject(model.projectId) : openProjectsScreen();
+    // The project page opens the form itself once it is on screen (projectActionIntent), so nothing here waits on a timer.
+    case 'add-member': return model.projectId ? requestProjectAction(model.projectId, 'add-member', () => openProject(model.projectId!)) : openProjectsScreen();
+    case 'new-task': return model.projectId ? requestProjectAction(model.projectId, 'new-task', () => openProject(model.projectId!)) : (openProjectsScreen(), openNewTask());
     case 'open-inbox': return openHub('inbox');
     case 'open-ticket': return model.ticketId ? openHub('task', model.ticketId) : openHub('tasks');
     case 'ask': focusComposer(); return;

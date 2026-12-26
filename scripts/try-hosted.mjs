@@ -84,7 +84,11 @@ const uuid = () => crypto.randomUUID();
 // ---------------------------------------------------------------------------------------------------------- build
 function ensureBuilt() {
   const dist = join(REPO, 'packages', 'server', 'dist', 'muster-server.cjs'), app = join(REPO, 'packages', 'agent-app');
-  const rebuild = has('--rebuild');
+  // A build is reused only when it was made from the same commit with no local edits; otherwise the demo would quietly serve old screens.
+  const stamp = join(REPO, 'packages', 'server', 'dist', '.try-hosted-source');
+  const source = (() => { try { const git = args => execFileSync('git', args, { cwd: REPO, encoding: 'utf8' }).trim(); return `${git(['rev-parse', 'HEAD'])}${git(['status', '--porcelain', '--', 'packages/agent-app/src', 'packages/server/src', 'packages/server/web']) ? '+dirty' : ''}`; } catch { return ''; } })();
+  const current = existsSync(stamp) ? readFileSync(stamp, 'utf8').trim() : '';
+  const rebuild = has('--rebuild') || !source || source.endsWith('+dirty') || current !== source;
   if (!rebuild && existsSync(dist) && existsSync(join(REPO, 'packages', 'server', 'dist', 'runtime', 'service.cjs'))) return;
   for (const pkg of ['agent-app', 'server']) if (!existsSync(join(REPO, 'packages', pkg, 'node_modules'))) {
     say(`Installing packages/${pkg} (first time only, a few minutes)...`);
@@ -93,6 +97,7 @@ function ensureBuilt() {
   say('Building the app and the server (about a minute)...');
   execFileSync('node', ['scripts/build.mjs'], { cwd: app, stdio: ['ignore', 'ignore', 'inherit'] });
   execFileSync('node', ['scripts/build.mjs'], { cwd: join(REPO, 'packages', 'server'), stdio: ['ignore', 'ignore', 'inherit'] });
+  if (source) writeFileSync(stamp, `${source}\n`);
 }
 
 // ----------------------------------------------------------------------------------------------- the demo command
@@ -128,11 +133,38 @@ function lanAddress() {
   for (const list of Object.values(networkInterfaces())) for (const i of list ?? []) if (i.family === 'IPv4' && !i.internal) return i.address;
   return null;
 }
+const WORKER_TOKEN_FILE = join(HOME_DIR, 'worker', 'token');
+
+function startWorker(state) {
+  const demoDir = join(HOME_DIR, 'demo'), workerLog = openSync(join(HOME_DIR, 'worker.log'), 'a');
+  const token = readFileSync(WORKER_TOKEN_FILE, 'utf8').trim();
+  const worker = spawn(BIN, ['worker', 'run', '--server', state.serverUrl, '--command', join(demoDir, 'demo-command.sh'), '--state-dir', join(HOME_DIR, 'worker'), '--lanes', '2', '--read-path', demoDir, '--sandbox', 'auto'],
+    { detached: true, stdio: ['ignore', workerLog, workerLog], env: cleanEnv(state, { MUSTER_WORKER_TOKEN: token }) });
+  worker.unref(); closeSync(workerLog);
+  return worker.pid;
+}
+
+/** Start a stopped demo again with everything it had: the same database, people, tickets, logins and worker. */
+async function resume(state) {
+  if (!existsSync(WORKER_TOKEN_FILE)) fail('This demo was made by an older version of this script and cannot be started again. Start over with: scripts/try-hosted.sh reset && scripts/try-hosted.sh up');
+  ensureBuilt();
+  const lan = has('--lan'), lanIp = lan ? lanAddress() : null;
+  if (lan && !lanIp) fail('--lan needs a network address and this Mac has none.');
+  const pgDir = join(HOME_DIR, 'pg'), sock = join(pgDir, 'sock'), pgEnv = { PATH: PATH_WITH_PG, LC_ALL: 'C', HOME: join(HOME_DIR, 'home') };
+  if (!existsSync(join(state.pgData, 'postmaster.pid'))) execFileSync('pg_ctl', ['-D', state.pgData, '-l', join(pgDir, 'postgres.log'), '-o', `-h '' -k ${sock}`, '-w', 'start'], { env: pgEnv, stdio: 'ignore' });
+  const bind = lan ? ['--host', '0.0.0.0', '--allowed-host', lanIp, '--allowed-host', '127.0.0.1', '--allowed-host', 'localhost'] : [];
+  const started = await serverOk(state, ['start', '--detach', ...bind], { json: true });
+  state.serverPid = started.json.pid; state.serverUrl = started.json.url; state.lan = lan; writeState(state);
+  state.workerPid = startWorker(state); writeState(state);
+  say(`The demo is running again at ${state.serverUrl}${lan ? `   (phone on the same Wi-Fi: http://${lanIp}:${state.port})` : ''}, with its tickets and logins as you left them.`);
+  say(`Logins: ${CREDS_FILE}     Stop: scripts/try-hosted.sh stop     Start over: scripts/try-hosted.sh reset`);
+}
+
 async function up() {
   if (!existsSync(BIN)) fail(`${BIN} is missing. Run this from a Muster checkout.`);
   const old = readState();
   if (old && old.serverPid && alive(old.serverPid) && commandOf(old.serverPid).includes('muster-server')) fail(`The demo is already running at ${old.serverUrl}. Use "status", "stop" or "reset".`);
-  if (old?.projectId) fail('A demo was already set up here and is stopped. Start over with: scripts/try-hosted.sh reset && scripts/try-hosted.sh up');
+  if (old?.projectId) return resume(old);
   if (existsSync(HOME_DIR) && !existsSync(MARKER) && existsSync(join(HOME_DIR, 'server'))) fail(`${HOME_DIR} exists but is not a demo folder this script made. Move it away or set TRY_HOSTED_HOME.`);
   if (!existsSync(join(PG_BIN, 'initdb'))) fail(`PostgreSQL 14 is not at ${PG_BIN}. Install it (brew install postgresql@14) or set PG_BIN to its bin folder.`);
   ensureBuilt();
@@ -186,6 +218,7 @@ async function up() {
   const worker = spawn(BIN, ['worker', 'run', '--server', base, '--command', command, '--state-dir', join(HOME_DIR, 'worker'), '--lanes', '2', '--read-path', demoDir, '--sandbox', 'auto'],
     { detached: true, stdio: ['ignore', workerLog, workerLog], env: cleanEnv(state, { MUSTER_WORKER_TOKEN: workerToken }) });
   worker.unref(); closeSync(workerLog);
+  writeFileSync(WORKER_TOKEN_FILE, `${workerToken}\n`, { mode: 0o600 });
   state.workerPid = worker.pid; state.workerId = made.json.worker.id; writeState(state);
   say(`Worker started (pid ${worker.pid}).`);
 

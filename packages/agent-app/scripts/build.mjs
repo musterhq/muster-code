@@ -116,6 +116,8 @@ const builds = [
   { ...common, entryPoints: [src('main', 'agent-tools', 'computer-mcp.ts')], outfile: dist('main', 'computer-mcp.cjs'), platform: 'node', format: 'cjs', target: 'node22' },
   // #911: git's credential helper and the `gh` wrapper that agent shells and the terminal run (Electron as Node, one short process per call).
   { ...common, entryPoints: [src('runtime', 'git-shell-cli.ts')], outfile: dist('runtime', 'git-shell.cjs'), platform: 'node', format: 'cjs', target: 'node22' },
+  // Parses one spreadsheet in its own process (src/runtime/workbook-preview.ts).
+  { ...common, entryPoints: [src('runtime', 'workbook-reader-cli.ts')], outfile: dist('runtime', 'workbook-reader.cjs'), platform: 'node', format: 'cjs', target: 'node22' },
   {
     ...common,
     entryPoints: [src('preload', 'index.ts')],

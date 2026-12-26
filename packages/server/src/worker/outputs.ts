@@ -56,7 +56,9 @@ export async function scanOutputs(workDir: string): Promise<Scan> {
 }
 
 export const size = (n: number) => n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
-/** The evidence lines that say what was handed in and what was not. Deterministic from the scan, so a replayed hand-in sends the same words. */
+/** What `outputNotes` can take up of a result's evidence: two lines of at most 2,000 characters, up to four bytes each. */
+export const OUTPUT_NOTES = { entries: 2, bytes: 16_000 };
+/** The evidence lines that say what the server took and what it did not. `files` are the ones it took (or recorded as too large). */
 export function outputNotes(scan: Scan): string[] {
   const out: string[] = [];
   const sent = scan.files.filter(f => !f.tooLarge), big = scan.files.filter(f => f.tooLarge);

@@ -1,4 +1,9 @@
 .file-dialog.artifact-viewer { width:min(820px,calc(100vw - 40px)); max-height:calc(100vh - 80px); display:flex; flex-direction:column; }
+.file-dialog.artifact-viewer:has(> .pdf-file, > .workbook-file) { width:min(1080px,calc(100vw - 40px)); height:calc(100vh - 80px); }
+/* The readers bring their own toolbars; the dialog's form styles are for its own fields. */
+.file-dialog.artifact-viewer :is(.pdf-file, .workbook-file) label { display:inline-flex; align-items:center; gap:6px; font-size:inherit; white-space:nowrap; }
+.file-dialog.artifact-viewer .workbook-find { display:flex; gap:3px; }
+@media (max-width:600px) { .artifact-viewer .pdf-scroll { padding:12px 12px 24px; } .artifact-viewer .workbook-pages { flex-wrap:wrap; } }
 .artifact-viewer-title { display:flex; align-items:center; gap:7px; min-width:0; font-size:var(--fs-13); font-weight:600; margin:0; }
 .artifact-viewer-title span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-family:var(--mono); font-weight:500; }
 .artifact-viewer-close { border:0; background:transparent; color:var(--text-faint); padding:4px; border-radius:var(--radius-6); cursor:pointer; }

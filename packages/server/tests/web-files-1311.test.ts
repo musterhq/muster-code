@@ -5,6 +5,8 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
+// @ts-expect-error the app package owns this library and its types
+import ExcelJS from '../../agent-app/node_modules/exceljs/excel.js';
 import { leadServer, type Who } from './lead-harness.ts';
 import { skip } from './worker-harness.ts';
 
@@ -55,7 +57,6 @@ test('In the web app a person who decides on a ticket opens, saves and removes t
   const web = page(b.url, reviewer), preview = async (name: string) => web.invoke('paperclip.output.preview', { path: (await web.invoke('paperclip.file.fetch', file(name))).path });
   const log = await preview('long.log'); assert.deepEqual([log.kind, log.text.length, log.truncated], ['text', 2 * 1024 * 1024, true]);
   assert.equal((await preview('screen.png')).dataUrl, `data:image/png;base64,${PNG.toString('base64')}`);
-  assert.equal((await preview('report.pdf')).kind, 'binary', 'a type the page cannot show is offered as a download');
   const saved = await web.invoke('paperclip.file.save', file('screen.png')); assert.deepEqual([saved.saved, saved.fileName], [true, 'screen.png']);
   await new Promise(done => setTimeout(done, 20));
   assert.deepEqual(web.saved.map(x => [x.name, sha(x.bytes)]), [['screen.png', sha(PNG)]]);
@@ -70,4 +71,34 @@ test('In the web app a person who decides on a ticket opens, saves and removes t
   const trail = (await b.db.query("SELECT actor,count(*)::int n FROM audit WHERE action='output.downloaded' GROUP BY actor")).rows as { actor: string; n: number }[];
   assert.deepEqual(new Map(trail.map(r => [r.actor, r.n])).get(`user:${reader.id}`), 1);
   assert.equal(trail.some(r => r.actor === `user:${stranger.id}`), false);
+});
+
+// Spec: MUS-SPEC-13-1311Y (docs/spec/clauses/13-muster-server.md#mus-spec-13-1311y)
+test('In the web app a spreadsheet and a PDF an agent handed in are readable in place by the people of the project and by nobody else', async t => {
+  if (skip(t)) return;
+  const b = await leadServer(t), projectId = await b.project('Payables'), clerk = await b.worker(projectId, 'clerk');
+  await b.ok(b.owner, 'project.tasks.add', { projectId, title: 'Read INV-900', acceptance: '', dependencies: [], owner: { kind: 'user', id: clerk.id }, requestId: 'add-1' });
+  const book = new ExcelJS.Workbook(), sheet = book.addWorksheet('INV-900'); sheet.addRow(['Received', 46]); sheet.getCell('A2').value = 'Total'; sheet.getCell('B2').value = { formula: 'B1*100', result: 4600 };
+  const xlsx = Buffer.from(await book.xlsx.writeBuffer() as ArrayBuffer), pdf = Buffer.from('%PDF-1.4\n%%EOF\n'), broken = Buffer.from('PK\u0003\u0004 not a workbook');
+  await b.runWorker(clerk, job => {
+    const out = join(job.workDir, 'outputs'); mkdirSync(out, { recursive: true });
+    for (const [name, bytes] of [['invoice.xlsx', xlsx], ['invoice.pdf', pdf], ['broken.xlsx', broken], ['letter.docx', Buffer.concat([broken, Buffer.from('letter')])]] as const) writeFileSync(join(out, name), bytes);
+    return { ok: true, entries: ['Update: ready.'], usage: { provider: 'fake', model: 'fake-model', inputTokens: 1, outputTokens: 1, costUsd: 0.01, durationMs: 1, synthetic: true } };
+  });
+  const rows = (await b.db.query('SELECT id,name,sha256 FROM hosted_task_outputs')).rows as { id: string; name: string; sha256: string }[], id = (name: string) => rows.find(r => r.name === name)!.id;
+  const reader = await b.person('reader', projectId, 'viewer'), stranger = await b.person('stranger'), web = page(b.url, reader);
+  const preview = async (name: string) => web.invoke('paperclip.output.preview', { path: (await web.invoke('paperclip.file.fetch', { id: id(name) })).path });
+
+  const table = await preview('invoice.xlsx');
+  assert.equal(table.kind, 'workbook', table.reason); assert.equal(table.workbook.revision, sha(xlsx));
+  assert.deepEqual([table.workbook.sheets[0].name, table.workbook.sheets[0].rows, table.workbook.sheets[0].formulas.B2], ['INV-900', [['Received', '46'], ['Total', '4600']], 'B1*100']);
+  const pages = await preview('invoice.pdf'); assert.equal(pages.kind, 'document'); assert.deepEqual(Buffer.from(pages.document.base64, 'base64'), pdf); assert.equal(pages.document.revision, sha(pdf));
+  const bad = await preview('broken.xlsx'); assert.equal(bad.kind, 'binary'); assert.match(bad.reason, /Invalid XLSX/);
+  assert.deepEqual([(await preview('letter.docx')).kind, (await preview('letter.docx')).reason], ['binary', undefined]);
+
+  // The rows are behind the same rule as the file itself, and leave the same trail.
+  await assert.rejects(page(b.url, stranger).invoke('server.output.workbook', { id: id('invoice.xlsx') }), /not found/i);
+  await assert.rejects(web.invoke('server.output.workbook', { id: id('invoice.pdf') }), /not a spreadsheet/);
+  const trail = (await b.db.query("SELECT actor,target FROM audit WHERE action='output.previewed'")).rows as { actor: string; target: string }[];
+  assert.deepEqual(new Set(trail.map(r => r.target)), new Set([`output:${id('invoice.xlsx')}`, `output:${id('broken.xlsx')}`])); assert.ok(trail.every(r => r.actor === `user:${reader.id}`));
 });

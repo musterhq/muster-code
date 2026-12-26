@@ -1,11 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import type { HostedCapacity, ProjectTaskView, RunControlResult, TaskOwner, TaskState } from '../../shared/domains/projects-protocol';
+import type { HostedCapacity, ProjectRoute, ProjectTaskView, RunControlResult, TaskOwner, TaskState } from '../../shared/domains/projects-protocol';
 import { keyPrefixOf } from '../../shared/domains/project-team-protocol';
 import { formatUsd } from '../../shared/model-catalog';
+import { comparePlans, MIN_HISTORY, parseSplitLines, stageSizes } from '../../shared/plan-compare.ts';
 import { runFailure } from '../../shared/run-result.ts';
 import { invoke } from '../bridge';
 import { StateChip } from './HubParts';
 import { relativeTime, type ProjectWork } from './ProjectTasks';
+import { formatDuration } from './turnStatusModel';
 
 /**
  * A project whose tickets are stored on the server and run by workers: how far along it is, how many worker slots are in use, what it
@@ -38,7 +40,7 @@ export function whyWaiting(task: ProjectTaskView, tasks: ProjectTaskView[], capa
   const label = (d: ProjectTaskView) => `${keyOf(d) ?? d.title}${keyOf(d) ? ` ${d.title}` : ''} (${LABEL[d.state].toLowerCase()})`;
   if (task.state === 'todo' || task.state === 'backlog' || task.state === 'blocked') for (const d of open) reasons.push(`Blocked on ${label(d)}`);
   const lost = capacity.lost.find(l => l.taskId === task.id);
-  if (lost) reasons.push(`${lost.worker ?? 'The worker'} stopped reporting; it is retried automatically up to 3 attempts, then it needs a person`);
+  if (lost) reasons.push(`Worker lost, lease expired, completed work kept. ${lost.worker ?? 'The worker'} stopped reporting; it is retried automatically up to 3 attempts, then it needs a person`);
   const broke = failedRun(task);
   if (broke) reasons.push(`Did not finish: ${broke} Open the ticket and choose Try again.`);
   const mine = capacity.workers.some(w => w.serviceUserId === task.owner.id);
@@ -97,7 +99,7 @@ const newId = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.r
 const SAID: Record<'pause' | 'resume' | 'cancel' | 'restart', (r: RunControlResult) => string> = {
   pause: r => r.changed ? 'Paused. No new ticket starts; work a worker already holds finishes or its lease runs out.' : 'Already paused.',
   resume: r => r.changed ? 'Resumed. Workers claim tickets again.' : 'Already working.',
-  cancel: r => r.changed ? `Cancelled ${plural(r.cancelled, 'open ticket')}${r.inFlight ? `; ${plural(r.inFlight, 'ticket')} already held by a worker ${r.inFlight === 1 ? 'is' : 'are'} left to finish` : ''}.` : 'Nothing open to cancel.',
+  cancel: r => r.changed ? `Cancelled ${plural(r.cancelled, 'open ticket')}${r.inFlight ? `, ${r.inFlight} of them while a worker was running ${r.inFlight === 1 ? 'it; anything it sends now is refused' : 'them; anything they send now is refused'}` : ''}.` : 'Nothing open to cancel.',
   restart: r => r.changed ? `Restarted: ${plural(r.restarted, 'cancelled ticket')} back on the board.` : 'Nothing cancelled to restart.',
 };
 
@@ -125,6 +127,25 @@ export function RunControls({ work, projectId, onChanged }: { work: ProjectWork 
     {said && <span className="ws-faint hw-said" role="status">{said}</span>}
     {error && <span className="field-error" role="alert">{error}</span>}
   </div>;
+}
+
+const ROUTE_LABEL: Record<ProjectRoute, string> = { 'local-only': 'Office computers only', hybrid: 'Office computers first, then the cloud', 'cloud-only': 'Cloud computers only' };
+
+/** Project settings › General, hosted projects only: where the project's work runs. A choice for its owner or an administrator; plain text for everyone else. */
+export function RouteField({ projectId, capacity, onChanged }: { projectId: string; capacity: HostedCapacity; onChanged: () => void }): React.ReactElement {
+  const route = capacity.route ?? 'hybrid', [busy, setBusy] = useState(false), [error, setError] = useState('');
+  const choose = async (next: ProjectRoute) => {
+    if (next === route) return;
+    setBusy(true); setError('');
+    try { await invoke('project.tasks.route', { projectId, requestId: newId(), route: next }); onChanged(); }
+    catch (e) { setError(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
+  };
+  return <div><dt>Where work runs</dt><dd>{capacity.you?.canControl
+    ? <span className="pp-inline-form"><select className="ws-select" aria-label="Where work runs" value={route} disabled={busy} onChange={e => void choose(e.target.value as ProjectRoute)}>
+        {(Object.keys(ROUTE_LABEL) as ProjectRoute[]).map(r => <option key={r} value={r}>{ROUTE_LABEL[r]}</option>)}</select>
+      <span className="ws-faint">{route === 'local-only' ? 'Only office computers pick up its tickets.' : route === 'cloud-only' ? 'Only cloud computers pick up its tickets.' : 'A cloud computer picks up tickets only while no office computer is online.'}</span></span>
+    : <>{ROUTE_LABEL[route]} <span className="ws-faint">(the project owner or an administrator can change this)</span></>}
+    {error && <span className="field-error" role="alert">{error}</span>}</dd></div>;
 }
 
 /** Overall progress, the stage each ticket belongs to and whether work is going on, paused or stopped by the budget. */
@@ -200,9 +221,11 @@ export function HostedWorkStrip({ work, projectId, name, onShowTasks, onChanged 
   const limit = c.budget ? c.budget.limitUsd : budgetUsd, o = c.outcome;
   const lines: { tone: 'ok' | 'warn' | 'accent'; label?: string; text: string }[] = [
     ...c.running.map(r => ({ tone: 'accent' as const, text: r.accepted ? `${r.worker ?? 'A worker'} is working on ${r.title}` : `${r.worker ?? 'A worker'} claimed ${r.title} and has not accepted it yet` })),
-    ...c.lost.map(l => ({ tone: 'warn' as const, text: `${l.worker ?? 'A worker'} stopped reporting on ${l.title}, ${relativeTime(l.expiredAt)}; it is retried automatically up to 3 attempts, then it needs a person` })),
+    ...c.lost.map(l => ({ tone: 'warn' as const, text: `Worker lost, lease expired, completed work kept. ${l.worker ?? 'A worker'} stopped reporting on ${l.title}, ${relativeTime(l.expiredAt)}; it is retried automatically up to 3 attempts, then it needs a person` })),
   ];
   if (c.waiting) lines.push({ tone: 'warn', text: c.waitingFor === 'capacity' ? `${plural(c.waiting, 'ticket')} waiting for capacity: ${c.inUse} of ${c.limit} worker slots are in use`
+    : c.waitingFor === 'local-machine' ? `${plural(c.waiting, 'ticket')} waiting for an office computer (this project stays on local machines)`
+    : c.waitingFor === 'cloud-machine' ? `${plural(c.waiting, 'ticket')} waiting for a cloud computer (this project runs on cloud computers only)`
     : c.waitingFor === 'no-worker' ? `${plural(c.waiting, 'ticket')} ready, but no worker is active on this project`
     : c.waitingFor === 'budget' ? `${plural(c.waiting, 'ticket')} ready; the monthly budget is reached`
     : c.waitingFor === 'paused' ? `${plural(c.waiting, 'ticket')} ready; the project is paused` : `${plural(c.waiting, 'ticket')} ready for the next free worker` });
@@ -215,7 +238,7 @@ export function HostedWorkStrip({ work, projectId, name, onShowTasks, onChanged 
     <div className="hw-tiles">
       <Tile label="Verified" value={`${verified} of ${tasks.length}`} hint={tasks.length ? `${Math.round(100 * verified / tasks.length)}% done` : 'no tickets yet'}/>
       <Tile label="Worker slots" value={c.limit ? `${c.inUse} of ${c.limit} in use` : 'None active'}
-        hint={c.workers.length ? plural(c.workers.filter(w => !w.paused).length, 'active worker') + (c.workers.some(w => w.paused) ? `, ${c.workers.filter(w => w.paused).length} paused` : '') : 'no worker on this project'}/>
+        hint={c.workers.length ? plural(c.workers.filter(w => !w.paused).length, 'active worker') + (c.workers.some(w => w.paused) ? `, ${c.workers.filter(w => w.paused).length} paused` : '') + (!c.limit && c.workers.some(w => !w.paused) && c.route && c.route !== 'hybrid' ? `, none on ${c.route === 'cloud-only' ? 'a cloud computer' : 'an office computer'} as Where work runs asks` : '') : 'no worker on this project'}/>
       <Tile label="Cost so far" value={formatUsd(c.cost.usd)} hint={<>{limit !== null && limit !== undefined ? `monthly budget ${formatUsd(limit)}${c.budget ? ` · ${formatUsd(c.budget.usedUsd)} used this month${c.budget.reached ? ' · budget reached' : ''}` : ''}` : 'no budget set'}{c.cost.synthetic ? ' · includes test workers, not billed' : ''}</>}/>
       {o && <Tile label="Cost per accepted outcome" value={o.costPerAcceptedUsd === null ? 'None yet' : formatUsd(o.costPerAcceptedUsd)}
         hint={o.accepted ? `${plural(o.accepted, 'ticket')} approved by a person${o.loadedCostPerAcceptedUsd !== null && o.loadedCostPerAcceptedUsd !== o.costPerAcceptedUsd ? ` · ${formatUsd(o.loadedCostPerAcceptedUsd)} counting all spend` : ''}${o.wastedUsd > 0 ? ` · ${formatUsd(o.wastedUsd)} spent on work that was sent back` : ''}` : 'no ticket approved by a person yet'}/>}
@@ -237,16 +260,9 @@ export function SplitRequest({ work, projectId, onChanged }: { work: ProjectWork
   if (!c.you?.canEdit) return null;
   const ownerOf = (id: string): TaskOwner | undefined => id ? { kind: 'user', id } : undefined;
   const submit = async () => {
-    const rows = lines.split('\n').map(l => l.trim()).filter(Boolean);
     if (!title.trim()) { setError('Name the request.'); return; }
-    if (!rows.length) { setError('Add at least one ticket, one per line.'); return; }
-    const parts: { title: string; stage?: string; owner?: TaskOwner; after?: number[] }[] = []; let prev: number[] = [], cur: number[] = [], last: string | null = null;
-    for (const row of rows) {
-      const m = /^([^:]{1,40}):\s*(.+)$/.exec(row), stage = m ? m[1]!.trim() : undefined, text = m ? m[2]!.trim() : row;
-      if (parts.length && !(stage && stage === last)) { prev = cur; cur = []; }
-      parts.push({ title: text, ...(stage ? { stage } : {}), ...(ownerOf(by) ? { owner: ownerOf(by) } : {}), ...(prev.length ? { after: prev } : {}) });
-      cur.push(parts.length - 1); last = stage ?? null;
-    }
+    const parts: { title: string; stage?: string; owner?: TaskOwner; after?: number[] }[] = parseSplitLines(lines).map(p => ({ ...p, ...(ownerOf(by) ? { owner: ownerOf(by) } : {}) }));
+    if (!parts.length) { setError('Add at least one ticket, one per line.'); return; }
     setBusy(true); setError('');
     try {
       const r = await invoke('project.tasks.fanOut', { projectId, requestId: newId(), title: title.trim(), parts,
@@ -267,11 +283,26 @@ export function SplitRequest({ work, projectId, onChanged }: { work: ProjectWork
         {pick(by, setBy, 'Tickets are done by')}
         <label className="hw-check"><input type="checkbox" checked={challenge} disabled={busy} onChange={e => setChallenge(e.target.checked)}/> Add an independent challenge at the end</label>
         {challenge && <><label className="hw-field">Challenge<input type="text" value={reviewTitle} maxLength={200} disabled={busy} onChange={e => setReviewTitle(e.target.value)}/></label>{pick(reviewBy, setReviewBy, 'Challenged by')}</>}
+        <PlanCompare lines={lines} challenge={challenge} c={c}/>
         {error && <p className="field-error" role="alert">{error}</p>}
         <div className="hw-controls"><button type="submit" className="settings-button" disabled={busy}>{busy ? 'Creating…' : 'Create tickets'}</button>
           <button type="button" className="settings-button secondary" disabled={busy} onClick={() => { setOpen(false); setError(''); }}>Cancel</button></div>
       </form>}
   </div>;
+}
+
+/** Compare execution plans (13-1440C): the split as typed, estimated from this project's measured runs; never shown as a forecast. */
+function PlanCompare({ lines, challenge, c }: { lines: string; challenge: boolean; c: HostedCapacity }): React.ReactElement | null {
+  const r = useMemo(() => comparePlans({ stages: stageSizes(parseSplitLines(lines)), challenge, slots: c.limit, projectSlots: c.projectLimit,
+    history: c.history ?? { tickets: 0, medianRunMs: null, medianRunUsd: null } }), [lines, challenge, c.limit, c.projectLimit, c.history]);
+  if (!r.tickets) return null;
+  return <section className="hw-plans" aria-label="Compare execution plans">
+    <h4 className="ws-group-title">Compare execution plans</h4>
+    {!r.ok ? <p className="ws-faint hw-hint" role="status">Not enough history yet: this project has {plural(r.basis, 'finished ticket')} and an estimate needs {MIN_HISTORY}, so {plural(r.need, 'more')} to go.</p>
+      : <><p className="ws-faint hw-hint">Estimate from this project's last {plural(r.basis, 'ticket')}: the median run time and cost, for {plural(r.tickets, 'ticket')}. Review time and sent-back work are not included.</p>
+        <ul className="hw-plan-list">{r.plans.map(p => <li key={p.key} data-plan={p.key}><strong>{p.label}</strong> <span className="hw-plan-figures">{p.wallMs < 1000 ? 'under a second' : `about ${formatDuration(p.wallMs)}`}{p.costUsd === null ? ' · cost not reported' : ` · ${formatUsd(p.costUsd)}`}</span>
+          <span className="ws-faint hw-plan-how">{p.how}</span></li>)}</ul></>}
+  </section>;
 }
 
 /** The board on the project's Tasks tab: tickets in dependency stages, each with its owner, state, reasons it waits, evidence and receipts. */

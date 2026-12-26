@@ -248,8 +248,9 @@ the same file again stores nothing twice. Each file is checked on arrival agains
   log with the file's name and checksum, never its content.
 - **How it is served:** `GET /api/outputs/<id>` is always `Content-Disposition: attachment` with `X-Content-Type-Options: nosniff`; `html` and `svg`
   are never rendered by a browser.
-- **In the web app:** a ticket's files open in place with the person's own session: text, pictures, and a `.patch` or `.diff` as a diff per file. Other types
-  are saved. The browser checks the SHA-256 on https; on plain http it compares the server's checksum with the one the ticket shows.
+- **In the web app:** a ticket's files open in place with the person's own session: text, pictures, and a `.patch` or `.diff` as a diff per file.
+  A `.pdf` shows its pages, and an `.xlsx`, `.csv` or `.tsv` its rows. Word, PowerPoint and `.zip` files are saved. The server reads an `.xlsx` in a separate
+  process with 384 MB and 20 seconds, two at a time, so a hostile file ends that process and not the server. Each one read is in the audit log as `output.previewed`. The browser checks the SHA-256 on https; on plain http it compares the server's checksum with the one the ticket shows.
 - **Phones:** a signed-in person can ask for a link (`server.output.link`) that works once, for that file, for 60 seconds, so the phone's browser can
   save it without carrying a sign-in. Links live in memory, and sign-out, token revoke or removing a person voids them. Those downloads are audited as links.
 - **Removing:** an editor of the project (or an administrator) can remove a file (`server.output.remove`). The bytes are deleted, the row stays as

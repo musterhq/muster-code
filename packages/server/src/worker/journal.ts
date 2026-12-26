@@ -24,6 +24,8 @@ export interface RunRecord {
   context?: Record<string, unknown>;
   /** Bounded evidence the executor produced; kept until the server has confirmed it. */
   entries?: string[]; workDir?: string; reason?: string;
+  /** The files were offered to the server and the evidence says which it took, so a restart sends the same result without offering them again. */
+  handedIn?: boolean;
   /** What the run spent, kept with the evidence so a crash between 'executed' and 'completed' still reports it once. */
   usage?: { provider: string; model: string; inputTokens: number; outputTokens: number; costUsd: number; durationMs: number; synthetic?: boolean };
   /** Labels only. Nothing is scheduled from them. */

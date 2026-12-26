@@ -19,8 +19,23 @@ const describe = (r: Record<string, unknown>) => {
   return `${r.effect === 'permit' ? 'Allow' : 'Refuse'} ${r.action === '*' ? 'any action' : list(r.action)}${when ? ` when ${when}` : ''}.`;
 };
 
+/** `server.policy.replay` (13-1440D): the rules tried against the recorded tool decisions; nothing is saved. */
+export interface PolicyReplayRow { replayed: number; mode: 'enforce' | 'dry-run'; draft: boolean; allowed: number; refused: number; noted: number; changed: number;
+  examples: Array<{ tool: string; initiator: string; action: string; before: string; after: string; rule: string; at: string }> }
+const calls = (n: number) => `${n} ${n === 1 ? 'call' : 'calls'}`;
+
+/** Replay before rollout (13-1440E): the draft in the box, tried against what the server recorded, before anyone saves it. */
+function ReplayResult({ r }: { r: PolicyReplayRow }): React.ReactElement {
+  if (!r.replayed) return <p className="project-edit-hint ws-settings-hint" role="status">No tool decisions are recorded yet, so there is nothing to replay.</p>;
+  return <div className="server-replay" role="status" aria-label="Replay result">
+    <p className="project-edit-hint ws-settings-hint">Of the last {calls(r.replayed)} the rules decided, {r.draft ? 'this draft' : 'the saved rules'} would allow {r.allowed}, refuse {r.refused}{r.noted ? ` and only note ${r.noted} (dry run)` : ''}. {r.changed ? `${calls(r.changed)} would be decided differently from what happened.` : 'Nothing would be decided differently.'} Nothing was saved.</p>
+    {r.examples.length > 0 && <ul className="server-rule-list">{r.examples.map((e, i) => <li key={i} data-replay-example><strong>{e.tool}</strong> by a {e.initiator} ({e.action}): {e.before}, would be {e.after}{e.rule !== 'none' ? <span className="ws-faint"> · {e.rule}</span> : null}</li>)}</ul>}
+  </div>;
+}
+
 export function ToolRulesPanel({ server }: { server: ServerBridge }): React.ReactElement {
   const [view, setView] = useState<PolicyViewRow | null>(null), [draft, setDraft] = useState(''), [error, setError] = useState(''), [dirty, setDirty] = useState(false);
+  const [replay, setReplay] = useState<PolicyReplayRow | null>(null);
   const { busy, guarded } = useServerAction();
   const load = useCallback(() => {
     server.invoke<PolicyViewRow>('server.policy.get').then(v => { if (!usable(v)) { setError('The server did not return its tool rules.'); return; } setView(v); setError(''); setDirty(d => { if (!d) setDraft(pretty(v.rules)); return d; }); }, e => setError(errorText(e)));
@@ -34,6 +49,11 @@ export function ToolRulesPanel({ server }: { server: ServerBridge }): React.Reac
     let rules: unknown;
     try { rules = JSON.parse(draft); } catch { setError('The rules are not valid JSON. Nothing was saved.'); return; }
     save({ rules }, 'Rules saved.');
+  };
+  const replayDraft = () => {
+    let rules: unknown;
+    try { rules = JSON.parse(draft); } catch { setError('The rules are not valid JSON. Nothing was replayed.'); setReplay(null); return; }
+    void guarded(() => server.invoke<PolicyReplayRow>('server.policy.replay', { rules }).then(r => { setReplay(r); setError(''); }, e => { setReplay(null); setError(errorText(e)); }));
   };
   const dry = view?.mode === 'dry-run';
   return <section aria-label="Tool rules" id="server-tool-rules" tabIndex={-1}>
@@ -51,8 +71,10 @@ export function ToolRulesPanel({ server }: { server: ServerBridge }): React.Reac
       <ul className="server-rule-list">{view.defaults.map(d => <li key={d.id} data-default>{d.text}</li>)}</ul>
       <div className="preference-group server-stack"><div className="preference-row"><span className="preference-copy"><strong>Edit your rules</strong>
         <span>A list in JSON. The server checks every rule before it saves any; if one is wrong nothing changes. Facts: {(view.facts ?? []).join(', ')}. Actions: {(view.actions ?? []).join(', ')}.</span></span>
-        <span className="preference-control"><button type="button" className="settings-button" disabled={busy || !dirty} onClick={saveRules}>Save rules</button></span></div>
-        <textarea className="ws-input server-rule-editor" aria-label="Rules (JSON)" rows={8} spellCheck={false} value={draft} onChange={e => { setDraft(e.target.value); setDirty(true); }}/></div>
+        <span className="preference-control server-inline"><button type="button" className="settings-button secondary" disabled={busy} onClick={replayDraft}>Replay before rollout</button>
+          <button type="button" className="settings-button" disabled={busy || !dirty} onClick={saveRules}>Save rules</button></span></div>
+        <textarea className="ws-input server-rule-editor" aria-label="Rules (JSON)" rows={8} spellCheck={false} value={draft} onChange={e => { setDraft(e.target.value); setDirty(true); setReplay(null); }}/>
+        {replay && <ReplayResult r={replay}/>}</div>
     </>}
     {error && <p role="alert" className="settings-error">{error}</p>}
   </section>;

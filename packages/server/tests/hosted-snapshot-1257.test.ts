@@ -222,7 +222,7 @@ test('Hosted outputs: the Outputs and Activity lists carry what workers handed i
   assert.ok(lines.some(l => /^Created: Collect bank statements$/.test(l)), JSON.stringify(lines));
   assert.ok(lines.some(l => /^Completed by quarterly-runner-1: Collect bank statements · cost \$0\.0500$/.test(l)));
   assert.ok(lines.some(l => /^Approved by admin \(independent reviewer\): Collect bank statements$/.test(l)));
-  assert.ok(lines.some(l => /^Lease expired: quarterly-runner-1 stopped reporting/.test(l)));
+  assert.ok(lines.some(l => /^Worker lost, lease expired, completed work kept: quarterly-runner-1 stopped reporting/.test(l)));
 });
 
 // Spec: MUS-SPEC-13-1257D (docs/spec/clauses/13-muster-server.md#mus-spec-13-1257d)

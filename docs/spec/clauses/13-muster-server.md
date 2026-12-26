@@ -314,10 +314,17 @@ Boundaries:
 | [MUS-SPEC-13-1286A](13-muster-server.md#mus-spec-13-1286a) | Simulated HTTPS dry run: readiness https ok, HSTS, Secure cookie, wss, and an untrusting client refused. | [`Simulated HTTPS dry run: a server that terminates TLS itself says so in readiness, sends HSTS, marks the session cookie Secure and serves wss`](../../../packages/server/tests/https-dry-run-1286.test.ts) |
 | [MUS-SPEC-13-1286B](13-muster-server.md#mus-spec-13-1286b) | Simulated HTTPS dry run: plain http and plain ws to the TLS port are refused and issue no session. | [`Simulated HTTPS dry run: plain http to the TLS port is refused and leaks no session, and plain ws is refused too`](../../../packages/server/tests/https-dry-run-1286.test.ts) |
 | [MUS-SPEC-13-1286C](13-muster-server.md#mus-spec-13-1286c) | Simulated HTTPS dry run: no TLS means no HSTS and no Secure cookie, readiness warns, a proxy header counts only with trustProxy. | [`Simulated HTTPS dry run: without TLS there is no HSTS and no Secure cookie, readiness warns, and a proxy header is trusted only when the operator said so`](../../../packages/server/tests/https-dry-run-1286.test.ts) |
+| [MUS-SPEC-13-1287A](13-muster-server.md#mus-spec-13-1287a) | Simulated smoke: every ticket reaches a decision with caps, chains and cost report intact. | [`Simulated load smoke: workers, reviewers and phones on the real server and PostgreSQL finish every ticket, with the caps, chains and cost report intact`](../../../packages/server/tests/sim-load-1287.test.ts) |
+| [MUS-SPEC-13-1287B](13-muster-server.md#mus-spec-13-1287b) | Simulated recovery: killing the server and PostgreSQL mid-work loses no accepted outcome and creates no duplicate lease. | [`Simulated recovery: the server and PostgreSQL killed mid-work lose no accepted outcome and create no duplicate lease`](../../../packages/server/tests/sim-load-1287.test.ts) |
+| [MUS-SPEC-13-1287C](13-muster-server.md#mus-spec-13-1287c) | Simulated scale (opt-in, MUSTER_SIM_LOAD): 2,000 workers with p50/p95/p99, fairness and cost. | [`Simulated load at scale (opt-in): thousands of accounts, workers and tickets, with latency, fairness and cost reported`](../../../packages/server/tests/sim-load-1287.test.ts) |
+| [MUS-SPEC-13-1287D](13-muster-server.md#mus-spec-13-1287d) | Simulated eight-hour soak (opt-in, MUSTER_SIM_SOAK) on a fake backup clock with kill drills. | [`Simulated eight-hour soak (opt-in): hourly bursts on a fake backup clock with the server and PostgreSQL killed along the way`](../../../packages/server/tests/sim-load-1287.test.ts) |
+| [MUS-SPEC-13-1287E](13-muster-server.md#mus-spec-13-1287e) | A server start during a PostgreSQL backup neither waits on the backup nor blocks worker claims. | [`Starting a server while a PostgreSQL backup holds its snapshot does not wait on the backup, and does not block the workers`](../../../packages/server/tests/schema-lock-backup-1287.test.ts) |
+| [MUS-SPEC-13-1287F](13-muster-server.md#mus-spec-13-1287f) | A database-unreachable failure is classified as a retryable 503 without the socket path. | [`A request that fails because the database is unreachable is a retryable 503 that does not name the database socket`](../../../packages/server/tests/database-unavailable-1287.test.ts) |
+| [MUS-SPEC-13-1287G](13-muster-server.md#mus-spec-13-1287g) | A real server answers 503 with Retry-After while PostgreSQL is stopped and recovers when it returns. | [`A real server answers 503 with Retry-After, no socket path and code "unavailable" while PostgreSQL is stopped, and works again when it is back`](../../../packages/server/tests/database-unavailable-1287.test.ts) |
 
 | [MUS-SPEC-13-1400A](13-muster-server.md#mus-spec-13-1400a) | Pause stops new claims and says so; resume starts them; a repeated request id is a no-op. | [`Pause stops new claims and says so, resume starts them again, and the same request id twice changes nothing and says nothing new`](../../../packages/server/tests/hosted-orchestration-1400.test.ts) |
 | [MUS-SPEC-13-1400B](13-muster-server.md#mus-spec-13-1400b) | Only a project owner or an administrator may pause, resume, cancel or restart; everyone else is refused and each change is audited. | [`Only the project owner or an administrator may pause, resume, cancel or restart; editors, viewers and workers are refused, and each change is audited`](../../../packages/server/tests/hosted-orchestration-1400.test.ts) |
-| [MUS-SPEC-13-1400C](13-muster-server.md#mus-spec-13-1400c) | Cancel stops every unheld ticket and leaves a held one to finish; restart brings cancelled tickets back. | [`Cancel stops every ticket nothing holds and leaves the held one to finish; restart brings the cancelled ones back`](../../../packages/server/tests/hosted-orchestration-1400.test.ts) |
+| [MUS-SPEC-13-1400C](13-muster-server.md#mus-spec-13-1400c) | Cancel stops every open ticket, a held one too; restart brings cancelled tickets back. | [`Cancel stops every open ticket, the one a worker holds too; restart brings the cancelled ones back`](../../../packages/server/tests/hosted-orchestration-1400.test.ts) |
 | [MUS-SPEC-13-1400D](13-muster-server.md#mus-spec-13-1400d) | A monthly budget stops new claims at the limit and claiming resumes when a person raises it. | [`A monthly budget stops new claims at the limit, says "budget reached", and claiming resumes when a person raises it`](../../../packages/server/tests/hosted-orchestration-1400.test.ts) |
 | [MUS-SPEC-13-1400E](13-muster-server.md#mus-spec-13-1400e) | A request that arrives twice is ignored once recorded and one line says so. | [`A request that arrives twice is ignored once recorded: one completion, no extra cost, and one line that says so`](../../../packages/server/tests/hosted-orchestration-1400.test.ts) |
 | [MUS-SPEC-13-1400F](13-muster-server.md#mus-spec-13-1400f) | A lead splits a request into stage-ordered tickets with an independent challenge; a repeated request id creates nothing twice. | [`A lead splits one request into tickets that wait for earlier parts, with an independent challenge after all of them; the same request id creates nothing twice`](../../../packages/server/tests/hosted-orchestration-1400.test.ts) |
@@ -377,6 +384,36 @@ Boundaries:
 | [MUS-SPEC-13-1311U](13-muster-server.md#mus-spec-13-1311u) | A patch is read as the files it changes. | [`A patch is cut into the files git says it changes, and text that does not add up as a patch is not shown as one`](../../../packages/agent-app/tests/patch-files-1311.test.ts) |
 | [MUS-SPEC-13-1311V](13-muster-server.md#mus-spec-13-1311v) | A patch an agent handed in opens as a diff. | [`A patch an agent handed in opens as one diff per file with every changed line, and anything else opens as plain text`](../../../packages/agent-app/tests/hosted-files-dom.tsx) |
 | [MUS-SPEC-13-1311W](13-muster-server.md#mus-spec-13-1311w) | A person can open what they are asked to approve in the web app. | [`In the web app a person who decides on a ticket opens, saves and removes the files it was handed in with, and nobody else gets them`](../../../packages/server/tests/web-files-1311.test.ts) |
+| [MUS-SPEC-13-1311X](13-muster-server.md#mus-spec-13-1311x) | A hostile spreadsheet cannot end the app or a shared server. | [`A small spreadsheet that describes billions of cells is refused with a plain message and the process that opened it carries on`](../../../packages/agent-app/tests/workbook-isolation-1311.test.ts) |
+| [MUS-SPEC-13-1311Y](13-muster-server.md#mus-spec-13-1311y) | A spreadsheet or PDF opens in place in the web app. | [`In the web app a spreadsheet and a PDF an agent handed in are readable in place by the people of the project and by nobody else`](../../../packages/server/tests/web-files-1311.test.ts) |
+| [MUS-SPEC-13-1311Z](13-muster-server.md#mus-spec-13-1311z) | The files of a ticket use the workspace's own readers. | [`A spreadsheet or PDF an agent handed in opens in the same reader as a workspace file, and one that cannot be read says why`](../../../packages/agent-app/tests/hosted-files-dom.tsx) |
+| [MUS-SPEC-13-1312A](13-muster-server.md#mus-spec-13-1312a) | The desktop app reads the files it downloaded from a server. | [`the desktop app reads a downloaded spreadsheet and PDF with the workspace readers, and a damaged one is offered to another app with the reason`](../../../packages/agent-app/tests/server-outputs.test.ts) |
+| [MUS-SPEC-13-1312B](13-muster-server.md#mus-spec-13-1312b) | Two files with the same contents are both kept. | [`Two files with the same contents under different names are both kept`](../../../packages/server/tests/hosted-file-handover-1311.test.ts) |
+| [MUS-SPEC-13-1312C](13-muster-server.md#mus-spec-13-1312c) | The evidence says which files the server took. | [`The evidence names only the files the server took, says why another was refused, and a restart sends the same result`](../../../packages/server/tests/hosted-file-handover-1311.test.ts) |
+| [MUS-SPEC-13-1410A](13-muster-server.md#mus-spec-13-1410a) | Untagged work goes to the highest eligible lead. | [`An unassigned ticket goes to the project's highest eligible lead, and to the person who added it when there is none`](../../../packages/server/tests/hosted-orchfin-1410.test.ts) |
+| [MUS-SPEC-13-1410B](13-muster-server.md#mus-spec-13-1410b) | Cancel fences the leases workers hold. | [`Cancelling stops a ticket a worker holds too: its lease is fenced, late heartbeats, costs and results are refused and cost nothing`](../../../packages/server/tests/hosted-orchfin-1410.test.ts) |
+| [MUS-SPEC-13-1410C](13-muster-server.md#mus-spec-13-1410c) | A lost worker's receipt names what was kept. | [`A lease that ran out reads "Worker lost, lease expired, completed work kept" in the activity and on the board`](../../../packages/server/tests/hosted-orchfin-1410.test.ts) |
+| [MUS-SPEC-13-1430A](13-muster-server.md#mus-spec-13-1430a) | Cancel one ticket only; the project keeps running; one activity line. | [`Cancelling one ticket stops only that ticket: the project keeps running, the others are untouched, its dependants stay waiting and one line says who did it`](../../../packages/server/tests/hosted-ticket-cancel-1430.test.ts) |
+| [MUS-SPEC-13-1430B](13-muster-server.md#mus-spec-13-1430b) | Cancel one held ticket: lease fenced, late calls 409, no cost. | [`Cancelling one ticket a worker is running fences its lease: late heartbeats, costs and results are refused, nothing is charged and the slot is freed`](../../../packages/server/tests/hosted-ticket-cancel-1430.test.ts) |
+| [MUS-SPEC-13-1430C](13-muster-server.md#mus-spec-13-1430c) | Restart one cancelled ticket; refuse restarting an open one or cancelling a finished one. | [`Restarting one cancelled ticket puts it back on the board for a worker; restarting a ticket that is not cancelled, or cancelling one that is not open, is refused`](../../../packages/server/tests/hosted-ticket-cancel-1430.test.ts) |
+| [MUS-SPEC-13-1430D](13-muster-server.md#mus-spec-13-1430d) | Per-ticket cancel/restart: owner or admin, session only, idempotent. | [`Only the project owner or an administrator may cancel or restart one ticket, from a person's session, and the same request id twice changes nothing`](../../../packages/server/tests/hosted-ticket-cancel-1430.test.ts) |
+| [MUS-SPEC-13-1430E](13-muster-server.md#mus-spec-13-1430e) | Ticket page: Cancel ticket with confirm, Restart ticket, hidden without permission. | [`On a hosted ticket, Cancel ticket asks once before it stops the work and Restart ticket brings a cancelled one back, and neither is offered to someone who may not use them`](../../../packages/agent-app/tests/hosted-ticket-cancel-1430-dom.tsx) |
+| [MUS-SPEC-13-1460A](13-muster-server.md#mus-spec-13-1460a) | Phone: owner/admin cancel one ticket (one confirm) and restart it; others see neither. | [`On the phone, an owner or admin cancels one open ticket after confirming once, and restarts a cancelled one; nobody else is offered either`](../../../packages/mobile/tests/workspace-cancel-1460.test.tsx) |
+| [MUS-SPEC-13-1460B](13-muster-server.md#mus-spec-13-1460b) | Phone: refusals show the server's reason, access kept; offline hides the controls. | [`On the phone, a refused cancel or restart shows the server's own reason and keeps the person in the workspace, and offline hides both`](../../../packages/mobile/tests/workspace-cancel-1460.test.tsx) |
+| [MUS-SPEC-13-1460C](13-muster-server.md#mus-spec-13-1460c) | Phone sign-in cancels/restarts as its person; editor, worker and Settings token refused. | [`A phone sign-in cancels and restarts one ticket as its person: the owner and an admin may, an editor, a worker and a token made in Settings are refused`](../../../packages/server/tests/hosted-phone-cancel-1460.test.ts) |
+| [MUS-SPEC-13-1440A](13-muster-server.md#mus-spec-13-1440a) | Run history: median run time and cost of the last finished run of up to 50 tickets. | [`The project's run history is read from what its workers reported: the median run time and run cost of the last finished run of up to 50 tickets`](../../../packages/server/tests/plan-history-1440.test.ts) |
+| [MUS-SPEC-13-1440B](13-muster-server.md#mus-spec-13-1440b) | Compare plans: single agent, fixed team, adaptive team from measured history; not enough history under 3 tickets. | [`Compare execution plans estimates a single agent, the split as written and an adaptive team from the project's measured run time and cost and its worker slots, and says when there is not enough history`](../../../packages/agent-app/tests/plan-compare-1440.test.ts) |
+| [MUS-SPEC-13-1440C](13-muster-server.md#mus-spec-13-1440c) | Split form: Compare execution plans labelled as an estimate; Not enough history yet when too few. | [`The split form shows Compare execution plans for what is typed, labelled as an estimate from this project's last tickets, and Not enough history yet when there are too few`](../../../packages/agent-app/tests/plan-compare-1440-dom.tsx) |
+| [MUS-SPEC-13-1440D](13-muster-server.md#mus-spec-13-1440d) | Policy replay: draft rules against recorded decisions; counts, changes, examples; no side effects; admin session only. | [`Replay before rollout runs the current or a draft rule list against the recorded tool decisions and says what would be allowed and refused and what would change, with no side effects, for an administrator's session only`](../../../packages/server/tests/policy-replay-1440.test.ts) |
+| [MUS-SPEC-13-1440E](13-muster-server.md#mus-spec-13-1440e) | Tool rules: Replay before rollout shows counts and examples for the draft without saving. | [`Settings › Server › Tool rules has Replay before rollout: it replays the draft in the box and shows the counts and examples without saving`](../../../packages/agent-app/tests/policy-replay-1440-dom.tsx) |
+| [MUS-SPEC-13-1450A](13-muster-server.md#mus-spec-13-1450a) | Location: set at create (office or cloud), stored, listed; existing workers read as office computers and existing projects as hybrid. | [`A worker's location is set when it is created, stored and listed, and the migration reads every existing worker as an office computer and every existing project as hybrid`](../../../packages/server/tests/hosted-routing-1450.test.ts) |
+| [MUS-SPEC-13-1450B](13-muster-server.md#mus-spec-13-1450b) | Local-only: a cloud computer never claims; with no office computer online the dashboard says why; an office computer runs every ticket. | [`A local-only project never goes to a cloud computer: while no office computer is online its tickets wait and the dashboard says why, and an office computer then runs them all`](../../../packages/server/tests/hosted-routing-1450.test.ts) |
+| [MUS-SPEC-13-1450C](13-muster-server.md#mus-spec-13-1450c) | Cloud-only: an office computer never claims; a cloud computer runs its own tickets and the office computer's. | [`A cloud-only project never goes to an office computer: the office computer claims nothing and a cloud computer runs every ticket, its own and the office computer's`](../../../packages/server/tests/hosted-routing-1450.test.ts) |
+| [MUS-SPEC-13-1450D](13-muster-server.md#mus-spec-13-1450d) | Hybrid: office computers first; when none was seen within the liveness window a cloud computer takes over and the receipt says "moved to the cloud: no office computer online". | [`A hybrid project prefers office computers: while one is online the cloud computer claims nothing, and once it stops the cloud computer takes over with a receipt that says it moved to the cloud because no office computer was online`](../../../packages/server/tests/hosted-routing-1450.test.ts) |
+| [MUS-SPEC-13-1450E](13-muster-server.md#mus-spec-13-1450e) | Route setting: owner or admin from a person's session; audited; one activity line; idempotent; 403 for others. | [`Only the project owner or an administrator sets where a project runs, from a person's session; the change is audited, shown once in the activity and the same request is not applied twice`](../../../packages/server/tests/hosted-routing-1450.test.ts) |
+| [MUS-SPEC-13-1450F](13-muster-server.md#mus-spec-13-1450f) | Project Settings: Where work runs for a hosted project, for owners and admins only; dashboard says "waiting for an office computer". | [`Project settings offers Where work runs for a hosted project only to someone who may change it, and the dashboard says a local-only project is waiting for an office computer`](../../../packages/agent-app/tests/hosted-routing-1450-dom.tsx) |
+| [MUS-SPEC-13-1450G](13-muster-server.md#mus-spec-13-1450g) | Settings › Server › Workers: create as office or cloud computer; the list shows where each runs. | [`Settings › Server › Workers creates a worker as an office computer or a cloud computer and lists where each one runs`](../../../packages/agent-app/tests/hosted-routing-1450-dom.tsx) |
+| [MUS-SPEC-13-1450H](13-muster-server.md#mus-spec-13-1450h) | CLI: worker create --location local or cloud; list shows location. | [`The command line creates a worker with --location local or cloud, refuses any other place, and worker list shows a location column`](../../../packages/server/tests/worker-cli-location-1450.test.ts) |
 | [MUS-SPEC-13-1278B](13-muster-server.md#mus-spec-13-1278b) | When a worker claims, acknowledges, attaches a file to or completes a ticket, a person with the live events socket open hears a projectChanged for that ticket, with ids only. | [`a worker claiming, acknowledging, attaching to and completing a ticket pushes a projectChanged to a person on the live socket`](../../../packages/server/tests/worker-live-events-1278.test.ts) |
 | [MUS-SPEC-13-1258A](13-muster-server.md#mus-spec-13-1258a) | Settings › Server: an administrator can run a readiness check that reports runtime, storage, owner, HTTPS, audit log, tool rules, channels, workers and backups, each as ok, warn or fail with a plain sentence. | [`Readiness: an administrator gets one ok, warn or fail line for runtime, storage, owner, HTTPS, audit log, tool rules, channels, workers and backups`](../../../packages/server/tests/readiness-1258.test.ts) |
 | [MUS-SPEC-13-1258B](13-muster-server.md#mus-spec-13-1258b) | Members and viewers cannot run the readiness check. | [`Readiness: members and viewers are refused`](../../../packages/server/tests/readiness-1258.test.ts) |
@@ -431,6 +468,9 @@ Boundaries:
 | [MUS-SPEC-13-1296F](13-muster-server.md#mus-spec-13-1296f) | An admin's checklist reads people, workers and invites from the server, and a member never asks for an admin-only list. | [`an admin's checklist reads people, workers and invites from the server, and a member never asks for admin-only lists`](../../../packages/agent-app/tests/welcome-checklist-dom.tsx) |
 | [MUS-SPEC-13-1296G](13-muster-server.md#mus-spec-13-1296g) | "Welcome guide" is a palette command on Muster Server's web UI and nowhere else. | [`"Welcome guide" is in the palette on the web only, so the desktop app does not list a walkthrough it cannot run`](../../../packages/agent-app/tests/server-ux-roles.test.ts) |
 | [MUS-SPEC-13-1297A](13-muster-server.md#mus-spec-13-1297a) | A window that starts narrow already has its sidebar folded, so nothing jumps, and widening opens it again unless the person chose otherwise. | [`a window that starts narrow already has its sidebar folded, and widening opens it again; a manual choice wins`](../../../packages/agent-app/tests/server-ux-roles.test.ts) |
+| [MUS-SPEC-13-1420A](13-muster-server.md#mus-spec-13-1420a) | On a phone the open sidebar drawer closes on Esc and focus returns to the button that opened it; an open dialog keeps Esc, and a wide window is untouched. | [`on a phone, Esc closes the sidebar drawer and gives focus back to the button that opened it; an open dialog keeps Esc`](../../../packages/agent-app/tests/responsive-nav.test.ts) |
+| [MUS-SPEC-13-1420B](13-muster-server.md#mus-spec-13-1420b) | On a hosted ticket the disabled Comment box and Send button each carry the reason they are off, as a tooltip and as their accessible description, in the composer placeholder's words. | [`on a hosted ticket the disabled Comment box and Send button each carry the reason, as a tooltip and as their description`](../../../packages/agent-app/tests/hosted-ticket-controls-1279.tsx) |
+| [MUS-SPEC-13-1420C](13-muster-server.md#mus-spec-13-1420c) | The first-run checklist's "New ticket" and "Add someone" open their form once the project page is on screen, taken at mount or on the event, once, and never on a timer. | [`the checklist buttons Add someone and New ticket open their form when the project page is on screen, with no timer`](../../../packages/agent-app/tests/project-action-1420.tsx) |
 
 <a id="mus-spec-13-575a"></a>
 #### MUS-SPEC-13-575A: A server value named like an object key falls back to the default
@@ -3637,6 +3677,83 @@ Boundaries:
 - Known gaps: Not a real window; no fixed-hour control in the screen.
 - Evidence: local; MUSTER_DEVICE_PLATFORM=darwin node --max-old-space-size=1536 dist/tests/server-pg-backups-dom.mjs (esbuild of tests/server-pg-backups-dom.tsx, linkedom, macOS 27.2); exit 0; 8 passed, 0 failed, 0 skipped; commit 1a857ecb9501f15c5dd244cbc985898d3b81b005
 
+<a id="mus-spec-13-1287a"></a>
+#### MUS-SPEC-13-1287A: Simulated load smoke: workers, reviewers and phones on the real server and PostgreSQL finish every ticket, with the caps, chains and cost report intact
+
+- Precondition: Simulated. A real hosted server and a throwaway PostgreSQL 14; fake accounts, workers, reviewers and phones.
+- Action: Run the small smoke: claim, heartbeat, output, completion, decision and phone push.
+- Expected result: Every ticket reaches a decision, no cap is exceeded, both chains verify at each checkpoint and the cost report backs every accepted outcome.
+- Test: `packages/server/tests/sim-load-1287.test.ts::Simulated load smoke: workers, reviewers and phones on the real server and PostgreSQL finish every ticket, with the caps, chains and cost report intact`
+- Environment: Node 24 with PostgreSQL 14 binaries on PATH; macOS or Linux.
+- Known gaps: Simulated with scripted workers and a fake price table; no real model or spend.
+- Evidence: local; node --experimental-transform-types --test --test-concurrency=1 tests/sim-load-1287.test.ts tests/database-unavailable-1287.test.ts tests/schema-lock-backup-1287.test.ts (simulated: macOS 27.2, throwaway PostgreSQL 14); exit 0; 5 passed, 0 failed, 2 skipped; commit 01d2f4f5e4ad1f3f14e3c12ac92d707ca4ff17d6
+
+<a id="mus-spec-13-1287b"></a>
+#### MUS-SPEC-13-1287B: Simulated recovery: the server and PostgreSQL killed mid-work lose no accepted outcome and create no duplicate lease
+
+- Precondition: Simulated. As 13-1287A.
+- Action: Kill the server, then PostgreSQL, while work is in flight, and restart both.
+- Expected result: No accepted outcome is lost, no ticket holds two live leases and the chains still verify.
+- Test: `packages/server/tests/sim-load-1287.test.ts::Simulated recovery: the server and PostgreSQL killed mid-work lose no accepted outcome and create no duplicate lease`
+- Environment: Node 24 with PostgreSQL 14 binaries on PATH; macOS or Linux.
+- Known gaps: Simulated on one machine; a second host and network partitions are not covered.
+- Evidence: local; node --experimental-transform-types --test --test-concurrency=1 tests/sim-load-1287.test.ts tests/database-unavailable-1287.test.ts tests/schema-lock-backup-1287.test.ts (simulated: macOS 27.2, throwaway PostgreSQL 14); exit 0; 5 passed, 0 failed, 2 skipped; commit 01d2f4f5e4ad1f3f14e3c12ac92d707ca4ff17d6
+
+<a id="mus-spec-13-1287c"></a>
+#### MUS-SPEC-13-1287C: Simulated load at scale (opt-in): thousands of accounts, workers and tickets, with latency, fairness and cost reported
+
+- Precondition: Simulated. As 13-1287A with 2,000 workers and 400 phones; set MUSTER_SIM_LOAD=1.
+- Action: Seed people and ledger, add 2,000 tickets with a 1% crash rate and drain them.
+- Expected result: Every ticket reaches a decision and the report shows latency percentiles, queue fairness and cost per accepted outcome with no failed check.
+- Test: `packages/server/tests/sim-load-1287.test.ts::Simulated load at scale (opt-in): thousands of accounts, workers and tickets, with latency, fairness and cost reported`
+- Environment: Node 24 with PostgreSQL 14 binaries on PATH; macOS or Linux.
+- Known gaps: Simulated control plane only: 2,000 scripted workers on one laptop are not 2,000 live models.
+- Evidence: local; MUSTER_SIM_LOAD=1 MUSTER_SIM_SOAK=1 node --experimental-transform-types --test --test-concurrency=1 --test-name-pattern=opt-in tests/sim-load-1287.test.ts (simulated: macOS 27.2, throwaway PostgreSQL 14, 2000 scripted workers then 150 over 8 compressed hours); exit 0; 2 passed, 0 failed, 0 skipped; commit 66721de94b2519b28036b6211b1860c49600ad9b
+
+<a id="mus-spec-13-1287d"></a>
+#### MUS-SPEC-13-1287D: Simulated eight-hour soak (opt-in): hourly bursts on a fake backup clock with the server and PostgreSQL killed along the way
+
+- Precondition: Simulated. As 13-1287A with 150 workers; set MUSTER_SIM_SOAK=1; the backup timer runs on a fake clock.
+- Action: Add an hourly burst for eight simulated hours, killing the server at hour 3, PostgreSQL at hour 5 and both at hour 7.
+- Expected result: Every hour finishes, automatic backups run on schedule and no check in the report fails.
+- Test: `packages/server/tests/sim-load-1287.test.ts::Simulated eight-hour soak (opt-in): hourly bursts on a fake backup clock with the server and PostgreSQL killed along the way`
+- Environment: Node 24 with PostgreSQL 14 binaries on PATH; macOS or Linux.
+- Known gaps: Time-compressed: real eight-hour memory growth and idle behaviour are not measured.
+- Evidence: local; MUSTER_SIM_LOAD=1 MUSTER_SIM_SOAK=1 node --experimental-transform-types --test --test-concurrency=1 --test-name-pattern=opt-in tests/sim-load-1287.test.ts (simulated: macOS 27.2, throwaway PostgreSQL 14, 2000 scripted workers then 150 over 8 compressed hours); exit 0; 2 passed, 0 failed, 0 skipped; commit 66721de94b2519b28036b6211b1860c49600ad9b
+
+<a id="mus-spec-13-1287e"></a>
+#### MUS-SPEC-13-1287E: Starting a server while a PostgreSQL backup holds its snapshot does not wait on the backup, and does not block the workers
+
+- Precondition: Simulated. A throwaway PostgreSQL with a backup snapshot transaction held open.
+- Action: Start a second server against the same database while the snapshot is held, and have a worker claim.
+- Expected result: The start skips unchanged task DDL, finishes promptly and the worker claim succeeds; an upgrading start gives up with a clear message after a lock timeout.
+- Test: `packages/server/tests/schema-lock-backup-1287.test.ts::Starting a server while a PostgreSQL backup holds its snapshot does not wait on the backup, and does not block the workers`
+- Environment: Node 24 with PostgreSQL 14 binaries on PATH; macOS or Linux.
+- Known gaps: The lock timeout is 20 s; a real pg_dump on a large database is not measured.
+- Evidence: local; node --experimental-transform-types --test --test-concurrency=1 tests/sim-load-1287.test.ts tests/database-unavailable-1287.test.ts tests/schema-lock-backup-1287.test.ts (simulated: macOS 27.2, throwaway PostgreSQL 14); exit 0; 5 passed, 0 failed, 2 skipped; commit 01d2f4f5e4ad1f3f14e3c12ac92d707ca4ff17d6
+
+<a id="mus-spec-13-1287f"></a>
+#### MUS-SPEC-13-1287F: A request that fails because the database is unreachable is a retryable 503 that does not name the database socket
+
+- Precondition: Simulated. Unit level: errors with connection codes, SQLSTATEs and messages.
+- Action: Classify each error.
+- Expected result: Connection failures are recognised (ENOENT only for a socket connect) and the message never names the socket or host.
+- Test: `packages/server/tests/database-unavailable-1287.test.ts::A request that fails because the database is unreachable is a retryable 503 that does not name the database socket`
+- Environment: Node 24 with PostgreSQL 14 binaries on PATH; macOS or Linux.
+- Known gaps: Message matching is a heuristic for driver errors without a code.
+- Evidence: local; node --experimental-transform-types --test --test-concurrency=1 tests/sim-load-1287.test.ts tests/database-unavailable-1287.test.ts tests/schema-lock-backup-1287.test.ts (simulated: macOS 27.2, throwaway PostgreSQL 14); exit 0; 5 passed, 0 failed, 2 skipped; commit 01d2f4f5e4ad1f3f14e3c12ac92d707ca4ff17d6
+
+<a id="mus-spec-13-1287g"></a>
+#### MUS-SPEC-13-1287G: A real server answers 503 with Retry-After, no socket path and code "unavailable" while PostgreSQL is stopped, and works again when it is back
+
+- Precondition: Simulated. A real server on a throwaway PostgreSQL 14.
+- Action: Stop PostgreSQL, send a request, start PostgreSQL, send it again.
+- Expected result: The first answer is 503 with Retry-After: 2, code "unavailable" and no socket path; the second succeeds.
+- Test: `packages/server/tests/database-unavailable-1287.test.ts::A real server answers 503 with Retry-After, no socket path and code "unavailable" while PostgreSQL is stopped, and works again when it is back`
+- Environment: Node 24 with PostgreSQL 14 binaries on PATH; macOS or Linux.
+- Known gaps: Simulated outage on one machine.
+- Evidence: local; node --experimental-transform-types --test --test-concurrency=1 tests/sim-load-1287.test.ts tests/database-unavailable-1287.test.ts tests/schema-lock-backup-1287.test.ts (simulated: macOS 27.2, throwaway PostgreSQL 14); exit 0; 5 passed, 0 failed, 2 skipped; commit 01d2f4f5e4ad1f3f14e3c12ac92d707ca4ff17d6
+
 <a id="mus-spec-13-1291a"></a>
 #### MUS-SPEC-13-1291A: A connector-woken run whose model asks to send, delete or call an unknown tool is refused by the server policy and still gets its read; a person gets all four (simulated model)
 
@@ -3939,15 +4056,15 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Evidence: local; PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/hosted-orchestration-1400.test.ts (throwaway PostgreSQL 14, macOS 27.2); exit 0; 7 passed, 0 failed, 0 skipped; commit 270a27cd9924b5ccb91479ec7125864d9334f112
 
 <a id="mus-spec-13-1400c"></a>
-#### MUS-SPEC-13-1400C: Cancel stops every ticket nothing holds and leaves the held one to finish; restart brings the cancelled ones back
+#### MUS-SPEC-13-1400C: Cancel stops every open ticket, the one a worker holds too; restart brings the cancelled ones back
 
 - Precondition: A one-slot project with one ticket held by a worker, one waiting ticket and one ticket that depends on it.
-- Action: An administrator cancels, the worker completes the held ticket, then the administrator restarts.
-- Expected result: Cancel reports cancelled 2, inFlight 1 and pauses claiming; the two unheld tickets are cancelled and the held one is still running; the receipt says "2 open tickets stopped; 1 already held by a worker is left to finish"; restart reports restarted 2, puts both back to todo and the next claim takes the one with no unmet dependency.
-- Test: `packages/server/tests/hosted-orchestration-1400.test.ts::Cancel stops every ticket nothing holds and leaves the held one to finish; restart brings the cancelled ones back`
+- Action: An administrator cancels, the worker tries to complete the held ticket, then the administrator restarts.
+- Expected result: Cancel reports cancelled 3, inFlight 1 and pauses claiming; all three tickets are cancelled; the receipt says "3 open tickets stopped, 1 of them while a worker was running it; anything it sends now is refused"; the held run's completion is refused with 409; restart reports restarted 3 and a restarted ticket is claimed.
+- Test: `packages/server/tests/hosted-orchestration-1400.test.ts::Cancel stops every open ticket, the one a worker holds too; restart brings the cancelled ones back`
 - Environment: Real RPC dispatch, real worker gateway and a throwaway PostgreSQL 14 cluster; stub agent runtime; leases aged with SQL.
-- Known gaps: Cancel never revokes a lease a worker holds, by design; the worker finishes or the lease expires.
-- Evidence: local; PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/hosted-orchestration-1400.test.ts (throwaway PostgreSQL 14, macOS 27.2); exit 0; 7 passed, 0 failed, 0 skipped; commit 270a27cd9924b5ccb91479ec7125864d9334f112
+- Known gaps: Superseded by 13-1410B: cancel now also stops the held ticket and fences its lease.
+- Evidence: local; cd packages/server && PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/hosted-orchestration-1400.test.ts (throwaway PostgreSQL 14, macOS 27.2); exit 0; 7 passed, 0 failed, 0 skipped; commit 0a7d4852db8169ecf20b6e7f0291306e6df8ef1f
 
 <a id="mus-spec-13-1400d"></a>
 #### MUS-SPEC-13-1400D: A monthly budget stops new claims at the limit, says "budget reached", and claiming resumes when a person raises it
@@ -4598,6 +4715,336 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Known gaps: On plain http the browser offers no digest, so the server's stated checksum is compared with the ticket's.
 - Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/web-files-1311.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 1 passed, 0 failed, 0 skipped; commit 9bb28dc13186649ef7eb1dacbc13aebee0ea3d37
 
+<a id="mus-spec-13-1311x"></a>
+#### MUS-SPEC-13-1311X: A hostile spreadsheet cannot end the app or a shared server
+
+- Precondition: Spreadsheets under 20 KB with a giant merge, column range or named range, an ordinary one, and one of 20,000 rows.
+- Action: Open all of them at once.
+- Expected result: Each hostile file is refused with a plain message. The process that opened it goes on, the ordinary file opens, and the large one shows its first 2,000 rows.
+- Test: `packages/agent-app/tests/workbook-isolation-1311.test.ts::A small spreadsheet that describes billions of cells is refused with a plain message and the process that opened it carries on`
+- Environment: Node; the reader runs as its own process.
+- Known gaps: The limits are 384 MB and 20 seconds per file, two files at a time. Not measured with many people opening files at once.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1311y"></a>
+#### MUS-SPEC-13-1311Y: A spreadsheet or PDF opens in place in the web app
+
+- Precondition: A ticket handed in with a spreadsheet, a PDF, a damaged spreadsheet and a Word file; a reader and a stranger.
+- Action: Open each through the page's own bridge script.
+- Expected result: The reader sees the rows and formulas and the PDF's own bytes. The damaged file says why. The stranger gets nothing. Each spreadsheet that was read is in the audit log.
+- Test: `packages/server/tests/web-files-1311.test.ts::In the web app a spreadsheet and a PDF an agent handed in are readable in place by the people of the project and by nobody else`
+- Environment: Node with a temporary PostgreSQL database, local HTTP and a stand-in page.
+- Known gaps: Word and PowerPoint files can only be saved in the web app.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1311z"></a>
+#### MUS-SPEC-13-1311Z: The files of a ticket use the workspace's own readers
+
+- Precondition: A ticket with a spreadsheet, a PDF, a CSV and a file that cannot be read.
+- Action: Open each from the ticket's files.
+- Expected result: The spreadsheet and the CSV show as a grid, the PDF as pages as wide as the reader, and the unreadable one says why.
+- Test: `packages/agent-app/tests/hosted-files-dom.tsx::A spreadsheet or PDF an agent handed in opens in the same reader as a workspace file, and one that cannot be read says why`
+- Environment: linkedom with a fake bridge.
+- Known gaps: The look was checked in a real browser at 1440 and 390 px, not in this test.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1312a"></a>
+#### MUS-SPEC-13-1312A: The desktop app reads the files it downloaded from a server
+
+- Precondition: A downloaded spreadsheet, a PDF and a damaged spreadsheet.
+- Action: Ask for a preview of each.
+- Expected result: The first two come back as rows and pages. The damaged one comes back with its reason.
+- Test: `packages/agent-app/tests/server-outputs.test.ts::the desktop app reads a downloaded spreadsheet and PDF with the workspace readers, and a damaged one is offered to another app with the reason`
+- Environment: Node with temporary folders.
+- Known gaps: Word and PowerPoint need LibreOffice, which this test does not use.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1312b"></a>
+#### MUS-SPEC-13-1312B: Two files with the same contents are both kept
+
+- Precondition: An agent hands in two files with the same bytes and different names.
+- Action: Hand the ticket in.
+- Expected result: Both are stored under their own names and both are named in the evidence.
+- Test: `packages/server/tests/hosted-file-handover-1311.test.ts::Two files with the same contents under different names are both kept`
+- Environment: Node with a temporary PostgreSQL database, a real worker gateway and stubbed work.
+- Known gaps: None.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1312c"></a>
+#### MUS-SPEC-13-1312C: The evidence says which files the server took
+
+- Precondition: A person removed a file and sent the ticket back; the agent hands that file in again with another one, and its program stops before it hears the answer.
+- Action: Start the worker again.
+- Expected result: The evidence names the accepted file, and says the other was refused and why. The restart sends the same result, runs nothing twice and offers no file twice.
+- Test: `packages/server/tests/hosted-file-handover-1311.test.ts::The evidence names only the files the server took, says why another was refused, and a restart sends the same result`
+- Environment: Node with a temporary PostgreSQL database, a real worker gateway and stubbed work.
+- Known gaps: If the journal cannot be written, the files are offered again and the server answers each once.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1410a"></a>
+#### MUS-SPEC-13-1410A: An unassigned ticket goes to the project's highest eligible lead, and to the person who added it when there is none
+
+- Precondition: A hosted project whose lead (project owner grant) is the administrator, an editor, and later a project with two lead grants where the earlier one belongs to an account that may not write.
+- Action: The editor adds a ticket and splits a request without naming anyone; then the leads change; then every lead grant is removed and the editor adds an unassigned ticket again.
+- Expected result: The tickets go to the earliest lead who may write to the project, never to the editor; an ineligible lead is skipped; with no eligible lead the person who added it keeps it (as before); a ticket that names its owner keeps it.
+- Test: `packages/server/tests/hosted-orchfin-1410.test.ts::An unassigned ticket goes to the project's highest eligible lead, and to the person who added it when there is none`
+- Environment: Real RPC dispatch and a throwaway PostgreSQL cluster; stub agent runtime.
+- Known gaps: "Lead" is the project owner grant; the desktop roster's reporting lines are not consulted on the server. A ticket cannot be stored without an owner, so with no eligible lead it falls back to its creator instead of staying unassigned. A lead's plan already names each owner or picks a worker.
+- Evidence: local; cd packages/server && PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/hosted-orchfin-1410.test.ts (throwaway PostgreSQL 14, macOS 27.2); exit 0; 3 passed, 0 failed, 0 skipped; commit 0a7d4852db8169ecf20b6e7f0291306e6df8ef1f
+
+<a id="mus-spec-13-1410b"></a>
+#### MUS-SPEC-13-1410B: Cancelling stops a ticket a worker holds too: its lease is fenced, late heartbeats, costs and results are refused and cost nothing
+
+- Precondition: A one-slot project with one ticket a worker has claimed and accepted, and one waiting ticket.
+- Action: An administrator cancels; the worker then heartbeats, reports cost and completes; the administrator restarts.
+- Expected result: Cancel reports both tickets stopped, one while a worker ran it; the worker's heartbeat, cost report and completion are refused with 409, no cost row is added and no slot stays taken; the receipt says late results are refused; restart puts both back and a fresh claim works.
+- Test: `packages/server/tests/hosted-orchfin-1410.test.ts::Cancelling stops a ticket a worker holds too: its lease is fenced, late heartbeats, costs and results are refused and cost nothing`
+- Environment: Real RPC dispatch, real worker gateway and a throwaway PostgreSQL cluster.
+- Known gaps: The worker's own process learns of the cancel at its next call; nothing kills it remotely.
+- Evidence: local; cd packages/server && PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/hosted-orchfin-1410.test.ts (throwaway PostgreSQL 14, macOS 27.2); exit 0; 3 passed, 0 failed, 0 skipped; commit 0a7d4852db8169ecf20b6e7f0291306e6df8ef1f
+
+<a id="mus-spec-13-1410c"></a>
+#### MUS-SPEC-13-1410C: A lease that ran out reads "Worker lost, lease expired, completed work kept" in the activity and on the board
+
+- Precondition: A worker accepted a ticket and stopped reporting until its lease ran out (aged with SQL).
+- Action: Read the project's activity and the board.
+- Expected result: The activity line and the ticket's reason start with "Worker lost, lease expired, completed work kept" and still say the ticket is retried automatically.
+- Test: `packages/server/tests/hosted-orchfin-1410.test.ts::A lease that ran out reads "Worker lost, lease expired, completed work kept" in the activity and on the board`
+- Environment: Real RPC dispatch and a throwaway PostgreSQL cluster; the board wording is checked in packages/agent-app/tests/server-hosted-work-ui-1255-dom.tsx.
+- Known gaps: None beyond the lease being aged with SQL.
+- Evidence: local; cd packages/server && PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/hosted-orchfin-1410.test.ts (throwaway PostgreSQL 14, macOS 27.2); exit 0; 3 passed, 0 failed, 0 skipped; commit 0a7d4852db8169ecf20b6e7f0291306e6df8ef1f
+
+<a id="mus-spec-13-1430a"></a>
+#### MUS-SPEC-13-1430A: Cancelling one ticket stops only that ticket: the project keeps running, the others are untouched, its dependants stay waiting and one line says who did it
+
+- Precondition: A hosted project with three tickets; the second waits on the first.
+- Action: As an administrator, cancel the first ticket by id; read the board and the activity.
+- Expected result: That ticket is Cancelled, the others keep their state, the project is not paused, the dependant is not ready, and the activity has exactly one line for it: "Cancelled by <person>: <title>". The audit log records the cancel with the ticket id.
+- Test: `packages/server/tests/hosted-ticket-cancel-1430.test.ts::Cancelling one ticket stops only that ticket: the project keeps running, the others are untouched, its dependants stay waiting and one line says who did it`
+- Environment: Real RPC dispatch, the real worker gateway and a throwaway PostgreSQL cluster.
+- Known gaps: None beyond the scratch cluster.
+- Evidence: local; cd packages/server && PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/hosted-ticket-cancel-1430.test.ts (throwaway PostgreSQL 14 cluster, macOS 27.2); exit 0; 4 passed, 0 failed, 0 skipped; commit a75535978a5be5ec5dfe4e3140f7129465780dec
+
+<a id="mus-spec-13-1430b"></a>
+#### MUS-SPEC-13-1430B: Cancelling one ticket a worker is running fences its lease: late heartbeats, costs and results are refused, nothing is charged and the slot is freed
+
+- Precondition: A worker claimed and accepted the ticket.
+- Action: Cancel that ticket by id, then send the worker's heartbeat, cost report and result for the old lease.
+- Expected result: Each is refused with 409, no usage row is written after the cancel, no slot stays taken, the result says one was running, and the line ends "while a worker was running it; anything it sends now is refused".
+- Test: `packages/server/tests/hosted-ticket-cancel-1430.test.ts::Cancelling one ticket a worker is running fences its lease: late heartbeats, costs and results are refused, nothing is charged and the slot is freed`
+- Environment: Real RPC dispatch, the real worker gateway and a throwaway PostgreSQL cluster.
+- Known gaps: The worker's own process is not killed; it stops when its next call is refused.
+- Evidence: local; cd packages/server && PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/hosted-ticket-cancel-1430.test.ts (throwaway PostgreSQL 14 cluster, macOS 27.2); exit 0; 4 passed, 0 failed, 0 skipped; commit a75535978a5be5ec5dfe4e3140f7129465780dec
+
+<a id="mus-spec-13-1430c"></a>
+#### MUS-SPEC-13-1430C: Restarting one cancelled ticket puts it back on the board for a worker; restarting a ticket that is not cancelled, or cancelling one that is not open, is refused
+
+- Precondition: One ticket cancelled by id, one open, one waiting for review.
+- Action: Restart the cancelled ticket and let a worker claim; restart the open ticket; cancel the ticket in review.
+- Expected result: The cancelled ticket is To do and a fresh claim gets it; restarting the open ticket and cancelling the ticket in review are refused with 409 and a sentence saying why; nothing else changes.
+- Test: `packages/server/tests/hosted-ticket-cancel-1430.test.ts::Restarting one cancelled ticket puts it back on the board for a worker; restarting a ticket that is not cancelled, or cancelling one that is not open, is refused`
+- Environment: Real RPC dispatch, the real worker gateway and a throwaway PostgreSQL cluster.
+- Known gaps: None beyond the scratch cluster.
+- Evidence: local; cd packages/server && PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/hosted-ticket-cancel-1430.test.ts (throwaway PostgreSQL 14 cluster, macOS 27.2); exit 0; 4 passed, 0 failed, 0 skipped; commit a75535978a5be5ec5dfe4e3140f7129465780dec
+
+<a id="mus-spec-13-1430d"></a>
+#### MUS-SPEC-13-1430D: Only the project owner or an administrator may cancel or restart one ticket, from a person's session, and the same request id twice changes nothing
+
+- Precondition: An editor, a viewer, a member without a grant, a project owner who is not an administrator and a worker credential.
+- Action: Each tries to cancel one ticket; the project owner cancels with a request id and sends it again; a restart reuses that request id.
+- Expected result: The editor, viewer, member and worker are refused (403) and nothing changes; the project owner may; the repeated request changes nothing and writes no second line; reusing the id for a restart is refused with 409.
+- Test: `packages/server/tests/hosted-ticket-cancel-1430.test.ts::Only the project owner or an administrator may cancel or restart one ticket, from a person's session, and the same request id twice changes nothing`
+- Environment: Real RPC dispatch, the real worker gateway and a throwaway PostgreSQL cluster.
+- Known gaps: None beyond the scratch cluster.
+- Evidence: local; cd packages/server && PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/hosted-ticket-cancel-1430.test.ts (throwaway PostgreSQL 14 cluster, macOS 27.2); exit 0; 4 passed, 0 failed, 0 skipped; commit a75535978a5be5ec5dfe4e3140f7129465780dec
+
+<a id="mus-spec-13-1430e"></a>
+#### MUS-SPEC-13-1430E: On a hosted ticket, Cancel ticket asks once before it stops the work and Restart ticket brings a cancelled one back, and neither is offered to someone who may not use them
+
+- Precondition: A hosted ticket page in the shared renderer with a stubbed bridge; one person may control the project, one may not.
+- Action: Open an open ticket and press Cancel ticket, then Keep it, then Cancel ticket and Cancel this ticket; open a cancelled ticket and press Restart ticket; open the same ticket without permission.
+- Expected result: Keep it sends nothing; confirming sends project.tasks.cancel with this ticket's id once and says what happened; Restart ticket sends project.tasks.restart with the id; without permission neither button is shown.
+- Test: `packages/agent-app/tests/hosted-ticket-cancel-1430-dom.tsx::On a hosted ticket, Cancel ticket asks once before it stops the work and Restart ticket brings a cancelled one back, and neither is offered to someone who may not use them`
+- Environment: The renderer DOM suite (esbuild, linkedom), stubbed bridge.
+- Known gaps: Rendered with linkedom, not a real browser.
+- Evidence: local; packages/agent-app esbuild split build of tests/hosted-ticket-cancel-1430-dom.tsx then node (linkedom, macOS 27.2); exit 0; 1 passed, 0 failed, 0 skipped; commit a75535978a5be5ec5dfe4e3140f7129465780dec
+
+<a id="mus-spec-13-1460a"></a>
+#### MUS-SPEC-13-1460A: On the phone, an owner or admin cancels one open ticket after confirming once, and restarts a cancelled one; nobody else is offered either
+
+- Precondition: The phone app on a shared project's ticket screen; the server says whether the person may start and stop work there (`project.work` capacity.you.canControl).
+- Action: An owner opens an open ticket, taps Cancel ticket…, then Cancel this ticket (twice, quickly); later opens the cancelled ticket and taps Restart ticket. An editor and a viewer open the same tickets.
+- Expected result: The owner gets one confirm step, exactly one cancel for that ticket is sent and the screen says it is cancelled; Restart ticket sends one restart and says it is back on the board. Keep it closes the confirm without sending. The editor and viewer see neither control; a ticket in review or done offers neither.
+- Test: `packages/mobile/tests/workspace-cancel-1460.test.tsx::On the phone, an owner or admin cancels one open ticket after confirming once, and restarts a cancelled one; nobody else is offered either`
+- Environment: Jest with the phone's hosted client mocked.
+- Known gaps: The worker's own process is not stopped; it is refused from its next call (13-1430B).
+- Evidence: local; cd packages/mobile && npx jest tests/workspace-cancel-1460.test.tsx (jest, react-native testing library, mocked hosted client, macOS 27.2); exit 0; 2 passed, 0 failed, 0 skipped; commit 66f6d233535840a594c945ba8207907d890b9a9e
+
+<a id="mus-spec-13-1460b"></a>
+#### MUS-SPEC-13-1460B: On the phone, a refused cancel or restart shows the server's own reason and keeps the person in the workspace, and offline hides both
+
+- Precondition: As 13-1460A.
+- Action: The server refuses a cancel with 409 (the ticket moved to review) and a restart with 403 (owner rights removed while the person is still a member); the phone goes offline.
+- Expected result: Each refusal shows the server's own sentence, the ticket list reloads, and the person stays in the workspace; while offline neither control is offered and a note says to reconnect.
+- Test: `packages/mobile/tests/workspace-cancel-1460.test.tsx::On the phone, a refused cancel or restart shows the server's own reason and keeps the person in the workspace, and offline hides both`
+- Environment: Jest with the phone's hosted client mocked.
+- Known gaps: None beyond the mocked client.
+- Evidence: local; cd packages/mobile && npx jest tests/workspace-cancel-1460.test.tsx (jest, react-native testing library, mocked hosted client, macOS 27.2); exit 0; 2 passed, 0 failed, 0 skipped; commit 66f6d233535840a594c945ba8207907d890b9a9e
+
+<a id="mus-spec-13-1460c"></a>
+#### MUS-SPEC-13-1460C: A phone sign-in cancels and restarts one ticket as its person: the owner and an admin may, an editor, a worker and a token made in Settings are refused
+
+- Precondition: A real MusterServer on a throwaway PostgreSQL cluster; the phone's own client (packages/mobile/src/hostedClient.ts) signed in as the owner, an administrator and an editor; a worker credential; a token made in Settings.
+- Action: The owner's phone cancels one open ticket and restarts it; the administrator's phone cancels another; the editor's phone, the worker credential and the Settings token try the same.
+- Expected result: The owner and the administrator may (the ticket is cancelled, then back to To do; the phone reports canControl true); the editor's phone reports canControl false and is refused with 403, and so are the worker and the Settings token; nothing changes for the refused calls.
+- Test: `packages/server/tests/hosted-phone-cancel-1460.test.ts::A phone sign-in cancels and restarts one ticket as its person: the owner and an admin may, an editor, a worker and a token made in Settings are refused`
+- Environment: Real RPC dispatch over HTTP, real phone client, throwaway PostgreSQL 14.
+- Known gaps: None beyond the scratch cluster.
+- Evidence: local; cd packages/server && PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/hosted-phone-cancel-1460.test.ts (throwaway PostgreSQL 14 cluster, real phone client over HTTP, macOS 27.2); exit 0; 1 passed, 0 failed, 0 skipped; commit 66f6d233535840a594c945ba8207907d890b9a9e
+
+<a id="mus-spec-13-1440a"></a>
+#### MUS-SPEC-13-1440A: The project's run history is read from what its workers reported: the median run time and run cost of the last finished run of up to 50 tickets
+
+- Precondition: A hosted project on a throwaway PostgreSQL cluster with one worker; some tickets finished with usage reports, one crashed run and one ticket that ran twice.
+- Action: Read `project.work` as an administrator before any run, after two runs and after five runs.
+- Expected result: With no runs the history says 0 tickets and no medians; after runs it counts each ticket once (its latest finished run), and the medians are the measured duration and cost of those runs; a crashed run that never completed is not counted.
+- Test: `packages/server/tests/plan-history-1440.test.ts::The project's run history is read from what its workers reported: the median run time and run cost of the last finished run of up to 50 tickets`
+- Environment: Real RPC dispatch, the real worker gateway and a throwaway PostgreSQL cluster.
+- Known gaps: Run time is what the worker reported per usage report (summed per run); queueing and review time are not in it.
+- Evidence: local; cd packages/server && PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/plan-history-1440.test.ts (throwaway PostgreSQL 14 cluster, macOS 27.2); exit 0; 1 passed, 0 failed, 0 skipped; commit 68ef092be215ddb69549a36ad48e1d1c8cd29730
+
+<a id="mus-spec-13-1440b"></a>
+#### MUS-SPEC-13-1440B: Compare execution plans estimates a single agent, the split as written and an adaptive team from the project's measured run time and cost and its worker slots, and says when there is not enough history
+
+- Precondition: A split of stages with known sizes, an optional independent challenge, a run history and the project's slots.
+- Action: Estimate the three plans.
+- Expected result: Single agent runs every ticket one after another; the fixed team runs each stage up to the worker slots at once, stage after stage; the adaptive team does the same with every slot the project allows, and says so when that is no different; all three cost the tickets times the median run cost; with fewer than 3 tickets of history there is no estimate, only how many more are needed.
+- Test: `packages/agent-app/tests/plan-compare-1440.test.ts::Compare execution plans estimates a single agent, the split as written and an adaptive team from the project's measured run time and cost and its worker slots, and says when there is not enough history`
+- Environment: Node unit test.
+- Known gaps: An estimate from medians, not a forecast: sent-back work, review time and runs that vary widely are not in it.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/plan-compare-1440.test.ts (macOS 27.2); exit 0; 1 passed, 0 failed, 0 skipped; commit 68ef092be215ddb69549a36ad48e1d1c8cd29730
+
+<a id="mus-spec-13-1440c"></a>
+#### MUS-SPEC-13-1440C: The split form shows Compare execution plans for what is typed, labelled as an estimate from this project's last tickets, and Not enough history yet when there are too few
+
+- Precondition: The hosted project dashboard in the shared renderer with a stubbed bridge, once with 2 tickets of history and once with 12.
+- Action: Open Split a request and type four tickets in three stages with the challenge on.
+- Expected result: With 12 tickets the panel is headed Compare execution plans, says Estimate from this project's last 12 tickets and lists Single agent, Fixed team and Adaptive team with a time and a cost each; with 2 it says Not enough history yet and how many more finished tickets are needed; creating the tickets is unchanged.
+- Test: `packages/agent-app/tests/plan-compare-1440-dom.tsx::The split form shows Compare execution plans for what is typed, labelled as an estimate from this project's last tickets, and Not enough history yet when there are too few`
+- Environment: The renderer DOM suite (esbuild, linkedom), stubbed bridge.
+- Known gaps: Rendered with linkedom, not a real browser.
+- Evidence: local; cd packages/agent-app && esbuild tests/plan-compare-1440-dom.tsx then MUSTER_DEVICE_PLATFORM=darwin node dist/tests/plan-compare-1440-dom/plan-compare-1440-dom.mjs (macOS 27.2); exit 0; 1 passed, 0 failed, 0 skipped; commit 68ef092be215ddb69549a36ad48e1d1c8cd29730
+
+<a id="mus-spec-13-1440d"></a>
+#### MUS-SPEC-13-1440D: Replay before rollout runs the current or a draft rule list against the recorded tool decisions and says what would be allowed and refused and what would change, with no side effects, for an administrator's session only
+
+- Precondition: A server with recorded tool decisions from people, automations and a connector, an administrator, an owner, a member, a viewer and an API token.
+- Action: Replay with no draft, with a draft that forbids send for connectors, with a draft in dry-run mode and with an invalid draft; then read the rules and the audit log; the member, viewer and token try it.
+- Expected result: The replay lists how many recorded calls would be allowed, refused, and only noted (dry run), how many differ from what was recorded, and up to 5 examples with the tool, who started the run and the rule; the current rules replayed match what was recorded; an invalid draft is refused with its reason; the stored rules and the audit log are unchanged; the member and viewer get 403 and a token is refused.
+- Test: `packages/server/tests/policy-replay-1440.test.ts::Replay before rollout runs the current or a draft rule list against the recorded tool decisions and says what would be allowed and refused and what would change, with no side effects, for an administrator's session only`
+- Environment: Real RPC dispatch, an in-memory SQLite server store and the real tool policy.
+- Known gaps: Replays the newest 500 recorded decisions; calls made before the policy existed are not in the log. The policy has no 'ask' outcome, so there is no would-ask count.
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/policy-replay-1440.test.ts (macOS 27.2, in-memory SQLite store); exit 0; 1 passed, 0 failed, 0 skipped; commit 68ef092be215ddb69549a36ad48e1d1c8cd29730
+
+<a id="mus-spec-13-1440e"></a>
+#### MUS-SPEC-13-1440E: Settings › Server › Tool rules has Replay before rollout: it replays the draft in the box and shows the counts and examples without saving
+
+- Precondition: Settings › Server › Tool rules in the shared renderer with a stubbed bridge.
+- Action: Edit the draft and press Replay before rollout; then type invalid JSON and press it again.
+- Expected result: It sends server.policy.replay with the draft, never server.policy.set, and shows the counts, how many would change and the examples; invalid JSON is refused in the panel and nothing is sent.
+- Test: `packages/agent-app/tests/policy-replay-1440-dom.tsx::Settings › Server › Tool rules has Replay before rollout: it replays the draft in the box and shows the counts and examples without saving`
+- Environment: The renderer DOM suite (esbuild, linkedom), stubbed bridge.
+- Known gaps: Rendered with linkedom, not a real browser.
+- Evidence: local; cd packages/agent-app && esbuild tests/policy-replay-1440-dom.tsx then MUSTER_DEVICE_PLATFORM=darwin node dist/tests/policy-replay-1440-dom/policy-replay-1440-dom.mjs (macOS 27.2); exit 0; 1 passed, 0 failed, 0 skipped; commit 68ef092be215ddb69549a36ad48e1d1c8cd29730
+
+<a id="mus-spec-13-1450a"></a>
+#### MUS-SPEC-13-1450A: A worker's location is set when it is created, stored and listed, and the migration reads every existing worker as an office computer and every existing project as hybrid
+
+- Precondition: A hosted project on a throwaway PostgreSQL cluster.
+- Action: Create one worker with no location, one with `location: 'local'`, one with `location: 'cloud'` and one with `location: 'moon'`; list the workers; drop the new columns to stand for a database from before this change, put rows back and run the schema again.
+- Expected result: The first two are `local`, the third `cloud`, the fourth is refused with 400 and nothing is created; `server.workers.list` and `project.work` capacity carry each worker's location; after the schema runs on the old-shape tables every worker is `local` and every project's route is `hybrid`, and running it again changes nothing.
+- Test: `packages/server/tests/hosted-routing-1450.test.ts::A worker's location is set when it is created, stored and listed, and the migration reads every existing worker as an office computer and every existing project as hybrid`
+- Environment: Real RPC dispatch and a throwaway PostgreSQL cluster.
+- Known gaps: The command-line flag and list column are covered by MUS-SPEC-13-1450H.
+- Evidence: local; cd packages/server && PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/hosted-routing-1450.test.ts (throwaway PostgreSQL 14 cluster, two real worker processes, macOS 27.2); exit 0; 5 passed, 0 failed, 0 skipped; commit f58293de9c62da5e8fc95ed59a9afcdaa19b5a19
+
+<a id="mus-spec-13-1450b"></a>
+#### MUS-SPEC-13-1450B: A local-only project never goes to a cloud computer: while no office computer is online its tickets wait and the dashboard says why, and an office computer then runs them all
+
+- Precondition: A local-only project with one office worker and one cloud worker, each run as its own real worker process; one ticket owned by each.
+- Action: Start the cloud worker process alone and let it go idle; read the dashboard; then start the office worker process.
+- Expected result: The cloud process runs nothing and no lease is ever held by it; the capacity says `waitingFor: local-machine`; the office process runs both tickets (the cloud worker's one too), and that ticket's activity says "moved to an office computer: this project stays on local machines". Asking to claim as the cloud worker returns idle.
+- Test: `packages/server/tests/hosted-routing-1450.test.ts::A local-only project never goes to a cloud computer: while no office computer is online its tickets wait and the dashboard says why, and an office computer then runs them all`
+- Environment: Real RPC dispatch, the real worker gateway, two real worker processes (fake executor) and a throwaway PostgreSQL cluster.
+- Known gaps: The executor is the fake one; nothing runs a model.
+- Evidence: local; cd packages/server && PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/hosted-routing-1450.test.ts (throwaway PostgreSQL 14 cluster, two real worker processes, macOS 27.2); exit 0; 5 passed, 0 failed, 0 skipped; commit f58293de9c62da5e8fc95ed59a9afcdaa19b5a19
+
+<a id="mus-spec-13-1450c"></a>
+#### MUS-SPEC-13-1450C: A cloud-only project never goes to an office computer: the office computer claims nothing and a cloud computer runs every ticket, its own and the office computer's
+
+- Precondition: A cloud-only project with one office worker and one cloud worker as real processes; one ticket owned by each.
+- Action: Start the office worker process alone, then the cloud worker process.
+- Expected result: The office process runs nothing; the cloud process runs both and the office computer's ticket says "moved to the cloud: this project runs on cloud computers only". Asking to claim as the office worker returns idle. While its only cloud computer is paused, the dashboard reason is `cloud-machine` ("waiting for a cloud computer").
+- Test: `packages/server/tests/hosted-routing-1450.test.ts::A cloud-only project never goes to an office computer: the office computer claims nothing and a cloud computer runs every ticket, its own and the office computer's`
+- Environment: Real RPC dispatch, the real worker gateway, two real worker processes and a throwaway PostgreSQL cluster.
+- Known gaps: The executor is the fake one.
+- Evidence: local; node --experimental-transform-types --test tests/hosted-routing-1450.test.ts (macOS 27.2, real PostgreSQL 14, two real worker processes); exit 0; 5 passed, 0 failed, 0 skipped; commit 74f33d4d2cdd659d3c5f035e5c7df6caf6642e40
+
+<a id="mus-spec-13-1450d"></a>
+#### MUS-SPEC-13-1450D: A hybrid project prefers office computers: while one is online the cloud computer claims nothing, and once it stops the cloud computer takes over with a receipt that says it moved to the cloud because no office computer was online
+
+- Precondition: A hybrid project with one office worker and one cloud worker as real processes; tickets owned by the office worker.
+- Action: Run the office process (it finishes its tickets and stops); add one more ticket for it; start the cloud process at once; wait out the liveness window (30 seconds since the office computer was last seen); start the cloud process again.
+- Expected result: While the office computer is online the office process runs every ticket and the cloud process runs none; once the office computer has not been seen for 30 seconds the cloud process runs the new ticket and the activity says "<cloud worker> claimed <title>: moved to the cloud: no office computer online"; the ticket keeps its owner, and the completion and its cost are recorded for the cloud worker.
+- Test: `packages/server/tests/hosted-routing-1450.test.ts::A hybrid project prefers office computers: while one is online the cloud computer claims nothing, and once it stops the cloud computer takes over with a receipt that says it moved to the cloud because no office computer was online`
+- Environment: Real RPC dispatch, the real worker gateway, two real worker processes, a real 30-second wait and a throwaway PostgreSQL cluster.
+- Known gaps: Liveness is the server's last-seen time (updated at most every 10 seconds per worker), not a network probe.
+- Evidence: local; cd packages/server && PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/hosted-routing-1450.test.ts (throwaway PostgreSQL 14 cluster, two real worker processes, macOS 27.2); exit 0; 5 passed, 0 failed, 0 skipped; commit f58293de9c62da5e8fc95ed59a9afcdaa19b5a19
+
+<a id="mus-spec-13-1450e"></a>
+#### MUS-SPEC-13-1450E: Only the project owner or an administrator sets where a project runs, from a person's session; the change is audited, shown once in the activity and the same request is not applied twice
+
+- Precondition: A hosted project with an editor, a viewer and a worker.
+- Action: Set the route as an editor, a viewer, a member with no grant and a worker; then as a member who owns the project set office computers only twice with one request id; as the administrator set cloud-only; send an unknown route.
+- Expected result: The editor, viewer and member are refused with 403 and the worker is refused; an unknown route is 400; the owner's change is saved once (the replay reports `changed: false` and adds no line), the administrator's too; the audit log has `project.work.route` with the route; the activity has one line per change, for example "Where work runs set by lena: office computers only"; the dashboard capacity reports the route.
+- Test: `packages/server/tests/hosted-routing-1450.test.ts::Only the project owner or an administrator sets where a project runs, from a person's session; the change is audited, shown once in the activity and the same request is not applied twice`
+- Environment: Real RPC dispatch and a throwaway PostgreSQL cluster.
+- Known gaps: None beyond the scratch cluster.
+- Evidence: local; cd packages/server && PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/hosted-routing-1450.test.ts (throwaway PostgreSQL 14 cluster, two real worker processes, macOS 27.2); exit 0; 5 passed, 0 failed, 0 skipped; commit f58293de9c62da5e8fc95ed59a9afcdaa19b5a19
+
+<a id="mus-spec-13-1450f"></a>
+#### MUS-SPEC-13-1450F: Project settings offers Where work runs for a hosted project only to someone who may change it, and the dashboard says a local-only project is waiting for an office computer
+
+- Precondition: The project General settings field and the dashboard strip in the shared renderer with a stubbed bridge.
+- Action: Render the field with and without permission, change it; render the strip with `waitingFor: local-machine`.
+- Expected result: With permission a select offers the three routes and changing it sends one `project.tasks.route` with the project id, the route and a request id; without permission the route is shown as text and nothing can be sent; the strip says "1 ticket waiting for an office computer (this project stays on local machines)". A cloud-only project with no cloud computer says it is waiting for a cloud computer, and the worker-slot tile says none of its active workers is a cloud computer.
+- Test: `packages/agent-app/tests/hosted-routing-1450-dom.tsx::Project settings offers Where work runs for a hosted project only to someone who may change it, and the dashboard says a local-only project is waiting for an office computer`
+- Environment: The renderer DOM suite (esbuild, linkedom), stubbed bridge.
+- Known gaps: Rendered with linkedom, not a real browser.
+- Evidence: local; esbuild + node dist/tests/hosted-routing-1450-dom (linkedom); exit 0; 2 passed, 0 failed, 0 skipped; commit 74f33d4d2cdd659d3c5f035e5c7df6caf6642e40
+
+<a id="mus-spec-13-1450g"></a>
+#### MUS-SPEC-13-1450G: Settings › Server › Workers creates a worker as an office computer or a cloud computer and lists where each one runs
+
+- Precondition: Settings › Server › Workers in the shared renderer with a stubbed server bridge.
+- Action: Pick Cloud computer and create a worker; read the list.
+- Expected result: `server.workers.create` is sent with `location: 'cloud'` (an office computer is the default and is sent without a location, which the server reads as local); the list has a Runs on column reading Office computer or Cloud computer.
+- Test: `packages/agent-app/tests/hosted-routing-1450-dom.tsx::Settings › Server › Workers creates a worker as an office computer or a cloud computer and lists where each one runs`
+- Environment: The renderer DOM suite (esbuild, linkedom), stubbed bridge.
+- Known gaps: Rendered with linkedom, not a real browser.
+- Evidence: local; cd packages/agent-app && esbuild tests/hosted-routing-1450-dom.tsx then MUSTER_DEVICE_PLATFORM=darwin node dist/tests/hosted-routing-1450-dom.mjs (macOS 27.2); exit 0; 2 passed, 0 failed, 0 skipped; commit f58293de9c62da5e8fc95ed59a9afcdaa19b5a19
+
+<a id="mus-spec-13-1450h"></a>
+#### MUS-SPEC-13-1450H: The command line creates a worker with --location local or cloud, refuses any other place, and worker list shows a location column
+
+- Precondition: The server command line's argument parser.
+- Action: Build the create request from `worker create --name N --project P --location cloud`, from the same without `--location`, and from `--location moon`; render a worker list.
+- Expected result: The request carries `location: 'cloud'`; without the flag it carries none (the server defaults to an office computer); `moon` is a usage error naming local and cloud; the list table has a location column with each worker's value.
+- Test: `packages/server/tests/worker-cli-location-1450.test.ts::The command line creates a worker with --location local or cloud, refuses any other place, and worker list shows a location column`
+- Environment: Node, no server.
+- Known gaps: The request is not sent to a server here; 1450A covers what the server does with it.
+- Evidence: local; cd packages/server && node --experimental-transform-types --test tests/worker-cli-location-1450.test.ts (macOS 27.2); exit 0; 1 passed, 0 failed, 0 skipped; commit f58293de9c62da5e8fc95ed59a9afcdaa19b5a19
+
 <a id="mus-spec-13-1295a"></a>
 #### MUS-SPEC-13-1295A: A control that is off for a person's role has one plain sentence saying what is missing and who can help, and a control that is on has none
 
@@ -4982,3 +5429,36 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Environment: Isolated test fixtures and managed clients.
 - Known gaps: Customer sign-in policies require a deployment test.
 - Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1420a"></a>
+#### MUS-SPEC-13-1420A: On a phone, Esc closes the sidebar drawer and focus goes back to the button that opened it
+
+- Precondition: A fake phone-width window with the sidebar drawer open and focus on the button that opened it.
+- Action: Press another key; press Esc with a dialog open; press Esc; open it again with nothing focused and press Esc; repeat on a wide window.
+- Expected result: Other keys and Esc under a dialog leave the drawer open. Esc closes the drawer without persisting, is consumed, and focus returns to the opener, or to the sidebar toggle when nothing had focus. A wide window's sidebar is not changed by Esc.
+- Test: `packages/agent-app/tests/responsive-nav.test.ts::on a phone, Esc closes the sidebar drawer and gives focus back to the button that opened it; an open dialog keeps Esc`
+- Environment: Pure function in Node with a fake window; the App wires it with the store.
+- Known gaps: Not driven on a real phone or in a real browser; touch users still close it with the backdrop.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/responsive-nav.test.ts (macOS 27.2); exit 0; 3 passed, 0 failed, 0 skipped; commit cdf0dc6442c3e70805ed77a1ef796729e444f8bd
+
+<a id="mus-spec-13-1420b"></a>
+#### MUS-SPEC-13-1420B: A hosted ticket's disabled Comment and Send each say why they are off
+
+- Precondition: A hosted ticket (`hosted: true`) opened in the renderer, so its composer is disabled.
+- Action: Read the Comment box and Send button.
+- Expected result: The Comment box's title and the sentence its `aria-describedby` points at equal its placeholder reason; Send points at the same sentence and sits in a tooltip anchor that shows the reason on hover although the button is disabled.
+- Test: `packages/agent-app/tests/hosted-ticket-controls-1279.tsx::on a hosted ticket the disabled Comment box and Send button each carry the reason, as a tooltip and as their description`
+- Environment: linkedom DOM in Node.
+- Known gaps: Hover rendering of the tooltip is the shared Tip component's and is not re-checked here; no screen-reader run.
+- Evidence: local; cd packages/agent-app && esbuild tests/hosted-ticket-controls-1279.tsx then MUSTER_DEVICE_PLATFORM=darwin node dist/tests/hosted-ticket-controls-1279/hosted-ticket-controls-1279.mjs (macOS 27.2); exit 0; 2 passed, 0 failed, 0 skipped; commit cdf0dc6442c3e70805ed77a1ef796729e444f8bd
+
+<a id="mus-spec-13-1420c"></a>
+#### MUS-SPEC-13-1420C: The checklist's New ticket and Add someone open their form once the project page is there, with no timer
+
+- Precondition: The first-run checklist on Muster Server's web UI, a project with a members list, and a second project.
+- Action: Ask for Add someone before the members list mounts; mount it. Remount without a request, then ask while it is on screen. Ask for another project and another action.
+- Expected result: Opening the project happens at once and the request waits; the list opens its Add form at mount and uses the request once; a request made while the list is up opens the form on the event; another project's or another action's request is not taken. The checklist source has no fixed delay before New ticket.
+- Test: `packages/agent-app/tests/project-action-1420.tsx::the checklist buttons Add someone and New ticket open their form when the project page is on screen, with no timer`
+- Environment: linkedom DOM in Node.
+- Known gaps: The project page's own New ticket sheet opening on the request is wired but not mounted in this test (the page is heavy); on a server-hosted project, Add someone still only opens the project, since people join hosted projects from Settings › Server.
+- Evidence: local; cd packages/agent-app && esbuild tests/project-action-1420.tsx then MUSTER_DEVICE_PLATFORM=darwin node dist/tests/project-action-1420/project-action-1420.mjs (macOS 27.2); exit 0; 1 passed, 0 failed, 0 skipped; commit cdf0dc6442c3e70805ed77a1ef796729e444f8bd

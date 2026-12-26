@@ -1,4 +1,5 @@
 import { Bot, Plus, User } from 'lucide-react';
+import { onProjectAction, takeProjectAction } from '../projectActionIntent';
 import React, { useEffect, useState } from 'react';
 import type { ChatPermissionMode, Folder } from '../../shared/protocol';
 import { MEMBER_ROLES, ROLE_HELP, ROLE_LABEL, type AccessPolicy, type MemberAccess, type MemberKind, type MemberRole, type ProjectMember } from '../../shared/domains/project-team-protocol.ts';
@@ -33,6 +34,8 @@ export function ProjectMembersSection({ project, folders }: { project: ProjectDe
   const [actionError, setActionError] = useState('');
   const [adding, setAdding] = useState(false);
   const [revoking, setRevoking] = useState<ProjectMember | null>(null);
+  // "Add someone" from the first-run checklist opens the Add form as soon as this list is on screen.
+  useEffect(() => onProjectAction(project.id, action => { if (action === 'add-member' && takeProjectAction(project.id, 'add-member')) setAdding(true); }), [project.id]);
   useEffect(() => {
     let cancelled = false;
     setError('');

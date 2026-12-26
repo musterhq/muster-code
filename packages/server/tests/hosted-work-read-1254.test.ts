@@ -116,7 +116,7 @@ test('Receipts are ordinary activity lines in both the project work read and the
   await s.accept(lost);
   await s.expire(two.id);
   const after = await s.lines();
-  assert.ok(after.some(l => /^Lease expired: finance-runner-1 stopped reporting; it is retried automatically up to 3 attempts, then it needs a person: Post accruals$/.test(l)), JSON.stringify(after));
+  assert.ok(after.some(l => /^Worker lost, lease expired, completed work kept: finance-runner-1 stopped reporting; it is retried automatically up to 3 attempts, then it needs a person: Post accruals$/.test(l)), JSON.stringify(after));
 
   const query = (extra: object = {}) => (w.store as any).hostedTasks.run(s.projectId, w.adminSession, 'project.activity.query', { projectId: s.projectId, limit: 100, ...extra }) as Promise<{ items: { summary: string }[] }>;
   const capacity = (await s.work()).capacity;
@@ -125,6 +125,6 @@ test('Receipts are ordinary activity lines in both the project work read and the
   const queried = await query();
   assert.deepEqual(queried.items.map(i => i.summary).sort(), after.slice().sort(), 'the activity page and the project read describe the same records');
   const runs = await query({ categories: ['runs'] });
-  assert.ok(runs.items.some(i => /^Lease expired:/.test(i.summary)) && runs.items.some(i => /^Completed by/.test(i.summary)), 'the runs category carries the receipts');
+  assert.ok(runs.items.some(i => /^Worker lost, lease expired, completed work kept:/.test(i.summary)) && runs.items.some(i => /^Completed by/.test(i.summary)), 'the runs category carries the receipts');
   assert.equal(runs.items.some(i => /^Created:/.test(i.summary)), false);
 });
