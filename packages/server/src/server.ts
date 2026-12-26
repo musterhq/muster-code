@@ -31,6 +31,7 @@ import { dispatch, grant, viewFor, type RpcContext } from './rpc.ts';
 import { RuntimeHost, resolveRuntimeDir } from './runtime-host.ts';
 import { createSecretBox, loadSecretKey, ServerSecrets, type SecretBox } from './secret-box.ts';
 import { databaseLocation } from './config.ts';
+import { DATABASE_UNAVAILABLE_MESSAGE, isDatabaseUnavailable } from './database-unavailable.ts';
 import { PgBackups } from './store/pg-backup-admin.ts';
 import { openServerStore } from './store/sqlite.ts';
 import type { ServerStore } from './store/types.ts';
@@ -447,6 +448,7 @@ export class MusterServer {
     if (error instanceof AuthError) { if (error.retryAfterMs) res.setHeader('Retry-After', String(Math.ceil(error.retryAfterMs / 1000))); return this.json(res, error.status, { ok: false, error: error.message, code: 'auth' }); }
     const message = error instanceof Error ? error.message : String(error);
     this.log(`request failed: ${message}`);
+    if (isDatabaseUnavailable(error)) { res.setHeader('Retry-After', '2'); return this.json(res, 503, { ok: false, error: DATABASE_UNAVAILABLE_MESSAGE, code: 'unavailable' }); }
     this.json(res, 400, { ok: false, error: message, code: 'error' });
   }
   private async body(req: http.IncomingMessage, limit: number): Promise<string> {
