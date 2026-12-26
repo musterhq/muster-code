@@ -57,12 +57,21 @@ test('every action the page greys out for a role is still refused by the server,
   await check('manage-workers', call('lead', 'server.workers.create', { name: 'w' }), { orgRole: 'member', projectRole: 'owner' });
   await check('add-ticket', call('reader', 'project.tasks.add', { projectId: 'p1', title: 'x' }), { orgRole: 'member', projectRole: 'viewer' });
   await check('edit-project', call('editor', 'project.archive', { id: 'p1' }), { orgRole: 'member', projectRole: 'editor' });
+  await check('apply-plan', call('editor', 'project.coordinator.apply', { projectId: 'p1', key: 'm1:0' }), { orgRole: 'member', projectRole: 'editor' });
+  await check('apply-plan', call('reader', 'project.coordinator.apply', { projectId: 'p1', key: 'm1:0' }), { orgRole: 'member', projectRole: 'viewer' });
+  await check('dismiss-plan', call('reader', 'project.coordinator.dismiss', { projectId: 'p1', key: 'm1:0' }), { orgRole: 'member', projectRole: 'viewer' });
+  await check('talk-to-lead', call('reader', 'project.coordinator.start', { projectId: 'p1' }), { orgRole: 'member', projectRole: 'viewer' });
   assert.deepEqual(calls, [], 'a refused call never reached the runtime');
 
   // The roles the page leaves on are the ones the server leaves on.
   assert.equal(roleGate('edit-project', { orgRole: 'member', projectRole: 'owner' }).allowed, true);
   await call('lead', 'project.archive', { id: 'p1' });
   assert.equal(roleGate('add-ticket', { orgRole: 'member', projectRole: 'editor' }).allowed, true);
+  for (const [what, as, command] of [['talk-to-lead', 'editor', 'project.coordinator.start'], ['dismiss-plan', 'editor', 'project.coordinator.dismiss'], ['apply-plan', 'lead', 'project.coordinator.apply'], ['apply-plan', 'admin', 'project.coordinator.apply']] as const) {
+    assert.equal(roleGate(what, { orgRole: as === 'admin' ? 'admin' : 'member', projectRole: as === 'editor' ? 'editor' : as === 'lead' ? 'owner' : null }).allowed, true);
+    const answer = await call(as, command, { projectId: 'p1', key: 'm1:0' }).then(() => null, cause => cause);
+    assert.ok(!(answer instanceof PolicyError && answer.status === 403), `${as} may run ${command}`);
+  }
   assert.equal(roleGate('create-project', { orgRole: 'member', projectRole: null }).allowed, true);
   const created = await call('editor', 'project.create', { name: 'Mine' }).then(() => null, cause => cause);
   assert.ok(!(created instanceof PolicyError && created.status === 403), 'a member may start a project');

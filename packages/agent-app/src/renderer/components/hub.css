@@ -250,6 +250,7 @@ button.ws-row:disabled { cursor: default; }
 .ws-composer { position: relative; flex: none; width: calc(100% - 48px); max-width: 812px; margin: 8px auto 16px; padding: 10px 12px 8px; border: 1px solid var(--hairline); border-radius: var(--radius-16); background: var(--bg-raised); box-shadow: var(--shadow-xs); }
 .ws-composer:focus-within { border-color: var(--focus-ring); box-shadow: var(--shadow-xs), 0 0 0 2px color-mix(in srgb, var(--focus-ring) 35%, transparent); }
 .ws-composer textarea { display: block; width: 100%; min-height: 44px; max-height: 200px; border: 0; outline: 0; resize: none; background: transparent; color: var(--text); font: inherit; font-size: var(--chat-font-size); line-height: 1.5; }
+.ws-composer textarea:disabled { field-sizing: content; }
 .ws-composer textarea::placeholder { color: var(--text-faint); }
 .ws-composer-foot { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
 .ws-composer-note { flex: 1; min-width: 0; display: inline-flex; align-items: center; gap: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-dim); font-size: var(--fs-12); }
@@ -363,3 +364,11 @@ button.ws-row:disabled { cursor: default; }
   .ws-conn-dot { forced-color-adjust: none; background: CanvasText; }
   .ws-conn-dot[data-stale='true'] { background: Canvas; border: 2px solid CanvasText; box-sizing: border-box; }
 }
+
+/* The values a ticket handed in, under the turn that reported them. */
+.ws-findings { margin-top: 6px; overflow-x: auto; }
+.ws-findings table { border-collapse: collapse; font-size: var(--fs-13); }
+.ws-findings th, .ws-findings td { padding: 4px 16px 4px 0; border-bottom: 1px solid var(--hairline); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.ws-findings th { color: var(--text-faint); font-size: var(--fs-12); font-weight: 500; }
+.ws-findings td:last-child { font-variant-numeric: tabular-nums; }
+.ws-message .work-files { margin-left: 0; margin-top: 8px; }

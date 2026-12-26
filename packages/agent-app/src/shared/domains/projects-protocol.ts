@@ -237,9 +237,12 @@ export function layoutTaskGraph(tasks: readonly Pick<ProjectTaskRecord, 'id' | '
 }
 
 /** Extracts every fenced ```muster-tasks block from coordinator text. Each block is a JSON array of ops (or one op). */
+const COORDINATOR_BLOCK = /```muster-tasks[^\n]*\n([\s\S]*?)```/g;
+/** Which plan block of a message starts at `start`: the number in its proposal's key (`<item id>:<number>`). */
+export const coordinatorBlockIndex = (text: string, start: number): number => [...text.matchAll(COORDINATOR_BLOCK)].filter(m => m.index < start).length;
 export function parseCoordinatorBlocks(text: string): { ops: CoordinatorOp[]; error?: string }[] {
   const out: { ops: CoordinatorOp[]; error?: string }[] = [];
-  for (const match of text.matchAll(/```muster-tasks[^\n]*\n([\s\S]*?)```/g)) {
+  for (const match of text.matchAll(COORDINATOR_BLOCK)) {
     try { const raw: unknown = JSON.parse(match[1]!); const list = Array.isArray(raw) ? raw : [raw]; if (!list.length || list.length > 50) throw new Error('A block holds 1–50 operations.'); out.push({ ops: list.map(validateOp) }); }
     catch (err) { out.push({ ops: [], error: err instanceof Error ? err.message : 'Unreadable block.' }); }
   }

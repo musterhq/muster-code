@@ -1,10 +1,15 @@
-import { LocalWorkspace, type Invoke, type LocalPart } from '../../agent-app/src/runtime/workspace-local.ts';
-import type { DashboardData, LedgerEntry, LedgerView, WorkspaceBadge, WorkspaceInboxItem, WorkspaceList, WorkspaceRow, WorkspaceSnapshot } from '../../agent-app/src/shared/domains/paperclip-protocol.ts';
+import { LocalWorkspace, workerAgentId, type Invoke, type LocalPart } from '../../agent-app/src/runtime/workspace-local.ts';
+import type { DashboardData, HostedFileRef, LedgerEntry, LedgerView, WorkspaceBadge, WorkspaceComment, WorkspaceInboxItem, WorkspaceList, WorkspaceRow, WorkspaceSnapshot, WorkspaceTaskDetail } from '../../agent-app/src/shared/domains/paperclip-protocol.ts';
 import type { ProjectWorkState } from '../../agent-app/src/shared/domains/projects-protocol.ts';
 import type { TaskUsage, UsageReport, UsageRow, UsageTotals } from '../../agent-app/src/shared/model-catalog.ts';
+import { CHANGES_MARKER } from '../../agent-app/src/shared/run-result.ts';
+import type { Principal } from './auth/accounts.ts';
 import type { RuntimeHost } from './runtime-host.ts';
 import type { HostedTasks } from './store/hosted-tasks.ts';
+import type { HostedFile } from './store/hosted-outputs.ts';
 import type { HostedReceipt } from './store/hosted-receipts.ts';
+import type { HandIn } from './store/hosted-review.ts';
+import { currentFindings } from './store/task-conflicts.ts';
 
 // The workspace the web app draws (sidebar tasks, Tasks, Roster, Inbox, Ledger, Outputs, Budget) is built by the embedded desktop runtime from its own
 // database. A project whose tickets live in PostgreSQL has none there, so those views read zero. These functions add what the server holds
@@ -55,9 +60,40 @@ export async function hostedPart(d: HostedWorkspace, projects: readonly Listed[]
   return (await hostedLocal(d, projects)).snapshot();
 }
 
-/** One hosted ticket in the shape of the ticket page (header, description, thread, runs), built by the code that builds the desktop's. Throws "no longer exists" for an id that is not among these projects. */
-export async function hostedTaskDetail(d: HostedWorkspace, projects: readonly Listed[], taskId: string) {
-  return (await hostedLocal(d, projects)).detail(taskId);
+const fileRef = ({ id, name, size, sha256, contentType, state, at }: HostedFile): HostedFileRef => ({ id, name, size, sha256, contentType, state, at });
+/** The worker's own bookkeeping line; the attempt's outcome already says it. */
+const NOISE = 'The command exited normally.';
+
+/** One hand-in as a turn of the ticket's thread: who, the values it found as they were reported, the rest of its text, and its files. */
+function handInTurn(h: HandIn, files: readonly HostedFile[], viewer: string | undefined): WorkspaceComment {
+  const findings = currentFindings(h.entries, CHANGES_MARKER), text = h.entries.filter(e => e !== NOISE && !currentFindings([e], CHANGES_MARKER).length);
+  const author: WorkspaceComment['author'] = h.carried ? { kind: 'agent', id: null, label: 'Before the move to this server' }
+    : h.worker ? { kind: 'agent', id: workerAgentId(h.worker.id), label: h.worker.name }
+    : { kind: 'user', id: h.actor, label: h.actor === viewer ? 'You' : h.person ?? 'Someone' };
+  return { id: `handin:${h.revision}`, author, body: text.join('\n\n'), createdAt: h.at, runId: h.leaseId, ...(findings.length ? { findings } : {}), ...(files.length ? { files: files.map(fileRef) } : {}) };
+}
+
+/**
+ * One hosted ticket in the shape of the ticket page (header, description, thread, runs), built by the code that builds the desktop's, plus what only the
+ * server holds: what each attempt handed in with its files and reported cost, and the review as this person may act on it.
+ * Throws "no longer exists" for an id that is not among these projects.
+ */
+export async function hostedTaskDetail(d: HostedWorkspace, projects: readonly Listed[], taskId: string, principal: Principal): Promise<WorkspaceTaskDetail> {
+  const base = await (await hostedLocal(d, projects)).detail(taskId), { id, projectId } = base.task;
+  if (!projectId) return base;
+  const page = await d.store.page(projectId, principal, id);
+  const [receipts, byTask] = [await d.store.receipts([projectId], 200, id), await d.store.files.filesOf([projectId], [id])];
+  const files = byTask.get(id) ?? [], attempts = new Set(page.handIns.map(h => h.leaseId));
+  const turns = page.handIns.map(h => handInTurn(h, h.leaseId ? files.filter(f => f.leaseId === h.leaseId) : [], d.viewer));
+  // A file from an attempt that never finished is still the ticket's: it is shown, and said to belong to no result.
+  for (const leaseId of new Set(files.map(f => f.leaseId).filter(l => !attempts.has(l)))) {
+    const left = files.filter(f => f.leaseId === leaseId);
+    turns.push({ id: `files:${leaseId}`, author: { kind: 'agent', id: null, label: receipts.find(r => r.leaseId === leaseId)?.worker ?? 'Worker' }, runId: leaseId, files: left.map(fileRef),
+      body: page.older ? 'Attached by an earlier attempt.' : 'Attached by an attempt that has not handed anything in.', createdAt: left.map(f => f.at).sort().at(-1)! });
+  }
+  if (page.older) turns.push({ id: 'older', author: { kind: 'system', id: null, label: 'Muster' }, body: 'Older hand-ins are not shown here; they are in the ticket\u2019s history.', createdAt: page.handIns[0]!.at });
+  return { ...base, comments: [...base.comments, ...turns].sort((a, b) => a.createdAt.localeCompare(b.createdAt)), receipts: receipts.map(entry),
+    cards: [...base.cards, ...(page.stage ? [{ kind: 'stage' as const, id: `stage:${id}:${page.stage.reviewedRevision}`, at: page.stage.updatedAt, stage: page.stage }] : [])] };
 }
 
 const RANK = { critical: -1, high: 0, medium: 1, low: 2 } as const;
@@ -125,7 +161,7 @@ export async function hostedList(d: HostedWorkspace, base: WorkspaceList, projec
     const files = await d.store.files.filesOf(ids, listed.map(o => o.taskId));
     const rows: WorkspaceRow[] = listed.map(o => ({ id: `output:${o.taskId}`, title: o.title, detail: `${names.get(o.projectId) ?? 'Project'} · ${o.note}`.slice(0, 400),
       status: o.state === 'verified' ? 'verified' : 'review', at: o.at, source: 'local' as const, projectId: o.projectId, taskId: o.taskId, agent: o.worker,
-      ...(files.get(o.taskId)?.length ? { files: files.get(o.taskId)!.map(({ id, name, size, sha256, contentType, state, at }) => ({ id, name, size, sha256, contentType, state, at })) } : {}) }));
+      ...(files.get(o.taskId)?.length ? { files: files.get(o.taskId)!.map(fileRef) } : {}) }));
     return { ...base, rows: [...rows, ...base.rows] };
   }
   const rows: WorkspaceRow[] = (await d.store.activity(ids, 100)).map(a => ({ id: a.id, title: a.summary, detail: names.get(a.projectId) ?? 'Project', status: null, at: a.at, source: 'local' as const, projectId: a.projectId, taskId: a.taskId }));

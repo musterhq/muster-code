@@ -29,7 +29,7 @@ CREATE INDEX IF NOT EXISTS hosted_task_outputs_project ON hosted_task_outputs(pr
 
 export type OutputState = 'stored' | 'too-large' | 'removed';
 /** What a person or a phone is shown about one file: never the bytes. */
-export interface HostedFile { id: string; projectId: string; taskId: string; name: string; size: number; sha256: string; contentType: string; state: OutputState; at: string }
+export interface HostedFile { id: string; projectId: string; taskId: string; name: string; size: number; sha256: string; contentType: string; state: OutputState; at: string; /** The attempt that attached it (the last one, when a later attempt sent the same name again). */ leaseId: string }
 
 const fail = (message: string, status = 400, code = 'bad-input'): never => { throw new PolicyError(message, status, code); };
 export { MAX_OUTPUT_BYTES, MAX_OUTPUT_FILES };
@@ -37,8 +37,8 @@ export { MAX_OUTPUT_BYTES, MAX_OUTPUT_FILES };
 const rule = <T>(fn: () => T): T => { try { return fn(); } catch (error) { if (error instanceof OutputRefusal) throw new PolicyError(error.message, error.status, error.code); throw error; } };
 
 const view = (row: Record<string, any>): HostedFile => ({ id: row.id, projectId: row.project_id, taskId: row.task_id, name: row.name, size: Number(row.size), sha256: row.sha256,
-  contentType: row.content_type, state: row.state, at: new Date(row.created_at).toISOString() });
-const COLUMNS = 'id,project_id,task_id::text AS task_id,name,size,sha256,content_type,state,created_at';
+  contentType: row.content_type, state: row.state, at: new Date(row.created_at).toISOString(), leaseId: row.lease_id });
+const COLUMNS = 'id,project_id,task_id::text AS task_id,name,size,sha256,content_type,state,created_at,lease_id';
 
 export interface AttachInput { projectId: string; taskId: string; revision: number; leaseId: string; requestId: string; name: string; sha256?: string; tooLarge?: boolean; size?: number }
 export interface Download { file: HostedFile; content: Buffer; /** Never rendered by a browser: html and svg. */ attachment: boolean }

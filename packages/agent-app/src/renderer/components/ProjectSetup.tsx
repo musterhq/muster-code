@@ -115,7 +115,7 @@ export function ProjectSetupWizard({ open, project, snapshot, onClose, onOpenCha
       </> : mode === 'drive' ? <>
         <label className="project-edit-goal"><span>Agent</span><select className="ws-select is-field" aria-label="Agent to test-drive" value={driveAgent || agents[0]?.id || ''} disabled={busy} onChange={e => { setDriveAgent(e.target.value); setDriveChat(null); }}>{agents.map(a => <option key={a.id} value={a.id}>{a.name}{a.title ? ` · ${a.title}` : ''}</option>)}</select></label>
         {driveChat && <TestDriveResult chatId={driveChat} onOpenChat={id => { onClose(); onOpenChat(id); }}/>}
-      </> : <p className="setup-interview-note">{hasFolder ? 'This opens the coordinator chat with the first question. Answer there; the plan comes back as a proposal under Settings › General › Coordinator, and nothing changes until you apply it.' : 'This opens the coordinator chat. It works best with a folder linked to the project, so it can read the code.'}</p>}
+      </> : <p className="setup-interview-note">{hasFolder ? 'This opens the coordinator chat with the first question. Answer there; the plan appears there as a card, and nothing changes until you apply it.' : 'This opens the coordinator chat. It works best with a folder linked to the project, so it can read the code.'}</p>}
       {error && <p role="alert" className="settings-error">{error}</p>}
       {nav(<button type="submit" className="project-edit-save" disabled={busy || (mode === 'task' && !taskTitle.trim())}>{busy ? 'Working…' : mode === 'task' ? (start && canStart ? 'Create and start' : 'Create task') : mode === 'drive' ? (driveChat ? 'Run it again' : 'Start the test drive') : 'Start the interview'}</button>, () => setStep('launch'))}
     </form>}

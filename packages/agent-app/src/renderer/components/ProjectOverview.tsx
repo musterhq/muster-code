@@ -1,10 +1,13 @@
 import { AlertTriangle, CheckCircle2, CircleDot, FolderPlus, Hand, ListChecks, MessageSquare, MessagesSquare, PackageCheck, Pencil, Users } from 'lucide-react';
 import { describeOp } from '../setupModel';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useId, useState } from 'react';
 import type { Chat, Folder } from '../../shared/protocol';
 import type { ProjectDetails } from '../../shared/domains/projects-protocol';
 import { projectRollup } from '../project-rollup';
 import { invoke } from '../bridge';
+import { refusalText } from '../roleReasons';
+import { useGate } from '../serverRole';
+import { gatedProps, RoleReason } from './RoleReason';
 import { StatusDot } from './StatusDot';
 import { ProjectCostSummary } from './UsageCost';
 import { useStore } from '../useStore';
@@ -45,19 +48,21 @@ export function CoordinatorCard({ projectId, coordinator, archived, onOpenChat, 
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState('');
   const pending = coordinator.proposals.filter(p => p.state === 'pending');
-  async function start() { setBusy('start'); setError(''); try { const { chatId } = await invoke('project.coordinator.start', { projectId }); onOpenChat(chatId); onChanged(); } catch (err) { setError(err instanceof Error ? err.message : 'Could not start the coordinator.'); } finally { setBusy(null); } }
-  async function apply(key: string) { setBusy(key); setError(''); try { await invoke('project.coordinator.apply', { projectId, key }); onChanged(); } catch (err) { setError(err instanceof Error ? err.message : 'Could not apply that proposal.'); } finally { setBusy(null); } }
-  async function dismiss(key: string) { setBusy(key); setError(''); try { await invoke('project.coordinator.dismiss', { projectId, key }); onChanged(); } catch (err) { setError(err instanceof Error ? err.message : 'Could not dismiss that proposal.'); } finally { setBusy(null); } }
+  const talk = useGate('talk-to-lead', projectId), applying = useGate('apply-plan', projectId), dismissing = useGate('dismiss-plan', projectId), reason = useId();
+  async function start() { setBusy('start'); setError(''); try { const { chatId } = await invoke('project.coordinator.start', { projectId }); onOpenChat(chatId); onChanged(); } catch (err) { setError(refusalText(err) ?? (err instanceof Error ? err.message : 'Could not start the coordinator.')); } finally { setBusy(null); } }
+  async function apply(key: string) { setBusy(key); setError(''); try { await invoke('project.coordinator.apply', { projectId, key }); onChanged(); } catch (err) { setError(refusalText(err) ?? (err instanceof Error ? err.message : 'Could not apply that proposal.')); } finally { setBusy(null); } }
+  async function dismiss(key: string) { setBusy(key); setError(''); try { await invoke('project.coordinator.dismiss', { projectId, key }); onChanged(); } catch (err) { setError(refusalText(err) ?? (err instanceof Error ? err.message : 'Could not dismiss that proposal.')); } finally { setBusy(null); } }
   return <section aria-label="Coordinator" className="project-card">
     <header><h3>Coordinator</h3>{coordinator.chatId && <button type="button" className="project-link" onClick={() => onOpenChat(coordinator.chatId!)}>Open chat</button>}</header>
     {!coordinator.chatId
-      ? <div className="project-empty-inline"><p className="projects-empty">Plans and delegates tasks via chat commands you approve.</p>{!archived && <button type="button" className="settings-button secondary" disabled={busy==='start'} onClick={() => void start()}><MessagesSquare size={13}/>{busy==='start'?'Starting…':'Start coordinator'}</button>}</div>
+      ? <div className="project-empty-inline"><p className="projects-empty">Plans and delegates tasks via chat commands you approve.</p>{!archived && <><button type="button" className="settings-button secondary" disabled={busy==='start'} onClick={() => { if (talk.allowed) void start(); }} {...gatedProps(talk, reason)}><MessagesSquare size={13}/>{busy==='start'?'Starting…':'Start coordinator'}</button><RoleReason gate={talk} id={reason}/></>}</div>
       : pending.length === 0 ? <p className="projects-empty">No pending task changes to approve.</p>
       : <ul className="project-coordinator-list">{pending.map(p => <li key={p.key}>
           <span>{plural(p.ops.length, 'change')} proposed {relativeTime(p.createdAt)}</span>
           <ul className="project-coordinator-ops" aria-label="What would change">{p.ops.slice(0, 12).map((op, i) => <li key={i}>{describeOp(op)}</li>)}{p.ops.length > 12 && <li>and {p.ops.length - 12} more</li>}</ul>
-          <span className="project-task-row-actions"><button type="button" className="settings-button secondary" disabled={Boolean(busy)} onClick={() => void apply(p.key)}>{busy===p.key?'Applying…':'Apply'}</button><button type="button" className="settings-button secondary" disabled={Boolean(busy)} onClick={() => void dismiss(p.key)}>Dismiss</button></span>
+          <span className="project-task-row-actions"><button type="button" className="settings-button secondary" disabled={Boolean(busy)} onClick={() => { if (applying.allowed) void apply(p.key); }} {...gatedProps(applying, reason)}>{busy===p.key?'Applying…':'Apply'}</button><button type="button" className="settings-button secondary" disabled={Boolean(busy)} onClick={() => { if (dismissing.allowed) void dismiss(p.key); }} {...gatedProps(dismissing)}>Dismiss</button></span>
         </li>)}</ul>}
+    {pending.length > 0 && <RoleReason gate={applying} id={reason}/>}
     {error && <p role="alert" className="settings-error">{error}</p>}
   </section>;
 }

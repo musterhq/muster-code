@@ -138,7 +138,7 @@ export async function projectTaskCommand(store: HostedTasks | undefined, runtime
   // (only those the person may read); any other id is still the desktop's.
   if (store && name === 'paperclip.task' && typeof input.projectId !== 'string' && typeof input.id === 'string') {
     const d = hostedWorkspaceOf(store, runtime, principal, ctx), projects = await hostedProjects(d);
-    if (projects.length) try { return await hostedTaskDetail(d, projects, input.id); } catch (error) { if (!/no longer exists/.test(error instanceof Error ? error.message : '')) throw error; }
+    if (projects.length) try { return await hostedTaskDetail(d, projects, input.id, principal); } catch (error) { if (!/no longer exists/.test(error instanceof Error ? error.message : '')) throw error; }
   }
   // The desktop's review commands read the desktop runtime's own database. For a hosted ticket they are answered from the hosted history.
   if (store && /^(project\.gov\.(task|summary)|paperclip\.task|project\.tasks\.decide)$/.test(name)) {

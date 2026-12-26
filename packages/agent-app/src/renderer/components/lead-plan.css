@@ -1,0 +1,48 @@
+/* A plan from a project's lead (LeadPlan.tsx): in the conversation and on the project's Dashboard. */
+.lead-plan { max-width: 720px; margin: 8px 0; border: 1px solid var(--hairline); border-radius: var(--radius-10); background: var(--bg-raised); font-size: var(--fs-13); line-height: 1.45; overflow: hidden; }
+.lead-plan > header { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; padding: 9px 12px; border-bottom: 1px solid var(--hairline); color: var(--text-dim); }
+.lead-plan > header strong { color: var(--text); font-weight: 600; }
+.lead-plan-summary { flex: 1 1 180px; min-width: 0; font-size: var(--fs-12); overflow-wrap: anywhere; }
+.lead-plan-body { display: flex; flex-direction: column; gap: 10px; padding: 10px 12px; }
+.lead-plan p { margin: 0; }
+.lead-plan ol.lead-plan-list, .lead-plan ul.lead-plan-changes, .lead-plan-result ul { list-style: none; margin: 0; padding: 0; }
+.lead-plan ol.lead-plan-list { display: flex; flex-direction: column; }
+.lead-plan-list > li { display: flex; flex-direction: column; gap: 3px; margin: 0; padding: 8px 0; border-top: 1px solid var(--hairline); }
+.lead-plan-list > li:first-child { padding-top: 0; border-top: 0; }
+.lead-plan-list > li:last-child { padding-bottom: 0; }
+.lead-plan-line { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.lead-plan-title { min-width: 0; flex: 1 1 auto; color: var(--text); font-weight: 500; overflow-wrap: anywhere; }
+.lead-plan-open { display: flex; align-items: baseline; gap: 8px; min-width: 0; flex: 1 1 auto; padding: 0; border: 0; background: none; font: inherit; text-align: start; cursor: pointer; }
+.lead-plan-open:hover .lead-plan-title { text-decoration: underline; text-underline-offset: 2px; }
+.lead-plan-line .ws-chip, .lead-plan-line .hw-key { flex: none; white-space: nowrap; }
+.lead-plan-meta, .lead-plan-hint { color: var(--text-dim); font-size: var(--fs-12); overflow-wrap: anywhere; }
+.lead-plan-why { color: var(--text); font-size: var(--fs-12); overflow-wrap: anywhere; }
+.lead-plan-why::before { content: ''; display: inline-block; width: 6px; height: 6px; margin-inline-end: 7px; border-radius: var(--radius-full); background: var(--warn); vertical-align: middle; }
+.lead-plan-ask summary { width: fit-content; color: var(--text-dim); font-size: var(--fs-12); cursor: pointer; }
+p.lead-plan-ask, .lead-plan-ask p { color: var(--text-dim); font-size: var(--fs-12); white-space: pre-wrap; overflow-wrap: anywhere; }
+details.lead-plan-ask p { margin-top: 4px; }
+.lead-plan-changes { display: flex; flex-direction: column; gap: 4px; color: var(--text-dim); }
+.lead-plan-changes li { margin: 0; overflow-wrap: anywhere; }
+.lead-plan-result { padding-inline-start: 10px; border-inline-start: 2px solid var(--hairline); font-size: var(--fs-12); }
+.lead-plan-result > span { color: var(--text-faint); }
+.lead-plan-result li { margin: 0; color: var(--text); overflow-wrap: anywhere; }
+.lead-plan-note { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; color: var(--text-dim); }
+.lead-plan-progress { display: flex; align-items: center; gap: 10px; color: var(--text-dim); font-size: var(--fs-12); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lead-plan-progress .hw-bar { flex: 1 1 auto; height: 6px; }
+.lead-plan-next { padding-top: 8px; border-top: 1px solid var(--hairline); color: var(--text-dim); }
+.lead-plan-next strong { color: var(--text); font-weight: 600; }
+.lead-plan > footer { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 9px 12px; border-top: 1px solid var(--hairline); }
+.lead-plan-hint { flex: 1 1 160px; min-width: 0; }
+.lead-plan-error { margin: 0; padding: 0 12px 10px; }
+.lead-plan-request { color: var(--text-dim); overflow-wrap: anywhere; }
+.lead-panel { gap: 10px; }
+.lead-panel .lead-plan { max-width: none; margin: 0; }
+.lead-panel-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; }
+.lead-panel-head > div { flex: 1 1 260px; min-width: 0; }
+.lead-panel-head p { margin: 2px 0 0; }
+.lead-panel-head .ws-group-title { margin: 0; }
+@media (max-width: 480px) {
+  .lead-plan > footer .settings-button { flex: 1 1 120px; min-height: 44px; }
+  .lead-panel-head .settings-button { flex: 1 1 100%; min-height: 44px; }
+  .lead-plan-open { min-height: 32px; }
+}

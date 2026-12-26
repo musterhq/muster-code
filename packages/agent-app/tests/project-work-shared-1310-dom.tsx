@@ -32,6 +32,7 @@ function View({id}: {id: string}) { const {work} = useProjectWork('p'); return <
 const root = createRoot(document.getElementById('root')!);
 const shown = (id: string) => document.getElementById(id)?.textContent;
 
+// Spec: MUS-SPEC-13-1311A (docs/spec/clauses/13-muster-server.md#mus-spec-13-1311a)
 await check('one change reaches every part of the screen that shows the project, with one read', async () => {
   await act(async () => { root.render(<><View id="a"/><View id="b"/><View id="c"/></>); }); await settle();
   assert.deepEqual([shown('a'), shown('b'), shown('c')], ['before', 'before', 'before']);
@@ -41,6 +42,7 @@ await check('one change reaches every part of the screen that shows the project,
   assert.equal(server.reads, 2);
 });
 
+// Spec: MUS-SPEC-13-1311B (docs/spec/clauses/13-muster-server.md#mus-spec-13-1311b)
 await check('a burst of changes during a slow read costs one more read and ends on the newest board', async () => {
   server.slow = 60; const before = server.reads;
   await change('one'); await change('two'); await change('three'); await change('four'); await settle(250);

@@ -25,7 +25,8 @@ const freePort = () => new Promise<number>(ok => { const l = createServer(); l.l
 export type Say = (told: string) => string;
 export interface Who { cookie: string; csrf: string }
 
-export async function leadServer(t: TestContext) {
+/** `ui`: serve the built web UI from these directories instead of an empty page, for a test that opens it in a browser. */
+export async function leadServer(t: Pick<TestContext, 'after'>, ui?: { web: string; renderer: string }) {
   let close = async () => undefined as void;
   t.after(() => close()); // registered before the cluster's own clean-up, so the server stops while its database is still up
   const shared = cluster(t), dir = mkdtempSync(join(tmpdir(), 'muster-lead-')), runtime = join(dir, 'rt'), web = join(dir, 'web'), renderer = join(dir, 'renderer');
@@ -39,7 +40,7 @@ export async function leadServer(t: TestContext) {
   };
   writeFileSync(join(runtime, 'service.cjs'), `exports.createAgentService = o => globalThis[${JSON.stringify(made)}](o);`);
   writeFileSync(join(web, 'shim.js'), ''); writeFileSync(join(renderer, 'index.html'), '<html><head><title>Muster Agent</title></head><body><script type="module"></script></body></html>');
-  Object.assign(process.env, { MUSTER_SERVER_WEB_DIR: web, MUSTER_SERVER_RENDERER_DIR: renderer, MUSTER_SERVER_SECRET_KEY: 'ce'.repeat(32), MUSTER_SERVER_DATABASE_URL: shared.url() });
+  Object.assign(process.env, { MUSTER_SERVER_WEB_DIR: ui?.web ?? web, MUSTER_SERVER_RENDERER_DIR: ui?.renderer ?? renderer, MUSTER_SERVER_SECRET_KEY: 'ce'.repeat(32), MUSTER_SERVER_DATABASE_URL: shared.url() });
   const provider: ProviderAdapter = {
     info: () => [{ id: 'scripted', name: 'Simulated model', available: true, identityMasked: 'configured', models: [{ id: 'scripted-model', name: 'Simulated model' }] }],
     stop: async () => true, dispose() {},
@@ -92,6 +93,8 @@ export async function leadServer(t: TestContext) {
     const line = (await ok<any>(who, 'chat.timeline', { id: chatId })).items.filter((i: any) => i.kind === 'assistant').at(-1);
     return line?.text as string;
   };
+  /** What the lead answers from now on, for a message a person types in the page instead of through `ask`. */
+  const answer = (reply: Say) => { say = reply; };
   const proposals = async (projectId: string, who: Who = owner) => (await work(projectId, who)).coordinator.proposals as CoordinatorProposal[];
   const pending = async (projectId: string) => { const p = (await proposals(projectId)).filter(x => x.state === 'pending'); assert.equal(p.length, 1); return p[0]!; };
   /** One worker program that runs until nothing is left for it. `run` sees exactly the job the server handed over. */
@@ -103,7 +106,7 @@ export async function leadServer(t: TestContext) {
   const approve = async (who: Who, task: Pick<ProjectTaskView, 'id' | 'projectId'>, notes: string) => { const now = (await tickets(task.projectId)).find(x => x.id === task.id)!; return ok<ProjectTaskView>(who, 'project.tasks.verify', { projectId: now.projectId, id: now.id, revision: now.revision, kind: 'review', notes, requestId: uuid() }); };
   const sendBack = async (who: Who, task: Pick<ProjectTaskView, 'id' | 'projectId'>, reason: string) => { const now = (await tickets(task.projectId)).find(x => x.id === task.id)!; return ok<ProjectTaskView>(who, 'project.tasks.setState', { projectId: now.projectId, id: now.id, revision: now.revision, state: 'todo', reason, requestId: uuid() }); };
   const lead = async (projectId: string, who: Who = owner) => (await ok(who, 'project.coordinator.start', { projectId })).chatId as string;
-  return { server, url, db, owner, ownerUser, login, rpc, ok, refused, person, project, worker, work, ask, told, faults, proposals, pending, runWorker, tickets, approve, sendBack, lead };
+  return { server, url, db, owner, ownerUser, login, rpc, ok, refused, person, project, worker, work, ask, answer, told, faults, proposals, pending, runWorker, tickets, approve, sendBack, lead };
 }
 export type LeadServer = Awaited<ReturnType<typeof leadServer>>;
 export const block = (ops: unknown[]) => `\`\`\`muster-tasks\n${JSON.stringify(ops)}\n\`\`\``;

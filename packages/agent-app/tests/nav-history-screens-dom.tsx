@@ -38,5 +38,12 @@ assert.equal(goForward(),true);await delay(20);
 assert.equal(where(),'settings:appearance');
 assert.equal(store.getState().screen,'settings');
 assert.equal(store.getState().settingsSection,'appearance');
+// Each ticket is its own place, with the breadcrumb it was opened with.
+const {openHub,hubRoute}=await import('../src/renderer/hubStore');
+openHub('tasks');openHub('task','t1');openHub('task','t2');openHub('agent','worker:w1');
+assert.equal(goBack(),true);await delay(20);
+assert.deepEqual([hubRoute().page,hubRoute().arg,hubRoute().from],['task','t2','tasks'],'Back returns to the ticket that was open, not to the same page again');
+assert.equal(goBack(),true);await delay(20);assert.equal(hubRoute().arg,'t1');
+assert.equal(goForward(),true);await delay(20);assert.equal(hubRoute().arg,'t2');
 console.log('PASS: back/forward walks chats, Settings sections and screens like a browser');
 process.exit(0);

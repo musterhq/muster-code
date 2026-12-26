@@ -10,6 +10,7 @@ export class NavHistory {
   private readonly forward:string[]=[];
   private navigating=false;
   private readonly listeners=new Set<()=>void>();
+  private readonly recorders=new Set<()=>void>();
   constructor(private readonly limit=NAV_HISTORY_LIMIT){}
 
   /** Observe the active chat. Programmatic back/forward moves are not recorded as new entries. */
@@ -20,6 +21,8 @@ export class NavHistory {
       this.back.push(this.current);
       if(this.back.length>this.limit)this.back.splice(0,this.back.length-this.limit);
       this.forward.length=0;
+      this.current=id;
+      for(const recorder of this.recorders)recorder();
     }
     this.current=id;
     this.emit();
@@ -37,6 +40,9 @@ export class NavHistory {
     try {return run();} finally {this.navigating=false;}
   }
   subscribe(listener:()=>void):()=>void {this.listeners.add(listener);return()=>{this.listeners.delete(listener);};}
+
+  /** Called when a move by the person adds an entry (never for Back, Forward or the first location). */
+  onRecord(listener:()=>void):()=>void {this.recorders.add(listener);return()=>{this.recorders.delete(listener);};}
 
   private move(from:string[],to:string[],valid:(id:string)=>boolean):string|null {
     let target:string|undefined;

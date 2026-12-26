@@ -5,7 +5,7 @@ import type { ProjectTaskView, TaskOwner } from '../../../agent-app/src/shared/d
 import { PolicyError } from '../policy.ts';
 import type { Principal } from '../auth/accounts.ts';
 import { assertWorkerCommand, workerSchema } from './hosted-workers.ts';
-import { decisionInput, evidenceDetail, govRead, reviewRead, stageOf, type ReviewRead } from './hosted-review.ts';
+import { decisionInput, evidenceDetail, govRead, reviewRead, stageOf, type ReviewRead, handIns, pageStage, type TicketPage } from './hosted-review.ts';
 import { blockers, conflictsAmong, currentFindings } from './task-conflicts.ts';
 import { CHANGES_MARKER, currentEvidence, runFailure } from '../../../agent-app/src/shared/run-result.ts';
 import { credential, dependencies, dispatchLease, lease, leaseSchema, type DispatchResult } from './task-leases.ts';
@@ -170,7 +170,9 @@ export class HostedTasks {
   /** Dashboard aggregates over the given hosted projects (null: every active one). The caller has already narrowed the ids to what the person may see. */
   stats(input: StatsInput) { return hostedStats(this.pool,input); }
   /** What workers reported spending, what they handed in and what happened, read for these hosted projects (already narrowed to what the person may see). */
-  receipts(projectIds: readonly string[], limit: number) { return hostedReceipts(this.pool,projectIds,limit); }
+  receipts(projectIds: readonly string[], limit: number, taskId: string|null = null) { return hostedReceipts(this.pool,projectIds,limit,taskId); }
+  /** What the ticket page adds to a ticket: what was handed in and the review as this person may act on it. Not reachable by command name. */
+  page(project: string, principal: Principal, id: string) { return this.run(project,principal,'project.tasks.page',{id}) as Promise<TicketPage>; }
   outputs(projectIds: readonly string[], limit: number) { return hostedOutputs(this.pool,projectIds,limit); }
   activity(projectIds: readonly string[], limit: number) { return hostedActivity(this.pool,projectIds,limit); }
   /** The names people go by, for the ids given (a person without a display name goes by their username). */
@@ -251,7 +253,7 @@ export class HostedTasks {
     try {
       await db.query('BEGIN');
       // Serialize mutations, including first creates and retries, across server processes.
-      const read = ['project.tasks.get','project.tasks.list','project.activity.list','project.work','project.tasks.reviewView','project.tasks.reviewList','project.events','project.export','project.activity.query','project.handoff.latest','project.handoff.build'].includes(command);
+      const read = ['project.tasks.get','project.tasks.list','project.activity.list','project.work','project.tasks.reviewView','project.tasks.page','project.tasks.reviewList','project.events','project.export','project.activity.query','project.handoff.latest','project.handoff.build'].includes(command);
       const scope = (await db.query(`SELECT org_id FROM hosted_task_projects WHERE project_id=$1 FOR ${read && command !== 'project.handoff.build' ? 'SHARE' : 'UPDATE'}`, [project])).rows[0];
       if (!scope) return refuse();
       org = scope.org_id;
@@ -345,6 +347,14 @@ async function execute(db: PoolClient, scope: [string,string], principal: Princi
   if (command === 'project.tasks.list') return list(input);
   if (command === 'project.tasks.reviewView' || command === 'project.tasks.reviewList')
     return reviewRead(db,scope,principal,command,() => access(db,projectId,actor,true).then(() => true,() => false),get);
+  if (command === 'project.tasks.page') {
+    const view = await reviewRead(db,scope,principal,command,() => access(db,projectId,actor,true).then(() => true,() => false),get) as ReviewRead;
+    const conflicts = view.task.state==='review' ? await conflictsFor(view.task) : [], cited = [...new Set(conflicts.flatMap(c=>c.values.flatMap(v=>v.taskIds)))];
+    const titles = new Map<string,string>(cited.length ? (await db.query(`SELECT h.task_id::text AS id,h.record->>'title' AS title FROM hosted_task_latest l JOIN hosted_task_history h USING(org_id,project_id,task_id,revision)
+      WHERE l.org_id=$1 AND l.project_id=$2 AND l.task_id=ANY($3::uuid[])`,[...scope,cited])).rows.map(r=>[r.id as string,r.title as string]) : []);
+    const by = view.task.verification?.reviewer, reviewer = by ? by===actor ? 'You' : (await db.query(`SELECT COALESCE(NULLIF(display_name,''),username) AS name FROM users WHERE id=$1`,[by])).rows[0]?.name ?? null : null;
+    return { ...await handIns(db,scope,view.task), stage: pageStage(view,conflicts,id=>titles.get(id) ?? 'another ticket',reviewer) } satisfies TicketPage;
+  }
   if (command === 'project.tasks.get') {
     const task = await get();
     task.ready=task.state==='todo' && await ready(task);
@@ -482,9 +492,11 @@ async function execute(db: PoolClient, scope: [string,string], principal: Princi
       const current = currentEvidence(record.evidence), failure = runFailure(record.evidence);
       // A run that broke hands in why. That is a reason to try again, never a result: approving it would start whatever waits for this ticket.
       if (failure) throw new PolicyError(`This run did not finish: ${failure} Send it back to try again.`,409,'run-failed');
-      try { assertConsistentEvidence(notes,false); for (const entry of current) assertConsistentEvidence(entry,false); }
-      catch { throw new PolicyError('Verification requires successful evidence.',400,'bad-input'); }
-      if (!current.length) throw new PolicyError('Verification requires successful evidence.',400,'bad-input');
+      const reads = (line:string) => { try { assertConsistentEvidence(line,false); return true; } catch { return false; } };
+      if (!reads(notes)) throw new PolicyError('Your note does not confirm the result. Say what you checked, for example "46 on the slip and 46 in the count".',400,'bad-input');
+      if (!current.length) throw new PolicyError('Nothing was handed in since the last review, so there is nothing to approve.',400,'bad-input');
+      const doubtful = current.find(entry=>!reads(entry));
+      if (doubtful) throw new PolicyError(`The evidence says "${doubtful.replace(/\s+/g,' ').slice(0,160)}", which reads as a failed or unfinished check. Send it back and say what is missing.`,400,'bad-input');
       // Two tickets that report different values for the same source stay in evidence side by side; only a person's recorded decision lets one through.
       const open = await conflictsFor(record);
       const stopped = blockers(currentFindings(record.evidence,changesMarker),open,notes);

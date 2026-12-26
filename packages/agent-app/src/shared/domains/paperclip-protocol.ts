@@ -171,7 +171,9 @@ export interface WorkspaceSnapshot {
   fetchedAt: string;
 }
 /** `runId`: the agent turn that wrote it, so the thread can show that turn's Receipt under the message. */
-export interface WorkspaceComment { /** Only set on the actual local run reply. */ runChatId?:string; id: string; author: { kind: 'agent' | 'user' | 'system'; id: string | null; label: string }; body: string; createdAt: string; runId?: string | null }
+export interface WorkspaceComment { /** Only set on the actual local run reply. */ runChatId?:string; id: string; author: { kind: 'agent' | 'user' | 'system'; id: string | null; label: string }; body: string; createdAt: string; runId?: string | null;
+  /** What a worker handed in with this message: the values it found, exactly as it reported them, and the files it attached (a ticket kept by a Muster Server). */
+  findings?: { source: string; key: string; value: string }[]; files?: HostedFileRef[] }
 
 /** One agent turn in the Ledger. Muster entries are hash-chained (`prevHash` → `hash`); Paperclip runs carry Paperclip's own usage and no chain.
  *  `history` entries are imported history (#190): turns that ran before the Ledger existed, rebuilt from saved chats and

@@ -13,8 +13,8 @@ import { relativeTime, type ProjectWork } from './ProjectTasks';
  * lines and the tickets come from); a project without server-stored tickets has no `capacity` and none of this appears.
  */
 export const isHosted = (work: ProjectWork | null): work is ProjectWork & { capacity: HostedCapacity } => Boolean(work?.capacity);
-const LABEL: Record<TaskState, string> = { backlog: 'Backlog', todo: 'To do', running: 'Running', 'needs-input': 'Needs input', blocked: 'Blocked', review: 'In review', implemented: 'Implemented', verified: 'Verified', failed: 'Failed', cancelled: 'Cancelled' };
-const TONE: Record<TaskState, 'ok' | 'warn' | 'faint' | 'danger' | 'accent'> = { backlog: 'faint', todo: 'faint', running: 'accent', 'needs-input': 'warn', blocked: 'warn', review: 'accent', implemented: 'accent', verified: 'ok', failed: 'danger', cancelled: 'faint' };
+export const LABEL: Record<TaskState, string> = { backlog: 'Backlog', todo: 'To do', running: 'Running', 'needs-input': 'Needs input', blocked: 'Blocked', review: 'In review', implemented: 'Implemented', verified: 'Verified', failed: 'Failed', cancelled: 'Cancelled' };
+export const TONE: Record<TaskState, 'ok' | 'warn' | 'faint' | 'danger' | 'accent'> = { backlog: 'faint', todo: 'faint', running: 'accent', 'needs-input': 'warn', blocked: 'warn', review: 'accent', implemented: 'accent', verified: 'ok', failed: 'danger', cancelled: 'faint' };
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** Ticket keys follow the project's setting (OSS-3); a ticket without a number is named by its title. */
@@ -158,10 +158,17 @@ function Progress({ tasks, c }: { tasks: ProjectTaskView[]; c: HostedCapacity })
   </div>;
 }
 
+/** Who does a ticket, by name. */
+export const doerOf = (t: ProjectTaskView, c: HostedCapacity): string => c.workers.find(w => w.serviceUserId === t.owner.id)?.name ?? c.running.find(r => r.taskId === t.id)?.worker ?? 'A person';
+/** The person who approved a ticket. The ticket records an account id; the name is on the receipt line the server wrote for that approval. */
+export const approverOf = (t: ProjectTaskView, work: ProjectWork): string | undefined =>
+  work.activity.items.find(a => a.summary.startsWith('Approved by ') && a.summary.endsWith(`): ${t.title}`))?.summary.match(/^Approved by (.+?) \(/)?.[1]
+    ?? (/^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(t.verification?.reviewer ?? '') ? undefined : t.verification?.reviewer);
+
 /** Request, lead, specialists, independent challenge and the person's decision, read from the tickets a lead made from one request. */
 export function DelegationMap({ work }: { work: ProjectWork & { capacity: HostedCapacity } }): React.ReactElement | null {
   const c = work.capacity, tasks = work.tasks.items;
-  const ownerOf = (t: ProjectTaskView) => c.workers.find(w => w.serviceUserId === t.owner.id)?.name ?? c.running.find(r => r.taskId === t.id)?.worker ?? 'A person';
+  const ownerOf = (t: ProjectTaskView) => doerOf(t, c);
   const requests = [...new Map(tasks.filter(t => t.request).map(t => [t.request!.id, t.request!])).values()];
   if (!requests.length) return null;
   return <section className="hw-delegation" aria-label="Delegation map">
@@ -170,9 +177,7 @@ export function DelegationMap({ work }: { work: ProjectWork & { capacity: Hosted
       const mine = tasks.filter(t => t.request?.id === r.id && t.state !== 'cancelled'), parts = mine.filter(t => t.request!.role === 'part'), challenge = mine.filter(t => t.request!.role === 'challenge');
       const by = new Map<string, ProjectTaskView[]>(); for (const t of parts) by.set(ownerOf(t), [...(by.get(ownerOf(t)) ?? []), t]);
       const final = challenge[0] ?? null, open = mine.filter(t => t !== final && t.state !== 'verified').length;
-      // The ticket records the approver's account id; the person's name is on the receipt line the server wrote for that approval.
-      const approver = final && (work.activity.items.find(a => a.summary.startsWith('Approved by ') && a.summary.endsWith(`): ${final.title}`))?.summary.match(/^Approved by (.+?) \(/)?.[1]
-        ?? (/^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(final.verification?.reviewer ?? '') ? undefined : final.verification?.reviewer));
+      const approver = final && approverOf(final, work);
       const decision = !final ? null : final.state === 'verified' ? `Approved${approver ? ` by ${approver}` : ''}` : final.state === 'review' || final.state === 'implemented' ? 'Waiting for a person to decide' : open ? `Not yet: ${plural(open, 'ticket')} still open` : 'Waiting for the challenge';
       return <div key={r.id} className="hw-request"><p className="hw-request-title">{r.title}</p>
         <ul className="hw-tree">
@@ -273,7 +278,7 @@ export function SplitRequest({ work, projectId, onChanged }: { work: ProjectWork
 export function HostedBoard({ work, projectId, name, onChanged }: { work: ProjectWork & { capacity: HostedCapacity }; projectId: string; name: string; onChanged?: () => void }): React.ReactElement {
   const { key } = useTicketKeys(projectId, name), tasks = work.tasks.items, c = work.capacity;
   const groups = useMemo(() => groupsOf(tasks), [tasks]);
-  const ownerOf = (t: ProjectTaskView) => c.workers.find(w => w.serviceUserId === t.owner.id)?.name ?? (c.running.find(r => r.taskId === t.id)?.worker) ?? 'A person';
+  const ownerOf = (t: ProjectTaskView) => doerOf(t, c);
   if (!tasks.length) return <div className="hw-board"><p className="projects-empty">No tickets yet.</p>{onChanged && <SplitRequest work={work} projectId={projectId} onChanged={onChanged}/>}</div>;
   return <section className="hw-board" aria-label="Tickets">
     {onChanged && <SplitRequest work={work} projectId={projectId} onChanged={onChanged}/>}
