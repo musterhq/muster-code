@@ -64,7 +64,7 @@ await check('Project settings offers Where work runs for a hosted project only t
   assert.ok(select, 'someone who may change it gets a choice');
   assert.equal(text(field.host.querySelector('dt')), 'Where work runs');
   assert.deepEqual([...select!.querySelectorAll('option')].map(o => [o.getAttribute('value'), text(o)]),
-    [['local-only', 'Office computers only'], ['hybrid', 'Office computers first, the cloud when none is online'], ['cloud-only', 'Cloud computers only']]);
+    [['local-only', 'Office computers only'], ['hybrid', 'Office computers first, then the cloud'], ['cloud-only', 'Cloud computers only']]);
   assert.equal(select!.value, 'hybrid');
   await change(select!, 'local-only');
   await settle();
@@ -88,6 +88,10 @@ await check('Project settings offers Where work runs for a hosted project only t
   const strip = await mount(<HostedWorkStrip work={work({route: 'local-only', waiting: 1, waitingFor: 'local-machine'})} projectId="p-fin" name="Finance" onShowTasks={noop} onChanged={noop}/>);
   assert.match(text(strip.host), /1 ticket waiting for an office computer \(this project stays on local machines\)/);
   await strip.unmount();
+  const cloudStrip = await mount(<HostedWorkStrip work={work({route: 'cloud-only', limit: 0, workerSlots: 0, waiting: 2, waitingFor: 'cloud-machine'})} projectId="p-fin" name="Finance" onShowTasks={noop} onChanged={noop}/>);
+  assert.match(text(cloudStrip.host), /2 tickets waiting for a cloud computer \(this project runs on cloud computers only\)/);
+  assert.match(text(cloudStrip.host), /none on a cloud computer as Where work runs asks/, 'the slot tile does not count an office computer the route keeps out');
+  await cloudStrip.unmount();
 });
 
 // Spec: MUS-SPEC-13-1450G (docs/spec/clauses/13-muster-server.md#mus-spec-13-1450g)

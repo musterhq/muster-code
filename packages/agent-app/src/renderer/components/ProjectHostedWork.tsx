@@ -129,7 +129,7 @@ export function RunControls({ work, projectId, onChanged }: { work: ProjectWork 
   </div>;
 }
 
-const ROUTE_LABEL: Record<ProjectRoute, string> = { 'local-only': 'Office computers only', hybrid: 'Office computers first, the cloud when none is online', 'cloud-only': 'Cloud computers only' };
+const ROUTE_LABEL: Record<ProjectRoute, string> = { 'local-only': 'Office computers only', hybrid: 'Office computers first, then the cloud', 'cloud-only': 'Cloud computers only' };
 
 /** Project settings › General, hosted projects only: where the project's work runs. A choice for its owner or an administrator; plain text for everyone else. */
 export function RouteField({ projectId, capacity, onChanged }: { projectId: string; capacity: HostedCapacity; onChanged: () => void }): React.ReactElement {
@@ -225,6 +225,7 @@ export function HostedWorkStrip({ work, projectId, name, onShowTasks, onChanged 
   ];
   if (c.waiting) lines.push({ tone: 'warn', text: c.waitingFor === 'capacity' ? `${plural(c.waiting, 'ticket')} waiting for capacity: ${c.inUse} of ${c.limit} worker slots are in use`
     : c.waitingFor === 'local-machine' ? `${plural(c.waiting, 'ticket')} waiting for an office computer (this project stays on local machines)`
+    : c.waitingFor === 'cloud-machine' ? `${plural(c.waiting, 'ticket')} waiting for a cloud computer (this project runs on cloud computers only)`
     : c.waitingFor === 'no-worker' ? `${plural(c.waiting, 'ticket')} ready, but no worker is active on this project`
     : c.waitingFor === 'budget' ? `${plural(c.waiting, 'ticket')} ready; the monthly budget is reached`
     : c.waitingFor === 'paused' ? `${plural(c.waiting, 'ticket')} ready; the project is paused` : `${plural(c.waiting, 'ticket')} ready for the next free worker` });
@@ -237,7 +238,7 @@ export function HostedWorkStrip({ work, projectId, name, onShowTasks, onChanged 
     <div className="hw-tiles">
       <Tile label="Verified" value={`${verified} of ${tasks.length}`} hint={tasks.length ? `${Math.round(100 * verified / tasks.length)}% done` : 'no tickets yet'}/>
       <Tile label="Worker slots" value={c.limit ? `${c.inUse} of ${c.limit} in use` : 'None active'}
-        hint={c.workers.length ? plural(c.workers.filter(w => !w.paused).length, 'active worker') + (c.workers.some(w => w.paused) ? `, ${c.workers.filter(w => w.paused).length} paused` : '') : 'no worker on this project'}/>
+        hint={c.workers.length ? plural(c.workers.filter(w => !w.paused).length, 'active worker') + (c.workers.some(w => w.paused) ? `, ${c.workers.filter(w => w.paused).length} paused` : '') + (!c.limit && c.workers.some(w => !w.paused) && c.route && c.route !== 'hybrid' ? `, none on ${c.route === 'cloud-only' ? 'a cloud computer' : 'an office computer'} as Where work runs asks` : '') : 'no worker on this project'}/>
       <Tile label="Cost so far" value={formatUsd(c.cost.usd)} hint={<>{limit !== null && limit !== undefined ? `monthly budget ${formatUsd(limit)}${c.budget ? ` · ${formatUsd(c.budget.usedUsd)} used this month${c.budget.reached ? ' · budget reached' : ''}` : ''}` : 'no budget set'}{c.cost.synthetic ? ' · includes test workers, not billed' : ''}</>}/>
       {o && <Tile label="Cost per accepted outcome" value={o.costPerAcceptedUsd === null ? 'None yet' : formatUsd(o.costPerAcceptedUsd)}
         hint={o.accepted ? `${plural(o.accepted, 'ticket')} approved by a person${o.loadedCostPerAcceptedUsd !== null && o.loadedCostPerAcceptedUsd !== o.costPerAcceptedUsd ? ` · ${formatUsd(o.loadedCostPerAcceptedUsd)} counting all spend` : ''}${o.wastedUsd > 0 ? ` · ${formatUsd(o.wastedUsd)} spent on work that was sent back` : ''}` : 'no ticket approved by a person yet'}/>}

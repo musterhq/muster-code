@@ -4962,7 +4962,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 
 - Precondition: A cloud-only project with one office worker and one cloud worker as real processes; one ticket owned by each.
 - Action: Start the office worker process alone, then the cloud worker process.
-- Expected result: The office process runs nothing; the cloud process runs both and the office computer's ticket says "moved to the cloud: this project runs on cloud computers only". Asking to claim as the office worker returns idle.
+- Expected result: The office process runs nothing; the cloud process runs both and the office computer's ticket says "moved to the cloud: this project runs on cloud computers only". Asking to claim as the office worker returns idle. While its only cloud computer is paused, the dashboard reason is `cloud-machine` ("waiting for a cloud computer").
 - Test: `packages/server/tests/hosted-routing-1450.test.ts::A cloud-only project never goes to an office computer: the office computer claims nothing and a cloud computer runs every ticket, its own and the office computer's`
 - Environment: Real RPC dispatch, the real worker gateway, two real worker processes and a throwaway PostgreSQL cluster.
 - Known gaps: The executor is the fake one.
@@ -4995,7 +4995,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 
 - Precondition: The project General settings field and the dashboard strip in the shared renderer with a stubbed bridge.
 - Action: Render the field with and without permission, change it; render the strip with `waitingFor: local-machine`.
-- Expected result: With permission a select offers the three routes and changing it sends one `project.tasks.route` with the project id, the route and a request id; without permission the route is shown as text and nothing can be sent; the strip says "1 ticket waiting for an office computer (this project stays on local machines)".
+- Expected result: With permission a select offers the three routes and changing it sends one `project.tasks.route` with the project id, the route and a request id; without permission the route is shown as text and nothing can be sent; the strip says "1 ticket waiting for an office computer (this project stays on local machines)". A cloud-only project with no cloud computer says it is waiting for a cloud computer, and the worker-slot tile says none of its active workers is a cloud computer.
 - Test: `packages/agent-app/tests/hosted-routing-1450-dom.tsx::Project settings offers Where work runs for a hosted project only to someone who may change it, and the dashboard says a local-only project is waiting for an office computer`
 - Environment: The renderer DOM suite (esbuild, linkedom), stubbed bridge.
 - Known gaps: Rendered with linkedom, not a real browser.

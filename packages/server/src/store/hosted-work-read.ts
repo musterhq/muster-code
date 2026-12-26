@@ -153,6 +153,6 @@ export async function hostedCapacity(db: PoolClient, scope: Scope): Promise<Host
       wastedUsd: accepted.totals.wastedUsd, pendingUsd: accepted.totals.pendingUsd, sentBackTickets: accepted.totals.sentBackTickets, crashedTickets: accepted.totals.crashedTickets },
     history: { tickets: runs.length, medianRunMs: median(runs.map(r => Number(r.ms))), medianRunUsd: (m => m === null ? null : m / 1_000_000)(median(runs.map(r => Number(r.micro)))) },
     waitingFor: waiting === 0 ? null : paused ? 'paused' : budget.reached ? 'budget' : route === 'local-only' && flags?.live_local !== true ? 'local-machine'
-      : workerSlots === 0 ? 'no-worker' : inUse >= limit ? 'capacity' : 'worker',
+      : route === 'cloud-only' && workerSlots === 0 ? 'cloud-machine' : workerSlots === 0 ? 'no-worker' : inUse >= limit ? 'capacity' : 'worker',
   };
 }

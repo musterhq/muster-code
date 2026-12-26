@@ -102,8 +102,8 @@ export interface HostedCapacity {
   running: { taskId: string; title: string; worker: string | null; accepted: boolean; expiresAt: string }[];
   /** Accepted tickets whose lease ran out: the worker is lost and a person must send the ticket back. */
   lost: { taskId: string; title: string; worker: string | null; expiredAt: string }[];
-  /** Ready tickets owned by a worker that nothing holds yet, and why they wait. `local-machine`: the project is local-only and no office computer is online. */
-  waiting: number; waitingFor: 'paused' | 'budget' | 'local-machine' | 'no-worker' | 'capacity' | 'worker' | null;
+  /** Ready tickets owned by a worker that nothing holds yet, and why they wait. `local-machine`: the project is local-only and no office computer is online. `cloud-machine`: the project is cloud-only and has no active cloud computer. */
+  waiting: number; waitingFor: 'paused' | 'budget' | 'local-machine' | 'cloud-machine' | 'no-worker' | 'capacity' | 'worker' | null;
   /** Nothing new is claimed: the project is archived, paused by its owner (`runPaused`) or past its monthly budget. */
   paused: boolean; runPaused: boolean;
   /** The monthly budget (set in the project's settings) against what workers reported since the first of the month, UTC. */

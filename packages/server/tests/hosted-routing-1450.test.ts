@@ -95,6 +95,10 @@ test("A cloud-only project never goes to an office computer: the office computer
   assert.equal((await s.claimNext(s.office)).phase, 'idle', 'an office computer may not claim here, even its own ticket');
   assert.equal((await s.run(s.office, scratch(t, 'office'))).size, 0, 'the office process ran nothing');
   assert.equal(await s.held(s.office), 0);
+  // With its only cloud computer paused, the dashboard says the tickets wait for a cloud computer, not just "no worker".
+  await s.w.call('server.workers.pause', { id: s.cloud.worker.id }, s.w.adminSession);
+  assert.equal((await s.work()).capacity!.waitingFor, 'cloud-machine');
+  await s.w.call('server.workers.resume', { id: s.cloud.worker.id }, s.w.adminSession);
   const ran = await s.run(s.cloud, scratch(t, 'cloud'));
   assert.deepEqual([...ran.keys()].sort(), [officeOwned.id, cloudOwned.id].sort());
   const lines = await s.lines();
