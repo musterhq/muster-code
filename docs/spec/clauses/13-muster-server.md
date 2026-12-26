@@ -995,7 +995,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/team-setup-dom.tsx::connected apps settings keeps workspace scope and provider details private`
 - Environment: Isolated renderer with fixture RPC.
 - Known gaps: No external provider.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && esbuild tests/team-setup-dom.tsx then MUSTER_DEVICE_PLATFORM=darwin node dist/tests/team-setup-dom/team-setup-dom.mjs (macOS 27.2); exit 0; 7 passed, 0 failed, 0 skipped; commit 9bb28dc13186649ef7eb1dacbc13aebee0ea3d37
 
 <a id="mus-spec-13-1082k"></a>
 #### MUS-SPEC-13-1082K: admins scope connected apps and confirm grant loss (#1082)
@@ -4508,7 +4508,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/server/tests/hosted-file-handover-1311.test.ts::Two agents hand in patches at the same time and a third applies both, runs the test and reports it for a person to approve`
 - Environment: Node with a temporary PostgreSQL database and local HTTP.
 - Known gaps: The model is scripted. Git, the code, the test run, the server, PostgreSQL and the worker gateway are real. The chain was walked in the web UI at 1440 and 390 px, not on a phone.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/hosted-file-handover-1311.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 4 passed, 0 failed, 0 skipped; commit 9bb28dc13186649ef7eb1dacbc13aebee0ea3d37
 
 <a id="mus-spec-13-1311r"></a>
 #### MUS-SPEC-13-1311R: A ticket that was sent back gets its earlier file again
@@ -4519,7 +4519,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/server/tests/hosted-file-handover-1311.test.ts::A ticket that was sent back gets its own earlier file again, and only the files of the approved attempt go on to the next agent`
 - Environment: Node with a temporary PostgreSQL database and local HTTP.
 - Known gaps: None.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/hosted-file-handover-1311.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 4 passed, 0 failed, 0 skipped; commit 9bb28dc13186649ef7eb1dacbc13aebee0ea3d37
 
 <a id="mus-spec-13-1311s"></a>
 #### MUS-SPEC-13-1311S: An agent fetches only the files its running ticket was handed
@@ -4530,7 +4530,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/server/tests/hosted-file-handover-1311.test.ts::An agent can fetch only the files its running ticket was handed, and only while it holds the ticket`
 - Environment: Node with a temporary PostgreSQL database and local HTTP.
 - Known gaps: The credential's own checks are covered by the worker credential cases.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/hosted-file-handover-1311.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 4 passed, 0 failed, 0 skipped; commit 9bb28dc13186649ef7eb1dacbc13aebee0ea3d37
 
 <a id="mus-spec-13-1311t"></a>
 #### MUS-SPEC-13-1311T: Work goes on without a file that cannot be fetched
@@ -4541,7 +4541,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/server/tests/hosted-file-handover-1311.test.ts::Work goes on without a file that cannot be fetched and says so; a restart or a lost lease during the fetch never runs the work twice`
 - Environment: Node with a temporary PostgreSQL database and local HTTP.
 - Known gaps: Failures of the network are injected at the transport.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/hosted-file-handover-1311.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 4 passed, 0 failed, 0 skipped; commit 9bb28dc13186649ef7eb1dacbc13aebee0ea3d37
 
 <a id="mus-spec-13-1311u"></a>
 #### MUS-SPEC-13-1311U: A patch is read as the files it changes
@@ -4552,7 +4552,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/agent-app/tests/patch-files-1311.test.ts::A patch is cut into the files git says it changes, and text that does not add up as a patch is not shown as one`
 - Environment: Node with a temporary git repository.
 - Known gaps: Combined diffs of merge commits are shown as plain text.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/patch-files-1311.test.ts (macOS 27.2); exit 0; 1 passed, 0 failed, 0 skipped; commit 9bb28dc13186649ef7eb1dacbc13aebee0ea3d37
 
 <a id="mus-spec-13-1311v"></a>
 #### MUS-SPEC-13-1311V: A patch an agent handed in opens as a diff
@@ -4563,7 +4563,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/agent-app/tests/hosted-files-dom.tsx::A patch an agent handed in opens as one diff per file with every changed line, and anything else opens as plain text`
 - Environment: linkedom with a fake bridge.
 - Known gaps: The look was checked in a real browser at 1440 and 390 px, not in this test.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && esbuild tests/hosted-files-dom.tsx then MUSTER_DEVICE_PLATFORM=darwin node dist/tests/hosted-files-dom/hosted-files-dom.mjs (macOS 27.2); exit 0; 2 passed, 0 failed, 0 skipped; commit 9bb28dc13186649ef7eb1dacbc13aebee0ea3d37
 
 <a id="mus-spec-13-1311w"></a>
 #### MUS-SPEC-13-1311W: A person can open what they are asked to approve in the web app
@@ -4574,7 +4574,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/server/tests/web-files-1311.test.ts::In the web app a person who decides on a ticket opens, saves and removes the files it was handed in with, and nobody else gets them`
 - Environment: Node with a temporary PostgreSQL database, local HTTP and a stand-in page.
 - Known gaps: On plain http the browser offers no digest, so the server's stated checksum is compared with the ticket's.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/web-files-1311.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 1 passed, 0 failed, 0 skipped; commit 9bb28dc13186649ef7eb1dacbc13aebee0ea3d37
 
 <a id="mus-spec-13-1295a"></a>
 #### MUS-SPEC-13-1295A: A control that is off for a person's role has one plain sentence saying what is missing and who can help, and a control that is on has none
