@@ -4215,7 +4215,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/agent-app/tests/enterprise-entry.test.ts::personal restrictions only narrow group access and requests stay inside one tenant`
 - Environment: Isolated test fixtures and managed clients.
 - Known gaps: Customer sign-in policies require a deployment test.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --test tests/enterprise-entry.test.ts tests/menu.test.ts (macOS, Node 24); exit 0; 13 passed, 0 failed, 0 skipped; commit 2f4eb9db6e3f149e5b06c01d15ecc4a79e1593ae
 
 <a id="mus-spec-13-1101a"></a>
 #### MUS-SPEC-13-1101A: independent reviewers publish a specific revision and recall suppresses withdrawn lessons
@@ -4226,7 +4226,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/agent-app/tests/enterprise-entry.test.ts::independent reviewers publish a specific revision and recall suppresses withdrawn lessons`
 - Environment: Isolated test fixtures and managed clients.
 - Known gaps: Customer sign-in policies require a deployment test.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --test tests/enterprise-entry.test.ts tests/menu.test.ts (macOS, Node 24); exit 0; 13 passed, 0 failed, 0 skipped; commit 2f4eb9db6e3f149e5b06c01d15ecc4a79e1593ae
 
 <a id="mus-spec-13-1102a"></a>
 #### MUS-SPEC-13-1102A: mail and drive connections require personal consent and reject a changed account or policy
@@ -4237,4 +4237,4 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/agent-app/tests/enterprise-entry.test.ts::mail and drive connections require personal consent and reject a changed account or policy`
 - Environment: Isolated test fixtures and managed clients.
 - Known gaps: Customer sign-in policies require a deployment test.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --test tests/enterprise-entry.test.ts tests/menu.test.ts (macOS, Node 24); exit 0; 13 passed, 0 failed, 0 skipped; commit 2f4eb9db6e3f149e5b06c01d15ecc4a79e1593ae

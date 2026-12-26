@@ -2951,7 +2951,7 @@ Boundaries:
 - Test: `packages/mobile/tests/enterprise.test.tsx::a fresh phone can continue individually and an existing phone can enter from Settings`
 - Environment: Isolated test fixtures and managed clients.
 - Known gaps: Customer sign-in policies require a deployment test.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/mobile && pnpm test (macOS, Node 24); exit 0; 175 passed, 0 failed, 0 skipped; commit 2f4eb9db6e3f149e5b06c01d15ecc4a79e1593ae
 
 <a id="mus-spec-23-1100b"></a>
 #### MUS-SPEC-23-1100B: browser sign-in binds the mobile grant to the enrolled site and one callback
@@ -2962,7 +2962,7 @@ Boundaries:
 - Test: `packages/mobile/tests/enterprise.test.tsx::browser sign-in binds the mobile grant to the enrolled site and one callback`
 - Environment: Isolated test fixtures and managed clients.
 - Known gaps: Customer sign-in policies require a deployment test.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/mobile && pnpm test (macOS, Node 24); exit 0; 175 passed, 0 failed, 0 skipped; commit 2f4eb9db6e3f149e5b06c01d15ecc4a79e1593ae
 
 <a id="mus-spec-23-1100c"></a>
 #### MUS-SPEC-23-1100C: assigned workspaces isolate private notes, team chat, orders, agent and approved memory
@@ -2973,7 +2973,7 @@ Boundaries:
 - Test: `packages/mobile/tests/enterprise.test.tsx::assigned workspaces isolate private notes, team chat, orders, agent and approved memory`
 - Environment: Isolated test fixtures and managed clients.
 - Known gaps: Customer sign-in policies require a deployment test.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/mobile && pnpm test (macOS, Node 24); exit 0; 175 passed, 0 failed, 0 skipped; commit 2f4eb9db6e3f149e5b06c01d15ecc4a79e1593ae
 
 <a id="mus-spec-23-1100d"></a>
 #### MUS-SPEC-23-1100D: refresh and sign-out discard revoked content and late replies across sites
@@ -2984,7 +2984,7 @@ Boundaries:
 - Test: `packages/mobile/tests/enterprise.test.tsx::refresh and sign-out discard revoked content and late replies across sites`
 - Environment: Isolated test fixtures and managed clients.
 - Known gaps: Customer sign-in policies require a deployment test.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/mobile && pnpm test (macOS, Node 24); exit 0; 175 passed, 0 failed, 0 skipped; commit 2f4eb9db6e3f149e5b06c01d15ecc4a79e1593ae
 
 <a id="mus-spec-23-1100e"></a>
 #### MUS-SPEC-23-1100E: reading preferences stay on this phone and are scoped to the site and account
@@ -2995,7 +2995,7 @@ Boundaries:
 - Test: `packages/mobile/tests/enterprise.test.tsx::reading preferences stay on this phone and are scoped to the site and account`
 - Environment: Isolated test fixtures and managed clients.
 - Known gaps: Customer sign-in policies require a deployment test.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/mobile && pnpm test (macOS, Node 24); exit 0; 175 passed, 0 failed, 0 skipped; commit 2f4eb9db6e3f149e5b06c01d15ecc4a79e1593ae
 
 <a id="mus-spec-23-1100f"></a>
 #### MUS-SPEC-23-1100F: personal Gmail and Drive searches require a tap and clear on switching or revocation
@@ -3006,4 +3006,4 @@ Boundaries:
 - Test: `packages/mobile/tests/enterprise.test.tsx::personal Gmail and Drive searches require a tap and clear on switching or revocation`
 - Environment: Isolated test fixtures and managed clients.
 - Known gaps: Customer sign-in policies require a deployment test.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/mobile && pnpm test (macOS, Node 24); exit 0; 175 passed, 0 failed, 0 skipped; commit 2f4eb9db6e3f149e5b06c01d15ecc4a79e1593ae
