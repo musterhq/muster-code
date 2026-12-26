@@ -3031,7 +3031,7 @@ Boundaries:
 - Test: `packages/mobile/tests/enterprise.test.tsx::GitHub and Autodesk Docs follow personal grants and block untrusted links`
 - Environment: Isolated test fixtures and managed clients.
 - Known gaps: Customer sign-in policies require a deployment test.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/mobile && pnpm test (macOS, Node 24); exit 0; 186 passed, 0 failed, 0 skipped; commit f622131d50eeb4fdde66147d9d85f6b1292faa26
 
 <a id="mus-spec-23-1110b"></a>
 #### MUS-SPEC-23-1110B: the assigned agent portrait appears on replies and private notes stay with the exact document
@@ -3042,4 +3042,4 @@ Boundaries:
 - Test: `packages/mobile/tests/enterprise.test.tsx::the assigned agent portrait appears on replies and private notes stay with the exact document`
 - Environment: Isolated test fixtures and managed clients.
 - Known gaps: Customer sign-in policies require a deployment test.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/mobile && pnpm test (macOS, Node 24); exit 0; 186 passed, 0 failed, 0 skipped; commit f622131d50eeb4fdde66147d9d85f6b1292faa26

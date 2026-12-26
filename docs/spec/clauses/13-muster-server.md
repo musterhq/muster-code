@@ -4766,7 +4766,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/agent-app/tests/enterprise-entry.test.ts::design files and code search use the signed-in grant and the exact assigned resource`
 - Environment: Isolated test fixtures and managed clients.
 - Known gaps: Customer sign-in policies require a deployment test.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --test tests/enterprise-entry.test.ts tests/menu.test.ts (macOS, Node 24); exit 0; 18 passed, 0 failed, 0 skipped; commit f622131d50eeb4fdde66147d9d85f6b1292faa26
 
 <a id="mus-spec-13-1110c"></a>
 #### MUS-SPEC-13-1110C: a private cell note uses the current document and never sends an owner override
@@ -4777,4 +4777,4 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/agent-app/tests/enterprise-entry.test.ts::a private cell note uses the current document and never sends an owner override`
 - Environment: Isolated test fixtures and managed clients.
 - Known gaps: Customer sign-in policies require a deployment test.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --test tests/enterprise-entry.test.ts tests/menu.test.ts (macOS, Node 24); exit 0; 18 passed, 0 failed, 0 skipped; commit f622131d50eeb4fdde66147d9d85f6b1292faa26
