@@ -4848,7 +4848,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/mobile/tests/workspace-cancel-1460.test.tsx::On the phone, an owner or admin cancels one open ticket after confirming once, and restarts a cancelled one; nobody else is offered either`
 - Environment: Jest with the phone's hosted client mocked.
 - Known gaps: The worker's own process is not stopped; it is refused from its next call (13-1430B).
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/mobile && npx jest tests/workspace-cancel-1460.test.tsx (jest, react-native testing library, mocked hosted client, macOS 27.2); exit 0; 2 passed, 0 failed, 0 skipped; commit 66f6d233535840a594c945ba8207907d890b9a9e
 
 <a id="mus-spec-13-1460b"></a>
 #### MUS-SPEC-13-1460B: On the phone, a refused cancel or restart shows the server's own reason and keeps the person in the workspace, and offline hides both
@@ -4859,7 +4859,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/mobile/tests/workspace-cancel-1460.test.tsx::On the phone, a refused cancel or restart shows the server's own reason and keeps the person in the workspace, and offline hides both`
 - Environment: Jest with the phone's hosted client mocked.
 - Known gaps: None beyond the mocked client.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/mobile && npx jest tests/workspace-cancel-1460.test.tsx (jest, react-native testing library, mocked hosted client, macOS 27.2); exit 0; 2 passed, 0 failed, 0 skipped; commit 66f6d233535840a594c945ba8207907d890b9a9e
 
 <a id="mus-spec-13-1460c"></a>
 #### MUS-SPEC-13-1460C: A phone sign-in cancels and restarts one ticket as its person: the owner and an admin may, an editor, a worker and a token made in Settings are refused
@@ -4870,7 +4870,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/server/tests/hosted-phone-cancel-1460.test.ts::A phone sign-in cancels and restarts one ticket as its person: the owner and an admin may, an editor, a worker and a token made in Settings are refused`
 - Environment: Real RPC dispatch over HTTP, real phone client, throwaway PostgreSQL 14.
 - Known gaps: None beyond the scratch cluster.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/server && PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/hosted-phone-cancel-1460.test.ts (throwaway PostgreSQL 14 cluster, real phone client over HTTP, macOS 27.2); exit 0; 1 passed, 0 failed, 0 skipped; commit 66f6d233535840a594c945ba8207907d890b9a9e
 
 <a id="mus-spec-13-1440a"></a>
 #### MUS-SPEC-13-1440A: The project's run history is read from what its workers reported: the median run time and run cost of the last finished run of up to 50 tickets
