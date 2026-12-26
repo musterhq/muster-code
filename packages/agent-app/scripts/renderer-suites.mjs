@@ -76,6 +76,7 @@ export const excluded = {
   'sidebar-visibility-1085.browser': 'isolated browser review fixture served by tests/serve-sidebar-visibility-1085.mjs; DOM workflows run in sidebar-visibility-dom',
   'ui-sweep.browser': 'browser-only visual fixture served by scripts/ui-sweep-preview.mjs',
   'reading.browser': 'real layout in tests/run-reading.mjs',
+  'a11y-sim-1294.browser': 'page built and driven in headless Chrome by tests/a11y-sim-1294.test.ts, which the node test job runs',
   'finishing-919.browser': 'real focus, layout and motion in tests/run-finishing-919.mjs',
   'fast-920.browser': 'real-Chrome layout of the composer\'s Fast row and the model list, built and run by tests/run-fast-920.mjs',
   'virtual-file-source.browser': 'needs real Chrome layout (scroll and row heights): built and run by tests/run-virtual-file-source.mjs, not by the linkedom renderer suites',

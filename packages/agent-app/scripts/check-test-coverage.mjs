@@ -71,6 +71,8 @@ for (const entry of globSync(['tests/**/*', 'test/**/*'], {cwd: root})) {
   if (!/\.(?:[cm]?[jt]sx?)$/.test(file)) continue;
   if (!node.has(file) && !renderer.has(file) && !support[file]) problems.push(`${file} belongs to no test runner`);
 }
+// A support file the renderer job still discovers would be run as a suite and fail there (it happened to a browser page).
+for (const file of Object.keys(support)) if (renderer.has(file)) problems.push(`${file} is listed as support but test:renderer would run it: exclude it in scripts/renderer-suites.mjs`);
 for (const name of Object.keys(excluded)) {
   if (!support[`tests/${name}.tsx`]) problems.push(`Excluded renderer ${name} has no owning runner`);
 }
