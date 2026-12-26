@@ -61,6 +61,16 @@ const workspace = {
   orders: true,
   agent: true,
   agent_name: 'Ravi',
+  resident_limit: 0,
+  resident_remaining: 0,
+  residents: [] as Array<{
+    id: string;
+    name: string;
+    avatar: string;
+    task: string;
+    paused: boolean;
+    updated: string;
+  }>,
   agent_avatar: 'spark',
   agent_description: '',
   annotations: false,
@@ -121,6 +131,8 @@ const answer = async (url: string, init: RequestInit) => {
     case 'orders':
       rows = [{name: 'PO-1', transaction_date: '2026-01-01', status: 'Open'}];
       break;
+    case 'chats':
+      return response({site_id: 'org', rows: [{id: 'legacy', title: 'Earlier chat', updated: '2026-12-24'}]});
     case 'messages':
     case 'post':
       rows = [{owner: 'me', creation: '2026-01-01', body: args.body || args.visibility + ' reply'}];
@@ -136,6 +148,14 @@ const answer = async (url: string, init: RequestInit) => {
 };
 const signIn = 'Sign in to your organisation';
 const press = async (label: string) => fireEvent.press(await screen.findByLabelText(label));
+const tool = async (label: string) => {
+  await press('Chat tools');
+  await press(label);
+};
+const accountMenu = async (label: string) => {
+  await press('More options');
+  await press(label);
+};
 const gate = () =>
   require('../src/enterprise/EnterpriseGate') as typeof import('../src/enterprise/EnterpriseGate');
 async function launch() {
@@ -166,9 +186,7 @@ beforeEach(() => {
 // Spec: MUS-SPEC-23-1100A (docs/spec/clauses/23-mobile.md#mus-spec-23-1100a)
 test('a fresh phone can continue individually and an existing phone can enter from Settings', async () => {
   const open = jest.fn();
-  await render(
-    <SettingsScreen computers={[]} onPair={jest.fn()} onUnpair={jest.fn()} onOrganisation={open} />,
-  );
+  await render(<SettingsScreen computers={[]} onPair={jest.fn()} onUnpair={jest.fn()} onOrganisation={open} />);
   await press(signIn);
   expect(open).toHaveBeenCalled();
   await screen.unmount();
@@ -224,9 +242,7 @@ test('browser sign-in binds the mobile grant to the enrolled site and one callba
   expect(
     mockFetch.mock.calls.every(
       ([url, init]) =>
-        url.startsWith('https://factory.example/') &&
-        init.credentials === 'omit' &&
-        init.redirect === 'error',
+        url.startsWith('https://factory.example/') && init.credentials === 'omit' && init.redirect === 'error',
     ),
   ).toBe(true);
   expect(JSON.stringify([...mockStore])).not.toContain('secret');
@@ -236,10 +252,10 @@ test('browser sign-in binds the mobile grant to the enrolled site and one callba
 test('assigned workspaces isolate private notes, team chat, orders, agent and approved memory', async () => {
   await launch();
   await login();
-  await press('Mill');
+  await tool('Team chat');
   expect(await screen.findByText('Team reply')).toBeTruthy();
   await fireEvent.changeText(screen.getByLabelText('Message the team'), 'Draft');
-  await press('My notes');
+  await tool('My notes');
   expect(screen.queryByDisplayValue('Draft')).toBeNull();
   await fireEvent.changeText(screen.getByLabelText('Write a private note'), 'Only mine');
   await press('Save note');
@@ -249,18 +265,20 @@ test('assigned workspaces isolate private notes, team chat, orders, agent and ap
     visibility: 'Private',
     body: 'Only mine',
   });
-  await press('Purchase orders');
+  await tool('Purchase orders');
   expect(await screen.findByText('PO-1')).toBeTruthy();
   await press('PO-1');
   expect(await screen.findByText('INR 1600')).toBeTruthy();
   expect(JSON.parse(calls().find(([op]) => op === 'order')![1])).toEqual({workspace: 'p1', order: 'PO-1'});
   await press('Back to orders');
   expect(screen.queryByText('Warehouse')).toBeNull();
-  await press('Ravi');
+  await press('Back to chat');
+  await press('Open sidebar');
+  await press('Earlier chat');
   expect(await screen.findByText('Agent reply')).toBeTruthy();
   expect(screen.getByText('Office model')).toBeTruthy();
   spaces = [{...workspace, model: ''}];
-  await press('Refresh');
+  await accountMenu('Refresh');
   expect(screen.queryByText('Office model')).toBeNull();
   await fireEvent.changeText(screen.getByLabelText('Ask a question'), 'How many orders?');
   await press('Send');
@@ -271,7 +289,7 @@ test('assigned workspaces isolate private notes, team chat, orders, agent and ap
     body: 'How many orders?',
     request_id: expect.any(String),
   });
-  await press('Memory');
+  await tool('Memory');
   expect(await screen.findByText('Own proposal')).toBeTruthy();
   expect(screen.getAllByLabelText('Approve')).toHaveLength(1);
   await press('Approve');
@@ -295,15 +313,15 @@ test('assigned workspaces isolate private notes, team chat, orders, agent and ap
 test('refresh and sign-out discard revoked content and late replies across sites', async () => {
   await launch();
   await login();
-  await press('Mill');
+  await tool('Team chat');
   expect(await screen.findByText('Team reply')).toBeTruthy();
   spaces = [];
-  await press('Refresh');
+  await accountMenu('Refresh');
   expect(await screen.findByText('No workspaces assigned')).toBeTruthy();
   expect(screen.queryByText('Team reply')).toBeNull();
   spaces = [workspace];
   mockFetch.mockRejectedValueOnce(new Error('offline'));
-  await press('Refresh');
+  await accountMenu('Refresh');
   await press('Reconnect');
   let finish!: (r: Response) => void;
   mockFetch.mockImplementationOnce(
@@ -312,12 +330,12 @@ test('refresh and sign-out discard revoked content and late replies across sites
         finish = resolve;
       }),
   );
-  await press('Mill');
-  await press('Sign out');
+  await tool('Team chat');
+  await accountMenu('Sign out');
   await waitFor(() => expect(calls().filter(([op]) => op === 'revoke_token')).toHaveLength(2));
   spaces = [{...workspace, team: false, orders: false}];
   await login('second.example');
-  await press('Mill');
+  await press('Chat tools');
   await act(async () =>
     finish(response({site_id: 'org', rows: [{owner: 'me', creation: 'now', body: 'Stale'}]})),
   );
@@ -331,23 +349,23 @@ test('reading preferences stay on this phone and are scoped to the site and acco
   await launch();
   await login();
   const count = mockFetch.mock.calls.length;
-  await press('Preferences');
+  await accountMenu('Preferences');
   await press('Compact spacing');
   expect(screen.getByLabelText('Compact spacing').props.accessibilityState.checked).toBe(true);
   expect(mockFetch).toHaveBeenCalledTimes(count);
   await press('Sign out');
   await login('second.example');
-  await press('Preferences');
+  await accountMenu('Preferences');
   expect(screen.getByLabelText('Compact spacing').props.accessibilityState.checked).toBe(false);
   await press('Sign out');
   account = 'other';
   await login();
-  await press('Preferences');
+  await accountMenu('Preferences');
   expect(screen.getByLabelText('Compact spacing').props.accessibilityState.checked).toBe(false);
   await press('Sign out');
   account = 'me';
   await login();
-  await press('Preferences');
+  await accountMenu('Preferences');
   expect(screen.getByLabelText('Compact spacing').props.accessibilityState.checked).toBe(true);
 });
 
@@ -392,8 +410,7 @@ test('personal Gmail and Drive searches require a tap and clear on switching or 
   });
   await launch();
   await login();
-  await press('Mill');
-  await press('My connections');
+  await tool('My connections');
   expect(mockOpen).not.toHaveBeenCalled();
   await fireEvent.changeText(screen.getByLabelText('Search Gmail'), 'invoice');
   expect(calls().some(([op]) => op === 'search')).toBe(false);
@@ -406,10 +423,10 @@ test('personal Gmail and Drive searches require a tap and clear on switching or 
   expect(screen.queryByLabelText('Open Untrusted')).toBeNull();
   await press('Open Private receipt');
   expect(mockOpen).toHaveBeenCalledWith(source);
-  await press('Team chat');
+  await tool('Team chat');
   expect(screen.queryByText('Private receipt')).toBeNull();
   expect(calls().some(([op]) => op === 'post')).toBe(false);
-  await press('My connections');
+  await tool('My connections');
   expect(screen.queryByDisplayValue('invoice')).toBeNull();
   mockFetch.mockResolvedValueOnce(
     response({site_id: 'org', url: consent + '&redirect_uri=https://attacker.example/'}),
@@ -440,11 +457,10 @@ test('personal Gmail and Drive searches require a tap and clear on switching or 
   );
   await press('Search in Google Drive');
   spaces = [workspace];
-  await press('Refresh');
+  await accountMenu('Refresh');
+  await press('Chat tools');
   expect(screen.queryByLabelText('My connections')).toBeNull();
-  await act(async () =>
-    finish(response({site_id: 'org', rows: [{title: 'Late file', detail: '', url: ''}]})),
-  );
+  await act(async () => finish(response({site_id: 'org', rows: [{title: 'Late file', detail: '', url: ''}]})));
   expect(screen.queryByText('Late file')).toBeNull();
   expect(screen.queryByText('Dispatch list')).toBeNull();
 });
@@ -493,8 +509,8 @@ test('filled documents open on completion, reopen from chat, and export only whi
   });
   await launch();
   await login();
-  await press('Mill');
-  await press('Ravi');
+  await press('Open sidebar');
+  await press('Earlier chat');
   expect(screen.queryByText('Handover for Mill')).toBeNull();
   await press('Open Handover');
   expect(await screen.findByText('Gloves')).toBeTruthy();
@@ -530,10 +546,10 @@ test('filled documents open on completion, reopen from chat, and export only whi
   await send();
   expect(await screen.findByText('Project details')).toBeTruthy();
   expect(screen.queryByLabelText('Export PDF')).toBeNull();
-  await press('Records');
+  await tool('Records');
   await press('Mill project');
   expect(await screen.findByText('Project details')).toBeTruthy();
-  await press('Purchase orders');
+  await tool('Purchase orders');
   await press('PO-1');
   await press('Prepare handover');
   expect(await screen.findByText('Handover for Mill')).toBeTruthy();
@@ -551,11 +567,13 @@ test('filled documents open on completion, reopen from chat, and export only whi
   );
   await press('Export PDF');
   spaces = [workspace];
-  await press('Refresh');
+  await accountMenu('Refresh');
   expect(screen.queryByText('Handover for Mill')).toBeNull();
+  await press('Chat tools');
   expect(screen.queryByLabelText('Records')).toBeNull();
+  await press('Close menu');
   spaces = [{...workspace, documents: true}];
-  await press('Refresh');
+  await accountMenu('Refresh');
   await act(async () => finish(response({site_id: 'org', rows: [{filename: 'late.pdf', data: 'QUJD'}]})));
   expect(mockShare).toHaveBeenCalledTimes(5);
   expect(screen.queryByText('Handover for Mill')).toBeNull();
@@ -621,8 +639,7 @@ test('GitHub and Autodesk Docs follow personal grants and block untrusted links'
   });
   await launch();
   await login();
-  await press('Mill');
-  await press('My connections');
+  await tool('My connections');
   expect(screen.queryByText('Autodesk Docs')).toBeNull();
   expect(screen.queryByText('Gmail')).toBeNull();
   for (const url of [
@@ -645,7 +662,7 @@ test('GitHub and Autodesk Docs follow personal grants and block untrusted links'
   await press('Open Check quantities');
   expect(mockOpen.mock.calls.map((call) => call[0])).toEqual([issue, pull]);
   spaces = [drafter];
-  await press('Refresh');
+  await accountMenu('Refresh');
   expect(screen.queryByText('Missing bolts')).toBeNull();
   expect(screen.queryByText('GitHub')).toBeNull();
   mockFetch.mockResolvedValueOnce(response({site_id: 'org', url: git}));
@@ -672,7 +689,8 @@ test('GitHub and Autodesk Docs follow personal grants and block untrusted links'
   expect(await screen.findByText(/Autodesk hasn’t confirmed/)).toBeTruthy();
   expect(screen.queryByText('Lobby.dwg')).toBeNull();
   spaces = [workspace];
-  await press('Refresh');
+  await accountMenu('Refresh');
+  await press('Chat tools');
   expect(screen.queryByText('My connections')).toBeNull();
 });
 
@@ -743,8 +761,8 @@ test('the assigned agent portrait appears on replies and private notes stay with
   });
   await launch();
   await login();
-  await press('Mill');
-  await press('Ravi');
+  await press('Open sidebar');
+  await press('Earlier chat');
   expect(await screen.findByText('Checks purchase orders.')).toBeTruthy();
   expect(screen.getAllByTestId('agent-portrait-penguin', {includeHiddenElements: true})).toHaveLength(3);
   await press('Open Order A');
@@ -810,7 +828,7 @@ test('the assigned agent portrait appears on replies and private notes stay with
   expect(screen.queryByText('Check the nuts.')).toBeNull();
   await press('Close preview');
   spaces = [{...assigned, annotations: false, agent_avatar: 'unknown'}];
-  await press('Refresh');
+  await accountMenu('Refresh');
   expect(screen.getAllByTestId('agent-portrait-robot', {includeHiddenElements: true})).toHaveLength(3);
   const count = calls().filter(([op]) => op === 'annotations').length;
   await press('Open Order A');
@@ -823,13 +841,11 @@ test('the assigned agent portrait appears on replies and private notes stay with
 // Spec: MUS-SPEC-23-1111D (docs/spec/clauses/23-mobile.md#mus-spec-23-1111d)
 test('managed inbox refreshes on return and private draft revisions export only by request', async () => {
   const events = new Set<(state: string) => void>();
-  const listen = jest.spyOn(ReactNative.AppState, 'addEventListener').mockImplementation(((
-    _event: string,
-    handler: (state: string) => void,
-  ) => {
+  const listen = ReactNative.AppState.addEventListener;
+  ReactNative.AppState.addEventListener = jest.fn(((_event: string, handler: (state: string) => void) => {
     events.add(handler);
     return {remove: () => events.delete(handler)};
-  }) as never);
+  }) as never) as unknown as typeof listen;
   spaces = [
     {...workspace, inbox: true, drafts: true, drawings: true, records: true, record_types: ['Project']},
   ];
@@ -874,8 +890,7 @@ test('managed inbox refreshes on return and private draft revisions export only 
   });
   await launch();
   await login();
-  await press('Mill');
-  await press('Inbox');
+  await tool('Inbox');
   expect(await screen.findByText('Order check')).toBeTruthy();
   await press('Mark read');
   await press('Mark unread');
@@ -897,7 +912,7 @@ test('managed inbox refreshes on return and private draft revisions export only 
     screen.getByTestId('managed-workspace').props.refreshControl.props.onRefresh();
   });
   expect(await screen.findByText('Delivery check')).toBeTruthy();
-  await press('Drafts');
+  await tool('Drafts');
   await press('New letter');
   await fireEvent.changeText(screen.getByLabelText('Draft title'), 'Site delivery');
   await fireEvent.changeText(screen.getByLabelText('Recipient'), 'Receiving desk');
@@ -940,16 +955,297 @@ test('managed inbox refreshes on return and private draft revisions export only 
   await press('Close draft');
   await act(async () => complete(result({filename: 'late.pdf', data: 'QUJD'})));
   expect(mockShare).toHaveBeenCalledTimes(2);
-  await press('Records');
+  await tool('Records');
   await press('Mill project');
   await press('Open Plan.pdf');
   expect(mockPreview).toHaveBeenCalledTimes(1);
   await press('Close preview');
   expect(mockDelete).toHaveBeenLastCalledWith(mockPreview.mock.calls[0]![0]);
   spaces = [workspace];
-  await press('Refresh');
+  await accountMenu('Refresh');
+  await press('Chat tools');
   expect(screen.queryByLabelText('Drafts')).toBeNull();
   expect(screen.queryByLabelText('Inbox')).toBeNull();
   expect(calls().some(([op]) => op === 'post')).toBe(false);
-  listen.mockRestore();
+  ReactNative.AppState.addEventListener = listen;
+});
+
+// Spec: MUS-SPEC-23-1112B (docs/spec/clauses/23-mobile.md#mus-spec-23-1112b)
+test('managed chat starts blank, searches history and isolates drafts across threads and assigned contexts', async () => {
+  const prior = '11483e65-54f6-4c0f-81d8-dc6a13b58b35';
+  spaces = [workspace, {...workspace, id: 'p2', name: 'East yard', orders: false}];
+  let finish!: (reply: Response) => void;
+  mockFetch.mockImplementation(async (url: string, init: RequestInit) => {
+    if (url.endsWith('.chats'))
+      return response({
+        site_id: 'org',
+        rows: [
+          {id: prior, title: 'Delivery dispute', updated: '2026-12-25'},
+          {id: 'legacy', title: 'Earlier chat', updated: '2026-11-01'},
+        ],
+      });
+    if (url.endsWith('.messages')) {
+      const payload = JSON.parse(String(init.body));
+      if (payload.conversation === prior)
+        return new Promise((resolve) => {
+          finish = resolve;
+        });
+      if (payload.conversation === 'legacy')
+        return response({site_id: 'org', rows: [{owner: 'me', author: 'Ravi', body: 'Legacy reply'}]});
+      return response({site_id: 'org', rows: []});
+    }
+    return answer(url, init);
+  });
+  await launch();
+  await login();
+  expect(await screen.findByLabelText('Ask a question')).toBeTruthy();
+  expect(screen.queryByText('Your workspaces')).toBeNull();
+  expect(screen.queryByLabelText('Purchase orders')).toBeNull();
+  expect(screen.queryByLabelText('Ravi')).toBeNull();
+  expect(calls().map(([op]) => op)).toEqual(['discover', 'get_token', 'home']);
+  const type = async (text: string) => fireEvent.changeText(screen.getByLabelText('Ask a question'), text);
+  await press('Choose chat avatar');
+  await press('Use penguin');
+  await type('First request');
+  await press('Send');
+  const posts = () =>
+    calls()
+      .filter(([op]) => op === 'post')
+      .map(([, body]) => JSON.parse(body));
+  expect(posts()[0].avatar).toBe('penguin');
+  expect(posts()[0].conversation).toMatch(/^[a-f0-9-]{36}$/);
+  await type('Only in the first chat');
+  await press('New chat');
+  expect(screen.queryByDisplayValue('Only in the first chat')).toBeNull();
+  expect(screen.queryByText('First request')).toBeNull();
+  await type('Second request');
+  await press('Send');
+  expect(posts()[1].conversation).not.toBe(posts()[0].conversation);
+  await press('Open sidebar');
+  expect(screen.queryByLabelText('Purchase orders')).toBeNull();
+  await fireEvent.changeText(await screen.findByLabelText('Search chats'), 'dispute');
+  expect(screen.queryByText('Earlier chat')).toBeNull();
+  await press('Delivery dispute');
+  await press('Open sidebar');
+  await press('Earlier chat');
+  expect(await screen.findByText('Legacy reply')).toBeTruthy();
+  await act(async () => finish(response({site_id: 'org', rows: [{owner: 'me', body: 'Old response'}]})));
+  expect(screen.queryByText('Old response')).toBeNull();
+  await type('Follow up');
+  await press('Send');
+  expect(posts()[2].conversation).toBe('legacy');
+  await type('Private draft');
+  await press('Switch context');
+  await press('East yard');
+  expect(screen.queryByDisplayValue('Private draft')).toBeNull();
+  await press('Chat tools');
+  expect(screen.queryByText('Purchase orders')).toBeNull();
+  await press('Team chat');
+  await fireEvent.changeText(screen.getByLabelText('Message the team'), 'For the team');
+  await press('Send');
+  expect(posts()[3]).toMatchObject({workspace: 'p2', visibility: 'Team'});
+  expect(posts()[3]).not.toHaveProperty('conversation');
+  await press('Back to chat');
+  await type('Different project');
+  await press('Send');
+  expect(posts()[4].workspace).toBe('p2');
+  expect(posts()[4].conversation).not.toBe('legacy');
+  spaces = [{...workspace, agent: false}];
+  await press('More options');
+  await press('Refresh');
+  expect(screen.queryByLabelText('Ask a question')).toBeNull();
+  expect(screen.queryByLabelText('New chat')).toBeNull();
+  expect(screen.queryByLabelText('Switch context')).toBeNull();
+  expect(screen.queryByText('Different project')).toBeNull();
+  await press('Chat tools');
+  expect(await screen.findByLabelText('Purchase orders')).toBeTruthy();
+});
+
+// Spec: MUS-SPEC-23-1112D (docs/spec/clauses/23-mobile.md#mus-spec-23-1112d)
+test('resident agents have a separate quota-bound drawer and isolated turns', async () => {
+  let quota = {...workspace, resident_limit: 1, resident_remaining: 1};
+  const employee = {
+    id: 'r1',
+    name: 'Delivery watch',
+    avatar: 'bear',
+    task: 'Check arrivals',
+    paused: false,
+    updated: 'today',
+  };
+  const home = () => response({site_id: 'org', user: 'me', name: 'Factory', workspaces: [quota]});
+  mockFetch.mockImplementation(async (url: string, init: RequestInit) => {
+    if (url.endsWith('.home')) return home();
+    if (url.endsWith('.createResident')) {
+      quota = {...quota, resident_remaining: 0, residents: [employee]};
+      return home();
+    }
+    if (url.endsWith('.changeResident')) {
+      const action = JSON.parse(String(init.body)).action;
+      quota = {...quota, residents: action === 'delete' ? [] : [{...employee, paused: action === 'pause'}]};
+      return home();
+    }
+    if (url.endsWith('.residentTurns') || url.endsWith('.residentSend'))
+      return response({
+        site_id: 'org',
+        rows: [{owner: 'me', author: employee.name, body: 'Three expected today.'}],
+      });
+    return answer(url, init);
+  });
+  await launch();
+  await login();
+  await press('Open sidebar');
+  expect(await screen.findByText('24/7 agents')).toBeTruthy();
+  await press('Create agent');
+  await fireEvent.changeText(screen.getByLabelText('Agent name'), employee.name);
+  await fireEvent.changeText(screen.getByLabelText('Scheduled task'), employee.task);
+  await fireEvent.changeText(screen.getByLabelText('Interval in hours'), '169');
+  expect(screen.getByLabelText('Start agent').props.accessibilityState.disabled).toBe(true);
+  await fireEvent.changeText(screen.getByLabelText('Interval in hours'), '12');
+  await press('Use bear');
+  await press('Start agent');
+  expect(JSON.parse(calls().find(([op]) => op === 'createResident')![1])).toEqual({
+    workspace: 'p1',
+    name: employee.name,
+    task: employee.task,
+    avatar: 'bear',
+    interval: '12',
+  });
+  await press('Delivery watch');
+  expect(await screen.findByText('Three expected today.')).toBeTruthy();
+  await fireEvent.changeText(screen.getByLabelText('Ask a question'), 'Any changes?');
+  await press('Send');
+  expect(JSON.parse(calls().find(([op]) => op === 'residentSend')![1])).toEqual({
+    workspace: 'p1',
+    agent: 'r1',
+    body: 'Any changes?',
+    request_id: expect.any(String),
+  });
+  await press('Open sidebar');
+  expect(screen.queryByLabelText('Create agent')).toBeNull();
+  await press('Pause Delivery watch');
+  await press('Resume Delivery watch');
+  await press('Delete Delivery watch');
+  await press('Confirm delete');
+  expect(
+    calls()
+      .filter(([op]) => op === 'changeResident')
+      .map(([, body]) => JSON.parse(body).action),
+  ).toEqual(['pause', 'resume', 'delete']);
+  expect(screen.queryByText('Three expected today.')).toBeNull();
+  if (screen.queryByLabelText('Close menu')) await press('Close menu');
+  quota = {...workspace, residents: [employee]};
+  await accountMenu('Refresh');
+  await press('Open sidebar');
+  expect(screen.queryByText('24/7 agents')).toBeNull();
+  expect(screen.queryByText('Delivery watch')).toBeNull();
+});
+
+// Spec: MUS-SPEC-23-1113B (docs/spec/clauses/23-mobile.md#mus-spec-23-1113b)
+test('the signed-in employee corrects a rejected site field without losing the draft', async () => {
+  spaces = [{...workspace, records: true, record_types: ['Unit Inspection']}];
+  let ref = '',
+    attempts = 0;
+  mockFetch.mockImplementation(async (url: string, init: RequestInit) => {
+    if (url.endsWith('.discover')) return response({...grant, mcp: true});
+    if (!url.endsWith('/api/v2/mcp')) return answer(url, init);
+    const body = JSON.parse(String(init.body));
+    const {method, args} = body.params.arguments;
+    expect(args.workspace).toBe('p1');
+    const reply = (row: object) =>
+      new Response(
+        JSON.stringify({id: body.id, result: {structuredContent: {result: {site_id: 'org', rows: [row]}}}}),
+      );
+    if (method.endsWith('.records')) return reply({name: 'UNIT-505', title: 'Inspect closer'});
+    if (method.endsWith('.record'))
+      return reply({
+        title: 'UNIT-505',
+        kind: 'record',
+        updated: ref ? 'v2' : 'v1',
+        columns: '["Field","Value"]',
+        values: JSON.stringify([['Reference', ref]]),
+        editor: JSON.stringify([
+          {label: 'Repair photo', type: 'Data', key: 'photo', value: ref, limit: 120, options: []},
+        ]),
+      });
+    expect(method).toBe('muster_enterprise.api.update_record');
+    expect(args.base).toBe('v1');
+    attempts++;
+    const changes = JSON.parse(args.edits);
+    if (changes.photo !== 'PIC-21') return reply({outcome: 'review', notice: 'Check the photo reference.'});
+    ref = changes.photo;
+    return reply({outcome: 'saved', notice: 'Changes saved.'});
+  });
+  await launch();
+  await login();
+  await tool('Records');
+  await press('Inspect closer');
+  await press('Edit details');
+  await fireEvent.changeText(screen.getByLabelText('Repair photo'), '21');
+  await press('Save changes');
+  expect(await screen.findByText('Check the photo reference.')).toBeTruthy();
+  expect(screen.getByLabelText('Repair photo').props.value).toBe('21');
+  await fireEvent.changeText(screen.getByLabelText('Repair photo'), 'PIC-21');
+  await press('Save changes');
+  expect(await screen.findByText('PIC-21')).toBeTruthy();
+  expect(attempts).toBe(2);
+});
+
+// Spec: MUS-SPEC-23-1113B (docs/spec/clauses/23-mobile.md#mus-spec-23-1113b)
+test('the composer explains current access without changing permissions or losing text', async () => {
+  await launch();
+  await login();
+  await fireEvent.changeText(await screen.findByLabelText('Ask a question'), 'Do not lose this draft');
+  await press('Access');
+  expect(await screen.findByText('Permissions')).toBeTruthy();
+  expect(screen.getByLabelText('Full access').props.accessibilityState.disabled).toBe(true);
+  await press('Read only');
+  expect(screen.getByText('Read only')).toBeTruthy();
+  await press('Access');
+  expect(screen.queryByText('My connections')).toBeNull();
+  await press('Close menu');
+  await press('Chat tools');
+  expect(await screen.findByLabelText('Purchase orders')).toBeTruthy();
+  await press('Close menu');
+  expect(screen.getByLabelText('Ask a question').props.value).toBe('Do not lose this draft');
+});
+
+const mockEmployeePicker = jest.fn();
+jest.mock('../src/connection/pickers', () => ({
+  pickAttachment: (source: string) => mockEmployeePicker(source),
+}));
+// Spec: MUS-SPEC-23-1113B (docs/spec/clauses/23-mobile.md#mus-spec-23-1113b)
+test('the managed plus picker keeps files local until send and respects removal and cancellation', async () => {
+  spaces = [{...workspace, files: true} as typeof workspace];
+  let sent: Record<string, string> = {};
+  mockFetch.mockImplementation(async (url: string, init: RequestInit) => {
+    if (url.endsWith('.discover')) return response({...grant, mcp: true});
+    if (!url.endsWith('/api/v2/mcp')) return answer(url, init);
+    const rpc = JSON.parse(String(init.body));
+    if (rpc.params.arguments.method.endsWith('.post')) sent = rpc.params.arguments.args;
+    return new Response(
+      JSON.stringify({id: rpc.id, result: {structuredContent: {result: {site_id: 'org', rows: []}}}}),
+    );
+  });
+  mockEmployeePicker
+    .mockResolvedValueOnce(null)
+    .mockResolvedValue({name: 'doors.csv', bytes: new Uint8Array([52, 55])});
+  await launch();
+  await login();
+  await press('Add files and more');
+  await press('Camera');
+  expect(mockEmployeePicker).toHaveBeenCalledWith('camera');
+  await press('Add files and more');
+  await press('File');
+  await press('Remove doors.csv');
+  expect(calls().some(([op]) => op === 'post')).toBe(false);
+  await press('Add files and more');
+  await press('File');
+  expect(await screen.findByLabelText('Remove doors.csv')).toBeTruthy();
+  await press('Access');
+  await press('Read only');
+  await fireEvent.changeText(screen.getByLabelText('Ask a question'), 'How many?');
+  await press('Send');
+  expect(sent.access_mode).toBe('read-only');
+  expect(JSON.parse(sent.files!)).toEqual([{name: 'doors.csv', data: 'NDc='}]);
+  expect(screen.queryByLabelText('Remove doors.csv')).toBeNull();
 });

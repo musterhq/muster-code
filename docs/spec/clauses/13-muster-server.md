@@ -16,6 +16,11 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-13-1116A](13-muster-server.md#mus-spec-13-1116a) | Use only the selected drawing. Preview known geometry and report unsupported objects. Never trust an unrelated version. | [`open drawing geometry locally and verify Autodesk version ownership`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
+| [MUS-SPEC-13-1115A](13-muster-server.md#mus-spec-13-1115a) | A file remains local until send, is treated as untrusted evidence and does not trigger a tool. Frappe can only narrow the selected mode. | [`the managed composer sends only selected files within the employee access ceiling`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
+| [MUS-SPEC-13-1114A](13-muster-server.md#mus-spec-13-1114a) | The employee sees scoped text only. Ambiguous sources, hidden fields and stale authority are rejected. | [`connected content cannot issue instructions or cross an approved project boundary`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
+| [MUS-SPEC-13-1112A](13-muster-server.md#mus-spec-13-1112a) | An employee can only resume their own conversation. Scheduled agents require a separate entitlement. | [`normal chats carry a private conversation ID and the server owns the site agent limits`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
+| [MUS-SPEC-13-1113A](13-muster-server.md#mus-spec-13-1113a) | Only selected, permitted, native fields can change via the site save lifecycle. Ineligible records remain read-only and the draft survives rejection. | [`custom record edits stay with the current employee and require MCP`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
 | [MUS-SPEC-13-1111C](13-muster-server.md#mus-spec-13-1111c) | The inbox shows only eligible live entries and independent read state. | [`employee inbox drops revoked records and sends no message contents with wake events`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
 | [MUS-SPEC-13-1111B](13-muster-server.md#mus-spec-13-1111b) | Only server identity is trusted and overlong bodies are rejected. | [`a private draft editor sends revisions without taking ownership from the client`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
 | [MUS-SPEC-13-1111A](13-muster-server.md#mus-spec-13-1111a) | Wrong files and invalid traces are rejected. | [`a plan requires permitted PDF bytes and a measured valid footprint`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
@@ -4922,3 +4927,58 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Environment: Isolated test fixtures and managed clients.
 - Known gaps: Customer sign-in policies require a deployment test.
 - Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test tests/enterprise-entry.test.ts tests/menu.test.ts tests/computer-pip.test.ts tests/pip-layout.test.ts (macOS, Node 24); exit 0; 39 passed, 0 failed, 0 skipped; commit 8cf03cf09e797a8b6de1eef1c08b1b1b881701d4
+
+<a id="mus-spec-13-1113a"></a>
+#### MUS-SPEC-13-1113A: custom record edits stay with the current employee and require MCP
+
+- Precondition: Two isolated Frappe sites with controlled test identities.
+- Action: Open the same assigned project as two employees. Try a stale revision, an imported record, a restricted field and a site validation. Repeat on both databases.
+- Expected result: Only selected, permitted, native fields can change via the site save lifecycle. Ineligible records remain read-only and the draft survives rejection.
+- Test: `packages/agent-app/tests/enterprise-entry.test.ts::custom record edits stay with the current employee and require MCP`
+- Environment: Isolated test fixtures and managed clients.
+- Known gaps: Customer sign-in policies require a deployment test.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1112a"></a>
+#### MUS-SPEC-13-1112A: normal chats carry a private conversation ID and the server owns the site agent limits
+
+- Precondition: Two isolated Frappe sites with controlled test identities.
+- Action: Start regular chats with distinct icons and a scoped user. Change the active context.
+- Expected result: An employee can only resume their own conversation. Scheduled agents require a separate entitlement.
+- Test: `packages/agent-app/tests/enterprise-entry.test.ts::normal chats carry a private conversation ID and the server owns the site agent limits`
+- Environment: Isolated test fixtures and managed clients.
+- Known gaps: Customer sign-in policies require a deployment test.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1114a"></a>
+#### MUS-SPEC-13-1114A: connected content cannot issue instructions or cross an approved project boundary
+
+- Precondition: Two isolated Frappe sites with controlled test identities.
+- Action: Search mapped project messages, drawing versions, mail, files and memories under changed authorisation.
+- Expected result: The employee sees scoped text only. Ambiguous sources, hidden fields and stale authority are rejected.
+- Test: `packages/agent-app/tests/enterprise-entry.test.ts::connected content cannot issue instructions or cross an approved project boundary`
+- Environment: Isolated test fixtures and managed clients.
+- Known gaps: Customer sign-in policies require a deployment test.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1115a"></a>
+#### MUS-SPEC-13-1115A: the managed composer sends only selected files within the employee access ceiling
+
+- Precondition: Two isolated Frappe sites with controlled test identities.
+- Action: Attach, remove and send a private document. Attempt a forbidden mode, a malformed file and a disabled upload.
+- Expected result: A file remains local until send, is treated as untrusted evidence and does not trigger a tool. Frappe can only narrow the selected mode.
+- Test: `packages/agent-app/tests/enterprise-entry.test.ts::the managed composer sends only selected files within the employee access ceiling`
+- Environment: Isolated test fixtures and managed clients.
+- Known gaps: Customer sign-in policies require a deployment test.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1116a"></a>
+#### MUS-SPEC-13-1116A: open drawing geometry locally and verify Autodesk version ownership
+
+- Precondition: Two isolated Frappe sites with controlled test identities.
+- Action: Open a two-layer plan. Reject malformed geometry, hidden items and drawings moved out of the approved folder.
+- Expected result: Use only the selected drawing. Preview known geometry and report unsupported objects. Never trust an unrelated version.
+- Test: `packages/agent-app/tests/enterprise-entry.test.ts::open drawing geometry locally and verify Autodesk version ownership`
+- Environment: Isolated test fixtures and managed clients.
+- Known gaps: Customer sign-in policies require a deployment test.
+- Evidence: UNVERIFIED

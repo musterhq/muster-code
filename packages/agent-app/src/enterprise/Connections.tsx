@@ -1,6 +1,7 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import {
   DraftingCompass,
+  MessageCircle,
   ExternalLink,
   FolderClosed,
   GitPullRequest,
@@ -12,6 +13,12 @@ import {
 import type { Result, Space } from '../main/enterprise/session';
 
 const services = {
+  whatsapp: {
+    name: 'WhatsApp',
+    icon: MessageCircle,
+    provider: 'Frappe',
+    scope: 'Search the latest 100 messages from assigned project groups.',
+  },
   gmail: { name: 'Gmail', icon: Mail, provider: 'Google', scope: '' },
   drive: { name: 'Google Drive', icon: FolderClosed, provider: 'Google', scope: '' },
   github: {
@@ -57,7 +64,7 @@ export function Connections({ space, rows, refresh }: Props) {
         return (
           <ServicePanel
             key={service + status}
-            hosts={space.browser?space.browser_hosts:[]}
+            hosts={space.browser ? space.browser_hosts : []}
             workspace={space.id}
             service={service}
             connected={status === 'yes'}
@@ -155,13 +162,13 @@ function ServicePanel({
     const current = request.current;
     setError('');
     try {
-      const target=await window.entry.run('source',{url});
-      if(typeof target==='string'&&current===request.current){
-        if(!hosts.includes(new URL(target).host)){
+      const target = await window.entry.run('source', { url });
+      if (typeof target === 'string' && current === request.current) {
+        if (!hosts.includes(new URL(target).host)) {
           setError('This website is unavailable in the work pane. Ask your administrator to allow its domain.');
           return;
         }
-        window.dispatchEvent(new CustomEvent('muster:work-link',{detail:{url:target,workspace}}));
+        window.dispatchEvent(new CustomEvent('muster:work-link', { detail: { url: target, workspace } }));
       }
     } catch {
       if (current === request.current) setError('Couldn’t open this result in your browser.');
@@ -180,21 +187,23 @@ function ServicePanel({
             {scope && ' · Read-only'}
           </small>
         </div>
-        <button
-          type="button"
-          className={connected ? 'disconnect' : 'primary'}
-          aria-label={(connected ? 'Disconnect ' : 'Connect ') + name}
-          disabled={!!instruction && busy}
-          onClick={() => void link()}
-        >
-          {connected ? (
-            'Disconnect'
-          ) : (
-            <>
-              Connect <ExternalLink />
-            </>
-          )}
-        </button>
+        {service !== 'whatsapp' && (
+          <button
+            type="button"
+            className={connected ? 'disconnect' : 'primary'}
+            aria-label={(connected ? 'Disconnect ' : 'Connect ') + name}
+            disabled={!!instruction && busy}
+            onClick={() => void link()}
+          >
+            {connected ? (
+              'Disconnect'
+            ) : (
+              <>
+                Connect <ExternalLink />
+              </>
+            )}
+          </button>
+        )}
       </div>
       {scope && (
         <small className="connection-scope" id={service + '-scope'}>
@@ -262,14 +271,73 @@ function ServicePanel({
         </div>
       )}
       {results?.map((row, index) => (
-        <button className="source" key={index} disabled={!row.url} onClick={() => void open(row.url)}>
-          <span>
-            {row.title}
-            <small>{row.detail}</small>
-          </span>
-          {row.url && <ExternalLink />}
-        </button>
+        <div key={row.url || index}>
+          <button
+            className="source"
+            disabled={!row.url || service === 'whatsapp'}
+            onClick={() => void open(row.url)}
+          >
+            <span>
+              {row.title}
+              <small>{row.detail}</small>
+            </span>
+            {row.url && <ExternalLink />}
+          </button>
+          {service === 'autodesk' && row.url && <DrawingHistory workspace={workspace} url={row.url} />}
+        </div>
       ))}
     </section>
+  );
+}
+
+function DrawingHistory({ workspace, url }: { workspace: string; url: string }) {
+  const [versions, setVersions] = useState<Result['rows']>();
+  const [busy, setBusy] = useState(false),
+    [error, fail] = useState(false);
+  const generation = useRef(0);
+  useLayoutEffect(
+    () => () => {
+      generation.current++;
+    },
+    []
+  );
+  async function check() {
+    const id = ++generation.current;
+    setBusy(true);
+    fail(false);
+    setVersions(undefined);
+    try {
+      const item = new URL(url).searchParams.get('entityId');
+      if (!item) throw Error();
+      const result = (await window.entry.run('cad_versions', { workspace, item })) as Result;
+      if (generation.current === id) setVersions(result.rows);
+    } catch {
+      if (generation.current === id) fail(true);
+    } finally {
+      if (generation.current === id) setBusy(false);
+    }
+  }
+  return (
+    <div className="cad-versions">
+      <button disabled={busy} onClick={() => void check()}>
+        {busy ? 'Checking…' : versions ? 'Check for changes' : 'Preview and revisions'}
+      </button>
+      {error && <p role="alert">Couldn’t verify this drawing. Refresh the folder and try again.</p>}
+      {versions?.map((row) => (
+        <div key={row.version}>
+          {row.current === 'yes' &&
+            (row.image ? (
+              <img alt={row.title + ' preview'} src={'data:image/png;base64,' + row.image} />
+            ) : (
+              <small>No preview published for this version.</small>
+            ))}
+          <strong>
+            V{row.version}
+            {row.current === 'yes' ? ' · Current' : ''}
+          </strong>{' '}
+          {row.title} <small>{row.updated}</small>
+        </div>
+      ))}
+    </div>
   );
 }

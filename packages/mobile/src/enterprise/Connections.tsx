@@ -1,5 +1,5 @@
 import {useLayoutEffect, useRef, useState} from 'react';
-import {Linking, Pressable, Text, TextInput, View} from 'react-native';
+import {Image, Linking, Pressable, Text, TextInput, View} from 'react-native';
 import {openBrowserAsync} from 'expo-web-browser';
 import {Button} from '../components/Button';
 import {useTheme} from '../theme';
@@ -7,8 +7,15 @@ import {services, type EnterpriseSession, type Row, type Service, type Space} fr
 import {useStyles} from './ui';
 
 type Props = {space: Space; session: EnterpriseSession; rows: Row[]; refresh: () => void};
-const names = {gmail: 'Gmail', drive: 'Google Drive', github: 'GitHub', autodesk: 'Autodesk Docs'};
+const names = {
+  whatsapp: 'WhatsApp',
+  gmail: 'Gmail',
+  drive: 'Google Drive',
+  github: 'GitHub',
+  autodesk: 'Autodesk Docs',
+};
 const scope: Partial<Record<Service, string>> = {
+  whatsapp: 'Search the latest 100 messages from assigned project groups. Read only.',
   github: 'Search issues and pull requests in your assigned repository. Read only.',
   autodesk: 'Find AutoCAD drawings (.dwg) in your assigned project folder. Read only.',
 };
@@ -138,13 +145,15 @@ function Panel({
           <Text style={s.heading}>{name}</Text>
           <Text style={s.sub}>{connected ? 'Connected' : 'Not connected'}</Text>
         </View>
-        <Button
-          small
-          kind={connected ? 'secondary' : 'tint'}
-          busy={busy === 'link'}
-          label={(connected ? 'Disconnect ' : 'Connect ') + name}
-          onPress={() => void change()}
-        />
+        {service !== 'whatsapp' && (
+          <Button
+            small
+            kind={connected ? 'secondary' : 'tint'}
+            busy={busy === 'link'}
+            label={(connected ? 'Disconnect ' : 'Connect ') + name}
+            onPress={() => void change()}
+          />
+        )}
       </View>
       {scope[service] ? <Text style={s.sub}>{scope[service]}</Text> : null}
       {warning ? (
@@ -190,19 +199,87 @@ function Panel({
       ) : null}
       {results?.length === 0 ? <Text style={s.sub}>No results. Try a different search.</Text> : null}
       {results?.map((row, index) => (
-        <Pressable
-          key={index}
-          style={{paddingVertical: 8}}
-          disabled={!row.url}
-          accessibilityRole={row.url ? 'link' : 'text'}
-          accessibilityLabel={row.url ? 'Open ' + row.title : undefined}
-          onPress={() => {
-            if (row.url) void openBrowserAsync(row.url).catch(() => setError('Couldn’t open this result.'));
-          }}
-        >
-          <Text style={[s.heading, row.url ? {color: c.accent} : null]}>{row.title}</Text>
-          <Text style={s.sub}>{row.detail}</Text>
-        </Pressable>
+        <View key={row.url || index}>
+          <Pressable
+            key={index}
+            style={{paddingVertical: 8}}
+            disabled={!row.url}
+            accessibilityRole={row.url ? 'link' : 'text'}
+            accessibilityLabel={row.url ? 'Open ' + row.title : undefined}
+            onPress={() => {
+              if (row.url) void openBrowserAsync(row.url).catch(() => setError('Couldn’t open this result.'));
+            }}
+          >
+            <Text style={[s.heading, row.url ? {color: c.accent} : null]}>{row.title}</Text>
+            <Text style={s.sub}>{row.detail}</Text>
+          </Pressable>
+          {service === 'autodesk' && row.url ? (
+            <DrawingHistory workspace={workspace} url={row.url} session={session} />
+          ) : null}
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function DrawingHistory({
+  session,
+  workspace,
+  url,
+}: {
+  session: EnterpriseSession;
+  workspace: string;
+  url: string;
+}) {
+  const s = useStyles();
+  const [versions, setVersions] = useState<Row[]>(),
+    [busy, setBusy] = useState(false),
+    [error, fail] = useState(false);
+  const live = useRef(true);
+  useLayoutEffect(() => {
+    live.current = true;
+    return () => {
+      live.current = false;
+    };
+  }, []);
+  async function check() {
+    setBusy(true);
+    fail(false);
+    setVersions(undefined);
+    try {
+      const rows = await session.versions(workspace, url);
+      if (live.current) setVersions(rows);
+    } catch {
+      if (live.current) fail(true);
+    } finally {
+      if (live.current) setBusy(false);
+    }
+  }
+  return (
+    <View style={{gap: 8}}>
+      <Button
+        small
+        busy={busy}
+        label={versions ? 'Check for changes' : 'Preview and revisions'}
+        onPress={() => void check()}
+      />
+      {error && <Text style={s.error}>Couldn’t verify this drawing. Refresh the folder and try again.</Text>}
+      {versions?.map((row) => (
+        <View key={row.version}>
+          {!!row.image && (
+            <Image
+              style={{height: 200, width: '100%'}}
+              resizeMode="contain"
+              accessibilityLabel={row.title + ' preview'}
+              source={{uri: 'data:image/png;base64,' + row.image}}
+            />
+          )}
+          <Text style={s.heading}>
+            V{row.version}
+            {row.current === 'yes' ? ' · Current' : ''} · {row.title}
+          </Text>
+          <Text style={s.sub}>{row.updated}</Text>
+        </View>
       ))}
     </View>
   );

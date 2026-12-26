@@ -1,5 +1,7 @@
+import { openLocalDrawing } from './cad.ts';
 import { EnterpriseBrowser } from './browser.ts';
-import { BrowserWindow, ipcMain, shell, dialog } from 'electron';
+import { captureSource, captureSources } from '../computer-capture.ts';
+import { desktopCapturer, BrowserWindow, ipcMain, shell, dialog } from 'electron';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
@@ -174,6 +176,31 @@ export async function openEntry(userData: string, alongside = false): Promise<bo
       }
       if (op === 'annotations' || op === 'annotate' || op === 'deleteAnnotation')
         return await session.call(op, args);
+      if (op === 'localDrawing') {
+        const allowed = async () =>
+          (await session.call('home')).workspaces.some((w) => w.id === args.workspace && w.drawings && w.agent);
+        if (!(await allowed())) throw Error('No drawing access');
+        const choice = await dialog.showOpenDialog(win, {
+          title: 'Open drawing',
+          properties: ['openFile'],
+          filters: [{ name: 'AutoCAD drawing', extensions: ['dwg', 'dxf'] }],
+        });
+        if (choice.canceled || !choice.filePaths[0]) return null;
+        const drawing = await openLocalDrawing(choice.filePaths[0]);
+        if (!(await allowed())) throw Error('Drawing access changed');
+        return drawing;
+      }
+      if (op === 'captureList' || op === 'captureWindow') {
+        const grant = (await session.call('home')).workspaces.find((w) => w.id === args.workspace);
+        if (!grant?.files || !grant.agent) throw new Error('Window capture unavailable');
+        if (op === 'captureList')
+          return (await captureSources(desktopCapturer, win.getMediaSourceId())).filter(
+            (s) => s.kind === 'window'
+          );
+        if (!args.id?.startsWith('window:') || args.id === win.getMediaSourceId())
+          throw new Error('Choose a window');
+        return (await captureSource(desktopCapturer, args.id)).dataUrl;
+      }
       if (op === 'source') {
         const url = new URL(args.url);
         if (
@@ -234,12 +261,21 @@ export async function openEntry(userData: string, alongside = false): Promise<bo
         await writeFile(selected.filePath, file, { flag: 'wx', mode: 0o600 });
         return true;
       }
-      if (op === 'prepare' || op === 'record' || op === 'records' || op === 'document')
+      if (
+        op === 'update_record' ||
+        op === 'prepare' ||
+        op === 'record' ||
+        op === 'records' ||
+        op === 'document'
+      )
         return await session.call(op, args);
       if (op === 'home') return await session.call('home');
       if (
         op === 'post' ||
         op === 'messages' ||
+        op === 'cad_versions' ||
+        op === 'access_version' ||
+        op === 'chats' ||
         op === 'orders' ||
         op === 'order' ||
         op === 'lessons' ||

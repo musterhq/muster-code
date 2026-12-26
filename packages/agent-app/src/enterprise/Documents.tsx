@@ -83,8 +83,7 @@ function parseSheet(info: Row): Sheet {
   const columns = JSON.parse(info.columns),
     values = JSON.parse(info.values);
   const strings = (arr: unknown) => Array.isArray(arr) && arr.every((value) => typeof value === 'string');
-  if (!strings(columns) || !Array.isArray(values) || !values.every(strings))
-    throw new Error('Invalid preview');
+  if (!strings(columns) || !Array.isArray(values) || !values.every(strings)) throw new Error('Invalid preview');
   if (info.kind === 'order') {
     const decimal = (v: string) => typeof v === 'string' && v.length <= 128 && /^-?\d+(?:\.\d+)?$/.test(v);
     if (
@@ -364,6 +363,15 @@ function PaneContents({
             )}
           </div>
         )}
+        {item.kind === 'record' && sheet && sheet.info.editor && (
+          <RecordEditor
+            key={JSON.stringify([workspace, item.doctype, item.id])}
+            item={item}
+            workspace={workspace}
+            info={sheet.info}
+            reload={setSheet}
+          />
+        )}
         {failed ? (
           <p role="alert">This preview isn’t available. Refresh to check your access.</p>
         ) : !sheet ? (
@@ -445,15 +453,7 @@ function PaneContents({
   );
 }
 
-function Page({
-  sheet,
-  anchor,
-  choose,
-}: {
-  sheet: Sheet;
-  anchor?: string;
-  choose?: (value: string) => void;
-}) {
+function Page({ sheet, anchor, choose }: { sheet: Sheet; anchor?: string; choose?: (value: string) => void }) {
   const { info, columns, values } = sheet;
   const record = info.kind === 'record';
   return (
@@ -605,9 +605,7 @@ function PdfPages({
   if (failed)
     return (
       <>
-        <small role="status">
-          The {formats[format]} preview couldn’t open. Showing the document contents.
-        </small>
+        <small role="status">The {formats[format]} preview couldn’t open. Showing the document contents.</small>
         <Page sheet={sheet} />
       </>
     );
@@ -634,11 +632,7 @@ function PdfPages({
         <span aria-live="polite">
           {slides ? 'Slide' : 'Page'} {page} of {pdf.numPages}
         </span>
-        <button
-          aria-label={'Next ' + unit}
-          disabled={page === pdf.numPages}
-          onClick={() => setPage(page + 1)}
-        >
+        <button aria-label={'Next ' + unit} disabled={page === pdf.numPages} onClick={() => setPage(page + 1)}>
           <ChevronRight />
         </button>
         <button aria-label="Zoom out" disabled={zoom === 100} onClick={() => setZoom(zoom - 50)}>
@@ -838,8 +832,8 @@ function Worksheet({
         ? '=ROUND(B' + row + '*D' + row + ',2)'
         : '=E' + row
       : isOrder && column === 7
-      ? '=G' + row + '-E' + row
-      : current?.cells[column] ?? '';
+        ? '=G' + row + '-E' + row
+        : (current?.cells[column] ?? '');
   const changed = Object.keys(edits).length > 0;
   const invalid = Object.values(edits).some((value) => !validQuantity(value));
   const grand = totals.at(-1);
@@ -893,12 +887,12 @@ function Worksheet({
           {invalid
             ? 'Use a positive quantity with up to 9 digits and 3 decimal places.'
             : changed
-            ? 'Local edits apply to the Excel download only. Closing clears them.'
-            : anchor
-            ? 'Select a row or cell for your note.'
-            : isOrder
-            ? 'Edit a teal quantity to compare totals. Source charges stay fixed.'
-            : sheet.info.subtitle}
+              ? 'Local edits apply to the Excel download only. Closing clears them.'
+              : anchor
+                ? 'Select a row or cell for your note.'
+                : isOrder
+                  ? 'Edit a teal quantity to compare totals. Source charges stay fixed.'
+                  : sheet.info.subtitle}
         </span>
         {changed && (
           <button onClick={() => onEdit({})} disabled={saving} aria-label="Reset edits">
@@ -1020,6 +1014,137 @@ function Worksheet({
           </strong>
         )}
       </div>
+    </section>
+  );
+}
+
+type SiteField = {
+  key: string;
+  label: string;
+  type: string;
+  value: string;
+  required: boolean;
+  limit: number;
+  options: string[];
+};
+function RecordEditor({
+  item,
+  workspace,
+  info,
+  reload,
+}: {
+  item: Extract<Preview, { kind: 'record' }>;
+  workspace: string;
+  info: Row;
+  reload: (sheet: Sheet) => void;
+}) {
+  const fields: SiteField[] = JSON.parse(info.editor);
+  const [draft, setDraft] = useState<{ base: string; changes: Row }>();
+  const [notice, setNotice] = useState('');
+  const [saving, setSaving] = useState(false);
+  const current = useRef(true);
+  useEffect(() => {
+    current.current = true;
+    return () => {
+      current.current = false;
+    };
+  }, []);
+  if (!fields.length) return null;
+  const params = { workspace, record: item.id, doctype: item.doctype };
+  async function save() {
+    if (!draft || saving) return;
+    setSaving(true);
+    setNotice('');
+    let saved = false;
+    try {
+      const result = (await window.entry.run('update_record', {
+        ...params,
+        base: draft.base,
+        edits: JSON.stringify(draft.changes),
+      })) as Result;
+      if (!current.current) return;
+      const row = result.rows[0];
+      setNotice(row.notice);
+      if (row.outcome !== 'saved') return;
+      saved = true;
+      setDraft(undefined);
+      const fresh = (await window.entry.run('record', params)) as Result;
+      if (current.current) reload(parseSheet(fresh.rows[0]));
+    } catch {
+      if (current.current)
+        setNotice(
+          saved
+            ? 'Saved. Reopen the record to see the latest version.'
+            : 'Couldn’t confirm the change. Check your access and reopen the record before trying again.'
+        );
+    } finally {
+      if (current.current) setSaving(false);
+    }
+  }
+  return (
+    <section className="site-editor">
+      {draft ? (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void save();
+          }}
+        >
+          {fields.map((f) => {
+            const control = {
+              value: draft.changes[f.key] ?? f.value,
+              required: f.required,
+              disabled: saving,
+              onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
+                setDraft({ ...draft, changes: { ...draft.changes, [f.key]: e.target.value } }),
+            };
+            return (
+              <label key={f.key}>
+                {f.label}
+                {f.required ? ' *' : ''}
+                {f.type === 'Select' ? (
+                  <select {...control}>
+                    {!f.options.includes('') && <option value="">Choose…</option>}
+                    {f.options.map((option) => (
+                      <option key={option} value={option}>
+                        {option}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input {...control} maxLength={f.limit} type={f.type === 'Date' ? 'date' : 'text'} />
+                )}
+              </label>
+            );
+          })}
+          <div>
+            <button className="primary" disabled={saving || !Object.keys(draft.changes).length}>
+              {saving ? 'Saving…' : 'Save changes'}
+            </button>
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => {
+                setDraft(undefined);
+                setNotice('');
+              }}
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
+      ) : (
+        <button
+          disabled={saving}
+          onClick={() => {
+            setNotice('');
+            setDraft({ base: info.updated, changes: {} });
+          }}
+        >
+          Edit details
+        </button>
+      )}
+      {notice && <p role="status">{notice}</p>}
     </section>
   );
 }

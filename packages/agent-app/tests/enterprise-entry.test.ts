@@ -161,9 +161,7 @@ test('independent reviewers publish a specific revision and recall suppresses wi
   const { fileURLToPath } = await import('node:url');
   execFileSync(process.platform === 'win32' ? 'python' : 'python3', [
     '-B',
-    fileURLToPath(
-      new URL('../../../integrations/frappe/muster_enterprise/tests/learning.py', import.meta.url)
-    ),
+    fileURLToPath(new URL('../../../integrations/frappe/muster_enterprise/tests/learning.py', import.meta.url)),
   ]);
 });
 
@@ -185,9 +183,7 @@ test('a scheduled order check delivers once and stops when access changes', asyn
   const { fileURLToPath } = await import('node:url');
   execFileSync(process.platform === 'win32' ? 'python' : 'python3', [
     '-B',
-    fileURLToPath(
-      new URL('../../../integrations/frappe/muster_enterprise/tests/routines.py', import.meta.url)
-    ),
+    fileURLToPath(new URL('../../../integrations/frappe/muster_enterprise/tests/routines.py', import.meta.url)),
   ]);
 });
 
@@ -197,9 +193,7 @@ test('live records require project access and unambiguous instructions', async (
   const { fileURLToPath } = await import('node:url');
   execFileSync(process.platform === 'win32' ? 'python' : 'python3', [
     '-B',
-    fileURLToPath(
-      new URL('../../../integrations/frappe/muster_enterprise/tests/records.py', import.meta.url)
-    ),
+    fileURLToPath(new URL('../../../integrations/frappe/muster_enterprise/tests/records.py', import.meta.url)),
   ]);
 });
 
@@ -309,37 +303,224 @@ test('a private cell note uses the current document and never sends an owner ove
 });
 
 // Spec: MUS-SPEC-13-1111A (docs/spec/clauses/13-muster-server.md#mus-spec-13-1111a)
-test('a plan requires permitted PDF bytes and a measured valid footprint', async()=>{
-  const {execFileSync}=await import('node:child_process');
-  const {fileURLToPath}=await import('node:url');
-  execFileSync(process.platform==='win32'?'python':'python3',['-B',fileURLToPath(new URL('../../../integrations/frappe/muster_enterprise/tests/drawings.py',import.meta.url))]);
+test('a plan requires permitted PDF bytes and a measured valid footprint', async () => {
+  const { execFileSync } = await import('node:child_process');
+  const { fileURLToPath } = await import('node:url');
+  execFileSync(process.platform === 'win32' ? 'python' : 'python3', [
+    '-B',
+    fileURLToPath(new URL('../../../integrations/frappe/muster_enterprise/tests/drawings.py', import.meta.url)),
+  ]);
 });
 
 // Spec: MUS-SPEC-13-1111B (docs/spec/clauses/13-muster-server.md#mus-spec-13-1111b)
-test('a private draft editor sends revisions without taking ownership from the client',async()=>{
-  let n=0;
-  const session=new ManagedSession(async(url,init)=>{
-    if(url.endsWith('.discover'))return {message:{version:1,site_id:'a',client_id:'desktop'}};
-    if(url.endsWith('.get_token'))return {access_token:'fixture'};
-    if(url.endsWith('.home'))return {message:{site_id:'a',user:'buyer',workspaces:[{id:'w',name:'Site',drafts:true}]}};
-    const data=JSON.parse(String(init.body));
-    assert.equal(data.owner,undefined);
-    if(n++)assert.equal(data.base,'v1');
-    return {message:{site_id:'a',rows:[{...data,id:'D',base:'v'+n}]}};
+test('a private draft editor sends revisions without taking ownership from the client', async () => {
+  let n = 0;
+  const session = new ManagedSession(async (url, init) => {
+    if (url.endsWith('.discover')) return { message: { version: 1, site_id: 'a', client_id: 'desktop' } };
+    if (url.endsWith('.get_token')) return { access_token: 'fixture' };
+    if (url.endsWith('.home'))
+      return {
+        message: { site_id: 'a', user: 'buyer', workspaces: [{ id: 'w', name: 'Site', drafts: true }] },
+      };
+    const data = JSON.parse(String(init.body));
+    assert.equal(data.owner, undefined);
+    if (n++) assert.equal(data.base, 'v1');
+    return { message: { site_id: 'a', rows: [{ ...data, id: 'D', base: 'v' + n }] } };
   });
-  const start=await session.begin('site.example');
-  const home=await session.finish(new URL(start.url).searchParams.get('state')!,'test');
-  assert.equal(home.workspaces[0].drafts,true);
-  const params={workspace:'w',kind:'letter',title:'Delivery',body:'a'.repeat(25000),owner:'another'};
-  const [saved]=(await session.call('saveDraft',params)).rows;
-  assert.equal(saved.body.length,25000);
-  assert.equal((await session.call('saveDraft',{...params,draft:saved.id,base:saved.base})).rows[0].base,'v2');
-  await assert.rejects(session.call('saveDraft',{...params,body:'a'.repeat(50001)}));
+  const start = await session.begin('site.example');
+  const home = await session.finish(new URL(start.url).searchParams.get('state')!, 'test');
+  assert.equal(home.workspaces[0].drafts, true);
+  const params = {
+    workspace: 'w',
+    kind: 'letter',
+    title: 'Delivery',
+    body: 'a'.repeat(25000),
+    owner: 'another',
+  };
+  const [saved] = (await session.call('saveDraft', params)).rows;
+  assert.equal(saved.body.length, 25000);
+  assert.equal(
+    (await session.call('saveDraft', { ...params, draft: saved.id, base: saved.base })).rows[0].base,
+    'v2'
+  );
+  await assert.rejects(session.call('saveDraft', { ...params, body: 'a'.repeat(50001) }));
 });
 
 // Spec: MUS-SPEC-13-1111C (docs/spec/clauses/13-muster-server.md#mus-spec-13-1111c)
-test('employee inbox drops revoked records and sends no message contents with wake events',async()=>{
-  const {execFileSync}=await import('node:child_process');
-  const {fileURLToPath}=await import('node:url');
-  execFileSync(process.platform==='win32'?'python':'python3',['-B',fileURLToPath(new URL('../../../integrations/frappe/muster_enterprise/tests/inbox.py',import.meta.url))]);
+test('employee inbox drops revoked records and sends no message contents with wake events', async () => {
+  const { execFileSync } = await import('node:child_process');
+  const { fileURLToPath } = await import('node:url');
+  execFileSync(process.platform === 'win32' ? 'python' : 'python3', [
+    '-B',
+    fileURLToPath(new URL('../../../integrations/frappe/muster_enterprise/tests/inbox.py', import.meta.url)),
+  ]);
+});
+
+// Spec: MUS-SPEC-13-1113A (docs/spec/clauses/13-muster-server.md#mus-spec-13-1113a)
+test('custom record edits stay with the current employee and require MCP', async () => {
+  let enabled = true;
+  let calls = 0;
+  const session = new ManagedSession(async (url, init) => {
+    if (url.endsWith('.discover'))
+      return { message: { version: 1, site_id: 's', client_id: 'desktop', mcp: enabled } };
+    if (url.endsWith('.get_token')) return { access_token: 'qa' };
+    if (url.endsWith('.home')) return { message: { site_id: 's', user: 'employee', workspaces: [] } };
+    const body = JSON.parse(String(init.body));
+    assert.ok(url.endsWith('/api/v2/mcp'));
+    if (body.method === 'initialize')
+      return { id: body.id, result: { protocolVersion: '2025-11-25', capabilities: { tools: {} } } };
+    if (body.method === 'notifications/initialized') return {};
+    const { method, args } = body.params.arguments;
+    if (method.endsWith('.home'))
+      return {
+        id: body.id,
+        result: { structuredContent: { result: { site_id: 's', user: 'employee', workspaces: [] } } },
+      };
+    calls++;
+    assert.equal(method, 'muster_enterprise.api.update_record');
+    assert.deepEqual(args, {
+      workspace: 'w',
+      record: 'FL-505',
+      doctype: 'Unit Check',
+      base: 'v1',
+      edits: '{"finish":"Ready"}',
+    });
+    return {
+      id: body.id,
+      result: {
+        structuredContent: {
+          result: { site_id: 's', rows: [{ outcome: 'review', notice: 'Add a photo.', trace: 'private' }] },
+        },
+      },
+    };
+  });
+  async function login() {
+    const start = await session.begin('site.example');
+    await session.finish(new URL(start.url).searchParams.get('state')!, 'ok');
+  }
+  const args = {
+    workspace: 'w',
+    record: 'FL-505',
+    doctype: 'Unit Check',
+    base: 'v1',
+    edits: '{"finish":"Ready"}',
+    owner: 'Administrator',
+    ignore_permissions: '1',
+  };
+  await login();
+  const row = (await session.call('update_record', args)).rows[0];
+  assert.equal(row.notice, 'Add a photo.');
+  assert.equal(row.trace, undefined);
+  await assert.rejects(session.call('update_record', { ...args, base: '' }));
+  enabled = false;
+  await login();
+  await assert.rejects(session.call('update_record', args));
+  assert.equal(calls, 1);
+});
+
+// Spec: MUS-SPEC-13-1112A (docs/spec/clauses/13-muster-server.md#mus-spec-13-1112a)
+test('normal chats carry a private conversation ID and the server owns the site agent limits', async () => {
+  const session = new ManagedSession(async (url, init) => {
+    if (url.endsWith('.discover')) return { message: { version: 1, site_id: 'a', client_id: 'desktop' } };
+    if (url.endsWith('.get_token')) return { access_token: 'test' };
+    if (url.endsWith('.home'))
+      return { message: { site_id: 'a', user: 'buyer', workspaces: [{ id: 'w', name: 'Site', agent: true }] } };
+    const data = JSON.parse(String(init.body));
+    if (url.endsWith('.chats'))
+      return {
+        message: {
+          site_id: 'a',
+          rows: [{ id: 'legacy', title: 'Earlier chat', avatar: 'dog', updated: 'today' }],
+        },
+      };
+    assert.equal(data.conversation, 'aa3f538a-4906-45b3-9814-5695fb222ffd');
+    assert.equal(data.avatar, 'cat');
+    assert.equal(data.owner, undefined);
+    assert.equal(data.model, undefined);
+    return { message: { site_id: 'a', rows: [{ body: 'Checked' }] } };
+  });
+  const start = await session.begin('site.example');
+  const home = await session.finish(new URL(start.url).searchParams.get('state')!, 'ok');
+  assert.equal(home.workspaces[0].resident_limit, 0);
+  assert.equal((await session.call('chats', { workspace: 'w' })).rows[0].title, 'Earlier chat');
+  const params = {
+    workspace: 'w',
+    visibility: 'Agent',
+    conversation: 'aa3f538a-4906-45b3-9814-5695fb222ffd',
+    avatar: 'cat',
+    body: 'Check access',
+    owner: 'admin',
+    model: 'override',
+  };
+  assert.equal((await session.call('post', params)).rows[0].body, 'Checked');
+  await assert.rejects(session.call('messages', { ...params, visibility: 'Team' }));
+});
+
+// Spec: MUS-SPEC-13-1114A (docs/spec/clauses/13-muster-server.md#mus-spec-13-1114a)
+test('connected content cannot issue instructions or cross an approved project boundary', async () => {
+  const { execFileSync } = await import('node:child_process');
+  const { fileURLToPath } = await import('node:url');
+  execFileSync(process.platform === 'win32' ? 'python' : 'python3', [
+    '-B',
+    fileURLToPath(
+      new URL('../../../integrations/frappe/muster_enterprise/tests/connected_content.py', import.meta.url)
+    ),
+  ]);
+});
+
+// Spec: MUS-SPEC-13-1115A (docs/spec/clauses/13-muster-server.md#mus-spec-13-1115a)
+test('the managed composer sends only selected files within the employee access ceiling', async () => {
+  const { execFileSync } = await import('node:child_process');
+  const { fileURLToPath } = await import('node:url');
+  execFileSync(process.platform === 'win32' ? 'python' : 'python3', [
+    '-B',
+    fileURLToPath(new URL('../../../integrations/frappe/muster_enterprise/tests/composer.py', import.meta.url)),
+  ]);
+});
+
+// Spec: MUS-SPEC-13-1116A (docs/spec/clauses/13-muster-server.md#mus-spec-13-1116a)
+test('open drawing geometry locally and verify Autodesk version ownership', async () => {
+  const { readPlan } = await import('../src/enterprise/dxf.ts');
+  const source = [
+    '0',
+    'SECTION',
+    '2',
+    'ENTITIES',
+    '0',
+    'LINE',
+    '8',
+    'Walls',
+    '10',
+    '0',
+    '20',
+    '0',
+    '11',
+    '6000',
+    '21',
+    '4000',
+    '0',
+    'CIRCLE',
+    '8',
+    'Columns',
+    '10',
+    '150',
+    '20',
+    '150',
+    '40',
+    '100',
+    '0',
+    'INSERT',
+    '2',
+    'unresolved',
+    '0',
+    'ENDSEC',
+    '0',
+    'EOF',
+  ].join('\n');
+  const plan = readPlan(source);
+  assert.deepEqual(plan.layers, ['Walls', 'Columns']);
+  assert.equal(plan.omitted, 1);
+  assert.equal(plan.entities.length, 2);
+  assert.throws(() => readPlan(source.replace('6000', 'NaN').replace('100', '-100')));
+  assert.throws(() => readPlan('0\nEOF'));
 });

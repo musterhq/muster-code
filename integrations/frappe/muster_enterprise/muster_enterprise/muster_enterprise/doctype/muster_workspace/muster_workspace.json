@@ -306,6 +306,46 @@
       "label": "Drawing folder URN",
       "fieldtype": "Data",
       "depends_on": "eval:doc.allow_autodesk"
+    },
+    {
+      "fieldname": "native_edits",
+      "label": "Fields editable in Muster",
+      "fieldtype": "Long Text",
+      "hidden": 1
+    },
+    {
+      "fieldname": "edit_guidance",
+      "label": "Employee guidance on rejected edits",
+      "fieldtype": "Long Text",
+      "hidden": 1
+    },
+    {
+      "fieldname": "allow_whatsapp",
+      "label": "Search assigned WhatsApp groups",
+      "fieldtype": "Check"
+    },
+    {
+      "fieldname": "whatsapp_groups",
+      "label": "Permitted WhatsApp group IDs",
+      "fieldtype": "Small Text",
+      "depends_on": "eval:doc.allow_whatsapp",
+      "description": "One exact group ID per line. Only linked project messages are searchable. Private chats stay separate."
+    },
+    {
+      "fieldname": "allow_context_files",
+      "label": "Allow files in private chats",
+      "fieldtype": "Check",
+      "depends_on": "eval:doc.allow_agent",
+      "description": "Only extracted text goes to the assigned model. Images need text recognition on the server."
+    },
+    {
+      "fieldname": "chat_access",
+      "label": "Maximum chat access",
+      "fieldtype": "Select",
+      "depends_on": "eval:doc.allow_agent",
+      "options": "read-only\nworkspace\nauto\nfull",
+      "default": "workspace",
+      "description": "Read only, ask for approval, automatic drafts or full workspace access. ERP permissions always apply."
     }
   ],
   "permissions": [
@@ -317,7 +357,7 @@
       "delete": 1
     }
   ],
-  "modified": "2026-12-26 17:50:00.000000",
+  "modified": "2026-12-26 22:20:00.000000",
   "autoname": "hash",
   "title_field": "workspace_title",
   "field_order": [
@@ -339,6 +379,8 @@
     "allow_records",
     "record_kinds",
     "record_choices",
+    "native_edits",
+    "edit_guidance",
     "allow_documents",
     "allow_annotations",
     "allow_drafts",
@@ -355,6 +397,8 @@
     "agent_profile",
     "column_3",
     "daily_budget",
+    "chat_access",
+    "allow_context_files",
     "agent_instructions",
     "order_skill",
     "allow_routines",
@@ -366,6 +410,8 @@
     "reviewer_group",
     "connections_tab",
     "sources",
+    "allow_whatsapp",
+    "whatsapp_groups",
     "allow_gmail",
     "allow_drive",
     "allow_github",

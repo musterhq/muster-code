@@ -266,6 +266,30 @@
       "fieldtype": "Link",
       "options": "OAuth Client",
       "read_only": 1
+    },
+    {
+      "fieldname": "allow_whatsapp",
+      "label": "Enable project WhatsApp search",
+      "fieldtype": "Check"
+    },
+    {
+      "fieldname": "whatsapp_type",
+      "label": "Message record type",
+      "fieldtype": "Link",
+      "depends_on": "eval:doc.allow_whatsapp",
+      "options": "DocType"
+    },
+    {
+      "fieldname": "whatsapp_group_field",
+      "label": "Group ID field",
+      "fieldtype": "Data",
+      "depends_on": "eval:doc.allow_whatsapp"
+    },
+    {
+      "fieldname": "whatsapp_text_field",
+      "label": "Message text field",
+      "fieldtype": "Data",
+      "depends_on": "eval:doc.allow_whatsapp"
     }
   ],
   "permissions": [
@@ -277,7 +301,7 @@
       "delete": 1
     }
   ],
-  "modified": "2026-12-26 17:50:00.000000",
+  "modified": "2026-12-26 22:10:00.000000",
   "field_order": [
     "overview_tab",
     "start",
@@ -309,6 +333,10 @@
     "memory_health",
     "connections_tab",
     "sources",
+    "allow_whatsapp",
+    "whatsapp_type",
+    "whatsapp_group_field",
+    "whatsapp_text_field",
     "allow_gmail",
     "allow_drive",
     "connection_col",

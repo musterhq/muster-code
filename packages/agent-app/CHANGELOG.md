@@ -5,6 +5,9 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+- Start and resume separate private work chats. Add files and choose a permission level within company limits. Connected sources and records open in context.
+- Frappe administrators can select project-linked records, permit eligible fields and explain rejected edits. Imported records stay read only.
+
 - Enterprise workspaces can prepare versioned drafts, inspect private PDF plans, trace measured 3D forms and open approved websites alongside chat. Added an employee inbox, in-app Excel quantity comparisons, Word print previews and PowerPoint exports.
 
 - Open assigned ERP records and draft documents beside a managed conversation. Follow a daily brief back to the task, review a purchase order, or prepare a delivery handover in PDF, Excel or Word. Frappe administrators can schedule private order checks.

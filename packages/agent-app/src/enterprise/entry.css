@@ -7,7 +7,11 @@
   --line: light-dark(#e4e4e8, #343438);
   --accent: light-dark(#5744d3, #b4a8ff);
   --wash: light-dark(#f0edff, #2b283f);
-  font: 15px/1.45 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font:
+    15px/1.45 -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    sans-serif;
   background: var(--bg);
   color: var(--fg);
 }
@@ -37,7 +41,9 @@ button {
   cursor: pointer;
   border-radius: 11px;
   padding: 9px;
-  transition: background 0.15s, transform 0.16s;
+  transition:
+    background 0.15s,
+    transform 0.16s;
 }
 button:hover {
   background: var(--soft);
@@ -126,7 +132,9 @@ p {
   border-radius: 18px;
   font-size: 16px;
   font-weight: 590;
-  transition: border-color 0.18s, background 0.18s;
+  transition:
+    border-color 0.18s,
+    background 0.18s;
 }
 .choices button:hover {
   border-color: var(--accent);
@@ -379,7 +387,9 @@ article header > div {
   box-shadow: 0 2px 8px #0000000a;
   padding: 10px;
   align-items: end;
-  transition: border-color 0.16s, box-shadow 0.16s;
+  transition:
+    border-color 0.16s,
+    box-shadow 0.16s;
 }
 .composer > div:focus-within {
   border-color: var(--accent);
@@ -1455,7 +1465,11 @@ article header .agent-avatar {
   color: #10283f;
   background: white;
   --rule: #dbe3e8;
-  font: 13px/1.45 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font:
+    13px/1.45 -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    sans-serif;
   font-variant-numeric: tabular-nums;
   min-width: 0;
   display: flex;
@@ -1523,7 +1537,9 @@ article header .agent-avatar {
   text-align: center;
 }
 .formula-bar span {
-  font: italic 16px Georgia, serif;
+  font:
+    italic 16px Georgia,
+    serif;
   color: #536879;
 }
 .formula-bar input {
@@ -1917,4 +1933,376 @@ article header .agent-avatar {
 }
 .shell .tabs button[aria-pressed='true'] svg.lucide {
   color: var(--fg);
+}
+.site-editor {
+  max-width: 880px;
+  margin: 0 auto 14px;
+  font-size: 14px;
+}
+.site-editor > button {
+  color: var(--accent);
+  background: var(--wash);
+  padding: 8px 14px;
+  border-radius: 22px;
+}
+.site-editor form {
+  display: grid;
+  gap: 14px;
+  background: var(--soft);
+  border-radius: 16px;
+  padding: 16px;
+}
+.site-editor label {
+  display: grid;
+  gap: 6px;
+  color: var(--dim);
+  font-weight: 500;
+}
+.site-editor input,
+.site-editor select {
+  min-width: 0;
+  width: 100%;
+  background: var(--bg);
+  color: var(--fg);
+  padding: 10px 12px;
+  font: inherit;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.site-editor form div {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.site-editor p {
+  margin: 10px 4px;
+  color: var(--dim);
+}
+.conversation-list > small {
+  display: block;
+  margin: 18px 10px 9px;
+  color: var(--dim);
+}
+.conversation-list button,
+.conversation-list label {
+  min-height: 36px;
+  border-radius: 10px;
+  padding: 7px 10px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.conversation-list button[aria-current='true'],
+.conversation-list button[aria-pressed='true'] {
+  background: var(--line);
+}
+.conversation-list button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.conversation-list .agent-avatar,
+.conversation-list svg.lucide {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+.conversation-list label {
+  margin-top: 8px;
+  color: var(--dim);
+}
+.conversation-list label:focus-within {
+  background: var(--bg);
+  outline: 1px solid var(--accent);
+}
+.conversation-list input,
+.conversation-list select {
+  background: transparent;
+  color: inherit;
+  border: none;
+  width: 100%;
+  min-width: 0;
+  font-size: 14px;
+  padding: 0;
+}
+.conversation-list select {
+  margin: 12px 0;
+  padding: 7px;
+}
+.conversation-list input:focus-visible {
+  outline: 0;
+}
+.conversation-tools {
+  position: relative;
+}
+.conversation-tools > div {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  padding: 5px;
+  border-radius: 15px;
+  background: var(--bg);
+  z-index: 10;
+  box-shadow:
+    0 6px 26px #0002,
+    0 0 0 1px var(--line);
+}
+.conversation-tools > div button {
+  width: 100%;
+  min-width: 180px;
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 9px 12px;
+  font-size: 14px;
+}
+.conversation-tools > div button:hover {
+  background: var(--soft);
+}
+.chat-faces {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.chat-faces button {
+  padding: 5px;
+  border-radius: 50%;
+}
+.chat-faces button[aria-pressed='true'] {
+  background: var(--wash);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.chat-faces button .agent-avatar {
+  width: 32px;
+  height: 32px;
+  margin: 0;
+}
+.site-editor form label,
+.site-editor form div {
+  margin: 0;
+  padding: 0;
+  min-height: 0;
+}
+.site-editor form .primary {
+  width: auto;
+  min-height: 36px;
+  padding: 8px 16px;
+  margin: 0;
+}
+.enterprise-compose > div {
+  display: block;
+  position: relative;
+  padding: 9px 10px;
+}
+.enterprise-compose textarea {
+  display: block;
+  width: 100%;
+  padding: 8px 9px 12px;
+  background: transparent;
+  color: inherit;
+}
+.compose-actions {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.compose-actions > button:not(.primary) {
+  height: 36px;
+  padding: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 20px;
+  font-size: 13px;
+}
+.compose-actions > button[aria-expanded='true'],
+.compose-actions > button:hover,
+.composer-menu button:hover {
+  background: var(--soft);
+}
+.compose-actions > button svg.lucide {
+  width: 20px;
+  height: 20px;
+}
+.compose-actions .permissions svg.lucide {
+  height: 16px;
+  width: 16px;
+}
+.compose-actions .permissions svg:last-child {
+  width: 13px;
+  color: var(--dim);
+}
+.composer-gap {
+  flex: 1;
+}
+.composer-menu {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 7px);
+  z-index: 5;
+  display: grid;
+  gap: 2px;
+  width: min(300px, 100%);
+  max-height: min(54vh, 450px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  box-shadow: 0 6px 32px #0002;
+  padding: 7px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.composer-menu button,
+.composer-menu span {
+  justify-content: flex-start;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 11px;
+  font-size: 14px;
+  min-height: 36px;
+  text-align: left;
+}
+.composer-menu p,
+.composer-menu strong {
+  margin: 4px 11px;
+}
+.composer-menu p {
+  font-size: 13px;
+  color: var(--dim);
+}
+.composer-menu span svg.lucide {
+  color: var(--accent);
+  width: 16px;
+  height: 16px;
+}
+.composer-menu span {
+  padding-block: 5px;
+  min-height: 28px;
+}
+.file-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin: 4px 6px;
+}
+.file-chips button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+  color: var(--fg);
+  font-size: 13px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--soft);
+}
+.file-chips span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.file-chips p,
+.enterprise-compose p[role='alert'] {
+  font-size: 12px;
+  color: var(--dim);
+  width: 100%;
+}
+.composer-menu button[aria-checked='true'] {
+  background: var(--soft);
+}
+.composer-menu button[aria-checked='true'] svg:last-child {
+  margin-left: auto;
+}
+.composer-menu button:disabled {
+  opacity: 0.48;
+}
+.cad-head,
+.cad-footer > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cad-head {
+  padding: 12px;
+  min-width: 0;
+}
+.cad-head div {
+  min-width: 0;
+  flex: 1;
+}
+.cad-head strong {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cad-head button {
+  padding: 6px;
+  flex: none;
+}
+.cad-head button:hover {
+  background: var(--soft);
+}
+.cad-sheet {
+  width: 100%;
+  min-height: 0;
+  flex: 1;
+  background: #16232e;
+  cursor: grab;
+  touch-action: none;
+}
+.cad-sheet:active {
+  cursor: grabbing;
+}
+.cad-footer {
+  padding: 16px;
+  font-size: 13px;
+  overflow: auto;
+  max-height: 35%;
+}
+.cad-footer button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: #23313c;
+  color: white;
+  font-size: 13px;
+  margin: 12px 6px 10px 0;
+  padding: 6px 11px;
+  border-radius: 20px;
+}
+.cad-footer button[aria-pressed='false'] {
+  opacity: 0.55;
+  text-decoration: line-through;
+}
+.cad-footer p {
+  color: var(--dim);
+  margin-top: 5px;
+}
+.cad-versions {
+  font-size: 13px;
+  line-height: 1.6;
+  padding: 4px 10px 14px;
+  overflow-wrap: anywhere;
+}
+.cad-versions button {
+  font-size: 13px;
+  color: var(--accent);
+  background: var(--wash);
+  border-radius: 18px;
+  padding: 7px 12px;
+  margin-bottom: 9px;
+}
+.cad-versions img {
+  display: block;
+  width: min(100%, 380px);
+  max-height: 300px;
+  object-fit: contain;
+  background: var(--soft);
+  border-radius: 14px;
+  margin: 8px 0;
 }

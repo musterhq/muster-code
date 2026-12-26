@@ -257,10 +257,8 @@ def _autodesk(target, query, headers):
     return rows[:10]
 
 
-def search(workspace, service, query):
-    service = service.lower()
+def _grant(workspace, service):
     site, user, row = _access(workspace, service)
-    _require(isinstance(query, str) and query.strip() and len(query) <= 200)
     record = _lookup(site, user, workspace, service, lock=True)
     _require(_matches(record, row, service))
     target = _target(row, service)
@@ -284,7 +282,75 @@ def search(workspace, service, query):
 
     verify()
     headers = {"Authorization": "Bearer " + token, "Accept": "application/json"}
+    return site, target, headers, verify
+
+
+def search(workspace, service, query):
+    service = service.lower()
+    _require(isinstance(query, str) and query.strip() and len(query) <= 200)
+    site,target,headers,verify = _grant(workspace, service)
     reader = _github if service == "github" else _autodesk
     rows = reader(target, query.strip().casefold(), headers)
     verify()
     return dict(site_id=site.site_id, rows=rows)
+
+
+def _thumbnail(version, headers):
+    """Do not follow provider-supplied URLs or return the OAuth grant to the viewer."""
+    import requests
+    urn = base64.urlsafe_b64encode(version.encode()).decode().rstrip("=")
+    try:
+        with requests.Session() as client:
+            client.trust_env = False
+            with client.get(f"{APS}/modelderivative/v2/designdata/{urn}/thumbnail",
+                            headers={**headers, "Accept":"image/png"}, params={"width":400,"height":400},
+                            stream=True,allow_redirects=False,timeout=(3,8)) as response:
+                if response.status_code != 200:
+                    return ""
+                data = response.raw.read(512001)
+                if (len(data)>512000 or len(data)<24 or not data.startswith(b"\x89PNG\r\n\x1a\n")
+                        or max(int.from_bytes(data[i:i+4],"big") for i in (16,20))>2048):
+                    return ""
+                return base64.b64encode(data).decode()
+    except (OSError,requests.RequestException):
+        return ""
+
+
+def versions(workspace, item):
+    from muster_enterprise import evidence
+    _require(isinstance(item,str) and re.fullmatch(ITEM,item))
+    site,target,headers,verify=_grant(workspace,"autodesk")
+    project,folder=target.split("/")
+    endpoint=f"{APS}/data/v1/projects/b.{project}/items/{quote(item,safe='')}"
+    def tip():
+        current=_call("GET",endpoint,headers=headers).get("data") or {}
+        links=current.get("relationships",{})
+        _require(current.get("type")=="items" and current.get("id")==item
+                 and not current.get("attributes",{}).get("hidden")
+                 and links.get("parent",{}).get("data",{}).get("id")==folder)
+        key=links.get("tip",{}).get("data",{}).get("id")
+        _require(isinstance(key,str) and 0<len(key)<1024)
+        return key
+    latest=tip()
+    verify()
+    data=_call("GET",endpoint+"/versions",headers=headers,params={"page[limit]":20})
+    rows=[]
+    seen=set()
+    for version in data.get("data",[])[:20]:
+        attrs=version.get("attributes",{})
+        number=attrs.get("versionNumber")
+        if (version.get("type")!="versions" or type(number)!=int or number<1 or number in seen
+                or attrs.get("hidden") or version.get("relationships",{}).get("item",{}).get("data",{}).get("id")!=item):
+            continue
+        seen.add(number)
+        rows.append(dict(title=evidence.text(attrs.get("name") or attrs.get("displayName")),
+                         version=str(number), updated=evidence.text(attrs.get("lastModifiedTime"),60),
+                         current="yes" if version.get("id")==latest else "no", image=""))
+    current=[r for r in rows if r["current"]=="yes"]
+    _require(len(current)==1)
+    verify()
+    current[0]["image"]=_thumbnail(latest,headers)
+    verify()
+    _require(tip()==latest)
+    verify()
+    return dict(site_id=site.site_id,rows=sorted(rows,key=lambda r:int(r["version"]),reverse=True))

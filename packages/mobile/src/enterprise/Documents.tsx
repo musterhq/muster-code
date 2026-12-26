@@ -272,9 +272,18 @@ export function DocumentPane({
         {data ? (
           <>
             <Text style={s.title}>{data.title}</Text>
-            <Text style={s.sub}>
-              {[data.subtitle, data.status, data.updated].filter(Boolean).join(' · ')}
-            </Text>
+            <Text style={s.sub}>{[data.subtitle, data.status, data.updated].filter(Boolean).join(' · ')}</Text>
+            {item.doctype && data.editor ? (
+              <EditRecord
+                key={JSON.stringify([space.id, item.doctype, item.id])}
+                workspace={space.id}
+                session={session}
+                name={item.id}
+                kind={item.doctype}
+                data={data}
+                refresh={setData}
+              />
+            ) : null}
             {item.doctype === 'Daily brief' ? (
               <View style={{gap: 8}}>
                 {!data.values.length && <Text style={s.sub}>Nothing to follow up</Text>}
@@ -463,5 +472,144 @@ function DrawingFiles({
         <Text style={s.error}>Can’t open the attached PDF. Check your access and PDF viewer.</Text>
       ) : null}
     </>
+  );
+}
+
+type EditField = {
+  key: string;
+  label: string;
+  type: string;
+  value: string;
+  required: boolean;
+  options: string[];
+  limit: number;
+};
+function EditRecord({
+  workspace,
+  session,
+  kind,
+  name,
+  data,
+  refresh,
+}: {
+  workspace: string;
+  session: EnterpriseSession;
+  kind: string;
+  name: string;
+  data: Preview;
+  refresh: (p: Preview) => void;
+}) {
+  const s = useStyles();
+  const fields: EditField[] = JSON.parse(data.editor || '[]');
+  const [changes, setChanges] = useState<Row>();
+  const [notice, setNotice] = useState('');
+  const [saving, setSaving] = useState(false);
+  const active = useRef(true);
+  useLayoutEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+    };
+  }, []);
+  if (!fields.length) return null;
+  async function save() {
+    if (!changes || saving) return;
+    let saved = false;
+    setSaving(true);
+    setNotice('');
+    try {
+      const result = await session.updateRecord(workspace, kind, name, data.updated, changes);
+      if (!active.current) return;
+      setNotice(result.notice);
+      if (!result.saved) return;
+      saved = true;
+      setChanges(undefined);
+      const fresh = await session.preview(workspace, name, kind);
+      if (active.current) refresh(fresh);
+    } catch {
+      if (active.current)
+        setNotice(
+          saved
+            ? 'Saved. Reopen the record to see the latest version.'
+            : 'Couldn’t confirm the change. Reopen the record before trying again.',
+        );
+    } finally {
+      if (active.current) setSaving(false);
+    }
+  }
+  return (
+    <View style={{gap: 10}}>
+      {changes ? (
+        <>
+          {fields.map((f) => {
+            const value = changes[f.key] ?? f.value;
+            const change = (text: string) => setChanges({...changes, [f.key]: text});
+            return (
+              <View key={f.key} style={{gap: 6}}>
+                <Text style={s.sub}>
+                  {f.label}
+                  {f.required ? ' *' : ''}
+                </Text>
+                {f.type === 'Select' ? (
+                  <View style={[s.row, {flexWrap: 'wrap'}]}>
+                    {f.options.map((o) => (
+                      <Button
+                        key={o}
+                        small
+                        disabled={saving}
+                        kind={o === value ? 'primary' : 'secondary'}
+                        label={o || 'Clear'}
+                        onPress={() => change(o)}
+                      />
+                    ))}
+                  </View>
+                ) : (
+                  <TextInput
+                    style={s.field}
+                    accessibilityLabel={f.label}
+                    value={value}
+                    editable={!saving}
+                    maxLength={f.limit}
+                    onChangeText={change}
+                    placeholder={f.type === 'Date' ? 'YYYY-MM-DD' : undefined}
+                  />
+                )}
+              </View>
+            );
+          })}
+          <Button
+            label="Save changes"
+            kind="primary"
+            busy={saving}
+            disabled={!Object.keys(changes).length}
+            onPress={() => void save()}
+          />
+          <Button
+            label="Cancel"
+            kind="plain"
+            disabled={saving}
+            onPress={() => {
+              setNotice('');
+              setChanges(undefined);
+            }}
+          />
+        </>
+      ) : (
+        <Button
+          label="Edit details"
+          kind="tint"
+          disabled={saving}
+          onPress={() => {
+            setChanges({});
+            setNotice('');
+          }}
+        />
+      )}
+      {!!notice && (
+        <Text accessibilityLiveRegion="polite" style={s.sub}>
+          {notice}
+        </Text>
+      )}
+    </View>
   );
 }
