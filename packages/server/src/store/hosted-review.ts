@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import type { ProjectTaskView } from '../../../agent-app/src/shared/domains/projects-protocol.ts';
 import type { StageDecision, TaskGovernanceRead, TaskStageState } from '../../../agent-app/src/shared/domains/project-governance-protocol.ts';
+import { CHANGES_MARKER as MARKER, currentEvidence, runFailure } from '../../../agent-app/src/shared/run-result.ts';
 import { PolicyError } from '../policy.ts';
 import type { Principal } from '../auth/accounts.ts';
 
@@ -13,7 +14,6 @@ import type { Principal } from '../auth/accounts.ts';
  * Nothing here decides who may review: the independent-human rules stay in hosted-tasks.ts, and the view below only mirrors them so a
  * client is not offered a button the write would refuse.
  */
-const MARKER = 'Changes requested:';
 type Scope = [string, string];
 
 /** The ticket reads the review view needs, run inside the project transaction under a read lock. */
@@ -30,8 +30,8 @@ export async function reviewRead(db: PoolClient, scope: Scope, principal: Princi
       WHERE l.record->>'state'='review' ORDER BY l.record->>'updatedAt' DESC LIMIT 200`, scope)).rows.map(r => r.record as ProjectTaskView);
     if (principal.via !== 'session' || !rows.length || !await canWrite()) return { items: [] };
     const done = new Set((await db.query('SELECT task_id FROM hosted_task_leases WHERE org_id=$1 AND project_id=$2 AND completed AND actor<>$3', [...scope, actor])).rows.map(r => r.task_id));
-    return { items: rows.filter(t => done.has(t.id)).map(t => ({ id: `review:${t.id}:${t.revision}`, kind: 'review' as const, title: t.title, why: 'Ready for your review',
-      severity: 'medium' as const, at: t.updatedAt, taskId: t.id, agentId: null, area: 'tasks' })) };
+    return { items: rows.filter(t => done.has(t.id)).map(t => ({ id: `review:${t.id}:${t.revision}`, kind: 'review' as const, title: t.title, why: runFailure(t.evidence) ? 'Did not finish: send it back to try again' : 'Ready for your review',
+      severity: runFailure(t.evidence) ? 'high' as const : 'medium' as const, at: t.updatedAt, taskId: t.id, agentId: null, area: 'tasks' })) };
   }
   const task = await load();
   const decisions = (await db.query(`SELECT h.actor,h.record->>'updatedAt' AS at,h.record->'evidence' AS evidence,COALESCE(u.display_name,u.username) AS name FROM hosted_task_history h
@@ -48,9 +48,9 @@ function history(read: ReviewRead): StageDecision[] {
 /** The stage a person is asked to decide: null unless they can decide it right now. */
 export function stageOf(read: ReviewRead, status: TaskStageState['status'] = 'awaiting'): TaskStageState | null {
   if (status === 'awaiting' && !read.eligible) return null;
-  const log = history(read);
+  const log = history(read), problem = status === 'awaiting' ? runFailure(read.task.evidence) : null;
   return { taskId: read.task.id, stage: 0, stages: 1, round: log.length, status, kind: 'review', approver: { kind: 'user' }, approverName: 'You', reviewChatId: null,
-    history: log, updatedAt: read.task.updatedAt, feedback: status === 'changes_requested' ? log.at(-1)?.note ?? null : null, reviewedRevision: read.task.revision };
+    history: log, updatedAt: read.task.updatedAt, feedback: status === 'changes_requested' ? log.at(-1)?.note ?? null : null, reviewedRevision: read.task.revision, ...(problem ? { problem } : {}) };
 }
 
 export const govRead = (read: ReviewRead): TaskGovernanceRead => ({ stage: stageOf(read), policy: null, effectivePolicy: null, hold: null, hidden: false, runs: [], monitor: null,
@@ -58,8 +58,7 @@ export const govRead = (read: ReviewRead): TaskGovernanceRead => ({ stage: stage
 
 /** What a reviewer weighs: only the current generation of evidence, the one an approval would rest on. */
 export function evidenceDetail(read: ReviewRead) {
-  const all = read.task.evidence, from = all.findLastIndex(e => e.startsWith(MARKER)) + 1;
-  const entries = all.slice(from).slice(0, 50).map(e => e.slice(0, 2000));
+  const entries = currentEvidence(read.task.evidence).slice(0, 50).map(e => e.slice(0, 2000));
   const t = read.task;
   return { task: { id: t.id, projectId: t.projectId, title: t.title, status: t.state, state: t.state, revision: t.revision, updatedAt: t.updatedAt }, description: t.acceptance,
     comments: [], runs: [], addressee: null, composerNote: null, subtasks: [], blocking: [], receipts: [], cards: [], mentionable: [],

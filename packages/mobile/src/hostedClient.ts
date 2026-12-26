@@ -141,7 +141,7 @@ export interface WorkspaceTicket {id:string;key?:string;title:string;state:strin
   /** What was asked for, who holds the ticket and what it waits on: the server's own fields, bounded. Absent when the server did not send them. */
   acceptance?:string;owner?:'agent'|'user';dependencies?:string[]}
 export interface WorkspaceReview {
-  review?:{stage:number;stages:number;kind:'review'|'approval';approver:string;freshness:string;feedback?:string;lastDecision?:string};
+  review?:{stage:number;stages:number;kind:'review'|'approval';approver:string;freshness:string;feedback?:string;lastDecision?:string;/** Why the run did not finish: it can only be tried again. */problem?:string};
   evidence:{summary:string[];files:{path:string;status:string}[];tests:number};
 }
 const PROJECT_ID=/^[A-Za-z0-9_-]{1,128}$/;
@@ -199,7 +199,7 @@ export async function workspaceReview(projectId:string,taskId:string):Promise<Wo
   const notes=Array.isArray(detail?.evidence?.entries)?detail.evidence.entries.filter((e:unknown)=>typeof e==='string').slice(0,10).map((e:string)=>bounded(e,200)):[];
   const summary:string[]=[...notes];if(files.length)summary.push(files.length+(files.length===1?' file changed':' files changed'));if(tests)summary.push(tests+(tests===1?' check ran':' checks ran'));
   return {review:mine?{stage:count(stage.stage,1000)+1,stages:count(stage.stages,1000),kind:stage.kind==='approval'?'approval':'review',approver:bounded(stage.approverName,80)||'You',freshness:freshnessOf(stage),
-    ...(stage.feedback?{feedback:bounded(stage.feedback,500)}:{}),...(last?{lastDecision:bounded(last.by+' · '+(last.decision==='approved'?'Approved':'Changes requested')+(last.note?' · '+last.note:''),500)}:{})}:undefined,
+    ...(typeof stage.problem==='string'&&stage.problem?{problem:bounded(stage.problem,300)}:{}),...(stage.feedback?{feedback:bounded(stage.feedback,500)}:{}),...(last?{lastDecision:bounded(last.by+' · '+(last.decision==='approved'?'Approved':'Changes requested')+(last.note?' · '+last.note:''),500)}:{})}:undefined,
     evidence:{summary,files,tests}};
 }
 /** The always-on agents (persistent computers) that work in a workspace: what each is doing now, when it wakes next and what it has cost today. Read only.

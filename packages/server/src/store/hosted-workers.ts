@@ -291,10 +291,14 @@ export class HostedWorkers {
     // A claim this request id already won (a lost response, a crash before the worker saw it): hand back the same lease.
     const won = (await this.pool.query(`SELECT l.project_id,l.task_id,l.revision,l.lease_id,l.expires_at,l.ack_id FROM hosted_task_leases l
       WHERE l.credential=$1 AND NOT l.completed AND left(l.claim_id,37)=$2`, [`worker:${w}`, `${request}.`])).rows[0];
+    const handedOver = async (project: string, task: ProjectTaskView) => {
+      const context = await this.tasks.claimContext(project, task);
+      return { id: task.id, title: task.title, acceptance: task.acceptance, priority: task.priority, ...(context ? { context } : {}) };
+    };
     const reply = async (row: { project_id: string; task_id: string; lease_id: string; expires_at: Date; revision: number; ack_id: string | null }) => {
       const task = await this.tasks.run(row.project_id, principal, 'project.tasks.get', { projectId: row.project_id, id: row.task_id }) as ProjectTaskView;
       return { phase: row.ack_id ? 'accepted' : 'claimed', projectId: row.project_id, leaseId: row.lease_id, revision: row.revision, expiresAt: row.expires_at.toISOString(),
-        task: { id: task.id, title: task.title, acceptance: task.acceptance, priority: task.priority } };
+        task: await handedOver(row.project_id, task) };
     };
     if (won) return reply(won);
     // Quiet hours and the agent's own spend cap apply to what it starts, not to a claim it already won or to what it holds (heartbeats and results are other commands).
@@ -324,7 +328,7 @@ export class HostedWorkers {
           { projectId: c.project_id, id: c.task_id, revision: c.revision, action: 'claim', requestId: `${request}.${c.task_id}` }) as { leaseId: string; expiresAt: string; revision: number };
         const task = await this.tasks.run(c.project_id, principal, 'project.tasks.get', { projectId: c.project_id, id: c.task_id }) as ProjectTaskView;
         return { phase: 'claimed', projectId: c.project_id, leaseId: lease.leaseId, revision: lease.revision, expiresAt: lease.expiresAt,
-          task: { id: task.id, title: task.title, acceptance: task.acceptance, priority: task.priority } };
+          task: await handedOver(c.project_id, task) };
       } catch (error) {
         // Lost a race, hit the project's capacity or its retry backoff: try the next candidate. Anything else is a real failure.
         if (!(error instanceof PolicyError) || error.status !== 409) throw error;

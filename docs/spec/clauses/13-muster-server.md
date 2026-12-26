@@ -306,6 +306,17 @@ Boundaries:
 | [MUS-SPEC-13-1400K](13-muster-server.md#mus-spec-13-1400k) | The run controls appear only for a person who may use them, ask before cancelling and say what happened. | [`Pause, resume, cancel and restart appear only for a person who may use them, ask before cancelling, and say what happened`](../../../packages/agent-app/tests/server-orchestration-ui-1400-dom.tsx) |
 | [MUS-SPEC-13-1400L](13-muster-server.md#mus-spec-13-1400l) | Split a request turns lines into stages with an independent challenge and shows a refusal. | [`Split a request turns lines into stages that wait for the stage above, with an independent challenge, and shows the server's refusal`](../../../packages/agent-app/tests/server-orchestration-ui-1400-dom.tsx) |
 | [MUS-SPEC-13-1400M](13-muster-server.md#mus-spec-13-1400m) | The orchestration views never name the engine and have no Runs label. | [`The orchestration views never name the engine and have no Runs label`](../../../packages/agent-app/tests/server-orchestration-ui-1400-dom.tsx) |
+| [MUS-SPEC-13-1310A](13-muster-server.md#mus-spec-13-1310a) | A sentence in the project conversation becomes parallel tickets, evidence, an independent check and an answer the lead reports from the board. | [`A sentence in the project conversation becomes parallel tickets, evidence, an independent check and an answer the lead reports from the board`](../../../packages/server/tests/hosted-conversation-1310.test.ts) |
+| [MUS-SPEC-13-1310B](13-muster-server.md#mus-spec-13-1310b) | Editors talk to the lead, only an owner or administrator applies, viewers only read, and someone without access sees nothing. | [`Editors talk to the lead, only an owner or administrator applies, viewers only read, and someone without access sees nothing`](../../../packages/server/tests/hosted-conversation-1310.test.ts) |
+| [MUS-SPEC-13-1310C](13-muster-server.md#mus-spec-13-1310c) | Applying is done once: a failure after the tickets were saved is finished by applying again, and two administrators at once create one set. | [`Applying is done once: a failure after the tickets were saved is finished by applying again, and two administrators at once create one set`](../../../packages/server/tests/hosted-conversation-1310.test.ts) |
+| [MUS-SPEC-13-1310D](13-muster-server.md#mus-spec-13-1310d) | A used-up budget: the lead is told, approved work waits, and raising the budget starts it. | [`A used-up budget: the lead is told, approved work waits, and raising the budget starts it`](../../../packages/server/tests/hosted-conversation-1310.test.ts) |
+| [MUS-SPEC-13-1310E](13-muster-server.md#mus-spec-13-1310e) | A result that is sent back reaches the worker again with the reviewer's reason and what it handed in before, and the lead is told. | [`A result that is sent back reaches the worker again with the reviewer’s reason and what it handed in before, and the lead is told`](../../../packages/server/tests/hosted-conversation-1310.test.ts) |
+| [MUS-SPEC-13-1310F](13-muster-server.md#mus-spec-13-1310f) | A proposal that cannot work is refused whole, in words that say what to do, and the board stays as it was. | [`A proposal that cannot work is refused whole, in words that say what to do, and the board stays as it was`](../../../packages/server/tests/hosted-conversation-1310.test.ts) |
+| [MUS-SPEC-13-1310G](13-muster-server.md#mus-spec-13-1310g) | A run that ends in a billing or rate-limit error is never a result: it cannot be approved, starts nothing, is tried again by a person, and its cost stays on the outcome. | [`A run that ends in a billing or rate-limit error is never a result: it cannot be approved, starts nothing, is tried again by a person, and its cost stays on the outcome`](../../../packages/server/tests/hosted-conversation-1310.test.ts) |
+| [MUS-SPEC-13-1310H](13-muster-server.md#mus-spec-13-1310h) | When the lead's own model call fails, the conversation says so once, proposes nothing, and the next message works. | [`When the lead’s own model call fails, the conversation says so once, proposes nothing, and the next message works`](../../../packages/server/tests/hosted-conversation-1310.test.ts) |
+| [MUS-SPEC-13-1310I](13-muster-server.md#mus-spec-13-1310i) | What a worker and the lead are handed is bounded, quoted as information, and holds no secret; a command worker reads it from task.json. | [`What a worker and the lead are handed is bounded, quoted as information, and holds no secret; a command worker reads it from task.json`](../../../packages/server/tests/hosted-conversation-1310.test.ts) |
+| [MUS-SPEC-13-1310J](13-muster-server.md#mus-spec-13-1310j) | Work that broke reads as not finished, says why and what to do, and is not counted as waiting for a review. | [`Work that broke reads as not finished, says why and what to do, and is not counted as waiting for a review`](../../../packages/agent-app/tests/server-hosted-work-ui-1255-dom.tsx) |
+| [MUS-SPEC-13-1310K](13-muster-server.md#mus-spec-13-1310k) | A ticket whose run broke can only be tried again on the phone. | [`a ticket whose run broke says why and can only be tried again`](../../../packages/mobile/tests/workspace-phone-1301.test.tsx) |
 | [MUS-SPEC-13-1278B](13-muster-server.md#mus-spec-13-1278b) | When a worker claims, acknowledges, attaches a file to or completes a ticket, a person with the live events socket open hears a projectChanged for that ticket, with ids only. | [`a worker claiming, acknowledging, attaching to and completing a ticket pushes a projectChanged to a person on the live socket`](../../../packages/server/tests/worker-live-events-1278.test.ts) |
 | [MUS-SPEC-13-1258A](13-muster-server.md#mus-spec-13-1258a) | Settings › Server: an administrator can run a readiness check that reports runtime, storage, owner, HTTPS, audit log, tool rules, channels, workers and backups, each as ok, warn or fail with a plain sentence. | [`Readiness: an administrator gets one ok, warn or fail line for runtime, storage, owner, HTTPS, audit log, tool rules, channels, workers and backups`](../../../packages/server/tests/readiness-1258.test.ts) |
 | [MUS-SPEC-13-1258B](13-muster-server.md#mus-spec-13-1258b) | Members and viewers cannot run the readiness check. | [`Readiness: members and viewers are refused`](../../../packages/server/tests/readiness-1258.test.ts) |
@@ -3987,6 +3998,127 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Environment: linkedom DOM through esbuild; stubbed bridge returning the project.work shape; no network.
 - Known gaps: Checks the rendered text only.
 - Evidence: local; MUSTER_DEVICE_PLATFORM=darwin node --max-old-space-size=1536 dist/tests/server-orchestration-ui-1400-dom.mjs (esbuild of tests/server-orchestration-ui-1400-dom.tsx, linkedom, macOS 27.2); exit 0; 6 passed, 0 failed, 0 skipped; commit 7bdceafc5d33b8a2a187e4fbacad6fcf1fdfb56b
+
+<a id="mus-spec-13-1310a"></a>
+#### MUS-SPEC-13-1310A: A sentence in the project conversation becomes parallel tickets, evidence, an independent check and an answer the lead reports from the board
+
+- Precondition: A project with three workers, one of them the checker, and a lead chat.
+- Action: An editor asks in the lead's chat why 50 were ordered and 46 billed; an owner applies the plan; the three collecting tickets run at the same time; a person approves each; the checker's ticket runs; the editor asks for the result.
+- Expected result: Each collecting ticket goes to its named worker and all three are claimed at once; the check starts only after all three are approved and is handed their approved findings; the answer the lead gives is on the board it is shown, with the checker's evidence.
+- Test: `packages/server/tests/hosted-conversation-1310.test.ts::A sentence in the project conversation becomes parallel tickets, evidence, an independent check and an answer the lead reports from the board`
+- Environment: real MusterServer with the real agent runtime, HTTP logins and the worker gateway on a temporary PostgreSQL 14; the model's replies are scripted (SIMULATED).
+- Known gaps: The model is scripted, so this does not show how well a real model plans.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1310b"></a>
+#### MUS-SPEC-13-1310B: Editors talk to the lead, only an owner or administrator applies, viewers only read, and someone without access sees nothing
+
+- Precondition: A project with an owner, an editor, a viewer, and a person without access.
+- Action: Each one reads the lead's chat, writes in it, applies and dismisses a proposal.
+- Expected result: The server refuses writing for a viewer, applying for an editor, and everything for the outsider; the audit chain records who applied what by ids and counts only.
+- Test: `packages/server/tests/hosted-conversation-1310.test.ts::Editors talk to the lead, only an owner or administrator applies, viewers only read, and someone without access sees nothing`
+- Environment: real MusterServer with the real agent runtime, HTTP logins and the worker gateway on a temporary PostgreSQL 14; the model's replies are scripted (SIMULATED).
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1310c"></a>
+#### MUS-SPEC-13-1310C: Applying is done once: a failure after the tickets were saved is finished by applying again, and two administrators at once create one set
+
+- Precondition: A pending proposal.
+- Action: The runtime's record fails right after the tickets were committed, then the proposal is applied again; separately, two administrators apply one proposal at the same moment.
+- Expected result: One set of tickets exists in both cases and the proposal ends applied.
+- Test: `packages/server/tests/hosted-conversation-1310.test.ts::Applying is done once: a failure after the tickets were saved is finished by applying again, and two administrators at once create one set`
+- Environment: real MusterServer with the real agent runtime, HTTP logins and the worker gateway on a temporary PostgreSQL 14; the model's replies are scripted (SIMULATED).
+- Known gaps: The failure is injected at one point, not at every line.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1310d"></a>
+#### MUS-SPEC-13-1310D: A used-up budget: the lead is told, approved work waits, and raising the budget starts it
+
+- Precondition: A project whose monthly limit is already spent by earlier work.
+- Action: A plan is applied, a worker asks for work, the limit is raised, the worker asks again.
+- Expected result: The lead's context says the budget is used up; no worker is given a ticket until the limit is raised; then the work starts.
+- Test: `packages/server/tests/hosted-conversation-1310.test.ts::A used-up budget: the lead is told, approved work waits, and raising the budget starts it`
+- Environment: real MusterServer with the real agent runtime, HTTP logins and the worker gateway on a temporary PostgreSQL 14; the model's replies are scripted (SIMULATED).
+- Known gaps: The limit applies when a worker claims. The lead's own replies are not held back by it.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1310e"></a>
+#### MUS-SPEC-13-1310E: A result that is sent back reaches the worker again with the reviewer's reason and what it handed in before, and the lead is told
+
+- Precondition: A ticket waiting for review.
+- Action: The reviewer requests changes with a reason; the worker claims the ticket again.
+- Expected result: The claim carries the reason and the earlier evidence; the lead's board says the ticket was sent back and why.
+- Test: `packages/server/tests/hosted-conversation-1310.test.ts::A result that is sent back reaches the worker again with the reviewer’s reason and what it handed in before, and the lead is told`
+- Environment: real MusterServer with the real agent runtime, HTTP logins and the worker gateway on a temporary PostgreSQL 14; the model's replies are scripted (SIMULATED).
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1310f"></a>
+#### MUS-SPEC-13-1310F: A proposal that cannot work is refused whole, in words that say what to do, and the board stays as it was
+
+- Precondition: Proposals for a project with no worker, with an unknown worker, a dependency that does not exist, a status change, and a check with nobody independent to do it.
+- Action: An owner applies each.
+- Expected result: Each is refused as a whole with a sentence that names the problem and no ticket is created; a workable create and a later change by ticket number then succeed.
+- Test: `packages/server/tests/hosted-conversation-1310.test.ts::A proposal that cannot work is refused whole, in words that say what to do, and the board stays as it was`
+- Environment: real MusterServer with the real agent runtime, HTTP logins and the worker gateway on a temporary PostgreSQL 14; the model's replies are scripted (SIMULATED).
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1310g"></a>
+#### MUS-SPEC-13-1310G: A run that ends in a billing or rate-limit error is never a result: it cannot be approved, starts nothing, is tried again by a person, and its cost stays on the outcome
+
+- Precondition: Two tickets, the second an independent check of the first.
+- Action: The first ticket's run ends with "credit balance is too low", is sent back, ends with a rate limit after spending money, is sent back, and then succeeds.
+- Expected result: The worker runs once per attempt; approving a broken run is refused with 409 run-failed and its reason, on every path that approves; the check does not start; the review list, the ticket, the board, the phone and the lead say it did not finish and offer Try again instead of Approve; the accepted outcome costs both paid attempts and the failed one is counted as wasted.
+- Test: `packages/server/tests/hosted-conversation-1310.test.ts::A run that ends in a billing or rate-limit error is never a result: it cannot be approved, starts nothing, is tried again by a person, and its cost stays on the outcome`
+- Environment: real MusterServer with the real agent runtime, HTTP logins and the worker gateway on a temporary PostgreSQL 14; the model's replies are scripted (SIMULATED).
+- Known gaps: The provider errors are scripted texts in the worker's own format; no real account was run out of credit.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1310h"></a>
+#### MUS-SPEC-13-1310H: When the lead's own model call fails, the conversation says so once, proposes nothing, and the next message works
+
+- Precondition: A lead chat with no proposal.
+- Action: The model answers the first message with a billing error and the second normally.
+- Expected result: The model is called once per message, the error is shown in the conversation, no proposal or ticket exists after the first message, and the second message produces the proposal with the lead's rules and board sent again.
+- Test: `packages/server/tests/hosted-conversation-1310.test.ts::When the lead’s own model call fails, the conversation says so once, proposes nothing, and the next message works`
+- Environment: real MusterServer with the real agent runtime, HTTP logins and the worker gateway on a temporary PostgreSQL 14; the model's replies are scripted (SIMULATED).
+- Known gaps: The provider error is scripted.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1310i"></a>
+#### MUS-SPEC-13-1310I: What a worker and the lead are handed is bounded, quoted as information, and holds no secret; a command worker reads it from task.json
+
+- Precondition: Two results of more than 40,000 characters each, with a key and a fenced proposal inside them, and a board of 500 tickets with 200 workers.
+- Action: The checker claims its ticket; a command worker prints its task.json; the lead's context is built.
+- Expected result: Every finding arrives whole while the prose around it is cut and the hand-over says it was shortened; no key and no code fence from a ticket reaches the worker or the lead; task.json holds the same hand-over; the lead's rules and board stay under 8,000 bytes together and say how much was left out.
+- Test: `packages/server/tests/hosted-conversation-1310.test.ts::What a worker and the lead are handed is bounded, quoted as information, and holds no secret; a command worker reads it from task.json`
+- Environment: real MusterServer with the real agent runtime, HTTP logins and the worker gateway on a temporary PostgreSQL 14; the model's replies are scripted (SIMULATED).
+- Known gaps: Output files of an earlier ticket are named in its evidence, not handed over.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1310j"></a>
+#### MUS-SPEC-13-1310J: Work that broke reads as not finished, says why and what to do, and is not counted as waiting for a review
+
+- Precondition: A board with four tickets in review whose latest attempt broke, one that broke and then worked, and one ordinary review.
+- Action: Render the Dashboard strip and the board.
+- Expected result: Each broken ticket says "Did not finish", quotes the reason of its latest attempt only and names Try again; the two ordinary reviews are the only ones counted as waiting; there is no "run" label.
+- Test: `packages/agent-app/tests/server-hosted-work-ui-1255-dom.tsx::Work that broke reads as not finished, says why and what to do, and is not counted as waiting for a review`
+- Environment: linkedom DOM through esbuild; stubbed bridge returning the project.work shape; no network.
+- Known gaps: Checks the rendered text only.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1310k"></a>
+#### MUS-SPEC-13-1310K: A ticket whose run broke can only be tried again on the phone
+
+- Precondition: A phone workspace with a ticket whose run ended in a billing error.
+- Action: Open the ticket and press Try again without a note.
+- Expected result: The reason is shown with "There is no result to approve."; Approve and Request changes are absent; the server gets request_changes with a standard note and the freshness the person saw; the screen says it was sent back.
+- Test: `packages/mobile/tests/workspace-phone-1301.test.tsx::a ticket whose run broke says why and can only be tried again`
+- Environment: Jest with React Native Testing Library; the hosted client is stubbed.
+- Known gaps: Not a real phone.
+- Evidence: UNVERIFIED
 
 <a id="mus-spec-13-1295a"></a>
 #### MUS-SPEC-13-1295A: A control that is off for a person's role has one plain sentence saying what is missing and who can help, and a control that is on has none

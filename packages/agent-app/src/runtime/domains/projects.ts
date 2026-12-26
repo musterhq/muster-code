@@ -15,7 +15,7 @@ import { sharedResourceScheduler } from '../resource-scheduler.ts';
 import { ProjectEventLog } from '../project-event-log.ts';
 import { ProjectTaskStore, type Actor, type ProjectTask } from '../project-tasks.ts';
 import { PROMPT_CONTRIBUTION_MAX_BYTES } from './hooks.ts';
-import type { DomainContext, DomainModule } from './types.ts';
+import type { DomainContext, DomainModule, ProposalSettler } from './types.ts';
 import { createProjectTeam } from './project-team.ts';
 import { createGovernance, type WakeInfo } from './project-governance.ts';
 import { createCodexProjectSync } from '../codex-project-sync.ts';
@@ -40,6 +40,8 @@ const ordered = (folderIds: string[], primary: string | null) => primary && fold
 const ACTIVE = new Set(['running', 'stopping']);
 const HEAD_TTL_MS = 5_000, TICK_MS = 30_000;
 const clip = (s: string, n: number) => s.length > n ? `${s.slice(0, n - 1)}…` : s;
+/** How long a lead's turn waits for the server's board; below the contributor limit, so a slow board is said out loud instead of dropping the whole context. */
+const LEAD_BRIEF_MS = 1_500;
 /** #157: a task's thread in the run packet. Rows read from the store, bytes the thread may take of the packet, and the clip per message. */
 const THREAD_FETCH = 40, THREAD_BYTES = 2_400, THREAD_MESSAGE_CHARS = 300;
 /**
@@ -235,12 +237,31 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
       ' {"op":"goal","text":"the project mission in one to three sentences"}]', '```',
       'Priorities: 0 urgent, 1 high, 2 normal, 3 low. Agent-owned ready tasks can be auto-dispatched; verification is always a human step.'];
   }
+  /**
+   * The lead of a project whose tickets are on Muster Server. The rules come first and the board last, both bounded by the server, and the project's own
+   * context gets the room that is left: the prompt block is capped, and a cut may shorten background but never the rules or the board.
+   */
+  async function hostedLead(projectId: string): Promise<{ rules: string; board: string } | null> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await Promise.race([ctx.hooks.coordinatorBrief?.(projectId) ?? Promise.resolve(null),
+        new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('timeout')), LEAD_BRIEF_MS); timer.unref?.(); })]);
+    } catch { return { rules: 'You are this project\'s lead. The ticket board could not be read just now. Propose no changes: say that the board could not be read and ask the person to send the message again.', board: '' }; }
+    finally { if (timer) clearTimeout(timer); }
+  }
+  function leadText(brief: { rules: string; board: string }, context: string): string {
+    const room = PROMPT_CONTRIBUTION_MAX_BYTES - Buffer.byteLength(brief.rules) - Buffer.byteLength(brief.board) - 80;
+    const fits = Buffer.byteLength(context) <= room ? context : room > 200 ? `${Buffer.from(context).subarray(0, room).toString('utf8').replace(/\uFFFD+$/, '')}\n[Project context shortened]` : '';
+    return [brief.rules, ...(fits ? ['', fits] : []), ...(brief.board ? ['', brief.board] : [])].join('\n');
+  }
   const contributor = async ({ chat, folder }: { chat: Chat; folder?: { id: string } }) => {
     if (disposed || !chat.projectId || !maybeRow(chat.projectId)) return null;
     const { tasks: store } = open(), projectId = chat.projectId;
     const { lines, summary } = await projectContext(projectId, folder?.id ?? chat.folderId);
     const task = store.taskForChat(chat.id), coordinator = store.coordinator(projectId) === chat.id;
     lastPacket.set(chat.id, summary.version);
+    const lead = coordinator && !task ? await hostedLead(projectId) : null;
+    if (lead) return { label: `Project context v${summary.version} (${summary.label})`, text: leadText(lead, lines.join('\n')) };
     // A task chat receives the task's handoff packet; the run start acknowledges the version it received (PRJ-18).
     const handoff = task ? await buildHandoff(projectId, task.id).catch(() => undefined) : undefined;
     if (handoff) lastHandoff.set(chat.id, { packetId: handoff.id, version: handoff.version });
@@ -663,11 +684,15 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
     const { tasks: store } = open(), chatId = store.coordinator(projectId);
     if (!chatId || !ctx.store.chat(chatId)) return { chatId: null, proposals: [] };
     const marks = store.coordinatorMarks(projectId), proposals: CoordinatorProposal[] = [];
-    const items = open().db.prepare("SELECT id, text, created_at FROM timeline WHERE chat_id = ? AND kind = 'assistant' AND text LIKE '%```muster-tasks%' ORDER BY seq DESC LIMIT 30").all(chatId) as { id: string; text: string; created_at: string }[];
-    for (const item of items.reverse()) parseCoordinatorBlocks(item.text).forEach((block, i) => {
+    const items = open().db.prepare("SELECT id, seq, text, created_at FROM timeline WHERE chat_id = ? AND kind = 'assistant' AND text LIKE '%```muster-tasks%' ORDER BY seq DESC LIMIT 30").all(chatId) as { id: string; seq: number; text: string; created_at: string }[];
+    const asked = open().db.prepare("SELECT text FROM timeline WHERE chat_id = ? AND kind = 'user' AND seq < ? ORDER BY seq DESC LIMIT 1");
+    for (const item of items.reverse()) {
+     const request = clip(redactSecrets((asked.get(chatId, item.seq) as { text: string } | undefined)?.text ?? '').replace(/\s+/g, ' ').trim(), 200);
+     parseCoordinatorBlocks(item.text).forEach((block, i) => {
       const key = `${item.id}:${i}`, mark = marks.get(key);
-      proposals.push({ key, itemId: item.id, createdAt: item.created_at, ops: block.ops, state: block.error ? 'invalid' : mark?.state ?? 'pending', ...(block.error ? { error: block.error } : {}) });
-    });
+      proposals.push({ key, itemId: item.id, createdAt: item.created_at, ops: block.ops, ...(request ? { request } : {}), state: block.error ? 'invalid' : mark?.state ?? 'pending', ...(block.error ? { error: block.error } : {}) });
+     });
+    }
     return { chatId, proposals };
   }
   async function work(projectId: string, activityLimit: number): Promise<ProjectWorkState> {
@@ -770,6 +795,22 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
     if (found.state !== 'pending') throw new Error(found.state === 'invalid' ? `This block can’t be applied: ${found.error}` : `This proposal was already ${found.state}.`);
     return found;
   };
+
+  /** Tickets on Muster Server come first, so a proposal it settles is applied even if it was dismissed in the meantime; settling twice changes nothing. */
+  const settle: ProposalSettler = ({ projectId, key, goal, decisions, changes }) => {
+    const { tasks: store } = open(), found = coordinatorState(projectId).proposals.find(p => p.key === key);
+    if (!found || found.state === 'invalid') throw new Error('That proposal is no longer in the coordinator chat.');
+    if (found.state === 'applied') return found;
+    if (goal !== undefined) update({ id: projectId, goal });
+    store.tx(() => {
+      for (const d of decisions) store.createDecision({ projectId, title: d.title, rationale: d.rationale, scope: d.scope, relatedTaskIds: [] }, 'coordinator');
+      store.markProposal(projectId, key, 'applied');
+      store.record(projectId, 'coordinator.applied', `Applied ${plural(changes, 'coordinator change')}`, store.coordinator(projectId));
+    });
+    changed(projectId);
+    return { ...found, state: 'applied' };
+  };
+  ctx.hooks.setProposalSettler?.(settle);
 
   const team = createProjectTeam(ctx, { tasks: () => open().tasks, details: projectId => toDetails(row(projectId)), exists: projectId => Boolean(maybeRow(projectId)), changed });
   const gov = createGovernance(ctx, { teamReview, tasks: () => open().tasks, details: projectId => toDetails(row(projectId)), exists: projectId => Boolean(maybeRow(projectId)), team, dispatch, expectRun: (chatId, trigger) => { pendingTrigger.set(chatId, trigger); }, changed });
@@ -958,6 +999,6 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
       void background();
       timer = setInterval(() => void background(), TICK_MS); timer.unref?.();
     },
-    dispose() { ctx.hooks.setToolPolicy?.(undefined); ctx.hooks.setCommitIdentity?.(undefined); ctx.hooks.setTaskWorktreeRecorder?.(undefined); gov.dispose(); team.dispose(); codexSync.dispose(); disposed = true; ticker?.dispose(); if (timer) clearInterval(timer); timer = undefined; scheduler?.dispose(); tasks?.close(); tasks = undefined; scheduler = undefined; db = undefined; },
+    dispose() { ctx.hooks.setToolPolicy?.(undefined); ctx.hooks.setProposalSettler?.(undefined); ctx.hooks.setCommitIdentity?.(undefined); ctx.hooks.setTaskWorktreeRecorder?.(undefined); gov.dispose(); team.dispose(); codexSync.dispose(); disposed = true; ticker?.dispose(); if (timer) clearInterval(timer); timer = undefined; scheduler?.dispose(); tasks?.close(); tasks = undefined; scheduler = undefined; db = undefined; },
   };
 }

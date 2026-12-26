@@ -170,6 +170,7 @@ export function userProcessNote(groups: readonly UserProcessGroup[], cwd: string
 const PROVIDER_LISTING_WAIT_MS = 15_000;
 export function createAgentService(options: { memoryAccess?: import('./domains/types.ts').DomainContext['memoryAccess']; dataDir: string; onEvent(event: AgentEvent): void; userProcesses?: () => readonly UserProcessGroup[]; userProcessTargets?: () => Promise<readonly UserProcessTarget[]>; provider?: ProviderAdapter; reconcileProvider?: (input: ReconciliationInput) => Promise<ReconciliationResult>; domains?: readonly DomainFactory[];
   /** Hosted server only: opens the connected services of the person this run is for, when the run starts (the server decides who, or says no). The session ends with the run. */ connectedServices?: OpenConnectedServices;
+  /** Hosted server only: what a project's lead is told when that project's tickets are on the server (null: they are this runtime's own). */ coordinatorBrief?: import('./domains/types.ts').CoordinatorBriefResolver;
   /** Serve the ask_user MCP server to CLI routes (default: on outside tests). */ askUserTools?: boolean;
   /** #842: how long a secret or sudo card waits for the person (tests shorten it). */ secretWaitMs?: number; sudoWaitMs?: number;
   /** #842: the 1Password CLI; null turns it off, undefined finds `op` on PATH. */ onePasswordCli?: string | null;
@@ -194,6 +195,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
   const pluginReloads = new PluginReloads();
   const attachments = new ChatAttachments(store.database(), options.dataDir);
   const domainHooks = createDomainHooks();
+  if (options.coordinatorBrief) domainHooks.hooks.setCoordinatorBrief?.(options.coordinatorBrief);
   const steered = new Map<string, string>();
   const steerChains = new Map<string, Promise<void>>();
   const folderNotices = new Set<string>();
@@ -2858,6 +2860,11 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
     async createReservedProject(reservedId: string, input: Record<string, unknown>) {
       if (!options.memoryAccess || disposed || closing) throw new Error('Hosted project creation unavailable.');
       return createProject(input, reservedId);
+    },
+    /** Hosted server only: records a proposal whose tickets the server already created (its goal, its decisions, the applied mark). Not a command. */
+    async settleProposal(input: Parameters<import('./domains/types.ts').ProposalSettler>[0]) {
+      if (!options.memoryAccess || disposed || closing) throw new Error('Hosted projects unavailable.');
+      return domainHooks.hooks.settleProposal!(input);
     },
     dispose(): Promise<void> {
     if (disposal) return disposal;

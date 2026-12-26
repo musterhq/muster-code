@@ -8,6 +8,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import type { TaskGovernanceView, WorkspaceTask } from '../../shared/domains/paperclip-protocol';
 import type { SecretProposal } from '../../shared/domains/project-governance-protocol';
 import { LIVENESS_LABEL, MONITOR_POLICY_LABEL, RUN_REASON_LABEL, STOP_LABEL, type MonitorPolicy, type StopMode, type TaskStageState } from '../../shared/domains/project-governance-protocol';
+import { RETRY_NOTE } from '../../shared/run-result.ts';
 import { invoke } from '../bridge';
 import { agoLabel, exactTime } from '../relativeTime';
 import { closeSettings, notifyError, notifySuccess, selectChat } from '../store';
@@ -26,8 +27,9 @@ export function StageCard({ stage, taskId, projectId, onChanged }: { stage: Task
   const [busy, setBusy] = useState(false);
   const mine = stage.status === 'awaiting' || stage.status === 'escalated';
   const decide = async (decision: 'approve' | 'request_changes') => {
+    const said = note.trim() || (stage.problem && decision === 'request_changes' ? RETRY_NOTE : '');
     setBusy(true);
-    try { await invoke('project.tasks.decide', { projectId, id: taskId, decision, ...(note.trim() ? { note: note.trim() } : {}) }); notifySuccess(decision === 'approve' ? 'Approved.' : 'Sent back with your note.'); setNote(''); onChanged(); }
+    try { await invoke('project.tasks.decide', { projectId, id: taskId, decision, ...(said ? { note: said } : {}) }); notifySuccess(decision === 'approve' ? 'Approved.' : stage.problem ? 'Sent back to try again.' : 'Sent back with your note.'); setNote(''); onChanged(); }
     catch (cause) { notifyError(cause); } finally { setBusy(false); }
   };
   return <div className="gov-card" role="group" aria-label={`${stage.kind === 'review' ? 'Review' : 'Approval'} ${stage.stage + 1} of ${stage.stages}`} data-kind="stage" data-status={stage.status}>
@@ -37,11 +39,13 @@ export function StageCard({ stage, taskId, projectId, onChanged }: { stage: Task
     {stage.status === 'changes_requested' && <p>Waiting for the owner to rework it.{stage.feedback ? ` “${stage.feedback}”` : ''}</p>}
     {stage.status === 'escalated' && stage.feedback && <p>{stage.feedback}</p>}
     {stage.status === 'approved' && <p>Every stage is approved; the task is verified.</p>}
+    {mine && stage.problem && <p className="gov-problem"><strong>The run did not finish.</strong> {stage.problem} There is no result to approve.</p>}
     {mine && <>
-      <textarea className="gov-stage-note" aria-label="Note for the owner" placeholder="Note (required to request changes; the owner reads it)" maxLength={4000} value={note} disabled={busy} onChange={e => setNote(e.target.value)}/>
+      <textarea className="gov-stage-note" aria-label="Note for the owner" placeholder={stage.problem ? 'Note for the next attempt (optional)' : 'Note (required to request changes; the owner reads it)'} maxLength={4000} value={note} disabled={busy} onChange={e => setNote(e.target.value)}/>
       <div className="gov-actions"><span className="gov-grow"/>
+        {stage.problem ? <button type="button" className="settings-button" disabled={busy} onClick={() => void decide('request_changes')}>Try again</button> : <>
         <button type="button" className="settings-button secondary" disabled={busy || !note.trim()} onClick={() => void decide('request_changes')}>Request changes</button>
-        <button type="button" className="settings-button" disabled={busy} onClick={() => void decide('approve')}>Approve</button></div></>}
+        <button type="button" className="settings-button" disabled={busy} onClick={() => void decide('approve')}>Approve</button></>}</div></>}
     {stage.history.length > 0 && <details><summary>{stage.history.length} earlier {stage.history.length === 1 ? 'decision' : 'decisions'}</summary>
       <ul className="gov-list">{stage.history.slice().reverse().map((h, i) => <li key={i} className="gov-item"><StateChip tone={h.decision === 'approved' ? 'ok' : 'faint'}>{h.decision === 'approved' ? 'Approved' : 'Changes'}</StateChip><span className="gov-item-title">{h.by}</span><span className="ws-faint gov-item-detail">{h.note || 'No note'}</span><time className="ws-row-age" title={exactTime(h.at)}>{agoLabel(h.at)}</time></li>)}</ul></details>}
   </div>;

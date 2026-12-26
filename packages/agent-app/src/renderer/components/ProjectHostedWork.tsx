@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import type { HostedCapacity, ProjectTaskView, RunControlResult, TaskOwner, TaskState } from '../../shared/domains/projects-protocol';
 import { keyPrefixOf } from '../../shared/domains/project-team-protocol';
 import { formatUsd } from '../../shared/model-catalog';
+import { runFailure } from '../../shared/run-result.ts';
 import { invoke } from '../bridge';
 import { StateChip } from './HubParts';
 import { relativeTime, type ProjectWork } from './ProjectTasks';
@@ -27,6 +28,9 @@ export function useTicketKeys(projectId: string, name: string): { key: (t: Pick<
   return { key: t => t.seq ? `${prefix ?? keyPrefixOf(name)}-${t.seq}` : null, budgetUsd };
 }
 
+/** A ticket in review whose run broke: there is nothing to approve, a person sends it back to try again. */
+export const failedRun = (t: Pick<ProjectTaskView, 'state' | 'evidence'>): string | null => t.state === 'review' ? runFailure(t.evidence) : null;
+
 /** The tickets a ticket still waits on, and the one reason it is not running yet. Nothing is shown for a ticket that is not waiting. */
 export function whyWaiting(task: ProjectTaskView, tasks: ProjectTaskView[], capacity: HostedCapacity, keyOf: (t: ProjectTaskView) => string | null): string[] {
   const reasons: string[] = [];
@@ -35,6 +39,8 @@ export function whyWaiting(task: ProjectTaskView, tasks: ProjectTaskView[], capa
   if (task.state === 'todo' || task.state === 'backlog' || task.state === 'blocked') for (const d of open) reasons.push(`Blocked on ${label(d)}`);
   const lost = capacity.lost.find(l => l.taskId === task.id);
   if (lost) reasons.push(`${lost.worker ?? 'The worker'} stopped reporting; it is retried automatically up to 3 attempts, then it needs a person`);
+  const broke = failedRun(task);
+  if (broke) reasons.push(`Did not finish: ${broke} Open the ticket and choose Try again.`);
   const mine = capacity.workers.some(w => w.serviceUserId === task.owner.id);
   if (task.state === 'todo' && !open.length && !lost && mine && task.ready !== false) {
     if (capacity.waitingFor === 'capacity') reasons.push(`Waiting for capacity: ${capacity.inUse} of ${capacity.limit} worker slots are in use`);
@@ -185,7 +191,7 @@ export function HostedWorkStrip({ work, projectId, name, onShowTasks, onChanged 
   // A lease running out is not an event anyone is told about: look again while the page is open.
   useEffect(() => { const t = setInterval(onChanged, 20_000); return () => clearInterval(t); }, [onChanged]);
   const tasks = work.tasks.items.filter(t => t.state !== 'cancelled'), verified = tasks.filter(t => t.state === 'verified').length;
-  const inReview = tasks.filter(t => t.state === 'review').length;
+  const broke = tasks.filter(t => failedRun(t)), inReview = tasks.filter(t => t.state === 'review').length - broke.length;
   const limit = c.budget ? c.budget.limitUsd : budgetUsd, o = c.outcome;
   const lines: { tone: 'ok' | 'warn' | 'accent'; label?: string; text: string }[] = [
     ...c.running.map(r => ({ tone: 'accent' as const, text: r.accepted ? `${r.worker ?? 'A worker'} is working on ${r.title}` : `${r.worker ?? 'A worker'} claimed ${r.title} and has not accepted it yet` })),
@@ -195,6 +201,8 @@ export function HostedWorkStrip({ work, projectId, name, onShowTasks, onChanged 
     : c.waitingFor === 'no-worker' ? `${plural(c.waiting, 'ticket')} ready, but no worker is active on this project`
     : c.waitingFor === 'budget' ? `${plural(c.waiting, 'ticket')} ready; the monthly budget is reached`
     : c.waitingFor === 'paused' ? `${plural(c.waiting, 'ticket')} ready; the project is paused` : `${plural(c.waiting, 'ticket')} ready for the next free worker` });
+  for (const t of broke.slice(0, 3)) lines.push({ tone: 'warn', text: `${t.title} did not finish: ${failedRun(t)} A person has to choose Try again` });
+  if (broke.length > 3) lines.push({ tone: 'warn', text: `${plural(broke.length - 3, 'more ticket')} did not finish` });
   if (inReview) lines.push({ tone: 'accent', label: 'Waiting', text: `${plural(inReview, 'ticket')} waiting for an independent review` });
   return <section className="hw-strip ws-section" aria-label="Project progress">
     <Progress tasks={work.tasks.items} c={c}/>
@@ -273,11 +281,11 @@ export function HostedBoard({ work, projectId, name, onChanged }: { work: Projec
       <h3 className="ws-group-title">{stageLabel(g)} <span className="ws-faint">{g.verified} of {plural(g.items.length, 'ticket')} verified</span></h3>
       <ul className="hw-tickets">{g.items.map(t => {
         const reasons = whyWaiting(t, tasks, c, key), receipts = work.activity.items.filter(a => a.refId === t.id);
-        const state = c.lost.some(l => l.taskId === t.id) ? 'needs-input' : t.state;
+        const state = c.lost.some(l => l.taskId === t.id) ? 'needs-input' : failedRun(t) ? 'failed' : t.state;
         return <li key={t.id} className="hw-ticket" data-state={state}>
           <details>
             <summary><span className="hw-key">{key(t) ?? ''}</span><span className="hw-title">{t.title}</span>
-              <StateChip tone={TONE[state]}>{LABEL[state]}</StateChip><span className="ws-faint hw-owner">{ownerOf(t)}</span></summary>
+              <StateChip tone={TONE[state]}>{failedRun(t) ? 'Did not finish' : LABEL[state]}</StateChip><span className="ws-faint hw-owner">{ownerOf(t)}</span></summary>
             <div className="hw-detail">
               {reasons.map(r => <p key={r} className="hw-reason">{r}</p>)}
               {t.request && <p className="ws-faint">Part {t.request.position} of {t.request.total} of “{t.request.title}”, split by {t.request.by}{t.request.role === 'challenge' ? ' · independent challenge' : ''}</p>}

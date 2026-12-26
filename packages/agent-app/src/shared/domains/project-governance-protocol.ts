@@ -114,6 +114,8 @@ export interface TaskStageState {
   feedback: string | null;
   /** The task revision an agent reviewer was shown. A verdict for any other revision is never applied. */
   reviewedRevision?: number | null;
+  /** Why the run being reviewed did not finish. Set, it can only be sent back: there is no result to approve. */
+  problem?: string;
 }
 export type Decision = 'approve' | 'request_changes';
 
