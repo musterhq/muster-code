@@ -279,7 +279,7 @@ function PlanCompare({ lines, challenge, c }: { lines: string; challenge: boolea
     <h4 className="ws-group-title">Compare execution plans</h4>
     {!r.ok ? <p className="ws-faint hw-hint" role="status">Not enough history yet: this project has {plural(r.basis, 'finished ticket')} and an estimate needs {MIN_HISTORY}, so {plural(r.need, 'more')} to go.</p>
       : <><p className="ws-faint hw-hint">Estimate from this project's last {plural(r.basis, 'ticket')}: the median run time and cost, for {plural(r.tickets, 'ticket')}. Review time and sent-back work are not included.</p>
-        <ul className="hw-plan-list">{r.plans.map(p => <li key={p.key} data-plan={p.key}><strong>{p.label}</strong> <span className="hw-plan-figures">about {formatDuration(p.wallMs)}{p.costUsd === null ? ' · cost not reported' : ` · ${formatUsd(p.costUsd)}`}</span>
+        <ul className="hw-plan-list">{r.plans.map(p => <li key={p.key} data-plan={p.key}><strong>{p.label}</strong> <span className="hw-plan-figures">{p.wallMs < 1000 ? 'under a second' : `about ${formatDuration(p.wallMs)}`}{p.costUsd === null ? ' · cost not reported' : ` · ${formatUsd(p.costUsd)}`}</span>
           <span className="ws-faint hw-plan-how">{p.how}</span></li>)}</ul></>}
   </section>;
 }
