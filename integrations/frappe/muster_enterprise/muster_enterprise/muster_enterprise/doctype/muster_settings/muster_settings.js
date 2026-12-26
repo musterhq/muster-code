@@ -1,6 +1,7 @@
 frappe.ui.form.on("Muster Settings", {
   async refresh(frm) {
     frm.add_custom_button(__("Add a workspace"), () => frappe.new_doc("Muster Workspace"));
+    frm.add_custom_button(__("Schedules"), () => frappe.set_route("List", "Muster Routine"));
     frm.add_custom_button(__("Manage people"), () => frappe.set_route("List", "User"));
     const root = frm.fields_dict.start.$wrapper.empty();
     const {message: status} = await frappe.call("muster_enterprise.api.summary");

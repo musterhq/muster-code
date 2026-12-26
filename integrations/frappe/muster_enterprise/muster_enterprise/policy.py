@@ -15,7 +15,8 @@ def restrict(row, rules):
         for flag, denied in (("allow_agent", rule.deny_agent), ("private_notes", rule.deny_notes),
                              ("team_messages", rule.deny_team), ("allow_orders", rule.deny_orders),
                              ("allow_learning", rule.deny_memory), ("allow_gmail", rule.deny_gmail),
-                             ("allow_drive", rule.deny_drive)):
+                             ("allow_drive", rule.deny_drive), ("allow_routines", rule.deny_routines), ("allow_documents", rule.deny_documents),
+                             ("allow_records", rule.deny_records)):
             if denied:
                 setattr(row, flag, 0)
         if rule.daily_limit:
@@ -28,11 +29,14 @@ def effective(user, rows, site, groups):
         return []
     exceptions = frappe.get_all("Muster Restriction", filters={"employee": user,
         "workspace": ["in", [r.name for r in rows]]}, fields=["workspace", "disabled", "deny_agent",
-        "deny_gmail", "deny_drive", "deny_memory", "deny_team", "deny_orders", "deny_notes", "daily_limit"])
+        "deny_documents", "deny_records", "deny_routines", "deny_gmail", "deny_drive", "deny_memory", "deny_team", "deny_orders", "deny_notes", "daily_limit"])
     result = []
     for row in rows:
         if not restrict(row, [r for r in exceptions if r.workspace == row.name]):
             continue
+        row.allow_documents = bool(site.allow_documents and row.allow_documents)
+        row.allow_records = bool(site.allow_records and row.allow_records)
+        row.allow_routines = bool(site.allow_routines and row.allow_routines)
         row.allow_gmail = bool(site.allow_gmail and row.allow_gmail)
         row.allow_drive = bool(site.allow_drive and row.allow_drive)
         if row.allow_gmail or row.allow_drive:

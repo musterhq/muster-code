@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ChevronRight, ClipboardList, X } from 'lucide-react';
+import { prepareDocument, type Preview } from './Documents';
 import type { Result } from '../main/enterprise/session';
 
 type Row = Result['rows'][number];
@@ -14,7 +15,8 @@ function orderTotal({ currency, grand_total }: Row) {
   return [currency, grand_total].filter(Boolean).join(' ');
 }
 
-export function Orders({ workspace, rows }: { workspace: string; rows: Row[] }) {
+type Open = (item: Preview) => void;
+export function Orders({ workspace, rows, open }: { workspace: string; rows: Row[]; open?: Open }) {
   const [selected, setSelected] = useState<string>();
   const order = rows.find((row) => row.name === selected);
   return (
@@ -42,6 +44,7 @@ export function Orders({ workspace, rows }: { workspace: string; rows: Row[] }) 
           key={order.name}
           workspace={workspace}
           order={order}
+          open={open}
           close={() => setSelected(undefined)}
         />
       )}
@@ -49,7 +52,17 @@ export function Orders({ workspace, rows }: { workspace: string; rows: Row[] }) 
   );
 }
 
-function OrderDetails({ workspace, order, close }: { workspace: string; order: Row; close: () => void }) {
+function OrderDetails({
+  workspace,
+  order,
+  close,
+  open,
+}: {
+  workspace: string;
+  order: Row;
+  close: () => void;
+  open?: Open;
+}) {
   const pane = useRef<HTMLElement>(null);
   useEffect(() => {
     pane.current?.scrollIntoView({ block: 'nearest' });
@@ -106,6 +119,50 @@ function OrderDetails({ workspace, order, close }: { workspace: string; order: R
           )}
         </dl>
       )}
+      {open && detail && <Prepare order={order.name} workspace={workspace} open={open} />}
+    </section>
+  );
+}
+
+function Prepare({ order, workspace, open }: { order: string; workspace: string; open: Open }) {
+  const [pending, setPending] = useState('');
+  const [failed, setFailed] = useState(false);
+  const active = useRef(true);
+  useEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+    };
+  }, []);
+  async function prepare(kind: string) {
+    setPending(kind);
+    setFailed(false);
+    try {
+      const result = await prepareDocument(workspace, order, kind);
+      if (active.current) open(result);
+    } catch {
+      if (active.current) setFailed(true);
+    } finally {
+      if (active.current) setPending('');
+    }
+  }
+  return (
+    <section className="prepare">
+      <small>Prepare a document</small>
+      {Object.entries({ order: 'Purchase order', handover: 'Handover', site: 'Site report' }).map(
+        ([kind, label]) => (
+          <button
+            key={kind}
+            aria-label={'Prepare ' + label}
+            disabled={!!pending}
+            onClick={() => void prepare(kind)}
+          >
+            {pending === kind ? 'Preparing…' : label}
+            <ChevronRight />
+          </button>
+        )
+      )}
+      {failed && <small role="alert">Couldn’t prepare this document. Refresh and try again.</small>}
     </section>
   );
 }

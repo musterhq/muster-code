@@ -32,7 +32,9 @@ const args = [`--remote-debugging-port=${PORT}`, `--user-data-dir=${path.join(pr
 // (falling back itself only where user namespaces are restricted). SMOKE_NO_SANDBOX=1 restores the old flag.
 console.log(`launching ${exe}${process.env.SMOKE_NO_SANDBOX === '1' ? ' (--no-sandbox)' : ''}`);
 // Own process group on Unix: an AppImage's launcher spawns the real app, and the whole tree must die with the smoke test.
-const child = spawn(exe, args, {detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'], env: {...process.env, HOME: process.platform === 'win32' ? process.env.HOME : profile}});
+// The runner's V8 heap flag is for the build process. Packaged Electron rejects NODE_OPTIONS.
+const {NODE_OPTIONS: _buildOptions, ...runtimeEnv} = process.env;
+const child = spawn(exe, args, {detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'], env: {...runtimeEnv, HOME: process.platform === 'win32' ? process.env.HOME : profile}});
 let appOutput = '';
 const relay = d => { appOutput += d; process.stdout.write(`[app] ${d}`); };
 child.stdout.on('data', relay);
@@ -112,9 +114,10 @@ try {
     const clicked=await evaluate(`(()=>{
       const button=[...document.querySelectorAll('button')].find(el=>el.textContent.includes('Continue as an individual'));
       if(!button)return false;
-      setTimeout(()=>button.click(),50);return true;
+      if(document.readyState!=='complete'||!button.getBoundingClientRect().width)return false;
+      setTimeout(()=>button.click(),200);return true;
     })()`).catch(()=>false);
-    if(clicked){await attach(true);break;}
+    if(clicked){ws.close();await attach(true);break;}
     if(i===59)throw new Error('Missing individual first-run option');
     await sleep(500);
   }

@@ -4,6 +4,11 @@ from frappe.model.document import Document
 
 class MusterWorkspace(Document):
     def validate(self):
+        if self.allow_records:
+            from muster_enterprise.records import KINDS
+            for kind in (self.record_kinds or "").splitlines():
+                if kind.strip() and kind.strip() not in {*KINDS, "Daily brief"}:
+                    frappe.throw("Select a supported record type. See the workspace setup guide.")
         if self.allow_learning and not self.reviewer_group:
             frappe.throw("Choose a reviewer group for shared knowledge.")
         if self.allow_orders and (not self.erp_project or "erpnext" not in frappe.get_installed_apps()

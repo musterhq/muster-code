@@ -1,5 +1,6 @@
-import { BrowserWindow, ipcMain, shell } from 'electron';
+import { BrowserWindow, ipcMain, shell, dialog } from 'electron';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -157,6 +158,35 @@ export async function openEntry(userData: string, alongside = false): Promise<bo
         return;
       }
       if (op === 'connections' || op === 'search' || op === 'disconnect') return await session.call(op, args);
+      if (op === 'openRecord') {
+        await shell.openExternal(await session.recordURL(args));
+        return true;
+      }
+      if (op === 'saveDocument') {
+        const format = args.format;
+        if (!['pdf', 'docx', 'xlsx'].includes(format)) throw new Error('Unsupported format');
+        const selected = await dialog.showSaveDialog(win, {
+          defaultPath: 'Muster draft.' + format,
+          filters: [{ name: format.toUpperCase(), extensions: [format] }],
+        });
+        if (selected.canceled || !selected.filePath) return false;
+        if (path.extname(selected.filePath).toLowerCase() !== '.' + format)
+          throw new Error('File type mismatch');
+        const result = await session.call('document', args);
+        const file = Buffer.from(result.rows[0].data, 'base64');
+        if (
+          !file.length ||
+          file.length > 9 * 1024 * 1024 ||
+          !(format === 'pdf'
+            ? file.subarray(0, 5).toString() === '%PDF-'
+            : file.subarray(0, 2).toString() === 'PK')
+        )
+          throw new Error('Invalid document');
+        await writeFile(selected.filePath, file, { flag: 'wx', mode: 0o600 });
+        return true;
+      }
+      if (op === 'prepare' || op === 'record' || op === 'records' || op === 'document')
+        return await session.call(op, args);
       if (op === 'home') return await session.call('home');
       if (
         op === 'post' ||

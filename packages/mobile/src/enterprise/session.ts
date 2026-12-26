@@ -17,6 +17,9 @@ export type Space = {
   private: boolean;
   team: boolean;
   orders: boolean;
+  documents: boolean;
+  records: boolean;
+  record_types: string[];
   agent: boolean;
   agent_name: string;
   model: string;
@@ -25,10 +28,20 @@ export type Space = {
 };
 export type Home = {preferencesKey: string; user: string; name: string; workspaces: Space[]};
 export type Service = 'gmail' | 'drive';
-export type Tab = 'Connections' | 'Team' | 'Private' | 'Orders' | 'Agent' | 'Memory';
+export type Tab = 'Records' | 'Connections' | 'Team' | 'Private' | 'Orders' | 'Agent' | 'Memory';
 export type Row = Record<string, string>;
 type Grant = {origin: string; site: string; client: string; token: string; refresh?: string; user?: string};
-type Action = 'connections' | 'order' | 'messages' | 'post' | 'orders' | 'lessons' | 'propose' | 'review';
+type Action =
+  | 'records'
+  | 'prepare'
+  | 'connections'
+  | 'order'
+  | 'messages'
+  | 'post'
+  | 'orders'
+  | 'lessons'
+  | 'propose'
+  | 'review';
 const invalid = () => new Error('This site could not verify your access.');
 function record(data: unknown): Record<string, unknown> {
   if (!data || typeof data !== 'object' || Array.isArray(data)) throw invalid();
@@ -48,12 +61,15 @@ function address(site: string) {
   if (url.protocol !== 'https:' || url.username || url.password || !url.hostname) throw invalid();
   return url.origin;
 }
+// The service caps exports at 9 MiB before base64 encoding.
+const exportLimit = 12 * 1024 * 1024;
 // Native Expo fetch enforces redirect:error on both platforms. Never attach Desk cookies.
 async function request(url: string, fields?: Row, token?: string) {
+  const exporting = url.endsWith(api + 'document') && fields?.format !== 'preview';
   const controller = new AbortController(),
     timer = setTimeout(
       () => controller.abort(),
-      url.endsWith(api + 'post') && fields?.visibility === 'Agent' ? 70000 : 20000,
+      exporting || (url.endsWith(api + 'post') && fields?.visibility === 'Agent') ? 70000 : 20000,
     );
   try {
     const res = await fetch(url, {
@@ -68,7 +84,7 @@ async function request(url: string, fields?: Row, token?: string) {
     });
     if (!res.ok || res.redirected) throw invalid();
     const text = await res.text();
-    if (text.length > 2_000_000) throw invalid();
+    if (text.length > (exporting ? exportLimit + 4096 : 2_000_000)) throw invalid();
     return record(text ? JSON.parse(text) : {});
   } finally {
     clearTimeout(timer);
@@ -81,13 +97,14 @@ function revoke(grant: Grant) {
   }
 }
 export function tabs(w: Space): Tab[] {
-  return (['Team', 'Private', 'Agent', 'Orders', 'Memory', 'Connections'] as const).filter(
+  return (['Team', 'Private', 'Agent', 'Orders', 'Records', 'Memory', 'Connections'] as const).filter(
     (t) =>
       ({
         Team: w.team,
         Private: w.private,
         Agent: w.agent,
         Orders: w.orders,
+        Records: w.records && w.record_types.length > 0,
         Memory: w.learning,
         Connections: w.gmail || w.drive,
       })[t],
@@ -167,7 +184,10 @@ export class EnterpriseSession {
       throw error;
     }
   }
-  private async call(method: Action | 'home' | 'search' | 'connect' | 'disconnect', args: Row) {
+  private async call(
+    method: Action | 'document' | 'record' | 'home' | 'search' | 'connect' | 'disconnect',
+    args: Row,
+  ) {
     const grant = this.grant;
     if (!grant) throw invalid();
     const data = record((await request(grant.origin + api + method, args, grant.token)).message);
@@ -203,6 +223,10 @@ export class EnterpriseSession {
           private: w.private === true,
           team: w.team === true,
           orders: w.orders === true,
+          documents: w.documents === true,
+          records: w.records === true,
+          record_types:
+            w.records === true && Array.isArray(w.record_types) ? w.record_types.map((t) => field(t)) : [],
           agent: w.agent === true,
           agent_name: optional(w.agent_name) || 'Agent',
           model: optional(w.model),
@@ -246,21 +270,88 @@ export class EnterpriseSession {
       };
     });
   }
+  async preview(workspace: string, id: string, doctype?: string) {
+    const data = doctype
+      ? await this.call('record', {workspace, record: id, doctype})
+      : await this.call('document', {workspace, document: id, format: 'preview'});
+    if (!Array.isArray(data.rows) || data.rows.length !== 1) throw invalid();
+    const row = record(data.rows[0]);
+    if (!!doctype !== (row.kind === 'record')) throw invalid();
+    const columns: unknown = JSON.parse(field(row.columns, 32000)),
+      values: unknown = JSON.parse(field(row.values, 1500000));
+    if (
+      !Array.isArray(columns) ||
+      !columns.length ||
+      columns.length > 64 ||
+      columns.some((c) => typeof c !== 'string') ||
+      !Array.isArray(values) ||
+      values.length > 2000 ||
+      values.some(
+        (r) => !Array.isArray(r) || r.length !== columns.length || r.some((v) => typeof v !== 'string'),
+      )
+    )
+      throw invalid();
+    return {
+      title: field(row.title),
+      subtitle: optional(row.subtitle),
+      status: optional(row.status),
+      updated: optional(row.updated),
+      footer: optional(row.footer),
+      columns: columns as string[],
+      values: values as string[][],
+    };
+  }
+  async exportFile(workspace: string, document: string, format: 'pdf' | 'docx' | 'xlsx') {
+    const response = await this.call('document', {workspace, document, format});
+    if (!Array.isArray(response.rows) || response.rows.length !== 1) throw invalid();
+    const row = record(response.rows[0]),
+      data = field(row.data, exportLimit),
+      filename = field(row.filename);
+    if (
+      !/^[A-Za-z0-9+/]+={0,2}$/.test(data) ||
+      data.length % 4 !== 0 ||
+      !filename.toLowerCase().endsWith('.' + format)
+    )
+      throw invalid();
+    return {
+      data,
+      filename:
+        filename
+          .slice(0, -format.length - 1)
+          .replace(/[^a-z0-9_-]/gi, '_')
+          .slice(0, 90) +
+        '.' +
+        format,
+    };
+  }
   async rows(method: Action, workspace: string, args: Row = {}): Promise<Row[]> {
     const data = await this.call(method, {...args, workspace});
     if (!Array.isArray(data.rows)) throw invalid();
     return data.rows.map((value) => {
       const row = record(value);
       const keys =
-        method === 'connections'
-          ? ['service', 'connected']
-          : method === 'order'
-            ? ['name', 'transaction_date', 'status', 'supplier', 'currency', 'grand_total', 'project']
-            : method === 'orders'
-              ? ['name', 'transaction_date', 'status']
-              : method === 'messages' || method === 'post'
-                ? ['owner', 'author', 'creation', 'body']
-                : ['id', 'title', 'body', 'reason', 'status', 'base', 'previous', 'owner', 'publication'];
+        method === 'prepare'
+          ? ['document_id', 'document_title']
+          : method === 'records'
+            ? ['name', 'title', 'status', 'updated']
+            : method === 'connections'
+              ? ['service', 'connected']
+              : method === 'order'
+                ? ['name', 'transaction_date', 'status', 'supplier', 'currency', 'grand_total', 'project']
+                : method === 'orders'
+                  ? ['name', 'transaction_date', 'status']
+                  : method === 'messages' || method === 'post'
+                    ? [
+                        'owner',
+                        'author',
+                        'creation',
+                        'body',
+                        'document_id',
+                        'document_title',
+                        'record_id',
+                        'record_type',
+                      ]
+                    : ['id', 'title', 'body', 'reason', 'status', 'base', 'previous', 'owner', 'publication'];
       return Object.fromEntries(keys.map((key) => [key, optional(row[key])]));
     });
   }

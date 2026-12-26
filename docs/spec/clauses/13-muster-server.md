@@ -16,6 +16,9 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-13-1107A](13-muster-server.md#mus-spec-13-1107a) | Only a supported format from the currently authenticated site is accepted. | [`a managed document opens from a reply and rejects unknown formats and responses from another tenant`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
+| [MUS-SPEC-13-1107C](13-muster-server.md#mus-spec-13-1107c) | Only allowlisted types can be opened, and negated requests do not prepare a document. | [`live records require project access and unambiguous instructions`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
+| [MUS-SPEC-13-1105A](13-muster-server.md#mus-spec-13-1105a) | A single private update is recorded and no data is delivered after revocation. | [`a scheduled order check delivers once and stops when access changes`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
 | [MUS-SPEC-13-1102A](13-muster-server.md#mus-spec-13-1102a) | No employee, including a manager, may use another account. | [`mail and drive connections require personal consent and reject a changed account or policy`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
 | [MUS-SPEC-13-1101A](13-muster-server.md#mus-spec-13-1101a) | Private or withdrawn knowledge never enters recall. | [`independent reviewers publish a specific revision and recall suppresses withdrawn lessons`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
 | [MUS-SPEC-13-1099D](13-muster-server.md#mus-spec-13-1099d) | Restrictions cannot add privileges and identifiers are tenant-specific. | [`personal restrictions only narrow group access and requests stay inside one tenant`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
@@ -4574,3 +4577,36 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Environment: Isolated test fixtures and managed clients.
 - Known gaps: Customer sign-in policies require a deployment test.
 - Evidence: local; cd packages/agent-app && node --test tests/enterprise-entry.test.ts tests/menu.test.ts (macOS, Node 24); exit 0; 13 passed, 0 failed, 0 skipped; commit 2f4eb9db6e3f149e5b06c01d15ecc4a79e1593ae
+
+<a id="mus-spec-13-1105a"></a>
+#### MUS-SPEC-13-1105A: a scheduled order check delivers once and stops when access changes
+
+- Precondition: Two isolated Frappe sites with controlled test identities.
+- Action: Run twice in the same interval, then remove the employee during a read.
+- Expected result: A single private update is recorded and no data is delivered after revocation.
+- Test: `packages/agent-app/tests/enterprise-entry.test.ts::a scheduled order check delivers once and stops when access changes`
+- Environment: Isolated test fixtures and managed clients.
+- Known gaps: Customer sign-in policies require a deployment test.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1107c"></a>
+#### MUS-SPEC-13-1107C: live records require project access and unambiguous instructions
+
+- Precondition: Two isolated Frappe sites with controlled test identities.
+- Action: Request an unrelated type and compare negated instructions with a request for a handover.
+- Expected result: Only allowlisted types can be opened, and negated requests do not prepare a document.
+- Test: `packages/agent-app/tests/enterprise-entry.test.ts::live records require project access and unambiguous instructions`
+- Environment: Isolated test fixtures and managed clients.
+- Known gaps: Customer sign-in policies require a deployment test.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1107a"></a>
+#### MUS-SPEC-13-1107A: a managed document opens from a reply and rejects unknown formats and responses from another tenant
+
+- Precondition: Two isolated Frappe sites with controlled test identities.
+- Action: Open a draft from the returned message. Try an unknown file type and switch the response site.
+- Expected result: Only a supported format from the currently authenticated site is accepted.
+- Test: `packages/agent-app/tests/enterprise-entry.test.ts::a managed document opens from a reply and rejects unknown formats and responses from another tenant`
+- Environment: Isolated test fixtures and managed clients.
+- Known gaps: Customer sign-in policies require a deployment test.
+- Evidence: UNVERIFIED

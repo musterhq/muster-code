@@ -9,4 +9,4 @@ after_migrate = "muster_enterprise.install.setup"
 _private = ("Muster Message", "Muster Lesson", "Muster Publication", "Muster Connection")
 has_permission = {dt: "muster_enterprise.api.no_direct_access" for dt in _private}
 permission_query_conditions = {dt: "muster_enterprise.api.no_direct_rows" for dt in _private}
-scheduler_events = {"cron": {"*/5 * * * *": ["muster_enterprise.learning.retry_publications"]}}
+scheduler_events = {"cron": {"*/5 * * * *": ["muster_enterprise.learning.retry_publications", "muster_enterprise.routines.dispatch"]}}

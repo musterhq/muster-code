@@ -1,3 +1,11 @@
+import {
+  DocumentPane,
+  Prepare,
+  Records,
+  reference,
+  allowed as allowedDocument,
+  type Reference,
+} from './Documents';
 import {Connections} from './Connections';
 import {useEffect, useRef, useState, type ComponentRef} from 'react';
 import {
@@ -22,6 +30,7 @@ const labels = {
   Team: 'Team chat',
   Private: 'My notes',
   Orders: 'Purchase orders',
+  Records: 'Records',
   Agent: 'Agent',
   Memory: 'Memory',
   Connections: 'My connections',
@@ -53,6 +62,7 @@ export function Workspace({initial, session, signOut}: Props) {
     setCompact(!compact);
     void SecureStore.setItemAsync(initial.preferencesKey, compact ? '0' : '1').catch(() => {});
   }
+  const [preview, setPreview] = useState<Reference>();
   const [home, setHome] = useState(initial),
     [target, setTarget] = useState<Target>();
   const [rows, setRows] = useState<Row[]>([]),
@@ -71,6 +81,7 @@ export function Workspace({initial, session, signOut}: Props) {
     running.current = true;
     setFailed(false);
     if (!refresh) {
+      setPreview(undefined);
       setTarget(next);
       setBusy(true);
       if (!write) {
@@ -87,24 +98,31 @@ export function Workspace({initial, session, signOut}: Props) {
       const order = active === 'Orders' ? next?.order : undefined;
       if (refresh) {
         setHome(account);
+        setPreview((item) =>
+          item && selected && active === next?.tab && allowedDocument(selected, item) ? item : undefined,
+        );
         if (!selected || active !== next?.tab) setRows([]);
         setTarget(selected ? {id: selected.id, tab: active, order} : undefined);
       }
       if (!selected || !active) return true;
       const result = write
         ? await session.rows(write.method, selected.id, write.args)
-        : active === 'Connections'
-          ? await session.rows('connections', selected.id)
-          : active === 'Orders'
-            ? await session.rows(order ? 'order' : 'orders', selected.id, order ? {order} : {})
-            : active === 'Memory'
-              ? await session.rows('lessons', selected.id)
-              : await session.rows('messages', selected.id, {visibility: active});
+        : active === 'Records'
+          ? []
+          : active === 'Connections'
+            ? await session.rows('connections', selected.id)
+            : active === 'Orders'
+              ? await session.rows(order ? 'order' : 'orders', selected.id, order ? {order} : {})
+              : active === 'Memory'
+                ? await session.rows('lessons', selected.id)
+                : await session.rows('messages', selected.id, {visibility: active});
       if (current !== version.current) return false;
       setRows(result);
+      if (active === 'Agent' && write?.method === 'post') setPreview(reference(selected, result.at(-1)));
       return true;
     } catch {
       if (current === version.current) {
+        setPreview(undefined);
         setHome({...initial, workspaces: []});
         setTarget(undefined);
         setRows([]);
@@ -143,173 +161,198 @@ export function Workspace({initial, session, signOut}: Props) {
   const open = (w: Space, t = tabs(w)[0], order?: string) => void load({id: w.id, tab: t, order});
   return (
     <Compact.Provider value={compact}>
-      <ScrollView
-        ref={scroll}
-        contentContainerStyle={[s.content, compact && {gap: 8}]}
-        keyboardShouldPersistTaps="handled"
-      >
-        <View style={s.row}>
-          <View style={{flex: 1, minWidth: 120}}>
-            <Text style={s.heading}>{home.name}</Text>
-            <Text style={s.sub}>{home.user}</Text>
-          </View>
-          <Pressable
-            accessibilityLabel="Preferences"
-            accessibilityRole="button"
-            accessibilityState={{expanded: preferences}}
-            hitSlop={6}
-            onPress={() => setPreferences(!preferences)}
-            style={{width: 36, height: 44, alignItems: 'center', justifyContent: 'center'}}
-          >
-            <Icon name="gear" size={20} color={colors.muted} />
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Refresh"
-            disabled={busy}
-            onPress={refresh}
-            style={{width: 36, height: 44, alignItems: 'center', justifyContent: 'center'}}
-          >
-            <Icon name="refresh" size={20} color={colors.muted} />
-          </Pressable>
-          <Button small label="Sign out" onPress={signOut} />
-        </View>
-        {preferences ? (
-          <View style={s.card}>
-            <View style={s.row}>
-              <Text style={[s.heading, {flex: 1}]}>Compact spacing</Text>
-              <Pressable
-                accessibilityRole="switch"
-                accessibilityLabel="Compact spacing"
-                accessibilityState={{checked: compact}}
-                onPress={toggle}
-                hitSlop={8}
-              >
-                <Switch value={compact} pointerEvents="none" accessible={false} />
-              </Pressable>
+      <View style={{flex: 1, flexDirection: 'row'}}>
+        <ScrollView
+          style={{flex: 1}}
+          ref={scroll}
+          contentContainerStyle={[s.content, compact && {gap: 8}]}
+          keyboardShouldPersistTaps="handled"
+        >
+          <View style={s.row}>
+            <View style={{flex: 1, minWidth: 120}}>
+              <Text style={s.heading}>{home.name}</Text>
+              <Text style={s.sub}>{home.user}</Text>
             </View>
-            <Text style={s.sub}>
-              Only on this phone. Your organisation manages workspace access in Frappe.
-            </Text>
+            <Pressable
+              accessibilityLabel="Preferences"
+              accessibilityRole="button"
+              accessibilityState={{expanded: preferences}}
+              hitSlop={6}
+              onPress={() => setPreferences(!preferences)}
+              style={{width: 36, height: 44, alignItems: 'center', justifyContent: 'center'}}
+            >
+              <Icon name="gear" size={20} color={colors.muted} />
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Refresh"
+              disabled={busy}
+              onPress={refresh}
+              style={{width: 36, height: 44, alignItems: 'center', justifyContent: 'center'}}
+            >
+              <Icon name="refresh" size={20} color={colors.muted} />
+            </Pressable>
+            <Button small label="Sign out" onPress={signOut} />
           </View>
-        ) : null}
-        {failed ? (
-          <>
-            <Text style={s.title}>Can’t reach your workspace</Text>
-            <Text style={s.body}>Check your connection or sign in again to verify access.</Text>
-            <Button label="Reconnect" kind="primary" onPress={refresh} />
-          </>
-        ) : !space ? (
-          <>
-            <Text style={s.title}>
-              {home.workspaces.length ? 'Your workspaces' : 'No workspaces assigned'}
-            </Text>
-            {!home.workspaces.length ? (
-              <Text style={s.body}>Ask your administrator to add you to a workspace, then refresh here.</Text>
-            ) : null}
-            {home.workspaces.map((w) => (
-              <Choice
-                key={w.id}
-                title={w.name}
-                hint={
-                  w.industry ||
-                  tabs(w)
-                    .map((t) => labels[t])
-                    .join(' · ')
-                }
-                icon="folder"
-                open={() => open(w)}
-              />
-            ))}
-          </>
-        ) : (
-          <>
-            <View style={s.row}>
-              <Button small label="Workspaces" icon="chevL" kind="plain" onPress={() => void load()} />
+          {preferences ? (
+            <View style={s.card}>
+              <View style={s.row}>
+                <Text style={[s.heading, {flex: 1}]}>Compact spacing</Text>
+                <Pressable
+                  accessibilityRole="switch"
+                  accessibilityLabel="Compact spacing"
+                  accessibilityState={{checked: compact}}
+                  onPress={toggle}
+                  hitSlop={8}
+                >
+                  <Switch value={compact} pointerEvents="none" accessible={false} />
+                </Pressable>
+              </View>
+              <Text style={s.sub}>
+                Only on this phone. Your organisation manages workspace access in Frappe.
+              </Text>
             </View>
-            <Text style={s.title}>{space.name}</Text>
-            <View style={s.row}>
-              {tabs(space).map((t) => (
-                <Button
-                  small
-                  key={t}
-                  label={t === 'Agent' ? space.agent_name : labels[t]}
-                  kind={tab === t ? 'tint' : 'secondary'}
-                  onPress={() => open(space, t)}
+          ) : null}
+          {failed ? (
+            <>
+              <Text style={s.title}>Can’t reach your workspace</Text>
+              <Text style={s.body}>Check your connection or sign in again to verify access.</Text>
+              <Button label="Reconnect" kind="primary" onPress={refresh} />
+            </>
+          ) : !space ? (
+            <>
+              <Text style={s.title}>
+                {home.workspaces.length ? 'Your workspaces' : 'No workspaces assigned'}
+              </Text>
+              {!home.workspaces.length ? (
+                <Text style={s.body}>
+                  Ask your administrator to add you to a workspace, then refresh here.
+                </Text>
+              ) : null}
+              {home.workspaces.map((w) => (
+                <Choice
+                  key={w.id}
+                  title={w.name}
+                  hint={
+                    w.industry ||
+                    tabs(w)
+                      .map((t) => labels[t])
+                      .join(' · ')
+                  }
+                  icon="folder"
+                  open={() => open(w)}
                 />
               ))}
-            </View>
-            {tab === 'Agent' && space.model ? <Text style={s.sub}>{space.model}</Text> : null}
-            {!tab ? <Text style={s.sub}>No tools assigned. Ask your administrator about access.</Text> : null}
-            {busy ? <ActivityIndicator /> : null}
-            {tab === 'Orders' ? (
-              target?.order ? (
-                <>
+            </>
+          ) : (
+            <>
+              <View style={s.row}>
+                <Button small label="Workspaces" icon="chevL" kind="plain" onPress={() => void load()} />
+              </View>
+              <Text style={s.title}>{space.name}</Text>
+              <View style={s.row}>
+                {tabs(space).map((t) => (
                   <Button
-                    label="Back to orders"
-                    kind="plain"
-                    icon="chevL"
-                    onPress={() => open(space, 'Orders')}
+                    small
+                    key={t}
+                    label={t === 'Agent' ? space.agent_name : labels[t]}
+                    kind={tab === t ? 'tint' : 'secondary'}
+                    onPress={() => open(space, t)}
                   />
-                  {rows.map((order) => (
-                    <View style={s.card} key={order.name}>
-                      <Text style={s.heading}>{order.name}</Text>
-                      <Text style={s.body}>{order.supplier}</Text>
-                      <Text style={s.body}>
-                        {[order.currency, order.grand_total].filter(Boolean).join(' ')}
-                      </Text>
-                      <Text style={s.sub}>
-                        {[order.project, order.status, order.transaction_date].filter(Boolean).join(' · ')}
-                      </Text>
-                    </View>
-                  ))}
-                </>
-              ) : (
-                rows.map((order) => (
-                  <Choice
-                    key={order.name}
-                    title={order.name}
-                    icon="file"
-                    hint={order.status + ' · ' + order.transaction_date}
-                    open={() => open(space, 'Orders', order.name)}
-                  />
-                ))
-              )
-            ) : null}
-            {tab === 'Orders' && !busy && !rows.length ? (
-              <Text style={s.sub}>No purchase orders to show.</Text>
-            ) : null}
-            {tab === 'Connections' ? (
-              <Connections key={space.id} space={space} session={session} rows={rows} refresh={refresh} />
-            ) : null}
-            {tab === 'Memory' ? (
-              <Memory
-                key={space.id}
-                reviewer={space.reviewer}
-                user={home.user}
-                rows={rows}
-                busy={busy}
-                submit={(write) => load(target, write)}
-              />
-            ) : null}
-            {tab && tab !== 'Orders' && tab !== 'Memory' && tab !== 'Connections' ? (
-              <Chat
-                key={JSON.stringify([space.id, tab])}
-                tab={tab}
-                rows={rows}
-                busy={busy}
-                submit={(write) => load(target, write)}
-              />
-            ) : null}
-          </>
-        )}
-      </ScrollView>
+                ))}
+              </View>
+              {tab === 'Agent' && space.model ? <Text style={s.sub}>{space.model}</Text> : null}
+              {!tab ? (
+                <Text style={s.sub}>No tools assigned. Ask your administrator about access.</Text>
+              ) : null}
+              {busy ? <ActivityIndicator /> : null}
+              {tab === 'Orders' ? (
+                target?.order ? (
+                  <>
+                    <Button
+                      label="Back to orders"
+                      kind="plain"
+                      icon="chevL"
+                      onPress={() => open(space, 'Orders')}
+                    />
+                    {rows.map((order) => (
+                      <View style={s.card} key={order.name}>
+                        <Text style={s.heading}>{order.name}</Text>
+                        <Text style={s.body}>{order.supplier}</Text>
+                        <Text style={s.body}>
+                          {[order.currency, order.grand_total].filter(Boolean).join(' ')}
+                        </Text>
+                        <Text style={s.sub}>
+                          {[order.project, order.status, order.transaction_date].filter(Boolean).join(' · ')}
+                        </Text>
+                        {space.documents ? (
+                          <Prepare space={space} session={session} order={order.name} open={setPreview} />
+                        ) : null}
+                      </View>
+                    ))}
+                  </>
+                ) : (
+                  rows.map((order) => (
+                    <Choice
+                      key={order.name}
+                      title={order.name}
+                      icon="file"
+                      hint={order.status + ' · ' + order.transaction_date}
+                      open={() => open(space, 'Orders', order.name)}
+                    />
+                  ))
+                )
+              ) : null}
+              {tab === 'Orders' && !busy && !rows.length ? (
+                <Text style={s.sub}>No purchase orders to show.</Text>
+              ) : null}
+              {tab === 'Records' ? (
+                <Records key={space.id} space={space} session={session} open={setPreview} />
+              ) : null}
+              {tab === 'Connections' ? (
+                <Connections key={space.id} space={space} session={session} rows={rows} refresh={refresh} />
+              ) : null}
+              {tab === 'Memory' ? (
+                <Memory
+                  key={space.id}
+                  reviewer={space.reviewer}
+                  user={home.user}
+                  rows={rows}
+                  busy={busy}
+                  submit={(write) => load(target, write)}
+                />
+              ) : null}
+              {tab && tab !== 'Orders' && tab !== 'Memory' && tab !== 'Connections' && tab !== 'Records' ? (
+                <Chat
+                  key={JSON.stringify([space.id, tab])}
+                  tab={tab}
+                  space={space}
+                  open={setPreview}
+                  rows={rows}
+                  busy={busy}
+                  submit={(write) => load(target, write)}
+                />
+              ) : null}
+            </>
+          )}
+        </ScrollView>
+        {space && preview && allowedDocument(space, preview) ? (
+          <DocumentPane open={setPreview} space={space} session={session} item={preview} close={() => setPreview(undefined)} />
+        ) : null}
+      </View>
     </Compact.Provider>
   );
 }
 
 type Panel = {rows: Row[]; busy: boolean; submit: (write: Write) => Promise<boolean>};
-function Chat({tab, rows, busy, submit}: Panel & {tab: keyof typeof fields}) {
+function Chat({
+  tab,
+  rows,
+  busy,
+  submit,
+  space,
+  open,
+}: Panel & {tab: keyof typeof fields; space: Space; open: (item: Reference) => void}) {
   const s = useStyles(),
     c = useTheme(),
     [body, setBody] = useState('');
@@ -328,16 +371,22 @@ function Chat({tab, rows, busy, submit}: Panel & {tab: keyof typeof fields}) {
           {tab === 'Private' ? 'Keep a note for yourself' : 'Start a conversation'}
         </Text>
       ) : null}
-      {rows.map((r, i) => (
-        <View key={i} style={s.card}>
-          <Text style={s.sub}>
-            {r.author || r.owner} · {r.creation.slice(0, 16)}
-          </Text>
-          <Text selectable style={s.body}>
-            {r.body}
-          </Text>
-        </View>
-      ))}
+      {rows.map((r, i) => {
+        const item = tab === 'Agent' ? reference(space, r) : undefined;
+        return (
+          <View key={i} style={s.card}>
+            <Text style={s.sub}>
+              {r.author || r.owner} · {r.creation.slice(0, 16)}
+            </Text>
+            <Text selectable style={s.body}>
+              {r.body}
+            </Text>
+            {item ? (
+              <Button small kind="tint" label={'Open ' + item.title} icon="file" onPress={() => open(item)} />
+            ) : null}
+          </View>
+        );
+      })}
       <TextInput
         style={s.field}
         multiline

@@ -80,3 +80,17 @@ The gateway receives the submitted request, a short private history and permitte
 ## Tested scope
 
 Two isolated local Frappe 16.68.0 sites with ERPNext 16.5.0, one on PostgreSQL 14 and one on MariaDB 10.11. The tests used synthetic people, projects and unsubmitted orders. The desktop ran real on-device inference and the test sites accepted mobile PKCE callbacks. Google providers and the Hindsight HTTP service used test doubles. A real device callback, always-on production workers, broader ERP workflows and a full external connector rollout need separate verification.
+
+## Records, briefings and filled documents
+
+Enable live records in Muster Settings, then in the workspace. Enter one approved DocType per line. Start with Project, Task, Issue, Purchase Order, Purchase Receipt and Daily brief. The brief uses the current site date to show overdue tasks, incomplete past-due submitted orders and unresolved issues. It returns up to 20 records per accessible category. Each entry opens a fresh, permission-checked view. Frappe remains the place to edit or submit.
+
+Additional supported projections include Purchase Invoice, Supplier Quotation, Sales Order, Delivery Note, Sales Invoice, Stock Entry and Project Update. Material Request, Request for Quotation and Quotation require an explicit project field on that site. A company-wide record is never inferred to belong to a project. New record types require a safe field projection and project filter before they can be made available.
+
+Enable document preparation at site and workspace level and assign ERP purchase order access. Ask for an Excel delivery handover, a Word site materials schedule or a purchase order PDF. When there is more than one eligible order, select the source in Purchase orders. These are draft outputs, not posted ERP transactions. A site materials schedule does not assert physical progress. The seven-day reference is bound to the operator, site, workspace and content revision. Each preview and export re-reads the source. An edited source requires a new draft. Downloaded files are outside the live permission boundary.
+
+PDF export requires WeasyPrint and its platform libraries, including Pango. The application does not load third-party URLs when rendering. Workbooks use formulas for quantities and calculated totals. The mobile app shares an explicit export through the operating system.
+
+## Scheduled order checks
+
+Enable scheduled checks for both the site and workspace. Select a workspace agent and permit order lookup. In Muster Settings → Schedules choose the employee, the site-local start time and the interval in hours. Frappe runs these checks through the scheduler and default worker queue. Keep both services online. Checks use the employee's current ERP rights and never use desktop credentials or send mail. An ineligible employee or a revoked workspace stops delivery. Each due interval produces at most one private update. This is a fixed read-only routine. It does not authorize unattended desktop control or general external actions.

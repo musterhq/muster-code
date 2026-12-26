@@ -162,6 +162,11 @@
       "depends_on": "eval:doc.allow_learning"
     },
     {
+      "fieldname": "allow_routines",
+      "fieldtype": "Check",
+      "label": "Allow scheduled order checks"
+    },
+    {
       "fieldname": "sources",
       "label": "Personal connections",
       "fieldtype": "Section Break"
@@ -175,6 +180,28 @@
       "fieldname": "allow_drive",
       "label": "Offer Google Drive search",
       "fieldtype": "Check"
+    },
+    {
+      "fieldname": "records_section",
+      "fieldtype": "Section Break",
+      "label": "Records and outputs"
+    },
+    {
+      "fieldname": "allow_records",
+      "fieldtype": "Check",
+      "label": "Enable live record panels"
+    },
+    {
+      "fieldname": "record_kinds",
+      "fieldtype": "Small Text",
+      "label": "Allowed records",
+      "description": "One record type per line. Only project-scoped records with active read permission can appear. Start with Project, Task or Purchase Order.",
+      "depends_on": "eval:doc.allow_records"
+    },
+    {
+      "fieldname": "allow_documents",
+      "fieldtype": "Check",
+      "label": "Allow PDF, Excel and Word exports from visible purchase orders"
     }
   ],
   "permissions": [
@@ -186,7 +213,7 @@
       "delete": 1
     }
   ],
-  "modified": "2026-12-26 13:45:00.000000",
+  "modified": "2026-12-26 14:30:00.000000",
   "autoname": "hash",
   "title_field": "workspace_title",
   "field_order": [
@@ -216,8 +243,13 @@
     "recall_lessons",
     "column_4",
     "reviewer_group",
+    "allow_routines",
     "sources",
     "allow_gmail",
-    "allow_drive"
+    "allow_drive",
+    "records_section",
+    "allow_records",
+    "record_kinds",
+    "allow_documents"
   ]
 }

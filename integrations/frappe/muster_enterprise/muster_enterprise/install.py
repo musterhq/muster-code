@@ -16,6 +16,8 @@ def _register(name, redirect):
 
 def setup():
     settings = frappe.get_single("Muster Settings")
+    if settings.site_id and settings.oauth_client and settings.mobile_client:
+        return
     if not settings.site_id:
         settings.site_id = str(uuid.uuid4())
         settings.organisation_name = frappe.local.site
@@ -24,5 +26,4 @@ def setup():
         settings.oauth_client = _register("Muster Desktop", REDIRECT)
     if not settings.mobile_client:
         settings.mobile_client = _register("Muster Mobile", "muster://enterprise/callback")
-    if settings.is_new() or not frappe.db.get_single_value("Muster Settings", "mobile_client") or not frappe.db.get_single_value("Muster Settings", "oauth_client"):
-        settings.save()
+    settings.save()

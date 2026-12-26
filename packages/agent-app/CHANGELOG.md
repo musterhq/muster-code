@@ -5,6 +5,9 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+- Open assigned ERP records and draft documents beside a managed conversation. Follow a daily brief back to the task, review a purchase order, or prepare a delivery handover in PDF, Excel or Word. Frappe administrators can schedule private order checks.
+- Drag the live preview’s resize handle without saving each pointer movement. Press Alt or Option with the arrow keys to reposition it, or double-click the handle to reset its width.
+
 - Managed workspaces now take access, model budgets and review rules from Frappe. Employees can open assigned orders and private agent conversations and propose guidance for independent review. Mobile supports organisation sign-in and personal display preferences.
 
 - Choose personal work or sign in with your organisation on first launch. Existing users can open a separate managed window from File → Open Organisation. Frappe administrators can assign team conversations, private notes and project-specific purchase order access through user groups.

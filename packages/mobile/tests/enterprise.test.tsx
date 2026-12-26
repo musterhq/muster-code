@@ -4,6 +4,26 @@ import * as ReactNative from 'react-native';
 import {Text} from 'react-native';
 import {SettingsScreen} from '../src/screens/SettingsScreen';
 
+const mockShare = jest.fn(),
+  mockWrite = jest.fn(),
+  mockDelete = jest.fn();
+jest.mock('expo-sharing', () => ({shareAsync: (...args: unknown[]) => mockShare(...args)}));
+jest.mock('expo-file-system', () => ({
+  Paths: {cache: 'file:///cache'},
+  File: class {
+    uri: string;
+    constructor(dir: string, name: string) {
+      this.uri = dir + '/' + name;
+    }
+    create() {}
+    async write(data: string, options: object) {
+      mockWrite(data, options);
+    }
+    delete() {
+      mockDelete(this.uri);
+    }
+  },
+}));
 const mockStore = new Map<string, string>();
 const mockOpen = jest.fn(async (_url: string) => ({type: 'opened'}));
 const mockFetch = jest.fn(),
@@ -42,6 +62,9 @@ const workspace = {
   reviewer: true,
   gmail: false,
   drive: false,
+  documents: false,
+  records: false,
+  record_types: [] as string[],
 };
 const lesson = {
   id: 'l1',
@@ -412,4 +435,117 @@ test('personal Gmail and Drive searches require a tap and clear on switching or 
   );
   expect(screen.queryByText('Late file')).toBeNull();
   expect(screen.queryByText('Dispatch list')).toBeNull();
+});
+
+// Spec: MUS-SPEC-23-1107B (docs/spec/clauses/23-mobile.md#mus-spec-23-1107b)
+test('filled documents open on completion, reopen from chat, and export only while authorised', async () => {
+  const size = jest
+    .spyOn(ReactNative.Dimensions, 'get')
+    .mockReturnValue({width: 390, height: 820, scale: 2, fontScale: 1});
+  spaces = [{...workspace, documents: true, records: true, record_types: ['Project']}];
+  const file = {document_id: 'draft-1', document_title: 'Handover'};
+  const record = {record_id: 'PROJ-1', record_type: 'Project'};
+  const ready = {
+    title: 'Handover for Mill',
+    subtitle: 'Harbour',
+    kind: 'handover',
+    status: 'Ready',
+    columns: '["Item","Qty"]',
+    values: '[["Gloves","36"]]',
+    footer: 'Checked',
+    updated: 'Today',
+  };
+  let next = file as Record<string, string>;
+  mockFetch.mockImplementation(async (url: string, init: RequestInit) => {
+    if (!url.includes('muster_enterprise.api.') || !init.body) return answer(url, init);
+    const args = JSON.parse(String(init.body));
+    const rows = (...items: object[]) => response({site_id: 'org', rows: items});
+    switch (url.split('.').pop()) {
+      case 'messages':
+        if (args.visibility === 'Agent') return rows({...file, owner: 'me', body: 'Earlier'});
+        break;
+      case 'post':
+        return rows({...file, owner: 'me', body: 'Earlier'}, {...next, owner: 'me', body: 'Done'});
+      case 'prepare':
+        return rows(file);
+      case 'document':
+        return args.format === 'preview'
+          ? rows(ready)
+          : rows({filename: 'handover.' + args.format, data: 'QUJD'});
+      case 'records':
+        return rows({name: 'PROJ-1', title: 'Mill project', status: 'Open', updated: 'Today'});
+      case 'record':
+        return rows({...ready, title: 'Project details', kind: 'record'});
+    }
+    return answer(url, init);
+  });
+  await launch();
+  await login();
+  await press('Mill');
+  await press('Ravi');
+  expect(screen.queryByText('Handover for Mill')).toBeNull();
+  await press('Open Handover');
+  expect(await screen.findByText('Gloves')).toBeTruthy();
+  expect(screen.getByTestId('document-sheet')).toBeTruthy();
+  await press('Close preview');
+  size.mockReturnValue({width: 1050, height: 820, scale: 2, fontScale: 1});
+  const send = async () => {
+    await fireEvent.changeText(screen.getByLabelText('Ask a question'), 'Prepare it');
+    await press('Send');
+  };
+  next = {};
+  await send();
+  expect(screen.queryByText('Handover for Mill')).toBeNull();
+  next = file;
+  await send();
+  expect(await screen.findByText('Handover for Mill')).toBeTruthy();
+  expect(screen.getByTestId('document-pane')).toBeTruthy();
+  expect(mockShare).not.toHaveBeenCalled();
+  for (const format of ['PDF', 'XLSX', 'DOCX']) {
+    await press('Export ' + format);
+    expect(mockShare).toHaveBeenLastCalledWith(
+      expect.stringMatching(new RegExp('\\.' + format.toLowerCase() + '$')),
+      expect.any(Object),
+    );
+    expect(mockDelete).toHaveBeenLastCalledWith(mockShare.mock.calls.at(-1)![0]);
+  }
+  expect(mockWrite).toHaveBeenCalledWith('QUJD', {encoding: 'base64'});
+  mockShare.mockRejectedValueOnce(new Error('Unavailable'));
+  await press('Export PDF');
+  expect(mockDelete).toHaveBeenLastCalledWith(mockShare.mock.calls.at(-1)![0]);
+  expect(await screen.findByText(/Couldn’t export/)).toBeTruthy();
+  next = record;
+  await send();
+  expect(await screen.findByText('Project details')).toBeTruthy();
+  expect(screen.queryByLabelText('Export PDF')).toBeNull();
+  await press('Records');
+  await press('Mill project');
+  expect(await screen.findByText('Project details')).toBeTruthy();
+  await press('Purchase orders');
+  await press('PO-1');
+  await press('Prepare handover');
+  expect(await screen.findByText('Handover for Mill')).toBeTruthy();
+  expect(JSON.parse(calls().find(([op]) => op === 'prepare')![1])).toEqual({
+    workspace: 'p1',
+    order: 'PO-1',
+    kind: 'handover',
+  });
+  let finish!: (value: Response) => void;
+  mockFetch.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
+  await press('Export PDF');
+  spaces = [workspace];
+  await press('Refresh');
+  expect(screen.queryByText('Handover for Mill')).toBeNull();
+  expect(screen.queryByLabelText('Records')).toBeNull();
+  spaces = [{...workspace, documents: true}];
+  await press('Refresh');
+  await act(async () => finish(response({site_id: 'org', rows: [{filename: 'late.pdf', data: 'QUJD'}]})));
+  expect(mockShare).toHaveBeenCalledTimes(4);
+  expect(screen.queryByText('Handover for Mill')).toBeNull();
+  size.mockRestore();
 });

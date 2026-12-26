@@ -1,3 +1,4 @@
+import {cleanInterruptedExports} from './Documents';
 import {createContext, useContext, useEffect, useRef, useState, type ReactNode} from 'react';
 import {
   ActivityIndicator,
@@ -46,6 +47,7 @@ export function EnterpriseGate({children}: {children: ReactNode}) {
   const generation = useRef(0);
   useEffect(() => {
     let active = true;
+    cleanInterruptedExports();
     void individualProfile()
       .catch(() => false)
       .then((found) => {

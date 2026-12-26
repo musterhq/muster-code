@@ -11,6 +11,7 @@ import {
   CircleAlert,
   ClipboardList,
   ExternalLink,
+  Files,
   FolderClosed,
   Link2,
   LockKeyhole,
@@ -24,6 +25,8 @@ import { BrandMark } from '../renderer/components/BrandMark';
 import type { Home, Result, Space } from '../main/enterprise/session';
 import { Appearance } from './Appearance';
 import { Connections } from './Connections';
+import { Records } from './Records';
+import { attachment, canReadRecord, FileCard, DocumentPane, type Preview } from './Documents';
 import { Orders } from './Orders';
 import { Memory } from './Memory';
 import './entry.css';
@@ -33,7 +36,7 @@ declare global {
     entry: { run: (op: string, args?: Record<string, string>) => Promise<unknown> };
   }
 }
-type Tab = 'Agent' | 'Private' | 'Team' | 'Orders' | 'Memory' | 'Connections';
+type Tab = 'Agent' | 'Private' | 'Team' | 'Orders' | 'Memory' | 'Connections' | 'Records';
 const tabs = {
   Agent: {
     title: 'Agent chat',
@@ -41,6 +44,13 @@ const tabs = {
     empty: 'How can I help?',
     hint: 'Ask a question about your work.',
     placeholder: 'Ask a question',
+  },
+  Records: {
+    title: 'Records',
+    icon: Files,
+    empty: 'No records',
+    hint: '',
+    placeholder: '',
   },
   Connections: {
     title: 'My connections',
@@ -84,6 +94,7 @@ function available(w: Space): Tab[] {
     Team: w.team,
     Private: w.private,
     Orders: w.orders,
+    Records: w.records && !!w.record_types?.length,
     Memory: w.learning,
     Connections: w.gmail || w.drive,
   };
@@ -255,6 +266,12 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
   const options = space ? available(space) : [];
   const active = tab && options.includes(tab) ? tab : options[0];
   const detail = active && tabs[active];
+  const [preview, setPreview] = useState<Preview>();
+  const [expanded, setExpanded] = useState(false);
+  function showPreview(value?: Preview) {
+    setPreview(value);
+    setExpanded(false);
+  }
   const epoch = useRef(0);
   const drafts = useRef(new Map<string, string>());
   const scope = JSON.stringify([space?.id, active]);
@@ -269,6 +286,7 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
     setRows([]);
     setBusy(undefined);
     setDraft('');
+    showPreview();
     setSelected(id);
     setTab(next);
   }
@@ -300,15 +318,21 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
         if (active === 'Memory' && space?.reviewer && !nextSpace?.reviewer) {
           setRows([]);
         }
+        setPreview((current) => {
+          if (!current) return;
+          if (current.kind === 'document') return nextSpace?.documents ? current : undefined;
+          return nextSpace && canReadRecord(nextSpace, current.doctype) ? current : undefined;
+        });
         setAccount(next);
         if (!granted.has(scope)) {
+          showPreview();
           setRows([]);
           setDraft('');
           setTab(undefined);
           return;
         }
       }
-      if (!space || !active) return;
+      if (!space || !active || active === 'Records') return;
       const op =
         change?.op ??
         (active === 'Connections'
@@ -324,6 +348,27 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
         ...change?.args,
       })) as Result;
       if (epoch.current !== current) return;
+      if (active === 'Agent') {
+        const latest = result.rows.at(-1);
+        const item = latest && attachment(latest, space);
+        if (
+          change?.op === 'post' &&
+          item &&
+          !rows.some(
+            (row) =>
+              row.creation === latest?.creation &&
+              row.document_id === latest?.document_id &&
+              row.record_id === latest?.record_id
+          )
+        )
+          showPreview(item);
+        else
+          setPreview((current) =>
+            current && result.rows.some((row) => attachment(row, space)?.id === current.id)
+              ? current
+              : undefined
+          );
+      }
       if (change?.op === 'post') {
         drafts.current.delete(scope);
         setDraft('');
@@ -333,6 +378,7 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
       setRows(result.rows);
     } catch {
       if (epoch.current !== current) return;
+      showPreview();
       drafts.current.clear();
       setRows([]);
       setAccount({ ...home, workspaces: [] });
@@ -373,7 +419,7 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
   }, [rows, chat, busy]);
 
   return (
-    <div className="shell">
+    <div className={preview ? 'shell with-preview' + (expanded ? ' expanded' : '') : 'shell'}>
       <aside>
         <Brand />
         <h2 title={account.name}>{account.name}</h2>
@@ -454,7 +500,14 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
                 follow.current = node.scrollHeight - node.scrollTop - node.clientHeight < 60;
               }}
             >
-              {active === 'Connections' && rows.length ? (
+              {active === 'Records' ? (
+                <Records
+                  key={JSON.stringify(space.record_types)}
+                  space={space}
+                  open={showPreview}
+                  close={() => showPreview()}
+                />
+              ) : active === 'Connections' && rows.length ? (
                 <Connections
                   key={JSON.stringify([options, space.gmail, space.drive, space.reviewer])}
                   space={space}
@@ -470,7 +523,7 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
                   submit={(op, args) => void load({ op, args })}
                 />
               ) : active === 'Orders' && rows.length ? (
-                <Orders workspace={space.id} rows={rows} />
+                <Orders workspace={space.id} rows={rows} open={space.documents ? showPreview : undefined} />
               ) : !rows.length && busy !== 'sending' ? (
                 <div className="empty">
                   {active === 'Agent' ? (
@@ -485,13 +538,15 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
                 </div>
               ) : (
                 rows.map((row, index) => {
+                  const item = active === 'Agent' ? attachment(row, space) : undefined;
                   const mine = !row.author && row.owner === account.user;
                   return (
                     <div className={mine ? 'mine' : 'theirs'} key={row.creation + index}>
                       <small>
                         {row.author || (mine ? 'You' : row.owner)} · {row.creation.slice(0, 16)}
                       </small>
-                      <div>{row.body}</div>
+                      {row.body && <div>{row.body}</div>}
+                      {item && <FileCard item={item} open={showPreview} />}
                     </div>
                   );
                 })
@@ -582,6 +637,16 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
           </div>
         )}
       </article>
+      {preview && space && (
+        <DocumentPane
+          key={JSON.stringify([scope, preview, space.documents, space.orders, space.record_types])}
+          space={space}
+          item={preview}
+          expanded={expanded}
+          toggle={() => setExpanded((value) => !value)}
+          close={() => showPreview()}
+        />
+      )}
     </div>
   );
 }

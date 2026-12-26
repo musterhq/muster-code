@@ -18,7 +18,7 @@ if __name__ == "__main__":
             return Row(user=frappe.session.user, client="test", status="Active", expiration_time=datetime(2027, 1, 1))
         return 1
     frappe.db.get_value.side_effect = value
-    frappe.get_single.return_value = Row(enabled=1, site_id="demo", daily_limit=200, block_orders=False, block_team=False, allow_gmail=False, allow_drive=False, block_notes=False, show_model=False, allow_agents=0, allow_learning=0, oauth_client="test", mobile_client="phone", cli_client=None, organisation_name="Test")
+    frappe.get_single.return_value = Row(enabled=1, site_id="demo", daily_limit=200, block_orders=False, allow_documents=False, allow_records=False, allow_routines=False, block_team=False, allow_gmail=False, allow_drive=False, block_notes=False, show_model=False, allow_agents=0, allow_learning=0, oauth_client="test", mobile_client="phone", cli_client=None, organisation_name="Test")
     from muster_enterprise import api
 
 

@@ -2,7 +2,7 @@
 
 import frappe
 import json
-from muster_enterprise import policy
+from muster_enterprise import policy, records as panels
 
 
 def no_direct_access(doc, user=None, permission_type=None, **kwargs):
@@ -71,7 +71,7 @@ def workspaces(user):
                           fields=["name", "enabled", "workspace_title", "private_notes", "team_messages",
                                   "allow_orders", "erp_project", "user_group", "allow_learning", "reviewer_group",
                                   "industry", "erp_company", "allow_agent", "order_skill", "agent_name",
-                                  "allow_gmail", "allow_drive", "agent_profile", "agent_instructions", "daily_budget", "recall_lessons"],
+                                  "allow_documents", "allow_records", "record_kinds", "allow_routines", "allow_gmail", "allow_drive", "agent_profile", "agent_instructions", "daily_budget", "recall_lessons"],
                           order_by="workspace_title asc")
     return policy.effective(user, rows, settings(), groups)
 
@@ -97,7 +97,8 @@ def home():
     return dict(site_id=site.site_id, name=site.organisation_name, user=user, workspaces=[
         dict(id=row.name, name=row.workspace_title, private=bool(row.private_notes),
              team=bool(row.team_messages), orders=can_read_orders(row), industry=row.industry,
-             agent=agent_available(row),
+             agent=agent_available(row), documents=bool(row.allow_documents and can_read_orders(row)),
+             records=bool(types := panels.allowed(row)), record_types=types,
              agent_name=row.agent_name or "Mira", model=row.agent_profile if site.show_model else "",
              gmail=row.allow_gmail, drive=row.allow_drive, learning=bool(row.allow_learning), reviewer=bool(row.reviewer))
         for row in workspaces(user)
@@ -132,18 +133,28 @@ def messages(workspace: str, visibility: str):
     filters = {"workspace": row.name, "visibility": visibility}
     if visibility != "Team":
         filters["owner"] = user
-    rows = frappe.get_all("Muster Message", filters=filters, fields=["owner", "body", "creation", "author", "orders_used", "revisions_used"],
+    rows = frappe.get_all("Muster Message", filters=filters, fields=["owner", "body", "creation", "author", "document_id", "document_title", "document_format", "record_id", "record_type", "orders_used", "revisions_used"],
                           order_by="creation desc, name desc", limit_page_length=50)
     if visibility == "Agent":
-        allowed_orders = allowed_revisions = None
+        allowed_orders = allowed_revisions = permitted_types = None
         for message in rows:
+            if not row.allow_documents:
+                for key in ("document_id","document_title","document_format"):
+                    message.pop(key,None)
+            if message.get("record_type") and permitted_types is None:
+                permitted_types = panels.allowed(row)
+            if message.get("record_type") and message.record_type not in permitted_types:
+                message.pop("record_id",None)
+                message.pop("record_type",None)
             orders_used = message.pop("orders_used", None)
             revisions = message.pop("revisions_used", None)
             if orders_used:
                 if allowed_orders is None:
                     allowed_orders = ({d["name"] for d in orders(workspace)["rows"]}
-                                      if row.order_skill and can_read_orders(row) else set())
+                                      if (row.order_skill or (message.get("document_id") and row.allow_documents)) and can_read_orders(row) else set())
                 if not allowed_orders or not set(json.loads(orders_used)) <= allowed_orders:
+                    for key in ("document_id","document_title","document_format"):
+                        message.pop(key,None)
                     message["body"] = "This answer used records that are no longer available."
             if revisions:
                 if allowed_revisions is None:
@@ -181,11 +192,14 @@ def post(workspace: str, visibility: str, body: str, request_id: str = ""):
             frappe.db.rollback()
             _, _, row = access(workspace, visibility)
             if not _duplicate(key, body):
-                answer, units, sources = agent.answer(user, row, body.strip())
+                answer, units, sources = (panels.from_chat(user, row, body.strip())
+                                          or agent.answer(user, row, body.strip()))
                 frappe.db.rollback()
                 current, account, fresh = access(workspace, visibility)
                 if current.site_id != site.site_id or user != account or fresh != row:
                     deny()
+                if sources.get("record_id"):
+                    panels.get(fresh, sources["record_type"], sources["record_id"])
                 if sources.get("orders_used"):
                     visible = {d["name"] for d in orders(workspace)["rows"]}
                     if not set(json.loads(sources["orders_used"])) <= visible:
@@ -218,12 +232,16 @@ def _insert(workspace, visibility, body, key, author=None, units=0, sources=None
 @frappe.whitelist(methods=["POST"])
 def orders(workspace: str):
     site, _, row = access(workspace, "Orders")
+    return dict(site_id=site.site_id, rows=_visible_orders(row))
+
+
+def _visible_orders(row):
     filters = {"project":row.erp_project}
     if row.erp_company:
         filters["company"] = row.erp_company
     rows = frappe.get_list("Purchase Order", filters=filters, fields=["name", "status", "transaction_date"],
                            order_by="transaction_date desc", limit_page_length=50)
-    return dict(site_id=site.site_id, rows=rows)
+    return rows
 
 
 @frappe.whitelist(methods=["POST"])
@@ -298,9 +316,11 @@ def check_access(workspace: str, employee: str):
         if not row:
             return []
         return [label for label, allowed in (
-            ("Gmail", row.allow_gmail), ("Google Drive", row.allow_drive), ("Team chat", row.team_messages), ("Private notes", row.private_notes),
+            ("Gmail", row.allow_gmail), ("Google Drive", row.allow_drive), ("Live records", bool(panels.allowed(row))), ("Documents", row.allow_documents and can_read_orders(row)),
+            ("Team chat", row.team_messages), ("Private notes", row.private_notes),
             ("Purchase orders", can_read_orders(row)), ("Agent chat", agent_available(row)),
-            ("Workspace memory", row.allow_learning), ("Independent review", row.reviewer)
+            ("Workspace memory", row.allow_learning), ("Independent review", row.reviewer),
+            ("Scheduled order checks", row.allow_routines and row.order_skill and agent_available(row) and can_read_orders(row))
         ) if allowed]
     finally:
         frappe.set_user(administrator)
@@ -347,3 +367,33 @@ def search(workspace: str, service: str, query: str):
     _service(workspace, service)
     return dict(site_id=result["site_id"], rows=[dict(title=r["title"], detail=r["body"], url=r["url"])
                                                  for r in result["rows"]])
+
+
+@frappe.whitelist(methods=["POST"])
+def records(workspace: str, doctype: str, query: str = ""):
+    site, user = member()
+    row = next((r for r in workspaces(user) if r.name == workspace), None)
+    if not row:
+        deny()
+    return dict(site_id=site.site_id, rows=panels.listing(row, doctype, query))
+
+
+@frappe.whitelist(methods=["POST"])
+def record(workspace: str, record: str, doctype: str):
+    site, user = member()
+    row = next((r for r in workspaces(user) if r.name == workspace), None)
+    if not row:
+        deny()
+    return dict(site_id=site.site_id, rows=[panels.get(row, doctype, record)])
+
+
+@frappe.whitelist(methods=["POST"])
+def prepare(workspace: str, order: str, kind: str):
+    from muster_enterprise import documents
+    return documents.prepare(workspace, order, kind)
+
+
+@frappe.whitelist(methods=["POST"])
+def document(workspace: str, document: str, format: str = "preview"):
+    from muster_enterprise import documents
+    return documents.document(workspace, document, format)

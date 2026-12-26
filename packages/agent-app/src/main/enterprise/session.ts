@@ -10,6 +10,9 @@ export type Space = {
   orders: boolean;
   gmail: boolean;
   drive: boolean;
+  documents: boolean;
+  records: boolean;
+  record_types: string[];
   industry: string;
   agent: boolean;
   agent_name: string;
@@ -31,7 +34,11 @@ export type Operation =
   | 'connections'
   | 'connect'
   | 'disconnect'
-  | 'search';
+  | 'search'
+  | 'document'
+  | 'prepare'
+  | 'record'
+  | 'records';
 type Target = { origin: string; id: string; client: string; mcp: boolean };
 type Credentials = Target & { token: string; refresh?: string };
 const oauth = '/api/method/frappe.integrations.oauth2.';
@@ -79,7 +86,13 @@ async function request(url: string, init: RequestInit) {
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
-    if ((size += value.length) > 2_000_000) {
+    if (
+      (size += value.length) >
+      ((typeof init.body === 'string' && init.body.includes('muster_enterprise.api.document')) ||
+      url.endsWith('api.document')
+        ? 27_000_000
+        : 2_000_000)
+    ) {
       await reader.cancel();
       throw invalid();
     }
@@ -208,6 +221,27 @@ export class ManagedSession {
     return result;
   }
 
+  async recordURL(args: Record<string, string>) {
+    const a = this.auth;
+    const result = await this.call('record', args);
+    if (
+      !a ||
+      this.auth !== a ||
+      result.rows[0]?.title !== args.record ||
+      result.rows[0]?.subtitle !== args.doctype ||
+      !/^[A-Za-z][A-Za-z ]+$/.test(args.doctype) ||
+      /[\\/]/.test(args.record) ||
+      /^\.{1,2}$/.test(args.record)
+    )
+      throw invalid();
+    return (
+      a.origin +
+      '/desk/' +
+      args.doctype.toLowerCase().replaceAll(' ', '-') +
+      '/' +
+      encodeURIComponent(args.record)
+    );
+  }
   async call(method: 'home'): Promise<Home>;
   async call(method: Exclude<Operation, 'home'>, args: Record<string, string>): Promise<Result>;
   async call(method: Operation, args: Record<string, string> = {}): Promise<Home | Result> {
@@ -227,6 +261,10 @@ export class ManagedSession {
         'connect',
         'disconnect',
         'search',
+        'document',
+        'prepare',
+        'record',
+        'records',
       ].includes(method)
     )
       throw invalid();
@@ -243,7 +281,21 @@ export class ManagedSession {
       fields.service = args.service;
     }
     if (method === 'search') fields.query = string(args.query, 200);
-    if (method === 'order') fields.order = string(args.order);
+    if (method === 'order' || method === 'prepare') fields.order = string(args.order, 140);
+    if (method === 'prepare') {
+      if (!['order', 'site', 'handover'].includes(args.kind)) throw invalid();
+      fields.kind = args.kind;
+    }
+    if (method === 'document') {
+      fields.document = string(args.document, 2048);
+      if (!['preview', 'pdf', 'xlsx', 'docx'].includes(args.format)) throw invalid();
+      fields.format = args.format;
+    }
+    if (method === 'records' || method === 'record') {
+      fields.doctype = string(args.doctype, 100);
+      if (method === 'record') fields.record = string(args.record, 140);
+      else fields.query = args.query ? string(args.query, 120) : '';
+    }
     if (method === 'propose') {
       fields.body = string(args.body, 4000);
       fields.reason = string(args.reason, 1000);
@@ -290,6 +342,9 @@ export class ManagedSession {
             private: w.private === true,
             team: w.team === true,
             orders: w.orders === true,
+            documents: w.documents === true && w.orders === true,
+            records: w.records === true,
+            record_types: Array.isArray(w.record_types) ? w.record_types.map((x) => string(x, 100)) : [],
             agent: w.agent === true,
             agent_name: string(w.agent_name || 'Agent'),
             industry: string(w.industry || 'General'),
@@ -318,7 +373,27 @@ export class ManagedSession {
     }
     if (!Array.isArray(v.rows)) throw invalid();
     const keys =
-      method === 'search'
+      method === 'document' && fields.format !== 'preview'
+        ? ['data', 'filename']
+        : method === 'document' || method === 'record'
+        ? [
+            'title',
+            'subtitle',
+            'kind',
+            'status',
+            'columns',
+            'values',
+            'footer',
+            'updated',
+            'source_id',
+            'source_type',
+            'supplier',
+          ]
+        : method === 'records'
+        ? ['name', 'title', 'status', 'updated']
+        : method === 'prepare'
+        ? ['document_id', 'document_title']
+        : method === 'search'
         ? ['title', 'detail', 'url']
         : method === 'connections'
         ? ['service', 'connected']
@@ -326,14 +401,26 @@ export class ManagedSession {
         ? ['name', 'status', 'transaction_date', 'supplier', 'currency', 'grand_total', 'project']
         : ['lessons', 'review', 'propose'].includes(method)
         ? ['id', 'title', 'body', 'reason', 'status', 'base', 'previous', 'owner', 'publication']
-        : ['owner', 'body', 'creation', 'author'];
+        : [
+            'owner',
+            'body',
+            'creation',
+            'author',
+            'document_title',
+            'document_id',
+            'document_format',
+            'record_type',
+            'record_id',
+          ];
     return {
       site_id: a.id,
       rows: v.rows.map((row) =>
         Object.fromEntries(
           keys.map((k) => [
             k,
-            record(row)[k] == null || record(row)[k] === '' ? '' : string(record(row)[k], 16000),
+            record(row)[k] == null || record(row)[k] === ''
+              ? ''
+              : string(record(row)[k], k === 'data' ? 12 * 1024 * 1024 : k === 'values' ? 1_500_000 : 16000),
           ])
         )
       ),

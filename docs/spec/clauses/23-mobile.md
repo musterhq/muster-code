@@ -27,6 +27,7 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-23-1107B](23-mobile.md#mus-spec-23-1107b) | The in-app preview opens beside the conversation or as a sheet. Late exports are discarded. | [`filled documents open on completion, reopen from chat, and export only while authorised`](../../../packages/mobile/tests/enterprise.test.tsx) |
 | [MUS-SPEC-23-1100F](23-mobile.md#mus-spec-23-1100f) | Only consented services appear, and stale search results disappear. | [`personal Gmail and Drive searches require a tap and clear on switching or revocation`](../../../packages/mobile/tests/enterprise.test.tsx) |
 | [MUS-SPEC-23-1100E](23-mobile.md#mus-spec-23-1100e) | Personal display choices do not change enterprise policy. | [`reading preferences stay on this phone and are scoped to the site and account`](../../../packages/mobile/tests/enterprise.test.tsx) |
 | [MUS-SPEC-23-1100D](23-mobile.md#mus-spec-23-1100d) | Late replies do not appear after changes to grants or identity. | [`refresh and sign-out discard revoked content and late replies across sites`](../../../packages/mobile/tests/enterprise.test.tsx) |
@@ -3007,3 +3008,14 @@ Boundaries:
 - Environment: Isolated test fixtures and managed clients.
 - Known gaps: Customer sign-in policies require a deployment test.
 - Evidence: local; cd packages/mobile && pnpm test (macOS, Node 24); exit 0; 175 passed, 0 failed, 0 skipped; commit 2f4eb9db6e3f149e5b06c01d15ecc4a79e1593ae
+
+<a id="mus-spec-23-1107b"></a>
+#### MUS-SPEC-23-1107B: filled documents open on completion, reopen from chat, and export only while authorised
+
+- Precondition: Two isolated Frappe sites with controlled test identities.
+- Action: Prepare a work document on phone and tablet, reopen it and revoke access before sharing.
+- Expected result: The in-app preview opens beside the conversation or as a sheet. Late exports are discarded.
+- Test: `packages/mobile/tests/enterprise.test.tsx::filled documents open on completion, reopen from chat, and export only while authorised`
+- Environment: Isolated test fixtures and managed clients.
+- Known gaps: Customer sign-in policies require a deployment test.
+- Evidence: UNVERIFIED

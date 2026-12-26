@@ -55,10 +55,35 @@
       "fieldname": "revisions_used",
       "fieldtype": "Long Text",
       "label": "Revisions Used"
+    },
+    {
+      "fieldname": "document_id",
+      "fieldtype": "Long Text",
+      "label": "Document Id"
+    },
+    {
+      "fieldname": "document_title",
+      "fieldtype": "Data",
+      "label": "Document Title"
+    },
+    {
+      "fieldname": "document_format",
+      "fieldtype": "Data",
+      "label": "Document Format"
+    },
+    {
+      "fieldname": "record_type",
+      "fieldtype": "Data",
+      "label": "Record Type"
+    },
+    {
+      "fieldname": "record_id",
+      "fieldtype": "Data",
+      "label": "Record Id"
     }
   ],
   "permissions": [],
-  "modified": "2026-12-26 13:46:00.000000",
+  "modified": "2026-12-26 14:30:00.000000",
   "autoname": "hash",
   "title_field": "workspace",
   "field_order": [
@@ -70,6 +95,11 @@
     "units",
     "sent_day",
     "orders_used",
-    "revisions_used"
+    "revisions_used",
+    "document_id",
+    "document_title",
+    "document_format",
+    "record_type",
+    "record_id"
   ]
 }
