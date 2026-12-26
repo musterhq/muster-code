@@ -977,7 +977,7 @@ Boundaries:
 - Test: `packages/server/tests/task-migration.test.ts::the task-storage command plans, applies, verifies and rolls back from the command line`
 - Environment: Private temporary PostgreSQL; the in-process command entry point.
 - Known gaps: Does not run against a live server process.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/task-migration.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 8 passed, 0 failed, 0 skipped; commit 7d1a03f768022bc1ac3bd14bf4558e5898411074
 
 <a id="mus-spec-13-1082j"></a>
 #### MUS-SPEC-13-1082J: connected apps settings keeps workspace scope and provider details private (#1082)
@@ -2077,7 +2077,7 @@ Boundaries:
 - Test: `packages/server/tests/worker-orphan-1243.test.ts::Worker orphan: a sandboxed command does not outlive its worker past the next start`
 - Environment: Real child processes under the real sandbox of the machine; no server or database.
 - Known gaps: Skipped where no OS sandbox is usable. On macOS the command runs on between the crash and the restart.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/worker-orphan-1243.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 2 passed, 0 failed, 0 skipped; commit 7d1a03f768022bc1ac3bd14bf4558e5898411074
 
 <a id="mus-spec-13-1244a"></a>
 #### MUS-SPEC-13-1244A: The worker list shows a revoked or expired worker as revoked or expired, never active (worker)
@@ -4039,7 +4039,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/server/tests/hosted-conversation-1310.test.ts::A sentence in the project conversation becomes parallel tickets, evidence, an independent check and an answer the lead reports from the board`
 - Environment: real MusterServer with the real agent runtime, HTTP logins and the worker gateway on a temporary PostgreSQL 14; the model's replies are scripted (SIMULATED).
 - Known gaps: The model is scripted, so this does not show how well a real model plans.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/hosted-conversation-1310.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 9 passed, 0 failed, 0 skipped; commit 7d1a03f768022bc1ac3bd14bf4558e5898411074
 
 <a id="mus-spec-13-1310b"></a>
 #### MUS-SPEC-13-1310B: Editors talk to the lead, only an owner or administrator applies, viewers only read, and someone without access sees nothing
@@ -4050,7 +4050,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/server/tests/hosted-conversation-1310.test.ts::Editors talk to the lead, only an owner or administrator applies, viewers only read, and someone without access sees nothing`
 - Environment: real MusterServer with the real agent runtime, HTTP logins and the worker gateway on a temporary PostgreSQL 14; the model's replies are scripted (SIMULATED).
 - Known gaps: None known.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/hosted-conversation-1310.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 9 passed, 0 failed, 0 skipped; commit 7d1a03f768022bc1ac3bd14bf4558e5898411074
 
 <a id="mus-spec-13-1310c"></a>
 #### MUS-SPEC-13-1310C: Applying is done once: a failure after the tickets were saved is finished by applying again, and two administrators at once create one set
@@ -4061,7 +4061,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/server/tests/hosted-conversation-1310.test.ts::Applying is done once: a failure after the tickets were saved is finished by applying again, and two administrators at once create one set`
 - Environment: real MusterServer with the real agent runtime, HTTP logins and the worker gateway on a temporary PostgreSQL 14; the model's replies are scripted (SIMULATED).
 - Known gaps: The failure is injected at one point, not at every line.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/hosted-conversation-1310.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 9 passed, 0 failed, 0 skipped; commit 7d1a03f768022bc1ac3bd14bf4558e5898411074
 
 <a id="mus-spec-13-1310d"></a>
 #### MUS-SPEC-13-1310D: A used-up budget: the lead is told, approved work waits, and raising the budget starts it
@@ -4072,7 +4072,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/server/tests/hosted-conversation-1310.test.ts::A used-up budget: the lead is told, approved work waits, and raising the budget starts it`
 - Environment: real MusterServer with the real agent runtime, HTTP logins and the worker gateway on a temporary PostgreSQL 14; the model's replies are scripted (SIMULATED).
 - Known gaps: The limit applies when a worker claims. The lead's own replies are not held back by it.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/hosted-conversation-1310.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 9 passed, 0 failed, 0 skipped; commit 7d1a03f768022bc1ac3bd14bf4558e5898411074
 
 <a id="mus-spec-13-1310e"></a>
 #### MUS-SPEC-13-1310E: A result that is sent back reaches the worker again with the reviewer's reason and what it handed in before, and the lead is told
@@ -4083,7 +4083,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/server/tests/hosted-conversation-1310.test.ts::A result that is sent back reaches the worker again with the reviewer’s reason and what it handed in before, and the lead is told`
 - Environment: real MusterServer with the real agent runtime, HTTP logins and the worker gateway on a temporary PostgreSQL 14; the model's replies are scripted (SIMULATED).
 - Known gaps: None known.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/hosted-conversation-1310.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 9 passed, 0 failed, 0 skipped; commit 7d1a03f768022bc1ac3bd14bf4558e5898411074
 
 <a id="mus-spec-13-1310f"></a>
 #### MUS-SPEC-13-1310F: A proposal that cannot work is refused whole, in words that say what to do, and the board stays as it was
@@ -4094,7 +4094,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/server/tests/hosted-conversation-1310.test.ts::A proposal that cannot work is refused whole, in words that say what to do, and the board stays as it was`
 - Environment: real MusterServer with the real agent runtime, HTTP logins and the worker gateway on a temporary PostgreSQL 14; the model's replies are scripted (SIMULATED).
 - Known gaps: None known.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/hosted-conversation-1310.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 9 passed, 0 failed, 0 skipped; commit 7d1a03f768022bc1ac3bd14bf4558e5898411074
 
 <a id="mus-spec-13-1310g"></a>
 #### MUS-SPEC-13-1310G: A run that ends in a billing or rate-limit error is never a result: it cannot be approved, starts nothing, is tried again by a person, and its cost stays on the outcome
@@ -4105,7 +4105,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/server/tests/hosted-conversation-1310.test.ts::A run that ends in a billing or rate-limit error is never a result: it cannot be approved, starts nothing, is tried again by a person, and its cost stays on the outcome`
 - Environment: real MusterServer with the real agent runtime, HTTP logins and the worker gateway on a temporary PostgreSQL 14; the model's replies are scripted (SIMULATED).
 - Known gaps: The provider errors are scripted texts in the worker's own format; no real account was run out of credit.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/hosted-conversation-1310.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 9 passed, 0 failed, 0 skipped; commit 7d1a03f768022bc1ac3bd14bf4558e5898411074
 
 <a id="mus-spec-13-1310h"></a>
 #### MUS-SPEC-13-1310H: When the lead's own model call fails, the conversation says so once, proposes nothing, and the next message works
@@ -4116,7 +4116,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/server/tests/hosted-conversation-1310.test.ts::When the lead’s own model call fails, the conversation says so once, proposes nothing, and the next message works`
 - Environment: real MusterServer with the real agent runtime, HTTP logins and the worker gateway on a temporary PostgreSQL 14; the model's replies are scripted (SIMULATED).
 - Known gaps: The provider error is scripted.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/hosted-conversation-1310.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 9 passed, 0 failed, 0 skipped; commit 7d1a03f768022bc1ac3bd14bf4558e5898411074
 
 <a id="mus-spec-13-1310i"></a>
 #### MUS-SPEC-13-1310I: What a worker and the lead are handed is bounded, quoted as information, and holds no secret; a command worker reads it from task.json
@@ -4127,7 +4127,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/server/tests/hosted-conversation-1310.test.ts::What a worker and the lead are handed is bounded, quoted as information, and holds no secret; a command worker reads it from task.json`
 - Environment: real MusterServer with the real agent runtime, HTTP logins and the worker gateway on a temporary PostgreSQL 14; the model's replies are scripted (SIMULATED).
 - Known gaps: Output files of an earlier ticket are named in its evidence, not handed over.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/hosted-conversation-1310.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 9 passed, 0 failed, 0 skipped; commit 7d1a03f768022bc1ac3bd14bf4558e5898411074
 
 <a id="mus-spec-13-1310j"></a>
 #### MUS-SPEC-13-1310J: Work that broke reads as not finished, says why and what to do, and is not counted as waiting for a review
@@ -4138,7 +4138,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/agent-app/tests/server-hosted-work-ui-1255-dom.tsx::Work that broke reads as not finished, says why and what to do, and is not counted as waiting for a review`
 - Environment: linkedom DOM through esbuild; stubbed bridge returning the project.work shape; no network.
 - Known gaps: Checks the rendered text only.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && esbuild tests/server-hosted-work-ui-1255-dom.tsx then MUSTER_DEVICE_PLATFORM=darwin node dist/tests/server-hosted-work-ui-1255-dom/server-hosted-work-ui-1255-dom.mjs (macOS 27.2); exit 0; 4 passed, 0 failed, 0 skipped; commit 7d1a03f768022bc1ac3bd14bf4558e5898411074
 
 <a id="mus-spec-13-1310k"></a>
 #### MUS-SPEC-13-1310K: A ticket whose run broke can only be tried again on the phone
@@ -4149,7 +4149,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/mobile/tests/workspace-phone-1301.test.tsx::a ticket whose run broke says why and can only be tried again`
 - Environment: Jest with React Native Testing Library; the hosted client is stubbed.
 - Known gaps: Not a real phone.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/mobile && npx jest --runInBand tests/workspace-phone-1301.test.tsx (macOS 27.2); exit 0; 8 passed, 0 failed, 0 skipped; commit 7d1a03f768022bc1ac3bd14bf4558e5898411074
 
 <a id="mus-spec-13-1310l"></a>
 #### MUS-SPEC-13-1310L: A plan reads as who does what, in which order and what is checked
@@ -4160,7 +4160,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/agent-app/tests/lead-plan-1310.test.ts::A plan reads as who does what, in which order and what is checked, and its state is the server’s, with the tickets as the proof that it was applied`
 - Environment: Node, no server.
 - Known gaps: The block is written by hand, not by a model.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/lead-plan-1310.test.ts (macOS 27.2); exit 0; 2 passed, 0 failed, 0 skipped; commit 7d1a03f768022bc1ac3bd14bf4558e5898411074
 
 <a id="mus-spec-13-1310m"></a>
 #### MUS-SPEC-13-1310M: What a ticket handed in is its findings, and the next step names what a person has to do first
@@ -4171,7 +4171,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/agent-app/tests/lead-plan-1310.test.ts::What a ticket handed in is its findings, shortest useful form, and the next step names what a person has to do first`
 - Environment: Node, no server.
 - Known gaps: None.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/lead-plan-1310.test.ts (macOS 27.2); exit 0; 2 passed, 0 failed, 0 skipped; commit 7d1a03f768022bc1ac3bd14bf4558e5898411074
 
 <a id="mus-spec-13-1310n"></a>
 #### MUS-SPEC-13-1310N: The owner reads the plan in the lead's conversation, applies it there and follows the tickets to the approved result
@@ -4182,7 +4182,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/agent-app/tests/lead-plan-1310-dom.tsx::The owner reads the plan in the conversation, applies it there and follows the same tickets to the approved result`
 - Environment: linkedom with the server bridge stubbed.
 - Known gaps: The board is stubbed here; the walk against a real server is not a test in this repository.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && esbuild tests/lead-plan-1310-dom.tsx then MUSTER_DEVICE_PLATFORM=darwin node dist/tests/lead-plan-1310-dom/lead-plan-1310-dom.mjs (macOS 27.2); exit 0; 4 passed, 0 failed, 0 skipped; commit 7d1a03f768022bc1ac3bd14bf4558e5898411074
 
 <a id="mus-spec-13-1310o"></a>
 #### MUS-SPEC-13-1310O: An editor may dismiss but not apply, a viewer only reads, and both are told why
@@ -4193,7 +4193,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/agent-app/tests/lead-plan-1310-dom.tsx::An editor may dismiss but not apply, a viewer only reads, both are told why, and a refusal is said on the card`
 - Environment: linkedom with the server bridge stubbed.
 - Known gaps: None.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && esbuild tests/lead-plan-1310-dom.tsx then MUSTER_DEVICE_PLATFORM=darwin node dist/tests/lead-plan-1310-dom/lead-plan-1310-dom.mjs (macOS 27.2); exit 0; 4 passed, 0 failed, 0 skipped; commit 7d1a03f768022bc1ac3bd14bf4558e5898411074
 
 <a id="mus-spec-13-1310p"></a>
 #### MUS-SPEC-13-1310P: A plan that cannot be used is described in words with nothing to press
@@ -4204,7 +4204,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/agent-app/tests/lead-plan-1310-dom.tsx::A plan being written, cut off, unreadable or too old is said in words with nothing to press, and the same block outside the lead’s conversation stays code`
 - Environment: linkedom with the server bridge stubbed.
 - Known gaps: None.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && esbuild tests/lead-plan-1310-dom.tsx then MUSTER_DEVICE_PLATFORM=darwin node dist/tests/lead-plan-1310-dom/lead-plan-1310-dom.mjs (macOS 27.2); exit 0; 4 passed, 0 failed, 0 skipped; commit 7d1a03f768022bc1ac3bd14bf4558e5898411074
 
 <a id="mus-spec-13-1310q"></a>
 #### MUS-SPEC-13-1310Q: The Dashboard opens the lead's conversation by role and shows the newest plan that waits
@@ -4215,7 +4215,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/agent-app/tests/lead-plan-1310-dom.tsx::The Dashboard opens the lead’s conversation by role and shows the newest plan that waits, and a desktop project’s applied plan says so`
 - Environment: linkedom with the server bridge stubbed.
 - Known gaps: None.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && esbuild tests/lead-plan-1310-dom.tsx then MUSTER_DEVICE_PLATFORM=darwin node dist/tests/lead-plan-1310-dom/lead-plan-1310-dom.mjs (macOS 27.2); exit 0; 4 passed, 0 failed, 0 skipped; commit 7d1a03f768022bc1ac3bd14bf4558e5898411074
 
 <a id="mus-spec-13-1310r"></a>
 #### MUS-SPEC-13-1310R: The page of a hosted ticket shows each attempt, its files and its cost, and the decision uses the revision that was shown
@@ -4226,7 +4226,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/server/tests/hosted-ticket-page-1310.test.ts::The page of a hosted ticket shows what each attempt handed in, its files and its cost, and the decision goes through with the revision that was shown`
 - Environment: Real PostgreSQL and the real worker gateway; the workers and the lead's model are scripted.
 - Known gaps: None.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/hosted-ticket-page-1310.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 4 passed, 0 failed, 0 skipped; commit 7d1a03f768022bc1ac3bd14bf4558e5898411074
 
 <a id="mus-spec-13-1310s"></a>
 #### MUS-SPEC-13-1310S: A person's own hand-in is decided by someone else
@@ -4237,7 +4237,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/server/tests/hosted-ticket-page-1310.test.ts::A person’s own hand-in is decided by someone else, and evidence carried over from another storage names nobody as its author`
 - Environment: Real PostgreSQL and the real worker gateway; the workers and the lead's model are scripted.
 - Known gaps: No screen offers a person to finish a hosted ticket; the test uses the server command.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/hosted-ticket-page-1310.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 4 passed, 0 failed, 0 skipped; commit 7d1a03f768022bc1ac3bd14bf4558e5898411074
 
 <a id="mus-spec-13-1310t"></a>
 #### MUS-SPEC-13-1310T: Tickets that disagree name each other's value, and only a recorded reason lets one through
@@ -4248,7 +4248,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/server/tests/hosted-ticket-page-1310.test.ts::Tickets that disagree say so on each page with the other ticket’s value, and only a recorded reason lets one of them through`
 - Environment: Real PostgreSQL and the real worker gateway; the workers and the lead's model are scripted.
 - Known gaps: None.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/hosted-ticket-page-1310.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 4 passed, 0 failed, 0 skipped; commit 7d1a03f768022bc1ac3bd14bf4558e5898411074
 
 <a id="mus-spec-13-1310u"></a>
 #### MUS-SPEC-13-1310U: Counted goods that failed to arrive are evidence; a broken check is not
@@ -4259,7 +4259,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/server/tests/hosted-ticket-page-1310.test.ts::Evidence that counts goods that failed to arrive can be approved, evidence of a broken check cannot, and the refusal names the line`
 - Environment: Real PostgreSQL and the real worker gateway; the workers and the lead's model are scripted.
 - Known gaps: "4 failed inspection" and "3 errors in the invoice" are still refused.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/hosted-ticket-page-1310.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 4 passed, 0 failed, 0 skipped; commit 7d1a03f768022bc1ac3bd14bf4558e5898411074
 
 <a id="mus-spec-13-1310v"></a>
 #### MUS-SPEC-13-1310V: A hosted ticket shows what was handed in and approves the revision on screen
@@ -4270,7 +4270,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/agent-app/tests/hosted-ticket-page-1310-dom.tsx::A hosted ticket shows the values, files and cost of what was handed in, calls it attempts, and approves the revision on screen`
 - Environment: linkedom with the server bridge stubbed.
 - Known gaps: None.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && esbuild tests/hosted-ticket-page-1310-dom.tsx then MUSTER_DEVICE_PLATFORM=darwin node dist/tests/hosted-ticket-page-1310-dom/hosted-ticket-page-1310-dom.mjs (macOS 27.2); exit 0; 5 passed, 0 failed, 0 skipped; commit 7d1a03f768022bc1ac3bd14bf4558e5898411074
 
 <a id="mus-spec-13-1310w"></a>
 #### MUS-SPEC-13-1310W: Whoever may not decide reads why, a broken run can only be tried again, and an approved ticket says who approved it
@@ -4281,7 +4281,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/agent-app/tests/hosted-ticket-page-1310-dom.tsx::Whoever may not decide a hosted ticket reads why, a run that did not finish can only be tried again, and an approved ticket says who approved it and what they checked`
 - Environment: linkedom with the server bridge stubbed.
 - Known gaps: None.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && esbuild tests/hosted-ticket-page-1310-dom.tsx then MUSTER_DEVICE_PLATFORM=darwin node dist/tests/hosted-ticket-page-1310-dom/hosted-ticket-page-1310-dom.mjs (macOS 27.2); exit 0; 5 passed, 0 failed, 0 skipped; commit 7d1a03f768022bc1ac3bd14bf4558e5898411074
 
 <a id="mus-spec-13-1310x"></a>
 #### MUS-SPEC-13-1310X: Where tickets disagree the review names both values and records which one stands
@@ -4292,7 +4292,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/agent-app/tests/hosted-ticket-page-1310-dom.tsx::Where tickets disagree the review names both values, and approving records which value stands with the reason`
 - Environment: linkedom with the server bridge stubbed.
 - Known gaps: None.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && esbuild tests/hosted-ticket-page-1310-dom.tsx then MUSTER_DEVICE_PLATFORM=darwin node dist/tests/hosted-ticket-page-1310-dom/hosted-ticket-page-1310-dom.mjs (macOS 27.2); exit 0; 5 passed, 0 failed, 0 skipped; commit 7d1a03f768022bc1ac3bd14bf4558e5898411074
 
 <a id="mus-spec-13-1310y"></a>
 #### MUS-SPEC-13-1310Y: A task on this computer keeps its runs, its votes and a decision without a revision
@@ -4303,7 +4303,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/agent-app/tests/hosted-ticket-page-1310-dom.tsx::A task on this computer keeps its runs, its votes and a decision without a revision`
 - Environment: linkedom with the server bridge stubbed.
 - Known gaps: None.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && esbuild tests/hosted-ticket-page-1310-dom.tsx then MUSTER_DEVICE_PLATFORM=darwin node dist/tests/hosted-ticket-page-1310-dom/hosted-ticket-page-1310-dom.mjs (macOS 27.2); exit 0; 5 passed, 0 failed, 0 skipped; commit 7d1a03f768022bc1ac3bd14bf4558e5898411074
 
 <a id="mus-spec-13-1310z"></a>
 #### MUS-SPEC-13-1310Z: In the web app the browser's Back and Forward walk the app's own locations
@@ -4314,7 +4314,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/agent-app/tests/web-history-1310.test.ts::In the web app the browser’s Back and Forward walk the app’s own locations, one history with the in-app arrows, and a reload keeps the place`
 - Environment: Node with a stubbed window; the desktop app does not install it.
 - Known gaps: A reload in a real browser has not been checked; Back has. The project chosen on the Projects screen is not a separate place.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/web-history-1310.test.ts (macOS 27.2); exit 0; 1 passed, 0 failed, 0 skipped; commit 7d1a03f768022bc1ac3bd14bf4558e5898411074
 
 <a id="mus-spec-13-1311a"></a>
 #### MUS-SPEC-13-1311A: One change to a project reaches every part of the screen with one read
@@ -4325,7 +4325,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/agent-app/tests/project-work-shared-1310-dom.tsx::one change reaches every part of the screen that shows the project, with one read`
 - Environment: linkedom with the server bridge stubbed.
 - Known gaps: None.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && esbuild tests/project-work-shared-1310-dom.tsx then MUSTER_DEVICE_PLATFORM=darwin node dist/tests/project-work-shared-1310-dom/project-work-shared-1310-dom.mjs (macOS 27.2); exit 0; 2 passed, 0 failed, 0 skipped; commit 7d1a03f768022bc1ac3bd14bf4558e5898411074
 
 <a id="mus-spec-13-1311b"></a>
 #### MUS-SPEC-13-1311B: A burst of changes during a slow read costs one more read
@@ -4336,7 +4336,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/agent-app/tests/project-work-shared-1310-dom.tsx::a burst of changes during a slow read costs one more read and ends on the newest board`
 - Environment: linkedom with the server bridge stubbed.
 - Known gaps: None.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && esbuild tests/project-work-shared-1310-dom.tsx then MUSTER_DEVICE_PLATFORM=darwin node dist/tests/project-work-shared-1310-dom/project-work-shared-1310-dom.mjs (macOS 27.2); exit 0; 2 passed, 0 failed, 0 skipped; commit 7d1a03f768022bc1ac3bd14bf4558e5898411074
 
 <a id="mus-spec-13-1311c"></a>
 #### MUS-SPEC-13-1311C: The whole project conversation works from the phone
@@ -4347,7 +4347,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/server/tests/hosted-phone-1311.test.ts::from a phone a person asks the lead, applies its plan, approves every ticket and reads the result`
 - Environment: Real PostgreSQL, HTTP sign-in and worker gateway, and the phone's real client running in Node. SIMULATED: the lead's replies and the workers' results.
 - Known gaps: The screen is not part of this test, and it was not run on a real phone.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/hosted-phone-1311.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 5 passed, 0 failed, 0 skipped; commit 7d1a03f768022bc1ac3bd14bf4558e5898411074
 
 <a id="mus-spec-13-1311d"></a>
 #### MUS-SPEC-13-1311D: A phone sign-in decides as its person and no other token does
@@ -4358,7 +4358,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/server/tests/hosted-phone-1311.test.ts::a phone sign-in decides as its person, and every other token, a viewer and the one who did the work are refused`
 - Environment: Real PostgreSQL, HTTP sign-in and worker gateway, and the phone's real client running in Node. SIMULATED: the lead's replies and the workers' results.
 - Known gaps: A desktop app signed in through the browser holds a token without the phone mark; that is covered by 13-1311O.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/hosted-phone-1311.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 5 passed, 0 failed, 0 skipped; commit 7d1a03f768022bc1ac3bd14bf4558e5898411074
 
 <a id="mus-spec-13-1311e"></a>
 #### MUS-SPEC-13-1311E: A disagreement is decided on the phone with a reason, and only after it was shown
@@ -4369,7 +4369,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/server/tests/hosted-phone-1311.test.ts::where tickets disagree the phone shows both values, needs a reason, and never signs for a disagreement the person did not see`
 - Environment: Real PostgreSQL, HTTP sign-in and worker gateway, and the phone's real client running in Node. SIMULATED: the lead's replies and the workers' results.
 - Known gaps: None.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/hosted-phone-1311.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 5 passed, 0 failed, 0 skipped; commit 7d1a03f768022bc1ac3bd14bf4558e5898411074
 
 <a id="mus-spec-13-1311f"></a>
 #### MUS-SPEC-13-1311F: A failed lead is said, and a lost answer never doubles a request
@@ -4380,7 +4380,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/server/tests/hosted-phone-1311.test.ts::a lead without credit is said on the phone, and sending the same words after a lost answer asks the lead once`
 - Environment: Real PostgreSQL, HTTP sign-in and worker gateway, and the phone's real client running in Node. SIMULATED: the lead's replies and the workers' results.
 - Known gaps: The memory of an unconfirmed message is lost when the app is closed.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/hosted-phone-1311.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 5 passed, 0 failed, 0 skipped; commit 7d1a03f768022bc1ac3bd14bf4558e5898411074
 
 <a id="mus-spec-13-1311g"></a>
 #### MUS-SPEC-13-1311G: An existing database is upgraded for phone sign-ins without a new schema version
@@ -4391,7 +4391,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/server/tests/hosted-phone-1311.test.ts::an existing database learns about phone sign-ins on start, keeps its tokens, and still opens on the version before`
 - Environment: Real SQLite file and real PostgreSQL.
 - Known gaps: The version before was not run; its insert statement was.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/hosted-phone-1311.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 5 passed, 0 failed, 0 skipped; commit 7d1a03f768022bc1ac3bd14bf4558e5898411074
 
 <a id="mus-spec-13-1311h"></a>
 #### MUS-SPEC-13-1311H: The phone shows the plan and only offers what the person may do
@@ -4402,7 +4402,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/mobile/tests/workspace-lead-1311.test.tsx::the plan shows what each ticket is, who does it and when, and is decided once by the people who may`
 - Environment: Jest with the phone client mocked.
 - Known gaps: None.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/mobile && npx jest --runInBand tests/workspace-lead-1311.test.tsx (macOS 27.2); exit 0; 5 passed, 0 failed, 0 skipped; commit 7d1a03f768022bc1ac3bd14bf4558e5898411074
 
 <a id="mus-spec-13-1311i"></a>
 #### MUS-SPEC-13-1311I: The phone follows the lead's answer without a pull to refresh
@@ -4413,7 +4413,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/mobile/tests/workspace-lead-1311.test.tsx::while the lead answers the phone says so and looks again, a failure is said, and a project without a lead shows none of it`
 - Environment: Jest with the phone client mocked.
 - Known gaps: None.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/mobile && npx jest --runInBand tests/workspace-lead-1311.test.tsx (macOS 27.2); exit 0; 5 passed, 0 failed, 0 skipped; commit 7d1a03f768022bc1ac3bd14bf4558e5898411074
 
 <a id="mus-spec-13-1311j"></a>
 #### MUS-SPEC-13-1311J: A refused action is not the end of access
@@ -4424,7 +4424,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/mobile/tests/workspace-lead-1311.test.tsx::a refusal keeps the person where they are and says why, and only a lost workspace ends the screen`
 - Environment: Jest with the phone client mocked.
 - Known gaps: None.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/mobile && npx jest --runInBand tests/workspace-lead-1311.test.tsx (macOS 27.2); exit 0; 5 passed, 0 failed, 0 skipped; commit 7d1a03f768022bc1ac3bd14bf4558e5898411074
 
 <a id="mus-spec-13-1311k"></a>
 #### MUS-SPEC-13-1311K: The phone's review names both values of a disagreement
@@ -4435,7 +4435,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/mobile/tests/workspace-lead-1311.test.tsx::a ticket others contradict shows both values and cannot be approved without a reason`
 - Environment: Jest with the phone client mocked.
 - Known gaps: None.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/mobile && npx jest --runInBand tests/workspace-lead-1311.test.tsx (macOS 27.2); exit 0; 5 passed, 0 failed, 0 skipped; commit 7d1a03f768022bc1ac3bd14bf4558e5898411074
 
 <a id="mus-spec-13-1311l"></a>
 #### MUS-SPEC-13-1311L: The phone app only imports what its build can bundle
@@ -4446,7 +4446,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/mobile/tests/shared-imports-1311.test.ts::the phone app imports nothing its bundler cannot reach`
 - Environment: Jest, reading files.
 - Known gaps: Imports built at run time are not seen.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/mobile && npx jest --runInBand tests/shared-imports-1311.test.ts (macOS 27.2); exit 0; 1 passed, 0 failed, 0 skipped; commit 7d1a03f768022bc1ac3bd14bf4558e5898411074
 
 <a id="mus-spec-13-1311m"></a>
 #### MUS-SPEC-13-1311M: The phone's keyboard does not cover what a person is typing
@@ -4457,7 +4457,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/mobile/tests/keyboard-1311.test.tsx::a screen gives up exactly the part the keyboard covers, and every screen uses the one wrapper that does it`
 - Environment: Jest.
 - Known gaps: The rule is tested, not the drawing. The workspace screen and the review note were seen above the keyboard on an Android emulator; the other screens, iOS and a real phone were not.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/mobile && npx jest --runInBand tests/keyboard-1311.test.tsx (macOS 27.2); exit 0; 1 passed, 0 failed, 0 skipped; commit 7d1a03f768022bc1ac3bd14bf4558e5898411074
 
 <a id="mus-spec-13-1311n"></a>
 #### MUS-SPEC-13-1311N: A ticket on the phone names the agent that did it
@@ -4468,7 +4468,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/mobile/tests/workspace-lead-1311.test.tsx::a ticket names the agent that did it, before and after, and does not guess when the account is not one it knows`
 - Environment: Jest with the phone client mocked.
 - Known gaps: A ticket a person owns shows no holder.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/mobile && npx jest --runInBand tests/workspace-lead-1311.test.tsx (macOS 27.2); exit 0; 5 passed, 0 failed, 0 skipped; commit 7d1a03f768022bc1ac3bd14bf4558e5898411074
 
 <a id="mus-spec-13-1311o"></a>
 #### MUS-SPEC-13-1311O: The desktop app shows a hosted review and sends the person to their browser to decide
@@ -4479,7 +4479,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/server/tests/hosted-desktop-1311.test.ts::the desktop app shows what waits for review and links to the ticket, but its sign-in cannot decide`
 - Environment: Real PostgreSQL, HTTP sign-in, browser approval of the app, and worker gateway; the app's real server client running in Node. SIMULATED: the lead's replies and the worker's result.
 - Known gaps: The packaged app opening the person's own browser was not exercised. The page opening the ticket from the link was checked by hand in a real browser at 1440 and 390 px, not by this test.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/hosted-desktop-1311.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 1 passed, 0 failed, 0 skipped; commit 7d1a03f768022bc1ac3bd14bf4558e5898411074
 
 <a id="mus-spec-13-1311p"></a>
 #### MUS-SPEC-13-1311P: The desktop's review card links to the ticket and offers nothing that cannot work there
@@ -4490,7 +4490,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/agent-app/tests/hosted-ticket-page-1310-dom.tsx::A hosted ticket opened in the desktop app offers the way to where it is decided, and no control that cannot work there`
 - Environment: The renderer component in a simulated DOM with fixed data.
 - Known gaps: None known.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && esbuild tests/hosted-ticket-page-1310-dom.tsx then MUSTER_DEVICE_PLATFORM=darwin node dist/tests/hosted-ticket-page-1310-dom/hosted-ticket-page-1310-dom.mjs (macOS 27.2); exit 0; 5 passed, 0 failed, 0 skipped; commit 7d1a03f768022bc1ac3bd14bf4558e5898411074
 
 <a id="mus-spec-13-1295a"></a>
 #### MUS-SPEC-13-1295A: A control that is off for a person's role has one plain sentence saying what is missing and who can help, and a control that is on has none
@@ -4545,7 +4545,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/agent-app/tests/welcome-checklist-dom.tsx::a project the page has not been told about yet is never shown as view-only: the role is read once more, then followed`
 - Environment: linkedom DOM, real React components, a fake server bridge.
 - Known gaps: The server still decides; 13-1295B covers its refusals.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && esbuild tests/welcome-checklist-dom.tsx then MUSTER_DEVICE_PLATFORM=darwin node dist/tests/welcome-checklist-dom/welcome-checklist-dom.mjs (macOS 27.2); exit 0; 5 passed, 0 failed, 0 skipped; commit 7d1a03f768022bc1ac3bd14bf4558e5898411074
 
 <a id="mus-spec-13-1296a"></a>
 #### MUS-SPEC-13-1296A: The first-run checklist is chosen by who the person is and keeps that choice
