@@ -3,7 +3,7 @@ import {hostedInvite,hostedWorkspaceOrigin} from './hosted-workspace';
 import type {MobileMethods,MobilePullReview} from './shared';
 import {keyPrefixOf} from '../../agent-app/src/shared/domains/project-team-protocol.ts';
 import {resolutionNote} from '../../agent-app/src/shared/run-result.ts';
-import {plainFinding,planRows,planSummary,type PlanRow} from '../../agent-app/src/renderer/leadPlan.ts';
+import {plainFinding,planRows,planSummary,type PlanRow} from '../../agent-app/src/shared/lead-plan.ts';
 
 const SESSION_KEY='muster.hostedAssistant.session.v1';
 export interface HostedAssistant {id:string;title:string;assistant?:true;status?:string;updatedAt?:string;model?:string;providerId?:string;folderId?:string;assistantAvatar?:string}

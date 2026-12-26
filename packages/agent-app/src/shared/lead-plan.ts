@@ -2,8 +2,8 @@
  * A plan from a project's lead, as the conversation shows it: which state it is in, and one row per ticket before and after a person applies it.
  * Pure, so it is unit tested. The rows before applying come from the operations the server holds, so what a person reads is what gets applied.
  */
-import type {CoordinatorOp, CoordinatorProposal, HostedCapacity, ProjectTaskView} from '../shared/domains/projects-protocol';
-import {currentEvidence} from '../shared/run-result.ts';
+import type {CoordinatorOp, CoordinatorProposal, HostedCapacity, ProjectTaskView} from './domains/projects-protocol';
+import {currentEvidence} from './run-result.ts';
 
 /**
  * writing: the lead is still typing it. cut: it stopped in the middle. waiting: complete, and the server has not listed it yet. old: complete, and the

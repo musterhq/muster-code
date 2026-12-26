@@ -343,6 +343,7 @@ Boundaries:
 | [MUS-SPEC-13-1311I](13-muster-server.md#mus-spec-13-1311i) | The phone follows the lead's answer without a pull to refresh. | [`while the lead answers the phone says so and looks again, a failure is said, and a project without a lead shows none of it`](../../../packages/mobile/tests/workspace-lead-1311.test.tsx) |
 | [MUS-SPEC-13-1311J](13-muster-server.md#mus-spec-13-1311j) | A refused action is not the end of access. | [`a refusal keeps the person where they are and says why, and only a lost workspace ends the screen`](../../../packages/mobile/tests/workspace-lead-1311.test.tsx) |
 | [MUS-SPEC-13-1311K](13-muster-server.md#mus-spec-13-1311k) | The phone's review names both values of a disagreement. | [`a ticket others contradict shows both values and cannot be approved without a reason`](../../../packages/mobile/tests/workspace-lead-1311.test.tsx) |
+| [MUS-SPEC-13-1311L](13-muster-server.md#mus-spec-13-1311l) | The phone app only imports what its build can bundle. | [`the phone app imports nothing its bundler cannot reach`](../../../packages/mobile/tests/shared-imports-1311.test.ts) |
 | [MUS-SPEC-13-1278B](13-muster-server.md#mus-spec-13-1278b) | When a worker claims, acknowledges, attaches a file to or completes a ticket, a person with the live events socket open hears a projectChanged for that ticket, with ids only. | [`a worker claiming, acknowledging, attaching to and completing a ticket pushes a projectChanged to a person on the live socket`](../../../packages/server/tests/worker-live-events-1278.test.ts) |
 | [MUS-SPEC-13-1258A](13-muster-server.md#mus-spec-13-1258a) | Settings › Server: an administrator can run a readiness check that reports runtime, storage, owner, HTTPS, audit log, tool rules, channels, workers and backups, each as ok, warn or fail with a plain sentence. | [`Readiness: an administrator gets one ok, warn or fail line for runtime, storage, owner, HTTPS, audit log, tool rules, channels, workers and backups`](../../../packages/server/tests/readiness-1258.test.ts) |
 | [MUS-SPEC-13-1258B](13-muster-server.md#mus-spec-13-1258b) | Members and viewers cannot run the readiness check. | [`Readiness: members and viewers are refused`](../../../packages/server/tests/readiness-1258.test.ts) |
@@ -4430,6 +4431,17 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/mobile/tests/workspace-lead-1311.test.tsx::a ticket others contradict shows both values and cannot be approved without a reason`
 - Environment: Jest with the phone client mocked.
 - Known gaps: None.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1311l"></a>
+#### MUS-SPEC-13-1311L: The phone app only imports what its build can bundle
+
+- Precondition: The phone app's source files.
+- Action: Resolve every relative import.
+- Expected result: Each one stays in the phone's package or the desktop app's shared folder, which are the folders its bundler watches.
+- Test: `packages/mobile/tests/shared-imports-1311.test.ts::the phone app imports nothing its bundler cannot reach`
+- Environment: Jest, reading files.
+- Known gaps: Imports built at run time are not seen.
 - Evidence: UNVERIFIED
 
 <a id="mus-spec-13-1295a"></a>
