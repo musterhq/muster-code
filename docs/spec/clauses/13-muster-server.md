@@ -4966,7 +4966,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/server/tests/hosted-routing-1450.test.ts::A cloud-only project never goes to an office computer: the office computer claims nothing and a cloud computer runs every ticket, its own and the office computer's`
 - Environment: Real RPC dispatch, the real worker gateway, two real worker processes and a throwaway PostgreSQL cluster.
 - Known gaps: The executor is the fake one.
-- Evidence: local; cd packages/server && PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/hosted-routing-1450.test.ts (throwaway PostgreSQL 14 cluster, two real worker processes, macOS 27.2); exit 0; 5 passed, 0 failed, 0 skipped; commit f58293de9c62da5e8fc95ed59a9afcdaa19b5a19
+- Evidence: local; node --experimental-transform-types --test tests/hosted-routing-1450.test.ts (macOS 27.2, real PostgreSQL 14, two real worker processes); exit 0; 5 passed, 0 failed, 0 skipped; commit 74f33d4d2cdd659d3c5f035e5c7df6caf6642e40
 
 <a id="mus-spec-13-1450d"></a>
 #### MUS-SPEC-13-1450D: A hybrid project prefers office computers: while one is online the cloud computer claims nothing, and once it stops the cloud computer takes over with a receipt that says it moved to the cloud because no office computer was online
@@ -4999,7 +4999,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/agent-app/tests/hosted-routing-1450-dom.tsx::Project settings offers Where work runs for a hosted project only to someone who may change it, and the dashboard says a local-only project is waiting for an office computer`
 - Environment: The renderer DOM suite (esbuild, linkedom), stubbed bridge.
 - Known gaps: Rendered with linkedom, not a real browser.
-- Evidence: local; cd packages/agent-app && esbuild tests/hosted-routing-1450-dom.tsx then MUSTER_DEVICE_PLATFORM=darwin node dist/tests/hosted-routing-1450-dom.mjs (macOS 27.2); exit 0; 2 passed, 0 failed, 0 skipped; commit f58293de9c62da5e8fc95ed59a9afcdaa19b5a19
+- Evidence: local; esbuild + node dist/tests/hosted-routing-1450-dom (linkedom); exit 0; 2 passed, 0 failed, 0 skipped; commit 74f33d4d2cdd659d3c5f035e5c7df6caf6642e40
 
 <a id="mus-spec-13-1450g"></a>
 #### MUS-SPEC-13-1450G: Settings › Server › Workers creates a worker as an office computer or a cloud computer and lists where each one runs
