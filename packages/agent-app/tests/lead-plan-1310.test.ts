@@ -1,7 +1,7 @@
 // The plan a project's lead writes, before anything is drawn (13-1310): which state it is in, what a person reads before applying, what it handed in, what comes next.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { handedIn, nextStep, planRows, planState, planSummary, planTickets } from '../src/renderer/leadPlan.ts';
+import { handedIn, nextStep, planRows, planState, planSummary, planTickets } from '../src/shared/lead-plan.ts';
 import { coordinatorBlockIndex, parseCoordinatorBlocks, type CoordinatorOp } from '../src/shared/domains/projects-protocol.ts';
 
 const ops: CoordinatorOp[] = [

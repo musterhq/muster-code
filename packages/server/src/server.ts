@@ -500,7 +500,9 @@ export class MusterServer {
       // Desktop and CLI sign-in: username + password → API token (no cookie). Same rate limits and audit as the web.
       const b = await this.jsonBody(req, MAX_AUTH_BODY);
       const { user } = await this.accounts.login(String(b.username ?? ''), String(b.password ?? ''), { ip: this.clientIp(req), userAgent: String(req.headers['user-agent'] ?? '') });
-      const { token, record } = await this.accounts.createToken(user, { name: String(b.name ?? 'desktop').slice(0, 80), ttl: typeof b.ttl === 'string' ? b.ttl : '90d' });
+      const { token, record } = await this.accounts.createToken(user, { name: String(b.name ?? 'desktop').slice(0, 80), ttl: typeof b.ttl === 'string' ? b.ttl : '90d',
+        // Typed here with the password, so it is the person: the same proof that opens a browser session.
+        ...(b.device === 'phone' ? { device: 'phone' as const } : {}) });
       return this.json(res, 200, { ok: true, token, expiresAt: record.expiresAt, user: publicUser(user) });
     }
     const inviteApi = /^\/api\/invites\/([A-Za-z0-9_-]{10,200})(\/accept)?$/.exec(path);

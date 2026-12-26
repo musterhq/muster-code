@@ -22,6 +22,8 @@ export interface SessionRecord {
 export interface ApiTokenRecord {
   id: string; userId: string; name: string; tokenHash: string; prefix: string; createdAt: string;
   expiresAt: string | null; lastUsedAt: string | null; revokedAt: string | null;
+  /** 'phone': made by its owner typing the password on a phone, so it stands for that person. Null for every token a program uses. */
+  device?: 'phone' | null;
 }
 export interface InviteRecord {
   id: string; tokenHash: string; role: OrgRole; createdBy: string; createdAt: string; expiresAt: string;

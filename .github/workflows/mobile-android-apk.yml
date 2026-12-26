@@ -11,6 +11,9 @@ on:
       - "packages/agent-app/src/shared/rich-block.ts"
       - "packages/agent-app/src/shared/rich-fence.ts"
       - "packages/agent-app/src/shared/inline-workflow.ts"
+      - "packages/agent-app/src/shared/lead-plan.ts"
+      - "packages/agent-app/src/shared/run-result.ts"
+      - "packages/agent-app/src/shared/domains/project-team-protocol.ts"
       - ".github/workflows/mobile-android-apk.yml"
       - "scripts/mobile-apk-ci-verify.mjs"
   workflow_dispatch:

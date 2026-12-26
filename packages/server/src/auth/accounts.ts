@@ -22,6 +22,8 @@ export class AuthError extends Error {
 }
 /** `worker` is a hosted execution worker (store/hosted-workers.ts): it is never produced by this class and only the worker gateway accepts it. */
 export interface Principal { user: UserRecord; via: 'session' | 'token' | 'worker'; session?: SessionRecord; token?: ApiTokenRecord; worker?: { id: string } }
+/** A person acting for themselves: a browser session, or a phone they signed in to with their password. Never a script's token, a worker or a run. */
+export const isPerson = (p: Principal): boolean => p.via === 'session' ? true : p.via === 'token' && p.token?.device === 'phone';
 export interface ClientInfo { ip?: string | null; userAgent?: string | null }
 export const isRole = (value: unknown): value is OrgRole => typeof value === 'string' && (ORG_ROLES as readonly string[]).includes(value);
 export const publicUser = (u: UserRecord) => ({ id: u.id, username: u.username, displayName: u.displayName, email: u.email, role: u.role, status: u.status, authProvider: u.authProvider, createdAt: u.createdAt, lastLoginAt: u.lastLoginAt });
@@ -199,18 +201,19 @@ export class Accounts extends EventEmitter {
     await this.audit.append({ actor: `user:${actor.id}`, action: 'auth.session.revoked', target: `user:${session.userId}` });
   }
 
-  async createToken(actor: UserRecord, input: { userId?: string; name?: string; ttl?: string }): Promise<{ token: string; record: ApiTokenRecord }> {
+  async createToken(actor: UserRecord, input: { userId?: string; name?: string; ttl?: string; device?: 'phone' }): Promise<{ token: string; record: ApiTokenRecord }> {
     const userId = input.userId ?? actor.id;
     if (userId !== actor.id && RANK[actor.role] < RANK.admin) throw new AuthError('Only admins can create tokens for other people.', 403);
+    if (input.device && userId !== actor.id) throw new AuthError('Only the person can sign in on their own phone.', 403);
     const owner = await this.store.userById(userId);
     if (!owner || owner.status !== 'active') throw new AuthError('No active user with that id.', 404);
     // A worker's service account acts only through its own revocable worker credential, never through a general API token.
     if (owner.authProvider === 'worker') throw new AuthError('Worker accounts cannot have API tokens. Create a worker credential instead.', 403);
     const token = newSecret('mst');
     const record: ApiTokenRecord = { id: newId(), userId, name: (input.name ?? 'token').slice(0, 80), tokenHash: hashSecret(token), prefix: token.slice(0, 12),
-      createdAt: this.iso(), expiresAt: input.ttl === 'never' ? null : this.iso(parseDuration(input.ttl, 90 * 86_400_000)), lastUsedAt: null, revokedAt: null };
+      createdAt: this.iso(), expiresAt: input.ttl === 'never' ? null : this.iso(parseDuration(input.ttl, 90 * 86_400_000)), lastUsedAt: null, revokedAt: null, device: input.device ?? null };
     await this.store.createToken(record);
-    await this.audit.append({ actor: `user:${actor.id}`, action: 'auth.token.created', target: `user:${userId}`, detail: { tokenId: record.id, name: record.name, expiresAt: record.expiresAt } });
+    await this.audit.append({ actor: `user:${actor.id}`, action: 'auth.token.created', target: `user:${userId}`, detail: { tokenId: record.id, name: record.name, expiresAt: record.expiresAt, ...(record.device ? { device: record.device } : {}) } });
     return { token, record };
   }
 

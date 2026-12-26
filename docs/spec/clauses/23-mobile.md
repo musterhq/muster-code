@@ -2629,7 +2629,7 @@ Boundaries:
 
 - Precondition: A person opens a workspace whose role is loading, absent, viewer, editor, then revoked.
 - Action: Load, open a review, refresh after the role changes, and decide after a 403.
-- Expected result: No composer or approve control appears until an editor or owner role is confirmed; revocation clears tickets, drafts and the open review and says access ended; a 403 never retries.
+- Expected result: No composer or approve control appears until an editor or owner role is confirmed; revocation clears tickets, drafts and the open review and says access ended; after a 403 the action is never retried, and access ends only when the workspace is gone from the person's own list.
 - Test: `packages/mobile/tests/hosted-workspaces.test.tsx::composer and review fail closed while the role is missing, read-only or revoked`
 - Environment: Local test harness with controlled inputs.
 - Known gaps: Live accounts and packaged releases require separate testing.

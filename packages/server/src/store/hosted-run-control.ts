@@ -1,7 +1,7 @@
 import type { Pool, PoolClient } from 'pg';
 import { LEGACY_STATUS, type ProjectTaskView, type RunControlResult } from '../../../agent-app/src/shared/domains/projects-protocol.ts';
 import { PolicyError } from '../policy.ts';
-import type { Principal } from '../auth/accounts.ts';
+import { isPerson, type Principal } from '../auth/accounts.ts';
 
 // Who may stop and start a project's work, what it cost against the budget, and the requests that arrived twice.
 //
@@ -88,7 +88,7 @@ export async function youOn(db: PoolClient, project: string, user: string): Prom
 
 export async function runControl(db: PoolClient, scope: Scope, principal: Principal, command: string, input: Input): Promise<RunControlResult> {
   const actor = principal.user.id;
-  if (principal.via !== 'session') throw new PolicyError('Starting and stopping work needs a person\'s session.', 403, 'forbidden');
+  if (!isPerson(principal)) throw new PolicyError('Starting and stopping work needs a person\'s session.', 403, 'forbidden');
   if (!await mayControl(db, scope[1], actor)) throw new PolicyError('Only the project owner or an administrator can pause, resume, cancel or restart work.', 403, 'forbidden');
   const allowed = ['projectId', 'requestId'];
   const extra = Object.keys(input).filter(k => !allowed.includes(k));

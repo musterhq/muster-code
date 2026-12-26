@@ -13,7 +13,7 @@ const user = (r: Row): UserRecord => ({ id: s(r.id), username: s(r.username), di
 const session = (r: Row): SessionRecord => ({ idHash: s(r.id_hash), userId: s(r.user_id), csrf: s(r.csrf), createdAt: s(r.created_at), expiresAt: s(r.expires_at),
   lastSeenAt: s(r.last_seen_at), ip: n(r.ip), userAgent: n(r.user_agent), revokedAt: n(r.revoked_at) });
 const token = (r: Row): ApiTokenRecord => ({ id: s(r.id), userId: s(r.user_id), name: s(r.name), tokenHash: s(r.token_hash), prefix: s(r.prefix), createdAt: s(r.created_at),
-  expiresAt: n(r.expires_at), lastUsedAt: n(r.last_used_at), revokedAt: n(r.revoked_at) });
+  expiresAt: n(r.expires_at), lastUsedAt: n(r.last_used_at), revokedAt: n(r.revoked_at), device: r.device === 'phone' ? 'phone' : null });
 const invite = (r: Row): InviteRecord => ({ id: s(r.id), tokenHash: s(r.token_hash), role: s(r.role) as InviteRecord['role'], createdBy: s(r.created_by), createdAt: s(r.created_at),
   expiresAt: s(r.expires_at), usedAt: n(r.used_at), usedBy: n(r.used_by), revokedAt: n(r.revoked_at), note: n(r.note), projectId: n(r.project_id), projectRole: n(r.project_role) as InviteRecord['projectRole'] });
 const agentInvite = (r: Row): AgentInviteRecord => ({ id: s(r.id), tokenHash: s(r.token_hash), projectId: s(r.project_id), agentName: s(r.agent_name), title: n(r.title), createdBy: s(r.created_by), createdAt: s(r.created_at), expiresAt: s(r.expires_at), usedAt: n(r.used_at), revokedAt: n(r.revoked_at), note: n(r.note) });
@@ -78,8 +78,8 @@ export abstract class SqlServerStore implements ServerStore {
   }
 
   async createToken(t: ApiTokenRecord) {
-    await this.run('INSERT INTO api_tokens (id,user_id,name,token_hash,prefix,created_at,expires_at,last_used_at,revoked_at) VALUES (?,?,?,?,?,?,?,?,?)',
-      t.id, t.userId, t.name, t.tokenHash, t.prefix, t.createdAt, t.expiresAt, t.lastUsedAt, t.revokedAt);
+    await this.run('INSERT INTO api_tokens (id,user_id,name,token_hash,prefix,created_at,expires_at,last_used_at,revoked_at,device) VALUES (?,?,?,?,?,?,?,?,?,?)',
+      t.id, t.userId, t.name, t.tokenHash, t.prefix, t.createdAt, t.expiresAt, t.lastUsedAt, t.revokedAt, t.device ?? null);
   }
   async tokenByHash(h: string) { const r = await this.get('SELECT * FROM api_tokens WHERE token_hash=?', h); return r ? token(r) : null; }
   async touchToken(id: string, at: string) { await this.run('UPDATE api_tokens SET last_used_at=? WHERE id=?', at, id); }

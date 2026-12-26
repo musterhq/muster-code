@@ -12,6 +12,10 @@ export const currentEvidence = (evidence: readonly string[]): string[] => eviden
 /** What goes on the ticket when a person asks for another attempt at a run that broke and adds nothing of their own. */
 export const RETRY_NOTE = 'The run did not finish. Try again.';
 
+/** What an approval says when other tickets report something else: this ticket's value stands, one line per value, with the person's reason. */
+export const resolutionNote = (conflicts: readonly {source: string; key: string; value: string}[], why: string): string =>
+  conflicts.map(c => `Resolution: ${c.source} | ${c.key} = ${c.value} because ${why.trim().replace(/\s+/g, ' ')}`).join('\n');
+
 const FAILED = /^(?:Execution (?:failed|refused):\s*(\S[\s\S]*)|(Aborted\.)\s*)$/;
 /** Why the run behind the current evidence did not finish, in the worker's own words and as a full sentence; null when it finished. */
 export function runFailure(evidence: readonly string[]): string | null {

@@ -159,7 +159,7 @@ test('team workspace calls use the existing server commands only',async()=>{
  expect(await teamPolicy()).toEqual({personalAgents:true,showModelControls:false,canManage:false});
  answers['server.teamPolicy.get']={personalAgents:true};
  expect(await teamPolicy()).toBeNull();
- const allowed=new Set(['server.me','server.projects.mine','server.teamPolicy.get','paperclip.snapshot','project.tasks.list','project.gov.task','project.gov.summary','project.team.settings','paperclip.task','project.tasks.decide','project.tasks.create','project.tasks.start']);
+ const allowed=new Set(['server.me','server.projects.mine','server.teamPolicy.get','paperclip.snapshot','project.tasks.list','project.gov.task','project.gov.summary','project.team.settings','paperclip.task','project.tasks.decide','project.work','project.tasks.create','project.tasks.start']);
  expect(seen.every(c=>allowed.has(c.command))).toBe(true);
  expect(seen.filter(c=>c.command==='project.tasks.decide')).toHaveLength(1);
  expect(JSON.stringify(seen)).not.toMatch(/expectedReview|pair|password/);

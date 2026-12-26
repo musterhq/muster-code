@@ -8,7 +8,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import type { TaskGovernanceView, WorkspaceTask } from '../../shared/domains/paperclip-protocol';
 import type { SecretProposal } from '../../shared/domains/project-governance-protocol';
 import { LIVENESS_LABEL, MONITOR_POLICY_LABEL, RUN_REASON_LABEL, STOP_LABEL, type MonitorPolicy, type StopMode, type TaskStageState } from '../../shared/domains/project-governance-protocol';
-import { RETRY_NOTE } from '../../shared/run-result.ts';
+import { resolutionNote, RETRY_NOTE } from '../../shared/run-result.ts';
 import { invoke } from '../bridge';
 import { agoLabel, exactTime } from '../relativeTime';
 import { closeSettings, notifyError, notifySuccess, selectChat } from '../store';
@@ -29,9 +29,8 @@ export function StageCard({ stage, taskId, projectId, hosted = false, onChanged 
   const mine = (stage.status === 'awaiting' || stage.status === 'escalated') && !stage.locked, disagree = stage.problem ? [] : stage.conflicts ?? [];
   const name = `${stage.kind === 'review' ? 'Review' : 'Approval'}${stage.stages > 1 || !hosted ? ` ${stage.stage + 1} of ${stage.stages}` : ''}`;
   const decide = async (decision: 'approve' | 'request_changes') => {
-    const why = note.trim().replace(/\s+/g, ' ');
     // Where tickets disagree, approving this one is a decision that its value stands, recorded per value with the reason.
-    const said = decision === 'approve' && disagree.length ? disagree.map(c => `Resolution: ${c.source} | ${c.key} = ${c.value} because ${why}`).join('\n')
+    const said = decision === 'approve' && disagree.length ? resolutionNote(disagree, note)
       : note.trim() || (stage.problem && decision === 'request_changes' ? RETRY_NOTE : '');
     setBusy(true);
     try { await invoke('project.tasks.decide', { projectId, id: taskId, decision, ...(said ? { note: said } : {}), ...(hosted && stage.reviewedRevision != null ? { revision: stage.reviewedRevision } : {}) }); notifySuccess(decision === 'approve' ? 'Approved.' : stage.problem ? 'Sent back to try again.' : 'Sent back with your note.'); setNote(''); onChanged(); }

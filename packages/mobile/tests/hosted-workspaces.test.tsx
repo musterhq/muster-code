@@ -138,9 +138,9 @@ test('composer and review fail closed while the role is missing, read-only or re
  expect(screen.queryByText('Resolve a supplier invoice')).toBeNull();
  listen.mockRestore();
  await live.unmount();
- // A 403 on the decision itself clears everything and never retries.
+ // A 403 on the decision, with the workspace gone from the person's list, clears everything and never retries.
  api.workspaces.mockResolvedValue([view('editor')]);
- api.decideWorkspaceReview.mockReset().mockRejectedValue(deny());
+ api.decideWorkspaceReview.mockReset().mockImplementation(async()=>{api.workspaces.mockResolvedValue([]);throw deny();});
  await render(<WorkspaceScreen projectId="p1"/>);
  await fireEvent.press(await screen.findByLabelText('Open Resolve a supplier invoice'));
  await fireEvent.press(await screen.findByRole('button',{name:'Approve'}));
@@ -155,13 +155,14 @@ test('composer and review fail closed while the role is missing, read-only or re
 
 test('a request refused with 403 ends access and an offline workspace keeps requests paused',async()=>{
  api.workspaces.mockResolvedValue([view('owner')]);
- api.createWorkspaceRequest.mockRejectedValueOnce(deny());
+ api.createWorkspaceRequest.mockImplementationOnce(async()=>{api.workspaces.mockResolvedValue([]);throw deny();});
  const a=await render(<WorkspaceScreen projectId="p1"/>);
  await fireEvent.changeText(await screen.findByLabelText('Describe the result you want'),'Do it');
  await fireEvent.press(screen.getByRole('button',{name:'Send request'}));
  expect(await screen.findByText(/access to this workspace has ended/)).toBeTruthy();
  expect(screen.queryByLabelText('Describe the result you want')).toBeNull();
  await a.unmount();
+ api.workspaces.mockResolvedValue([view('owner')]);
  api.workspaceTickets.mockRejectedValueOnce(new Error('offline'));
  await render(<WorkspaceScreen projectId="p1"/>);
  expect(await screen.findByText(/You’re offline/)).toBeTruthy();

@@ -35,6 +35,8 @@ export class PostgresServerStore extends SqlServerStore {
             ALTER TABLE invites ADD COLUMN IF NOT EXISTS project_id TEXT, ADD COLUMN IF NOT EXISTS project_role TEXT;`);
           await client.query(markMigrated);
         }
+        // Not a new schema version: an older server ignores this column, so going back to one still works. Looked up first, so a normal start takes no table lock.
+        if (!(await client.query("SELECT 1 FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='api_tokens' AND column_name='device'")).rowCount) await client.query('ALTER TABLE api_tokens ADD COLUMN IF NOT EXISTS device TEXT');
         await client.query(seedTeamPolicy);
         await client.query(taskSchema);
         await client.query('CREATE INDEX IF NOT EXISTS chat_owners_user ON chat_owners(user_id)');

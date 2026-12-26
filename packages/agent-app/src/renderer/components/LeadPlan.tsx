@@ -4,7 +4,7 @@ import {parseCoordinatorBlocks, type CoordinatorOp, type CoordinatorProposal, ty
 import {plural} from '../../shared/wording.ts';
 import {invoke} from '../bridge';
 import {openHub} from '../hubStore';
-import {handedIn, nextStep, planRows, planState, planSummary, planTickets, type PlanState} from '../leadPlan';
+import {handedIn, nextStep, planRows, planState, planSummary, planTickets, type PlanState} from '../../shared/lead-plan';
 import {openProject} from '../projectFocus';
 import {useProjectWork} from '../projectWork';
 import {agoLabel} from '../relativeTime.ts';
