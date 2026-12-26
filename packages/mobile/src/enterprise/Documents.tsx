@@ -7,13 +7,14 @@ import {randomUUID} from 'expo-crypto';
 import {shareAsync} from 'expo-sharing';
 import {Button} from '../components/Button';
 import {useTheme} from '../theme';
-import type {EnterpriseSession, Row, Space} from './session';
+import type {EnterpriseSession, ExportFormat, Row, Space} from './session';
 import {Choice, useStyles} from './ui';
 
 export type Reference = {id: string; title: string; format?: string; doctype?: string};
 type Preview = Awaited<ReturnType<EnterpriseSession['preview']>>;
 const formats = {
   pdf: 'application/pdf',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
   xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
 };
@@ -23,12 +24,29 @@ export function cleanInterruptedExports() {
     for (const entry of Paths.cache.list()) {
       if (
         entry instanceof File &&
-        /^muster-export-[a-f0-9-]{36}-[a-z0-9_-]+\.(pdf|xlsx|docx)$/i.test(entry.name)
+        /^muster-export-[a-f0-9-]{36}-[a-z0-9_-]+\.(pdf|xlsx|docx|pptx)$/i.test(entry.name)
       )
         entry.delete();
     }
   } catch {
     /* Cache storage can be unavailable until the device is unlocked. */
+  }
+}
+
+export async function shareExport(
+  result: {data: string; filename: string},
+  format: ExportFormat,
+  title: string,
+  current: () => boolean,
+) {
+  if (!current()) return;
+  const file = new File(Paths.cache, 'muster-export-' + randomUUID() + '-' + result.filename);
+  file.create();
+  try {
+    await file.write(result.data, {encoding: 'base64'});
+    if (current()) await shareAsync(file.uri, {mimeType: formats[format], dialogTitle: 'Export ' + title});
+  } finally {
+    file.delete();
   }
 }
 
@@ -228,15 +246,7 @@ export function DocumentPane({
     try {
       const result = await session.exportFile(space.id, item.id, format);
       if (current !== generation.current) return;
-      const file = new File(Paths.cache, 'muster-export-' + randomUUID() + '-' + result.filename);
-      file.create();
-      try {
-        await file.write(result.data, {encoding: 'base64'});
-        if (current === generation.current)
-          await shareAsync(file.uri, {mimeType: formats[format], dialogTitle: 'Export ' + data.title});
-      } finally {
-        file.delete();
-      }
+      await shareExport(result, format, data.title, () => current === generation.current);
     } catch {
       if (current === generation.current) {
         setData(undefined);
@@ -265,37 +275,49 @@ export function DocumentPane({
             <Text style={s.sub}>
               {[data.subtitle, data.status, data.updated].filter(Boolean).join(' · ')}
             </Text>
-            {item.doctype==='Daily brief' ? <View style={{gap:8}}>
-              {!data.values.length && <Text style={s.sub}>Nothing to follow up</Text>}
-              {data.values.map(([kind,id,title,date,status])=>space.record_types.includes(kind)?
-                <Choice key={kind+id} icon="file" title={title} hint={[kind,id,status,date.slice(0,10)].filter(Boolean).join(' · ')}
-                  open={()=>open({id,title,doctype:kind})} />:null)}
-            </View> : <ScrollView horizontal style={{backgroundColor: c.surface, borderRadius: 16}}>
-              <View>
-                {[data.columns, ...data.values.slice(page * perPage, (page + 1) * perPage)].map(
-                  (row, index) => (
-                    <View
-                      key={index}
-                      style={{
-                        flexDirection: 'row',
-                        backgroundColor: index === 0 ? c.accentTint : index % 2 ? c.surface : c.raised,
-                      }}
-                    >
-                      {row.map((cell, col) => (
-                        <Text
-                          key={col}
-                          selectable
-                          style={[index === 0 ? s.heading : s.body, {width: 160, padding: 12}]}
-                        >
-                          {cell}
-                        </Text>
-                      ))}
-                    </View>
-                  ),
+            {item.doctype === 'Daily brief' ? (
+              <View style={{gap: 8}}>
+                {!data.values.length && <Text style={s.sub}>Nothing to follow up</Text>}
+                {data.values.map(([kind, id, title, date, status]) =>
+                  space.record_types.includes(kind) ? (
+                    <Choice
+                      key={kind + id}
+                      icon="file"
+                      title={title}
+                      hint={[kind, id, status, date.slice(0, 10)].filter(Boolean).join(' · ')}
+                      open={() => open({id, title, doctype: kind})}
+                    />
+                  ) : null,
                 )}
               </View>
-            </ScrollView>}
-            {item.doctype!=='Daily brief' && data.values.length > perPage ? (
+            ) : (
+              <ScrollView horizontal style={{backgroundColor: c.surface, borderRadius: 16}}>
+                <View>
+                  {[data.columns, ...data.values.slice(page * perPage, (page + 1) * perPage)].map(
+                    (row, index) => (
+                      <View
+                        key={index}
+                        style={{
+                          flexDirection: 'row',
+                          backgroundColor: index === 0 ? c.accentTint : index % 2 ? c.surface : c.raised,
+                        }}
+                      >
+                        {row.map((cell, col) => (
+                          <Text
+                            key={col}
+                            selectable
+                            style={[index === 0 ? s.heading : s.body, {width: 160, padding: 12}]}
+                          >
+                            {cell}
+                          </Text>
+                        ))}
+                      </View>
+                    ),
+                  )}
+                </View>
+              </ScrollView>
+            )}
+            {item.doctype !== 'Daily brief' && data.values.length > perPage ? (
               <View style={s.row}>
                 <Button small label="Previous" disabled={page === 0} onPress={() => setPage(page - 1)} />
                 <Text style={s.sub}>
@@ -308,6 +330,15 @@ export function DocumentPane({
                   onPress={() => setPage(page + 1)}
                 />
               </View>
+            ) : null}
+            {space.drawings && item.doctype && item.doctype !== 'Daily brief' ? (
+              <DrawingFiles
+                key={JSON.stringify([space.id, item.doctype, item.id])}
+                session={session}
+                workspace={space.id}
+                doctype={item.doctype}
+                id={item.id}
+              />
             ) : null}
             {data.footer ? <Text style={s.sub}>{data.footer}</Text> : null}
             {!item.doctype ? (
@@ -352,5 +383,85 @@ export function DocumentPane({
         {body}
       </SafeAreaView>
     </Modal>
+  );
+}
+
+function DrawingFiles({
+  workspace,
+  session,
+  doctype,
+  id,
+}: {
+  workspace: string;
+  session: EnterpriseSession;
+  doctype: string;
+  id: string;
+}) {
+  const s = useStyles();
+  const [files, setFiles] = useState<Row[]>([]),
+    [error, setError] = useState(false),
+    [busy, setBusy] = useState('');
+  const generation = useRef(0),
+    preview = useRef<File | undefined>(undefined);
+  useLayoutEffect(() => {
+    const current = ++generation.current;
+    void session.rows('attachments', workspace, {doctype, record: id}).then(
+      (rows) => {
+        if (current === generation.current) setFiles(rows);
+      },
+      () => {
+        if (current === generation.current) setError(true);
+      },
+    );
+    return () => {
+      generation.current++;
+      preview.current?.delete();
+      preview.current = undefined;
+    };
+  }, [workspace, session, doctype, id]);
+  async function open(row: Row) {
+    if (busy) return;
+    setBusy(row.id);
+    setError(false);
+    const current = generation.current;
+    let file: File | undefined;
+    try {
+      const result = await session.drawing(workspace, doctype, id, row.id);
+      if (current !== generation.current) return;
+      file = new File(Paths.cache, 'muster-export-' + randomUUID() + '-' + result.filename);
+      file.create();
+      await file.write(result.data, {encoding: 'base64'});
+      if (current !== generation.current) return;
+      await file.preview({mimeType: formats.pdf, title: row.title});
+      if (current !== generation.current) return;
+      // Android returns as soon as it hands off the URI. Retain it only while this record is open.
+      preview.current?.delete();
+      preview.current = file;
+      file = undefined;
+    } catch {
+      if (current === generation.current) setError(true);
+    } finally {
+      file?.delete();
+      if (current === generation.current) setBusy('');
+    }
+  }
+  return (
+    <>
+      {files.length ? <Text style={s.heading}>PDF attachments</Text> : null}
+      {files.map((row) => (
+        <Button
+          key={row.id}
+          label={'Open ' + row.title}
+          icon="file"
+          kind="tint"
+          busy={busy === row.id}
+          disabled={!!busy}
+          onPress={() => void open(row)}
+        />
+      ))}
+      {error ? (
+        <Text style={s.error}>Can’t open the attached PDF. Check your access and PDF viewer.</Text>
+      ) : null}
+    </>
   );
 }

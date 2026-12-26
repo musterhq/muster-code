@@ -1,0 +1,7 @@
+{
+  "name": "muster-enterprise",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Site-local PowerPoint document renderer",
+  "dependencies": {"pptxgenjs": "4.0.1"}
+}

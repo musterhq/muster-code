@@ -71,7 +71,7 @@ def workspaces(user):
                           fields=["name", "enabled", "agent_avatar","agent_description","allow_annotations","workspace_title", "private_notes", "team_messages",
                                   "allow_orders", "erp_project", "user_group", "allow_learning", "reviewer_group",
                                   "industry", "erp_company", "allow_agent", "order_skill", "agent_name",
-                                  "allow_github","github_repository","allow_autodesk","autodesk_project","autodesk_folder","allow_documents", "allow_records", "record_kinds", "allow_routines", "allow_gmail", "allow_drive", "agent_profile", "agent_instructions", "daily_budget", "recall_lessons"],
+                                  "allow_browser","browser_hosts","allow_drawings","allow_drafts","allow_inbox","allow_github","github_repository","allow_autodesk","autodesk_project","autodesk_folder","allow_documents", "allow_records", "record_kinds", "allow_routines", "allow_gmail", "allow_drive", "agent_profile", "agent_instructions", "daily_budget", "recall_lessons"],
                           order_by="workspace_title asc")
     return policy.effective(user, rows, settings(), groups)
 
@@ -97,9 +97,9 @@ def home():
     return dict(site_id=site.site_id, name=site.organisation_name, user=user, workspaces=[
         dict(id=row.name, name=row.workspace_title, private=bool(row.private_notes),
              team=bool(row.team_messages), orders=can_read_orders(row), industry=row.industry,
-             agent=agent_available(row), documents=bool(row.allow_documents and can_read_orders(row)),
+             browser=bool(row.allowed_hosts),browser_hosts=row.allowed_hosts,drawings=row.allow_drawings, drafts=row.allow_drafts, inbox=row.allow_inbox, agent=agent_available(row), documents=bool(row.allow_documents and can_read_orders(row)),
              records=bool(types := panels.allowed(row)), record_types=types,
-             agent_name=row.agent_name or "Mira", agent_avatar=row.agent_avatar or "spark",
+             agent_name=row.agent_name or "Mira", agent_avatar=row.agent_avatar or "robot",
              agent_description=row.agent_description if row.allow_agent else "", annotations=bool(row.allow_annotations and can_read_orders(row)), model=row.agent_profile if site.show_model and row.allow_agent else "",
              gmail=row.allow_gmail, drive=row.allow_drive, github=row.allow_github, autodesk=row.allow_autodesk, learning=bool(row.allow_learning), reviewer=bool(row.reviewer))
         for row in workspaces(user)
@@ -109,7 +109,9 @@ def home():
 def access(workspace, visibility):
     site, user = member()
     row = next((w for w in workspaces(user) if w.name == workspace), None)
-    if not row or visibility not in ("Private", "Team", "Orders", "Agent", "Learning", "Connections"):
+    if not row or visibility not in ("Private", "Team", "Orders", "Agent", "Learning", "Connections","Drafts","Inbox","Drawings"):
+        deny()
+    if visibility in ("Drafts","Inbox","Drawings") and not getattr(row,"allow_"+visibility.lower()):
         deny()
     if visibility == "Agent" and not agent_available(row):
         deny()
@@ -319,7 +321,7 @@ def check_access(workspace: str, employee: str):
         if not row:
             return []
         return [label for label, allowed in (
-            ("GitHub",row.allow_github),("Autodesk Docs",row.allow_autodesk),("Gmail", row.allow_gmail), ("Google Drive", row.allow_drive), ("Annotations", row.allow_annotations and can_read_orders(row)), ("Live records", bool(panels.allowed(row))), ("Documents", row.allow_documents and can_read_orders(row)),
+            ("GitHub",row.allow_github),("Autodesk Docs",row.allow_autodesk),("Gmail", row.allow_gmail), ("Google Drive", row.allow_drive), ("Browser", bool(row.allowed_hosts)), ("Drawings",row.allow_drawings),("Inbox",row.allow_inbox),("Private drafts",row.allow_drafts),("Annotations", row.allow_annotations and can_read_orders(row)), ("Live records", bool(panels.allowed(row))), ("Documents", row.allow_documents and can_read_orders(row)),
             ("Team chat", row.team_messages), ("Private notes", row.private_notes),
             ("Purchase orders", can_read_orders(row)), ("Agent chat", agent_available(row)),
             ("Workspace memory", row.allow_learning), ("Independent review", row.reviewer),
@@ -404,9 +406,9 @@ def prepare(workspace: str, order: str, kind: str):
 
 
 @frappe.whitelist(methods=["POST"])
-def document(workspace: str, document: str, format: str = "preview"):
+def document(workspace: str, document: str, format: str = "preview", edits: str=""):
     from muster_enterprise import documents
-    return documents.document(workspace, document, format)
+    return documents.document(workspace, document, format, edits)
 
 
 @frappe.whitelist(methods=["GET", "POST"])
@@ -456,3 +458,57 @@ def record_types():
         return []
     return ["Daily brief"] + [dt for dt in sorted(panels.KINDS)
                              if dt=="Project" or frappe.get_meta(dt).has_field("project")]
+
+
+@frappe.whitelist(methods=["POST"])
+def attachments(workspace: str, doctype: str, record: str):
+    from muster_enterprise import drawings
+    return drawings.files(workspace,doctype,record)
+
+
+@frappe.whitelist(methods=["POST"])
+def drawing(workspace: str, doctype: str, record: str, attachment: str, page: str="1", geometry: str|None=None):
+    from muster_enterprise import drawings
+    return drawings.read(workspace,doctype,record,attachment,page,geometry)
+
+
+@frappe.whitelist(methods=["POST"])
+def listDrafts(workspace: str):
+    from muster_enterprise import drafts
+    return drafts.list_drafts(workspace)
+
+
+@frappe.whitelist(methods=["POST"])
+def saveDraft(workspace: str, kind: str, title: str, recipient: str="", body: str="", remarks: str="", draft: str="", base: str=""):
+    from muster_enterprise import drafts
+    return drafts.save(workspace,kind,title,recipient,body,remarks,draft,base)
+
+
+@frappe.whitelist(methods=["POST"])
+def loadDraft(workspace: str,draft: str,revision: str=""):
+    from muster_enterprise import drafts
+    return drafts.load(workspace,draft,revision)
+
+
+@frappe.whitelist(methods=["POST"])
+def draftHistory(workspace: str,draft: str):
+    from muster_enterprise import drafts
+    return drafts.history(workspace,draft)
+
+
+@frappe.whitelist(methods=["POST"])
+def exportDraft(workspace: str,draft: str,revision: str,format: str):
+    from muster_enterprise import office
+    return office.export(workspace,draft,revision,format)
+
+
+@frappe.whitelist(methods=["POST"])
+def inbox(workspace: str):
+    from muster_enterprise.inbox import list_items
+    return list_items(workspace)
+
+
+@frappe.whitelist(methods=["POST"])
+def mark(workspace: str,item: str,read: str):
+    from muster_enterprise.inbox import mark as change
+    return change(workspace,item,read)

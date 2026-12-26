@@ -35,11 +35,11 @@
       "fieldtype": "Select",
       "label": "Document Format",
       "reqd": 1,
-      "options": "pdf\nxlsx\ndocx"
+      "options": "pdf\nxlsx\ndocx\npptx"
     }
   ],
   "permissions": [],
-  "modified": "2026-12-26 15:00:00.000000",
+  "modified": "2026-12-26 16:30:00.000000",
   "autoname": "hash",
   "field_order": [
     "workspace",

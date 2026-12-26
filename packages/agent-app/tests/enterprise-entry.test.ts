@@ -307,3 +307,39 @@ test('a private cell note uses the current document and never sends an owner ove
   assert.equal(answer.rows[0].privateField, undefined);
   await assert.rejects(session.call('annotate', { ...args, body: 'x'.repeat(1001) }));
 });
+
+// Spec: MUS-SPEC-13-1111A (docs/spec/clauses/13-muster-server.md#mus-spec-13-1111a)
+test('a plan requires permitted PDF bytes and a measured valid footprint', async()=>{
+  const {execFileSync}=await import('node:child_process');
+  const {fileURLToPath}=await import('node:url');
+  execFileSync(process.platform==='win32'?'python':'python3',['-B',fileURLToPath(new URL('../../../integrations/frappe/muster_enterprise/tests/drawings.py',import.meta.url))]);
+});
+
+// Spec: MUS-SPEC-13-1111B (docs/spec/clauses/13-muster-server.md#mus-spec-13-1111b)
+test('a private draft editor sends revisions without taking ownership from the client',async()=>{
+  let n=0;
+  const session=new ManagedSession(async(url,init)=>{
+    if(url.endsWith('.discover'))return {message:{version:1,site_id:'a',client_id:'desktop'}};
+    if(url.endsWith('.get_token'))return {access_token:'fixture'};
+    if(url.endsWith('.home'))return {message:{site_id:'a',user:'buyer',workspaces:[{id:'w',name:'Site',drafts:true}]}};
+    const data=JSON.parse(String(init.body));
+    assert.equal(data.owner,undefined);
+    if(n++)assert.equal(data.base,'v1');
+    return {message:{site_id:'a',rows:[{...data,id:'D',base:'v'+n}]}};
+  });
+  const start=await session.begin('site.example');
+  const home=await session.finish(new URL(start.url).searchParams.get('state')!,'test');
+  assert.equal(home.workspaces[0].drafts,true);
+  const params={workspace:'w',kind:'letter',title:'Delivery',body:'a'.repeat(25000),owner:'another'};
+  const [saved]=(await session.call('saveDraft',params)).rows;
+  assert.equal(saved.body.length,25000);
+  assert.equal((await session.call('saveDraft',{...params,draft:saved.id,base:saved.base})).rows[0].base,'v2');
+  await assert.rejects(session.call('saveDraft',{...params,body:'a'.repeat(50001)}));
+});
+
+// Spec: MUS-SPEC-13-1111C (docs/spec/clauses/13-muster-server.md#mus-spec-13-1111c)
+test('employee inbox drops revoked records and sends no message contents with wake events',async()=>{
+  const {execFileSync}=await import('node:child_process');
+  const {fileURLToPath}=await import('node:url');
+  execFileSync(process.platform==='win32'?'python':'python3',['-B',fileURLToPath(new URL('../../../integrations/frappe/muster_enterprise/tests/inbox.py',import.meta.url))]);
+});

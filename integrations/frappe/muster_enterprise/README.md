@@ -116,3 +116,21 @@ Save the change in Desk. The next request checks the saved site and workspace se
 In **Agents & memory**, select Review only to keep decisions in Frappe without publishing new data, Publish approved lessons to index without recall, or Publish and recall approved lessons to permit retrieval. A workspace also needs a reviewer group and explicit recall enabled. The Test connection button checks an authenticated request. Configuration for a protected endpoint and service key stays with the site operator. The optional site configuration map `muster_hindsight_profiles` maps approved destination names to objects with `url` and `key`. Never point two independent tenants at one credential. After publication history exists, migrating to another destination is an operator action.
 
 See [GitHub and Autodesk Docs](PROVIDERS.md) for scoped repositories and drawing folders. Provider setup, permissions in the external service, an assigned resource and individual consent are separate requirements. An employee's display preferences cannot grant any of them.
+
+## Working drafts and office tools
+
+Install the JavaScript document dependencies with `npm ci --omit=dev --ignore-scripts` in this app's root. Make Node and LibreOffice available to workers or configure absolute operator-owned executables in `muster_node_path` and `muster_soffice_path`. Build the Frappe assets for this app and restart web and queue workers. LibreOffice runs with a unique temporary profile for each conversion. Only application-generated documents are passed to it. No customer Office uploads or macros are executed.
+
+Grant private drafts in both Muster Settings and Muster Workspace. An employee can start a letter, report, meeting record, unsent email, workbook or presentation. Saving appends a revision. Restoring a previous version creates another revision. A stale editor must reopen or save a copy. Private remarks never appear in the exported document. The phone supports text editing and export. Spreadsheet and presentation editing is desktop-only.
+
+The purchase-order view supports what-if quantity changes and preserves the source amount. The workbook compares original and revised values with formulas, holding the original adjustments fixed. Changes made to this working copy affect its Excel download only. They do not issue, submit, approve or modify an ERP transaction. Word and PowerPoint print previews use the locally installed converter. PDF, Word, Excel and presentation annotations are private to the signed-in employee and the exact source revision.
+
+## Drawings
+
+Enable live records and drawing access at the site and workspace. Open an approved record with a directly attached, downloadable local PDF (up to 9 MiB). Choose **Open 3D workspace**, mark two endpoints of a known length, enter that length in metres and trace a closed outline. Give each part a name and measured or assumed height, then save. Only an employee's own geometry, page, calibration and version reference are stored. Changing the source content results in a different version. An exported OBJ uses metres with Y up. Area values are sums of traced polygons, not union areas or surveyed quantities. Verify the current revision and scale before using this information. The viewer does not infer structural details or approved quantities from a PDF.
+
+## Approved websites and inbox
+
+Enable the managed browser and list one exact HTTPS hostname per line in both site and workspace settings. Only their intersection is reachable. Approve required asset and identity provider hosts separately. The work pane uses a temporary, isolated browser profile. Leaving the pane, losing permission or signing out disposes the session. The desktop keeps the conversation in place while opening a site. A controlled HTTP loopback test site requires an explicit port.
+
+Enable the inbox at both levels. Assigned Frappe notifications, linked tasks and eligible private agent responses are fetched as the employee, and rechecked when read status changes. Only the read receipt is stored separately. The Frappe hook emits a targeted invalidation after commit without content. Clients refresh on focus, manually and on an interval while active. This does not wake a sleeping device or send external notifications.

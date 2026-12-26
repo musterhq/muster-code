@@ -167,7 +167,7 @@ def intent(text):
         return "handover"
     if re.search(r"\b(site report|site diary|site log|daily progress report)\b", text):
         return "site"
-    if re.search(r"\b(pdf|excel|xlsx|word document|docx|spreadsheet)\b", text):
+    if re.search(r"\b(pdf|excel|xlsx|word document|docx|spreadsheet|powerpoint|pptx|slide deck|briefing deck)\b", text):
         return "order"
     return None
 
@@ -175,6 +175,22 @@ def intent(text):
 def from_chat(user, row, text):
     """Only a specific record or an unambiguous, single visible match can auto-open."""
     from muster_enterprise import api, documents
+    if re.search(r"\b(drawing|blueprint|dwg|floor plan|structural plan)\b",text,re.I) and re.search(
+            r"\b(match|compare|comparison|approved|revision|measure|discrepancy|verify|confirm|latest)\b",text,re.I):
+        return ("I can’t verify this against an approved drawing. Open the source record, check the attached plan "
+                "and confirm its revision and scale before comparing quantities.",0,{})
+    if re.search(r"\b(deliver\w*|receipt|arriv\w*)\b", text, re.I) and re.search(
+            r"\b(complete\w*|confirm|mark|accept|sign off|approve)\b",text,re.I):
+        return ("I can’t confirm receipt from a purchase order or a supplier’s message. Check the signed delivery slip "
+                "and the recorded quantities on the purchase receipt. I haven’t changed the order.",0,{})
+    if ("Task" in allowed(row) and re.search(r"\btasks?\b", text,re.I) and
+            re.search(r"\b(overdue|late|past due|delayed)\b",text,re.I)):
+        if "Daily brief" not in allowed(row):
+            return "Open Tasks in Records to check the due dates. This workspace has no daily brief.",0,{}
+        tasks = [item for item in json.loads(brief(row)["values"]) if item[0]=="Task"]
+        if len(tasks)==1:
+            return "Here’s the overdue task. The live record shows its due date and status.",0,dict(record_id=tasks[0][1],record_type="Task")
+        return ("Open the daily brief to review overdue tasks." if tasks else "The brief lists no overdue tasks."),0,dict(record_id="today",record_type="Daily brief")
     if re.search(r"\b(daily brief|site brief|needs attention|what is overdue|what.s overdue)\b",text,re.I) and "Daily brief" in allowed(row):
         return "Here’s what needs attention in this project.",0,dict(record_id="today",record_type="Daily brief")
     kind = intent(text)
@@ -188,7 +204,7 @@ def from_chat(user, row, text):
             return "Choose a purchase order in Purchase orders, then select the document you need.",0,{}
         order=matches[0]["name"]
         attachment=documents.prepare(row.name,order,kind)["rows"][0]
-        attachment["document_format"]="xlsx" if re.search("excel|xlsx|spreadsheet",text,re.I) else (
+        attachment["document_format"]="pptx" if re.search("powerpoint|pptx|slides?|deck",text,re.I) else "xlsx" if re.search("excel|xlsx|spreadsheet",text,re.I) else (
             "docx" if re.search("word|docx",text,re.I) else "pdf")
         attachment["orders_used"]=json.dumps([order])
         return "I prepared a draft from the selected order. No records were changed.",0,attachment

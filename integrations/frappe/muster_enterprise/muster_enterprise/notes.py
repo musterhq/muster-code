@@ -7,7 +7,7 @@ import frappe
 from muster_enterprise import api, documents
 
 DOCTYPE = "Muster Annotation"
-ANCHOR = re.compile(r"Document|(?:Page|Row) [1-9][0-9]{0,6}|Cell [A-Z]{1,3}[1-9][0-9]{0,6}")
+ANCHOR = re.compile(r"Document|(?:Page|Row|Slide) [1-9][0-9]{0,6}|Cell [A-Z]{1,3}[1-9][0-9]{0,6}")
 
 
 def _scope(workspace, document):
@@ -40,7 +40,7 @@ def annotations(workspace, document):
 
 def annotate(workspace, document, anchor, body, format):
     site_id, scope = _scope(workspace, document)
-    if (format not in ("pdf", "xlsx", "docx") or not isinstance(anchor, str) or not ANCHOR.fullmatch(anchor)
+    if (format not in ("pdf", "xlsx", "docx", "pptx") or not isinstance(anchor, str) or not ANCHOR.fullmatch(anchor)
             or not isinstance(body, str) or not body.strip() or len(body) > 1000 or "\x00" in body):
         frappe.throw("Choose a document location and write a note of up to 1,000 characters.", frappe.PermissionError)
     # Frappe assigns the owner from the authenticated session. No content or

@@ -5,7 +5,7 @@ import type { Result } from '../main/enterprise/session';
 type Props = {
   workspace: string;
   id: string;
-  format: 'pdf' | 'xlsx' | 'docx';
+  format: 'pdf' | 'xlsx' | 'docx' | 'pptx';
   page: number;
   count: number;
   columns: string[];
@@ -13,7 +13,7 @@ type Props = {
   choose: (anchor: string) => void;
   close: () => void;
 };
-const labels = { pdf: 'PDF', xlsx: 'Excel', docx: 'Word' };
+const labels = { pdf: 'PDF', xlsx: 'Excel', docx: 'Word', pptx: 'PowerPoint' };
 
 export function Annotations({ workspace, id, format, page, count, columns, anchor, choose, close }: Props) {
   const [notes, setNotes] = useState<Result['rows']>([]);
@@ -92,8 +92,8 @@ export function Annotations({ workspace, id, format, page, count, columns, ancho
         <div className="annotation-controls">
           <select aria-label="Attach to" value={row} onChange={(e) => choose(e.target.value)}>
             <option value="Document">Document</option>
-            {format === 'pdf'
-              ? page > 0 && <option>{'Page ' + page}</option>
+            {format === 'pdf' || format === 'pptx'
+              ? page > 0 && <option>{(format === 'pptx' ? 'Slide ' : 'Page ') + page}</option>
               : Array.from({ length: count }, (_, i) => (
                   <option key={i}>{'Row ' + (i + (format === 'xlsx' ? 5 : 1))}</option>
                 ))}

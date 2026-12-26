@@ -16,6 +16,9 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-13-1111C](13-muster-server.md#mus-spec-13-1111c) | The inbox shows only eligible live entries and independent read state. | [`employee inbox drops revoked records and sends no message contents with wake events`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
+| [MUS-SPEC-13-1111B](13-muster-server.md#mus-spec-13-1111b) | Only server identity is trusted and overlong bodies are rejected. | [`a private draft editor sends revisions without taking ownership from the client`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
+| [MUS-SPEC-13-1111A](13-muster-server.md#mus-spec-13-1111a) | Wrong files and invalid traces are rejected. | [`a plan requires permitted PDF bytes and a measured valid footprint`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
 | [MUS-SPEC-13-1110C](13-muster-server.md#mus-spec-13-1110c) | Only the scoped request is sent and unexpected response fields are stripped. | [`a private cell note uses the current document and never sends an owner override`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
 | [MUS-SPEC-13-1110A](13-muster-server.md#mus-spec-13-1110a) | Only the approved resource and current employee can be used. | [`design files and code search use the signed-in grant and the exact assigned resource`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
 | [MUS-SPEC-13-1107A](13-muster-server.md#mus-spec-13-1107a) | Only a supported format from the currently authenticated site is accepted. | [`a managed document opens from a reply and rejects unknown formats and responses from another tenant`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
@@ -4778,3 +4781,36 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Environment: Isolated test fixtures and managed clients.
 - Known gaps: Customer sign-in policies require a deployment test.
 - Evidence: local; cd packages/agent-app && node --test tests/enterprise-entry.test.ts tests/menu.test.ts (macOS, Node 24); exit 0; 18 passed, 0 failed, 0 skipped; commit f622131d50eeb4fdde66147d9d85f6b1292faa26
+
+<a id="mus-spec-13-1111a"></a>
+#### MUS-SPEC-13-1111A: a plan requires permitted PDF bytes and a measured valid footprint
+
+- Precondition: Two isolated Frappe sites with controlled test identities.
+- Action: Choose a private plan, set a scale and try invalid geometry.
+- Expected result: Wrong files and invalid traces are rejected.
+- Test: `packages/agent-app/tests/enterprise-entry.test.ts::a plan requires permitted PDF bytes and a measured valid footprint`
+- Environment: Isolated test fixtures and managed clients.
+- Known gaps: Customer sign-in policies require a deployment test.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1111b"></a>
+#### MUS-SPEC-13-1111B: a private draft editor sends revisions without taking ownership from the client
+
+- Precondition: Two isolated Frappe sites with controlled test identities.
+- Action: Create and update a working letter with a prior revision.
+- Expected result: Only server identity is trusted and overlong bodies are rejected.
+- Test: `packages/agent-app/tests/enterprise-entry.test.ts::a private draft editor sends revisions without taking ownership from the client`
+- Environment: Isolated test fixtures and managed clients.
+- Known gaps: Customer sign-in policies require a deployment test.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1111c"></a>
+#### MUS-SPEC-13-1111C: employee inbox drops revoked records and sends no message contents with wake events
+
+- Precondition: Two isolated Frappe sites with controlled test identities.
+- Action: Inspect assigned and unrelated notices, then remove permission.
+- Expected result: The inbox shows only eligible live entries and independent read state.
+- Test: `packages/agent-app/tests/enterprise-entry.test.ts::employee inbox drops revoked records and sends no message contents with wake events`
+- Environment: Isolated test fixtures and managed clients.
+- Known gaps: Customer sign-in policies require a deployment test.
+- Evidence: UNVERIFIED

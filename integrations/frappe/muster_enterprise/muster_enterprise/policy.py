@@ -14,7 +14,7 @@ def restrict(row, rules):
             return False
         for flag, denied in (("allow_agent", rule.deny_agent), ("private_notes", rule.deny_notes),
                              ("team_messages", rule.deny_team), ("allow_orders", rule.deny_orders),
-                             ("allow_learning", rule.deny_memory), ("allow_gmail", rule.deny_gmail), ("allow_annotations",rule.deny_annotations), ("allow_github",rule.deny_github), ("allow_autodesk",rule.deny_autodesk),
+                             ("allow_learning", rule.deny_memory), ("allow_gmail", rule.deny_gmail), ("allow_browser",rule.deny_browser), ("allow_inbox",rule.deny_inbox), ("allow_drawings",rule.deny_drawings), ("allow_drafts",rule.deny_drafts), ("allow_annotations",rule.deny_annotations), ("allow_github",rule.deny_github), ("allow_autodesk",rule.deny_autodesk),
                              ("allow_drive", rule.deny_drive), ("allow_routines", rule.deny_routines), ("allow_documents", rule.deny_documents),
                              ("allow_records", rule.deny_records)):
             if denied:
@@ -29,11 +29,19 @@ def effective(user, rows, site, groups):
         return []
     exceptions = frappe.get_all("Muster Restriction", filters={"employee": user,
         "workspace": ["in", [r.name for r in rows]]}, fields=["workspace", "disabled", "deny_agent",
-        "deny_annotations","deny_github", "deny_autodesk", "deny_documents", "deny_records", "deny_routines", "deny_gmail", "deny_drive", "deny_memory", "deny_team", "deny_orders", "deny_notes", "daily_limit"])
+        "deny_browser","deny_inbox","deny_drawings","deny_drafts","deny_annotations","deny_github", "deny_autodesk", "deny_documents", "deny_records", "deny_routines", "deny_gmail", "deny_drive", "deny_memory", "deny_team", "deny_orders", "deny_notes", "daily_limit"])
     result = []
     for row in rows:
         if not restrict(row, [r for r in exceptions if r.workspace == row.name]):
             continue
+        row.allowed_hosts=[]
+        if site.allow_browser and row.allow_browser:
+            approved={h.strip().lower() for h in (site.browser_hosts or "").splitlines() if h.strip()}
+            row.allowed_hosts=list(dict.fromkeys(h.strip().lower() for h in (row.browser_hosts or "").splitlines()
+                                      if h.strip().lower() in approved))
+        row.allow_drafts=bool(site.allow_drafts and row.allow_drafts)
+        row.allow_inbox=bool(site.allow_inbox and row.allow_inbox)
+        row.allow_drawings=bool(site.allow_drawings and row.allow_drawings and site.allow_records and row.allow_records)
         row.allow_documents = bool(site.allow_documents and row.allow_documents)
         row.allow_annotations = bool(row.allow_documents and site.allow_annotations and row.allow_annotations)
         row.allow_records = bool(site.allow_records and row.allow_records)

@@ -4,6 +4,7 @@ import * as ReactNative from 'react-native';
 import {Text} from 'react-native';
 import {SettingsScreen} from '../src/screens/SettingsScreen';
 
+const mockPreview = jest.fn();
 const mockShare = jest.fn(),
   mockWrite = jest.fn(),
   mockDelete = jest.fn();
@@ -16,6 +17,9 @@ jest.mock('expo-file-system', () => ({
       this.uri = dir + '/' + name;
     }
     create() {}
+    async preview() {
+      mockPreview(this.uri);
+    }
     async write(data: string, options: object) {
       mockWrite(data, options);
     }
@@ -68,6 +72,9 @@ const workspace = {
   github: false,
   autodesk: false,
   documents: false,
+  inbox: false,
+  drafts: false,
+  drawings: false,
   records: false,
   record_types: [] as string[],
 };
@@ -506,7 +513,7 @@ test('filled documents open on completion, reopen from chat, and export only whi
   expect(await screen.findByText('Handover for Mill')).toBeTruthy();
   expect(screen.getByTestId('document-pane')).toBeTruthy();
   expect(mockShare).not.toHaveBeenCalled();
-  for (const format of ['PDF', 'XLSX', 'DOCX']) {
+  for (const format of ['PDF', 'XLSX', 'DOCX', 'PPTX']) {
     await press('Export ' + format);
     expect(mockShare).toHaveBeenLastCalledWith(
       expect.stringMatching(new RegExp('\\.' + format.toLowerCase() + '$')),
@@ -550,7 +557,7 @@ test('filled documents open on completion, reopen from chat, and export only whi
   spaces = [{...workspace, documents: true}];
   await press('Refresh');
   await act(async () => finish(response({site_id: 'org', rows: [{filename: 'late.pdf', data: 'QUJD'}]})));
-  expect(mockShare).toHaveBeenCalledTimes(4);
+  expect(mockShare).toHaveBeenCalledTimes(5);
   expect(screen.queryByText('Handover for Mill')).toBeNull();
   size.mockRestore();
 });
@@ -675,7 +682,7 @@ test('the assigned agent portrait appears on replies and private notes stay with
     ...workspace,
     documents: true,
     annotations: true,
-    agent_avatar: 'owl',
+    agent_avatar: 'penguin',
     agent_description: 'Checks purchase orders.',
   };
   spaces = [assigned];
@@ -739,7 +746,7 @@ test('the assigned agent portrait appears on replies and private notes stay with
   await press('Mill');
   await press('Ravi');
   expect(await screen.findByText('Checks purchase orders.')).toBeTruthy();
-  expect(screen.getAllByTestId('agent-portrait-owl', {includeHiddenElements: true})).toHaveLength(3);
+  expect(screen.getAllByTestId('agent-portrait-penguin', {includeHiddenElements: true})).toHaveLength(3);
   await press('Open Order A');
   await press('Row');
   await fireEvent.changeText(screen.getByLabelText('Row number'), '2');
@@ -783,6 +790,15 @@ test('the assigned agent portrait appears on replies and private notes stay with
     anchor: 'Document',
     format: 'docx',
   });
+  await press('PowerPoint');
+  await press('Slide');
+  await fireEvent.changeText(screen.getByLabelText('Slide number'), '3');
+  await fireEvent.changeText(screen.getByLabelText('Private document note'), 'Review slide.');
+  await press('Add note');
+  expect(JSON.parse(calls().filter(([op]) => op === 'annotate')[3]![1])).toMatchObject({
+    anchor: 'Slide 3',
+    format: 'pptx',
+  });
   await press('Close preview');
   delayed = true;
   await press('Open Order A');
@@ -795,11 +811,145 @@ test('the assigned agent portrait appears on replies and private notes stay with
   await press('Close preview');
   spaces = [{...assigned, annotations: false, agent_avatar: 'unknown'}];
   await press('Refresh');
-  expect(screen.getAllByTestId('agent-portrait-spark', {includeHiddenElements: true})).toHaveLength(3);
+  expect(screen.getAllByTestId('agent-portrait-robot', {includeHiddenElements: true})).toHaveLength(3);
   const count = calls().filter(([op]) => op === 'annotations').length;
   await press('Open Order A');
   expect(await screen.findByText('Delivery')).toBeTruthy();
   expect(screen.queryByLabelText('Private document note')).toBeNull();
   expect(calls().filter(([op]) => op === 'annotations')).toHaveLength(count);
   expect(calls().some(([op]) => op === 'post')).toBe(false);
+});
+
+// Spec: MUS-SPEC-23-1111D (docs/spec/clauses/23-mobile.md#mus-spec-23-1111d)
+test('managed inbox refreshes on return and private draft revisions export only by request', async () => {
+  const events = new Set<(state: string) => void>();
+  const listen = jest.spyOn(ReactNative.AppState, 'addEventListener').mockImplementation(((
+    _event: string,
+    handler: (state: string) => void,
+  ) => {
+    events.add(handler);
+    return {remove: () => events.delete(handler)};
+  }) as never);
+  spaces = [
+    {...workspace, inbox: true, drafts: true, drawings: true, records: true, record_types: ['Project']},
+  ];
+  const versions: Record<string, string>[] = [];
+  let title = 'Order check',
+    read = '0';
+  const result = (...rows: object[]) => response({site_id: 'org', rows});
+  mockShare.mockClear();
+  mockFetch.mockImplementation(async (url: string, init: RequestInit) => {
+    if (!url.includes('muster_enterprise.api.') || !init.body) return answer(url, init);
+    const args = JSON.parse(String(init.body));
+    switch (url.split('.').pop()) {
+      case 'mark':
+        read = args.read;
+        return result({id: 'i1', title, detail: 'Mira', source: 'Agent', creation: 'Today', read});
+      case 'inbox':
+        return result({id: 'i1', title, detail: 'Mira', source: 'Agent', creation: 'Today', read});
+      case 'listDrafts':
+        return result(...versions.slice(0, 1));
+      case 'saveDraft': {
+        if ((versions[0]?.base ?? '') !== args.base) throw Error('stale');
+        const rev = {...args, id: 'letter-1', base: 'v' + (versions.length + 1), updated: '2026-12-29 08:00'};
+        versions.unshift(rev);
+        return result(rev);
+      }
+      case 'loadDraft':
+        return result(args.revision ? versions.find((v) => v.base === args.revision)! : versions[0]);
+      case 'draftHistory':
+        return result(...versions);
+      case 'exportDraft':
+        return result({filename: 'letter.' + args.format, data: 'QUJD'});
+      case 'records':
+        return result({name: 'PRJ', title: 'Mill project'});
+      case 'record':
+        return result({title: 'Mill', kind: 'record', columns: '["Name"]', values: '[["Harbour"]]'});
+      case 'attachments':
+        return result({id: 'plan', title: 'Plan.pdf', size: '3'});
+      case 'drawing':
+        return result({id: 'plan', title: 'Plan.pdf', data: 'JVBERi0x'});
+    }
+    return answer(url, init);
+  });
+  await launch();
+  await login();
+  await press('Mill');
+  await press('Inbox');
+  expect(await screen.findByText('Order check')).toBeTruthy();
+  await press('Mark read');
+  await press('Mark unread');
+  expect(
+    calls()
+      .filter(([op]) => op === 'mark')
+      .map(([, body]) => JSON.parse(body)),
+  ).toEqual([
+    {workspace: 'p1', item: 'i1', read: '1'},
+    {workspace: 'p1', item: 'i1', read: '0'},
+  ]);
+  title = 'New order check';
+  await act(async () => {
+    for (const fn of [...events]) fn('active');
+  });
+  expect(await screen.findByText('New order check')).toBeTruthy();
+  title = 'Delivery check';
+  await act(async () => {
+    screen.getByTestId('managed-workspace').props.refreshControl.props.onRefresh();
+  });
+  expect(await screen.findByText('Delivery check')).toBeTruthy();
+  await press('Drafts');
+  await press('New letter');
+  await fireEvent.changeText(screen.getByLabelText('Draft title'), 'Site delivery');
+  await fireEvent.changeText(screen.getByLabelText('Recipient'), 'Receiving desk');
+  await fireEvent.changeText(screen.getByLabelText('Draft body'), 'First version');
+  await press('Save draft');
+  await fireEvent.changeText(screen.getByLabelText('Draft body'), 'Revised version');
+  await press('Save draft');
+  expect(versions[0]).toMatchObject({
+    id: 'letter-1',
+    draft: 'letter-1',
+    workspace: 'p1',
+    kind: 'letter',
+    recipient: 'Receiving desk',
+    body: 'Revised version',
+  });
+  expect(mockShare).not.toHaveBeenCalled();
+  await press('Version history');
+  await press('Version 1');
+  expect(await screen.findByText('First version')).toBeTruthy();
+  expect(screen.queryByLabelText('Save draft')).toBeNull();
+  await press('Export PDF');
+  await press('Export DOCX');
+  expect(
+    calls()
+      .filter(([op]) => op === 'exportDraft')
+      .map(([, body]) => JSON.parse(body)),
+  ).toEqual(['pdf', 'docx'].map((format) => ({workspace: 'p1', draft: 'letter-1', revision: 'v1', format})));
+  expect(mockDelete).toHaveBeenLastCalledWith(mockShare.mock.calls.at(-1)![0]);
+  await press('Close draft');
+  await press('Site delivery');
+  expect(await screen.findByDisplayValue('Revised version')).toBeTruthy();
+  let complete!: (reply: Response) => void;
+  mockFetch.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        complete = resolve;
+      }),
+  );
+  await press('Export PDF');
+  await press('Close draft');
+  await act(async () => complete(result({filename: 'late.pdf', data: 'QUJD'})));
+  expect(mockShare).toHaveBeenCalledTimes(2);
+  await press('Records');
+  await press('Mill project');
+  await press('Open Plan.pdf');
+  expect(mockPreview).toHaveBeenCalledTimes(1);
+  await press('Close preview');
+  expect(mockDelete).toHaveBeenLastCalledWith(mockPreview.mock.calls[0]![0]);
+  spaces = [workspace];
+  await press('Refresh');
+  expect(screen.queryByLabelText('Drafts')).toBeNull();
+  expect(screen.queryByLabelText('Inbox')).toBeNull();
+  expect(calls().some(([op]) => op === 'post')).toBe(false);
+  listen.mockRestore();
 });

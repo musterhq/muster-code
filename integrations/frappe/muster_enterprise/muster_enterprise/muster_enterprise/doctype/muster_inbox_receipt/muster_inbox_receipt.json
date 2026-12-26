@@ -1,0 +1,24 @@
+{
+  "doctype": "DocType",
+  "name": "Muster Inbox Receipt",
+  "module": "Muster Enterprise",
+  "autoname": "field:receipt_key",
+  "field_order": ["receipt_key", "seen"],
+  "fields": [
+    {
+      "fieldname": "receipt_key",
+      "label": "Receipt key",
+      "fieldtype": "Data",
+      "unique": 1,
+      "reqd": 1
+    },
+    {
+      "fieldname": "seen",
+      "label": "Read",
+      "fieldtype": "Check",
+      "default": "0"
+    }
+  ],
+  "permissions": [],
+  "modified": "2026-12-26 17:10:00.000000"
+}

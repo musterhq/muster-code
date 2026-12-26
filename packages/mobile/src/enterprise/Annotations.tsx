@@ -5,7 +5,7 @@ import {useTheme} from '../theme';
 import type {EnterpriseSession, Row} from './session';
 import {useStyles} from './ui';
 
-const formats = {pdf: 'PDF', xlsx: 'Excel', docx: 'Word'};
+const formats = {pdf: 'PDF', xlsx: 'Excel', docx: 'Word', pptx: 'PowerPoint'};
 type Format = keyof typeof formats;
 type Props = {
   session: EnterpriseSession;
@@ -23,13 +23,13 @@ export function Annotations({session, workspace, document, preferred, ready}: Pr
     [body, setBody] = useState(''),
     [error, setError] = useState(false);
   const [format, setFormat] = useState<Format>(
-    preferred === 'xlsx' || preferred === 'docx' ? preferred : 'pdf',
+    preferred === 'xlsx' || preferred === 'docx' || preferred === 'pptx' ? preferred : 'pdf',
   );
   const [numbered, setNumbered] = useState(false),
     [position, setPosition] = useState('1');
   const [busy, setBusy] = useState(false),
     [confirm, setConfirm] = useState('');
-  const unit = format === 'pdf' ? 'Page' : 'Row';
+  const unit = format === 'pdf' ? 'Page' : format === 'pptx' ? 'Slide' : 'Row';
   const valid = !numbered || /^[1-9]\d{0,6}$/.test(position);
   const generation = useRef(0);
   async function request(method: 'annotations' | 'annotate' | 'deleteAnnotation', fields: Row = {}) {

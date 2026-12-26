@@ -27,6 +27,7 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-23-1111D](23-mobile.md#mus-spec-23-1111d) | Phone restores current rights and shares only requested documents. | [`managed inbox refreshes on return and private draft revisions export only by request`](../../../packages/mobile/tests/enterprise.test.tsx) |
 | [MUS-SPEC-23-1110B](23-mobile.md#mus-spec-23-1110b) | The configured identity and only the notes for this source appear. | [`the assigned agent portrait appears on replies and private notes stay with the exact document`](../../../packages/mobile/tests/enterprise.test.tsx) |
 | [MUS-SPEC-23-1100G](23-mobile.md#mus-spec-23-1100g) | Only permitted repositories, folders and source URLs are opened. | [`GitHub and Autodesk Docs follow personal grants and block untrusted links`](../../../packages/mobile/tests/enterprise.test.tsx) |
 | [MUS-SPEC-23-1107B](23-mobile.md#mus-spec-23-1107b) | The in-app preview opens beside the conversation or as a sheet. Late exports are discarded. | [`filled documents open on completion, reopen from chat, and export only while authorised`](../../../packages/mobile/tests/enterprise.test.tsx) |
@@ -3043,3 +3044,14 @@ Boundaries:
 - Environment: Isolated test fixtures and managed clients.
 - Known gaps: Customer sign-in policies require a deployment test.
 - Evidence: local; cd packages/mobile && pnpm test (macOS, Node 24); exit 0; 186 passed, 0 failed, 0 skipped; commit f622131d50eeb4fdde66147d9d85f6b1292faa26
+
+<a id="mus-spec-23-1111d"></a>
+#### MUS-SPEC-23-1111D: managed inbox refreshes on return and private draft revisions export only by request
+
+- Precondition: Two isolated Frappe sites with controlled test identities.
+- Action: Open an inbox item, prepare a revision and explicitly export.
+- Expected result: Phone restores current rights and shares only requested documents.
+- Test: `packages/mobile/tests/enterprise.test.tsx::managed inbox refreshes on return and private draft revisions export only by request`
+- Environment: Isolated test fixtures and managed clients.
+- Known gaps: Customer sign-in policies require a deployment test.
+- Evidence: UNVERIFIED

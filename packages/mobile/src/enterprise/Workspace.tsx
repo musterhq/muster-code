@@ -1,3 +1,5 @@
+import {Inbox} from './Inbox';
+import {Drafts} from './Drafts';
 import {Portrait} from './Portrait';
 import {
   DocumentPane,
@@ -13,6 +15,7 @@ import {
   ActivityIndicator,
   AppState,
   Pressable,
+  RefreshControl,
   Switch,
   ScrollView,
   Text,
@@ -31,6 +34,8 @@ const labels = {
   Team: 'Team chat',
   Private: 'My notes',
   Orders: 'Purchase orders',
+  Inbox: 'Inbox',
+  Drafts: 'Drafts',
   Records: 'Records',
   Agent: 'Agent',
   Memory: 'Memory',
@@ -38,7 +43,7 @@ const labels = {
 };
 const fields = {Team: 'Message the team', Private: 'Write a private note', Agent: 'Ask a question'};
 type Target = {id: string; tab?: Tab; order?: string};
-type Write = {method: 'post' | 'propose' | 'review'; args: Row};
+type Write = {method: 'mark' | 'post' | 'propose' | 'review'; args: Row};
 type Props = {initial: Home; session: EnterpriseSession; signOut: () => void};
 
 export function Workspace({initial, session, signOut}: Props) {
@@ -69,6 +74,7 @@ export function Workspace({initial, session, signOut}: Props) {
   const [rows, setRows] = useState<Row[]>([]),
     [busy, setBusy] = useState(false),
     [failed, setFailed] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const writing = useRef(false);
   const version = useRef(0),
     running = useRef(false);
@@ -108,15 +114,19 @@ export function Workspace({initial, session, signOut}: Props) {
       if (!selected || !active) return true;
       const result = write
         ? await session.rows(write.method, selected.id, write.args)
-        : active === 'Records'
-          ? []
-          : active === 'Connections'
-            ? await session.rows('connections', selected.id)
-            : active === 'Orders'
-              ? await session.rows(order ? 'order' : 'orders', selected.id, order ? {order} : {})
-              : active === 'Memory'
-                ? await session.rows('lessons', selected.id)
-                : await session.rows('messages', selected.id, {visibility: active});
+        : active === 'Inbox'
+          ? await session.rows('inbox', selected.id)
+          : active === 'Drafts'
+            ? await session.rows('listDrafts', selected.id)
+            : active === 'Records'
+              ? []
+              : active === 'Connections'
+                ? await session.rows('connections', selected.id)
+                : active === 'Orders'
+                  ? await session.rows(order ? 'order' : 'orders', selected.id, order ? {order} : {})
+                  : active === 'Memory'
+                    ? await session.rows('lessons', selected.id)
+                    : await session.rows('messages', selected.id, {visibility: active});
       if (current !== version.current) return false;
       setRows(result);
       if (active === 'Agent' && write?.method === 'post') setPreview(reference(selected, result.at(-1)));
@@ -165,7 +175,18 @@ export function Workspace({initial, session, signOut}: Props) {
       <View style={{flex: 1, flexDirection: 'row'}}>
         <ScrollView
           style={{flex: 1}}
+          testID="managed-workspace"
           ref={scroll}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => {
+                if (running.current) return;
+                setRefreshing(true);
+                void load(target, undefined, true).finally(() => setRefreshing(false));
+              }}
+            />
+          }
           contentContainerStyle={[s.content, compact && {gap: 8}]}
           keyboardShouldPersistTaps="handled"
         >
@@ -316,6 +337,18 @@ export function Workspace({initial, session, signOut}: Props) {
               {tab === 'Orders' && !busy && !rows.length ? (
                 <Text style={s.sub}>No purchase orders to show.</Text>
               ) : null}
+              {tab === 'Inbox' ? (
+                <Inbox
+                  space={space}
+                  rows={rows}
+                  busy={busy}
+                  open={setPreview}
+                  mark={(item, read) => void load(target, {method: 'mark', args: {item, read}})}
+                />
+              ) : null}
+              {tab === 'Drafts' ? (
+                <Drafts key={space.id} workspace={space.id} rows={rows} session={session} refresh={refresh} />
+              ) : null}
               {tab === 'Records' ? (
                 <Records key={space.id} space={space} session={session} open={setPreview} />
               ) : null}
@@ -332,7 +365,7 @@ export function Workspace({initial, session, signOut}: Props) {
                   submit={(write) => load(target, write)}
                 />
               ) : null}
-              {tab && tab !== 'Orders' && tab !== 'Memory' && tab !== 'Connections' && tab !== 'Records' ? (
+              {tab === 'Team' || tab === 'Private' || tab === 'Agent' ? (
                 <Chat
                   key={JSON.stringify([space.id, tab])}
                   tab={tab}
@@ -347,7 +380,13 @@ export function Workspace({initial, session, signOut}: Props) {
           )}
         </ScrollView>
         {space && preview && allowedDocument(space, preview) ? (
-          <DocumentPane open={setPreview} space={space} session={session} item={preview} close={() => setPreview(undefined)} />
+          <DocumentPane
+            open={setPreview}
+            space={space}
+            session={session}
+            item={preview}
+            close={() => setPreview(undefined)}
+          />
         ) : null}
       </View>
     </Compact.Provider>
@@ -387,7 +426,9 @@ function Chat({
           <View key={i} style={s.card}>
             <View style={s.row}>
               {tab === 'Agent' && r.author ? <Portrait avatar={space.agent_avatar} size={26} /> : null}
-              <Text style={[s.sub, {flex: 1}]}>{r.author || r.owner} · {r.creation.slice(0, 16)}</Text>
+              <Text style={[s.sub, {flex: 1}]}>
+                {r.author || r.owner} · {r.creation.slice(0, 16)}
+              </Text>
             </View>
             <Text selectable style={s.body}>
               {r.body}

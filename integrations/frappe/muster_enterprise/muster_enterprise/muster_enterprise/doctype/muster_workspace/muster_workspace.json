@@ -120,6 +120,33 @@
       "label": "Allow private notes on drafts"
     },
     {
+      "fieldname": "allow_drafts",
+      "label": "Allow private working drafts",
+      "fieldtype": "Check"
+    },
+    {
+      "fieldname": "allow_inbox",
+      "label": "Allow workspace inbox",
+      "fieldtype": "Check"
+    },
+    {
+      "fieldname": "allow_browser",
+      "label": "Allow the managed browser",
+      "fieldtype": "Check"
+    },
+    {
+      "fieldname": "browser_hosts",
+      "label": "Allowed browser sites",
+      "fieldtype": "Small Text",
+      "description": "Enter one exact HTTPS hostname per line. The organisation and workspace must both allow it.",
+      "depends_on": "eval:doc.allow_browser"
+    },
+    {
+      "fieldname": "allow_drawings",
+      "label": "Allow attached PDF plans and 3D traces",
+      "fieldtype": "Check"
+    },
+    {
       "fieldname": "agent_tab",
       "fieldtype": "Tab Break",
       "label": "Agent"
@@ -145,8 +172,8 @@
       "fieldname": "agent_avatar",
       "fieldtype": "Select",
       "label": "Agent icon",
-      "options": "spark\ncompass\nleaf\nfox\nowl\nmountain\nsun\nbolt",
-      "default": "spark"
+      "options": "axolotl\nbear\ncat\ndog\nfrog\nmonster\nmushroom\npanda\npenguin\nrobot\nsun\nwhale",
+      "default": "robot"
     },
     {
       "fieldname": "agent_description",
@@ -290,7 +317,7 @@
       "delete": 1
     }
   ],
-  "modified": "2026-12-26 15:10:00.000000",
+  "modified": "2026-12-26 17:50:00.000000",
   "autoname": "hash",
   "title_field": "workspace_title",
   "field_order": [
@@ -314,6 +341,11 @@
     "record_choices",
     "allow_documents",
     "allow_annotations",
+    "allow_drafts",
+    "allow_inbox",
+    "allow_browser",
+    "browser_hosts",
+    "allow_drawings",
     "agent_tab",
     "agent_section",
     "allow_agent",

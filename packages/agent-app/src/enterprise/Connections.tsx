@@ -57,6 +57,7 @@ export function Connections({ space, rows, refresh }: Props) {
         return (
           <ServicePanel
             key={service + status}
+            hosts={space.browser?space.browser_hosts:[]}
             workspace={space.id}
             service={service}
             connected={status === 'yes'}
@@ -71,6 +72,7 @@ export function Connections({ space, rows, refresh }: Props) {
 }
 
 function ServicePanel({
+  hosts,
   workspace,
   service,
   connected,
@@ -78,6 +80,7 @@ function ServicePanel({
   changeConnection,
   unconfirmed,
 }: {
+  hosts: string[];
   workspace: string;
   service: Service;
   connected: boolean;
@@ -152,7 +155,14 @@ function ServicePanel({
     const current = request.current;
     setError('');
     try {
-      await window.entry.run('source', { url });
+      const target=await window.entry.run('source',{url});
+      if(typeof target==='string'&&current===request.current){
+        if(!hosts.includes(new URL(target).host)){
+          setError('This website is unavailable in the work pane. Ask your administrator to allow its domain.');
+          return;
+        }
+        window.dispatchEvent(new CustomEvent('muster:work-link',{detail:{url:target,workspace}}));
+      }
     } catch {
       if (current === request.current) setError('Couldn’t open this result in your browser.');
     }

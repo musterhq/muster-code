@@ -1,3 +1,4 @@
+import { EnterpriseBrowser } from './browser.ts';
 import { BrowserWindow, ipcMain, shell, dialog } from 'electron';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
@@ -101,6 +102,11 @@ export async function openEntry(userData: string, alongside = false): Promise<bo
   });
   if (alongside) companion = win;
   const session = new ManagedSession();
+  const browser = new EnterpriseBrowser(win, async (workspace: string) => {
+    const home = await session.call('home');
+    const current = home.workspaces.find((w) => w.id === workspace);
+    return { site_id: home.site_id, user: home.user, hosts: current?.browser ? current.browser_hosts : [] };
+  });
   let pending: AbortController | undefined;
   let personal = false;
   let decide!: (personal: boolean) => void;
@@ -108,6 +114,7 @@ export async function openEntry(userData: string, alongside = false): Promise<bo
     decide = resolve;
   });
   function clear() {
+    void browser.clear();
     pending?.abort();
     pending = undefined;
     session.clear();
@@ -186,17 +193,27 @@ export async function openEntry(userData: string, alongside = false): Promise<bo
           )
         )
           throw new Error('Invalid link');
-        await shell.openExternal(url.href);
-        return;
+        return url.href;
       }
       if (op === 'connections' || op === 'search' || op === 'disconnect') return await session.call(op, args);
       if (op === 'openRecord') {
-        await shell.openExternal(await session.recordURL(args));
-        return true;
+        return await session.recordURL(args);
       }
-      if (op === 'saveDocument') {
+      if (op === 'browser') return await browser.run(args);
+      if (op === 'drafts') return await session.call('listDrafts', args);
+      if (
+        op === 'loadDraft' ||
+        op === 'saveDraft' ||
+        op === 'draftHistory' ||
+        op === 'attachments' ||
+        op === 'drawing' ||
+        op === 'inbox' ||
+        op === 'mark'
+      )
+        return await session.call(op, args);
+      if (op === 'saveDocument' || op === 'exportDraft') {
         const format = args.format;
-        if (!['pdf', 'docx', 'xlsx'].includes(format)) throw new Error('Unsupported format');
+        if (!['pdf', 'docx', 'xlsx', 'pptx'].includes(format)) throw new Error('Unsupported format');
         const selected = await dialog.showSaveDialog(win, {
           defaultPath: 'Muster draft.' + format,
           filters: [{ name: format.toUpperCase(), extensions: [format] }],
@@ -204,7 +221,7 @@ export async function openEntry(userData: string, alongside = false): Promise<bo
         if (selected.canceled || !selected.filePath) return false;
         if (path.extname(selected.filePath).toLowerCase() !== '.' + format)
           throw new Error('File type mismatch');
-        const result = await session.call('document', args);
+        const result = await session.call(op === 'exportDraft' ? 'exportDraft' : 'document', args);
         const file = Buffer.from(result.rows[0].data, 'base64');
         if (
           !file.length ||

@@ -1,3 +1,12 @@
+import { Browser } from './Browser';
+import {
+  PanelRight,
+  PanelLeft,
+  X as ClosePanel,
+  Maximize2,
+  Minimize2,
+  ArrowLeft as ReturnIcon,
+} from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
@@ -12,6 +21,8 @@ import {
   ClipboardList,
   ExternalLink,
   Files,
+  FilePenLine,
+  Inbox as InboxIcon,
   FolderClosed,
   Link2,
   LockKeyhole,
@@ -29,16 +40,30 @@ import { Appearance } from './Appearance';
 import { Connections, allowedServices } from './Connections';
 import { Records } from './Records';
 import { attachment, canReadRecord, FileCard, DocumentPane, type Preview } from './Documents';
+import { Drafts, type DraftSession } from './Drafts';
+import { Inbox } from './Inbox';
 import { Orders } from './Orders';
 import { Memory } from './Memory';
 import './entry.css';
 
 declare global {
   interface Window {
-    entry: { run: (op: string, args?: Record<string, string>) => Promise<unknown> };
+    entry: {
+      onBrowser?: (listener: (result: unknown) => void) => () => void;
+      run: (op: string, args?: Record<string, string>) => Promise<unknown>;
+    };
   }
 }
-type Tab = 'Agent' | 'Private' | 'Team' | 'Orders' | 'Memory' | 'Connections' | 'Records';
+type Tab =
+  | 'Agent'
+  | 'Private'
+  | 'Team'
+  | 'Orders'
+  | 'Memory'
+  | 'Connections'
+  | 'Records'
+  | 'Drafts'
+  | 'Inbox';
 const tabs = {
   Agent: {
     title: 'Agent chat',
@@ -47,6 +72,8 @@ const tabs = {
     hint: 'Ask a question about your work.',
     placeholder: 'Ask a question',
   },
+  Inbox: { title: 'Inbox', icon: InboxIcon, empty: 'Inbox is empty', hint: '', placeholder: '' },
+  Drafts: { title: 'Drafts', icon: FilePenLine, empty: 'No drafts yet', hint: '', placeholder: '' },
   Records: {
     title: 'Records',
     icon: Files,
@@ -93,6 +120,8 @@ const tabs = {
 function available(w: Space): Tab[] {
   const grants = {
     Agent: w.agent,
+    Inbox: w.inbox,
+    Drafts: w.drafts,
     Team: w.team,
     Private: w.private,
     Orders: w.orders,
@@ -291,12 +320,82 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
   const detail = active && tabs[active];
   const [preview, setPreview] = useState<Preview>();
   const [expanded, setExpanded] = useState(false);
+  const [folded, setFolded] = useState(false);
+  const [web, setWeb] = useState<{ url: string; workspace: string; key: number }>();
+  const webOpen = !!(web && space?.browser && web.workspace === space.id);
+  const browserSpace = React.useMemo(
+    () => (space && webOpen ? { ...space, browser_home: web?.url } : null),
+    [space, webOpen, web?.url]
+  );
+  const [badge, setBadge] = useState<{ space: string; count: number }>();
+  const [alert, setAlert] = useState(false);
+  const lastUpdate = useRef<{ space: string; id: string } | undefined>(undefined);
+  const observeInbox = React.useCallback(
+    (items: Result['rows']) => {
+      if (!space?.inbox) return;
+      const previous = lastUpdate.current;
+      const id = items[0]?.id || '';
+      if (
+        id &&
+        previous?.space === space.id &&
+        previous.id !== id &&
+        items[0].read === '0' &&
+        active !== 'Inbox'
+      )
+        setAlert(true);
+      lastUpdate.current = { space: space.id, id };
+      setBadge({ space: space.id, count: items.filter((r) => r.read === '0').length });
+    },
+    [space, active]
+  );
+  useEffect(() => {
+    let live = true;
+    if (!space?.inbox || active === 'Inbox') {
+      setAlert(false);
+      return;
+    }
+    void window.entry
+      .run('inbox', { workspace: space.id })
+      .then((result) => {
+        if (live) observeInbox((result as Result).rows);
+      })
+      .catch(() => {
+        if (live) setBadge(undefined);
+      });
+    return () => {
+      live = false;
+    };
+  }, [space, active, observeInbox]);
+  useEffect(() => {
+    setAlert(false);
+  }, [space?.id]);
+  const closeWeb = () => {
+    setWeb(undefined);
+    setExpanded(false);
+  };
+  useEffect(() => {
+    function visit(e: Event) {
+      const { url, workspace } = (e as CustomEvent<{ url: string; workspace: string }>).detail;
+      if (!space?.browser || workspace !== space.id) return;
+      const target = new URL(url);
+      if (!space.browser_hosts.includes(target.host)) return;
+      setExpanded(false);
+      setWeb({ url: target.href, workspace, key: Date.now() });
+    }
+    window.addEventListener('muster:work-link', visit);
+    return () => window.removeEventListener('muster:work-link', visit);
+  }, [space]);
+  useEffect(() => {
+    if (web && !webOpen) closeWeb();
+  }, [web, webOpen]);
   function showPreview(value?: Preview) {
+    setWeb(undefined);
     setPreview(value);
     setExpanded(false);
   }
   const epoch = useRef(0);
   const drafts = useRef(new Map<string, string>());
+  const editors = useRef(new Map<string, DraftSession>());
   const scope = JSON.stringify([space?.id, active]);
   const [draft, setDraft] = useState('');
   const list = useRef<HTMLDivElement>(null);
@@ -332,6 +431,8 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
           next.workspaces.flatMap((w) => available(w).map((t) => JSON.stringify([w.id, t])))
         );
         for (const key of drafts.current.keys()) if (!granted.has(key)) drafts.current.delete(key);
+        for (const id of editors.current.keys())
+          if (!granted.has(JSON.stringify([id, 'Drafts']))) editors.current.delete(id);
         const nextSpace = next.workspaces.find((w) => w.id === space?.id);
         if (active === 'Connections' && space && (!nextSpace || accessKey(space) !== accessKey(nextSpace))) {
           setRows([]);
@@ -355,16 +456,16 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
         // Newly granted tools must not redirect an open conversation or its draft.
         setTab(active);
       }
-      if (!space || !active || active === 'Records') return;
+      if (!space || !active || active === 'Records' || active === 'Drafts' || active === 'Inbox') return;
       const op =
         change?.op ??
         (active === 'Connections'
           ? 'connections'
           : active === 'Orders'
-            ? 'orders'
-            : active === 'Memory'
-              ? 'lessons'
-              : 'messages');
+          ? 'orders'
+          : active === 'Memory'
+          ? 'lessons'
+          : 'messages');
       const result = (await window.entry.run(op, {
         workspace: space.id,
         ...(op === 'messages' || op === 'post' ? { visibility: active } : {}),
@@ -403,6 +504,7 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
       if (epoch.current !== current) return;
       showPreview();
       drafts.current.clear();
+      editors.current.clear();
       setRows([]);
       setAccount({ ...home, workspaces: [] });
       setDraft('');
@@ -442,9 +544,21 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
   }, [rows, chat, busy]);
 
   return (
-    <div className={preview ? 'shell with-preview' + (expanded ? ' expanded' : '') : 'shell'}>
+    <div
+      className={[
+        'shell',
+        preview || webOpen ? 'with-preview' : '',
+        expanded ? 'expanded' : '',
+        folded ? 'sidebar-folded' : '',
+      ].join(' ')}
+    >
       <aside>
-        <Brand />
+        <div className="managed-brand">
+          <Brand />
+          <button title="Hide sidebar" aria-label="Hide sidebar" onClick={() => setFolded(true)}>
+            <PanelLeft />
+          </button>
+        </div>
         <h2 title={account.name}>{account.name}</h2>
         <small>Workspaces</small>
         <nav aria-label="Workspaces">
@@ -483,6 +597,9 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
                           <>
                             <Icon />
                             {tabs[t].title}
+                            {t === 'Inbox' && badge?.space === w.id && badge.count > 0 && (
+                              <small className="unread-count">{badge.count}</small>
+                            )}
                           </>
                         )}
                       </button>
@@ -502,18 +619,33 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
       </aside>
       <article>
         <header>
+          {folded && (
+            <button title="Show sidebar" aria-label="Show sidebar" onClick={() => setFolded(false)}>
+              <PanelLeft />
+            </button>
+          )}
           {active === 'Agent' && space && <AgentAvatar avatar={space.agent_avatar} />}
           <div className="workspace-title" title={active === 'Agent' ? space?.agent_description : undefined}>
             <small>{[space?.name, space?.industry].filter(Boolean).join(' · ') || account.name}</small>
             <div className="view-title">
               <h2>
-                {active === 'Agent'
-                  ? space?.agent_name || detail?.title
-                  : (detail?.title ?? 'Your workspaces')}
+                {active === 'Agent' ? space?.agent_name || detail?.title : detail?.title ?? 'Your workspaces'}
               </h2>
               {active === 'Agent' && space?.model && <small title={space.model}>Model · {space.model}</small>}
             </div>
           </div>
+          {space?.browser && !preview && (
+            <button
+              title={webOpen ? 'Close work pane' : 'Open work pane'}
+              aria-label={webOpen ? 'Close work pane' : 'Open work pane'}
+              aria-pressed={webOpen}
+              onClick={() =>
+                webOpen ? closeWeb() : setWeb({ workspace: space.id, url: '', key: Date.now() })
+              }
+            >
+              <PanelRight />
+            </button>
+          )}
           <button
             title="Refresh"
             aria-label="Refresh"
@@ -524,6 +656,9 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
           </button>
         </header>
         <div role="status" className="access-update">
+          {alert && space?.inbox && !accessChange && (
+            <button onClick={() => select(space.id, 'Inbox')}>New inbox update · View</button>
+          )}
           {accessChange && (
             <>
               <ShieldCheck />
@@ -544,7 +679,11 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
                 follow.current = node.scrollHeight - node.scrollTop - node.clientHeight < 60;
               }}
             >
-              {active === 'Records' ? (
+              {active === 'Drafts' ? (
+                <Drafts space={space} cache={editors.current} />
+              ) : active === 'Inbox' ? (
+                <Inbox key={space.id} space={space} open={showPreview} observe={observeInbox} />
+              ) : active === 'Records' ? (
                 <Records
                   key={JSON.stringify(space.record_types)}
                   space={space}
@@ -608,8 +747,8 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
                     {active === 'Agent'
                       ? 'Waiting for a reply…'
                       : active === 'Private'
-                        ? 'Saving…'
-                        : 'Sending…'}
+                      ? 'Saving…'
+                      : 'Sending…'}
                   </small>
                 </>
               )}
@@ -657,8 +796,8 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
                   {active === 'Team'
                     ? 'Shared with ' + space.name
                     : active === 'Agent'
-                      ? 'Private chat with ' + (space.agent_name || 'your agent')
-                      : 'Private to you'}
+                    ? 'Private chat with ' + (space.agent_name || 'your agent')
+                    : 'Private to you'}
                 </small>
               </form>
             )}
@@ -684,7 +823,31 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
           </div>
         )}
       </article>
-      {preview && space && (
+      {webOpen && web && space && (
+        <section className="work-web" aria-label="Work pane">
+          <div className="work-tools">
+            {preview && (
+              <button title="Return to record" onClick={closeWeb}>
+                <ReturnIcon />
+                Back to record
+              </button>
+            )}
+            <span>{space.name}</span>
+            <button
+              title={expanded ? 'Restore split view' : 'Open full width'}
+              aria-label={expanded ? 'Restore split view' : 'Open full width'}
+              onClick={() => setExpanded(!expanded)}
+            >
+              {expanded ? <Minimize2 /> : <Maximize2 />}
+            </button>
+            <button aria-label="Close website" title="Close website" onClick={closeWeb}>
+              <ClosePanel />
+            </button>
+          </div>
+          {browserSpace && <Browser key={web.key} space={browserSpace} />}
+        </section>
+      )}
+      {!webOpen && preview && space && (
         <DocumentPane
           key={JSON.stringify([scope, preview, space.documents, space.orders, space.record_types])}
           space={space}

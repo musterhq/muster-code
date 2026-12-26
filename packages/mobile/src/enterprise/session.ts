@@ -20,6 +20,9 @@ export type Space = {
   team: boolean;
   orders: boolean;
   documents: boolean;
+  inbox: boolean;
+  drafts: boolean;
+  drawings: boolean;
   records: boolean;
   record_types: string[];
   agent: boolean;
@@ -44,10 +47,27 @@ const providers = {
     callback: 'providers',
   },
 };
-export type Tab = 'Records' | 'Connections' | 'Team' | 'Private' | 'Orders' | 'Agent' | 'Memory';
+export type ExportFormat = 'pdf' | 'xlsx' | 'docx' | 'pptx';
+export type Tab =
+  | 'Inbox'
+  | 'Drafts'
+  | 'Records'
+  | 'Connections'
+  | 'Team'
+  | 'Private'
+  | 'Orders'
+  | 'Agent'
+  | 'Memory';
 export type Row = Record<string, string>;
 type Grant = {origin: string; site: string; client: string; token: string; refresh?: string; user?: string};
 type Action =
+  | 'inbox'
+  | 'mark'
+  | 'listDrafts'
+  | 'saveDraft'
+  | 'loadDraft'
+  | 'draftHistory'
+  | 'attachments'
   | 'annotations'
   | 'annotate'
   | 'deleteAnnotation'
@@ -84,7 +104,10 @@ function address(site: string) {
 const exportLimit = 12 * 1024 * 1024;
 // Native Expo fetch enforces redirect:error on both platforms. Never attach Desk cookies.
 async function request(url: string, fields?: Row, token?: string) {
-  const exporting = url.endsWith(api + 'document') && fields?.format !== 'preview';
+  const exporting =
+    (url.endsWith(api + 'document') && fields?.format !== 'preview') ||
+    url.endsWith(api + 'exportDraft') ||
+    url.endsWith(api + 'drawing');
   const controller = new AbortController(),
     timer = setTimeout(
       () => controller.abort(),
@@ -116,13 +139,17 @@ function revoke(grant: Grant) {
   }
 }
 export function tabs(w: Space): Tab[] {
-  return (['Team', 'Private', 'Agent', 'Orders', 'Records', 'Memory', 'Connections'] as const).filter(
+  return (
+    ['Team', 'Private', 'Agent', 'Orders', 'Records', 'Inbox', 'Drafts', 'Memory', 'Connections'] as const
+  ).filter(
     (t) =>
       ({
         Team: w.team,
         Private: w.private,
         Agent: w.agent,
         Orders: w.orders,
+        Inbox: w.inbox,
+        Drafts: w.drafts,
         Records: w.records && w.record_types.length > 0,
         Memory: w.learning,
         Connections: services.some((service) => w[service]),
@@ -204,7 +231,16 @@ export class EnterpriseSession {
     }
   }
   private async call(
-    method: Action | 'document' | 'record' | 'home' | 'search' | 'connect' | 'disconnect',
+    method:
+      | Action
+      | 'exportDraft'
+      | 'drawing'
+      | 'document'
+      | 'record'
+      | 'home'
+      | 'search'
+      | 'connect'
+      | 'disconnect',
     args: Row,
   ) {
     const grant = this.grant;
@@ -245,12 +281,15 @@ export class EnterpriseSession {
           team: w.team === true,
           orders: w.orders === true,
           documents: w.documents === true,
+          inbox: w.inbox === true,
+          drafts: w.drafts === true,
+          drawings: w.drawings === true && w.records === true,
           records: w.records === true,
           record_types:
             w.records === true && Array.isArray(w.record_types) ? w.record_types.map((t) => field(t)) : [],
           agent: w.agent === true,
           agent_name: optional(w.agent_name) || 'Agent',
-          agent_avatar: optional(w.agent_avatar) || 'spark',
+          agent_avatar: optional(w.agent_avatar) || 'robot',
           agent_description: optional(w.agent_description).trim().slice(0, 256),
           annotations: w.documents === true && w.annotations === true,
           model: optional(w.model),
@@ -301,7 +340,12 @@ export class EnterpriseSession {
       : await this.call('document', {workspace, document: id, format: 'preview'});
     if (!Array.isArray(data.rows) || data.rows.length !== 1) throw invalid();
     const row = record(data.rows[0]);
-    if (!!doctype !== (row.kind === 'record')) throw invalid();
+    if (
+      doctype
+        ? row.kind !== (doctype === 'Daily brief' ? 'brief' : 'record')
+        : row.kind === 'record' || row.kind === 'brief'
+    )
+      throw invalid();
     const columns: unknown = JSON.parse(field(row.columns, 32000)),
       values: unknown = JSON.parse(field(row.values, 1500000));
     if (
@@ -326,8 +370,22 @@ export class EnterpriseSession {
       values: values as string[][],
     };
   }
-  async exportFile(workspace: string, document: string, format: 'pdf' | 'docx' | 'xlsx') {
+  async exportFile(workspace: string, document: string, format: ExportFormat) {
     const response = await this.call('document', {workspace, document, format});
+    return this.file(response, format);
+  }
+  async exportDraft(workspace: string, draft: string, revision: string, format: ExportFormat) {
+    return this.file(await this.call('exportDraft', {workspace, draft, revision, format}), format);
+  }
+  async drawing(workspace: string, doctype: string, id: string, attachment: string) {
+    const response = await this.call('drawing', {workspace, record: id, doctype, attachment, page: '1'});
+    if (!Array.isArray(response.rows) || response.rows.length !== 1) throw invalid();
+    const row = record(response.rows[0]);
+    if (row.id !== attachment || typeof row.data !== 'string' || !row.data.startsWith('JVBERi0'))
+      throw invalid();
+    return this.file({rows: [{filename: row.title, data: row.data}]}, 'pdf');
+  }
+  private file(response: Record<string, unknown>, format: ExportFormat) {
     if (!Array.isArray(response.rows) || response.rows.length !== 1) throw invalid();
     const row = record(response.rows[0]),
       data = field(row.data, exportLimit),
@@ -352,8 +410,49 @@ export class EnterpriseSession {
   async rows(method: Action, workspace: string, args: Row = {}): Promise<Row[]> {
     const data = await this.call(method, {...args, workspace});
     if (!Array.isArray(data.rows)) throw invalid();
-    return data.rows.map((value) => {
+    return data.rows.map((value): Row => {
       const row = record(value);
+      if (method === 'inbox' || method === 'mark') {
+        if (row.read !== '1' && row.read !== '0') throw invalid();
+        return {
+          id: field(row.id),
+          read: row.read,
+          title: field(row.title),
+          detail: optional(row.detail),
+          source: field(row.source),
+          creation: field(row.creation),
+          record_type: optional(row.record_type),
+          record_id: optional(row.record_id),
+        };
+      }
+      if (method === 'attachments')
+        return {
+          id: field(row.id),
+          title: field(row.title),
+          updated: optional(row.updated),
+          size: optional(row.size),
+        };
+      if (
+        method === 'listDrafts' ||
+        method === 'loadDraft' ||
+        method === 'saveDraft' ||
+        method === 'draftHistory'
+      ) {
+        if (!['letter', 'report', 'minutes', 'email', 'sheet', 'slides'].includes(field(row.kind)))
+          throw invalid();
+        const body = method === 'saveDraft' || method === 'loadDraft' ? row.body : '';
+        if (typeof body !== 'string' || body.length > 50000) throw invalid();
+        return {
+          id: field(row.id),
+          base: field(row.base),
+          kind: field(row.kind),
+          title: field(row.title),
+          body,
+          recipient: optional(row.recipient),
+          remarks: optional(row.remarks),
+          updated: field(row.updated),
+        };
+      }
       if (method === 'annotations' || method === 'annotate' || method === 'deleteAnnotation') {
         return Object.fromEntries(
           ['id', 'anchor', 'body', 'format', 'creation'].map((key) => [key, field(row[key], 1000)]),

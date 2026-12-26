@@ -5,6 +5,8 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+- Enterprise workspaces can prepare versioned drafts, inspect private PDF plans, trace measured 3D forms and open approved websites alongside chat. Added an employee inbox, in-app Excel quantity comparisons, Word print previews and PowerPoint exports.
+
 - Open assigned ERP records and draft documents beside a managed conversation. Follow a daily brief back to the task, review a purchase order, or prepare a delivery handover in PDF, Excel or Word. Frappe administrators can schedule private order checks.
 - Drag the live preview’s resize handle without saving each pointer movement. Press Alt or Option with the arrow keys to reposition it, or double-click the handle to reset its width.
 

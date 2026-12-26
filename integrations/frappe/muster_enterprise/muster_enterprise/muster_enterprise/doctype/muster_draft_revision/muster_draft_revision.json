@@ -1,0 +1,71 @@
+{
+  "doctype": "DocType",
+  "name": "Muster Draft Revision",
+  "module": "Muster Enterprise",
+  "issingle": 0,
+  "fields": [
+    {
+      "fieldname": "site_id",
+      "fieldtype": "Data",
+      "label": "Site Id",
+      "reqd": 1
+    },
+    {
+      "fieldname": "workspace",
+      "fieldtype": "Link",
+      "label": "Workspace",
+      "reqd": 1,
+      "options": "Muster Workspace",
+      "search_index": 1
+    },
+    {
+      "fieldname": "draft_kind",
+      "fieldtype": "Select",
+      "label": "Draft Kind",
+      "reqd": 1,
+      "options": "letter\nreport\nemail\nminutes\nsheet\nslides"
+    },
+    {
+      "fieldname": "draft",
+      "fieldtype": "Link",
+      "label": "Draft",
+      "reqd": 1,
+      "options": "Muster Draft",
+      "search_index": 1
+    },
+    {
+      "fieldname": "draft_title",
+      "fieldtype": "Data",
+      "label": "Draft Title",
+      "reqd": 1
+    },
+    {
+      "fieldname": "recipient",
+      "fieldtype": "Small Text",
+      "label": "Recipient"
+    },
+    {
+      "fieldname": "body",
+      "fieldtype": "Code",
+      "label": "Body"
+    },
+    {
+      "fieldname": "remarks",
+      "fieldtype": "Code",
+      "label": "Remarks"
+    }
+  ],
+  "permissions": [],
+  "modified": "2026-12-26 15:01:00.000000",
+  "autoname": "hash",
+  "field_order": [
+    "site_id",
+    "workspace",
+    "draft_kind",
+    "draft",
+    "draft_title",
+    "recipient",
+    "body",
+    "remarks"
+  ]
+}
