@@ -344,6 +344,8 @@ Boundaries:
 | [MUS-SPEC-13-1311J](13-muster-server.md#mus-spec-13-1311j) | A refused action is not the end of access. | [`a refusal keeps the person where they are and says why, and only a lost workspace ends the screen`](../../../packages/mobile/tests/workspace-lead-1311.test.tsx) |
 | [MUS-SPEC-13-1311K](13-muster-server.md#mus-spec-13-1311k) | The phone's review names both values of a disagreement. | [`a ticket others contradict shows both values and cannot be approved without a reason`](../../../packages/mobile/tests/workspace-lead-1311.test.tsx) |
 | [MUS-SPEC-13-1311L](13-muster-server.md#mus-spec-13-1311l) | The phone app only imports what its build can bundle. | [`the phone app imports nothing its bundler cannot reach`](../../../packages/mobile/tests/shared-imports-1311.test.ts) |
+| [MUS-SPEC-13-1311M](13-muster-server.md#mus-spec-13-1311m) | The phone's keyboard does not cover what a person is typing. | [`a screen gives up exactly the part the keyboard covers, and every screen uses the one wrapper that does it`](../../../packages/mobile/tests/keyboard-1311.test.tsx) |
+| [MUS-SPEC-13-1311N](13-muster-server.md#mus-spec-13-1311n) | A ticket on the phone names the agent that did it. | [`a ticket names the agent that did it, before and after, and does not guess when the account is not one it knows`](../../../packages/mobile/tests/workspace-lead-1311.test.tsx) |
 | [MUS-SPEC-13-1278B](13-muster-server.md#mus-spec-13-1278b) | When a worker claims, acknowledges, attaches a file to or completes a ticket, a person with the live events socket open hears a projectChanged for that ticket, with ids only. | [`a worker claiming, acknowledging, attaching to and completing a ticket pushes a projectChanged to a person on the live socket`](../../../packages/server/tests/worker-live-events-1278.test.ts) |
 | [MUS-SPEC-13-1258A](13-muster-server.md#mus-spec-13-1258a) | Settings › Server: an administrator can run a readiness check that reports runtime, storage, owner, HTTPS, audit log, tool rules, channels, workers and backups, each as ok, warn or fail with a plain sentence. | [`Readiness: an administrator gets one ok, warn or fail line for runtime, storage, owner, HTTPS, audit log, tool rules, channels, workers and backups`](../../../packages/server/tests/readiness-1258.test.ts) |
 | [MUS-SPEC-13-1258B](13-muster-server.md#mus-spec-13-1258b) | Members and viewers cannot run the readiness check. | [`Readiness: members and viewers are refused`](../../../packages/server/tests/readiness-1258.test.ts) |
@@ -4442,6 +4444,28 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/mobile/tests/shared-imports-1311.test.ts::the phone app imports nothing its bundler cannot reach`
 - Environment: Jest, reading files.
 - Known gaps: Imports built at run time are not seen.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1311m"></a>
+#### MUS-SPEC-13-1311M: The phone's keyboard does not cover what a person is typing
+
+- Precondition: Android draws the app under the keyboard instead of shrinking it.
+- Action: Work out the room for a full-height screen, a short sheet, a view above the keyboard and a closed keyboard, then look at which files use React Native's own wrapper.
+- Expected result: A view gives up only the part the keyboard covers, and only the shared wrapper uses React Native's.
+- Test: `packages/mobile/tests/keyboard-1311.test.tsx::a screen gives up exactly the part the keyboard covers, and every screen uses the one wrapper that does it`
+- Environment: Jest.
+- Known gaps: The rule is tested, not the drawing. The workspace screen and the review note were seen above the keyboard on an Android emulator; the other screens, iOS and a real phone were not.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1311n"></a>
+#### MUS-SPEC-13-1311N: A ticket on the phone names the agent that did it
+
+- Precondition: Tickets owned by an always-on agent's account, one of them by an account that is not in the agents list.
+- Action: Open the tickets while held, in review and approved.
+- Expected result: It says who holds it, then who did it. With no match it names nobody, instead of calling the owner a person.
+- Test: `packages/mobile/tests/workspace-lead-1311.test.tsx::a ticket names the agent that did it, before and after, and does not guess when the account is not one it knows`
+- Environment: Jest with the phone client mocked.
+- Known gaps: A ticket a person owns shows no holder.
 - Evidence: UNVERIFIED
 
 <a id="mus-spec-13-1295a"></a>

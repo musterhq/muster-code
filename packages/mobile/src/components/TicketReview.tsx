@@ -6,6 +6,7 @@ import {themed,type,space,useTheme} from '../theme';
 import {DiffScreen} from '../screens/DiffScreen';
 import {AgentAvatar} from './AgentAvatar';
 import {Icon} from './Icon';
+import {KeyboardFit} from './KeyboardFit';
 import {useAccess} from '../hooks';
 import {offlineOf} from '../offline/connection';
 
@@ -82,7 +83,7 @@ export function TicketReview({connection,projectId,task,close,onOpen,onDecided}:
      {selection?<DiffScreen key={selection.run.runId+selection.path} connection={connection}
        path={selection.path} chatId={selection.run.chatId}
        recorded={{projectId,taskId:task.id,runId:selection.run.runId}}/>:
-       <ScrollView contentContainerStyle={s.content}>
+       <KeyboardFit style={{flex:1}}><ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
          <Text style={s.title}>{task.title}</Text>
          <View style={s.identity}>
            <AgentAvatar name={task.owner} avatar={task.avatar} size={36}/>
@@ -126,7 +127,7 @@ export function TicketReview({connection,projectId,task,close,onOpen,onDecided}:
              <Icon name="chevR" size={14} color={c.muted}/>
            </Pressable>)}
          </View>)}
-       </ScrollView>}
+       </ScrollView></KeyboardFit>}
    </SafeAreaView>
  </Modal>;
 }

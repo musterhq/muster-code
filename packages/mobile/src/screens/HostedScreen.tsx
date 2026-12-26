@@ -1,6 +1,6 @@
 import {ReviewScope} from '../components/ReviewScope';
 import {useEffect,useRef,useState} from 'react';
-import {ActivityIndicator,AppState,FlatList,KeyboardAvoidingView,Platform,Pressable,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
+import {ActivityIndicator,AppState,FlatList,Pressable,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
 import {Button} from '../components/Button';
 import {useAdaptiveFrame} from '../adaptiveFrame';
 import {MusterMark} from '../components/MusterMark';
@@ -16,6 +16,7 @@ import {hostedWorkspaceOrigin,loadHostedWorkspace,saveHostedWorkspace} from '../
 import * as client from '../hostedClient';
 import {modelControlsAllowed,personalAgentsAllowed,usePolicy} from '../teamPolicy';
 import {radius,space,themed,type,useTheme} from '../theme';
+import {KeyboardFit} from '../components/KeyboardFit';
 
 type Message={id:string;kind:string;text:string};
 type Thread={revision:number;items:Message[]};
@@ -149,7 +150,7 @@ export function HostedScreen({initialAssistantId,onOpenWorkspaces}: {initialAssi
         <AgentAvatar name={p.title} avatar={p.assistantAvatar} size={28}/><Text numberOfLines={1} style={s.name}>{p.title}</Text>
       </Pressable>)}
     </ScrollView>:null}
-    <KeyboardAvoidingView key="thread" style={s.thread} behavior={Platform.OS==='ios'?'padding':undefined} keyboardVerticalOffset={pane.frame.y}>
+    <KeyboardFit key="thread" style={s.thread} offset={pane.frame.y}>
     <View style={pane.top?{height:pane.top,marginBottom:pane.gap}:s.page}>
     <View style={s.row}>
       <Button label="All agents" disabled={busy} small kind="plain" onPress={()=>select(null)}/>
@@ -199,12 +200,12 @@ export function HostedScreen({initialAssistantId,onOpenWorkspaces}: {initialAssi
         {busy?<ActivityIndicator color={c.background}/>:<Icon name="up" size={22} color={c.background}/>}
       </Pressable>
     </View>
-  </KeyboardAvoidingView></View></ChatEdges></ReviewScope>;
+  </KeyboardFit></View></ChatEdges></ReviewScope>;
   return <ScrollView style={s.page} keyboardShouldPersistTaps="handled" contentContainerStyle={s.content}>
     <MusterMark size={36}/>
     <Text style={s.title}>{signed?'Agents':'Sign in to your server'}</Text>
     {warning}
-    {!signed?<><Text style={s.hint}>Use the same HTTPS address and account you use on the web.</Text>
+    {!signed?<><Text style={s.hint}>Use the same address and account you use on the web.</Text>
       <TextInput accessibilityLabel="Server address" placeholder="https://muster.example.com" keyboardType="url" autoCapitalize="none" autoCorrect={false} style={s.field} placeholderTextColor={c.muted} value={url} onChangeText={setUrl}/>
       <TextInput accessibilityLabel="Username" placeholder="Username" autoComplete="username" autoCapitalize="none" autoCorrect={false} style={s.field} placeholderTextColor={c.muted} value={user} onChangeText={setUser}/>
       <TextInput accessibilityLabel="Password" placeholder="Password" autoComplete="current-password" secureTextEntry style={s.field} placeholderTextColor={c.muted} value={password} onChangeText={setPassword}/>

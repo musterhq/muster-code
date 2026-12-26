@@ -57,6 +57,8 @@ const requestIdFor = (workerId: string, key: string) => {
 export type AgentState = 'working' | 'waiting' | 'needs-input' | 'sleeping' | 'quiet' | 'paused' | 'budget' | 'revoked';
 export interface AgentView {
   workerId: string; name: string; projectId: string; state: AgentState;
+  /** The account its tickets are filed under, so a reader can put the agent's name on work it has finished. Tickets already show it. */
+  accountId: string;
   /** The ticket it is working on or about to start (never its contents beyond the title). */
   doingNow: { taskId: string; title: string } | null;
   lastWake: { at: string; source: string; reason: string } | null;
@@ -282,7 +284,7 @@ export class AlwaysOn {
       const nextQuiet = r.quiet && r.held > 0 && r.quiet_until ? new Date(r.quiet_until).toISOString() : null;
       const nextWake = state === 'revoked' || state === 'paused' ? null
         : nextQuiet && (!nextSchedule || nextQuiet <= nextSchedule) ? { at: nextQuiet, reason: 'quiet-hours-end' as const } : nextSchedule ? { at: nextSchedule, reason: 'schedule' as const } : null;
-      return { workerId: r.id, name: r.name, projectId: r.project_id, state, doingNow: cur ? { taskId: cur.task_id, title: cur.title } : null,
+      return { workerId: r.id, accountId: r.service_user_id, name: r.name, projectId: r.project_id, state, doingNow: cur ? { taskId: cur.task_id, title: cur.title } : null,
         lastWake: r.last_wake_at ? { at: new Date(r.last_wake_at).toISOString(), source: r.last_wake_source, reason: r.last_wake_reason } : null, nextWake,
         schedule: r.schedule_seconds ? { everySeconds: r.schedule_seconds, title: r.schedule_title } : null,
         quiet: r.quiet_start ? { start: String(r.quiet_start).slice(0, 5), end: String(r.quiet_end).slice(0, 5), tz: r.quiet_tz } : null,

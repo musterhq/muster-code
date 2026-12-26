@@ -1,8 +1,8 @@
 /** Team workspaces (#1078): choose a workspace, describe the result you want, and see only the requests that need you.
  *  A workspace is a server project. Work appears on its tickets as Progress, Evidence and Review; there is no runs screen.
  *  Everything goes through existing server commands, and the server decides what this person may see or do. */
-import {useCallback,useEffect,useRef,useState} from 'react';
-import {ActivityIndicator,AppState,KeyboardAvoidingView,Linking,Platform,Pressable,RefreshControl,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
+import {useCallback,useEffect,useRef,useState,type ComponentRef} from 'react';
+import {ActivityIndicator,AppState,Linking,Pressable,RefreshControl,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
 import Animated from 'react-native-reanimated';
 import {useAdaptiveFrame} from '../adaptiveFrame';
 import {Button} from '../components/Button';
@@ -11,6 +11,7 @@ import {Markdown} from '../components/Markdown';
 import {radius,space,themed,type,useTheme} from '../theme';
 import {RETRY_NOTE} from '../../../agent-app/src/shared/run-result.ts';
 import * as client from '../hostedClient';
+import {KeyboardFit} from '../components/KeyboardFit';
 import {useLiveRefresh} from '../hostedLive';
 import {rowEnter,rowExit,rowLayout} from '../motion';
 import {AGENT_LABEL,groupTickets,money,orchestrationOf,statusOf,untilWake,type Tone} from '../workspaceStatus';
@@ -125,11 +126,13 @@ export function WorkspaceScreen({projectId,ticketId}:{projectId:string;ticketId?
   const groups=groupTickets(tickets??[]);
   const plan=tickets?orchestrationOf(tickets,agents):null;
   const pull=useCallback(()=>{setRefreshing(true);setTick(n=>n+1);},[]);
+  /** The lead answers at the top of the list, out of sight of someone who has scrolled down to the tickets. */
+  const top=useRef<ComponentRef<typeof ScrollView>>(null);
   async function send(){
     const text=draft.trim();
     if(!text||sendingNow.current||!acting)return;
     sendingNow.current=true;setSending(true);setSendError('');
-    try{await client.createWorkspaceRequest(projectId,text);setDraft('');setTick(n=>n+1);}
+    try{await client.createWorkspaceRequest(projectId,text);setDraft('');setTick(n=>n+1);top.current?.scrollTo({y:0});}
     catch(failure){if(!await lost(failure))setSendError(refusal(failure,'Could not send this request. Check your access and try again.'));}
     finally{sendingNow.current=false;setSending(false);}
   }
@@ -137,7 +140,7 @@ export function WorkspaceScreen({projectId,ticketId}:{projectId:string;ticketId?
   const wide=pane.rail>0;
   const detail=open?<Detail key={open.id} projectId={projectId} ticket={open} all={tickets??[]} agents={agents} access={access} offline={offline} onChanged={()=>setTick(n=>n+1)} onLost={lost}/>:null;
   const toggle=(t:client.WorkspaceTicket)=>setOpenId(openId===t.id?null:t.id);
-  const list=<ScrollView testID="workspace-list" style={wide?{width:pane.rail,flexGrow:0}:{flex:1}} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl refreshing={refreshing} onRefresh={pull} tintColor={c.muted}/>}>
+  const list=<ScrollView ref={top} testID="workspace-list" style={wide?{width:pane.rail,flexGrow:0}:{flex:1}} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl refreshing={refreshing} onRefresh={pull} tintColor={c.muted}/>}>
     <Text accessibilityRole="header" style={s.title} numberOfLines={2}>{workspace?.name??'Workspace'}</Text>
     {ended?<Text accessibilityRole="alert" style={s.alert}>Your access to this workspace has ended. Ask the team owner if this is a mistake.</Text>:null}
     {offline&&!ended?<Offline onRetry={()=>setTick(n=>n+1)}/>:null}
@@ -162,7 +165,7 @@ export function WorkspaceScreen({projectId,ticketId}:{projectId:string;ticketId?
     {agents&&agents.length?<AgentsBlock agents={agents}/>:null}
     {tickets?.length===0?<Text style={s.muted}>Nothing here yet.{acting?' Describe a result below to get started.':''}</Text>:null}
   </ScrollView>;
-  return <View testID="workspace-frame" ref={pane.ref} onLayout={pane.onLayout} style={s.page}><KeyboardAvoidingView style={s.page} behavior={Platform.OS==='ios'?'padding':undefined} keyboardVerticalOffset={pane.frame.y}>
+  return <View testID="workspace-frame" ref={pane.ref} onLayout={pane.onLayout} style={s.page}><KeyboardFit style={s.page} offset={pane.frame.y}>
     <View style={[s.panes,{paddingLeft:pane.safe.left,paddingRight:pane.safe.right}]}>
       {list}
       {wide?<ScrollView testID="workspace-detail" style={{flex:1}} contentContainerStyle={s.content}>{detail??<Text style={s.muted}>Choose a ticket to see its progress, evidence and review.</Text>}</ScrollView>:null}
@@ -174,7 +177,7 @@ export function WorkspaceScreen({projectId,ticketId}:{projectId:string;ticketId?
       </View>
       :offline?null:<Text testID="workspace-composer-note" style={[s.muted,{padding:space.margin,paddingBottom:Math.max(space.margin,pane.safe.bottom)}]}>You can read this workspace. Ask an editor to make requests.</Text>}
     {sendError?<Text accessibilityRole="alert" style={[s.error,{paddingHorizontal:space.margin}]}>{sendError}</Text>:null}
-  </KeyboardAvoidingView></View>;
+  </KeyboardFit></View>;
 }
 
 const toneColor=(c:ReturnType<typeof useTheme>,tone:Tone)=>({accent:c.accent,warning:c.warning,danger:c.danger,success:c.success,muted:c.faint})[tone];
@@ -226,13 +229,13 @@ function AgentsBlock({agents}:{agents:client.WorkspaceAgent[]}){
 /** What the lead last answered and the plan that waits. The rows are what the server holds, so what a person reads here is what gets applied. */
 function LeadBlock({projectId,lead,access,offline,onChanged,onLost}:{projectId:string;lead:client.WorkspaceLead;access:Access;offline:boolean;onChanged():void;onLost(failure:unknown):Promise<boolean>}){
   const s=useStyles(),c=useTheme();
-  const [busy,setBusy]=useState<'apply'|'dismiss'|null>(null),[message,setMessage]=useState<{text:string;bad:boolean}|null>(null);
+  const [busy,setBusy]=useState<'apply'|'dismiss'|null>(null),[message,setMessage]=useState<{text:string;bad:boolean;ask:string|null}|null>(null);
   const pending=useRef(false),plan=lead.plan;
   async function decide(decision:'apply'|'dismiss'){
     if(!plan||pending.current||offline)return;
     pending.current=true;setBusy(decision);setMessage(null);
-    try{await client.decideLeadPlan(projectId,plan.key,decision);setMessage({text:decision==='apply'?'Plan applied.':'Plan dismissed.',bad:false});}
-    catch(failure){if(await onLost(failure))return;setMessage({text:refusal(failure,'Could not confirm your decision. Reload and check the plan.'),bad:true});}
+    try{await client.decideLeadPlan(projectId,plan.key,decision);setMessage({text:decision==='apply'?'Plan applied.':'Plan dismissed.',bad:false,ask:lead.ask});}
+    catch(failure){if(await onLost(failure))return;setMessage({text:refusal(failure,'Could not confirm your decision. Reload and check the plan.'),bad:true,ask:lead.ask});}
     finally{pending.current=false;setBusy(null);}
     onChanged();
   }
@@ -259,7 +262,7 @@ function LeadBlock({projectId,lead,access,offline,onChanged,onLost}:{projectId:s
         {canAct(access)?<Button label="Dismiss" kind="secondary" disabled={busy!==null} busy={busy==='dismiss'} onPress={()=>void decide('dismiss')}/>:null}</>}
       {lead.morePlans?<Text style={s.muted}>{lead.morePlans===1?'1 older plan also waits.':`${lead.morePlans} older plans also wait.`}</Text>:null}
     </View>:null}
-    {message?<Text accessibilityRole="alert" style={message.bad?s.error:s.muted}>{message.text}</Text>:null}
+    {message&&message.ask===lead.ask?<Text accessibilityRole="alert" style={message.bad?s.error:s.muted}>{message.text}</Text>:null}
   </Animated.View>;
 }
 
@@ -308,15 +311,16 @@ function Detail({projectId,ticket,all,agents,access,offline,onChanged,onLost}:{p
     }finally{pending.current=false;setBusy(false);}
   }
   const review=data?.review,disagree=review?.conflicts??[],unexplained=disagree.length>0&&note.trim().length<3,readOnly=access==='viewer',unknown=access==='loading'||access==='none';
-  const holder=agents?.find(a=>a.doingNow?.taskId===ticket.id);
-  const owner=holder?`${holder.name} (always-on agent)`:ticket.owner==='agent'?'an agent':ticket.owner==='user'?'a person':null;
+  // An always-on agent files its tickets under an account, like a person: only a match says who it is, so no match says nothing.
+  const holder=agents?.find(a=>a.doingNow?.taskId===ticket.id||(!!a.account&&a.account===ticket.ownerId));
+  const owner=holder?`${holder.name} (always-on agent)`:ticket.owner==='agent'?'an agent':null;
   const needs=(ticket.dependencies??[]).map(id=>{const t=all.find(x=>x.id===id);return t?{id,text:(t.key?t.key+' ':'')+t.title,done:statusOf(t).group==='done'}:{id,text:'A ticket you can’t see',done:false};});
   return <Animated.View entering={rowEnter} exiting={rowExit} layout={rowLayout} style={s.detail}>
     <Text style={s.name} numberOfLines={3}>{ticket.title}</Text>
     {ticket.acceptance?<><Text style={s.label}>What was asked</Text><Text style={s.body} numberOfLines={12}>{ticket.acceptance}</Text></>:null}
     <Text style={s.label}>Progress</Text>
     <Text style={s.body}>{statusOf(ticket).label}{review?` · ${review.kind==='approval'?'Approval':'Review'} ${review.stage} of ${review.stages}`:''}</Text>
-    {owner?<Text style={s.muted}>Held by {owner}</Text>:null}
+    {owner?<Text style={s.muted}>{ticket.state==='verified'||(review&&!review.problem)?'Done by':'Held by'} {owner}</Text>:null}
     {needs.length?<><Text style={s.label}>Waits on</Text>{needs.map(n=><Text key={n.id} style={n.done?s.muted:s.body}>{n.done?'Done · ':'Not done · '}{n.text}</Text>)}</>:null}
     {review?.lastDecision?<Text style={s.muted}>{review.lastDecision}</Text>:null}
     <Text style={s.label}>Evidence</Text>

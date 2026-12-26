@@ -6,6 +6,7 @@ import {TAB_BAR_SPACE} from '../components/GlassTabBar';
 import {Icon} from '../components/Icon';
 import {ApprovalCard} from '../components/ApprovalCard';
 import {QuestionCard} from '../components/QuestionCard';
+import {KeyboardFit} from '../components/KeyboardFit';
 import {useAccess, useNeeds} from '../hooks';
 import {offlineOf} from '../offline/connection';
 import type {MobileMethods, MobileProjectTask} from '../shared';
@@ -36,10 +37,10 @@ export function ProjectSwitcher({tasks, select}: {tasks:boolean; select(tasks:bo
 
 export function ProjectTasks({sources, header, onOpen, initialProjectId}: {sources:ChatSource[]; header:ReactElement; onOpen:OpenChat; initialProjectId?:string}) {
   const styles = useStyles();
-  return <ScrollView contentContainerStyle={styles.page}>
+  return <KeyboardFit style={{flex:1}}><ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
     {header}
     {sources.map(source => <ComputerTasks key={source.id} source={source} onOpen={onOpen} initialProjectId={initialProjectId}/>)}
-  </ScrollView>;
+  </ScrollView></KeyboardFit>;
 }
 
 function ComputerTasks({source,onOpen,initialProjectId}:{source:ChatSource;onOpen:OpenChat;initialProjectId?:string}) {
