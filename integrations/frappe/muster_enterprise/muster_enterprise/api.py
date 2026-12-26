@@ -1,6 +1,8 @@
 """Frappe owns identity, group membership and every ERP permission decision."""
 
 import frappe
+import json
+from muster_enterprise import policy
 
 
 def no_direct_access(doc, user=None, permission_type=None, **kwargs):
@@ -28,8 +30,10 @@ def discover():
     client = frappe.get_doc("OAuth Client", site.oauth_client)
     if not client.is_public_client() or client.skip_authorization:
         deny()
+    mobile = frappe.get_doc("OAuth Client", site.mobile_client) if site.mobile_client else None
+    mobile_id = mobile.client_id if mobile and mobile.is_public_client() and not mobile.skip_authorization else None
     mcp = bool(frappe.get_system_settings("enable_mcp") and not frappe.conf.get("disable_mcp_server"))
-    return dict(version=1, mcp=mcp, site_id=site.site_id, client_id=client.client_id, name=site.organisation_name)
+    return dict(version=1, mcp=mcp, mobile_client_id=mobile_id, site_id=site.site_id, client_id=client.client_id, name=site.organisation_name)
 
 
 def member():
@@ -44,11 +48,13 @@ def member():
         deny()
     # Match the live grant to this user too. Some sites also resume a Desk
     # session before resolving the Authorization header.
-    grant = frappe.db.get_value("OAuth Bearer Token", header[1], ["user", "status", "expiration_time"], as_dict=True)
+    grant = frappe.db.get_value("OAuth Bearer Token", header[1], ["user", "status", "expiration_time", "client"], as_dict=True)
     if (not grant or grant.user != user or grant.status != "Active" or
             not grant.expiration_time or grant.expiration_time <= frappe.utils.now_datetime()):
         deny()
-    client = frappe.get_doc("OAuth Client", site.oauth_client)
+    if not grant.client or grant.client not in (site.oauth_client, site.mobile_client, site.cli_client):
+        deny()
+    client = frappe.get_doc("OAuth Client", grant.client)
     if not client.is_public_client() or client.skip_authorization or not client.user_has_allowed_role():
         deny()
     return site, user
@@ -61,9 +67,13 @@ def workspaces(user):
     }, pluck="parent")
     if not groups:
         return []
-    return frappe.get_all("Muster Workspace", filters={"enabled": 1, "user_group": ["in", groups]},
-                          fields=["name", "workspace_title", "private_notes", "team_messages",
-                                  "allow_orders", "erp_project"], order_by="workspace_title asc")
+    rows = frappe.get_all("Muster Workspace", filters={"enabled": 1, "user_group": ["in", groups]},
+                          fields=["name", "enabled", "workspace_title", "private_notes", "team_messages",
+                                  "allow_orders", "erp_project", "user_group", "allow_learning", "reviewer_group",
+                                  "industry", "erp_company", "allow_agent", "order_skill", "agent_name",
+                                  "allow_gmail", "allow_drive", "agent_profile", "agent_instructions", "daily_budget", "recall_lessons"],
+                          order_by="workspace_title asc")
+    return policy.effective(user, rows, settings(), groups)
 
 
 def can_read_orders(row):
@@ -73,12 +83,23 @@ def can_read_orders(row):
                 and frappe.get_list("Project", filters={"name": row.erp_project}, limit_page_length=1))
 
 
+def agent_available(row):
+    from muster_enterprise.agent import profile
+    return bool(row.allow_agent and profile(row) is not None and
+                ((row.agent_profile and row.daily_budget > 0) or
+                 (not row.agent_profile and ((row.allow_learning and row.recall_lessons)
+                  or (row.order_skill and can_read_orders(row))))))
+
+
 @frappe.whitelist(methods=["GET", "POST"])
 def home():
     site, user = member()
     return dict(site_id=site.site_id, name=site.organisation_name, user=user, workspaces=[
         dict(id=row.name, name=row.workspace_title, private=bool(row.private_notes),
-             team=bool(row.team_messages), orders=can_read_orders(row))
+             team=bool(row.team_messages), orders=can_read_orders(row), industry=row.industry,
+             agent=agent_available(row),
+             agent_name=row.agent_name or "Mira", model=row.agent_profile if site.show_model else "",
+             gmail=row.allow_gmail, drive=row.allow_drive, learning=bool(row.allow_learning), reviewer=bool(row.reviewer))
         for row in workspaces(user)
     ])
 
@@ -86,7 +107,13 @@ def home():
 def access(workspace, visibility):
     site, user = member()
     row = next((w for w in workspaces(user) if w.name == workspace), None)
-    if not row or visibility not in ("Private", "Team", "Orders"):
+    if not row or visibility not in ("Private", "Team", "Orders", "Agent", "Learning", "Connections"):
+        deny()
+    if visibility == "Agent" and not agent_available(row):
+        deny()
+    if visibility == "Connections" and not (row.allow_gmail or row.allow_drive):
+        deny()
+    if visibility == "Learning" and not row.allow_learning:
         deny()
     if visibility == "Private" and not row.private_notes:
         deny()
@@ -100,31 +127,223 @@ def access(workspace, visibility):
 @frappe.whitelist(methods=["POST"])
 def messages(workspace: str, visibility: str):
     site, user, row = access(workspace, visibility)
-    if visibility == "Orders":
+    if visibility not in ("Team", "Private", "Agent"):
         deny()
     filters = {"workspace": row.name, "visibility": visibility}
-    if visibility == "Private":
+    if visibility != "Team":
         filters["owner"] = user
-    rows = frappe.get_all("Muster Message", filters=filters, fields=["owner", "body", "creation"],
+    rows = frappe.get_all("Muster Message", filters=filters, fields=["owner", "body", "creation", "author", "orders_used", "revisions_used"],
                           order_by="creation desc, name desc", limit_page_length=50)
+    if visibility == "Agent":
+        allowed_orders = allowed_revisions = None
+        for message in rows:
+            orders_used = message.pop("orders_used", None)
+            revisions = message.pop("revisions_used", None)
+            if orders_used:
+                if allowed_orders is None:
+                    allowed_orders = ({d["name"] for d in orders(workspace)["rows"]}
+                                      if row.order_skill and can_read_orders(row) else set())
+                if not allowed_orders or not set(json.loads(orders_used)) <= allowed_orders:
+                    message["body"] = "This answer used records that are no longer available."
+            if revisions:
+                if allowed_revisions is None:
+                    allowed_revisions = live_revisions(row)
+                if not set(json.loads(revisions)) <= allowed_revisions:
+                    message["body"] = "This answer used guidance that is no longer available."
     return dict(site_id=site.site_id, rows=rows[::-1])
 
 
+def live_revisions(row):
+    from muster_enterprise import learning
+    if not row.allow_learning or not row.recall_lessons:
+        return set()
+    docs = frappe.get_all(learning.LESSON, filters={"workspace":row.name, "status":"Approved",
+                          "is_current":1},fields=learning.FIELDS,limit_page_length=100)
+    try:
+        return {d.revision for d in docs if learning._eligible(d, row)}
+    except OSError:
+        return set()
+
+
 @frappe.whitelist(methods=["POST"])
-def post(workspace: str, visibility: str, body: str):
-    _, _, row = access(workspace, visibility)
-    if visibility == "Orders" or not body.strip() or len(body) > 4000:
-        frappe.throw("Write between 1 and 4,000 characters.")
-    # No direct document permissions. The author is always the active Frappe user.
-    frappe.get_doc(dict(doctype="Muster Message", workspace=row.name, visibility=visibility,
-                        body=body.strip())).insert(ignore_permissions=True)
+def post(workspace: str, visibility: str, body: str, request_id: str = ""):
+    site, user, row = access(workspace, visibility)
+    if visibility not in ("Team", "Private", "Agent") or not body.strip() or len(body) > 4000:
+        frappe.throw("Choose a conversation and write between 1 and 4,000 characters.")
+    if len(request_id) > 100:
+        deny()
+    key = policy.request_key(site.site_id, user, workspace, visibility, request_id) if request_id else None
+    if visibility == "Agent":
+        from muster_enterprise import agent
+        lock = policy.request_key(site.site_id, user, workspace, visibility, "budget")
+        with frappe.cache.lock(lock, timeout=65, blocking_timeout=1):
+            # Start a fresh snapshot after waiting for any prior turn.
+            frappe.db.rollback()
+            _, _, row = access(workspace, visibility)
+            if not _duplicate(key, body):
+                answer, units, sources = agent.answer(user, row, body.strip())
+                frappe.db.rollback()
+                current, account, fresh = access(workspace, visibility)
+                if current.site_id != site.site_id or user != account or fresh != row:
+                    deny()
+                if sources.get("orders_used"):
+                    visible = {d["name"] for d in orders(workspace)["rows"]}
+                    if not set(json.loads(sources["orders_used"])) <= visible:
+                        deny()
+                if sources.get("revisions_used") and not set(json.loads(sources["revisions_used"])) <= live_revisions(fresh):
+                    deny()
+                _insert(workspace, visibility, body, key)
+                _insert(workspace, visibility, answer, None, row.agent_name or "Mira", units, sources)
+                frappe.db.commit()
+    elif not _duplicate(key, body):
+        _insert(workspace, visibility, body, key)
     return messages(workspace, visibility)
+
+
+def _duplicate(key, body):
+    if not key:
+        return False
+    prior = frappe.db.get_value("Muster Message", {"request_key": key}, "body")
+    if prior is not None and prior != body.strip():
+        deny()
+    return prior is not None
+
+
+def _insert(workspace, visibility, body, key, author=None, units=0, sources=None):
+    frappe.get_doc(dict(doctype="Muster Message", workspace=workspace, visibility=visibility,
+                        body=body.strip(), author=author, request_key=key, units=units,
+                        sent_day=frappe.utils.today(), **(sources or {}))).insert(ignore_permissions=True)
 
 
 @frappe.whitelist(methods=["POST"])
 def orders(workspace: str):
     site, _, row = access(workspace, "Orders")
-    rows = frappe.get_list("Purchase Order", filters={"project": row.erp_project},
-                           fields=["name", "status", "transaction_date"],
+    filters = {"project":row.erp_project}
+    if row.erp_company:
+        filters["company"] = row.erp_company
+    rows = frappe.get_list("Purchase Order", filters=filters, fields=["name", "status", "transaction_date"],
                            order_by="transaction_date desc", limit_page_length=50)
     return dict(site_id=site.site_id, rows=rows)
+
+
+@frappe.whitelist(methods=["POST"])
+def order(workspace: str, order: str):
+    site, _, row = access(workspace, "Orders")
+    doc = frappe.get_doc("Purchase Order", order)
+    doc.check_permission("read")
+    if doc.project != row.erp_project or (row.erp_company and row.erp_company != doc.company):
+        deny()
+    doc.apply_fieldlevel_read_permissions()
+    fields = ["name", "status", "transaction_date", "project", "supplier", "currency", "grand_total"]
+    return dict(site_id=site.site_id, rows=[{k:str(doc.get(k) if doc.get(k) is not None else "") for k in fields}])
+
+
+def _lessons(site, result):
+    return dict(site_id=site.site_id, rows=[dict(id=r["lesson"], title=r["body"][:60], body=r["body"],
+        reason=r["reason"], status=r["status"], base=r["base"], previous=r["prior"], owner=r["author"],
+        publication=r["publication"]) for r in result["rows"]])
+
+
+@frappe.whitelist(methods=["POST"])
+def lessons(workspace: str):
+    from muster_enterprise import learning
+    site, user, row = access(workspace, "Learning")
+    return _lessons(site, learning.list_lessons(user, row))
+
+
+@frappe.whitelist(methods=["POST"])
+def propose(workspace: str, body: str, reason: str, lesson: str = "", base: str = ""):
+    from muster_enterprise import learning
+    site, user, row = access(workspace, "Learning")
+    return _lessons(site, learning.propose(user, row, body, reason, lesson, base))
+
+
+@frappe.whitelist(methods=["POST"])
+def review(workspace: str, lesson: str, decision: str, base: str):
+    from muster_enterprise import learning
+    site, user, row = access(workspace, "Learning")
+    return _lessons(site, learning.review(user, row, lesson, decision.lower(), base))
+
+
+@frappe.whitelist(methods=["GET", "POST"])
+def available_models():
+    frappe.only_for("System Manager")
+    return sorted((frappe.conf.get("muster_models") or {}).keys())
+
+
+@frappe.whitelist(methods=["GET", "POST"])
+def summary():
+    """Aggregate setup state. Never load messages, credentials or employee names."""
+    frappe.only_for("System Manager")
+    return dict(groups=frappe.db.count("User Group"),
+                workspaces=frappe.db.count("Muster Workspace", {"enabled": 1}),
+                limits=frappe.db.count("Muster Restriction"),
+                models=len(frappe.conf.get("muster_models") or {}),
+                pending=frappe.db.count("Muster Publication", {"status": "Failed"}))
+
+
+@frappe.whitelist(methods=["POST"])
+def check_access(workspace: str, employee: str):
+    """Evaluate only non-content capabilities in a new Frappe identity context."""
+    frappe.only_for("System Manager")
+    if not frappe.db.get_value("User", employee, "enabled") or employee == "Guest":
+        return []
+    administrator = frappe.session.user
+    try:
+        frappe.set_user(employee)
+        site = frappe.get_single("Muster Settings")
+        if not site.enabled or not frappe.get_doc("OAuth Client", site.oauth_client).user_has_allowed_role():
+            return []
+        row = next((r for r in workspaces(employee) if r.name == workspace), None)
+        if not row:
+            return []
+        return [label for label, allowed in (
+            ("Gmail", row.allow_gmail), ("Google Drive", row.allow_drive), ("Team chat", row.team_messages), ("Private notes", row.private_notes),
+            ("Purchase orders", can_read_orders(row)), ("Agent chat", agent_available(row)),
+            ("Workspace memory", row.allow_learning), ("Independent review", row.reviewer)
+        ) if allowed]
+    finally:
+        frappe.set_user(administrator)
+
+
+def _service(workspace, service):
+    site, user, row = access(workspace, "Connections")
+    if service not in ("gmail", "drive") or not getattr(row, "allow_" + service):
+        deny()
+    return site, user, row
+
+
+@frappe.whitelist(methods=["POST"])
+def connections(workspace: str):
+    from muster_enterprise import google
+    site, user, row = access(workspace, "Connections")
+    state = google.status(user, row)
+    return dict(site_id=site.site_id, rows=[
+        dict(service=service, connected="yes" if state[service] else "no")
+        for service in ("gmail", "drive") if getattr(row, "allow_" + service)])
+
+
+@frappe.whitelist(methods=["POST"])
+def connect(workspace: str, service: str):
+    from muster_enterprise import google
+    _service(workspace, service)
+    return google.connect(workspace, service)
+
+
+@frappe.whitelist(methods=["POST"])
+def disconnect(workspace: str, service: str):
+    from muster_enterprise import google
+    _service(workspace, service)
+    return google.disconnect(workspace, service)
+
+
+@frappe.whitelist(methods=["POST"])
+def search(workspace: str, service: str, query: str):
+    from muster_enterprise import google
+    _service(workspace, service)
+    if not query.strip() or len(query) > 200:
+        deny()
+    result = google.search(workspace, service, query)
+    _service(workspace, service)
+    return dict(site_id=result["site_id"], rows=[dict(title=r["title"], detail=r["body"], url=r["url"])
+                                                 for r in result["rows"]])

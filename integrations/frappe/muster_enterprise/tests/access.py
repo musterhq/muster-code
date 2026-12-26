@@ -15,10 +15,10 @@ if __name__ == "__main__":
     frappe.utils.now_datetime.return_value = datetime(2026, 1, 1)
     def value(kind, key, *args, **kwargs):
         if kind == "OAuth Bearer Token":
-            return Row(user=frappe.session.user, status="Active", expiration_time=datetime(2027, 1, 1))
+            return Row(user=frappe.session.user, client="test", status="Active", expiration_time=datetime(2027, 1, 1))
         return 1
     frappe.db.get_value.side_effect = value
-    frappe.get_single.return_value = Row(enabled=1, site_id="demo", oauth_client="test", organisation_name="Test")
+    frappe.get_single.return_value = Row(enabled=1, site_id="demo", daily_limit=200, block_orders=False, block_team=False, allow_gmail=False, allow_drive=False, block_notes=False, show_model=False, allow_agents=0, allow_learning=0, oauth_client="test", mobile_client="phone", cli_client=None, organisation_name="Test")
     from muster_enterprise import api
 
 
@@ -39,10 +39,11 @@ class Access(unittest.TestCase):
         members = {"buyer", "lead"}
         inbox = []
         workspace = Row(name="north", workspace_title="North", private_notes=1,
-                        team_messages=1, allow_orders=1, erp_project="Project 1")
+                        team_messages=1, allow_orders=1, allow_agent=0, agent_name="", agent_profile="", daily_budget=100, allow_learning=0, industry="General", erp_company="", erp_project="Project 1")
         def get_all(doctype, filters, **kwargs):
             if doctype == "User Group Member":
                 return ["A"] if filters["user"] in members else []
+            if doctype == "Muster Restriction": return []
             if doctype == "Muster Workspace":
                 return [workspace] if "A" in filters["user_group"][1] else []
             self.assertEqual(doctype, "Muster Message")

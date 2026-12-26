@@ -16,6 +16,9 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-13-1102A](13-muster-server.md#mus-spec-13-1102a) | No employee, including a manager, may use another account. | [`mail and drive connections require personal consent and reject a changed account or policy`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
+| [MUS-SPEC-13-1101A](13-muster-server.md#mus-spec-13-1101a) | Private or withdrawn knowledge never enters recall. | [`independent reviewers publish a specific revision and recall suppresses withdrawn lessons`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
+| [MUS-SPEC-13-1099D](13-muster-server.md#mus-spec-13-1099d) | Restrictions cannot add privileges and identifiers are tenant-specific. | [`personal restrictions only narrow group access and requests stay inside one tenant`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
 | [MUS-SPEC-13-1099C](13-muster-server.md#mus-spec-13-1099c) | A cookie or API key cannot replace a user OAuth grant. | [`company content requires OAuth even when a browser session is present`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
 | [MUS-SPEC-13-1099A](13-muster-server.md#mus-spec-13-1099a) | Only the intended site receives the verifier and the authorized workspace opens without exposing tokens to the renderer. | [`a managed site accepts only a compatible public client and authenticates its owner`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
 | [MUS-SPEC-13-1100A](13-muster-server.md#mus-spec-13-1100a) | Existing profiles keep their state. Only a fresh or managed profile enters the picker. Individual mode starts without any enterprise request. | [`first launch offers individual work without contacting a company`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
@@ -4202,3 +4205,36 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Environment: Python site adapter invoked by Node 24.
 - Known gaps: The adapter cannot validate an external identity provider.
 - Evidence: local; cd packages/agent-app && node --test tests/enterprise-entry.test.ts tests/menu.test.ts (Node 24); exit 0; 10 passed, 0 failed, 0 skipped; commit d50500b8870ac1f62db90ddcebe9360e6d84d97e
+
+<a id="mus-spec-13-1099d"></a>
+#### MUS-SPEC-13-1099D: personal restrictions only narrow group access and requests stay inside one tenant
+
+- Precondition: Two isolated Frappe sites with controlled test identities.
+- Action: Apply a user restriction and repeat an identical request on two sites.
+- Expected result: Restrictions cannot add privileges and identifiers are tenant-specific.
+- Test: `packages/agent-app/tests/enterprise-entry.test.ts::personal restrictions only narrow group access and requests stay inside one tenant`
+- Environment: Isolated test fixtures and managed clients.
+- Known gaps: Customer sign-in policies require a deployment test.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1101a"></a>
+#### MUS-SPEC-13-1101A: independent reviewers publish a specific revision and recall suppresses withdrawn lessons
+
+- Precondition: Two isolated Frappe sites with controlled test identities.
+- Action: Propose, review, publish, withdraw and retry.
+- Expected result: Private or withdrawn knowledge never enters recall.
+- Test: `packages/agent-app/tests/enterprise-entry.test.ts::independent reviewers publish a specific revision and recall suppresses withdrawn lessons`
+- Environment: Isolated test fixtures and managed clients.
+- Known gaps: Customer sign-in policies require a deployment test.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1102a"></a>
+#### MUS-SPEC-13-1102A: mail and drive connections require personal consent and reject a changed account or policy
+
+- Precondition: Two isolated Frappe sites with controlled test identities.
+- Action: Connect two providers and withdraw one grant during a search.
+- Expected result: No employee, including a manager, may use another account.
+- Test: `packages/agent-app/tests/enterprise-entry.test.ts::mail and drive connections require personal consent and reject a changed account or policy`
+- Environment: Isolated test fixtures and managed clients.
+- Known gaps: Customer sign-in policies require a deployment test.
+- Evidence: UNVERIFIED

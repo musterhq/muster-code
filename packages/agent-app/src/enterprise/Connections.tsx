@@ -1,0 +1,232 @@
+import React, { useLayoutEffect, useRef, useState } from 'react';
+import { ExternalLink, FolderClosed, LockKeyhole, Mail, Search, X } from 'lucide-react';
+import type { Result, Space } from '../main/enterprise/session';
+
+const services = {
+  gmail: { name: 'Gmail', icon: Mail },
+  drive: { name: 'Google Drive', icon: FolderClosed },
+};
+type Service = keyof typeof services;
+type Props = { space: Space; rows: Result['rows']; refresh: () => void };
+
+export function Connections({ space, rows, refresh }: Props) {
+  // The status refresh remounts each service panel to discard its search state.
+  // Keep an unconfirmed revocation visible after that refresh.
+  const [warnings, setWarnings] = useState<Partial<Record<Service, boolean>>>({});
+  async function changeConnection(service: Service, connected: boolean) {
+    const result = (await window.entry.run(connected ? 'disconnect' : 'connect', {
+      workspace: space.id,
+      service,
+    })) as { revoked?: boolean } | undefined;
+    setWarnings((previous) => ({ ...previous, [service]: connected && result?.revoked === false }));
+  }
+  return (
+    <section className="connections">
+      <small className="connection-privacy">
+        <LockKeyhole />
+        Your searches and results are private to you.
+      </small>
+      {(['gmail', 'drive'] as const).map((service) => {
+        if (!space[service]) return null;
+        const status = rows.find((row) => row.service === service)?.connected;
+        if (status !== 'yes' && status !== 'no') return null;
+        return (
+          <ServicePanel
+            key={service + status}
+            workspace={space.id}
+            service={service}
+            connected={status === 'yes'}
+            refresh={refresh}
+            changeConnection={() => changeConnection(service, status === 'yes')}
+            unconfirmed={warnings[service]}
+          />
+        );
+      })}
+    </section>
+  );
+}
+
+function ServicePanel({
+  workspace,
+  service,
+  connected,
+  refresh,
+  changeConnection,
+  unconfirmed,
+}: {
+  workspace: string;
+  service: Service;
+  connected: boolean;
+  changeConnection: () => Promise<void>;
+  unconfirmed?: boolean;
+  refresh: () => void;
+}) {
+  const { name, icon: Icon } = services[service];
+  const [query, setQuery] = useState('');
+  const [results, setResults] = useState<Result['rows']>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [instruction, setInstruction] = useState('');
+  const request = useRef(0);
+  const field = useRef<HTMLInputElement>(null);
+  // Navigation and a changed link both unmount this panel. Never refresh the next workspace from a late reply.
+  useLayoutEffect(
+    () => () => {
+      request.current++;
+    },
+    []
+  );
+  function reset(value: string) {
+    request.current++;
+    setResults(undefined);
+    setQuery(value);
+    setError('');
+    setBusy(false);
+  }
+  async function link() {
+    reset('');
+    const current = request.current;
+    setBusy(true);
+    setInstruction(connected ? 'Disconnecting…' : 'Finish connecting in your browser, then return here.');
+    try {
+      await changeConnection();
+      if (current !== request.current) return;
+      if (connected) {
+        setInstruction('Checking connection…');
+        refresh();
+      }
+    } catch {
+      if (current !== request.current) return;
+      setInstruction('');
+      if (connected) refresh();
+      setError(
+        connected
+          ? 'Couldn’t confirm disconnection. Refresh to check.'
+          : 'Couldn’t connect. Try again or contact your administrator.'
+      );
+    } finally {
+      if (current === request.current) setBusy(false);
+    }
+  }
+  async function search() {
+    const current = ++request.current;
+    setBusy(true);
+    setResults(undefined);
+    setError('');
+    try {
+      const value = (await window.entry.run('search', { workspace, service, query: query.trim() })) as Result;
+      if (current === request.current) setResults(value.rows);
+    } catch {
+      if (current !== request.current) return;
+      setError('Search failed. Check your connection and try again.');
+      refresh();
+    } finally {
+      if (current === request.current) setBusy(false);
+    }
+  }
+  async function open(url: string) {
+    const current = request.current;
+    setError('');
+    try {
+      await window.entry.run('source', { url });
+    } catch {
+      if (current === request.current) setError('Couldn’t open this result in your browser.');
+    }
+  }
+  return (
+    <section className="connection" aria-label={name}>
+      <div className="connection-info">
+        <i>
+          <Icon />
+        </i>
+        <div>
+          <h3>{name}</h3>
+          <small>{connected ? 'Connected' : 'Not connected'}</small>
+        </div>
+        <button
+          type="button"
+          className={connected ? 'disconnect' : 'primary'}
+          aria-label={(connected ? 'Disconnect ' : 'Connect ') + name}
+          disabled={!!instruction && busy}
+          onClick={() => void link()}
+        >
+          {connected ? (
+            'Disconnect'
+          ) : (
+            <>
+              Connect <ExternalLink />
+            </>
+          )}
+        </button>
+      </div>
+      {unconfirmed && (
+        <p role="alert">
+          Muster disconnected {name}, but Google hasn’t confirmed that access was removed. Check your Google
+          Account and remove Muster’s access there.
+        </p>
+      )}
+      {instruction && <p role="status">{instruction}</p>}
+      {connected && !instruction && (
+        <form
+          role="search"
+          aria-label={name}
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (query.trim() && !busy) void search();
+          }}
+        >
+          <div>
+            <input
+              type="text"
+              ref={field}
+              maxLength={200}
+              spellCheck={false}
+              autoComplete="off"
+              autoCorrect="off"
+              placeholder={'Search ' + name}
+              aria-label={'Search ' + name}
+              value={query}
+              onChange={(e) => reset(e.target.value)}
+            />
+            {query && (
+              <button
+                type="button"
+                aria-label={'Clear ' + name + ' search'}
+                onClick={() => {
+                  reset('');
+                  field.current?.focus();
+                }}
+              >
+                <X />
+              </button>
+            )}
+          </div>
+          <button className="primary" aria-label={'Search in ' + name} disabled={busy || !query.trim()}>
+            <Search />
+          </button>
+        </form>
+      )}
+      {error && <p role="alert">{error}</p>}
+      {connected && !instruction && (
+        <div role="status">
+          {busy
+            ? 'Searching…'
+            : results
+              ? results.length
+                ? results.length + (results.length === 1 ? ' result' : ' results')
+                : 'No results. Try a different search.'
+              : ''}
+        </div>
+      )}
+      {results?.map((row, index) => (
+        <button className="source" key={index} disabled={!row.url} onClick={() => void open(row.url)}>
+          <span>
+            {row.title}
+            <small>{row.detail}</small>
+          </span>
+          {row.url && <ExternalLink />}
+        </button>
+      ))}
+    </section>
+  );
+}

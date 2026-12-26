@@ -1,0 +1,61 @@
+"""Site-local defaults, workspace grants and deny-only personal exceptions."""
+import hashlib
+import json
+import frappe
+
+
+def request_key(site, user, workspace, audience, nonce):
+    return hashlib.sha256(json.dumps([site, user, workspace, audience, nonce]).encode()).hexdigest()
+
+
+def restrict(row, rules):
+    for rule in rules:
+        if rule.disabled:
+            return False
+        for flag, denied in (("allow_agent", rule.deny_agent), ("private_notes", rule.deny_notes),
+                             ("team_messages", rule.deny_team), ("allow_orders", rule.deny_orders),
+                             ("allow_learning", rule.deny_memory), ("allow_gmail", rule.deny_gmail),
+                             ("allow_drive", rule.deny_drive)):
+            if denied:
+                setattr(row, flag, 0)
+        if rule.daily_limit:
+            row.daily_budget = min(row.daily_budget or 0, max(0, rule.daily_limit))
+    return True
+
+
+def effective(user, rows, site, groups):
+    if not rows:
+        return []
+    exceptions = frappe.get_all("Muster Restriction", filters={"employee": user,
+        "workspace": ["in", [r.name for r in rows]]}, fields=["workspace", "disabled", "deny_agent",
+        "deny_gmail", "deny_drive", "deny_memory", "deny_team", "deny_orders", "deny_notes", "daily_limit"])
+    result = []
+    for row in rows:
+        if not restrict(row, [r for r in exceptions if r.workspace == row.name]):
+            continue
+        row.allow_gmail = bool(site.allow_gmail and row.allow_gmail)
+        row.allow_drive = bool(site.allow_drive and row.allow_drive)
+        if row.allow_gmail or row.allow_drive:
+            from muster_enterprise import google
+            row.allow_gmail = row.allow_gmail and google.configured("Gmail")
+            row.allow_drive = row.allow_drive and google.configured("Drive")
+        row.team_messages = bool(row.team_messages and not site.block_team)
+        row.private_notes = bool(row.private_notes and not site.block_notes)
+        row.allow_orders = bool(row.allow_orders and not site.block_orders)
+        row.allow_agent = bool(site.allow_agents and row.allow_agent)
+        row.daily_budget = min(row.daily_budget or 0, site.daily_limit or 0)
+        row.allow_learning = bool(site.allow_learning and row.allow_learning and row.reviewer_group)
+        row.reviewer = row.allow_learning and row.reviewer_group in groups
+        row.industry = row.industry or company_domain(row) or site.default_industry or "General"
+        result.append(row)
+    return result
+
+
+def company_domain(row):
+    if not row.erp_company or "erpnext" not in frappe.get_installed_apps():
+        return None
+    if not frappe.has_permission("Company", "read"):
+        return None
+    companies = frappe.get_list("Company", filters={"name": row.erp_company}, fields=["domain"],
+                                limit_page_length=1)
+    return companies[0].domain if companies else None

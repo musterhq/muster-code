@@ -2,10 +2,36 @@ import { createHash, randomBytes } from 'node:crypto';
 
 export const redirect = 'http://127.0.0.1:41879/muster/callback';
 export type Transport = (url: string, init: RequestInit) => Promise<unknown>;
-export type Space = { id: string; name: string; private: boolean; team: boolean; orders: boolean };
+export type Space = {
+  id: string;
+  name: string;
+  private: boolean;
+  team: boolean;
+  orders: boolean;
+  gmail: boolean;
+  drive: boolean;
+  industry: string;
+  agent: boolean;
+  agent_name: string;
+  learning: boolean;
+  reviewer: boolean;
+  model: string;
+};
 export type Home = { site_id: string; user: string; name: string; workspaces: Space[] };
-export type Result = { site_id: string; rows: Record<string, string>[] };
-export type Operation = 'home' | 'messages' | 'post' | 'orders';
+export type Result = { revoked?: boolean; site_id: string; rows: Record<string, string>[] };
+export type Operation =
+  | 'home'
+  | 'messages'
+  | 'post'
+  | 'orders'
+  | 'order'
+  | 'lessons'
+  | 'propose'
+  | 'review'
+  | 'connections'
+  | 'connect'
+  | 'disconnect'
+  | 'search';
 type Target = { origin: string; id: string; client: string; mcp: boolean };
 type Credentials = Target & { token: string; refresh?: string };
 const oauth = '/api/method/frappe.integrations.oauth2.';
@@ -44,7 +70,7 @@ async function request(url: string, init: RequestInit) {
     ...init,
     redirect: 'error',
     credentials: 'omit',
-    signal: AbortSignal.timeout(15000),
+    signal: AbortSignal.timeout(48000),
   });
   if (!response.ok || !response.body) throw invalid();
   const reader = response.body.getReader();
@@ -186,14 +212,50 @@ export class ManagedSession {
   async call(method: Exclude<Operation, 'home'>, args: Record<string, string>): Promise<Result>;
   async call(method: Operation, args: Record<string, string> = {}): Promise<Home | Result> {
     const a = this.auth;
-    if (!a || !['home', 'messages', 'post', 'orders'].includes(method)) throw invalid();
+    if (
+      !a ||
+      ![
+        'home',
+        'messages',
+        'post',
+        'orders',
+        'order',
+        'lessons',
+        'propose',
+        'review',
+        'connections',
+        'connect',
+        'disconnect',
+        'search',
+      ].includes(method)
+    )
+      throw invalid();
     const fields: Record<string, string> = {};
     if (method !== 'home') fields.workspace = string(args.workspace);
     if (method === 'post' || method === 'messages') {
-      if (!['Private', 'Team'].includes(args.visibility)) throw invalid();
+      if (!['Private', 'Team', 'Agent'].includes(args.visibility)) throw invalid();
       fields.visibility = args.visibility;
     }
     if (method === 'post') fields.body = string(args.body, 4000);
+    if (method === 'post' && args.request_id) fields.request_id = string(args.request_id, 100);
+    if (['connect', 'disconnect', 'search'].includes(method)) {
+      if (!['gmail', 'drive'].includes(args.service)) throw invalid();
+      fields.service = args.service;
+    }
+    if (method === 'search') fields.query = string(args.query, 200);
+    if (method === 'order') fields.order = string(args.order);
+    if (method === 'propose') {
+      fields.body = string(args.body, 4000);
+      fields.reason = string(args.reason, 1000);
+    }
+    if (method === 'review' || (method === 'propose' && (args.lesson || args.base))) {
+      fields.lesson = string(args.lesson);
+      fields.base = string(args.base);
+    }
+    if (method === 'review') {
+      if (!['Approve', 'Reject', 'Withdraw'].includes(args.decision)) throw invalid();
+      fields.decision = args.decision;
+    }
     const data = a.mcp
       ? record(
           (
@@ -223,18 +285,58 @@ export class ManagedSession {
           return {
             id: string(w.id),
             name: string(w.name),
+            gmail: w.gmail === true,
+            drive: w.drive === true,
             private: w.private === true,
             team: w.team === true,
             orders: w.orders === true,
+            agent: w.agent === true,
+            agent_name: string(w.agent_name || 'Agent'),
+            industry: string(w.industry || 'General'),
+            model: w.model ? string(w.model) : '',
+            learning: w.learning === true,
+            reviewer: w.reviewer === true && w.learning === true,
           };
         }),
       };
     }
+    if (method === 'disconnect') return { site_id: a.id, rows: [], revoked: v.revoked === true };
+    if (method === 'connect') {
+      const endpoint = new URL(string(v.url, 8192));
+      const redirectURI = new URL(string(endpoint.searchParams.get('redirect_uri'), 1024));
+      if (
+        endpoint.searchParams.getAll('redirect_uri').length !== 1 ||
+        endpoint.origin !== 'https://accounts.google.com' ||
+        endpoint.pathname !== '/o/oauth2/v2/auth' ||
+        endpoint.username ||
+        endpoint.password ||
+        redirectURI.origin !== a.origin ||
+        redirectURI.pathname !== '/api/method/muster_enterprise.google.callback'
+      )
+        throw invalid();
+      return { site_id: a.id, rows: [{ url: endpoint.href }] };
+    }
     if (!Array.isArray(v.rows)) throw invalid();
-    const keys = method === 'orders' ? ['name', 'status', 'transaction_date'] : ['owner', 'body', 'creation'];
+    const keys =
+      method === 'search'
+        ? ['title', 'detail', 'url']
+        : method === 'connections'
+        ? ['service', 'connected']
+        : method === 'orders' || method === 'order'
+        ? ['name', 'status', 'transaction_date', 'supplier', 'currency', 'grand_total', 'project']
+        : ['lessons', 'review', 'propose'].includes(method)
+        ? ['id', 'title', 'body', 'reason', 'status', 'base', 'previous', 'owner', 'publication']
+        : ['owner', 'body', 'creation', 'author'];
     return {
       site_id: a.id,
-      rows: v.rows.map((row) => Object.fromEntries(keys.map((k) => [k, string(record(row)[k], 16000)]))),
+      rows: v.rows.map((row) =>
+        Object.fromEntries(
+          keys.map((k) => [
+            k,
+            record(row)[k] == null || record(row)[k] === '' ? '' : string(record(row)[k], 16000),
+          ])
+        )
+      ),
     };
   }
 }

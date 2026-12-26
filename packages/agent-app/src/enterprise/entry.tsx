@@ -6,10 +6,13 @@ import {
   ArrowUp,
   Building2,
   ChevronRight,
+  BookOpen,
+  MessageCircle,
   CircleAlert,
   ClipboardList,
   ExternalLink,
   FolderClosed,
+  Link2,
   LockKeyhole,
   LogOut,
   MessagesSquare,
@@ -19,6 +22,10 @@ import {
 } from 'lucide-react';
 import { BrandMark } from '../renderer/components/BrandMark';
 import type { Home, Result, Space } from '../main/enterprise/session';
+import { Appearance } from './Appearance';
+import { Connections } from './Connections';
+import { Orders } from './Orders';
+import { Memory } from './Memory';
 import './entry.css';
 
 declare global {
@@ -26,8 +33,29 @@ declare global {
     entry: { run: (op: string, args?: Record<string, string>) => Promise<unknown> };
   }
 }
-type Tab = 'Private' | 'Team' | 'Orders';
+type Tab = 'Agent' | 'Private' | 'Team' | 'Orders' | 'Memory' | 'Connections';
 const tabs = {
+  Agent: {
+    title: 'Agent chat',
+    icon: MessageCircle,
+    empty: 'How can I help?',
+    hint: 'Ask a question about your work.',
+    placeholder: 'Ask a question',
+  },
+  Connections: {
+    title: 'My connections',
+    icon: Link2,
+    empty: 'No connections available',
+    hint: 'Refresh to check which services you can connect.',
+    placeholder: '',
+  },
+  Memory: {
+    title: 'Workspace memory',
+    icon: BookOpen,
+    empty: 'No suggestions yet',
+    hint: 'Suggest something the agent should remember for this workspace.',
+    placeholder: '',
+  },
   Private: {
     title: 'My notes',
     icon: LockKeyhole,
@@ -51,9 +79,15 @@ const tabs = {
   },
 };
 function available(w: Space): Tab[] {
-  return (['Team', 'Private', 'Orders'] as const).filter((t) =>
-    t === 'Team' ? w.team : t === 'Private' ? w.private : w.orders
-  );
+  const grants = {
+    Agent: w.agent,
+    Team: w.team,
+    Private: w.private,
+    Orders: w.orders,
+    Memory: w.learning,
+    Connections: w.gmail || w.drive,
+  };
+  return (Object.keys(grants) as Tab[]).filter((tab) => grants[tab]);
 }
 function Brand() {
   return (
@@ -88,7 +122,7 @@ function App() {
     setError('');
     setStage('wait');
     try {
-      const result = (await window.entry.run('signin', { site })) as Home;
+      const result = (await window.entry.run('signin', { site: site.trim() })) as Home;
       if (version.current === current) setHome(result);
     } catch {
       if (current === version.current) {
@@ -127,7 +161,7 @@ function App() {
                 </i>
                 <span>
                   Sign in to your organisation
-                  <small>Open the workspaces your team has shared with you.</small>
+                  <small>Join your team. Personal chats stay separate.</small>
                 </span>
                 <ChevronRight />
               </button>
@@ -149,7 +183,7 @@ function App() {
               {alongside ? 'Back to personal work' : 'Back'}
             </button>
             <h1>Find your organisation</h1>
-            <p>Enter the address you use to open Frappe or ERPNext at work.</p>
+            <p>Use the address of your organisation’s Frappe or ERPNext site.</p>
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -160,6 +194,10 @@ function App() {
               <input
                 id="site"
                 autoFocus
+                autoCapitalize="none"
+                autoCorrect="off"
+                maxLength={512}
+                aria-invalid={!!error}
                 spellCheck={false}
                 placeholder="erp.company.com"
                 value={site}
@@ -205,30 +243,65 @@ function App() {
   );
 }
 
+type Mutation = { op: 'post' | 'propose' | 'review'; args: Record<string, string> };
 function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
   const [account, setAccount] = useState(home);
   const [selected, setSelected] = useState(home.workspaces[0]?.id);
-  const [tab, setTab] = useState<Tab | undefined>();
+  const [tab, setTab] = useState<Tab>();
   const [rows, setRows] = useState<Result['rows']>([]);
-  const [draft, setDraft] = useState(''),
-    [busy, setBusy] = useState(false),
-    [error, setError] = useState('');
+  const [busy, setBusy] = useState<'loading' | 'sending' | 'refreshing'>();
+  const [error, setError] = useState('');
   const space = account.workspaces.find((w) => w.id === selected) ?? account.workspaces[0];
   const options = space ? available(space) : [];
   const active = tab && options.includes(tab) ? tab : options[0];
   const detail = active && tabs[active];
-  const epoch = useRef(0),
-    list = useRef<HTMLDivElement>(null);
-  async function load(send = false, refresh = false) {
+  const epoch = useRef(0);
+  const drafts = useRef(new Map<string, string>());
+  const scope = JSON.stringify([space?.id, active]);
+  const [draft, setDraft] = useState('');
+  const list = useRef<HTMLDivElement>(null);
+  const follow = useRef(true);
+  const composer = useRef<HTMLTextAreaElement>(null);
+
+  function select(id: string, next?: Tab) {
+    if (busy === 'sending' || (space?.id === id && (!next || active === next))) return;
+    epoch.current++;
+    setRows([]);
+    setBusy(undefined);
+    setDraft('');
+    setSelected(id);
+    setTab(next);
+  }
+
+  async function load(change?: Mutation, refresh = false) {
     const current = ++epoch.current;
-    setBusy(true);
+    if (change) follow.current = true;
+    setBusy(change ? 'sending' : refresh ? 'refreshing' : 'loading');
     setError('');
     try {
       if (refresh) {
         const next = (await window.entry.run('home')) as Home;
         if (epoch.current !== current) return;
+        if (next.user !== home.user || next.site_id !== home.site_id) {
+          signOut();
+          return;
+        }
+        const granted = new Set(
+          next.workspaces.flatMap((w) => available(w).map((t) => JSON.stringify([w.id, t])))
+        );
+        for (const key of drafts.current.keys()) if (!granted.has(key)) drafts.current.delete(key);
+        const nextSpace = next.workspaces.find((w) => w.id === space?.id);
+        if (
+          active === 'Connections' &&
+          (space?.gmail !== nextSpace?.gmail || space?.drive !== nextSpace?.drive)
+        ) {
+          setRows([]);
+        }
+        if (active === 'Memory' && space?.reviewer && !nextSpace?.reviewer) {
+          setRows([]);
+        }
         setAccount(next);
-        if (!next.workspaces.some((w) => w.id === space?.id && active && available(w).includes(active))) {
+        if (!granted.has(scope)) {
           setRows([]);
           setDraft('');
           setTab(undefined);
@@ -236,40 +309,56 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
         }
       }
       if (!space || !active) return;
-      const result = (await window.entry.run(active === 'Orders' ? 'orders' : send ? 'post' : 'messages', {
+      const op =
+        change?.op ??
+        (active === 'Connections'
+          ? 'connections'
+          : active === 'Orders'
+            ? 'orders'
+            : active === 'Memory'
+              ? 'lessons'
+              : 'messages');
+      const result = (await window.entry.run(op, {
         workspace: space.id,
-        visibility: active,
-        body: send ? draft.trim() : '',
+        ...(op === 'messages' || op === 'post' ? { visibility: active } : {}),
+        ...change?.args,
       })) as Result;
       if (epoch.current !== current) return;
+      if (change?.op === 'post') {
+        drafts.current.delete(scope);
+        setDraft('');
+        follow.current = true;
+        composer.current?.focus();
+      }
       setRows(result.rows);
-      if (send) setDraft('');
     } catch {
       if (epoch.current !== current) return;
+      drafts.current.clear();
       setRows([]);
       setAccount({ ...home, workspaces: [] });
       setDraft('');
       setTab(undefined);
       setError(
-        send
-          ? 'Couldn’t confirm delivery. Refresh to check before sending again.'
-          : 'Couldn’t verify your access. Refresh or sign in again.'
+        change
+          ? 'We couldn’t confirm your change. Refresh to check before trying again.'
+          : 'We couldn’t verify your access. Check your connection and refresh, or sign in again.'
       );
     } finally {
-      if (epoch.current === current) setBusy(false);
+      if (epoch.current === current) setBusy(undefined);
     }
   }
+
   useEffect(() => {
-    setRows([]);
-    setDraft('');
+    follow.current = true;
+    setDraft(drafts.current.get(scope) ?? '');
     if (space && active) void load();
     return () => {
       epoch.current++;
     };
-  }, [space?.id, active]);
+  }, [scope]);
   useEffect(() => {
     const check = () => {
-      if (!busy && document.visibilityState === 'visible') void load(false, true);
+      if (!busy && document.visibilityState === 'visible') void load(undefined, true);
     };
     const timer = setInterval(check, 30000);
     window.addEventListener('focus', check);
@@ -277,37 +366,54 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
       clearInterval(timer);
       window.removeEventListener('focus', check);
     };
-  }, [space?.id, active, busy]);
+  }, [scope, busy]);
+  const chat = active === 'Agent' || active === 'Private' || active === 'Team';
   useEffect(() => {
-    if (list.current && active !== 'Orders') list.current.scrollTop = list.current.scrollHeight;
-  }, [active, rows.length, space?.id]);
+    if (chat && follow.current && list.current) list.current.scrollTop = list.current.scrollHeight;
+  }, [rows, chat, busy]);
+
   return (
     <div className="shell">
       <aside>
         <Brand />
-        <h2>{account.name}</h2>
+        <h2 title={account.name}>{account.name}</h2>
         <small>Workspaces</small>
-        <nav>
+        <nav aria-label="Workspaces">
           {account.workspaces.map((w) => (
-            <button
-              key={w.id}
-              aria-current={w.id === space?.id}
-              onClick={() => {
-                if (w.id !== space?.id) {
-                  setRows([]);
-                  setDraft('');
-                  setSelected(w.id);
-                  setTab(undefined);
-                }
-              }}
-            >
-              <FolderClosed />
-              <span>{w.name}</span>
-            </button>
+            <React.Fragment key={w.id}>
+              <button
+                className="workspace"
+                title={w.name}
+                aria-current={w.id === space?.id}
+                disabled={busy === 'sending'}
+                onClick={() => select(w.id)}
+              >
+                <FolderClosed />
+                <span>{w.name}</span>
+              </button>
+              {w.id === space?.id && (
+                <div className="tabs" role="group" aria-label={w.name}>
+                  {options.map((t) => {
+                    const Icon = tabs[t].icon;
+                    return (
+                      <button
+                        key={t}
+                        aria-pressed={active === t}
+                        disabled={busy === 'sending'}
+                        onClick={() => select(w.id, t)}
+                      >
+                        <Icon />
+                        {tabs[t].title}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </React.Fragment>
           ))}
         </nav>
         <div className="account">
-          <span title={account.user}>{account.user}</span>
+          <Appearance home={account} />
           <button title="Sign out" aria-label="Sign out" onClick={signOut}>
             <LogOut />
           </button>
@@ -315,106 +421,160 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
       </aside>
       <article>
         <header>
-          <h2>{space?.name ?? 'Your workspaces'}</h2>
-          <button title="Refresh" aria-label="Refresh" disabled={busy} onClick={() => void load(false, true)}>
-            <RefreshCw className={busy ? 'spin' : ''} />
+          <div>
+            <small>{[space?.name, space?.industry].filter(Boolean).join(' · ') || account.name}</small>
+            <div className="view-title">
+              <h2>
+                {active === 'Agent'
+                  ? space?.agent_name || detail?.title
+                  : (detail?.title ?? 'Your workspaces')}
+              </h2>
+              {active === 'Agent' && space?.model && <small title={space.model}>Model · {space.model}</small>}
+            </div>
+          </div>
+          <button
+            title="Refresh"
+            aria-label="Refresh"
+            disabled={!!busy}
+            onClick={() => void load(undefined, true)}
+          >
+            <RefreshCw className={busy && busy !== 'sending' ? 'spin' : ''} />
           </button>
         </header>
-        {space && detail && active ? (
-          <>
-            <div className="tabs">
-              {options.map((t) => {
-                const Icon = tabs[t].icon;
-                return (
-                  <button
-                    key={t}
-                    aria-pressed={active === t}
-                    onClick={() => {
-                      if (active !== t) {
-                        setRows([]);
-                        setDraft('');
-                        setTab(t);
-                      }
-                    }}
-                  >
-                    <Icon />
-                    {tabs[t].title}
-                  </button>
-                );
-              })}
-            </div>
-            <div className="thread" ref={list}>
-              {!rows.length ? (
+        {space && active && detail ? (
+          <React.Fragment key={scope}>
+            <div
+              className="thread"
+              ref={list}
+              tabIndex={0}
+              aria-label={detail.title}
+              role={chat ? 'log' : 'region'}
+              onScroll={(e) => {
+                const node = e.currentTarget;
+                follow.current = node.scrollHeight - node.scrollTop - node.clientHeight < 60;
+              }}
+            >
+              {active === 'Connections' && rows.length ? (
+                <Connections
+                  key={JSON.stringify([options, space.gmail, space.drive, space.reviewer])}
+                  space={space}
+                  rows={rows}
+                  refresh={() => void load(undefined, true)}
+                />
+              ) : active === 'Memory' && busy !== 'loading' ? (
+                <Memory
+                  rows={rows}
+                  user={account.user}
+                  reviewer={space.reviewer}
+                  busy={!!busy}
+                  submit={(op, args) => void load({ op, args })}
+                />
+              ) : active === 'Orders' && rows.length ? (
+                <Orders workspace={space.id} rows={rows} />
+              ) : !rows.length && busy !== 'sending' ? (
                 <div className="empty">
-                  <i>
-                    <detail.icon />
-                  </i>
-                  <h2>{busy ? 'Loading…' : detail.empty}</h2>
+                  {active === 'Agent' ? (
+                    <BrandMark size={44} />
+                  ) : (
+                    <i>
+                      <detail.icon />
+                    </i>
+                  )}
+                  <h2>{busy === 'loading' ? 'Loading…' : detail.empty}</h2>
                   <p>{detail.hint}</p>
                 </div>
               ) : (
-                rows.map((row, index) =>
-                  active === 'Orders' ? (
-                    <div className="order" key={row.name}>
-                      <ClipboardList />
-                      {row.name}
-                      <small>{row.transaction_date}</small>
-                      <strong>{row.status}</strong>
-                    </div>
-                  ) : (
-                    <div
-                      className={row.owner === account.user ? 'mine' : 'theirs'}
-                      key={row.creation + index}
-                    >
+                rows.map((row, index) => {
+                  const mine = !row.author && row.owner === account.user;
+                  return (
+                    <div className={mine ? 'mine' : 'theirs'} key={row.creation + index}>
                       <small>
-                        {row.owner === account.user ? 'You' : row.owner} · {row.creation.slice(0, 16)}
+                        {row.author || (mine ? 'You' : row.owner)} · {row.creation.slice(0, 16)}
                       </small>
                       <div>{row.body}</div>
                     </div>
-                  )
-                )
+                  );
+                })
+              )}
+              {busy === 'sending' && chat && (
+                <>
+                  <div className="mine">
+                    <small>You</small>
+                    <div>{draft.trim()}</div>
+                  </div>
+                  <small role="status">
+                    {active === 'Agent'
+                      ? 'Waiting for a reply…'
+                      : active === 'Private'
+                        ? 'Saving…'
+                        : 'Sending…'}
+                  </small>
+                </>
               )}
             </div>
-            {active !== 'Orders' && (
+            {chat && (
               <form
                 className="composer"
                 onSubmit={(e) => {
                   e.preventDefault();
-                  if (!busy && draft.trim()) void load(true);
+                  if (!busy && draft.trim())
+                    void load({ op: 'post', args: { body: draft.trim(), request_id: crypto.randomUUID() } });
                 }}
               >
                 <div>
-                  <input
+                  <textarea
+                    ref={composer}
                     maxLength={4000}
+                    rows={1}
                     placeholder={detail.placeholder}
                     aria-label={detail.placeholder}
-                    value={draft}
-                    onChange={(e) => setDraft(e.target.value)}
+                    aria-describedby="audience"
+                    value={busy === 'sending' ? '' : draft}
+                    readOnly={busy === 'sending'}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                        e.preventDefault();
+                        e.currentTarget.form?.requestSubmit();
+                      }
+                    }}
+                    onChange={(e) => {
+                      drafts.current.set(scope, e.target.value);
+                      setDraft(e.target.value);
+                    }}
                   />
                   <button
                     className="primary"
                     aria-label={active === 'Private' ? 'Save note' : 'Send'}
-                    disabled={!draft.trim() || busy}
+                    disabled={!draft.trim() || !!busy}
                   >
                     <ArrowUp />
                   </button>
                 </div>
-                <small>
-                  {active === 'Private' ? <LockKeyhole /> : <UsersRound />}
-                  {active === 'Private' ? 'Private to you' : 'Shared with ' + space.name}
+                <small id="audience">
+                  {active === 'Team' ? <UsersRound /> : <LockKeyhole />}
+                  {active === 'Team'
+                    ? 'Shared with ' + space.name
+                    : active === 'Agent'
+                      ? 'Private chat with ' + (space.agent_name || 'your agent')
+                      : 'Private to you'}
                 </small>
               </form>
             )}
-          </>
+          </React.Fragment>
         ) : (
-          <div className="empty">
+          <div className="empty" role="status">
             <i>
               <Building2 />
             </i>
             <h2>
               {error ? 'Check your access' : space ? 'No tools assigned' : 'No workspaces assigned yet'}
             </h2>
-            <p>{error || 'Ask your team administrator to add you to a workspace, then refresh here.'}</p>
+            <p>
+              {error ||
+                (space
+                  ? 'Ask your administrator for access to tools in this workspace.'
+                  : 'Ask your administrator to add you to a workspace, then refresh here.')}
+            </p>
             <button className="back" onClick={signOut}>
               Use a different account
               <ArrowRight />

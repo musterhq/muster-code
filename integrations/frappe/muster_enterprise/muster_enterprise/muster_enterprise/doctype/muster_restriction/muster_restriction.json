@@ -1,0 +1,95 @@
+{
+  "doctype": "DocType",
+  "name": "Muster Restriction",
+  "module": "Muster Enterprise",
+  "issingle": 0,
+  "fields": [
+    {
+      "fieldname": "workspace",
+      "label": "Workspace",
+      "fieldtype": "Link",
+      "options": "Muster Workspace",
+      "reqd": 1,
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "employee",
+      "label": "Employee",
+      "fieldtype": "Link",
+      "options": "User",
+      "reqd": 1,
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "disabled",
+      "label": "Block this workspace",
+      "fieldtype": "Check"
+    },
+    {
+      "fieldname": "deny_agent",
+      "label": "Deny Agent",
+      "fieldtype": "Check"
+    },
+    {
+      "fieldname": "deny_team",
+      "label": "Deny Team",
+      "fieldtype": "Check"
+    },
+    {
+      "fieldname": "deny_notes",
+      "label": "Deny Notes",
+      "fieldtype": "Check"
+    },
+    {
+      "fieldname": "deny_orders",
+      "label": "Deny Orders",
+      "fieldtype": "Check"
+    },
+    {
+      "fieldname": "deny_memory",
+      "label": "Deny Memory",
+      "fieldtype": "Check"
+    },
+    {
+      "fieldname": "daily_limit",
+      "label": "Daily Limit",
+      "fieldtype": "Int",
+      "description": "Optional lower daily limit. Leave empty to inherit."
+    },
+    {
+      "fieldname": "deny_gmail",
+      "label": "Block Gmail",
+      "fieldtype": "Check"
+    },
+    {
+      "fieldname": "deny_drive",
+      "label": "Block Google Drive",
+      "fieldtype": "Check"
+    }
+  ],
+  "permissions": [
+    {
+      "role": "System Manager",
+      "read": 1,
+      "write": 1,
+      "create": 1,
+      "delete": 1
+    }
+  ],
+  "modified": "2026-12-26 13:45:00.000000",
+  "autoname": "hash",
+  "title_field": "workspace",
+  "field_order": [
+    "workspace",
+    "employee",
+    "disabled",
+    "deny_agent",
+    "deny_team",
+    "deny_notes",
+    "deny_orders",
+    "deny_memory",
+    "daily_limit",
+    "deny_gmail",
+    "deny_drive"
+  ]
+}

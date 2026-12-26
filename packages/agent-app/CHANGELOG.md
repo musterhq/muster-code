@@ -5,6 +5,8 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+- Managed workspaces now take access, model budgets and review rules from Frappe. Employees can open assigned orders and private agent conversations and propose guidance for independent review. Mobile supports organisation sign-in and personal display preferences.
+
 - Choose personal work or sign in with your organisation on first launch. Existing users can open a separate managed window from File → Open Organisation. Frappe administrators can assign team conversations, private notes and project-specific purchase order access through user groups.
 
 - Projects whose tickets live in PostgreSQL now read like every other project: the dashboard counts their tickets by state, day and finished run, they have a replayable change feed, they export with their real tickets and history, a connected client hears about a ticket change as it commits, and each human accept or send-back is one entry in the audit trail (who, which ticket, which decision; never the note). Fixed on the way: on a shared server any signed-in person's dashboard added up every project, including ones they could not open; it now counts only the projects a person was granted.

@@ -144,3 +144,37 @@ test('company content requires OAuth even when a browser session is present', as
   );
   execFileSync(process.platform === 'win32' ? 'python' : 'python3', ['-B', script, 'Access.test_oauth']);
 });
+
+// Spec: MUS-SPEC-13-1099D (docs/spec/clauses/13-muster-server.md#mus-spec-13-1099d)
+test('personal restrictions only narrow group access and requests stay inside one tenant', async () => {
+  const { execFileSync } = await import('node:child_process');
+  const { fileURLToPath } = await import('node:url');
+  execFileSync(process.platform === 'win32' ? 'python' : 'python3', [
+    '-B',
+    fileURLToPath(new URL('../../../integrations/frappe/muster_enterprise/tests/tenant.py', import.meta.url)),
+  ]);
+});
+
+// Spec: MUS-SPEC-13-1101A (docs/spec/clauses/13-muster-server.md#mus-spec-13-1101a)
+test('independent reviewers publish a specific revision and recall suppresses withdrawn lessons', async () => {
+  const { execFileSync } = await import('node:child_process');
+  const { fileURLToPath } = await import('node:url');
+  execFileSync(process.platform === 'win32' ? 'python' : 'python3', [
+    '-B',
+    fileURLToPath(
+      new URL('../../../integrations/frappe/muster_enterprise/tests/learning.py', import.meta.url)
+    ),
+  ]);
+});
+
+// Spec: MUS-SPEC-13-1102A (docs/spec/clauses/13-muster-server.md#mus-spec-13-1102a)
+test('mail and drive connections require personal consent and reject a changed account or policy', async () => {
+  const { execFileSync } = await import('node:child_process');
+  const { fileURLToPath } = await import('node:url');
+  execFileSync(process.platform === 'win32' ? 'python' : 'python3', [
+    '-B',
+    fileURLToPath(
+      new URL('../../../integrations/frappe/muster_enterprise/tests/google_access.py', import.meta.url)
+    ),
+  ]);
+});

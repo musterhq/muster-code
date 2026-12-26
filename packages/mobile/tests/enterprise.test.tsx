@@ -1,0 +1,415 @@
+import {createHash} from 'node:crypto';
+import {act, fireEvent, render, screen, waitFor} from '@testing-library/react-native';
+import * as ReactNative from 'react-native';
+import {Text} from 'react-native';
+import {SettingsScreen} from '../src/screens/SettingsScreen';
+
+const mockStore = new Map<string, string>();
+const mockOpen = jest.fn(async (_url: string) => ({type: 'opened'}));
+const mockFetch = jest.fn(),
+  mockBrowser = jest.fn();
+jest.mock('expo-secure-store', () => ({
+  getItemAsync: async (k: string) => mockStore.get(k) ?? null,
+  setItemAsync: async (k: string, v: string) => mockStore.set(k, v),
+}));
+jest.mock('expo-crypto', () => ({
+  getRandomBytes: (n: number) => require('node:crypto').randomBytes(n),
+  randomUUID: () => require('node:crypto').randomUUID(),
+}));
+jest.mock('expo/fetch', () => ({fetch: (...args: unknown[]) => mockFetch(...args)}));
+jest.mock(
+  'expo-web-browser',
+  () => ({
+    openBrowserAsync: (url: string) => mockOpen(url),
+    openAuthSessionAsync: (...args: unknown[]) => mockBrowser(...args),
+  }),
+  {
+    virtual: true,
+  },
+);
+
+const workspace = {
+  id: 'p1',
+  name: 'Mill',
+  industry: 'Manufacturing',
+  private: true,
+  team: true,
+  orders: true,
+  agent: true,
+  agent_name: 'Ravi',
+  model: 'Office model',
+  learning: true,
+  reviewer: true,
+  gmail: false,
+  drive: false,
+};
+const lesson = {
+  id: 'l1',
+  title: 'Shipping',
+  owner: 'other',
+  body: 'Pack in pairs',
+  reason: 'Avoid damage',
+  base: 'v1',
+  previous: '',
+  status: 'Pending',
+};
+const grant = {version: 1, client_id: 'desktop', mobile_client_id: 'phone', site_id: 'org'};
+let account = 'me',
+  spaces = [workspace],
+  version = 1;
+const response = (message: unknown) => new Response(JSON.stringify({message}));
+const calls = () => mockFetch.mock.calls.map(([url, init]) => [url.split('.').pop(), init.body]);
+const answer = async (url: string, init: RequestInit) => {
+  if (url.endsWith('.discover')) return response({...grant, version});
+  if (url.endsWith('.get_token'))
+    return new Response(JSON.stringify({access_token: 'secret', refresh_token: 'refresh'}));
+  const args = JSON.parse(String(init.body || '{}'));
+  let rows: unknown[] = [];
+  switch (url.split('.').pop()) {
+    case 'home':
+      return response({site_id: 'org', user: account, name: 'Factory', workspaces: spaces});
+    case 'order':
+      rows = [
+        {
+          name: args.order,
+          supplier: 'Warehouse',
+          currency: 'INR',
+          grand_total: '1600',
+          project: 'Mill',
+          status: 'Open',
+        },
+      ];
+      break;
+    case 'propose':
+      rows = [{...lesson, id: 'suggested', owner: 'me', body: args.body, reason: args.reason}];
+      break;
+    case 'orders':
+      rows = [{name: 'PO-1', transaction_date: '2026-01-01', status: 'Open'}];
+      break;
+    case 'messages':
+    case 'post':
+      rows = [{owner: 'me', creation: '2026-01-01', body: args.body || args.visibility + ' reply'}];
+      break;
+    case 'lessons':
+      rows = [lesson, {...lesson, id: 'mine', owner: 'me', body: 'Own proposal'}];
+      break;
+    case 'review':
+      rows = [{...lesson, status: 'Approved'}];
+      break;
+  }
+  return response({site_id: 'org', rows});
+};
+const signIn = 'Sign in to your organisation';
+const press = async (label: string) => fireEvent.press(await screen.findByLabelText(label));
+const gate = () =>
+  require('../src/enterprise/EnterpriseGate') as typeof import('../src/enterprise/EnterpriseGate');
+async function launch() {
+  const {EnterpriseGate} = gate();
+  await render(
+    <EnterpriseGate>
+      <Text>Personal</Text>
+    </EnterpriseGate>,
+  );
+}
+async function login(site = 'factory.example') {
+  await press(signIn);
+  await fireEvent.changeText(await screen.findByLabelText('Work site address'), site);
+  await press('Continue in browser');
+}
+beforeEach(() => {
+  mockStore.clear();
+  account = 'me';
+  spaces = [workspace];
+  version = 1;
+  mockFetch.mockReset().mockImplementation(answer);
+  mockBrowser.mockReset().mockImplementation(async (url: string, redirect: string) => ({
+    type: 'success',
+    url: redirect + '?code=ok&state=' + new URL(url).searchParams.get('state'),
+  }));
+});
+
+// Spec: MUS-SPEC-23-1100A (docs/spec/clauses/23-mobile.md#mus-spec-23-1100a)
+test('a fresh phone can continue individually and an existing phone can enter from Settings', async () => {
+  const open = jest.fn();
+  await render(
+    <SettingsScreen computers={[]} onPair={jest.fn()} onUnpair={jest.fn()} onOrganisation={open} />,
+  );
+  await press(signIn);
+  expect(open).toHaveBeenCalled();
+  await screen.unmount();
+  const scheme = jest.spyOn(ReactNative, 'useColorScheme');
+  for (const theme of ['light', 'dark'] as const) {
+    scheme.mockReturnValue(theme);
+    await launch();
+    expect(await screen.findByText('How would you like to work?')).toBeTruthy();
+    await press(signIn);
+    expect(await screen.findByLabelText('Work site address')).toBeTruthy();
+    await press('Back');
+    await screen.unmount();
+  }
+  scheme.mockRestore();
+  await launch();
+  await press('Continue as an individual');
+  expect(await screen.findByText('Personal')).toBeTruthy();
+  await screen.unmount();
+  mockStore.clear();
+  account = 'me';
+  mockStore.set('muster.computers.v1', '["paired"]');
+  await launch();
+  expect(await screen.findByText('Personal')).toBeTruthy();
+  expect(mockFetch).not.toHaveBeenCalled();
+  expect(mockBrowser).not.toHaveBeenCalled();
+});
+
+// Spec: MUS-SPEC-23-1100B (docs/spec/clauses/23-mobile.md#mus-spec-23-1100b)
+test('browser sign-in binds the mobile grant to the enrolled site and one callback', async () => {
+  await launch();
+  await login('http://factory.example');
+  expect(mockFetch).not.toHaveBeenCalled();
+  await fireEvent.changeText(screen.getByLabelText('Work site address'), 'factory.example');
+  version = 2;
+  await press('Continue in browser');
+  expect(mockBrowser).not.toHaveBeenCalled();
+  version = 1;
+  mockBrowser.mockResolvedValueOnce({
+    type: 'success',
+    url: 'muster://enterprise/callback?state=wrong&code=a',
+  });
+  await press('Continue in browser');
+  expect(calls().some(([op]) => op === 'get_token')).toBe(false);
+  await press('Continue in browser');
+  expect(await screen.findByText('Mill')).toBeTruthy();
+  const [url, redirect] = mockBrowser.mock.calls[1],
+    params = new URL(url).searchParams;
+  expect(redirect).toBe('muster://enterprise/callback');
+  expect(params.get('client_id')).toBe('phone');
+  expect(params.get('code_challenge_method')).toBe('S256');
+  const verifier = new URLSearchParams(calls().find(([op]) => op === 'get_token')![1]).get('code_verifier')!;
+  expect(params.get('code_challenge')).toBe(createHash('sha256').update(verifier).digest('base64url'));
+  expect(
+    mockFetch.mock.calls.every(
+      ([url, init]) =>
+        url.startsWith('https://factory.example/') &&
+        init.credentials === 'omit' &&
+        init.redirect === 'error',
+    ),
+  ).toBe(true);
+  expect(JSON.stringify([...mockStore])).not.toContain('secret');
+});
+
+// Spec: MUS-SPEC-23-1100C (docs/spec/clauses/23-mobile.md#mus-spec-23-1100c)
+test('assigned workspaces isolate private notes, team chat, orders, agent and approved memory', async () => {
+  await launch();
+  await login();
+  await press('Mill');
+  expect(await screen.findByText('Team reply')).toBeTruthy();
+  await fireEvent.changeText(screen.getByLabelText('Message the team'), 'Draft');
+  await press('My notes');
+  expect(screen.queryByDisplayValue('Draft')).toBeNull();
+  await fireEvent.changeText(screen.getByLabelText('Write a private note'), 'Only mine');
+  await press('Save note');
+  expect(await screen.findByText('Only mine')).toBeTruthy();
+  expect(JSON.parse(calls().find(([op]) => op === 'post')![1])).toMatchObject({
+    workspace: 'p1',
+    visibility: 'Private',
+    body: 'Only mine',
+  });
+  await press('Purchase orders');
+  expect(await screen.findByText('PO-1')).toBeTruthy();
+  await press('PO-1');
+  expect(await screen.findByText('INR 1600')).toBeTruthy();
+  expect(JSON.parse(calls().find(([op]) => op === 'order')![1])).toEqual({workspace: 'p1', order: 'PO-1'});
+  await press('Back to orders');
+  expect(screen.queryByText('Warehouse')).toBeNull();
+  await press('Ravi');
+  expect(await screen.findByText('Agent reply')).toBeTruthy();
+  expect(screen.getByText('Office model')).toBeTruthy();
+  spaces = [{...workspace, model: ''}];
+  await press('Refresh');
+  expect(screen.queryByText('Office model')).toBeNull();
+  await fireEvent.changeText(screen.getByLabelText('Ask a question'), 'How many orders?');
+  await press('Send');
+  expect(await screen.findByText('How many orders?')).toBeTruthy();
+  expect(JSON.parse(calls().filter(([op]) => op === 'post')[1]![1])).toMatchObject({
+    workspace: 'p1',
+    visibility: 'Agent',
+    body: 'How many orders?',
+    request_id: expect.any(String),
+  });
+  await press('Memory');
+  expect(await screen.findByText('Own proposal')).toBeTruthy();
+  expect(screen.getAllByLabelText('Approve')).toHaveLength(1);
+  await press('Approve');
+  expect(await screen.findByText('Approved')).toBeTruthy();
+  expect(JSON.parse(calls().find(([op]) => op === 'review')![1])).toEqual({
+    workspace: 'p1',
+    lesson: 'l1',
+    decision: 'Approve',
+    base: 'v1',
+  });
+  await press('Suggest a memory');
+  await fireEvent.changeText(screen.getByLabelText('Memory suggestion'), 'Keep dry');
+  await fireEvent.changeText(screen.getByLabelText('Reason'), 'Avoid rust');
+  await press('Submit for review');
+  expect(await screen.findByText('Keep dry')).toBeTruthy();
+  expect(screen.queryByLabelText('Approve')).toBeNull();
+  expect(screen.queryByText('Personal')).toBeNull();
+});
+
+// Spec: MUS-SPEC-23-1100D (docs/spec/clauses/23-mobile.md#mus-spec-23-1100d)
+test('refresh and sign-out discard revoked content and late replies across sites', async () => {
+  await launch();
+  await login();
+  await press('Mill');
+  expect(await screen.findByText('Team reply')).toBeTruthy();
+  spaces = [];
+  await press('Refresh');
+  expect(await screen.findByText('No workspaces assigned')).toBeTruthy();
+  expect(screen.queryByText('Team reply')).toBeNull();
+  spaces = [workspace];
+  mockFetch.mockRejectedValueOnce(new Error('offline'));
+  await press('Refresh');
+  await press('Reconnect');
+  let finish!: (r: Response) => void;
+  mockFetch.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
+  await press('Mill');
+  await press('Sign out');
+  await waitFor(() => expect(calls().filter(([op]) => op === 'revoke_token')).toHaveLength(2));
+  spaces = [{...workspace, team: false, orders: false}];
+  await login('second.example');
+  await press('Mill');
+  await act(async () =>
+    finish(response({site_id: 'org', rows: [{owner: 'me', creation: 'now', body: 'Stale'}]})),
+  );
+  expect(screen.queryByText('Stale')).toBeNull();
+  expect(screen.queryByLabelText('Team chat')).toBeNull();
+  expect(screen.queryByLabelText('Purchase orders')).toBeNull();
+});
+
+// Spec: MUS-SPEC-23-1100E (docs/spec/clauses/23-mobile.md#mus-spec-23-1100e)
+test('reading preferences stay on this phone and are scoped to the site and account', async () => {
+  await launch();
+  await login();
+  const count = mockFetch.mock.calls.length;
+  await press('Preferences');
+  await press('Compact spacing');
+  expect(screen.getByLabelText('Compact spacing').props.accessibilityState.checked).toBe(true);
+  expect(mockFetch).toHaveBeenCalledTimes(count);
+  await press('Sign out');
+  await login('second.example');
+  await press('Preferences');
+  expect(screen.getByLabelText('Compact spacing').props.accessibilityState.checked).toBe(false);
+  await press('Sign out');
+  account = 'other';
+  await login();
+  await press('Preferences');
+  expect(screen.getByLabelText('Compact spacing').props.accessibilityState.checked).toBe(false);
+  await press('Sign out');
+  account = 'me';
+  await login();
+  await press('Preferences');
+  expect(screen.getByLabelText('Compact spacing').props.accessibilityState.checked).toBe(true);
+});
+
+// Spec: MUS-SPEC-23-1100F (docs/spec/clauses/23-mobile.md#mus-spec-23-1100f)
+test('personal Gmail and Drive searches require a tap and clear on switching or revocation', async () => {
+  spaces = [{...workspace, gmail: true, drive: true}];
+  const openConsent = jest.spyOn(ReactNative.Linking, 'openURL').mockResolvedValue(undefined);
+  let connected = true,
+    driveConnected = false;
+  const consent =
+    'https://accounts.google.com/o/oauth2/v2/auth?redirect_uri=' +
+    encodeURIComponent('https://factory.example/api/method/muster_enterprise.google.callback');
+  const source = 'https://mail.google.com/mail/u/0/#all/abc';
+  mockFetch.mockImplementation(async (url: string, init: RequestInit) => {
+    if (url.endsWith('.connections'))
+      return response({
+        site_id: 'org',
+        rows: [
+          {service: 'gmail', connected: connected ? 'yes' : 'no'},
+          {service: 'drive', connected: driveConnected ? 'yes' : 'no'},
+        ],
+      });
+    if (url.endsWith('.search') && JSON.parse(String(init.body)).service === 'drive')
+      return response({
+        site_id: 'org',
+        rows: [{title: 'Dispatch list', detail: 'Today', url: 'https://drive.google.com/open?id=abc123'}],
+      });
+    if (url.endsWith('.search'))
+      return response({
+        site_id: 'org',
+        rows: [
+          {title: 'Private receipt', detail: 'Private results', url: source},
+          {title: 'Untrusted', detail: '', url: 'https://mail.google.com.attacker.example/'},
+        ],
+      });
+    if (url.endsWith('.connect')) return response({site_id: 'org', url: consent});
+    if (url.endsWith('.disconnect')) {
+      connected = false;
+      return response({site_id: 'org', rows: [], revoked: false});
+    }
+    return answer(url, init);
+  });
+  await launch();
+  await login();
+  await press('Mill');
+  await press('My connections');
+  expect(mockOpen).not.toHaveBeenCalled();
+  await fireEvent.changeText(screen.getByLabelText('Search Gmail'), 'invoice');
+  expect(calls().some(([op]) => op === 'search')).toBe(false);
+  await press('Search in Gmail');
+  expect(JSON.parse(calls().find(([op]) => op === 'search')![1])).toEqual({
+    workspace: 'p1',
+    service: 'gmail',
+    query: 'invoice',
+  });
+  expect(screen.queryByLabelText('Open Untrusted')).toBeNull();
+  await press('Open Private receipt');
+  expect(mockOpen).toHaveBeenCalledWith(source);
+  await press('Team chat');
+  expect(screen.queryByText('Private receipt')).toBeNull();
+  expect(calls().some(([op]) => op === 'post')).toBe(false);
+  await press('My connections');
+  expect(screen.queryByDisplayValue('invoice')).toBeNull();
+  mockFetch.mockResolvedValueOnce(
+    response({site_id: 'org', url: consent + '&redirect_uri=https://attacker.example/'}),
+  );
+  await press('Connect Google Drive');
+  expect(openConsent).not.toHaveBeenCalled();
+  driveConnected = true;
+  await press('Connect Google Drive');
+  expect(openConsent).toHaveBeenLastCalledWith(consent);
+  openConsent.mockRestore();
+  await fireEvent.changeText(await screen.findByLabelText('Search Google Drive'), 'dispatch');
+  await press('Search in Google Drive');
+  await press('Open Dispatch list');
+  expect(mockOpen).toHaveBeenLastCalledWith('https://drive.google.com/open?id=abc123');
+  await fireEvent.changeText(screen.getByLabelText('Search Gmail'), 'private');
+  await press('Search in Gmail');
+  expect(await screen.findByText('Private receipt')).toBeTruthy();
+  await press('Disconnect Gmail');
+  expect(await screen.findByText(/Google hasn’t confirmed/)).toBeTruthy();
+  expect(screen.queryByText('Private receipt')).toBeNull();
+  expect(screen.queryByLabelText('Search Gmail')).toBeNull();
+  let finish!: (reply: Response) => void;
+  mockFetch.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
+  await press('Search in Google Drive');
+  spaces = [workspace];
+  await press('Refresh');
+  expect(screen.queryByLabelText('My connections')).toBeNull();
+  await act(async () =>
+    finish(response({site_id: 'org', rows: [{title: 'Late file', detail: '', url: ''}]})),
+  );
+  expect(screen.queryByText('Late file')).toBeNull();
+  expect(screen.queryByText('Dispatch list')).toBeNull();
+});

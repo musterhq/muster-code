@@ -16,7 +16,7 @@
       "fieldname": "visibility",
       "label": "Visibility",
       "fieldtype": "Select",
-      "options": "Private\nTeam",
+      "options": "Private\nTeam\nAgent",
       "reqd": 1
     },
     {
@@ -24,15 +24,52 @@
       "label": "Body",
       "fieldtype": "Long Text",
       "reqd": 1
+    },
+    {
+      "fieldname": "author",
+      "label": "Author",
+      "fieldtype": "Data"
+    },
+    {
+      "fieldname": "request_key",
+      "label": "Request Key",
+      "fieldtype": "Data",
+      "unique": 1
+    },
+    {
+      "fieldname": "units",
+      "label": "Units",
+      "fieldtype": "Int"
+    },
+    {
+      "fieldname": "sent_day",
+      "label": "Sent Day",
+      "fieldtype": "Date"
+    },
+    {
+      "fieldname": "orders_used",
+      "fieldtype": "Long Text",
+      "label": "Orders Used"
+    },
+    {
+      "fieldname": "revisions_used",
+      "fieldtype": "Long Text",
+      "label": "Revisions Used"
     }
   ],
   "permissions": [],
-  "modified": "2026-12-26 01:00:00.000000",
+  "modified": "2026-12-26 13:46:00.000000",
   "autoname": "hash",
   "title_field": "workspace",
   "field_order": [
     "workspace",
     "visibility",
-    "body"
+    "body",
+    "author",
+    "request_key",
+    "units",
+    "sent_day",
+    "orders_used",
+    "revisions_used"
   ]
 }

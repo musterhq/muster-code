@@ -4,19 +4,25 @@ import frappe
 REDIRECT = "http://127.0.0.1:41879/muster/callback"
 
 
-def setup():
-    settings = frappe.get_single("Muster Settings")
-    if settings.oauth_client:
-        return
-    client = frappe.get_doc({
-        "doctype": "OAuth Client", "app_name": "Muster Desktop",
+def _register(name, redirect):
+    return frappe.get_doc({
+        "doctype": "OAuth Client", "app_name": name,
         "grant_type": "Authorization Code", "response_type": "Code",
         "token_endpoint_auth_method": "None", "scopes": "openid",
-        "redirect_uris": REDIRECT, "default_redirect_uri": REDIRECT,
+        "redirect_uris": redirect, "default_redirect_uri": redirect,
         "skip_authorization": 0,
-    }).insert()
-    settings.site_id = str(uuid.uuid4())
-    settings.oauth_client = client.name
-    settings.organisation_name = frappe.local.site
-    settings.enabled = 1
-    settings.save()
+    }).insert().name
+
+
+def setup():
+    settings = frappe.get_single("Muster Settings")
+    if not settings.site_id:
+        settings.site_id = str(uuid.uuid4())
+        settings.organisation_name = frappe.local.site
+        settings.enabled = 1
+    if not settings.oauth_client:
+        settings.oauth_client = _register("Muster Desktop", REDIRECT)
+    if not settings.mobile_client:
+        settings.mobile_client = _register("Muster Mobile", "muster://enterprise/callback")
+    if settings.is_new() or not frappe.db.get_single_value("Muster Settings", "mobile_client") or not frappe.db.get_single_value("Muster Settings", "oauth_client"):
+        settings.save()

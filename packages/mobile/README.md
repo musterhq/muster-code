@@ -40,3 +40,13 @@ cloudflared tunnel --url http://localhost:7480       # prints https://<random>.t
 
 The quick tunnel's address changes each time `cloudflared` starts; set the new one in Settings and pair again.
 
+
+## Organisation workspaces (#1100)
+
+On first launch choose **Sign in to your organisation**. Existing personal profiles can open it from Settings or the pairing screen. Enter your company's HTTPS Frappe site. Register a public mobile OAuth client with the exact redirect `muster://enterprise/callback` and expose it as `mobile_client_id` in the site's Muster discovery response. The system browser handles consent. A native build with the Muster scheme is required for the callback.
+
+The mobile session keeps credentials in memory. Closing the process requires signing in again. Sign out clears company data on the phone and requests revocation of both tokens. Personal computers, hosted sessions and offline history stay separate. The gear adjusts spacing for this account and site on this phone. Frappe manages workspace membership, tools and reviewer access.
+
+Run `pnpm test enterprise.test.tsx` for the browser and Frappe contract fixtures. On a development build, verify both themes, cancellation, browser return, denied access, foreground refresh and sign-out before switching to another site with the same workspace name. Verify that a personal pairing still opens after returning to individual work.
+
+If Frappe enables Gmail or Google Drive, open **My connections** in the workspace. Sign in to the same Frappe account in your phone’s default browser before choosing Connect. Complete consent there, then return to Muster and refresh. Searches run only when you tap Search. Switching away clears the query and results. If Google does not confirm revocation, remove the app’s access in your Google Account.

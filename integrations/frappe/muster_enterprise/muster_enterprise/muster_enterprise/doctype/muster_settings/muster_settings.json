@@ -5,28 +5,141 @@
   "issingle": 1,
   "fields": [
     {
-      "fieldname": "enabled",
-      "label": "Enabled",
-      "fieldtype": "Check"
+      "fieldname": "start",
+      "fieldtype": "HTML",
+      "label": "Overview"
+    },
+    {
+      "fieldname": "section_1",
+      "fieldtype": "Section Break",
+      "label": "Organisation"
     },
     {
       "fieldname": "organisation_name",
-      "label": "Organisation Name",
+      "label": "Name employees see",
       "fieldtype": "Data",
       "reqd": 1
     },
     {
+      "fieldname": "default_industry",
+      "label": "Default Industry",
+      "fieldtype": "Data",
+      "description": "Used when the workspace and its ERP company have no industry. Leave blank for general work."
+    },
+    {
+      "fieldname": "column_1",
+      "fieldtype": "Column Break",
+      "label": ""
+    },
+    {
+      "fieldname": "enabled",
+      "label": "Allow employees to sign in",
+      "fieldtype": "Check"
+    },
+    {
+      "fieldname": "block_team",
+      "fieldtype": "Check",
+      "label": "Pause all team chats"
+    },
+    {
+      "fieldname": "block_notes",
+      "fieldtype": "Check",
+      "label": "Pause private notes"
+    },
+    {
+      "fieldname": "block_orders",
+      "fieldtype": "Check",
+      "label": "Pause purchase order access"
+    },
+    {
+      "fieldname": "section_2",
+      "fieldtype": "Section Break",
+      "label": "Agent access"
+    },
+    {
+      "fieldname": "allow_agents",
+      "label": "Enable workspace agents",
+      "fieldtype": "Check",
+      "description": "Allow approved workspaces to run agents."
+    },
+    {
+      "fieldname": "show_model",
+      "label": "Show model names",
+      "fieldtype": "Check",
+      "description": "Show the assigned model to employees. Employees cannot override it.",
+      "depends_on": "eval:doc.allow_agents"
+    },
+    {
+      "fieldname": "column_2",
+      "fieldtype": "Column Break",
+      "label": ""
+    },
+    {
+      "fieldname": "daily_limit",
+      "label": "Daily model budget",
+      "fieldtype": "Int",
+      "default": "12000",
+      "description": "Maximum daily model budget per employee per workspace. Zero disables model requests.",
+      "depends_on": "eval:doc.allow_agents"
+    },
+    {
+      "fieldname": "allow_learning",
+      "label": "Enable reviewed memory",
+      "fieldtype": "Check",
+      "description": "Enable independent review of proposed guidance. No automatic sharing of chats."
+    },
+    {
+      "fieldname": "advanced",
+      "fieldtype": "Section Break",
+      "label": "Sign-in and site details",
+      "collapsible": 1
+    },
+    {
       "fieldname": "site_id",
-      "label": "Site Id",
+      "label": "Organisation ID",
       "fieldtype": "Data",
       "read_only": 1
     },
     {
+      "fieldname": "cli_client",
+      "fieldtype": "Link",
+      "label": "Approved frappectl OAuth client",
+      "options": "OAuth Client",
+      "description": "Optional. Approve one public, consent-based client for command-line checks."
+    },
+    {
+      "fieldname": "column_3",
+      "fieldtype": "Column Break",
+      "label": ""
+    },
+    {
       "fieldname": "oauth_client",
-      "label": "Oauth Client",
+      "label": "Desktop OAuth client",
       "fieldtype": "Link",
       "options": "OAuth Client",
       "read_only": 1
+    },
+    {
+      "fieldname": "mobile_client",
+      "label": "Mobile OAuth client",
+      "fieldtype": "Link",
+      "options": "OAuth Client",
+      "read_only": 1
+    },
+    {
+      "fieldname": "sources",
+      "label": "Personal connections",
+      "fieldtype": "Section Break"
+    },
+    {
+      "fieldname": "allow_gmail",
+      "label": "Allow employees to connect their Gmail",
+      "fieldtype": "Check"
+    },
+    {
+      "fieldname": "allow_drive",
+      "label": "Allow employees to connect Google Drive",
+      "fieldtype": "Check"
     }
   ],
   "permissions": [
@@ -38,11 +151,31 @@
       "delete": 1
     }
   ],
-  "modified": "2026-12-26 01:00:00.000000",
+  "modified": "2026-12-26 13:45:00.000000",
   "field_order": [
-    "enabled",
+    "start",
+    "section_1",
     "organisation_name",
+    "default_industry",
+    "column_1",
+    "enabled",
+    "block_team",
+    "block_notes",
+    "block_orders",
+    "section_2",
+    "allow_agents",
+    "show_model",
+    "column_2",
+    "daily_limit",
+    "allow_learning",
+    "advanced",
     "site_id",
-    "oauth_client"
+    "cli_client",
+    "column_3",
+    "oauth_client",
+    "mobile_client",
+    "sources",
+    "allow_gmail",
+    "allow_drive"
   ]
 }

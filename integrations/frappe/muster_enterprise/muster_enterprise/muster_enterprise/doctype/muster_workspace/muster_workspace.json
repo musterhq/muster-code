@@ -5,9 +5,33 @@
   "issingle": 0,
   "fields": [
     {
+      "fieldname": "section_1",
+      "fieldtype": "Section Break",
+      "label": "Workspace"
+    },
+    {
       "fieldname": "workspace_title",
       "label": "Workspace Title",
       "fieldtype": "Data",
+      "reqd": 1,
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "industry",
+      "label": "Industry",
+      "fieldtype": "Data",
+      "description": "Optional override of the ERP company domain."
+    },
+    {
+      "fieldname": "column_1",
+      "fieldtype": "Column Break",
+      "label": ""
+    },
+    {
+      "fieldname": "user_group",
+      "label": "User Group",
+      "fieldtype": "Link",
+      "options": "User Group",
       "reqd": 1,
       "in_list_view": 1
     },
@@ -19,35 +43,138 @@
       "in_list_view": 1
     },
     {
-      "fieldname": "user_group",
-      "label": "User Group",
-      "fieldtype": "Link",
-      "options": "User Group",
-      "reqd": 1,
-      "in_list_view": 1
+      "fieldname": "section_2",
+      "fieldtype": "Section Break",
+      "label": "Conversations and records"
+    },
+    {
+      "fieldname": "team_messages",
+      "label": "Allow team chat",
+      "fieldtype": "Check"
     },
     {
       "fieldname": "private_notes",
-      "label": "Private Notes",
+      "label": "Allow private notes",
       "fieldtype": "Check",
       "default": "1"
     },
     {
-      "fieldname": "team_messages",
-      "label": "Team Messages",
-      "fieldtype": "Check"
-    },
-    {
       "fieldname": "allow_orders",
-      "label": "Allow Orders",
+      "label": "Show purchase orders",
       "fieldtype": "Check",
       "description": "Requires ERPNext, a project and permission to read purchase orders."
     },
     {
-      "fieldname": "erp_project",
-      "label": "Erp Project",
+      "fieldname": "column_2",
+      "fieldtype": "Column Break",
+      "label": ""
+    },
+    {
+      "fieldname": "erp_company",
+      "label": "ERPNext company",
       "fieldtype": "Data",
-      "description": "Exact ERPNext Project ID. Leave blank to disable order access."
+      "description": "Exact company name if this workspace is linked to ERPNext."
+    },
+    {
+      "fieldname": "erp_project",
+      "label": "ERPNext project",
+      "fieldtype": "Data",
+      "description": "Exact ERPNext Project ID. Leave blank to disable order access.",
+      "depends_on": "eval:doc.allow_orders"
+    },
+    {
+      "fieldname": "agent_section",
+      "label": "Agent access",
+      "fieldtype": "Section Break"
+    },
+    {
+      "fieldname": "allow_agent",
+      "label": "Offer a private agent conversation",
+      "fieldtype": "Check"
+    },
+    {
+      "fieldname": "agent_name",
+      "label": "Agent name",
+      "fieldtype": "Data",
+      "default": "Mira",
+      "depends_on": "eval:doc.allow_agent"
+    },
+    {
+      "fieldname": "agent_profile",
+      "label": "Assigned model",
+      "fieldtype": "Data",
+      "description": "Approved deployment profile from this site. Leave empty for the local workspace tools.",
+      "depends_on": "eval:doc.allow_agent"
+    },
+    {
+      "fieldname": "order_skill",
+      "label": "Allow the agent to look up visible purchase orders",
+      "fieldtype": "Check",
+      "depends_on": "eval:doc.allow_agent && doc.allow_orders"
+    },
+    {
+      "fieldname": "column_3",
+      "fieldtype": "Column Break",
+      "label": ""
+    },
+    {
+      "fieldname": "daily_budget",
+      "label": "Daily model budget",
+      "fieldtype": "Int",
+      "default": "4000",
+      "description": "Daily model budget per person. The organisation ceiling always applies.",
+      "depends_on": "eval:doc.allow_agent"
+    },
+    {
+      "fieldname": "agent_instructions",
+      "label": "Working instructions",
+      "fieldtype": "Small Text",
+      "description": "Explain this team\u2019s work, vocabulary and response style. Do not enter passwords.",
+      "depends_on": "eval:doc.allow_agent"
+    },
+    {
+      "fieldname": "learning_section",
+      "label": "Shared knowledge",
+      "fieldtype": "Section Break"
+    },
+    {
+      "fieldname": "allow_learning",
+      "label": "Allow reviewed guidance",
+      "fieldtype": "Check"
+    },
+    {
+      "fieldname": "recall_lessons",
+      "label": "Use indexed, approved guidance in agent replies",
+      "fieldtype": "Check",
+      "depends_on": "eval:doc.allow_learning && doc.allow_agent"
+    },
+    {
+      "fieldname": "column_4",
+      "fieldtype": "Column Break",
+      "label": ""
+    },
+    {
+      "fieldname": "reviewer_group",
+      "label": "Reviewer Group",
+      "fieldtype": "Link",
+      "options": "User Group",
+      "description": "Reviewers must also belong to this workspace. Nobody may approve their own suggestion.",
+      "depends_on": "eval:doc.allow_learning"
+    },
+    {
+      "fieldname": "sources",
+      "label": "Personal connections",
+      "fieldtype": "Section Break"
+    },
+    {
+      "fieldname": "allow_gmail",
+      "label": "Offer Gmail search",
+      "fieldtype": "Check"
+    },
+    {
+      "fieldname": "allow_drive",
+      "label": "Offer Google Drive search",
+      "fieldtype": "Check"
     }
   ],
   "permissions": [
@@ -59,16 +186,38 @@
       "delete": 1
     }
   ],
-  "modified": "2026-12-26 01:00:00.000000",
+  "modified": "2026-12-26 13:45:00.000000",
   "autoname": "hash",
   "title_field": "workspace_title",
   "field_order": [
+    "section_1",
     "workspace_title",
-    "enabled",
+    "industry",
+    "column_1",
     "user_group",
-    "private_notes",
+    "enabled",
+    "section_2",
     "team_messages",
+    "private_notes",
     "allow_orders",
-    "erp_project"
+    "column_2",
+    "erp_company",
+    "erp_project",
+    "agent_section",
+    "allow_agent",
+    "agent_name",
+    "agent_profile",
+    "order_skill",
+    "column_3",
+    "daily_budget",
+    "agent_instructions",
+    "learning_section",
+    "allow_learning",
+    "recall_lessons",
+    "column_4",
+    "reviewer_group",
+    "sources",
+    "allow_gmail",
+    "allow_drive"
   ]
 }

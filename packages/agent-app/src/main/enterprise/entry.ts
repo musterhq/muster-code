@@ -88,7 +88,7 @@ export async function openEntry(userData: string, alongside = false): Promise<bo
       sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,
-      partition: 'muster-entry',
+      partition: 'persist:muster-entry',
       preload: path.join(__dirname, '../enterprise/preload.cjs'),
     },
   });
@@ -138,8 +138,36 @@ export async function openEntry(userData: string, alongside = false): Promise<bo
         win.focus();
         return home;
       }
+      if (op === 'connect') {
+        const result = await session.call('connect', args);
+        await shell.openExternal(result.rows[0].url);
+        return;
+      }
+      if (op === 'source') {
+        const url = new URL(args.url);
+        if (
+          url.protocol !== 'https:' ||
+          url.port ||
+          url.username ||
+          url.password ||
+          !['mail.google.com', 'docs.google.com', 'drive.google.com'].includes(url.hostname)
+        )
+          throw new Error('Invalid link');
+        await shell.openExternal(url.href);
+        return;
+      }
+      if (op === 'connections' || op === 'search' || op === 'disconnect') return await session.call(op, args);
       if (op === 'home') return await session.call('home');
-      if (op === 'post' || op === 'messages' || op === 'orders') return await session.call(op, args);
+      if (
+        op === 'post' ||
+        op === 'messages' ||
+        op === 'orders' ||
+        op === 'order' ||
+        op === 'lessons' ||
+        op === 'review' ||
+        op === 'propose'
+      )
+        return await session.call(op, args);
     } catch {
       throw new Error('Unable to complete the request. Check your sign-in and workspace access.');
     }

@@ -1,5 +1,19 @@
+import frappe
 from frappe.model.document import Document
 
 
 class MusterWorkspace(Document):
-    pass
+    def validate(self):
+        if self.allow_learning and not self.reviewer_group:
+            frappe.throw("Choose a reviewer group for shared knowledge.")
+        if self.allow_orders and (not self.erp_project or "erpnext" not in frappe.get_installed_apps()
+                                  or not frappe.db.exists("Project", self.erp_project)):
+            frappe.throw("Choose an existing ERPNext project to make purchase orders available.")
+        if self.erp_company and ("erpnext" not in frappe.get_installed_apps()
+                                 or not frappe.db.exists("Company", self.erp_company)):
+            frappe.throw("Choose an existing ERPNext company.")
+        if self.agent_profile and self.agent_profile not in (frappe.conf.get("muster_models") or {}):
+            frappe.throw("Select a model provisioned on this site.")
+        if self.allow_agent and not self.agent_profile and not (
+                (self.order_skill and self.allow_orders) or (self.recall_lessons and self.allow_learning)):
+            frappe.throw("Select a model or enable a workspace skill before allowing agent access.")

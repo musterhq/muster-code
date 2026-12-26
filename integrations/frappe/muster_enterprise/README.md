@@ -1,10 +1,10 @@
 # Connect Muster to a Frappe site
 
-This Frappe v16 app gives employees their assigned workspaces, team messages and private notes. On an ERPNext site it can also list purchase orders for a single project. It never imports the desktop profile. Messages stay in the site's database. Notes are filtered by author in Muster. Like any site record, they remain subject to server operator and backup access.
+This Frappe v16 app gives employees assigned workspaces, private agent conversations, team chat, notes, personal connections and reviewed guidance. On an ERPNext site it can also list purchase orders for a single project. It never imports the desktop profile. Messages stay in the site's database. Notes are filtered by author in Muster. Like any site record, they remain subject to server operator and backup access.
 
 ## Choose a database
 
-Use PostgreSQL for a new, standalone Muster Frappe site. Use MariaDB for ERPNext. The [Frappe deployment guide](https://github.com/frappe/helm/blob/main/erpnext/README.md) explains the difference. No cross-database synchronization or database conversion is included. The Python app uses Frappe document and query APIs on both databases.
+Prefer PostgreSQL for a new Muster site. The companion also supports an existing MariaDB bench. We exercised ERPNext on both, including company setup and draft purchase orders. The [upstream support statement](https://github.com/frappe/helm/blob/main/erpnext/README.md) specifies MariaDB for ERPNext. Qualify the other ERP modules your organisation uses before selecting PostgreSQL for production. No cross-database synchronization or database conversion is included. The Python app uses Frappe document and query APIs on both databases.
 
 ## Install on a bench
 
@@ -27,8 +27,8 @@ For a bench managed by uv, use `uv pip install --python env/bin/python -e apps/m
 1. In Frappe Desk, open **Muster Settings** as a System Manager. Set the organisation name. The installer creates a public OAuth client named **Muster Desktop** with consent enabled and the exact loopback callback `http://127.0.0.1:41879/muster/callback`. Do not distribute a client secret. By default the client allows Desk users.
 2. Open **User Group** and add only the employees who should share the workspace. Open **Muster Workspace**, give it a recognisable name and choose that group. Enable team messages and private notes as appropriate. Changing a group's membership changes who can see its existing team history.
 3. For purchase orders, enable the option and supply the exact ERPNext Project ID. The person also needs permission to read that Project and Purchase Order. The order list uses Frappe's permission-filtered query and shows up to 50 records. No purchase order is created or submitted.
-4. On a site that includes [Frappe's native MCP endpoint](https://docs.frappe.io/framework/guides-integration/mcp), administrators can enable it in System Settings. The app does not enable it globally. When advertised, Muster uses Streamable HTTP at `/api/v2/mcp` and the official `call_method` tool for four fixed methods. A failure never retries over another transport. An older site without MCP uses the same four methods directly over HTTPS. Flow is optional.
-5. In Muster Desktop choose **Sign in to your organisation** or **File → Open Organisation** from an existing personal profile. Enter the site origin without a Desk path. Approve in the system browser. Only loopback testing supports HTTP. Access is rechecked on each request. The desktop refreshes after focus and periodically. Use **Sign out** to clear the in-memory session. A new launch or expired session requires signing in again.
+4. On a site that includes [Frappe's native MCP endpoint](https://docs.frappe.io/framework/guides-integration/mcp), administrators can enable it in System Settings. The app does not enable it globally. When advertised, Muster uses Streamable HTTP at `/api/v2/mcp` and the official `call_method` tool for an explicit method allowlist. A failure never retries over another transport. An older site without MCP uses the same methods directly over HTTPS. Flow is optional.
+5. In Muster Desktop choose **Sign in to your organisation** or **File → Open Organisation** from an existing personal profile. On mobile, open the organisation from Settings. The native mobile build uses a separate public PKCE client with the callback `muster://enterprise/callback`. Register the app with the operating system before signing in. Enter the site origin without a Desk path. Approve in the system browser. Only loopback testing supports HTTP. Access is rechecked on each request. The desktop refreshes after focus and periodically. Use **Sign out** to clear the in-memory session. A new launch or expired session requires signing in again.
 
 ## Verify as an employee
 
@@ -41,10 +41,42 @@ uv pip install --python .venv/bin/python frappectl==0.29.1
 .venv/bin/python verify.py work
 ```
 
-If registration is unavailable, create a separate public Authorization Code client for the CLI with the callback `http://127.0.0.1:9876/callback`, scopes `openid all` and explicit consent. Add `--client-id PUBLIC_CLIENT_ID` to the login command. Verify that the requested permissions are appropriate for that employee. The check reads site compatibility, signed-in identity and the number of assigned workspaces. It rejects API key profiles and does not print conversation content or credentials.
+In Muster Settings, select the CLI client under **Sign-in and site details** before running the check. Where registration is unavailable, create a separate public Authorization Code client for the CLI with the callback `http://127.0.0.1:9876/callback`, scopes `openid all` and explicit consent. Add `--client-id PUBLIC_CLIENT_ID` to the login command. Verify that the requested permissions are appropriate for that employee. The check reads site compatibility, signed-in identity and the number of assigned workspaces. It rejects API key profiles and does not print conversation content or credentials.
 
 ## Acceptance checks
 
 Run `python3 -B tests/access.py` and the desktop enterprise-entry tests. On two disposable sites, use two non-admin accounts in one test group. Send a team message and a private note. The second person should only see the message. Remove them in Desk while they are signed in and verify that their next read and write fail. A Desk session alone must receive HTTP 403 on the home method. Revoke the bearer and verify HTTP 401. Check the native MCP and direct method paths independently.
 
-Tested locally with Frappe 16.68.0 on PostgreSQL and Frappe 16.5.0 plus ERPNext 16.5.0 on MariaDB. This first slice does not supply mobile sign-in, agent execution, connector grants, shared memory publication or full ERP document workflows.
+## One installation per tenant
+
+Give each independent organisation its own Frappe site, HTTPS origin, database, OAuth clients, keys, worker configuration and Hindsight storage. A Frappe bench may serve multiple sites. A workspace, group, industry label or ERP company inside a shared site is not a tenant boundary. Pin the hostname-to-site mapping at the proxy and reject arbitrary site override headers. Do not clone a populated site as a second tenant. A restoration preserves its site ID, OAuth clients and data.
+
+The employee signs in with a domain. Muster obtains group membership and workspace permissions from that site. Each workspace can carry an industry, otherwise the companion checks the visible ERPNext company domain and finally the site default. Industry is context for the interface and agent, never an authorization grant. Personal display preferences stay local. The desktop keeps one active enterprise account in its managed window. Sign out to switch.
+
+## Configure work in Frappe Desk
+
+1. Open **Muster Settings**. Set the name and industry, the site-wide budget ceiling, model visibility and which services may be used. Grant only the capabilities you need per workspace. Disabling the site blocks managed data requests.
+2. Open **Groups** to create a team. Under **Active workspaces**, select its group, the allowed tools, ERP project, agent and review group. Members receive that workspace on their next refresh. Use **Check access** to preview an employee's desktop capabilities without opening their conversations. ERPNext still controls individual documents.
+3. Use **Individual limits** to disable access, deny tools or reduce a person's model budget. These rules cannot add a capability the group lacks.
+4. Use a separately approved deployment profile per site. The site operator provisions executable paths, model gateways and secrets outside employee-accessible records. Frappe administrators assign models by name. An empty profile can run the enabled order and approved memory lookups without a language model.
+5. For independent review and private index configuration, follow the [Hindsight guide](../hindsight/README.md). Enable the site scheduler and a worker. Pending or rejected lessons are excluded. Only approved revisions with an index receipt are eligible. Memory review and retrieval are currently bounded to one workspace.
+6. For private Gmail and Drive search, follow [Google setup](GOOGLE.md). Both the site and the workspace must allow each service. Access also requires the employee's consent. A manager does not inherit these grants.
+
+## Model profiles
+
+On a compatible Mac, compile the included model helper using `swiftc -parse-as-library LocalModel.swift -o /absolute/trusted/path/muster-model`. Keep the executable writable only by the operator. The worker account needs access to the on-device model. Another option is an operator-approved chat-completions endpoint. Configure only approved destinations under the site's protected configuration. Example values below are placeholders.
+
+```json
+{
+  "muster_models": {
+    "On this Mac": {"kind": "apple", "binary": "/absolute/trusted/path/muster-model"},
+    "Company gateway": {"kind": "chat", "url": "https://model.example.org/v1/chat/completions", "key": "<private key>", "model": "<approved model>"}
+  }
+}
+```
+
+The gateway receives the submitted request, a short private history and permitted evidence. Configure one only if this transfer is authorised. Budget accounting reserves input bytes plus an envelope and the full completion allowance per completed turn. It is a conservative local limit per user per workspace, not a billing meter. Failed provider calls can still incur costs. The agent has no general shell, ERP write or mail-sending permission.
+
+## Tested scope
+
+Two isolated local Frappe 16.68.0 sites with ERPNext 16.5.0, one on PostgreSQL 14 and one on MariaDB 10.11. The tests used synthetic people, projects and unsubmitted orders. The desktop ran real on-device inference and the test sites accepted mobile PKCE callbacks. Google providers and the Hindsight HTTP service used test doubles. A real device callback, always-on production workers, broader ERP workflows and a full external connector rollout need separate verification.
