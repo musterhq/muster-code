@@ -4845,7 +4845,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/server/tests/plan-history-1440.test.ts::The project's run history is read from what its workers reported: the median run time and run cost of the last finished run of up to 50 tickets`
 - Environment: Real RPC dispatch, the real worker gateway and a throwaway PostgreSQL cluster.
 - Known gaps: Run time is what the worker reported per usage report (summed per run); queueing and review time are not in it.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/server && PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/plan-history-1440.test.ts (throwaway PostgreSQL 14 cluster, macOS 27.2); exit 0; 1 passed, 0 failed, 0 skipped; commit 68ef092be215ddb69549a36ad48e1d1c8cd29730
 
 <a id="mus-spec-13-1440b"></a>
 #### MUS-SPEC-13-1440B: Compare execution plans estimates a single agent, the split as written and an adaptive team from the project's measured run time and cost and its worker slots, and says when there is not enough history
@@ -4856,7 +4856,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/agent-app/tests/plan-compare-1440.test.ts::Compare execution plans estimates a single agent, the split as written and an adaptive team from the project's measured run time and cost and its worker slots, and says when there is not enough history`
 - Environment: Node unit test.
 - Known gaps: An estimate from medians, not a forecast: sent-back work, review time and runs that vary widely are not in it.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/plan-compare-1440.test.ts (macOS 27.2); exit 0; 1 passed, 0 failed, 0 skipped; commit 68ef092be215ddb69549a36ad48e1d1c8cd29730
 
 <a id="mus-spec-13-1440c"></a>
 #### MUS-SPEC-13-1440C: The split form shows Compare execution plans for what is typed, labelled as an estimate from this project's last tickets, and Not enough history yet when there are too few
@@ -4867,7 +4867,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/agent-app/tests/plan-compare-1440-dom.tsx::The split form shows Compare execution plans for what is typed, labelled as an estimate from this project's last tickets, and Not enough history yet when there are too few`
 - Environment: The renderer DOM suite (esbuild, linkedom), stubbed bridge.
 - Known gaps: Rendered with linkedom, not a real browser.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && esbuild tests/plan-compare-1440-dom.tsx then MUSTER_DEVICE_PLATFORM=darwin node dist/tests/plan-compare-1440-dom/plan-compare-1440-dom.mjs (macOS 27.2); exit 0; 1 passed, 0 failed, 0 skipped; commit 68ef092be215ddb69549a36ad48e1d1c8cd29730
 
 <a id="mus-spec-13-1440d"></a>
 #### MUS-SPEC-13-1440D: Replay before rollout runs the current or a draft rule list against the recorded tool decisions and says what would be allowed and refused and what would change, with no side effects, for an administrator's session only
@@ -4878,7 +4878,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/server/tests/policy-replay-1440.test.ts::Replay before rollout runs the current or a draft rule list against the recorded tool decisions and says what would be allowed and refused and what would change, with no side effects, for an administrator's session only`
 - Environment: Real RPC dispatch, an in-memory SQLite server store and the real tool policy.
 - Known gaps: Replays the newest 500 recorded decisions; calls made before the policy existed are not in the log. The policy has no 'ask' outcome, so there is no would-ask count.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/policy-replay-1440.test.ts (macOS 27.2, in-memory SQLite store); exit 0; 1 passed, 0 failed, 0 skipped; commit 68ef092be215ddb69549a36ad48e1d1c8cd29730
 
 <a id="mus-spec-13-1440e"></a>
 #### MUS-SPEC-13-1440E: Settings › Server › Tool rules has Replay before rollout: it replays the draft in the box and shows the counts and examples without saving
@@ -4889,7 +4889,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/agent-app/tests/policy-replay-1440-dom.tsx::Settings › Server › Tool rules has Replay before rollout: it replays the draft in the box and shows the counts and examples without saving`
 - Environment: The renderer DOM suite (esbuild, linkedom), stubbed bridge.
 - Known gaps: Rendered with linkedom, not a real browser.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && esbuild tests/policy-replay-1440-dom.tsx then MUSTER_DEVICE_PLATFORM=darwin node dist/tests/policy-replay-1440-dom/policy-replay-1440-dom.mjs (macOS 27.2); exit 0; 1 passed, 0 failed, 0 skipped; commit 68ef092be215ddb69549a36ad48e1d1c8cd29730
 
 <a id="mus-spec-13-1295a"></a>
 #### MUS-SPEC-13-1295A: A control that is off for a person's role has one plain sentence saying what is missing and who can help, and a control that is on has none
