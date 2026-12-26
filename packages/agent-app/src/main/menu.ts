@@ -18,6 +18,7 @@ export interface MenuDeps {
   toggleDevTools(): void;
   /** PER-10: opens the bundled third-party license file; the item is omitted when absent. */
   openLicenses?(): void;
+  openOrganisation?(): void;
 }
 
 /** Native application menu. No IDE gear (build/run/debug) — this is the agent
@@ -54,6 +55,7 @@ export function buildMenuTemplate(deps: MenuDeps): MenuItemConstructorOptions[] 
       label: 'File',
       submenu: [
         item('New Chat', 'new-chat', 'CmdOrCtrl+N'),
+        ...(deps.openOrganisation ? [{ label: 'Open Organisation…', click: deps.openOrganisation }] : []),
         { label: 'Add Folder…', accelerator: 'CmdOrCtrl+O', click: () => deps.addFolder() },
         { type: 'separator' },
         // Closes the focused resource tab first; the renderer asks main to close the window only when none is left.

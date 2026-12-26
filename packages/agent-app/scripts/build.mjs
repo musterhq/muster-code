@@ -81,6 +81,8 @@ if (!existsSync(sandboxEntry) || !existsSync(scopeEntry)) throw new Error(`Scope
 const installCountUrl = process.env.MUSTER_INSTALL_COUNT_URL || '';
 if (installCountUrl && new URL(installCountUrl).protocol !== 'https:') throw new Error('MUSTER_INSTALL_COUNT_URL must use HTTPS');
 const builds = [
+  { ...common, entryPoints: [src('enterprise','preload.ts')], outfile: dist('enterprise','preload.cjs'), platform:'node', format:'cjs', target:'node22', external:['electron'] },
+  { ...common, entryPoints: [src('enterprise','entry.tsx')], outfile: dist('enterprise','entry.js'), platform:'browser', format:'iife', target:'es2022' },
   {
     ...common,
     stdin: {contents: `export {LocalDockerSandbox} from ${JSON.stringify(sandboxEntry)}; export {resolveScopedRuntime,ensureRuntime} from ${JSON.stringify(scopeEntry)};`, resolveDir:root, sourcefile:'scoped-computer-entry.ts', loader:'ts'},
@@ -164,6 +166,8 @@ if (hasRenderer) {
 if (hasRenderer) builds.push({...common, entryPoints: [src('renderer', 'theme-boot.ts')], outfile: dist('renderer', 'theme-boot.js'), platform: 'browser', format: 'iife', target: 'es2022'});
 
 function copyRendererStatic() {
+  mkdirSync(dist('enterprise'),{recursive:true});
+  cpSync(src('enterprise','entry.html'),dist('enterprise','entry.html'));
   mkdirSync(dist('renderer'), { recursive: true });
   // The minified build of the same worker (1.3 MB instead of 2.2 MB); served under the name the renderer loads.
   cpSync(path.join(root,'node_modules/pdfjs-dist/build/pdf.worker.min.mjs'),dist('renderer','pdf.worker.mjs'));

@@ -152,6 +152,14 @@ async function main(): Promise<void> {
 
   // --- Agent service -------------------------------------------------------
   const userData = app.getPath('userData');
+  // The picker closes before the personal renderer is constructed. Keep Electron
+  // alive across that handoff even if the runtime needs time to start.
+  const handoff = () => {};
+  app.on('window-all-closed', handoff);
+  const {openEntry}=await import('./enterprise/entry.ts');
+  nativeTheme.themeSource = 'system';
+  if(!await openEntry(userData)){app.quit();return;}
+  nativeTheme.themeSource = 'dark';
   void reportFirstLaunch({
     userData, endpoint: process.env.MUSTER_INSTALL_COUNT_URL ?? '',
     disabled: !app.isPackaged || app.commandLine.hasSwitch('user-data-dir') || process.env.DO_NOT_TRACK === '1' || !!process.env.CI,
@@ -1091,6 +1099,9 @@ async function main(): Promise<void> {
     isPackaged: app.isPackaged,
     helpAvailable: false,
     send: sendMenuAction,
+    openOrganisation: () => {
+      void openEntry(userData,true).catch(()=>dialog.showErrorBox('Muster','Could not open the organisation window.'));
+    },
     openHelp: () => {},
     // PER-10: the license bundle written by scripts/dependency-report.mjs ships beside the renderer.
     // The file manager cannot open a file inside app.asar, so this one is unpacked (electron-builder.yml asarUnpack).
@@ -1176,6 +1187,7 @@ async function main(): Promise<void> {
     window = null;
   });
 
+  app.removeListener('window-all-closed', handoff);
   app.on('window-all-closed', () => {
     if (!isMac) app.quit();
   });

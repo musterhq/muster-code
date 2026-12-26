@@ -1,0 +1,48 @@
+{
+  "doctype": "DocType",
+  "name": "Muster Settings",
+  "module": "Muster Enterprise",
+  "issingle": 1,
+  "fields": [
+    {
+      "fieldname": "enabled",
+      "label": "Enabled",
+      "fieldtype": "Check"
+    },
+    {
+      "fieldname": "organisation_name",
+      "label": "Organisation Name",
+      "fieldtype": "Data",
+      "reqd": 1
+    },
+    {
+      "fieldname": "site_id",
+      "label": "Site Id",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "oauth_client",
+      "label": "Oauth Client",
+      "fieldtype": "Link",
+      "options": "OAuth Client",
+      "read_only": 1
+    }
+  ],
+  "permissions": [
+    {
+      "role": "System Manager",
+      "read": 1,
+      "write": 1,
+      "create": 1,
+      "delete": 1
+    }
+  ],
+  "modified": "2026-12-26 01:00:00.000000",
+  "field_order": [
+    "enabled",
+    "organisation_name",
+    "site_id",
+    "oauth_client"
+  ]
+}

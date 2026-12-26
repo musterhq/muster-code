@@ -1,0 +1,146 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { ManagedSession, siteOrigin, needsEntry, type Transport } from '../src/main/enterprise/session.ts';
+
+function fixture() {
+  let logout = false,
+    hold = false,
+    release = () => {};
+  const pending = new Promise<void>((resolve) => (release = resolve));
+  let challenge = '',
+    calls = 0;
+  const send: Transport = async (url, init) => {
+    calls++;
+    const method = new URL(url).pathname.split('.').at(-1);
+    if (method === 'discover')
+      return { message: { version: 1, client_id: 'test-client', site_id: 'site-001', name: 'North' } };
+    if (method === 'get_token') {
+      const v = new URLSearchParams(String(init.body));
+      assert.equal(createHash('sha256').update(v.get('code_verifier')!).digest('base64url'), challenge);
+      assert.equal(v.get('code'), 'local-code');
+      return { access_token: 'fixture-access' };
+    }
+    if (method === 'revoke_token') return {};
+    assert.equal((init.headers as Record<string, string>).Authorization, 'Bearer fixture-access');
+    if (hold) await pending;
+    if (logout) throw new Error('expired');
+    return {
+      message: { site_id: 'site-001', user: 'buyer', workspaces: [{ id: 'one', name: 'Purchasing' }] },
+    };
+  };
+  const session = new ManagedSession(send);
+  async function start() {
+    const begin = await session.begin('north.example');
+    const url = new URL(begin.url);
+    assert.equal(url.origin, 'https://north.example');
+    assert.equal(url.searchParams.get('code_challenge_method'), 'S256');
+    challenge = url.searchParams.get('code_challenge')!;
+    return url.searchParams.get('state')!;
+  }
+  return {
+    session,
+    start,
+    calls: () => calls,
+    pause() {
+      hold = true;
+    },
+    expire() {
+      logout = true;
+    },
+    release,
+  };
+}
+
+// Spec: MUS-SPEC-13-1099A (docs/spec/clauses/13-muster-server.md#mus-spec-13-1099a)
+test('a managed site accepts only a compatible public client and authenticates its owner', async () => {
+  const f = fixture();
+  const state = await f.start();
+  await assert.rejects(f.session.finish('incorrect', 'anything'));
+  const data = await f.session.finish(state, 'local-code');
+  assert.equal(data.user, 'buyer');
+  assert.doesNotMatch(JSON.stringify(data), /fixture-access/);
+  await assert.rejects(f.session.finish(state, 'local-code'));
+  const absent = new ManagedSession(async () => ({ message: { version: 2 } }));
+  await assert.rejects(absent.begin('north.example'));
+});
+
+// Spec: MUS-SPEC-13-1100A (docs/spec/clauses/13-muster-server.md#mus-spec-13-1100a)
+test('first launch offers individual work without contacting a company', () => {
+  const f = fixture();
+  assert.equal(needsEntry(null, false), true);
+  assert.equal(needsEntry(null, true), false);
+  assert.equal(needsEntry('individual', false), false);
+  assert.equal(needsEntry('enterprise', true), true);
+  f.session.clear();
+  assert.equal(f.calls(), 0);
+});
+
+// Spec: MUS-SPEC-13-1100B (docs/spec/clauses/13-muster-server.md#mus-spec-13-1100b)
+test('switching organisations clears the previous session and denies stale data', async () => {
+  for (const x of [
+    'http://unknown.example',
+    'https://u:p@erp.example',
+    'file:///etc',
+    'https://erp.example/path',
+    'https://erp.example?x=1',
+    'https://example.org#test',
+  ])
+    assert.throws(() => siteOrigin(x));
+  const f = fixture();
+  await f.session.finish(await f.start(), 'local-code');
+  f.pause();
+  const pending = f.session.call('home');
+  f.session.clear();
+  f.release();
+  await assert.rejects(pending);
+  await assert.rejects(f.session.call('home'));
+  const g = fixture();
+  await g.session.finish(await g.start(), 'local-code');
+  g.expire();
+  await assert.rejects(g.session.call('home'));
+});
+
+// Spec: MUS-SPEC-13-1099B (docs/spec/clauses/13-muster-server.md#mus-spec-13-1099b)
+test('site membership limits private conversations, shared work and order reads', async () => {
+  const { execFileSync } = await import('node:child_process');
+  const { fileURLToPath } = await import('node:url');
+  const script = fileURLToPath(
+    new URL('../../../integrations/frappe/muster_enterprise/tests/access.py', import.meta.url)
+  );
+  execFileSync(process.platform === 'win32' ? 'python' : 'python3', ['-B', script, 'Access.test_workspace']);
+});
+
+// Spec: MUS-SPEC-13-1100C (docs/spec/clauses/13-muster-server.md#mus-spec-13-1100c)
+test('an established profile can open a separate organisation window from File', async () => {
+  const { buildMenuTemplate } = await import('../src/main/menu.ts');
+  let count = 0;
+  const noop = () => {};
+  const items = buildMenuTemplate({
+    isMac: true,
+    isPackaged: true,
+    helpAvailable: false,
+    send: noop,
+    addFolder: noop,
+    stopRun: noop,
+    openHelp: noop,
+    toggleDevTools: noop,
+    openOrganisation: () => count++,
+  });
+  const file = items.find((i) => i.label === 'File')!;
+  assert.ok(Array.isArray(file.submenu));
+  const action = file.submenu.find((item) => item.label === 'Open Organisation…');
+  assert.ok(action?.click);
+  (action.click as () => void)();
+  assert.equal(count, 1);
+});
+
+// Spec: MUS-SPEC-13-1099C (docs/spec/clauses/13-muster-server.md#mus-spec-13-1099c)
+test('company content requires OAuth even when a browser session is present', async () => {
+  const { execFileSync } = await import('node:child_process');
+  const { fileURLToPath } = await import('node:url');
+  const script = fileURLToPath(
+    new URL('../../../integrations/frappe/muster_enterprise/tests/access.py', import.meta.url)
+  );
+  execFileSync(process.platform === 'win32' ? 'python' : 'python3', ['-B', script, 'Access.test_oauth']);
+});

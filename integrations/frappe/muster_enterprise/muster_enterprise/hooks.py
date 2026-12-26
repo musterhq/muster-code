@@ -1,0 +1,9 @@
+app_name = "muster_enterprise"
+app_title = "Muster Enterprise"
+app_publisher = "Muster"
+app_description = "Managed workspaces for Muster"
+app_email = "support@themuster.dev"
+app_license = "MIT"
+after_install = "muster_enterprise.install.setup"
+has_permission = {"Muster Message": "muster_enterprise.api.no_direct_access"}
+permission_query_conditions = {"Muster Message": "muster_enterprise.api.no_direct_rows"}

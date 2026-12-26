@@ -16,6 +16,12 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-13-1099C](13-muster-server.md#mus-spec-13-1099c) | A cookie or API key cannot replace a user OAuth grant. | [`company content requires OAuth even when a browser session is present`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
+| [MUS-SPEC-13-1099A](13-muster-server.md#mus-spec-13-1099a) | Only the intended site receives the verifier and the authorized workspace opens without exposing tokens to the renderer. | [`a managed site accepts only a compatible public client and authenticates its owner`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
+| [MUS-SPEC-13-1100A](13-muster-server.md#mus-spec-13-1100a) | Existing profiles keep their state. Only a fresh or managed profile enters the picker. Individual mode starts without any enterprise request. | [`first launch offers individual work without contacting a company`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
+| [MUS-SPEC-13-1100B](13-muster-server.md#mus-spec-13-1100b) | An old reply cannot enter the new session. Invalid and insecure site addresses never start a login. | [`switching organisations clears the previous session and denies stale data`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
+| [MUS-SPEC-13-1100C](13-muster-server.md#mus-spec-13-1100c) | File opens an independent managed window. | [`an established profile can open a separate organisation window from File`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
+| [MUS-SPEC-13-1099B](13-muster-server.md#mus-spec-13-1099b) | Only assigned groups see shared messages. A private chat stays with its author. A denied order read is rejected before records are returned. | [`site membership limits private conversations, shared work and order reads`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
 | [MUS-SPEC-13-1083A](13-muster-server.md#mus-spec-13-1083a) | Immediate messages arrive in order after upgrade. | [`a subscriber receives the welcome and next message after upgrade`](../../../packages/server/tests/ws.test.ts) |
 | [MUS-SPEC-13-575A](13-muster-server.md#mus-spec-13-575a) | Server status and kind words named like object keys map to the defaults. | [`a server status or kind named like an Object.prototype member falls back to the default`](../../../packages/agent-app/tests/paperclip-map-bughunt.test.ts) |
 | [MUS-SPEC-13-803A](13-muster-server.md#mus-spec-13-803a) | Three servers added one after another are all listed with name, URL, signed-in account and status; each token is stored apart and sent only to its own server. | [`three Muster Servers added one after another are all listed, each with its own token`](../../../packages/agent-app/tests/muster-server-multi.test.ts) |
@@ -4130,3 +4136,69 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Environment: Pure function in Node.
 - Known gaps: The measured effect (home-page layout shift at 768 px from 0.2744 to 0.0001, and a phone drawer with a backdrop) came from a headless Chrome run against a local demo; it is in the audit write-up and is not a repeatable test.
 - Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/server-ux-roles.test.ts (macOS 27.2); exit 0; 7 passed, 0 failed, 0 skipped; commit dd5d8599f0aebdc8a26b0668e77d5a0084acd347
+
+<a id="mus-spec-13-1099a"></a>
+#### MUS-SPEC-13-1099A: a managed site accepts only a compatible public client and authenticates its owner
+
+- Precondition: An isolated desktop profile and a controlled company fixture.
+- Action: Discover the site, start sign-in, reject a mismatched callback and then finish with the correct state.
+- Expected result: Only the intended site receives the verifier and the authorized workspace opens without exposing tokens to the renderer.
+- Test: `packages/agent-app/tests/enterprise-entry.test.ts::a managed site accepts only a compatible public client and authenticates its owner`
+- Environment: Node 24 with an isolated site adapter. Run the site checks with a disposable Frappe fixture.
+- Known gaps: The local fixture cannot validate a customer deployment.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1100a"></a>
+#### MUS-SPEC-13-1100A: first launch offers individual work without contacting a company
+
+- Precondition: An isolated desktop profile and a controlled company fixture.
+- Action: Open a fresh installation, an established installation and an explicitly managed profile. Choose the individual option.
+- Expected result: Existing profiles keep their state. Only a fresh or managed profile enters the picker. Individual mode starts without any enterprise request.
+- Test: `packages/agent-app/tests/enterprise-entry.test.ts::first launch offers individual work without contacting a company`
+- Environment: Node 24 with an isolated site adapter. Run the site checks with a disposable Frappe fixture.
+- Known gaps: The local fixture cannot validate a customer deployment.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1100b"></a>
+#### MUS-SPEC-13-1100B: switching organisations clears the previous session and denies stale data
+
+- Precondition: An isolated desktop profile and a controlled company fixture.
+- Action: Switch accounts with a request pending, expire a session and try to read the old workspace.
+- Expected result: An old reply cannot enter the new session. Invalid and insecure site addresses never start a login.
+- Test: `packages/agent-app/tests/enterprise-entry.test.ts::switching organisations clears the previous session and denies stale data`
+- Environment: Node 24 with an isolated site adapter. Run the site checks with a disposable Frappe fixture.
+- Known gaps: The local fixture cannot validate a customer deployment.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1099b"></a>
+#### MUS-SPEC-13-1099B: site membership limits private conversations, shared work and order reads
+
+- Precondition: An isolated desktop profile and a controlled company fixture.
+- Action: Use two employees on the same site and withdraw membership while a workspace is open.
+- Expected result: Only assigned groups see shared messages. A private chat stays with its author. A denied order read is rejected before records are returned.
+- Test: `packages/agent-app/tests/enterprise-entry.test.ts::site membership limits private conversations, shared work and order reads`
+- Environment: Node 24 with an isolated site adapter. Run the site checks with a disposable Frappe fixture.
+- Known gaps: The local fixture cannot validate a customer deployment.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1100c"></a>
+#### MUS-SPEC-13-1100C: an established profile can open a separate organisation window from File
+
+- Precondition: A personal profile is open.
+- Action: Choose File → Open Organisation.
+- Expected result: Open the separate sign-in window without changing the personal profile.
+- Test: `packages/agent-app/tests/enterprise-entry.test.ts::an established profile can open a separate organisation window from File`
+- Environment: Node 24 and the desktop menu command surface.
+- Known gaps: The menu fixture does not launch Electron.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1099c"></a>
+#### MUS-SPEC-13-1099C: company content requires OAuth even when a browser session is present
+
+- Precondition: An authenticated site session with enabled group membership.
+- Action: Ask for assigned workspaces with a session cookie, API key, Basic credentials or an empty bearer token.
+- Expected result: The method returns no company content and raises a permission error.
+- Test: `packages/agent-app/tests/enterprise-entry.test.ts::company content requires OAuth even when a browser session is present`
+- Environment: Python site adapter invoked by Node 24.
+- Known gaps: The adapter cannot validate an external identity provider.
+- Evidence: UNVERIFIED
