@@ -5,9 +5,19 @@
   "issingle": 1,
   "fields": [
     {
+      "fieldname": "overview_tab",
+      "fieldtype": "Tab Break",
+      "label": "Overview"
+    },
+    {
       "fieldname": "start",
       "fieldtype": "HTML",
       "label": "Overview"
+    },
+    {
+      "fieldname": "access_guide",
+      "label": "How settings apply",
+      "fieldtype": "HTML"
     },
     {
       "fieldname": "section_1",
@@ -52,6 +62,31 @@
       "label": "Pause purchase order access"
     },
     {
+      "fieldname": "records_section",
+      "fieldtype": "Section Break",
+      "label": "Records and outputs"
+    },
+    {
+      "fieldname": "allow_records",
+      "fieldtype": "Check",
+      "label": "Enable live record panels"
+    },
+    {
+      "fieldname": "allow_documents",
+      "fieldtype": "Check",
+      "label": "Enable document preparation and export"
+    },
+    {
+      "fieldname": "allow_annotations",
+      "fieldtype": "Check",
+      "label": "Allow private document notes"
+    },
+    {
+      "fieldname": "agents_tab",
+      "fieldtype": "Tab Break",
+      "label": "Agents & memory"
+    },
+    {
       "fieldname": "section_2",
       "fieldtype": "Section Break",
       "label": "Agent access"
@@ -70,6 +105,11 @@
       "depends_on": "eval:doc.allow_agents"
     },
     {
+      "fieldname": "allow_routines",
+      "fieldtype": "Check",
+      "label": "Allow scheduled order checks"
+    },
+    {
       "fieldname": "column_2",
       "fieldtype": "Column Break",
       "label": ""
@@ -83,10 +123,84 @@
       "depends_on": "eval:doc.allow_agents"
     },
     {
+      "fieldname": "memory_section",
+      "label": "Shared memory",
+      "fieldtype": "Section Break"
+    },
+    {
       "fieldname": "allow_learning",
-      "label": "Enable reviewed memory",
-      "fieldtype": "Check",
-      "description": "Enable independent review of proposed guidance. No automatic sharing of chats."
+      "label": "Allow suggestions and independent review",
+      "fieldtype": "Check"
+    },
+    {
+      "fieldname": "memory_mode",
+      "label": "What can agents use?",
+      "fieldtype": "Select",
+      "options": "Review only\nPublish approved lessons\nPublish and recall approved lessons",
+      "default": "Review only",
+      "depends_on": "eval:doc.allow_learning"
+    },
+    {
+      "fieldname": "memory_col",
+      "label": "",
+      "fieldtype": "Column Break"
+    },
+    {
+      "fieldname": "memory_profile",
+      "label": "Hindsight destination",
+      "fieldtype": "Data",
+      "description": "Use only an approved service. Existing memory stays at its original destination.",
+      "depends_on": "eval:doc.allow_learning"
+    },
+    {
+      "fieldname": "memory_health",
+      "label": "Publication status",
+      "fieldtype": "HTML"
+    },
+    {
+      "fieldname": "connections_tab",
+      "fieldtype": "Tab Break",
+      "label": "Connections"
+    },
+    {
+      "fieldname": "sources",
+      "label": "Personal connections",
+      "fieldtype": "Section Break"
+    },
+    {
+      "fieldname": "allow_gmail",
+      "label": "Allow employees to connect their Gmail",
+      "fieldtype": "Check"
+    },
+    {
+      "fieldname": "allow_drive",
+      "label": "Allow employees to connect Google Drive",
+      "fieldtype": "Check"
+    },
+    {
+      "fieldname": "connection_col",
+      "fieldtype": "Column Break",
+      "label": ""
+    },
+    {
+      "fieldname": "allow_github",
+      "label": "Allow personal GitHub connections",
+      "fieldtype": "Check"
+    },
+    {
+      "fieldname": "allow_autodesk",
+      "label": "Allow Autodesk Docs connections",
+      "fieldtype": "Check"
+    },
+    {
+      "fieldname": "provider_help",
+      "fieldtype": "HTML",
+      "label": "Configuration"
+    },
+    {
+      "fieldname": "security_tab",
+      "fieldtype": "Tab Break",
+      "label": "Sign-in"
     },
     {
       "fieldname": "advanced",
@@ -125,41 +239,6 @@
       "fieldtype": "Link",
       "options": "OAuth Client",
       "read_only": 1
-    },
-    {
-      "fieldname": "allow_routines",
-      "fieldtype": "Check",
-      "label": "Allow scheduled order checks"
-    },
-    {
-      "fieldname": "sources",
-      "label": "Personal connections",
-      "fieldtype": "Section Break"
-    },
-    {
-      "fieldname": "allow_gmail",
-      "label": "Allow employees to connect their Gmail",
-      "fieldtype": "Check"
-    },
-    {
-      "fieldname": "allow_drive",
-      "label": "Allow employees to connect Google Drive",
-      "fieldtype": "Check"
-    },
-    {
-      "fieldname": "records_section",
-      "fieldtype": "Section Break",
-      "label": "Records and outputs"
-    },
-    {
-      "fieldname": "allow_records",
-      "fieldtype": "Check",
-      "label": "Enable live record panels"
-    },
-    {
-      "fieldname": "allow_documents",
-      "fieldtype": "Check",
-      "label": "Enable document preparation and export"
     }
   ],
   "permissions": [
@@ -171,9 +250,11 @@
       "delete": 1
     }
   ],
-  "modified": "2026-12-26 14:30:00.000000",
+  "modified": "2026-12-26 15:10:00.000000",
   "field_order": [
+    "overview_tab",
     "start",
+    "access_guide",
     "section_1",
     "organisation_name",
     "default_industry",
@@ -182,24 +263,37 @@
     "block_team",
     "block_notes",
     "block_orders",
+    "records_section",
+    "allow_records",
+    "allow_documents",
+    "allow_annotations",
+    "agents_tab",
     "section_2",
     "allow_agents",
     "show_model",
+    "allow_routines",
     "column_2",
     "daily_limit",
+    "memory_section",
     "allow_learning",
+    "memory_mode",
+    "memory_col",
+    "memory_profile",
+    "memory_health",
+    "connections_tab",
+    "sources",
+    "allow_gmail",
+    "allow_drive",
+    "connection_col",
+    "allow_github",
+    "allow_autodesk",
+    "provider_help",
+    "security_tab",
     "advanced",
     "site_id",
     "cli_client",
     "column_3",
     "oauth_client",
-    "mobile_client",
-    "allow_routines",
-    "sources",
-    "allow_gmail",
-    "allow_drive",
-    "records_section",
-    "allow_records",
-    "allow_documents"
+    "mobile_client"
   ]
 }

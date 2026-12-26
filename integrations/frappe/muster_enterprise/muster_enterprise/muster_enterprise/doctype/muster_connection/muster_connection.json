@@ -28,7 +28,7 @@
       "fieldname": "service",
       "fieldtype": "Select",
       "label": "Service",
-      "options": "gmail\ndrive",
+      "options": "gmail\ndrive\ngithub\nautodesk",
       "reqd": 1
     },
     {
@@ -68,10 +68,20 @@
       "fieldname": "connected",
       "fieldtype": "Check",
       "label": "Connected"
+    },
+    {
+      "fieldname": "resource_hash",
+      "fieldtype": "Data",
+      "label": "Authorized resource"
+    },
+    {
+      "fieldname": "access_token",
+      "fieldtype": "Password",
+      "label": "Access token"
     }
   ],
   "permissions": [],
-  "modified": "2026-12-26 07:30:00.000000",
+  "modified": "2026-12-26 08:25:00.000000",
   "autoname": "hash",
   "field_order": [
     "connection_key",
@@ -84,6 +94,8 @@
     "expires_at",
     "code_verifier",
     "refresh_token",
-    "connected"
+    "connected",
+    "resource_hash",
+    "access_token"
   ]
 }

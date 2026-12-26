@@ -3,11 +3,15 @@ import {Linking, Pressable, Text, TextInput, View} from 'react-native';
 import {openBrowserAsync} from 'expo-web-browser';
 import {Button} from '../components/Button';
 import {useTheme} from '../theme';
-import type {EnterpriseSession, Row, Service, Space} from './session';
+import {services, type EnterpriseSession, type Row, type Service, type Space} from './session';
 import {useStyles} from './ui';
 
 type Props = {space: Space; session: EnterpriseSession; rows: Row[]; refresh: () => void};
-const names = {gmail: 'Gmail', drive: 'Google Drive'};
+const names = {gmail: 'Gmail', drive: 'Google Drive', github: 'GitHub', autodesk: 'Autodesk Docs'};
+const scope: Partial<Record<Service, string>> = {
+  github: 'Search issues and pull requests in your assigned repository. Read only.',
+  autodesk: 'Find AutoCAD drawings (.dwg) in your assigned project folder. Read only.',
+};
 export function Connections({space, session, rows, refresh}: Props) {
   const s = useStyles();
   const [warnings, setWarnings] = useState<Partial<Record<Service, boolean>>>({});
@@ -17,7 +21,7 @@ export function Connections({space, session, rows, refresh}: Props) {
         Only you can see these searches and results. To connect, sign in to the same Frappe account in your
         browser.
       </Text>
-      {(['gmail', 'drive'] as const).map((service) => {
+      {services.map((service) => {
         const status = rows.find((row) => row.service === service)?.connected;
         if (!space[service] || (status !== 'yes' && status !== 'no')) return null;
         // A status or permission change discards the entire search, including any pending reply.
@@ -57,7 +61,8 @@ function Panel({
 }) {
   const s = useStyles(),
     c = useTheme(),
-    name = names[service];
+    name = names[service],
+    provider = service === 'github' ? 'GitHub' : service === 'autodesk' ? 'Autodesk' : 'Google';
   const [query, setQuery] = useState(''),
     [results, setResults] = useState<Row[]>(),
     [error, setError] = useState('');
@@ -141,10 +146,11 @@ function Panel({
           onPress={() => void change()}
         />
       </View>
+      {scope[service] ? <Text style={s.sub}>{scope[service]}</Text> : null}
       {warning ? (
         <Text accessibilityRole="alert" style={s.error}>
-          Muster disconnected {name}. Google hasn’t confirmed access was removed. Check your Google Account
-          and remove Muster there.
+          Muster disconnected {name}. {provider} hasn’t confirmed access was removed. Check your {provider}{' '}
+          account and remove Muster there.
         </Text>
       ) : null}
       {waiting ? <Text style={s.sub}>Finish in your browser, then return here and refresh.</Text> : null}

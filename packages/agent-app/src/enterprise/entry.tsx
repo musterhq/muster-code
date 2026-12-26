@@ -18,13 +18,15 @@ import {
   LogOut,
   MessagesSquare,
   RefreshCw,
+  ShieldCheck,
   UserRound,
   UsersRound,
 } from 'lucide-react';
 import { BrandMark } from '../renderer/components/BrandMark';
 import type { Home, Result, Space } from '../main/enterprise/session';
+import { AgentAvatar } from './AgentAvatar';
 import { Appearance } from './Appearance';
-import { Connections } from './Connections';
+import { Connections, allowedServices } from './Connections';
 import { Records } from './Records';
 import { attachment, canReadRecord, FileCard, DocumentPane, type Preview } from './Documents';
 import { Orders } from './Orders';
@@ -96,10 +98,24 @@ function available(w: Space): Tab[] {
     Orders: w.orders,
     Records: w.records && !!w.record_types?.length,
     Memory: w.learning,
-    Connections: w.gmail || w.drive,
+    Connections: allowedServices(w).length > 0,
   };
   return (Object.keys(grants) as Tab[]).filter((tab) => grants[tab]);
 }
+// Exclude names and content. Reordering a workspace or record type does not change access.
+function accessKey(space: Space) {
+  return JSON.stringify([
+    space.id,
+    available(space),
+    allowedServices(space),
+    space.documents,
+    space.annotations,
+    space.reviewer,
+    space.records,
+    [...(space.record_types ?? [])].sort(),
+  ]);
+}
+
 function Brand() {
   return (
     <div className="brand">
@@ -257,6 +273,13 @@ function App() {
 type Mutation = { op: 'post' | 'propose' | 'review'; args: Record<string, string> };
 function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
   const [account, setAccount] = useState(home);
+  const [accessChange, setAccessChange] = useState<number>();
+  const access = React.useMemo(() => JSON.stringify(account.workspaces.map(accessKey).sort()), [account]);
+  useEffect(() => {
+    if (!accessChange) return;
+    const timer = setTimeout(() => setAccessChange(undefined), 6000);
+    return () => clearTimeout(timer);
+  }, [accessChange]);
   const [selected, setSelected] = useState(home.workspaces[0]?.id);
   const [tab, setTab] = useState<Tab>();
   const [rows, setRows] = useState<Result['rows']>([]);
@@ -304,15 +327,13 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
           signOut();
           return;
         }
+        if (JSON.stringify(next.workspaces.map(accessKey).sort()) !== access) setAccessChange(current);
         const granted = new Set(
           next.workspaces.flatMap((w) => available(w).map((t) => JSON.stringify([w.id, t])))
         );
         for (const key of drafts.current.keys()) if (!granted.has(key)) drafts.current.delete(key);
         const nextSpace = next.workspaces.find((w) => w.id === space?.id);
-        if (
-          active === 'Connections' &&
-          (space?.gmail !== nextSpace?.gmail || space?.drive !== nextSpace?.drive)
-        ) {
+        if (active === 'Connections' && space && (!nextSpace || accessKey(space) !== accessKey(nextSpace))) {
           setRows([]);
         }
         if (active === 'Memory' && space?.reviewer && !nextSpace?.reviewer) {
@@ -331,6 +352,8 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
           setTab(undefined);
           return;
         }
+        // Newly granted tools must not redirect an open conversation or its draft.
+        setTab(active);
       }
       if (!space || !active || active === 'Records') return;
       const op =
@@ -412,7 +435,7 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
       clearInterval(timer);
       window.removeEventListener('focus', check);
     };
-  }, [scope, busy]);
+  }, [scope, busy, access]);
   const chat = active === 'Agent' || active === 'Private' || active === 'Team';
   useEffect(() => {
     if (chat && follow.current && list.current) list.current.scrollTop = list.current.scrollHeight;
@@ -444,12 +467,24 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
                     return (
                       <button
                         key={t}
+                        aria-label={tabs[t].title}
+                        title={t === 'Agent' ? w.agent_name : undefined}
+                        aria-description={t === 'Agent' ? w.agent_name : undefined}
                         aria-pressed={active === t}
                         disabled={busy === 'sending'}
                         onClick={() => select(w.id, t)}
                       >
-                        <Icon />
-                        {tabs[t].title}
+                        {t === 'Agent' ? (
+                          <>
+                            <AgentAvatar avatar={w.agent_avatar} />
+                            <span>{w.agent_name || tabs[t].title}</span>
+                          </>
+                        ) : (
+                          <>
+                            <Icon />
+                            {tabs[t].title}
+                          </>
+                        )}
                       </button>
                     );
                   })}
@@ -467,7 +502,8 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
       </aside>
       <article>
         <header>
-          <div>
+          {active === 'Agent' && space && <AgentAvatar avatar={space.agent_avatar} />}
+          <div className="workspace-title" title={active === 'Agent' ? space?.agent_description : undefined}>
             <small>{[space?.name, space?.industry].filter(Boolean).join(' · ') || account.name}</small>
             <div className="view-title">
               <h2>
@@ -487,6 +523,14 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
             <RefreshCw className={busy && busy !== 'sending' ? 'spin' : ''} />
           </button>
         </header>
+        <div role="status" className="access-update">
+          {accessChange && (
+            <>
+              <ShieldCheck />
+              Your workspace access changed.
+            </>
+          )}
+        </div>
         {space && active && detail ? (
           <React.Fragment key={scope}>
             <div
@@ -509,7 +553,7 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
                 />
               ) : active === 'Connections' && rows.length ? (
                 <Connections
-                  key={JSON.stringify([options, space.gmail, space.drive, space.reviewer])}
+                  key={accessKey(space)}
                   space={space}
                   rows={rows}
                   refresh={() => void load(undefined, true)}
@@ -527,14 +571,16 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
               ) : !rows.length && busy !== 'sending' ? (
                 <div className="empty">
                   {active === 'Agent' ? (
-                    <BrandMark size={44} />
+                    <AgentAvatar avatar={space.agent_avatar} />
                   ) : (
                     <i>
                       <detail.icon />
                     </i>
                   )}
                   <h2>{busy === 'loading' ? 'Loading…' : detail.empty}</h2>
-                  <p>{detail.hint}</p>
+                  <p>
+                    {active === 'Agent' && space.agent_description ? space.agent_description : detail.hint}
+                  </p>
                 </div>
               ) : (
                 rows.map((row, index) => {
@@ -542,7 +588,8 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
                   const mine = !row.author && row.owner === account.user;
                   return (
                     <div className={mine ? 'mine' : 'theirs'} key={row.creation + index}>
-                      <small>
+                      <small className={active === 'Agent' && row.author ? 'agent-author' : undefined}>
+                        {active === 'Agent' && row.author && <AgentAvatar avatar={space.agent_avatar} />}
                         {row.author || (mine ? 'You' : row.owner)} · {row.creation.slice(0, 16)}
                       </small>
                       {row.body && <div>{row.body}</div>}

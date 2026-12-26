@@ -79,7 +79,7 @@ The gateway receives the submitted request, a short private history and permitte
 
 ## Tested scope
 
-Two isolated local Frappe 16.68.0 sites with ERPNext 16.5.0, one on PostgreSQL 14 and one on MariaDB 10.11. The tests used synthetic people, projects and unsubmitted orders. The desktop ran real on-device inference and the test sites accepted mobile PKCE callbacks. Google providers and the Hindsight HTTP service used test doubles. A real device callback, always-on production workers, broader ERP workflows and a full external connector rollout need separate verification.
+Two isolated local Frappe 16.68.0 sites with ERPNext 16.5.0, one on PostgreSQL 14 and one on MariaDB 10.11. The tests used synthetic people, projects and unsubmitted orders. The desktop ran real on-device inference and the test sites accepted mobile PKCE callbacks. The Hindsight API also passed real publication, recall and withdrawal checks with two isolated local instances. The Docker controller and third-party sign-in workflows used test doubles. A real device callback, always-on production workers, broader ERP workflows and a full external connector rollout need separate verification.
 
 ## Records, briefings and filled documents
 
@@ -94,3 +94,25 @@ PDF export requires WeasyPrint and its platform libraries, including Pango. The 
 ## Scheduled order checks
 
 Enable scheduled checks for both the site and workspace. Select a workspace agent and permit order lookup. In Muster Settings → Schedules choose the employee, the site-local start time and the interval in hours. Frappe runs these checks through the scheduler and default worker queue. Keep both services online. Checks use the employee's current ERP rights and never use desktop credentials or send mail. An ineligible employee or a revoked workspace stops delivery. Each due interval produces at most one private update. This is a fixed read-only routine. It does not authorize unattended desktop control or general external actions.
+
+## Where administrators make changes
+
+Muster is a Frappe app. The signed-in site owns the records below. There is no second policy database in the managed desktop or phone client.
+
+| Frappe DocType | What it controls |
+| --- | --- |
+| Muster Settings (Single) | Organisation identity and default industry, site-wide feature switches, maximum model budget, sign-in clients and memory mode |
+| User, Role, User Permission, User Group | Employee identity, ERP access and membership |
+| Muster Workspace | Group assignment, linked company and project, visible record types, agent icon and instructions, allowed sources and reviewer group |
+| Muster Restriction | Per-employee blocks and lower limits within a workspace |
+| Muster Routine | Scheduled private read-only updates |
+| Muster Message | Site-owned messages, author, audience, tool references and completed model reservations |
+| Muster Lesson and Muster Publication | Immutable proposal content and revision, independent decision, index receipt state and withdrawal |
+| Muster Annotation | Private comments bound to the employee and exact document revision |
+| Muster Connection | An individual's protected provider credentials bound to the workspace and service |
+
+Save the change in Desk. The next request checks the saved site and workspace settings and current user rights. The UI refreshes on focus, on manual refresh and roughly every 30 seconds while active. It is not a live push. If someone uses a stale screen during this interval, the server still checks their permissions. Service operators and database administrators are part of the trust boundary.
+
+In **Agents & memory**, select Review only to keep decisions in Frappe without publishing new data, Publish approved lessons to index without recall, or Publish and recall approved lessons to permit retrieval. A workspace also needs a reviewer group and explicit recall enabled. The Test connection button checks an authenticated request. Configuration for a protected endpoint and service key stays with the site operator. The optional site configuration map `muster_hindsight_profiles` maps approved destination names to objects with `url` and `key`. Never point two independent tenants at one credential. After publication history exists, migrating to another destination is an operator action.
+
+See [GitHub and Autodesk Docs](PROVIDERS.md) for scoped repositories and drawing folders. Provider setup, permissions in the external service, an assigned resource and individual consent are separate requirements. An employee's display preferences cannot grant any of them.

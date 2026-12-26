@@ -57,11 +57,16 @@ const workspace = {
   orders: true,
   agent: true,
   agent_name: 'Ravi',
+  agent_avatar: 'spark',
+  agent_description: '',
+  annotations: false,
   model: 'Office model',
   learning: true,
   reviewer: true,
   gmail: false,
   drive: false,
+  github: false,
+  autodesk: false,
   documents: false,
   records: false,
   record_types: [] as string[],
@@ -548,4 +553,253 @@ test('filled documents open on completion, reopen from chat, and export only whi
   expect(mockShare).toHaveBeenCalledTimes(4);
   expect(screen.queryByText('Handover for Mill')).toBeNull();
   size.mockRestore();
+});
+
+// Spec: MUS-SPEC-23-1100G (docs/spec/clauses/23-mobile.md#mus-spec-23-1100g)
+test('GitHub and Autodesk Docs follow personal grants and block untrusted links', async () => {
+  const engineer = {...workspace, github: true},
+    drafter = {...workspace, autodesk: true};
+  spaces = [engineer];
+  const open = jest.spyOn(ReactNative.Linking, 'openURL').mockResolvedValue(undefined);
+  mockOpen.mockClear();
+  const redirect =
+    '?redirect_uri=' +
+    encodeURIComponent('https://factory.example/api/method/muster_enterprise.providers.callback');
+  const git = 'https://github.com/login/oauth/authorize' + redirect;
+  const cad = 'https://developer.api.autodesk.com/authentication/v2/authorize' + redirect;
+  const issue = 'https://github.com/Harbour/works/issues/32',
+    pull = 'https://github.com/Harbour/works/pull/5';
+  const drawing =
+    'https://acc.autodesk.com/docs/files/projects/12fa5678-1234-4556-87ab-123456789abc?folderUrn=urn%3Aadsk.wipprod%3Afs.folder%3Aco.ABC123&entityId=urn%3Aadsk.wipprod%3Adm.lineage%3AXYZ123';
+  let gitConnected = false,
+    cadConnected = false;
+  mockFetch.mockImplementation(async (url: string, init: RequestInit) => {
+    if (url.endsWith('.connections'))
+      return response({
+        site_id: 'org',
+        rows: [
+          {service: 'github', connected: gitConnected ? 'yes' : 'no'},
+          {service: 'autodesk', connected: cadConnected ? 'yes' : 'no'},
+          {service: 'gmail', connected: 'yes'},
+        ],
+      });
+    if (url.endsWith('.connect'))
+      return response({site_id: 'org', url: JSON.parse(String(init.body)).service === 'github' ? git : cad});
+    if (url.endsWith('.disconnect')) {
+      cadConnected = false;
+      return response({site_id: 'org', rows: [], revoked: false});
+    }
+    if (url.endsWith('.search')) {
+      const github = JSON.parse(String(init.body)).service === 'github';
+      return response({
+        site_id: 'org',
+        rows: (github
+          ? [
+              ['Missing bolts', issue],
+              ['Check quantities', pull],
+              ['Wrong provider', drawing],
+              ['Wrong path', issue + '/edit'],
+              ['Lookalike', issue.replace('github.com', 'github.com.evil.example')],
+            ]
+          : [
+              ['Lobby.dwg', drawing],
+              ['Not a drawing', issue],
+              ['Redirect', drawing + '&next=evil'],
+              ['Bad project', drawing.replace('12fa5678', 'malicious')],
+            ]
+        ).map(([title, url]) => ({title, detail: 'Read only', url})),
+      });
+    }
+    return answer(url, init);
+  });
+  await launch();
+  await login();
+  await press('Mill');
+  await press('My connections');
+  expect(screen.queryByText('Autodesk Docs')).toBeNull();
+  expect(screen.queryByText('Gmail')).toBeNull();
+  for (const url of [
+    cad,
+    git.replace('factory.example', 'other.example'),
+    git.replace('github.com', 'github.com.evil.example'),
+    git + '&redirect_uri=other',
+  ]) {
+    mockFetch.mockResolvedValueOnce(response({site_id: 'org', url}));
+    await press('Connect GitHub');
+  }
+  expect(open).not.toHaveBeenCalled();
+  gitConnected = true;
+  await press('Connect GitHub');
+  expect(open).toHaveBeenLastCalledWith(git);
+  await fireEvent.changeText(await screen.findByLabelText('Search GitHub'), 'bolts');
+  await press('Search in GitHub');
+  expect(screen.getAllByRole('link')).toHaveLength(2);
+  await press('Open Missing bolts');
+  await press('Open Check quantities');
+  expect(mockOpen.mock.calls.map((call) => call[0])).toEqual([issue, pull]);
+  spaces = [drafter];
+  await press('Refresh');
+  expect(screen.queryByText('Missing bolts')).toBeNull();
+  expect(screen.queryByText('GitHub')).toBeNull();
+  mockFetch.mockResolvedValueOnce(response({site_id: 'org', url: git}));
+  await press('Connect Autodesk Docs');
+  expect(open).toHaveBeenCalledTimes(1);
+  cadConnected = true;
+  await press('Connect Autodesk Docs');
+  expect(open).toHaveBeenLastCalledWith(cad);
+  open.mockRestore();
+  await fireEvent.changeText(await screen.findByLabelText('Search Autodesk Docs'), 'Lobby');
+  await press('Search in Autodesk Docs');
+  expect(screen.getAllByRole('link')).toHaveLength(1);
+  await press('Open Lobby.dwg');
+  expect(mockOpen).toHaveBeenLastCalledWith(drawing);
+  expect(
+    calls()
+      .filter(([op]) => op === 'search')
+      .map(([, body]) => JSON.parse(body)),
+  ).toEqual([
+    {workspace: 'p1', service: 'github', query: 'bolts'},
+    {workspace: 'p1', service: 'autodesk', query: 'Lobby'},
+  ]);
+  await press('Disconnect Autodesk Docs');
+  expect(await screen.findByText(/Autodesk hasn’t confirmed/)).toBeTruthy();
+  expect(screen.queryByText('Lobby.dwg')).toBeNull();
+  spaces = [workspace];
+  await press('Refresh');
+  expect(screen.queryByText('My connections')).toBeNull();
+});
+
+// Spec: MUS-SPEC-23-1110B (docs/spec/clauses/23-mobile.md#mus-spec-23-1110b)
+test('the assigned agent portrait appears on replies and private notes stay with the exact document', async () => {
+  const assigned = {
+    ...workspace,
+    documents: true,
+    annotations: true,
+    agent_avatar: 'owl',
+    agent_description: 'Checks purchase orders.',
+  };
+  spaces = [assigned];
+  const notes: Record<string, Record<string, string>[]> = {};
+  const getNotes = (id: string) => response({site_id: 'org', rows: notes[id] ?? []});
+  let delayed = false,
+    finish!: (reply: Response) => void;
+  mockFetch.mockImplementation(async (url: string, init: RequestInit) => {
+    if (!url.includes('muster_enterprise.api.') || !init.body) return answer(url, init);
+    const args = JSON.parse(String(init.body));
+    switch (url.split('.').pop()) {
+      case 'messages':
+        if (args.visibility === 'Agent')
+          return response({
+            site_id: 'org',
+            rows: [
+              {owner: 'me', body: 'Prepare handovers.'},
+              {
+                owner: 'me',
+                author: 'Ravi',
+                body: 'Ready.',
+                document_id: 'token-A',
+                document_title: 'Order A',
+                document_format: 'xlsx',
+              },
+              {
+                owner: 'me',
+                author: 'Ravi',
+                body: 'Also prepared.',
+                document_id: 'token-B',
+                document_title: 'Order B',
+                document_format: 'pdf',
+              },
+            ],
+          });
+        break;
+      case 'document':
+        return response({
+          site_id: 'org',
+          rows: [{title: 'Delivery', kind: 'handover', columns: '["Item"]', values: '[["Bolts"],["Nuts"]]'}],
+        });
+      case 'annotations':
+        if (delayed)
+          return new Promise((resolve) => {
+            finish = resolve;
+          });
+        return getNotes(args.document);
+      case 'annotate':
+        notes[args.document] = [
+          {id: 'n1', body: args.body, anchor: args.anchor, format: args.format, creation: '2026-12-01 08:01'},
+        ];
+        return getNotes(args.document);
+      case 'deleteAnnotation':
+        notes[args.document] = [];
+        return getNotes(args.document);
+    }
+    return answer(url, init);
+  });
+  await launch();
+  await login();
+  await press('Mill');
+  await press('Ravi');
+  expect(await screen.findByText('Checks purchase orders.')).toBeTruthy();
+  expect(screen.getAllByTestId('agent-portrait-owl', {includeHiddenElements: true})).toHaveLength(3);
+  await press('Open Order A');
+  await press('Row');
+  await fireEvent.changeText(screen.getByLabelText('Row number'), '2');
+  await fireEvent.changeText(screen.getByLabelText('Private document note'), 'Check the nuts.');
+  await press('Add note');
+  expect(await screen.findByText('Check the nuts.')).toBeTruthy();
+  expect(JSON.parse(calls().find(([op]) => op === 'annotate')![1])).toEqual({
+    workspace: 'p1',
+    document: 'token-A',
+    format: 'xlsx',
+    anchor: 'Row 2',
+    body: 'Check the nuts.',
+  });
+  await press('Close preview');
+  await press('Open Order B');
+  expect(screen.queryByText('Check the nuts.')).toBeNull();
+  await press('Page');
+  await fireEvent.changeText(screen.getByLabelText('Page number'), '1');
+  await fireEvent.changeText(screen.getByLabelText('Private document note'), 'Verify receipt.');
+  await press('Add note');
+  expect(JSON.parse(calls().filter(([op]) => op === 'annotate')[1]![1])).toMatchObject({
+    document: 'token-B',
+    anchor: 'Page 1',
+    format: 'pdf',
+  });
+  await press('Delete note');
+  await press('Confirm delete');
+  expect(screen.queryByText('Verify receipt.')).toBeNull();
+  expect(JSON.parse(calls().find(([op]) => op === 'deleteAnnotation')![1])).toEqual({
+    workspace: 'p1',
+    document: 'token-B',
+    note: 'n1',
+  });
+  await press('Close preview');
+  await press('Open Order B');
+  await press('Word');
+  await fireEvent.changeText(screen.getByLabelText('Private document note'), 'Keep with the document.');
+  await press('Add note');
+  expect(JSON.parse(calls().filter(([op]) => op === 'annotate')[2]![1])).toMatchObject({
+    document: 'token-B',
+    anchor: 'Document',
+    format: 'docx',
+  });
+  await press('Close preview');
+  delayed = true;
+  await press('Open Order A');
+  await waitFor(() => expect(finish).toBeDefined());
+  await press('Close preview');
+  delayed = false;
+  await press('Open Order B');
+  await act(async () => finish(getNotes('token-A')));
+  expect(screen.queryByText('Check the nuts.')).toBeNull();
+  await press('Close preview');
+  spaces = [{...assigned, annotations: false, agent_avatar: 'unknown'}];
+  await press('Refresh');
+  expect(screen.getAllByTestId('agent-portrait-spark', {includeHiddenElements: true})).toHaveLength(3);
+  const count = calls().filter(([op]) => op === 'annotations').length;
+  await press('Open Order A');
+  expect(await screen.findByText('Delivery')).toBeTruthy();
+  expect(screen.queryByLabelText('Private document note')).toBeNull();
+  expect(calls().filter(([op]) => op === 'annotations')).toHaveLength(count);
+  expect(calls().some(([op]) => op === 'post')).toBe(false);
 });

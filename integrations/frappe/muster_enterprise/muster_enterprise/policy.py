@@ -14,7 +14,7 @@ def restrict(row, rules):
             return False
         for flag, denied in (("allow_agent", rule.deny_agent), ("private_notes", rule.deny_notes),
                              ("team_messages", rule.deny_team), ("allow_orders", rule.deny_orders),
-                             ("allow_learning", rule.deny_memory), ("allow_gmail", rule.deny_gmail),
+                             ("allow_learning", rule.deny_memory), ("allow_gmail", rule.deny_gmail), ("allow_annotations",rule.deny_annotations), ("allow_github",rule.deny_github), ("allow_autodesk",rule.deny_autodesk),
                              ("allow_drive", rule.deny_drive), ("allow_routines", rule.deny_routines), ("allow_documents", rule.deny_documents),
                              ("allow_records", rule.deny_records)):
             if denied:
@@ -29,14 +29,21 @@ def effective(user, rows, site, groups):
         return []
     exceptions = frappe.get_all("Muster Restriction", filters={"employee": user,
         "workspace": ["in", [r.name for r in rows]]}, fields=["workspace", "disabled", "deny_agent",
-        "deny_documents", "deny_records", "deny_routines", "deny_gmail", "deny_drive", "deny_memory", "deny_team", "deny_orders", "deny_notes", "daily_limit"])
+        "deny_annotations","deny_github", "deny_autodesk", "deny_documents", "deny_records", "deny_routines", "deny_gmail", "deny_drive", "deny_memory", "deny_team", "deny_orders", "deny_notes", "daily_limit"])
     result = []
     for row in rows:
         if not restrict(row, [r for r in exceptions if r.workspace == row.name]):
             continue
         row.allow_documents = bool(site.allow_documents and row.allow_documents)
+        row.allow_annotations = bool(row.allow_documents and site.allow_annotations and row.allow_annotations)
         row.allow_records = bool(site.allow_records and row.allow_records)
         row.allow_routines = bool(site.allow_routines and row.allow_routines)
+        row.allow_github = bool(site.allow_github and row.allow_github)
+        row.allow_autodesk = bool(site.allow_autodesk and row.allow_autodesk)
+        if row.allow_github or row.allow_autodesk:
+            from muster_enterprise import providers
+            row.allow_github = row.allow_github and providers.allowed(row, "github")
+            row.allow_autodesk = row.allow_autodesk and providers.allowed(row, "autodesk")
         row.allow_gmail = bool(site.allow_gmail and row.allow_gmail)
         row.allow_drive = bool(site.allow_drive and row.allow_drive)
         if row.allow_gmail or row.allow_drive:
@@ -49,6 +56,8 @@ def effective(user, rows, site, groups):
         row.allow_agent = bool(site.allow_agents and row.allow_agent)
         row.daily_budget = min(row.daily_budget or 0, site.daily_limit or 0)
         row.allow_learning = bool(site.allow_learning and row.allow_learning and row.reviewer_group)
+        from muster_enterprise import memory_config
+        row.recall_lessons = bool(row.allow_learning and memory_config.recall_enabled(site) and row.recall_lessons)
         row.reviewer = row.allow_learning and row.reviewer_group in groups
         row.industry = row.industry or company_domain(row) or site.default_industry or "General"
         result.append(row)

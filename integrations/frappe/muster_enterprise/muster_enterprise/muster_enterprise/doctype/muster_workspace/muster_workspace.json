@@ -5,6 +5,11 @@
   "issingle": 0,
   "fields": [
     {
+      "fieldname": "work_tab",
+      "fieldtype": "Tab Break",
+      "label": "Workspace"
+    },
+    {
       "fieldname": "section_1",
       "fieldtype": "Section Break",
       "label": "Workspace"
@@ -83,6 +88,43 @@
       "depends_on": "eval:doc.allow_orders"
     },
     {
+      "fieldname": "records_section",
+      "fieldtype": "Section Break",
+      "label": "Records and outputs"
+    },
+    {
+      "fieldname": "allow_records",
+      "fieldtype": "Check",
+      "label": "Enable live record panels"
+    },
+    {
+      "fieldname": "record_kinds",
+      "fieldtype": "Small Text",
+      "label": "Allowed records",
+      "description": "One type per line. Add Daily brief alongside Task, Issue or Purchase Order to open follow-ups from the conversation.",
+      "depends_on": "eval:doc.allow_records"
+    },
+    {
+      "fieldname": "record_choices",
+      "fieldtype": "HTML",
+      "label": "Available records"
+    },
+    {
+      "fieldname": "allow_documents",
+      "fieldtype": "Check",
+      "label": "Allow PDF, Excel and Word exports from visible purchase orders"
+    },
+    {
+      "fieldname": "allow_annotations",
+      "fieldtype": "Check",
+      "label": "Allow private notes on drafts"
+    },
+    {
+      "fieldname": "agent_tab",
+      "fieldtype": "Tab Break",
+      "label": "Agent"
+    },
+    {
       "fieldname": "agent_section",
       "label": "Agent access",
       "fieldtype": "Section Break"
@@ -100,17 +142,24 @@
       "depends_on": "eval:doc.allow_agent"
     },
     {
+      "fieldname": "agent_avatar",
+      "fieldtype": "Select",
+      "label": "Agent icon",
+      "options": "spark\ncompass\nleaf\nfox\nowl\nmountain\nsun\nbolt",
+      "default": "spark"
+    },
+    {
+      "fieldname": "agent_description",
+      "fieldtype": "Data",
+      "label": "What this agent helps with",
+      "description": "A short description employees will see. Keep internal instructions in the separate field."
+    },
+    {
       "fieldname": "agent_profile",
       "label": "Assigned model",
       "fieldtype": "Data",
       "description": "Approved deployment profile from this site. Leave empty for the local workspace tools.",
       "depends_on": "eval:doc.allow_agent"
-    },
-    {
-      "fieldname": "order_skill",
-      "label": "Allow the agent to look up visible purchase orders",
-      "fieldtype": "Check",
-      "depends_on": "eval:doc.allow_agent && doc.allow_orders"
     },
     {
       "fieldname": "column_3",
@@ -131,6 +180,22 @@
       "fieldtype": "Small Text",
       "description": "Explain this team\u2019s work, vocabulary and response style. Do not enter passwords.",
       "depends_on": "eval:doc.allow_agent"
+    },
+    {
+      "fieldname": "order_skill",
+      "label": "Allow the agent to look up visible purchase orders",
+      "fieldtype": "Check",
+      "depends_on": "eval:doc.allow_agent && doc.allow_orders"
+    },
+    {
+      "fieldname": "allow_routines",
+      "fieldtype": "Check",
+      "label": "Allow scheduled order checks"
+    },
+    {
+      "fieldname": "knowledge_tab",
+      "fieldtype": "Tab Break",
+      "label": "Shared memory"
     },
     {
       "fieldname": "learning_section",
@@ -162,9 +227,9 @@
       "depends_on": "eval:doc.allow_learning"
     },
     {
-      "fieldname": "allow_routines",
-      "fieldtype": "Check",
-      "label": "Allow scheduled order checks"
+      "fieldname": "connections_tab",
+      "fieldtype": "Tab Break",
+      "label": "Connections"
     },
     {
       "fieldname": "sources",
@@ -182,26 +247,38 @@
       "fieldtype": "Check"
     },
     {
-      "fieldname": "records_section",
-      "fieldtype": "Section Break",
-      "label": "Records and outputs"
+      "fieldname": "allow_github",
+      "label": "Offer GitHub issues and pull requests",
+      "fieldtype": "Check"
     },
     {
-      "fieldname": "allow_records",
-      "fieldtype": "Check",
-      "label": "Enable live record panels"
+      "fieldname": "github_repository",
+      "label": "GitHub repository",
+      "fieldtype": "Data",
+      "description": "Owner/repository. Each employee connects their own account.",
+      "depends_on": "eval:doc.allow_github"
     },
     {
-      "fieldname": "record_kinds",
-      "fieldtype": "Small Text",
-      "label": "Allowed records",
-      "description": "One record type per line. Only project-scoped records with active read permission can appear. Start with Project, Task or Purchase Order.",
-      "depends_on": "eval:doc.allow_records"
+      "fieldname": "source_col",
+      "label": "",
+      "fieldtype": "Column Break"
     },
     {
-      "fieldname": "allow_documents",
-      "fieldtype": "Check",
-      "label": "Allow PDF, Excel and Word exports from visible purchase orders"
+      "fieldname": "allow_autodesk",
+      "label": "Offer Autodesk Docs drawing search",
+      "fieldtype": "Check"
+    },
+    {
+      "fieldname": "autodesk_project",
+      "label": "Autodesk project ID",
+      "fieldtype": "Data",
+      "depends_on": "eval:doc.allow_autodesk"
+    },
+    {
+      "fieldname": "autodesk_folder",
+      "label": "Drawing folder URN",
+      "fieldtype": "Data",
+      "depends_on": "eval:doc.allow_autodesk"
     }
   ],
   "permissions": [
@@ -213,10 +290,11 @@
       "delete": 1
     }
   ],
-  "modified": "2026-12-26 14:30:00.000000",
+  "modified": "2026-12-26 15:10:00.000000",
   "autoname": "hash",
   "title_field": "workspace_title",
   "field_order": [
+    "work_tab",
     "section_1",
     "workspace_title",
     "industry",
@@ -230,26 +308,39 @@
     "column_2",
     "erp_company",
     "erp_project",
+    "records_section",
+    "allow_records",
+    "record_kinds",
+    "record_choices",
+    "allow_documents",
+    "allow_annotations",
+    "agent_tab",
     "agent_section",
     "allow_agent",
     "agent_name",
+    "agent_avatar",
+    "agent_description",
     "agent_profile",
-    "order_skill",
     "column_3",
     "daily_budget",
     "agent_instructions",
+    "order_skill",
+    "allow_routines",
+    "knowledge_tab",
     "learning_section",
     "allow_learning",
     "recall_lessons",
     "column_4",
     "reviewer_group",
-    "allow_routines",
+    "connections_tab",
     "sources",
     "allow_gmail",
     "allow_drive",
-    "records_section",
-    "allow_records",
-    "record_kinds",
-    "allow_documents"
+    "allow_github",
+    "github_repository",
+    "source_col",
+    "allow_autodesk",
+    "autodesk_project",
+    "autodesk_folder"
   ]
 }

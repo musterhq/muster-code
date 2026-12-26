@@ -8,8 +8,10 @@ import {
   FileText,
   Maximize2,
   Minimize2,
+  NotebookPen,
   X,
 } from 'lucide-react';
+import { Annotations } from './Annotations';
 import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
 import type { Result, Space } from '../main/enterprise/session';
 
@@ -111,6 +113,20 @@ function PaneContents({
   const [failed, setFailed] = useState(false);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState('');
+  const [annotating, setAnnotating] = useState(false);
+  const [anchor, setAnchor] = useState('Document');
+  const [page, setPage] = useState(0);
+  const notesButton = useRef<HTMLButtonElement>(null);
+  const canAnnotate = !!space.annotations && item.kind === 'document' && !!sheet;
+  const showNotes = canAnnotate && annotating;
+  useEffect(() => {
+    if (!canAnnotate) setAnnotating(false);
+    setAnchor('Document');
+  }, [canAnnotate, format, sheet?.info.updated]);
+  function closeNotes() {
+    setAnnotating(false);
+    notesButton.current?.focus();
+  }
   const panel = useRef<HTMLElement>(null);
   useEffect(() => {
     const previous = document.activeElement;
@@ -196,6 +212,18 @@ function PaneContents({
           <small>{item.kind === 'record' ? item.doctype : 'Document'}</small>
           <h2 title={item.title}>{item.title}</h2>
         </div>
+        {canAnnotate && (
+          <button
+            className="annotation-toggle"
+            ref={notesButton}
+            title="Annotations"
+            aria-label="Annotations"
+            aria-expanded={showNotes}
+            onClick={() => setAnnotating((value) => !value)}
+          >
+            <NotebookPen />
+          </button>
+        )}
         <button className="expand-preview" title={sizeLabel} aria-label={sizeLabel} onClick={toggle}>
           {expanded ? <Minimize2 /> : <Maximize2 />}
         </button>
@@ -212,6 +240,7 @@ function PaneContents({
                 disabled={saving}
                 aria-pressed={value === format}
                 onClick={() => {
+                  if (value !== format) setPage(0);
                   setFormat(value);
                   setNotice('');
                 }}
@@ -258,7 +287,7 @@ function PaneContents({
             </button>
           </div>
         )}
-        {item.kind === 'record' && item.doctype!=='Daily brief' && sheet && (
+        {item.kind === 'record' && item.doctype !== 'Daily brief' && sheet && (
           <div className="record-actions">
             <button disabled={saving} onClick={() => void recordAction('desk')}>
               Open in Frappe
@@ -290,16 +319,51 @@ function PaneContents({
             <small>{sheet.info.footer}</small>
           </section>
         ) : format === 'pdf' ? (
-          <PdfPages key={sheet.info.updated} workspace={workspace} id={item.id} sheet={sheet} />
+          <PdfPages
+            key={sheet.info.updated}
+            workspace={workspace}
+            id={item.id}
+            sheet={sheet}
+            onPage={setPage}
+          />
         ) : (
-          <Page sheet={sheet} spreadsheet={format === 'xlsx'} />
+          <Page
+            sheet={sheet}
+            spreadsheet={format === 'xlsx'}
+            anchor={showNotes ? anchor : undefined}
+            choose={setAnchor}
+          />
         )}
       </div>
+      {showNotes && sheet && (
+        <Annotations
+          key={JSON.stringify([item.id, sheet.info.updated])}
+          workspace={workspace}
+          id={item.id}
+          format={format}
+          page={page}
+          count={sheet.values.length}
+          columns={sheet.columns}
+          close={closeNotes}
+          anchor={anchor.startsWith('Page ') ? (page ? 'Page ' + page : 'Document') : anchor}
+          choose={setAnchor}
+        />
+      )}
     </section>
   );
 }
 
-function Page({ sheet, spreadsheet = false }: { sheet: Sheet; spreadsheet?: boolean }) {
+function Page({
+  sheet,
+  spreadsheet = false,
+  anchor,
+  choose,
+}: {
+  sheet: Sheet;
+  spreadsheet?: boolean;
+  anchor?: string;
+  choose?: (value: string) => void;
+}) {
   const { info, columns, values } = sheet;
   const record = info.kind === 'record';
   return (
@@ -325,23 +389,57 @@ function Page({ sheet, spreadsheet = false }: { sheet: Sheet; spreadsheet?: bool
           <table>
             <thead>
               <tr>
-                {spreadsheet && <th aria-label="Row" />}
+                {(spreadsheet || anchor) && <th aria-label="Row">{spreadsheet ? '4' : '#'}</th>}
                 {columns.map((value, i) => (
                   <th scope="col" key={i}>
+                    {spreadsheet && <small className="column-letter">{String.fromCharCode(65 + i)}</small>}
                     {value}
                   </th>
                 ))}
               </tr>
             </thead>
             <tbody>
-              {values.map((row, i) => (
-                <tr key={i}>
-                  {spreadsheet && <th scope="row">{i + 1}</th>}
-                  {row.map((value, j) => (
-                    <td key={j}>{value}</td>
-                  ))}
-                </tr>
-              ))}
+              {values.map((row, i) => {
+                const index = i + (spreadsheet ? 5 : 1);
+                const label = 'Row ' + index;
+                return (
+                  <tr key={i} data-marked={anchor === label}>
+                    {(spreadsheet || anchor) && (
+                      <th scope="row">
+                        {anchor ? (
+                          <button
+                            aria-label={'Annotate ' + label}
+                            aria-pressed={anchor === label}
+                            onClick={() => choose?.(label)}
+                          >
+                            {index}
+                          </button>
+                        ) : (
+                          index
+                        )}
+                      </th>
+                    )}
+                    {row.map((value, j) => {
+                      const cell = 'Cell ' + String.fromCharCode(65 + j) + index;
+                      return (
+                        <td key={j} data-marked={anchor === cell}>
+                          {spreadsheet && anchor ? (
+                            <button
+                              aria-label={'Annotate ' + cell + ' · ' + value}
+                              aria-pressed={anchor === cell}
+                              onClick={() => choose?.(cell)}
+                            >
+                              {value || '–'}
+                            </button>
+                          ) : (
+                            value
+                          )}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -355,11 +453,24 @@ function Page({ sheet, spreadsheet = false }: { sheet: Sheet; spreadsheet?: bool
 }
 
 // Only the visible page owns a canvas. PDF bytes never leave this renderer.
-function PdfPages({ workspace, id, sheet }: { workspace: string; id: string; sheet: Sheet }) {
+function PdfPages({
+  workspace,
+  id,
+  sheet,
+  onPage,
+}: {
+  workspace: string;
+  id: string;
+  sheet: Sheet;
+  onPage: (page: number) => void;
+}) {
   const [pdf, setPdf] = useState<PDFDocumentProxy>();
   const [page, setPage] = useState(1);
   const [failed, setFailed] = useState(false);
   const canvas = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    onPage(pdf && !failed ? page : 0);
+  }, [pdf, failed, page, onPage]);
   useEffect(() => {
     let current = true,
       task: PDFDocumentLoadingTask | undefined;

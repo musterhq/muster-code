@@ -14,6 +14,8 @@ export type Space = {
   industry: string;
   gmail: boolean;
   drive: boolean;
+  github: boolean;
+  autodesk: boolean;
   private: boolean;
   team: boolean;
   orders: boolean;
@@ -22,16 +24,33 @@ export type Space = {
   record_types: string[];
   agent: boolean;
   agent_name: string;
+  agent_avatar: string;
+  agent_description: string;
+  annotations: boolean;
   model: string;
   learning: boolean;
   reviewer: boolean;
 };
 export type Home = {preferencesKey: string; user: string; name: string; workspaces: Space[]};
-export type Service = 'gmail' | 'drive';
+export const services = ['gmail', 'drive', 'github', 'autodesk'] as const;
+export type Service = (typeof services)[number];
+const google = {authorize: 'https://accounts.google.com/o/oauth2/v2/auth', callback: 'google'};
+const providers = {
+  gmail: google,
+  drive: google,
+  github: {authorize: 'https://github.com/login/oauth/authorize', callback: 'providers'},
+  autodesk: {
+    authorize: 'https://developer.api.autodesk.com/authentication/v2/authorize',
+    callback: 'providers',
+  },
+};
 export type Tab = 'Records' | 'Connections' | 'Team' | 'Private' | 'Orders' | 'Agent' | 'Memory';
 export type Row = Record<string, string>;
 type Grant = {origin: string; site: string; client: string; token: string; refresh?: string; user?: string};
 type Action =
+  | 'annotations'
+  | 'annotate'
+  | 'deleteAnnotation'
   | 'records'
   | 'prepare'
   | 'connections'
@@ -106,7 +125,7 @@ export function tabs(w: Space): Tab[] {
         Orders: w.orders,
         Records: w.records && w.record_types.length > 0,
         Memory: w.learning,
-        Connections: w.gmail || w.drive,
+        Connections: services.some((service) => w[service]),
       })[t],
   );
 }
@@ -220,6 +239,8 @@ export class EnterpriseSession {
           industry: optional(w.industry),
           gmail: w.gmail === true,
           drive: w.drive === true,
+          github: w.github === true,
+          autodesk: w.autodesk === true,
           private: w.private === true,
           team: w.team === true,
           orders: w.orders === true,
@@ -229,6 +250,9 @@ export class EnterpriseSession {
             w.records === true && Array.isArray(w.record_types) ? w.record_types.map((t) => field(t)) : [],
           agent: w.agent === true,
           agent_name: optional(w.agent_name) || 'Agent',
+          agent_avatar: optional(w.agent_avatar) || 'spark',
+          agent_description: optional(w.agent_description).trim().slice(0, 256),
+          annotations: w.documents === true && w.annotations === true,
           model: optional(w.model),
           learning: w.learning === true,
           reviewer: w.reviewer === true,
@@ -239,18 +263,19 @@ export class EnterpriseSession {
   async consent(workspace: string, service: Service) {
     const grant = this.grant;
     const data = await this.call('connect', {workspace, service});
-    const endpoint = new URL(field(data.url, 8192));
+    const raw = field(data.url, 8192);
+    const provider = providers[service];
+    const endpoint = new URL(raw);
     if (
       !grant ||
       grant !== this.grant ||
-      endpoint.origin !== 'https://accounts.google.com' ||
-      endpoint.pathname !== '/o/oauth2/v2/auth' ||
+      !raw.startsWith(provider.authorize + '?') ||
       endpoint.username ||
       endpoint.password ||
       endpoint.hash ||
       endpoint.searchParams.getAll('redirect_uri').length !== 1 ||
       endpoint.searchParams.get('redirect_uri') !==
-        grant.origin + '/api/method/muster_enterprise.google.callback'
+        grant.origin + '/api/method/muster_enterprise.' + provider.callback + '.callback'
     )
       throw invalid();
     return endpoint.href;
@@ -329,6 +354,11 @@ export class EnterpriseSession {
     if (!Array.isArray(data.rows)) throw invalid();
     return data.rows.map((value) => {
       const row = record(value);
+      if (method === 'annotations' || method === 'annotate' || method === 'deleteAnnotation') {
+        return Object.fromEntries(
+          ['id', 'anchor', 'body', 'format', 'creation'].map((key) => [key, field(row[key], 1000)]),
+        );
+      }
       const keys =
         method === 'prepare'
           ? ['document_id', 'document_title']
@@ -348,6 +378,7 @@ export class EnterpriseSession {
                         'body',
                         'document_id',
                         'document_title',
+                        'document_format',
                         'record_id',
                         'record_type',
                       ]
@@ -359,6 +390,29 @@ export class EnterpriseSession {
 
 // Frappe supplies canonical source links. Do not send arbitrary redirects to the browser.
 function source(service: Service, raw: string) {
+  if (service === 'github') {
+    return /^https:\/\/github\.com\/[a-zA-Z0-9][a-zA-Z0-9-]{0,38}\/(?!\.{1,2}\/)[a-zA-Z0-9._-]{1,100}\/(?:issues|pull)\/[1-9]\d*$/.test(
+      raw,
+    )
+      ? raw
+      : '';
+  }
+  if (service === 'autodesk') {
+    if (
+      !/^https:\/\/acc\.autodesk\.com\/docs\/files\/projects\/[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}\?[^#\s]+$/.test(
+        raw,
+      )
+    )
+      return '';
+    const params = new URL(raw).searchParams;
+    if (
+      raw.split('&').length !== 2 ||
+      !/^urn:adsk\.wipprod:fs\.folder:co\.[A-Za-z0-9_-]{1,100}$/.test(params.get('folderUrn') ?? '') ||
+      !/^urn:adsk\.wipprod:dm\.lineage:[A-Za-z0-9_-]{1,100}$/.test(params.get('entityId') ?? '')
+    )
+      return '';
+    return raw;
+  }
   if (service === 'gmail')
     return /^https:\/\/mail\.google\.com\/mail\/u\/0\/#all\/[a-zA-Z0-9_-]+$/.test(raw) ? raw : '';
   return /^https:\/\/drive\.google\.com\/open\?id=[a-zA-Z0-9_-]+$/.test(raw) ? raw : '';

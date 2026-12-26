@@ -16,6 +16,8 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-13-1110C](13-muster-server.md#mus-spec-13-1110c) | Only the scoped request is sent and unexpected response fields are stripped. | [`a private cell note uses the current document and never sends an owner override`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
+| [MUS-SPEC-13-1110A](13-muster-server.md#mus-spec-13-1110a) | Only the approved resource and current employee can be used. | [`design files and code search use the signed-in grant and the exact assigned resource`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
 | [MUS-SPEC-13-1107A](13-muster-server.md#mus-spec-13-1107a) | Only a supported format from the currently authenticated site is accepted. | [`a managed document opens from a reply and rejects unknown formats and responses from another tenant`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
 | [MUS-SPEC-13-1107C](13-muster-server.md#mus-spec-13-1107c) | Only allowlisted types can be opened, and negated requests do not prepare a document. | [`live records require project access and unambiguous instructions`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
 | [MUS-SPEC-13-1105A](13-muster-server.md#mus-spec-13-1105a) | A single private update is recorded and no data is delivered after revocation. | [`a scheduled order check delivers once and stops when access changes`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
@@ -4730,3 +4732,25 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Environment: Isolated test fixtures and managed clients.
 - Known gaps: Customer sign-in policies require a deployment test.
 - Evidence: local; cd packages/agent-app && node --test tests/enterprise-entry.test.ts tests/menu.test.ts (macOS, Node 24); exit 0; 16 passed, 0 failed, 0 skipped; commit 25a90dabf7eaa4d300039ab4e23d3aeceb9305e8
+
+<a id="mus-spec-13-1110a"></a>
+#### MUS-SPEC-13-1110A: design files and code search use the signed-in grant and the exact assigned resource
+
+- Precondition: Two isolated Frappe sites with controlled test identities.
+- Action: Change the target folder or repository between consent and reading.
+- Expected result: Only the approved resource and current employee can be used.
+- Test: `packages/agent-app/tests/enterprise-entry.test.ts::design files and code search use the signed-in grant and the exact assigned resource`
+- Environment: Isolated test fixtures and managed clients.
+- Known gaps: Customer sign-in policies require a deployment test.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1110c"></a>
+#### MUS-SPEC-13-1110C: a private cell note uses the current document and never sends an owner override
+
+- Precondition: Two isolated Frappe sites with controlled test identities.
+- Action: Attach a note to a workbook cell, with an attempted owner override and an overlong note.
+- Expected result: Only the scoped request is sent and unexpected response fields are stripped.
+- Test: `packages/agent-app/tests/enterprise-entry.test.ts::a private cell note uses the current document and never sends an owner override`
+- Environment: Isolated test fixtures and managed clients.
+- Known gaps: Customer sign-in policies require a deployment test.
+- Evidence: UNVERIFIED

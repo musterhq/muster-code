@@ -684,6 +684,19 @@ html[data-motion='reduced'] * {
   flex-shrink: 0;
   max-width: 100%;
 }
+.access-update:not(:empty) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 22px;
+  font-size: 13px;
+  color: var(--accent);
+  background: var(--wash);
+  animation: arrive 0.16s ease-out;
+}
+.connection-scope {
+  margin: 8px 0 0 50px;
+}
 .connection-privacy {
   margin-bottom: 16px;
   gap: 7px;
@@ -695,7 +708,7 @@ html[data-motion='reduced'] * {
 }
 .connection {
   border-top: 1px solid var(--line);
-  padding-block: 20px;
+  padding-block: 16px;
   overflow-wrap: anywhere;
 }
 .connection-info h3 {
@@ -781,6 +794,9 @@ html[data-motion='reduced'] * {
   }
   .connection-info {
     gap: 8px;
+  }
+  .connection-scope {
+    margin-left: 0;
   }
   .connection-info i {
     width: 32px;
@@ -1179,3 +1195,183 @@ html[data-motion='reduced'] * {
 .brief-list button:hover{border-color:var(--accent)}
 .brief-list span{display:grid;gap:6px}
 .brief-list button small:last-child{color:light-dark(#9d390e,#f8ad84)}
+
+.workspace-title {
+  flex: 1;
+}
+.agent-avatar {
+  --avatar-ink: var(--accent);
+  --avatar-fill: var(--wash);
+  --avatar-size: 24px;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: var(--avatar-size);
+  height: var(--avatar-size);
+  border-radius: 34%;
+  color: var(--avatar-ink);
+  background: var(--avatar-fill);
+}
+.agent-avatar[data-avatar='compass'] {
+  --avatar-ink: light-dark(#125f9d, #95cbff);
+  --avatar-fill: light-dark(#deefff, #1a354d);
+}
+.agent-avatar[data-avatar='leaf'] {
+  --avatar-ink: light-dark(#237051, #94deba);
+  --avatar-fill: light-dark(#dff4e8, #173d30);
+}
+.agent-avatar[data-avatar='fox'] {
+  --avatar-ink: light-dark(#aa431a, #ffb78c);
+  --avatar-fill: light-dark(#ffe5d3, #4f2c20);
+}
+.agent-avatar[data-avatar='owl'] {
+  --avatar-ink: light-dark(#7546ad, #d4a9ff);
+  --avatar-fill: light-dark(#f2e6ff, #3e2857);
+}
+.agent-avatar[data-avatar='mountain'] {
+  --avatar-ink: light-dark(#23636a, #85e1e6);
+  --avatar-fill: light-dark(#dcf2f3, #1b383d);
+}
+.agent-avatar[data-avatar='sun'] {
+  --avatar-ink: light-dark(#956008, #ffda7d);
+  --avatar-fill: light-dark(#fff1c4, #493516);
+}
+.agent-avatar[data-avatar='bolt'] {
+  --avatar-ink: light-dark(#ab2c62, #ffb0ce);
+  --avatar-fill: light-dark(#ffe3ee, #502139);
+}
+.agent-avatar svg,
+.tabs button[aria-pressed='true'] .agent-avatar svg {
+  width: 70%;
+  height: 70%;
+  stroke: currentColor;
+  color: inherit;
+  fill: none;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.tabs .agent-avatar {
+  margin: -3px;
+}
+article header .agent-avatar {
+  --avatar-size: 38px;
+}
+.empty .agent-avatar {
+  --avatar-size: 56px;
+}
+.agent-author {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.annotation-toggle[aria-expanded='true'] {
+  background: var(--wash);
+  color: var(--accent);
+}
+.annotations {
+  background: var(--bg);
+  padding: 10px 16px 14px;
+  border-top: 1px solid var(--line);
+  min-height: 0;
+  max-height: 46%;
+  overflow: auto;
+  animation: arrive 0.18s ease-out;
+  font-size: 14px;
+}
+.annotation-heading,
+.annotation-controls,
+.annotation {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.annotation-heading button,
+.annotation-controls .primary {
+  margin: 0 0 0 auto;
+}
+.annotation-heading button {
+  padding: 6px;
+}
+.annotations svg.lucide {
+  width: 16px;
+  height: 16px;
+}
+.annotations textarea {
+  display: block;
+  resize: vertical;
+  margin: 6px 0 8px;
+  padding: 8px 10px;
+}
+.annotation-controls {
+  flex-wrap: wrap;
+}
+.annotation-controls select {
+  font: inherit;
+  color: inherit;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  padding: 7px;
+  border-radius: 8px;
+  min-width: 0;
+  max-width: 42%;
+}
+.annotation-controls .primary {
+  width: auto;
+  padding: 8px 15px;
+}
+.annotation {
+  margin-top: 12px;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  justify-content: space-between;
+  align-items: start;
+}
+.annotation > div:first-child {
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.annotation small {
+  margin-bottom: 4px;
+}
+.delete-note button {
+  font-size: 13px;
+  padding: 4px 8px;
+}
+.delete-note button:first-child {
+  color: light-dark(#a23326, #ffb9aa);
+}
+.document-page .column-letter {
+  font-size: 11px;
+  margin-bottom: 3px;
+}
+.document-page :is(th, td):has(> button) {
+  padding: 0;
+}
+.document-page :is(th, td) button {
+  border-radius: 3px;
+  font: inherit;
+  text-align: inherit;
+  width: 100%;
+  padding: 8px 5px;
+  min-height: 32px;
+}
+.document-page :is(th, td) button:focus-visible {
+  outline-offset: -3px;
+}
+.document-page [data-marked='true'] > td,
+.document-page td[data-marked='true'],
+.document-page :is(th, td) button:hover,
+.document-page th button[aria-pressed='true'] {
+  background: var(--wash);
+  color: var(--accent);
+}
+
+.annotation-controls select + select {
+  flex: 1;
+}
+.annotation-heading small {
+  font-size: 12px;
+}

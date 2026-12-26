@@ -38,7 +38,7 @@ class Learning(unittest.TestCase):
         state = tempfile.TemporaryDirectory()
         self.addCleanup(state.cleanup)
         frappe.conf = Row(muster_hindsight_state=state.name, muster_hindsight_url="http://127.0.0.1:8888")
-        frappe.get_single.return_value = Row(enabled=1, site_id="one", allow_learning=1)
+        frappe.get_single.return_value = Row(enabled=1, site_id="one", allow_learning=1, memory_mode="Publish and recall approved lessons")
         self.row = Row(name="buy", user_group="Purchasing", reviewer_group="Leads",
                        enabled=1, allow_learning=1)
         records.clear()
@@ -81,6 +81,21 @@ class Learning(unittest.TestCase):
                 return {"id": key, "original_text": self.index[key], "memory_unit_count": int(self.confirmed)}
             return None
         learning._request = Mock(side_effect=request)
+
+    def test_admin_pause_and_publish_without_recall(self):
+        site=frappe.get_single.return_value
+        site.memory_mode="Review only"
+        self.decide(self.propose(), "approve")
+        learning.retry_publications()
+        learning._request.assert_not_called()
+        site.memory_mode="Publish approved lessons"
+        self.confirmed=True
+        learning.retry_publications()
+        self.assertEqual(len(self.retains),1)
+        with self.assertRaises(PermissionError):
+            self.recall()
+        site.memory_mode="Publish and recall approved lessons"
+        self.assertEqual(len(self.recall()),1)
 
     def propose(self):
         return learning.propose("buyer", self.row, "Confirm the PO number.", "private rationale")["rows"][0]

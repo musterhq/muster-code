@@ -183,36 +183,127 @@ test('mail and drive connections require personal consent and reject a changed a
 test('a scheduled order check delivers once and stops when access changes', async () => {
   const { execFileSync } = await import('node:child_process');
   const { fileURLToPath } = await import('node:url');
-  execFileSync(process.platform === 'win32' ? 'python' : 'python3', ['-B', fileURLToPath(
-    new URL('../../../integrations/frappe/muster_enterprise/tests/routines.py', import.meta.url))]);
+  execFileSync(process.platform === 'win32' ? 'python' : 'python3', [
+    '-B',
+    fileURLToPath(
+      new URL('../../../integrations/frappe/muster_enterprise/tests/routines.py', import.meta.url)
+    ),
+  ]);
 });
 
 // Spec: MUS-SPEC-13-1107C (docs/spec/clauses/13-muster-server.md#mus-spec-13-1107c)
 test('live records require project access and unambiguous instructions', async () => {
   const { execFileSync } = await import('node:child_process');
   const { fileURLToPath } = await import('node:url');
-  execFileSync(process.platform === 'win32' ? 'python' : 'python3', ['-B', fileURLToPath(
-    new URL('../../../integrations/frappe/muster_enterprise/tests/records.py', import.meta.url))]);
+  execFileSync(process.platform === 'win32' ? 'python' : 'python3', [
+    '-B',
+    fileURLToPath(
+      new URL('../../../integrations/frappe/muster_enterprise/tests/records.py', import.meta.url)
+    ),
+  ]);
 });
 
 // Spec: MUS-SPEC-13-1107A (docs/spec/clauses/13-muster-server.md#mus-spec-13-1107a)
-test('a managed document opens from a reply and rejects unknown formats and responses from another tenant',async()=>{
-  let wrongSite=false;
-  const session=new ManagedSession(async(url,init)=>{
-    if(url.endsWith('.discover'))return {message:{version:1,site_id:'north',client_id:'desktop'}};
-    if(url.endsWith('.get_token'))return {access_token:'secret'};
-    if(url.endsWith('.home'))return {message:{site_id:'north',user:'buyer',workspaces:[{id:'a',name:'Purchasing',orders:true,documents:true}]}};
-    if(url.endsWith('.post'))return {message:{site_id:'north',rows:[{body:'Draft',owner:'buyer',author:'Mira',document_id:'doc1',document_format:'xlsx',document_title:'Handover'}]}};
-    assert.deepEqual(JSON.parse(String(init.body)),{workspace:'a',document:'doc1',format:'preview'});
-    return {message:{site_id:wrongSite?'south':'north',rows:[{kind:'handover',title:'Handover',columns:'["Item"]',values:'[["Kit"]]'}]}};
+test('a managed document opens from a reply and rejects unknown formats and responses from another tenant', async () => {
+  let wrongSite = false;
+  const session = new ManagedSession(async (url, init) => {
+    if (url.endsWith('.discover')) return { message: { version: 1, site_id: 'north', client_id: 'desktop' } };
+    if (url.endsWith('.get_token')) return { access_token: 'secret' };
+    if (url.endsWith('.home'))
+      return {
+        message: {
+          site_id: 'north',
+          user: 'buyer',
+          workspaces: [{ id: 'a', name: 'Purchasing', orders: true, documents: true }],
+        },
+      };
+    if (url.endsWith('.post'))
+      return {
+        message: {
+          site_id: 'north',
+          rows: [
+            {
+              body: 'Draft',
+              owner: 'buyer',
+              author: 'Mira',
+              document_id: 'doc1',
+              document_format: 'xlsx',
+              document_title: 'Handover',
+            },
+          ],
+        },
+      };
+    assert.deepEqual(JSON.parse(String(init.body)), { workspace: 'a', document: 'doc1', format: 'preview' });
+    return {
+      message: {
+        site_id: wrongSite ? 'south' : 'north',
+        rows: [{ kind: 'handover', title: 'Handover', columns: '["Item"]', values: '[["Kit"]]' }],
+      },
+    };
   });
-  const start=await session.begin('north.example');
-  const home=await session.finish(new URL(start.url).searchParams.get('state')!,'code');
-  assert.equal(home.workspaces[0].documents,true);
-  const reply=await session.call('post',{workspace:'a',visibility:'Agent',body:'Prepare a handover'});
-  const request={workspace:'a',document:reply.rows[0].document_id,format:'preview'};
-  assert.equal((await session.call('document',request)).rows[0].values,'[["Kit"]]');
-  await assert.rejects(session.call('document',{...request,format:'html'}));
-  wrongSite=true;
-  await assert.rejects(session.call('document',request));
+  const start = await session.begin('north.example');
+  const home = await session.finish(new URL(start.url).searchParams.get('state')!, 'code');
+  assert.equal(home.workspaces[0].documents, true);
+  const reply = await session.call('post', {
+    workspace: 'a',
+    visibility: 'Agent',
+    body: 'Prepare a handover',
+  });
+  const request = { workspace: 'a', document: reply.rows[0].document_id, format: 'preview' };
+  assert.equal((await session.call('document', request)).rows[0].values, '[["Kit"]]');
+  await assert.rejects(session.call('document', { ...request, format: 'html' }));
+  wrongSite = true;
+  await assert.rejects(session.call('document', request));
+});
+
+// Spec: MUS-SPEC-13-1110A (docs/spec/clauses/13-muster-server.md#mus-spec-13-1110a)
+test('design files and code search use the signed-in grant and the exact assigned resource', async () => {
+  const { execFileSync } = await import('node:child_process');
+  const { fileURLToPath } = await import('node:url');
+  execFileSync(process.platform === 'win32' ? 'python' : 'python3', [
+    '-B',
+    fileURLToPath(
+      new URL('../../../integrations/frappe/muster_enterprise/tests/providers.py', import.meta.url)
+    ),
+  ]);
+});
+
+// Spec: MUS-SPEC-13-1110C (docs/spec/clauses/13-muster-server.md#mus-spec-13-1110c)
+test('a private cell note uses the current document and never sends an owner override', async () => {
+  const session = new ManagedSession(async (url, init) => {
+    if (url.endsWith('.discover')) return { message: { version: 1, site_id: 'a', client_id: 'desktop' } };
+    if (url.endsWith('.get_token')) return { access_token: 'fixture' };
+    if (url.endsWith('.home'))
+      return {
+        message: {
+          site_id: 'a',
+          user: 'buyer',
+          workspaces: [{ id: 'w', name: 'Team', orders: true, documents: true, annotations: true }],
+        },
+      };
+    const data = JSON.parse(String(init.body));
+    assert.deepEqual(data, {
+      workspace: 'w',
+      document: 'd',
+      anchor: 'Cell A5',
+      format: 'xlsx',
+      body: 'Check units',
+    });
+    return { message: { site_id: 'a', rows: [{ id: 'n', ...data, privateField: 'hidden' }] } };
+  });
+  const start = await session.begin('example.org');
+  const home = await session.finish(new URL(start.url).searchParams.get('state')!, 'test');
+  assert.ok(home.workspaces[0].annotations);
+  const args = {
+    workspace: 'w',
+    document: 'd',
+    anchor: 'Cell A5',
+    format: 'xlsx',
+    body: 'Check units',
+    owner: 'someone-else',
+  };
+  const answer = await session.call('annotate', args);
+  assert.equal(answer.rows[0].body, 'Check units');
+  assert.equal(answer.rows[0].privateField, undefined);
+  await assert.rejects(session.call('annotate', { ...args, body: 'x'.repeat(1001) }));
 });

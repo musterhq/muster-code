@@ -1,12 +1,37 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
-import { ExternalLink, FolderClosed, LockKeyhole, Mail, Search, X } from 'lucide-react';
+import {
+  DraftingCompass,
+  ExternalLink,
+  FolderClosed,
+  GitPullRequest,
+  LockKeyhole,
+  Mail,
+  Search,
+  X,
+} from 'lucide-react';
 import type { Result, Space } from '../main/enterprise/session';
 
 const services = {
-  gmail: { name: 'Gmail', icon: Mail },
-  drive: { name: 'Google Drive', icon: FolderClosed },
+  gmail: { name: 'Gmail', icon: Mail, provider: 'Google', scope: '' },
+  drive: { name: 'Google Drive', icon: FolderClosed, provider: 'Google', scope: '' },
+  github: {
+    name: 'GitHub',
+    icon: GitPullRequest,
+    provider: 'GitHub',
+    scope: 'Issues and pull requests in the selected repository.',
+  },
+  autodesk: {
+    name: 'Autodesk Docs',
+    icon: DraftingCompass,
+    provider: 'Autodesk',
+    scope: 'AutoCAD drawings (DWG) in your assigned folder.',
+  },
 };
 type Service = keyof typeof services;
+export function allowedServices(space: Space) {
+  return (Object.keys(services) as Service[]).filter((service) => space[service]);
+}
+
 type Props = { space: Space; rows: Result['rows']; refresh: () => void };
 
 export function Connections({ space, rows, refresh }: Props) {
@@ -26,8 +51,7 @@ export function Connections({ space, rows, refresh }: Props) {
         <LockKeyhole />
         Your searches and results are private to you.
       </small>
-      {(['gmail', 'drive'] as const).map((service) => {
-        if (!space[service]) return null;
+      {allowedServices(space).map((service) => {
         const status = rows.find((row) => row.service === service)?.connected;
         if (status !== 'yes' && status !== 'no') return null;
         return (
@@ -61,7 +85,7 @@ function ServicePanel({
   unconfirmed?: boolean;
   refresh: () => void;
 }) {
-  const { name, icon: Icon } = services[service];
+  const { name, icon: Icon, provider, scope } = services[service];
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<Result['rows']>();
   const [busy, setBusy] = useState(false);
@@ -141,7 +165,10 @@ function ServicePanel({
         </i>
         <div>
           <h3>{name}</h3>
-          <small>{connected ? 'Connected' : 'Not connected'}</small>
+          <small>
+            {connected ? 'Connected' : 'Not connected'}
+            {scope && ' · Read-only'}
+          </small>
         </div>
         <button
           type="button"
@@ -159,10 +186,15 @@ function ServicePanel({
           )}
         </button>
       </div>
+      {scope && (
+        <small className="connection-scope" id={service + '-scope'}>
+          {scope}
+        </small>
+      )}
       {unconfirmed && (
         <p role="alert">
-          Muster disconnected {name}, but Google hasn’t confirmed that access was removed. Check your Google
-          Account and remove Muster’s access there.
+          Muster disconnected {name}, but {provider} hasn’t confirmed that access was removed. Check your{' '}
+          {provider} account and remove Muster’s access there.
         </p>
       )}
       {instruction && <p role="status">{instruction}</p>}
@@ -185,6 +217,7 @@ function ServicePanel({
               autoCorrect="off"
               placeholder={'Search ' + name}
               aria-label={'Search ' + name}
+              aria-describedby={scope ? service + '-scope' : undefined}
               value={query}
               onChange={(e) => reset(e.target.value)}
             />

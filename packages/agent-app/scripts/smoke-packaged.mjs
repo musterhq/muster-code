@@ -109,6 +109,7 @@ try {
     await new Promise((resolve,reject) => { ws.onopen = resolve; ws.onerror=reject; });
   }
   await attach();
+  console.log("First window attached");
   // Real first launch. Exercise the choice, then reconnect to the new personal renderer.
   for(let i=0;i<60;i++){
     const clicked=await evaluate(`(()=>{
@@ -117,7 +118,7 @@ try {
       if(document.readyState!=='complete'||!button.getBoundingClientRect().width)return false;
       setTimeout(()=>button.click(),200);return true;
     })()`).catch(()=>false);
-    if(clicked){ws.close();await attach(true);break;}
+    if(clicked){console.log("Opening personal workspace");ws.close();await attach(true);console.log("Personal window attached");break;}
     if(i===59)throw new Error('Missing individual first-run option');
     await sleep(500);
   }

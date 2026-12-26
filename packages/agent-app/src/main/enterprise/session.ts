@@ -8,6 +8,11 @@ export type Space = {
   private: boolean;
   team: boolean;
   orders: boolean;
+  github: boolean;
+  autodesk: boolean;
+  annotations: boolean;
+  agent_avatar: string;
+  agent_description: string;
   gmail: boolean;
   drive: boolean;
   documents: boolean;
@@ -23,6 +28,9 @@ export type Space = {
 export type Home = { site_id: string; user: string; name: string; workspaces: Space[] };
 export type Result = { revoked?: boolean; site_id: string; rows: Record<string, string>[] };
 export type Operation =
+  | 'annotations'
+  | 'annotate'
+  | 'deleteAnnotation'
   | 'home'
   | 'messages'
   | 'post'
@@ -250,6 +258,9 @@ export class ManagedSession {
       !a ||
       ![
         'home',
+        'annotate',
+        'annotations',
+        'deleteAnnotation',
         'messages',
         'post',
         'orders',
@@ -277,8 +288,17 @@ export class ManagedSession {
     if (method === 'post') fields.body = string(args.body, 4000);
     if (method === 'post' && args.request_id) fields.request_id = string(args.request_id, 100);
     if (['connect', 'disconnect', 'search'].includes(method)) {
-      if (!['gmail', 'drive'].includes(args.service)) throw invalid();
+      if (!['gmail', 'drive', 'github', 'autodesk'].includes(args.service)) throw invalid();
       fields.service = args.service;
+    }
+    if (['annotations', 'annotate', 'deleteAnnotation'].includes(method))
+      fields.document = string(args.document, 2048);
+    if (method === 'deleteAnnotation') fields.note = string(args.note);
+    if (method === 'annotate') {
+      fields.body = string(args.body, 1000);
+      fields.anchor = string(args.anchor, 80);
+      if (!['pdf', 'docx', 'xlsx'].includes(args.format)) throw invalid();
+      fields.format = args.format;
     }
     if (method === 'search') fields.query = string(args.query, 200);
     if (method === 'order' || method === 'prepare') fields.order = string(args.order, 140);
@@ -337,6 +357,11 @@ export class ManagedSession {
           return {
             id: string(w.id),
             name: string(w.name),
+            github: w.github === true,
+            autodesk: w.autodesk === true,
+            annotations: w.annotations === true && w.documents === true,
+            agent_avatar: string(w.agent_avatar || 'spark'),
+            agent_description: w.agent_description ? string(w.agent_description) : '',
             gmail: w.gmail === true,
             drive: w.drive === true,
             private: w.private === true,
@@ -359,59 +384,66 @@ export class ManagedSession {
     if (method === 'connect') {
       const endpoint = new URL(string(v.url, 8192));
       const redirectURI = new URL(string(endpoint.searchParams.get('redirect_uri'), 1024));
+      const approved =
+        fields.service === 'github'
+          ? 'https://github.com/login/oauth/authorize'
+          : fields.service === 'autodesk'
+          ? 'https://developer.api.autodesk.com/authentication/v2/authorize'
+          : 'https://accounts.google.com/o/oauth2/v2/auth';
+      const callback = ['github', 'autodesk'].includes(fields.service) ? 'providers' : 'google';
       if (
         endpoint.searchParams.getAll('redirect_uri').length !== 1 ||
-        endpoint.origin !== 'https://accounts.google.com' ||
-        endpoint.pathname !== '/o/oauth2/v2/auth' ||
+        endpoint.origin + endpoint.pathname !== approved ||
         endpoint.username ||
         endpoint.password ||
-        redirectURI.origin !== a.origin ||
-        redirectURI.pathname !== '/api/method/muster_enterprise.google.callback'
+        endpoint.hash ||
+        redirectURI.href !== a.origin + '/api/method/muster_enterprise.' + callback + '.callback'
       )
         throw invalid();
       return { site_id: a.id, rows: [{ url: endpoint.href }] };
     }
     if (!Array.isArray(v.rows)) throw invalid();
-    const keys =
-      method === 'document' && fields.format !== 'preview'
-        ? ['data', 'filename']
-        : method === 'document' || method === 'record'
-        ? [
-            'title',
-            'subtitle',
-            'kind',
-            'status',
-            'columns',
-            'values',
-            'footer',
-            'updated',
-            'source_id',
-            'source_type',
-            'supplier',
-          ]
-        : method === 'records'
-        ? ['name', 'title', 'status', 'updated']
-        : method === 'prepare'
-        ? ['document_id', 'document_title']
-        : method === 'search'
-        ? ['title', 'detail', 'url']
-        : method === 'connections'
-        ? ['service', 'connected']
-        : method === 'orders' || method === 'order'
-        ? ['name', 'status', 'transaction_date', 'supplier', 'currency', 'grand_total', 'project']
-        : ['lessons', 'review', 'propose'].includes(method)
-        ? ['id', 'title', 'body', 'reason', 'status', 'base', 'previous', 'owner', 'publication']
-        : [
-            'owner',
-            'body',
-            'creation',
-            'author',
-            'document_title',
-            'document_id',
-            'document_format',
-            'record_type',
-            'record_id',
-          ];
+    const keys = ['annotations', 'annotate', 'deleteAnnotation'].includes(method)
+      ? ['id', 'anchor', 'body', 'format', 'creation']
+      : method === 'document' && fields.format !== 'preview'
+      ? ['data', 'filename']
+      : method === 'document' || method === 'record'
+      ? [
+          'title',
+          'subtitle',
+          'kind',
+          'status',
+          'columns',
+          'values',
+          'footer',
+          'updated',
+          'source_id',
+          'source_type',
+          'supplier',
+        ]
+      : method === 'records'
+      ? ['name', 'title', 'status', 'updated']
+      : method === 'prepare'
+      ? ['document_id', 'document_title']
+      : method === 'search'
+      ? ['title', 'detail', 'url']
+      : method === 'connections'
+      ? ['service', 'connected']
+      : method === 'orders' || method === 'order'
+      ? ['name', 'status', 'transaction_date', 'supplier', 'currency', 'grand_total', 'project']
+      : ['lessons', 'review', 'propose'].includes(method)
+      ? ['id', 'title', 'body', 'reason', 'status', 'base', 'previous', 'owner', 'publication']
+      : [
+          'owner',
+          'body',
+          'creation',
+          'author',
+          'document_title',
+          'document_id',
+          'document_format',
+          'record_type',
+          'record_id',
+        ];
     return {
       site_id: a.id,
       rows: v.rows.map((row) =>

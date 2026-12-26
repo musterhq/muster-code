@@ -65,6 +65,12 @@ function authorize(session: ManagedSession, url: string, signal: AbortSignal): P
 
 /** The managed window never starts the personal runtime or exposes its IPC surface. */
 let companion: BrowserWindow | undefined;
+let retiring: BrowserWindow | undefined;
+export function finishPersonalHandoff() {
+  const previous = retiring;
+  retiring = undefined;
+  if (previous && !previous.isDestroyed()) previous.destroy();
+}
 export async function openEntry(userData: string, alongside = false): Promise<boolean> {
   if (companion && !companion.isDestroyed()) {
     companion.show();
@@ -97,6 +103,10 @@ export async function openEntry(userData: string, alongside = false): Promise<bo
   const session = new ManagedSession();
   let pending: AbortController | undefined;
   let personal = false;
+  let decide!: (personal: boolean) => void;
+  const choice = new Promise<boolean>((resolve) => {
+    decide = resolve;
+  });
   function clear() {
     pending?.abort();
     pending = undefined;
@@ -108,6 +118,7 @@ export async function openEntry(userData: string, alongside = false): Promise<bo
   win.webContents.on('did-start-loading', clear);
   ipcMain.handle('muster:entry', async (event, op: string, args: Record<string, string> = {}) => {
     if (
+      personal ||
       win.isDestroyed() ||
       event.sender !== win.webContents ||
       event.senderFrame !== win.webContents.mainFrame ||
@@ -120,7 +131,17 @@ export async function openEntry(userData: string, alongside = false): Promise<bo
         clear();
         if (!alongside) writeFileSync(modeFile, 'individual', { mode: 0o600 });
         personal = true;
-        win.close();
+        // Do not tear down the only renderer while it is still awaiting its
+        // own IPC response. Retire it after the next window has painted.
+        if (alongside) {
+          setImmediate(() => {
+            if (!win.isDestroyed()) win.close();
+          });
+        } else {
+          win.hide();
+          retiring = win;
+          decide(true);
+        }
         return;
       }
       if (op === 'clear') {
@@ -144,6 +165,8 @@ export async function openEntry(userData: string, alongside = false): Promise<bo
         await shell.openExternal(result.rows[0].url);
         return;
       }
+      if (op === 'annotations' || op === 'annotate' || op === 'deleteAnnotation')
+        return await session.call(op, args);
       if (op === 'source') {
         const url = new URL(args.url);
         if (
@@ -151,7 +174,16 @@ export async function openEntry(userData: string, alongside = false): Promise<bo
           url.port ||
           url.username ||
           url.password ||
-          !['mail.google.com', 'docs.google.com', 'drive.google.com'].includes(url.hostname)
+          !(
+            ['mail.google.com', 'docs.google.com', 'drive.google.com'].includes(url.hostname) ||
+            (url.hostname === 'github.com' &&
+              /^\/[A-Za-z0-9-]+\/[A-Za-z0-9._-]+\/(issues|pull)\/[1-9][0-9]*$/.test(url.pathname) &&
+              !url.search) ||
+            (url.hostname === 'acc.autodesk.com' &&
+              /^\/docs\/files\/projects\/[a-f0-9-]{36}$/.test(url.pathname) &&
+              url.searchParams.has('folderUrn') &&
+              url.searchParams.has('entityId'))
+          )
         )
           throw new Error('Invalid link');
         await shell.openExternal(url.href);
@@ -203,14 +235,12 @@ export async function openEntry(userData: string, alongside = false): Promise<bo
     }
     throw new Error('Unsupported request');
   });
-  const closed = new Promise<boolean>((resolve) =>
-    win.once('closed', () => {
-      companion = undefined;
-      clear();
-      ipcMain.removeHandler('muster:entry');
-      resolve(personal);
-    })
-  );
+  win.once('closed', () => {
+    if (companion === win) companion = undefined;
+    clear();
+    ipcMain.removeHandler('muster:entry');
+    decide(personal);
+  });
   win.once('ready-to-show', () => win.show());
   try {
     await win.loadFile(entry);
@@ -218,5 +248,5 @@ export async function openEntry(userData: string, alongside = false): Promise<bo
     if (!win.isDestroyed()) win.destroy();
     throw error;
   }
-  return closed;
+  return choice;
 }

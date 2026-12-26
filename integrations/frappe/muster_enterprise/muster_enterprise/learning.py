@@ -10,6 +10,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import frappe
+from muster_enterprise import memory_config
 
 
 LESSON = "Muster Lesson"
@@ -179,8 +180,9 @@ def review(user, row, lesson, decision, base):
 def _request(bank, method, path, payload=None):
     import requests
 
-    origin = (frappe.conf.get("muster_hindsight_url") or "").rstrip("/")
-    key = frappe.conf.get("muster_hindsight_key")
+    destination = memory_config.destination()
+    origin = destination["url"].rstrip("/")
+    key = destination.get("key")
     url = urlsplit(origin)
     if (not url.hostname or url.username or url.password or url.path or url.query or url.fragment
             or not ((url.scheme == "https" and key)
@@ -220,6 +222,8 @@ def _sync(job, doc):
     if doc.status == "Withdrawn" or _withdrawn(doc):
         _request(bank, "DELETE", path)
         return "Removed" if _request(bank, "GET", path) is None else "Pending"
+    if not memory_config.publish_enabled(frappe.get_single("Muster Settings")):
+        return "Pending"
     if not _eligible(doc, row):
         return "Failed"
     # If a previous process died after retain, first confirm the same ID. Even
@@ -250,6 +254,9 @@ def retry_publications():
         # Same lock order as review. Never send a previously cached job payload.
         doc = frappe.db.get_value(LESSON, {"workspace": job.workspace, "lesson": job.lesson,
                                           "revision": job.revision}, FIELDS, as_dict=True, for_update=True)
+        if doc and doc.status != "Withdrawn" and not memory_config.publish_enabled(site):
+            frappe.db.commit()
+            continue
         try:
             status = _sync(job, doc) if doc and doc.revision == _revision(doc) else "Failed"
         except (OSError, ValueError, TypeError, AttributeError):
@@ -284,6 +291,7 @@ def _search_terms(row, query):
 
 
 def recall(user, row, query):
+    _require(memory_config.recall_enabled(frappe.get_single("Muster Settings")))
     _access(user, row)
     row = _workspace(row.name)
     _require(row and row.enabled)

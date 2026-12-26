@@ -156,7 +156,7 @@ async function main(): Promise<void> {
   // alive across that handoff even if the runtime needs time to start.
   const handoff = () => {};
   app.on('window-all-closed', handoff);
-  const {openEntry}=await import('./enterprise/entry.ts');
+  const {openEntry,finishPersonalHandoff}=await import('./enterprise/entry.ts');
   nativeTheme.themeSource = 'system';
   if(!await openEntry(userData)){app.quit();return;}
   nativeTheme.themeSource = 'dark';
@@ -481,7 +481,7 @@ async function main(): Promise<void> {
   window.on('closed',()=>nativePreview.hide());
   window.webContents.on('did-start-loading',()=>{nativePreview.hide();processes.detachAll();});
   if (geometry.maximized) window.maximize();
-  window.once('ready-to-show', () => window?.show());
+  window.once('ready-to-show', () => { window?.show(); finishPersonalHandoff(); });
 
   // --- Appearance: follow Reduce Transparency live -------------------------
   let reducedTransparency: boolean | null = null;

@@ -1,3 +1,4 @@
+import {Portrait} from './Portrait';
 import {
   DocumentPane,
   Prepare,
@@ -261,7 +262,16 @@ export function Workspace({initial, session, signOut}: Props) {
                   />
                 ))}
               </View>
-              {tab === 'Agent' && space.model ? <Text style={s.sub}>{space.model}</Text> : null}
+              {tab === 'Agent' ? (
+                <View style={s.row}>
+                  <Portrait avatar={space.agent_avatar} size={40} />
+                  <View style={{flex: 1, gap: 2}}>
+                    <Text style={s.heading}>{space.agent_name}</Text>
+                    {space.agent_description ? <Text style={s.sub}>{space.agent_description}</Text> : null}
+                    {space.model ? <Text style={s.sub}>{space.model}</Text> : null}
+                  </View>
+                </View>
+              ) : null}
               {!tab ? (
                 <Text style={s.sub}>No tools assigned. Ask your administrator about access.</Text>
               ) : null}
@@ -375,9 +385,10 @@ function Chat({
         const item = tab === 'Agent' ? reference(space, r) : undefined;
         return (
           <View key={i} style={s.card}>
-            <Text style={s.sub}>
-              {r.author || r.owner} · {r.creation.slice(0, 16)}
-            </Text>
+            <View style={s.row}>
+              {tab === 'Agent' && r.author ? <Portrait avatar={space.agent_avatar} size={26} /> : null}
+              <Text style={[s.sub, {flex: 1}]}>{r.author || r.owner} · {r.creation.slice(0, 16)}</Text>
+            </View>
             <Text selectable style={s.body}>
               {r.body}
             </Text>

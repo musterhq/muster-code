@@ -26,6 +26,11 @@
       "fieldtype": "Check"
     },
     {
+      "fieldname": "conversation_section",
+      "fieldtype": "Section Break",
+      "label": "Conversations and agent access"
+    },
+    {
       "fieldname": "deny_agent",
       "label": "Deny Agent",
       "fieldtype": "Check"
@@ -41,20 +46,45 @@
       "fieldtype": "Check"
     },
     {
-      "fieldname": "deny_orders",
-      "label": "Deny Orders",
-      "fieldtype": "Check"
-    },
-    {
       "fieldname": "deny_memory",
       "label": "Deny Memory",
       "fieldtype": "Check"
+    },
+    {
+      "fieldname": "deny_routines",
+      "fieldtype": "Check",
+      "label": "Block scheduled updates"
     },
     {
       "fieldname": "daily_limit",
       "label": "Daily Limit",
       "fieldtype": "Int",
       "description": "Optional lower daily limit. Leave empty to inherit."
+    },
+    {
+      "fieldname": "permissions_column",
+      "fieldtype": "Column Break",
+      "label": ""
+    },
+    {
+      "fieldname": "deny_orders",
+      "label": "Deny Orders",
+      "fieldtype": "Check"
+    },
+    {
+      "fieldname": "deny_records",
+      "fieldtype": "Check",
+      "label": "Block live record panels"
+    },
+    {
+      "fieldname": "deny_documents",
+      "fieldtype": "Check",
+      "label": "Block document preparation and exports"
+    },
+    {
+      "fieldname": "deny_annotations",
+      "fieldtype": "Check",
+      "label": "Block private document notes"
     },
     {
       "fieldname": "deny_gmail",
@@ -67,19 +97,14 @@
       "fieldtype": "Check"
     },
     {
-      "fieldname": "deny_routines",
-      "fieldtype": "Check",
-      "label": "Block scheduled updates"
+      "fieldname": "deny_github",
+      "label": "Block GitHub",
+      "fieldtype": "Check"
     },
     {
-      "fieldname": "deny_documents",
-      "fieldtype": "Check",
-      "label": "Block document preparation and exports"
-    },
-    {
-      "fieldname": "deny_records",
-      "fieldtype": "Check",
-      "label": "Block live record panels"
+      "fieldname": "deny_autodesk",
+      "label": "Block Autodesk Docs",
+      "fieldtype": "Check"
     }
   ],
   "permissions": [
@@ -91,23 +116,28 @@
       "delete": 1
     }
   ],
-  "modified": "2026-12-26 14:30:00.000000",
+  "modified": "2026-12-26 15:10:00.000000",
   "autoname": "hash",
   "title_field": "workspace",
   "field_order": [
     "workspace",
     "employee",
     "disabled",
+    "conversation_section",
     "deny_agent",
     "deny_team",
     "deny_notes",
-    "deny_orders",
     "deny_memory",
+    "deny_routines",
     "daily_limit",
+    "permissions_column",
+    "deny_orders",
+    "deny_records",
+    "deny_documents",
+    "deny_annotations",
     "deny_gmail",
     "deny_drive",
-    "deny_routines",
-    "deny_documents",
-    "deny_records"
+    "deny_github",
+    "deny_autodesk"
   ]
 }

@@ -1,3 +1,4 @@
+import {Annotations} from './Annotations';
 import {useLayoutEffect, useRef, useState} from 'react';
 import {ActivityIndicator, Modal, ScrollView, Text, TextInput, useWindowDimensions, View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
@@ -9,7 +10,7 @@ import {useTheme} from '../theme';
 import type {EnterpriseSession, Row, Space} from './session';
 import {Choice, useStyles} from './ui';
 
-export type Reference = {id: string; title: string; doctype?: string};
+export type Reference = {id: string; title: string; format?: string; doctype?: string};
 type Preview = Awaited<ReturnType<EnterpriseSession['preview']>>;
 const formats = {
   pdf: 'application/pdf',
@@ -33,7 +34,7 @@ export function cleanInterruptedExports() {
 
 export function reference(space: Space, row?: Row): Reference | undefined {
   if (space.documents && row?.document_id)
-    return {id: row.document_id, title: row.document_title || 'Document'};
+    return {id: row.document_id, title: row.document_title || 'Document', format: row.document_format};
   if (space.records && row?.record_id && space.record_types.includes(row.record_type))
     return {id: row.record_id, title: row.record_id, doctype: row.record_type};
 }
@@ -325,6 +326,16 @@ export function DocumentPane({
               </View>
             ) : null}
           </>
+        ) : null}
+        {!error && !item.doctype && space.documents && space.annotations ? (
+          <Annotations
+            key={JSON.stringify([space.id, item.id])}
+            session={session}
+            workspace={space.id}
+            document={item.id}
+            preferred={item.format}
+            ready={!!data}
+          />
         ) : null}
       </ScrollView>
     </View>

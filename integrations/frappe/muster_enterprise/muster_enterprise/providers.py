@@ -1,0 +1,290 @@
+"""Personal GitHub App and Autodesk Docs grants for fixed workspace resources."""
+
+import base64
+import hashlib
+import re
+import secrets
+from datetime import timedelta
+from urllib.parse import quote, urlencode, urlsplit
+
+import frappe
+from frappe.utils.password import get_decrypted_password, set_encrypted_password
+
+from muster_enterprise import api
+from muster_enterprise.google import DOCTYPE, _delete, _key, _require
+
+APS = "https://developer.api.autodesk.com"
+GITHUB = "https://api.github.com"
+CALLBACK = "/api/method/muster_enterprise.providers.callback"
+AUTH = {"github": "https://github.com/login/oauth/authorize", "autodesk": APS + "/authentication/v2/authorize"}
+TOKEN = {"github": "https://github.com/login/oauth/access_token", "autodesk": APS + "/authentication/v2/token"}
+SCOPE = {"github": "offline_access", "autodesk": "data:read"}
+PROJECT = r"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}"
+FOLDER = r"urn:adsk\.wipprod:fs\.folder:co\.[a-zA-Z0-9_-]{1,100}"
+ITEM = r"urn:adsk\.wipprod:dm\.lineage:[a-zA-Z0-9_-]{1,100}"
+
+
+def _client(service):
+    return frappe.conf.get(f"muster_{service}_client_id")
+
+
+def configured(service):
+    service = service.lower()
+    origin = urlsplit(frappe.conf.get("muster_providers_origin") or "")
+    return bool(service in AUTH and frappe.conf.get("muster_providers_enabled") == 1
+                and origin.scheme == "https" and origin.hostname and not origin.path
+                and not origin.query and not origin.fragment and not origin.username and not origin.password
+                and _client(service) and (service != "github" or frappe.conf.get("muster_github_client_secret")))
+
+
+def _target(row, service):
+    if service == "github":
+        repo = (row.github_repository or "").lower()
+        if (re.fullmatch(r"[a-z0-9][a-z0-9-]{0,38}/[a-z0-9._-]{1,100}", repo)
+                and repo.split("/")[1] not in (".", "..")):
+            return repo
+    elif service == "autodesk":
+        project = (row.autodesk_project or "").lower().removeprefix("b.")
+        if re.fullmatch(PROJECT, project) and re.fullmatch(FOLDER, row.autodesk_folder or ""):
+            return project + "/" + row.autodesk_folder
+    return ""
+
+
+def allowed(row, service):
+    service = service.lower()
+    return bool(configured(service) and getattr(row, "allow_" + service) and _target(row, service))
+
+
+def _resource(row, service):
+    _require(allowed(row, service))
+    return hashlib.sha256(_target(row, service).encode()).hexdigest()
+
+
+def _access(workspace, service):
+    site, user, row = api.access(workspace, "Connections")
+    _require(row.name == workspace and allowed(row, service))
+    return site, user, row
+
+
+def _lookup(site, user, workspace, service, lock=False):
+    return frappe.db.get_value(DOCTYPE, dict(connection_key=_key(site, user, workspace, service),
+                               employee=user, site_id=site.site_id, workspace=workspace, service=service),
+                               ["name", "connected", "resource_hash", "client_id", "expires_at"],
+                               as_dict=True, for_update=lock)
+
+
+def _matches(record, row, service):
+    return bool(record and record.connected and record.client_id == _client(service)
+                and record.resource_hash == _resource(row, service))
+
+
+def status(user, row):
+    site = api.settings()
+    return {service: allowed(row, service) and _matches(_lookup(site, user, row.name, service), row, service)
+            for service in AUTH}
+
+
+def _redirect():
+    return frappe.conf["muster_providers_origin"] + CALLBACK
+
+
+def connect(workspace, service):
+    service = service.lower()
+    site, user, row = _access(workspace, service)
+    existing = _lookup(site, user, workspace, service, lock=True)
+    if existing:
+        _require(not _matches(existing, row, service))
+        _delete(existing.name)
+    state, verifier = secrets.token_urlsafe(32), secrets.token_urlsafe(48)
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
+    frappe.get_doc(dict(doctype=DOCTYPE, connection_key=_key(site, user, workspace, service),
+                        employee=user, workspace=workspace, service=service, site_id=site.site_id,
+                        client_id=_client(service), resource_hash=_resource(row, service),
+                        state_hash=hashlib.sha256(state.encode()).hexdigest(), code_verifier=verifier,
+                        expires_at=frappe.utils.now_datetime() + timedelta(minutes=5),
+                        connected=0)).insert(ignore_permissions=True)
+    params = dict(client_id=_client(service), redirect_uri=_redirect(), state=state, scope=SCOPE[service],
+                  code_challenge=challenge, code_challenge_method="S256")
+    if service == "autodesk":
+        params.update(response_type="code", prompt="login")
+    return dict(site_id=site.site_id, url=AUTH[service] + "?" + urlencode(params))
+
+
+def _http(method, url, **kwargs):
+    import requests
+
+    with requests.Session() as client:
+        client.trust_env = False
+        response = client.request(method, url, timeout=(3, 12), allow_redirects=False, **kwargs)
+        if response.status_code not in (200, 204):
+            raise OSError("Provider unavailable")
+        return response.json() if response.content else {}
+
+
+def _call(method, url, **kwargs):
+    try:
+        return _http(method, url, **kwargs)
+    except (OSError, ValueError):
+        frappe.throw("The connected account could not complete the request. Check access and reconnect.")
+
+
+def _exchange(service, **fields):
+    fields["client_id"] = _client(service)
+    if service == "github":
+        fields["client_secret"] = frappe.conf["muster_github_client_secret"]
+    elif "refresh_token" in fields:
+        fields["scope"] = SCOPE[service]
+    else:
+        fields["grant_type"] = "authorization_code"
+    result = _call("POST", TOKEN[service], headers={"Accept": "application/json"}, data=fields)
+    # GitHub App permissions come from registration. APS may omit the scope
+    # when it matches the requested grant. Never accept broader returned scopes.
+    _require(isinstance(result, dict) and result.get("access_token") and result.get("refresh_token")
+             and isinstance(result.get("expires_in"), int) and 0 < result["expires_in"] <= 86400
+             and result.get("scope", "") in ("", SCOPE[service]))
+    return result
+
+
+def _store(name, tokens):
+    # Direct encrypted storage avoids mirroring long opaque tokens into Data fields.
+    for key in ("access_token", "refresh_token"):
+        set_encrypted_password(DOCTYPE, name, tokens[key], fieldname=key)
+    expiry = frappe.utils.now_datetime() + timedelta(seconds=tokens["expires_in"])
+    frappe.db.set_value(DOCTYPE, name, {"connected": 1, "expires_at": expiry})
+
+
+def _browser(doc):
+    site, user = api.settings(), frappe.session.user
+    _require(doc.service in AUTH and user and user != "Guest" and user == doc.employee
+             and site.site_id == doc.site_id and frappe.db.get_value("User", user, "enabled")
+             and doc.client_id == _client(doc.service)
+             and doc.connection_key == _key(site, user, doc.workspace, doc.service))
+    row = next((r for r in api.workspaces(user) if r.name == doc.workspace), None)
+    _require(row and _resource(row, doc.service) == doc.resource_hash)
+
+
+@frappe.whitelist(methods=["GET"])
+def callback(state: str, code: str = "", error: str = ""):
+    _require(isinstance(state, str) and re.fullmatch(r"[a-zA-Z0-9_-]{43}", state))
+    digest = hashlib.sha256(state.encode()).hexdigest()
+    name = frappe.db.get_value(DOCTYPE, {"state_hash": digest}, "name", for_update=True)
+    _require(name)
+    doc = frappe.get_doc(DOCTYPE, name)
+    _browser(doc)
+    _require(not doc.connected and doc.state_hash == digest and doc.expires_at > frappe.utils.now_datetime())
+    verifier = doc.get_password("code_verifier")
+    doc.state_hash = doc.code_verifier = ""
+    doc.save(ignore_permissions=True)
+    frappe.db.commit()
+    if error or not code:
+        frappe.respond_as_web_page("Not connected", "Return to Muster to try again.")
+        return
+    tokens = _exchange(doc.service, code=code, code_verifier=verifier, redirect_uri=_redirect())
+    _require(frappe.db.get_value(DOCTYPE, name, "name", for_update=True))
+    doc = frappe.get_doc(DOCTYPE, name)
+    _browser(doc)
+    _require(not doc.connected and not doc.state_hash)
+    _store(name, tokens)
+    frappe.local.flags.commit = True
+    frappe.respond_as_web_page("Connected", "Return to Muster to search the assigned resource.", success=True)
+
+
+def disconnect(workspace, service):
+    service = service.lower()
+    site, user, _ = _access(workspace, service)
+    record = _lookup(site, user, workspace, service, lock=True)
+    revoked = True
+    if record:
+        key = "access_token" if service == "github" else "refresh_token"
+        token = get_decrypted_password(DOCTYPE, record.name, fieldname=key) if record.connected else None
+        _delete(record.name)
+        frappe.db.commit()
+        if token:
+            try:
+                if record.client_id != _client(service):
+                    revoked = False
+                elif service == "github":
+                    _http("DELETE", GITHUB + "/applications/" + quote(record.client_id, safe="") + "/token",
+                          auth=(record.client_id, frappe.conf["muster_github_client_secret"]),
+                          json={"access_token": token})
+                else:
+                    _http("POST", APS + "/authentication/v2/revoke",
+                          data=dict(client_id=record.client_id, token=token, token_type_hint=key))
+            except (OSError, ValueError):
+                revoked = False
+    return dict(site_id=site.site_id, rows=[], revoked=revoked)
+
+
+def _github(target, query, headers):
+    repo = GITHUB + "/repos/" + target
+    issues = _call("GET", repo + "/issues", headers=headers,
+                   params={"state": "all", "sort": "updated", "direction": "desc", "per_page": 100})
+    _require(isinstance(issues, list))
+    rows = []
+    for item in issues:
+        number, title = item.get("number"), item.get("title", "")
+        if (item.get("repository_url", "").lower() != repo or type(number) is not int or number < 1
+                or query not in f"#{number} {title}".casefold()):
+            continue
+        route = "pull" if "pull_request" in item else "issues"
+        body = f"{target} · #{number} · {item.get('state', '')}"
+        rows.append(dict(id=str(number), title=title[:300], body=body, url=f"https://github.com/{target}/{route}/{number}"))
+    return rows[:10]
+
+
+def _autodesk(target, query, headers):
+    project, folder = target.split("/")
+    endpoint = f"{APS}/data/v1/projects/b.{project}/folders/{quote(folder, safe='')}/contents"
+    result = _call("GET", endpoint, headers=headers, params={"page[limit]": 200, "filter[type]": "items"})
+    _require(isinstance(result, dict) and isinstance(result.get("data"), list))
+    # The item display name may omit the extension. Use only the included
+    # version referenced by this exact item's tip, never an unrelated version.
+    names = {v["id"]: v.get("attributes", {}).get("name") for v in result.get("included", [])
+             if v.get("type") == "versions" and v.get("id")}
+    rows = []
+    for item in result["data"]:
+        key = item.get("id", "")
+        attributes = item.get("attributes", {})
+        links = item.get("relationships", {})
+        tip = links.get("tip", {}).get("data", {}).get("id")
+        title = names.get(tip) or attributes.get("displayName", "")
+        parent = links.get("parent", {}).get("data", {}).get("id")
+        if (item.get("type") != "items" or not re.fullmatch(ITEM, key) or parent != folder
+                or attributes.get("hidden") or not title or query not in title.casefold()):
+            continue
+        url = f"https://acc.autodesk.com/docs/files/projects/{project}?" + urlencode(dict(folderUrn=folder, entityId=key))
+        rows.append(dict(id=key, title=title[:300], body=attributes.get("lastModifiedTime") or "Autodesk Docs", url=url))
+    return rows[:10]
+
+
+def search(workspace, service, query):
+    service = service.lower()
+    site, user, row = _access(workspace, service)
+    _require(isinstance(query, str) and query.strip() and len(query) <= 200)
+    record = _lookup(site, user, workspace, service, lock=True)
+    _require(_matches(record, row, service))
+    target = _target(row, service)
+    if record.expires_at <= frappe.utils.now_datetime() + timedelta(seconds=60):
+        # Both providers rotate refresh tokens. Serialize the exchange and
+        # persist the rotated credential before making an independent read.
+        refresh = get_decrypted_password(DOCTYPE, record.name, fieldname="refresh_token")
+        tokens = _exchange(service, grant_type="refresh_token", refresh_token=refresh)
+        _store(record.name, tokens)
+        token = tokens["access_token"]
+    else:
+        token = get_decrypted_password(DOCTYPE, record.name, fieldname="access_token")
+    frappe.db.commit()
+
+    def verify():
+        frappe.db.rollback()
+        current, employee, fresh = _access(workspace, service)
+        _require(current.site_id == site.site_id and employee == user and _target(fresh, service) == target)
+        grant = _lookup(current, user, workspace, service)
+        _require(_matches(grant, fresh, service) and grant.name == record.name)
+
+    verify()
+    headers = {"Authorization": "Bearer " + token, "Accept": "application/json"}
+    reader = _github if service == "github" else _autodesk
+    rows = reader(target, query.strip().casefold(), headers)
+    verify()
+    return dict(site_id=site.site_id, rows=rows)

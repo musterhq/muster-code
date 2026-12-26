@@ -24,3 +24,49 @@ frappe.ui.form.on("Muster Settings", {
     if (status.pending) $('<div class="text-warning">').text(__("Memory updates need attention. Check the publication worker.")).appendTo(root);
   }
 });
+
+frappe.ui.form.on("Muster Settings", {
+  async refresh(frm) {
+    const {message:m}=await frappe.call("muster_enterprise.api.memory_overview");
+    if (!m) return;
+    const picker=frm.fields_dict.memory_profile;
+    if(picker && m.profiles.length) {
+      frm.set_df_property("memory_profile","fieldtype","Select");
+      frm.set_df_property("memory_profile","options",["",...m.profiles].join("\n"));
+      frm.refresh_field("memory_profile");
+    }
+    const body=frm.fields_dict.memory_health.$wrapper.empty();
+    const status=$('<div>').css({padding:"14px",borderRadius:"12px",background:"var(--control-bg)"}).appendTo(body);
+    $("<strong>").text(__("Hindsight")).appendTo(status);
+    $("<div>").text(m.profiles.length ? m.selected : __("No destination provisioned")).appendTo(status);
+    $('<div class="text-muted">').text(__("{0} awaiting review · {1} queued · {2} indexed · {3} failed",
+      [m.awaiting,m.pending,m.indexed,m.failed])).css({fontSize:"12px",margin:"8px 0"}).appendTo(status);
+    if (m.profiles.length) $('<button type="button" class="btn btn-sm btn-default">').text(__("Test connection")).appendTo(status).on("click",async function(){
+      if(frm.is_dirty())return frappe.msgprint(__("Save your changes first."));
+      $(this).prop("disabled",true).text(__("Checking…"));
+      try{
+        const {message}=await frappe.call("muster_enterprise.api.check_memory");
+        $(this).text(message.available ? __("Connected") : __("Unavailable · Try again"));
+      }finally{$(this).prop("disabled",false);}
+    });
+  },
+});
+
+frappe.ui.form.on("Muster Settings", {
+  async refresh(frm){
+    const {message:summary}=await frappe.call("muster_enterprise.api.summary");
+    const root=frm.fields_dict.provider_help.$wrapper.empty();
+    $('<p class="text-muted">').text(__("Each employee connects their own account. A site switch never grants access by itself.")).appendTo(root);
+    for(const [key,name,scope] of [
+      ["gmail","Gmail",__("Search personal mail")],["drive","Google Drive",__("Find files by name")],
+      ["github","GitHub",__("Issues and pull requests in one repository")],
+      ["autodesk","Autodesk Docs",__("Drawing files in one project folder")]
+    ]){
+      const bar=$("<div>").css({display:"flex",alignItems:"center",justifyContent:"space-between",gap:"10px",padding:"12px 0",borderBottom:"1px solid var(--border-color)"}).appendTo(root);
+      const label=$("<div>").appendTo(bar);
+      $("<strong>").text(name).appendTo(label);
+      $('<div class="text-muted">').text(scope).appendTo(label);
+      $('<span class="indicator-pill">').addClass(summary.sources[key]?"green":"gray").text(summary.sources[key]?__("Configured"):__("Setup needed")).appendTo(bar);
+    }
+  }
+});

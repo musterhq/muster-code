@@ -68,10 +68,10 @@ def workspaces(user):
     if not groups:
         return []
     rows = frappe.get_all("Muster Workspace", filters={"enabled": 1, "user_group": ["in", groups]},
-                          fields=["name", "enabled", "workspace_title", "private_notes", "team_messages",
+                          fields=["name", "enabled", "agent_avatar","agent_description","allow_annotations","workspace_title", "private_notes", "team_messages",
                                   "allow_orders", "erp_project", "user_group", "allow_learning", "reviewer_group",
                                   "industry", "erp_company", "allow_agent", "order_skill", "agent_name",
-                                  "allow_documents", "allow_records", "record_kinds", "allow_routines", "allow_gmail", "allow_drive", "agent_profile", "agent_instructions", "daily_budget", "recall_lessons"],
+                                  "allow_github","github_repository","allow_autodesk","autodesk_project","autodesk_folder","allow_documents", "allow_records", "record_kinds", "allow_routines", "allow_gmail", "allow_drive", "agent_profile", "agent_instructions", "daily_budget", "recall_lessons"],
                           order_by="workspace_title asc")
     return policy.effective(user, rows, settings(), groups)
 
@@ -99,8 +99,9 @@ def home():
              team=bool(row.team_messages), orders=can_read_orders(row), industry=row.industry,
              agent=agent_available(row), documents=bool(row.allow_documents and can_read_orders(row)),
              records=bool(types := panels.allowed(row)), record_types=types,
-             agent_name=row.agent_name or "Mira", model=row.agent_profile if site.show_model else "",
-             gmail=row.allow_gmail, drive=row.allow_drive, learning=bool(row.allow_learning), reviewer=bool(row.reviewer))
+             agent_name=row.agent_name or "Mira", agent_avatar=row.agent_avatar or "spark",
+             agent_description=row.agent_description if row.allow_agent else "", annotations=bool(row.allow_annotations and can_read_orders(row)), model=row.agent_profile if site.show_model and row.allow_agent else "",
+             gmail=row.allow_gmail, drive=row.allow_drive, github=row.allow_github, autodesk=row.allow_autodesk, learning=bool(row.allow_learning), reviewer=bool(row.reviewer))
         for row in workspaces(user)
     ])
 
@@ -112,7 +113,7 @@ def access(workspace, visibility):
         deny()
     if visibility == "Agent" and not agent_available(row):
         deny()
-    if visibility == "Connections" and not (row.allow_gmail or row.allow_drive):
+    if visibility == "Connections" and not (row.allow_gmail or row.allow_drive or row.allow_github or row.allow_autodesk):
         deny()
     if visibility == "Learning" and not row.allow_learning:
         deny()
@@ -293,7 +294,9 @@ def available_models():
 def summary():
     """Aggregate setup state. Never load messages, credentials or employee names."""
     frappe.only_for("System Manager")
-    return dict(groups=frappe.db.count("User Group"),
+    from muster_enterprise import providers, google
+    return dict(sources={k:bool(google.configured(k) if k in ("gmail","drive") else providers.configured(k))
+                         for k in ("gmail","drive","github","autodesk")}, groups=frappe.db.count("User Group"),
                 workspaces=frappe.db.count("Muster Workspace", {"enabled": 1}),
                 limits=frappe.db.count("Muster Restriction"),
                 models=len(frappe.conf.get("muster_models") or {}),
@@ -316,7 +319,7 @@ def check_access(workspace: str, employee: str):
         if not row:
             return []
         return [label for label, allowed in (
-            ("Gmail", row.allow_gmail), ("Google Drive", row.allow_drive), ("Live records", bool(panels.allowed(row))), ("Documents", row.allow_documents and can_read_orders(row)),
+            ("GitHub",row.allow_github),("Autodesk Docs",row.allow_autodesk),("Gmail", row.allow_gmail), ("Google Drive", row.allow_drive), ("Annotations", row.allow_annotations and can_read_orders(row)), ("Live records", bool(panels.allowed(row))), ("Documents", row.allow_documents and can_read_orders(row)),
             ("Team chat", row.team_messages), ("Private notes", row.private_notes),
             ("Purchase orders", can_read_orders(row)), ("Agent chat", agent_available(row)),
             ("Workspace memory", row.allow_learning), ("Independent review", row.reviewer),
@@ -326,9 +329,17 @@ def check_access(workspace: str, employee: str):
         frappe.set_user(administrator)
 
 
+def _adapter(service):
+    if service in ("github","autodesk"):
+        from muster_enterprise import providers
+        return providers
+    from muster_enterprise import google
+    return google
+
+
 def _service(workspace, service):
     site, user, row = access(workspace, "Connections")
-    if service not in ("gmail", "drive") or not getattr(row, "allow_" + service):
+    if service not in ("gmail", "drive", "github", "autodesk") or not getattr(row, "allow_" + service):
         deny()
     return site, user, row
 
@@ -338,32 +349,31 @@ def connections(workspace: str):
     from muster_enterprise import google
     site, user, row = access(workspace, "Connections")
     state = google.status(user, row)
+    if row.allow_github or row.allow_autodesk:
+        state.update(_adapter("github").status(user,row))
     return dict(site_id=site.site_id, rows=[
         dict(service=service, connected="yes" if state[service] else "no")
-        for service in ("gmail", "drive") if getattr(row, "allow_" + service)])
+        for service in ("gmail", "drive", "github", "autodesk") if getattr(row, "allow_" + service)])
 
 
 @frappe.whitelist(methods=["POST"])
 def connect(workspace: str, service: str):
-    from muster_enterprise import google
     _service(workspace, service)
-    return google.connect(workspace, service)
+    return _adapter(service).connect(workspace, service)
 
 
 @frappe.whitelist(methods=["POST"])
 def disconnect(workspace: str, service: str):
-    from muster_enterprise import google
     _service(workspace, service)
-    return google.disconnect(workspace, service)
+    return _adapter(service).disconnect(workspace, service)
 
 
 @frappe.whitelist(methods=["POST"])
 def search(workspace: str, service: str, query: str):
-    from muster_enterprise import google
     _service(workspace, service)
     if not query.strip() or len(query) > 200:
         deny()
-    result = google.search(workspace, service, query)
+    result = _adapter(service).search(workspace, service, query)
     _service(workspace, service)
     return dict(site_id=result["site_id"], rows=[dict(title=r["title"], detail=r["body"], url=r["url"])
                                                  for r in result["rows"]])
@@ -397,3 +407,52 @@ def prepare(workspace: str, order: str, kind: str):
 def document(workspace: str, document: str, format: str = "preview"):
     from muster_enterprise import documents
     return documents.document(workspace, document, format)
+
+
+@frappe.whitelist(methods=["GET", "POST"])
+def memory_overview():
+    from muster_enterprise import memory_config
+    frappe.only_for("System Manager")
+    site = frappe.get_single("Muster Settings")
+    return dict(profiles=sorted(memory_config.profiles()), selected=site.memory_profile or memory_config.DEFAULT,
+                awaiting=frappe.db.count("Muster Lesson", {"status":"Pending","is_current":1}),
+                pending=frappe.db.count("Muster Publication", {"status":"Pending"}),
+                indexed=frappe.db.count("Muster Publication", {"status":"Available"}),
+                failed=frappe.db.count("Muster Publication", {"status":"Failed"}))
+
+
+@frappe.whitelist(methods=["POST"])
+def check_memory():
+    from muster_enterprise import memory_config
+    frappe.only_for("System Manager")
+    try:
+        return dict(available=memory_config.check_service())
+    except (OSError, ValueError, TypeError, AttributeError):
+        return dict(available=False)
+
+
+@frappe.whitelist(methods=["POST"])
+def annotations(workspace: str, document: str):
+    from muster_enterprise import notes
+    return notes.annotations(workspace, document)
+
+
+@frappe.whitelist(methods=["POST"])
+def annotate(workspace: str, document: str, anchor: str, body: str, format: str):
+    from muster_enterprise import notes
+    return notes.annotate(workspace, document, anchor, body, format)
+
+
+@frappe.whitelist(methods=["POST"])
+def deleteAnnotation(workspace: str, document: str, note: str):
+    from muster_enterprise import notes
+    return notes.delete_annotation(workspace, document, note)
+
+
+@frappe.whitelist(methods=["GET", "POST"])
+def record_types():
+    frappe.only_for("System Manager")
+    if "erpnext" not in frappe.get_installed_apps():
+        return []
+    return ["Daily brief"] + [dt for dt in sorted(panels.KINDS)
+                             if dt=="Project" or frappe.get_meta(dt).has_field("project")]

@@ -27,6 +27,8 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-23-1110B](23-mobile.md#mus-spec-23-1110b) | The configured identity and only the notes for this source appear. | [`the assigned agent portrait appears on replies and private notes stay with the exact document`](../../../packages/mobile/tests/enterprise.test.tsx) |
+| [MUS-SPEC-23-1100G](23-mobile.md#mus-spec-23-1100g) | Only permitted repositories, folders and source URLs are opened. | [`GitHub and Autodesk Docs follow personal grants and block untrusted links`](../../../packages/mobile/tests/enterprise.test.tsx) |
 | [MUS-SPEC-23-1107B](23-mobile.md#mus-spec-23-1107b) | The in-app preview opens beside the conversation or as a sheet. Late exports are discarded. | [`filled documents open on completion, reopen from chat, and export only while authorised`](../../../packages/mobile/tests/enterprise.test.tsx) |
 | [MUS-SPEC-23-1100F](23-mobile.md#mus-spec-23-1100f) | Only consented services appear, and stale search results disappear. | [`personal Gmail and Drive searches require a tap and clear on switching or revocation`](../../../packages/mobile/tests/enterprise.test.tsx) |
 | [MUS-SPEC-23-1100E](23-mobile.md#mus-spec-23-1100e) | Personal display choices do not change enterprise policy. | [`reading preferences stay on this phone and are scoped to the site and account`](../../../packages/mobile/tests/enterprise.test.tsx) |
@@ -3019,3 +3021,25 @@ Boundaries:
 - Environment: Isolated test fixtures and managed clients.
 - Known gaps: Customer sign-in policies require a deployment test.
 - Evidence: local; cd packages/mobile && pnpm test (macOS, Node 24); exit 0; 182 passed, 0 failed, 0 skipped; commit 25a90dabf7eaa4d300039ab4e23d3aeceb9305e8
+
+<a id="mus-spec-23-1100g"></a>
+#### MUS-SPEC-23-1100G: GitHub and Autodesk Docs follow personal grants and block untrusted links
+
+- Precondition: Two isolated Frappe sites with controlled test identities.
+- Action: Change design and development sources during an active search.
+- Expected result: Only permitted repositories, folders and source URLs are opened.
+- Test: `packages/mobile/tests/enterprise.test.tsx::GitHub and Autodesk Docs follow personal grants and block untrusted links`
+- Environment: Isolated test fixtures and managed clients.
+- Known gaps: Customer sign-in policies require a deployment test.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1110b"></a>
+#### MUS-SPEC-23-1110B: the assigned agent portrait appears on replies and private notes stay with the exact document
+
+- Precondition: Two isolated Frappe sites with controlled test identities.
+- Action: Open a reply and annotate its document as the current account.
+- Expected result: The configured identity and only the notes for this source appear.
+- Test: `packages/mobile/tests/enterprise.test.tsx::the assigned agent portrait appears on replies and private notes stay with the exact document`
+- Environment: Isolated test fixtures and managed clients.
+- Known gaps: Customer sign-in policies require a deployment test.
+- Evidence: UNVERIFIED

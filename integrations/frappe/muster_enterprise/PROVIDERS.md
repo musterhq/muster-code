@@ -1,0 +1,52 @@
+# GitHub and Autodesk Docs connections
+
+A site administrator enables each service, assigns one resource to a workspace, and can deny access to individual employees. Each employee then consents in their own browser. A manager cannot use another person's grant. Removing workspace membership or changing its assigned resource blocks subsequent reads, including the release of results already in flight.
+
+| Service | Approved resource | Search |
+| --- | --- | --- |
+| GitHub | One GitHub.com repository | Match title or number among the 100 most recently updated [issues and pull requests](https://docs.github.com/en/rest/issues/issues#list-repository-issues). |
+| Autodesk Docs | One Autodesk Construction Cloud project and folder | Match file names, including DWG extensions, among the first 200 [direct folder items](https://aps.autodesk.com/en/docs/data/v2/reference/http/projects-project_id-folders-folder_id-contents-GET/). |
+
+Each search returns up to ten source links. Search text is matched locally. There is no repository code search, subfolder traversal, file download, drawing viewer or AutoCAD editing. Search results are never added to shared workspace memory.
+
+## Register the clients
+
+Use a dedicated HTTPS origin for the Frappe site. Register the same exact callback on both providers, replacing the example hostname.
+
+```text
+https://site.example/api/method/muster_enterprise.providers.callback
+```
+
+1. Register a [GitHub App with user authorization](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app). Give the app read-only Issues, Pull requests and Metadata permissions, with no other permissions or write access. Install it only on approved repositories. Enable expiring user tokens. The browser visits `https://github.com/login/oauth/authorize` with PKCE S256 and `offline_access`. This scope requests [refreshable user credentials](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/refreshing-user-access-tokens). Resource access is the intersection of the user's rights and the installed app's permissions.
+2. Register an Autodesk Platform Services **public client** for the [three-legged authorization code flow with PKCE](https://aps.autodesk.com/en/docs/oauth/v2/tutorials/get-3-legged-token-pkce/). Enable the Data Management API and authorize the integration for the intended ACC account. Use only `data:read`. The browser visits `https://developer.api.autodesk.com/authentication/v2/authorize`. This flow uses the public client ID without a client secret.
+
+## Configure the site
+
+Keep the client settings in the site's protected site_config.json. Omit credentials for unused providers. Never put application secrets in workspace fields. Exclude authorization codes, callback query strings and authentication headers from request logs.
+
+```json
+{
+  "muster_providers_enabled": 1,
+  "muster_providers_origin": "https://site.example",
+  "muster_github_client_id": "<GitHub App client ID>",
+  "muster_github_client_secret": "<GitHub App client secret>",
+  "muster_autodesk_client_id": "<APS public client ID>"
+}
+```
+
+Migrate the app and reload the site's processes. Keep Muster Connection inaccessible to direct role reads and writes. In Muster Settings enable the intended services. In the workspace enable each required provider and enter its exact resource.
+
+- **GitHub repository** uses the form `owner/repository`. Enter no URL, branch or wildcard.
+- **Autodesk project** accepts a project UUID with or without the `b.` prefix. **Autodesk folder** takes the decoded `folderUrn` from the [ACC file URL](https://aps.autodesk.com/en/docs/dx-sdk/v1/tutorials/sdk-without-ui/retrieve-data-exchanges). It must start with `urn:adsk.wipprod:fs.folder:co.`. This adapter supports the acc.autodesk.com host.
+
+Use a personal restriction to remove access. Enabling a provider alone does not create consent. A changed resource or client ID requires new consent. Disconnect before changing resources to request revocation of the old token.
+
+## Connect, search and disconnect
+
+Sign in to Frappe in the default browser as the employee using Muster. Start the connection from the assigned workspace, authorize the correct provider account and return to Muster. The callback checks the same site, user, workspace, client and resource. The state expires in five minutes and is consumed once. Frappe encrypts the PKCE verifier and both provider tokens. Token rotation is serialized per connection.
+
+On disconnect, Muster removes the local credentials and then requests [GitHub token revocation](https://docs.github.com/en/rest/apps/oauth-applications#delete-an-app-token) or [APS refresh-token revocation](https://aps.autodesk.com/en/docs/oauth/v2/reference/http/revoke-POST/). If the provider is unavailable or the client changed, `revoked: false` means the provider did not confirm revocation. Remove the grant in the provider's account settings if necessary. A stored connection can also stop working when the provider revokes access externally.
+
+## Verify
+
+Run `python3 -B tests/providers.py` and `python3 -B tests/google_access.py` from this directory. The tests use simulated endpoints and isolated records. Before production, use disposable provider accounts and separate Frappe employees to verify both live consent callbacks, token rotation, repository and folder boundaries, source links and disconnect. Include a DWG whose display name omits its extension and change the assigned resource during search. Confirm the old result never reaches the client.
