@@ -32,7 +32,7 @@ const tasks = [
 const activity = [
   {id: 'a1', actor: 'finance-runner-1', summary: 'Completed by finance-runner-1: Collect the invoices · cost $0.0420', createdAt: iso(5e5), refId: 't1'},
   {id: 'a2', actor: 'user:665be036-5d9c-4a2b-be63-e691a53d50f9', summary: 'Approved by Olivia Owner (independent reviewer): Collect the invoices', createdAt: iso(4e5), refId: 't1'},
-  {id: 'a3', actor: 'finance-runner-1', summary: 'Lease expired: finance-runner-1 stopped reporting; it is retried automatically up to 3 attempts, then it needs a person: Archive the inputs', createdAt: iso(1e5), refId: 't6'},
+  {id: 'a3', actor: 'finance-runner-1', summary: 'Worker lost, lease expired, completed work kept: finance-runner-1 stopped reporting; it is retried automatically up to 3 attempts, then it needs a person: Archive the inputs', createdAt: iso(1e5), refId: 't6'},
 ];
 const capacity = {limit: 2, projectLimit: 2, workerSlots: 2, inUse: 1, paused: false, waiting: 1, waitingFor: 'capacity' as const,
   workers: [{id: 'w1', serviceUserId: WORKER, name: 'finance-runner-1', paused: false, maxActive: 2, lastSeen: iso(1e3)}],
@@ -56,12 +56,12 @@ await check('Dashboard strip: verified x of n, worker slots, cost against budget
   assert.match(tiles['Cost so far'], /\$0\.12/); assert.match(tiles['Cost so far'], /monthly budget \$50/);
   const happening = text(m.host.querySelector('[aria-label="What is happening"]'));
   assert.match(happening, /finance-runner-1 is working on Draft the summary/);
-  assert.match(happening, /finance-runner-1 stopped reporting on Archive the inputs.*retried automatically up to 3 attempts, then it needs a person/);
+  assert.match(happening, /Worker lost, lease expired, completed work kept\. finance-runner-1 stopped reporting on Archive the inputs.*retried automatically up to 3 attempts, then it needs a person/);
   assert.match(happening, /1 ticket waiting for capacity: 1 of 2 worker slots are in use/);
   assert.match(happening, /1 ticket waiting for an independent review/);
   const latest = text(m.host);
   assert.match(latest, /Completed by finance-runner-1: Collect the invoices · cost \$0\.0420/);
-  assert.match(latest, /Lease expired/);
+  assert.match(latest, /Worker lost, lease expired, completed work kept/);
   assert.equal(/user:[0-9a-f]{6}/.test(latest), false, 'a raw account id is never shown beside a receipt');
   await m.unmount();
 });
@@ -86,7 +86,7 @@ await check('Board: dependency stages, blocked-on reasons, owner, revision, evid
   assert.match(text(row('Collect the invoices').querySelector('summary')), /finance-runner-1/, 'the owner is named');
   const lost = row('Archive the inputs');
   assert.match(text(lost.querySelector('summary')), /Needs input/, 'a ticket whose worker went silent asks for a person');
-  assert.match(text(lost), /stopped reporting; it is retried automatically up to 3 attempts, then it needs a person/);
+  assert.match(text(lost), /Worker lost, lease expired, completed work kept\. .*stopped reporting; it is retried automatically up to 3 attempts, then it needs a person/);
   await m.unmount();
 });
 

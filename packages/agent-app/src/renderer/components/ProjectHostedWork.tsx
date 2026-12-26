@@ -38,7 +38,7 @@ export function whyWaiting(task: ProjectTaskView, tasks: ProjectTaskView[], capa
   const label = (d: ProjectTaskView) => `${keyOf(d) ?? d.title}${keyOf(d) ? ` ${d.title}` : ''} (${LABEL[d.state].toLowerCase()})`;
   if (task.state === 'todo' || task.state === 'backlog' || task.state === 'blocked') for (const d of open) reasons.push(`Blocked on ${label(d)}`);
   const lost = capacity.lost.find(l => l.taskId === task.id);
-  if (lost) reasons.push(`${lost.worker ?? 'The worker'} stopped reporting; it is retried automatically up to 3 attempts, then it needs a person`);
+  if (lost) reasons.push(`Worker lost, lease expired, completed work kept. ${lost.worker ?? 'The worker'} stopped reporting; it is retried automatically up to 3 attempts, then it needs a person`);
   const broke = failedRun(task);
   if (broke) reasons.push(`Did not finish: ${broke} Open the ticket and choose Try again.`);
   const mine = capacity.workers.some(w => w.serviceUserId === task.owner.id);
@@ -97,7 +97,7 @@ const newId = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.r
 const SAID: Record<'pause' | 'resume' | 'cancel' | 'restart', (r: RunControlResult) => string> = {
   pause: r => r.changed ? 'Paused. No new ticket starts; work a worker already holds finishes or its lease runs out.' : 'Already paused.',
   resume: r => r.changed ? 'Resumed. Workers claim tickets again.' : 'Already working.',
-  cancel: r => r.changed ? `Cancelled ${plural(r.cancelled, 'open ticket')}${r.inFlight ? `; ${plural(r.inFlight, 'ticket')} already held by a worker ${r.inFlight === 1 ? 'is' : 'are'} left to finish` : ''}.` : 'Nothing open to cancel.',
+  cancel: r => r.changed ? `Cancelled ${plural(r.cancelled, 'open ticket')}${r.inFlight ? `, ${r.inFlight} of them while a worker was running ${r.inFlight === 1 ? 'it; anything it sends now is refused' : 'them; anything they send now is refused'}` : ''}.` : 'Nothing open to cancel.',
   restart: r => r.changed ? `Restarted: ${plural(r.restarted, 'cancelled ticket')} back on the board.` : 'Nothing cancelled to restart.',
 };
 
@@ -200,7 +200,7 @@ export function HostedWorkStrip({ work, projectId, name, onShowTasks, onChanged 
   const limit = c.budget ? c.budget.limitUsd : budgetUsd, o = c.outcome;
   const lines: { tone: 'ok' | 'warn' | 'accent'; label?: string; text: string }[] = [
     ...c.running.map(r => ({ tone: 'accent' as const, text: r.accepted ? `${r.worker ?? 'A worker'} is working on ${r.title}` : `${r.worker ?? 'A worker'} claimed ${r.title} and has not accepted it yet` })),
-    ...c.lost.map(l => ({ tone: 'warn' as const, text: `${l.worker ?? 'A worker'} stopped reporting on ${l.title}, ${relativeTime(l.expiredAt)}; it is retried automatically up to 3 attempts, then it needs a person` })),
+    ...c.lost.map(l => ({ tone: 'warn' as const, text: `Worker lost, lease expired, completed work kept. ${l.worker ?? 'A worker'} stopped reporting on ${l.title}, ${relativeTime(l.expiredAt)}; it is retried automatically up to 3 attempts, then it needs a person` })),
   ];
   if (c.waiting) lines.push({ tone: 'warn', text: c.waitingFor === 'capacity' ? `${plural(c.waiting, 'ticket')} waiting for capacity: ${c.inUse} of ${c.limit} worker slots are in use`
     : c.waitingFor === 'no-worker' ? `${plural(c.waiting, 'ticket')} ready, but no worker is active on this project`

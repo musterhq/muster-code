@@ -54,7 +54,7 @@ test('the desktop app shows what waits for review and links to the ticket, but i
 
   // The one who did the work is told so, in the app too.
   const lea = await b.person('lea', projectId, 'editor');
-  const own = await b.ok(lea, 'project.tasks.add', { projectId, title: 'Call the supplier', acceptance: 'Say what they said.', dependencies: [], requestId: uuid() });
+  const own = await b.ok(lea, 'project.tasks.add', { projectId, title: 'Call the supplier', acceptance: 'Say what they said.', dependencies: [], owner: { kind: 'user', id: (await b.server.store.userByName('lea'))!.id }, requestId: uuid() });
   let at = { projectId, id: own.id, revision: own.revision };
   const step = async (action: string, more = {}) => { const r = await b.ok(lea, 'project.tasks.dispatch', { ...at, ...more, action, requestId: uuid() }); at = { ...at, revision: r.task?.revision ?? r.revision ?? at.revision }; return r; };
   const { leaseId } = await step('claim'); await step('ack', { leaseId }); await step('complete', { leaseId, entries: ['They will send four more.'] });

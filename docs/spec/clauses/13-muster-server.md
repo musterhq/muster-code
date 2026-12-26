@@ -295,7 +295,7 @@ Boundaries:
 
 | [MUS-SPEC-13-1400A](13-muster-server.md#mus-spec-13-1400a) | Pause stops new claims and says so; resume starts them; a repeated request id is a no-op. | [`Pause stops new claims and says so, resume starts them again, and the same request id twice changes nothing and says nothing new`](../../../packages/server/tests/hosted-orchestration-1400.test.ts) |
 | [MUS-SPEC-13-1400B](13-muster-server.md#mus-spec-13-1400b) | Only a project owner or an administrator may pause, resume, cancel or restart; everyone else is refused and each change is audited. | [`Only the project owner or an administrator may pause, resume, cancel or restart; editors, viewers and workers are refused, and each change is audited`](../../../packages/server/tests/hosted-orchestration-1400.test.ts) |
-| [MUS-SPEC-13-1400C](13-muster-server.md#mus-spec-13-1400c) | Cancel stops every unheld ticket and leaves a held one to finish; restart brings cancelled tickets back. | [`Cancel stops every ticket nothing holds and leaves the held one to finish; restart brings the cancelled ones back`](../../../packages/server/tests/hosted-orchestration-1400.test.ts) |
+| [MUS-SPEC-13-1400C](13-muster-server.md#mus-spec-13-1400c) | Cancel stops every open ticket, a held one too; restart brings cancelled tickets back. | [`Cancel stops every open ticket, the one a worker holds too; restart brings the cancelled ones back`](../../../packages/server/tests/hosted-orchestration-1400.test.ts) |
 | [MUS-SPEC-13-1400D](13-muster-server.md#mus-spec-13-1400d) | A monthly budget stops new claims at the limit and claiming resumes when a person raises it. | [`A monthly budget stops new claims at the limit, says "budget reached", and claiming resumes when a person raises it`](../../../packages/server/tests/hosted-orchestration-1400.test.ts) |
 | [MUS-SPEC-13-1400E](13-muster-server.md#mus-spec-13-1400e) | A request that arrives twice is ignored once recorded and one line says so. | [`A request that arrives twice is ignored once recorded: one completion, no extra cost, and one line that says so`](../../../packages/server/tests/hosted-orchestration-1400.test.ts) |
 | [MUS-SPEC-13-1400F](13-muster-server.md#mus-spec-13-1400f) | A lead splits a request into stage-ordered tickets with an independent challenge; a repeated request id creates nothing twice. | [`A lead splits one request into tickets that wait for earlier parts, with an independent challenge after all of them; the same request id creates nothing twice`](../../../packages/server/tests/hosted-orchestration-1400.test.ts) |
@@ -361,6 +361,9 @@ Boundaries:
 | [MUS-SPEC-13-1312A](13-muster-server.md#mus-spec-13-1312a) | The desktop app reads the files it downloaded from a server. | [`the desktop app reads a downloaded spreadsheet and PDF with the workspace readers, and a damaged one is offered to another app with the reason`](../../../packages/agent-app/tests/server-outputs.test.ts) |
 | [MUS-SPEC-13-1312B](13-muster-server.md#mus-spec-13-1312b) | Two files with the same contents are both kept. | [`Two files with the same contents under different names are both kept`](../../../packages/server/tests/hosted-file-handover-1311.test.ts) |
 | [MUS-SPEC-13-1312C](13-muster-server.md#mus-spec-13-1312c) | The evidence says which files the server took. | [`The evidence names only the files the server took, says why another was refused, and a restart sends the same result`](../../../packages/server/tests/hosted-file-handover-1311.test.ts) |
+| [MUS-SPEC-13-1410A](13-muster-server.md#mus-spec-13-1410a) | Untagged work goes to the highest eligible lead. | [`An unassigned ticket goes to the project's highest eligible lead, and to the person who added it when there is none`](../../../packages/server/tests/hosted-orchfin-1410.test.ts) |
+| [MUS-SPEC-13-1410B](13-muster-server.md#mus-spec-13-1410b) | Cancel fences the leases workers hold. | [`Cancelling stops a ticket a worker holds too: its lease is fenced, late heartbeats, costs and results are refused and cost nothing`](../../../packages/server/tests/hosted-orchfin-1410.test.ts) |
+| [MUS-SPEC-13-1410C](13-muster-server.md#mus-spec-13-1410c) | A lost worker's receipt names what was kept. | [`A lease that ran out reads "Worker lost, lease expired, completed work kept" in the activity and on the board`](../../../packages/server/tests/hosted-orchfin-1410.test.ts) |
 | [MUS-SPEC-13-1278B](13-muster-server.md#mus-spec-13-1278b) | When a worker claims, acknowledges, attaches a file to or completes a ticket, a person with the live events socket open hears a projectChanged for that ticket, with ids only. | [`a worker claiming, acknowledging, attaching to and completing a ticket pushes a projectChanged to a person on the live socket`](../../../packages/server/tests/worker-live-events-1278.test.ts) |
 | [MUS-SPEC-13-1258A](13-muster-server.md#mus-spec-13-1258a) | Settings › Server: an administrator can run a readiness check that reports runtime, storage, owner, HTTPS, audit log, tool rules, channels, workers and backups, each as ok, warn or fail with a plain sentence. | [`Readiness: an administrator gets one ok, warn or fail line for runtime, storage, owner, HTTPS, audit log, tool rules, channels, workers and backups`](../../../packages/server/tests/readiness-1258.test.ts) |
 | [MUS-SPEC-13-1258B](13-muster-server.md#mus-spec-13-1258b) | Members and viewers cannot run the readiness check. | [`Readiness: members and viewers are refused`](../../../packages/server/tests/readiness-1258.test.ts) |
@@ -3923,14 +3926,14 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Evidence: local; PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/hosted-orchestration-1400.test.ts (throwaway PostgreSQL 14, macOS 27.2); exit 0; 7 passed, 0 failed, 0 skipped; commit 270a27cd9924b5ccb91479ec7125864d9334f112
 
 <a id="mus-spec-13-1400c"></a>
-#### MUS-SPEC-13-1400C: Cancel stops every ticket nothing holds and leaves the held one to finish; restart brings the cancelled ones back
+#### MUS-SPEC-13-1400C: Cancel stops every open ticket, the one a worker holds too; restart brings the cancelled ones back
 
 - Precondition: A one-slot project with one ticket held by a worker, one waiting ticket and one ticket that depends on it.
-- Action: An administrator cancels, the worker completes the held ticket, then the administrator restarts.
-- Expected result: Cancel reports cancelled 2, inFlight 1 and pauses claiming; the two unheld tickets are cancelled and the held one is still running; the receipt says "2 open tickets stopped; 1 already held by a worker is left to finish"; restart reports restarted 2, puts both back to todo and the next claim takes the one with no unmet dependency.
-- Test: `packages/server/tests/hosted-orchestration-1400.test.ts::Cancel stops every ticket nothing holds and leaves the held one to finish; restart brings the cancelled ones back`
+- Action: An administrator cancels, the worker tries to complete the held ticket, then the administrator restarts.
+- Expected result: Cancel reports cancelled 3, inFlight 1 and pauses claiming; all three tickets are cancelled; the receipt says "3 open tickets stopped, 1 of them while a worker was running it; anything it sends now is refused"; the held run's completion is refused with 409; restart reports restarted 3 and a restarted ticket is claimed.
+- Test: `packages/server/tests/hosted-orchestration-1400.test.ts::Cancel stops every open ticket, the one a worker holds too; restart brings the cancelled ones back`
 - Environment: Real RPC dispatch, real worker gateway and a throwaway PostgreSQL 14 cluster; stub agent runtime; leases aged with SQL.
-- Known gaps: Cancel never revokes a lease a worker holds, by design; the worker finishes or the lease expires.
+- Known gaps: Superseded by 13-1410B: cancel now also stops the held ticket and fences its lease.
 - Evidence: local; PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/hosted-orchestration-1400.test.ts (throwaway PostgreSQL 14, macOS 27.2); exit 0; 7 passed, 0 failed, 0 skipped; commit 270a27cd9924b5ccb91479ec7125864d9334f112
 
 <a id="mus-spec-13-1400d"></a>
@@ -4646,6 +4649,39 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/server/tests/hosted-file-handover-1311.test.ts::The evidence names only the files the server took, says why another was refused, and a restart sends the same result`
 - Environment: Node with a temporary PostgreSQL database, a real worker gateway and stubbed work.
 - Known gaps: If the journal cannot be written, the files are offered again and the server answers each once.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1410a"></a>
+#### MUS-SPEC-13-1410A: An unassigned ticket goes to the project's highest eligible lead, and to the person who added it when there is none
+
+- Precondition: A hosted project whose lead (project owner grant) is the administrator, an editor, and later a project with two lead grants where the earlier one belongs to an account that may not write.
+- Action: The editor adds a ticket and splits a request without naming anyone; then the leads change; then every lead grant is removed and the editor adds an unassigned ticket again.
+- Expected result: The tickets go to the earliest lead who may write to the project, never to the editor; an ineligible lead is skipped; with no eligible lead the person who added it keeps it (as before); a ticket that names its owner keeps it.
+- Test: `packages/server/tests/hosted-orchfin-1410.test.ts::An unassigned ticket goes to the project's highest eligible lead, and to the person who added it when there is none`
+- Environment: Real RPC dispatch and a throwaway PostgreSQL cluster; stub agent runtime.
+- Known gaps: "Lead" is the project owner grant; the desktop roster's reporting lines are not consulted on the server. A ticket cannot be stored without an owner, so with no eligible lead it falls back to its creator instead of staying unassigned. A lead's plan already names each owner or picks a worker.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1410b"></a>
+#### MUS-SPEC-13-1410B: Cancelling stops a ticket a worker holds too: its lease is fenced, late heartbeats, costs and results are refused and cost nothing
+
+- Precondition: A one-slot project with one ticket a worker has claimed and accepted, and one waiting ticket.
+- Action: An administrator cancels; the worker then heartbeats, reports cost and completes; the administrator restarts.
+- Expected result: Cancel reports both tickets stopped, one while a worker ran it; the worker's heartbeat, cost report and completion are refused with 409, no cost row is added and no slot stays taken; the receipt says late results are refused; restart puts both back and a fresh claim works.
+- Test: `packages/server/tests/hosted-orchfin-1410.test.ts::Cancelling stops a ticket a worker holds too: its lease is fenced, late heartbeats, costs and results are refused and cost nothing`
+- Environment: Real RPC dispatch, real worker gateway and a throwaway PostgreSQL cluster.
+- Known gaps: The worker's own process learns of the cancel at its next call; nothing kills it remotely.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1410c"></a>
+#### MUS-SPEC-13-1410C: A lease that ran out reads "Worker lost, lease expired, completed work kept" in the activity and on the board
+
+- Precondition: A worker accepted a ticket and stopped reporting until its lease ran out (aged with SQL).
+- Action: Read the project's activity and the board.
+- Expected result: The activity line and the ticket's reason start with "Worker lost, lease expired, completed work kept" and still say the ticket is retried automatically.
+- Test: `packages/server/tests/hosted-orchfin-1410.test.ts::A lease that ran out reads "Worker lost, lease expired, completed work kept" in the activity and on the board`
+- Environment: Real RPC dispatch and a throwaway PostgreSQL cluster; the board wording is checked in packages/agent-app/tests/server-hosted-work-ui-1255-dom.tsx.
+- Known gaps: None beyond the lease being aged with SQL.
 - Evidence: UNVERIFIED
 
 <a id="mus-spec-13-1295a"></a>

@@ -89,6 +89,22 @@ async function assign(db: PoolClient, project: string, value: unknown): Promise<
   return {kind:'user', id};
 }
 
+/**
+ * Who gets a ticket nobody named: the project's highest eligible lead, that is the earliest project-owner grant whose account may still write to the
+ * project (an active member, or an administrator). A project with no eligible lead (for example one moved from a desktop, which has no owner grant)
+ * keeps the old rule: the person who added it, who may write here or the call would already have been refused.
+ */
+async function untaggedOwner(db: PoolClient, project: string, creator: string): Promise<TaskOwner> {
+  const leads = (await db.query(`SELECT a.user_id FROM project_access a JOIN users u ON u.id=a.user_id
+    WHERE a.project_id=$1 AND a.role='owner' AND u.status='active' AND u.role IN ('owner','admin','member') AND u.auth_provider IS DISTINCT FROM 'worker'
+    ORDER BY a.created_at COLLATE "C",a.user_id COLLATE "C" FOR SHARE OF a`, [project])).rows;
+  for (const lead of leads) {
+    const ok = await access(db, project, lead.user_id as string, true).then(() => true, () => false);
+    if (ok) return { kind: 'user', id: lead.user_id as string };
+  }
+  return { kind: 'user', id: creator };
+}
+
 export class HostedTasks {
   constructor(private readonly pool: Pool) { this.files = new HostedOutputs(pool); }
   /** Files workers attach to tickets (see hosted-outputs.ts). */
@@ -419,7 +435,7 @@ async function execute(db: PoolClient, scope: [string,string], principal: Princi
       specs.push({ title:text(review.title,500), acceptance:review.acceptance ? text(review.acceptance,4000) : '', owner:review.owner, after:specs.map((_,i)=>i), stage:review.stage===undefined ? 'Independent challenge' : text(review.stage,60), role:'challenge' as never });
     }
     const by = principal.user.displayName || principal.user.username, ids = specs.map(()=>randomUUID()), owners: TaskOwner[] = [];
-    for (const spec of specs) owners.push(spec.owner === undefined ? {kind:'user',id:actor} : await assign(db,projectId,spec.owner));
+    for (const spec of specs) owners.push(spec.owner === undefined ? await untaggedOwner(db,projectId,actor) : await assign(db,projectId,spec.owner));
     const made = await insertTickets(db,scope,actor,command,specs.map((spec,i) => ({ id:ids[i]!, title:spec.title, acceptance:spec.acceptance, owner:owners[i]!, dependencies:spec.after.map(n=>ids[n]!), priority:2,
       requestId:`${requestId}:${i}`, payload:input, request:{ id:requestId, title, by, position:i+1, total:specs.length, role:spec.role, ...(spec.stage ? {stage:spec.stage} : {}) } })));
     out.changed = made[0]!.id;
@@ -471,7 +487,7 @@ async function execute(db: PoolClient, scope: [string,string], principal: Princi
     const seq = (await db.query(`SELECT GREATEST($3::int,COALESCE((SELECT floor FROM hosted_task_seq_floor WHERE org_id=$1 AND project_id=$2),0))+1 AS seq`,[...scope,board.top])).rows[0].seq;
     record = { id, projectId, seq, title:text(input.title,500), acceptance:input.acceptance ? text(input.acceptance,4000) : '',
       state:'todo', status:'todo', revision:0, createdAt:now, updatedAt:now, priority,
-      owner:input.owner === undefined ? {kind:'user',id:actor} : await assign(db,projectId,input.owner),
+      owner:input.owner === undefined ? await untaggedOwner(db,projectId,actor) : await assign(db,projectId,input.owner),
       dependencies:deps, evidence:[], artifacts:[], attempts:[], verification:null, permissionMode:null, budgetMinutes:null,
       blockedBy:null, parentId:null, ready:true, verificationStale:false, waitingChatId:null };
   } else {
