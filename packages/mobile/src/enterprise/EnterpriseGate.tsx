@@ -2,8 +2,6 @@ import {cleanInterruptedExports} from './Documents';
 import {createContext, useContext, useEffect, useRef, useState, type ReactNode} from 'react';
 import {
   ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
   ScrollView,
   Text,
   TextInput,
@@ -11,6 +9,7 @@ import {
 } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import {SafeAreaView} from 'react-native-safe-area-context';
+import {KeyboardFit} from '../components/KeyboardFit';
 import {MusterMark} from '../components/MusterMark';
 import {Button} from '../components/Button';
 import {Choice, useStyles} from './ui';
@@ -90,7 +89,7 @@ export function EnterpriseGate({children}: {children: ReactNode}) {
     return <openOrganisation.Provider value={() => setMode('site')}>{children}</openOrganisation.Provider>;
   return (
     <SafeAreaView style={s.screen}>
-      <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardFit style={{flex: 1}}>
         {home ? (
           <Workspace initial={home} session={session} signOut={leave} />
         ) : (
@@ -170,7 +169,7 @@ export function EnterpriseGate({children}: {children: ReactNode}) {
             )}
           </ScrollView>
         )}
-      </KeyboardAvoidingView>
+      </KeyboardFit>
     </SafeAreaView>
   );
 }
