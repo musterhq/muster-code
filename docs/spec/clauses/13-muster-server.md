@@ -4899,7 +4899,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/agent-app/tests/enterprise-entry.test.ts::a plan requires permitted PDF bytes and a measured valid footprint`
 - Environment: Isolated test fixtures and managed clients.
 - Known gaps: Customer sign-in policies require a deployment test.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test tests/enterprise-entry.test.ts tests/menu.test.ts tests/computer-pip.test.ts tests/pip-layout.test.ts (macOS, Node 24); exit 0; 39 passed, 0 failed, 0 skipped; commit 8cf03cf09e797a8b6de1eef1c08b1b1b881701d4
 
 <a id="mus-spec-13-1111b"></a>
 #### MUS-SPEC-13-1111B: a private draft editor sends revisions without taking ownership from the client
@@ -4910,7 +4910,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/agent-app/tests/enterprise-entry.test.ts::a private draft editor sends revisions without taking ownership from the client`
 - Environment: Isolated test fixtures and managed clients.
 - Known gaps: Customer sign-in policies require a deployment test.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test tests/enterprise-entry.test.ts tests/menu.test.ts tests/computer-pip.test.ts tests/pip-layout.test.ts (macOS, Node 24); exit 0; 39 passed, 0 failed, 0 skipped; commit 8cf03cf09e797a8b6de1eef1c08b1b1b881701d4
 
 <a id="mus-spec-13-1111c"></a>
 #### MUS-SPEC-13-1111C: employee inbox drops revoked records and sends no message contents with wake events
@@ -4921,4 +4921,4 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/agent-app/tests/enterprise-entry.test.ts::employee inbox drops revoked records and sends no message contents with wake events`
 - Environment: Isolated test fixtures and managed clients.
 - Known gaps: Customer sign-in policies require a deployment test.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test tests/enterprise-entry.test.ts tests/menu.test.ts tests/computer-pip.test.ts tests/pip-layout.test.ts (macOS, Node 24); exit 0; 39 passed, 0 failed, 0 skipped; commit 8cf03cf09e797a8b6de1eef1c08b1b1b881701d4
