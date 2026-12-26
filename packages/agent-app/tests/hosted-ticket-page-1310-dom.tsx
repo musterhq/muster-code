@@ -26,7 +26,7 @@ let current:any,canDecide=true,fail:string|null=null;const sent:{command:string;
 (window as any).muster={host:'web',subscribe(){return()=>{};},async invoke(command:string,input:any){
   if(command==='paperclip.task')return current;
   if(command==='project.members.list')return {members:[],viewerGrant:{canDecide}};
-  if(command==='project.tasks.decide'||command.startsWith('paperclip.file')){sent.push({command,input});if(fail)throw new Error(fail);return {saved:true,fileName:'receiving.pdf'};}
+  if(command==='project.tasks.decide'||command==='link.open'||command.startsWith('paperclip.file')){sent.push({command,input});if(fail)throw new Error(fail);return {saved:true,fileName:'receiving.pdf'};}
   return undefined;
 }};
 const {createRoot}=await import('react-dom/client');
@@ -101,6 +101,24 @@ await check('Where tickets disagree the review names both values, and approving 
   await show(detail({cards:[stage({conflicts,locked:'You did this work, so someone else has to check it.'})]}));
   assert.match(card().textContent!,/reports 50/,'whoever may not decide still sees the disagreement');
   assert.ok(!/Approving keeps/.test(card().textContent!));
+});
+
+// Spec: MUS-SPEC-13-1311P (docs/spec/clauses/13-muster-server.md#mus-spec-13-1311p)
+await check('A hosted ticket opened in the desktop app offers the way to where it is decided, and no control that cannot work there',async()=>{
+  const remote={source:'paperclip',assigneeId:'worker:w1'},decideAt={url:'https://team.example/?project=p1&ticket=t1',server:'Close team'};
+  const controls=()=>[...document.querySelectorAll('.ws-composer textarea, [contenteditable="true"], select, [aria-haspopup="listbox"], [aria-label="Priority"], [aria-label="Assignee"]')].filter(e=>!(e as any).disabled&&e.getAttribute('contenteditable')!=='false');
+  await show({...detail({task:{...remote,hosted:false}}),composerNote:undefined});
+  assert.ok(controls().length>0,'the controls exist for a server that takes them, so their absence below means something');
+  await show({...detail({task:remote,cards:[stage({decideAt})]}),composerNote:undefined});
+  assert.match(card().textContent!,/Approve it or send it back on Close team, signed in as yourself in your browser\./);
+  assert.ok(!card().querySelector('textarea')&&!button('Approve',card())&&!button('Request changes',card()),'nothing here pretends to decide');
+  await press(button('Decide on Close team',card()));
+  assert.deepEqual(sent,[{command:'link.open',input:{url:decideAt.url}}]);
+  assert.deepEqual(controls().map(e=>e.outerHTML.slice(0,120)),[],'no comment box, assignee or priority control');
+  await show(detail({task:remote,cards:[stage({decideAt,problem:'The provider refused it: no credit left.'})]}));
+  assert.match(card().textContent!,/Send it back to try again on Close team/);
+  await show(detail({task:{...remote,status:'done'},cards:[stage({status:'approved',approverName:'lea',decideAt})]}));
+  assert.ok(!button('Decide on Close team',card()),'a decided ticket asks for nothing');
 });
 
 // Spec: MUS-SPEC-13-1310Y (docs/spec/clauses/13-muster-server.md#mus-spec-13-1310y)

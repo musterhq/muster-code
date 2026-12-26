@@ -38,9 +38,12 @@ const rule = <T>(fn: () => T): T => { try { return fn(); } catch (error) { if (e
 
 const view = (row: Record<string, any>): HostedFile => ({ id: row.id, projectId: row.project_id, taskId: row.task_id, name: row.name, size: Number(row.size), sha256: row.sha256,
   contentType: row.content_type, state: row.state, at: new Date(row.created_at).toISOString(), leaseId: row.lease_id });
+const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
 const COLUMNS = 'id,project_id,task_id::text AS task_id,name,size,sha256,content_type,state,created_at,lease_id';
 
 export interface AttachInput { projectId: string; taskId: string; revision: number; leaseId: string; requestId: string; name: string; sha256?: string; tooLarge?: boolean; size?: number }
+/** One file a running ticket asks for: something it was handed with its claim (ticket-context.ts). */
+export interface InputRequest { projectId: string; taskId: string; revision: number; leaseId: string; fileId: string }
 export interface Download { file: HostedFile; content: Buffer; /** Never rendered by a browser: html and svg. */ attachment: boolean }
 
 export class HostedOutputs {
@@ -53,6 +56,42 @@ export class HostedOutputs {
       if (error instanceof PolicyError) throw error;
       throw new PolicyError('Output storage failed.', 503, 'task-storage');
     } finally { db.release(); }
+  }
+
+  /** The organization of the project, once it is certain that this worker is running this ticket now: scoped to the project, and its lease accepted, current and not over. */
+  private async running(db: PoolClient, principal: Principal, input: Pick<InputRequest, 'projectId' | 'taskId' | 'revision' | 'leaseId'>, refusal: string): Promise<string> {
+    const scope = (await db.query('SELECT org_id FROM hosted_task_projects WHERE project_id=$1 FOR SHARE', [input.projectId])).rows[0];
+    const scoped = scope && (await db.query(`SELECT 1 FROM hosted_workers WHERE id=$1 AND service_user_id=$2 AND $3=ANY(project_ids) AND 'dispatch'=ANY(capabilities)
+      AND revoked_at IS NULL AND expires_at>clock_timestamp() FOR SHARE`, [principal.worker!.id, principal.user.id, input.projectId])).rowCount;
+    if (!scoped) return fail('This worker is not scoped to that project.', 403, 'forbidden');
+    const binding = await credential(db, principal), org = scope.org_id as string;
+    const held = await lease(db, [org, input.projectId], input.taskId);
+    const latest = (await db.query('SELECT revision FROM hosted_task_latest WHERE org_id=$1 AND project_id=$2 AND task_id::text=$3', [org, input.projectId, input.taskId])).rows[0];
+    // The lease must be this worker's, this run's, accepted, current and still running; anything else is a stale one.
+    if (!held || held.credential !== binding || held.lease_id !== input.leaseId || !held.ack_id || held.completed || held.expired || !latest || latest.revision !== input.revision || held.revision !== input.revision)
+      return fail(refusal, 403, 'forbidden');
+    return org;
+  }
+
+  /**
+   * One file for the worker that is running a ticket: something an earlier attempt at the same ticket handed in, or what the approved attempt of a ticket it
+   * waited for handed in. That is exactly what its claim listed. Any other file is "not found", whether or not it exists.
+   */
+  async input(principal: Principal, input: InputRequest): Promise<Download> {
+    if (principal.via !== 'worker' || !principal.worker) return fail('Only a worker fetches files this way.', 403, 'forbidden');
+    if (!UUID.test(input.leaseId) || !UUID.test(input.taskId) || !Number.isInteger(input.revision)) return fail('Invalid request.');
+    return this.tx(async db => {
+      const org = await this.running(db, principal, input, 'This lease cannot fetch files.');
+      const row = UUID.test(input.fileId) ? (await db.query(`SELECT ${COLUMNS.split(',').map(c => `o.${c}`).join(',')},o.content FROM hosted_task_outputs o
+        JOIN hosted_task_latest l USING(org_id,project_id,task_id) JOIN hosted_task_leases s USING(org_id,project_id,task_id)
+        WHERE o.id=$1 AND o.org_id=$2 AND o.project_id=$3 AND (
+          (o.task_id=$4 AND o.lease_id<>s.lease_id::text)
+          OR (l.state='verified' AND s.completed AND o.lease_id=s.lease_id::text AND o.task_id::text IN (
+            SELECT jsonb_array_elements_text(h.record->'dependencies') FROM hosted_task_history h WHERE h.org_id=$2 AND h.project_id=$3 AND h.task_id=$4 AND h.revision=$5)))`,
+        [input.fileId, org, input.projectId, input.taskId, input.revision])).rows[0] : undefined;
+      if (!row) return fail('File not found.', 404, 'not-found');
+      return this.kept(row);
+    });
   }
 
   /** A worker attaches one file to the ticket it holds. Sending the same request again returns the same record and stores nothing twice. */
@@ -70,23 +109,14 @@ export class HostedOutputs {
     const state: OutputState = tooLarge ? 'too-large' : 'stored';
     const size = tooLarge ? input.size! : body.length;
     return this.tx(async db => {
-      const scope = (await db.query('SELECT org_id FROM hosted_task_projects WHERE project_id=$1 FOR SHARE', [input.projectId])).rows[0];
-      const scoped = scope && (await db.query(`SELECT 1 FROM hosted_workers WHERE id=$1 AND service_user_id=$2 AND $3=ANY(project_ids) AND 'dispatch'=ANY(capabilities)
-        AND revoked_at IS NULL AND expires_at>clock_timestamp() FOR SHARE`, [principal.worker!.id, principal.user.id, input.projectId])).rowCount;
-      if (!scoped) return fail('This worker is not scoped to that project.', 403, 'forbidden');
-      const binding = await credential(db, principal);
-      const org = scope.org_id as string, key: [string, string] = [org, input.projectId];
-      const held = await lease(db, key, input.taskId);
-      const latest = (await db.query('SELECT revision FROM hosted_task_latest WHERE org_id=$1 AND project_id=$2 AND task_id::text=$3', [org, input.projectId, input.taskId])).rows[0];
-      // The lease must be this worker's, this run's, accepted, current and still running; anything else is a stale writer.
-      if (!held || held.credential !== binding || held.lease_id !== input.leaseId || !held.ack_id || held.completed || held.expired || !latest || latest.revision !== input.revision || held.revision !== input.revision)
-        return fail('This lease cannot attach files.', 403, 'forbidden');
+      const org = await this.running(db, principal, input, 'This lease cannot attach files.');
       const rows = (await db.query(`SELECT ${COLUMNS},request_id FROM hosted_task_outputs WHERE org_id=$1 AND project_id=$2 AND task_id::text=$3`, [org, input.projectId, input.taskId])).rows;
       const same = rows.find(r => r.name === name);
       const reused = rows.find(r => r.request_id === input.requestId);
       if (reused && (reused.name !== name || reused.sha256 !== sha)) return fail('Request ID already used.', 409, 'conflict');
       if (same && same.state === 'removed') return fail('This file was removed by a person and cannot be attached again.', 409, 'conflict');
-      if (same && same.sha256 === sha && same.state === state) return view(same);
+      // The same bytes from a later attempt become that attempt's file: it is what the attempt handed in, and what is approved with it.
+      if (same && same.sha256 === sha && same.state === state && same.lease_id === input.leaseId) return view(same);
       if (!same && rows.length >= MAX_OUTPUT_FILES) return fail(`A ticket may have at most ${MAX_OUTPUT_FILES} files.`, 409, 'too-many');
       const content = state === 'stored' ? body : null;
       const saved = same
@@ -109,18 +139,22 @@ export class HostedOutputs {
   }
 
   /** A file for a person: the ticket's read rule decides, and a ticket the person cannot open is reported as missing. */
-  async read(principal: Principal, id: string): Promise<Download> { return this.load(principal, id, true) as Promise<Download>; }
+  async read(principal: Principal, id: string): Promise<Download> { return this.load(principal, id, true); }
   /** The same checks as `read`, without the bytes: what a download link is made after. */
   async peek(principal: Principal, id: string): Promise<HostedFile> { return (await this.load(principal, id, false)).file; }
-  private async load(principal: Principal, id: string, withContent: boolean): Promise<{ file: HostedFile; content?: Buffer; attachment: boolean }> {
+  private async load(principal: Principal, id: string, withContent: boolean): Promise<Download> {
     if (!/^[0-9a-f-]{36}$/.test(id)) return fail('File not found.', 404, 'not-found');
     const row = (await this.pool.query(`SELECT ${COLUMNS}${withContent ? ',content' : ''} FROM hosted_task_outputs WHERE id=$1`, [id])).rows[0];
     if (!row) return fail('File not found.', 404, 'not-found');
     await this.canRead(principal, row.project_id);
+    return this.kept(row);
+  }
+  /** What is still there of a file; one that is gone says why. */
+  private kept(row: Record<string, any>): Download {
     const file = view(row);
     if (file.state === 'removed') return fail('This file was removed.', 410, 'gone');
     if (file.state === 'too-large') return fail(`This file was larger than ${MAX_OUTPUT_BYTES / 1024 / 1024} MB and was not kept.`, 410, 'too-large');
-    return { file, ...(withContent ? { content: row.content as Buffer } : {}), attachment: Boolean(KINDS[extensionOf(file.name)]?.download) };
+    return { file, content: row.content as Buffer, attachment: Boolean(KINDS[extensionOf(file.name)]?.download) };
   }
 
   private async canRead(principal: Principal, projectId: string) {

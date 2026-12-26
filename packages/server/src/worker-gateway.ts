@@ -3,7 +3,7 @@ import { PolicyError } from './policy.ts';
 import type { HostedWorkers } from './store/hosted-workers.ts';
 import type { CredentialDoorGuard } from './abuse-guard.ts';
 import type { Principal } from './auth/accounts.ts';
-import { MAX_OUTPUT_BYTES } from './store/hosted-outputs.ts';
+import { MAX_OUTPUT_BYTES, type HostedFile } from './store/hosted-outputs.ts';
 
 /**
  * POST /worker/v1/rpc: the only door a worker credential opens. It reads the Authorization bearer header and nothing else (no
@@ -22,17 +22,19 @@ export interface DoorLock { guard: CredentialDoorGuard; source(): string }
 
 /** Told, after the server has saved it, that a worker changed a ticket: ids only, so a person's open phone or browser can refresh at once. */
 export type TicketChanged = (change: { projectId: string; taskId: string }) => void;
+/** Told before a file goes to a worker; if this fails the file is not sent, so every file that reached one is on record. */
+export type FileDelivered = (principal: Principal, file: HostedFile) => Promise<unknown>;
 const announce = (changed: TicketChanged | undefined, projectId: unknown, taskId: unknown) => {
   if (!changed || typeof projectId !== 'string' || typeof taskId !== 'string' || !projectId || !taskId) return;
   try { changed({ projectId, taskId }); } catch { /* a push that fails never fails a saved change */ }
 };
 
-export async function workerGateway(workers: HostedWorkers | undefined, req: http.IncomingMessage, res: http.ServerResponse, lock?: DoorLock, changed?: TicketChanged): Promise<void> {
+export async function workerGateway(workers: HostedWorkers | undefined, req: http.IncomingMessage, res: http.ServerResponse, lock?: DoorLock, changed?: TicketChanged, delivered?: FileDelivered): Promise<void> {
   try {
     if (!workers) return send(res, 404, { ok: false, error: 'Workers need PostgreSQL task storage.', code: 'unsupported' });
     const url = new URL(req.url ?? '/', 'http://local');
-    const upload = url.pathname === '/worker/v1/output';
-    if (req.method !== 'POST' || (url.pathname !== '/worker/v1/rpc' && !upload)) return send(res, 404, { ok: false, error: 'Not found.', code: 'not-found' });
+    const upload = url.pathname === '/worker/v1/output', fetching = url.pathname === '/worker/v1/input';
+    if (req.method !== 'POST' || (url.pathname !== '/worker/v1/rpc' && !upload && !fetching)) return send(res, 404, { ok: false, error: 'Not found.', code: 'not-found' });
     const auth = req.headers.authorization;
     const token = typeof auth === 'string' && /^Bearer\s+/i.test(auth) ? auth.replace(/^Bearer\s+/i, '').trim() : '';
     const principal = token ? await workers.authenticate(token, req.headers['x-muster-worker-sandbox']) : null;
@@ -43,6 +45,7 @@ export async function workerGateway(workers: HostedWorkers | undefined, req: htt
     }
     lock?.guard.accepted('worker', lock.source(), token);
     if (upload) return await attach(workers, principal, url, req, res, changed);
+    if (fetching) return await deliver(workers, principal, url, req, res, delivered);
     if (!String(req.headers['content-type'] ?? '').startsWith('application/json')) throw new PolicyError('Send JSON.', 415, 'bad-input');
     let size = 0; const chunks: Buffer[] = [];
     for await (const chunk of req) { size += (chunk as Buffer).length; if (size > MAX_BODY) throw new PolicyError('Request body too large.', 413, 'too-large'); chunks.push(chunk as Buffer); }
@@ -59,6 +62,16 @@ export async function workerGateway(workers: HostedWorkers | undefined, req: htt
     // Never echo driver or stack details to a worker.
     return send(res, 500, { ok: false, error: 'Worker request failed.', code: 'internal' });
   }
+}
+
+/** POST /worker/v1/input?projectId&taskId&revision&leaseId&fileId: the raw bytes of one file this running ticket was handed (hosted-outputs.ts decides). */
+async function deliver(workers: HostedWorkers, principal: Principal, url: URL, req: http.IncomingMessage, res: http.ServerResponse, delivered?: FileDelivered) {
+  req.resume();
+  const q = (key: string) => url.searchParams.get(key) ?? '';
+  const { file, content } = await workers.inputFile(principal, { projectId: q('projectId'), taskId: q('taskId'), revision: Number(q('revision')), leaseId: q('leaseId'), fileId: q('fileId') });
+  await delivered?.(principal, file);
+  res.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': content.length, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'x-muster-sha256': file.sha256 });
+  res.end(content);
 }
 
 /** POST /worker/v1/output?projectId&taskId&revision&leaseId&requestId&name[&sha256][&tooLarge=1&size=N]: the raw bytes of one file. The body is read only up to the limit. */

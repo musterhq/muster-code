@@ -31,8 +31,9 @@ const files=[
   {id:F4,name:'old.txt',size:10,sha256:SHA4,contentType:'text/plain',state:'removed',at:now},
 ];
 const rows:any[]=[{id:'task:t-1',title:'Invoice batch',detail:'MUS-1 · done',status:'done',at:now,source:'paperclip',projectId:'p-srv',taskId:'i-1',files}];
-const behaviour:{fetch:(input:any)=>Promise<any>;save:(input:any)=>Promise<any>}={
+const behaviour:{preview:(input:any)=>Promise<any>;fetch:(input:any)=>Promise<any>;save:(input:any)=>Promise<any>}={
   fetch:async input=>({kind:'cached',id:input.id,name:'report.csv',path:'/data/server-outputs/a/b/report.csv',mime:'text/csv',size:2048}),
+  preview:async()=>({kind:'text',name:'report.csv',mime:'text/csv',size:2048,text:'sku,qty\nA1,3\n'}),
   save:async()=>({saved:true,fileName:'report.csv'}),
 };
 window.muster={subscribe(){return()=>{}},async invoke(command:string,input:any){calls.push({command,input});
@@ -40,7 +41,7 @@ window.muster={subscribe(){return()=>{}},async invoke(command:string,input:any){
   case 'paperclip.list':return {kind:'artifacts',rows,note:''};
   case 'paperclip.file.fetch':return behaviour.fetch(input);
   case 'paperclip.file.save':return behaviour.save(input);
-  case 'paperclip.output.preview':return {kind:'text',name:'report.csv',mime:'text/csv',size:2048,text:'sku,qty\nA1,3\n'};
+  case 'paperclip.output.preview':return behaviour.preview(input);
   case 'work.outputs.state':return {states:{},seenAt:null,pullRequests:[]};
   case 'app.snapshot':return {folders:[],chats:[],projects:[],version:1};
   default:return {};
@@ -106,6 +107,41 @@ assert.ok(/This file was removed, or was too large to be kept\./.test(text()));
 rows[0].files=[];
 await show(<OutputsPanel snapshot={{...snap,fetchedAt:'2'}} projectId="p-srv" local={false} nav={nav}/>,200);
 assert.equal(items().length,0);
+assert.deepEqual(errors,[],'no React errors');
+});
+
+// Spec: MUS-SPEC-13-1311V (docs/spec/clauses/13-muster-server.md#mus-spec-13-1311v)
+await check('A patch an agent handed in opens as one diff per file with every changed line, and anything else opens as plain text', async () => {
+const open=async(name:string,body:string,truncated=false)=>{
+  rows[0].files=[{id:F1,name,size:body.length,sha256:SHA1,contentType:'text/plain',state:'stored',at:now}];
+  behaviour.fetch=async input=>({kind:'cached',id:input.id,name,path:`/data/server-outputs/a/b/${name}`,mime:'text/plain',size:body.length});
+  behaviour.preview=async()=>({kind:'text',name,mime:'text/plain',size:body.length,text:body,truncated});
+  await show(<OutputsPanel snapshot={{...snap,fetchedAt:name}} projectId="p-srv" local={false} nav={nav}/>,200);
+  await click([...document.querySelectorAll('button')].find(b=>b.getAttribute('aria-label')===`Open ${name}`),80);
+};
+const close=()=>click(document.querySelector('[aria-label="Close"]'),80);
+const all=(selector:string,scope:Element=document.body)=>[...scope.querySelectorAll(selector)].map(el=>el.textContent);
+const patch='diff --git a/src/total.ts b/src/total.ts\n--- a/src/total.ts\n+++ b/src/total.ts\n@@ -1,3 +1,3 @@\n export const total = (a, b) => {\n--- a counter\n+  return a + b;\n };\ndiff --git a/run.sh b/run.sh\nold mode 100644\nnew mode 100755\n';
+await open('fix.patch',patch);
+assert.deepEqual(all('.patch-view-path'),['src/total.ts','run.sh']);
+assert.deepEqual(all('.is-del .fde-code'),['-- a counter']);assert.deepEqual(all('.is-add .fde-code'),['  return a + b;']);
+assert.deepEqual(all('.is-context .fde-code'),['export const total = (a, b) => {','};']);
+assert.match(text(),/2 files changed/);assert.match(text(),/Mode 100644 → 100755/);assert.match(text(),/No text changes in this file\./);
+assert.equal(document.querySelectorAll('.artifact-viewer-body').length,0,'the raw text is not shown a second time');
+assert.equal(document.querySelectorAll('.fde-hunk-actions').length,0,'nothing to keep or undo in a copy from the server');
+await close();
+// A patch whose counts do not add up could hide a line in a diff, so it is shown as it is.
+await open('broken.patch',patch.replace('@@ -1,3 +1,3 @@','@@ -1,9 +1,9 @@'));
+assert.equal(document.querySelectorAll('.patch-view').length,0);assert.match(document.querySelector('.artifact-viewer-body')!.textContent!,/-1,9 \+1,9/);
+await close();
+await open('notes.txt',patch);
+assert.equal(document.querySelectorAll('.patch-view').length,0,'only a patch file is read as a patch');assert.equal(document.querySelectorAll('.artifact-viewer-body').length,1);
+await close();
+// Many files: the first twenty are drawn, the rest on request.
+await open('big.diff',Array.from({length:23},(_,i)=>`--- a/f${i}.txt\n+++ b/f${i}.txt\n@@ -1 +1 @@\n-a\n+b\n`).join(''));
+assert.equal(all('.patch-view-path').length,20);
+await click([...document.querySelectorAll('button')].find(b=>/^Show 3 more files$/.test(b.textContent??'')),80);
+assert.equal(all('.patch-view-path').length,23);
 assert.deepEqual(errors,[],'no React errors');
 root.unmount();
 });

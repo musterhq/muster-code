@@ -55,13 +55,13 @@ export async function scanOutputs(workDir: string): Promise<Scan> {
   return scan;
 }
 
-const kb = (n: number) => n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
+export const size = (n: number) => n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
 /** The evidence lines that say what was handed in and what was not. Deterministic from the scan, so a replayed hand-in sends the same words. */
 export function outputNotes(scan: Scan): string[] {
   const out: string[] = [];
   const sent = scan.files.filter(f => !f.tooLarge), big = scan.files.filter(f => f.tooLarge);
-  if (sent.length) out.push(`Files attached: ${sent.map(f => `${f.name} (${kb(f.size)}, sha256 ${f.sha256.slice(0, 12)})`).join(', ')}`.slice(0, 1990));
-  const not = [...big.map(f => `${f.name} (${kb(f.size)}, over ${MAX_OUTPUT_BYTES / 1048576} MB, not kept)`), ...scan.skipped];
+  if (sent.length) out.push(`Files attached: ${sent.map(f => `${f.name} (${size(f.size)}, sha256 ${f.sha256.slice(0, 12)})`).join(', ')}`.slice(0, 1990));
+  const not = [...big.map(f => `${f.name} (${size(f.size)}, over ${MAX_OUTPUT_BYTES / 1048576} MB, not kept)`), ...scan.skipped];
   if (not.length) out.push(`Files not attached: ${not.join('; ')}`.slice(0, 1990));
   return out;
 }

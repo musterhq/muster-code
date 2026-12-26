@@ -7,7 +7,7 @@
  * Recovery rules (what a restart does with each journal phase):
  *   claiming  replay claimNext with the same run id: the server hands back the lease it already granted (or idle)
  *   claimed   replay ack (idempotent), then execute
- *   acked     execute
+ *   acked     fetch the ticket's files again, then execute (nothing has run yet)
  *   executing UNKNOWN OUTCOME. The executor may have done anything. It is never re-run and never retried; the run stops
  *             heartbeating, the lease expires and the ticket shows "needs input" until a person reopens it
  *   executed  replay complete with the stored evidence (the server answers a repeated request id with its original receipt)
@@ -24,6 +24,7 @@ import { Backoff, systemClock, type Clock } from './clock.ts';
 import { boundEntries, SECRET, type Executor, type Job, type Outcome } from './executor.ts';
 import { ReceiptJournal, TERMINAL, type Phase, type RunRecord } from './journal.ts';
 import { outputNotes, scanOutputs, type Scan } from './outputs.ts';
+import { InputMissing, receiveInputs } from './inputs.ts';
 import { makeWorkDir, PathRefused } from './paths.ts';
 import { WorkerApiError, WorkerNetworkError, type Transport } from './transport.ts';
 
@@ -48,6 +49,8 @@ export interface WorkerConfig {
   cleanWorkDirs?: boolean;
 }
 export type StopReason = 'idle' | 'stopped' | 'revoked';
+/** How often one file is asked for while the server cannot be reached. */
+const INPUT_ATTEMPTS = 4;
 const NEVER = new Promise<never>(() => undefined);
 const scrub = (text: string) => text.replace(SECRET, '[redacted]').slice(0, 300);
 
@@ -199,6 +202,17 @@ export class WorkerRuntime {
       if (error instanceof PathRefused) { await this.settle(acked, 'abandoned', error.message); return; }
       throw error;
     }
+    const control = new AbortController();
+    this.controllers.add(control);
+    // The lease is kept alive from here on: fetching the ticket's files can take longer than a lease lasts.
+    const heartbeat = this.heartbeats(acked, control);
+    try { await this.perform(acked, workDir, control, heartbeat); }
+    finally { heartbeat.stop(); this.controllers.delete(control); }
+  }
+
+  private async perform(acked: RunRecord, workDir: string, control: AbortController, heartbeat: ReturnType<WorkerRuntime['heartbeats']>) {
+    const received = await this.inputs(acked, workDir, control, heartbeat.lost);
+    if (!received) return;
     // Written before the executor starts. If this write fails (disk full) the executor does not run and the last valid receipt stays.
     let record: RunRecord;
     try { record = await this.c.journal.write({ ...acked, phase: 'executing', workDir }, this.c.clock.wallMs()); }
@@ -206,10 +220,7 @@ export class WorkerRuntime {
     await this.fault('executing-journaled');
     this.log('executing', { runId: record.runId, taskId: record.taskId });
 
-    const control = new AbortController();
-    this.controllers.add(control);
-    const heartbeat = this.heartbeats(record, control);
-    const job: Job = { runId: record.runId, taskId: record.taskId!, projectId: record.projectId!, title: record.title ?? '', acceptance: record.acceptance ?? '', ...(record.context ? { context: record.context } : {}),
+    const job: Job = { runId: record.runId, taskId: record.taskId!, projectId: record.projectId!, title: record.title ?? '', acceptance: record.acceptance ?? '', ...(received.context ? { context: received.context } : {}),
       workDir, signal: control.signal, budget: { wallMs: this.c.taskWallMs, bytes: this.c.taskBytes } };
     const deadline = new AbortController();
     try {
@@ -230,14 +241,51 @@ export class WorkerRuntime {
         return;
       }
       // Files left in outputs/ are named in the evidence (and uploaded at hand-in), so a reviewer sees what the ticket carries.
-      const notes = this.c.transport.upload ? outputNotes(await scanOutputs(workDir).catch((): Scan => ({ files: [], skipped: [] }))) : [];
+      const notes = [...received.notes, ...(this.c.transport.upload ? outputNotes(await scanOutputs(workDir).catch((): Scan => ({ files: [], skipped: [] }))) : [])];
       const entries = boundEntries([...first.outcome.entries.slice(0, 50 - notes.length), ...notes]);
       const executed = await this.persistResult(record, entries, first.outcome.usage);
       if (!executed) return;
       await this.complete(executed);
     } finally {
-      deadline.abort(); heartbeat.stop(); this.controllers.delete(control);
+      deadline.abort();
     }
+  }
+
+  /**
+   * The files that came with the claim, fetched before anything runs; null when the run is over instead (the lease went, the worker is stopping). A file that
+   * is gone or keeps failing does not hold the ticket up: the work is told, and the evidence says which file it was done without.
+   */
+  private async inputs(record: RunRecord, workDir: string, control: AbortController, lost: Promise<{ reason: string; fatal?: boolean }>): Promise<{ context?: Record<string, unknown>; notes: string[] } | null> {
+    if (!record.context) return { notes: [] };
+    const download = this.c.transport.download?.bind(this.c.transport);
+    const get = async (fileId: string): Promise<Buffer> => {
+      if (!download) throw new InputMissing('this worker cannot fetch files');
+      const backoff = new Backoff(this.c.clock, [250, 1_000, 5_000]);
+      for (let attempt = 1; ; attempt++) {
+        try { return await download({ projectId: record.projectId!, taskId: record.taskId!, revision: record.revision!, leaseId: record.leaseId!, fileId }, { signal: control.signal }); }
+        catch (error) {
+          if (control.signal.aborted || this.stopping) throw error;
+          if (error instanceof WorkerNetworkError) {
+            this.log('network', { command: 'input', error: scrub(error.message) });
+            if (attempt >= INPUT_ATTEMPTS) throw new InputMissing('could not be fetched');
+            await this.c.clock.sleep(backoff.failed(), control.signal); continue;
+          }
+          if (error instanceof WorkerApiError && (error.status === 404 || error.status === 410)) throw new InputMissing(error.status === 410 ? 'no longer kept' : 'not available');
+          throw error;
+        }
+      }
+    };
+    const fetching = receiveInputs(record.context, workDir, Math.floor(this.c.taskBytes / 2), get).then(received => ({ received }), (error: unknown) => ({ error }));
+    const first = await Promise.race([fetching, lost.then(over => ({ over }))]);
+    if ('received' in first) return first.received;
+    control.abort(); await fetching;
+    if ('over' in first) { await this.settle(record, 'abandoned', first.over.reason); if (first.over.fatal) this.stop('revoked'); return null; }
+    // Stopping: nothing ran, so the receipt stays as it is and the next start fetches again.
+    if (this.stopping) return null;
+    const { error } = first;
+    if (error instanceof WorkerApiError && error.code === 'paused') { await this.settle(record, 'abandoned', 'The worker was paused; the run was stopped.'); return null; }
+    if (this.leaseRefusal(error)) { await this.settle(record, 'abandoned', `The lease is gone: ${error.message}`); return null; }
+    throw error;
   }
 
   /** The result is written before it is sent. A full disk is retried a few times; if it never works the result is not sent blindly. */

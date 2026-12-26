@@ -223,6 +223,8 @@ export class HostedWorkers {
       email: null, passwordHash: null, role: row.role, status: row.status, authProvider: 'worker', createdAt: row.created_at, updatedAt: row.updated_at, lastLoginAt: null } as Principal['user'] };
   }
 
+  /** A file for the ticket a worker is running: only what its claim listed (hosted-outputs.ts). */
+  inputFile(principal: Principal, input: Parameters<HostedTasks['files']['input']>[1]) { return this.tasks.files.input(principal, input); }
   /** A worker's file for the ticket it holds (the gateway reads the bytes and the query; see hosted-outputs.ts). */
   attachFile(principal: Principal, input: Parameters<HostedTasks['files']['attach']>[1], body: Buffer) { return this.tasks.files.attach(principal, input, body); }
 

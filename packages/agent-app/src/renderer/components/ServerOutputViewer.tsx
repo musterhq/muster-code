@@ -9,6 +9,8 @@ import type { OpenWithApp } from '../../shared/domains/files-protocol';
 import type { ServerOutputFile, ServerOutputPreview } from '../../shared/domains/paperclip-protocol';
 import { invoke } from '../bridge';
 import { cleanIpcError } from './resourceErrors';
+import { isPatchName, PatchView } from './PatchView';
+import { isWebHost } from '../webHost.ts';
 import { device } from '../../shared/device-noun.ts';
 import './file-actions.css';
 import './artifact-viewer.css';
@@ -25,15 +27,18 @@ export function ServerOutputContents({ file }: { file: ServerOutputFile }): Reac
     return () => { live = false; };
   }, [file.path]);
   const binary = load.state === 'ready' && load.preview.kind === 'binary';
-  useEffect(() => { if (binary) void invoke('files.openWith.apps', { path: file.path }).then(list => setApps(list.apps.filter(app => app.id !== 'finder').slice(0, 4)), () => setApps([])); }, [binary, file.path]);
+  useEffect(() => { if (binary && !isWebHost()) void invoke('files.openWith.apps', { path: file.path }).then(list => setApps(list.apps.filter(app => app.id !== 'finder').slice(0, 4)), () => setApps([])); }, [binary, file.path]);
   const act = (work: () => Promise<unknown>) => () => void work().catch(error => setLoad({ state: 'error', message: cleanIpcError(error) }));
+  const text = load.state === 'ready' && load.preview.kind === 'text' ? load.preview.text ?? '' : undefined, truncated = load.state === 'ready' && !!load.preview.truncated;
+  const plain = <pre className="artifact-viewer-body" tabIndex={0} aria-label="File contents">{text}</pre>;
   return <>
-    <p className="artifact-viewer-note">Read-only copy from the server · {kb(file.size)}{load.state === 'ready' && load.preview.truncated ? ' · showing the first 2 MB' : ''}</p>
+    <p className="artifact-viewer-note">Read-only copy from the server · {kb(file.size)}{truncated ? ' · showing the first 2 MB' : ''}</p>
     {load.state === 'loading' && <div role="status" className="artifact-viewer-status">Loading…</div>}
     {load.state === 'error' && <div role="alert" className="artifact-viewer-status">{load.message}</div>}
-    {load.state === 'ready' && load.preview.kind === 'text' && <pre className="artifact-viewer-body" tabIndex={0} aria-label="File contents">{load.preview.text}</pre>}
+    {text !== undefined && (isPatchName(file.name) ? <PatchView text={text} cut={truncated} plain={plain}/> : plain)}
     {load.state === 'ready' && load.preview.kind === 'image' && <img className="server-output-image" src={load.preview.dataUrl} alt={file.name}/>}
-    {binary && <div className="artifact-viewer-status">Muster cannot preview this type of file here.
+    {binary && isWebHost() && <div className="artifact-viewer-status">Muster cannot preview this type of file here. Download it to open it on your device.</div>}
+    {binary && !isWebHost() && <div className="artifact-viewer-status">Muster cannot preview this type of file here.
       <div className="work-inline-form">
         <button type="button" className="settings-button secondary" onClick={act(() => invoke('files.external.reveal', { path: file.path }))}><FolderOpen size={13}/>Reveal in {device().fileManager}</button>
         {apps.map(app => <button key={app.id} type="button" className="settings-button secondary" onClick={act(() => invoke('files.external.openWith', { path: file.path, app: app.id }))}>Open with {app.name}</button>)}
