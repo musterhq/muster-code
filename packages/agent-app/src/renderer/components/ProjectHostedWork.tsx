@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import type { HostedCapacity, ProjectTaskView, RunControlResult, TaskOwner, TaskState } from '../../shared/domains/projects-protocol';
+import type { HostedCapacity, ProjectRoute, ProjectTaskView, RunControlResult, TaskOwner, TaskState } from '../../shared/domains/projects-protocol';
 import { keyPrefixOf } from '../../shared/domains/project-team-protocol';
 import { formatUsd } from '../../shared/model-catalog';
 import { comparePlans, MIN_HISTORY, parseSplitLines, stageSizes } from '../../shared/plan-compare.ts';
@@ -129,6 +129,25 @@ export function RunControls({ work, projectId, onChanged }: { work: ProjectWork 
   </div>;
 }
 
+const ROUTE_LABEL: Record<ProjectRoute, string> = { 'local-only': 'Office computers only', hybrid: 'Office computers first, the cloud when none is online', 'cloud-only': 'Cloud computers only' };
+
+/** Project settings › General, hosted projects only: where the project's work runs. A choice for its owner or an administrator; plain text for everyone else. */
+export function RouteField({ projectId, capacity, onChanged }: { projectId: string; capacity: HostedCapacity; onChanged: () => void }): React.ReactElement {
+  const route = capacity.route ?? 'hybrid', [busy, setBusy] = useState(false), [error, setError] = useState('');
+  const choose = async (next: ProjectRoute) => {
+    if (next === route) return;
+    setBusy(true); setError('');
+    try { await invoke('project.tasks.route', { projectId, requestId: newId(), route: next }); onChanged(); }
+    catch (e) { setError(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
+  };
+  return <div><dt>Where work runs</dt><dd>{capacity.you?.canControl
+    ? <span className="pp-inline-form"><select className="ws-select" aria-label="Where work runs" value={route} disabled={busy} onChange={e => void choose(e.target.value as ProjectRoute)}>
+        {(Object.keys(ROUTE_LABEL) as ProjectRoute[]).map(r => <option key={r} value={r}>{ROUTE_LABEL[r]}</option>)}</select>
+      <span className="ws-faint">{route === 'local-only' ? 'Only office computers pick up its tickets.' : route === 'cloud-only' ? 'Only cloud computers pick up its tickets.' : 'A cloud computer picks up tickets only while no office computer is online.'}</span></span>
+    : <>{ROUTE_LABEL[route]} <span className="ws-faint">(the project owner or an administrator can change this)</span></>}
+    {error && <span className="field-error" role="alert">{error}</span>}</dd></div>;
+}
+
 /** Overall progress, the stage each ticket belongs to and whether work is going on, paused or stopped by the budget. */
 function Progress({ tasks, c }: { tasks: ProjectTaskView[]; c: HostedCapacity }) {
   const live = tasks.filter(t => t.state !== 'cancelled'), total = live.length, count = (...s: TaskState[]) => live.filter(t => s.includes(t.state)).length;
@@ -205,6 +224,7 @@ export function HostedWorkStrip({ work, projectId, name, onShowTasks, onChanged 
     ...c.lost.map(l => ({ tone: 'warn' as const, text: `Worker lost, lease expired, completed work kept. ${l.worker ?? 'A worker'} stopped reporting on ${l.title}, ${relativeTime(l.expiredAt)}; it is retried automatically up to 3 attempts, then it needs a person` })),
   ];
   if (c.waiting) lines.push({ tone: 'warn', text: c.waitingFor === 'capacity' ? `${plural(c.waiting, 'ticket')} waiting for capacity: ${c.inUse} of ${c.limit} worker slots are in use`
+    : c.waitingFor === 'local-machine' ? `${plural(c.waiting, 'ticket')} waiting for an office computer (this project stays on local machines)`
     : c.waitingFor === 'no-worker' ? `${plural(c.waiting, 'ticket')} ready, but no worker is active on this project`
     : c.waitingFor === 'budget' ? `${plural(c.waiting, 'ticket')} ready; the monthly budget is reached`
     : c.waitingFor === 'paused' ? `${plural(c.waiting, 'ticket')} ready; the project is paused` : `${plural(c.waiting, 'ticket')} ready for the next free worker` });

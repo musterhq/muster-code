@@ -2,6 +2,7 @@ import type { Pool, PoolClient } from 'pg';
 import { LEGACY_STATUS, type ProjectTaskView, type RunControlResult } from '../../../agent-app/src/shared/domains/projects-protocol.ts';
 import { PolicyError } from '../policy.ts';
 import { isPerson, type Principal } from '../auth/accounts.ts';
+import { ROUTES, type ProjectRoute } from './hosted-routing.ts';
 
 // Who may stop and start a project's work, what it cost against the budget, and the requests that arrived twice.
 //
@@ -20,7 +21,7 @@ ALTER TABLE hosted_task_projects ADD COLUMN IF NOT EXISTS run_paused boolean NOT
 ALTER TABLE hosted_task_projects ADD COLUMN IF NOT EXISTS budget_micro bigint CHECK(budget_micro IS NULL OR budget_micro >= 0);
 CREATE TABLE IF NOT EXISTS hosted_task_run_events (
   id bigserial PRIMARY KEY, org_id uuid NOT NULL, project_id text NOT NULL, actor text NOT NULL, request_id text NOT NULL,
-  action text NOT NULL CHECK(action IN ('paused','resumed','cancelled','restarted')), detail jsonb NOT NULL DEFAULT '{}'::jsonb,
+  action text NOT NULL CHECK(action IN ('paused','resumed','cancelled','restarted','routed')), detail jsonb NOT NULL DEFAULT '{}'::jsonb,
   at timestamptz NOT NULL DEFAULT clock_timestamp(),
   UNIQUE(org_id,project_id,actor,request_id)
 );
@@ -67,7 +68,8 @@ export async function noteDuplicate(db: PoolClient, scope: Scope, actor: string,
     ON CONFLICT(org_id,project_id,actor,request_id) DO UPDATE SET times=hosted_task_duplicates.times+1, last_at=clock_timestamp()`, [...scope, actor, requestId, taskId, operation]);
 }
 
-export const RUN_COMMANDS = new Set(['project.tasks.pause', 'project.tasks.resume', 'project.tasks.cancel', 'project.tasks.restart']);
+/** `project.tasks.route` sets where the project's work runs (hosted-routing.ts); it is an owner command with the same checks and receipt as the others. */
+export const RUN_COMMANDS = new Set(['project.tasks.pause', 'project.tasks.resume', 'project.tasks.cancel', 'project.tasks.restart', 'project.tasks.route']);
 
 /** The project's owner, or an administrator of the server. Checked here as well as at the RPC so no other entry point can skip it. */
 export async function mayControl(db: PoolClient, project: string, user: string) {
@@ -122,10 +124,36 @@ async function ticketControl(db: PoolClient, scope: Scope, actor: string, action
   return { state, changed: true, cancelled: action === 'cancelled' ? 1 : 0, inFlight: held ? 1 : 0, restarted: action === 'restarted' ? 1 : 0, taskId };
 }
 
+/**
+ * Where the project's work runs: local-only, hybrid or cloud-only. The claim query reads it on the next claim; a lease already held is left
+ * alone. Setting the route it already has changes nothing and leaves no receipt; the same request id again changes nothing.
+ */
+async function setRoute(db: PoolClient, scope: Scope, actor: string, input: Input): Promise<RunControlResult> {
+  if (Object.keys(input).some(k => !['projectId', 'requestId', 'route'].includes(k))) throw new PolicyError('Invalid task field.', 400, 'bad-input');
+  const requestId = typeof input.requestId === 'string' && input.requestId.length > 0 && input.requestId.length <= 128 ? input.requestId : null;
+  if (!requestId) throw new PolicyError('Invalid task field.', 400, 'bad-input');
+  if (!(ROUTES as readonly unknown[]).includes(input.route)) throw new PolicyError('Choose local-only, hybrid or cloud-only.', 400, 'bad-input');
+  const route = input.route as ProjectRoute;
+  const project = (await db.query('SELECT route, run_paused FROM hosted_task_projects WHERE org_id=$1 AND project_id=$2 FOR UPDATE', scope)).rows[0];
+  const state = project?.run_paused ? 'paused' as const : 'running' as const;
+  const same = { state, changed: false, cancelled: 0, inFlight: 0, restarted: 0, route };
+  const seen = (await db.query('SELECT action, detail FROM hosted_task_run_events WHERE org_id=$1 AND project_id=$2 AND actor=$3 AND request_id=$4', [...scope, actor, requestId])).rows[0];
+  if (seen) {
+    if (seen.action !== 'routed' || seen.detail.route !== route) throw new PolicyError('Request ID already used.', 409, 'conflict');
+    return same;
+  }
+  if (project?.route === route) return same;
+  await db.query('UPDATE hosted_task_projects SET route=$3 WHERE org_id=$1 AND project_id=$2', [...scope, route]);
+  await db.query('INSERT INTO hosted_task_run_events(org_id,project_id,actor,request_id,action,detail) VALUES($1,$2,$3,$4,$5,$6)',
+    [...scope, actor, requestId, 'routed', { route, from: project?.route ?? 'hybrid' }]);
+  return { ...same, changed: true };
+}
+
 export async function runControl(db: PoolClient, scope: Scope, principal: Principal, command: string, input: Input): Promise<RunControlResult> {
   const actor = principal.user.id;
   if (!isPerson(principal)) throw new PolicyError('Starting and stopping work needs a person\'s session.', 403, 'forbidden');
-  if (!await mayControl(db, scope[1], actor)) throw new PolicyError('Only the project owner or an administrator can pause, resume, cancel or restart work.', 403, 'forbidden');
+  if (!await mayControl(db, scope[1], actor)) throw new PolicyError(command === 'project.tasks.route' ? 'Only the project owner or an administrator can choose where its work runs.' : 'Only the project owner or an administrator can pause, resume, cancel or restart work.', 403, 'forbidden');
+  if (command === 'project.tasks.route') return setRoute(db, scope, actor, input);
   // Cancel and restart may name one ticket (`taskId`); pause and resume are always the whole project.
   const one = command === 'project.tasks.cancel' || command === 'project.tasks.restart';
   const allowed = one ? ['projectId', 'requestId', 'taskId'] : ['projectId', 'requestId'];

@@ -3,6 +3,7 @@ import type { PoolClient } from 'pg';
 import type { Principal } from '../auth/accounts.ts';
 import type { ProjectTaskView } from '../../../agent-app/src/shared/domains/projects-protocol.ts';
 import { PolicyError } from '../policy.ts';
+import { routeClaim } from './hosted-routing.ts';
 
 export const leaseSchema = `
 CREATE TABLE IF NOT EXISTS hosted_task_leases (
@@ -90,10 +91,15 @@ export async function lease(db:PoolClient,scope:Scope,id:string) {
 // against claims for other tasks. Only an unacknowledged lease can be replaced.
 export async function dispatchLease(db:PoolClient, scope:Scope, task:ProjectTaskView, input:Input,
   binding:string, actor:string, request:string): Promise<DispatchResult | null> {
-  if (task.owner.kind!=='user' || task.owner.id!==actor) throw new PolicyError('Only the assignee may claim work.',403,'forbidden');
   const {action} = input;
   const args = [...scope,task.id];
   const current = await lease(db,scope,task.id);
+  const owner = task.owner.kind==='user' ? task.owner.id : null;
+  // A worker's claim also follows the project's route (hosted-routing.ts): it may take over a ticket from a worker of the other kind when the
+  // route keeps that one off the project. After a claim, the lease decides: whoever holds it acknowledges, heartbeats and completes.
+  const moved = action==='claim' && binding.startsWith('worker:') ? await routeClaim(db,scope,binding.slice(7),owner,actor) : null;
+  if (owner!==actor && moved===null && !(action!=='claim' && current?.actor===actor && current.credential===binding))
+    throw new PolicyError('Only the assignee may claim work.',403,'forbidden');
   const result = (row:NonNullable<typeof current>):DispatchResult => ({
     phase:row.ack_id ? 'accepted':'claimed', leaseId:row.lease_id,
     expiresAt:row.expires_at.toISOString(), revision:task.revision,
@@ -144,6 +150,8 @@ export async function dispatchLease(db:PoolClient, scope:Scope, task:ProjectTask
       expires_at=excluded.expires_at,deadline=excluded.deadline,ack_id=NULL,heartbeat_id=NULL,completed=false RETURNING *`,[...args,task.revision,randomUUID(),binding,actor,request,attempts])).rows[0];
     if (crashed) await db.query(`INSERT INTO hosted_task_retries(org_id,project_id,task_id,revision,attempt,previous_lease,lease_id,actor,reason) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
       [...args,task.revision,attempts,current.lease_id,row.lease_id,actor,'The worker stopped reporting during the run (its lease ran out).']);
+    if (moved) await db.query(`INSERT INTO hosted_task_moves(org_id,project_id,task_id,revision,lease_id,actor,owner_id,reason) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
+      [...args,task.revision,row.lease_id,actor,owner,moved]);
     return result(row);
   }
   if (!current || current.actor!==actor || current.credential!==binding || current.lease_id!==input.leaseId ||

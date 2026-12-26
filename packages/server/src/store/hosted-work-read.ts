@@ -3,6 +3,7 @@ import type { HostedCapacity } from '../../../agent-app/src/shared/domains/proje
 import { CRASH_RUNS_MAX, PROJECT_DISPATCH_LIMIT } from './task-leases.ts';
 import { budgetState } from './hosted-run-control.ts';
 import { costOutcomes } from './cost-outcomes.ts';
+import { LIVE_LOCAL_SQL } from './hosted-routing.ts';
 
 // What a hosted project's board and chat say about its tickets: the receipts of what already happened (one ordinary activity line
 // per saved revision, plus a lease that ran out) and the worker slots. Both are read from the tables the lease protocol writes;
@@ -38,10 +39,18 @@ export const FEED_SQL = `
   WHERE t.org_id=$1 AND t.project_id=$2
   UNION ALL
   SELECT 'run:'||e.id, 'user:'||e.actor, 'run.'||e.action, NULL::text, to_char(e.at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'), NULL::text, 'runs',
-    e.detail->>'count', e.detail->>'inFlight', NULL::text, COALESCE(u.display_name,u.username), NULL
+    COALESCE(e.detail->>'count', e.detail->>'route'), e.detail->>'inFlight', NULL::text, COALESCE(u.display_name,u.username), NULL
   FROM hosted_task_run_events e LEFT JOIN users u ON u.id=e.actor
   -- A one-ticket cancel or restart is shown by the ticket's own revision; its run event is only the request id's receipt.
   WHERE e.org_id=$1 AND e.project_id=$2 AND e.detail->>'taskId' IS NULL
+  UNION ALL
+  -- A worker took a ticket over from its owner because of the project's route (hosted-routing.ts).
+  SELECT 'move:'||m.lease_id, 'user:'||m.actor, 'lease.moved', m.task_id::text, to_char(m.at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+    h.record->>'title', 'runs', NULL::text, m.reason, w.name, NULL, NULL
+  FROM hosted_task_moves m
+  JOIN hosted_task_history h ON h.org_id=m.org_id AND h.project_id=m.project_id AND h.task_id=m.task_id AND h.revision=m.revision
+  LEFT JOIN hosted_workers w ON w.service_user_id=m.actor
+  WHERE m.org_id=$1 AND m.project_id=$2
   UNION ALL
   SELECT 'dup:'||d.request_id, 'user:'||d.actor, 'request.duplicate', d.task_id::text, to_char(d.last_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
     (SELECT h.record->>'title' FROM hosted_task_history h WHERE h.org_id=d.org_id AND h.project_id=d.project_id AND h.task_id=d.task_id ORDER BY h.revision DESC LIMIT 1),
@@ -53,6 +62,8 @@ export interface FeedRow { operation: string; title: string; action: string | nu
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 const dollars = (micro: string | number) => `$${(Number(micro) / 1_000_000).toFixed(4)}`;
+
+const ROUTE_WORDS: Record<string, string> = { 'local-only': 'office computers only', hybrid: 'office computers first, the cloud when none is online', 'cloud-only': 'cloud computers only' };
 
 /** The activity line for one row: the fact first, the ticket after it. */
 export function receiptLine(r: FeedRow): string {
@@ -72,6 +83,8 @@ export function receiptLine(r: FeedRow): string {
     case 'run.resumed': return `Resumed by ${r.person ?? 'the project owner'}: workers claim tickets again`;
     case 'run.cancelled': return `Cancelled by ${r.person ?? 'the project owner'}: ${plural(Number(r.action ?? 0), 'open ticket')} stopped${Number(r.reason ?? 0) ? `, ${Number(r.reason)} of them while a worker was running ${Number(r.reason) === 1 ? 'it; anything it sends now is refused' : 'them; anything they send now is refused'}` : ''}`;
     case 'run.restarted': return `Restarted by ${r.person ?? 'the project owner'}: ${plural(Number(r.action ?? 0), 'cancelled ticket')} back on the board and workers claim again`;
+    case 'run.routed': return `Where work runs set by ${r.person ?? 'the project owner'}: ${ROUTE_WORDS[r.action ?? ''] ?? r.action}`;
+    case 'lease.moved': return `${r.worker ?? 'A worker'} claimed ${r.title}: ${r.reason}`;
     case 'request.duplicate': return `Duplicate request ignored: ${r.title ?? 'a ticket'} · same request ID as one already recorded${Number(r.action ?? 1) > 1 ? `, sent ${r.action} times` : ''} · $0 extra`;
     case 'lease.retried': return `Retried automatically (run ${r.action} of ${CRASH_RUNS_MAX}): ${r.worker ?? 'the worker'} stopped reporting; ${r.title}`;
     case 'lease.expired': return `Worker lost, lease expired, completed work kept: ${r.worker ?? 'the worker'} stopped reporting; it is retried automatically up to 3 attempts, then it needs a person: ${r.title}`;
@@ -95,7 +108,7 @@ const median = (values: number[]): number | null => {
 
 /** Worker slots for a project. A worker counts only while it is neither revoked nor past its expiry; a paused one holds no slots. */
 export async function hostedCapacity(db: PoolClient, scope: Scope): Promise<HostedCapacity> {
-  const workers = (await db.query(`SELECT id,service_user_id,name,status,max_active,last_seen FROM hosted_workers
+  const workers = (await db.query(`SELECT id,service_user_id,name,status,max_active,last_seen,location FROM hosted_workers
     WHERE org_id=$1 AND $2=ANY(project_ids) AND revoked_at IS NULL AND expires_at>clock_timestamp() ORDER BY name,id`, scope)).rows;
   const leases = (await db.query(`SELECT l.task_id::text AS task_id, h.record->>'title' AS title, w.name AS worker, l.ack_id IS NOT NULL AS accepted, l.expires_at,
       l.expires_at<=clock_timestamp() AS expired
@@ -112,7 +125,8 @@ export async function hostedCapacity(db: PoolClient, scope: Scope): Promise<Host
         WHERE v.org_id=l.org_id AND v.project_id=l.project_id AND v.task_id=d::uuid AND v.state='verified'))
       AND (s.task_id IS NULL OR s.completed OR (s.ack_id IS NULL AND s.expires_at<=clock_timestamp()))`, scope)).rows[0].n as number;
   const spent = (await db.query('SELECT COALESCE(sum(cost_micro),0)::bigint AS micro, COALESCE(bool_or(synthetic),false) AS synthetic FROM hosted_task_usage WHERE org_id=$1 AND project_id=$2', scope)).rows[0];
-  const flags = (await db.query('SELECT paused,run_paused FROM hosted_task_projects WHERE org_id=$1 AND project_id=$2', scope)).rows[0];
+  const flags = (await db.query(`SELECT hp.paused,hp.run_paused,hp.route,${LIVE_LOCAL_SQL('hp.org_id', 'hp.project_id')} AS live_local FROM hosted_task_projects hp WHERE hp.org_id=$1 AND hp.project_id=$2`, scope)).rows[0];
+  const route = (flags?.route ?? 'hybrid') as NonNullable<HostedCapacity['route']>;
   const runPaused = flags?.run_paused === true, paused = flags?.paused === true || runPaused;
   const budget = await budgetState(db, scope);
   const accepted = await costOutcomes(db, { by: 'project', project: scope[1] });
@@ -122,20 +136,23 @@ export async function hostedCapacity(db: PoolClient, scope: Scope): Promise<Host
         (SELECT sum(u.cost_micro) FROM hosted_task_usage u WHERE u.org_id=c.org_id AND u.project_id=c.project_id AND u.task_id=c.task_id AND u.lease_id::text=c.payload->>'leaseId')::float8 AS micro
       FROM hosted_task_history c WHERE c.org_id=$1 AND c.project_id=$2 AND c.operation='project.tasks.dispatch' AND c.payload->>'action'='complete'
       ORDER BY c.task_id, c.ordinal DESC) t WHERE ms IS NOT NULL ORDER BY ordinal DESC LIMIT ${HISTORY_TICKETS}`, scope)).rows;
-  const live = workers.filter(w => w.status === 'active');
+  // Only workers the route lets claim hold slots (on a hybrid project both kinds do: the cloud is the failover).
+  const live = workers.filter(w => w.status === 'active' && (route === 'local-only' ? w.location === 'local' : route === 'cloud-only' ? w.location === 'cloud' : true));
   const workerSlots = live.reduce((sum, w) => sum + (w.max_active as number), 0);
   const limit = Math.min(PROJECT_DISPATCH_LIMIT, workerSlots);
   const running = leases.filter(l => !l.expired);
   const inUse = running.length;
   return {
     limit, projectLimit: PROJECT_DISPATCH_LIMIT, workerSlots, inUse,
-    workers: workers.map(w => ({ id: w.id as string, serviceUserId: w.service_user_id as string, name: w.name as string, paused: w.status !== 'active', maxActive: w.max_active as number, lastSeen: w.last_seen ? (w.last_seen as Date).toISOString() : null })),
+    workers: workers.map(w => ({ id: w.id as string, serviceUserId: w.service_user_id as string, name: w.name as string, paused: w.status !== 'active', maxActive: w.max_active as number, lastSeen: w.last_seen ? (w.last_seen as Date).toISOString() : null, location: w.location as 'local' | 'cloud' })),
+    route,
     running: running.map(l => ({ taskId: l.task_id as string, title: l.title as string, worker: l.worker as string | null, accepted: l.accepted as boolean, expiresAt: (l.expires_at as Date).toISOString() })),
     lost: leases.filter(l => l.expired).map(l => ({ taskId: l.task_id as string, title: l.title as string, worker: l.worker as string | null, expiredAt: (l.expires_at as Date).toISOString() })),
     waiting, paused, runPaused, cost: { usd: Number(spent.micro) / 1_000_000, synthetic: spent.synthetic === true }, budget,
     outcome: { accepted: accepted.totals.acceptedTickets, costPerAcceptedUsd: accepted.totals.costPerAcceptedUsd, loadedCostPerAcceptedUsd: accepted.totals.loadedCostPerAcceptedUsd,
       wastedUsd: accepted.totals.wastedUsd, pendingUsd: accepted.totals.pendingUsd, sentBackTickets: accepted.totals.sentBackTickets, crashedTickets: accepted.totals.crashedTickets },
     history: { tickets: runs.length, medianRunMs: median(runs.map(r => Number(r.ms))), medianRunUsd: (m => m === null ? null : m / 1_000_000)(median(runs.map(r => Number(r.micro)))) },
-    waitingFor: waiting === 0 ? null : paused ? 'paused' : budget.reached ? 'budget' : workerSlots === 0 ? 'no-worker' : inUse >= limit ? 'capacity' : 'worker',
+    waitingFor: waiting === 0 ? null : paused ? 'paused' : budget.reached ? 'budget' : route === 'local-only' && flags?.live_local !== true ? 'local-machine'
+      : workerSlots === 0 ? 'no-worker' : inUse >= limit ? 'capacity' : 'worker',
   };
 }
