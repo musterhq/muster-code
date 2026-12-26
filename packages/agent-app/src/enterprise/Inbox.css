@@ -86,3 +86,37 @@
   border-radius: 9px;
   font-size: 11px;
 }
+
+.source-feed {
+  margin-bottom: 18px;
+}
+.source-feed > div {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.source-feed > div button {
+  border-radius: 20px;
+  padding: 8px 12px;
+  background: var(--soft);
+  font-size: 13px;
+}
+.source-feed > div button[aria-pressed='true'] {
+  background: var(--wash);
+  color: var(--accent);
+}
+.source-feed > button.inbox-open {
+  width: 100%;
+  text-align: left;
+  opacity: 1;
+  overflow-wrap: anywhere;
+}
+.source-feed > button span {
+  flex: 1;
+}
+.source-feed > button small {
+  display: block;
+  font-weight: 400;
+  margin-top: 4px;
+}

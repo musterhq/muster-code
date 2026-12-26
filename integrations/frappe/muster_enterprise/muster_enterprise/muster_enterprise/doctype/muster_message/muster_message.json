@@ -80,10 +80,21 @@
       "fieldname": "record_id",
       "fieldtype": "Data",
       "label": "Record Id"
+    },
+    {
+      "fieldname": "conversation",
+      "label": "Conversation key",
+      "fieldtype": "Data",
+      "search_index": 1
+    },
+    {
+      "fieldname": "personal_used",
+      "label": "Private memory versions",
+      "fieldtype": "Small Text"
     }
   ],
   "permissions": [],
-  "modified": "2026-12-26 14:30:00.000000",
+  "modified": "2026-12-26 16:10:00.000000",
   "autoname": "hash",
   "title_field": "workspace",
   "field_order": [
@@ -100,6 +111,8 @@
     "document_title",
     "document_format",
     "record_type",
-    "record_id"
+    "record_id",
+    "conversation",
+    "personal_used"
   ]
 }

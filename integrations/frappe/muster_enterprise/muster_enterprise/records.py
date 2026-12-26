@@ -1,4 +1,4 @@
-"""Read-only panels. The client selects from server-owned projections, never a query."""
+"""Permission-filtered panels. The client selects from server-owned projections, never a query."""
 import json
 import re
 import frappe
@@ -29,13 +29,21 @@ def allowed(row):
             "Project", filters={"name":row.erp_project}, limit_page_length=1):
         return []
     result = []
+    # A mapped message type has a narrower, group-scoped search path.
+    message_type = frappe.db.get_single_value("Muster Settings","whatsapp_type")
     for kind in dict.fromkeys(s.strip() for s in (row.record_kinds or "").splitlines()):
-        if kind not in KINDS or (kind == "Purchase Order" and not row.allow_orders):
+        if kind==message_type:
+            continue
+        if kind not in KINDS:
+            from muster_enterprise.site_records import eligible
+            if kind == "Daily brief" or not eligible(kind):
+                continue
+        if kind == "Purchase Order" and not row.allow_orders:
             continue
         if not frappe.has_permission(kind,"read"):
             continue
         # Company-only documents cannot be assumed to belong to this project.
-        if kind == "Project" or frappe.get_meta(kind).has_field("project"):
+        if kind not in KINDS or kind == "Project" or frappe.get_meta(kind).has_field("project"):
             result.append(kind)
     if ("Daily brief" in (row.record_kinds or "").splitlines() and
             set(result).intersection({"Issue", "Task", "Purchase Order"})):
@@ -82,18 +90,22 @@ def brief(row):
 
 def _scope(row, kind):
     from muster_enterprise.api import deny
-    if kind not in allowed(row):
+    if kind == "Daily brief" or kind not in allowed(row):
         deny()
-    filters = {"name" if kind == "Project" else "project":row.erp_project}
+    from muster_enterprise.site_records import project_key
+    key = "name" if kind == "Project" else project_key(frappe.get_meta(kind))
+    if not key:
+        deny()
+    filters = {key:row.erp_project}
     if row.erp_company and frappe.get_meta(kind).has_field("company"):
         filters["company"] = row.erp_company
     return filters
 
 
 def _fields(kind):
-    from frappe.model import get_permitted_fields
-    permitted = set(get_permitted_fields(kind,permission_type="read",ignore_virtual=True))
-    return [f for f in (*KINDS[kind],"status","company","project") if f in permitted]
+    from muster_enterprise import site_records
+    defaults = (*KINDS[kind], "status", "company", "project") if kind in KINDS else ()
+    return site_records.fields(kind, defaults)
 
 
 def listing(row, kind, query=""):
@@ -104,14 +116,15 @@ def listing(row, kind, query=""):
     if len(query)>120:
         deny()
     fields = _fields(kind)
-    title = KINDS[kind][0]
+    from muster_enterprise.site_records import title_key
+    title = title_key(kind, KINDS.get(kind))
     search = {}
     if query.strip():
         pattern = "%" + query.strip().replace("%","").replace("_","") + "%"
         search["name"] = ["like", pattern]
         if title in fields:
             search[title] = ["like", pattern]
-    columns = ["name","modified"]+[f for f in (title,"status") if f in fields]
+    columns = ["name","modified"]+[f for f in (title,"status") if f in fields and f != "name"]
     items = frappe.get_list(kind, filters=filters, or_filters=search, fields=columns,
                             order_by="modified desc, name asc", limit_page_length=50)
     return [dict(name=item.name, title=str(item.get(title) or item.name),
@@ -122,18 +135,28 @@ def get(row, kind, name):
     from muster_enterprise.api import deny
     if kind=="Daily brief" and name=="today":
         return brief(row)
-    if kind not in KINDS:
-        deny()
+    from muster_enterprise.site_records import form
+    doc = load(row, kind, name)
+    editor = form(row, doc) if getattr(frappe.local, "mcp_request", None) else []
+    doc.apply_fieldlevel_read_permissions()
+    return render(row, kind, name, doc, editor)
+
+
+def load(row, kind, name, lock=False):
+    from muster_enterprise.api import deny
     filters = _scope(row,kind)
     if not name or len(name)>140 or (kind=="Project" and name!=row.erp_project):
         deny()
     if not frappe.get_list(kind,filters={**filters,"name":name},limit_page_length=1):
         deny()
-    doc=frappe.get_doc(kind,name)
+    doc=frappe.get_doc(kind,name,for_update=lock)
     doc.check_permission("read")
     if any(doc.get(k)!=v for k,v in filters.items()):
         deny()
-    doc.apply_fieldlevel_read_permissions()
+    return doc
+
+
+def render(row, kind, name, doc, editor):
     fields=_fields(kind)
     meta=frappe.get_meta(kind)
     values=[]
@@ -154,12 +177,33 @@ def get(row, kind, name):
     return dict(title=name, subtitle=kind, kind="record",
                 status=str(doc.get("status") or "") if "status" in fields else "",
                 columns=json.dumps(["Field","Value"]), values=json.dumps(values),
-                footer="Live record · "+row.workspace_title,updated=str(doc.modified))
+                editor=json.dumps(editor),footer="Live record · "+row.workspace_title,updated=str(doc.modified))
+
+
+# Recognise requests without changing record IDs or translating ERP field values.
+_TERMS = {
+    "pdf": ("पीडीएफ", "पीडीएफ़"), "pptx": ("पीपीटी", "ppt", "presentation"),
+    "excel": ("एक्सेल",), "docx": ("वर्ड",),
+    "order": ("ऑर्डर", "खरीद आदेश"), "show": ("दिखाओ", "दिखाइए", "दिखा दो", "dikhao", "dikha do", "dikhaiye"),
+    "open": ("खोलो", "खोल दें", "खोलिए", "kholo", "khol do"),
+    "prepare": ("बनाओ", "बना दो", "बनाइए", "तैयार करो", "banao", "bana do", "banaiye", "taiyar karo"),
+}
+
+
+def request_text(text):
+    for term, forms in _TERMS.items():
+        text = re.sub(r"(?<![\w-])(?:" + "|".join(map(re.escape, forms)) + r")(?![\w-])", term, text, flags=re.I)
+    return text
+
+
+def indirect(text):
+    return bool(re.search(r"(?<!\w)(?:don.t|do not|never|without|how do|how can|can i|how to|"
+                          r"mat|nahi|nahin|kaise|मत|नहीं|कैसे|summari[sz]e|translate|forwarded message)(?!\w)", text, re.I))
 
 
 def intent(text):
-    text=text.lower().strip()
-    if re.search(r"\b(don.t|do not|never|without|how do|how can|can i|how to)\b",text):
+    text=request_text(text).lower().strip()
+    if indirect(text):
         return None
     if not re.search(r"\b(create|make|generate|prepare|draft|export|fill|give|build|produce|download)\b",text):
         return None
@@ -174,7 +218,10 @@ def intent(text):
 
 def from_chat(user, row, text):
     """Only a specific record or an unambiguous, single visible match can auto-open."""
-    from muster_enterprise import api, documents
+    from muster_enterprise import api
+    if indirect(text):
+        return None
+    text = request_text(text)
     if re.search(r"\b(drawing|blueprint|dwg|floor plan|structural plan)\b",text,re.I) and re.search(
             r"\b(match|compare|comparison|approved|revision|measure|discrepancy|verify|confirm|latest)\b",text,re.I):
         return ("I can’t verify this against an approved drawing. Open the source record, check the attached plan "
@@ -196,13 +243,14 @@ def from_chat(user, row, text):
     kind = intent(text)
     if kind and row.allow_documents and api.can_read_orders(row):
         orders=api._visible_orders(row)
-        matches=[item for item in orders if item["name"].casefold() in text.casefold()]
+        matches=[item for item in orders if re.search(r"(?<![\w-])"+re.escape(item["name"])+r"(?![\w-])",text,re.I)]
         explicit=re.search(r"\b(?:PUR-ORD|PO)[-\d]",text,re.I)
         if not matches and len(orders)==1 and not explicit and re.search(r"\b(order|orders|po|handover|delivery|site)\b",text,re.I):
             matches=orders
         if len(matches)!=1:
             return "Choose a purchase order in Purchase orders, then select the document you need.",0,{}
         order=matches[0]["name"]
+        from muster_enterprise import documents
         attachment=documents.prepare(row.name,order,kind)["rows"][0]
         attachment["document_format"]="pptx" if re.search("powerpoint|pptx|slides?|deck",text,re.I) else "xlsx" if re.search("excel|xlsx|spreadsheet",text,re.I) else (
             "docx" if re.search("word|docx",text,re.I) else "pdf")
@@ -216,7 +264,7 @@ def from_chat(user, row, text):
         if not re.search(r"\b"+re.escape(doctype)+r"\b",text,re.I):
             continue
         entries=listing(row,doctype)
-        exact=[d for d in entries if d["name"].casefold() in text.casefold()]
+        exact=[d for d in entries if re.search(r"(?<![\w-])" + re.escape(d["name"]) + r"(?![\w-])", text, re.I)]
         if not exact and len(entries)==1 and not re.search(r"\b[\w]+-[\w-]*\d",text):
             exact=entries
         if len(exact)!=1:

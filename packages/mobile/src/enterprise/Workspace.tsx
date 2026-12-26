@@ -1,3 +1,4 @@
+import {Header, Menus, Composer, Introduction, type Menu} from './ChatShell';
 import {Inbox} from './Inbox';
 import {Drafts} from './Drafts';
 import {Portrait} from './Portrait';
@@ -11,45 +12,35 @@ import {
 } from './Documents';
 import {Connections} from './Connections';
 import {useEffect, useRef, useState, type ComponentRef} from 'react';
-import {
-  ActivityIndicator,
-  AppState,
-  Pressable,
-  RefreshControl,
-  Switch,
-  ScrollView,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import {ActivityIndicator, AppState, RefreshControl, ScrollView, Text, TextInput, View} from 'react-native';
 import * as SecureStore from 'expo-secure-store';
-import {Icon} from '../components/Icon';
+
 import {randomUUID} from 'expo-crypto';
 import {Button} from '../components/Button';
 import {useTheme} from '../theme';
 import {Choice, Compact, useStyles} from './ui';
 import {tabs, type EnterpriseSession, type Home, type Row, type Space, type Tab} from './session';
 
-const labels = {
-  Team: 'Team chat',
-  Private: 'My notes',
-  Orders: 'Purchase orders',
-  Inbox: 'Inbox',
-  Drafts: 'Drafts',
-  Records: 'Records',
-  Agent: 'Agent',
-  Memory: 'Memory',
-  Connections: 'My connections',
+type Target = {
+  id: string;
+  resident?: string;
+  tab?: Tab;
+  order?: string;
+  conversation?: string;
+  title?: string;
+  avatar?: string;
 };
-const fields = {Team: 'Message the team', Private: 'Write a private note', Agent: 'Ask a question'};
-type Target = {id: string; tab?: Tab; order?: string};
+function fresh(w?: Space): Target | undefined {
+  if (!w) return undefined;
+  return w.agent ? {id: w.id, tab: 'Agent', conversation: randomUUID()} : {id: w.id};
+}
 type Write = {method: 'mark' | 'post' | 'propose' | 'review'; args: Row};
 type Props = {initial: Home; session: EnterpriseSession; signOut: () => void};
 
 export function Workspace({initial, session, signOut}: Props) {
   const s = useStyles(),
     colors = useTheme();
-  const [preferences, setPreferences] = useState(false),
+  const [menu, show] = useState<Menu>(),
     [compact, setCompact] = useState(false);
   const preferenceChanged = useRef(false);
   useEffect(() => {
@@ -70,10 +61,11 @@ export function Workspace({initial, session, signOut}: Props) {
   }
   const [preview, setPreview] = useState<Reference>();
   const [home, setHome] = useState(initial),
-    [target, setTarget] = useState<Target>();
+    [target, setTarget] = useState<Target | undefined>(() => fresh(initial.workspaces[0]));
   const [rows, setRows] = useState<Row[]>([]),
     [busy, setBusy] = useState(false),
     [failed, setFailed] = useState(false);
+  const [sendFailure, setSendFailure] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const writing = useRef(false);
   const version = useRef(0),
@@ -87,7 +79,9 @@ export function Workspace({initial, session, signOut}: Props) {
     const current = ++version.current;
     running.current = true;
     setFailed(false);
+    if (!refresh) setSendFailure(false);
     if (!refresh) {
+      show(undefined);
       setPreview(undefined);
       setTarget(next);
       setBusy(true);
@@ -99,41 +93,97 @@ export function Workspace({initial, session, signOut}: Props) {
     try {
       const account = refresh ? await session.home() : home;
       if (current !== version.current) return false;
-      const selected = account.workspaces.find((w) => w.id === next?.id);
-      const allowed = selected ? tabs(selected) : [];
-      const active = next?.tab && allowed.includes(next.tab) ? next.tab : allowed[0];
-      const order = active === 'Orders' ? next?.order : undefined;
+      const selected =
+        account.workspaces.find((w) => w.id === next?.id) ?? (refresh ? account.workspaces[0] : undefined);
+      const permitted = selected ? tabs(selected) : [];
+      const switched = selected?.id !== next?.id;
+      const resident = selected?.residents.find((a) => a.id === next?.resident);
+      if (
+        switched ||
+        !selected ||
+        (next?.resident && !resident) ||
+        (next?.tab && !permitted.includes(next.tab) && !(resident && next.tab === 'Agent')) ||
+        (!next?.tab && selected.agent)
+      ) {
+        next = fresh(selected);
+        setRows([]);
+        setPreview(undefined);
+        show(undefined);
+      }
+      if (next && selected && !selected.agent && !next.resident)
+        next = {id: selected.id, tab: next.tab, order: next.order};
+      const active = next?.tab,
+        order = next?.order;
       if (refresh) {
         setHome(account);
-        setPreview((item) =>
-          item && selected && active === next?.tab && allowedDocument(selected, item) ? item : undefined,
-        );
-        if (!selected || active !== next?.tab) setRows([]);
-        setTarget(selected ? {id: selected.id, tab: active, order} : undefined);
+        setPreview((item) => (item && selected && allowedDocument(selected, item) ? item : undefined));
+        setTarget(next);
       }
       if (!selected || !active) return true;
-      const result = write
-        ? await session.rows(write.method, selected.id, write.args)
-        : active === 'Inbox'
-          ? await session.rows('inbox', selected.id)
-          : active === 'Drafts'
-            ? await session.rows('listDrafts', selected.id)
-            : active === 'Records'
-              ? []
-              : active === 'Connections'
-                ? await session.rows('connections', selected.id)
-                : active === 'Orders'
-                  ? await session.rows(order ? 'order' : 'orders', selected.id, order ? {order} : {})
-                  : active === 'Memory'
-                    ? await session.rows('lessons', selected.id)
-                    : await session.rows('messages', selected.id, {visibility: active});
+      const agent = active === 'Agent' && next?.conversation ? {conversation: next.conversation} : undefined;
+      if (active === 'Agent' && !agent && !next?.resident) throw Error();
+      if (active === 'Agent' && !write && !next?.title) {
+        setRows([]);
+        return true;
+      }
+      const result =
+        active === 'Agent' && next?.resident
+          ? await session.rows(
+              write ? 'residentSend' : 'residentTurns',
+              selected.id,
+              write
+                ? {agent: next.resident, body: write.args.body, request_id: write.args.request_id}
+                : {agent: next.resident},
+            )
+          : write
+            ? await session.rows(write.method, selected.id, {
+                ...write.args,
+                ...agent,
+                ...(agent && !next?.title && next?.avatar ? {avatar: next.avatar} : {}),
+              })
+            : active === 'Inbox'
+              ? await session.rows('inbox', selected.id)
+              : active === 'Drafts'
+                ? await session.rows('listDrafts', selected.id)
+                : active === 'Records'
+                  ? []
+                  : active === 'Connections'
+                    ? await session.rows('connections', selected.id)
+                    : active === 'Orders'
+                      ? await session.rows(order ? 'order' : 'orders', selected.id, order ? {order} : {})
+                      : active === 'Memory'
+                        ? await session.rows('lessons', selected.id)
+                        : await session.rows('messages', selected.id, {visibility: active, ...agent});
       if (current !== version.current) return false;
       setRows(result);
-      if (active === 'Agent' && write?.method === 'post') setPreview(reference(selected, result.at(-1)));
+      if (active === 'Agent' && write?.method === 'post') {
+        setPreview(reference(selected, result.at(-1)));
+        if (next && !next.title) setTarget({...next, title: write.args.body.slice(0, 90)});
+      }
       return true;
     } catch {
+      if (write?.method === 'post' && next?.tab === 'Agent' && !next.resident && current === version.current) {
+        try {
+          const fresh = await session.home();
+          const latest = fresh.workspaces.find((w) => w.id === next?.id);
+          if (
+            current === version.current &&
+            fresh.user === home.user &&
+            fresh.preferencesKey === home.preferencesKey &&
+            latest?.agent &&
+            JSON.stringify(latest) === JSON.stringify(space)
+          ) {
+            setHome(fresh);
+            setSendFailure(true);
+            return false;
+          }
+        } catch {
+          /* Losing access must clear the old view. */
+        }
+      }
       if (current === version.current) {
         setPreview(undefined);
+        show(undefined);
         setHome({...initial, workspaces: []});
         setTarget(undefined);
         setRows([]);
@@ -152,6 +202,20 @@ export function Workspace({initial, session, signOut}: Props) {
     if (!running.current) void load(target, undefined, true);
   };
   useEffect(() => {
+    let pending = false,
+      activeCheck = true;
+    const policyTimer = setInterval(async () => {
+      if (!home.version || failed || running.current || pending || AppState.currentState !== 'active') return;
+      pending = true;
+      try {
+        const next = await session.accessVersion();
+        if (activeCheck && next !== home.version) refresh();
+      } catch {
+        if (activeCheck) refresh();
+      } finally {
+        pending = false;
+      }
+    }, 2500);
     const timer = setInterval(() => {
       if (!failed && AppState.currentState === 'active') refresh();
     }, 30000);
@@ -159,226 +223,270 @@ export function Workspace({initial, session, signOut}: Props) {
       if (state === 'active') refresh();
     });
     return () => {
+      activeCheck = false;
+      clearInterval(policyTimer);
       clearInterval(timer);
       sub.remove();
     };
-  }, [target, failed]);
+  }, [target, failed, home.version]);
   useEffect(
     () => () => {
       version.current++;
     },
     [],
   );
-  const open = (w: Space, t = tabs(w)[0], order?: string) => void load({id: w.id, tab: t, order});
+  const open = (w: Space, t?: Tab, order?: string) => void load({...target, id: w.id, tab: t, order});
+  const newChat = () => void load(fresh(space));
+  const back = () => {
+    if (space) open(space, space.agent || target?.resident ? 'Agent' : undefined);
+  };
+  const chat = tab === 'Team' || tab === 'Private' || tab === 'Agent' ? tab : undefined;
+  const person = space?.residents.find((r) => r.id === target?.resident);
+  const profile =
+    space && person
+      ? {...space, agent_name: person.name, agent_avatar: person.avatar, agent_description: person.task}
+      : space && target?.avatar
+        ? {...space, agent_avatar: target.avatar}
+        : space;
+  const nav = {home, space, show, menu, tab, newChat, back, title: person?.name || target?.title};
+  async function updateResident(method: 'createResident' | 'changeResident', args: Row) {
+    if (!space?.resident_limit || running.current) return false;
+    if (
+      method === 'createResident' &&
+      (!space.resident_remaining || space.residents.length >= space.resident_limit)
+    )
+      return false;
+    if (method === 'changeResident' && !space.residents.some((r) => r.id === args.agent)) return false;
+    const current = ++version.current;
+    running.current = true;
+    try {
+      const result = await session.home(method, {...args, workspace: space.id});
+      if (version.current !== current) return false;
+      const next = result.workspaces.find((w) => w.id === space.id);
+      setHome(result);
+      if (
+        !next ||
+        (target?.resident && !next.residents.some((r) => r.id === target.resident)) ||
+        (!next.agent && !target?.resident)
+      ) {
+        setTarget(fresh(next || result.workspaces[0]));
+        setPreview(undefined);
+        setRows([]);
+        show(undefined);
+      }
+      return true;
+    } catch {
+      return false;
+    } finally {
+      if (current === version.current) running.current = false;
+    }
+  }
   return (
     <Compact.Provider value={compact}>
       <View style={{flex: 1, flexDirection: 'row'}}>
-        <ScrollView
-          style={{flex: 1}}
-          testID="managed-workspace"
-          ref={scroll}
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={() => {
-                if (running.current) return;
-                setRefreshing(true);
-                void load(target, undefined, true).finally(() => setRefreshing(false));
+        <View style={{flex: 1}}>
+          <Header {...nav} />
+          {menu ? (
+            <Menus
+              {...nav}
+              updateResident={updateResident}
+              selectResident={(item) => {
+                if (space && space.residents.some((r) => r.id === item.id))
+                  void load({id: space.id, tab: 'Agent', title: item.name, resident: item.id});
               }}
+              session={session}
+              select={(w) => {
+                if (w.id === space?.id) show(undefined);
+                else void load(fresh(w));
+              }}
+              history={(row) => {
+                if (space?.agent)
+                  void load({
+                    id: space.id,
+                    tab: 'Agent',
+                    conversation: row.id,
+                    title: row.title,
+                    avatar: row.avatar,
+                  });
+              }}
+              tool={(t) => {
+                if (space) open(space, t);
+              }}
+              current={target?.conversation}
+              refresh={refresh}
+              compact={compact}
+              signOut={signOut}
+              toggle={toggle}
             />
-          }
-          contentContainerStyle={[s.content, compact && {gap: 8}]}
-          keyboardShouldPersistTaps="handled"
-        >
-          <View style={s.row}>
-            <View style={{flex: 1, minWidth: 120}}>
-              <Text style={s.heading}>{home.name}</Text>
-              <Text style={s.sub}>{home.user}</Text>
-            </View>
-            <Pressable
-              accessibilityLabel="Preferences"
-              accessibilityRole="button"
-              accessibilityState={{expanded: preferences}}
-              hitSlop={6}
-              onPress={() => setPreferences(!preferences)}
-              style={{width: 36, height: 44, alignItems: 'center', justifyContent: 'center'}}
-            >
-              <Icon name="gear" size={20} color={colors.muted} />
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Refresh"
-              disabled={busy}
-              onPress={refresh}
-              style={{width: 36, height: 44, alignItems: 'center', justifyContent: 'center'}}
-            >
-              <Icon name="refresh" size={20} color={colors.muted} />
-            </Pressable>
-            <Button small label="Sign out" onPress={signOut} />
-          </View>
-          {preferences ? (
-            <View style={s.card}>
-              <View style={s.row}>
-                <Text style={[s.heading, {flex: 1}]}>Compact spacing</Text>
-                <Pressable
-                  accessibilityRole="switch"
-                  accessibilityLabel="Compact spacing"
-                  accessibilityState={{checked: compact}}
-                  onPress={toggle}
-                  hitSlop={8}
-                >
-                  <Switch value={compact} pointerEvents="none" accessible={false} />
-                </Pressable>
-              </View>
-              <Text style={s.sub}>
-                Only on this phone. Your organisation manages workspace access in Frappe.
-              </Text>
-            </View>
           ) : null}
-          {failed ? (
-            <>
-              <Text style={s.title}>Can’t reach your workspace</Text>
-              <Text style={s.body}>Check your connection or sign in again to verify access.</Text>
-              <Button label="Reconnect" kind="primary" onPress={refresh} />
-            </>
-          ) : !space ? (
-            <>
-              <Text style={s.title}>
-                {home.workspaces.length ? 'Your workspaces' : 'No workspaces assigned'}
-              </Text>
-              {!home.workspaces.length ? (
-                <Text style={s.body}>
-                  Ask your administrator to add you to a workspace, then refresh here.
-                </Text>
-              ) : null}
-              {home.workspaces.map((w) => (
-                <Choice
-                  key={w.id}
-                  title={w.name}
-                  hint={
-                    w.industry ||
-                    tabs(w)
-                      .map((t) => labels[t])
-                      .join(' · ')
-                  }
-                  icon="folder"
-                  open={() => open(w)}
-                />
-              ))}
-            </>
-          ) : (
-            <>
-              <View style={s.row}>
-                <Button small label="Workspaces" icon="chevL" kind="plain" onPress={() => void load()} />
+          <ScrollView
+            style={{flex: 1}}
+            testID="managed-workspace"
+            ref={scroll}
+            refreshControl={
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={() => {
+                  if (running.current) return;
+                  setRefreshing(true);
+                  void load(target, undefined, true).finally(() => setRefreshing(false));
+                }}
+              />
+            }
+            contentContainerStyle={[s.content, {flexGrow: 1}, compact && {gap: 8}]}
+            onContentSizeChange={() => {
+              if (chat && rows.length) scroll.current?.scrollToEnd({animated: false});
+            }}
+            keyboardShouldPersistTaps="handled"
+          >
+            {failed ? (
+              <>
+                <Text style={s.title}>Can’t reach your workspace</Text>
+                <Text style={s.body}>Check your connection or sign in again to verify access.</Text>
+                <Button label="Reconnect" kind="primary" onPress={refresh} />
+              </>
+            ) : !space ? (
+              <View style={{flex: 1, justifyContent: 'center', gap: 10}}>
+                <Text style={s.title}>No workspaces assigned</Text>
+                <Text style={s.body}>Ask your administrator to assign you, then refresh here.</Text>
+                <Button label="Check again" onPress={refresh} />
               </View>
-              <Text style={s.title}>{space.name}</Text>
-              <View style={s.row}>
-                {tabs(space).map((t) => (
-                  <Button
-                    small
-                    key={t}
-                    label={t === 'Agent' ? space.agent_name : labels[t]}
-                    kind={tab === t ? 'tint' : 'secondary'}
-                    onPress={() => open(space, t)}
+            ) : (
+              <>
+                {tab === 'Agent' && profile ? (
+                  <Introduction
+                    key={target?.conversation || target?.resident}
+                    space={profile}
+                    empty={!rows.length && !busy}
+                    choose={
+                      !busy && target?.conversation && !target.title
+                        ? (avatar) => setTarget({...target, avatar})
+                        : undefined
+                    }
                   />
-                ))}
-              </View>
-              {tab === 'Agent' ? (
-                <View style={s.row}>
-                  <Portrait avatar={space.agent_avatar} size={40} />
-                  <View style={{flex: 1, gap: 2}}>
-                    <Text style={s.heading}>{space.agent_name}</Text>
-                    {space.agent_description ? <Text style={s.sub}>{space.agent_description}</Text> : null}
-                    {space.model ? <Text style={s.sub}>{space.model}</Text> : null}
+                ) : null}
+                {!tab ? (
+                  <View style={{flex: 1, justifyContent: 'center', gap: 8}}>
+                    <Text style={s.brand}>Chat is unavailable</Text>
+                    <Text style={s.sub}>
+                      {tabs(space).length
+                        ? 'Open the tools your organisation has shared with you.'
+                        : 'Ask your administrator about access.'}
+                    </Text>
                   </View>
-                </View>
-              ) : null}
-              {!tab ? (
-                <Text style={s.sub}>No tools assigned. Ask your administrator about access.</Text>
-              ) : null}
-              {busy ? <ActivityIndicator /> : null}
-              {tab === 'Orders' ? (
-                target?.order ? (
-                  <>
-                    <Button
-                      label="Back to orders"
-                      kind="plain"
-                      icon="chevL"
-                      onPress={() => open(space, 'Orders')}
-                    />
-                    {rows.map((order) => (
-                      <View style={s.card} key={order.name}>
-                        <Text style={s.heading}>{order.name}</Text>
-                        <Text style={s.body}>{order.supplier}</Text>
-                        <Text style={s.body}>
-                          {[order.currency, order.grand_total].filter(Boolean).join(' ')}
-                        </Text>
-                        <Text style={s.sub}>
-                          {[order.project, order.status, order.transaction_date].filter(Boolean).join(' · ')}
-                        </Text>
-                        {space.documents ? (
-                          <Prepare space={space} session={session} order={order.name} open={setPreview} />
-                        ) : null}
-                      </View>
-                    ))}
-                  </>
-                ) : (
-                  rows.map((order) => (
-                    <Choice
-                      key={order.name}
-                      title={order.name}
-                      icon="file"
-                      hint={order.status + ' · ' + order.transaction_date}
-                      open={() => open(space, 'Orders', order.name)}
-                    />
-                  ))
-                )
-              ) : null}
-              {tab === 'Orders' && !busy && !rows.length ? (
-                <Text style={s.sub}>No purchase orders to show.</Text>
-              ) : null}
-              {tab === 'Inbox' ? (
-                <Inbox
-                  space={space}
-                  rows={rows}
-                  busy={busy}
-                  open={setPreview}
-                  mark={(item, read) => void load(target, {method: 'mark', args: {item, read}})}
-                />
-              ) : null}
-              {tab === 'Drafts' ? (
-                <Drafts key={space.id} workspace={space.id} rows={rows} session={session} refresh={refresh} />
-              ) : null}
-              {tab === 'Records' ? (
-                <Records key={space.id} space={space} session={session} open={setPreview} />
-              ) : null}
-              {tab === 'Connections' ? (
-                <Connections key={space.id} space={space} session={session} rows={rows} refresh={refresh} />
-              ) : null}
-              {tab === 'Memory' ? (
-                <Memory
-                  key={space.id}
-                  reviewer={space.reviewer}
-                  user={home.user}
-                  rows={rows}
-                  busy={busy}
-                  submit={(write) => load(target, write)}
-                />
-              ) : null}
-              {tab === 'Team' || tab === 'Private' || tab === 'Agent' ? (
-                <Chat
-                  key={JSON.stringify([space.id, tab])}
-                  tab={tab}
-                  space={space}
-                  open={setPreview}
-                  rows={rows}
-                  busy={busy}
-                  submit={(write) => load(target, write)}
-                />
-              ) : null}
-            </>
+                ) : null}
+                {busy ? (
+                  <View style={s.row}>
+                    <ActivityIndicator />
+                    {writing.current && tab === 'Agent' ? (
+                      <Text accessibilityLiveRegion="polite" style={s.sub}>
+                        Working…
+                      </Text>
+                    ) : null}
+                  </View>
+                ) : null}
+                {tab === 'Orders' ? (
+                  target?.order ? (
+                    <>
+                      <Button
+                        label="Back to orders"
+                        kind="plain"
+                        icon="chevL"
+                        onPress={() => open(space, 'Orders')}
+                      />
+                      {rows.map((order) => (
+                        <View style={s.card} key={order.name}>
+                          <Text style={s.heading}>{order.name}</Text>
+                          <Text style={s.body}>{order.supplier}</Text>
+                          <Text style={s.body}>
+                            {[order.currency, order.grand_total].filter(Boolean).join(' ')}
+                          </Text>
+                          <Text style={s.sub}>
+                            {[order.project, order.status, order.transaction_date].filter(Boolean).join(' · ')}
+                          </Text>
+                          {space.documents ? (
+                            <Prepare space={space} session={session} order={order.name} open={setPreview} />
+                          ) : null}
+                        </View>
+                      ))}
+                    </>
+                  ) : (
+                    rows.map((order) => (
+                      <Choice
+                        key={order.name}
+                        title={order.name}
+                        icon="file"
+                        hint={order.status + ' · ' + order.transaction_date}
+                        open={() => open(space, 'Orders', order.name)}
+                      />
+                    ))
+                  )
+                ) : null}
+                {tab === 'Orders' && !busy && !rows.length ? (
+                  <Text style={s.sub}>No purchase orders to show.</Text>
+                ) : null}
+                {tab === 'Inbox' ? (
+                  <Inbox
+                    key={JSON.stringify([space.id, home.version])}
+                    session={session}
+                    space={space}
+                    rows={rows}
+                    busy={busy}
+                    open={setPreview}
+                    mark={(item, read) => void load(target, {method: 'mark', args: {item, read}})}
+                  />
+                ) : null}
+                {tab === 'Drafts' ? (
+                  <Drafts key={space.id} workspace={space.id} rows={rows} session={session} refresh={refresh} />
+                ) : null}
+                {tab === 'Records' ? (
+                  <Records key={space.id} space={space} session={session} open={setPreview} />
+                ) : null}
+                {tab === 'Connections' ? (
+                  <Connections
+                    key={JSON.stringify([space.id, home.version])}
+                    space={space}
+                    session={session}
+                    rows={rows}
+                    refresh={refresh}
+                  />
+                ) : null}
+                {tab === 'Memory' ? (
+                  <Memory
+                    key={space.id}
+                    reviewer={space.reviewer}
+                    user={home.user}
+                    rows={rows}
+                    busy={busy}
+                    submit={(write) => load(target, write)}
+                  />
+                ) : null}
+                {chat && profile ? <Messages tab={chat} space={profile} rows={rows} open={setPreview} /> : null}
+              </>
+            )}
+          </ScrollView>
+          {sendFailure && (
+            <Text accessibilityRole="alert" style={[s.error, {paddingHorizontal: 16}]}>
+              The message wasn’t confirmed. Check the attachment and available budget before retrying.
+            </Text>
           )}
-        </ScrollView>
+          {space && (!tab || chat) ? (
+            <Composer
+              key={JSON.stringify([space.id, tab, target?.conversation, target?.resident])}
+              tab={chat}
+              space={space}
+              busy={busy}
+              personal={!!target?.resident}
+              tools={() => show('tools')}
+              send={(body, extra) =>
+                load(target, {
+                  method: 'post',
+                  args: {visibility: chat!, body, request_id: randomUUID(), ...extra},
+                })
+              }
+            />
+          ) : null}
+        </View>
         {space && preview && allowedDocument(space, preview) ? (
           <DocumentPane
             open={setPreview}
@@ -394,42 +502,52 @@ export function Workspace({initial, session, signOut}: Props) {
 }
 
 type Panel = {rows: Row[]; busy: boolean; submit: (write: Write) => Promise<boolean>};
-function Chat({
+function Messages({
   tab,
   rows,
-  busy,
-  submit,
   space,
   open,
-}: Panel & {tab: keyof typeof fields; space: Space; open: (item: Reference) => void}) {
+}: {
+  tab: 'Team' | 'Private' | 'Agent';
+  rows: Row[];
+  space: Space;
+  open: (item: Reference) => void;
+}) {
   const s = useStyles(),
-    c = useTheme(),
-    [body, setBody] = useState('');
-  const label = fields[tab];
+    c = useTheme();
   return (
     <>
-      <Text style={s.sub}>
-        {tab === 'Team'
-          ? 'Everyone in this workspace can read and reply.'
-          : tab === 'Private'
-            ? 'Only you can read these notes.'
-            : 'This conversation with your agent is private.'}
-      </Text>
-      {!rows.length && !busy ? (
-        <Text style={s.heading}>
-          {tab === 'Private' ? 'Keep a note for yourself' : 'Start a conversation'}
-        </Text>
+      {tab !== 'Agent' && !rows.length ? (
+        <Text style={s.heading}>{tab === 'Private' ? 'Keep a note for yourself' : 'Start a conversation'}</Text>
       ) : null}
       {rows.map((r, i) => {
         const item = tab === 'Agent' ? reference(space, r) : undefined;
+        const own = tab === 'Agent' && !r.author;
         return (
-          <View key={i} style={s.card}>
-            <View style={s.row}>
-              {tab === 'Agent' && r.author ? <Portrait avatar={space.agent_avatar} size={26} /> : null}
-              <Text style={[s.sub, {flex: 1}]}>
-                {r.author || r.owner} · {r.creation.slice(0, 16)}
-              </Text>
-            </View>
+          <View
+            key={i}
+            style={
+              own
+                ? {
+                    alignSelf: 'flex-end',
+                    backgroundColor: c.fill,
+                    padding: 14,
+                    borderRadius: 20,
+                    maxWidth: '90%',
+                  }
+                : tab === 'Agent'
+                  ? {gap: 8, paddingVertical: 10}
+                  : s.card
+            }
+          >
+            {!own ? (
+              <View style={s.row}>
+                {tab === 'Agent' && r.author ? <Portrait avatar={space.agent_avatar} size={26} /> : null}
+                <Text style={[s.sub, {flex: 1}]}>
+                  {[r.author || r.owner, r.creation.slice(0, 16)].filter(Boolean).join(' · ')}
+                </Text>
+              </View>
+            ) : null}
             <Text selectable style={s.body}>
               {r.body}
             </Text>
@@ -439,31 +557,6 @@ function Chat({
           </View>
         );
       })}
-      <TextInput
-        style={s.field}
-        multiline
-        maxLength={4000}
-        accessibilityLabel={label}
-        placeholder={label}
-        placeholderTextColor={c.muted}
-        value={body}
-        editable={!busy}
-        onChangeText={setBody}
-      />
-      <Button
-        kind="primary"
-        label={tab === 'Private' ? 'Save note' : 'Send'}
-        disabled={busy || !body.trim()}
-        onPress={async () => {
-          if (
-            await submit({
-              method: 'post',
-              args: {visibility: tab, body: body.trim(), request_id: randomUUID()},
-            })
-          )
-            setBody('');
-        }}
-      />
     </>
   );
 }

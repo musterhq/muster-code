@@ -27,6 +27,8 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-23-1113B](23-mobile.md#mus-spec-23-1113b) | Only the allowed changes go to MCP. A rejected save leaves the input in place. | [`the signed-in employee corrects a rejected site field without losing the draft`](../../../packages/mobile/tests/enterprise.test.tsx) |
+| [MUS-SPEC-23-1112B](23-mobile.md#mus-spec-23-1112b) | The phone opens a chat first and never mixes threads or stale data. | [`managed chat starts blank, searches history and isolates drafts across threads and assigned contexts`](../../../packages/mobile/tests/enterprise.test.tsx) |
 | [MUS-SPEC-23-1111D](23-mobile.md#mus-spec-23-1111d) | Phone restores current rights and shares only requested documents. | [`managed inbox refreshes on return and private draft revisions export only by request`](../../../packages/mobile/tests/enterprise.test.tsx) |
 | [MUS-SPEC-23-1110B](23-mobile.md#mus-spec-23-1110b) | The configured identity and only the notes for this source appear. | [`the assigned agent portrait appears on replies and private notes stay with the exact document`](../../../packages/mobile/tests/enterprise.test.tsx) |
 | [MUS-SPEC-23-1100G](23-mobile.md#mus-spec-23-1100g) | Only permitted repositories, folders and source URLs are opened. | [`GitHub and Autodesk Docs follow personal grants and block untrusted links`](../../../packages/mobile/tests/enterprise.test.tsx) |
@@ -3055,3 +3057,25 @@ Boundaries:
 - Environment: Isolated test fixtures and managed clients.
 - Known gaps: Customer sign-in policies require a deployment test.
 - Evidence: local; cd packages/mobile && pnpm test (macOS, Node 24); exit 0; 187 passed, 0 failed, 0 skipped; commit 8cf03cf09e797a8b6de1eef1c08b1b1b881701d4
+
+<a id="mus-spec-23-1112b"></a>
+#### MUS-SPEC-23-1112B: managed chat starts blank, searches history and isolates drafts across threads and assigned contexts
+
+- Precondition: Two isolated Frappe sites with controlled test identities.
+- Action: Start a conversation, search and switch chats and sites.
+- Expected result: The phone opens a chat first and never mixes threads or stale data.
+- Test: `packages/mobile/tests/enterprise.test.tsx::managed chat starts blank, searches history and isolates drafts across threads and assigned contexts`
+- Environment: Isolated test fixtures and managed clients.
+- Known gaps: Customer sign-in policies require a deployment test.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1113b"></a>
+#### MUS-SPEC-23-1113B: the signed-in employee corrects a rejected site field without losing the draft
+
+- Precondition: Two isolated Frappe sites with controlled test identities.
+- Action: Open a site-defined record and correct a rejected edit.
+- Expected result: Only the allowed changes go to MCP. A rejected save leaves the input in place.
+- Test: `packages/mobile/tests/enterprise.test.tsx::the signed-in employee corrects a rejected site field without losing the draft`
+- Environment: Isolated test fixtures and managed clients.
+- Known gaps: Customer sign-in policies require a deployment test.
+- Evidence: UNVERIFIED

@@ -63,7 +63,7 @@ def run(name):
                 f"{o['name']} · {o['status']} · {o['transaction_date']}" for o in records)
                 or "There are no visible orders for this project.")
             api._insert(job.workspace,"Agent",body,key,fresh.agent_name or "Mira",0,
-                        {"orders_used":json.dumps([o["name"] for o in records])})
+                        {"orders_used":json.dumps([o["name"] for o in records])}, conversation="routine")
         frappe.db.set_value(DOCTYPE,name,dict(last_check=now,last_status="Delivered",
             next_check=now+timedelta(hours=current.interval_hours)))
     finally:

@@ -134,3 +134,23 @@ Enable live records and drawing access at the site and workspace. Open an approv
 Enable the managed browser and list one exact HTTPS hostname per line in both site and workspace settings. Only their intersection is reachable. Approve required asset and identity provider hosts separately. The work pane uses a temporary, isolated browser profile. Leaving the pane, losing permission or signing out disposes the session. The desktop keeps the conversation in place while opening a site. A controlled HTTP loopback test site requires an explicit port.
 
 Enable the inbox at both levels. Assigned Frappe notifications, linked tasks and eligible private agent responses are fetched as the employee, and rechecked when read status changes. Only the read receipt is stored separately. The Frappe hook emits a targeted invalidation after commit without content. Clients refresh on focus, manually and on an interval while active. This does not wake a sleeping device or send external notifications.
+
+### Managed chat and company records
+
+Migrate the Frappe app and restart its workers before opening the new client. Select a project and permitted record types in **Muster Workspace**. Records need a real link to Project. When more than one link exists, use the standard project field. Unmapped or ambiguous types are excluded. The site checks record visibility and field permissions again when an employee opens a document.
+
+**Allow edits to native records** starts empty. Approve fields only when the site runs the applicable rules server-side. A draft needs an explicit native origin in source_system, custom_source_system, origin_system or custom_origin_system. Recognised values are Native, ERPNext and Frappe. Keep imported Highrise documents marked as such. Workflows, form scripts, submitted documents and unknown sources use the company form. Review installed app JavaScript and external validation paths before enrolling a type. Never mark imported records as native to enable editing. Configure a short, non-sensitive correction tip per type. Saves use the user's OAuth grant through MCP and compare the document revision. Frappe performs the save and all server-side checks.
+
+The client checks the access version every 2.5 seconds when visible and idle, and performs a periodic full refresh. A committed change to an enrolled access policy invalidates the version. This is a presentation aid. Authorisation is enforced per request.
+
+### Files, permissions and CAD
+
+Enable **Allow files in private chats** only for an assigned model authorised to process the company's data. The client transmits selected files on send to the employee's Frappe site. The server supplies bounded text excerpts to the model. The conversation stores the names and answer. Avoid recording request bodies in infrastructure logs. Up to five files can total 5 MiB. Text, PDF, DOCX, XLSX, PPTX and text recognition for PNG, JPEG and WebP are supported. Image OCR requires the separate Tesseract executable on the worker. Scanned PDFs without text, unsupported formats, encrypted files and files with no extractable text can fail. Verify original documents before using quantities or prices. Never infer a visual inspection from extracted text.
+
+The Frappe workspace sets the maximum chat access. Read only prevents agent draft generation. Other modes remain subject to the installed tools and site approvals. A permission choice cannot grant an unassigned tool, operate the host as administrator or bypass an ERP workflow.
+
+With drawings enabled, **Open DWG or DXF** in the desktop composer reads selected files locally. ASCII DXF works directly. For DWG, install GNU LibreDWG separately and set MUSTER_DWG2DXF to the absolute path of dwg2dxf in the desktop launch environment. The default is /opt/homebrew/bin/dwg2dxf. Keep this external converter updated and use trusted drawings. The converter runs as the desktop user. The preview supports selected 2D model-space entities and counts unsupported objects. It cannot certify quantities, resolve external references or write back DWG files.
+
+### Project messaging
+
+Enable project WhatsApp search in **Muster Settings**. Map an existing Frappe message record type, its group ID field and text field. The record must have a project link. List permitted group IDs in each workspace. A personal restriction can block access. Search checks the latest 100 permitted group records in the project, returns up to ten matches and never sends a WhatsApp message. The customer's existing integration remains responsible for ingestion.

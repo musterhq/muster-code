@@ -7,7 +7,7 @@ A site administrator enables each service, assigns one resource to a workspace, 
 | GitHub | One GitHub.com repository | Match title or number among the 100 most recently updated [issues and pull requests](https://docs.github.com/en/rest/issues/issues#list-repository-issues). |
 | Autodesk Docs | One Autodesk Construction Cloud project and folder | Match file names, including DWG extensions, among the first 200 [direct folder items](https://aps.autodesk.com/en/docs/data/v2/reference/http/projects-project_id-folders-folder_id-contents-GET/). |
 
-Each search returns up to ten source links. Search text is matched locally. There is no repository code search, subfolder traversal, file download, drawing viewer or AutoCAD editing. Search results are never added to shared workspace memory.
+Each search returns up to ten source links. Search text is matched locally. Autodesk results can show the latest version thumbnail and up to 20 version entries. The client rechecks the folder and current version on refresh. Repository code search, recursive traversal and native AutoCAD editing are unavailable. Search results are never added to shared workspace memory.
 
 ## Register the clients
 
@@ -50,3 +50,6 @@ On disconnect, Muster removes the local credentials and then requests [GitHub to
 ## Verify
 
 Run `python3 -B tests/providers.py` and `python3 -B tests/google_access.py` from this directory. The tests use simulated endpoints and isolated records. Before production, use disposable provider accounts and separate Frappe employees to verify both live consent callbacks, token rotation, repository and folder boundaries, source links and disconnect. Include a DWG whose display name omits its extension and change the assigned resource during search. Confirm the old result never reaches the client.
+
+
+Autodesk revision inspection uses the [item versions API](https://aps.autodesk.com/en/docs/data/v2/reference/http/projects-project_id-items-item_id-versions-GET/) and [Model Derivative thumbnail](https://aps.autodesk.com/en/docs/model-derivative/v2/reference/http/urn-thumbnail-GET/). Enable both services for the registered app. Previews require an existing derivative. Muster never starts a translation job. No provider token is sent to the drawing viewer.

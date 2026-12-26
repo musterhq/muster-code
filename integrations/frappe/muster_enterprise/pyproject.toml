@@ -4,7 +4,7 @@ authors = [{name = "Muster"}]
 description = "Organisation sign-in and governed workspaces for Muster"
 requires-python = ">=3.11"
 dynamic = ["version"]
-dependencies = ["python-docx>=1.2,<2", "XlsxWriter>=3.2,<4", "weasyprint>=68,<71"]
+dependencies = ["python-docx>=1.2,<2", "XlsxWriter>=3.2,<4", "weasyprint>=68,<71", "pypdfium2>=4.30,<6", "Pillow>=11,<14", "lxml>=5,<7"]
 
 [build-system]
 requires = ["flit_core>=3.4,<4"]

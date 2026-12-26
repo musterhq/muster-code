@@ -1,5 +1,17 @@
+import { CadPane, type LocalDrawing } from './CadPane';
+import { readPlan } from './dxf';
+import { DraftingCompass } from 'lucide-react';
 import { Browser } from './Browser';
 import {
+  SquarePen,
+  Search,
+  Ellipsis,
+  Plus,
+  ChevronDown,
+  Check,
+  Paperclip,
+  Monitor,
+  Hand,
   PanelRight,
   PanelLeft,
   X as ClosePanel,
@@ -54,16 +66,7 @@ declare global {
     };
   }
 }
-type Tab =
-  | 'Agent'
-  | 'Private'
-  | 'Team'
-  | 'Orders'
-  | 'Memory'
-  | 'Connections'
-  | 'Records'
-  | 'Drafts'
-  | 'Inbox';
+type Tab = 'Agent' | 'Private' | 'Team' | 'Orders' | 'Memory' | 'Connections' | 'Records' | 'Drafts' | 'Inbox';
 const tabs = {
   Agent: {
     title: 'Agent chat',
@@ -391,12 +394,209 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
   function showPreview(value?: Preview) {
     setWeb(undefined);
     setPreview(value);
+    setCad(undefined);
     setExpanded(false);
   }
   const epoch = useRef(0);
   const drafts = useRef(new Map<string, string>());
   const editors = useRef(new Map<string, DraftSession>());
-  const scope = JSON.stringify([space?.id, active]);
+  const [conversation, setConversation] = useState<string>(() => crypto.randomUUID());
+  const [history, setHistory] = useState<Result['rows']>([]);
+  const [query, setQuery] = useState('');
+  const [avatar, setAvatar] = useState('');
+  const [tools, setTools] = useState(false);
+  const scope = JSON.stringify([space?.id, active, active === 'Agent' ? conversation : '']);
+  const [popover, pop] = useState<'tools' | 'access' | 'capture'>();
+  const [windows, setWindows] = useState<{ id: string; name: string; thumbnail: string }[]>([]);
+  const [files, setFiles] = useState<{ name: string; data: string }[]>([]);
+  const [fileProblem, problem] = useState('');
+  const [reading, setReading] = useState(false);
+  const filePicker = useRef<HTMLInputElement>(null);
+  const folderPicker = useRef<HTMLInputElement>(null);
+  const accessModes = [
+    ['read-only', 'Read only'],
+    ['workspace', 'Ask for approval'],
+    ['auto', 'Auto'],
+    ['full', 'Full access'],
+  ] as const;
+  const [modes, setModes] = useState<Record<string, string>>({});
+  const maxMode = Math.max(
+    0,
+    accessModes.findIndex(([id]) => id === space?.chat_access)
+  );
+  const chosen = accessModes.findIndex(([id]) => id === modes[conversation]);
+  const currentMode = accessModes[chosen < 0 || chosen > maxMode ? Math.min(1, maxMode) : chosen]!;
+  const [cad, setCad] = useState<LocalDrawing>();
+  const cadOpen = !!cad && !!space?.drawings && active === 'Agent' && !webOpen;
+  useEffect(() => {
+    setCad(undefined);
+  }, [scope, space?.drawings]);
+  async function pickDrawing() {
+    if (!space?.drawings) return;
+    const current = generation.current;
+    pop(undefined);
+    problem('');
+    try {
+      const drawing = (await window.entry.run('localDrawing', { workspace: space.id })) as {
+        name: string;
+        source: string;
+      } | null;
+      if (!drawing || current !== generation.current) return;
+      const plan = readPlan(drawing.source);
+      showPreview();
+      setCad({ name: drawing.name, plan });
+    } catch {
+      if (current === generation.current)
+        problem('Couldn’t show this plan. Try an ASCII DXF under 12 MB or check the DWG converter.');
+    }
+  }
+  const canAdd = !!(space?.files && active === 'Agent');
+  const generation = useRef(0);
+  useEffect(() => {
+    generation.current++;
+    setFiles([]);
+    problem('');
+    setReading(false);
+    setWindows([]);
+    return () => {
+      generation.current++;
+    };
+  }, [scope, canAdd]);
+  async function addFiles(items: File[]) {
+    if (!canAdd || !items.length || reading) return;
+    const epoch = generation.current;
+    problem('');
+    setReading(true);
+    try {
+      const candidates = items.filter((f) => !f.webkitRelativePath?.split('/').some((n) => n.startsWith('.')));
+      if (
+        !candidates.length ||
+        files.length + candidates.length > 5 ||
+        candidates.some(
+          (f) =>
+            !f.size ||
+            f.name.startsWith('.') ||
+            !/\.(pdf|docx|xlsx|pptx|txt|md|tsv|csv|png|jpe?g|webp)$/i.test(f.name)
+        ) ||
+        candidates.reduce(
+          (sum, f) => sum + f.size,
+          files.reduce((sum, f) => sum + Math.floor((f.data.length * 3) / 4), 0)
+        ) > 5242880 ||
+        new Set([...files, ...candidates].map((f) => f.name)).size !== files.length + candidates.length
+      )
+        throw Error();
+      const added = await Promise.all(
+        candidates.map(
+          (f) =>
+            new Promise<{ name: string; data: string }>((ok, bad) => {
+              const reader = new FileReader();
+              reader.onload = () => ok({ name: f.name, data: String(reader.result).split(',')[1]! });
+              reader.onerror = bad;
+              reader.readAsDataURL(f);
+            })
+        )
+      );
+      if (generation.current === epoch) setFiles([...files, ...added]);
+    } catch {
+      if (generation.current === epoch)
+        problem('Choose up to 5 different PDF, Office, text or image files, 5 MB total.');
+    } finally {
+      if (generation.current === epoch) setReading(false);
+    }
+  }
+  async function capture(id?: string) {
+    if (!space || !canAdd) return;
+    const epoch = generation.current;
+    try {
+      if (!id) {
+        const list = (await window.entry.run('captureList', { workspace: space.id })) as typeof windows;
+        if (generation.current !== epoch) return;
+        if (!list.length) throw Error();
+        setWindows(list);
+        pop('capture');
+        return;
+      }
+      pop(undefined);
+      setWindows([]);
+      const image = (await window.entry.run('captureWindow', { workspace: space.id, id })) as string;
+      if (generation.current !== epoch || !image.startsWith('data:image/')) return;
+      const bytes = Uint8Array.from(atob(image.split(',')[1]!), (ch) => ch.charCodeAt(0));
+      await addFiles([new File([bytes], 'Window-' + Date.now() + '.png', { type: 'image/png' })]);
+    } catch {
+      if (generation.current === epoch) {
+        pop(undefined);
+        problem('No window available. Check screen recording permission.');
+      }
+    }
+  }
+  const buttons = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (popover !== 'capture') setWindows([]);
+    if (!popover) return;
+    function outside(event: PointerEvent) {
+      if (!buttons.current?.contains(event.target as Node)) pop(undefined);
+    }
+    function escape(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        pop(undefined);
+        composer.current?.focus();
+      }
+    }
+    document.addEventListener('pointerdown', outside, true);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', outside, true);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [popover]);
+  const [listError, setListError] = useState(false);
+  const chatTitle = history.find((r) => r.id === conversation)?.title || 'New chat';
+  const portrait = avatar || space?.agent_avatar || 'robot';
+  const workspaceId = space?.id;
+  const canChat = !!space?.agent;
+  const [historyVersion, setHistoryVersion] = useState(0);
+  useEffect(() => {
+    let live = true;
+    if (!workspaceId || !canChat) {
+      setHistory([]);
+      return;
+    }
+    void window.entry
+      .run('chats', { workspace: workspaceId })
+      .then((data) => {
+        if (live) {
+          setHistory((data as Result).rows);
+          setListError(false);
+        }
+      })
+      .catch(() => {
+        if (live) {
+          setHistory([]);
+          setListError(true);
+        }
+      });
+    return () => {
+      live = false;
+    };
+  }, [workspaceId, canChat, historyVersion, access]);
+  function resume(id: string, icon = '') {
+    if (busy === 'sending' || !space?.agent) return;
+    if (id === conversation && active === 'Agent') {
+      composer.current?.focus();
+      return;
+    }
+    epoch.current++;
+    setTools(false);
+    setQuery('');
+    setAvatar(icon);
+    setTab('Agent');
+    setRows([]);
+    setBusy(undefined);
+    setDraft('');
+    showPreview();
+    setConversation(id);
+    requestAnimationFrame(() => composer.current?.focus());
+  }
   const [draft, setDraft] = useState('');
   const list = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
@@ -409,6 +609,13 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
     setBusy(undefined);
     setDraft('');
     showPreview();
+    if (id !== space?.id) {
+      setHistory([]);
+      setAvatar('');
+      setQuery('');
+      setConversation(crypto.randomUUID());
+    }
+    setTools(false);
     setSelected(id);
     setTab(next);
   }
@@ -430,7 +637,9 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
         const granted = new Set(
           next.workspaces.flatMap((w) => available(w).map((t) => JSON.stringify([w.id, t])))
         );
-        for (const key of drafts.current.keys()) if (!granted.has(key)) drafts.current.delete(key);
+        const scopeGranted = (key: string) => granted.has(JSON.stringify(JSON.parse(key).slice(0, 2)));
+        for (const key of drafts.current.keys()) if (!scopeGranted(key)) drafts.current.delete(key);
+        setHistoryVersion((v) => v + 1);
         for (const id of editors.current.keys())
           if (!granted.has(JSON.stringify([id, 'Drafts']))) editors.current.delete(id);
         const nextSpace = next.workspaces.find((w) => w.id === space?.id);
@@ -446,7 +655,7 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
           return nextSpace && canReadRecord(nextSpace, current.doctype) ? current : undefined;
         });
         setAccount(next);
-        if (!granted.has(scope)) {
+        if (!scopeGranted(scope)) {
           showPreview();
           setRows([]);
           setDraft('');
@@ -462,13 +671,14 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
         (active === 'Connections'
           ? 'connections'
           : active === 'Orders'
-          ? 'orders'
-          : active === 'Memory'
-          ? 'lessons'
-          : 'messages');
+            ? 'orders'
+            : active === 'Memory'
+              ? 'lessons'
+              : 'messages');
       const result = (await window.entry.run(op, {
         workspace: space.id,
         ...(op === 'messages' || op === 'post' ? { visibility: active } : {}),
+        ...(active === 'Agent' ? { conversation, avatar: portrait } : {}),
         ...change?.args,
       })) as Result;
       if (epoch.current !== current) return;
@@ -494,7 +704,10 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
           );
       }
       if (change?.op === 'post') {
+        if (active === 'Agent') setHistoryVersion((v) => v + 1);
         drafts.current.delete(scope);
+        setFiles([]);
+        problem('');
         setDraft('');
         follow.current = true;
         composer.current?.focus();
@@ -502,6 +715,27 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
       setRows(result.rows);
     } catch {
       if (epoch.current !== current) return;
+      if (change?.op === 'post' && active === 'Agent' && space) {
+        try {
+          const fresh = (await window.entry.run('home')) as Home;
+          if (epoch.current !== current) return;
+          const verified = fresh.workspaces.find((s) => s.id === space.id);
+          if (
+            fresh.site_id === account.site_id &&
+            fresh.user === account.user &&
+            verified?.agent &&
+            accessKey(space) === accessKey(verified)
+          ) {
+            setAccount(fresh);
+            setError(
+              'The message wasn’t confirmed. Your draft is here. Check the file, access and available budget before retrying.'
+            );
+            return;
+          }
+        } catch {
+          /* A failed rights check must clear the view. */
+        }
+      }
       showPreview();
       drafts.current.clear();
       editors.current.clear();
@@ -521,6 +755,7 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
 
   useEffect(() => {
     follow.current = true;
+    pop(undefined);
     setDraft(drafts.current.get(scope) ?? '');
     if (space && active) void load();
     return () => {
@@ -531,13 +766,29 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
     const check = () => {
       if (!busy && document.visibilityState === 'visible') void load(undefined, true);
     };
+    let activeCheck = true,
+      checking = false;
+    const policyTimer = setInterval(async () => {
+      if (!account.version || busy || checking || document.visibilityState !== 'visible') return;
+      checking = true;
+      try {
+        const result = (await window.entry.run('access_version', {})) as Result;
+        if (activeCheck && result.rows[0]?.version !== account.version) check();
+      } catch {
+        if (activeCheck) check();
+      } finally {
+        checking = false;
+      }
+    }, 2500);
     const timer = setInterval(check, 30000);
     window.addEventListener('focus', check);
     return () => {
+      activeCheck = false;
+      clearInterval(policyTimer);
       clearInterval(timer);
       window.removeEventListener('focus', check);
     };
-  }, [scope, busy, access]);
+  }, [scope, busy, access, account.version]);
   const chat = active === 'Agent' || active === 'Private' || active === 'Team';
   useEffect(() => {
     if (chat && follow.current && list.current) list.current.scrollTop = list.current.scrollHeight;
@@ -547,7 +798,7 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
     <div
       className={[
         'shell',
-        preview || webOpen ? 'with-preview' : '',
+        preview || webOpen || cadOpen ? 'with-preview' : '',
         expanded ? 'expanded' : '',
         folded ? 'sidebar-folded' : '',
       ].join(' ')}
@@ -559,56 +810,80 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
             <PanelLeft />
           </button>
         </div>
-        <h2 title={account.name}>{account.name}</h2>
-        <small>Workspaces</small>
-        <nav aria-label="Workspaces">
-          {account.workspaces.map((w) => (
-            <React.Fragment key={w.id}>
-              <button
-                className="workspace"
-                title={w.name}
-                aria-current={w.id === space?.id}
-                disabled={busy === 'sending'}
-                onClick={() => select(w.id)}
-              >
-                <FolderClosed />
-                <span>{w.name}</span>
-              </button>
-              {w.id === space?.id && (
-                <div className="tabs" role="group" aria-label={w.name}>
-                  {options.map((t) => {
-                    const Icon = tabs[t].icon;
-                    return (
-                      <button
-                        key={t}
-                        aria-label={tabs[t].title}
-                        title={t === 'Agent' ? w.agent_name : undefined}
-                        aria-description={t === 'Agent' ? w.agent_name : undefined}
-                        aria-pressed={active === t}
-                        disabled={busy === 'sending'}
-                        onClick={() => select(w.id, t)}
-                      >
-                        {t === 'Agent' ? (
-                          <>
-                            <AgentAvatar avatar={w.agent_avatar} />
-                            <span>{w.agent_name || tabs[t].title}</span>
-                          </>
-                        ) : (
-                          <>
-                            <Icon />
-                            {tabs[t].title}
-                            {t === 'Inbox' && badge?.space === w.id && badge.count > 0 && (
-                              <small className="unread-count">{badge.count}</small>
-                            )}
-                          </>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </React.Fragment>
-          ))}
+        <nav aria-label="Conversations" className="conversation-list">
+          {account.workspaces.length > 1 ? (
+            <select
+              aria-label="Workspace"
+              value={space?.id}
+              disabled={busy === 'sending'}
+              onChange={(e) => select(e.target.value)}
+            >
+              {account.workspaces.map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.name}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <small>{account.name}</small>
+          )}
+          {space?.agent && (
+            <button disabled={busy === 'sending'} onClick={() => resume(crypto.randomUUID())}>
+              <SquarePen />
+              New chat
+            </button>
+          )}
+          {space &&
+            options
+              .filter((t) => t === 'Inbox' || t === 'Team' || t === 'Memory')
+              .map((t) => {
+                const Icon = tabs[t].icon;
+                return (
+                  <button
+                    key={t}
+                    disabled={busy === 'sending'}
+                    aria-label={tabs[t].title}
+                    aria-pressed={active === t}
+                    onClick={() => select(space.id, t)}
+                  >
+                    <Icon />
+                    {t === 'Memory' ? 'Memory' : tabs[t].title}
+                    {t === 'Inbox' && badge?.space === space.id && badge.count > 0 && (
+                      <small className="unread-count">{badge.count}</small>
+                    )}
+                  </button>
+                );
+              })}
+          {space?.agent && (
+            <>
+              <label>
+                <Search />
+                <input
+                  type="search"
+                  aria-label="Search chats"
+                  placeholder="Search chats"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                />
+              </label>
+              <small>Chats</small>
+              {listError && <button onClick={() => setHistoryVersion((v) => v + 1)}>Retry chat history</button>}
+              {history
+                .filter((r) => r.title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
+                .map((r) => (
+                  <button
+                    key={r.id}
+                    title={r.title}
+                    aria-current={active === 'Agent' && conversation === r.id}
+                    disabled={busy === 'sending'}
+                    onClick={() => resume(r.id, r.avatar)}
+                  >
+                    <AgentAvatar avatar={r.avatar} />
+                    <span>{r.title}</span>
+                  </button>
+                ))}
+            </>
+          )}
         </nav>
         <div className="account">
           <Appearance home={account} />
@@ -624,24 +899,63 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
               <PanelLeft />
             </button>
           )}
-          {active === 'Agent' && space && <AgentAvatar avatar={space.agent_avatar} />}
+          {active === 'Agent' && space && <AgentAvatar avatar={portrait} />}
           <div className="workspace-title" title={active === 'Agent' ? space?.agent_description : undefined}>
             <small>{[space?.name, space?.industry].filter(Boolean).join(' · ') || account.name}</small>
             <div className="view-title">
-              <h2>
-                {active === 'Agent' ? space?.agent_name || detail?.title : detail?.title ?? 'Your workspaces'}
-              </h2>
+              <h2>{active === 'Agent' ? chatTitle : (detail?.title ?? 'Your workspaces')}</h2>
               {active === 'Agent' && space?.model && <small title={space.model}>Model · {space.model}</small>}
             </div>
           </div>
+          {space &&
+            options.some((t) => ['Orders', 'Private', 'Drafts', 'Records', 'Connections'].includes(t)) && (
+              <div
+                className="conversation-tools"
+                onBlur={(e) => {
+                  if (!e.currentTarget.contains(e.relatedTarget)) setTools(false);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') setTools(false);
+                }}
+              >
+                <button
+                  title="Conversation tools"
+                  aria-label="Conversation tools"
+                  aria-expanded={tools}
+                  onClick={() => setTools(!tools)}
+                >
+                  <Ellipsis />
+                </button>
+                {tools && (
+                  <div>
+                    {options
+                      .filter((t) => ['Orders', 'Private', 'Drafts', 'Records', 'Connections'].includes(t))
+                      .map((t) => {
+                        const Icon = tabs[t].icon;
+                        return (
+                          <button
+                            key={t}
+                            disabled={busy === 'sending'}
+                            onClick={() => {
+                              setTools(false);
+                              select(space.id, t);
+                            }}
+                          >
+                            <Icon />
+                            {tabs[t].title}
+                          </button>
+                        );
+                      })}
+                  </div>
+                )}
+              </div>
+            )}
           {space?.browser && !preview && (
             <button
               title={webOpen ? 'Close work pane' : 'Open work pane'}
               aria-label={webOpen ? 'Close work pane' : 'Open work pane'}
               aria-pressed={webOpen}
-              onClick={() =>
-                webOpen ? closeWeb() : setWeb({ workspace: space.id, url: '', key: Date.now() })
-              }
+              onClick={() => (webOpen ? closeWeb() : setWeb({ workspace: space.id, url: '', key: Date.now() }))}
             >
               <PanelRight />
             </button>
@@ -682,7 +996,12 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
               {active === 'Drafts' ? (
                 <Drafts space={space} cache={editors.current} />
               ) : active === 'Inbox' ? (
-                <Inbox key={space.id} space={space} open={showPreview} observe={observeInbox} />
+                <Inbox
+                  key={JSON.stringify([space.id, account.version])}
+                  space={space}
+                  open={showPreview}
+                  observe={observeInbox}
+                />
               ) : active === 'Records' ? (
                 <Records
                   key={JSON.stringify(space.record_types)}
@@ -692,7 +1011,7 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
                 />
               ) : active === 'Connections' && rows.length ? (
                 <Connections
-                  key={accessKey(space)}
+                  key={JSON.stringify([accessKey(space), account.version])}
                   space={space}
                   rows={rows}
                   refresh={() => void load(undefined, true)}
@@ -710,16 +1029,25 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
               ) : !rows.length && busy !== 'sending' ? (
                 <div className="empty">
                   {active === 'Agent' ? (
-                    <AgentAvatar avatar={space.agent_avatar} />
+                    <div className="chat-faces" aria-label="Choose a chat icon">
+                      {['robot', 'cat', 'frog', 'sun', 'bear'].map((face) => (
+                        <button
+                          key={face}
+                          aria-label={'Use ' + face + ' icon'}
+                          aria-pressed={portrait === face}
+                          onClick={() => setAvatar(face)}
+                        >
+                          <AgentAvatar avatar={face} />
+                        </button>
+                      ))}
+                    </div>
                   ) : (
                     <i>
                       <detail.icon />
                     </i>
                   )}
                   <h2>{busy === 'loading' ? 'Loading…' : detail.empty}</h2>
-                  <p>
-                    {active === 'Agent' && space.agent_description ? space.agent_description : detail.hint}
-                  </p>
+                  <p>{active === 'Agent' && space.agent_description ? space.agent_description : detail.hint}</p>
                 </div>
               ) : (
                 rows.map((row, index) => {
@@ -728,7 +1056,7 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
                   return (
                     <div className={mine ? 'mine' : 'theirs'} key={row.creation + index}>
                       <small className={active === 'Agent' && row.author ? 'agent-author' : undefined}>
-                        {active === 'Agent' && row.author && <AgentAvatar avatar={space.agent_avatar} />}
+                        {active === 'Agent' && row.author && <AgentAvatar avatar={portrait} />}
                         {row.author || (mine ? 'You' : row.owner)} · {row.creation.slice(0, 16)}
                       </small>
                       {row.body && <div>{row.body}</div>}
@@ -747,23 +1075,86 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
                     {active === 'Agent'
                       ? 'Waiting for a reply…'
                       : active === 'Private'
-                      ? 'Saving…'
-                      : 'Sending…'}
+                        ? 'Saving…'
+                        : 'Sending…'}
                   </small>
                 </>
               )}
             </div>
             {chat && (
               <form
-                className="composer"
+                className="composer enterprise-compose"
                 onSubmit={(e) => {
                   e.preventDefault();
-                  if (!busy && draft.trim())
-                    void load({ op: 'post', args: { body: draft.trim(), request_id: crypto.randomUUID() } });
+                  if (!busy && !reading && (draft.trim() || files.length))
+                    void load({
+                      op: 'post',
+                      args: {
+                        body: draft.trim() || 'Explain the attached material.',
+                        request_id: crypto.randomUUID(),
+                        ...(active === 'Agent' ? { access_mode: currentMode[0] } : {}),
+                        ...(canAdd && files.length ? { files: JSON.stringify(files) } : {}),
+                      },
+                    });
                 }}
               >
-                <div>
+                <div
+                  onDragOver={(e) => e.preventDefault()}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    void addFiles(Array.from(e.dataTransfer.files));
+                  }}
+                >
+                  <input
+                    hidden
+                    type="file"
+                    multiple
+                    ref={filePicker}
+                    accept=".pdf,.docx,.xlsx,.pptx,.txt,.csv,.tsv,.md,.png,.jpg,.jpeg,.webp"
+                    onChange={(e) => {
+                      void addFiles(Array.from(e.target.files || []));
+                      e.target.value = '';
+                    }}
+                  />
+                  <input
+                    hidden
+                    type="file"
+                    multiple
+                    ref={(node) => {
+                      folderPicker.current = node;
+                      node?.setAttribute('webkitdirectory', '');
+                    }}
+                    onChange={(e) => {
+                      void addFiles(Array.from(e.target.files || []));
+                      e.target.value = '';
+                    }}
+                  />
+                  {canAdd && files.length > 0 && (
+                    <section className="file-chips">
+                      {files.map((f) => (
+                        <button
+                          type="button"
+                          key={f.name}
+                          aria-label={'Remove ' + f.name}
+                          disabled={!!busy}
+                          onClick={() => setFiles(files.filter((v) => v !== f))}
+                        >
+                          <Paperclip />
+                          <span>{f.name}</span>
+                          <ClosePanel />
+                        </button>
+                      ))}
+                      <p>Only a text excerpt goes to the assigned model. Check the original before acting.</p>
+                    </section>
+                  )}
+                  {fileProblem && <p role="alert">{fileProblem}</p>}
                   <textarea
+                    onPaste={(e) => {
+                      if (e.clipboardData.files.length) {
+                        e.preventDefault();
+                        void addFiles(Array.from(e.clipboardData.files));
+                      }
+                    }}
                     ref={composer}
                     maxLength={4000}
                     rows={1}
@@ -783,21 +1174,152 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
                       setDraft(e.target.value);
                     }}
                   />
-                  <button
-                    className="primary"
-                    aria-label={active === 'Private' ? 'Save note' : 'Send'}
-                    disabled={!draft.trim() || !!busy}
+                  <div
+                    className="compose-actions"
+                    ref={buttons}
+                    onBlur={(e) => {
+                      if (!e.currentTarget.contains(e.relatedTarget)) pop(undefined);
+                    }}
                   >
-                    <ArrowUp />
-                  </button>
+                    {active === 'Agent' && (
+                      <>
+                        <button
+                          type="button"
+                          aria-label="Add files and more"
+                          title="Add files and more"
+                          aria-expanded={popover === 'tools'}
+                          onClick={() => pop(popover === 'tools' ? undefined : 'tools')}
+                        >
+                          <Plus />
+                        </button>
+                        <button
+                          type="button"
+                          className="permissions"
+                          aria-label="Access"
+                          aria-expanded={popover === 'access'}
+                          onClick={() => pop(popover === 'access' ? undefined : 'access')}
+                        >
+                          {currentMode[0] === 'workspace' ? <Hand /> : <ShieldCheck />}
+                          {currentMode[1]}
+                          <ChevronDown />
+                        </button>
+                        {popover && (
+                          <section
+                            className="composer-menu"
+                            aria-label={popover === 'access' ? 'Permissions' : 'Add files and more'}
+                          >
+                            {popover === 'access' ? (
+                              <>
+                                <strong>Permissions</strong>
+                                {accessModes.map(([id, label], i) => (
+                                  <button
+                                    key={id}
+                                    role="menuitemradio"
+                                    aria-checked={id === currentMode[0]}
+                                    type="button"
+                                    disabled={i > maxMode || !!busy}
+                                    onClick={() => {
+                                      if (
+                                        id === 'full' &&
+                                        currentMode[0] !== 'full' &&
+                                        !window.confirm(
+                                          'Use full access within your company permissions for this chat?'
+                                        )
+                                      )
+                                        return;
+                                      setModes({ ...modes, [conversation]: id });
+                                      pop(undefined);
+                                      composer.current?.focus();
+                                    }}
+                                  >
+                                    {id === 'workspace' ? <Hand /> : <ShieldCheck />}
+                                    {label}
+                                    {id === currentMode[0] && <Check />}
+                                  </button>
+                                ))}
+                                <p>{space.name} · Your company sets the limit. ERP approvals still apply.</p>
+                              </>
+                            ) : popover === 'capture' ? (
+                              windows.map((w) => (
+                                <button type="button" key={w.id} onClick={() => void capture(w.id)}>
+                                  <img width="62" alt="" src={w.thumbnail} />
+                                  {w.name}
+                                </button>
+                              ))
+                            ) : (
+                              <>
+                                {space.drawings && (
+                                  <button type="button" onClick={() => void pickDrawing()}>
+                                    <DraftingCompass />
+                                    Open DWG or DXF
+                                  </button>
+                                )}
+                                {canAdd ? (
+                                  <>
+                                    <button
+                                      type="button"
+                                      disabled={reading || !!busy}
+                                      onClick={() => {
+                                        pop(undefined);
+                                        filePicker.current?.click();
+                                      }}
+                                    >
+                                      <Paperclip />
+                                      Add files
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={reading || !!busy}
+                                      onClick={() => {
+                                        pop(undefined);
+                                        folderPicker.current?.click();
+                                      }}
+                                    >
+                                      <FolderClosed />
+                                      Add folder
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={reading || !!busy}
+                                      onClick={() => void capture()}
+                                    >
+                                      <Monitor />
+                                      Capture window
+                                    </button>
+                                    <p>Up to 5 files · 5 MB total</p>
+                                  </>
+                                ) : (
+                                  <p>File uploads are off for this workspace.</p>
+                                )}
+                                {space.records && (
+                                  <button type="button" onClick={() => select(space.id, 'Records')}>
+                                    <Files />
+                                    Find a record
+                                  </button>
+                                )}
+                              </>
+                            )}
+                          </section>
+                        )}
+                      </>
+                    )}
+                    <span className="composer-gap" />
+                    <button
+                      className="primary"
+                      aria-label={active === 'Private' ? 'Save note' : 'Send'}
+                      disabled={(!draft.trim() && !files.length) || !!busy || reading}
+                    >
+                      <ArrowUp />
+                    </button>
+                  </div>
                 </div>
                 <small id="audience">
                   {active === 'Team' ? <UsersRound /> : <LockKeyhole />}
                   {active === 'Team'
                     ? 'Shared with ' + space.name
                     : active === 'Agent'
-                    ? 'Private chat with ' + (space.agent_name || 'your agent')
-                    : 'Private to you'}
+                      ? 'Private chat · ' + space.name
+                      : 'Private to you'}
                 </small>
               </form>
             )}
@@ -807,9 +1329,7 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
             <i>
               <Building2 />
             </i>
-            <h2>
-              {error ? 'Check your access' : space ? 'No tools assigned' : 'No workspaces assigned yet'}
-            </h2>
+            <h2>{error ? 'Check your access' : space ? 'No tools assigned' : 'No workspaces assigned yet'}</h2>
             <p>
               {error ||
                 (space
@@ -847,7 +1367,8 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
           {browserSpace && <Browser key={web.key} space={browserSpace} />}
         </section>
       )}
-      {!webOpen && preview && space && (
+      {cadOpen && cad && <CadPane key={cad.name} drawing={cad} close={() => setCad(undefined)} />}
+      {!cadOpen && !webOpen && preview && space && (
         <DocumentPane
           key={JSON.stringify([scope, preview, space.documents, space.orders, space.record_types])}
           space={space}

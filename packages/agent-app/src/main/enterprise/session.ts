@@ -19,11 +19,15 @@ export type Space = {
   browser: boolean;
   browser_hosts: string[];
   browser_home?: string;
+  files?: boolean;
+  chat_access?: string;
+  whatsapp?: boolean;
   gmail: boolean;
   drive: boolean;
   documents: boolean;
   records: boolean;
   record_types: string[];
+  resident_limit?: number;
   industry: string;
   agent: boolean;
   agent_name: string;
@@ -31,7 +35,7 @@ export type Space = {
   reviewer: boolean;
   model: string;
 };
-export type Home = { site_id: string; user: string; name: string; workspaces: Space[] };
+export type Home = { version?: string; site_id: string; user: string; name: string; workspaces: Space[] };
 export type Result = { revoked?: boolean; site_id: string; rows: Record<string, string>[] };
 export type Operation =
   | 'listDrafts'
@@ -47,6 +51,9 @@ export type Operation =
   | 'annotate'
   | 'deleteAnnotation'
   | 'home'
+  | 'cad_versions'
+  | 'access_version'
+  | 'chats'
   | 'messages'
   | 'post'
   | 'orders'
@@ -61,6 +68,7 @@ export type Operation =
   | 'document'
   | 'prepare'
   | 'record'
+  | 'update_record'
   | 'records';
 type Target = { origin: string; id: string; client: string; mcp: boolean };
 type Credentials = Target & { token: string; refresh?: string };
@@ -87,8 +95,7 @@ export function siteOrigin(site: string) {
   const value = string(site, 512).trim();
   if (/[\\?#\s@]/.test(value) || !/^(?:https?:\/\/)?[^/]+\/?$/i.test(value)) throw invalid();
   const url = new URL(value.includes('://') ? value : 'https://' + value);
-  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && url.hostname === '127.0.0.1'))
-    throw invalid();
+  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && url.hostname === '127.0.0.1')) throw invalid();
   return url.origin;
 }
 export function needsEntry(mode: string | null, existing: boolean) {
@@ -287,6 +294,9 @@ export class ManagedSession {
         'annotations',
         'deleteAnnotation',
         'messages',
+        'cad_versions',
+        'access_version',
+        'chats',
         'post',
         'orders',
         'order',
@@ -301,14 +311,26 @@ export class ManagedSession {
         'prepare',
         'record',
         'records',
+        'update_record',
       ].includes(method)
     )
       throw invalid();
     const fields: Record<string, string> = {};
-    if (method !== 'home') fields.workspace = string(args.workspace);
+    if (method !== 'home' && method !== 'access_version') fields.workspace = string(args.workspace);
     if (method === 'post' || method === 'messages') {
       if (!['Private', 'Team', 'Agent'].includes(args.visibility)) throw invalid();
       fields.visibility = args.visibility;
+      if (args.conversation || args.avatar) {
+        if (
+          args.visibility !== 'Agent' ||
+          !/^(legacy|[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12})$/.test(
+            args.conversation
+          )
+        )
+          throw invalid();
+        fields.conversation = args.conversation;
+        if (method === 'post' && args.avatar) fields.avatar = string(args.avatar, 20);
+      }
     }
     if (method === 'mark') {
       fields.item = string(args.item, 128);
@@ -348,9 +370,17 @@ export class ManagedSession {
       }
     }
     if (method === 'post') fields.body = string(args.body, 4000);
+    if (method === 'post' && args.visibility === 'Agent') {
+      if (args.files) fields.files = string(args.files, 7100000);
+      if (args.access_mode) fields.access_mode = string(args.access_mode, 16);
+    }
     if (method === 'post' && args.request_id) fields.request_id = string(args.request_id, 100);
     if (['connect', 'disconnect', 'search'].includes(method)) {
-      if (!['gmail', 'drive', 'github', 'autodesk'].includes(args.service)) throw invalid();
+      if (
+        !(method === 'search' && args.service === 'whatsapp') &&
+        !['gmail', 'drive', 'github', 'autodesk'].includes(args.service)
+      )
+        throw invalid();
       fields.service = args.service;
     }
     if (['annotations', 'annotate', 'deleteAnnotation'].includes(method))
@@ -374,6 +404,14 @@ export class ManagedSession {
       if (!['preview', 'pdf', 'xlsx', 'docx', 'pptx', 'slides', 'word_preview'].includes(args.format))
         throw invalid();
       fields.format = args.format;
+    }
+    if (method === 'cad_versions') fields.item = string(args.item, 200);
+    if (method === 'update_record') {
+      if (!a.mcp) throw invalid();
+      fields.doctype = string(args.doctype, 100);
+      fields.record = string(args.record, 140);
+      fields.base = string(args.base, 64);
+      fields.edits = string(args.edits, 16000);
     }
     if (method === 'records' || method === 'record') {
       fields.doctype = string(args.doctype, 100);
@@ -414,6 +452,7 @@ export class ManagedSession {
       if (!Array.isArray(v.workspaces)) throw invalid();
       return {
         site_id: a.id,
+        version: typeof v.version === 'string' ? v.version : undefined,
         user: string(v.user),
         name: string(v.name ?? a.origin),
         workspaces: v.workspaces.map((row) => {
@@ -432,12 +471,16 @@ export class ManagedSession {
             browser: w.browser === true,
             browser_hosts: Array.isArray(w.browser_hosts) ? w.browser_hosts.map((h) => string(h, 255)) : [],
             browser_home: w.browser_home ? string(w.browser_home, 512) : undefined,
+            files: a.mcp && w.files === true,
+            chat_access: typeof w.chat_access === 'string' ? w.chat_access : 'workspace',
+            whatsapp: w.whatsapp === true,
             gmail: w.gmail === true,
             drive: w.drive === true,
             private: w.private === true,
             team: w.team === true,
             orders: w.orders === true,
             documents: w.documents === true && w.orders === true,
+            resident_limit: typeof w.resident_limit === 'number' ? w.resident_limit : 0,
             records: w.records === true,
             record_types: Array.isArray(w.record_types) ? w.record_types.map((x) => string(x, 100)) : [],
             agent: w.agent === true,
@@ -458,8 +501,8 @@ export class ManagedSession {
         fields.service === 'github'
           ? 'https://github.com/login/oauth/authorize'
           : fields.service === 'autodesk'
-          ? 'https://developer.api.autodesk.com/authentication/v2/authorize'
-          : 'https://accounts.google.com/o/oauth2/v2/auth';
+            ? 'https://developer.api.autodesk.com/authentication/v2/authorize'
+            : 'https://accounts.google.com/o/oauth2/v2/auth';
       const callback = ['github', 'autodesk'].includes(fields.service) ? 'providers' : 'google';
       if (
         endpoint.searchParams.getAll('redirect_uri').length !== 1 ||
@@ -474,63 +517,90 @@ export class ManagedSession {
     }
     if (!Array.isArray(v.rows)) throw invalid();
     const keys =
-      method === 'attachments'
-        ? ['id', 'title', 'updated', 'size']
-        : method === 'drawing'
-        ? ['id', 'title', 'data', 'version', 'geometry']
-        : method === 'inbox' || method === 'mark'
-        ? ['id', 'title', 'detail', 'creation', 'read', 'source', 'record_id', 'record_type']
-        : method === 'exportDraft'
-        ? ['data', 'filename']
-        : ['listDrafts', 'loadDraft', 'saveDraft', 'draftHistory'].includes(method)
-        ? ['id', 'base', 'kind', 'title', 'recipient', 'body', 'remarks', 'updated']
-        : ['annotations', 'annotate', 'deleteAnnotation'].includes(method)
-        ? ['id', 'anchor', 'body', 'format', 'creation']
-        : method === 'document' && fields.format !== 'preview'
-        ? ['data', 'filename']
-        : method === 'document' || method === 'record'
-        ? [
-            'title',
-            'subtitle',
-            'kind',
-            'status',
-            'columns',
-            'values',
-            'footer',
-            'updated',
-            'grand_total',
-            'company',
-            'project',
-            'transaction_date',
-            'currency',
-            'order_status',
-            'source_id',
-            'source_type',
-            'supplier',
-          ]
-        : method === 'records'
-        ? ['name', 'title', 'status', 'updated']
-        : method === 'prepare'
-        ? ['document_id', 'document_title']
-        : method === 'search'
-        ? ['title', 'detail', 'url']
-        : method === 'connections'
-        ? ['service', 'connected']
-        : method === 'orders' || method === 'order'
-        ? ['name', 'status', 'transaction_date', 'supplier', 'currency', 'grand_total', 'project']
-        : ['lessons', 'review', 'propose'].includes(method)
-        ? ['id', 'title', 'body', 'reason', 'status', 'base', 'previous', 'owner', 'publication']
-        : [
-            'owner',
-            'body',
-            'creation',
-            'author',
-            'document_title',
-            'document_id',
-            'document_format',
-            'record_type',
-            'record_id',
-          ];
+      method === 'cad_versions'
+        ? ['title', 'version', 'updated', 'image', 'current']
+        : method === 'access_version'
+          ? ['version']
+          : method === 'chats'
+            ? ['id', 'title', 'avatar', 'updated']
+            : method === 'attachments'
+              ? ['id', 'title', 'updated', 'size']
+              : method === 'drawing'
+                ? ['id', 'title', 'data', 'version', 'geometry']
+                : method === 'inbox' || method === 'mark'
+                  ? ['id', 'title', 'detail', 'creation', 'read', 'source', 'record_id', 'record_type']
+                  : method === 'exportDraft'
+                    ? ['data', 'filename']
+                    : ['listDrafts', 'loadDraft', 'saveDraft', 'draftHistory'].includes(method)
+                      ? ['id', 'base', 'kind', 'title', 'recipient', 'body', 'remarks', 'updated']
+                      : ['annotations', 'annotate', 'deleteAnnotation'].includes(method)
+                        ? ['id', 'anchor', 'body', 'format', 'creation']
+                        : method === 'document' && fields.format !== 'preview'
+                          ? ['data', 'filename']
+                          : method === 'update_record'
+                            ? ['outcome', 'notice', 'updated']
+                            : method === 'document' || method === 'record'
+                              ? [
+                                  'title',
+                                  'subtitle',
+                                  'kind',
+                                  'status',
+                                  'editor',
+                                  'columns',
+                                  'values',
+                                  'footer',
+                                  'updated',
+                                  'grand_total',
+                                  'company',
+                                  'project',
+                                  'transaction_date',
+                                  'currency',
+                                  'order_status',
+                                  'source_id',
+                                  'source_type',
+                                  'supplier',
+                                ]
+                              : method === 'records'
+                                ? ['name', 'title', 'status', 'updated']
+                                : method === 'prepare'
+                                  ? ['document_id', 'document_title']
+                                  : method === 'search'
+                                    ? ['title', 'detail', 'url']
+                                    : method === 'connections'
+                                      ? ['service', 'connected']
+                                      : method === 'orders' || method === 'order'
+                                        ? [
+                                            'name',
+                                            'status',
+                                            'transaction_date',
+                                            'supplier',
+                                            'currency',
+                                            'grand_total',
+                                            'project',
+                                          ]
+                                        : ['lessons', 'review', 'propose'].includes(method)
+                                          ? [
+                                              'id',
+                                              'title',
+                                              'body',
+                                              'reason',
+                                              'status',
+                                              'base',
+                                              'previous',
+                                              'owner',
+                                              'publication',
+                                            ]
+                                          : [
+                                              'owner',
+                                              'body',
+                                              'creation',
+                                              'author',
+                                              'document_title',
+                                              'document_id',
+                                              'document_format',
+                                              'record_type',
+                                              'record_id',
+                                            ];
     return {
       site_id: a.id,
       rows: v.rows.map((row) =>
@@ -543,13 +613,13 @@ export class ManagedSession {
                   record(row)[k],
                   k === 'data'
                     ? 12 * 1024 * 1024
-                    : k === 'values'
-                    ? 1_500_000
-                    : k === 'geometry'
-                    ? 200000
-                    : k === 'body'
-                    ? 50000
-                    : 16000
+                    : k === 'values' || k === 'editor' || k === 'image'
+                      ? 1_500_000
+                      : k === 'geometry'
+                        ? 200000
+                        : k === 'body'
+                          ? 50000
+                          : 16000
                 ),
           ])
         )

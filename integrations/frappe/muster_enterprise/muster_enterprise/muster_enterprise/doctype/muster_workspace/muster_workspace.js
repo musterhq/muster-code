@@ -33,15 +33,54 @@ frappe.ui.form.on("Muster Workspace", {
       $("<strong>").text(__("Records people can open")).appendTo(list);
       $('<p class="text-muted">').text(__("ERP permissions still apply. Choose Daily brief with tasks, issues or orders to show pending work.")).appendTo(list);
       const grid=$("<div>").css({display:"grid",gap:"6px",gridTemplateColumns:"repeat(auto-fit,minmax(185px,1fr))"}).appendTo(list);
+      let policy, guidance;
+      try { guidance=JSON.parse(frm.doc.edit_guidance || "{}"); } catch { guidance={}; }
+      try { policy=JSON.parse(frm.doc.native_edits || "{}"); } catch { policy={}; }
+      function persist(){
+        frm.set_value("native_edits", JSON.stringify(policy));
+        frm.set_value("edit_guidance", JSON.stringify(guidance));
+      }
       const selected=new Set((frm.doc.record_kinds||"").split("\n").filter(Boolean));
       for(const type of types){
         const label=$("<label>").css({display:"flex",alignItems:"center",gap:"8px",cursor:"pointer",fontSize:"13px"}).appendTo(grid);
         $('<input type="checkbox">').prop("checked",selected.has(type)).on("change",function(){
-          if(this.checked)selected.add(type);else selected.delete(type);
+          if(this.checked) selected.add(type);
+          else {selected.delete(type); delete policy[type]; delete guidance[type]; persist();}
           frm.set_value("record_kinds",[...selected].join("\n"));
+          render();
         }).appendTo(label);
         $("<span>").text(__(type)).appendTo(label);
       }
+      if(!selected.size)return;
+      const section=$("<details>").css("margin-top","14px").appendTo(list);
+      $("<summary>").text(__("Allow edits to native records")).css("cursor","pointer").appendTo(section);
+      $('<p class="text-muted">').text(__("Choose only fields whose rules run on the server. Imported records, active workflows and forms with browser scripts stay read-only.")).appendTo(section);
+      const select=$("<select>").attr("aria-label",__("Record to configure")).addClass("form-control").appendTo(section);
+      $("<option>").text(__("Select a record type")).val("").appendTo(select);
+      for(const type of types)if(selected.has(type)&&type!=="Daily brief")$("<option>").text(__(type)).val(type).appendTo(select);
+      const fields=$("<div>").css({display:"grid",gap:"7px",marginTop:"10px"}).appendTo(section);
+      select.on("change",async function(){
+        const type=select.val();
+        fields.empty();
+        if(!type)return;
+        const {message:items}=await frappe.call("muster_enterprise.api.edit_choices",{doctype:type});
+        if(select.val()!==type||!fields[0].isConnected)return;
+        if(!items?.length)fields.text(__("Read only. No eligible fields with a verified source system."));
+        if (items?.length) {
+          const message=$("<label>").text(__("Tip if a save is rejected")).appendTo(fields);
+          $("<input>").addClass("form-control").attr({maxlength:240,placeholder:__("Explain what the employee should check")})
+            .val(guidance[type]||"").on("change", function(){guidance[type]=this.value.trim();persist();}).appendTo(message);
+        }
+        for(const {key,label} of items){
+          const line=$("<label>").css({display:"flex",alignItems:"center",gap:"8px"}).appendTo(fields);
+          $('<input type="checkbox">').prop("checked",policy[type]?.includes(key)||false).on("change",function(){
+            const keys=new Set(policy[type]||[]);
+            if(this.checked)keys.add(key);else keys.delete(key);
+            policy[type]=[...keys];persist();
+          }).appendTo(line);
+          $("<span>").text(label).appendTo(line);
+        }
+      });
     };
     frm.render_muster_choices=render;
     render();

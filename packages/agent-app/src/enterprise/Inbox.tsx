@@ -61,6 +61,7 @@ export function Inbox({
   const visible = unread ? rows.filter((r) => r.read !== '1') : rows;
   return (
     <div className="inbox-list">
+      <SourceFeed space={space} />
       <div className="inbox-toolbar">
         <button aria-pressed={!unread} onClick={() => setUnread(false)}>
           All
@@ -118,5 +119,109 @@ export function Inbox({
         ))
       )}
     </div>
+  );
+}
+
+const outside = {
+  gmail: ['Gmail', 'in:inbox'],
+  whatsapp: ['WhatsApp', '*'],
+  autodesk: ['AutoCAD', '.dwg'],
+} as const;
+type Channel = keyof typeof outside;
+function SourceFeed({ space }: { space: Space }) {
+  const [selected, select] = useState<Channel>();
+  const [items, show] = useState<Item[]>();
+  const [notice, note] = useState('');
+  const choices = (Object.keys(outside) as Channel[]).filter((k) => space[k]);
+  useEffect(() => {
+    let live = true,
+      pending = false;
+    show(undefined);
+    note('');
+    if (!selected || !space[selected]) return;
+    const service = selected;
+    async function load() {
+      if (pending || document.visibilityState !== 'visible') return;
+      pending = true;
+      try {
+        const result = (await window.entry.run('search', {
+          workspace: space.id,
+          service,
+          query: outside[service][1],
+        })) as Result;
+        if (live) {
+          show(result.rows);
+          note('');
+        }
+      } catch {
+        if (live) {
+          show(undefined);
+          note('Check your account in My connections and try again.');
+        }
+      } finally {
+        pending = false;
+      }
+    }
+    void load();
+    const timer = setInterval(load, 30000);
+    window.addEventListener('focus', load);
+    return () => {
+      live = false;
+      clearInterval(timer);
+      window.removeEventListener('focus', load);
+    };
+  }, [selected, space.id]);
+  if (!choices.length) return null;
+  async function open(row: Item) {
+    if (!row.url || selected === 'whatsapp') return;
+    try {
+      const target = await window.entry.run('source', { url: row.url });
+      if (typeof target !== 'string' || !space.browser || !space.browser_hosts.includes(new URL(target).host))
+        throw Error();
+      window.dispatchEvent(
+        new CustomEvent('muster:work-link', { detail: { url: target, workspace: space.id } })
+      );
+    } catch {
+      note('Your organisation hasn’t enabled this website in the work pane.');
+    }
+  }
+  return (
+    <section className="source-feed">
+      <div>
+        {choices.map((source) => (
+          <button
+            key={source}
+            aria-pressed={selected === source}
+            onClick={() => {
+              show(undefined);
+              select(selected === source ? undefined : source);
+            }}
+          >
+            {outside[source][0]}
+          </button>
+        ))}
+      </div>
+      {selected && (
+        <>
+          <small>
+            {notice ||
+              (items
+                ? items.length
+                  ? 'Recent results · Read only'
+                  : 'No matching updates'
+                : 'Checking for updates…')}
+          </small>
+          {items?.map((r, i) => (
+            <button key={i} type="button" className="inbox-open" disabled={!r.url} onClick={() => void open(r)}>
+              <span>
+                {r.title}
+                <small>{r.detail}</small>
+              </span>
+              {r.url && <ExternalLink />}
+            </button>
+          ))}
+        </>
+      )}
+    </section>
   );
 }

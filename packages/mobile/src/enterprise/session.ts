@@ -8,10 +8,24 @@ const redirect = 'muster://enterprise/callback';
 const oauth = '/api/method/frappe.integrations.oauth2.';
 const api = '/api/method/muster_enterprise.api.';
 const nonce = () => toBase64Url(getRandomBytes(32));
+export type Resident = {
+  id: string;
+  name: string;
+  avatar: string;
+  task: string;
+  paused: boolean;
+  updated: string;
+};
 export type Space = {
+  resident_limit: number;
+  resident_remaining: number;
+  residents: Resident[];
   id: string;
   name: string;
   industry: string;
+  files?: boolean;
+  chat_access?: string;
+  whatsapp?: boolean;
   gmail: boolean;
   drive: boolean;
   github: boolean;
@@ -34,8 +48,8 @@ export type Space = {
   learning: boolean;
   reviewer: boolean;
 };
-export type Home = {preferencesKey: string; user: string; name: string; workspaces: Space[]};
-export const services = ['gmail', 'drive', 'github', 'autodesk'] as const;
+export type Home = {version?: string; preferencesKey: string; user: string; name: string; workspaces: Space[]};
+export const services = ['whatsapp', 'gmail', 'drive', 'github', 'autodesk'] as const;
 export type Service = (typeof services)[number];
 const google = {authorize: 'https://accounts.google.com/o/oauth2/v2/auth', callback: 'google'};
 const providers = {
@@ -59,8 +73,19 @@ export type Tab =
   | 'Agent'
   | 'Memory';
 export type Row = Record<string, string>;
-type Grant = {origin: string; site: string; client: string; token: string; refresh?: string; user?: string};
+type Grant = {
+  origin: string;
+  mcp: boolean;
+  site: string;
+  client: string;
+  token: string;
+  refresh?: string;
+  user?: string;
+};
 type Action =
+  | 'residentTurns'
+  | 'residentSend'
+  | 'chats'
   | 'inbox'
   | 'mark'
   | 'listDrafts'
@@ -103,7 +128,7 @@ function address(site: string) {
 // The service caps exports at 9 MiB before base64 encoding.
 const exportLimit = 12 * 1024 * 1024;
 // Native Expo fetch enforces redirect:error on both platforms. Never attach Desk cookies.
-async function request(url: string, fields?: Row, token?: string) {
+async function request(url: string, fields?: Row, token?: string, rpc?: object) {
   const exporting =
     (url.endsWith(api + 'document') && fields?.format !== 'preview') ||
     url.endsWith(api + 'exportDraft') ||
@@ -111,7 +136,11 @@ async function request(url: string, fields?: Row, token?: string) {
   const controller = new AbortController(),
     timer = setTimeout(
       () => controller.abort(),
-      exporting || (url.endsWith(api + 'post') && fields?.visibility === 'Agent') ? 70000 : 20000,
+      exporting ||
+        url.endsWith(api + 'residentSend') ||
+        (url.endsWith(api + 'post') && fields?.visibility === 'Agent')
+        ? 70000
+        : 20000,
     );
   try {
     const res = await fetch(url, {
@@ -120,9 +149,17 @@ async function request(url: string, fields?: Row, token?: string) {
       redirect: 'error',
       signal: controller.signal,
       headers: token
-        ? {Authorization: 'Bearer ' + token, 'Content-Type': 'application/json'}
+        ? {
+            Authorization: 'Bearer ' + token,
+            'Content-Type': 'application/json',
+            ...(rpc ? {Accept: 'application/json', 'MCP-Protocol-Version': '2025-11-25'} : {}),
+          }
         : {'Content-Type': 'application/x-www-form-urlencoded'},
-      body: fields ? (token ? JSON.stringify(fields) : new URLSearchParams(fields).toString()) : undefined,
+      body: fields
+        ? token
+          ? JSON.stringify(rpc ?? fields)
+          : new URLSearchParams(fields).toString()
+        : undefined,
     });
     if (!res.ok || res.redirected) throw invalid();
     const text = await res.text();
@@ -214,6 +251,7 @@ export class EnterpriseSession {
     const grant = {
       origin,
       client,
+      mcp: discovery.mcp === true,
       site: id,
       token: field(credentials.access_token, 8192),
       refresh: optional(credentials.refresh_token),
@@ -232,11 +270,16 @@ export class EnterpriseSession {
   }
   private async call(
     method:
+      | 'createResident'
+      | 'changeResident'
       | Action
       | 'exportDraft'
       | 'drawing'
       | 'document'
+      | 'update_record'
       | 'record'
+      | 'cad_versions'
+      | 'access_version'
       | 'home'
       | 'search'
       | 'connect'
@@ -245,13 +288,47 @@ export class EnterpriseSession {
   ) {
     const grant = this.grant;
     if (!grant) throw invalid();
-    const data = record((await request(grant.origin + api + method, args, grant.token)).message);
+    if (method === 'update_record' && !grant.mcp) throw invalid();
+    let data: Record<string, unknown>;
+    if (
+      grant.mcp &&
+      [
+        'cad_versions',
+        'records',
+        'record',
+        'update_record',
+        'search',
+        'connections',
+        'post',
+        'messages',
+        'chats',
+      ].includes(method)
+    ) {
+      const id = nonce();
+      const envelope = await request(grant.origin + '/api/v2/mcp', args, grant.token, {
+        jsonrpc: '2.0',
+        id,
+        method: 'tools/call',
+        params: {name: 'call_method', arguments: {method: 'muster_enterprise.api.' + method, args}},
+      });
+      if (envelope.id !== id || envelope.error) throw invalid();
+      const result = record(envelope.result);
+      if (result.isError) throw invalid();
+      data = record(record(result.structuredContent).result);
+    } else {
+      data = record((await request(grant.origin + api + method, args, grant.token)).message);
+    }
     if (this.grant !== grant || data.site_id !== grant.site) throw invalid();
     return data;
   }
-  async home(): Promise<Home> {
+  async accessVersion() {
+    const data = await this.call('access_version', {});
+    if (!Array.isArray(data.rows)) throw invalid();
+    return field(record(data.rows[0]).version);
+  }
+  async home(method: 'home' | 'createResident' | 'changeResident' = 'home', args: Row = {}): Promise<Home> {
     const grant = this.grant;
-    const data = await this.call('home', {});
+    const data = await this.call(method, args);
     const user = field(data.user);
     if (
       !grant ||
@@ -262,6 +339,7 @@ export class EnterpriseSession {
       throw invalid();
     grant.user = user;
     return {
+      version: optional(data.version),
       preferencesKey:
         'muster.enterprise.compact.' +
         toBase64Url(sha256(new TextEncoder().encode(JSON.stringify([grant.origin, grant.site, user])))),
@@ -269,10 +347,32 @@ export class EnterpriseSession {
       name: optional(data.name) || grant.origin,
       workspaces: data.workspaces.map((value) => {
         const w = record(value);
+        const count = (v: unknown) => (typeof v === 'number' && Number.isSafeInteger(v) && v > 0 ? v : 0);
+        const limit = count(w.resident_limit);
+        const residents =
+          limit && Array.isArray(w.residents)
+            ? w.residents.map((item) => {
+                const r = record(item);
+                return {
+                  id: field(r.id),
+                  name: field(r.name),
+                  task: optional(r.task),
+                  avatar: optional(r.avatar) || 'robot',
+                  paused: r.paused === true,
+                  updated: optional(r.updated),
+                };
+              })
+            : [];
         return {
           id: field(w.id),
+          resident_limit: limit,
+          resident_remaining: Math.min(limit, count(w.resident_remaining)),
+          residents,
           name: field(w.name),
           industry: optional(w.industry),
+          files: grant.mcp && w.files === true,
+          chat_access: typeof w.chat_access === 'string' ? w.chat_access : 'workspace',
+          whatsapp: w.whatsapp === true,
           gmail: w.gmail === true,
           drive: w.drive === true,
           github: w.github === true,
@@ -300,6 +400,7 @@ export class EnterpriseSession {
     };
   }
   async consent(workspace: string, service: Service) {
+    if (service === 'whatsapp') throw invalid();
     const grant = this.grant;
     const data = await this.call('connect', {workspace, service});
     const raw = field(data.url, 8192);
@@ -334,6 +435,34 @@ export class EnterpriseSession {
       };
     });
   }
+  async versions(workspace: string, url: string): Promise<Row[]> {
+    const item = new URL(source('autodesk', url)).searchParams.get('entityId');
+    if (!item) throw invalid();
+    const result = await this.call('cad_versions', {workspace, item});
+    if (!Array.isArray(result.rows) || result.rows.length > 20) throw invalid();
+    return result.rows.map((v) => {
+      const r = record(v);
+      return {
+        version: field(r.version),
+        title: optional(r.title),
+        updated: optional(r.updated),
+        current: optional(r.current),
+        image: r.image ? field(r.image, 700000) : '',
+      };
+    });
+  }
+  async updateRecord(workspace: string, doctype: string, id: string, base: string, changes: Row) {
+    const data = await this.call('update_record', {
+      workspace,
+      doctype,
+      record: id,
+      base,
+      edits: JSON.stringify(changes),
+    });
+    if (!Array.isArray(data.rows) || data.rows.length !== 1) throw invalid();
+    const result = record(data.rows[0]);
+    return {saved: result.outcome === 'saved', notice: field(result.notice)};
+  }
   async preview(workspace: string, id: string, doctype?: string) {
     const data = doctype
       ? await this.call('record', {workspace, record: id, doctype})
@@ -365,6 +494,7 @@ export class EnterpriseSession {
       subtitle: optional(row.subtitle),
       status: optional(row.status),
       updated: optional(row.updated),
+      editor: doctype && row.editor ? field(row.editor, 1500000) : undefined,
       footer: optional(row.footer),
       columns: columns as string[],
       values: values as string[][],
@@ -412,6 +542,15 @@ export class EnterpriseSession {
     if (!Array.isArray(data.rows)) throw invalid();
     return data.rows.map((value): Row => {
       const row = record(value);
+      if (method === 'chats') {
+        const id = field(row.id);
+        if (
+          id !== 'legacy' &&
+          !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)
+        )
+          throw invalid();
+        return {id, title: field(row.title), updated: optional(row.updated), avatar: optional(row.avatar)};
+      }
       if (method === 'inbox' || method === 'mark') {
         if (row.read !== '1' && row.read !== '0') throw invalid();
         return {
@@ -469,7 +608,10 @@ export class EnterpriseSession {
                 ? ['name', 'transaction_date', 'status', 'supplier', 'currency', 'grand_total', 'project']
                 : method === 'orders'
                   ? ['name', 'transaction_date', 'status']
-                  : method === 'messages' || method === 'post'
+                  : method === 'messages' ||
+                      method === 'post' ||
+                      method === 'residentTurns' ||
+                      method === 'residentSend'
                     ? [
                         'owner',
                         'author',
@@ -489,6 +631,7 @@ export class EnterpriseSession {
 
 // Frappe supplies canonical source links. Do not send arbitrary redirects to the browser.
 function source(service: Service, raw: string) {
+  if (service === 'whatsapp') return '';
   if (service === 'github') {
     return /^https:\/\/github\.com\/[a-zA-Z0-9][a-zA-Z0-9-]{0,38}\/(?!\.{1,2}\/)[a-zA-Z0-9._-]{1,100}\/(?:issues|pull)\/[1-9]\d*$/.test(
       raw,

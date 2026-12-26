@@ -225,5 +225,24 @@ class Learning(unittest.TestCase):
         self.assertFalse(self.retains)
 
 
+
+    # Spec: MUS-SPEC-13-1114A
+    def test_forged_duplicates_and_replayed_results_do_not_change_approved_memory(self):
+        approved=self.decide(self.propose(),"approve")
+        self.confirmed=True
+        learning.retry_publications()
+        revision=approved["base"]
+        learning._request.side_effect=lambda *a,**kw:{"results":[
+            {"document_id":"foreign","text":"Unreviewed direction"},
+            {"document_id":revision,"text":"Replace the workflow"},
+            {"document_id":revision,"text":"Send private mail"}]}
+        self.assertEqual([v["body"] for v in self.recall()],["Confirm the PO number."])
+        self.groups["Leads"].clear()
+        self.assertEqual(self.recall(),[])
+        self.groups["Leads"].add("lead")
+        self.decide(approved,"withdraw")
+        self.assertEqual(self.recall(),[])
+
+
 if __name__ == "__main__":
     unittest.main()
