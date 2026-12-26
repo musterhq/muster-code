@@ -72,7 +72,7 @@ export async function runA11ySim({profiles = PROFILES, scenes = SCENES, tabs = 4
     ws = new WebSocket(pages.find(p => p.type === 'page').webSocketDebuggerUrl);
     await new Promise((ok, no) => { ws.addEventListener('open', ok, {once: true}); ws.addEventListener('error', no, {once: true}); });
     const pending = new Map(); let nextId = 0;
-    ws.addEventListener('message', event => { const m = JSON.parse(event.data); pending.get(m.id)?.(m); });
+    ws.addEventListener('message', event => { const m = JSON.parse(event.data), settle = Number.isInteger(m.id) ? pending.get(m.id) : undefined; if (typeof settle === 'function') settle(m); });
     const cdp = (method, params = {}) => new Promise((resolve, reject) => {
       const id = ++nextId, timer = setTimeout(() => { pending.delete(id); reject(new Error(`timeout: ${method}`)); }, 30_000);
       pending.set(id, m => { clearTimeout(timer); pending.delete(id); m.error ? reject(new Error(`${method}: ${m.error.message}`)) : resolve(m.result); });
