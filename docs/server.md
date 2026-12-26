@@ -236,6 +236,10 @@ A hosted worker hands in what a command left in the `outputs/` folder of its wor
 them (never the command, and never from inside the sandbox) under its current lease; a stale, replaced or finished lease is refused, and sending
 the same file again stores nothing twice. Each file is checked on arrival against its SHA-256 and against what its first bytes say it is.
 
+- **The next agent gets them:** before a ticket runs, its worker fetches the files of the tickets it depends on into `inputs/<ticket number>/`, taking
+  only what the approved attempt handed in. A ticket that was sent back finds its own earlier files in `inputs/previous/`. `task.json` gives each
+  file's `path`, or `missing` with the reason. Size and SHA-256 are checked, up to 50 files and half of the ticket's disk budget. The evidence says
+  "Files received" and "Files not received", and every delivery is in the audit log as `output.delivered`.
 - **Limits:** 10 MB per file and 25 files per ticket. A larger file is not kept: its ticket shows "Too large, not kept" with its size and checksum.
 - **Types:** text (`txt md log csv tsv json patch diff`), `pdf`, images (`png jpg jpeg gif webp`), Office files (`xlsx docx pptx`), `zip`, and
   `html`, `htm` and `svg`. Anything else, or a file whose bytes do not match its name, is refused.

@@ -551,7 +551,8 @@ export class MusterServer {
         return this.json(res, /ended or expired/.test(message) ? 401 : 403, { ok: false, error: message, code: /ended or expired/.test(message) ? 'run-ended' : 'forbidden' });
       }
     }
-    if (path.startsWith('/worker/v1/')) return workerGateway(this.store.hostedWorkers, req, res, { guard: this.doors, source: () => this.clientIp(req) }, c => this.fanOut({ type: 'projectChanged', projectId: c.projectId, taskId: c.taskId }));
+    if (path.startsWith('/worker/v1/')) return workerGateway(this.store.hostedWorkers, req, res, { guard: this.doors, source: () => this.clientIp(req) }, c => this.fanOut({ type: 'projectChanged', projectId: c.projectId, taskId: c.taskId }),
+      (who, file) => this.audit.append({ actor: `user:${who.user.id}`, action: 'output.delivered', target: `output:${file.id}`, detail: { projectId: file.projectId, taskId: file.taskId, name: file.name, size: file.size, sha256: file.sha256 } }));
     if (path === '/login' || /^\/invite\/[A-Za-z0-9_-]{10,200}$/.test(path)) return this.serveFile(res, join(this.webDir, 'login.html'), "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
     if (/^\/connect\/[A-Za-z0-9_-]{10,100}$/.test(path)) return this.serveFile(res, join(this.webDir, 'connect.html'), "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
     if (path === '/auth.css' || path === '/auth.js' || path === '/connect.js') return this.serveFile(res, join(this.webDir, path.slice(1)));

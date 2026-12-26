@@ -348,6 +348,10 @@ Boundaries:
 | [MUS-SPEC-13-1311N](13-muster-server.md#mus-spec-13-1311n) | A ticket on the phone names the agent that did it. | [`a ticket names the agent that did it, before and after, and does not guess when the account is not one it knows`](../../../packages/mobile/tests/workspace-lead-1311.test.tsx) |
 | [MUS-SPEC-13-1311O](13-muster-server.md#mus-spec-13-1311o) | The desktop app shows a hosted review and sends the person to their browser to decide. | [`the desktop app shows what waits for review and links to the ticket, but its sign-in cannot decide`](../../../packages/server/tests/hosted-desktop-1311.test.ts) |
 | [MUS-SPEC-13-1311P](13-muster-server.md#mus-spec-13-1311p) | The desktop's review card links to the ticket and offers nothing that cannot work there. | [`A hosted ticket opened in the desktop app offers the way to where it is decided, and no control that cannot work there`](../../../packages/agent-app/tests/hosted-ticket-page-1310-dom.tsx) |
+| [MUS-SPEC-13-1311Q](13-muster-server.md#mus-spec-13-1311q) | Agents pass each other the files they made, and the last one runs the test. | [`Two agents hand in patches at the same time and a third applies both, runs the test and reports it for a person to approve`](../../../packages/server/tests/hosted-file-handover-1311.test.ts) |
+| [MUS-SPEC-13-1311R](13-muster-server.md#mus-spec-13-1311r) | A ticket that was sent back gets its earlier file again. | [`A ticket that was sent back gets its own earlier file again, and only the files of the approved attempt go on to the next agent`](../../../packages/server/tests/hosted-file-handover-1311.test.ts) |
+| [MUS-SPEC-13-1311S](13-muster-server.md#mus-spec-13-1311s) | An agent fetches only the files its running ticket was handed. | [`An agent can fetch only the files its running ticket was handed, and only while it holds the ticket`](../../../packages/server/tests/hosted-file-handover-1311.test.ts) |
+| [MUS-SPEC-13-1311T](13-muster-server.md#mus-spec-13-1311t) | Work goes on without a file that cannot be fetched. | [`Work goes on without a file that cannot be fetched and says so; a restart or a lost lease during the fetch never runs the work twice`](../../../packages/server/tests/hosted-file-handover-1311.test.ts) |
 | [MUS-SPEC-13-1278B](13-muster-server.md#mus-spec-13-1278b) | When a worker claims, acknowledges, attaches a file to or completes a ticket, a person with the live events socket open hears a projectChanged for that ticket, with ids only. | [`a worker claiming, acknowledging, attaching to and completing a ticket pushes a projectChanged to a person on the live socket`](../../../packages/server/tests/worker-live-events-1278.test.ts) |
 | [MUS-SPEC-13-1258A](13-muster-server.md#mus-spec-13-1258a) | Settings › Server: an administrator can run a readiness check that reports runtime, storage, owner, HTTPS, audit log, tool rules, channels, workers and backups, each as ok, warn or fail with a plain sentence. | [`Readiness: an administrator gets one ok, warn or fail line for runtime, storage, owner, HTTPS, audit log, tool rules, channels, workers and backups`](../../../packages/server/tests/readiness-1258.test.ts) |
 | [MUS-SPEC-13-1258B](13-muster-server.md#mus-spec-13-1258b) | Members and viewers cannot run the readiness check. | [`Readiness: members and viewers are refused`](../../../packages/server/tests/readiness-1258.test.ts) |
@@ -4491,6 +4495,50 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Environment: The renderer component in a simulated DOM with fixed data.
 - Known gaps: None known.
 - Evidence: local; cd packages/agent-app && esbuild tests/hosted-ticket-page-1310-dom.tsx then MUSTER_DEVICE_PLATFORM=darwin node dist/tests/hosted-ticket-page-1310-dom/hosted-ticket-page-1310-dom.mjs (macOS 27.2); exit 0; 5 passed, 0 failed, 0 skipped; commit 7d1a03f768022bc1ac3bd14bf4558e5898411074
+
+<a id="mus-spec-13-1311q"></a>
+#### MUS-SPEC-13-1311Q: Agents pass each other the files they made, and the last one runs the test
+
+- Precondition: A code change split into two tickets for two agents, and a third ticket that depends on both.
+- Action: Both agents hand in a patch, a person approves both, and the third agent claims its ticket.
+- Expected result: The third agent finds both patches in its work folder, applies them, runs the test and names the received files in its evidence. Its ticket waits for a person.
+- Test: `packages/server/tests/hosted-file-handover-1311.test.ts::Two agents hand in patches at the same time and a third applies both, runs the test and reports it for a person to approve`
+- Environment: Node with a temporary PostgreSQL database and local HTTP.
+- Known gaps: The model is scripted. Git, the code, the test run, the server, PostgreSQL and the worker gateway are real. The chain was not walked in the web UI or on a phone.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1311r"></a>
+#### MUS-SPEC-13-1311R: A ticket that was sent back gets its earlier file again
+
+- Precondition: A ticket whose first attempt was sent back and whose second attempt was approved, with a ticket after it.
+- Action: Run the second attempt, approve it, and run the next ticket.
+- Expected result: The second attempt gets the file of the first. The next ticket gets only the file of the approved attempt.
+- Test: `packages/server/tests/hosted-file-handover-1311.test.ts::A ticket that was sent back gets its own earlier file again, and only the files of the approved attempt go on to the next agent`
+- Environment: Node with a temporary PostgreSQL database and local HTTP.
+- Known gaps: None.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1311s"></a>
+#### MUS-SPEC-13-1311S: An agent fetches only the files its running ticket was handed
+
+- Precondition: A running ticket with one approved dependency, and files on tickets it does not depend on.
+- Action: Ask for the handed file, for other files, with a wrong revision, for a removed file, and after the lease ended.
+- Expected result: Only the handed file is sent, and each delivery is in the audit log. The rest is refused without saying whether the file exists.
+- Test: `packages/server/tests/hosted-file-handover-1311.test.ts::An agent can fetch only the files its running ticket was handed, and only while it holds the ticket`
+- Environment: Node with a temporary PostgreSQL database and local HTTP.
+- Known gaps: The credential's own checks are covered by the worker credential cases.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1311t"></a>
+#### MUS-SPEC-13-1311T: Work goes on without a file that cannot be fetched
+
+- Precondition: A handed file that is missing, damaged or slow to arrive, a worker that restarts, and a lease that is lost.
+- Action: Let the worker fetch and run in each case.
+- Expected result: The evidence names the file that did not arrive and the work runs once. After a lost lease it does not run.
+- Test: `packages/server/tests/hosted-file-handover-1311.test.ts::Work goes on without a file that cannot be fetched and says so; a restart or a lost lease during the fetch never runs the work twice`
+- Environment: Node with a temporary PostgreSQL database and local HTTP.
+- Known gaps: Failures of the network are injected at the transport.
+- Evidence: UNVERIFIED
 
 <a id="mus-spec-13-1295a"></a>
 #### MUS-SPEC-13-1295A: A control that is off for a person's role has one plain sentence saying what is missing and who can help, and a control that is on has none
