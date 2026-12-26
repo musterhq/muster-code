@@ -48,6 +48,7 @@ u="$opt/resources/app.asar.unpacked"
 find "$u/node_modules/node-pty" -name pty.node 2>/dev/null | grep -q . || fail "node-pty's native addon is not unpacked"
 [ -x "$u/dist/runtime/resources/codex-launch.sh" ] || fail "the Codex launcher is not an unpacked executable"
 [ -f "$u/dist/main/browser-mcp.cjs" ] || fail "browser-mcp.cjs is not unpacked"
+[ -f "$u/dist/runtime/workbook-reader.cjs" ] || fail "workbook-reader.cjs is not unpacked"
 echo "installed files: $(find "$opt" -type f | wc -l)"
 if command -v apparmor_status >/dev/null && apparmor_status --enabled 2>/dev/null; then [ -f /etc/apparmor.d/muster-agent ] || fail "AppArmor is on but the profile was not installed"; fi
 echo "INSTALL CHECK OK"

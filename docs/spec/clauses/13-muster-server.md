@@ -355,6 +355,12 @@ Boundaries:
 | [MUS-SPEC-13-1311U](13-muster-server.md#mus-spec-13-1311u) | A patch is read as the files it changes. | [`A patch is cut into the files git says it changes, and text that does not add up as a patch is not shown as one`](../../../packages/agent-app/tests/patch-files-1311.test.ts) |
 | [MUS-SPEC-13-1311V](13-muster-server.md#mus-spec-13-1311v) | A patch an agent handed in opens as a diff. | [`A patch an agent handed in opens as one diff per file with every changed line, and anything else opens as plain text`](../../../packages/agent-app/tests/hosted-files-dom.tsx) |
 | [MUS-SPEC-13-1311W](13-muster-server.md#mus-spec-13-1311w) | A person can open what they are asked to approve in the web app. | [`In the web app a person who decides on a ticket opens, saves and removes the files it was handed in with, and nobody else gets them`](../../../packages/server/tests/web-files-1311.test.ts) |
+| [MUS-SPEC-13-1311X](13-muster-server.md#mus-spec-13-1311x) | A hostile spreadsheet cannot end the app or a shared server. | [`A small spreadsheet that describes billions of cells is refused with a plain message and the process that opened it carries on`](../../../packages/agent-app/tests/workbook-isolation-1311.test.ts) |
+| [MUS-SPEC-13-1311Y](13-muster-server.md#mus-spec-13-1311y) | A spreadsheet or PDF opens in place in the web app. | [`In the web app a spreadsheet and a PDF an agent handed in are readable in place by the people of the project and by nobody else`](../../../packages/server/tests/web-files-1311.test.ts) |
+| [MUS-SPEC-13-1311Z](13-muster-server.md#mus-spec-13-1311z) | The files of a ticket use the workspace's own readers. | [`A spreadsheet or PDF an agent handed in opens in the same reader as a workspace file, and one that cannot be read says why`](../../../packages/agent-app/tests/hosted-files-dom.tsx) |
+| [MUS-SPEC-13-1312A](13-muster-server.md#mus-spec-13-1312a) | The desktop app reads the files it downloaded from a server. | [`the desktop app reads a downloaded spreadsheet and PDF with the workspace readers, and a damaged one is offered to another app with the reason`](../../../packages/agent-app/tests/server-outputs.test.ts) |
+| [MUS-SPEC-13-1312B](13-muster-server.md#mus-spec-13-1312b) | Two files with the same contents are both kept. | [`Two files with the same contents under different names are both kept`](../../../packages/server/tests/hosted-file-handover-1311.test.ts) |
+| [MUS-SPEC-13-1312C](13-muster-server.md#mus-spec-13-1312c) | The evidence says which files the server took. | [`The evidence names only the files the server took, says why another was refused, and a restart sends the same result`](../../../packages/server/tests/hosted-file-handover-1311.test.ts) |
 | [MUS-SPEC-13-1278B](13-muster-server.md#mus-spec-13-1278b) | When a worker claims, acknowledges, attaches a file to or completes a ticket, a person with the live events socket open hears a projectChanged for that ticket, with ids only. | [`a worker claiming, acknowledging, attaching to and completing a ticket pushes a projectChanged to a person on the live socket`](../../../packages/server/tests/worker-live-events-1278.test.ts) |
 | [MUS-SPEC-13-1258A](13-muster-server.md#mus-spec-13-1258a) | Settings › Server: an administrator can run a readiness check that reports runtime, storage, owner, HTTPS, audit log, tool rules, channels, workers and backups, each as ok, warn or fail with a plain sentence. | [`Readiness: an administrator gets one ok, warn or fail line for runtime, storage, owner, HTTPS, audit log, tool rules, channels, workers and backups`](../../../packages/server/tests/readiness-1258.test.ts) |
 | [MUS-SPEC-13-1258B](13-muster-server.md#mus-spec-13-1258b) | Members and viewers cannot run the readiness check. | [`Readiness: members and viewers are refused`](../../../packages/server/tests/readiness-1258.test.ts) |
@@ -4575,6 +4581,72 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Environment: Node with a temporary PostgreSQL database, local HTTP and a stand-in page.
 - Known gaps: On plain http the browser offers no digest, so the server's stated checksum is compared with the ticket's.
 - Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/web-files-1311.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 1 passed, 0 failed, 0 skipped; commit 9bb28dc13186649ef7eb1dacbc13aebee0ea3d37
+
+<a id="mus-spec-13-1311x"></a>
+#### MUS-SPEC-13-1311X: A hostile spreadsheet cannot end the app or a shared server
+
+- Precondition: Spreadsheets under 20 KB with a giant merge, column range or named range, an ordinary one, and one of 20,000 rows.
+- Action: Open all of them at once.
+- Expected result: Each hostile file is refused with a plain message. The process that opened it goes on, the ordinary file opens, and the large one shows its first 2,000 rows.
+- Test: `packages/agent-app/tests/workbook-isolation-1311.test.ts::A small spreadsheet that describes billions of cells is refused with a plain message and the process that opened it carries on`
+- Environment: Node; the reader runs as its own process.
+- Known gaps: The limits are 384 MB and 20 seconds per file, two files at a time. Not measured with many people opening files at once.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1311y"></a>
+#### MUS-SPEC-13-1311Y: A spreadsheet or PDF opens in place in the web app
+
+- Precondition: A ticket handed in with a spreadsheet, a PDF, a damaged spreadsheet and a Word file; a reader and a stranger.
+- Action: Open each through the page's own bridge script.
+- Expected result: The reader sees the rows and formulas and the PDF's own bytes. The damaged file says why. The stranger gets nothing. Each spreadsheet that was read is in the audit log.
+- Test: `packages/server/tests/web-files-1311.test.ts::In the web app a spreadsheet and a PDF an agent handed in are readable in place by the people of the project and by nobody else`
+- Environment: Node with a temporary PostgreSQL database, local HTTP and a stand-in page.
+- Known gaps: Word and PowerPoint files can only be saved in the web app.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1311z"></a>
+#### MUS-SPEC-13-1311Z: The files of a ticket use the workspace's own readers
+
+- Precondition: A ticket with a spreadsheet, a PDF, a CSV and a file that cannot be read.
+- Action: Open each from the ticket's files.
+- Expected result: The spreadsheet and the CSV show as a grid, the PDF as pages as wide as the reader, and the unreadable one says why.
+- Test: `packages/agent-app/tests/hosted-files-dom.tsx::A spreadsheet or PDF an agent handed in opens in the same reader as a workspace file, and one that cannot be read says why`
+- Environment: linkedom with a fake bridge.
+- Known gaps: The look was checked in a real browser at 1440 and 390 px, not in this test.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1312a"></a>
+#### MUS-SPEC-13-1312A: The desktop app reads the files it downloaded from a server
+
+- Precondition: A downloaded spreadsheet, a PDF and a damaged spreadsheet.
+- Action: Ask for a preview of each.
+- Expected result: The first two come back as rows and pages. The damaged one comes back with its reason.
+- Test: `packages/agent-app/tests/server-outputs.test.ts::the desktop app reads a downloaded spreadsheet and PDF with the workspace readers, and a damaged one is offered to another app with the reason`
+- Environment: Node with temporary folders.
+- Known gaps: Word and PowerPoint need LibreOffice, which this test does not use.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1312b"></a>
+#### MUS-SPEC-13-1312B: Two files with the same contents are both kept
+
+- Precondition: An agent hands in two files with the same bytes and different names.
+- Action: Hand the ticket in.
+- Expected result: Both are stored under their own names and both are named in the evidence.
+- Test: `packages/server/tests/hosted-file-handover-1311.test.ts::Two files with the same contents under different names are both kept`
+- Environment: Node with a temporary PostgreSQL database, a real worker gateway and stubbed work.
+- Known gaps: None.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1312c"></a>
+#### MUS-SPEC-13-1312C: The evidence says which files the server took
+
+- Precondition: A person removed a file and sent the ticket back; the agent hands that file in again with another one, and its program stops before it hears the answer.
+- Action: Start the worker again.
+- Expected result: The evidence names the accepted file, and says the other was refused and why. The restart sends the same result, runs nothing twice and offers no file twice.
+- Test: `packages/server/tests/hosted-file-handover-1311.test.ts::The evidence names only the files the server took, says why another was refused, and a restart sends the same result`
+- Environment: Node with a temporary PostgreSQL database, a real worker gateway and stubbed work.
+- Known gaps: If the journal cannot be written, the files are offered again and the server answers each once.
+- Evidence: UNVERIFIED
 
 <a id="mus-spec-13-1295a"></a>
 #### MUS-SPEC-13-1295A: A control that is off for a person's role has one plain sentence saying what is missing and who can help, and a control that is on has none

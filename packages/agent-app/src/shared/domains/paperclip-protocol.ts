@@ -9,7 +9,7 @@
  */
 import type { CostsReport } from './insight-protocol.ts';
 import type { MemoryConnection, MemoryRecord } from './memory-protocol.ts';
-import type { TimelineItem } from '../protocol.ts';
+import type { DocumentPreview, TimelineItem, WorkbookPreview } from '../protocol.ts';
 import type { Interaction, Suggestion } from './agent-tools-protocol.ts';
 import type { ExecutionPolicy, RunMeta, SecretProposal, TaskMonitor, TaskStageState, Watchdog } from './project-governance-protocol.ts';
 import type { TaskLabel, TaskPrSummary } from './work-protocol.ts';
@@ -337,7 +337,8 @@ export interface ServerOutputFile {
   /** `link`: the web address to open. */
   url?: string;
 }
-export interface ServerOutputPreview { kind: 'text' | 'image' | 'binary'; name: string; mime: string; size: number; text?: string; dataUrl?: string; truncated?: boolean }
+/** `reason`: why a file of a type Muster can show was not shown (too large, damaged). */
+export interface ServerOutputPreview { kind: 'text' | 'image' | 'document' | 'workbook' | 'binary'; name: string; mime: string; size: number; text?: string; dataUrl?: string; truncated?: boolean; document?: DocumentPreview; workbook?: WorkbookPreview; reason?: string }
 export interface WorkspaceList { kind: WorkspaceListKind; rows: WorkspaceRow[]; note: string }
 /** The sidebar Inbox badge: needs-you and problem items only (mail and reviews never badge). */
 /** `chatIds`: run chats already counted in `inbox` through their task, so the sidebar does not count them twice. */

@@ -23,7 +23,7 @@ import { dirname } from 'node:path';
 import { Backoff, systemClock, type Clock } from './clock.ts';
 import { boundEntries, SECRET, type Executor, type Job, type Outcome } from './executor.ts';
 import { ReceiptJournal, TERMINAL, type Phase, type RunRecord } from './journal.ts';
-import { outputNotes, scanOutputs, type Scan } from './outputs.ts';
+import { OUTPUT_NOTES, outputNotes, scanOutputs, type Scan } from './outputs.ts';
 import { InputMissing, receiveInputs } from './inputs.ts';
 import { makeWorkDir, PathRefused } from './paths.ts';
 import { WorkerApiError, WorkerNetworkError, type Transport } from './transport.ts';
@@ -240,9 +240,9 @@ export class WorkerRuntime {
         else { await this.settle(record, 'abandoned', first.reason); if (first.fatal) this.stop('revoked'); }
         return;
       }
-      // Files left in outputs/ are named in the evidence (and uploaded at hand-in), so a reviewer sees what the ticket carries.
-      const notes = [...received.notes, ...(this.c.transport.upload ? outputNotes(await scanOutputs(workDir).catch((): Scan => ({ files: [], skipped: [] }))) : [])];
-      const entries = boundEntries([...first.outcome.entries.slice(0, 50 - notes.length), ...notes]);
+      // Room is kept for the two lines about files, which are written once the server has answered for each file.
+      const room = this.c.transport.upload ? OUTPUT_NOTES : { entries: 0, bytes: 0 };
+      const entries = boundEntries([...first.outcome.entries.slice(0, 50 - room.entries - received.notes.length), ...received.notes], { entries: 50 - room.entries, chars: 2000, bytes: 65_536 - room.bytes });
       const executed = await this.persistResult(record, entries, first.outcome.usage);
       if (!executed) return;
       await this.complete(executed);
@@ -331,38 +331,43 @@ export class WorkerRuntime {
   }
 
   /**
-   * Hands the files of outputs/ to the server under the lease, before the result. Each request id comes from the run and the file's checksum, so a retry or a
-   * restart sends the same request and the server answers it once. A refusal about one file (type, size, count) is logged and the rest go on; a refusal about the
-   * lease itself means the result will not be accepted either.
+   * Hands the files of outputs/ to the server under the lease, before the result, and adds what the server took to the evidence. Each request id comes from the
+   * run, the file's name and its checksum, so a retry or a restart sends the same request and the server answers it once, and two files with the same contents
+   * are two requests. A refusal about one file (type, size, count) is named in the evidence and the rest go on; a refusal about the lease itself means the
+   * result will not be accepted either, and the answer is null.
    */
-  private async uploadOutputs(record: RunRecord): Promise<boolean> {
+  private async uploadOutputs(record: RunRecord): Promise<RunRecord | null> {
     const upload = this.c.transport.upload?.bind(this.c.transport);
-    if (!upload || !record.workDir) return true;
+    if (!upload || !record.workDir || record.handedIn) return record;
+    const taken: Scan['files'] = [], refused: string[] = [];
     const scan = await scanOutputs(record.workDir).catch((): Scan => ({ files: [], skipped: [] }));
     for (const file of scan.files) {
-      const meta = { projectId: record.projectId!, taskId: record.taskId!, revision: record.revision!, leaseId: record.leaseId!, requestId: `${record.runId}.out.${file.sha256.slice(0, 24)}`,
+      const meta = { projectId: record.projectId!, taskId: record.taskId!, revision: record.revision!, leaseId: record.leaseId!, requestId: `${record.runId}.out.${createHash('sha256').update(`${file.name}\0${file.sha256}`).digest('hex').slice(0, 24)}`,
         name: file.name, sha256: file.sha256, size: file.size, ...(file.tooLarge ? { tooLarge: true } : {}) };
       const bytes = file.tooLarge ? null : await readFile(file.path).catch(() => null);
-      if (!file.tooLarge && (!bytes || createHash('sha256').update(bytes).digest('hex') !== file.sha256)) { this.log('output-changed', { runId: record.runId, name: file.name }); continue; }
+      if (!file.tooLarge && (!bytes || createHash('sha256').update(bytes).digest('hex') !== file.sha256)) { this.log('output-changed', { runId: record.runId, name: file.name }); refused.push(`${file.name} (it changed while it was being handed in)`); continue; }
       const backoff = new Backoff(this.c.clock);
       for (;;) {
-        try { await upload(meta, bytes, { signal: this.stopper.signal }); break; }
+        try { await upload(meta, bytes, { signal: this.stopper.signal }); taken.push(file); break; }
         catch (error) {
           if (error instanceof WorkerNetworkError && !this.stopping) { this.log('network', { command: 'output', error: scrub(error.message) }); await this.c.clock.sleep(backoff.failed(), this.stopper.signal); continue; }
           if (error instanceof WorkerApiError && error.status === 403) {
             await this.settle(record, 'orphaned-result', `The server did not accept the files: ${error.message}`);
-            return false;
+            return null;
           }
-          if (error instanceof WorkerApiError && error.status !== 401 && error.code !== 'paused' && error.status < 500) { this.log('output-refused', { runId: record.runId, name: file.name, error: scrub(error.message) }); break; }
+          if (error instanceof WorkerApiError && error.status !== 401 && error.code !== 'paused' && error.status < 500) { this.log('output-refused', { runId: record.runId, name: file.name, error: scrub(error.message) }); refused.push(`${file.name} (the server refused it: ${scrub(error.message)})`); break; }
           throw error;
         }
       }
     }
-    return true;
+    const done: RunRecord = { ...record, entries: [...record.entries ?? [], ...outputNotes({ files: taken, skipped: [...refused, ...scan.skipped] })], handedIn: true };
+    // The result is already safe in the journal. If this write fails, a restart offers the same files again and gets the same answers.
+    return await this.c.journal.write(done, this.c.clock.wallMs()).catch(error => { this.log('journal-failed', { runId: record.runId, error: scrub(String((error as Error).message)) }); return done; });
   }
 
-  private async complete(record: RunRecord) {
-    if (!await this.uploadOutputs(record)) return;
+  private async complete(executed: RunRecord) {
+    const record = await this.uploadOutputs(executed);
+    if (!record) return;
     try { await this.send('worker.complete', { ...this.key(record, `${record.runId}.complete`), entries: record.entries, ...(record.usage ? { usage: record.usage } : {}) }, 'complete-response'); }
     catch (error) {
       if (!this.leaseRefusal(error)) throw error;

@@ -6,6 +6,7 @@ import {mkdir,mkdtemp,readdir,readFile,rm,stat,symlink,writeFile} from 'node:fs/
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {test,type TestContext} from 'node:test';
+import ExcelJS from 'exceljs';
 import {createPaperclipDomain} from '../src/runtime/domains/paperclip.ts';
 import {mapRows} from '../src/runtime/paperclip-map.ts';
 import {MAX_OUTPUT_BYTES,nameWithExtension,outputMime,previewOutput,projectRelativePath,sanitizeOutputName} from '../src/runtime/server-outputs.ts';
@@ -174,4 +175,16 @@ test('a work product that stands for a workspace file: its recorded project-rela
   assert.ok(h.calls.some(c=>c.url==='/api/issues/i-12/file-resources/content'&&c.authorization==='Bearer pcp_board_abc'));
   const bare=await harness(t,{contents:{'/api/issues/i-12/file-resources/content':{body:'server app'}}});
   assert.equal((await bare.call('paperclip.output.fetch',{id:'work_product:wp-ws',projectId:'p-oss'})).kind,'cached','no local folder: the server\'s copy');
+});
+
+// Spec: MUS-SPEC-13-1312A (docs/spec/clauses/13-muster-server.md#mus-spec-13-1312a)
+test('the desktop app reads a downloaded spreadsheet and PDF with the workspace readers, and a damaged one is offered to another app with the reason',async t=>{
+  const root=await mkdtemp(join(tmpdir(),'muster-cache-'));t.after(()=>rm(root,{recursive:true,force:true}));
+  const book=new ExcelJS.Workbook();book.addWorksheet('INV-900').addRow(['Received',46]);
+  await book.xlsx.writeFile(join(root,'invoice.xlsx'));await writeFile(join(root,'invoice.pdf'),'%PDF-1.4\n%%EOF\n');await writeFile(join(root,'bad.xlsx'),'PK not a workbook');await writeFile(join(root,'data.zip'),'PK');
+  const read=(name:string)=>previewOutput([root],join(root,name));
+  const sheet=await read('invoice.xlsx');assert.equal(sheet.kind,'workbook');assert.deepEqual(sheet.workbook!.sheets[0]!.rows,[['Received','46']]);
+  const pdf=await read('invoice.pdf');assert.deepEqual([pdf.kind,pdf.document!.sourceFormat,Buffer.from(pdf.document!.base64,'base64').toString()],['document','pdf','%PDF-1.4\n%%EOF\n']);
+  const bad=await read('bad.xlsx');assert.equal(bad.kind,'binary');assert.match(bad.reason!,/Invalid XLSX/);
+  assert.deepEqual([(await read('data.zip')).kind,(await read('data.zip')).reason],['binary',undefined]);
 });

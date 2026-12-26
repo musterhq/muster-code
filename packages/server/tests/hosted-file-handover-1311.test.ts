@@ -198,3 +198,53 @@ test('Work goes on without a file that cannot be fetched and says so; a restart 
   const kept = (await b.tickets(f.projectId))[2]!;
   assert.equal(kept.state, 'needs-input'); assert.ok(kept.evidence.at(-1)!.startsWith('Changes requested:'), 'nothing was handed in');
 });
+
+// Spec: MUS-SPEC-13-1312B (docs/spec/clauses/13-muster-server.md#mus-spec-13-1312b)
+test('Two files with the same contents under different names are both kept', async t => {
+  if (skip(t)) return;
+  const b = await leadServer(t), f = await coding(b, t);
+  await b.runWorker(f.coder, job => { output(job, 'march.csv', 'line,amount\n1,50\n'); output(job, 'april.csv', 'line,amount\n1,50\n'); return done('Update: nothing changed between the months.'); });
+  const [fix] = await b.tickets(f.projectId);
+  assert.equal(fix!.state, 'review');
+  const kept = (await b.db.query('SELECT name,sha256,state FROM hosted_task_outputs WHERE task_id=$1 ORDER BY name', [fix!.id])).rows;
+  assert.deepEqual(kept.map(r => [r.name, r.state]), [['april.csv', 'stored'], ['march.csv', 'stored']]);
+  assert.equal(kept[0].sha256, kept[1].sha256);
+  assert.match(fix!.evidence.join('\n'), /Files attached: april\.csv .*march\.csv/);
+});
+
+// Spec: MUS-SPEC-13-1312C (docs/spec/clauses/13-muster-server.md#mus-spec-13-1312c)
+test('The evidence names only the files the server took, says why another was refused, and a restart sends the same result', async t => {
+  if (skip(t)) return;
+  const b = await leadServer(t), f = await coding(b, t);
+  await b.runWorker(f.coder, job => { output(job, 'draft.md', 'Not wanted.\n'); return f.fix(job); });
+  const [fix] = await b.tickets(f.projectId);
+  await b.ok(b.owner, 'server.output.remove', { id: (await b.db.query("SELECT id FROM hosted_task_outputs WHERE name='draft.md'")).rows[0].id });
+  await b.sendBack(b.owner, fix!, 'Leave the draft out.');
+
+  // The agent hands the removed file in again. The program dies after the server has the result but before it has the answer, and the folder changes meanwhile.
+  const dir = scratch(t), http = new HttpTransport(b.url, f.coder.token);
+  let runs = 0, uploads = 0, workDir = '', dying = true;
+  const sent: unknown[] = [];
+  const transport: Transport = { download: http.download.bind(http), upload: (...args) => { uploads++; return http.upload(...args); }, call: async (command, input, options) => {
+    if (command !== 'worker.complete') return http.call(command, input, options);
+    sent.push(input);
+    const answer = await http.call(command, input, options);
+    if (!dying) return answer;
+    dying = false; writeFileSync(join(workDir, 'outputs', 'late.md'), 'Written afterwards.\n'); first.runtime.stop();
+    throw new WorkerNetworkError('The connection dropped.');
+  } };
+  const executor = { run: async (job: Job) => { runs++; workDir = job.workDir; output(job, 'draft.md', 'Still here.\n'); output(job, 'fix.patch', readFileSync(join(job.workDir, 'inputs/previous/fix.patch'), 'utf8')); return done('Update: handed in again.'); } };
+  const start = () => inProcess({ gateway: b.url }, f.coder.token, dir, { transport, executor });
+  const first = start(); await first.runtime.run();
+  assert.equal((await first.journal.list()).records.length, 1, 'the result is still in the journal');
+  await start().runtime.run();
+
+  assert.equal(runs, 1); assert.equal(uploads, 2, 'nothing was offered to the server twice');
+  assert.equal(sent.length, 2); assert.deepEqual(sent[1], sent[0]);
+  const now = (await b.tickets(f.projectId))[0]!;
+  assert.equal(now.state, 'review');
+  const again = now.evidence.slice(now.evidence.findLastIndex(e => e.startsWith('Changes requested:')) + 1);
+  const attached = again.filter(e => e.startsWith('Files attached:')), not = again.filter(e => e.startsWith('Files not attached:'));
+  assert.equal(attached.length, 1); assert.match(attached[0]!, /fix\.patch/); assert.doesNotMatch(attached[0]!, /draft\.md/);
+  assert.deepEqual(not, ['Files not attached: draft.md (the server refused it: This file was removed by a person and cannot be attached again.)']);
+});

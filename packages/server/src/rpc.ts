@@ -19,7 +19,9 @@ import { rejectIdentity, type HostedMcp } from './mcp-hosted/broker.ts';
 import { parseMatch } from './connectors/router.ts';
 import { runActor } from './mcp-hosted/wire.ts';
 import { checkMemoryCommand, memoryEngine, memoryAccess, memoryPreferences, memoryTarget, privateAccount, workspaceMemory } from './memory-policy.ts';
+import { readWorkbookBytes } from '../../agent-app/src/runtime/workbook-preview.ts';
 import { cleanOrgName } from './config.ts';
+import { extensionOf } from './output-rules.ts';
 import { projectTaskCommand } from './project-task-command.ts';
 import { HOSTED_ITEM } from './store/inbox-dismissals.ts';
 import { authorizeCommand, parseTeamPolicyInput, PolicyError, readTeamPolicy, ROLE_RANK, TEAM_POLICY_KEY, type CommandClass } from './policy.ts';
@@ -581,6 +583,16 @@ async function serverCommand(ctx: RpcContext, principal: Principal, command: str
         const file = await tasks.files.remove(principal, str(i.id, 'id'));
         await ctx.audit.append({ actor: `user:${user.id}`, action: 'output.removed', target: `output:${file.id}`, detail: { projectId: file.projectId, taskId: file.taskId, name: file.name, sha256: file.sha256 } });
         return file;
+      }
+      // The rows of a spreadsheet a worker attached, for the web app's viewer. The same read rule as downloading it, and audited the same way.
+      case 'server.output.workbook': {
+        if (principal.via !== 'session' && principal.via !== 'token') throw new PolicyError('Only a signed-in person can open a file.', 403, 'forbidden');
+        const tasks = ctx.store.hostedTasks;
+        if (!tasks) throw new PolicyError('Outputs need PostgreSQL task storage.', 409, 'unsupported');
+        const { file, content } = await tasks.files.read(principal, str(i.id, 'id'));
+        if (extensionOf(file.name) !== 'xlsx') throw new PolicyError('This file is not a spreadsheet.', 415, 'unsupported-type');
+        await ctx.audit.append({ actor: `user:${user.id}`, action: 'output.previewed', target: `output:${file.id}`, detail: { projectId: file.projectId, taskId: file.taskId, name: file.name, sha256: file.sha256 } });
+        return readWorkbookBytes(content).catch(error => { throw new PolicyError(error instanceof Error ? error.message : 'This spreadsheet could not be read.', 422, 'unreadable'); });
       }
       // A single-use link (60 seconds) so a phone's system browser can download one file it may read. The ticket's own read rule is checked first.
       case 'server.output.link': {
