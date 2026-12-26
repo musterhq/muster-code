@@ -4803,7 +4803,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/agent-app/tests/responsive-nav.test.ts::on a phone, Esc closes the sidebar drawer and gives focus back to the button that opened it; an open dialog keeps Esc`
 - Environment: Pure function in Node with a fake window; the App wires it with the store.
 - Known gaps: Not driven on a real phone or in a real browser; touch users still close it with the backdrop.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/responsive-nav.test.ts (macOS 27.2); exit 0; 3 passed, 0 failed, 0 skipped; commit cdf0dc6442c3e70805ed77a1ef796729e444f8bd
 
 <a id="mus-spec-13-1420b"></a>
 #### MUS-SPEC-13-1420B: A hosted ticket's disabled Comment and Send each say why they are off
@@ -4814,7 +4814,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/agent-app/tests/hosted-ticket-controls-1279.tsx::on a hosted ticket the disabled Comment box and Send button each carry the reason, as a tooltip and as their description`
 - Environment: linkedom DOM in Node.
 - Known gaps: Hover rendering of the tooltip is the shared Tip component's and is not re-checked here; no screen-reader run.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && esbuild tests/hosted-ticket-controls-1279.tsx then MUSTER_DEVICE_PLATFORM=darwin node dist/tests/hosted-ticket-controls-1279/hosted-ticket-controls-1279.mjs (macOS 27.2); exit 0; 2 passed, 0 failed, 0 skipped; commit cdf0dc6442c3e70805ed77a1ef796729e444f8bd
 
 <a id="mus-spec-13-1420c"></a>
 #### MUS-SPEC-13-1420C: The checklist's New ticket and Add someone open their form once the project page is there, with no timer
@@ -4825,4 +4825,4 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/agent-app/tests/project-action-1420.tsx::the checklist buttons Add someone and New ticket open their form when the project page is on screen, with no timer`
 - Environment: linkedom DOM in Node.
 - Known gaps: The project page's own New ticket sheet opening on the request is wired but not mounted in this test (the page is heavy); on a server-hosted project, Add someone still only opens the project, since people join hosted projects from Settings › Server.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && esbuild tests/project-action-1420.tsx then MUSTER_DEVICE_PLATFORM=darwin node dist/tests/project-action-1420/project-action-1420.mjs (macOS 27.2); exit 0; 1 passed, 0 failed, 0 skipped; commit cdf0dc6442c3e70805ed77a1ef796729e444f8bd
