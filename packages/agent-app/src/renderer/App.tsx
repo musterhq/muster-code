@@ -23,7 +23,7 @@ import { AreaBoundary } from './components/AreaBoundary';
 import {Tip,TipProvider} from './components/Tooltip';
 import { TerminalDock } from './components/TerminalDock';
 import { useNewChatDraft } from './newChatDraft';
-import {installResponsiveNav,PHONE_NAV_QUERY} from './responsiveNav';
+import {installDrawerEscape,installResponsiveNav,PHONE_NAV_QUERY,type DrawerEscape} from './responsiveNav';
 import {openHub, useHubRoute} from './hubStore';
 import {
   NAV_DEFAULT,navAutoCollapsedAtStart,
@@ -73,6 +73,10 @@ export function App(): React.ReactElement {
   useEffect(()=>installSendKey(()=>getState().settings['general.sendKey']),[]);
   useEffect(()=>installSystemThemeListener(()=>getState().settings['appearance.theme'],document.documentElement,()=>applyDocumentPreferences(getState().settings)),[]);
   useEffect(()=>installResponsiveNav({navHidden:()=>getState().navHidden,setNavHidden},window,{startedCollapsed:navAutoCollapsedAtStart}),[]);
+  // On a phone, Esc closes the sidebar drawer and returns focus to the button that opened it.
+  const drawerEscape=useRef<DrawerEscape|null>(null);
+  useEffect(()=>{const escape=installDrawerEscape({navHidden:()=>getState().navHidden,setNavHidden});drawerEscape.current=escape;return()=>{escape.dispose();drawerEscape.current=null;};},[]);
+  useEffect(()=>{if(!state.navHidden)drawerEscape.current?.opened();},[state.navHidden]);
   // On a phone the sidebar is a drawer over the page: choosing something closes it, so the page is what the person sees next.
   const hubNow=useHubRoute();
   const sawNav=useRef(false);

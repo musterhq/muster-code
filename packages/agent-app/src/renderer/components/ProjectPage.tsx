@@ -55,6 +55,7 @@ import { device } from '../../shared/device-noun.ts';
 import { serverName } from '../serverName';
 import { useGate } from '../serverRole';
 import { RoleReason, gatedProps } from './RoleReason';
+import { onProjectAction, takeProjectAction } from '../projectActionIntent';
 
 export type ProjectPageTab = 'dashboard' | 'tasks' | 'roster' | 'outputs' | 'ledger' | 'budget' | 'settings';
 const TAB_ICONS={dashboard:LayoutDashboard,tasks:ListChecks,roster:UsersRound,outputs:Files,ledger:ReceiptText,budget:Wallet,settings:Settings2};
@@ -86,6 +87,13 @@ export function ProjectPage({ snapshot, projectId, nav, muster, initialTab = 'ta
   // Server web UI: what this person's role allows here, said in words. The server still refuses what a role may not do (roleReasons.ts).
   const editGate = useGate('edit-project', projectId), addGate = useGate('add-ticket', projectId);
   useEffect(() => { if (!status) return; const t = setTimeout(() => setStatus(''), 6000); return () => clearTimeout(t); }, [status]);
+  // The first-run checklist asked for a form on this project: open it now that the page is here (no timer).
+  const hasMuster = Boolean(muster);
+  useEffect(() => onProjectAction(projectId, action => {
+    if (action === 'new-task') { if (takeProjectAction(projectId, 'new-task')) setCreating(true); return; }
+    // Members live in this project's settings; the list takes the request and opens its Add form once it is drawn.
+    if (hasMuster) { setTab('settings'); setSection('members'); } else takeProjectAction(projectId, 'add-member');
+  }), [projectId, hasMuster]);
   const scoped = useMemo(() => snapshot ? scopeToProject(snapshot, projectId) : null, [snapshot, projectId]);
   const summary = scoped?.projects[0];
   const project = muster?.project;

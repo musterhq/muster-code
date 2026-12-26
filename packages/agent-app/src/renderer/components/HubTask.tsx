@@ -308,9 +308,13 @@ function Composer({ detail, snapshot, onSent }: { detail: WorkspaceTaskDetail; s
     setMention(at ? { query: at[2], start: caret - at[2].length - 1 } : null);
   };
   const pick = (name: string) => { if (!mention) return; const next = `${text.slice(0, mention.start)}@${name} ${text.slice(mention.start + mention.query.length + 1)}`; setText(next); setMention(null); requestAnimationFrame(() => field.current?.focus()); };
+  // Why the composer is off, said once and pointed at by both controls, so Comment and Send each carry the reason as a tooltip too.
+  const why = disabled ? detail.composerNote ?? (detail.task.hosted ? HOSTED_COMPOSER_NOTE : '') : '';
+  const whyId = why ? `ws-composer-why-${detail.task.id}` : undefined;
   return <form className="ws-composer" onSubmit={e => { e.preventDefault(); void send(); }}>
+    {whyId && <span id={whyId} className="visually-hidden">{why}</span>}
     {matches.length > 0 && <ul className="ws-mentions ui-menu" role="listbox" aria-label="Mention a person or agent">{matches.map(m => <li key={`${m.kind ?? 'agent'}:${m.id}`}><button type="button" role="option" aria-selected={false} onMouseDown={e => { e.preventDefault(); pick(m.name); }}><Monogram name={m.name}/>{m.name}{server && <small className="ws-mention-kind">{m.kind === 'user' ? 'Person' : 'Agent'}</small>}</button></li>)}</ul>}
-    <textarea ref={field} rows={2} value={text} disabled={busy || disabled} aria-label={to ? `Message ${to}` : 'Comment'} placeholder={disabled ? detail.composerNote ?? (detail.task.hosted ? HOSTED_COMPOSER_NOTE : '') : to ? `Message ${to}, or @-mention ${server ? 'someone' : 'an agent'}…` : `Comment, or @-mention ${server ? 'someone' : 'an agent'}…`}
+    <textarea ref={field} rows={2} value={text} disabled={busy || disabled} aria-label={to ? `Message ${to}` : 'Comment'} title={why || undefined} aria-describedby={whyId} placeholder={disabled ? why : to ? `Message ${to}, or @-mention ${server ? 'someone' : 'an agent'}…` : `Comment, or @-mention ${server ? 'someone' : 'an agent'}…`}
       onChange={e => onChange(e.target.value, e.target.selectionStart)} onKeyDown={e => {
         if (matches.length && (e.key === 'Tab' || e.key === 'Enter')) { e.preventDefault(); pick(matches[0].name); return; }
         if (e.key === 'Escape' && mention) { e.preventDefault(); setMention(null); return; }
@@ -324,7 +328,7 @@ function Composer({ detail, snapshot, onSent }: { detail: WorkspaceTaskDetail; s
       {mentionedOwner && mentionedOwner.value !== detail.task.assigneeId && <button type="button" className="settings-button secondary ws-composer-hand" disabled={busy} onClick={() => void assignServer(mentionedOwner.value, mentionedOwner.name)}>Hand this to {mentionedOwner.name}</button>}
       <span className="ws-composer-note">{to ? <><Monogram name={to}/>{to}</> : null}{detail.composerNote && !disabled ? <span className="ws-faint">{to ? ' · ' : ''}{detail.composerNote}</span> : null}</span>
       {stoppable && <StopButton taskId={detail.task.id} projectId={detail.task.projectId!} onChanged={onSent}/>}
-      <Tip label="Send (Enter)"><button type="submit" className="ws-send" aria-label="Send" disabled={!text.trim() || busy || disabled}><ArrowUp size={15}/></button></Tip>
+      <Tip label="Send (Enter)" disabledReason={why || null}><button type="submit" className="ws-send" aria-label="Send" aria-describedby={whyId} disabled={!text.trim() || busy || disabled}><ArrowUp size={15}/></button></Tip>
     </div>
   </form>;
 }
