@@ -288,6 +288,8 @@ export interface WorkspaceTaskDetail {
   /** Everyone the composer can @-mention. */
   mentionable: { id: string; name: string; /** 'user': a person (tagged with a user chip); 'agent' (the default). */ kind?: 'agent' | 'user' }[];
   governance?: TaskGovernanceView;
+  /** A ticket on a shared server: whether this person may cancel or restart it (the project owner or an administrator). Display only; the server checks again. */
+  hostedControl?: { canControl: boolean };
 }
 export interface WorkspaceMemory {
   /** Which bank the recall reads and why it was chosen. */

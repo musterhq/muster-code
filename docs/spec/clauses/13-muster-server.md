@@ -371,6 +371,11 @@ Boundaries:
 | [MUS-SPEC-13-1410A](13-muster-server.md#mus-spec-13-1410a) | Untagged work goes to the highest eligible lead. | [`An unassigned ticket goes to the project's highest eligible lead, and to the person who added it when there is none`](../../../packages/server/tests/hosted-orchfin-1410.test.ts) |
 | [MUS-SPEC-13-1410B](13-muster-server.md#mus-spec-13-1410b) | Cancel fences the leases workers hold. | [`Cancelling stops a ticket a worker holds too: its lease is fenced, late heartbeats, costs and results are refused and cost nothing`](../../../packages/server/tests/hosted-orchfin-1410.test.ts) |
 | [MUS-SPEC-13-1410C](13-muster-server.md#mus-spec-13-1410c) | A lost worker's receipt names what was kept. | [`A lease that ran out reads "Worker lost, lease expired, completed work kept" in the activity and on the board`](../../../packages/server/tests/hosted-orchfin-1410.test.ts) |
+| [MUS-SPEC-13-1430A](13-muster-server.md#mus-spec-13-1430a) | Cancel one ticket only; the project keeps running; one activity line. | [`Cancelling one ticket stops only that ticket: the project keeps running, the others are untouched, its dependants stay waiting and one line says who did it`](../../../packages/server/tests/hosted-ticket-cancel-1430.test.ts) |
+| [MUS-SPEC-13-1430B](13-muster-server.md#mus-spec-13-1430b) | Cancel one held ticket: lease fenced, late calls 409, no cost. | [`Cancelling one ticket a worker is running fences its lease: late heartbeats, costs and results are refused, nothing is charged and the slot is freed`](../../../packages/server/tests/hosted-ticket-cancel-1430.test.ts) |
+| [MUS-SPEC-13-1430C](13-muster-server.md#mus-spec-13-1430c) | Restart one cancelled ticket; refuse restarting an open one or cancelling a finished one. | [`Restarting one cancelled ticket puts it back on the board for a worker; restarting a ticket that is not cancelled, or cancelling one that is not open, is refused`](../../../packages/server/tests/hosted-ticket-cancel-1430.test.ts) |
+| [MUS-SPEC-13-1430D](13-muster-server.md#mus-spec-13-1430d) | Per-ticket cancel/restart: owner or admin, session only, idempotent. | [`Only the project owner or an administrator may cancel or restart one ticket, from a person's session, and the same request id twice changes nothing`](../../../packages/server/tests/hosted-ticket-cancel-1430.test.ts) |
+| [MUS-SPEC-13-1430E](13-muster-server.md#mus-spec-13-1430e) | Ticket page: Cancel ticket with confirm, Restart ticket, hidden without permission. | [`On a hosted ticket, Cancel ticket asks once before it stops the work and Restart ticket brings a cancelled one back, and neither is offered to someone who may not use them`](../../../packages/agent-app/tests/hosted-ticket-cancel-1430-dom.tsx) |
 | [MUS-SPEC-13-1278B](13-muster-server.md#mus-spec-13-1278b) | When a worker claims, acknowledges, attaches a file to or completes a ticket, a person with the live events socket open hears a projectChanged for that ticket, with ids only. | [`a worker claiming, acknowledging, attaching to and completing a ticket pushes a projectChanged to a person on the live socket`](../../../packages/server/tests/worker-live-events-1278.test.ts) |
 | [MUS-SPEC-13-1258A](13-muster-server.md#mus-spec-13-1258a) | Settings › Server: an administrator can run a readiness check that reports runtime, storage, owner, HTTPS, audit log, tool rules, channels, workers and backups, each as ok, warn or fail with a plain sentence. | [`Readiness: an administrator gets one ok, warn or fail line for runtime, storage, owner, HTTPS, audit log, tool rules, channels, workers and backups`](../../../packages/server/tests/readiness-1258.test.ts) |
 | [MUS-SPEC-13-1258B](13-muster-server.md#mus-spec-13-1258b) | Members and viewers cannot run the readiness check. | [`Readiness: members and viewers are refused`](../../../packages/server/tests/readiness-1258.test.ts) |
@@ -4770,6 +4775,61 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Environment: Real RPC dispatch and a throwaway PostgreSQL cluster; the board wording is checked in packages/agent-app/tests/server-hosted-work-ui-1255-dom.tsx.
 - Known gaps: None beyond the lease being aged with SQL.
 - Evidence: local; cd packages/server && PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/hosted-orchfin-1410.test.ts (throwaway PostgreSQL 14, macOS 27.2); exit 0; 3 passed, 0 failed, 0 skipped; commit 0a7d4852db8169ecf20b6e7f0291306e6df8ef1f
+
+<a id="mus-spec-13-1430a"></a>
+#### MUS-SPEC-13-1430A: Cancelling one ticket stops only that ticket: the project keeps running, the others are untouched, its dependants stay waiting and one line says who did it
+
+- Precondition: A hosted project with three tickets; the second waits on the first.
+- Action: As an administrator, cancel the first ticket by id; read the board and the activity.
+- Expected result: That ticket is Cancelled, the others keep their state, the project is not paused, the dependant is not ready, and the activity has exactly one line for it: "Cancelled by <person>: <title>". The audit log records the cancel with the ticket id.
+- Test: `packages/server/tests/hosted-ticket-cancel-1430.test.ts::Cancelling one ticket stops only that ticket: the project keeps running, the others are untouched, its dependants stay waiting and one line says who did it`
+- Environment: Real RPC dispatch, the real worker gateway and a throwaway PostgreSQL cluster.
+- Known gaps: None beyond the scratch cluster.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1430b"></a>
+#### MUS-SPEC-13-1430B: Cancelling one ticket a worker is running fences its lease: late heartbeats, costs and results are refused, nothing is charged and the slot is freed
+
+- Precondition: A worker claimed and accepted the ticket.
+- Action: Cancel that ticket by id, then send the worker's heartbeat, cost report and result for the old lease.
+- Expected result: Each is refused with 409, no usage row is written after the cancel, no slot stays taken, the result says one was running, and the line ends "while a worker was running it; anything it sends now is refused".
+- Test: `packages/server/tests/hosted-ticket-cancel-1430.test.ts::Cancelling one ticket a worker is running fences its lease: late heartbeats, costs and results are refused, nothing is charged and the slot is freed`
+- Environment: Real RPC dispatch, the real worker gateway and a throwaway PostgreSQL cluster.
+- Known gaps: The worker's own process is not killed; it stops when its next call is refused.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1430c"></a>
+#### MUS-SPEC-13-1430C: Restarting one cancelled ticket puts it back on the board for a worker; restarting a ticket that is not cancelled, or cancelling one that is not open, is refused
+
+- Precondition: One ticket cancelled by id, one open, one waiting for review.
+- Action: Restart the cancelled ticket and let a worker claim; restart the open ticket; cancel the ticket in review.
+- Expected result: The cancelled ticket is To do and a fresh claim gets it; restarting the open ticket and cancelling the ticket in review are refused with 409 and a sentence saying why; nothing else changes.
+- Test: `packages/server/tests/hosted-ticket-cancel-1430.test.ts::Restarting one cancelled ticket puts it back on the board for a worker; restarting a ticket that is not cancelled, or cancelling one that is not open, is refused`
+- Environment: Real RPC dispatch, the real worker gateway and a throwaway PostgreSQL cluster.
+- Known gaps: None beyond the scratch cluster.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1430d"></a>
+#### MUS-SPEC-13-1430D: Only the project owner or an administrator may cancel or restart one ticket, from a person's session, and the same request id twice changes nothing
+
+- Precondition: An editor, a viewer, a member without a grant, a project owner who is not an administrator and a worker credential.
+- Action: Each tries to cancel one ticket; the project owner cancels with a request id and sends it again; a restart reuses that request id.
+- Expected result: The editor, viewer, member and worker are refused (403) and nothing changes; the project owner may; the repeated request changes nothing and writes no second line; reusing the id for a restart is refused with 409.
+- Test: `packages/server/tests/hosted-ticket-cancel-1430.test.ts::Only the project owner or an administrator may cancel or restart one ticket, from a person's session, and the same request id twice changes nothing`
+- Environment: Real RPC dispatch, the real worker gateway and a throwaway PostgreSQL cluster.
+- Known gaps: None beyond the scratch cluster.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1430e"></a>
+#### MUS-SPEC-13-1430E: On a hosted ticket, Cancel ticket asks once before it stops the work and Restart ticket brings a cancelled one back, and neither is offered to someone who may not use them
+
+- Precondition: A hosted ticket page in the shared renderer with a stubbed bridge; one person may control the project, one may not.
+- Action: Open an open ticket and press Cancel ticket, then Keep it, then Cancel ticket and Cancel this ticket; open a cancelled ticket and press Restart ticket; open the same ticket without permission.
+- Expected result: Keep it sends nothing; confirming sends project.tasks.cancel with this ticket's id once and says what happened; Restart ticket sends project.tasks.restart with the id; without permission neither button is shown.
+- Test: `packages/agent-app/tests/hosted-ticket-cancel-1430-dom.tsx::On a hosted ticket, Cancel ticket asks once before it stops the work and Restart ticket brings a cancelled one back, and neither is offered to someone who may not use them`
+- Environment: The renderer DOM suite (esbuild, linkedom), stubbed bridge.
+- Known gaps: Rendered with linkedom, not a real browser.
+- Evidence: UNVERIFIED
 
 <a id="mus-spec-13-1295a"></a>
 #### MUS-SPEC-13-1295A: A control that is off for a person's role has one plain sentence saying what is missing and who can help, and a control that is on has none

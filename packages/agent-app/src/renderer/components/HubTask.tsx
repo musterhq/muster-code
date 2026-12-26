@@ -38,6 +38,7 @@ import { OwnerPicker } from './OwnerPicker';
 import { agentLabel, chipMentions, mentionMatches, ownerOptions } from '../ownerOptions';
 import { useWorkLoad } from '../workHooks';
 import {HostedFiles, useCanRemoveFiles} from './HostedFiles';
+import {HostedTicketControl} from './HostedTicketControl';
 import {TaskEvidence} from './TaskEvidence';
 import {RoleReason} from './RoleReason';
 import {roleGate} from '../roleReasons';
@@ -136,6 +137,7 @@ function Thread({ detail, snapshot, onChanged, onOpenTask, onOpenAgent, properti
       <TaskStatusIcon status={task.status} size={16}/><h1 className="ws-thread-title">{task.title}</h1><span className="ws-key">{task.key}</span><LabelChips labels={task.labels}/>{task.live && <LiveCount count={1}/>}{task.removedInPaperclip && <StateChip tone="warn">Removed in {serverName()}</StateChip>}{detail.governance?.hold && <StateChip tone={detail.governance.hold.mode === 'cancel' ? 'danger' : 'warn'}>{detail.governance.hold.mode === 'cancel' ? 'Cancelled with parent' : 'On hold'}</StateChip>}
       {task.source === 'paperclip' && <span className="ws-source">{serverName()}</span>}
       <WorkLocallyBar detail={detail}/>
+      {task.hosted && detail.hostedControl?.canControl && <HostedTicketControl task={task} onChanged={onChanged}/>}
       {task.source==='local' && !task.hosted && task.projectId && !task.live && task.status!=='done' && task.status!=='cancelled' &&
         <TaskDelegation projectId={task.projectId} taskId={task.id} snapshot={snapshot} onChanged={onChanged}/>}
       {!propertiesOpen && <Tip label="Show properties"><button type="button" className="icon-button ws-thread-toggle" aria-label="Show properties" onClick={onToggleProperties}><PanelRight size={15}/></button></Tip>}

@@ -111,7 +111,7 @@ export interface HostedCapacity {
   /** What the signed-in person may do here. Only decides which buttons appear: the server checks every command again. */
   you?: { canControl: boolean; canEdit: boolean };
 }
-export interface RunControlResult { state: 'running' | 'paused'; changed: boolean; cancelled: number; inFlight: number; restarted: number }
+export interface RunControlResult { state: 'running' | 'paused'; changed: boolean; cancelled: number; inFlight: number; restarted: number; /** Set when one ticket was named. */ taskId?: string }
 export interface ProjectWorkState {
   tasks: BoundedList<ProjectTaskView>; decisions: BoundedList<ProjectDecision>; activity: BoundedList<ProjectActivity>;
   scheduler: SchedulerSettings; instructions: ProjectInstructions; context: ContextSummary; coordinator: CoordinatorState;
@@ -156,11 +156,11 @@ export interface ProjectsCommands extends ProjectTeamCommands, ProjectGovernance
   'project.team.message': { input:{projectId:string;chatId:string;requestId:string;memberIds:string[];text:string};output:{tasks:string[]} };
   'project.team.launch': { input: {projectId:string; requestId:string; title:string; leadId:string; assignments:{memberId:string; title:string}[]}; output: {parent:string; children:string[]} };
   'project.tasks.add': { input: { projectId: string; title: string; acceptance: string; dependencies: string[]; owner?: TaskOwner; priority?: TaskPriority; permissionMode?: ChatPermissionMode | null; budgetMinutes?: number | null; parentId?: string | null; actor?: 'import' }; output: ProjectTaskView };
-  /** Tickets stored on the server only. Pause stops new claims; cancel also stops every ticket nothing holds; restart brings the cancelled ones back. Owner only. */
+  /** Tickets stored on the server only. Pause stops new claims; cancel stops every open ticket (or the one named by `taskId`), fencing a worker's lease; restart brings the cancelled ones (or the one named) back. Owner only. */
   'project.tasks.pause': { input: { projectId: string; requestId: string }; output: RunControlResult };
   'project.tasks.resume': { input: { projectId: string; requestId: string }; output: RunControlResult };
-  'project.tasks.cancel': { input: { projectId: string; requestId: string }; output: RunControlResult };
-  'project.tasks.restart': { input: { projectId: string; requestId: string }; output: RunControlResult };
+  'project.tasks.cancel': { input: { projectId: string; requestId: string; /** One ticket only; the project keeps running. */ taskId?: string }; output: RunControlResult };
+  'project.tasks.restart': { input: { projectId: string; requestId: string; /** One ticket only; the project keeps running. */ taskId?: string }; output: RunControlResult };
   /** Tickets stored on the server only: a lead splits one request into tickets (parts that wait for earlier parts, then an optional independent challenge that waits for all of them). */
   'project.tasks.fanOut': { input: { projectId: string; requestId: string; title: string; acceptance?: string; parts: { title: string; acceptance?: string; owner?: TaskOwner; after?: number[]; stage?: string }[]; review?: { title: string; acceptance?: string; owner?: TaskOwner; stage?: string } }; output: { tickets: ProjectTaskView[]; replayed: boolean } };
   /** Dashboard aggregates over the last `days` days (default 14), bucketed by the caller's UTC offset. Read-only. */

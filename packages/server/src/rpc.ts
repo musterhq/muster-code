@@ -156,7 +156,7 @@ export async function dispatch(ctx: RpcContext, principal: Principal, command: u
         // Who accepted or sent back which ticket goes into the tamper-evident chain: ids and the decision, never the reviewer's note.
         decision: async d => { await ctx.audit.append({ actor: d.actor, action: 'project.task.decision', target: `task:${d.taskId}`, detail: { projectId: d.projectId, revision: d.revision, decision: d.decision } }); },
         // Who paused, resumed, cancelled or restarted a project's work: ids and counts, never ticket text.
-        control: async c => { await ctx.audit.append({ actor: c.actor, action: `project.work.${c.action}`, target: `project:${c.projectId}`, detail: { cancelled: c.cancelled, inFlight: c.inFlight, restarted: c.restarted } }); },
+        control: async c => { await ctx.audit.append({ actor: c.actor, action: `project.work.${c.action}`, target: `project:${c.projectId}`, detail: { cancelled: c.cancelled, inFlight: c.inFlight, restarted: c.restarted, ...(c.taskId ? { taskId: c.taskId } : {}) } }); },
         // Who turned a proposal of the project conversation into tickets: the proposal's id and counts, never its text.
         proposal: async p => { await ctx.audit.append({ actor: p.actor, action: 'project.proposal.applied', target: `project:${p.projectId}`, detail: { proposal: p.key, created: p.created, changed: p.changed, decisions: p.decisions, goal: p.goal } }); },
         changed: c => { try { ctx.publish?.({ type: 'projectChanged', projectId: c.projectId, taskId: c.taskId }); } catch { /* a push that fails never fails a saved change */ } },

@@ -24,7 +24,7 @@ export interface HostedSink {
   /** A human accepted or sent back a ticket. Called once per decision, never for a replay. A rejection makes the command fail, so it is retried. */
   decision?(d: { projectId: string; taskId: string; revision: number; actor: string; decision: 'approved' | 'changes_requested' }): Promise<void>;
   /** A person paused, resumed, cancelled or restarted a project's work (not called when nothing changed). Written to the audit chain; a failure is reported to the caller. */
-  control?(c: { projectId: string; actor: string; action: 'pause' | 'resume' | 'cancel' | 'restart'; cancelled: number; inFlight: number; restarted: number }): Promise<void>;
+  control?(c: { projectId: string; actor: string; action: 'pause' | 'resume' | 'cancel' | 'restart'; cancelled: number; inFlight: number; restarted: number; taskId?: string }): Promise<void>;
   /** An owner or administrator applied a proposal from the project conversation. Called once per proposal that made or changed tickets; a rejection makes the command fail, so it is retried. Ids and counts only. */
   proposal?(p: { projectId: string; actor: string; key: string; created: number; changed: number; decisions: number; goal: boolean }): Promise<void>;
   /** A ticket changed, or its lease did. Called after commit, and not for a refused write or a replay of a saved revision. */

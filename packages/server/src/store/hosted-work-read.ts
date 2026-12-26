@@ -40,7 +40,8 @@ export const FEED_SQL = `
   SELECT 'run:'||e.id, 'user:'||e.actor, 'run.'||e.action, NULL::text, to_char(e.at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'), NULL::text, 'runs',
     e.detail->>'count', e.detail->>'inFlight', NULL::text, COALESCE(u.display_name,u.username), NULL
   FROM hosted_task_run_events e LEFT JOIN users u ON u.id=e.actor
-  WHERE e.org_id=$1 AND e.project_id=$2
+  -- A one-ticket cancel or restart is shown by the ticket's own revision; its run event is only the request id's receipt.
+  WHERE e.org_id=$1 AND e.project_id=$2 AND e.detail->>'taskId' IS NULL
   UNION ALL
   SELECT 'dup:'||d.request_id, 'user:'||d.actor, 'request.duplicate', d.task_id::text, to_char(d.last_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
     (SELECT h.record->>'title' FROM hosted_task_history h WHERE h.org_id=d.org_id AND h.project_id=d.project_id AND h.task_id=d.task_id ORDER BY h.revision DESC LIMIT 1),
@@ -63,8 +64,9 @@ export function receiptLine(r: FeedRow): string {
     case 'project.tasks.verify': return `Approved by ${r.person ?? 'a reviewer'} (independent reviewer): ${r.title}`;
     case 'project.tasks.setState': return `Sent back by ${r.person ?? 'a reviewer'}: ${r.title}${r.reason ? ` · ${r.reason}` : ''}`;
     case 'project.tasks.dispatch': return r.action === 'complete' ? `Completed by ${who}: ${r.title}${r.cost_micro === null ? '' : ` · cost ${dollars(r.cost_micro)}`}` : r.title;
-    case 'project.tasks.cancel': return `Cancelled: ${r.title}`;
-    case 'project.tasks.restart': return `Back on the board: ${r.title}`;
+    case 'project.tasks.cancel': return r.action === 'cancel-one'
+      ? `Cancelled by ${r.person ?? 'the project owner'}: ${r.title}${r.reason === 'running' ? ', while a worker was running it; anything it sends now is refused' : ''}` : `Cancelled: ${r.title}`;
+    case 'project.tasks.restart': return r.action === 'restart-one' ? `Restarted by ${r.person ?? 'the project owner'}: ${r.title} is back on the board` : `Back on the board: ${r.title}`;
     case 'project.tasks.fanOut': return `Created from a request: ${r.title}`;
     case 'run.paused': return `Paused by ${r.person ?? 'the project owner'}: no new ticket starts; work a worker already holds finishes or its lease runs out`;
     case 'run.resumed': return `Resumed by ${r.person ?? 'the project owner'}: workers claim tickets again`;

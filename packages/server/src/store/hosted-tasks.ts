@@ -290,8 +290,8 @@ export class HostedTasks {
         'The decision was saved but its audit entry was not written. Send the same request again.');
     }
     if (RUN_COMMANDS.has(command) && (result as { changed: boolean }).changed && sink?.control) {
-      const r = result as { cancelled: number; inFlight: number; restarted: number };
-      await sink.control({ projectId: project, actor: principal.user.id, action: command.slice('project.tasks.'.length) as 'pause', cancelled: r.cancelled, inFlight: r.inFlight, restarted: r.restarted });
+      const r = result as { cancelled: number; inFlight: number; restarted: number; taskId?: string };
+      await sink.control({ projectId: project, actor: principal.user.id, action: command.slice('project.tasks.'.length) as 'pause', cancelled: r.cancelled, inFlight: r.inFlight, restarted: r.restarted, ...(r.taskId ? { taskId: r.taskId } : {}) });
     }
     if (out.changed) sink?.changed?.({ projectId: project, taskId: out.changed });
     return result;
@@ -447,7 +447,7 @@ async function execute(db: PoolClient, scope: [string,string], principal: Princi
     if (!done.replayed) out.changed = (done.tickets[0] ?? done.edited[0])?.id;
     return done;
   }
-  if (RUN_COMMANDS.has(command)) return runControl(db,scope,principal,command,input);
+  if (RUN_COMMANDS.has(command)) { const r = await runControl(db,scope,principal,command,input); if (r.changed && r.taskId) out.changed = r.taskId; return r; }
   if (command === 'project.tasks.fanOut') return fanOut();
   const dispatch = command==='project.tasks.dispatch', verify = command==='project.tasks.verify';
   // Sending a reviewed task back for correction is a review decision: same human, independent reviewer rule.
