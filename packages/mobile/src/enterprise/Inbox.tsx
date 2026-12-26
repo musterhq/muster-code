@@ -4,6 +4,7 @@ import {Button} from '../components/Button';
 import type {EnterpriseSession, Row, Space} from './session';
 import type {Reference} from './Documents';
 import {useStyles} from './ui';
+import {Mattermost} from './Mattermost';
 
 function Notices({
   space,
@@ -106,6 +107,7 @@ export function Inbox({session, ...props}: Parameters<typeof Notices>[0] & {sess
   }, [space.id, selected, session]);
   return (
     <>
+      {space.mattermost && <Mattermost key={space.id} session={session} workspace={space.id} />}
       {choices.length > 0 && (
         <View style={[s.row, {flexWrap: 'wrap'}]}>
           {choices.map((k) => (

@@ -133,8 +133,8 @@ const ADMIN_EVENTS = new Set(['remoteChanged', 'musterServerChanged', 'checkoutC
   'deviceSetup', 'deviceList', 'deviceSessions']);
 const PROJECT_ID_COMMANDS = /^project\.(update|linkFolder|unlinkFolder|preview|archive|restore|delete|instructions\.set|scheduler\.set)$/;
 const CHAT_ID_COMMANDS = /^(chat\.|goals\.|subagents\.)/;
-/** Starting and stopping a project's work: the project's owner, or an administrator of the server (who may not hold a grant on every project). */
-const RUN_CONTROL = new Set(['project.tasks.pause', 'project.tasks.resume', 'project.tasks.cancel', 'project.tasks.restart']);
+/** Starting and stopping a project's work, and where it runs: the project's owner, or an administrator of the server (who may not hold a grant on every project). */
+const RUN_CONTROL = new Set(['project.tasks.pause', 'project.tasks.resume', 'project.tasks.cancel', 'project.tasks.restart', 'project.tasks.route']);
 const OWNER_ONLY_PROJECT = new Set(['project.delete', 'project.archive', 'project.restore', 'project.members.add', 'project.members.update', 'project.members.revoke',
   'project.members.restore', 'project.members.decide', 'project.team.settings.set', 'project.update', 'project.linkFolder', 'project.unlinkFolder',
   // Governance: run policy, agent permissions and tool rules, instruction bundles, execution policies and the secret vault.

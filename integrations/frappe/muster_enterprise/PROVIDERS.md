@@ -53,3 +53,25 @@ Run `python3 -B tests/providers.py` and `python3 -B tests/google_access.py` from
 
 
 Autodesk revision inspection uses the [item versions API](https://aps.autodesk.com/en/docs/data/v2/reference/http/projects-project_id-items-item_id-versions-GET/) and [Model Derivative thumbnail](https://aps.autodesk.com/en/docs/model-derivative/v2/reference/http/urn-thumbnail-GET/). Enable both services for the registered app. Previews require an existing derivative. Muster never starts a translation job. No provider token is sent to the drawing viewer.
+
+## Mattermost
+
+Mattermost is an Inbox source, not a search provider. An employee reads recent posts and threads only in channels that are approved for the site, selected for the workspace and where the employee is currently a member. Muster posts only when the employee presses Send. Reading never posts.
+
+1. In Mattermost, enable OAuth 2.0 service providers and register a **confidential** OAuth app. Use the same callback as the other providers, for example `https://site.example/api/method/muster_enterprise.providers.callback`. Leave the app untrusted so each employee consents personally.
+2. Add the server and client to site_config.json alongside the provider settings above. The origin must be an exact `https://` host with an optional port and no path.
+
+```json
+{
+  "muster_mattermost_origin": "https://chat.example",
+  "muster_mattermost_client_id": "<Mattermost OAuth app ID>",
+  "muster_mattermost_client_secret": "<Mattermost OAuth app secret>"
+}
+```
+
+3. Migrate the app and reload the site's processes. In Muster Settings enable Mattermost and list the approved 26-character channel IDs, one per line. The provider panel shows **Configured** only when the origin, client and secret are present.
+4. In each workspace enable Inbox and Mattermost, then select up to ten of the site-approved channel IDs. A workspace with Inbox off, more than ten channels or an unapproved ID offers no Mattermost access. Use the personal restriction **Block Mattermost** to remove one employee.
+
+Consent binds the site, employee, workspace, server origin and channel list. Changing any of them requires new consent. Every read and send rechecks channel membership and that a thread root belongs to the selected channel. Mattermost does not let an OAuth session deauthorize its own app, so disconnect deletes the local credentials and reports `revoked: false`. The employee can remove the app from Mattermost's account settings.
+
+Run `python3 -B tests/mattermost.py` from this directory. It uses simulated Mattermost responses and opens no connection. Before production, verify live consent, membership loss, a changed channel mapping and disconnect with disposable accounts.

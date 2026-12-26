@@ -247,6 +247,7 @@ export class LocalWorkspace {
       composerNote: agent ? (task.attempts.length ? 'Delivered into the task run’s next turn through the project mailbox.' : 'No run yet: your message is held in the task and reaches the agent when it starts.') : this.hosted ? 'A worker on this server does this ticket and reports here. Messages to a worker are not sent from here.' : 'This task is yours. Assign it to a Roster agent to message its runs.',
       subtasks: kids.map(t => t.id), blocking: read.work.tasks.items.filter(t => t.dependencies.includes(task.id)).map(t => t.id), receipts: [], cards: delegated,
       mentionable: read.members.filter(m => !m.revokedAt).map(m => ({ id: m.id, name: m.name })),
+      ...(this.hosted ? { hostedControl: { canControl: read.work.capacity?.you?.canControl === true } } : {}),
     };
   }
 

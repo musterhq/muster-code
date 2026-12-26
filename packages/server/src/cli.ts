@@ -76,7 +76,7 @@ People and access
   users list | role <user> <role> | revoke <user> | restore <user> | reset-password <user> [--password-stdin]
         grant <user> --project <id> [--role owner|editor|viewer] | ungrant <user> --project <id>
   token create [--user U] [--name N] [--ttl 90d|never] | list | revoke <id>
-  worker create --name N --project ID[,ID] [--ttl 30d] [--max-active 1] [--synthetic] | list [--limit N] [--all] | revoke|pause|resume <id>
+  worker create --name N --project ID[,ID] [--location local|cloud] [--ttl 30d] [--max-active 1] [--synthetic] | list [--limit N] [--all] | revoke|pause|resume <id>
   worker run --server URL --command /abs/program [--arg A] [--state-dir D] [--lanes 1] [--once] [--sandbox auto|off] [--allow-network] [--read-path DIR]   (credential: MUSTER_WORKER_TOKEN or --token-file)
 
 Connectors (several instances per type)
@@ -123,6 +123,16 @@ let JSON_MODE = false;
 export const jsonMode = () => JSON_MODE;
 export const out = (human: string, data: unknown) => { process.stdout.write(JSON_MODE ? JSON.stringify(data, null, 2) + '\n' : human.endsWith('\n') ? human : human + '\n'); };
 /** A revoked or expired worker is not "active": the stored status only says active or paused, so the list shows what actually stops it. */
+/** The columns of `worker list`. `location` is local (an office computer) or cloud. */
+export const WORKER_LIST_COLUMNS = ['id', 'name', 'status', 'location', 'projectIds', 'maxActive', 'prefix', 'expiresAt', 'revokedAt', 'lastSeen'];
+/** What `worker create` sends. Without --location the server makes it an office computer. */
+export function workerCreateInput(p: Parsed): Record<string, unknown> {
+  if (!flag(p, 'name') || !flagList(p, 'project').length) throw new UsageError('Usage: worker create --name N --project ID[,ID] [--location local|cloud] [--ttl 30d] [--max-active 1] [--synthetic]');
+  const location = flag(p, 'location');
+  if (location !== undefined && location !== 'local' && location !== 'cloud') throw new UsageError('--location must be local (an office computer) or cloud.');
+  return { name: flag(p, 'name'), projectIds: flagList(p, 'project'), ttl: flag(p, 'ttl') ?? '30d', maxActive: Number(flag(p, 'max-active') ?? 1),
+    ...(location ? { location } : {}), ...(p.bools.has('synthetic') ? { synthetic: true } : {}) };
+}
 export function workerRows(list: Array<Record<string, unknown>>, now = Date.now()): Array<Record<string, unknown>> {
   return list.map(w => ({ ...w, status: w.revokedAt ? 'revoked' : typeof w.expiresAt === 'string' && Date.parse(w.expiresAt) <= now ? 'expired' : w.status }));
 }
@@ -540,11 +550,10 @@ async function cmdAdmin(p: Parsed, dataDir: string) {
       }
       case 'worker': {
         if (sub === 'create') {
-          if (!flag(p, 'name') || !flagList(p, 'project').length) throw new UsageError('Usage: worker create --name N --project ID[,ID] [--ttl 30d] [--max-active 1] [--synthetic]');
-          const r = await call('server.workers.create', { name: flag(p, 'name'), projectIds: flagList(p, 'project'), ttl: flag(p, 'ttl') ?? '30d', maxActive: Number(flag(p, 'max-active') ?? 1), ...(p.bools.has('synthetic') ? { synthetic: true } : {}) }) as { token: string; worker: { id: string; expiresAt: string } };
+          const r = await call('server.workers.create', workerCreateInput(p)) as { token: string; worker: { id: string; expiresAt: string } };
           return out(`${r.token}\n\nShown once. Worker ${r.worker.id} expires ${r.worker.expiresAt}. Give it to the worker as MUSTER_WORKER_TOKEN (or a 0600 --token-file).`, r);
         }
-        if (!sub || sub === 'list') { const { rows: list, truncated } = await fetchWorkers(call, p); return out(table(workerRows(list), ['id', 'name', 'status', 'projectIds', 'maxActive', 'prefix', 'expiresAt', 'revokedAt', 'lastSeen']) + (truncated ? `\n(first ${list.length} shown; leave out --limit to list every worker)` : ''), list); }
+        if (!sub || sub === 'list') { const { rows: list, truncated } = await fetchWorkers(call, p); return out(table(workerRows(list), WORKER_LIST_COLUMNS) + (truncated ? `\n(first ${list.length} shown; leave out --limit to list every worker)` : ''), list); }
         if (sub === 'revoke' || sub === 'pause' || sub === 'resume') { if (!rest[0]) throw new UsageError(`Usage: worker ${sub} <id>`); await call(`server.workers.${sub}`, { id: rest[0] }); return out(`Worker ${rest[0]}: ${sub} done.`, { ok: true }); }
         throw new UsageError(`Unknown: worker ${sub}`);
       }

@@ -12,7 +12,7 @@ You need Node 24 and PostgreSQL 14 (`brew install postgresql@14`). In the Muster
 scripts/try-hosted.sh up
 ```
 
-The first run builds the app (about a minute). It then prints a web address and two logins (the owner and an employee). They are also saved
+The first run builds the app (about a minute), and it builds again whenever the code has changed since the last build, so the demo always shows the current screens. It then prints a web address and two logins (the owner and an employee). They are also saved
 in `~/.muster-work/try-hosted/logins.txt`, readable only by you.
 
 ## What you will see
@@ -36,7 +36,7 @@ Things to try:
 3. **Sign in as maya** in a private window. She was given editor access to this project and owns two of the tickets ("Release 1.0.1" and the
    original request). The demo script does not check what she sees in the browser; tell us if anything looks wrong for her.
 4. Open the dashboard: tickets verified, worker slots, and cost. The cost shown is a made-up number from the demo worker and is labelled as a test.
-5. Stop the worker (`scripts/try-hosted.sh stop`), start again later with `reset` then `up`, and the whole thing is fresh.
+5. Stop everything with `scripts/try-hosted.sh stop`. `up` later starts the same demo again, with its tickets and logins as you left them (add `--lan` to reach it from a phone); `reset` then `up` starts fresh.
 
 ## Connect the desktop app and the phone
 
@@ -52,6 +52,7 @@ Things to try:
 | `scripts/try-hosted.sh status` | Is it running, and where |
 | `scripts/try-hosted.sh check [--approve]` | Test that the demo behaves; with `--approve` it also acts as the reviewer and approves the finance tickets |
 | `scripts/try-hosted.sh stop` | Stop the worker, server and database (the data stays) |
+| `scripts/try-hosted.sh up` after `stop` | Start the same demo again, data and logins kept |
 | `scripts/try-hosted.sh reset` | Stop and delete the demo folder |
 
 ## What this is not

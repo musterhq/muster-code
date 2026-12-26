@@ -55,5 +55,23 @@ assert.equal(document.querySelector<HTMLSelectElement>('select[aria-label="Statu
 assert.ok(!document.querySelector('[data-testid="role-reason"]'),'a desktop task shows no role note');
 assert.ok([...document.querySelectorAll('[role="tab"]')].some(t=>/Services/.test(t.textContent!)),'a desktop task keeps Services');
 });
+// Spec: MUS-SPEC-13-1420B (docs/spec/clauses/13-muster-server.md#mus-spec-13-1420b)
+await check('on a hosted ticket the disabled Comment box and Send button each carry the reason, as a tooltip and as their description',async()=>{
+current=detail({hosted:true},'A worker on this server does this ticket and reports here. Messages to a worker are not sent from here.');
+root.render(<div/>);await delay(50);
+await mount();
+const field=document.querySelector<HTMLTextAreaElement>('textarea')!;
+const send=document.querySelector<HTMLButtonElement>('button[aria-label="Send"]')!;
+assert.equal(send.disabled,true,'Send is off on a hosted ticket');
+const reason=field.getAttribute('placeholder')!;
+assert.match(reason,/A worker on this server does this ticket/);
+assert.equal(field.getAttribute('title'),reason,'the Comment box has the reason as its tooltip');
+for(const control of [field,send]){
+  const why=document.getElementById(control.getAttribute('aria-describedby')??'none');
+  assert.ok(why,`${control.tagName} points at the sentence that says why it is off`);
+  assert.equal(why!.textContent,reason,'the same words as the composer placeholder');
+}
+assert.ok(send.closest('.tip-anchor'),'Send sits in a tooltip anchor, so the reason shows on hover even though the button is disabled');
+});
 root.unmount();
 process.exit(0);

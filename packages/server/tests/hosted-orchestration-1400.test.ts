@@ -112,7 +112,7 @@ test('Only the project owner or an administrator may pause, resume, cancel or re
 });
 
 // Spec: MUS-SPEC-13-1400C (docs/spec/clauses/13-muster-server.md#mus-spec-13-1400c)
-test('Cancel stops every ticket nothing holds and leaves the held one to finish; restart brings the cancelled ones back', async t => {
+test('Cancel stops every open ticket, the one a worker holds too; restart brings the cancelled ones back', async t => {
   if (skip(t)) return;
   const s = await setup(t, 1);
   const held = await s.add('Collect bank statements'), waiting = await s.add('Export general ledger'), later = await s.add('Review variances', [waiting.id]);
@@ -121,25 +121,24 @@ test('Cancel stops every ticket nothing holds and leaves the held one to finish;
   await s.accept(lease);
 
   const cancelled = await s.control('cancel');
-  assert.deepEqual({ ...cancelled }, { state: 'paused', changed: true, cancelled: 2, inFlight: 1, restarted: 0 });
+  assert.deepEqual({ ...cancelled }, { state: 'paused', changed: true, cancelled: 3, inFlight: 1, restarted: 0 });
   const tasks = (await s.work()).tasks.items;
   const state = (id: string) => tasks.find(x => x.id === id)!.state;
   assert.equal(state(waiting.id), 'cancelled');
   assert.equal(state(later.id), 'cancelled');
-  assert.equal(state(held.id), 'running', 'the ticket a worker holds is not touched');
+  assert.equal(state(held.id), 'cancelled', 'the ticket a worker holds stops too (13-1410B)');
   const lines = await s.lines();
-  assert.ok(lines.some(l => l === 'Cancelled by admin: 2 open tickets stopped; 1 already held by a worker is left to finish'), JSON.stringify(lines));
+  assert.ok(lines.some(l => l === 'Cancelled by admin: 3 open tickets stopped, 1 of them while a worker was running it; anything it sends now is refused'), JSON.stringify(lines));
   assert.ok(lines.includes('Cancelled: Export general ledger'));
 
-  assert.equal((await s.complete(lease, 0.02)).status, 200);
+  assert.equal((await s.complete(lease, 0.02)).status, 409, 'the fenced run cannot complete');
   const restarted = await s.control('restart');
-  assert.deepEqual({ ...restarted }, { state: 'running', changed: true, cancelled: 0, inFlight: 0, restarted: 2 });
+  assert.deepEqual({ ...restarted }, { state: 'running', changed: true, cancelled: 0, inFlight: 0, restarted: 3 });
   const after = (await s.work()).tasks.items;
-  assert.equal(after.find(x => x.id === waiting.id)!.state, 'todo');
-  assert.equal(after.find(x => x.id === later.id)!.state, 'todo');
-  assert.ok((await s.lines()).some(l => l === 'Restarted by admin: 2 cancelled tickets back on the board and workers claim again'));
+  for (const id of [held.id, waiting.id, later.id]) assert.equal(after.find(x => x.id === id)!.state === 'todo' || after.find(x => x.id === id)!.state === 'blocked', true);
+  assert.ok((await s.lines()).some(l => l === 'Restarted by admin: 3 cancelled tickets back on the board and workers claim again'));
   const next = await s.claim() as Claimed;
-  assert.equal(next.task.id, waiting.id, 'the restarted ticket is claimed; the one that depends on it still waits');
+  assert.ok([held.id, waiting.id].includes(next.task.id), 'a restarted ticket is claimed; the one that depends on another still waits');
 });
 
 // Spec: MUS-SPEC-13-1400D (docs/spec/clauses/13-muster-server.md#mus-spec-13-1400d)

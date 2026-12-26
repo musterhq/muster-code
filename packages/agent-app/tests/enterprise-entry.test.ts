@@ -524,3 +524,75 @@ test('open drawing geometry locally and verify Autodesk version ownership', asyn
   assert.throws(() => readPlan(source.replace('6000', 'NaN').replace('100', '-100')));
   assert.throws(() => readPlan('0\nEOF'));
 });
+
+// Spec: MUS-SPEC-13-1119A (docs/spec/clauses/13-muster-server.md#mus-spec-13-1119a)
+test('Mattermost threads and explicit sends stay inside the employee’s approved channels', async () => {
+  const channel = 'a'.repeat(26), root = 'b'.repeat(26);
+  const sent: unknown[] = [];
+  let origin = 'https://chat.example';
+  const session = new ManagedSession(async (url, init) => {
+    if (url.endsWith('discover')) return { message: { version: 1, client_id: 'test-client', site_id: 'site-001' } };
+    if (url.endsWith('get_token')) return { access_token: 'fixture-access' };
+    const message = { site_id: 'site-001' };
+    if (url.endsWith('home')) return { message: { ...message, name: 'Site', user: 'buyer',
+      workspaces: [{id: 'one', name: 'Group', mattermost: true, mattermost_origin: origin}] } };
+    if (url.endsWith('connect')) return {message: {...message, url: origin + '/oauth/authorize?redirect_uri=https://north.example/api/method/muster_enterprise.providers.callback'}};
+    if (url.endsWith('mattermost_send')) sent.push(JSON.parse(String(init.body)));
+    return {message: {...message, rows: [{ id: root, channel, root, body: 'Hello', access_token: 'hidden' }]}};
+  });
+  const state = new URL((await session.begin('north.example')).url).searchParams.get('state')!;
+  const home = await session.finish(state, 'local-code');
+  assert.equal(home.workspaces[0].mattermost, true);
+  const args = {workspace: 'one', service: 'mattermost'};
+  await session.call('connect', args);
+  origin = 'https://unapproved.example';
+  await assert.rejects(session.call('connect', args));
+  const thread = await session.call('mattermost_read', {...args, channel, root, body: 'never send'});
+  assert.equal(thread.rows[0].body, 'Hello');
+  assert.equal(thread.rows[0].access_token, undefined);
+  assert.deepEqual(sent, []);
+  await session.call('mattermost_send', {...args, channel, root, body: 'Reply'});
+  assert.deepEqual(sent, [{workspace: 'one', channel, root, body: 'Reply'}]);
+});
+
+// Spec: MUS-SPEC-13-1120A (docs/spec/clauses/13-muster-server.md#mus-spec-13-1120a)
+test('enterprise settings stay on this device and site and never reveal withheld features', async () => {
+  const { restore, preferenceKey, sections, sendsOnEnter, defaults } = await import('../src/enterprise/preferences.ts');
+  const store = new Map<string, string>();
+  const key = preferenceKey('site-001', 'buyer');
+  assert.notEqual(key, preferenceKey('site-002', 'buyer'));
+  assert.notEqual(key, preferenceKey('site-001', 'seller'));
+  assert.deepEqual(restore(undefined), defaults);
+  store.set(key, JSON.stringify({ theme: 'dark', compact: true, reducedMotion: true }));
+  assert.deepEqual(restore(store.get(key)), { ...defaults, theme: 'dark', compact: true, reducedMotion: true });
+  assert.deepEqual(
+    restore(JSON.stringify({ theme: 'neon', textSize: 'huge', enter: 'x', muteBanners: 'yes', policy: 'admin' })),
+    defaults
+  );
+  assert.deepEqual(restore('{bad'), defaults);
+  const big = restore(JSON.stringify({ textSize: 'large', enter: 'newline', muteBanners: true }));
+  assert.equal(big.textSize, 'large');
+  assert.equal(sendsOnEnter(defaults, { key: 'Enter', shiftKey: false, composing: false }), true);
+  assert.equal(sendsOnEnter(defaults, { key: 'Enter', shiftKey: true, composing: false }), false);
+  assert.equal(sendsOnEnter(defaults, { key: 'Enter', shiftKey: false, composing: true }), false);
+  assert.equal(sendsOnEnter(big, { key: 'Enter', shiftKey: false, composing: false }), false);
+  assert.equal(sendsOnEnter(big, { key: 'Enter', shiftKey: false, composing: false, modifier: true }), true);
+  const ids = (q: string, c: boolean) => sections(q, c).map((s) => s.id);
+  assert.deepEqual(ids('', false), ['appearance', 'chat', 'notifications', 'account']);
+  assert.deepEqual(ids('', true), ['appearance', 'chat', 'notifications', 'account', 'connections']);
+  assert.deepEqual(ids('connect', false), []);
+  assert.deepEqual(ids('TEXT size', true), ['appearance']);
+  assert.deepEqual(ids('newline', true), ['chat']);
+  assert.deepEqual(ids('banner', true), ['notifications']);
+});
+
+test('enterprise settings and Mattermost keep compact accessible controls', async () => {
+  const { readFileSync } = await import('node:fs');
+  const settings = readFileSync(new URL('../src/enterprise/Appearance.tsx', import.meta.url), 'utf8');
+  const chat = readFileSync(new URL('../src/enterprise/Mattermost.tsx', import.meta.url), 'utf8');
+  assert.match(settings, /className="settings-close" aria-label="Done"/);
+  assert.match(settings, /title=\{home\.user\}[\s\S]*<span>Settings<\/span>/);
+  assert.match(settings, /className="switch" type="checkbox" role="switch"/);
+  assert.match(chat, /className="mm-initials"/);
+  assert.match(chat, /className="mm-actions"/);
+});

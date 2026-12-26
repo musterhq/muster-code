@@ -40,7 +40,7 @@ import { ProjectAgentsSection, ProjectChangesSection, ProjectEnvironmentsSection
 import { copyProjectExport, ProjectDecisionSection, ProjectTaskSection, relativeTime, saveProjectExport, useProjectWork, type TaskFilter } from './ProjectTasks';
 import { ResourceState } from './ResourceState';
 import { ProjectHome } from './ProjectHome';
-import { HostedBoard, HostedWorkStrip, isHosted } from './ProjectHostedWork';
+import { HostedBoard, HostedWorkStrip, isHosted, RouteField } from './ProjectHostedWork';
 import { AgentSheet, RosterPanel } from './RosterPanel';
 import { ProjectDefaultModel } from './settings/ProjectDefaultModel';
 import { NewTaskSheet } from './HubSetup';
@@ -55,6 +55,7 @@ import { device } from '../../shared/device-noun.ts';
 import { serverName } from '../serverName';
 import { useGate } from '../serverRole';
 import { RoleReason, gatedProps } from './RoleReason';
+import { onProjectAction, takeProjectAction } from '../projectActionIntent';
 
 export type ProjectPageTab = 'dashboard' | 'tasks' | 'roster' | 'outputs' | 'ledger' | 'budget' | 'settings';
 const TAB_ICONS={dashboard:LayoutDashboard,tasks:ListChecks,roster:UsersRound,outputs:Files,ledger:ReceiptText,budget:Wallet,settings:Settings2};
@@ -86,6 +87,13 @@ export function ProjectPage({ snapshot, projectId, nav, muster, initialTab = 'ta
   // Server web UI: what this person's role allows here, said in words. The server still refuses what a role may not do (roleReasons.ts).
   const editGate = useGate('edit-project', projectId), addGate = useGate('add-ticket', projectId);
   useEffect(() => { if (!status) return; const t = setTimeout(() => setStatus(''), 6000); return () => clearTimeout(t); }, [status]);
+  // The first-run checklist asked for a form on this project: open it now that the page is here (no timer).
+  const hasMuster = Boolean(muster);
+  useEffect(() => onProjectAction(projectId, action => {
+    if (action === 'new-task') { if (takeProjectAction(projectId, 'new-task')) setCreating(true); return; }
+    // Members live in this project's settings; the list takes the request and opens its Add form once it is drawn.
+    if (hasMuster) { setTab('settings'); setSection('members'); } else takeProjectAction(projectId, 'add-member');
+  }), [projectId, hasMuster]);
   const scoped = useMemo(() => snapshot ? scopeToProject(snapshot, projectId) : null, [snapshot, projectId]);
   const summary = scoped?.projects[0];
   const project = muster?.project;
@@ -196,7 +204,8 @@ function MusterSettings({ context, snapshot, section, onSection, onEdit, onArchi
     <div className="pp-settings-body"><h2 className="pp-settings-title">{SECTIONS.find(s=>s.id===section)?.label}</h2>
       {needsWork && error ? <ResourceState kind="error" message="This project’s work could not be loaded." detail={error} onRetry={reload}/>
         : needsWork && !work ? <ResourceState kind="loading" label="Loading project" rows={4}/>
-        : section === 'general' ? <GeneralSettings project={project} meta={snapshot.projects[0]} onUpdated={onUpdated} onEdit={onEdit} onArchive={onArchive} onDelete={onDelete} onRestore={onRestore} onOpenChat={onOpenChat}>
+        : section === 'general' ? <GeneralSettings project={project} meta={snapshot.projects[0]} onUpdated={onUpdated} onEdit={onEdit} onArchive={onArchive} onDelete={onDelete} onRestore={onRestore} onOpenChat={onOpenChat}
+            fields={isHosted(work) ? <RouteField projectId={project.id} capacity={work.capacity} onChanged={reload}/> : null}>
             <InstructionsCard projectId={project.id} instructions={work!.instructions} onChanged={reload}/>
             <CoordinatorCard projectId={project.id} coordinator={work!.coordinator} archived={project.archived} onOpenChat={onOpenChat} onChanged={reload}/>
           </GeneralSettings>
@@ -221,7 +230,7 @@ function MusterSettings({ context, snapshot, section, onSection, onEdit, onArchi
 }
 
 /** General: name and goal, task keys, default model, approval to add agents, the project's rules, and the danger zone. */
-function GeneralSettings({ project, meta, onUpdated, onEdit, onArchive, onDelete, onRestore, children }: { project: ProjectDetails; meta: WorkspaceProject | undefined; onUpdated: (p: ProjectDetails) => void; onEdit: () => void; onArchive: () => void; onDelete: () => void; onRestore: () => void; onOpenChat: (id: string) => void; children: React.ReactNode }): React.ReactElement {
+function GeneralSettings({ project, meta, onUpdated, onEdit, onArchive, onDelete, onRestore, fields, children }: { project: ProjectDetails; meta: WorkspaceProject | undefined; onUpdated: (p: ProjectDetails) => void; onEdit: () => void; onArchive: () => void; onDelete: () => void; onRestore: () => void; onOpenChat: (id: string) => void; /** More rows for the list (a hosted project's Where work runs). */ fields?: React.ReactNode; children: React.ReactNode }): React.ReactElement {
   const [settings, setSettings] = useState<TeamSettings | null>(null);
   const [prefix, setPrefix] = useState('');
   useEffect(() => { let live = true; invoke('project.team.settings', { projectId: project.id }).then(s => { if (live) { setSettings(s); setPrefix(s.keyPrefix ?? ''); } }, () => { if (live) setSettings({ ...DEFAULT_TEAM_SETTINGS }); }); return () => { live = false; }; }, [project.id]);
@@ -241,6 +250,7 @@ function GeneralSettings({ project, meta, onUpdated, onEdit, onArchive, onDelete
         <span className="ws-faint">Tasks read {(prefix || keyPrefixOf(project.name))}-1, {(prefix || keyPrefixOf(project.name))}-2…</span></dd></div>
       <div><dt>Default model</dt><dd>{project.archived ? <span className="ws-faint">Restore the project to change it.</span> : <ProjectDefaultModel projectId={project.id}/>}</dd></div>
       <div><dt>Adding agents</dt><dd><label className="pp-check"><input type="checkbox" checked={settings?.requireHireApproval ?? false} disabled={!settings} onChange={e => void change({ requireHireApproval: e.target.checked })}/>Require approval to add an agent <span className="ws-faint">(new agents wait in the Inbox until you approve them)</span></label></dd></div>
+      {fields}
       <div><dt>Folders and more</dt><dd><button type="button" className="settings-button secondary" onClick={onEdit}><Settings2 size={13}/>Edit project…</button></dd></div>
     </dl>
     <div className="project-overview-cols">{children}</div>

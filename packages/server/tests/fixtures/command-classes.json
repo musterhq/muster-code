@@ -644,6 +644,7 @@
  "project.tasks.policy.set": "write",
  "project.tasks.restart": "write",
  "project.tasks.resume": "write",
+ "project.tasks.route": "write",
  "project.tasks.setState": "write",
  "project.tasks.start": "write",
  "project.tasks.stop": "write",

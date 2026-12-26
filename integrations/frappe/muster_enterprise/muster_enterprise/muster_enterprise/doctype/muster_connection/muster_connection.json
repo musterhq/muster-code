@@ -28,7 +28,7 @@
       "fieldname": "service",
       "fieldtype": "Select",
       "label": "Service",
-      "options": "gmail\ndrive\ngithub\nautodesk",
+      "options": "gmail\ndrive\ngithub\nautodesk\nmattermost",
       "reqd": 1
     },
     {
@@ -81,7 +81,7 @@
     }
   ],
   "permissions": [],
-  "modified": "2026-12-26 08:25:00.000000",
+  "modified": "2026-12-26 23:30:00.000000",
   "autoname": "hash",
   "field_order": [
     "connection_key",

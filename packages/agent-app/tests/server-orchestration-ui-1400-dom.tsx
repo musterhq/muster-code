@@ -169,7 +169,7 @@ await check('Pause, resume, cancel and restart appear only for a person who may 
   await click(button(m.host, /^Cancel open tickets/));
   await click(button(m.host, /^Cancel 2 open tickets$/));
   assert.equal(calls.at(-1)!.command, 'project.tasks.cancel');
-  assert.match(text(m.host.querySelector('.hw-said')), /Cancelled 2 open tickets; 1 ticket already held by a worker is left to finish\./);
+  assert.match(text(m.host.querySelector('.hw-said')), /Cancelled 2 open tickets, 1 of them while a worker was running it; anything it sends now is refused\./);
   await m.unmount();
 
   const stopped = await mount(strip(work({runPaused: true}, tasks.map(t => t.id === 't4' || t.id === 't5' ? {...t, state: 'cancelled'} : t))));

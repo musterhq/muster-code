@@ -14,8 +14,10 @@ def restrict(row, rules):
             return False
         for flag, denied in (("allow_agent", rule.deny_agent), ("private_notes", rule.deny_notes),
                              ("team_messages", rule.deny_team), ("allow_orders", rule.deny_orders),
-                             ("allow_learning", rule.deny_memory), ("allow_gmail", rule.deny_gmail), ("allow_browser",rule.deny_browser), ("allow_inbox",rule.deny_inbox), ("allow_drawings",rule.deny_drawings), ("allow_drafts",rule.deny_drafts), ("allow_annotations",rule.deny_annotations), ("allow_github",rule.deny_github), ("allow_autodesk",rule.deny_autodesk),
+                             ("allow_learning", rule.deny_memory), ("allow_gmail", rule.deny_gmail), ("allow_browser",rule.deny_browser), ("allow_inbox",rule.deny_inbox), ("allow_drawings",rule.deny_drawings), ("allow_drafts",rule.deny_drafts), ("allow_annotations",rule.deny_annotations), ("allow_mattermost",getattr(rule,"deny_mattermost",0)), ("allow_github",rule.deny_github), ("allow_autodesk",rule.deny_autodesk),
                              ("allow_whatsapp", getattr(rule,"deny_whatsapp",0)), ("allow_drive", rule.deny_drive), ("allow_routines", rule.deny_routines), ("allow_documents", rule.deny_documents),
+                             ("show_memory", getattr(rule, "deny_memory_navigation", 0)),
+                             ("allow_projects", getattr(rule, "deny_projects", 0)),
                              ("allow_records", rule.deny_records)):
             if denied:
                 setattr(row, flag, 0)
@@ -29,7 +31,7 @@ def effective(user, rows, site, groups):
         return []
     exceptions = frappe.get_all("Muster Restriction", filters={"employee": user,
         "workspace": ["in", [r.name for r in rows]]}, fields=["workspace", "disabled", "deny_agent",
-        "deny_browser","deny_inbox","deny_drawings","deny_drafts","deny_annotations","deny_github", "deny_autodesk", "deny_documents", "deny_records", "deny_routines", "deny_gmail", "deny_whatsapp", "deny_drive", "deny_memory", "deny_team", "deny_orders", "deny_notes", "daily_limit"])
+        "deny_memory_navigation", "deny_projects", "deny_browser","deny_inbox","deny_drawings","deny_drafts","deny_annotations","deny_mattermost", "deny_github", "deny_autodesk", "deny_documents", "deny_records", "deny_routines", "deny_gmail", "deny_whatsapp", "deny_drive", "deny_memory", "deny_team", "deny_orders", "deny_notes", "daily_limit"])
     result = []
     for row in rows:
         if not restrict(row, [r for r in exceptions if r.workspace == row.name]):
@@ -46,6 +48,10 @@ def effective(user, rows, site, groups):
         row.allow_annotations = bool(row.allow_documents and site.allow_annotations and row.allow_annotations)
         row.allow_records = bool(site.allow_records and row.allow_records)
         row.allow_routines = bool(site.allow_routines and row.allow_routines)
+        row.allow_mattermost = bool(getattr(site, "allow_mattermost", False) and getattr(row, "allow_mattermost", False))
+        if row.allow_mattermost:
+            from muster_enterprise import mattermost, providers
+            row.allow_mattermost = bool(mattermost.channels(site, row) and providers.configured("mattermost"))
         row.allow_github = bool(site.allow_github and row.allow_github)
         row.allow_autodesk = bool(site.allow_autodesk and row.allow_autodesk)
         if row.allow_github or row.allow_autodesk:
@@ -68,6 +74,9 @@ def effective(user, rows, site, groups):
         row.allow_agent = bool(site.allow_agents and row.allow_agent)
         row.daily_budget = min(row.daily_budget or 0, site.daily_limit or 0)
         row.allow_learning = bool(site.allow_learning and row.allow_learning and row.reviewer_group)
+        row.show_memory = bool(row.allow_learning and getattr(site, "show_memory", 0)
+                               and getattr(row, "show_memory", 0))
+        row.allow_projects = bool(getattr(site, "allow_projects", 0) and getattr(row, "allow_projects", 0))
         from muster_enterprise import memory_config
         row.recall_lessons = bool(row.allow_learning and memory_config.recall_enabled(site) and row.recall_lessons)
         row.reviewer = row.allow_learning and row.reviewer_group in groups

@@ -73,10 +73,12 @@ export function WorkspaceScreen({projectId,ticketId}:{projectId:string;ticketId?
   const [openId,setOpenId]=useState<string|null>(null),[linked,setLinked]=useState<'pending'|'opened'|'unavailable'>('pending');
   const [draft,setDraft]=useState(''),[sending,setSending]=useState(false),[sendError,setSendError]=useState('');
   const [lead,setLead]=useState<client.WorkspaceLead|null>(null);
+  /** The server's own answer: may this person start and stop work here (the project's owner or an admin). */
+  const [control,setControl]=useState(false);
   const sendingNow=useRef(false);
   // The server says a ticket here changed: refresh now rather than at the next 30-second poll.
   const liveState=useLiveRefresh(useCallback(()=>setTick(n=>n+1),[]),projectId);
-  const revoke=useCallback(()=>{setAccess('none');setTickets(null);setOpenId(null);setDraft('');setWorkspace(null);setLead(null);setEnded(true);},[]);
+  const revoke=useCallback(()=>{setAccess('none');setTickets(null);setOpenId(null);setDraft('');setWorkspace(null);setLead(null);setControl(false);setEnded(true);},[]);
   /** True when access has really ended. A 403 can also be the server refusing one action, so the person's own list decides: still in it, they stay and read why. */
   const lost=useCallback(async(failure:unknown):Promise<boolean>=>{
     if(!isAuth(failure))return false;
@@ -101,6 +103,9 @@ export function WorkspaceScreen({projectId,ticketId}:{projectId:string;ticketId?
         // Null for a project whose work is not on the shared server. A failed read keeps what was shown; the next refresh tries again.
         const said=await Promise.resolve().then(()=>client.workspaceLead(projectId)).catch(()=>undefined);
         if(live&&said!==undefined)setLead(said);
+        // A failed or unsupported read offers no control; the server refuses anyway.
+        const may=await Promise.resolve().then(()=>client.workspaceControl(projectId)).catch(()=>false);
+        if(live)setControl(may===true);
         // The always-on agents are an extra: an older server, a storage without them or no access to them leaves this block out and never fails the list.
         const found=await Promise.resolve().then(()=>client.workspaceAgents(projectId)).catch(()=>null);
         if(live)setAgents(found??null);
@@ -138,7 +143,7 @@ export function WorkspaceScreen({projectId,ticketId}:{projectId:string;ticketId?
   }
   const open=tickets?.find(t=>t.id===openId)??null;
   const wide=pane.rail>0;
-  const detail=open?<Detail key={open.id} projectId={projectId} ticket={open} all={tickets??[]} agents={agents} access={access} offline={offline} onChanged={()=>setTick(n=>n+1)} onLost={lost}/>:null;
+  const detail=open?<Detail key={open.id} projectId={projectId} ticket={open} all={tickets??[]} agents={agents} access={access} control={control} offline={offline} onChanged={()=>setTick(n=>n+1)} onLost={lost}/>:null;
   const toggle=(t:client.WorkspaceTicket)=>setOpenId(openId===t.id?null:t.id);
   const list=<ScrollView ref={top} testID="workspace-list" style={wide?{width:pane.rail,flexGrow:0}:{flex:1}} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl refreshing={refreshing} onRefresh={pull} tintColor={c.muted}/>}>
     <Text accessibilityRole="header" style={s.title} numberOfLines={2}>{workspace?.name??'Workspace'}</Text>
@@ -266,7 +271,40 @@ function LeadBlock({projectId,lead,access,offline,onChanged,onLost}:{projectId:s
   </Animated.View>;
 }
 
-function Detail({projectId,ticket,all,agents,access,offline,onChanged,onLost}:{projectId:string;ticket:client.WorkspaceTicket;all:client.WorkspaceTicket[];agents:client.WorkspaceAgent[]|null;access:Access;offline:boolean;onChanged():void;onLost(failure:unknown):Promise<boolean>}){
+/** The tickets the server lets a person cancel: nothing has been handed in for them yet (13-1430). */
+const CANCELLABLE=new Set(['todo','backlog','blocked']);
+/** Cancel one open ticket, or restart a cancelled one, for the people the server lets start and stop work. One confirm before a cancel;
+ *  a refusal is said in the server's own words and the list reloads. Nothing is offered for a ticket in review or done. */
+function TicketControl({projectId,ticket,control,offline,onChanged,onLost}:{projectId:string;ticket:client.WorkspaceTicket;control:boolean;offline:boolean;onChanged():void;onLost(failure:unknown):Promise<boolean>}){
+  const s=useStyles();
+  const [asking,setAsking]=useState(false),[busy,setBusy]=useState(false),[said,setSaid]=useState<{text:string;bad:boolean}|null>(null);
+  const pending=useRef(false);
+  const cancelled=ticket.state==='cancelled',cancellable=CANCELLABLE.has(ticket.state);
+  if(!control||(!cancelled&&!cancellable))return said?<Text accessibilityRole="alert" style={said.bad?s.error:s.muted}>{said.text}</Text>:null;
+  async function act(command:'cancel'|'restart'){
+    if(pending.current||offline)return;
+    pending.current=true;setBusy(true);setSaid(null);
+    try{
+      await (command==='cancel'?client.cancelWorkspaceTicket:client.restartWorkspaceTicket)(projectId,ticket.id);
+      setSaid({text:command==='cancel'?'Cancelled. Nothing more is charged for it.':'Restarted: back on the board for a worker.',bad:false});
+    }catch(failure){
+      if(await onLost(failure))return;
+      setSaid({text:refusal(failure,'Could not confirm that. Check your connection and reload the ticket.'),bad:true});
+    }finally{pending.current=false;setBusy(false);setAsking(false);onChanged();}
+  }
+  return <View testID="ticket-control" style={{gap:space.s}}>
+    {offline?<Text style={s.muted}>You’re offline. Reconnect to cancel or restart this ticket.</Text>
+      :cancelled?<Button label="Restart ticket" kind="secondary" disabled={busy} busy={busy} onPress={()=>void act('restart')}/>
+      :asking?<>
+        <Text style={s.body}>Stop this ticket? A worker already on it is stopped and nothing more is charged. You can restart it later.</Text>
+        <Button label="Cancel this ticket" kind="danger" disabled={busy} busy={busy} onPress={()=>void act('cancel')}/>
+        <Button label="Keep it" kind="secondary" disabled={busy} onPress={()=>setAsking(false)}/></>
+      :<Button label="Cancel ticket…" kind="secondary" disabled={busy} onPress={()=>{setSaid(null);setAsking(true);}}/>}
+    {said?<Text accessibilityRole="alert" style={said.bad?s.error:s.muted}>{said.text}</Text>:null}
+  </View>;
+}
+
+function Detail({projectId,ticket,all,agents,access,control,offline,onChanged,onLost}:{projectId:string;ticket:client.WorkspaceTicket;all:client.WorkspaceTicket[];agents:client.WorkspaceAgent[]|null;access:Access;control:boolean;offline:boolean;onChanged():void;onLost(failure:unknown):Promise<boolean>}){
   const s=useStyles(),c=useTheme();
   const [data,setData]=useState<client.WorkspaceReview|null>(null),[note,setNote]=useState(''),[confirming,setConfirming]=useState(false),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[tick,setTick]=useState(0);
   const pending=useRef(false);
@@ -321,6 +359,7 @@ function Detail({projectId,ticket,all,agents,access,offline,onChanged,onLost}:{p
     <Text style={s.label}>Progress</Text>
     <Text style={s.body}>{statusOf(ticket).label}{review?` · ${review.kind==='approval'?'Approval':'Review'} ${review.stage} of ${review.stages}`:''}</Text>
     {owner?<Text style={s.muted}>{ticket.state==='verified'||(review&&!review.problem)?'Done by':'Held by'} {owner}</Text>:null}
+    <TicketControl projectId={projectId} ticket={ticket} control={control} offline={offline} onChanged={onChanged} onLost={onLost}/>
     {needs.length?<><Text style={s.label}>Waits on</Text>{needs.map(n=><Text key={n.id} style={n.done?s.muted:s.body}>{n.done?'Done · ':'Not done · '}{n.text}</Text>)}</>:null}
     {review?.lastDecision?<Text style={s.muted}>{review.lastDecision}</Text>:null}
     <Text style={s.label}>Evidence</Text>

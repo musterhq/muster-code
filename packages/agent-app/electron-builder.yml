@@ -38,6 +38,7 @@ asarUnpack:
   - dist/runtime/resources/**
   - dist/runtime/muster-write{,.exe}
   - dist/runtime/git-shell.cjs
+  - dist/runtime/workbook-reader.cjs
   - dist/main/browser-mcp.cjs
   - dist/main/computer-mcp.cjs
   - dist/main/muster-computer

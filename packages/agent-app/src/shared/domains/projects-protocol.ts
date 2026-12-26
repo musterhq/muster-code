@@ -88,18 +88,22 @@ export type CoordinatorOp =
   | { op: 'goal'; text: string };
 export interface CoordinatorProposal { key: string; itemId: string; createdAt: string; ops: CoordinatorOp[]; /** What the person asked just before it, shortened. */ request?: string; state: 'pending' | 'applied' | 'dismissed' | 'invalid'; error?: string }
 export interface CoordinatorState { chatId: string | null; proposals: CoordinatorProposal[] }
+/** Where a hosted project's work runs (set by its owner): office computers only, office computers first with the cloud as failover, or cloud computers only. */
+export type ProjectRoute = 'local-only' | 'hybrid' | 'cloud-only';
 /** Hosted (PostgreSQL) projects only: the worker slots, who holds them and what waits, read from the same tables the lease protocol writes. */
 export interface HostedCapacity {
   /** The most leases the project runs at once: its own cap, or the live workers' slots if fewer. */
   limit: number; projectLimit: number; workerSlots: number; inUse: number;
   /** Workers that may still work on the project (not revoked, not expired); a paused one is listed and holds no slots. */
-  workers: { id: string; serviceUserId: string; name: string; paused: boolean; maxActive: number; lastSeen: string | null }[];
+  workers: { id: string; serviceUserId: string; name: string; paused: boolean; maxActive: number; lastSeen: string | null; /** An office computer (`local`) or a cloud computer. */ location?: 'local' | 'cloud' }[];
+  /** Where the project's work runs. Slots count only the workers the route lets claim. */
+  route?: ProjectRoute;
   /** Leases that have not run out. `accepted` is false until the worker accepts the claim. */
   running: { taskId: string; title: string; worker: string | null; accepted: boolean; expiresAt: string }[];
   /** Accepted tickets whose lease ran out: the worker is lost and a person must send the ticket back. */
   lost: { taskId: string; title: string; worker: string | null; expiredAt: string }[];
-  /** Ready tickets owned by a worker that nothing holds yet, and why they wait. */
-  waiting: number; waitingFor: 'paused' | 'budget' | 'no-worker' | 'capacity' | 'worker' | null;
+  /** Ready tickets owned by a worker that nothing holds yet, and why they wait. `local-machine`: the project is local-only and no office computer is online. `cloud-machine`: the project is cloud-only and has no active cloud computer. */
+  waiting: number; waitingFor: 'paused' | 'budget' | 'local-machine' | 'cloud-machine' | 'no-worker' | 'capacity' | 'worker' | null;
   /** Nothing new is claimed: the project is archived, paused by its owner (`runPaused`) or past its monthly budget. */
   paused: boolean; runPaused: boolean;
   /** The monthly budget (set in the project's settings) against what workers reported since the first of the month, UTC. */
@@ -108,10 +112,12 @@ export interface HostedCapacity {
   outcome: { accepted: number; costPerAcceptedUsd: number | null; loadedCostPerAcceptedUsd: number | null; wastedUsd: number; pendingUsd: number; sentBackTickets: number; crashedTickets: number };
   /** Everything workers reported spending on the project's tickets. `synthetic` is true when any of it came from a test worker: no bill exists for that part. */
   cost: { usd: number; synthetic: boolean };
+  /** This project's measured runs, for estimates: each ticket's latest finished run (newest 50 tickets), its median run time and cost. */
+  history?: { tickets: number; medianRunMs: number | null; medianRunUsd: number | null };
   /** What the signed-in person may do here. Only decides which buttons appear: the server checks every command again. */
   you?: { canControl: boolean; canEdit: boolean };
 }
-export interface RunControlResult { state: 'running' | 'paused'; changed: boolean; cancelled: number; inFlight: number; restarted: number }
+export interface RunControlResult { state: 'running' | 'paused'; changed: boolean; cancelled: number; inFlight: number; restarted: number; /** Set when one ticket was named. */ taskId?: string; /** `project.tasks.route`: the route now set. */ route?: ProjectRoute }
 export interface ProjectWorkState {
   tasks: BoundedList<ProjectTaskView>; decisions: BoundedList<ProjectDecision>; activity: BoundedList<ProjectActivity>;
   scheduler: SchedulerSettings; instructions: ProjectInstructions; context: ContextSummary; coordinator: CoordinatorState;
@@ -156,11 +162,13 @@ export interface ProjectsCommands extends ProjectTeamCommands, ProjectGovernance
   'project.team.message': { input:{projectId:string;chatId:string;requestId:string;memberIds:string[];text:string};output:{tasks:string[]} };
   'project.team.launch': { input: {projectId:string; requestId:string; title:string; leadId:string; assignments:{memberId:string; title:string}[]}; output: {parent:string; children:string[]} };
   'project.tasks.add': { input: { projectId: string; title: string; acceptance: string; dependencies: string[]; owner?: TaskOwner; priority?: TaskPriority; permissionMode?: ChatPermissionMode | null; budgetMinutes?: number | null; parentId?: string | null; actor?: 'import' }; output: ProjectTaskView };
-  /** Tickets stored on the server only. Pause stops new claims; cancel also stops every ticket nothing holds; restart brings the cancelled ones back. Owner only. */
+  /** Tickets stored on the server only. Pause stops new claims; cancel stops every open ticket (or the one named by `taskId`), fencing a worker's lease; restart brings the cancelled ones (or the one named) back. Owner only. */
   'project.tasks.pause': { input: { projectId: string; requestId: string }; output: RunControlResult };
   'project.tasks.resume': { input: { projectId: string; requestId: string }; output: RunControlResult };
-  'project.tasks.cancel': { input: { projectId: string; requestId: string }; output: RunControlResult };
-  'project.tasks.restart': { input: { projectId: string; requestId: string }; output: RunControlResult };
+  'project.tasks.cancel': { input: { projectId: string; requestId: string; /** One ticket only; the project keeps running. */ taskId?: string }; output: RunControlResult };
+  'project.tasks.restart': { input: { projectId: string; requestId: string; /** One ticket only; the project keeps running. */ taskId?: string }; output: RunControlResult };
+  /** Where the project's work runs: office computers only, office first with the cloud when none is online, or cloud computers only. Owner only. */
+  'project.tasks.route': { input: { projectId: string; requestId: string; route: ProjectRoute }; output: RunControlResult };
   /** Tickets stored on the server only: a lead splits one request into tickets (parts that wait for earlier parts, then an optional independent challenge that waits for all of them). */
   'project.tasks.fanOut': { input: { projectId: string; requestId: string; title: string; acceptance?: string; parts: { title: string; acceptance?: string; owner?: TaskOwner; after?: number[]; stage?: string }[]; review?: { title: string; acceptance?: string; owner?: TaskOwner; stage?: string } }; output: { tickets: ProjectTaskView[]; replayed: boolean } };
   /** Dashboard aggregates over the last `days` days (default 14), bucketed by the caller's UTC offset. Read-only. */
@@ -199,13 +207,13 @@ export interface ProjectsCommands extends ProjectTeamCommands, ProjectGovernance
 }
 export type ProjectsEvent = never;
 export const PROJECTS_COMMANDS = { ...PROJECT_TEAM_COMMANDS, ...PROJECT_GOVERNANCE_COMMANDS, ...AGENT_TOOLS_COMMANDS, 'project.list': true, 'project.update': true, 'project.linkFolder': true, 'project.unlinkFolder': true, 'project.preview': true, 'project.archive': true, 'project.restore': true, 'project.delete': true,
-  'project.work': true, 'project.tasks.get': true, 'project.origin.get': true, 'project.team.lead':true,'project.team.lead.set':true,'project.team.message': true, 'project.team.launch': true, 'project.tasks.add': true, 'project.stats': true, 'project.tasks.edit': true, 'project.tasks.delete': true, 'project.tasks.setState': true, 'project.tasks.verify': true, 'project.tasks.dispatch': true, 'project.tasks.pause': true, 'project.tasks.resume': true, 'project.tasks.cancel': true, 'project.tasks.restart': true, 'project.tasks.fanOut': true,
+  'project.work': true, 'project.tasks.get': true, 'project.origin.get': true, 'project.team.lead':true,'project.team.lead.set':true,'project.team.message': true, 'project.team.launch': true, 'project.tasks.add': true, 'project.stats': true, 'project.tasks.edit': true, 'project.tasks.delete': true, 'project.tasks.setState': true, 'project.tasks.verify': true, 'project.tasks.dispatch': true, 'project.tasks.pause': true, 'project.tasks.resume': true, 'project.tasks.cancel': true, 'project.tasks.restart': true, 'project.tasks.route': true, 'project.tasks.fanOut': true,
   'project.decisions.add': true, 'project.decisions.edit': true, 'project.decisions.replace': true, 'project.instructions.set': true, 'project.scheduler.set': true,
   'project.coordinator.start': true, 'project.coordinator.apply': true, 'project.coordinator.dismiss': true,
   'project.sources.list': true, 'project.sources.save': true, 'project.sources.remove': true, 'project.handoff.build': true, 'project.handoff.latest': true, 'project.handoff.ack': true, 'project.events': true } as const satisfies Record<keyof ProjectsCommands, true>;
 
 /** Answered only by Muster Server for a project it stores (packages/server/src/store/hosted-tasks.ts); the desktop runtime has no handler for these. */
-export const HOSTED_ONLY_COMMANDS: readonly (keyof ProjectsCommands)[] = ['project.tasks.pause', 'project.tasks.resume', 'project.tasks.cancel', 'project.tasks.restart', 'project.tasks.fanOut'];
+export const HOSTED_ONLY_COMMANDS: readonly (keyof ProjectsCommands)[] = ['project.tasks.pause', 'project.tasks.resume', 'project.tasks.cancel', 'project.tasks.restart', 'project.tasks.route', 'project.tasks.fanOut'];
 
 const RANK: Record<ChatPermissionMode, number> = { 'read-only': 0, workspace: 1, auto: 2, full: 3 };
 /** The dispatch never exceeds the Project's permission mode. */

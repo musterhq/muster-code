@@ -304,6 +304,27 @@ export async function workspaceLead(projectId:string):Promise<WorkspaceLead|null
     plan:newest?{key:newest.key,request:bounded(newest.request,300)||null,summary:planSummary(rows,others,'ticket'),rows,otherChanges:others}:null,morePlans:Math.max(0,open.length-1),
     held:work.capacity.budget?.reached?'budget':work.capacity.runPaused?'paused':null};
 }
+/** Whether the server lets this person start and stop work on this shared project (its owner or an admin): the server's own answer from
+ *  `project.work`. False for a project whose work is not on the shared server, or when the server does not say. */
+export async function workspaceControl(projectId:string):Promise<boolean>{
+  scoped(projectId);
+  return (await leadWork(projectId))?.capacity?.you?.canControl===true;
+}
+export interface TicketControlResult {changed:boolean}
+/** The request that could not be confirmed. Asking again for the same ticket and action keeps its id, so a lost answer never acts twice. */
+let pendingControl:{what:string;requestId:string}|null=null;
+async function controlTicket(command:'cancel'|'restart',projectId:string,taskId:string):Promise<TicketControlResult>{
+  scoped(projectId,taskId);
+  const what=JSON.stringify([command,projectId,taskId]);
+  if(pendingControl?.what!==what)pendingControl={what,requestId:newRequestId()};
+  const r=await rpc<{changed?:unknown}>(`project.tasks.${command}`,{projectId,taskId,requestId:pendingControl.requestId});
+  pendingControl=null;
+  return {changed:r?.changed===true};
+}
+/** Cancel one open ticket. A worker already on it is refused from its next call and costs nothing more; the server decides who may (13-1430). */
+export const cancelWorkspaceTicket=(projectId:string,taskId:string)=>controlTicket('cancel',projectId,taskId);
+/** Put one cancelled ticket back on the board for a worker. */
+export const restartWorkspaceTicket=(projectId:string,taskId:string)=>controlTicket('restart',projectId,taskId);
 /** Apply or dismiss a plan the person was shown. The server decides who may, and applies one plan once. */
 export async function decideLeadPlan(projectId:string,key:string,decision:'apply'|'dismiss'):Promise<void>{
   scoped(projectId);

@@ -3,9 +3,10 @@
 
 /* Screen ---------------------------------------------------------------------------------------------------------- */
 .ws-screen { min-width: 0; }
-.ws-topbar .ws-crumb { flex: 1; min-width: 0; display: inline-flex; align-items: center; gap: 8px; }
+.ws-topbar .ws-crumb { flex: 1; min-width: 0; display: inline-flex; align-items: center; gap: 8px; overflow: hidden; }
 .ws-crumb strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); font-weight: 500; }
-.ws-crumb-link { flex: none; color: var(--text-faint); -webkit-app-region: no-drag; }
+/* A long project name gives way before the ticket's own name, and is cut with an ellipsis instead of running off a narrow window. */
+.ws-crumb-link { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-faint); -webkit-app-region: no-drag; }
 .ws-crumb-link:hover:not(.is-static) { color: var(--text); }
 .ws-crumb-link.is-static { cursor: default; }
 .ws-topbar-origin { display: inline-flex; align-items: center; gap: 6px; flex: none; color: var(--text-faint); font-size: var(--font-caption); }

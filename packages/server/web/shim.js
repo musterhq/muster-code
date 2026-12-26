@@ -117,7 +117,7 @@
         // Browsers offer the digest on https and on this computer only. On plain http the checksum the server kept is compared with the one the ticket shows.
         return (window.crypto && crypto.subtle ? crypto.subtle.digest('SHA-256', bytes).then(function (d) { return Array.from(new Uint8Array(d), function (b) { return b.toString(16).padStart(2, '0'); }).join(''); }) : Promise.resolve(kept)).then(function (actual) {
           if (kept !== actual || (expected && expected !== actual)) throw new Error('The file did not arrive intact (checksum mismatch). Nothing was saved.');
-          return { id: id, name: named ? decodeURIComponent(named[1]) : 'file', bytes: new Uint8Array(bytes) };
+          return { id: id, sha256: kept, name: named ? decodeURIComponent(named[1]) : 'file', bytes: new Uint8Array(bytes) };
         });
       });
     });
@@ -155,10 +155,16 @@
       if (!file) throw new Error('This file is no longer open. Open it again.');
       var mime = fileType(file), out = { kind: 'binary', name: file.name, mime: mime, size: file.bytes.length };
       if (mime === 'text/plain' && file.bytes.subarray(0, 8192).indexOf(0) < 0) return Object.assign(out, { kind: 'text', text: new TextDecoder().decode(file.bytes.subarray(0, PREVIEW_TEXT)), truncated: file.bytes.length > PREVIEW_TEXT });
-      if (mime.indexOf('image/') !== 0) return out;
+      // The server reads a spreadsheet for the page; the page itself draws a PDF from the bytes it already has.
+      if (/\.xlsx$/i.test(file.name)) return rpc('server.output.workbook', { id: file.id }).then(function (workbook) { return Object.assign(out, { kind: 'workbook', workbook: workbook }); }, function (e) { return Object.assign(out, { reason: e.message }); });
+      var pdf = /\.pdf$/i.test(file.name);
+      if (!pdf && mime.indexOf('image/') !== 0) return out;
       return new Promise(function (resolve, reject) {
         var reader = new FileReader();
-        reader.onload = function () { resolve(Object.assign(out, { kind: 'image', dataUrl: reader.result })); }; reader.onerror = function () { reject(new Error('This picture could not be read.')); };
+        reader.onload = function () {
+          resolve(Object.assign(out, pdf ? { kind: 'document', mime: 'application/pdf', document: { base64: String(reader.result).split(',')[1] || '', revision: file.sha256, sourceFormat: 'pdf', converted: false, size: file.bytes.length } } : { kind: 'image', dataUrl: reader.result }));
+        };
+        reader.onerror = function () { reject(new Error('This file could not be read.')); };
         reader.readAsDataURL(new Blob([file.bytes], { type: mime }));
       });
     },

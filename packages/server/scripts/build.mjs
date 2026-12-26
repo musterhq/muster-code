@@ -19,6 +19,8 @@ await esbuild.build({
   entryPoints: [path.join(root, 'src', 'main.ts')], outfile: path.join(dist, 'muster-server.cjs'), bundle: true, platform: 'node', format: 'cjs', target: 'node24',
   minify: !process.env.MUSTER_NO_MINIFY, sourcemap: true, logLevel: 'info', absWorkingDir: root,
   define: { __MUSTER_SERVER_VERSION__: JSON.stringify(pkg.version) },
+  // Shared runtime files use import.meta only when they run from source; the bundle has __dirname.
+  logOverride: { 'empty-import-meta': 'silent' },
   // The agent runtime is loaded from dist/runtime at run time, never bundled into the server.
   external: ['electron', 'pg-native'],
 });

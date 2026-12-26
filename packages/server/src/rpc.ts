@@ -19,7 +19,9 @@ import { rejectIdentity, type HostedMcp } from './mcp-hosted/broker.ts';
 import { parseMatch } from './connectors/router.ts';
 import { runActor } from './mcp-hosted/wire.ts';
 import { checkMemoryCommand, memoryEngine, memoryAccess, memoryPreferences, memoryTarget, privateAccount, workspaceMemory } from './memory-policy.ts';
+import { readWorkbookBytes } from '../../agent-app/src/runtime/workbook-preview.ts';
 import { cleanOrgName } from './config.ts';
+import { extensionOf } from './output-rules.ts';
 import { projectTaskCommand } from './project-task-command.ts';
 import { HOSTED_ITEM } from './store/inbox-dismissals.ts';
 import { authorizeCommand, parseTeamPolicyInput, PolicyError, readTeamPolicy, ROLE_RANK, TEAM_POLICY_KEY, type CommandClass } from './policy.ts';
@@ -153,8 +155,8 @@ export async function dispatch(ctx: RpcContext, principal: Principal, command: u
       sink: {
         // Who accepted or sent back which ticket goes into the tamper-evident chain: ids and the decision, never the reviewer's note.
         decision: async d => { await ctx.audit.append({ actor: d.actor, action: 'project.task.decision', target: `task:${d.taskId}`, detail: { projectId: d.projectId, revision: d.revision, decision: d.decision } }); },
-        // Who paused, resumed, cancelled or restarted a project's work: ids and counts, never ticket text.
-        control: async c => { await ctx.audit.append({ actor: c.actor, action: `project.work.${c.action}`, target: `project:${c.projectId}`, detail: { cancelled: c.cancelled, inFlight: c.inFlight, restarted: c.restarted } }); },
+        // Who paused, resumed, cancelled, restarted or re-routed a project's work: ids, counts and the route, never ticket text.
+        control: async c => { await ctx.audit.append({ actor: c.actor, action: `project.work.${c.action}`, target: `project:${c.projectId}`, detail: c.action === 'route' ? { route: c.route } : { cancelled: c.cancelled, inFlight: c.inFlight, restarted: c.restarted, ...(c.taskId ? { taskId: c.taskId } : {}) } }); },
         // Who turned a proposal of the project conversation into tickets: the proposal's id and counts, never its text.
         proposal: async p => { await ctx.audit.append({ actor: p.actor, action: 'project.proposal.applied', target: `project:${p.projectId}`, detail: { proposal: p.key, created: p.created, changed: p.changed, decisions: p.decisions, goal: p.goal } }); },
         changed: c => { try { ctx.publish?.({ type: 'projectChanged', projectId: c.projectId, taskId: c.taskId }); } catch { /* a push that fails never fails a saved change */ } },
@@ -414,6 +416,14 @@ async function serverCommand(ctx: RpcContext, principal: Principal, command: str
         try { return await policy.set(user, { ...(i.mode !== undefined ? { mode: i.mode } : {}), ...(i.rules !== undefined ? { rules: i.rules } : {}) }); }
         catch (error) { if (error instanceof PolicyInputError) throw new PolicyError(error.message, 400, 'bad-input'); throw error; }
       }
+      case 'server.policy.replay': {
+        // Replay before rollout: read-only, but it reads every recorded tool decision, so only an administrator at a browser session may run it.
+        need(user, 'admin', 'replay the tool policy');
+        if (principal.via !== 'session') throw new PolicyError('Only a signed-in person can replay the tool policy.', 403, 'forbidden');
+        const policy = ctx.toolPolicy; if (!policy) throw new PolicyError('The tool policy is not available on this server.', 400, 'bad-input');
+        try { return await policy.replay({ ...(i.rules !== undefined ? { rules: i.rules } : {}), ...(i.mode !== undefined ? { mode: i.mode } : {}) }); }
+        catch (error) { if (error instanceof PolicyInputError) throw new PolicyError(error.message, 400, 'bad-input'); throw error; }
+      }
       case 'server.me': return { user: publicUser(user), server: { version: ctx.version, name: ctx.orgName() }, via: principal.via, person: isPerson(principal) };
       case 'server.assistants.list': {
         if (!ctx.runtime?.running) return { assistants: [] };
@@ -582,6 +592,16 @@ async function serverCommand(ctx: RpcContext, principal: Principal, command: str
         await ctx.audit.append({ actor: `user:${user.id}`, action: 'output.removed', target: `output:${file.id}`, detail: { projectId: file.projectId, taskId: file.taskId, name: file.name, sha256: file.sha256 } });
         return file;
       }
+      // The rows of a spreadsheet a worker attached, for the web app's viewer. The same read rule as downloading it, and audited the same way.
+      case 'server.output.workbook': {
+        if (principal.via !== 'session' && principal.via !== 'token') throw new PolicyError('Only a signed-in person can open a file.', 403, 'forbidden');
+        const tasks = ctx.store.hostedTasks;
+        if (!tasks) throw new PolicyError('Outputs need PostgreSQL task storage.', 409, 'unsupported');
+        const { file, content } = await tasks.files.read(principal, str(i.id, 'id'));
+        if (extensionOf(file.name) !== 'xlsx') throw new PolicyError('This file is not a spreadsheet.', 415, 'unsupported-type');
+        await ctx.audit.append({ actor: `user:${user.id}`, action: 'output.previewed', target: `output:${file.id}`, detail: { projectId: file.projectId, taskId: file.taskId, name: file.name, sha256: file.sha256 } });
+        return readWorkbookBytes(content).catch(error => { throw new PolicyError(error instanceof Error ? error.message : 'This spreadsheet could not be read.', 422, 'unreadable'); });
+      }
       // A single-use link (60 seconds) so a phone's system browser can download one file it may read. The ticket's own read rule is checked first.
       case 'server.output.link': {
         if (principal.via !== 'session' && principal.via !== 'token') throw new PolicyError('Only a signed-in person can download a file.', 403, 'forbidden');
@@ -599,7 +619,7 @@ async function serverCommand(ctx: RpcContext, principal: Principal, command: str
         if (!workers) throw new PolicyError('Workers need PostgreSQL task storage.', 409, 'unsupported');
         if (command === 'server.workers.list') return workers.list(user.id, { limit: i.limit, after: i.after });
         if (command === 'server.workers.create') {
-          const made = await workers.create(user.id, { name: i.name, projectIds: i.projectIds, ttl: i.ttl, maxActive: i.maxActive, synthetic: i.synthetic });
+          const made = await workers.create(user.id, { name: i.name, projectIds: i.projectIds, ttl: i.ttl, maxActive: i.maxActive, synthetic: i.synthetic, location: i.location });
           try {
             const service = await ctx.accounts.findUser(made.worker.serviceUserId);
             for (const projectId of made.worker.projectIds) await grant(ctx, user, service, projectId, 'editor');
@@ -607,7 +627,7 @@ async function serverCommand(ctx: RpcContext, principal: Principal, command: str
             await workers.revoke(user.id, made.worker.id).catch(() => undefined);
             throw error;
           }
-          await ctx.audit.append({ actor: `user:${user.id}`, action: 'worker.created', target: `worker:${made.worker.id}`, detail: { name: made.worker.name, projects: made.worker.projectIds, expiresAt: made.worker.expiresAt } });
+          await ctx.audit.append({ actor: `user:${user.id}`, action: 'worker.created', target: `worker:${made.worker.id}`, detail: { name: made.worker.name, projects: made.worker.projectIds, expiresAt: made.worker.expiresAt, location: made.worker.location } });
           return made;
         }
         const id = str(i.id, 'id');

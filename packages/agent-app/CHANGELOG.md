@@ -5,6 +5,9 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+- Enterprise workspaces have their own Settings. The assigned task board and memory navigation are off by default.
+- Read a managed Mattermost inbox in the app and send threaded replies after you confirm them.
+
 - Start and resume separate private work chats. Add files and choose a permission level within company limits. Connected sources and records open in context.
 - Frappe administrators can select project-linked records, permit eligible fields and explain rejected edits. Imported records stay read only.
 
@@ -17,11 +20,23 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 - Choose personal work or sign in with your organisation on first launch. Existing users can open a separate managed window from File → Open Organisation. Frappe administrators can assign team conversations, private notes and project-specific purchase order access through user groups.
 
+
+- The phone app can cancel one ticket on a shared project, after a confirm, and restart a cancelled one, for the project's owner or an admin; a worker already on it is stopped and nothing more is charged.
+- Muster Server: each worker is an office computer or a cloud computer (`worker create --location`, Settings › Server › Workers), and each hosted project's owner chooses where its work runs: office computers only, office first with the cloud taking over when none is online (the receipt says so), or cloud computers only.
+- Muster Server: splitting a request now compares one agent, the team as written and an adaptive team, estimated from the project's own measured runs, and Settings › Server › Tool rules can replay a draft against recorded tool decisions before you save it.
+- Muster Server: a project owner or administrator can cancel one ticket from its page (a worker running it is stopped and charged nothing more) and restart it later, without pausing the rest of the project.
+- Muster Server: starting a server during a PostgreSQL backup no longer freezes it and the workers, and a request made while PostgreSQL is unreachable gets a retryable "try again" answer instead of an error naming the database socket.
+- On a phone-width screen, Esc closes the sidebar and puts focus back on the button that opened it. On a server's ticket, the disabled Comment box and Send button now say why they are off when you hover or focus them, and the getting-started list's New ticket and Add someone open their form as soon as the project is on screen instead of after a fixed delay.
+- On a shared server, a ticket nobody was named for now goes to the project's lead instead of the person who typed it; cancelling a project's work now also stops a ticket a worker is running, and refuses anything that run sends afterwards at no cost; a lost worker's line reads "Worker lost, lease expired, completed work kept".
 - The phone app now works with projects on a shared server: ask the project's lead, read its plan, apply or dismiss it, and approve the workers' tickets, including choosing which value stands when two tickets disagree. If your phone was already signed in, sign out and in once so the server takes your approvals. A refused action now says why instead of ending the screen, and a request sent again after a lost connection reaches the lead once.
 - On Android the keyboard no longer covers the box you are typing in, and a ticket on the phone names the agent that did the work.
 - A shared server's ticket that waits for review now shows its review in the desktop app, with a button that opens that ticket in your browser to decide. A link to a ticket is kept when you have to sign in first.
 - On a shared server, an agent now receives the files the tickets before it handed in, and a ticket that was sent back gets its own earlier files again. The evidence names each file that arrived and each one that did not.
 - In a shared server's web app you can now open, save and remove the files an agent handed in; before, the buttons only said "Desktop only". A patch opens as a diff, file by file, in the web and desktop apps.
+- PDFs and spreadsheets an agent handed in now open in place in the web and desktop apps, so you can read an invoice before you approve it.
+- A PDF set to "Fit width" now uses the full width of its pane; on a phone it was too small to read.
+- A small but hostile spreadsheet can no longer use up the app's memory, or a shared server's.
+- On a shared server, two handed-in files with the same contents are both kept, and the evidence names only the files the server took and says why another was refused.
 - On a shared server a project's lead now works from one conversation: ask, read its plan as who does what and in which order, and apply it there. The workers' tickets appear on the same card, each ticket shows the values, files and cost of what was handed in, tickets that disagree name both values, and someone other than the worker approves. A run that stopped on billing, a rate limit or a time limit can only be tried again, never approved. In the browser, Back and Forward move inside Muster instead of leaving it.
 - Projects whose tickets live in PostgreSQL now read like every other project: the dashboard counts their tickets by state, day and finished run, they have a replayable change feed, they export with their real tickets and history, a connected client hears about a ticket change as it commits, and each human accept or send-back is one entry in the audit trail (who, which ticket, which decision; never the note). Fixed on the way: on a shared server any signed-in person's dashboard added up every project, including ones they could not open; it now counts only the projects a person was granted.
 - An agent that runs on its own no longer loops quietly on a call that keeps failing: the second identical failure tells the model once to change the call, the third stops the run, and a run whose steps keep returning the same result stops after eight. A stopped run shows as failed with a reason that starts “stopped:repeat” and names the call and the error, so it is never counted as a success. A chat you are typing in, and Run now, are never stopped this way.

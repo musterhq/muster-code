@@ -36,3 +36,32 @@ export function installResponsiveNav(nav: NavAccess, win: Window = window, optio
   query.addEventListener?.('change', apply);
   return () => query.removeEventListener?.('change', apply);
 }
+
+/** Open dialogs, menus and lists own Esc: the drawer only closes when nothing above it would. */
+const ESC_OWNERS = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [aria-modal="true"]';
+
+export interface DrawerEscape { /** Call as the drawer opens: whatever has focus then (the button that opened it) gets it back on Esc. */ opened(): void; dispose(): void }
+
+/**
+ * On a phone the open sidebar is a drawer over the page: Esc closes it, like its backdrop does, and focus goes back to the
+ * button that opened it (else the sidebar toggle), so a keyboard user is not left on a control the drawer just hid.
+ */
+export function installDrawerEscape(nav: NavAccess, win: Window = window, toggle = '.nav-toggle'): DrawerEscape {
+  const doc = win.document;
+  let opener: HTMLElement | null = null;
+  const onKey = (event: KeyboardEvent) => {
+    if (event.key !== 'Escape' || event.defaultPrevented || nav.navHidden()) return;
+    if (typeof win.matchMedia !== 'function' || !win.matchMedia(PHONE_NAV_QUERY).matches) return;
+    if (doc.querySelector(ESC_OWNERS)) return;
+    event.preventDefault();
+    nav.setNavHidden(true, {persist: false});
+    const back = opener?.isConnected ? opener : doc.querySelector<HTMLElement>(toggle);
+    opener = null;
+    back?.focus?.({preventScroll: true});
+  };
+  win.addEventListener('keydown', onKey);
+  return {
+    opened() { const active = doc.activeElement as HTMLElement | null; opener = active && active !== doc.body ? active : null; },
+    dispose() { win.removeEventListener('keydown', onKey); },
+  };
+}

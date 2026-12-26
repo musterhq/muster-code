@@ -5,7 +5,9 @@ import {createRequire} from 'node:module';
 import assert from 'node:assert/strict';
 import {check} from './dom-check.ts';
 import {setTimeout as delay} from 'node:timers/promises';
+import {pathToFileURL} from 'node:url';
 const require=createRequire(import.meta.url);
+const {PDFDocument}=require('pdf-lib');
 const {parseHTML}=require('linkedom');
 const {window}=parseHTML('<html><body><div id="root"></div></body></html>');
 window.document.oninput=null;
@@ -44,6 +46,7 @@ window.muster={subscribe(){return()=>{}},async invoke(command:string,input:any){
   case 'paperclip.output.preview':return behaviour.preview(input);
   case 'work.outputs.state':return {states:{},seenAt:null,pullRequests:[]};
   case 'app.snapshot':return {folders:[],chats:[],projects:[],version:1};
+  case 'files.openWith.apps':return {apps:[]};
   default:return {};
  }
 }} as any;
@@ -82,7 +85,7 @@ assert.equal(items().filter(li=>li.querySelector('button')).length,2,'only store
 // Open downloads with the checksum the list showed and shows the file in the read-only viewer.
 await click(byLabel(/^Open outputs\/report\.csv$/),60);
 assert.deepEqual(last('paperclip.file.fetch')!.input,{id:F1,sha256:SHA1});
-assert.match(text(),/sku,qty/);assert.match(text(),/Read-only copy from the server/);
+assert.deepEqual([...document.querySelectorAll('.workbook-grid [data-cell]')].map(el=>el.textContent!.trim()).filter(Boolean),['sku','qty','A1','3'],'a table of values opens as a grid');assert.match(text(),/Read-only copy from the server/);
 // Download… in the viewer saves the same checked file, not an output id.
 await click(byLabel(/^Download outputs\/report\.csv$/));
 assert.deepEqual(last('paperclip.file.save')!.input,{id:F1,sha256:SHA1});assert.match(text(),/Saved report\.csv\./);
@@ -142,6 +145,45 @@ await open('big.diff',Array.from({length:23},(_,i)=>`--- a/f${i}.txt\n+++ b/f${i
 assert.equal(all('.patch-view-path').length,20);
 await click([...document.querySelectorAll('button')].find(b=>/^Show 3 more files$/.test(b.textContent??'')),80);
 assert.equal(all('.patch-view-path').length,23);
+assert.deepEqual(errors,[],'no React errors');
+});
+
+// Spec: MUS-SPEC-13-1311Z (docs/spec/clauses/13-muster-server.md#mus-spec-13-1311z)
+await check('A spreadsheet or PDF an agent handed in opens in the same reader as a workspace file, and one that cannot be read says why', async () => {
+const open=async(name:string,preview:any)=>{
+  rows[0].files=[{id:F2,name,size:900,sha256:SHA2,contentType:'application/octet-stream',state:'stored',at:now}];
+  behaviour.fetch=async input=>({kind:'cached',id:input.id,name,path:`/data/server-outputs/a/b/${name}`,mime:'application/octet-stream',size:900});
+  behaviour.preview=async()=>({name,mime:'application/octet-stream',size:900,...preview});
+  await show(<OutputsPanel snapshot={{...snap,fetchedAt:name}} projectId="p-srv" local={false} nav={nav}/>,200);
+  await click([...document.querySelectorAll('button')].find(b=>b.getAttribute('aria-label')===`Open ${name}`),80);
+};
+const close=()=>click(document.querySelector('[aria-label="Close"]'),80);
+await open('invoice.xlsx',{kind:'workbook',workbook:{revision:'r1',limited:false,sheets:[{name:'INV-900',rows:[['Received','46'],['Total','4600']],types:[['text','number'],['text','number']],formulas:{B2:'B1*100'},limited:false}]}});
+assert.deepEqual([...document.querySelectorAll('.workbook-grid [data-cell]')].map(el=>el.textContent!.trim()).filter(Boolean),['Received','46','Total','4600']);
+assert.equal(document.querySelector('.workbook-sheets [role=tab]')!.textContent,'INV-900');assert.match(text(),/formulas are shown, never executed/);
+await close();
+await open('invoice.pdf',{kind:'document',document:{base64:'',revision:'r2',sourceFormat:'pdf',converted:false,size:0}});
+assert.equal(document.querySelectorAll('.pdf-file [aria-label="Document pages"]').length,1);assert.doesNotMatch(text(),/cannot preview/);
+await close();
+// "Fit width" uses the whole width inside the reader's own padding, so an invoice is readable on a phone.
+(Uint8Array.prototype as any).toHex??=function(this:Uint8Array){return Buffer.from(this).toString('hex');}; // browsers have it, this Node does not
+const place=(window as any).location;(window as any).location={href:pathToFileURL(require.resolve('pdfjs-dist/build/pdf.worker.mjs')).href};
+const doc=await PDFDocument.create();doc.addPage([595,842]);const before=(globalThis as any).ResizeObserver;
+(globalThis as any).ResizeObserver=class{constructor(private readonly report:(entries:any[])=>void){}observe(target:any){if(target.classList.contains('pdf-scroll'))this.report([{target,contentRect:{width:284,height:600}}]);}unobserve(){}disconnect(){}};
+await open('page.pdf',{kind:'document',document:{base64:Buffer.from(await doc.save()).toString('base64'),revision:'r3',sourceFormat:'pdf',converted:false,size:1}});
+for(let i=0;i<40&&!document.querySelector('.pdf-page');i++)await delay(50);
+assert.ok(document.querySelector('.pdf-page'),text().slice(-300));
+assert.equal(Math.round(parseFloat((document.querySelector('.pdf-page') as any).style.width)),284);
+await close();(globalThis as any).ResizeObserver=before;(window as any).location=place;
+await open('huge.xlsx',{kind:'binary',reason:'This workbook is too large or too unusual to preview. Download it to open it.'});
+assert.match(text(),/too large or too unusual to preview/);assert.doesNotMatch(text(),/cannot preview this type/);
+await close();
+await open('scan.zip',{kind:'binary'});
+assert.match(text(),/Muster cannot preview this type of file here\./);
+await close();
+// Text that is not a table stays text.
+await open('odd.csv',{kind:'text',text:'a,"b\nunclosed',truncated:false});
+assert.equal(document.querySelectorAll('.workbook-grid').length,0);assert.match(document.querySelector('.artifact-viewer-body')!.textContent!,/unclosed/);
 assert.deepEqual(errors,[],'no React errors');
 root.unmount();
 });
