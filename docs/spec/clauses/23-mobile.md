@@ -3018,4 +3018,4 @@ Boundaries:
 - Test: `packages/mobile/tests/enterprise.test.tsx::filled documents open on completion, reopen from chat, and export only while authorised`
 - Environment: Isolated test fixtures and managed clients.
 - Known gaps: Customer sign-in policies require a deployment test.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/mobile && pnpm test (macOS, Node 24); exit 0; 182 passed, 0 failed, 0 skipped; commit 25a90dabf7eaa4d300039ab4e23d3aeceb9305e8

@@ -695,4 +695,4 @@ Boundaries:
 - Test: `packages/agent-app/tests/pip-placement-dom.tsx::resize follows the pointer without storing intermediate positions and supports cancel and precise movement`
 - Environment: Isolated test fixtures and managed clients.
 - Known gaps: Customer sign-in policies require a deployment test.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && tests/pip-placement-dom.tsx and tests/pip-components.tsx (isolated esbuild DOM suites) (macOS, Node 24); exit 0; 6 passed, 0 failed, 0 skipped; commit 25a90dabf7eaa4d300039ab4e23d3aeceb9305e8
