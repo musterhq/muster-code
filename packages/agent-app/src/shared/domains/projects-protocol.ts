@@ -1,3 +1,4 @@
+import type { SavedStageTemplate, StageTemplate } from '../stage-templates.ts';
 /** Projects domain contract. Add commands here; the allowlist and service dispatch pick them up. */
 import type { ProjectEventsPage } from '../project-events.ts';
 import type { BoundedList, ChatPermissionMode, ProjectActivity, ProjectDecision, TaskStatus as LegacyTaskStatus } from '../protocol.ts';
@@ -170,6 +171,10 @@ export interface ProjectsCommands extends ProjectTeamCommands, ProjectGovernance
   /** Where the project's work runs: office computers only, office first with the cloud when none is online, or cloud computers only. Owner only. */
   'project.tasks.route': { input: { projectId: string; requestId: string; route: ProjectRoute }; output: RunControlResult };
   /** Tickets stored on the server only: a lead splits one request into tickets (parts that wait for earlier parts, then an optional independent challenge that waits for all of them). */
+  /** Server only: reusable stage templates, the caller's private ones and the team's. Save over one with its id and updatedAt; a clashing name is a 409. */
+  'project.templates.list': { input: Record<string, never>; output: { templates: SavedStageTemplate[] } };
+  'project.templates.save': { input: { template: StageTemplate; id?: string; updatedAt?: string }; output: { template: SavedStageTemplate } };
+  'project.templates.delete': { input: { id: string; updatedAt: string }; output: { ok: true } };
   'project.tasks.fanOut': { input: { projectId: string; requestId: string; title: string; acceptance?: string; parts: { title: string; acceptance?: string; owner?: TaskOwner; after?: number[]; stage?: string }[]; review?: { title: string; acceptance?: string; owner?: TaskOwner; stage?: string } }; output: { tickets: ProjectTaskView[]; replayed: boolean } };
   /** Dashboard aggregates over the last `days` days (default 14), bucketed by the caller's UTC offset. Read-only. */
   /** `projectId`: one project's tasks, runs and activity (its Dashboard tab); omitted, every project. */
@@ -207,13 +212,13 @@ export interface ProjectsCommands extends ProjectTeamCommands, ProjectGovernance
 }
 export type ProjectsEvent = never;
 export const PROJECTS_COMMANDS = { ...PROJECT_TEAM_COMMANDS, ...PROJECT_GOVERNANCE_COMMANDS, ...AGENT_TOOLS_COMMANDS, 'project.list': true, 'project.update': true, 'project.linkFolder': true, 'project.unlinkFolder': true, 'project.preview': true, 'project.archive': true, 'project.restore': true, 'project.delete': true,
-  'project.work': true, 'project.tasks.get': true, 'project.origin.get': true, 'project.team.lead':true,'project.team.lead.set':true,'project.team.message': true, 'project.team.launch': true, 'project.tasks.add': true, 'project.stats': true, 'project.tasks.edit': true, 'project.tasks.delete': true, 'project.tasks.setState': true, 'project.tasks.verify': true, 'project.tasks.dispatch': true, 'project.tasks.pause': true, 'project.tasks.resume': true, 'project.tasks.cancel': true, 'project.tasks.restart': true, 'project.tasks.route': true, 'project.tasks.fanOut': true,
+  'project.work': true, 'project.tasks.get': true, 'project.origin.get': true, 'project.team.lead':true,'project.team.lead.set':true,'project.team.message': true, 'project.team.launch': true, 'project.tasks.add': true, 'project.stats': true, 'project.tasks.edit': true, 'project.tasks.delete': true, 'project.tasks.setState': true, 'project.tasks.verify': true, 'project.tasks.dispatch': true, 'project.tasks.pause': true, 'project.tasks.resume': true, 'project.tasks.cancel': true, 'project.tasks.restart': true, 'project.tasks.route': true, 'project.tasks.fanOut': true, 'project.templates.list': true, 'project.templates.save': true, 'project.templates.delete': true,
   'project.decisions.add': true, 'project.decisions.edit': true, 'project.decisions.replace': true, 'project.instructions.set': true, 'project.scheduler.set': true,
   'project.coordinator.start': true, 'project.coordinator.apply': true, 'project.coordinator.dismiss': true,
   'project.sources.list': true, 'project.sources.save': true, 'project.sources.remove': true, 'project.handoff.build': true, 'project.handoff.latest': true, 'project.handoff.ack': true, 'project.events': true } as const satisfies Record<keyof ProjectsCommands, true>;
 
 /** Answered only by Muster Server for a project it stores (packages/server/src/store/hosted-tasks.ts); the desktop runtime has no handler for these. */
-export const HOSTED_ONLY_COMMANDS: readonly (keyof ProjectsCommands)[] = ['project.tasks.pause', 'project.tasks.resume', 'project.tasks.cancel', 'project.tasks.restart', 'project.tasks.route', 'project.tasks.fanOut'];
+export const HOSTED_ONLY_COMMANDS: readonly (keyof ProjectsCommands)[] = ['project.tasks.pause', 'project.tasks.resume', 'project.tasks.cancel', 'project.tasks.restart', 'project.tasks.route', 'project.tasks.fanOut', 'project.templates.list', 'project.templates.save', 'project.templates.delete'];
 
 const RANK: Record<ChatPermissionMode, number> = { 'read-only': 0, workspace: 1, auto: 2, full: 3 };
 /** The dispatch never exceeds the Project's permission mode. */

@@ -92,6 +92,26 @@ async function hostedInboxCommand(ctx: RpcContext, user: Principal['user'], comm
   return { ok: true };
 }
 
+/** Reusable stage templates (13-1460): a person's own and the team's, on the server's database; viewers read, members save their own private ones, only administrators publish or change team ones; every change is audited. */
+async function stageTemplateCommand(ctx: RpcContext, user: Principal['user'], command: unknown, input: unknown): Promise<unknown | undefined> {
+  const tasks = ctx.store.hostedTasks;
+  if (!tasks || typeof command !== 'string' || !command.startsWith('project.templates.')) return undefined;
+  const me = { id: user.id, name: user.displayName || user.username, admin: user.role === 'owner' || user.role === 'admin', canWrite: ROLE_RANK[user.role] >= ROLE_RANK.member };
+  const i = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
+  if (command === 'project.templates.list') return { templates: await tasks.listTemplates(me) };
+  if (command === 'project.templates.save') {
+    const template = await tasks.saveTemplate(me, i);
+    await ctx.audit.append({ actor: `user:${user.id}`, action: i.id === undefined ? 'project.template.created' : 'project.template.changed', target: `template:${template.id}`, detail: { scope: template.scope, name: template.name, stages: template.stages.length } });
+    return { template };
+  }
+  if (command === 'project.templates.delete') {
+    const done = await tasks.deleteTemplate(me, i);
+    await ctx.audit.append({ actor: `user:${user.id}`, action: 'project.template.deleted', target: `template:${String(i.id)}`, detail: {} });
+    return done;
+  }
+  return undefined;
+}
+
 export async function dispatch(ctx: RpcContext, principal: Principal, command: unknown, input: unknown): Promise<unknown> {
   if (typeof command === 'string' && command.startsWith('project.remote.')) throw new PolicyError('These commands are only reachable through the remote agent API.', 403, 'forbidden');
   if ((principal.session && principal.session.userId !== principal.user.id) || (principal.token && principal.token.userId !== principal.user.id))
@@ -99,6 +119,8 @@ export async function dispatch(ctx: RpcContext, principal: Principal, command: u
   const user = await currentUser(ctx, principal.user);
   principal = { ...principal, user };
   if (typeof command === 'string' && command.startsWith('server.')) return serverCommand(ctx, principal, command, (input && typeof input === 'object' ? input : {}) as Record<string, unknown>);
+  const templates = await stageTemplateCommand(ctx, user, command, input);
+  if (templates !== undefined) return templates;
   const mine = await hostedInboxCommand(ctx, user, command, input);
   if (mine !== undefined) return mine;
   const cls = authorizeCommand(command, user.role);

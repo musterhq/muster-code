@@ -15,6 +15,7 @@ import { hostedCapacity, hostedFeed } from './hosted-work-read.ts';
 import { hostedActivity, hostedOutputs, hostedReceipts } from './hosted-receipts.ts';
 import { parseUsage, recordUsage, usageSchema } from './task-usage.ts';
 import { alwaysOnSchema } from './hosted-always-on.ts';
+import { deleteTemplate, listTemplates, saveTemplate, stageTemplateSchema, type TemplateActor } from './stage-templates.ts';
 import { dismissInbox, dismissedInbox, inboxDismissalSchema, restoreInbox, ticketProject } from './inbox-dismissals.ts';
 import { access } from './task-access.ts';
 import { insertTickets, MAX_PROJECT_TASKS } from './ticket-insert.ts';
@@ -61,6 +62,7 @@ ${usageSchema}
 ${alwaysOnSchema}
 ${receiptChainSchema}
 ${inboxDismissalSchema}
+${stageTemplateSchema}
 ${outputSchema}
 ${readSchema}
 ${handoffSchema}
@@ -118,6 +120,10 @@ export class HostedTasks {
   dismissInbox(userId: string, id: string, at: string) { return dismissInbox(this.pool, userId, id, at); }
   restoreInbox(userId: string, id: string) { return restoreInbox(this.pool, userId, id); }
   dismissedInbox(userId: string) { return dismissedInbox(this.pool, userId); }
+  /** Reusable stage templates, private or team (stage-templates.ts). */
+  listTemplates(me: TemplateActor) { return listTemplates(this.pool, me); }
+  saveTemplate(me: TemplateActor, input: Record<string, unknown>) { return saveTemplate(this.pool, me, input); }
+  deleteTemplate(me: TemplateActor, input: Record<string, unknown>) { return deleteTemplate(this.pool, me, input); }
   ticketProject(taskId: string) { return ticketProject(this.pool, taskId); }
   /** Checks every worker usage report against the receipt chain (admin; see receipt-chain.ts). */
   verifyReceipts() { return verifyReceiptChain(this.pool, this.receiptSigner); }

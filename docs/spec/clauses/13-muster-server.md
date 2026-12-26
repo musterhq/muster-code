@@ -376,11 +376,13 @@ Boundaries:
 | [MUS-SPEC-13-1430C](13-muster-server.md#mus-spec-13-1430c) | Restart one cancelled ticket; refuse restarting an open one or cancelling a finished one. | [`Restarting one cancelled ticket puts it back on the board for a worker; restarting a ticket that is not cancelled, or cancelling one that is not open, is refused`](../../../packages/server/tests/hosted-ticket-cancel-1430.test.ts) |
 | [MUS-SPEC-13-1430D](13-muster-server.md#mus-spec-13-1430d) | Per-ticket cancel/restart: owner or admin, session only, idempotent. | [`Only the project owner or an administrator may cancel or restart one ticket, from a person's session, and the same request id twice changes nothing`](../../../packages/server/tests/hosted-ticket-cancel-1430.test.ts) |
 | [MUS-SPEC-13-1430E](13-muster-server.md#mus-spec-13-1430e) | Ticket page: Cancel ticket with confirm, Restart ticket, hidden without permission. | [`On a hosted ticket, Cancel ticket asks once before it stops the work and Restart ticket brings a cancelled one back, and neither is offered to someone who may not use them`](../../../packages/agent-app/tests/hosted-ticket-cancel-1430-dom.tsx) |
+| [MUS-SPEC-13-1470A](13-muster-server.md#mus-spec-13-1470a) | Project Cancel/Restart retried after a lost reply reuses its request ID; replay reports the work done. | [`If the connection drops during a project-wide Cancel or Restart, pressing it again resends the same request, and a replayed answer reports what was done instead of saying nothing was open`](../../../packages/agent-app/tests/run-controls-retry-1470-dom.tsx) |
 | [MUS-SPEC-13-1460A](13-muster-server.md#mus-spec-13-1460a) | Phone: owner/admin cancel one ticket (one confirm) and restart it; others see neither. | [`On the phone, an owner or admin cancels one open ticket after confirming once, and restarts a cancelled one; nobody else is offered either`](../../../packages/mobile/tests/workspace-cancel-1460.test.tsx) |
 | [MUS-SPEC-13-1460B](13-muster-server.md#mus-spec-13-1460b) | Phone: refusals show the server's reason, access kept; offline hides the controls. | [`On the phone, a refused cancel or restart shows the server's own reason and keeps the person in the workspace, and offline hides both`](../../../packages/mobile/tests/workspace-cancel-1460.test.tsx) |
 | [MUS-SPEC-13-1460C](13-muster-server.md#mus-spec-13-1460c) | Phone sign-in cancels/restarts as its person; editor, worker and Settings token refused. | [`A phone sign-in cancels and restarts one ticket as its person: the owner and an admin may, an editor, a worker and a token made in Settings are refused`](../../../packages/server/tests/hosted-phone-cancel-1460.test.ts) |
 | [MUS-SPEC-13-1440A](13-muster-server.md#mus-spec-13-1440a) | Run history: median run time and cost of the last finished run of up to 50 tickets. | [`The project's run history is read from what its workers reported: the median run time and run cost of the last finished run of up to 50 tickets`](../../../packages/server/tests/plan-history-1440.test.ts) |
 | [MUS-SPEC-13-1440B](13-muster-server.md#mus-spec-13-1440b) | Compare plans: single agent, fixed team, adaptive team from measured history; not enough history under 3 tickets. | [`Compare execution plans estimates a single agent, the split as written and an adaptive team from the project's measured run time and cost and its worker slots, and says when there is not enough history`](../../../packages/agent-app/tests/plan-compare-1440.test.ts) |
+| [MUS-SPEC-13-1440F](13-muster-server.md#mus-spec-13-1440f) | Team cost model: people x tickets x loaded cost per accepted ticket; observed, projected, unknown kept apart; no number without 3 accepted tickets. | [`Team cost model scales this project's measured cost per accepted ticket to a chosen number of people and tickets, keeping observed, projected and unknown apart`](../../../packages/agent-app/tests/plan-compare-1440.test.ts) |
 | [MUS-SPEC-13-1440C](13-muster-server.md#mus-spec-13-1440c) | Split form: Compare execution plans labelled as an estimate; Not enough history yet when too few. | [`The split form shows Compare execution plans for what is typed, labelled as an estimate from this project's last tickets, and Not enough history yet when there are too few`](../../../packages/agent-app/tests/plan-compare-1440-dom.tsx) |
 | [MUS-SPEC-13-1440D](13-muster-server.md#mus-spec-13-1440d) | Policy replay: draft rules against recorded decisions; counts, changes, examples; no side effects; admin session only. | [`Replay before rollout runs the current or a draft rule list against the recorded tool decisions and says what would be allowed and refused and what would change, with no side effects, for an administrator's session only`](../../../packages/server/tests/policy-replay-1440.test.ts) |
 | [MUS-SPEC-13-1440E](13-muster-server.md#mus-spec-13-1440e) | Tool rules: Replay before rollout shows counts and examples for the draft without saving. | [`Settings › Server › Tool rules has Replay before rollout: it replays the draft in the box and shows the counts and examples without saving`](../../../packages/agent-app/tests/policy-replay-1440-dom.tsx) |
@@ -392,6 +394,12 @@ Boundaries:
 | [MUS-SPEC-13-1450F](13-muster-server.md#mus-spec-13-1450f) | Project Settings: Where work runs for a hosted project, for owners and admins only; dashboard says "waiting for an office computer". | [`Project settings offers Where work runs for a hosted project only to someone who may change it, and the dashboard says a local-only project is waiting for an office computer`](../../../packages/agent-app/tests/hosted-routing-1450-dom.tsx) |
 | [MUS-SPEC-13-1450G](13-muster-server.md#mus-spec-13-1450g) | Settings › Server › Workers: create as office or cloud computer; the list shows where each runs. | [`Settings › Server › Workers creates a worker as an office computer or a cloud computer and lists where each one runs`](../../../packages/agent-app/tests/hosted-routing-1450-dom.tsx) |
 | [MUS-SPEC-13-1450H](13-muster-server.md#mus-spec-13-1450h) | CLI: worker create --location local or cloud; list shows location. | [`The command line creates a worker with --location local or cloud, refuses any other place, and worker list shows a location column`](../../../packages/server/tests/worker-cli-location-1450.test.ts) |
+| [MUS-SPEC-13-1461A](13-muster-server.md#mus-spec-13-1461a) | A stage template is checked before saving, previewed stage by stage, and applying it never replaces typed lines without asking. | [`A stage template is checked before it is saved, previewed stage by stage, and applying it never replaces what was typed without asking`](../../../packages/agent-app/tests/stage-templates-1460.test.ts) |
+| [MUS-SPEC-13-1461B](13-muster-server.md#mus-spec-13-1461b) | Templates: employees keep private ones only; viewers refused; only an admin publishes or changes team ones (server-enforced). | [`An ordinary employee keeps private templates but cannot publish a team template or change someone else's; a viewer cannot save or delete; only an administrator publishes and changes team templates`](../../../packages/server/tests/stage-template-auth-1461.test.ts) |
+| [MUS-SPEC-13-1461C](13-muster-server.md#mus-spec-13-1461c) | Template list: team plus the caller's own private ones only. | [`The template list shows team templates and the caller's own private ones, never another person's private ones`](../../../packages/server/tests/stage-template-auth-1461.test.ts) |
+| [MUS-SPEC-13-1461D](13-muster-server.md#mus-spec-13-1461d) | Template save/delete: refused, stale or race-losing writes nothing; 403/404/409 reason returned. | [`A refused, stale or race-losing template save or delete writes nothing and returns the server's reason`](../../../packages/server/tests/stage-template-auth-1461.test.ts) |
+| [MUS-SPEC-13-1461E](13-muster-server.md#mus-spec-13-1461e) | Split form: applying a template asks before replacing typed lines; Undo restores them; nothing created. | [`Applying a stage template over typed lines asks first; Keep mine keeps them, Replace fills them, Undo puts them back, and no ticket is created until Create tickets`](../../../packages/agent-app/tests/stage-templates-1460-dom.tsx) |
+| [MUS-SPEC-13-1461F](13-muster-server.md#mus-spec-13-1461f) | Split form: a refused team save shows the server's reason, keeps lines; no Delete on others' templates. | [`A refused team template save shows the server's reason and keeps the typed lines, and someone else's template offers no Delete`](../../../packages/agent-app/tests/stage-templates-1460-dom.tsx) |
 | [MUS-SPEC-13-1278B](13-muster-server.md#mus-spec-13-1278b) | When a worker claims, acknowledges, attaches a file to or completes a ticket, a person with the live events socket open hears a projectChanged for that ticket, with ids only. | [`a worker claiming, acknowledging, attaching to and completing a ticket pushes a projectChanged to a person on the live socket`](../../../packages/server/tests/worker-live-events-1278.test.ts) |
 | [MUS-SPEC-13-1258A](13-muster-server.md#mus-spec-13-1258a) | Settings › Server: an administrator can run a readiness check that reports runtime, storage, owner, HTTPS, audit log, tool rules, channels, workers and backups, each as ok, warn or fail with a plain sentence. | [`Readiness: an administrator gets one ok, warn or fail line for runtime, storage, owner, HTTPS, audit log, tool rules, channels, workers and backups`](../../../packages/server/tests/readiness-1258.test.ts) |
 | [MUS-SPEC-13-1258B](13-muster-server.md#mus-spec-13-1258b) | Members and viewers cannot run the readiness check. | [`Readiness: members and viewers are refused`](../../../packages/server/tests/readiness-1258.test.ts) |
@@ -4074,7 +4082,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Expected result: The viewer is refused; the editor gets five tickets numbered 1 to 5 with the request, stage and role recorded, the draft waiting on both checks and the challenge waiting on all four parts; the replay returns the same tickets with replayed true and creates none; the changed title is a 409 and the bad predecessor a 400; the feed shows "Created from a request" and one duplicate line.
 - Test: `packages/server/tests/hosted-orchestration-1400.test.ts::A lead splits one request into tickets that wait for earlier parts, with an independent challenge after all of them; the same request id creates nothing twice`
 - Environment: Real RPC dispatch, real worker gateway and a throwaway PostgreSQL 14 cluster; stub agent runtime; leases aged with SQL.
-- Known gaps: The stage is a label the lead supplies; there is no stage template and no automatic routing of an untagged request to a lead.
+- Known gaps: The stage is a label the lead supplies; named stage templates are covered by MUS-SPEC-13-1460A; there is no automatic routing of an untagged request to a lead.
 - Evidence: local; PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/hosted-orchestration-1400.test.ts (throwaway PostgreSQL 14, macOS 27.2); exit 0; 7 passed, 0 failed, 0 skipped; commit 270a27cd9924b5ccb91479ec7125864d9334f112
 
 <a id="mus-spec-13-1400g"></a>
@@ -4847,6 +4855,17 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Known gaps: Rendered with linkedom, not a real browser.
 - Evidence: local; packages/agent-app esbuild split build of tests/hosted-ticket-cancel-1430-dom.tsx then node (linkedom, macOS 27.2); exit 0; 1 passed, 0 failed, 0 skipped; commit a75535978a5be5ec5dfe4e3140f7129465780dec
 
+<a id="mus-spec-13-1470a"></a>
+#### MUS-SPEC-13-1470A: If the connection drops during a project-wide Cancel or Restart, pressing it again resends the same request, and a replayed answer reports what was done instead of saying nothing was open
+
+- Precondition: Project controls for someone who may control a hosted project, with open tickets; the bridge's first Cancel fails as a lost connection and the server has already applied it.
+- Action: Confirm Cancel open tickets; it fails; confirm again; then cancel again later after a success.
+- Expected result: The retry carries the same requestId as the failed attempt, and the server's replay (changed false, 2 cancelled) shows "Cancelled 2 open tickets", not "Nothing open to cancel"; after a success the next press uses a new requestId.
+- Test: `packages/agent-app/tests/run-controls-retry-1470-dom.tsx::If the connection drops during a project-wide Cancel or Restart, pressing it again resends the same request, and a replayed answer reports what was done instead of saying nothing was open`
+- Environment: The renderer DOM suite (esbuild, linkedom), stubbed bridge.
+- Known gaps: Real network loss against a running server and the reconnect banner are not exercised; linkedom, not a real browser.
+- Evidence: UNVERIFIED: uncommitted on 0ae0bdef1b5724fbb6de7be8fbc68f23514f5359; packages/agent-app esbuild bundle of tests/run-controls-retry-1470-dom.tsx then node (linkedom, macOS 27.2); red first (retry requestId differed), then exit 0, 1 passed, 0 failed, 0 skipped; 13-1430E re-run, 1 passed; re-run and commit
+
 <a id="mus-spec-13-1460a"></a>
 #### MUS-SPEC-13-1460A: On the phone, an owner or admin cancels one open ticket after confirming once, and restarts a cancelled one; nobody else is offered either
 
@@ -4901,6 +4920,17 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Environment: Node unit test.
 - Known gaps: An estimate from medians, not a forecast: sent-back work, review time and runs that vary widely are not in it.
 - Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/plan-compare-1440.test.ts (macOS 27.2); exit 0; 1 passed, 0 failed, 0 skipped; commit 68ef092be215ddb69549a36ad48e1d1c8cd29730
+
+<a id="mus-spec-13-1440f"></a>
+#### MUS-SPEC-13-1440F: Team cost model scales this project's measured cost per accepted ticket to a chosen number of people and tickets, keeping observed, projected and unknown apart
+
+- Precondition: A project's totals (spend, accepted tickets, all spend per accepted ticket, sent-back and lost spend, spend awaiting review, test-worker flag), its monthly budget, its run history, and a chosen number of people (default 150) and tickets per person a month.
+- Action: Build the team cost model.
+- Expected result: Observed lines are the project's own totals only, never per person or per worker; the projected monthly cost is people times tickets times the loaded cost per accepted ticket, which already carries retries, sent-back and lost runs, with the budget it would use; with fewer than 3 accepted tickets, no reported cost, test-worker spend, or no people or volume, the projection is unknown with the reason and no number; review time is always unknown; amounts are in US dollars as workers report them, with no conversion.
+- Test: `packages/agent-app/tests/plan-compare-1440.test.ts::Team cost model scales this project's measured cost per accepted ticket to a chosen number of people and tickets, keeping observed, projected and unknown apart`
+- Environment: Node unit test.
+- Known gaps: Shown inside Compare execution plans to people who can control the project only; no DOM test; a straight-line scale of one project's history, not a forecast for other kinds of work; no currency other than US dollars.
+- Evidence: UNVERIFIED: run locally on uncommitted work over 0ae0bdef (3 passed, 0 failed); record a receipt once committed
 
 <a id="mus-spec-13-1440c"></a>
 #### MUS-SPEC-13-1440C: The split form shows Compare execution plans for what is typed, labelled as an estimate from this project's last tickets, and Not enough history yet when there are too few
@@ -5022,6 +5052,72 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Environment: Node, no server.
 - Known gaps: The request is not sent to a server here; 1450A covers what the server does with it.
 - Evidence: local; cd packages/server && node --experimental-transform-types --test tests/worker-cli-location-1450.test.ts (macOS 27.2); exit 0; 1 passed, 0 failed, 0 skipped; commit f58293de9c62da5e8fc95ed59a9afcdaa19b5a19
+
+<a id="mus-spec-13-1461a"></a>
+#### MUS-SPEC-13-1461A: A stage template is checked before it is saved, previewed stage by stage, and applying it never replaces what was typed without asking
+
+- Precondition: The shared stage-template rules the split form uses (`packages/agent-app/src/shared/stage-templates.ts`).
+- Action: Validate templates with no name, no stages, an empty or duplicate stage and a bad scope; preview a valid template; apply it to an empty split form and to one with typed lines.
+- Expected result: Each invalid template is refused with one plain reason; the template becomes `Stage: ticket` lines and the preview lists each stage in order with its ticket count and what it waits for; applying to an empty or matching form fills it, applying over other typed lines reports that it would replace them so the form asks "Replace / Keep mine" first. Applying only fills the form; tickets are still made by Create tickets after review.
+- Test: `packages/agent-app/tests/stage-templates-1460.test.ts::A stage template is checked before it is saved, previewed stage by stage, and applying it never replaces what was typed without asking`
+- Environment: Node, no server.
+- Known gaps: Server rules are covered by 1461B–D and the picker by 1461E–F; templates are per server, not per project, and the server has one tenant, so there is no cross-project or cross-tenant case; local projects have no templates.
+- Evidence: UNVERIFIED: uncommitted on 0ae0bdef1b5724fbb6de7be8fbc68f23514f5359; cd packages/agent-app && node --experimental-transform-types --test tests/stage-templates-1460.test.ts (macOS 27.2), exit 0, 1 passed, 0 failed, 0 skipped; re-run and record a local receipt once committed
+
+<a id="mus-spec-13-1461b"></a>
+#### MUS-SPEC-13-1461B: An ordinary employee keeps private templates but cannot publish a team template or change someone else's; a viewer cannot save or delete; only an administrator publishes and changes team templates
+
+- Precondition: `authoriseTemplate` in `packages/server/src/store/stage-templates.ts`, used by every `project.templates.*` save and delete.
+- Action: Ask for save and delete as an employee, a viewer, the author and an administrator, on new, private and team templates.
+- Expected result: An employee may save and delete their own private template; publishing to team, moving their own to team, or changing or deleting someone else's team template is 403 "Only an administrator can publish or change a team template."; someone else's private template is 404 for everyone, admins included; a viewer is 403 even on their own; an administrator may publish, change and delete team templates.
+- Test: `packages/server/tests/stage-template-auth-1461.test.ts::An ordinary employee keeps private templates but cannot publish a team template or change someone else's; a viewer cannot save or delete; only an administrator publishes and changes team templates`
+- Environment: Node, no server.
+- Known gaps: The rule is checked directly, not over HTTP.
+- Evidence: UNVERIFIED: uncommitted on 0ae0bdef1b5724fbb6de7be8fbc68f23514f5359; cd packages/server && node --experimental-transform-types --test tests/stage-template-auth-1461.test.ts (fake pool, macOS 27.2), exit 0, 3 passed, 0 failed, 0 skipped; re-run and record a local receipt once committed
+
+<a id="mus-spec-13-1461c"></a>
+#### MUS-SPEC-13-1461C: The template list shows team templates and the caller's own private ones, never another person's private ones
+
+- Precondition: As 13-1461B.
+- Action: List templates as an employee against a fake pool.
+- Expected result: The query returns only `scope='team'` rows and rows whose author is the caller.
+- Test: `packages/server/tests/stage-template-auth-1461.test.ts::The template list shows team templates and the caller's own private ones, never another person's private ones`
+- Environment: Node, fake pool.
+- Known gaps: The SQL filter is checked, not run against PostgreSQL.
+- Evidence: UNVERIFIED: uncommitted on 0ae0bdef1b5724fbb6de7be8fbc68f23514f5359; cd packages/server && node --experimental-transform-types --test tests/stage-template-auth-1461.test.ts (fake pool, macOS 27.2), exit 0, 3 passed, 0 failed, 0 skipped; re-run and record a local receipt once committed
+
+<a id="mus-spec-13-1461d"></a>
+#### MUS-SPEC-13-1461D: A refused, stale or race-losing template save or delete writes nothing and returns the server's reason
+
+- Precondition: As 13-1461B.
+- Action: Save a team template as an employee; save and delete with an old `updatedAt`; save and delete when the guarded write changes no row.
+- Expected result: Refusals and stale saves issue no INSERT, UPDATE or DELETE; updates and deletes carry `AND updated_at=` so a lost race is 409; each successful write is recorded in the audit log as `project.template.created`, `.changed` or `.deleted` (target `template:<id>`).
+- Test: `packages/server/tests/stage-template-auth-1461.test.ts::A refused, stale or race-losing template save or delete writes nothing and returns the server's reason`
+- Environment: Node, fake pool.
+- Known gaps: The audit append in `rpc.ts` is not exercised by this test.
+- Evidence: UNVERIFIED: uncommitted on 0ae0bdef1b5724fbb6de7be8fbc68f23514f5359; cd packages/server && node --experimental-transform-types --test tests/stage-template-auth-1461.test.ts (fake pool, macOS 27.2), exit 0, 3 passed, 0 failed, 0 skipped; re-run and record a local receipt once committed
+
+<a id="mus-spec-13-1461e"></a>
+#### MUS-SPEC-13-1461E: Applying a stage template over typed lines asks first; Keep mine keeps them, Replace fills them, Undo puts them back, and no ticket is created until Create tickets
+
+- Precondition: The split form `StageTemplates` picker with one team template and a typed line.
+- Action: Pick the template, read the preview, Use this template, Keep mine; Use this template, Replace; Undo.
+- Expected result: The preview lists each stage; the form asks before replacing; Keep mine leaves the line, Replace fills the template lines, Undo restores the typed line and disappears; only `project.templates.list` is called.
+- Test: `packages/agent-app/tests/stage-templates-1460-dom.tsx::Applying a stage template over typed lines asks first; Keep mine keeps them, Replace fills them, Undo puts them back, and no ticket is created until Create tickets`
+- Environment: linkedom, mocked commands.
+- Known gaps: No real server.
+- Evidence: UNVERIFIED: uncommitted on 0ae0bdef1b5724fbb6de7be8fbc68f23514f5359; esbuild + node dist/tests/stage-templates-1460-dom (linkedom, macOS 27.2), exit 0, 2 passed, 0 failed, 0 skipped; re-run and record a local receipt once committed
+
+<a id="mus-spec-13-1461f"></a>
+#### MUS-SPEC-13-1461F: A refused team template save shows the server's reason and keeps the typed lines, and someone else's template offers no Delete
+
+- Precondition: As 13-1461E, the server refusing team saves.
+- Action: Name a template, choose Team, Save template.
+- Expected result: The alert shows the server's reason, the typed lines stay, and no Delete is offered on another person's template. The Team option stays visible because the renderer has no admin flag; the server decides.
+- Test: `packages/agent-app/tests/stage-templates-1460-dom.tsx::A refused team template save shows the server's reason and keeps the typed lines, and someone else's template offers no Delete`
+- Environment: linkedom, mocked commands.
+- Known gaps: No real server.
+- Evidence: UNVERIFIED: uncommitted on 0ae0bdef1b5724fbb6de7be8fbc68f23514f5359; esbuild + node dist/tests/stage-templates-1460-dom (linkedom, macOS 27.2), exit 0, 2 passed, 0 failed, 0 skipped; re-run and record a local receipt once committed
 
 <a id="mus-spec-13-1295a"></a>
 #### MUS-SPEC-13-1295A: A control that is off for a person's role has one plain sentence saying what is missing and who can help, and a control that is on has none

@@ -1,8 +1,9 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { HostedCapacity, ProjectRoute, ProjectTaskView, RunControlResult, TaskOwner, TaskState } from '../../shared/domains/projects-protocol';
 import { keyPrefixOf } from '../../shared/domains/project-team-protocol';
 import { formatUsd } from '../../shared/model-catalog';
-import { comparePlans, MIN_HISTORY, parseSplitLines, stageSizes } from '../../shared/plan-compare.ts';
+import { applyTemplate, linesToStages, previewTemplate, validateTemplate, type SavedStageTemplate, type TemplateScope } from '../../shared/stage-templates.ts';
+import { comparePlans, MIN_HISTORY, parseSplitLines, stageSizes, teamCostModel } from '../../shared/plan-compare.ts';
 import { runFailure } from '../../shared/run-result.ts';
 import { invoke } from '../bridge';
 import { StateChip } from './HubParts';
@@ -99,8 +100,8 @@ const newId = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.r
 const SAID: Record<'pause' | 'resume' | 'cancel' | 'restart', (r: RunControlResult) => string> = {
   pause: r => r.changed ? 'Paused. No new ticket starts; work a worker already holds finishes or its lease runs out.' : 'Already paused.',
   resume: r => r.changed ? 'Resumed. Workers claim tickets again.' : 'Already working.',
-  cancel: r => r.changed ? `Cancelled ${plural(r.cancelled, 'open ticket')}${r.inFlight ? `, ${r.inFlight} of them while a worker was running ${r.inFlight === 1 ? 'it; anything it sends now is refused' : 'them; anything they send now is refused'}` : ''}.` : 'Nothing open to cancel.',
-  restart: r => r.changed ? `Restarted: ${plural(r.restarted, 'cancelled ticket')} back on the board.` : 'Nothing cancelled to restart.',
+  cancel: r => r.cancelled > 0 ? `Cancelled ${plural(r.cancelled, 'open ticket')}${r.inFlight ? `, ${r.inFlight} of them while a worker was running ${r.inFlight === 1 ? 'it; anything it sends now is refused' : 'them; anything they send now is refused'}` : ''}.` : 'Nothing open to cancel.',
+  restart: r => r.restarted > 0 ? `Restarted: ${plural(r.restarted, 'cancelled ticket')} back on the board.` : 'Nothing cancelled to restart.',
 };
 
 /**
@@ -108,12 +109,13 @@ const SAID: Record<'pause' | 'resume' | 'cancel' | 'restart', (r: RunControlResu
  * the server checks the same thing again, so a button a person should not have would still be refused.
  */
 export function RunControls({ work, projectId, onChanged }: { work: ProjectWork & { capacity: HostedCapacity }; projectId: string; onChanged: () => void }): React.ReactElement | null {
-  const c = work.capacity, [busy, setBusy] = useState(false), [said, setSaid] = useState(''), [error, setError] = useState(''), [confirm, setConfirm] = useState(false);
+  const c = work.capacity, [busy, setBusy] = useState(false), [said, setSaid] = useState(''), [error, setError] = useState(''), [confirm, setConfirm] = useState(false), pending = useRef<Partial<Record<string, string>>>({});
   if (!c.you?.canControl) return null;
   const open = work.tasks.items.filter(t => t.state === 'todo' || t.state === 'backlog' || t.state === 'blocked').length, cancelled = work.tasks.items.filter(t => t.state === 'cancelled').length;
   const act = async (command: 'pause' | 'resume' | 'cancel' | 'restart') => {
     setBusy(true); setError(''); setConfirm(false);
-    try { const r = await invoke(`project.tasks.${command}` as const, { projectId, requestId: newId() }); setSaid(SAID[command](r)); onChanged(); }
+    const requestId = pending.current[command] ??= newId();
+    try { const r = await invoke(`project.tasks.${command}` as const, { projectId, requestId }); delete pending.current[command]; setSaid(SAID[command](r)); onChanged(); }
     catch (e) { setError(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
   };
   return <div className="hw-controls" role="group" aria-label="Project controls">
@@ -277,6 +279,7 @@ export function SplitRequest({ work, projectId, onChanged }: { work: ProjectWork
     {!open ? <button type="button" className="settings-button secondary" onClick={() => { setOpen(true); setSaid(''); }}>Split a request</button>
       : <form className="hw-split-form" aria-label="Split a request" onSubmit={e => { e.preventDefault(); void submit(); }}>
         <label className="hw-field">Request<input type="text" value={title} maxLength={200} disabled={busy} onChange={e => setTitle(e.target.value)} placeholder="Reconcile 50 invoices against 46 receipts"/></label>
+        <StageTemplates lines={lines} setLines={setLines} busy={busy}/>
         <label className="hw-field">Tickets, one per line<textarea rows={5} value={lines} disabled={busy} onChange={e => setLines(e.target.value)}
           placeholder={'Plan: List the checks\nChecks: Invoices 1 to 25\nChecks: Invoices 26 to 50\nDraft: Write the reconciliation'}/></label>
         <p className="ws-faint hw-hint">Start a line with a stage name and a colon. Tickets with the same stage go side by side; each stage waits for the one above it.</p>
@@ -291,6 +294,58 @@ export function SplitRequest({ work, projectId, onChanged }: { work: ProjectWork
   </div>;
 }
 
+/** Reusable stage templates (13-1460B): choose one, read what it creates, fill the lines (asking before replacing typed lines), or save the lines as one. Creating tickets stays the form's own button. */
+export function StageTemplates({ lines, setLines, busy }: { lines: string; setLines: (v: string) => void; busy: boolean }): React.ReactElement {
+  const [list, setList] = useState<SavedStageTemplate[] | null>(null), [pick, setPick] = useState(''), [confirm, setConfirm] = useState(false);
+  const [name, setName] = useState(''), [scope, setScope] = useState<TemplateScope>('private'), [note, setNote] = useState(''), [error, setError] = useState(''), [undo, setUndo] = useState<string | null>(null);
+  const load = () => invoke('project.templates.list', {}).then(r => setList(r.templates), e => { setList([]); setError(e instanceof Error ? e.message : String(e)); });
+  useEffect(() => { void load(); }, []);
+  const chosen = list?.find(t => t.id === pick);
+  const same = chosen ? null : list?.find(t => t.mine && t.scope === scope && t.name.toLowerCase() === name.trim().toLowerCase());
+  const apply = (force: boolean) => {
+    if (!chosen) return;
+    const r = applyTemplate(lines, chosen);
+    if (r.replaces && !force) { setConfirm(true); return; }
+    setUndo(lines); setLines(r.lines); setConfirm(false); setNote(`Filled the tickets from "${chosen.name}". Nothing is created until you choose Create tickets.`);
+  };
+  const save = async (replace: boolean) => {
+    setError(''); setNote('');
+    const checked = validateTemplate({ name, scope, stages: linesToStages(lines) });
+    if (!checked.ok) { setError(checked.error.replace('needs a name', 'needs a name: start each line with a stage and a colon')); return; }
+    try {
+      const r = await invoke('project.templates.save', { template: checked.template, ...(replace && same ? { id: same.id, updatedAt: same.updatedAt } : {}) });
+      setNote(`Saved "${r.template.name}" as a ${r.template.scope} template.`); setName(''); void load();
+    } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+  };
+  const remove = async () => {
+    if (!chosen || !window.confirm(`Delete the template "${chosen.name}"?`)) return;
+    try { await invoke('project.templates.delete', { id: chosen.id, updatedAt: chosen.updatedAt }); setPick(''); void load(); } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+  };
+  return <fieldset className="hw-templates" aria-label="Stage templates">
+    <legend className="ws-group-title">Stage templates</legend>
+    <label className="hw-field">Template<select value={pick} disabled={busy || !list} onChange={e => { setPick(e.target.value); setConfirm(false); setNote(''); }}>
+      <option value="">{list ? (list.length ? 'Choose a template' : 'No templates yet') : 'Loading…'}</option>
+      {(['private', 'team'] as const).map(s => <optgroup key={s} label={s === 'private' ? 'Only me' : 'Team'}>
+        {list?.filter(t => t.scope === s).map(t => <option key={t.id} value={t.id}>{t.name}{t.mine ? '' : ` (by ${t.author})`}</option>)}</optgroup>)}
+    </select></label>
+    {chosen && <><ol className="hw-template-preview" aria-label={`Preview of ${chosen.name}`}>{previewTemplate(chosen).map(l => <li key={l}>{l}</li>)}</ol>
+      <div className="hw-controls"><button type="button" className="settings-button secondary" disabled={busy} onClick={() => apply(false)}>Use this template</button>
+        {chosen.mine && <button type="button" className="settings-button secondary" disabled={busy} onClick={() => void remove()}>Delete</button>}</div></>}
+    {confirm && <div role="alertdialog" aria-label="Replace the tickets you typed?"><p>This replaces the tickets you typed.</p>
+      <div className="hw-controls"><button type="button" className="settings-button" onClick={() => apply(true)}>Replace</button>
+        <button type="button" className="settings-button secondary" onClick={() => setConfirm(false)}>Keep mine</button></div></div>}
+    <div className="hw-controls">
+      <label className="hw-field">Save these tickets as<input type="text" value={name} maxLength={80} disabled={busy} onChange={e => setName(e.target.value)} placeholder="Template name"/></label>
+      <label className="hw-field">Who sees it<select value={scope} disabled={busy} onChange={e => setScope(e.target.value as TemplateScope)}><option value="private">Only me</option><option value="team">Team</option></select></label>
+      <button type="button" className="settings-button secondary" disabled={busy || !name.trim() || !lines.trim()} onClick={() => void save(false)}>Save template</button>
+      {same && <button type="button" className="settings-button secondary" disabled={busy || !lines.trim()} onClick={() => void save(true)}>Replace "{same.name}"</button>}
+    </div>
+    {note && <p className="ws-faint" role="status">{note}</p>}
+    {undo !== null && <button type="button" className="settings-button secondary" disabled={busy} onClick={() => { setLines(undo); setUndo(null); setNote('Put back the tickets you had.'); }}>Undo</button>}
+    {error && <p className="field-error" role="alert">{error}</p>}
+  </fieldset>;
+}
+
 /** Compare execution plans (13-1440C): the split as typed, estimated from this project's measured runs; never shown as a forecast. */
 function PlanCompare({ lines, challenge, c }: { lines: string; challenge: boolean; c: HostedCapacity }): React.ReactElement | null {
   const r = useMemo(() => comparePlans({ stages: stageSizes(parseSplitLines(lines)), challenge, slots: c.limit, projectSlots: c.projectLimit,
@@ -302,7 +357,27 @@ function PlanCompare({ lines, challenge, c }: { lines: string; challenge: boolea
       : <><p className="ws-faint hw-hint">Estimate from this project's last {plural(r.basis, 'ticket')}: the median run time and cost, for {plural(r.tickets, 'ticket')}. Review time and sent-back work are not included.</p>
         <ul className="hw-plan-list">{r.plans.map(p => <li key={p.key} data-plan={p.key}><strong>{p.label}</strong> <span className="hw-plan-figures">{p.wallMs < 1000 ? 'under a second' : `about ${formatDuration(p.wallMs)}`}{p.costUsd === null ? ' · cost not reported' : ` · ${formatUsd(p.costUsd)}`}</span>
           <span className="ws-faint hw-plan-how">{p.how}</span></li>)}</ul></>}
+    {c.you?.canControl && c.outcome && <TeamCost c={c}/>}
   </section>;
+}
+
+/** Team cost model (13-1440F): project totals only, scaled to a chosen team; unknown stays unknown. */
+function TeamCost({ c }: { c: HostedCapacity }): React.ReactElement {
+  const [people, setPeople] = useState(150), [per, setPer] = useState(20);
+  const m = useMemo(() => teamCostModel({ people, ticketsPerPerson: per, outcome: c.outcome, cost: c.cost, budget: c.budget }), [people, per, c.outcome, c.cost, c.budget]);
+  const num = (label: string, value: number, set: (v: number) => void) => <label className="hw-field">{label}<input type="number" min={0} max={100000} value={value} onChange={e => set(Number(e.target.value))}/></label>;
+  return <details className="hw-team-cost" aria-label="Team cost model">
+    <summary>Team cost model</summary>
+    {num('People', people, setPeople)}{num('Tickets per person a month', per, setPer)}
+    <h5>Observed on this project</h5>
+    <ul>{m.observed.map(o => <li key={o.key} data-cost="observed">{o.label}: {o.usd === null ? 'not known yet' : formatUsd(o.usd)}</li>)}</ul>
+    <h5>Projected a month</h5>
+    {m.projected.kind === 'projected'
+      ? <p data-cost="projected">About {formatUsd(m.projected.monthlyUsd)} for {plural(m.projected.tickets, 'ticket')}{m.projected.budgetShare === null ? ' · no monthly budget set' : ` · ${Math.round(m.projected.budgetShare * 100)}% of the monthly budget`}. An estimate from this project's accepted tickets, retries and sent-back work included.</p>
+      : <p data-cost="unknown" role="status">No projection: {m.projected.why}</p>}
+    <h5>Not known</h5>
+    <ul>{m.unknown.map(u => <li key={u} data-cost="unknown" className="ws-faint">{u}</li>)}</ul>
+  </details>;
 }
 
 /** The board on the project's Tasks tab: tickets in dependency stages, each with its owner, state, reasons it waits, evidence and receipts. */

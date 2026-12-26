@@ -33,6 +33,7 @@ Boundaries:
 | [MUS-SPEC-10-147A](10-terminal-and-processes.md#mus-spec-10-147a) | A terminal opened for a remote folder runs `ssh -t` to the host through the shared connection and starts a login shell in the folder. | [`a terminal in a folder on an SSH host opens a shell there`](../../../packages/agent-app/tests/ssh-workspaces-147.test.ts) |
 | [MUS-SPEC-10-1245A](10-terminal-and-processes.md#mus-spec-10-1245a) | The dock’s largest height is 70% of the window, leaves 420px for the conversation, and, measured live, leaves the timeline at least 200px whatever sits above it (a notice, a setup card, a tall composer); it never goes below its own minimum, and an unmeasured layout falls back to the window rule. | [`the bottom terminal never takes the room the conversation needs, however short the window`](../../../packages/agent-app/tests/terminal-dock-room-1245.test.ts) |
 | [MUS-SPEC-10-1246A](10-terminal-and-processes.md#mus-spec-10-1246a) | The terminal catches up with the live layout at most three renders in a row and then stops; the app never reaches React’s update-depth limit and never shows “Something went wrong in the terminal” for this. | [`the bottom terminal stops re-rendering when the layout cannot give it the height it wants`](../../../packages/agent-app/tests/terminal-dock-settle.test.ts) |
+| [MUS-SPEC-10-1247A](10-terminal-and-processes.md#mus-spec-10-1247a) | The packaged smoke passes the agent terminal check only when read_thread_terminal, called with the chat token Muster issued for that chat, returns the run’s unique marker; a refusal, an error or an empty read fails, and the same token presented for another chat must be refused. | [`an agent reads its own chat’s terminal with the token Muster issued, and the same token is refused for another chat`](../../../packages/agent-app/tests/smoke-terminal-read-1247.test.ts) |
 
 ### What the agent may stop
 
@@ -247,3 +248,14 @@ Boundaries:
 - Environment: Node test of the pure settle rule used by the dock.
 - Known gaps: The one observed fault (React error 185 in the terminal area at 390px) was not reproduced a second time; the loop it points at is now bounded.
 - Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/terminal-dock-settle.test.ts; exit 0; 1 passed, 0 failed, 0 skipped; commit 786e73e141f64c51b051b19081de0135a216a182
+
+<a id="mus-spec-10-1247a"></a>
+#### MUS-SPEC-10-1247A: The packaged smoke proves an agent really read the chat’s terminal, and never passes on a refusal
+
+- Precondition: A packaged app on a throwaway profile, a disposable folder and chat whose terminal printed a fresh unique marker, the user allowed that chat to read its terminal, and a second disposable chat exists.
+- Action: The offline smoke ACP agent (scripts/smoke-acp-agent.cjs), added as a custom agent and chosen for the chat, runs one turn; it calls read_thread_terminal through the muster_terminal server exactly as Muster handed it in session/new, then again with the same token and the second chat’s id.
+- Expected result: The first answer is not an error or refusal and contains the marker; the second is exactly the chat-binding refusal and leaks no output; otherwise the smoke fails and never prints SMOKE OK. The smoke never mints, reads or prints a chat token, and every tool server the agent starts is gone after the turn.
+- Test: `packages/agent-app/tests/smoke-terminal-read-1247.test.ts::an agent reads its own chat’s terminal with the token Muster issued, and the same token is refused for another chat`
+- Environment: Node test with the real TerminalToolHost on loopback, terminalRunOptions and the ACP server mapping, the offline smoke agent and synthetic terminal text in a temp dir; no provider, network or live profile.
+- Known gaps: The packaged run itself (scripts/smoke-packaged.mjs) is exercised by CI or the coordinator, not by this test. The test needs loopback listen; it could not run in the sandbox it was written in.
+- Evidence: UNVERIFIED
