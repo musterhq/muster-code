@@ -376,6 +376,9 @@ Boundaries:
 | [MUS-SPEC-13-1430C](13-muster-server.md#mus-spec-13-1430c) | Restart one cancelled ticket; refuse restarting an open one or cancelling a finished one. | [`Restarting one cancelled ticket puts it back on the board for a worker; restarting a ticket that is not cancelled, or cancelling one that is not open, is refused`](../../../packages/server/tests/hosted-ticket-cancel-1430.test.ts) |
 | [MUS-SPEC-13-1430D](13-muster-server.md#mus-spec-13-1430d) | Per-ticket cancel/restart: owner or admin, session only, idempotent. | [`Only the project owner or an administrator may cancel or restart one ticket, from a person's session, and the same request id twice changes nothing`](../../../packages/server/tests/hosted-ticket-cancel-1430.test.ts) |
 | [MUS-SPEC-13-1430E](13-muster-server.md#mus-spec-13-1430e) | Ticket page: Cancel ticket with confirm, Restart ticket, hidden without permission. | [`On a hosted ticket, Cancel ticket asks once before it stops the work and Restart ticket brings a cancelled one back, and neither is offered to someone who may not use them`](../../../packages/agent-app/tests/hosted-ticket-cancel-1430-dom.tsx) |
+| [MUS-SPEC-13-1460A](13-muster-server.md#mus-spec-13-1460a) | Phone: owner/admin cancel one ticket (one confirm) and restart it; others see neither. | [`On the phone, an owner or admin cancels one open ticket after confirming once, and restarts a cancelled one; nobody else is offered either`](../../../packages/mobile/tests/workspace-cancel-1460.test.tsx) |
+| [MUS-SPEC-13-1460B](13-muster-server.md#mus-spec-13-1460b) | Phone: refusals show the server's reason, access kept; offline hides the controls. | [`On the phone, a refused cancel or restart shows the server's own reason and keeps the person in the workspace, and offline hides both`](../../../packages/mobile/tests/workspace-cancel-1460.test.tsx) |
+| [MUS-SPEC-13-1460C](13-muster-server.md#mus-spec-13-1460c) | Phone sign-in cancels/restarts as its person; editor, worker and Settings token refused. | [`A phone sign-in cancels and restarts one ticket as its person: the owner and an admin may, an editor, a worker and a token made in Settings are refused`](../../../packages/server/tests/hosted-phone-cancel-1460.test.ts) |
 | [MUS-SPEC-13-1440A](13-muster-server.md#mus-spec-13-1440a) | Run history: median run time and cost of the last finished run of up to 50 tickets. | [`The project's run history is read from what its workers reported: the median run time and run cost of the last finished run of up to 50 tickets`](../../../packages/server/tests/plan-history-1440.test.ts) |
 | [MUS-SPEC-13-1440B](13-muster-server.md#mus-spec-13-1440b) | Compare plans: single agent, fixed team, adaptive team from measured history; not enough history under 3 tickets. | [`Compare execution plans estimates a single agent, the split as written and an adaptive team from the project's measured run time and cost and its worker slots, and says when there is not enough history`](../../../packages/agent-app/tests/plan-compare-1440.test.ts) |
 | [MUS-SPEC-13-1440C](13-muster-server.md#mus-spec-13-1440c) | Split form: Compare execution plans labelled as an estimate; Not enough history yet when too few. | [`The split form shows Compare execution plans for what is typed, labelled as an estimate from this project's last tickets, and Not enough history yet when there are too few`](../../../packages/agent-app/tests/plan-compare-1440-dom.tsx) |
@@ -4835,6 +4838,39 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Environment: The renderer DOM suite (esbuild, linkedom), stubbed bridge.
 - Known gaps: Rendered with linkedom, not a real browser.
 - Evidence: local; packages/agent-app esbuild split build of tests/hosted-ticket-cancel-1430-dom.tsx then node (linkedom, macOS 27.2); exit 0; 1 passed, 0 failed, 0 skipped; commit a75535978a5be5ec5dfe4e3140f7129465780dec
+
+<a id="mus-spec-13-1460a"></a>
+#### MUS-SPEC-13-1460A: On the phone, an owner or admin cancels one open ticket after confirming once, and restarts a cancelled one; nobody else is offered either
+
+- Precondition: The phone app on a shared project's ticket screen; the server says whether the person may start and stop work there (`project.work` capacity.you.canControl).
+- Action: An owner opens an open ticket, taps Cancel ticket…, then Cancel this ticket (twice, quickly); later opens the cancelled ticket and taps Restart ticket. An editor and a viewer open the same tickets.
+- Expected result: The owner gets one confirm step, exactly one cancel for that ticket is sent and the screen says it is cancelled; Restart ticket sends one restart and says it is back on the board. Keep it closes the confirm without sending. The editor and viewer see neither control; a ticket in review or done offers neither.
+- Test: `packages/mobile/tests/workspace-cancel-1460.test.tsx::On the phone, an owner or admin cancels one open ticket after confirming once, and restarts a cancelled one; nobody else is offered either`
+- Environment: Jest with the phone's hosted client mocked.
+- Known gaps: The worker's own process is not stopped; it is refused from its next call (13-1430B).
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1460b"></a>
+#### MUS-SPEC-13-1460B: On the phone, a refused cancel or restart shows the server's own reason and keeps the person in the workspace, and offline hides both
+
+- Precondition: As 13-1460A.
+- Action: The server refuses a cancel with 409 (the ticket moved to review) and a restart with 403 (owner rights removed while the person is still a member); the phone goes offline.
+- Expected result: Each refusal shows the server's own sentence, the ticket list reloads, and the person stays in the workspace; while offline neither control is offered and a note says to reconnect.
+- Test: `packages/mobile/tests/workspace-cancel-1460.test.tsx::On the phone, a refused cancel or restart shows the server's own reason and keeps the person in the workspace, and offline hides both`
+- Environment: Jest with the phone's hosted client mocked.
+- Known gaps: None beyond the mocked client.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1460c"></a>
+#### MUS-SPEC-13-1460C: A phone sign-in cancels and restarts one ticket as its person: the owner and an admin may, an editor, a worker and a token made in Settings are refused
+
+- Precondition: A real MusterServer on a throwaway PostgreSQL cluster; the phone's own client (packages/mobile/src/hostedClient.ts) signed in as the owner, an administrator and an editor; a worker credential; a token made in Settings.
+- Action: The owner's phone cancels one open ticket and restarts it; the administrator's phone cancels another; the editor's phone, the worker credential and the Settings token try the same.
+- Expected result: The owner and the administrator may (the ticket is cancelled, then back to To do; the phone reports canControl true); the editor's phone reports canControl false and is refused with 403, and so are the worker and the Settings token; nothing changes for the refused calls.
+- Test: `packages/server/tests/hosted-phone-cancel-1460.test.ts::A phone sign-in cancels and restarts one ticket as its person: the owner and an admin may, an editor, a worker and a token made in Settings are refused`
+- Environment: Real RPC dispatch over HTTP, real phone client, throwaway PostgreSQL 14.
+- Known gaps: None beyond the scratch cluster.
+- Evidence: UNVERIFIED
 
 <a id="mus-spec-13-1440a"></a>
 #### MUS-SPEC-13-1440A: The project's run history is read from what its workers reported: the median run time and run cost of the last finished run of up to 50 tickets
