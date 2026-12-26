@@ -4908,7 +4908,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/server/tests/hosted-routing-1450.test.ts::A worker's location is set when it is created, stored and listed, and the migration reads every existing worker as an office computer and every existing project as hybrid`
 - Environment: Real RPC dispatch and a throwaway PostgreSQL cluster.
 - Known gaps: The command-line flag and list column are covered by MUS-SPEC-13-1450H.
-- Evidence: UNVERIFIED: not run yet
+- Evidence: local; cd packages/server && PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/hosted-routing-1450.test.ts (throwaway PostgreSQL 14 cluster, two real worker processes, macOS 27.2); exit 0; 5 passed, 0 failed, 0 skipped; commit f58293de9c62da5e8fc95ed59a9afcdaa19b5a19
 
 <a id="mus-spec-13-1450b"></a>
 #### MUS-SPEC-13-1450B: A local-only project never goes to a cloud computer: while no office computer is online its tickets wait and the dashboard says why, and an office computer then runs them all
@@ -4919,7 +4919,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/server/tests/hosted-routing-1450.test.ts::A local-only project never goes to a cloud computer: while no office computer is online its tickets wait and the dashboard says why, and an office computer then runs them all`
 - Environment: Real RPC dispatch, the real worker gateway, two real worker processes (fake executor) and a throwaway PostgreSQL cluster.
 - Known gaps: The executor is the fake one; nothing runs a model.
-- Evidence: UNVERIFIED: not run yet
+- Evidence: local; cd packages/server && PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/hosted-routing-1450.test.ts (throwaway PostgreSQL 14 cluster, two real worker processes, macOS 27.2); exit 0; 5 passed, 0 failed, 0 skipped; commit f58293de9c62da5e8fc95ed59a9afcdaa19b5a19
 
 <a id="mus-spec-13-1450c"></a>
 #### MUS-SPEC-13-1450C: A cloud-only project never goes to an office computer: the office computer claims nothing and a cloud computer runs every ticket, its own and the office computer's
@@ -4930,7 +4930,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/server/tests/hosted-routing-1450.test.ts::A cloud-only project never goes to an office computer: the office computer claims nothing and a cloud computer runs every ticket, its own and the office computer's`
 - Environment: Real RPC dispatch, the real worker gateway, two real worker processes and a throwaway PostgreSQL cluster.
 - Known gaps: The executor is the fake one.
-- Evidence: UNVERIFIED: not run yet
+- Evidence: local; cd packages/server && PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/hosted-routing-1450.test.ts (throwaway PostgreSQL 14 cluster, two real worker processes, macOS 27.2); exit 0; 5 passed, 0 failed, 0 skipped; commit f58293de9c62da5e8fc95ed59a9afcdaa19b5a19
 
 <a id="mus-spec-13-1450d"></a>
 #### MUS-SPEC-13-1450D: A hybrid project prefers office computers: while one is online the cloud computer claims nothing, and once it stops the cloud computer takes over with a receipt that says it moved to the cloud because no office computer was online
@@ -4941,7 +4941,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/server/tests/hosted-routing-1450.test.ts::A hybrid project prefers office computers: while one is online the cloud computer claims nothing, and once it stops the cloud computer takes over with a receipt that says it moved to the cloud because no office computer was online`
 - Environment: Real RPC dispatch, the real worker gateway, two real worker processes, a real 30-second wait and a throwaway PostgreSQL cluster.
 - Known gaps: Liveness is the server's last-seen time (updated at most every 10 seconds per worker), not a network probe.
-- Evidence: UNVERIFIED: not run yet
+- Evidence: local; cd packages/server && PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/hosted-routing-1450.test.ts (throwaway PostgreSQL 14 cluster, two real worker processes, macOS 27.2); exit 0; 5 passed, 0 failed, 0 skipped; commit f58293de9c62da5e8fc95ed59a9afcdaa19b5a19
 
 <a id="mus-spec-13-1450e"></a>
 #### MUS-SPEC-13-1450E: Only the project owner or an administrator sets where a project runs, from a person's session; the change is audited, shown once in the activity and the same request is not applied twice
@@ -4952,7 +4952,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/server/tests/hosted-routing-1450.test.ts::Only the project owner or an administrator sets where a project runs, from a person's session; the change is audited, shown once in the activity and the same request is not applied twice`
 - Environment: Real RPC dispatch and a throwaway PostgreSQL cluster.
 - Known gaps: None beyond the scratch cluster.
-- Evidence: UNVERIFIED: not run yet
+- Evidence: local; cd packages/server && PATH=/opt/homebrew/opt/postgresql@14/bin:$PATH node --experimental-transform-types --test --test-concurrency=1 tests/hosted-routing-1450.test.ts (throwaway PostgreSQL 14 cluster, two real worker processes, macOS 27.2); exit 0; 5 passed, 0 failed, 0 skipped; commit f58293de9c62da5e8fc95ed59a9afcdaa19b5a19
 
 <a id="mus-spec-13-1450f"></a>
 #### MUS-SPEC-13-1450F: Project settings offers Where work runs for a hosted project only to someone who may change it, and the dashboard says a local-only project is waiting for an office computer
@@ -4963,7 +4963,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/agent-app/tests/hosted-routing-1450-dom.tsx::Project settings offers Where work runs for a hosted project only to someone who may change it, and the dashboard says a local-only project is waiting for an office computer`
 - Environment: The renderer DOM suite (esbuild, linkedom), stubbed bridge.
 - Known gaps: Rendered with linkedom, not a real browser.
-- Evidence: UNVERIFIED: not run yet
+- Evidence: local; cd packages/agent-app && esbuild tests/hosted-routing-1450-dom.tsx then MUSTER_DEVICE_PLATFORM=darwin node dist/tests/hosted-routing-1450-dom.mjs (macOS 27.2); exit 0; 2 passed, 0 failed, 0 skipped; commit f58293de9c62da5e8fc95ed59a9afcdaa19b5a19
 
 <a id="mus-spec-13-1450g"></a>
 #### MUS-SPEC-13-1450G: Settings › Server › Workers creates a worker as an office computer or a cloud computer and lists where each one runs
@@ -4974,7 +4974,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/agent-app/tests/hosted-routing-1450-dom.tsx::Settings › Server › Workers creates a worker as an office computer or a cloud computer and lists where each one runs`
 - Environment: The renderer DOM suite (esbuild, linkedom), stubbed bridge.
 - Known gaps: Rendered with linkedom, not a real browser.
-- Evidence: UNVERIFIED: not run yet
+- Evidence: local; cd packages/agent-app && esbuild tests/hosted-routing-1450-dom.tsx then MUSTER_DEVICE_PLATFORM=darwin node dist/tests/hosted-routing-1450-dom.mjs (macOS 27.2); exit 0; 2 passed, 0 failed, 0 skipped; commit f58293de9c62da5e8fc95ed59a9afcdaa19b5a19
 
 <a id="mus-spec-13-1450h"></a>
 #### MUS-SPEC-13-1450H: The command line creates a worker with --location local or cloud, refuses any other place, and worker list shows a location column
@@ -4985,7 +4985,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/server/tests/worker-cli-location-1450.test.ts::The command line creates a worker with --location local or cloud, refuses any other place, and worker list shows a location column`
 - Environment: Node, no server.
 - Known gaps: The request is not sent to a server here; 1450A covers what the server does with it.
-- Evidence: UNVERIFIED: not run yet
+- Evidence: local; cd packages/server && node --experimental-transform-types --test tests/worker-cli-location-1450.test.ts (macOS 27.2); exit 0; 1 passed, 0 failed, 0 skipped; commit f58293de9c62da5e8fc95ed59a9afcdaa19b5a19
 
 <a id="mus-spec-13-1295a"></a>
 #### MUS-SPEC-13-1295A: A control that is off for a person's role has one plain sentence saying what is missing and who can help, and a control that is on has none
