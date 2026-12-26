@@ -5,6 +5,9 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+- Enterprise workspaces have their own Settings. The assigned task board and memory navigation are off by default.
+- Read a managed Mattermost inbox in the app and send threaded replies after you confirm them.
+
 - Start and resume separate private work chats. Add files and choose a permission level within company limits. Connected sources and records open in context.
 - Frappe administrators can select project-linked records, permit eligible fields and explain rejected edits. Imported records stay read only.
 

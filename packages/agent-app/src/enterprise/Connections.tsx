@@ -13,6 +13,12 @@ import {
 import type { Result, Space } from '../main/enterprise/session';
 
 const services = {
+  mattermost: {
+    name: 'Mattermost',
+    icon: MessageCircle,
+    provider: 'Mattermost',
+    scope: 'Read threads and send messages in approved channels from Inbox.',
+  },
   whatsapp: {
     name: 'WhatsApp',
     icon: MessageCircle,
@@ -184,7 +190,7 @@ function ServicePanel({
           <h3>{name}</h3>
           <small>
             {connected ? 'Connected' : 'Not connected'}
-            {scope && ' · Read-only'}
+            {scope && service !== 'mattermost' && ' · Read-only'}
           </small>
         </div>
         {service !== 'whatsapp' && (
@@ -217,7 +223,7 @@ function ServicePanel({
         </p>
       )}
       {instruction && <p role="status">{instruction}</p>}
-      {connected && !instruction && (
+      {connected && service !== 'mattermost' && !instruction && (
         <form
           role="search"
           aria-label={name}
@@ -259,7 +265,7 @@ function ServicePanel({
         </form>
       )}
       {error && <p role="alert">{error}</p>}
-      {connected && !instruction && (
+      {connected && service !== 'mattermost' && !instruction && (
         <div role="status">
           {busy
             ? 'Searching…'

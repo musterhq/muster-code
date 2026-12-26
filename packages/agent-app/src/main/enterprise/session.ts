@@ -8,6 +8,7 @@ export type Space = {
   private: boolean;
   team: boolean;
   orders: boolean;
+  mattermost?: boolean;
   github: boolean;
   autodesk: boolean;
   annotations: boolean;
@@ -31,6 +32,7 @@ export type Space = {
   industry: string;
   agent: boolean;
   agent_name: string;
+  projects: boolean;
   learning: boolean;
   reviewer: boolean;
   model: string;
@@ -45,6 +47,8 @@ export type Operation =
   | 'exportDraft'
   | 'attachments'
   | 'drawing'
+  | 'mattermost_read'
+  | 'mattermost_send'
   | 'inbox'
   | 'mark'
   | 'annotations'
@@ -58,6 +62,8 @@ export type Operation =
   | 'post'
   | 'orders'
   | 'order'
+  | 'project'
+  | 'project_priority'
   | 'lessons'
   | 'propose'
   | 'review'
@@ -71,7 +77,7 @@ export type Operation =
   | 'update_record'
   | 'records';
 type Target = { origin: string; id: string; client: string; mcp: boolean };
-type Credentials = Target & { token: string; refresh?: string };
+type Credentials = Target & { mattermost?: Map<string, string>; token: string; refresh?: string };
 const oauth = '/api/method/frappe.integrations.oauth2.';
 const api = '/api/method/muster_enterprise.api.';
 const nonce = () => randomBytes(32).toString('base64url');
@@ -287,6 +293,8 @@ export class ManagedSession {
         'exportDraft',
         'attachments',
         'drawing',
+        'mattermost_read',
+        'mattermost_send',
         'inbox',
         'mark',
         'home',
@@ -298,6 +306,8 @@ export class ManagedSession {
         'access_version',
         'chats',
         'post',
+        'project',
+        'project_priority',
         'orders',
         'order',
         'lessons',
@@ -330,6 +340,17 @@ export class ManagedSession {
           throw invalid();
         fields.conversation = args.conversation;
         if (method === 'post' && args.avatar) fields.avatar = string(args.avatar, 20);
+      }
+    }
+    if (method === 'mattermost_read' || method === 'mattermost_send') {
+      for (const key of ['channel', 'root']) {
+        if (!args[key]) continue;
+        if (!/^[a-z0-9]{26}$/.test(args[key])) throw invalid();
+        fields[key] = args[key];
+      }
+      if (method === 'mattermost_send') {
+        if (!fields.channel) throw invalid();
+        fields.body = string(args.body, 4000);
       }
     }
     if (method === 'mark') {
@@ -377,6 +398,7 @@ export class ManagedSession {
     if (method === 'post' && args.request_id) fields.request_id = string(args.request_id, 100);
     if (['connect', 'disconnect', 'search'].includes(method)) {
       if (
+        !(method !== 'search' && args.service === 'mattermost') &&
         !(method === 'search' && args.service === 'whatsapp') &&
         !['gmail', 'drive', 'github', 'autodesk'].includes(args.service)
       )
@@ -406,6 +428,12 @@ export class ManagedSession {
       fields.format = args.format;
     }
     if (method === 'cad_versions') fields.item = string(args.item, 200);
+    if (method === 'project_priority') {
+      if (!a.mcp) throw invalid();
+      fields.task = string(args.task, 140);
+      fields.base = string(args.base, 64);
+      fields.priority = string(args.priority, 140);
+    }
     if (method === 'update_record') {
       if (!a.mcp) throw invalid();
       fields.doctype = string(args.doctype, 100);
@@ -450,6 +478,7 @@ export class ManagedSession {
     if (a !== this.auth || v.site_id !== a.id) throw invalid();
     if (method === 'home') {
       if (!Array.isArray(v.workspaces)) throw invalid();
+      const origins = (a.mattermost = new Map<string, string>());
       return {
         site_id: a.id,
         version: typeof v.version === 'string' ? v.version : undefined,
@@ -457,9 +486,15 @@ export class ManagedSession {
         name: string(v.name ?? a.origin),
         workspaces: v.workspaces.map((row) => {
           const w = record(row);
+          if (w.mattermost === true) {
+            const origin = string(w.mattermost_origin);
+            if (!origin.startsWith('https://') || new URL(origin).origin !== origin) throw invalid();
+            origins.set(string(w.id), origin);
+          }
           return {
             id: string(w.id),
             name: string(w.name),
+            mattermost: w.mattermost === true,
             github: w.github === true,
             autodesk: w.autodesk === true,
             annotations: w.annotations === true && w.documents === true,
@@ -487,8 +522,9 @@ export class ManagedSession {
             agent_name: string(w.agent_name || 'Agent'),
             industry: string(w.industry || 'General'),
             model: w.model ? string(w.model) : '',
-            learning: w.learning === true,
-            reviewer: w.reviewer === true && w.learning === true,
+            projects: w.projects === true,
+            learning: w.learning === true && w.memory_navigation === true,
+            reviewer: w.memory_navigation === true && w.learning === true && w.reviewer === true,
           };
         }),
       };
@@ -498,12 +534,14 @@ export class ManagedSession {
       const endpoint = new URL(string(v.url, 8192));
       const redirectURI = new URL(string(endpoint.searchParams.get('redirect_uri'), 1024));
       const approved =
-        fields.service === 'github'
+        fields.service === 'mattermost'
+          ? a.mattermost?.get(fields.workspace) + '/oauth/authorize'
+          : fields.service === 'github'
           ? 'https://github.com/login/oauth/authorize'
           : fields.service === 'autodesk'
             ? 'https://developer.api.autodesk.com/authentication/v2/authorize'
             : 'https://accounts.google.com/o/oauth2/v2/auth';
-      const callback = ['github', 'autodesk'].includes(fields.service) ? 'providers' : 'google';
+      const callback = ['github', 'autodesk', 'mattermost'].includes(fields.service) ? 'providers' : 'google';
       if (
         endpoint.searchParams.getAll('redirect_uri').length !== 1 ||
         endpoint.origin + endpoint.pathname !== approved ||
@@ -516,8 +554,12 @@ export class ManagedSession {
       return { site_id: a.id, rows: [{ url: endpoint.href }] };
     }
     if (!Array.isArray(v.rows)) throw invalid();
-    const keys =
-      method === 'cad_versions'
+    const keys = method === 'project' || method === 'project_priority'
+        ? ['id', 'title', 'status', 'priority', 'due', 'base', 'description', 'dependencies', 'owner', 'evidence', 'priorities', 'editable', 'truncated', 'notice']
+        :
+      method === 'mattermost_read' || method === 'mattermost_send'
+        ? ['id', 'title', 'channel', 'root', 'author', 'body', 'creation']
+        : method === 'cad_versions'
         ? ['title', 'version', 'updated', 'image', 'current']
         : method === 'access_version'
           ? ['version']

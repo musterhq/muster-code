@@ -3,6 +3,7 @@ import { Bell, Check, Circle, Inbox as Mailbox, RefreshCw, ExternalLink } from '
 import type { Space, Result } from '../main/enterprise/session';
 import type { Preview } from './Documents';
 import { AgentAvatar } from './AgentAvatar';
+import { Mattermost } from './Mattermost';
 import './Inbox.css';
 
 type Item = Result['rows'][number];
@@ -61,6 +62,7 @@ export function Inbox({
   const visible = unread ? rows.filter((r) => r.read !== '1') : rows;
   return (
     <div className="inbox-list">
+      {space.mattermost && <Mattermost key={space.id} workspace={space.id} />}
       <SourceFeed space={space} />
       <div className="inbox-toolbar">
         <button aria-pressed={!unread} onClick={() => setUnread(false)}>

@@ -16,9 +16,9 @@ from muster_enterprise.google import DOCTYPE, _delete, _key, _require
 APS = "https://developer.api.autodesk.com"
 GITHUB = "https://api.github.com"
 CALLBACK = "/api/method/muster_enterprise.providers.callback"
-AUTH = {"github": "https://github.com/login/oauth/authorize", "autodesk": APS + "/authentication/v2/authorize"}
+AUTH = {"mattermost": None, "github": "https://github.com/login/oauth/authorize", "autodesk": APS + "/authentication/v2/authorize"}
 TOKEN = {"github": "https://github.com/login/oauth/access_token", "autodesk": APS + "/authentication/v2/token"}
-SCOPE = {"github": "offline_access", "autodesk": "data:read"}
+SCOPE = {"mattermost": "", "github": "offline_access", "autodesk": "data:read"}
 PROJECT = r"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}"
 FOLDER = r"urn:adsk\.wipprod:fs\.folder:co\.[a-zA-Z0-9_-]{1,100}"
 ITEM = r"urn:adsk\.wipprod:dm\.lineage:[a-zA-Z0-9_-]{1,100}"
@@ -31,6 +31,10 @@ def _client(service):
 def configured(service):
     service = service.lower()
     origin = urlsplit(frappe.conf.get("muster_providers_origin") or "")
+    if service == "mattermost":
+        from muster_enterprise import mattermost
+        if not mattermost.origin() or not frappe.conf.get("muster_mattermost_client_secret"):
+            return False
     return bool(service in AUTH and frappe.conf.get("muster_providers_enabled") == 1
                 and origin.scheme == "https" and origin.hostname and not origin.path
                 and not origin.query and not origin.fragment and not origin.username and not origin.password
@@ -38,6 +42,10 @@ def configured(service):
 
 
 def _target(row, service):
+    if service == "mattermost":
+        from muster_enterprise import mattermost
+        approved = mattermost.channels(api.settings(), row)
+        return "|".join([mattermost.origin(), *approved]) if approved else ""
     if service == "github":
         repo = (row.github_repository or "").lower()
         if (re.fullmatch(r"[a-z0-9][a-z0-9-]{0,38}/[a-z0-9._-]{1,100}", repo)
@@ -52,7 +60,7 @@ def _target(row, service):
 
 def allowed(row, service):
     service = service.lower()
-    return bool(configured(service) and getattr(row, "allow_" + service) and _target(row, service))
+    return bool(configured(service) and getattr(row, "allow_" + service, False) and _target(row, service))
 
 
 def _resource(row, service):
@@ -81,7 +89,7 @@ def _matches(record, row, service):
 def status(user, row):
     site = api.settings()
     return {service: allowed(row, service) and _matches(_lookup(site, user, row.name, service), row, service)
-            for service in AUTH}
+            for service in AUTH if service != "mattermost" or getattr(row, "allow_mattermost", False)}
 
 
 def _redirect():
@@ -107,16 +115,24 @@ def connect(workspace, service):
                   code_challenge=challenge, code_challenge_method="S256")
     if service == "autodesk":
         params.update(response_type="code", prompt="login")
-    return dict(site_id=site.site_id, url=AUTH[service] + "?" + urlencode(params))
+    endpoint = AUTH[service]
+    if service == "mattermost":
+        from muster_enterprise import mattermost
+        endpoint = mattermost.origin() + "/oauth/authorize"
+        params.pop("scope")
+        params["response_type"] = "code"
+    return dict(site_id=site.site_id, url=endpoint + "?" + urlencode(params))
 
 
-def _http(method, url, **kwargs):
+def _http(method, url, optional=False, **kwargs):
     import requests
 
     with requests.Session() as client:
         client.trust_env = False
         response = client.request(method, url, timeout=(3, 12), allow_redirects=False, **kwargs)
-        if response.status_code not in (200, 204):
+        if optional and response.status_code in (403, 404):
+            return {}
+        if response.status_code not in (200, 201, 204):
             raise OSError("Provider unavailable")
         return response.json() if response.content else {}
 
@@ -130,17 +146,23 @@ def _call(method, url, **kwargs):
 
 def _exchange(service, **fields):
     fields["client_id"] = _client(service)
-    if service == "github":
+    endpoint = TOKEN.get(service)
+    if service == "mattermost":
+        from muster_enterprise import mattermost
+        endpoint = mattermost.origin() + "/oauth/access_token"
+        fields.setdefault("grant_type", "authorization_code")
+        fields["client_secret"] = frappe.conf["muster_mattermost_client_secret"]
+    elif service == "github":
         fields["client_secret"] = frappe.conf["muster_github_client_secret"]
     elif "refresh_token" in fields:
         fields["scope"] = SCOPE[service]
     else:
         fields["grant_type"] = "authorization_code"
-    result = _call("POST", TOKEN[service], headers={"Accept": "application/json"}, data=fields)
+    result = _call("POST", endpoint, headers={"Accept": "application/json"}, data=fields)
     # GitHub App permissions come from registration. APS may omit the scope
     # when it matches the requested grant. Never accept broader returned scopes.
     _require(isinstance(result, dict) and result.get("access_token") and result.get("refresh_token")
-             and isinstance(result.get("expires_in"), int) and 0 < result["expires_in"] <= 86400
+             and isinstance(result.get("expires_in"), int) and 0 < result["expires_in"] <= (31536000 if service == "mattermost" else 86400)
              and result.get("scope", "") in ("", SCOPE[service]))
     return result
 
@@ -195,6 +217,11 @@ def disconnect(workspace, service):
     record = _lookup(site, user, workspace, service, lock=True)
     revoked = True
     if record:
+        if service == "mattermost":
+            # Mattermost forbids OAuth sessions from deauthorizing apps.
+            _delete(record.name)
+            frappe.db.commit()
+            return dict(site_id=site.site_id, rows=[], revoked=not record.connected)
         key = "access_token" if service == "github" else "refresh_token"
         token = get_decrypted_password(DOCTYPE, record.name, fieldname=key) if record.connected else None
         _delete(record.name)
@@ -289,6 +316,7 @@ def search(workspace, service, query):
     service = service.lower()
     _require(isinstance(query, str) and query.strip() and len(query) <= 200)
     site,target,headers,verify = _grant(workspace, service)
+    _require(service in ("github", "autodesk"))
     reader = _github if service == "github" else _autodesk
     rows = reader(target, query.strip().casefold(), headers)
     verify()

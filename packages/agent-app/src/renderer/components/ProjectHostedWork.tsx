@@ -5,6 +5,8 @@ import { formatUsd } from '../../shared/model-catalog';
 import { comparePlans, MIN_HISTORY, parseSplitLines, stageSizes } from '../../shared/plan-compare.ts';
 import { runFailure } from '../../shared/run-result.ts';
 import { invoke } from '../bridge';
+import { stagesOf } from '../../shared/project-stages';
+import { BoardTicket } from './BoardTicket';
 import { StateChip } from './HubParts';
 import { relativeTime, type ProjectWork } from './ProjectTasks';
 import { formatDuration } from './turnStatusModel';
@@ -53,19 +55,7 @@ export function whyWaiting(task: ProjectTaskView, tasks: ProjectTaskView[], capa
   return reasons;
 }
 
-/** Dependency stages: stage 1 has no dependencies, every other ticket sits one stage after its latest dependency. */
-export function stagesOf(tasks: ProjectTaskView[]): Map<string, number> {
-  const by = new Map(tasks.map(t => [t.id, t])), memo = new Map<string, number>();
-  const level = (t: ProjectTaskView, seen: Set<string>): number => {
-    const hit = memo.get(t.id); if (hit) return hit;
-    if (seen.has(t.id)) return 1;
-    seen.add(t.id);
-    const n = 1 + Math.max(0, ...t.dependencies.map(d => by.get(d)).filter((d): d is ProjectTaskView => Boolean(d)).map(d => level(d, seen)));
-    memo.set(t.id, n); return n;
-  };
-  for (const t of tasks) level(t, new Set());
-  return memo;
-}
+export { stagesOf } from '../../shared/project-stages';
 
 export interface StageGroup { key: string; n: number; name: string | null; request: string | null; items: ProjectTaskView[]; verified: number }
 /** The board's stages. Tickets that came from one request are staged among themselves (dependency levels, named by the lead's step name); tickets that
@@ -318,20 +308,15 @@ export function HostedBoard({ work, projectId, name, onChanged }: { work: Projec
       <ul className="hw-tickets">{g.items.map(t => {
         const reasons = whyWaiting(t, tasks, c, key), receipts = work.activity.items.filter(a => a.refId === t.id);
         const state = c.lost.some(l => l.taskId === t.id) ? 'needs-input' : failedRun(t) ? 'failed' : t.state;
-        return <li key={t.id} className="hw-ticket" data-state={state}>
-          <details>
-            <summary><span className="hw-key">{key(t) ?? ''}</span><span className="hw-title">{t.title}</span>
-              <StateChip tone={TONE[state]}>{failedRun(t) ? 'Did not finish' : LABEL[state]}</StateChip><span className="ws-faint hw-owner">{ownerOf(t)}</span></summary>
-            <div className="hw-detail">
+        return <BoardTicket key={t.id} state={state} code={key(t) ?? ''} title={t.title} owner={ownerOf(t)}
+          status={<StateChip tone={TONE[state]}>{failedRun(t) ? 'Did not finish' : LABEL[state]}</StateChip>}>
               {reasons.map(r => <p key={r} className="hw-reason">{r}</p>)}
               {t.request && <p className="ws-faint">Part {t.request.position} of {t.request.total} of “{t.request.title}”, split by {t.request.by}{t.request.role === 'challenge' ? ' · independent challenge' : ''}</p>}
               {t.acceptance && <p className="hw-acceptance">{t.acceptance}</p>}
               <p className="ws-faint">Revision {t.revision} · {t.evidence.length ? plural(t.evidence.length, 'evidence entry', 'evidence entries') : 'no evidence yet'}{t.dependencies.length ? ` · depends on ${plural(t.dependencies.length, 'ticket')}` : ''}</p>
               {t.evidence.length > 0 && <ul className="hw-evidence">{t.evidence.slice(-3).map((e, i) => <li key={i}>{e}</li>)}</ul>}
               {receipts.length > 0 && <Receipts items={receipts} limit={6}/>}
-            </div>
-          </details>
-        </li>;
+        </BoardTicket>;
       })}</ul>
     </div>)}
     {work.tasks.truncated && <p className="projects-empty" role="status">Showing the first 200 tickets.</p>}

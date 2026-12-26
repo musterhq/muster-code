@@ -28,6 +28,7 @@ export type Space = {
   whatsapp?: boolean;
   gmail: boolean;
   drive: boolean;
+  mattermost?: boolean;
   github: boolean;
   autodesk: boolean;
   private: boolean;
@@ -45,11 +46,12 @@ export type Space = {
   agent_description: string;
   annotations: boolean;
   model: string;
+  projects: boolean;
   learning: boolean;
   reviewer: boolean;
 };
 export type Home = {version?: string; preferencesKey: string; user: string; name: string; workspaces: Space[]};
-export const services = ['whatsapp', 'gmail', 'drive', 'github', 'autodesk'] as const;
+export const services = ['whatsapp', 'gmail', 'drive', 'github', 'autodesk', 'mattermost'] as const;
 export type Service = (typeof services)[number];
 const google = {authorize: 'https://accounts.google.com/o/oauth2/v2/auth', callback: 'google'};
 const providers = {
@@ -71,9 +73,11 @@ export type Tab =
   | 'Private'
   | 'Orders'
   | 'Agent'
+  | 'Projects'
   | 'Memory';
 export type Row = Record<string, string>;
 type Grant = {
+  mattermost?: Map<string, string>;
   origin: string;
   mcp: boolean;
   site: string;
@@ -86,6 +90,8 @@ type Action =
   | 'residentTurns'
   | 'residentSend'
   | 'chats'
+  | 'mattermost_read'
+  | 'mattermost_send'
   | 'inbox'
   | 'mark'
   | 'listDrafts'
@@ -103,6 +109,8 @@ type Action =
   | 'messages'
   | 'post'
   | 'orders'
+  | 'project'
+  | 'project_priority'
   | 'lessons'
   | 'propose'
   | 'review';
@@ -177,7 +185,7 @@ function revoke(grant: Grant) {
 }
 export function tabs(w: Space): Tab[] {
   return (
-    ['Team', 'Private', 'Agent', 'Orders', 'Records', 'Inbox', 'Drafts', 'Memory', 'Connections'] as const
+    ['Team', 'Private', 'Agent', 'Orders', 'Records', 'Inbox', 'Drafts', 'Projects', 'Memory', 'Connections'] as const
   ).filter(
     (t) =>
       ({
@@ -188,6 +196,7 @@ export function tabs(w: Space): Tab[] {
         Inbox: w.inbox,
         Drafts: w.drafts,
         Records: w.records && w.record_types.length > 0,
+        Projects: w.projects,
         Memory: w.learning,
         Connections: services.some((service) => w[service]),
       })[t],
@@ -288,7 +297,7 @@ export class EnterpriseSession {
   ) {
     const grant = this.grant;
     if (!grant) throw invalid();
-    if (method === 'update_record' && !grant.mcp) throw invalid();
+    if ((method === 'update_record' || method === 'project_priority') && !grant.mcp) throw invalid();
     let data: Record<string, unknown>;
     if (
       grant.mcp &&
@@ -296,6 +305,8 @@ export class EnterpriseSession {
         'cad_versions',
         'records',
         'record',
+        'project',
+        'project_priority',
         'update_record',
         'search',
         'connections',
@@ -338,6 +349,7 @@ export class EnterpriseSession {
     )
       throw invalid();
     grant.user = user;
+    const origins = (grant.mattermost = new Map<string, string>());
     return {
       version: optional(data.version),
       preferencesKey:
@@ -347,6 +359,11 @@ export class EnterpriseSession {
       name: optional(data.name) || grant.origin,
       workspaces: data.workspaces.map((value) => {
         const w = record(value);
+        if (w.mattermost === true) {
+          const origin = field(w.mattermost_origin);
+          if (!origin.startsWith('https://') || new URL(origin).origin !== origin) throw invalid();
+          origins.set(field(w.id), origin);
+        }
         const count = (v: unknown) => (typeof v === 'number' && Number.isSafeInteger(v) && v > 0 ? v : 0);
         const limit = count(w.resident_limit);
         const residents =
@@ -375,6 +392,7 @@ export class EnterpriseSession {
           whatsapp: w.whatsapp === true,
           gmail: w.gmail === true,
           drive: w.drive === true,
+          mattermost: w.mattermost === true,
           github: w.github === true,
           autodesk: w.autodesk === true,
           private: w.private === true,
@@ -393,8 +411,9 @@ export class EnterpriseSession {
           agent_description: optional(w.agent_description).trim().slice(0, 256),
           annotations: w.documents === true && w.annotations === true,
           model: optional(w.model),
-          learning: w.learning === true,
-          reviewer: w.reviewer === true,
+          projects: w.projects === true,
+          learning: w.learning === true && w.memory_navigation === true,
+          reviewer: w.memory_navigation === true && w.learning === true && w.reviewer === true,
         };
       }),
     };
@@ -404,7 +423,9 @@ export class EnterpriseSession {
     const grant = this.grant;
     const data = await this.call('connect', {workspace, service});
     const raw = field(data.url, 8192);
-    const provider = providers[service];
+    const provider = service === 'mattermost'
+      ? {authorize: grant?.mattermost?.get(workspace) + '/oauth/authorize', callback: 'providers'}
+      : providers[service];
     const endpoint = new URL(raw);
     if (
       !grant ||
@@ -542,6 +563,11 @@ export class EnterpriseSession {
     if (!Array.isArray(data.rows)) throw invalid();
     return data.rows.map((value): Row => {
       const row = record(value);
+      if (method === 'mattermost_read' || method === 'mattermost_send') {
+        return {id: field(row.id), title: optional(row.title), channel: optional(row.channel),
+          root: optional(row.root), author: optional(row.author), body: optional(row.body),
+          creation: optional(row.creation)};
+      }
       if (method === 'chats') {
         const id = field(row.id);
         if (
@@ -597,7 +623,9 @@ export class EnterpriseSession {
           ['id', 'anchor', 'body', 'format', 'creation'].map((key) => [key, field(row[key], 1000)]),
         );
       }
-      const keys =
+      const keys = method === 'project' || method === 'project_priority'
+        ? ['id', 'title', 'status', 'priority', 'due', 'base', 'description', 'dependencies', 'owner', 'evidence', 'priorities', 'editable', 'truncated', 'notice']
+        :
         method === 'prepare'
           ? ['document_id', 'document_title']
           : method === 'records'

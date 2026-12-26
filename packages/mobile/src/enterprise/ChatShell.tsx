@@ -30,6 +30,7 @@ const tools: Record<Tool, [string, IconName]> = {
   Records: ['Records', 'projects'],
   Inbox: ['Inbox', 'needs'],
   Drafts: ['Drafts', 'file'],
+  Projects: ['Projects', 'projects'],
   Memory: ['Memory', 'sparkle'],
   Connections: ['My connections', 'cloud'],
 };
@@ -243,6 +244,8 @@ type Menus = Navigation &
     signOut: () => void;
     compact: boolean;
     toggle: () => void;
+    largeText: boolean;
+    toggleText: () => void;
     current?: string;
   };
 export function Menus({
@@ -260,6 +263,8 @@ export function Menus({
   signOut,
   compact,
   toggle,
+  largeText,
+  toggleText,
   newChat,
   current,
 }: Menus) {
@@ -360,7 +365,19 @@ export function Menus({
                         <Text style={[s.heading, {flex: 1}]}>Compact spacing</Text>
                         <Switch value={compact} pointerEvents="none" accessible={false} />
                       </Pressable>
-                      <Text style={s.sub}>Only on this phone. Your organisation manages access in Frappe.</Text>
+                      <Pressable
+                        accessibilityRole="switch"
+                        accessibilityLabel="Larger text"
+                        accessibilityState={{checked: largeText}}
+                        onPress={toggleText}
+                        style={s.row}
+                      >
+                        <Text style={[s.heading, {flex: 1}]}>Larger text</Text>
+                        <Switch value={largeText} pointerEvents="none" accessible={false} />
+                      </Pressable>
+                      <Text style={s.sub}>
+                        Only for {home.user} at {home.name} on this phone. Your organisation manages access in Frappe.
+                      </Text>
                     </View>
                   ) : null}
                   <Button label="Sign out" kind="danger" onPress={signOut} />

@@ -76,6 +76,8 @@ const workspace = {
   annotations: false,
   model: 'Office model',
   learning: true,
+  memory_navigation: true,
+  projects: false,
   reviewer: true,
   gmail: false,
   drive: false,
@@ -113,6 +115,9 @@ const answer = async (url: string, init: RequestInit) => {
   switch (url.split('.').pop()) {
     case 'home':
       return response({site_id: 'org', user: account, name: 'Factory', workspaces: spaces});
+    case 'project':
+      rows = [{id: 'P1', title: 'Mill upgrades'}, {id: 'T1', title: 'Inspect valve', status: 'Open', description: 'Check inlet', dependencies: '[]', editable: '0'}];
+      break;
     case 'order':
       rows = [
         {
@@ -1190,7 +1195,7 @@ test('the signed-in employee corrects a rejected site field without losing the d
   expect(attempts).toBe(2);
 });
 
-// Spec: MUS-SPEC-23-1113B (docs/spec/clauses/23-mobile.md#mus-spec-23-1113b)
+// Spec: MUS-SPEC-23-1113C (docs/spec/clauses/23-mobile.md#mus-spec-23-1113c)
 test('the composer explains current access without changing permissions or losing text', async () => {
   await launch();
   await login();
@@ -1213,7 +1218,7 @@ const mockEmployeePicker = jest.fn();
 jest.mock('../src/connection/pickers', () => ({
   pickAttachment: (source: string) => mockEmployeePicker(source),
 }));
-// Spec: MUS-SPEC-23-1113B (docs/spec/clauses/23-mobile.md#mus-spec-23-1113b)
+// Spec: MUS-SPEC-23-1115B (docs/spec/clauses/23-mobile.md#mus-spec-23-1115b)
 test('the managed plus picker keeps files local until send and respects removal and cancellation', async () => {
   spaces = [{...workspace, files: true} as typeof workspace];
   let sent: Record<string, string> = {};
@@ -1248,4 +1253,70 @@ test('the managed plus picker keeps files local until send and respects removal 
   expect(sent.access_mode).toBe('read-only');
   expect(JSON.parse(sent.files!)).toEqual([{name: 'doors.csv', data: 'NDc='}]);
   expect(screen.queryByLabelText('Remove doors.csv')).toBeNull();
+});
+
+// Spec: MUS-SPEC-13-1118A (docs/spec/clauses/13-muster-server.md#mus-spec-13-1118a)
+test('managed navigation requires explicit grants', async () => {
+  spaces = [{...workspace, memory_navigation: false, projects: true}];
+  await launch();
+  await login();
+  await press('Chat tools');
+  expect(screen.queryByLabelText('Memory')).toBeNull();
+  await press('Projects');
+  expect(await screen.findByText('Mill upgrades')).toBeTruthy();
+  await press('Inspect valve');
+  expect(await screen.findByText('Check inlet')).toBeTruthy();
+  expect(screen.queryByLabelText('Working')).toBeNull();
+  await tool('My notes');
+  expect(await screen.findByText('Private reply')).toBeTruthy();
+});
+
+// Spec: MUS-SPEC-13-1119B (docs/spec/clauses/13-muster-server.md#mus-spec-13-1119b)
+test('Mattermost preserves an unconfirmed reply and never retries it on refresh', async () => {
+  const {Mattermost} = require('../src/enterprise/Mattermost');
+  const rows = jest.fn(async (action, workspace, args) => {
+    if (action === 'mattermost_send') throw new Error('offline');
+    return args.channel ? [{id: 'post', root: 'parent', body: 'Hello', author: 'buyer', creation: '123'}] : [{id: 'channel', title: 'Purchasing'}];
+  });
+  await render(<Mattermost workspace="north" session={{rows}} />);
+  await fireEvent.press(screen.getByText('Mattermost'));
+  await fireEvent.press(await screen.findByText('#Purchasing'));
+  await fireEvent.press(await screen.findByText('Open thread'));
+  await screen.findByText('Hello');
+  await fireEvent.changeText(screen.getByLabelText('Reply in thread'), 'Check inventory');
+  const sends = () => rows.mock.calls.filter(([method]) => method === 'mattermost_send');
+  expect(sends()).toHaveLength(0);
+  await fireEvent.press(screen.getByText('Send reply'));
+  await screen.findByText(/Send unconfirmed/);
+  expect(sends()).toEqual([['mattermost_send', 'north', {channel: 'channel', root: 'parent', body: 'Check inventory'}]]);
+  await fireEvent.press(screen.getByText('Refresh Mattermost'));
+  await screen.findByText('Hello');
+  expect(screen.getByDisplayValue('Check inventory')).toBeTruthy();
+  expect(sends()).toHaveLength(1);
+});
+
+// Spec: MUS-SPEC-13-1118B (docs/spec/clauses/13-muster-server.md#mus-spec-13-1118b)
+test('managed project board is hidden by default and writes only an editable task at its revision', async () => {
+  await launch();
+  await login();
+  await press('Chat tools');
+  expect(screen.queryByLabelText('Projects')).toBeNull();
+  const {ProjectBoard} = require('../src/enterprise/ProjectBoard');
+  const change = jest.fn();
+  const task = {id: 'T1', title: 'Inspect valve', status: 'Open', base: 'v1', dependencies: '["T0"]'};
+  await render(
+    <ProjectBoard busy={false} change={change} rows={[
+      {id: 'P1', title: 'Mill upgrades'},
+      {...task, priority: 'High', priorities: '["High","Low"]', editable: '1', evidence: 'Inspected'},
+      {...task, id: 'T2', title: 'Read only', priority: 'Low', priorities: '["High","Low"]', editable: '0'},
+    ]} />,
+  );
+  await press('Read only');
+  expect(screen.getByText('Priority · Low')).toBeTruthy();
+  expect(screen.queryByLabelText('High')).toBeNull();
+  await press('Inspect valve');
+  expect(screen.getByText('Depends on T0')).toBeTruthy();
+  expect(screen.getByText('Inspected')).toBeTruthy();
+  await press('Low');
+  expect(change).toHaveBeenCalledWith({task: 'T1', base: 'v1', priority: 'Low'});
 });

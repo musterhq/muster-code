@@ -234,6 +234,8 @@ export async function openEntry(userData: string, alongside = false): Promise<bo
         op === 'draftHistory' ||
         op === 'attachments' ||
         op === 'drawing' ||
+        op === 'mattermost_read' ||
+        op === 'mattermost_send' ||
         op === 'inbox' ||
         op === 'mark'
       )
@@ -276,6 +278,8 @@ export async function openEntry(userData: string, alongside = false): Promise<bo
         op === 'cad_versions' ||
         op === 'access_version' ||
         op === 'chats' ||
+        op === 'project' ||
+        op === 'project_priority' ||
         op === 'orders' ||
         op === 'order' ||
         op === 'lessons' ||

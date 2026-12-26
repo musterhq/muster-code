@@ -128,6 +128,20 @@
       "fieldtype": "Section Break"
     },
     {
+      "fieldname": "show_memory",
+      "fieldtype": "Check",
+      "label": "Show Memory navigation",
+      "default": "0",
+      "description": "Requires shared knowledge. Hiding Memory leaves approved background recall unchanged."
+    },
+    {
+      "fieldname": "allow_projects",
+      "fieldtype": "Check",
+      "label": "Show Projects",
+      "default": "0",
+      "description": "Requires an assigned ERPNext project and current Project and Task read permissions."
+    },
+    {
       "fieldname": "allow_learning",
       "label": "Allow suggestions and independent review",
       "fieldtype": "Check"
@@ -181,6 +195,18 @@
       "fieldname": "connection_col",
       "fieldtype": "Column Break",
       "label": ""
+    },
+    {
+      "fieldname": "allow_mattermost",
+      "fieldtype": "Check",
+      "label": "Allow Mattermost"
+    },
+    {
+      "fieldname": "mattermost_channels",
+      "fieldtype": "Small Text",
+      "label": "Approved Mattermost channel IDs",
+      "depends_on": "eval:doc.allow_mattermost",
+      "description": "One channel ID per line. Include every channel that workspaces may use."
     },
     {
       "fieldname": "allow_github",
@@ -301,7 +327,7 @@
       "delete": 1
     }
   ],
-  "modified": "2026-12-26 22:10:00.000000",
+  "modified": "2026-12-26 23:30:00.000000",
   "field_order": [
     "overview_tab",
     "start",
@@ -326,6 +352,8 @@
     "column_2",
     "daily_limit",
     "memory_section",
+    "show_memory",
+    "allow_projects",
     "allow_learning",
     "memory_mode",
     "memory_col",
@@ -340,6 +368,8 @@
     "allow_gmail",
     "allow_drive",
     "connection_col",
+    "allow_mattermost",
+    "mattermost_channels",
     "allow_github",
     "allow_autodesk",
     "provider_help",

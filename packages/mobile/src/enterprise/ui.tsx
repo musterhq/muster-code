@@ -80,9 +80,23 @@ const useRegular = themed((c) =>
 );
 
 export const Compact = createContext(false);
+export const LargeText = createContext(false);
+function scaled<T extends object>(styles: T): T {
+  return Object.fromEntries(
+    Object.entries(styles).map(([name, style]) => {
+      if (!style || typeof style !== 'object' || typeof style.fontSize !== 'number') return [name, style];
+      const next = {...style, fontSize: Math.round(style.fontSize * 1.15)};
+      if (typeof style.lineHeight === 'number') next.lineHeight = Math.round(style.lineHeight * 1.15);
+      return [name, next];
+    })
+  ) as T;
+}
 export function useStyles() {
-  const styles = useRegular();
-  if (!useContext(Compact)) return styles;
+  const regular = useRegular();
+  const compact = useContext(Compact),
+    large = useContext(LargeText);
+  const styles = large ? scaled(regular) : regular;
+  if (!compact) return styles;
   return {
     ...styles,
     content: {...styles.content, gap: space.s},

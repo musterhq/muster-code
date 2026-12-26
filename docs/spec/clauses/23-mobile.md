@@ -27,6 +27,9 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-23-1112D](23-mobile.md#mus-spec-23-1112d) | The drawer is quota bound: Start agent is disabled at the limit and resident turns stay apart from chats. | [`resident agents have a separate quota-bound drawer and isolated turns`](../../../packages/mobile/tests/enterprise.test.tsx) |
+| [MUS-SPEC-23-1113C](23-mobile.md#mus-spec-23-1113c) | Permissions show the current ceiling without enabling Full access, hiding personal connections and keeping the draft. | [`the composer explains current access without changing permissions or losing text`](../../../packages/mobile/tests/enterprise.test.tsx) |
+| [MUS-SPEC-23-1115B](23-mobile.md#mus-spec-23-1115b) | Files stay local until send; removal and cancellation drop them and the send respects the access mode. | [`the managed plus picker keeps files local until send and respects removal and cancellation`](../../../packages/mobile/tests/enterprise.test.tsx) |
 | [MUS-SPEC-23-1113B](23-mobile.md#mus-spec-23-1113b) | Only the allowed changes go to MCP. A rejected save leaves the input in place. | [`the signed-in employee corrects a rejected site field without losing the draft`](../../../packages/mobile/tests/enterprise.test.tsx) |
 | [MUS-SPEC-23-1112B](23-mobile.md#mus-spec-23-1112b) | The phone opens a chat first and never mixes threads or stale data. | [`managed chat starts blank, searches history and isolates drafts across threads and assigned contexts`](../../../packages/mobile/tests/enterprise.test.tsx) |
 | [MUS-SPEC-23-1111D](23-mobile.md#mus-spec-23-1111d) | Phone restores current rights and shares only requested documents. | [`managed inbox refreshes on return and private draft revisions export only by request`](../../../packages/mobile/tests/enterprise.test.tsx) |
@@ -3079,3 +3082,36 @@ Boundaries:
 - Environment: Isolated test fixtures and managed clients.
 - Known gaps: Customer sign-in policies require a deployment test.
 - Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1112d"></a>
+#### MUS-SPEC-23-1112D: resident agents have a separate quota-bound drawer and isolated turns
+
+- Precondition: A managed workspace with a resident agent quota of one.
+- Action: Open the 24/7 agents drawer, start an agent at the limit and switch between its turns and a normal chat.
+- Expected result: 24/7 agents have their own drawer, Start agent is disabled when the quota is used, and resident turns stay isolated from normal chats.
+- Test: `packages/mobile/tests/enterprise.test.tsx::resident agents have a separate quota-bound drawer and isolated turns`
+- Environment: Mobile Jest with an isolated managed client; no network connection.
+- Known gaps: No real Frappe site or device run.
+- Evidence: local; cd packages/mobile && jest --runInBand --no-watchman tests/enterprise.test.tsx (macOS 27.2.1, uncommitted working tree); exit 0; 18 passed, 0 failed, 0 skipped; commit e22d63d4fb8241a2b89eda98b478429e0d2043aa
+
+<a id="mus-spec-23-1113c"></a>
+#### MUS-SPEC-23-1113C: the composer explains current access without changing permissions or losing text
+
+- Precondition: A managed employee with read-only access and no personal connections.
+- Action: Type a draft, open Permissions and inspect the modes and connected sources.
+- Expected result: Full access is disabled, Read only is shown, personal connections are absent, assigned sources are listed and the draft text is unchanged.
+- Test: `packages/mobile/tests/enterprise.test.tsx::the composer explains current access without changing permissions or losing text`
+- Environment: Mobile Jest with an isolated managed client; no network connection.
+- Known gaps: No real Frappe site or device run.
+- Evidence: local; cd packages/mobile && jest --runInBand --no-watchman tests/enterprise.test.tsx (macOS 27.2.1, uncommitted working tree); exit 0; 18 passed, 0 failed, 0 skipped; commit e22d63d4fb8241a2b89eda98b478429e0d2043aa
+
+<a id="mus-spec-23-1115b"></a>
+#### MUS-SPEC-23-1115B: the managed plus picker keeps files local until send and respects removal and cancellation
+
+- Precondition: A managed workspace with files enabled for the employee.
+- Action: Attach from the plus picker, remove and cancel attachments, then send one file.
+- Expected result: No upload happens before send. Removed or cancelled files are not sent, and the sent message carries only the selected file within the read-only access mode.
+- Test: `packages/mobile/tests/enterprise.test.tsx::the managed plus picker keeps files local until send and respects removal and cancellation`
+- Environment: Mobile Jest with an isolated managed client; no network connection.
+- Known gaps: No real Frappe site or device run.
+- Evidence: local; cd packages/mobile && jest --runInBand --no-watchman tests/enterprise.test.tsx (macOS 27.2.1, uncommitted working tree); exit 0; 18 passed, 0 failed, 0 skipped; commit e22d63d4fb8241a2b89eda98b478429e0d2043aa

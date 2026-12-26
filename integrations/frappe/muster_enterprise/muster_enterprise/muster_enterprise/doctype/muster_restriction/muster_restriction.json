@@ -46,6 +46,18 @@
       "fieldtype": "Check"
     },
     {
+      "fieldname": "deny_memory_navigation",
+      "fieldtype": "Check",
+      "label": "Hide Memory navigation",
+      "default": "0"
+    },
+    {
+      "fieldname": "deny_projects",
+      "fieldtype": "Check",
+      "label": "Hide Projects",
+      "default": "0"
+    },
+    {
       "fieldname": "deny_memory",
       "label": "Deny Memory",
       "fieldtype": "Check"
@@ -112,6 +124,11 @@
       "fieldtype": "Check"
     },
     {
+      "fieldname": "deny_mattermost",
+      "fieldtype": "Check",
+      "label": "Block Mattermost"
+    },
+    {
       "fieldname": "deny_github",
       "label": "Block GitHub",
       "fieldtype": "Check"
@@ -141,7 +158,7 @@
       "delete": 1
     }
   ],
-  "modified": "2026-12-26 22:10:00.000000",
+  "modified": "2026-12-26 23:30:00.000000",
   "autoname": "hash",
   "title_field": "workspace",
   "field_order": [
@@ -152,6 +169,8 @@
     "deny_agent",
     "deny_team",
     "deny_notes",
+    "deny_memory_navigation",
+    "deny_projects",
     "deny_memory",
     "deny_routines",
     "daily_limit",
@@ -166,6 +185,7 @@
     "deny_whatsapp",
     "deny_gmail",
     "deny_drive",
+    "deny_mattermost",
     "deny_github",
     "deny_autodesk",
     "deny_browser"

@@ -18,7 +18,8 @@ import * as SecureStore from 'expo-secure-store';
 import {randomUUID} from 'expo-crypto';
 import {Button} from '../components/Button';
 import {useTheme} from '../theme';
-import {Choice, Compact, useStyles} from './ui';
+import {ProjectBoard} from './ProjectBoard';
+import {Choice, Compact, LargeText, useStyles} from './ui';
 import {tabs, type EnterpriseSession, type Home, type Row, type Space, type Tab} from './session';
 
 type Target = {
@@ -34,20 +35,26 @@ function fresh(w?: Space): Target | undefined {
   if (!w) return undefined;
   return w.agent ? {id: w.id, tab: 'Agent', conversation: randomUUID()} : {id: w.id};
 }
-type Write = {method: 'mark' | 'post' | 'propose' | 'review'; args: Row};
+type Write = {method: 'project_priority' | 'mark' | 'post' | 'propose' | 'review'; args: Row};
 type Props = {initial: Home; session: EnterpriseSession; signOut: () => void};
 
 export function Workspace({initial, session, signOut}: Props) {
   const s = useStyles(),
     colors = useTheme();
   const [menu, show] = useState<Menu>(),
-    [compact, setCompact] = useState(false);
+    [compact, setCompact] = useState(false),
+    [largeText, setLargeText] = useState(false);
   const preferenceChanged = useRef(false);
   useEffect(() => {
     let active = true;
     void SecureStore.getItemAsync(initial.preferencesKey)
       .then((value) => {
         if (active && !preferenceChanged.current) setCompact(value === '1');
+      })
+      .catch(() => {});
+    void SecureStore.getItemAsync(initial.preferencesKey + '.text')
+      .then((value) => {
+        if (active && !preferenceChanged.current) setLargeText(value === '1');
       })
       .catch(() => {});
     return () => {
@@ -58,6 +65,11 @@ export function Workspace({initial, session, signOut}: Props) {
     preferenceChanged.current = true;
     setCompact(!compact);
     void SecureStore.setItemAsync(initial.preferencesKey, compact ? '0' : '1').catch(() => {});
+  }
+  function toggleText() {
+    preferenceChanged.current = true;
+    setLargeText(!largeText);
+    void SecureStore.setItemAsync(initial.preferencesKey + '.text', largeText ? '0' : '1').catch(() => {});
   }
   const [preview, setPreview] = useState<Reference>();
   const [home, setHome] = useState(initial),
@@ -151,6 +163,8 @@ export function Workspace({initial, session, signOut}: Props) {
                     ? await session.rows('connections', selected.id)
                     : active === 'Orders'
                       ? await session.rows(order ? 'order' : 'orders', selected.id, order ? {order} : {})
+                      : active === 'Projects'
+                        ? await session.rows('project', selected.id)
                       : active === 'Memory'
                         ? await session.rows('lessons', selected.id)
                         : await session.rows('messages', selected.id, {visibility: active, ...agent});
@@ -282,6 +296,7 @@ export function Workspace({initial, session, signOut}: Props) {
     }
   }
   return (
+    <LargeText.Provider value={largeText}>
     <Compact.Provider value={compact}>
       <View style={{flex: 1, flexDirection: 'row'}}>
         <View style={{flex: 1}}>
@@ -317,6 +332,8 @@ export function Workspace({initial, session, signOut}: Props) {
               compact={compact}
               signOut={signOut}
               toggle={toggle}
+              largeText={largeText}
+              toggleText={toggleText}
             />
           ) : null}
           <ScrollView
@@ -451,6 +468,12 @@ export function Workspace({initial, session, signOut}: Props) {
                     refresh={refresh}
                   />
                 ) : null}
+                {tab === 'Projects' && rows.length ? (
+                  <ProjectBoard key={space.id} rows={rows} busy={busy}
+                    team={space.team ? () => open(space, 'Team') : undefined}
+                    agent={space.agent ? () => void load(fresh(space)) : undefined}
+                    change={(args) => void load(target, {method: 'project_priority', args})} />
+                ) : null}
                 {tab === 'Memory' ? (
                   <Memory
                     key={space.id}
@@ -498,6 +521,7 @@ export function Workspace({initial, session, signOut}: Props) {
         ) : null}
       </View>
     </Compact.Provider>
+    </LargeText.Provider>
   );
 }
 

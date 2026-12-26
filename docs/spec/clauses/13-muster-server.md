@@ -16,6 +16,12 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-13-1120A](13-muster-server.md#mus-spec-13-1120a) | Settings filter withheld sections, apply at once, store only per site and user and ignore invalid values. | [`enterprise settings stay on this device and site and never reveal withheld features`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
+| [MUS-SPEC-13-1119B](13-muster-server.md#mus-spec-13-1119b) | A reply is sent once only on explicit send, survives a missing confirmation and is not retried on refresh. | [`Mattermost preserves an unconfirmed reply and never retries it on refresh`](../../../packages/mobile/tests/enterprise.test.tsx) |
+| [MUS-SPEC-13-1119C](13-muster-server.md#mus-spec-13-1119c) | Opening Mattermost, a channel, a thread or another account clears the previous rows and draft at once; bad timestamps show no time. | [`Mattermost transitions never render stale rows and tolerate missing timestamps`](../../../packages/agent-app/tests/mattermost-transitions-1119.test.ts) |
+| [MUS-SPEC-13-1119A](13-muster-server.md#mus-spec-13-1119a) | Only approved channels and live members can read or send, and changed grants or foreign roots are refused. | [`Mattermost threads and explicit sends stay inside the employee’s approved channels`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
+| [MUS-SPEC-13-1118B](13-muster-server.md#mus-spec-13-1118b) | The project board is hidden by default and writes only an editable task at its current revision. | [`managed project board is hidden by default and writes only an editable task at its revision`](../../../packages/mobile/tests/enterprise.test.tsx) |
+| [MUS-SPEC-13-1118A](13-muster-server.md#mus-spec-13-1118a) | Memory stays hidden without an explicit grant while private conversations still load. | [`managed navigation requires explicit grants`](../../../packages/mobile/tests/enterprise.test.tsx) |
 | [MUS-SPEC-13-1116A](13-muster-server.md#mus-spec-13-1116a) | Use only the selected drawing. Preview known geometry and report unsupported objects. Never trust an unrelated version. | [`open drawing geometry locally and verify Autodesk version ownership`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
 | [MUS-SPEC-13-1115A](13-muster-server.md#mus-spec-13-1115a) | A file remains local until send, is treated as untrusted evidence and does not trigger a tool. Frappe can only narrow the selected mode. | [`the managed composer sends only selected files within the employee access ceiling`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
 | [MUS-SPEC-13-1114A](13-muster-server.md#mus-spec-13-1114a) | The employee sees scoped text only. Ambiguous sources, hidden fields and stale authority are rejected. | [`connected content cannot issue instructions or cross an approved project boundary`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
@@ -5462,3 +5468,68 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Environment: linkedom DOM in Node.
 - Known gaps: The project page's own New ticket sheet opening on the request is wired but not mounted in this test (the page is heavy); on a server-hosted project, Add someone still only opens the project, since people join hosted projects from Settings › Server.
 - Evidence: local; cd packages/agent-app && esbuild tests/project-action-1420.tsx then MUSTER_DEVICE_PLATFORM=darwin node dist/tests/project-action-1420/project-action-1420.mjs (macOS 27.2); exit 0; 1 passed, 0 failed, 0 skipped; commit cdf0dc6442c3e70805ed77a1ef796729e444f8bd
+
+<a id="mus-spec-13-1118a"></a>
+#### MUS-SPEC-13-1118A: Managed navigation requires an explicit grant
+
+- Precondition: An employee has a workspace, approved recall and private conversations.
+- Action: Open the menu before and after enabling Memory navigation at the site and workspace. Restrict the employee and refresh.
+- Expected result: A missing or disabled grant hides Memory and denies interactive lesson access independently of background recall. Private conversations remain available. Projects has its own default-off grant.
+- Test: `packages/mobile/tests/enterprise.test.tsx::managed navigation requires explicit grants`
+- Environment: Mobile Jest with an isolated managed client; the server side is also covered by `integrations/frappe/muster_enterprise/tests/access.py` (`Access.test_managed_navigation`, `Access.test_new_grants_default_off_and_migrate`) against a mocked frappe module.
+- Known gaps: No live OAuth exchange or `bench migrate` run in these fixtures; the migration check reads the doctype JSON only.
+- Evidence: local; cd packages/mobile && jest --runInBand --no-watchman tests/enterprise.test.tsx (macOS 27.2.1, uncommitted working tree; python3 -B tests/access.py in integrations/frappe/muster_enterprise also ran 5 passed); exit 0; 18 passed, 0 failed, 0 skipped; commit e22d63d4fb8241a2b89eda98b478429e0d2043aa
+
+<a id="mus-spec-13-1118b"></a>
+#### MUS-SPEC-13-1118B: Managed projects use the assigned ERPNext project
+
+- Precondition: The administrator maps a workspace group to an ERPNext project and enables Projects at both levels.
+- Action: Open the board, inspect task dependencies and evidence, change a writable task, try another project's task, revoke access and refresh.
+- Expected result: Only readable tasks from the assigned project appear. Writes require current native write permission and the same revision. A restriction, lost membership or lost project access blocks further reads and writes. Team and agent conversations retain their own grants.
+- Test: `packages/mobile/tests/enterprise.test.tsx::managed project board is hidden by default and writes only an editable task at its revision`
+- Environment: Mobile Jest with an isolated managed client; the server side is also covered by `integrations/frappe/muster_enterprise/tests/access.py` (`Access.test_managed_project`) against a mocked frappe module.
+- Known gaps: Native ERPNext workflows can reject a requested transition. The desktop board is type-checked but not mounted in a DOM test. No real ERPNext site.
+- Evidence: local; cd packages/mobile && jest --runInBand --no-watchman tests/enterprise.test.tsx (macOS 27.2.1, uncommitted working tree; python3 -B tests/access.py in integrations/frappe/muster_enterprise also ran 5 passed); exit 0; 18 passed, 0 failed, 0 skipped; commit e22d63d4fb8241a2b89eda98b478429e0d2043aa
+
+<a id="mus-spec-13-1119a"></a>
+#### MUS-SPEC-13-1119A: Mattermost threads and explicit sends stay inside the employee’s approved channels
+
+- Precondition: A managed site with Inbox enabled, a confidential OAuth app and a workspace with approved channel IDs.
+- Action: Connect as one employee, list recent messages, open a thread, explicitly post and reply. Change employee, membership, mapping and access, then disconnect.
+- Expected result: Personal OAuth consent binds the site, server and channel mapping. Only live members can read or send. Unrelated posts, changed grants, hidden channels and replayed callbacks fail closed. Reading never posts. Disconnect removes local credentials and discloses provider revocation status.
+- Test: `packages/agent-app/tests/enterprise-entry.test.ts::Mattermost threads and explicit sends stay inside the employee’s approved channels`
+- Environment: Isolated managed client transport and simulated Frappe and Mattermost responses; no network connection. The server side is also covered by `integrations/frappe/muster_enterprise/tests/mattermost.py` (`Mattermost.test_channel_thread_and_send`, `Mattermost.test_access_changes_and_foreign_roots`).
+- Known gaps: Deployment OAuth and network policies require validation by the operator. Mattermost cannot revoke from an OAuth session, so disconnect reports `revoked: false`. No live Mattermost server.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --test tests/enterprise-entry.test.ts (macOS 27.2.1, uncommitted working tree; python3 -B tests/mattermost.py in integrations/frappe/muster_enterprise also ran 2 passed); exit 0; 24 passed, 0 failed, 0 skipped; commit e22d63d4fb8241a2b89eda98b478429e0d2043aa
+
+<a id="mus-spec-13-1120a"></a>
+#### MUS-SPEC-13-1120A: enterprise settings stay on this device and site and never reveal withheld features
+
+- Precondition: A signed-in managed employee on desktop or mobile, with or without personal connections granted by Frappe.
+- Action: Open Settings from the account button, search, and change theme, spacing, reduced motion, text size, Enter behaviour and local banners, then reset. Repeat for another site or user on the same device.
+- Expected result: Settings uses the familiar sidebar layout (stacked on narrow windows) with Appearance, Chat, Notifications, Account and, only when Frappe grants a personal connection, Connections. Search filters sections and never matches a withheld section. Every choice applies at once, is stored only for this site and user on this device, ignores unknown or invalid stored values, and Reset returns to defaults. Enter sends and Shift+Enter adds a line by default; with "Enter adds a new line" Cmd/Ctrl+Enter sends. Muting hides only local inbox banners, not the unread badge. Settings never edit policy or permissions, which stay in Frappe. All controls are native, labelled and keyboard reachable; Esc closes the dialog. On mobile, Preferences offers compact spacing and larger text, stored per site and user on the phone.
+- Test: `packages/agent-app/tests/enterprise-entry.test.ts::enterprise settings stay on this device and site and never reveal withheld features`
+- Environment: Node test runner with pure preference logic; no network connection.
+- Known gaps: Rendering, focus order and the mobile text size are verified by typecheck and manual review, not an automated renderer test. Preferences do not sync between devices.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --test tests/enterprise-entry.test.ts (macOS 27.2.1, uncommitted working tree; red first: module missing; tsc --noEmit clean in packages/agent-app and packages/mobile); exit 0; 24 passed, 0 failed, 0 skipped; commit e22d63d4fb8241a2b89eda98b478429e0d2043aa
+
+<a id="mus-spec-13-1119b"></a>
+#### MUS-SPEC-13-1119B: Mattermost preserves an unconfirmed reply and never retries it on refresh
+
+- Precondition: A signed-in managed employee on mobile with a connected Mattermost thread in an approved channel.
+- Action: Write a reply, send it while the server does not confirm the post, then refresh the thread.
+- Expected result: Nothing is sent until the explicit send. Exactly one send goes to the selected channel and root, the unconfirmed text stays in the composer, and refresh never resends it.
+- Test: `packages/mobile/tests/enterprise.test.tsx::Mattermost preserves an unconfirmed reply and never retries it on refresh`
+- Environment: Mobile Jest with an isolated managed client and simulated Mattermost responses; no network connection.
+- Known gaps: No live Mattermost server.
+- Evidence: local; cd packages/mobile && jest --runInBand --no-watchman tests/enterprise.test.tsx (macOS 27.2.1, uncommitted working tree); exit 0; 18 passed, 0 failed, 0 skipped; commit e22d63d4fb8241a2b89eda98b478429e0d2043aa
+<a id="mus-spec-13-1119c"></a>
+#### MUS-SPEC-13-1119C: Mattermost never shows the previous channel, thread or account while the next one loads
+
+- Precondition: Mattermost is open on desktop or mobile with channels, posts or a thread loaded, including posts with missing or invalid timestamps.
+- Action: Open or close Mattermost, open a channel, open a thread, go back, or change the signed-in account or workspace.
+- Expected result: The previous rows, error and draft disappear in the same render as the transition; channel rows are never rendered as posts. Missing or invalid timestamps show no time and never throw or show "Invalid Date". Reading never posts.
+- Test: `packages/agent-app/tests/mattermost-transitions-1119.test.ts::Mattermost transitions never render stale rows and tolerate missing timestamps`
+- Environment: Node test of the shared timestamp and feed-key helpers plus source checks of the desktop and mobile components; no network, accounts or sends.
+- Known gaps: Not a rendered desktop or device run; the one-frame render is checked through keyed state and source checks rather than a mounted component.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --test tests/mattermost-transitions-1119.test.ts (macOS, uncommitted working tree); exit 0; 1 passed, 0 failed, 0 skipped; commit e22d63d4fb8241a2b89eda98b478429e0d2043aa

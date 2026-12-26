@@ -84,8 +84,8 @@
       "fieldname": "erp_project",
       "label": "ERPNext project",
       "fieldtype": "Data",
-      "description": "Exact ERPNext Project ID. Leave blank to disable order access.",
-      "depends_on": "eval:doc.allow_orders"
+      "description": "Exact ERPNext Project ID for Projects and purchase orders.",
+      "depends_on": "eval:doc.allow_orders || doc.allow_projects"
     },
     {
       "fieldname": "records_section",
@@ -230,6 +230,20 @@
       "fieldtype": "Section Break"
     },
     {
+      "fieldname": "show_memory",
+      "fieldtype": "Check",
+      "label": "Show Memory navigation",
+      "default": "0",
+      "description": "Requires shared knowledge. Hiding Memory leaves approved background recall unchanged."
+    },
+    {
+      "fieldname": "allow_projects",
+      "fieldtype": "Check",
+      "label": "Show Projects",
+      "default": "0",
+      "description": "Requires an assigned ERPNext project and current Project and Task read permissions."
+    },
+    {
       "fieldname": "allow_learning",
       "label": "Allow reviewed guidance",
       "fieldtype": "Check"
@@ -272,6 +286,18 @@
       "fieldname": "allow_drive",
       "label": "Offer Google Drive search",
       "fieldtype": "Check"
+    },
+    {
+      "fieldname": "allow_mattermost",
+      "fieldtype": "Check",
+      "label": "Allow Mattermost"
+    },
+    {
+      "fieldname": "mattermost_channels",
+      "fieldtype": "Small Text",
+      "label": "Approved Mattermost channel IDs",
+      "depends_on": "eval:doc.allow_mattermost",
+      "description": "One channel ID per line. Select up to ten site-approved channels. Inbox must be enabled."
     },
     {
       "fieldname": "allow_github",
@@ -357,7 +383,7 @@
       "delete": 1
     }
   ],
-  "modified": "2026-12-26 22:20:00.000000",
+  "modified": "2026-12-26 23:30:00.000000",
   "autoname": "hash",
   "title_field": "workspace_title",
   "field_order": [
@@ -404,6 +430,8 @@
     "allow_routines",
     "knowledge_tab",
     "learning_section",
+    "show_memory",
+    "allow_projects",
     "allow_learning",
     "recall_lessons",
     "column_4",
@@ -414,6 +442,8 @@
     "whatsapp_groups",
     "allow_gmail",
     "allow_drive",
+    "allow_mattermost",
+    "mattermost_channels",
     "allow_github",
     "github_repository",
     "source_col",

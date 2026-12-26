@@ -48,13 +48,15 @@ import {
 import { BrandMark } from '../renderer/components/BrandMark';
 import type { Home, Result, Space } from '../main/enterprise/session';
 import { AgentAvatar } from './AgentAvatar';
-import { Appearance } from './Appearance';
+import { Appearance, usePreferences } from './Appearance';
+import { sendsOnEnter } from './preferences';
 import { Connections, allowedServices } from './Connections';
 import { Records } from './Records';
 import { attachment, canReadRecord, FileCard, DocumentPane, type Preview } from './Documents';
 import { Drafts, type DraftSession } from './Drafts';
 import { Inbox } from './Inbox';
 import { Orders } from './Orders';
+import { ProjectBoard } from './ProjectBoard';
 import { Memory } from './Memory';
 import './entry.css';
 
@@ -66,7 +68,7 @@ declare global {
     };
   }
 }
-type Tab = 'Agent' | 'Private' | 'Team' | 'Orders' | 'Memory' | 'Connections' | 'Records' | 'Drafts' | 'Inbox';
+type Tab = 'Agent' | 'Private' | 'Team' | 'Orders' | 'Projects' | 'Memory' | 'Connections' | 'Records' | 'Drafts' | 'Inbox';
 const tabs = {
   Agent: {
     title: 'Agent chat',
@@ -91,6 +93,7 @@ const tabs = {
     hint: 'Refresh to check which services you can connect.',
     placeholder: '',
   },
+  Projects: { title: 'Projects', icon: FolderClosed, empty: 'No assigned project', hint: '', placeholder: '' },
   Memory: {
     title: 'Workspace memory',
     icon: BookOpen,
@@ -129,6 +132,7 @@ function available(w: Space): Tab[] {
     Private: w.private,
     Orders: w.orders,
     Records: w.records && !!w.record_types?.length,
+    Projects: w.projects,
     Memory: w.learning,
     Connections: allowedServices(w).length > 0,
   };
@@ -302,7 +306,7 @@ function App() {
   );
 }
 
-type Mutation = { op: 'post' | 'propose' | 'review'; args: Record<string, string> };
+type Mutation = { op: 'project_priority' | 'post' | 'propose' | 'review'; args: Record<string, string> };
 function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
   const [account, setAccount] = useState(home);
   const [accessChange, setAccessChange] = useState<number>();
@@ -332,6 +336,7 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
   );
   const [badge, setBadge] = useState<{ space: string; count: number }>();
   const [alert, setAlert] = useState(false);
+  const prefs = usePreferences(account);
   const lastUpdate = useRef<{ space: string; id: string } | undefined>(undefined);
   const observeInbox = React.useCallback(
     (items: Result['rows']) => {
@@ -672,6 +677,8 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
           ? 'connections'
           : active === 'Orders'
             ? 'orders'
+            : active === 'Projects'
+              ? 'project'
             : active === 'Memory'
               ? 'lessons'
               : 'messages');
@@ -835,7 +842,7 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
           )}
           {space &&
             options
-              .filter((t) => t === 'Inbox' || t === 'Team' || t === 'Memory')
+              .filter((t) => t === 'Inbox' || t === 'Team' || t === 'Projects' || t === 'Memory')
               .map((t) => {
                 const Icon = tabs[t].icon;
                 return (
@@ -886,7 +893,12 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
           )}
         </nav>
         <div className="account">
-          <Appearance home={account} />
+          <Appearance
+            home={account}
+            prefs={prefs}
+            connections={!!space && available(space).includes('Connections')}
+            openConnections={() => space && select(space.id, 'Connections')}
+          />
           <button title="Sign out" aria-label="Sign out" onClick={signOut}>
             <LogOut />
           </button>
@@ -970,7 +982,7 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
           </button>
         </header>
         <div role="status" className="access-update">
-          {alert && space?.inbox && !accessChange && (
+          {alert && !prefs.value.muteBanners && space?.inbox && !accessChange && (
             <button onClick={() => select(space.id, 'Inbox')}>New inbox update · View</button>
           )}
           {accessChange && (
@@ -1016,6 +1028,11 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
                   rows={rows}
                   refresh={() => void load(undefined, true)}
                 />
+              ) : active === 'Projects' && rows.length ? (
+                <ProjectBoard rows={rows} busy={!!busy}
+                  team={space.team ? () => select(space.id, 'Team') : undefined}
+                  agent={space.agent ? () => resume(crypto.randomUUID()) : undefined}
+                  change={(args) => void load({ op: 'project_priority', args })} />
               ) : active === 'Memory' && busy !== 'loading' ? (
                 <Memory
                   rows={rows}
@@ -1164,7 +1181,14 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
                     value={busy === 'sending' ? '' : draft}
                     readOnly={busy === 'sending'}
                     onKeyDown={(e) => {
-                      if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                      if (
+                        sendsOnEnter(prefs.value, {
+                          key: e.key,
+                          shiftKey: e.shiftKey,
+                          composing: e.nativeEvent.isComposing,
+                          modifier: e.metaKey || e.ctrlKey,
+                        })
+                      ) {
                         e.preventDefault();
                         e.currentTarget.form?.requestSubmit();
                       }

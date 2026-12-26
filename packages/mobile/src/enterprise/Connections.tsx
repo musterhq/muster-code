@@ -11,11 +11,13 @@ const names = {
   whatsapp: 'WhatsApp',
   gmail: 'Gmail',
   drive: 'Google Drive',
+  mattermost: 'Mattermost',
   github: 'GitHub',
   autodesk: 'Autodesk Docs',
 };
 const scope: Partial<Record<Service, string>> = {
   whatsapp: 'Search the latest 100 messages from assigned project groups. Read only.',
+  mattermost: 'Read threads and send messages in approved channels from Inbox.',
   github: 'Search issues and pull requests in your assigned repository. Read only.',
   autodesk: 'Find AutoCAD drawings (.dwg) in your assigned project folder. Read only.',
 };
@@ -69,7 +71,7 @@ function Panel({
   const s = useStyles(),
     c = useTheme(),
     name = names[service],
-    provider = service === 'github' ? 'GitHub' : service === 'autodesk' ? 'Autodesk' : 'Google';
+    provider = service === 'mattermost' ? 'Mattermost' : service === 'github' ? 'GitHub' : service === 'autodesk' ? 'Autodesk' : 'Google';
   const [query, setQuery] = useState(''),
     [results, setResults] = useState<Row[]>(),
     [error, setError] = useState('');
@@ -163,7 +165,7 @@ function Panel({
         </Text>
       ) : null}
       {waiting ? <Text style={s.sub}>Finish in your browser, then return here and refresh.</Text> : null}
-      {connected && busy !== 'link' ? (
+      {connected && service !== 'mattermost' && busy !== 'link' ? (
         <>
           <TextInput
             style={s.field}

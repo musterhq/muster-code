@@ -59,6 +59,7 @@ frappe.ui.form.on("Muster Settings", {
     $('<p class="text-muted">').text(__("Each employee connects their own account. A site switch never grants access by itself.")).appendTo(root);
     for(const [key,name,scope] of [
       ["gmail","Gmail",__("Search personal mail")],["drive","Google Drive",__("Find files by name")],
+      ["mattermost","Mattermost",__("Read and send in approved Inbox channels")],
       ["github","GitHub",__("Issues and pull requests in one repository")],
       ["autodesk","Autodesk Docs",__("Drawing files in one project folder")]
     ]){
