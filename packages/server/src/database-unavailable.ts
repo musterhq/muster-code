@@ -1,6 +1,6 @@
 // A request that failed because PostgreSQL could not be reached (stopped, restarting, out of connections, a dropped socket) is a temporary
 // condition: the client should see a 503 it can retry, not a 400 that reads as "your request was wrong", and the message must not carry the
-// database's socket path or host. Found by the simulated soak (13-1285): a decision sent while PostgreSQL restarted came back as
+// database's socket path or host. Found by the simulated soak (13-1287): a decision sent while PostgreSQL restarted came back as
 // `400 connect ENOENT /tmp/.../.s.PGSQL.5432`, which a client takes for a refusal and does not retry.
 
 const CODES = new Set(['ECONNREFUSED', 'ECONNRESET', 'EPIPE', 'ETIMEDOUT', 'EHOSTUNREACH', 'ENETUNREACH', 'ENOTFOUND', 'EAI_AGAIN']);

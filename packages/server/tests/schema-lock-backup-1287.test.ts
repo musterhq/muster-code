@@ -5,7 +5,7 @@ import { PostgresServerStore } from '../src/store/postgres.ts';
 import { openServerStore } from '../src/store/sqlite.ts';
 import { cluster, skip } from './worker-harness.ts';
 
-// Found by the simulated load harness (13-1285): a server that started while a PostgreSQL backup was running froze. The backup holds a snapshot
+// Found by the simulated load harness (13-1287): a server that started while a PostgreSQL backup was running froze. The backup holds a snapshot
 // transaction (ACCESS SHARE on every table) and then pg_dump takes the same locks; every start re-ran DDL that needs ACCESS EXCLUSIVE
 // (ALTER TABLE ... ADD COLUMN IF NOT EXISTS, DROP TRIGGER), which waited on the snapshot while pg_dump queued behind it. Nothing could end the wait,
 // and every worker claim (a read of hosted_task_projects) queued behind the pending lock too.
@@ -21,7 +21,7 @@ async function snapshotHolder(url: string) {
   return { end: async () => { await c.query('ROLLBACK'); await c.end(); } };
 }
 
-// Spec: MUS-SPEC-13-1285E (docs/spec/clauses/13-muster-server.md#mus-spec-13-1285e)
+// Spec: MUS-SPEC-13-1287E (docs/spec/clauses/13-muster-server.md#mus-spec-13-1287e)
 test('Starting a server while a PostgreSQL backup holds its snapshot does not wait on the backup, and does not block the workers', async t => {
   if (skip(t)) return;
   const shared = cluster(t), url = shared.url();

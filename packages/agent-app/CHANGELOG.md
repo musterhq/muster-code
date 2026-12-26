@@ -5,6 +5,7 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+- Muster Server: starting a server during a PostgreSQL backup no longer freezes it and the workers, and a request made while PostgreSQL is unreachable gets a retryable "try again" answer instead of an error naming the database socket.
 - The phone app now works with projects on a shared server: ask the project's lead, read its plan, apply or dismiss it, and approve the workers' tickets, including choosing which value stands when two tickets disagree. If your phone was already signed in, sign out and in once so the server takes your approvals. A refused action now says why instead of ending the screen, and a request sent again after a lost connection reaches the lead once.
 - On Android the keyboard no longer covers the box you are typing in, and a ticket on the phone names the agent that did the work.
 - A shared server's ticket that waits for review now shows its review in the desktop app, with a button that opens that ticket in your browser to decide. A link to a ticket is kept when you have to sign in first.

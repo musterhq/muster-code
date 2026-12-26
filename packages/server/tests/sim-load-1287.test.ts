@@ -19,7 +19,7 @@ const failed = (r: SimReport) => r.invariants.filter(i => !i.ok).map(i => `${i.n
 const verbose = (m: string) => { if (process.env.MUSTER_SIM_VERBOSE) appendFileSync(process.env.MUSTER_SIM_VERBOSE, `${new Date().toISOString().slice(11, 23)} ${m}\n`); };
 const pause = (ms: number) => new Promise(r => setTimeout(r, ms));
 
-// Spec: MUS-SPEC-13-1285A (docs/spec/clauses/13-muster-server.md#mus-spec-13-1285a)
+// Spec: MUS-SPEC-13-1287A (docs/spec/clauses/13-muster-server.md#mus-spec-13-1287a)
 test('Simulated load smoke: workers, reviewers and phones on the real server and PostgreSQL finish every ticket, with the caps, chains and cost report intact', { timeout: 300_000 }, async t => {
   if (skip(t)) return;
   const sim = new Sim({ workers: 24, projects: 4, phones: 12, reviewers: 4, workMs: [40, 150], crashRate: 0, ledgerTurns: true, log: verbose });
@@ -38,7 +38,7 @@ test('Simulated load smoke: workers, reviewers and phones on the real server and
   assert.ok(report.phones.delivery.decision && report.phones.delivery.decision.delivered > 0, 'phones heard decisions');
 });
 
-// Spec: MUS-SPEC-13-1285B (docs/spec/clauses/13-muster-server.md#mus-spec-13-1285b)
+// Spec: MUS-SPEC-13-1287B (docs/spec/clauses/13-muster-server.md#mus-spec-13-1287b)
 test('Simulated recovery: the server and PostgreSQL killed mid-work lose no accepted outcome and create no duplicate lease', { timeout: 300_000 }, async t => {
   if (skip(t)) return;
   const sim = new Sim({ workers: 16, projects: 3, phones: 6, reviewers: 3, workMs: [200, 500], crashRate: 0, log: verbose });
@@ -56,7 +56,7 @@ test('Simulated recovery: the server and PostgreSQL killed mid-work lose no acce
   assert.deepEqual(failed(report), []);
 });
 
-// Spec: MUS-SPEC-13-1285C (docs/spec/clauses/13-muster-server.md#mus-spec-13-1285c)
+// Spec: MUS-SPEC-13-1287C (docs/spec/clauses/13-muster-server.md#mus-spec-13-1287c)
 test('Simulated load at scale (opt-in): thousands of accounts, workers and tickets, with latency, fairness and cost reported', { timeout: 3_600_000, skip: process.env.MUSTER_SIM_LOAD ? false : 'set MUSTER_SIM_LOAD=1' }, async t => {
   if (skip(t)) return;
   const workers = Number(process.env.MUSTER_SIM_WORKERS) || 2000;
@@ -74,7 +74,7 @@ test('Simulated load at scale (opt-in): thousands of accounts, workers and ticke
   assert.deepEqual(failed(report), []);
 });
 
-// Spec: MUS-SPEC-13-1285D (docs/spec/clauses/13-muster-server.md#mus-spec-13-1285d)
+// Spec: MUS-SPEC-13-1287D (docs/spec/clauses/13-muster-server.md#mus-spec-13-1287d)
 test('Simulated eight-hour soak (opt-in): hourly bursts on a fake backup clock with the server and PostgreSQL killed along the way', { timeout: 7_200_000, skip: process.env.MUSTER_SIM_SOAK ? false : 'set MUSTER_SIM_SOAK=1' }, async t => {
   if (skip(t)) return;
   const workers = Number(process.env.MUSTER_SIM_SOAK_WORKERS) || 150, hours = Number(process.env.MUSTER_SIM_SOAK_HOURS) || 8;

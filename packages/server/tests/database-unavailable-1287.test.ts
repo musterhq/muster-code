@@ -11,7 +11,7 @@ import { DATABASE_UNAVAILABLE_MESSAGE, isDatabaseUnavailable } from '../src/data
 import { MusterServer } from '../src/server.ts';
 import { cluster, skip, until } from './worker-harness.ts';
 
-// Found by the simulated soak (13-1285): a request that arrived while PostgreSQL restarted came back as `400 connect ENOENT /tmp/.../.s.PGSQL.5432`.
+// Found by the simulated soak (13-1287): a request that arrived while PostgreSQL restarted came back as `400 connect ENOENT /tmp/.../.s.PGSQL.5432`.
 // A 400 reads as "your request was wrong" so a client does not retry it, and the message gave away where the database's socket lives.
 
 const freePort = () => new Promise<number>(ok => { const l = createServer(); l.listen(0, '127.0.0.1', () => { const { port } = l.address() as { port: number }; l.close(() => ok(port)); }); });
@@ -21,7 +21,7 @@ const post = (base: string, path: string, body: object) => new Promise<{ status:
   req.on('error', no); req.end(data);
 });
 
-// Spec: MUS-SPEC-13-1285F (docs/spec/clauses/13-muster-server.md#mus-spec-13-1285f)
+// Spec: MUS-SPEC-13-1287F (docs/spec/clauses/13-muster-server.md#mus-spec-13-1287f)
 test('A request that fails because the database is unreachable is a retryable 503 that does not name the database socket', () => {
   const socketGone = Object.assign(new Error('connect ENOENT /tmp/muster-x/.s.PGSQL.5432'), { code: 'ENOENT', syscall: 'connect', address: '/tmp/muster-x/.s.PGSQL.5432' });
   for (const e of [socketGone, Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:5432'), { code: 'ECONNREFUSED' }), Object.assign(new Error('terminating connection due to administrator command'), { code: '57P01' }),
@@ -32,7 +32,7 @@ test('A request that fails because the database is unreachable is a retryable 50
   assert.doesNotMatch(DATABASE_UNAVAILABLE_MESSAGE, /ENOENT|PGSQL|\//);
 });
 
-// Spec: MUS-SPEC-13-1285G (docs/spec/clauses/13-muster-server.md#mus-spec-13-1285g)
+// Spec: MUS-SPEC-13-1287G (docs/spec/clauses/13-muster-server.md#mus-spec-13-1287g)
 test('A real server answers 503 with Retry-After, no socket path and code "unavailable" while PostgreSQL is stopped, and works again when it is back', async t => {
   if (skip(t)) return;
   const shared = cluster(t);

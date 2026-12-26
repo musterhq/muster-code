@@ -292,6 +292,13 @@ Boundaries:
 | [MUS-SPEC-13-1286A](13-muster-server.md#mus-spec-13-1286a) | Simulated HTTPS dry run: readiness https ok, HSTS, Secure cookie, wss, and an untrusting client refused. | [`Simulated HTTPS dry run: a server that terminates TLS itself says so in readiness, sends HSTS, marks the session cookie Secure and serves wss`](../../../packages/server/tests/https-dry-run-1286.test.ts) |
 | [MUS-SPEC-13-1286B](13-muster-server.md#mus-spec-13-1286b) | Simulated HTTPS dry run: plain http and plain ws to the TLS port are refused and issue no session. | [`Simulated HTTPS dry run: plain http to the TLS port is refused and leaks no session, and plain ws is refused too`](../../../packages/server/tests/https-dry-run-1286.test.ts) |
 | [MUS-SPEC-13-1286C](13-muster-server.md#mus-spec-13-1286c) | Simulated HTTPS dry run: no TLS means no HSTS and no Secure cookie, readiness warns, a proxy header counts only with trustProxy. | [`Simulated HTTPS dry run: without TLS there is no HSTS and no Secure cookie, readiness warns, and a proxy header is trusted only when the operator said so`](../../../packages/server/tests/https-dry-run-1286.test.ts) |
+| [MUS-SPEC-13-1287A](13-muster-server.md#mus-spec-13-1287a) | Simulated smoke: every ticket reaches a decision with caps, chains and cost report intact. | [`Simulated load smoke: workers, reviewers and phones on the real server and PostgreSQL finish every ticket, with the caps, chains and cost report intact`](../../../packages/server/tests/sim-load-1287.test.ts) |
+| [MUS-SPEC-13-1287B](13-muster-server.md#mus-spec-13-1287b) | Simulated recovery: killing the server and PostgreSQL mid-work loses no accepted outcome and creates no duplicate lease. | [`Simulated recovery: the server and PostgreSQL killed mid-work lose no accepted outcome and create no duplicate lease`](../../../packages/server/tests/sim-load-1287.test.ts) |
+| [MUS-SPEC-13-1287C](13-muster-server.md#mus-spec-13-1287c) | Simulated scale (opt-in, MUSTER_SIM_LOAD): 2,000 workers with p50/p95/p99, fairness and cost. | [`Simulated load at scale (opt-in): thousands of accounts, workers and tickets, with latency, fairness and cost reported`](../../../packages/server/tests/sim-load-1287.test.ts) |
+| [MUS-SPEC-13-1287D](13-muster-server.md#mus-spec-13-1287d) | Simulated eight-hour soak (opt-in, MUSTER_SIM_SOAK) on a fake backup clock with kill drills. | [`Simulated eight-hour soak (opt-in): hourly bursts on a fake backup clock with the server and PostgreSQL killed along the way`](../../../packages/server/tests/sim-load-1287.test.ts) |
+| [MUS-SPEC-13-1287E](13-muster-server.md#mus-spec-13-1287e) | A server start during a PostgreSQL backup neither waits on the backup nor blocks worker claims. | [`Starting a server while a PostgreSQL backup holds its snapshot does not wait on the backup, and does not block the workers`](../../../packages/server/tests/schema-lock-backup-1287.test.ts) |
+| [MUS-SPEC-13-1287F](13-muster-server.md#mus-spec-13-1287f) | A database-unreachable failure is classified as a retryable 503 without the socket path. | [`A request that fails because the database is unreachable is a retryable 503 that does not name the database socket`](../../../packages/server/tests/database-unavailable-1287.test.ts) |
+| [MUS-SPEC-13-1287G](13-muster-server.md#mus-spec-13-1287g) | A real server answers 503 with Retry-After while PostgreSQL is stopped and recovers when it returns. | [`A real server answers 503 with Retry-After, no socket path and code "unavailable" while PostgreSQL is stopped, and works again when it is back`](../../../packages/server/tests/database-unavailable-1287.test.ts) |
 
 | [MUS-SPEC-13-1400A](13-muster-server.md#mus-spec-13-1400a) | Pause stops new claims and says so; resume starts them; a repeated request id is a no-op. | [`Pause stops new claims and says so, resume starts them again, and the same request id twice changes nothing and says nothing new`](../../../packages/server/tests/hosted-orchestration-1400.test.ts) |
 | [MUS-SPEC-13-1400B](13-muster-server.md#mus-spec-13-1400b) | Only a project owner or an administrator may pause, resume, cancel or restart; everyone else is refused and each change is audited. | [`Only the project owner or an administrator may pause, resume, cancel or restart; editors, viewers and workers are refused, and each change is audited`](../../../packages/server/tests/hosted-orchestration-1400.test.ts) |
@@ -3620,6 +3627,83 @@ Boundaries:
 - Environment: linkedom DOM through scripts/test-renderer.mjs; stubbed bridge; no network.
 - Known gaps: Not a real window; no fixed-hour control in the screen.
 - Evidence: local; MUSTER_DEVICE_PLATFORM=darwin node --max-old-space-size=1536 dist/tests/server-pg-backups-dom.mjs (esbuild of tests/server-pg-backups-dom.tsx, linkedom, macOS 27.2); exit 0; 8 passed, 0 failed, 0 skipped; commit 1a857ecb9501f15c5dd244cbc985898d3b81b005
+
+<a id="mus-spec-13-1287a"></a>
+#### MUS-SPEC-13-1287A: Simulated load smoke: workers, reviewers and phones on the real server and PostgreSQL finish every ticket, with the caps, chains and cost report intact
+
+- Precondition: Simulated. A real hosted server and a throwaway PostgreSQL 14; fake accounts, workers, reviewers and phones.
+- Action: Run the small smoke: claim, heartbeat, output, completion, decision and phone push.
+- Expected result: Every ticket reaches a decision, no cap is exceeded, both chains verify at each checkpoint and the cost report backs every accepted outcome.
+- Test: `packages/server/tests/sim-load-1287.test.ts::Simulated load smoke: workers, reviewers and phones on the real server and PostgreSQL finish every ticket, with the caps, chains and cost report intact`
+- Environment: Node 24 with PostgreSQL 14 binaries on PATH; macOS or Linux.
+- Known gaps: Simulated with scripted workers and a fake price table; no real model or spend.
+- Evidence: local; node --experimental-transform-types --test --test-concurrency=1 tests/sim-load-1287.test.ts tests/database-unavailable-1287.test.ts tests/schema-lock-backup-1287.test.ts (simulated: macOS 27.2, throwaway PostgreSQL 14); exit 0; 5 passed, 0 failed, 2 skipped; commit 01d2f4f5e4ad1f3f14e3c12ac92d707ca4ff17d6
+
+<a id="mus-spec-13-1287b"></a>
+#### MUS-SPEC-13-1287B: Simulated recovery: the server and PostgreSQL killed mid-work lose no accepted outcome and create no duplicate lease
+
+- Precondition: Simulated. As 13-1287A.
+- Action: Kill the server, then PostgreSQL, while work is in flight, and restart both.
+- Expected result: No accepted outcome is lost, no ticket holds two live leases and the chains still verify.
+- Test: `packages/server/tests/sim-load-1287.test.ts::Simulated recovery: the server and PostgreSQL killed mid-work lose no accepted outcome and create no duplicate lease`
+- Environment: Node 24 with PostgreSQL 14 binaries on PATH; macOS or Linux.
+- Known gaps: Simulated on one machine; a second host and network partitions are not covered.
+- Evidence: local; node --experimental-transform-types --test --test-concurrency=1 tests/sim-load-1287.test.ts tests/database-unavailable-1287.test.ts tests/schema-lock-backup-1287.test.ts (simulated: macOS 27.2, throwaway PostgreSQL 14); exit 0; 5 passed, 0 failed, 2 skipped; commit 01d2f4f5e4ad1f3f14e3c12ac92d707ca4ff17d6
+
+<a id="mus-spec-13-1287c"></a>
+#### MUS-SPEC-13-1287C: Simulated load at scale (opt-in): thousands of accounts, workers and tickets, with latency, fairness and cost reported
+
+- Precondition: Simulated. As 13-1287A with 2,000 workers and 400 phones; set MUSTER_SIM_LOAD=1.
+- Action: Seed people and ledger, add 2,000 tickets with a 1% crash rate and drain them.
+- Expected result: Every ticket reaches a decision and the report shows latency percentiles, queue fairness and cost per accepted outcome with no failed check.
+- Test: `packages/server/tests/sim-load-1287.test.ts::Simulated load at scale (opt-in): thousands of accounts, workers and tickets, with latency, fairness and cost reported`
+- Environment: Node 24 with PostgreSQL 14 binaries on PATH; macOS or Linux.
+- Known gaps: Simulated control plane only: 2,000 scripted workers on one laptop are not 2,000 live models.
+- Evidence: UNVERIFIED: opt-in simulated run in progress
+
+<a id="mus-spec-13-1287d"></a>
+#### MUS-SPEC-13-1287D: Simulated eight-hour soak (opt-in): hourly bursts on a fake backup clock with the server and PostgreSQL killed along the way
+
+- Precondition: Simulated. As 13-1287A with 150 workers; set MUSTER_SIM_SOAK=1; the backup timer runs on a fake clock.
+- Action: Add an hourly burst for eight simulated hours, killing the server at hour 3, PostgreSQL at hour 5 and both at hour 7.
+- Expected result: Every hour finishes, automatic backups run on schedule and no check in the report fails.
+- Test: `packages/server/tests/sim-load-1287.test.ts::Simulated eight-hour soak (opt-in): hourly bursts on a fake backup clock with the server and PostgreSQL killed along the way`
+- Environment: Node 24 with PostgreSQL 14 binaries on PATH; macOS or Linux.
+- Known gaps: Time-compressed: real eight-hour memory growth and idle behaviour are not measured.
+- Evidence: UNVERIFIED: opt-in simulated run in progress
+
+<a id="mus-spec-13-1287e"></a>
+#### MUS-SPEC-13-1287E: Starting a server while a PostgreSQL backup holds its snapshot does not wait on the backup, and does not block the workers
+
+- Precondition: Simulated. A throwaway PostgreSQL with a backup snapshot transaction held open.
+- Action: Start a second server against the same database while the snapshot is held, and have a worker claim.
+- Expected result: The start skips unchanged task DDL, finishes promptly and the worker claim succeeds; an upgrading start gives up with a clear message after a lock timeout.
+- Test: `packages/server/tests/schema-lock-backup-1287.test.ts::Starting a server while a PostgreSQL backup holds its snapshot does not wait on the backup, and does not block the workers`
+- Environment: Node 24 with PostgreSQL 14 binaries on PATH; macOS or Linux.
+- Known gaps: The lock timeout is 20 s; a real pg_dump on a large database is not measured.
+- Evidence: local; node --experimental-transform-types --test --test-concurrency=1 tests/sim-load-1287.test.ts tests/database-unavailable-1287.test.ts tests/schema-lock-backup-1287.test.ts (simulated: macOS 27.2, throwaway PostgreSQL 14); exit 0; 5 passed, 0 failed, 2 skipped; commit 01d2f4f5e4ad1f3f14e3c12ac92d707ca4ff17d6
+
+<a id="mus-spec-13-1287f"></a>
+#### MUS-SPEC-13-1287F: A request that fails because the database is unreachable is a retryable 503 that does not name the database socket
+
+- Precondition: Simulated. Unit level: errors with connection codes, SQLSTATEs and messages.
+- Action: Classify each error.
+- Expected result: Connection failures are recognised (ENOENT only for a socket connect) and the message never names the socket or host.
+- Test: `packages/server/tests/database-unavailable-1287.test.ts::A request that fails because the database is unreachable is a retryable 503 that does not name the database socket`
+- Environment: Node 24 with PostgreSQL 14 binaries on PATH; macOS or Linux.
+- Known gaps: Message matching is a heuristic for driver errors without a code.
+- Evidence: local; node --experimental-transform-types --test --test-concurrency=1 tests/sim-load-1287.test.ts tests/database-unavailable-1287.test.ts tests/schema-lock-backup-1287.test.ts (simulated: macOS 27.2, throwaway PostgreSQL 14); exit 0; 5 passed, 0 failed, 2 skipped; commit 01d2f4f5e4ad1f3f14e3c12ac92d707ca4ff17d6
+
+<a id="mus-spec-13-1287g"></a>
+#### MUS-SPEC-13-1287G: A real server answers 503 with Retry-After, no socket path and code "unavailable" while PostgreSQL is stopped, and works again when it is back
+
+- Precondition: Simulated. A real server on a throwaway PostgreSQL 14.
+- Action: Stop PostgreSQL, send a request, start PostgreSQL, send it again.
+- Expected result: The first answer is 503 with Retry-After: 2, code "unavailable" and no socket path; the second succeeds.
+- Test: `packages/server/tests/database-unavailable-1287.test.ts::A real server answers 503 with Retry-After, no socket path and code "unavailable" while PostgreSQL is stopped, and works again when it is back`
+- Environment: Node 24 with PostgreSQL 14 binaries on PATH; macOS or Linux.
+- Known gaps: Simulated outage on one machine.
+- Evidence: local; node --experimental-transform-types --test --test-concurrency=1 tests/sim-load-1287.test.ts tests/database-unavailable-1287.test.ts tests/schema-lock-backup-1287.test.ts (simulated: macOS 27.2, throwaway PostgreSQL 14); exit 0; 5 passed, 0 failed, 2 skipped; commit 01d2f4f5e4ad1f3f14e3c12ac92d707ca4ff17d6
 
 <a id="mus-spec-13-1291a"></a>
 #### MUS-SPEC-13-1291A: A connector-woken run whose model asks to send, delete or call an unknown tool is refused by the server policy and still gets its read; a person gets all four (simulated model)
