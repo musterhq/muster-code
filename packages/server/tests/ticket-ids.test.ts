@@ -109,7 +109,7 @@ test('one ticket keeps one id and one number on every read, through edits and re
     assert.deepEqual([row.id, row.seq], [first.id, 1], `${surface} id and number`);
   }
   assert.deepEqual(list.items.map(x => x.id).sort(), [first.id, second.id].sort());
-  assert.deepEqual(activity.items.filter(x => x.refId === first.id).map(x => x.kind).sort(), ['project.tasks.add', 'project.tasks.edit']);
+  assert.deepEqual(activity.items.filter(x => x.refId === first.id).map(x => x.kind).sort(), ['project.tasks.add', 'project.tasks.edit', 'request.duplicate'], 'the replay is one "ignored" line, not a second edit');
   assert.equal(activity.items.filter(x => x.refId === second.id).length, 1);
 
   const bob = await w.person('bob', 'member'); await w.grant(bob, 'viewer');

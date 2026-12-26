@@ -158,6 +158,7 @@ Boundaries:
 | [MUS-SPEC-13-1242D](13-muster-server.md#mus-spec-13-1242d) | A removal whose cascade step failed is remembered and finished by the next revoke, a restart or the sweep, once, without a second removal notice. | [`a removal whose cascade step failed is remembered and finished by the next revoke, restart or sweep, once, without a second removal notice`](../../../packages/server/tests/removal-retry-1242.test.ts) |
 | [MUS-SPEC-13-1242E](13-muster-server.md#mus-spec-13-1242e) | The server decides which workers are synthetic and holds a real worker's reported cost to what its tokens can cost. | [`Usage integrity: the server decides which workers are synthetic and holds a real worker's cost to what its tokens can cost`](../../../packages/server/tests/usage-integrity-1242.test.ts) |
 | [MUS-SPEC-13-1243A](13-muster-server.md#mus-spec-13-1243a) | A command left running by a worker that was killed -9 is stopped when that worker starts again. | [`Worker orphan: a command left running by a worker that was killed -9 is stopped when the worker starts again, and nothing else is touched`](../../../packages/server/tests/worker-orphan-1243.test.ts) |
+| [MUS-SPEC-13-1243B](13-muster-server.md#mus-spec-13-1243b) | A sandboxed command does not outlive its worker past the next start. | [`Worker orphan: a sandboxed command does not outlive its worker past the next start`](../../../packages/server/tests/worker-orphan-1243.test.ts) |
 | [MUS-SPEC-13-1244A](13-muster-server.md#mus-spec-13-1244a) | The worker list shows a revoked or expired worker as revoked or expired, never active. | [`Worker list: a revoked or expired worker is never shown as active`](../../../packages/server/tests/worker-list-status-1244.test.ts) |
 | [MUS-SPEC-13-1247A](13-muster-server.md#mus-spec-13-1247a) | A command may write usage.json; the executor reads it bounded and validated, and anything wrong means no usage, never an error. | [`Command usage: a command may write usage.json next to its result; the executor reads it bounded and validated, and anything wrong means no usage, never an error`](../../../packages/server/tests/worker-command-usage-1247.test.ts) |
 | [MUS-SPEC-13-1247B](13-muster-server.md#mus-spec-13-1247b) | A real command worker's usage.json reaches the cost report as real spend, and an oversized cost is clamped. | [`Command usage: a real command worker reports usage.json through the gateway; the cost report counts it as real spend, and an oversized cost is clamped`](../../../packages/server/tests/worker-command-usage-1247.test.ts) |
@@ -929,8 +930,8 @@ Boundaries:
 #### MUS-SPEC-13-1222G: The task-storage command drives the same migration from the command line (#1087)
 
 - Precondition: A server data directory configured for PostgreSQL and a runtime task database.
-- Action: Run `task-storage plan`, `apply` with the plan hash and an operator, `status`, `verify` and `rollback` with owner mappings given by username.
-- Expected result: Each command reports structured results, the apply requires an operator and the plan hash it was given, and the project ends back in SQLite with no command failing.
+- Action: Run `task-storage plan`, `apply` with the plan hash and an operator, `status`, `verify` and `rollback` with owner mappings given by username; run one rollback on a server whose secret key is missing.
+- Expected result: Each command reports structured results, the apply requires an operator and the plan hash it was given, a rollback that could not be written to the audit log is refused before any task moves, and the project ends back in SQLite.
 - Test: `packages/server/tests/task-migration.test.ts::the task-storage command plans, applies, verifies and rolls back from the command line`
 - Environment: Private temporary PostgreSQL; the in-process command entry point.
 - Known gaps: Does not run against a live server process.
@@ -2022,8 +2023,19 @@ Boundaries:
 - Expected result: The orphaned command's process group is stopped and its pid note removed. A pid whose command line is not the recorded program is never signalled. A second pass stops nothing.
 - Test: `packages/server/tests/worker-orphan-1243.test.ts::Worker orphan: a command left running by a worker that was killed -9 is stopped when the worker starts again, and nothing else is touched`
 - Environment: Real child processes on the local machine; no server or database.
-- Known gaps: Between the kill and the restart the command keeps running, and its side effects can overlap a re-run by another worker (the ticket is re-run only after a person sends it back). There is no OS sandbox. Not applicable on Windows.
+- Known gaps: Between the kill and the restart the command keeps running, and its side effects can overlap a re-run by another worker (the ticket is re-run only after a person sends it back). This case runs the command without the OS sandbox; 13-1243B covers the sandboxed one. Not applicable on Windows.
 - Evidence: local; tests/worker-orphan-1243.test.ts; exit 0; 1 passed, 0 failed, 0 skipped; commit eda12f54f3591a3eee6a3bdc29d5863c0d44fa6f
+
+<a id="mus-spec-13-1243b"></a>
+#### MUS-SPEC-13-1243B: A sandboxed command does not outlive its worker past the next start (worker)
+
+- Precondition: A worker process is running a command inside the machine's OS sandbox and is then killed with SIGKILL.
+- Action: Wait, then start the worker again (it first calls reapOrphans on its working root).
+- Expected result: On Linux (bubblewrap) the command ends with its worker and the next start finds nothing to stop. On macOS the command keeps running until the next start, which stops it.
+- Test: `packages/server/tests/worker-orphan-1243.test.ts::Worker orphan: a sandboxed command does not outlive its worker past the next start`
+- Environment: Real child processes under the real sandbox of the machine; no server or database.
+- Known gaps: Skipped where no OS sandbox is usable. On macOS the command runs on between the crash and the restart.
+- Evidence: UNVERIFIED
 
 <a id="mus-spec-13-1244a"></a>
 #### MUS-SPEC-13-1244A: The worker list shows a revoked or expired worker as revoked or expired, never active (worker)

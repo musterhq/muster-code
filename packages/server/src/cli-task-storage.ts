@@ -65,8 +65,10 @@ export async function runTaskStorage(p: Parsed, dataDir: string): Promise<void> 
     const operator = flag(p, 'operator');
     if (!operator) throw new UsageError('Rolling back deletes this project\'s PostgreSQL history. Name the administrator with --operator USERNAME (or look first with --dry-run).');
     const operatorId = await user(operator);
+    // Opened first: a server without its key must refuse here, not after the tasks have moved with nobody on record.
+    const audit = openAuditLog(store, pt, loadSecretKey(pt.key, process.env, false).key);
     const r = await migration.rollback({ projectId, operator: operatorId });
-    await openAuditLog(store, pt, loadSecretKey(pt.key, process.env, false).key).append({ actor: `user:${operatorId}`, action: 'task-storage.rollback', target: `project:${projectId}`, detail: { migrationId: r.migrationId, tasks: r.tasks } });
+    await audit.append({ actor: `user:${operatorId}`, action: 'task-storage.rollback', target: `project:${projectId}`, detail: { migrationId: r.migrationId, tasks: r.tasks } });
     out(`Rolled back: ${r.tasks} tasks returned to this machine with every change made in PostgreSQL.`, { ok: true, ...r });
   } finally { await pool.end(); await store.close(); }
 }

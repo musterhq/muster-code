@@ -11,6 +11,7 @@ import { AuditLog } from '../src/audit.ts';
 import { main } from '../src/cli.ts';
 import { defaultConfig, paths, writeConfig } from '../src/config.ts';
 import { mkdirSync } from 'node:fs';
+import { loadSecretKey } from '../src/secret-box.ts';
 import { openServerStore } from '../src/store/sqlite.ts';
 import { PostgresServerStore } from '../src/store/postgres.ts';
 import { TaskMigration, recordHash, taskRecords, type MigrationHooks } from '../src/store/task-migration.ts';
@@ -389,6 +390,11 @@ test('the task-storage command plans, applies, verifies and rolls back from the 
   try { await main(['task-storage', 'rollback', '--project', P, '--data-dir', dataDir, '--json']); } finally { process.stdout.write = was.write; }
   assert.match(err, /--operator/, 'a real rollback names who does it'); assert.equal(process.exitCode, 2); process.exitCode = undefined;
   assert.equal((await run('status', '--project', P)).owner, 'postgres', 'a refused rollback changes nothing');
+  // A server that has lost its key cannot record who did it, so it refuses before anything moves.
+  const keyless = await run('rollback', '--project', P, '--operator', 'olivia');
+  assert.equal(keyless.ok, false); assert.match(keyless.error, /secret key/); assert.ok(process.exitCode, 'a refusal is a failed command'); process.exitCode = undefined;
+  assert.equal((await run('status', '--project', P)).owner, 'postgres', 'a rollback that cannot be recorded changes nothing');
+  loadSecretKey(pt.key, {}, true);
   assert.equal((await run('rollback', '--project', P, '--operator', 'olivia')).tasks, 6);
   const audited = (await w.pg("SELECT actor,target FROM audit WHERE action='task-storage.rollback'"));
   assert.equal(audited.length, 1, 'one audit row for the rollback'); assert.equal(audited[0].target, `project:${P}`);
