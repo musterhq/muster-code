@@ -54,11 +54,42 @@ jobs:
         run: npm ci --no-audit --no-fund --ignore-scripts
       - name: Build
         run: npm run build
-      - name: Server tests
-        working-directory: packages/server
-        run: npm test
       - name: Renderer tests
         run: npm run test:renderer
+
+  server-tests:
+    name: Server tests (PostgreSQL and worker sandbox)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: packages/agent-app/.nvmrc
+          cache: npm
+          cache-dependency-path: packages/agent-app/package-lock.json
+      - name: Install agent app
+        run: npm ci --no-audit --no-fund
+      - name: Install server dependencies
+        working-directory: packages/server
+        run: npm ci --no-audit --no-fund --ignore-scripts
+      - name: Build
+        run: npm run build
+      # The PostgreSQL suites skip themselves when initdb is not on PATH, and a worker refuses every command without a usable sandbox. Both are
+      # required here: a machine that lacks either fails in this step instead of passing with the hosted server untested.
+      - name: PostgreSQL and bubblewrap
+        run: |
+          command -v bwrap >/dev/null || { sudo apt-get update -q && sudo apt-get install -yq bubblewrap; }
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          bin="$(ls -d /usr/lib/postgresql/*/bin | sort -V | tail -1)"
+          "$bin/initdb" --version
+          bwrap --ro-bind / / --unshare-all /usr/bin/true
+          echo "$bin" >> "$GITHUB_PATH"
+      - name: Server tests
+        working-directory: packages/server
+        env:
+          MUSTER_TEST_SANDBOX: "1"
+        run: npm test
 
   macos-tests:
     runs-on: macos-15
@@ -129,15 +160,16 @@ jobs:
         run: npm exec --yes --package=@openai/codex@0.163.0 -- node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test tests/router-usage-workflow.test.ts
 
   verify:
-    needs: [linux-tests, macos-tests]
+    needs: [linux-tests, server-tests, macos-tests]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     steps:
-      - name: Require both platform jobs
+      - name: Require every platform job
         working-directory: .
         env:
           LINUX_RESULT: ${{ needs.linux-tests.result }}
+          SERVER_RESULT: ${{ needs.server-tests.result }}
           MAC_RESULT: ${{ needs.macos-tests.result }}
         run: |
-          test "$LINUX_RESULT" = success && test "$MAC_RESULT" = success
+          test "$LINUX_RESULT" = success && test "$SERVER_RESULT" = success && test "$MAC_RESULT" = success

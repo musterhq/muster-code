@@ -15,6 +15,8 @@ test('Worker orphan: a command left running by a worker that was killed -9 is st
   const program = join(root, 'sleeper.sh'); writeFileSync(program, '#!/bin/sh\nsleep "$1"\n', { mode: 0o755 });
   const dir = join(root, 'work', '11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222');
   const child = spawn(process.execPath, ['--experimental-transform-types', '--disable-warning=ExperimentalWarning', join(import.meta.dirname, 'fixtures', 'command-child.ts'), dir, program], { stdio: ['ignore', 'pipe', 'inherit'] });
+  // The fixture runs for ever by design. Without this a failed step left it (and its pipe) open and the whole test run never ended.
+  t.after(() => { child.kill('SIGKILL'); child.stdout.destroy(); });
   await new Promise<void>(resolve => child.stdout.once('data', () => resolve()));
   await until(() => { try { readFileSync(join(dir, 'command.pid')); return true; } catch { return false; } });
   const { pid } = JSON.parse(readFileSync(join(dir, 'command.pid'), 'utf8')) as { pid: number };
