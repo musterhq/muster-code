@@ -24,7 +24,7 @@ import {Tip,TipProvider} from './components/Tooltip';
 import { TerminalDock } from './components/TerminalDock';
 import { useNewChatDraft } from './newChatDraft';
 import {installResponsiveNav,PHONE_NAV_QUERY} from './responsiveNav';
-import {useHubRoute} from './hubStore';
+import {openHub, useHubRoute} from './hubStore';
 import {
   NAV_DEFAULT,navAutoCollapsedAtStart,
   dismissNotice,
@@ -43,7 +43,7 @@ import { useStoreSelector, useStoreSlice } from './useStore';
 import { focusComposer } from './focus';
 import {goBack,goForward,installMenuActions,resumeLocation,requestRename,useNavHistory,useRenameRequest} from './menuActions';
 import {applyDocumentPreferences,installSendKey,installSystemThemeListener} from './components/settings/preferences';
-import {requestedProject, serverBridge} from './webHost.ts';
+import {requestedProject, requestedTicket, serverBridge} from './webHost.ts';
 import {openAppSettings} from './store';
 import {openProject} from './projectFocus';
 import './app-shell.css';
@@ -67,7 +67,7 @@ export function App(): React.ReactElement {
       return;
     }
     const id=requestedProject();
-    if(id&&getState().snapshot?.projects.some(p=>p.id===id)){openProject(id);window.history.replaceState(window.history.state,'',window.location.pathname);}
+    if(id&&getState().snapshot?.projects.some(p=>p.id===id)){const ticket=requestedTicket();if(ticket)openHub('task',ticket,{page:'project',arg:id});else openProject(id);window.history.replaceState(window.history.state,'',window.location.pathname);}
     else resumeLocation();
   },[state.boot.phase]);
   useEffect(()=>installSendKey(()=>getState().settings['general.sendKey']),[]);

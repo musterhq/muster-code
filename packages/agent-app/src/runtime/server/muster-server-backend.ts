@@ -108,6 +108,13 @@ export class MusterServerBackend implements ServerBackend {
     const cards: ThreadCard[] = [];
     for (const card of d.cards) {
       // Governance and secret cards act on the server's own projects through commands this window cannot route: they stay on the server.
+      // A hosted ticket's review is read here and decided on the server: agents run on this computer, so its sign-in never counts as a person there.
+      if (card.kind === 'stage' && d.task.hosted && d.task.projectId) {
+        if (!card.stage.elsewhere) { cards.push(card); continue; }
+        const { locked: _locked, elsewhere: _elsewhere, ...stage } = card.stage;
+        const url = `${this.endpoint.baseUrl.replace(/\/+$/, '')}/?project=${encodeURIComponent(d.task.projectId)}&ticket=${encodeURIComponent(d.task.id)}`;
+        cards.push({ ...card, stage: { ...stage, decideAt: { url, server: this.orgName } } }); continue;
+      }
       if (card.kind === 'stage' || card.kind === 'ask' || card.kind === 'suggestion' || card.kind === 'secret') continue;
       if (card.kind === 'needs' && card.pending) {
         const item = card.pending, { chatId: _chat, pending: _pending, ...rest } = card;

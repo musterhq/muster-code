@@ -118,6 +118,10 @@ export interface TaskStageState {
   problem?: string;
   /** Why this person cannot decide, in one sentence. Set, the card says it instead of offering the decision. */
   locked?: string;
+  /** This person may decide, but not with this sign-in (an app's or a script's): only as themselves in a browser or on their phone. */
+  elsewhere?: true;
+  /** Where the decision is made when it cannot be made here: the ticket on its own server, in the person's browser. */
+  decideAt?: { url: string; server: string };
   /** What this ticket found and other tickets contradict. Approving it keeps its own value, and needs a reason. */
   conflicts?: StageConflict[];
 }

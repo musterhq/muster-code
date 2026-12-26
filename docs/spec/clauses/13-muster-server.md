@@ -346,6 +346,8 @@ Boundaries:
 | [MUS-SPEC-13-1311L](13-muster-server.md#mus-spec-13-1311l) | The phone app only imports what its build can bundle. | [`the phone app imports nothing its bundler cannot reach`](../../../packages/mobile/tests/shared-imports-1311.test.ts) |
 | [MUS-SPEC-13-1311M](13-muster-server.md#mus-spec-13-1311m) | The phone's keyboard does not cover what a person is typing. | [`a screen gives up exactly the part the keyboard covers, and every screen uses the one wrapper that does it`](../../../packages/mobile/tests/keyboard-1311.test.tsx) |
 | [MUS-SPEC-13-1311N](13-muster-server.md#mus-spec-13-1311n) | A ticket on the phone names the agent that did it. | [`a ticket names the agent that did it, before and after, and does not guess when the account is not one it knows`](../../../packages/mobile/tests/workspace-lead-1311.test.tsx) |
+| [MUS-SPEC-13-1311O](13-muster-server.md#mus-spec-13-1311o) | The desktop app shows a hosted review and sends the person to their browser to decide. | [`the desktop app shows what waits for review and links to the ticket, but its sign-in cannot decide`](../../../packages/server/tests/hosted-desktop-1311.test.ts) |
+| [MUS-SPEC-13-1311P](13-muster-server.md#mus-spec-13-1311p) | The desktop's review card links to the ticket and offers nothing that cannot work there. | [`A hosted ticket opened in the desktop app offers the way to where it is decided, and no control that cannot work there`](../../../packages/agent-app/tests/hosted-ticket-page-1310-dom.tsx) |
 | [MUS-SPEC-13-1278B](13-muster-server.md#mus-spec-13-1278b) | When a worker claims, acknowledges, attaches a file to or completes a ticket, a person with the live events socket open hears a projectChanged for that ticket, with ids only. | [`a worker claiming, acknowledging, attaching to and completing a ticket pushes a projectChanged to a person on the live socket`](../../../packages/server/tests/worker-live-events-1278.test.ts) |
 | [MUS-SPEC-13-1258A](13-muster-server.md#mus-spec-13-1258a) | Settings › Server: an administrator can run a readiness check that reports runtime, storage, owner, HTTPS, audit log, tool rules, channels, workers and backups, each as ok, warn or fail with a plain sentence. | [`Readiness: an administrator gets one ok, warn or fail line for runtime, storage, owner, HTTPS, audit log, tool rules, channels, workers and backups`](../../../packages/server/tests/readiness-1258.test.ts) |
 | [MUS-SPEC-13-1258B](13-muster-server.md#mus-spec-13-1258b) | Members and viewers cannot run the readiness check. | [`Readiness: members and viewers are refused`](../../../packages/server/tests/readiness-1258.test.ts) |
@@ -4355,7 +4357,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Expected result: Only the owner's phone applies the plan; a phone approves what its person may approve; the viewer, the two other tokens and the person who did the work are refused; nobody can make a phone sign-in for someone else; signing out ends it.
 - Test: `packages/server/tests/hosted-phone-1311.test.ts::a phone sign-in decides as its person, and every other token, a viewer and the one who did the work are refused`
 - Environment: Real PostgreSQL, HTTP sign-in and worker gateway, and the phone's real client running in Node. SIMULATED: the lead's replies and the workers' results.
-- Known gaps: A desktop app signed in through the browser holds a token without the phone mark, so by the same rule it is refused. That was not tested.
+- Known gaps: A desktop app signed in through the browser holds a token without the phone mark; that is covered by 13-1311O.
 - Evidence: UNVERIFIED
 
 <a id="mus-spec-13-1311e"></a>
@@ -4466,6 +4468,28 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/mobile/tests/workspace-lead-1311.test.tsx::a ticket names the agent that did it, before and after, and does not guess when the account is not one it knows`
 - Environment: Jest with the phone client mocked.
 - Known gaps: A ticket a person owns shows no holder.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1311o"></a>
+#### MUS-SPEC-13-1311O: The desktop app shows a hosted review and sends the person to their browser to decide
+
+- Precondition: A worker's result waits for review. The desktop app is signed in to the server for the owner, for a viewer, and for an editor who did a ticket of their own.
+- Action: Open the tickets in the app, try to approve with the app's sign-in, open the link signed out, then approve in the browser.
+- Expected result: The app shows the evidence, the waiting review and a link to that ticket. Its sign-in is refused, because agents run on the same computer. The viewer and the person who did the work read why they cannot decide and get no link. The link is kept through signing in. Once approved in the browser, the app shows who approved it.
+- Test: `packages/server/tests/hosted-desktop-1311.test.ts::the desktop app shows what waits for review and links to the ticket, but its sign-in cannot decide`
+- Environment: Real PostgreSQL, HTTP sign-in, browser approval of the app, and worker gateway; the app's real server client running in Node. SIMULATED: the lead's replies and the worker's result.
+- Known gaps: The packaged app opening the person's own browser was not exercised. The page opening the ticket from the link was checked by hand in a real browser at 1440 and 390 px, not by this test.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1311p"></a>
+#### MUS-SPEC-13-1311P: The desktop's review card links to the ticket and offers nothing that cannot work there
+
+- Precondition: A hosted ticket seen from the desktop app: waiting for review, waiting after a failed attempt, and approved.
+- Action: Open each and press the button.
+- Expected result: The card says where the decision is made and the button opens that ticket. It has no note box and no approve or request-changes button. The comment box and the assignee and priority controls are off. An approved ticket shows no button.
+- Test: `packages/agent-app/tests/hosted-ticket-page-1310-dom.tsx::A hosted ticket opened in the desktop app offers the way to where it is decided, and no control that cannot work there`
+- Environment: The renderer component in a simulated DOM with fixed data.
+- Known gaps: None known.
 - Evidence: UNVERIFIED
 
 <a id="mus-spec-13-1295a"></a>

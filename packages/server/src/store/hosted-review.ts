@@ -22,9 +22,9 @@ export async function reviewRead(db: PoolClient, scope: Scope, principal: Princi
   canWrite: () => Promise<boolean>, load: () => Promise<ProjectTaskView>) {
   const actor = principal.user.id;
   const standing = async (task: ProjectTaskView): Promise<Standing> => {
-    if (!isPerson(principal) || task.state !== 'review') return 'closed';
+    if (task.state !== 'review') return 'closed';
     const held = (await db.query('SELECT actor,completed FROM hosted_task_leases WHERE org_id=$1 AND project_id=$2 AND task_id=$3', [...scope, task.id])).rows[0];
-    return !held?.completed ? 'closed' : !await canWrite() ? 'view-only' : held.actor === actor ? 'own-work' : 'may-decide';
+    return !held?.completed ? 'closed' : !await canWrite() ? 'view-only' : held.actor === actor ? 'own-work' : isPerson(principal) ? 'may-decide' : 'elsewhere';
   };
   if (command === 'project.tasks.reviewList') {
     const rows = (await db.query(`SELECT l.record FROM (SELECT DISTINCT ON (task_id) record FROM hosted_task_history WHERE org_id=$1 AND project_id=$2 ORDER BY task_id,revision DESC) l
@@ -42,7 +42,7 @@ export async function reviewRead(db: PoolClient, scope: Scope, principal: Princi
 }
 
 /** Where a person stands on a ticket's review: `closed` when there is nothing to decide. */
-export type Standing = 'may-decide' | 'view-only' | 'own-work' | 'closed';
+export type Standing = 'may-decide' | 'elsewhere' | 'view-only' | 'own-work' | 'closed';
 export type ReviewRead = { task: ProjectTaskView; eligible: boolean; standing: Standing; decisions: { by: string; at: string; note: string }[]; conflicts?: StageConflict[] };
 
 /** One time evidence was added to a ticket: a worker's finished attempt, or a person's note. `leaseId` names the attempt; `worker` is null for a person.
@@ -82,6 +82,7 @@ export function pageStage(read: ReviewRead, conflicts: readonly TaskConflict[], 
   const stage = stageOf({ ...read, eligible: true, conflicts: disagreements(task, conflicts, ticket) })!;
   return { ...stage, ...(standing === 'may-decide' ? {} : standing === 'own-work'
     ? { approverName: 'someone else', locked: 'You did this work, so someone else has to check it.' }
+    : standing === 'elsewhere' ? { elsewhere: true, locked: 'This is decided signed in as yourself, in your browser or on your phone.' }
     : { approverName: 'someone with edit access', locked: 'You have view-only access to this project, so someone who can edit it decides.' }) };
 }
 

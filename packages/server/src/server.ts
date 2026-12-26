@@ -632,7 +632,8 @@ export class MusterServer {
 
     // The web UI: the desktop renderer bundle. Its assets are public code; the data behind it needs a session.
     if (path === '/' || path === '/index.html') {
-      if (!principal) { res.writeHead(302, { location: '/login' }); res.end(); return; }
+      // A link into the workspace (?project=, ?ticket=) survives signing in.
+      if (!principal) { res.writeHead(302, { location: url.search ? `/login?next=${encodeURIComponent(`/${url.search}`)}` : '/login' }); res.end(); return; }
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
       res.end(this.indexHtml); return;
     }

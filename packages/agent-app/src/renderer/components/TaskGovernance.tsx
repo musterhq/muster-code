@@ -26,7 +26,7 @@ const STAGE_LABEL: Record<TaskStageState['status'], string> = { awaiting: 'Waiti
 export function StageCard({ stage, taskId, projectId, hosted = false, onChanged }: { stage: TaskStageState; taskId: string; projectId: string; /** A ticket on a shared server: the decision names the revision on screen, so nobody approves what they have not seen. */ hosted?: boolean; onChanged: () => void }): React.ReactElement {
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
-  const mine = (stage.status === 'awaiting' || stage.status === 'escalated') && !stage.locked, disagree = stage.problem ? [] : stage.conflicts ?? [];
+  const mine = (stage.status === 'awaiting' || stage.status === 'escalated') && !stage.locked && !stage.decideAt, elsewhere = stage.status === 'awaiting' ? stage.decideAt : undefined, disagree = stage.problem ? [] : stage.conflicts ?? [];
   const name = `${stage.kind === 'review' ? 'Review' : 'Approval'}${stage.stages > 1 || !hosted ? ` ${stage.stage + 1} of ${stage.stages}` : ''}`;
   const decide = async (decision: 'approve' | 'request_changes') => {
     // Where tickets disagree, approving this one is a decision that its value stands, recorded per value with the reason.
@@ -47,6 +47,8 @@ export function StageCard({ stage, taskId, projectId, hosted = false, onChanged 
     {stage.status !== 'approved' && disagree.map(c => <p key={`${c.source}|${c.key}`} className="gov-problem"><strong>Tickets disagree on {c.key}.</strong> This one reports {c.value} from {c.source}. {c.others.map(o => `${o.tickets.map(t => `“${t}”`).join(', ')} ${o.tickets.length === 1 ? 'reports' : 'report'} ${o.value}`).join('; ')}.</p>)}
     {mine && disagree.length > 0 && <p>Approving keeps this ticket’s {disagree.length === 1 ? 'value' : 'values'} and needs the reason. If the other value is right, request changes instead.</p>}
     {stage.locked && <RoleReason gate={{ allowed: false, reason: stage.locked }}/>}
+    {elsewhere && <><p>{stage.problem ? 'Send it back to try again' : 'Approve it or send it back'} on {elsewhere.server}, signed in as yourself in your browser.</p>
+      <div className="gov-actions"><span className="gov-grow"/><button type="button" className="settings-button" onClick={() => void invoke('link.open', { url: elsewhere.url }).catch(notifyError)}>Decide on {elsewhere.server}</button></div></>}
     {mine && <>
       <textarea className="gov-stage-note" aria-label="Note for the owner" placeholder={stage.problem ? 'Note for the next attempt (optional)' : disagree.length ? 'Why this value stands, or what to change' : 'Note (required to request changes; the owner reads it)'} maxLength={disagree.length ? 600 : 4000} value={note} disabled={busy} onChange={e => setNote(e.target.value)}/>
       <div className="gov-actions"><span className="gov-grow"/>

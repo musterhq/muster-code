@@ -278,8 +278,8 @@ function Composer({ detail, snapshot, onSent }: { detail: WorkspaceTaskDetail; s
     } catch (cause) { notifyError(cause); } finally { setBusy(false); }
   };
   const to = detail.addressee?.label;
-  const disabled = detail.task.source === 'local' && !detail.addressee;
-  const server = detail.task.source === 'paperclip';
+  const disabled = !!detail.task.hosted || (detail.task.source === 'local' && !detail.addressee);
+  const server = detail.task.source === 'paperclip' && !detail.task.hosted;
   // People first when the query matches, then agents; a server comment turns the typed @Name into the chip Paperclip's own composer writes.
   const matches = mention ? mentionMatches(detail.mentionable, mention.query) : [];
   const people = snapshot.people ?? [];
@@ -351,7 +351,7 @@ function Properties({ detail, snapshot, onOpenTask, onOpenAgent, onOpenRun, onCl
     setBusy(true);
     try { await invoke('paperclip.task.update', { taskId: task.id, ...changes }); onChanged(); } catch (cause) { notifyError(cause); } finally { setBusy(false); }
   };
-  const editable = task.source === 'paperclip';
+  const editable = task.source === 'paperclip' && !task.hosted;
   const assignable = snapshot.agents.filter(a => a.source === 'paperclip' && (a.status !== 'terminated' || a.id === task.assigneeId));
   const lastRun = detail.runs[0];
   const ellipsis = (text: string) => <span className="ws-inline" title={text}><span className="ws-ellipsis">{text}</span></span>;
