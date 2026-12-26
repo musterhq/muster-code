@@ -40,3 +40,21 @@ cloudflared tunnel --url http://localhost:7480       # prints https://<random>.t
 
 The quick tunnel's address changes each time `cloudflared` starts; set the new one in Settings and pair again.
 
+
+## Organisation workspaces (#1100)
+
+On first launch choose **Sign in to your organisation**. Existing personal profiles can open it from Settings or the pairing screen. Enter your company's HTTPS Frappe site. Register a public mobile OAuth client with the exact redirect `muster://enterprise/callback` and expose it as `mobile_client_id` in the site's Muster discovery response. The system browser handles consent. A native build with the Muster scheme is required for the callback.
+
+The mobile session keeps credentials in memory. Closing the process requires signing in again. Sign out clears company data on the phone and requests revocation of both tokens. Personal computers, hosted sessions and offline history stay separate. The gear adjusts spacing for this account and site on this phone. Frappe manages workspace membership, tools and reviewer access.
+
+Run `pnpm test enterprise.test.tsx` for the browser and Frappe contract fixtures. On a development build, verify both themes, cancellation, browser return, denied access, foreground refresh and sign-out before switching to another site with the same workspace name. Verify that a personal pairing still opens after returning to individual work.
+
+Open **My connections** to see the personal services your workspace allows. Gmail and Google Drive searches are private. GitHub searches issues and pull requests in the assigned repository. Autodesk Docs finds AutoCAD drawings (.dwg) in the assigned project folder. Both searches are read-only. Sign in to the same Frappe account in your phone’s default browser before choosing Connect. Complete consent there, then return to Muster and refresh. Searches run only when you tap Search. Switching away clears the query and results. If a provider does not confirm revocation, remove the app’s access in your account with that provider.
+
+When your workspace allows documents, open a purchase order and choose an order, handover or site schedule. Completed drafts open next to chat on a tablet or in a sheet on a phone. Tap the attachment in an earlier agent reply to reopen it. Exporting PDF, Word, Excel or PowerPoint opens the native share sheet and removes the temporary file afterward. Frappe records open in the same viewer with no export actions. These features need a native build with Expo Sharing.
+
+Your administrator chooses the workspace agent’s name, portrait and introduction. When private annotations are enabled, open a document and add a note to the whole file, a PDF page, an Excel row or a PowerPoint slide. The note stays with that revision and only you can read or delete it. Exported files, team messages and shared memory never include your notes.
+
+Open **Inbox** for project notifications, assignments and private agent updates. Pull down to refresh. The inbox also checks for updates when the app returns to the foreground and every 30 seconds while active. Read status applies only to your Muster inbox.
+
+Use **Drafts** to create private letters, minutes, reports and unsent emails. Save a version before opening history or exporting PDF or Word. Existing worksheets and slide decks can be viewed and exported from the phone. Use the desktop app to edit their cells and slides. When your workspace enables drawings, open a record’s PDF attachments in the phone’s viewer.

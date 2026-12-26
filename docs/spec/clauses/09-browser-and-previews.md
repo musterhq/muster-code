@@ -16,6 +16,7 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-09-1108A](09-browser-and-previews.md#mus-spec-09-1108a) | Only the final position is persisted. Cancellation restores the previous size. | [`resize follows the pointer without storing intermediate positions and supports cancel and precise movement`](../../../packages/agent-app/tests/pip-placement-dom.tsx) |
 | [MUS-SPEC-09-1060A](09-browser-and-previews.md#mus-spec-09-1060a) | Browser identity stays bound to the agent across both entry points. | [`named agents reuse only their own signed-in browser across renames and shared work folders`](../../../packages/agent-app/tests/agent-browser-pane.test.ts) |
 | [MUS-SPEC-09-1000A](09-browser-and-previews.md#mus-spec-09-1000a) | A blank page omits the raw page title. One button reveals page tools without navigating. | [`blank browser keeps secondary tools behind one disclosure`](../../../packages/agent-app/tests/browser-components.tsx) |
 | [MUS-SPEC-09-942A](09-browser-and-previews.md#mus-spec-09-942a) | The address and page tools fit a narrow pane. | [`browser controls reflow without losing the website address`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
@@ -684,3 +685,14 @@ Boundaries:
 - Environment: Node and linkedom: the real component.
 - Known gaps: None.
 - Evidence: local; cd packages/agent-app && tests/pip-placement-dom.tsx (linkedom suite, esbuild bundle via a one-suite runner); exit 0; 3 passed, 0 failed, 0 skipped; commit 202ce256ccb9f27c2efa0f6522dbbbdf649dd868
+
+<a id="mus-spec-09-1108a"></a>
+#### MUS-SPEC-09-1108A: resize follows the pointer without storing intermediate positions and supports cancel and precise movement
+
+- Precondition: Two isolated Frappe sites with controlled test identities.
+- Action: Resize, cancel, release at a different coordinate and move using the keyboard.
+- Expected result: Only the final position is persisted. Cancellation restores the previous size.
+- Test: `packages/agent-app/tests/pip-placement-dom.tsx::resize follows the pointer without storing intermediate positions and supports cancel and precise movement`
+- Environment: Isolated test fixtures and managed clients.
+- Known gaps: Customer sign-in policies require a deployment test.
+- Evidence: local; cd packages/agent-app && tests/pip-placement-dom.tsx and tests/pip-components.tsx (isolated esbuild DOM suites) (macOS, Node 24); exit 0; 6 passed, 0 failed, 0 skipped; commit 25a90dabf7eaa4d300039ab4e23d3aeceb9305e8

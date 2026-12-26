@@ -503,7 +503,7 @@ async function execute(db: PoolClient, scope: [string,string], principal: Princi
       // A run that broke hands in why. That is a reason to try again, never a result: approving it would start whatever waits for this ticket.
       if (failure) throw new PolicyError(`This run did not finish: ${failure} Send it back to try again.`,409,'run-failed');
       const reads = (line:string) => { try { assertConsistentEvidence(line,false); return true; } catch { return false; } };
-      if (!reads(notes)) throw new PolicyError('Your note does not confirm the result. Say what you checked, for example "46 on the slip and 46 in the count".',400,'bad-input');
+      if (!reads(notes)) throw new PolicyError('Your note does not confirm the result. Include the evidence you checked, for example "46 on the slip and 46 in the count".',400,'bad-input');
       if (!current.length) throw new PolicyError('Nothing was handed in since the last review, so there is nothing to approve.',400,'bad-input');
       const doubtful = current.find(entry=>!reads(entry));
       if (doubtful) throw new PolicyError(`The evidence says "${doubtful.replace(/\s+/g,' ').slice(0,160)}", which reads as a failed or unfinished check. Send it back and say what is missing.`,400,'bad-input');

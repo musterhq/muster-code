@@ -32,19 +32,21 @@ const args = [`--remote-debugging-port=${PORT}`, `--user-data-dir=${path.join(pr
 // (falling back itself only where user namespaces are restricted). SMOKE_NO_SANDBOX=1 restores the old flag.
 console.log(`launching ${exe}${process.env.SMOKE_NO_SANDBOX === '1' ? ' (--no-sandbox)' : ''}`);
 // Own process group on Unix: an AppImage's launcher spawns the real app, and the whole tree must die with the smoke test.
-const child = spawn(exe, args, {detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'], env: {...process.env, HOME: process.platform === 'win32' ? process.env.HOME : profile}});
+// The runner's V8 heap flag is for the build process. Packaged Electron rejects NODE_OPTIONS.
+const {NODE_OPTIONS: _buildOptions, ...runtimeEnv} = process.env;
+const child = spawn(exe, args, {detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'], env: {...runtimeEnv, HOME: process.platform === 'win32' ? process.env.HOME : profile}});
 let appOutput = '';
 const relay = d => { appOutput += d; process.stdout.write(`[app] ${d}`); };
 child.stdout.on('data', relay);
 child.stderr.on('data', relay);
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-async function page() {
+async function page(rendererOnly=false) {
   for (let i = 0; i < 90; i++) {
     if (child.exitCode !== null) throw new Error(`The app exited (code ${child.exitCode}) before opening a window.`);
     try {
       const list = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
-      const target = list.find(t => t.type === 'page');
+      const target = list.find(t => t.type === 'page' && (!rendererOnly || t.url.includes('/renderer/index.html')));
       if (target) return target.webSocketDebuggerUrl;
     } catch { /* not up yet */ }
     await sleep(1000);
@@ -101,9 +103,25 @@ async function evaluate(expression) {
 }
 
 try {
-  ws = new WebSocket(await page());
-  ws.onmessage = event => { const m = JSON.parse(event.data); pending.get(m.id)?.(m); pending.delete(m.id); };
-  await new Promise(r => { ws.onopen = r; });
+  async function attach(rendererOnly=false) {
+    ws = new WebSocket(await page(rendererOnly));
+    ws.onmessage = event => { const m = JSON.parse(event.data); pending.get(m.id)?.(m); pending.delete(m.id); };
+    await new Promise((resolve,reject) => { ws.onopen = resolve; ws.onerror=reject; });
+  }
+  await attach();
+  console.log("First window attached");
+  // Real first launch. Exercise the choice, then reconnect to the new personal renderer.
+  for(let i=0;i<60;i++){
+    const clicked=await evaluate(`(()=>{
+      const button=[...document.querySelectorAll('button')].find(el=>el.textContent.includes('Continue as an individual'));
+      if(!button)return false;
+      if(document.readyState!=='complete'||!button.getBoundingClientRect().width)return false;
+      setTimeout(()=>button.click(),200);return true;
+    })()`).catch(()=>false);
+    if(clicked){console.log("Opening personal workspace");ws.close();await attach(true);console.log("Personal window attached");break;}
+    if(i===59)throw new Error('Missing individual first-run option');
+    await sleep(500);
+  }
   for (let i = 0; i < 60 && !(await evaluate('!!window.muster').catch(() => false)); i++) await sleep(1000);
   const invoke = (command, input) => evaluate(`window.muster.invoke(${JSON.stringify(command)}, ${JSON.stringify(input)})`);
   const snapshot = await invoke('app.snapshot', {});

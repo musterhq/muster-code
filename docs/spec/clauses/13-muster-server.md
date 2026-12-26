@@ -16,6 +16,23 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-13-1111C](13-muster-server.md#mus-spec-13-1111c) | The inbox shows only eligible live entries and independent read state. | [`employee inbox drops revoked records and sends no message contents with wake events`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
+| [MUS-SPEC-13-1111B](13-muster-server.md#mus-spec-13-1111b) | Only server identity is trusted and overlong bodies are rejected. | [`a private draft editor sends revisions without taking ownership from the client`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
+| [MUS-SPEC-13-1111A](13-muster-server.md#mus-spec-13-1111a) | Wrong files and invalid traces are rejected. | [`a plan requires permitted PDF bytes and a measured valid footprint`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
+| [MUS-SPEC-13-1110C](13-muster-server.md#mus-spec-13-1110c) | Only the scoped request is sent and unexpected response fields are stripped. | [`a private cell note uses the current document and never sends an owner override`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
+| [MUS-SPEC-13-1110A](13-muster-server.md#mus-spec-13-1110a) | Only the approved resource and current employee can be used. | [`design files and code search use the signed-in grant and the exact assigned resource`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
+| [MUS-SPEC-13-1107A](13-muster-server.md#mus-spec-13-1107a) | Only a supported format from the currently authenticated site is accepted. | [`a managed document opens from a reply and rejects unknown formats and responses from another tenant`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
+| [MUS-SPEC-13-1107C](13-muster-server.md#mus-spec-13-1107c) | Only allowlisted types can be opened, and negated requests do not prepare a document. | [`live records require project access and unambiguous instructions`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
+| [MUS-SPEC-13-1105A](13-muster-server.md#mus-spec-13-1105a) | A single private update is recorded and no data is delivered after revocation. | [`a scheduled order check delivers once and stops when access changes`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
+| [MUS-SPEC-13-1102A](13-muster-server.md#mus-spec-13-1102a) | No employee, including a manager, may use another account. | [`mail and drive connections require personal consent and reject a changed account or policy`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
+| [MUS-SPEC-13-1101A](13-muster-server.md#mus-spec-13-1101a) | Private or withdrawn knowledge never enters recall. | [`independent reviewers publish a specific revision and recall suppresses withdrawn lessons`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
+| [MUS-SPEC-13-1099D](13-muster-server.md#mus-spec-13-1099d) | Restrictions cannot add privileges and identifiers are tenant-specific. | [`personal restrictions only narrow group access and requests stay inside one tenant`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
+| [MUS-SPEC-13-1099C](13-muster-server.md#mus-spec-13-1099c) | A cookie or API key cannot replace a user OAuth grant. | [`company content requires OAuth even when a browser session is present`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
+| [MUS-SPEC-13-1099A](13-muster-server.md#mus-spec-13-1099a) | Only the intended site receives the verifier and the authorized workspace opens without exposing tokens to the renderer. | [`a managed site accepts only a compatible public client and authenticates its owner`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
+| [MUS-SPEC-13-1100A](13-muster-server.md#mus-spec-13-1100a) | Existing profiles keep their state. Only a fresh or managed profile enters the picker. Individual mode starts without any enterprise request. | [`first launch offers individual work without contacting a company`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
+| [MUS-SPEC-13-1100B](13-muster-server.md#mus-spec-13-1100b) | An old reply cannot enter the new session. Invalid and insecure site addresses never start a login. | [`switching organisations clears the previous session and denies stale data`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
+| [MUS-SPEC-13-1100C](13-muster-server.md#mus-spec-13-1100c) | File opens an independent managed window. | [`an established profile can open a separate organisation window from File`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
+| [MUS-SPEC-13-1099B](13-muster-server.md#mus-spec-13-1099b) | Only assigned groups see shared messages. A private chat stays with its author. A denied order read is rejected before records are returned. | [`site membership limits private conversations, shared work and order reads`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
 | [MUS-SPEC-13-1083A](13-muster-server.md#mus-spec-13-1083a) | Immediate messages arrive in order after upgrade. | [`a subscriber receives the welcome and next message after upgrade`](../../../packages/server/tests/ws.test.ts) |
 | [MUS-SPEC-13-575A](13-muster-server.md#mus-spec-13-575a) | Server status and kind words named like object keys map to the defaults. | [`a server status or kind named like an Object.prototype member falls back to the default`](../../../packages/agent-app/tests/paperclip-map-bughunt.test.ts) |
 | [MUS-SPEC-13-803A](13-muster-server.md#mus-spec-13-803a) | Three servers added one after another are all listed with name, URL, signed-in account and status; each token is stored apart and sent only to its own server. | [`three Muster Servers added one after another are all listed, each with its own token`](../../../packages/agent-app/tests/muster-server-multi.test.ts) |
@@ -4718,3 +4735,190 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Environment: Pure function in Node.
 - Known gaps: The measured effect (home-page layout shift at 768 px from 0.2744 to 0.0001, and a phone drawer with a backdrop) came from a headless Chrome run against a local demo; it is in the audit write-up and is not a repeatable test.
 - Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/server-ux-roles.test.ts (macOS 27.2); exit 0; 7 passed, 0 failed, 0 skipped; commit dd5d8599f0aebdc8a26b0668e77d5a0084acd347
+
+<a id="mus-spec-13-1099a"></a>
+#### MUS-SPEC-13-1099A: a managed site accepts only a compatible public client and authenticates its owner
+
+- Precondition: An isolated desktop profile and a controlled company fixture.
+- Action: Discover the site, start sign-in, reject a mismatched callback and then finish with the correct state.
+- Expected result: Only the intended site receives the verifier and the authorized workspace opens without exposing tokens to the renderer.
+- Test: `packages/agent-app/tests/enterprise-entry.test.ts::a managed site accepts only a compatible public client and authenticates its owner`
+- Environment: Node 24 with an isolated site adapter. Run the site checks with a disposable Frappe fixture.
+- Known gaps: The local fixture cannot validate a customer deployment.
+- Evidence: local; cd packages/agent-app && node --test tests/enterprise-entry.test.ts tests/menu.test.ts (Node 24); exit 0; 10 passed, 0 failed, 0 skipped; commit d50500b8870ac1f62db90ddcebe9360e6d84d97e
+
+<a id="mus-spec-13-1100a"></a>
+#### MUS-SPEC-13-1100A: first launch offers individual work without contacting a company
+
+- Precondition: An isolated desktop profile and a controlled company fixture.
+- Action: Open a fresh installation, an established installation and an explicitly managed profile. Choose the individual option.
+- Expected result: Existing profiles keep their state. Only a fresh or managed profile enters the picker. Individual mode starts without any enterprise request.
+- Test: `packages/agent-app/tests/enterprise-entry.test.ts::first launch offers individual work without contacting a company`
+- Environment: Node 24 with an isolated site adapter. Run the site checks with a disposable Frappe fixture.
+- Known gaps: The local fixture cannot validate a customer deployment.
+- Evidence: local; cd packages/agent-app && node --test tests/enterprise-entry.test.ts tests/menu.test.ts (Node 24); exit 0; 10 passed, 0 failed, 0 skipped; commit d50500b8870ac1f62db90ddcebe9360e6d84d97e
+
+<a id="mus-spec-13-1100b"></a>
+#### MUS-SPEC-13-1100B: switching organisations clears the previous session and denies stale data
+
+- Precondition: An isolated desktop profile and a controlled company fixture.
+- Action: Switch accounts with a request pending, expire a session and try to read the old workspace.
+- Expected result: An old reply cannot enter the new session. Invalid and insecure site addresses never start a login.
+- Test: `packages/agent-app/tests/enterprise-entry.test.ts::switching organisations clears the previous session and denies stale data`
+- Environment: Node 24 with an isolated site adapter. Run the site checks with a disposable Frappe fixture.
+- Known gaps: The local fixture cannot validate a customer deployment.
+- Evidence: local; cd packages/agent-app && node --test tests/enterprise-entry.test.ts tests/menu.test.ts (Node 24); exit 0; 10 passed, 0 failed, 0 skipped; commit d50500b8870ac1f62db90ddcebe9360e6d84d97e
+
+<a id="mus-spec-13-1099b"></a>
+#### MUS-SPEC-13-1099B: site membership limits private conversations, shared work and order reads
+
+- Precondition: An isolated desktop profile and a controlled company fixture.
+- Action: Use two employees on the same site and withdraw membership while a workspace is open.
+- Expected result: Only assigned groups see shared messages. A private chat stays with its author. A denied order read is rejected before records are returned.
+- Test: `packages/agent-app/tests/enterprise-entry.test.ts::site membership limits private conversations, shared work and order reads`
+- Environment: Node 24 with an isolated site adapter. Run the site checks with a disposable Frappe fixture.
+- Known gaps: The local fixture cannot validate a customer deployment.
+- Evidence: local; cd packages/agent-app && node --test tests/enterprise-entry.test.ts tests/menu.test.ts (Node 24); exit 0; 10 passed, 0 failed, 0 skipped; commit d50500b8870ac1f62db90ddcebe9360e6d84d97e
+
+<a id="mus-spec-13-1100c"></a>
+#### MUS-SPEC-13-1100C: an established profile can open a separate organisation window from File
+
+- Precondition: A personal profile is open.
+- Action: Choose File → Open Organisation.
+- Expected result: Open the separate sign-in window without changing the personal profile.
+- Test: `packages/agent-app/tests/enterprise-entry.test.ts::an established profile can open a separate organisation window from File`
+- Environment: Node 24 and the desktop menu command surface.
+- Known gaps: The menu fixture does not launch Electron.
+- Evidence: local; cd packages/agent-app && node --test tests/enterprise-entry.test.ts tests/menu.test.ts (Node 24); exit 0; 10 passed, 0 failed, 0 skipped; commit d50500b8870ac1f62db90ddcebe9360e6d84d97e
+
+<a id="mus-spec-13-1099c"></a>
+#### MUS-SPEC-13-1099C: company content requires OAuth even when a browser session is present
+
+- Precondition: An authenticated site session with enabled group membership.
+- Action: Ask for assigned workspaces with a session cookie, API key, Basic credentials or an empty bearer token.
+- Expected result: The method returns no company content and raises a permission error.
+- Test: `packages/agent-app/tests/enterprise-entry.test.ts::company content requires OAuth even when a browser session is present`
+- Environment: Python site adapter invoked by Node 24.
+- Known gaps: The adapter cannot validate an external identity provider.
+- Evidence: local; cd packages/agent-app && node --test tests/enterprise-entry.test.ts tests/menu.test.ts (Node 24); exit 0; 10 passed, 0 failed, 0 skipped; commit d50500b8870ac1f62db90ddcebe9360e6d84d97e
+
+<a id="mus-spec-13-1099d"></a>
+#### MUS-SPEC-13-1099D: personal restrictions only narrow group access and requests stay inside one tenant
+
+- Precondition: Two isolated Frappe sites with controlled test identities.
+- Action: Apply a user restriction and repeat an identical request on two sites.
+- Expected result: Restrictions cannot add privileges and identifiers are tenant-specific.
+- Test: `packages/agent-app/tests/enterprise-entry.test.ts::personal restrictions only narrow group access and requests stay inside one tenant`
+- Environment: Isolated test fixtures and managed clients.
+- Known gaps: Customer sign-in policies require a deployment test.
+- Evidence: local; cd packages/agent-app && node --test tests/enterprise-entry.test.ts tests/menu.test.ts (macOS, Node 24); exit 0; 13 passed, 0 failed, 0 skipped; commit 2f4eb9db6e3f149e5b06c01d15ecc4a79e1593ae
+
+<a id="mus-spec-13-1101a"></a>
+#### MUS-SPEC-13-1101A: independent reviewers publish a specific revision and recall suppresses withdrawn lessons
+
+- Precondition: Two isolated Frappe sites with controlled test identities.
+- Action: Propose, review, publish, withdraw and retry.
+- Expected result: Private or withdrawn knowledge never enters recall.
+- Test: `packages/agent-app/tests/enterprise-entry.test.ts::independent reviewers publish a specific revision and recall suppresses withdrawn lessons`
+- Environment: Isolated test fixtures and managed clients.
+- Known gaps: Customer sign-in policies require a deployment test.
+- Evidence: local; cd packages/agent-app && node --test tests/enterprise-entry.test.ts tests/menu.test.ts (macOS, Node 24); exit 0; 13 passed, 0 failed, 0 skipped; commit 2f4eb9db6e3f149e5b06c01d15ecc4a79e1593ae
+
+<a id="mus-spec-13-1102a"></a>
+#### MUS-SPEC-13-1102A: mail and drive connections require personal consent and reject a changed account or policy
+
+- Precondition: Two isolated Frappe sites with controlled test identities.
+- Action: Connect two providers and withdraw one grant during a search.
+- Expected result: No employee, including a manager, may use another account.
+- Test: `packages/agent-app/tests/enterprise-entry.test.ts::mail and drive connections require personal consent and reject a changed account or policy`
+- Environment: Isolated test fixtures and managed clients.
+- Known gaps: Customer sign-in policies require a deployment test.
+- Evidence: local; cd packages/agent-app && node --test tests/enterprise-entry.test.ts tests/menu.test.ts (macOS, Node 24); exit 0; 13 passed, 0 failed, 0 skipped; commit 2f4eb9db6e3f149e5b06c01d15ecc4a79e1593ae
+
+<a id="mus-spec-13-1105a"></a>
+#### MUS-SPEC-13-1105A: a scheduled order check delivers once and stops when access changes
+
+- Precondition: Two isolated Frappe sites with controlled test identities.
+- Action: Run twice in the same interval, then remove the employee during a read.
+- Expected result: A single private update is recorded and no data is delivered after revocation.
+- Test: `packages/agent-app/tests/enterprise-entry.test.ts::a scheduled order check delivers once and stops when access changes`
+- Environment: Isolated test fixtures and managed clients.
+- Known gaps: Customer sign-in policies require a deployment test.
+- Evidence: local; cd packages/agent-app && node --test tests/enterprise-entry.test.ts tests/menu.test.ts (macOS, Node 24); exit 0; 16 passed, 0 failed, 0 skipped; commit 25a90dabf7eaa4d300039ab4e23d3aeceb9305e8
+
+<a id="mus-spec-13-1107c"></a>
+#### MUS-SPEC-13-1107C: live records require project access and unambiguous instructions
+
+- Precondition: Two isolated Frappe sites with controlled test identities.
+- Action: Request an unrelated type and compare negated instructions with a request for a handover.
+- Expected result: Only allowlisted types can be opened, and negated requests do not prepare a document.
+- Test: `packages/agent-app/tests/enterprise-entry.test.ts::live records require project access and unambiguous instructions`
+- Environment: Isolated test fixtures and managed clients.
+- Known gaps: Customer sign-in policies require a deployment test.
+- Evidence: local; cd packages/agent-app && node --test tests/enterprise-entry.test.ts tests/menu.test.ts (macOS, Node 24); exit 0; 16 passed, 0 failed, 0 skipped; commit 25a90dabf7eaa4d300039ab4e23d3aeceb9305e8
+
+<a id="mus-spec-13-1107a"></a>
+#### MUS-SPEC-13-1107A: a managed document opens from a reply and rejects unknown formats and responses from another tenant
+
+- Precondition: Two isolated Frappe sites with controlled test identities.
+- Action: Open a draft from the returned message. Try an unknown file type and switch the response site.
+- Expected result: Only a supported format from the currently authenticated site is accepted.
+- Test: `packages/agent-app/tests/enterprise-entry.test.ts::a managed document opens from a reply and rejects unknown formats and responses from another tenant`
+- Environment: Isolated test fixtures and managed clients.
+- Known gaps: Customer sign-in policies require a deployment test.
+- Evidence: local; cd packages/agent-app && node --test tests/enterprise-entry.test.ts tests/menu.test.ts (macOS, Node 24); exit 0; 16 passed, 0 failed, 0 skipped; commit 25a90dabf7eaa4d300039ab4e23d3aeceb9305e8
+
+<a id="mus-spec-13-1110a"></a>
+#### MUS-SPEC-13-1110A: design files and code search use the signed-in grant and the exact assigned resource
+
+- Precondition: Two isolated Frappe sites with controlled test identities.
+- Action: Change the target folder or repository between consent and reading.
+- Expected result: Only the approved resource and current employee can be used.
+- Test: `packages/agent-app/tests/enterprise-entry.test.ts::design files and code search use the signed-in grant and the exact assigned resource`
+- Environment: Isolated test fixtures and managed clients.
+- Known gaps: Customer sign-in policies require a deployment test.
+- Evidence: local; cd packages/agent-app && node --test tests/enterprise-entry.test.ts tests/menu.test.ts (macOS, Node 24); exit 0; 18 passed, 0 failed, 0 skipped; commit f622131d50eeb4fdde66147d9d85f6b1292faa26
+
+<a id="mus-spec-13-1110c"></a>
+#### MUS-SPEC-13-1110C: a private cell note uses the current document and never sends an owner override
+
+- Precondition: Two isolated Frappe sites with controlled test identities.
+- Action: Attach a note to a workbook cell, with an attempted owner override and an overlong note.
+- Expected result: Only the scoped request is sent and unexpected response fields are stripped.
+- Test: `packages/agent-app/tests/enterprise-entry.test.ts::a private cell note uses the current document and never sends an owner override`
+- Environment: Isolated test fixtures and managed clients.
+- Known gaps: Customer sign-in policies require a deployment test.
+- Evidence: local; cd packages/agent-app && node --test tests/enterprise-entry.test.ts tests/menu.test.ts (macOS, Node 24); exit 0; 18 passed, 0 failed, 0 skipped; commit f622131d50eeb4fdde66147d9d85f6b1292faa26
+
+<a id="mus-spec-13-1111a"></a>
+#### MUS-SPEC-13-1111A: a plan requires permitted PDF bytes and a measured valid footprint
+
+- Precondition: Two isolated Frappe sites with controlled test identities.
+- Action: Choose a private plan, set a scale and try invalid geometry.
+- Expected result: Wrong files and invalid traces are rejected.
+- Test: `packages/agent-app/tests/enterprise-entry.test.ts::a plan requires permitted PDF bytes and a measured valid footprint`
+- Environment: Isolated test fixtures and managed clients.
+- Known gaps: Customer sign-in policies require a deployment test.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test tests/enterprise-entry.test.ts tests/menu.test.ts tests/computer-pip.test.ts tests/pip-layout.test.ts (macOS, Node 24); exit 0; 39 passed, 0 failed, 0 skipped; commit 8cf03cf09e797a8b6de1eef1c08b1b1b881701d4
+
+<a id="mus-spec-13-1111b"></a>
+#### MUS-SPEC-13-1111B: a private draft editor sends revisions without taking ownership from the client
+
+- Precondition: Two isolated Frappe sites with controlled test identities.
+- Action: Create and update a working letter with a prior revision.
+- Expected result: Only server identity is trusted and overlong bodies are rejected.
+- Test: `packages/agent-app/tests/enterprise-entry.test.ts::a private draft editor sends revisions without taking ownership from the client`
+- Environment: Isolated test fixtures and managed clients.
+- Known gaps: Customer sign-in policies require a deployment test.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test tests/enterprise-entry.test.ts tests/menu.test.ts tests/computer-pip.test.ts tests/pip-layout.test.ts (macOS, Node 24); exit 0; 39 passed, 0 failed, 0 skipped; commit 8cf03cf09e797a8b6de1eef1c08b1b1b881701d4
+
+<a id="mus-spec-13-1111c"></a>
+#### MUS-SPEC-13-1111C: employee inbox drops revoked records and sends no message contents with wake events
+
+- Precondition: Two isolated Frappe sites with controlled test identities.
+- Action: Inspect assigned and unrelated notices, then remove permission.
+- Expected result: The inbox shows only eligible live entries and independent read state.
+- Test: `packages/agent-app/tests/enterprise-entry.test.ts::employee inbox drops revoked records and sends no message contents with wake events`
+- Environment: Isolated test fixtures and managed clients.
+- Known gaps: Customer sign-in policies require a deployment test.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test tests/enterprise-entry.test.ts tests/menu.test.ts tests/computer-pip.test.ts tests/pip-layout.test.ts (macOS, Node 24); exit 0; 39 passed, 0 failed, 0 skipped; commit 8cf03cf09e797a8b6de1eef1c08b1b1b881701d4

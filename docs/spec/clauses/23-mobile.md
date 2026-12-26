@@ -27,6 +27,16 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-23-1111D](23-mobile.md#mus-spec-23-1111d) | Phone restores current rights and shares only requested documents. | [`managed inbox refreshes on return and private draft revisions export only by request`](../../../packages/mobile/tests/enterprise.test.tsx) |
+| [MUS-SPEC-23-1110B](23-mobile.md#mus-spec-23-1110b) | The configured identity and only the notes for this source appear. | [`the assigned agent portrait appears on replies and private notes stay with the exact document`](../../../packages/mobile/tests/enterprise.test.tsx) |
+| [MUS-SPEC-23-1100G](23-mobile.md#mus-spec-23-1100g) | Only permitted repositories, folders and source URLs are opened. | [`GitHub and Autodesk Docs follow personal grants and block untrusted links`](../../../packages/mobile/tests/enterprise.test.tsx) |
+| [MUS-SPEC-23-1107B](23-mobile.md#mus-spec-23-1107b) | The in-app preview opens beside the conversation or as a sheet. Late exports are discarded. | [`filled documents open on completion, reopen from chat, and export only while authorised`](../../../packages/mobile/tests/enterprise.test.tsx) |
+| [MUS-SPEC-23-1100F](23-mobile.md#mus-spec-23-1100f) | Only consented services appear, and stale search results disappear. | [`personal Gmail and Drive searches require a tap and clear on switching or revocation`](../../../packages/mobile/tests/enterprise.test.tsx) |
+| [MUS-SPEC-23-1100E](23-mobile.md#mus-spec-23-1100e) | Personal display choices do not change enterprise policy. | [`reading preferences stay on this phone and are scoped to the site and account`](../../../packages/mobile/tests/enterprise.test.tsx) |
+| [MUS-SPEC-23-1100D](23-mobile.md#mus-spec-23-1100d) | Late replies do not appear after changes to grants or identity. | [`refresh and sign-out discard revoked content and late replies across sites`](../../../packages/mobile/tests/enterprise.test.tsx) |
+| [MUS-SPEC-23-1100C](23-mobile.md#mus-spec-23-1100c) | Private notes, agent replies and team conversations stay separate. | [`assigned workspaces isolate private notes, team chat, orders, agent and approved memory`](../../../packages/mobile/tests/enterprise.test.tsx) |
+| [MUS-SPEC-23-1100B](23-mobile.md#mus-spec-23-1100b) | Only a matching PKCE grant opens the site. | [`browser sign-in binds the mobile grant to the enrolled site and one callback`](../../../packages/mobile/tests/enterprise.test.tsx) |
+| [MUS-SPEC-23-1100A](23-mobile.md#mus-spec-23-1100a) | Existing personal profiles and their data are preserved. | [`a fresh phone can continue individually and an existing phone can enter from Settings`](../../../packages/mobile/tests/enterprise.test.tsx) |
 | [MUS-SPEC-23-1078A](23-mobile.md#mus-spec-23-1078a) | Show an invitation to a team workspace and pairing a local computer as two separate first-run choices. | [`first-run separates a team workspace invitation from pairing a computer`](../../../packages/mobile/tests/hosted-workspaces.test.tsx) |
 | [MUS-SPEC-23-1078B](23-mobile.md#mus-spec-23-1078b) | List workspaces with only the requests that need the person, and keep chats, folders and projects out of them. | [`workspaces list what needs me and no runs screen`](../../../packages/mobile/tests/hosted-workspaces.test.tsx) |
 | [MUS-SPEC-23-1078C](23-mobile.md#mus-spec-23-1078c) | Approve only the review the person was shown, require a note to request changes and explain offline or read-only states. | [`a hosted approval is current, confirmed once and honest when offline or read-only`](../../../packages/mobile/tests/hosted-workspaces.test.tsx) |
@@ -2935,3 +2945,113 @@ Boundaries:
 - Environment: Jest with the hosted client mocked or fetch mocked. SIMULATED: no real server or phone.
 - Known gaps: The Android emulator showed the screen against the local demo server, which is not a real phone, a tablet, or the real team server.
 - Evidence: local; cd packages/mobile && npx jest --runInBand tests/hosted-client-1301.test.ts; exit 0; 2 passed, 0 failed, 0 skipped; commit 941fa8345dfd2ae56cafe6fc15d4956c6dc00a9c
+
+<a id="mus-spec-23-1100a"></a>
+#### MUS-SPEC-23-1100A: a fresh phone can continue individually and an existing phone can enter from Settings
+
+- Precondition: Two isolated Frappe sites with controlled test identities.
+- Action: Choose individual use or open a work profile from Settings.
+- Expected result: Existing personal profiles and their data are preserved.
+- Test: `packages/mobile/tests/enterprise.test.tsx::a fresh phone can continue individually and an existing phone can enter from Settings`
+- Environment: Isolated test fixtures and managed clients.
+- Known gaps: Customer sign-in policies require a deployment test.
+- Evidence: local; cd packages/mobile && pnpm test (macOS, Node 24); exit 0; 175 passed, 0 failed, 0 skipped; commit 2f4eb9db6e3f149e5b06c01d15ecc4a79e1593ae
+
+<a id="mus-spec-23-1100b"></a>
+#### MUS-SPEC-23-1100B: browser sign-in binds the mobile grant to the enrolled site and one callback
+
+- Precondition: Two isolated Frappe sites with controlled test identities.
+- Action: Try insecure sites and swapped callback states.
+- Expected result: Only a matching PKCE grant opens the site.
+- Test: `packages/mobile/tests/enterprise.test.tsx::browser sign-in binds the mobile grant to the enrolled site and one callback`
+- Environment: Isolated test fixtures and managed clients.
+- Known gaps: Customer sign-in policies require a deployment test.
+- Evidence: local; cd packages/mobile && pnpm test (macOS, Node 24); exit 0; 175 passed, 0 failed, 0 skipped; commit 2f4eb9db6e3f149e5b06c01d15ecc4a79e1593ae
+
+<a id="mus-spec-23-1100c"></a>
+#### MUS-SPEC-23-1100C: assigned workspaces isolate private notes, team chat, orders, agent and approved memory
+
+- Precondition: Two isolated Frappe sites with controlled test identities.
+- Action: Exercise assigned tools and switch conversations.
+- Expected result: Private notes, agent replies and team conversations stay separate.
+- Test: `packages/mobile/tests/enterprise.test.tsx::assigned workspaces isolate private notes, team chat, orders, agent and approved memory`
+- Environment: Isolated test fixtures and managed clients.
+- Known gaps: Customer sign-in policies require a deployment test.
+- Evidence: local; cd packages/mobile && pnpm test (macOS, Node 24); exit 0; 175 passed, 0 failed, 0 skipped; commit 2f4eb9db6e3f149e5b06c01d15ecc4a79e1593ae
+
+<a id="mus-spec-23-1100d"></a>
+#### MUS-SPEC-23-1100D: refresh and sign-out discard revoked content and late replies across sites
+
+- Precondition: Two isolated Frappe sites with controlled test identities.
+- Action: Revoke access and switch between two sites.
+- Expected result: Late replies do not appear after changes to grants or identity.
+- Test: `packages/mobile/tests/enterprise.test.tsx::refresh and sign-out discard revoked content and late replies across sites`
+- Environment: Isolated test fixtures and managed clients.
+- Known gaps: Customer sign-in policies require a deployment test.
+- Evidence: local; cd packages/mobile && pnpm test (macOS, Node 24); exit 0; 175 passed, 0 failed, 0 skipped; commit 2f4eb9db6e3f149e5b06c01d15ecc4a79e1593ae
+
+<a id="mus-spec-23-1100e"></a>
+#### MUS-SPEC-23-1100E: reading preferences stay on this phone and are scoped to the site and account
+
+- Precondition: Two isolated Frappe sites with controlled test identities.
+- Action: Change reading preferences and switch users.
+- Expected result: Personal display choices do not change enterprise policy.
+- Test: `packages/mobile/tests/enterprise.test.tsx::reading preferences stay on this phone and are scoped to the site and account`
+- Environment: Isolated test fixtures and managed clients.
+- Known gaps: Customer sign-in policies require a deployment test.
+- Evidence: local; cd packages/mobile && pnpm test (macOS, Node 24); exit 0; 175 passed, 0 failed, 0 skipped; commit 2f4eb9db6e3f149e5b06c01d15ecc4a79e1593ae
+
+<a id="mus-spec-23-1100f"></a>
+#### MUS-SPEC-23-1100F: personal Gmail and Drive searches require a tap and clear on switching or revocation
+
+- Precondition: Two isolated Frappe sites with controlled test identities.
+- Action: Search personal mail and files, switch workspaces and revoke access.
+- Expected result: Only consented services appear, and stale search results disappear.
+- Test: `packages/mobile/tests/enterprise.test.tsx::personal Gmail and Drive searches require a tap and clear on switching or revocation`
+- Environment: Isolated test fixtures and managed clients.
+- Known gaps: Customer sign-in policies require a deployment test.
+- Evidence: local; cd packages/mobile && pnpm test (macOS, Node 24); exit 0; 175 passed, 0 failed, 0 skipped; commit 2f4eb9db6e3f149e5b06c01d15ecc4a79e1593ae
+
+<a id="mus-spec-23-1107b"></a>
+#### MUS-SPEC-23-1107B: filled documents open on completion, reopen from chat, and export only while authorised
+
+- Precondition: Two isolated Frappe sites with controlled test identities.
+- Action: Prepare a work document on phone and tablet, reopen it and revoke access before sharing.
+- Expected result: The in-app preview opens beside the conversation or as a sheet. Late exports are discarded.
+- Test: `packages/mobile/tests/enterprise.test.tsx::filled documents open on completion, reopen from chat, and export only while authorised`
+- Environment: Isolated test fixtures and managed clients.
+- Known gaps: Customer sign-in policies require a deployment test.
+- Evidence: local; cd packages/mobile && pnpm test (macOS, Node 24); exit 0; 182 passed, 0 failed, 0 skipped; commit 25a90dabf7eaa4d300039ab4e23d3aeceb9305e8
+
+<a id="mus-spec-23-1100g"></a>
+#### MUS-SPEC-23-1100G: GitHub and Autodesk Docs follow personal grants and block untrusted links
+
+- Precondition: Two isolated Frappe sites with controlled test identities.
+- Action: Change design and development sources during an active search.
+- Expected result: Only permitted repositories, folders and source URLs are opened.
+- Test: `packages/mobile/tests/enterprise.test.tsx::GitHub and Autodesk Docs follow personal grants and block untrusted links`
+- Environment: Isolated test fixtures and managed clients.
+- Known gaps: Customer sign-in policies require a deployment test.
+- Evidence: local; cd packages/mobile && pnpm test (macOS, Node 24); exit 0; 186 passed, 0 failed, 0 skipped; commit f622131d50eeb4fdde66147d9d85f6b1292faa26
+
+<a id="mus-spec-23-1110b"></a>
+#### MUS-SPEC-23-1110B: the assigned agent portrait appears on replies and private notes stay with the exact document
+
+- Precondition: Two isolated Frappe sites with controlled test identities.
+- Action: Open a reply and annotate its document as the current account.
+- Expected result: The configured identity and only the notes for this source appear.
+- Test: `packages/mobile/tests/enterprise.test.tsx::the assigned agent portrait appears on replies and private notes stay with the exact document`
+- Environment: Isolated test fixtures and managed clients.
+- Known gaps: Customer sign-in policies require a deployment test.
+- Evidence: local; cd packages/mobile && pnpm test (macOS, Node 24); exit 0; 186 passed, 0 failed, 0 skipped; commit f622131d50eeb4fdde66147d9d85f6b1292faa26
+
+<a id="mus-spec-23-1111d"></a>
+#### MUS-SPEC-23-1111D: managed inbox refreshes on return and private draft revisions export only by request
+
+- Precondition: Two isolated Frappe sites with controlled test identities.
+- Action: Open an inbox item, prepare a revision and explicitly export.
+- Expected result: Phone restores current rights and shares only requested documents.
+- Test: `packages/mobile/tests/enterprise.test.tsx::managed inbox refreshes on return and private draft revisions export only by request`
+- Environment: Isolated test fixtures and managed clients.
+- Known gaps: Customer sign-in policies require a deployment test.
+- Evidence: local; cd packages/mobile && pnpm test (macOS, Node 24); exit 0; 187 passed, 0 failed, 0 skipped; commit 8cf03cf09e797a8b6de1eef1c08b1b1b881701d4

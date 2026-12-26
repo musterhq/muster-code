@@ -1,0 +1,331 @@
+{
+  "doctype": "DocType",
+  "name": "Muster Settings",
+  "module": "Muster Enterprise",
+  "issingle": 1,
+  "fields": [
+    {
+      "fieldname": "overview_tab",
+      "fieldtype": "Tab Break",
+      "label": "Overview"
+    },
+    {
+      "fieldname": "start",
+      "fieldtype": "HTML",
+      "label": "Overview"
+    },
+    {
+      "fieldname": "access_guide",
+      "label": "How settings apply",
+      "fieldtype": "HTML"
+    },
+    {
+      "fieldname": "section_1",
+      "fieldtype": "Section Break",
+      "label": "Organisation"
+    },
+    {
+      "fieldname": "organisation_name",
+      "label": "Name employees see",
+      "fieldtype": "Data",
+      "reqd": 1
+    },
+    {
+      "fieldname": "default_industry",
+      "label": "Default Industry",
+      "fieldtype": "Data",
+      "description": "Used when the workspace and its ERP company have no industry. Leave blank for general work."
+    },
+    {
+      "fieldname": "column_1",
+      "fieldtype": "Column Break",
+      "label": ""
+    },
+    {
+      "fieldname": "enabled",
+      "label": "Allow employees to sign in",
+      "fieldtype": "Check"
+    },
+    {
+      "fieldname": "block_team",
+      "fieldtype": "Check",
+      "label": "Pause all team chats"
+    },
+    {
+      "fieldname": "block_notes",
+      "fieldtype": "Check",
+      "label": "Pause private notes"
+    },
+    {
+      "fieldname": "block_orders",
+      "fieldtype": "Check",
+      "label": "Pause purchase order access"
+    },
+    {
+      "fieldname": "records_section",
+      "fieldtype": "Section Break",
+      "label": "Records and outputs"
+    },
+    {
+      "fieldname": "allow_records",
+      "fieldtype": "Check",
+      "label": "Enable live record panels"
+    },
+    {
+      "fieldname": "allow_documents",
+      "fieldtype": "Check",
+      "label": "Enable document preparation and export"
+    },
+    {
+      "fieldname": "allow_annotations",
+      "fieldtype": "Check",
+      "label": "Allow private document notes"
+    },
+    {
+      "fieldname": "agents_tab",
+      "fieldtype": "Tab Break",
+      "label": "Agents & memory"
+    },
+    {
+      "fieldname": "section_2",
+      "fieldtype": "Section Break",
+      "label": "Agent access"
+    },
+    {
+      "fieldname": "allow_agents",
+      "label": "Enable workspace agents",
+      "fieldtype": "Check",
+      "description": "Allow approved workspaces to run agents."
+    },
+    {
+      "fieldname": "show_model",
+      "label": "Show model names",
+      "fieldtype": "Check",
+      "description": "Show the assigned model to employees. Employees cannot override it.",
+      "depends_on": "eval:doc.allow_agents"
+    },
+    {
+      "fieldname": "allow_routines",
+      "fieldtype": "Check",
+      "label": "Allow scheduled order checks"
+    },
+    {
+      "fieldname": "column_2",
+      "fieldtype": "Column Break",
+      "label": ""
+    },
+    {
+      "fieldname": "daily_limit",
+      "label": "Daily model budget",
+      "fieldtype": "Int",
+      "default": "12000",
+      "description": "Maximum daily model budget per employee per workspace. Zero disables model requests.",
+      "depends_on": "eval:doc.allow_agents"
+    },
+    {
+      "fieldname": "memory_section",
+      "label": "Shared memory",
+      "fieldtype": "Section Break"
+    },
+    {
+      "fieldname": "allow_learning",
+      "label": "Allow suggestions and independent review",
+      "fieldtype": "Check"
+    },
+    {
+      "fieldname": "memory_mode",
+      "label": "What can agents use?",
+      "fieldtype": "Select",
+      "options": "Review only\nPublish approved lessons\nPublish and recall approved lessons",
+      "default": "Review only",
+      "depends_on": "eval:doc.allow_learning"
+    },
+    {
+      "fieldname": "memory_col",
+      "label": "",
+      "fieldtype": "Column Break"
+    },
+    {
+      "fieldname": "memory_profile",
+      "label": "Hindsight destination",
+      "fieldtype": "Data",
+      "description": "Use only an approved service. Existing memory stays at its original destination.",
+      "depends_on": "eval:doc.allow_learning"
+    },
+    {
+      "fieldname": "memory_health",
+      "label": "Publication status",
+      "fieldtype": "HTML"
+    },
+    {
+      "fieldname": "connections_tab",
+      "fieldtype": "Tab Break",
+      "label": "Connections"
+    },
+    {
+      "fieldname": "sources",
+      "label": "Personal connections",
+      "fieldtype": "Section Break"
+    },
+    {
+      "fieldname": "allow_gmail",
+      "label": "Allow employees to connect their Gmail",
+      "fieldtype": "Check"
+    },
+    {
+      "fieldname": "allow_drive",
+      "label": "Allow employees to connect Google Drive",
+      "fieldtype": "Check"
+    },
+    {
+      "fieldname": "connection_col",
+      "fieldtype": "Column Break",
+      "label": ""
+    },
+    {
+      "fieldname": "allow_github",
+      "label": "Allow personal GitHub connections",
+      "fieldtype": "Check"
+    },
+    {
+      "fieldname": "allow_autodesk",
+      "label": "Allow Autodesk Docs connections",
+      "fieldtype": "Check"
+    },
+    {
+      "fieldname": "provider_help",
+      "fieldtype": "HTML",
+      "label": "Configuration"
+    },
+    {
+      "fieldname": "security_tab",
+      "fieldtype": "Tab Break",
+      "label": "Sign-in"
+    },
+    {
+      "fieldname": "allow_drafts",
+      "label": "Allow private working drafts",
+      "fieldtype": "Check"
+    },
+    {
+      "fieldname": "allow_inbox",
+      "label": "Allow workspace inbox",
+      "fieldtype": "Check"
+    },
+    {
+      "fieldname": "allow_browser",
+      "label": "Allow the managed browser",
+      "fieldtype": "Check"
+    },
+    {
+      "fieldname": "browser_hosts",
+      "label": "Allowed browser sites",
+      "fieldtype": "Small Text",
+      "description": "Enter one exact HTTPS hostname per line. The organisation and workspace must both allow it.",
+      "depends_on": "eval:doc.allow_browser"
+    },
+    {
+      "fieldname": "allow_drawings",
+      "label": "Allow attached PDF plans and 3D traces",
+      "fieldtype": "Check"
+    },
+    {
+      "fieldname": "advanced",
+      "fieldtype": "Section Break",
+      "label": "Sign-in and site details",
+      "collapsible": 1
+    },
+    {
+      "fieldname": "site_id",
+      "label": "Organisation ID",
+      "fieldtype": "Data",
+      "read_only": 1
+    },
+    {
+      "fieldname": "cli_client",
+      "fieldtype": "Link",
+      "label": "Approved frappectl OAuth client",
+      "options": "OAuth Client",
+      "description": "Optional. Approve one public, consent-based client for command-line checks."
+    },
+    {
+      "fieldname": "column_3",
+      "fieldtype": "Column Break",
+      "label": ""
+    },
+    {
+      "fieldname": "oauth_client",
+      "label": "Desktop OAuth client",
+      "fieldtype": "Link",
+      "options": "OAuth Client",
+      "read_only": 1
+    },
+    {
+      "fieldname": "mobile_client",
+      "label": "Mobile OAuth client",
+      "fieldtype": "Link",
+      "options": "OAuth Client",
+      "read_only": 1
+    }
+  ],
+  "permissions": [
+    {
+      "role": "System Manager",
+      "read": 1,
+      "write": 1,
+      "create": 1,
+      "delete": 1
+    }
+  ],
+  "modified": "2026-12-26 17:50:00.000000",
+  "field_order": [
+    "overview_tab",
+    "start",
+    "access_guide",
+    "section_1",
+    "organisation_name",
+    "default_industry",
+    "column_1",
+    "enabled",
+    "block_team",
+    "block_notes",
+    "block_orders",
+    "records_section",
+    "allow_records",
+    "allow_documents",
+    "allow_annotations",
+    "agents_tab",
+    "section_2",
+    "allow_agents",
+    "show_model",
+    "allow_routines",
+    "column_2",
+    "daily_limit",
+    "memory_section",
+    "allow_learning",
+    "memory_mode",
+    "memory_col",
+    "memory_profile",
+    "memory_health",
+    "connections_tab",
+    "sources",
+    "allow_gmail",
+    "allow_drive",
+    "connection_col",
+    "allow_github",
+    "allow_autodesk",
+    "provider_help",
+    "security_tab",
+    "allow_drafts",
+    "allow_inbox",
+    "allow_browser",
+    "browser_hosts",
+    "allow_drawings",
+    "advanced",
+    "site_id",
+    "cli_client",
+    "column_3",
+    "oauth_client",
+    "mobile_client"
+  ]
+}

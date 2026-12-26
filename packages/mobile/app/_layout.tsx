@@ -1,3 +1,4 @@
+import {EnterpriseGate} from '../src/enterprise/EnterpriseGate';
 import {useWindowDimensions} from 'react-native';
 import {useEffect,useState} from 'react';
 import * as Notifications from 'expo-notifications';
@@ -61,12 +62,16 @@ function WorkspaceNavigation({children}:{children:ReactNode}){
 }
 
 export default function Layout() {
+  return <GestureHandlerRootView style={{flex:1}}><KeyboardProvider>
+    <EnterpriseGate><PersonalLayout/></EnterpriseGate>
+  </KeyboardProvider></GestureHandlerRootView>;
+}
+
+function PersonalLayout() {
   const c = useTheme();
   // The hosted live channel follows the hosted session and the foreground, not whichever screen happens to be open.
   useEffect(()=>watchHostedLive(),[]);
   return (
-    <GestureHandlerRootView style={{flex: 1}}>
-      <KeyboardProvider>
         <ConnectionProvider>
         <WorkspaceNavigation>
           <StatusBar style={c.scheme === 'light' ? 'dark' : 'light'} />
@@ -91,7 +96,5 @@ export default function Layout() {
           <AgentAlerts/>
         </WorkspaceNavigation>
         </ConnectionProvider>
-      </KeyboardProvider>
-    </GestureHandlerRootView>
   );
 }

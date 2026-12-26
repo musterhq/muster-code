@@ -81,6 +81,27 @@ await check('a placed preview has a resize handle: the arrow keys widen and narr
   for(let i=0;i<5;i++)await press('ArrowLeft',{shiftKey:true});
   assert.equal(stack().style.width,'200px','never narrower than the minimum');
 });
+// Spec: MUS-SPEC-09-1108A (docs/spec/clauses/09-browser-and-previews.md#mus-spec-09-1108a)
+await check('resize follows the pointer without storing intermediate positions and supports cancel and precise movement',async()=>{
+  const element=handle()!;
+  element.setPointerCapture=()=>{};
+  const pointer=async(type:string,x:number)=>{
+    const event=new window.Event(type,{bubbles:true,cancelable:true});
+    Object.assign(event,{clientX:x,pointerId:3,button:0,isPrimary:true});
+    element.dispatchEvent(event);await delay(32);
+  };
+  await pointer('pointerdown',400);await pointer('pointermove',460);
+  assert.equal(stack().style.width,'260px');
+  assert.equal(JSON.parse(storage.get(KEY)!).width,200);
+  await pointer('pointercancel',460);
+  assert.equal(stack().style.width,'200px');
+  await pointer('pointerdown',400);await pointer('pointerup',492);
+  assert.equal(JSON.parse(storage.get(KEY)!).width,292);
+  await press('ArrowDown',{altKey:true});
+  assert.equal(JSON.parse(storage.get(KEY)!).y,158);
+  await press('End');assert.equal(stack().style.width,'640px');
+  await press('Home');assert.equal(stack().style.width,'200px');
+});
 // Spec: MUS-SPEC-09-1245E (docs/spec/clauses/09-browser-and-previews.md#mus-spec-09-1245e)
 await check('returning the preview to the chat forgets the kept spot',async()=>{
   ui.floatSession(undefined);

@@ -1,0 +1,378 @@
+{
+  "doctype": "DocType",
+  "name": "Muster Workspace",
+  "module": "Muster Enterprise",
+  "issingle": 0,
+  "fields": [
+    {
+      "fieldname": "work_tab",
+      "fieldtype": "Tab Break",
+      "label": "Workspace"
+    },
+    {
+      "fieldname": "section_1",
+      "fieldtype": "Section Break",
+      "label": "Workspace"
+    },
+    {
+      "fieldname": "workspace_title",
+      "label": "Workspace Title",
+      "fieldtype": "Data",
+      "reqd": 1,
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "industry",
+      "label": "Industry",
+      "fieldtype": "Data",
+      "description": "Optional override of the ERP company domain."
+    },
+    {
+      "fieldname": "column_1",
+      "fieldtype": "Column Break",
+      "label": ""
+    },
+    {
+      "fieldname": "user_group",
+      "label": "User Group",
+      "fieldtype": "Link",
+      "options": "User Group",
+      "reqd": 1,
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "enabled",
+      "label": "Enabled",
+      "fieldtype": "Check",
+      "default": "1",
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "section_2",
+      "fieldtype": "Section Break",
+      "label": "Conversations and records"
+    },
+    {
+      "fieldname": "team_messages",
+      "label": "Allow team chat",
+      "fieldtype": "Check"
+    },
+    {
+      "fieldname": "private_notes",
+      "label": "Allow private notes",
+      "fieldtype": "Check",
+      "default": "1"
+    },
+    {
+      "fieldname": "allow_orders",
+      "label": "Show purchase orders",
+      "fieldtype": "Check",
+      "description": "Requires ERPNext, a project and permission to read purchase orders."
+    },
+    {
+      "fieldname": "column_2",
+      "fieldtype": "Column Break",
+      "label": ""
+    },
+    {
+      "fieldname": "erp_company",
+      "label": "ERPNext company",
+      "fieldtype": "Data",
+      "description": "Exact company name if this workspace is linked to ERPNext."
+    },
+    {
+      "fieldname": "erp_project",
+      "label": "ERPNext project",
+      "fieldtype": "Data",
+      "description": "Exact ERPNext Project ID. Leave blank to disable order access.",
+      "depends_on": "eval:doc.allow_orders"
+    },
+    {
+      "fieldname": "records_section",
+      "fieldtype": "Section Break",
+      "label": "Records and outputs"
+    },
+    {
+      "fieldname": "allow_records",
+      "fieldtype": "Check",
+      "label": "Enable live record panels"
+    },
+    {
+      "fieldname": "record_kinds",
+      "fieldtype": "Small Text",
+      "label": "Allowed records",
+      "description": "One type per line. Add Daily brief alongside Task, Issue or Purchase Order to open follow-ups from the conversation.",
+      "depends_on": "eval:doc.allow_records"
+    },
+    {
+      "fieldname": "record_choices",
+      "fieldtype": "HTML",
+      "label": "Available records"
+    },
+    {
+      "fieldname": "allow_documents",
+      "fieldtype": "Check",
+      "label": "Allow PDF, Excel and Word exports from visible purchase orders"
+    },
+    {
+      "fieldname": "allow_annotations",
+      "fieldtype": "Check",
+      "label": "Allow private notes on drafts"
+    },
+    {
+      "fieldname": "allow_drafts",
+      "label": "Allow private working drafts",
+      "fieldtype": "Check"
+    },
+    {
+      "fieldname": "allow_inbox",
+      "label": "Allow workspace inbox",
+      "fieldtype": "Check"
+    },
+    {
+      "fieldname": "allow_browser",
+      "label": "Allow the managed browser",
+      "fieldtype": "Check"
+    },
+    {
+      "fieldname": "browser_hosts",
+      "label": "Allowed browser sites",
+      "fieldtype": "Small Text",
+      "description": "Enter one exact HTTPS hostname per line. The organisation and workspace must both allow it.",
+      "depends_on": "eval:doc.allow_browser"
+    },
+    {
+      "fieldname": "allow_drawings",
+      "label": "Allow attached PDF plans and 3D traces",
+      "fieldtype": "Check"
+    },
+    {
+      "fieldname": "agent_tab",
+      "fieldtype": "Tab Break",
+      "label": "Agent"
+    },
+    {
+      "fieldname": "agent_section",
+      "label": "Agent access",
+      "fieldtype": "Section Break"
+    },
+    {
+      "fieldname": "allow_agent",
+      "label": "Offer a private agent conversation",
+      "fieldtype": "Check"
+    },
+    {
+      "fieldname": "agent_name",
+      "label": "Agent name",
+      "fieldtype": "Data",
+      "default": "Mira",
+      "depends_on": "eval:doc.allow_agent"
+    },
+    {
+      "fieldname": "agent_avatar",
+      "fieldtype": "Select",
+      "label": "Agent icon",
+      "options": "axolotl\nbear\ncat\ndog\nfrog\nmonster\nmushroom\npanda\npenguin\nrobot\nsun\nwhale",
+      "default": "robot"
+    },
+    {
+      "fieldname": "agent_description",
+      "fieldtype": "Data",
+      "label": "What this agent helps with",
+      "description": "A short description employees will see. Keep internal instructions in the separate field."
+    },
+    {
+      "fieldname": "agent_profile",
+      "label": "Assigned model",
+      "fieldtype": "Data",
+      "description": "Approved deployment profile from this site. Leave empty for the local workspace tools.",
+      "depends_on": "eval:doc.allow_agent"
+    },
+    {
+      "fieldname": "column_3",
+      "fieldtype": "Column Break",
+      "label": ""
+    },
+    {
+      "fieldname": "daily_budget",
+      "label": "Daily model budget",
+      "fieldtype": "Int",
+      "default": "4000",
+      "description": "Daily model budget per person. The organisation ceiling always applies.",
+      "depends_on": "eval:doc.allow_agent"
+    },
+    {
+      "fieldname": "agent_instructions",
+      "label": "Working instructions",
+      "fieldtype": "Small Text",
+      "description": "Explain this team\u2019s work, vocabulary and response style. Do not enter passwords.",
+      "depends_on": "eval:doc.allow_agent"
+    },
+    {
+      "fieldname": "order_skill",
+      "label": "Allow the agent to look up visible purchase orders",
+      "fieldtype": "Check",
+      "depends_on": "eval:doc.allow_agent && doc.allow_orders"
+    },
+    {
+      "fieldname": "allow_routines",
+      "fieldtype": "Check",
+      "label": "Allow scheduled order checks"
+    },
+    {
+      "fieldname": "knowledge_tab",
+      "fieldtype": "Tab Break",
+      "label": "Shared memory"
+    },
+    {
+      "fieldname": "learning_section",
+      "label": "Shared knowledge",
+      "fieldtype": "Section Break"
+    },
+    {
+      "fieldname": "allow_learning",
+      "label": "Allow reviewed guidance",
+      "fieldtype": "Check"
+    },
+    {
+      "fieldname": "recall_lessons",
+      "label": "Use indexed, approved guidance in agent replies",
+      "fieldtype": "Check",
+      "depends_on": "eval:doc.allow_learning && doc.allow_agent"
+    },
+    {
+      "fieldname": "column_4",
+      "fieldtype": "Column Break",
+      "label": ""
+    },
+    {
+      "fieldname": "reviewer_group",
+      "label": "Reviewer Group",
+      "fieldtype": "Link",
+      "options": "User Group",
+      "description": "Reviewers must also belong to this workspace. Nobody may approve their own suggestion.",
+      "depends_on": "eval:doc.allow_learning"
+    },
+    {
+      "fieldname": "connections_tab",
+      "fieldtype": "Tab Break",
+      "label": "Connections"
+    },
+    {
+      "fieldname": "sources",
+      "label": "Personal connections",
+      "fieldtype": "Section Break"
+    },
+    {
+      "fieldname": "allow_gmail",
+      "label": "Offer Gmail search",
+      "fieldtype": "Check"
+    },
+    {
+      "fieldname": "allow_drive",
+      "label": "Offer Google Drive search",
+      "fieldtype": "Check"
+    },
+    {
+      "fieldname": "allow_github",
+      "label": "Offer GitHub issues and pull requests",
+      "fieldtype": "Check"
+    },
+    {
+      "fieldname": "github_repository",
+      "label": "GitHub repository",
+      "fieldtype": "Data",
+      "description": "Owner/repository. Each employee connects their own account.",
+      "depends_on": "eval:doc.allow_github"
+    },
+    {
+      "fieldname": "source_col",
+      "label": "",
+      "fieldtype": "Column Break"
+    },
+    {
+      "fieldname": "allow_autodesk",
+      "label": "Offer Autodesk Docs drawing search",
+      "fieldtype": "Check"
+    },
+    {
+      "fieldname": "autodesk_project",
+      "label": "Autodesk project ID",
+      "fieldtype": "Data",
+      "depends_on": "eval:doc.allow_autodesk"
+    },
+    {
+      "fieldname": "autodesk_folder",
+      "label": "Drawing folder URN",
+      "fieldtype": "Data",
+      "depends_on": "eval:doc.allow_autodesk"
+    }
+  ],
+  "permissions": [
+    {
+      "role": "System Manager",
+      "read": 1,
+      "write": 1,
+      "create": 1,
+      "delete": 1
+    }
+  ],
+  "modified": "2026-12-26 17:50:00.000000",
+  "autoname": "hash",
+  "title_field": "workspace_title",
+  "field_order": [
+    "work_tab",
+    "section_1",
+    "workspace_title",
+    "industry",
+    "column_1",
+    "user_group",
+    "enabled",
+    "section_2",
+    "team_messages",
+    "private_notes",
+    "allow_orders",
+    "column_2",
+    "erp_company",
+    "erp_project",
+    "records_section",
+    "allow_records",
+    "record_kinds",
+    "record_choices",
+    "allow_documents",
+    "allow_annotations",
+    "allow_drafts",
+    "allow_inbox",
+    "allow_browser",
+    "browser_hosts",
+    "allow_drawings",
+    "agent_tab",
+    "agent_section",
+    "allow_agent",
+    "agent_name",
+    "agent_avatar",
+    "agent_description",
+    "agent_profile",
+    "column_3",
+    "daily_budget",
+    "agent_instructions",
+    "order_skill",
+    "allow_routines",
+    "knowledge_tab",
+    "learning_section",
+    "allow_learning",
+    "recall_lessons",
+    "column_4",
+    "reviewer_group",
+    "connections_tab",
+    "sources",
+    "allow_gmail",
+    "allow_drive",
+    "allow_github",
+    "github_repository",
+    "source_col",
+    "allow_autodesk",
+    "autodesk_project",
+    "autodesk_folder"
+  ]
+}

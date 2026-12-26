@@ -1,0 +1,101 @@
+{
+  "doctype": "DocType",
+  "name": "Muster Connection",
+  "module": "Muster Enterprise",
+  "issingle": 0,
+  "fields": [
+    {
+      "fieldname": "connection_key",
+      "fieldtype": "Data",
+      "label": "Connection Key",
+      "unique": 1,
+      "reqd": 1
+    },
+    {
+      "fieldname": "employee",
+      "fieldtype": "Data",
+      "label": "Employee",
+      "reqd": 1
+    },
+    {
+      "fieldname": "workspace",
+      "fieldtype": "Link",
+      "label": "Workspace",
+      "options": "Muster Workspace",
+      "reqd": 1
+    },
+    {
+      "fieldname": "service",
+      "fieldtype": "Select",
+      "label": "Service",
+      "options": "gmail\ndrive\ngithub\nautodesk",
+      "reqd": 1
+    },
+    {
+      "fieldname": "site_id",
+      "fieldtype": "Data",
+      "label": "Site Id",
+      "reqd": 1
+    },
+    {
+      "fieldname": "client_id",
+      "fieldtype": "Data",
+      "label": "Client Id",
+      "reqd": 1
+    },
+    {
+      "fieldname": "state_hash",
+      "fieldtype": "Data",
+      "label": "State Hash",
+      "search_index": 1
+    },
+    {
+      "fieldname": "expires_at",
+      "fieldtype": "Datetime",
+      "label": "Expires At"
+    },
+    {
+      "fieldname": "code_verifier",
+      "fieldtype": "Password",
+      "label": "Code Verifier"
+    },
+    {
+      "fieldname": "refresh_token",
+      "fieldtype": "Password",
+      "label": "Refresh Token"
+    },
+    {
+      "fieldname": "connected",
+      "fieldtype": "Check",
+      "label": "Connected"
+    },
+    {
+      "fieldname": "resource_hash",
+      "fieldtype": "Data",
+      "label": "Authorized resource"
+    },
+    {
+      "fieldname": "access_token",
+      "fieldtype": "Password",
+      "label": "Access token"
+    }
+  ],
+  "permissions": [],
+  "modified": "2026-12-26 08:25:00.000000",
+  "autoname": "hash",
+  "field_order": [
+    "connection_key",
+    "employee",
+    "workspace",
+    "service",
+    "site_id",
+    "client_id",
+    "state_hash",
+    "expires_at",
+    "code_verifier",
+    "refresh_token",
+    "connected",
+    "resource_hash",
+    "access_token"
+  ]
+}

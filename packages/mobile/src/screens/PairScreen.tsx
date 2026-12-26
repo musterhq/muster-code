@@ -26,12 +26,13 @@ export interface PairScreenProps {
   scanner?: (onScan: (text: string) => void) => ReactNode;
   /** A link the app was opened with (muster://pair?…): filled in and paired at once. */
   initialLink?: string;
+  onOrganisation?(): void;
   onSignIn?(): void;
   /** The person joined a team workspace from an invitation and is signed in. */
   onJoined?(): void;
 }
 
-export function PairScreen({pairWith, store, onPaired, onDone, scanner, initialLink, onSignIn, onJoined}: PairScreenProps) {
+export function PairScreen({pairWith, store, onPaired, onDone, scanner, initialLink, onOrganisation, onSignIn, onJoined}: PairScreenProps) {
   const styles = useStyles(), colors = useTheme();
   const [text, setText] = useState(initialLink ?? '');
   const [busy, setBusy] = useState(false);
@@ -115,6 +116,7 @@ export function PairScreen({pairWith, store, onPaired, onDone, scanner, initialL
         {savedHosted ? <Pressable accessibilityRole="button" accessibilityLabel="Forget saved address" onPress={async () => { await forgetHostedWorkspace(); setSavedHosted(null); setHosted(''); }} style={styles.hostedButton}><Icon name="trash" size={18} color={colors.danger} stroke={1.8} /><Text style={styles.forget}>Forget saved address</Text></Pressable> : null}
         {hostedError ? <Text style={styles.error}>{hostedError}</Text> : null}
       </View> : null}
+      {onOrganisation && !busy && !inviteLink ? <Button label="Sign in to your organisation" kind="plain" onPress={onOrganisation} /> : null}
       {error && !checkCode ? <Text style={styles.error}>{error}</Text> : null}
       {path === 'computer' || busy ? <Text style={styles.muted}>A new phone can read your chats. To send, steer or answer from it, choose Can act for it on your computer.</Text> : null}
     </ScrollView></KeyboardFit>

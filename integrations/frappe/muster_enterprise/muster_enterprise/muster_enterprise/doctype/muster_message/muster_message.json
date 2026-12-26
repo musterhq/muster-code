@@ -1,0 +1,105 @@
+{
+  "doctype": "DocType",
+  "name": "Muster Message",
+  "module": "Muster Enterprise",
+  "issingle": 0,
+  "fields": [
+    {
+      "fieldname": "workspace",
+      "label": "Workspace",
+      "fieldtype": "Link",
+      "options": "Muster Workspace",
+      "reqd": 1,
+      "search_index": 1
+    },
+    {
+      "fieldname": "visibility",
+      "label": "Visibility",
+      "fieldtype": "Select",
+      "options": "Private\nTeam\nAgent",
+      "reqd": 1
+    },
+    {
+      "fieldname": "body",
+      "label": "Body",
+      "fieldtype": "Long Text",
+      "reqd": 1
+    },
+    {
+      "fieldname": "author",
+      "label": "Author",
+      "fieldtype": "Data"
+    },
+    {
+      "fieldname": "request_key",
+      "label": "Request Key",
+      "fieldtype": "Data",
+      "unique": 1
+    },
+    {
+      "fieldname": "units",
+      "label": "Units",
+      "fieldtype": "Int"
+    },
+    {
+      "fieldname": "sent_day",
+      "label": "Sent Day",
+      "fieldtype": "Date"
+    },
+    {
+      "fieldname": "orders_used",
+      "fieldtype": "Long Text",
+      "label": "Orders Used"
+    },
+    {
+      "fieldname": "revisions_used",
+      "fieldtype": "Long Text",
+      "label": "Revisions Used"
+    },
+    {
+      "fieldname": "document_id",
+      "fieldtype": "Long Text",
+      "label": "Document Id"
+    },
+    {
+      "fieldname": "document_title",
+      "fieldtype": "Data",
+      "label": "Document Title"
+    },
+    {
+      "fieldname": "document_format",
+      "fieldtype": "Data",
+      "label": "Document Format"
+    },
+    {
+      "fieldname": "record_type",
+      "fieldtype": "Data",
+      "label": "Record Type"
+    },
+    {
+      "fieldname": "record_id",
+      "fieldtype": "Data",
+      "label": "Record Id"
+    }
+  ],
+  "permissions": [],
+  "modified": "2026-12-26 14:30:00.000000",
+  "autoname": "hash",
+  "title_field": "workspace",
+  "field_order": [
+    "workspace",
+    "visibility",
+    "body",
+    "author",
+    "request_key",
+    "units",
+    "sent_day",
+    "orders_used",
+    "revisions_used",
+    "document_id",
+    "document_title",
+    "document_format",
+    "record_type",
+    "record_id"
+  ]
+}

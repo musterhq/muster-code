@@ -1,0 +1,51 @@
+{
+  "doctype": "DocType",
+  "name": "Muster Annotation",
+  "module": "Muster Enterprise",
+  "issingle": 0,
+  "fields": [
+    {
+      "fieldname": "workspace",
+      "fieldtype": "Link",
+      "label": "Workspace",
+      "reqd": 1,
+      "options": "Muster Workspace"
+    },
+    {
+      "fieldname": "revision_key",
+      "fieldtype": "Data",
+      "label": "Revision Key",
+      "reqd": 1,
+      "search_index": 1
+    },
+    {
+      "fieldname": "anchor",
+      "fieldtype": "Data",
+      "label": "Anchor",
+      "reqd": 1
+    },
+    {
+      "fieldname": "body",
+      "fieldtype": "Long Text",
+      "label": "Body",
+      "reqd": 1
+    },
+    {
+      "fieldname": "document_format",
+      "fieldtype": "Select",
+      "label": "Document Format",
+      "reqd": 1,
+      "options": "pdf\nxlsx\ndocx\npptx"
+    }
+  ],
+  "permissions": [],
+  "modified": "2026-12-26 16:30:00.000000",
+  "autoname": "hash",
+  "field_order": [
+    "workspace",
+    "revision_key",
+    "anchor",
+    "body",
+    "document_format"
+  ]
+}

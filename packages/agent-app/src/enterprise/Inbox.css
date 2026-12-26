@@ -1,0 +1,88 @@
+.inbox-list {
+  width: 100%;
+  max-width: 780px;
+  margin: 0 auto;
+}
+.inbox-list .empty {
+  margin: 14vh auto;
+}
+.inbox-toolbar,
+.inbox-open,
+.inbox-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.inbox-toolbar {
+  margin: 0 0 14px;
+}
+.inbox-toolbar button {
+  font-size: 13px;
+  padding: 7px 12px;
+  border-radius: 18px;
+}
+.inbox-toolbar button[aria-pressed='true'] {
+  background: var(--soft);
+}
+.inbox-toolbar button:last-child {
+  margin-left: auto;
+}
+.inbox-item {
+  border-bottom: 1px solid var(--line);
+  padding: 5px 0;
+}
+.inbox-open {
+  flex: 1;
+  text-align: left;
+  justify-content: flex-start;
+  padding: 14px 8px;
+  gap: 13px;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.inbox-open > span {
+  flex: 1;
+  min-width: 0;
+}
+.inbox-open small {
+  margin-bottom: 4px;
+}
+.inbox-description {
+  display: block;
+  font-size: 14px;
+  white-space: pre-wrap;
+  font-weight: 400;
+  margin-top: 7px;
+}
+.inbox-item > button:last-child {
+  color: var(--accent);
+}
+.inbox-open > svg {
+  color: var(--dim);
+}
+.inbox-open .agent-avatar {
+  width: 30px;
+  height: 30px;
+  flex: none;
+}
+.inbox-open .unseen {
+  font-weight: 600;
+}
+.inbox-open .seen {
+  color: var(--dim);
+}
+.inbox-open .inbox-description {
+  color: var(--dim);
+}
+.inbox-item button:last-child .lucide-circle {
+  width: 9px;
+  height: 9px;
+}
+.unread-count {
+  margin-left: auto;
+  padding: 1px 6px;
+  background: var(--wash);
+  color: var(--accent);
+  border-radius: 9px;
+  font-size: 11px;
+}

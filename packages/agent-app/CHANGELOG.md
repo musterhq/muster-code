@@ -5,6 +5,15 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+- Enterprise workspaces can prepare versioned drafts, inspect private PDF plans, trace measured 3D forms and open approved websites alongside chat. Added an employee inbox, in-app Excel quantity comparisons, Word print previews and PowerPoint exports.
+
+- Open assigned ERP records and draft documents beside a managed conversation. Follow a daily brief back to the task, review a purchase order, or prepare a delivery handover in PDF, Excel or Word. Frappe administrators can schedule private order checks.
+- Drag the live preview’s resize handle without saving each pointer movement. Press Alt or Option with the arrow keys to reposition it, or double-click the handle to reset its width.
+
+- Managed workspaces now take access, model budgets and review rules from Frappe. Employees can open assigned orders and private agent conversations and propose guidance for independent review. Mobile supports organisation sign-in and personal display preferences.
+
+- Choose personal work or sign in with your organisation on first launch. Existing users can open a separate managed window from File → Open Organisation. Frappe administrators can assign team conversations, private notes and project-specific purchase order access through user groups.
+
 - The phone app now works with projects on a shared server: ask the project's lead, read its plan, apply or dismiss it, and approve the workers' tickets, including choosing which value stands when two tickets disagree. If your phone was already signed in, sign out and in once so the server takes your approvals. A refused action now says why instead of ending the screen, and a request sent again after a lost connection reaches the lead once.
 - On Android the keyboard no longer covers the box you are typing in, and a ticket on the phone names the agent that did the work.
 - A shared server's ticket that waits for review now shows its review in the desktop app, with a button that opens that ticket in your browser to decide. A link to a ticket is kept when you have to sign in first.
