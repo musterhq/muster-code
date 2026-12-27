@@ -5,6 +5,8 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+- Enterprise Inbox opens existing task receipts without proposing duplicate work. Attached project drawings keep one working 3D control after refresh.
+
 - Managed workspaces refuse revoked, expired, other-user or other-site sign-ins, and sign-ins whose app access was removed.
 - Frappe administrators can run a reusable, rolled-back acceptance check on a disposable PostgreSQL or MariaDB site with synthetic identities.
 - The workspace browser flag now also requires the site-wide browser switch, like every other feature.

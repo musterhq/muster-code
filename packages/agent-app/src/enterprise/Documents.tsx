@@ -352,7 +352,7 @@ function PaneContents({
         )}
         {item.kind === 'record' && item.doctype !== 'Daily brief' && sheet && space.drawings && (
           <PlanModel
-            key={JSON.stringify([space.id, item.doctype, item.id])}
+            key={JSON.stringify(['plan', space.id, item.doctype, item.id])}
             workspace={space.id}
             doctype={item.doctype}
             record={item.id}
@@ -378,7 +378,7 @@ function PaneContents({
         )}
         {item.kind === 'record' && sheet && sheet.info.editor && (
           <RecordEditor
-            key={JSON.stringify([workspace, item.doctype, item.id])}
+            key={JSON.stringify(['editor', workspace, item.doctype, item.id])}
             item={item}
             workspace={workspace}
             info={sheet.info}

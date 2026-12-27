@@ -20,7 +20,11 @@ export function Inbox({
   const [rows, setRows] = useState<Item[]>([]);
   const [unread, setUnread] = useState(false);
   const [error, setError] = useState(false);
-  const [selected, setSelected] = useState('');
+  const [expandedId, setSelected] = useState('');
+  // A delivery receipt opens the existing Task. Its channel never makes it a new request.
+  const selected = rows.find(
+    (row) => row.id === expandedId && !(row.record_type === 'Task' && row.record_id),
+  )?.id;
   const [busy, setBusy] = useState(true);
   const version = useRef(0);
   async function reload(row?: Item) {
