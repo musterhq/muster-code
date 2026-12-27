@@ -18,6 +18,7 @@ Boundaries:
 | [MUS-SPEC-22-1339A](22-engineering-standards.md#mus-spec-22-1339a) | `npm test` covers both enterprise folders, and the ownership guard reports an enterprise test or DOM fixture that no runner owns. | [`enterprise tests beside their components run under npm test and the guard flags one that does not`](../../../packages/agent-app/tests/test-coverage.test.ts) |
 | [MUS-SPEC-22-1339B](22-engineering-standards.md#mus-spec-22-1339b) | Both folders run, `*_db.py` and `reconcile.py` are skipped with a reason, the counts are printed, and one failing file makes the run fail with its error shown. | [`the offline runner runs tests and tests_local, skips site and CLI files and fails on any failure`](../../../packages/agent-app/tests/enterprise-frappe-1339.test.ts) |
 | [MUS-SPEC-22-1339C](22-engineering-standards.md#mus-spec-22-1339c) | The enterprise job installs the headless Chromium, runs both enterprise folders and fails on a skipped test; the Frappe job runs the offline runner; the verify job needs and checks both. | [`CI runs the enterprise tests with a browser and the Frappe offline tests, and the merge gate waits for both`](../../../packages/agent-app/tests/enterprise-frappe-1339.test.ts) |
+| [MUS-SPEC-22-1134A](22-engineering-standards.md#mus-spec-22-1134a) | Server release tests run with PostgreSQL and a working platform sandbox, and the packaged tarball is smoke-tested. | [`server packaging provisions PostgreSQL and checks the native worker sandbox before tests`](../../../packages/agent-app/tests/release-gates.test.ts) |
 | [MUS-SPEC-22-1129A](22-engineering-standards.md#mus-spec-22-1129a) | Every app test has an owner and a separately driven fixture is never run as a standalone renderer test. | [`every app test file belongs to a runner or a documented support role`](../../../packages/agent-app/tests/test-coverage.test.ts) |
 | [MUS-SPEC-22-1050A](22-engineering-standards.md#mus-spec-22-1050a) | Require successful results on both platforms. | [`required verify rejects failed, skipped and cancelled platform jobs`](../../../packages/agent-app/tests/release-gates.test.ts) |
 | [MUS-SPEC-22-1019C](22-engineering-standards.md#mus-spec-22-1019c) | Use the same server address from a phone. | [`hosted assistant shows the same server address for phone sign-in`](../../../packages/agent-app/tests/muster-server-components.tsx) |
@@ -46,6 +47,17 @@ Boundaries:
 | [MUS-SPEC-22-876B](22-engineering-standards.md#mus-spec-22-876b) | The Linux build job and the Ubuntu 24.04 container job both call the script for their apt packages and no longer run apt-get install themselves. | [`both Linux jobs install their apt packages through the retrying script`](../../../packages/agent-app/tests/ci-apt-install.test.ts) |
 
 ### Case format
+
+<a id="mus-spec-22-1134a"></a>
+#### MUS-SPEC-22-1134A: server packaging provisions PostgreSQL and checks the native worker sandbox before tests
+
+- Precondition: A tagged commit passes all required workflows and reaches the server packaging matrix.
+- Action: Check the Linux and macOS runner setup before the server suite and package smoke check.
+- Expected result: Server release tests run with PostgreSQL and a working platform sandbox, and the packaged tarball is smoke-tested.
+- Test: `packages/agent-app/tests/release-gates.test.ts::server packaging provisions PostgreSQL and checks the native worker sandbox before tests`
+- Environment: Local Node test and CI on the proposed commit.
+- Known gaps: This test does not exercise production accounts.
+- Evidence: UNVERIFIED
 
 <a id="mus-spec-22-1129a"></a>
 #### MUS-SPEC-22-1129A: every app test file belongs to a runner or a documented support role

@@ -47,3 +47,17 @@ test('the APK gate rejects mixed architectures, failed signing and ambiguous out
  writeFileSync(join(dir,'second.apk'),arm);
  assert.notEqual(check(arm),0);
 });
+
+// Spec: MUS-SPEC-22-1134A (docs/spec/clauses/22-engineering-standards.md#mus-spec-22-1134a)
+test('server packaging provisions PostgreSQL and checks the native worker sandbox before tests', () => {
+  const workflow = readFileSync(join(root, '.github/workflows/agent-app-release.yml'), 'utf8');
+  const server = workflow.split('\n  server:\n')[1]!.split('\n  publish:\n')[0]!;
+  const verify = server.indexOf('name: Verify and build the server');
+  assert.ok(verify > 0);
+  const setup = server.slice(0, verify);
+  for (const prerequisite of ['initdb', 'pg_ctl', 'GITHUB_PATH', 'bwrap --ro-bind', 'sandbox-exec']) {
+    assert.ok(setup.includes(prerequisite), 'missing runner prerequisite: ' + prerequisite);
+  }
+  assert.match(server.slice(verify), /npx tsc --noEmit\s+npm test\s+npm run build/);
+  assert.match(server.slice(verify), /Smoke test the tarball/);
+});
