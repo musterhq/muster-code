@@ -77,7 +77,7 @@ const READ_TAIL = new Set([
 const READ_EXACT = new Set(['org.imports.pending', 'services.previews', 'search.workspace', 'insight.costs', 'insight.profile', 'insight.reflect.inbox', 'studio.skill.fromTask', 'studio.skill.templates', 'work.overlay', 'work.project.meta', 'work.outputs.state', 'work.summaries.revision', 'work.inbox.state', 'automations.templates', 'project.gov.state', 'project.gov.task', 'project.gov.summary', 'project.agent.gov.get', 'project.secrets.list', 'project.secrets.audit', 'app.snapshot', 'chat.timeline', 'chat.timelineRevision', 'workspace.watch', 'git.status', 'git.changes', 'memory.list', 'memory.search', 'memory.inspect',
   'hindsight.status', 'hindsight.recall', 'plugins.list', 'plugins.inventory', 'providers.list', 'settings.get', 'settings.projectModel.get',
   'settings.folderModel.get', 'project.handoff.latest', 'project.work', 'paperclip.watch', 'git.info', 'git.worktree.list', 'providers.cli.status',
-  'providers.secret.status', 'chat.defaults', 'project.tasks.list', 'project.decisions.list', 'project.activity.list', 'project.activity.query',
+  'providers.secret.status', 'chat.defaults', 'project.tasks.list', 'project.templates.list', 'project.decisions.list', 'project.activity.list', 'project.activity.query',
   'project.members.list', 'project.team.lead', 'project.team.settings', 'project.chats.preview', 'project.sources.list', 'project.preview', 'project.stats',
   'artifacts.canvas.list', 'artifacts.canvas.get', 'artifacts.canvas.versions',
   'artifacts.canvas.version', 'artifacts.sideChat.list', 'artifacts.read', 'goals.list', 'goals.get', 'mailbox.list', 'mailbox.get', 'stashes.list',
@@ -100,7 +100,7 @@ const READ_EXACT = new Set(['org.imports.pending', 'services.previews', 'search.
 ]);
 
 /** Writes whose last word looks like a read (a status is set, not read). */
-const WRITE_EXACT = new Set(['work.outputs.status']);
+const WRITE_EXACT = new Set(['work.outputs.status', 'project.templates.save', 'project.templates.delete']);
 
 export function classifyCommand(command: string): CommandClass | null {
   if (command.startsWith('server.')) return null; // server.* is dispatched by the server itself, never the runtime

@@ -54,3 +54,37 @@ export function comparePlans(input: { stages: number[]; challenge: boolean; slot
       : { key: 'adaptive', label: 'Adaptive team', how: `As written, with all ${all} worker slots the project allows once more workers are free.`, wallMs: adaptive * run, costUsd: cost },
   ] };
 }
+
+/**
+ * Team cost model (13-1440F): this project's measured all-in cost per accepted ticket (which already carries retries, sent-back and lost runs)
+ * scaled to a chosen number of people and tickets. Project totals only, never per person or worker; no number where the data is missing.
+ */
+export const MIN_ACCEPTED = 3;
+export interface CostOutcome { accepted: number; costPerAcceptedUsd: number | null; loadedCostPerAcceptedUsd: number | null; wastedUsd: number; pendingUsd: number; sentBackTickets: number; crashedTickets: number }
+export interface ObservedCost { key: 'spent' | 'perAccepted' | 'wasted' | 'inReview'; label: string; usd: number | null }
+export interface TeamCostModel {
+  currency: 'USD';
+  observed: ObservedCost[];
+  projected: { kind: 'projected'; tickets: number; monthlyUsd: number; budgetShare: number | null } | { kind: 'unknown'; why: string };
+  unknown: string[];
+}
+
+const n = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
+
+export function teamCostModel(input: { people: number; ticketsPerPerson: number; outcome: CostOutcome; cost: { usd: number; synthetic: boolean }; budget?: { limitUsd: number | null } }): TeamCostModel {
+  const { outcome: o, cost } = input, people = Math.max(0, Math.floor(input.people || 0)), per = Math.max(0, Math.floor(input.ticketsPerPerson || 0));
+  const observed: ObservedCost[] = [
+    { key: 'spent', label: 'Reported on this project so far', usd: cost.usd },
+    { key: 'perAccepted', label: `All spend per accepted ticket (${n(o.accepted, 'accepted ticket')})`, usd: o.loadedCostPerAcceptedUsd },
+    { key: 'wasted', label: `Sent back or lost (${o.sentBackTickets} sent back, ${o.crashedTickets} did not finish)`, usd: o.wastedUsd },
+    { key: 'inReview', label: 'Awaiting review', usd: o.pendingUsd },
+  ];
+  const unknown = ['Review time people spend is not measured, so it is not in any figure.', 'Amounts are in US dollars as workers report them; no other currency is converted.'];
+  const why = cost.synthetic ? 'Some spend came from a test worker, which has no bill, so the cost per ticket is not real.'
+    : o.accepted < MIN_ACCEPTED ? `Not enough accepted tickets yet: ${MIN_ACCEPTED - o.accepted} more accepted ticket${MIN_ACCEPTED - o.accepted === 1 ? '' : 's'} needed.`
+    : o.loadedCostPerAcceptedUsd === null ? 'Workers reported no cost for these tickets.'
+    : !people || !per ? 'Enter how many people and tickets per person a month.' : null;
+  if (why !== null) return { currency: 'USD', observed, projected: { kind: 'unknown', why }, unknown };
+  const tickets = people * per, monthlyUsd = Math.round(tickets * o.loadedCostPerAcceptedUsd! * 100) / 100, limit = input.budget?.limitUsd ?? null;
+  return { currency: 'USD', observed, projected: { kind: 'projected', tickets, monthlyUsd, budgetShare: limit && limit > 0 ? Math.round(monthlyUsd / limit * 100) / 100 : null }, unknown };
+}

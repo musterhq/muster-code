@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import type { RunControlResult } from '../../shared/domains/projects-protocol';
 import type { WorkspaceTask } from '../../shared/domains/paperclip-protocol';
 import { invoke } from '../bridge';
@@ -10,13 +10,15 @@ const newId = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.r
  * the server checks the same thing again. Cancelling asks once first, because a worker running the ticket is stopped from its next call on.
  */
 export function HostedTicketControl({ task, onChanged }: { task: WorkspaceTask; onChanged: () => void }): React.ReactElement | null {
-  const [busy, setBusy] = useState(false), [confirm, setConfirm] = useState(false), [said, setSaid] = useState(''), [error, setError] = useState('');
+  const [busy, setBusy] = useState(false), [confirm, setConfirm] = useState(false), [said, setSaid] = useState(''), [error, setError] = useState(''), pending = useRef<Partial<Record<string, string>>>({});
   const cancelled = task.status === 'cancelled', open = !cancelled && task.status !== 'in_review' && task.status !== 'done';
   if (!task.projectId || (!open && !cancelled)) return null;
   const act = async (command: 'cancel' | 'restart') => {
     setBusy(true); setError(''); setConfirm(false);
+    const requestId = pending.current[command] ??= newId();
     try {
-      const r: RunControlResult = await invoke(`project.tasks.${command}` as const, { projectId: task.projectId!, taskId: task.id, requestId: newId() });
+      const r: RunControlResult = await invoke(`project.tasks.${command}` as const, { projectId: task.projectId!, taskId: task.id, requestId });
+      delete pending.current[command];
       setSaid(command === 'cancel'
         ? r.changed ? `Cancelled.${r.inFlight ? ' A worker was running it; anything it sends now is refused.' : ''}` : 'Already cancelled.'
         : r.changed ? 'Restarted: back on the board for a worker.' : 'Already back on the board.');
