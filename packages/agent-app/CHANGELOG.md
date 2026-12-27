@@ -5,6 +5,13 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+## 0.3.22
+
+- Choose a personal workspace or sign in through your organisation’s Frappe site. Administrators choose available workspaces, tools and model limits.
+- Follow work across the project board, team conversation and private Inbox. A ticket can carry a review decision, test evidence and a link back to the originating request.
+- Enterprise deployments can use approved Frappe Flow tools under the employee’s permissions. Shared Hindsight lessons require separate review. Connecting an external service requires organisation setup and individual permission.
+- The Android companion is a debug-signed arm64 test APK for sideloading. Each user pairs their own computer or signs into their organisation. No paired workspace or personal data ships with the app.
+
 - Switch between dependency stages and a Kanban board in Enterprise projects. Tickets follow the current ERP workflow, including custom statuses.
 
 - Enterprise Inbox opens existing task receipts without proposing duplicate work. Attached project drawings keep one working 3D control after refresh.
