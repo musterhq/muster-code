@@ -28,6 +28,7 @@ const support = {
   'tests/ui-sweep-fixture.ts': 'shared fixture for ui-sweep-dom and the ui-sweep browser fixture',
   'tests/terminal-load-retry-dom.tsx': 'driven by tests/terminal-load-retry.test.ts',
   'tests/enterprise-settings-1120-dom.tsx': 'driven by tests/enterprise-settings-1120.test.ts',
+  'tests/enterprise-receipts-drawings-dom.tsx': 'driven by tests/enterprise-receipts-drawings.test.ts',
   'tests/dom-check.ts': 'assertion helper used by renderer suites',
   'tests/dom-wait.ts': 'render wait helper used by renderer suites',
   'tests/pin-device-platform.mjs': 'preloaded by npm test',

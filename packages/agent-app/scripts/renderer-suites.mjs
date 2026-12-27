@@ -82,6 +82,8 @@ export const excluded = {
   'virtual-file-source.browser': 'needs real Chrome layout (scroll and row heights): built and run by tests/run-virtual-file-source.mjs, not by the linkedom renderer suites',
   'device-noun-dom-body': 'shared body imported by the device-noun-dom-win32 and device-noun-dom-linux entry files; it cannot run on its own',
   'model-viewer-dom': 'bundles the Draco decoder wasm inline, so it is built and run by tests/run-model-viewer-dom.mjs',
+  'enterprise-settings-1120-dom': 'built and run by tests/enterprise-settings-1120.test.ts under npm test',
+  'enterprise-receipts-drawings-dom': 'built and run by tests/enterprise-receipts-drawings.test.ts under npm test',
   'terminal-load-retry-dom': 'built and run by tests/terminal-load-retry.test.ts, which the node test job already runs',
 };
 

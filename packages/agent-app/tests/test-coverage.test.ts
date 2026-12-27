@@ -9,6 +9,7 @@ const root = resolve(import.meta.dirname, '..');
 const guard = join(root, 'scripts/check-test-coverage.mjs');
 const check = (cwd: string) => spawnSync(process.execPath, [guard, cwd], {encoding: 'utf8'});
 
+// Spec: MUS-SPEC-22-1129A (docs/spec/clauses/22-engineering-standards.md#mus-spec-22-1129a)
 test('every app test file belongs to a runner or a documented support role', () => {
   const result = check(root);
   assert.equal(result.status, 0, result.stdout + result.stderr);
