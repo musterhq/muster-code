@@ -16,6 +16,8 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-12-1143A](12-projects-orgs-and-tasks.md#mus-spec-12-1143a) | Give eligible workers scoped access on a single turn and keep reviewers read-only. | [`workspace consent applies only to the intended team turn and eligible workers`](../../../packages/agent-app/tests/group-delegation.test.ts) |
+| [MUS-SPEC-12-1143B](12-projects-orgs-and-tasks.md#mus-spec-12-1143b) | Return to discussion after one request. | [`the team edit choice clears after one send`](../../../packages/agent-app/tests/composer-s3a-components.tsx) |
 | [MUS-SPEC-12-1141A](12-projects-orgs-and-tasks.md#mus-spec-12-1141a) | Find a specific role in a narrow window without clipping the action. | [`find a long agent name by role without overflowing the delegation sheet`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
 | [MUS-SPEC-12-1140C](12-projects-orgs-and-tasks.md#mus-spec-12-1140c) | Two ready agent tasks get independent checkouts. No human ticket starts. | [`automatic project work uses a separate checkout for each agent ticket`](../../../packages/agent-app/tests/project-dispatch.test.ts) |
 | [MUS-SPEC-12-1140A](12-projects-orgs-and-tasks.md#mus-spec-12-1140a) | Keep the full brief through automatic routing and replay. | [`a long project brief reaches the lead intact and delegates once`](../../../packages/agent-app/tests/group-delegation.test.ts) |
@@ -1662,3 +1664,25 @@ Boundaries:
 - Environment: Local agent service, scripted provider and real Git.
 - Known gaps: Remote computers are separate.
 - Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/group-*.test.ts tests/project-{dispatch,scheduler,team,team-avatar,team-policy,delegation-feedback}.test.ts tests/hierarchy-delegation.test.ts tests/paperclip-import.test.ts tests/team-review-loop.test.ts tests/finance-delegation.test.ts tests/e2e-fixes.test.ts; exit 0; 124 passed, 0 failed, 0 skipped; commit 340457aca915f2590f2f09b2c2d7f3df1ac33200
+
+<a id="mus-spec-12-1143a"></a>
+#### MUS-SPEC-12-1143A: Explicit work in a project conversation
+
+- Precondition: A read-only lead manages a writer and a read-only reviewer. The project and conversation allow workspace access.
+- Action: Authorize edits for one message. Replay that request under another mode, then send a plain message.
+- Expected result: Only the writer gets a writable checkout. Review and summary stay read-only. A replay cannot change authority. Ordinary chat stays read-only.
+- Test: `packages/agent-app/tests/group-delegation.test.ts::workspace consent applies only to the intended team turn and eligible workers`
+- Environment: Real local Git and SQLite with a scripted model.
+- Known gaps: No external accounts.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1143b"></a>
+#### MUS-SPEC-12-1143B: Consent clears after sending
+
+- Precondition: The employee has a workspace-enabled project conversation with a lead.
+- Action: Choose Allow edits and send a message. Send a second message normally.
+- Expected result: Only the first request authorizes eligible workers to edit files.
+- Test: `packages/agent-app/tests/composer-s3a-components.tsx::the team edit choice clears after one send`
+- Environment: Local renderer workflow.
+- Known gaps: No external provider.
+- Evidence: UNVERIFIED

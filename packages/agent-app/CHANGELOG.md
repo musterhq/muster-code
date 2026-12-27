@@ -5,6 +5,8 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+- Choose Allow edits for a single project-room message. Eligible teammates can work on files within their access limits. The next message returns to read-only discussion.
+
 - Find teammates by name or role when assigning work. Long briefs fold away, and automatic projects explain when a task will start.
 - Keep automatically assigned coding tasks in separate worktrees for named agents in Git projects.
 

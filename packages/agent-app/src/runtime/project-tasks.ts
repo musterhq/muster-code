@@ -115,13 +115,15 @@ export class ProjectTaskStore {
    const rows=this.db.prepare("SELECT t.id FROM team_queue q JOIN tasks t ON t.id=q.task_id AND t.revision=q.revision WHERE q.project_id=? AND t.status='todo'").all(projectId);
    return new Set(rows.map(r=>String(r.id)));
  }
- groupMessage(projectId:string,chatId:string,requestId:string,text:string,agents:{id:string;name:string}[],automatic=false){
+ groupMessage(projectId:string,chatId:string,requestId:string,text:string,agents:{id:string;name:string}[],automatic=false,allowEdits=false){
    return this.tx(()=>{
      // Only collapse spacing in simple prose. Quoted values, code and multi-line
      // instructions are byte-sensitive. Keep original recipient ordering for replay.
      const plain=/^[a-zA-Z .,!?]+$/.test(text);
      const content=plain?text.trim().replace(/ +/g,' '):text;
-     const fingerprint=createHash('sha256').update(JSON.stringify([content,automatic?null:agents.map(a=>a.id)])).digest('hex');
+     // Preserve old read-only request IDs. Signed-in user intent follows the
+     // assignment family, never a string inside an agent's reply.
+     const fingerprint=(allowEdits?'work:':'')+createHash('sha256').update(JSON.stringify([content,automatic?null:agents.map(a=>a.id)])).digest('hex');
      const alias=this.db.prepare('SELECT fingerprint,tasks FROM group_aliases WHERE project_id=? AND chat_id=? AND request_id=?').get(projectId,chatId,requestId);
      if(alias){if(alias.fingerprint!==fingerprint)throw Error('Message already sent with different recipients or text.');return {tasks:JSON.parse(String(alias.tasks)) as string[],fresh:false};}
      const prior=this.db.prepare('SELECT task_id,fingerprint FROM group_assignments g WHERE project_id=? AND chat_id=? AND request_id=? AND NOT EXISTS (SELECT 1 FROM group_steps s WHERE s.task_id=g.task_id AND s.parent_id IS NOT NULL) ORDER BY rowid').all(projectId,chatId,requestId);
@@ -139,7 +141,7 @@ export class ProjectTaskStore {
      const tasks=agents.map(agent=>{
        const task=this.insertTask({projectId,title:agent.name.slice(0,80)+' · '+text.slice(0,360),
          acceptance:'Reply as '+agent.name+' to this project group message. Give your own findings with evidence. Do not speak for other agents.\n'+text,
-         dependencies:[],owner:{kind:'agent',id:agent.id},permissionMode:'read-only'},'user',MAX_GROUP_MESSAGE+500);
+         dependencies:[],owner:{kind:'agent',id:agent.id},permissionMode:allowEdits?'workspace':'read-only'},'user',MAX_GROUP_MESSAGE+500);
        this.db.prepare('INSERT INTO group_assignments(project_id,chat_id,request_id,task_id,member_id,name,fingerprint) VALUES(?,?,?,?,?,?,?)').run(projectId,chatId,requestId,task.id,agent.id,agent.name,fingerprint);
        this.db.prepare('INSERT INTO group_steps(task_id,project_id) VALUES(?,?)').run(task.id,projectId);
        this.db.prepare('INSERT INTO team_queue VALUES(?,?,?)').run(projectId,task.id,task.revision);
@@ -155,8 +157,9 @@ export class ProjectTaskStore {
    return rows.map(row=>this.fresh(String(row.id)));
  }
  groupRecipient(task:ProjectTask){
-   const r=this.db.prepare('SELECT chat_id,member_id,name,request_id FROM group_assignments WHERE task_id=? AND project_id=? AND delivered=0').get(task.id,task.projectId);
-   if(r&&task.owner.kind==='agent'&&r.member_id===task.owner.id)return {chatId:String(r.chat_id),memberId:String(r.member_id),name:String(r.name),requestId:String(r.request_id)};
+   const r=this.db.prepare('SELECT chat_id,member_id,name,request_id,fingerprint FROM group_assignments WHERE task_id=? AND project_id=? AND delivered=0').get(task.id,task.projectId);
+   if(r&&task.owner.kind==='agent'&&r.member_id===task.owner.id)return {chatId:String(r.chat_id),memberId:String(r.member_id),name:String(r.name),requestId:String(r.request_id),
+     ...(String(r.fingerprint).startsWith('work:')?{allowEdits:true}:{})};
  }
  groupStage(taskId:string){return this.db.prepare('SELECT stage FROM group_steps WHERE task_id=?').get(taskId)?.stage;}
  groupPrompt(task:ProjectTask,members:ProjectMember[],policy:Capabilities){return groupPrompt(this.db,task,members,policy);}

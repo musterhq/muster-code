@@ -43,11 +43,14 @@ let terminals:any[]=[{id:'t1',chatId:'chat',title:'zsh',cwd:'/w',shell:'zsh',own
 const calls:{command:string;input:any}[]=[],listeners=new Set<(event:any)=>void>();
 const privateAnswer='  synthetic answer  ';
 let submittedPrivately=0, leaked=false, rejectedOnce=false;
-const snapshot=()=>({chats:[chat],folders:[{id:'folder',name:'Workspace',path:'/workspace'}],projects:[],version:1,activeChatId:'chat'});
+let teamEnabled=false;
+const snapshot=()=>({chats:[chat],folders:[{id:'folder',name:'Workspace',path:'/workspace'}],projects:teamEnabled?[{id:'project-one',name:'Team',goal:'',folderIds:['folder'],primaryFolderId:'folder'}]:[],version:1,activeChatId:'chat'});
 const emit=()=>{for(const listener of listeners)listener({type:'snapshot',snapshot:snapshot()});};
 const plugin={id:'/cache/c/linear/1.0.0',name:'linear',version:'1.0.0',provenance:'c',path:'/cache/c/linear/1.0.0',skills:[],mcpServers:[{name:'linear-mcp',transport:'remote'}],apps:[{name:'Linear',id:'linear-app',required:false,category:'Productivity'}],readError:null,displayName:'Linear',defaultPrompts:['Triage my open issues'],
   icon:{kind:'image',dataUrl:'data:image/svg+xml;base64,TElHSFQ=',monochrome:true,darkDataUrl:'data:image/svg+xml;base64,REFSSw=='}};
 (window as any).muster={subscribe(listener:any){listeners.add(listener);return()=>listeners.delete(listener);},async invoke(command:string,input:any){
+  if(command==='project.team.lead'&&teamEnabled)return {group:true,lead:{id:'lead',name:'Morgan'}};
+  if(command==='project.team.message'&&teamEnabled){calls.push({command,input});return {tasks:['task-one']};}
   if(command==='project.secrets.save'){calls.push({command,input:{name:input.name,projectId:input.projectId}});return {name:input.name};}
   if(command==='project.secrets.list')return {secureStorage:true,secrets:[],proposals:[]};
   if(command==='question.respond'&&input.id==='q-private'){
@@ -397,5 +400,18 @@ assert.equal(chat.permissionMode,'full');
 assert.deepEqual(JSON.parse(memory.get('muster.fullAccess.skipConfirm')!),['folder']);
 setFullAccessSkip('folder',false);
 
+// Spec: MUS-SPEC-12-1143B (docs/spec/clauses/12-projects-orgs-and-tasks.md#mus-spec-12-1143b)
+await check('the team edit choice clears after one send',async()=>{
+  teamEnabled=true;chat={...chat,id:'room',queue:[],projectId:'project-one',mode:'agent',status:'idle',permissionMode:'workspace'};emit();
+  store.setComposerDraft('room','Draft an operator guide');generation++;await render();await delay(80);
+  const mode=()=>document.querySelector<HTMLButtonElement>('.group-turn-mode')!;
+  assert.equal(mode().getAttribute('aria-pressed'),'false');
+  assert.equal(mode().disabled,false,'available in an editable project room');mode().click();await delay(30);assert.equal(mode().getAttribute('aria-pressed'),'true');
+  (byTest('composer-primary') as HTMLButtonElement).click();await delay(70);
+  assert.equal(calls.filter(c=>c.command==='project.team.message').at(-1)?.input.allowEdits,true);
+  assert.equal(mode().getAttribute('aria-pressed'),'false');
+  await type(input(),'Check a fact');(byTest('composer-primary') as HTMLButtonElement).click();await delay(70);
+  assert.equal(calls.filter(c=>c.command==='project.team.message').at(-1)?.input.allowEdits,undefined);
+});
 assert.equal(errors.length,0,String(errors[0]??''));root.unmount();await delay(15);
 console.log('S3-A composer checks passed: pending-question panel (1–9 auto-advance, Previous/Next/Submit, typed custom answer, timeline defers), Terminals pill, /status, /mcp, /init, /review, Connectors & MCP chips, plugin defaultPrompt hint + Tab, themed plugin logos, ⌘⇧Enter first queued, queued Undo, queueing toggle, Full access Don’t ask again + Ask again.');

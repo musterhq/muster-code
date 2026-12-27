@@ -224,3 +224,30 @@ test('a long project brief reaches the lead intact and delegates once',async t=>
  await assert.rejects(h.s.invoke('project.team.message',{...msg,memberIds:[lead.id],requestId:'too-big',text:'X'.repeat(32769)}),/32,768/);
  assert.equal((await h.work()).tasks.items.length,count);
 });
+
+// Spec: MUS-SPEC-12-1143A (docs/spec/clauses/12-projects-orgs-and-tasks.md#mus-spec-12-1143a)
+test('workspace consent applies only to the intended team turn and eligible workers',async t=>{
+ const h=await wave2(t),projectId=h.project.id;
+ const lead=await h.member('Lead',{maxPermission:'read-only'});
+ await h.s.invoke('project.agent.gov.set',{projectId,memberId:lead.id,capabilities:{canAssign:true}});
+ const writer=await h.member('Writer',{reportsTo:lead.id,folderIds:[h.folder.id],maxPermission:'workspace'});
+ await h.member('Review',{reportsTo:lead.id,maxPermission:'read-only'});
+ const {id}=await h.s.invoke('chat.create',{projectId,folderId:h.folder.id});
+ await h.s.invoke('chat.setPermissionMode',{id,permissionMode:'workspace'});
+ h.sayWhen(/./,({prompt})=>prompt.includes('Project task: Lead ·')?'@Writer: Prepare notes.\n@Review: Read the acceptance cases.':'Ready for review.');
+ const request={projectId,chatId:id,text:'Prepare a release note',memberIds:[],requestId:'work-turn',allowEdits:true};
+ const first=await h.s.invoke('project.team.message',request);
+ assert.deepEqual(await h.s.invoke('project.team.message',request),first);
+ await until(async()=> (await h.s.invoke('chat.timeline',{id})).items.some(e=>e.data?.groupStage==='summary'),'team report');
+ const writable=h.calls.filter(c=>c.permission!=='read-only');
+ assert.equal(writable.length,1);
+ assert.equal(writable[0]!.permission,'workspace');
+ assert.match(writable[0]!.prompt,/Project task: Writer/);
+ assert.notEqual(writable[0]!.cwd,h.calls[0]!.cwd);
+ await assert.rejects(h.s.invoke('project.team.message',{...request,allowEdits:false}),/already sent/);
+ const next=await h.s.invoke('project.team.message',{projectId,chatId:id,text:'Comment only',memberIds:[writer.id],requestId:'discuss'});
+ await h.settled(next.tasks[0]!);
+ assert.equal(h.calls.at(-1)!.permission,'read-only');
+ await h.s.invoke('chat.setPermissionMode',{id,permissionMode:'read-only'});
+ await assert.rejects(h.s.invoke('project.team.message',{...request,requestId:'revoked'}),/workspace access/i);
+});

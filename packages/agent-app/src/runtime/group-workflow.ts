@@ -29,7 +29,8 @@ export function groupPrompt(db:DatabaseSync,task:ProjectTask,members:ProjectMemb
  const step=db.prepare('SELECT summary_for FROM group_steps WHERE task_id=?').get(task.id);
  if(step?.summary_for)return REPLY_IN_FINAL_MESSAGE+'\nWrite the final report in your own voice. Never dispatch more work from a report.';
  const eligible=reports(members,task.owner.id,policy);
- return REPLY_IN_FINAL_MESSAGE+(eligible.length?'\n'+groupInstructions(eligible)+' Delegate independent parts to separate teammates. When their work returns, you will review it. If blocked, explain what you need.':'');
+ const work=task.permissionMode==='workspace'?'\nThe person requested work for this turn. Follow your actual access. Make the requested changes only if permitted. Otherwise coordinate through eligible teammates. Report what was done and how to verify it.':'';
+ return REPLY_IN_FINAL_MESSAGE+work+(eligible.length?'\n'+groupInstructions(eligible)+' Delegate independent parts to separate teammates. When their work returns, you will review it. If blocked, explain what you need.':'');
 }
 
 /** Called inside the task-store transaction. Completion and the next queue entries commit together. */
@@ -53,7 +54,7 @@ export function settleGroup(db:DatabaseSync,store:ProjectTaskStore,task:ProjectT
  if(here.stage&&failed){const outcome=redactSecrets(raw).trim()||'The delegated run did not complete.';finish(task.id,'blocked',outcome,'The manager run failed before completing its delegation.');report(task.id,outcome,true);return info(step(task.id)!);}
  function enqueue(member:ProjectMember,parent:string,title:string,acceptance:string,next?:string,summaryFor?:string){
    const child=store.createTask({projectId,title:title.slice(0,500),acceptance:acceptance.slice(0,4000),dependencies:[],parentId:parent,
-     owner:{kind:'agent',id:member.id},permissionMode:'read-only'},'agent');
+     owner:{kind:'agent',id:member.id},permissionMode:target.allowEdits&&!summaryFor?'workspace':'read-only'},'agent');
    db.prepare('INSERT INTO group_assignments(project_id,chat_id,request_id,task_id,member_id,name,fingerprint) VALUES(?,?,?,?,?,?,?)')
      .run(projectId,target.chatId,target.requestId,child.id,member.id,member.name,bindings[0]!.fingerprint);
    db.prepare('INSERT INTO group_steps(task_id,project_id,parent_id,next_id,summary_for) VALUES(?,?,?,?,?)')

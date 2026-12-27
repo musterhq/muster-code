@@ -427,6 +427,13 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
     return ack;
   }
 
+  function roomAllowsWork(projectId:string,chatId:string){
+    const room=ctx.store.chat(chatId);
+    return room?.projectId===projectId && !room.archived && !room.assistant && room.mode==='agent' &&
+      room.folderId===toDetails(row(projectId)).primaryFolderId &&
+      (room.permissionMode==='workspace'||room.permissionMode==='full') && open().tasks.schedule(projectId).permissionMode!=='read-only';
+  }
+
   // ── Dispatch ──────────────────────────────────────────────────────────────
   let fences: ReturnType<typeof deliveryFence> | undefined;
   const taskPrompt = (t: ProjectTask) => `Project task: ${t.title}\nTask ID: ${t.id}\nAcceptance criteria:\n${t.acceptance || '(not specified)'}\n\nWork only within the selected Project folder. Implement the task, report concrete changes and relevant verification, and do not claim the task is verified. Work autonomously and do the next obvious step without asking; stop to ask only before a destructive or irreversible action, or when a choice is genuinely ambiguous. End with a short summary of what you did and what is left, not a question.`;
@@ -461,6 +468,12 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
     const task = store.assertCanStartTask({ projectId, id: taskId, revision: rev });
     const blocked = await gov.preflight(task);
     if (blocked) throw new Error(blocked);
+    const group=store.groupRecipient(task);
+    const checkRoom=()=>{
+      if(group?.allowEdits&&!roomAllowsWork(projectId,group.chatId))
+        throw new Error('This conversation no longer allows workspace access.');
+    };
+    checkRoom();
     const previous = task.runChatId ? ctx.store.chat(task.runChatId) : undefined;
     if (previous && (ACTIVE.has(previous.status) || previous.recovery?.kind === 'recovery-needed')) throw new Error('The prior agent attempt may still be active. Open its linked chat and resolve it before running this task again.');
     const target = folderId ?? (await lazyFolder?.()) ?? (previous?.folderId && project.folderIds.includes(previous.folderId) ? previous.folderId : project.primaryFolderId);
@@ -521,6 +534,7 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
     const check = () => {
       if (disposed) throw Error('Worker stopped.');
       if (claim) store.checkLease(taskId,claim);
+      checkRoom();
       const current = store.getTask(taskId), schedule = store.schedule(projectId);
       if (current?.state !== 'running' || current.runChatId !== chat.id || current.revision !== rev+1 ||
           schedule.paused || store.isSuspended(projectId) || row(projectId).archived) throw Error('Worker paused or ticket changed.');
@@ -916,8 +930,10 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
             throw Error(`${agent.name}’s model is not available here (${agent.runner.providerId}). Change ${agent.name}’s model in Project team, or choose another ${automatic?'lead':'agent'}.`);
           return {id:memberId,name:agent.name};
         });
-        const result=open().tasks.groupMessage(projectId,chatId,requestId,message,agents,automatic);
-        if(result.fresh)appendGroup(chatId,'user',message,{groupRequestId:requestId,groupTasks:result.tasks});
+        const allowEdits=input.allowEdits===true;
+        if(allowEdits&&!roomAllowsWork(projectId,chatId))throw Error('Choose Workspace access in this conversation and enable it in project settings before allowing edits.');
+        const result=open().tasks.groupMessage(projectId,chatId,requestId,message,agents,automatic,allowEdits);
+        if(result.fresh)appendGroup(chatId,'user',message,{groupRequestId:requestId,groupTasks:result.tasks,...(allowEdits?{groupAccess:'workspace'}:{})});
         changed(projectId,result.tasks[0]);
         return {tasks:result.tasks};
       },
