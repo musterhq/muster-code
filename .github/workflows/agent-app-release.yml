@@ -506,6 +506,38 @@ jobs:
       - name: Build the agent runtime and renderer
         working-directory: packages/agent-app
         run: npm ci --no-audit --no-fund && npm run build
+      - name: Prepare server integration tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            # Match the isolated Ubuntu VM used by the server CI job.
+            command -v bwrap >/dev/null || { sudo apt-get update -q && sudo apt-get install -yq bubblewrap; }
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+            bwrap --ro-bind / / --unshare-all /usr/bin/true
+            bin="$(ls -d /usr/lib/postgresql/*/bin | sort -V | tail -1)"
+            echo "MUSTER_TEST_SANDBOX=1" >> "$GITHUB_ENV"
+          elif [[ "$RUNNER_OS" == macOS ]]; then
+            /usr/bin/sandbox-exec -p '(version 1) (deny default) (allow process*) (allow file-read*) (allow sysctl-read)' /usr/bin/true
+            if command -v initdb >/dev/null; then
+              bin="$(dirname "$(command -v initdb)")"
+            else
+              bin=""
+              for dir in "$(brew --prefix)"/opt/postgresql*/bin; do
+                if [[ -x "$dir/initdb" ]]; then bin="$dir"; break; fi
+              done
+              if [[ -z "$bin" ]]; then
+                HOMEBREW_NO_AUTO_UPDATE=1 brew install postgresql@16
+                bin="$(brew --prefix postgresql@16)/bin"
+              fi
+            fi
+          else
+            echo "::error::Unexpected server runner $RUNNER_OS"
+            exit 1
+          fi
+          "$bin/initdb" --version
+          "$bin/pg_ctl" --version
+          echo "$bin" >> "$GITHUB_PATH"
       - name: Verify and build the server
         working-directory: packages/server
         run: |
