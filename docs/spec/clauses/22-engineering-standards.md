@@ -15,6 +15,7 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-22-1134B](22-engineering-standards.md#mus-spec-22-1134b) | Each server runtime must match the requested operating system and CPU before packaging and after extraction. | [`the release matrix verifies Intel and Apple silicon server runtimes before and after packaging`](../../../packages/agent-app/tests/release-gates.test.ts) |
 | [MUS-SPEC-22-1134A](22-engineering-standards.md#mus-spec-22-1134a) | Server release tests run with PostgreSQL and a working platform sandbox, and the packaged tarball is smoke-tested. | [`server packaging provisions PostgreSQL and checks the native worker sandbox before tests`](../../../packages/agent-app/tests/release-gates.test.ts) |
 | [MUS-SPEC-22-1129A](22-engineering-standards.md#mus-spec-22-1129a) | Every app test has an owner and a separately driven fixture is never run as a standalone renderer test. | [`every app test file belongs to a runner or a documented support role`](../../../packages/agent-app/tests/test-coverage.test.ts) |
 | [MUS-SPEC-22-1050A](22-engineering-standards.md#mus-spec-22-1050a) | Require successful results on both platforms. | [`required verify rejects failed, skipped and cancelled platform jobs`](../../../packages/agent-app/tests/release-gates.test.ts) |
@@ -44,6 +45,17 @@ Boundaries:
 | [MUS-SPEC-22-876B](22-engineering-standards.md#mus-spec-22-876b) | The Linux build job and the Ubuntu 24.04 container job both call the script for their apt packages and no longer run apt-get install themselves. | [`both Linux jobs install their apt packages through the retrying script`](../../../packages/agent-app/tests/ci-apt-install.test.ts) |
 
 ### Case format
+
+<a id="mus-spec-22-1134b"></a>
+#### MUS-SPEC-22-1134B: the release matrix verifies Intel and Apple silicon server runtimes before and after packaging
+
+- Precondition: The release uses separate Mac server runtimes for x64 and arm64.
+- Action: Inspect runtime selection, the build check and the startup check inside the extracted server package.
+- Expected result: Each server runtime must match the requested operating system and CPU before packaging and after extraction.
+- Test: `packages/agent-app/tests/release-gates.test.ts::the release matrix verifies Intel and Apple silicon server runtimes before and after packaging`
+- Environment: Local Node test and CI on the proposed commit.
+- Known gaps: This test does not exercise production accounts.
+- Evidence: UNVERIFIED
 
 <a id="mus-spec-22-1134a"></a>
 #### MUS-SPEC-22-1134A: server packaging provisions PostgreSQL and checks the native worker sandbox before tests

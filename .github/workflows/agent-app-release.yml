@@ -475,7 +475,9 @@ jobs:
         include:
           - runner: macos-15
             platform: darwin-arm64
-          - runner: macos-15-intel
+          # Test and ship the real Intel Node runtime on a hosted Apple silicon Mac.
+          # PostgreSQL runs natively on the host, independent of the server process architecture.
+          - runner: macos-15
             platform: darwin-x64
           - runner: ubuntu-24.04
             platform: linux-x64
@@ -493,10 +495,17 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version-file: packages/agent-app/.nvmrc
+          architecture: ${{ matrix.platform == 'darwin-arm64' && 'arm64' || 'x64' }}
           cache: npm
           cache-dependency-path: |
             packages/agent-app/package-lock.json
             packages/server/package-lock.json
+      - name: Verify server runtime architecture
+        env:
+          EXPECTED: ${{ matrix.platform }}
+        run: |
+          actual="$(node -p "process.platform + '-' + process.arch")"
+          [[ "$actual" == "$EXPECTED" ]] || { echo "::error::Expected $EXPECTED, got $actual"; exit 1; }
       - name: Check versions
         run: |
           APP="$(node -p "require('./packages/agent-app/package.json').version")"
@@ -553,6 +562,8 @@ jobs:
         run: |
           DIR="$RUNNER_TEMP/smoke" && mkdir -p "$DIR" && tar -xf release-dist/muster-server-*-${{ matrix.platform }}.tar.xz -C "$DIR"
           BIN="$(echo "$DIR"/muster-server-*/bin/muster-server)"
+          NODE="$(dirname "$BIN")/node"
+          test "$("$NODE" -p "process.platform + '-' + process.arch")" = "${{ matrix.platform }}"
           "$BIN" --version
           echo 'smoke-test-password-1' | "$BIN" init --data-dir "$DIR/data" --username smoke --port 17999 --password-stdin
           "$BIN" doctor --data-dir "$DIR/data"
