@@ -5,6 +5,8 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+- Switch between dependency stages and a Kanban board in Enterprise projects. Tickets follow the current ERP workflow, including custom statuses.
+
 - Enterprise Inbox opens existing task receipts without proposing duplicate work. Attached project drawings keep one working 3D control after refresh.
 
 - Managed workspaces refuse revoked, expired, other-user or other-site sign-ins, and sign-ins whose app access was removed.

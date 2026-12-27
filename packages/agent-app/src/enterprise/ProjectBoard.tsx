@@ -27,8 +27,15 @@ export function ProjectBoard({ rows, busy, team, agent, change, open, follow }: 
 }) {
   const [project, ...tasks] = rows;
   const items = tasks.map((task) => ({ id: task.id, dependencies: list(task.dependencies), task }));
+  const [layout, setLayout] = React.useState<'Stages' | 'Kanban'>('Stages');
+  const kanban = layout === 'Kanban' && !project.focus;
   const levels = stagesOf(items);
   const stages = [...new Set(levels.values())].sort((a, b) => a - b);
+  const statuses = new Set(tasks.map((task) => task.status || 'Unspecified'));
+  const lanes = ['Open', 'Working', ...[...statuses].filter((s) => !['Open', 'Working', 'Completed'].includes(s)), 'Completed'];
+  const groups = kanban
+    ? lanes.map((name) => ({ name, cards: items.filter(({ task }) => (task.status || 'Unspecified') === name) }))
+    : stages.map((level) => ({ name: `Stage ${level}`, cards: items.filter(({ id }) => levels.get(id) === level) }));
   const done = tasks.filter((task) => task.status === 'Completed').length;
   return <section className="managed-board hw-board" aria-label="Tickets">
     <div className="project-overview">
@@ -38,6 +45,11 @@ export function ProjectBoard({ rows, busy, team, agent, change, open, follow }: 
         <p>{tasks.length ? `${done} of ${tasks.length} tasks completed` : 'No visible tasks yet.'}</p>
       </div>
       <div className="project-actions">
+        {!project.focus && <div className="board-layout" role="group" aria-label="Group tickets">
+          {(['Stages', 'Kanban'] as const).map((name) => (
+            <button key={name} type="button" aria-pressed={layout === name} onClick={() => setLayout(name)}>{name}</button>
+          ))}
+        </div>}
         {team && <button disabled={busy} onClick={team}>Team chat</button>}
         {agent && <button disabled={busy} onClick={agent}>New private chat</button>}
       </div>
@@ -49,12 +61,14 @@ export function ProjectBoard({ rows, busy, team, agent, change, open, follow }: 
       {!project.focus && Number(project.start) >= 100 && <button disabled={busy} onClick={() => open({ start: String(Number(project.start) - 100) })}>Previous 100</button>}
       {!project.focus && project.next && <button disabled={busy} onClick={() => open({ start: project.next })}>Next 100</button>}
     </div>}
-    {stages.map((level) => <section key={level} className="hw-stage">
-      <h3>Stage {level}</h3>
+    <div className={kanban ? 'board-lanes' : 'board-stages'}>
+    {groups.map(({ name, cards }) => <section key={name} className="hw-stage" data-lane={kanban ? name : undefined}>
+      <h3>{name}{kanban && <span>{cards.length}</span>}</h3>
+      {kanban && !cards.length && <p className="lane-empty">No tasks</p>}
       <ul className="hw-tickets">
-        {items.filter(({ id }) => levels.get(id) === level).map(({ id, dependencies, task }) => (
+        {cards.map(({ id, dependencies, task }) => (
           <BoardTicket key={id} state={task.status} title={task.title} code={id} owner={task.owner}
-            status={<span className="ticket-status">{task.status}</span>}>
+            status={kanban ? null : <span className="ticket-status">{task.status}</span>}>
             {task.description && <p>{task.description}</p>}
             {dependencies.length > 0 && <p>Depends on {dependencies.join(', ')}</p>}
             {task.due && <p>Due {task.due}</p>}
@@ -81,5 +95,6 @@ export function ProjectBoard({ rows, busy, team, agent, change, open, follow }: 
         ))}
       </ul>
     </section>)}
+    </div>
   </section>;
 }

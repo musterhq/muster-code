@@ -16,6 +16,7 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-13-1127A](13-muster-server.md#mus-spec-13-1127a) | Status lanes track changed and removed tasks, custom states, record links and read-only access. | [`Enterprise Kanban reflects refreshed statuses and honours ticket access`](../../../packages/agent-app/tests/enterprise-kanban.test.ts) |
 | [MUS-SPEC-13-1125A](13-muster-server.md#mus-spec-13-1125a) | Channel receipts open linked tasks under current permissions. Repeated refreshes leave one usable drawing launcher. | [`Enterprise opens task receipts and attached plans once`](../../../packages/agent-app/tests/enterprise-receipts-drawings.test.ts) |
 | [MUS-SPEC-13-1123A](13-muster-server.md#mus-spec-13-1123a) | Guidance follows the configured industry and work function, the neutral default adds no order evidence and labels or lessons never grant access. | [`agent work guidance follows site configuration and never grants access`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
 | [MUS-SPEC-13-1120A](13-muster-server.md#mus-spec-13-1120a) | Settings filter withheld sections, apply at once, store only per site and user and ignore invalid values. | [`enterprise settings stay on this device and site and never reveal withheld features`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
@@ -502,6 +503,17 @@ Boundaries:
 | [MUS-SPEC-13-1420A](13-muster-server.md#mus-spec-13-1420a) | On a phone the open sidebar drawer closes on Esc and focus returns to the button that opened it; an open dialog keeps Esc, and a wide window is untouched. | [`on a phone, Esc closes the sidebar drawer and gives focus back to the button that opened it; an open dialog keeps Esc`](../../../packages/agent-app/tests/responsive-nav.test.ts) |
 | [MUS-SPEC-13-1420B](13-muster-server.md#mus-spec-13-1420b) | On a hosted ticket the disabled Comment box and Send button each carry the reason they are off, as a tooltip and as their accessible description, in the composer placeholder's words. | [`on a hosted ticket the disabled Comment box and Send button each carry the reason, as a tooltip and as their description`](../../../packages/agent-app/tests/hosted-ticket-controls-1279.tsx) |
 | [MUS-SPEC-13-1420C](13-muster-server.md#mus-spec-13-1420c) | The first-run checklist's "New ticket" and "Add someone" open their form once the project page is on screen, taken at mount or on the event, once, and never on a timer. | [`the checklist buttons Add someone and New ticket open their form when the project page is on screen, with no timer`](../../../packages/agent-app/tests/project-action-1420.tsx) |
+
+<a id="mus-spec-13-1127a"></a>
+#### MUS-SPEC-13-1127A: Enterprise Kanban reflects refreshed statuses and honours ticket access
+
+- Precondition: The current workspace has visible tasks, including a custom workflow state.
+- Action: Switch from stages to Kanban, inspect a ticket, update the visible rows, then return to stages.
+- Expected result: Each task appears once in its current lane. Changed status moves the card and removed tasks disappear. Only existing permitted controls are available. A focused task gets the full detail view.
+- Test: `packages/agent-app/tests/enterprise-kanban.test.ts::Enterprise Kanban reflects refreshed statuses and honours ticket access`
+- Environment: React DOM with synthetic project rows.
+- Known gaps: Status changes use the server workflow. The board does not grant additional write privileges.
+- Evidence: UNVERIFIED
 
 <a id="mus-spec-13-1125a"></a>
 #### MUS-SPEC-13-1125A: Enterprise opens task receipts and attached plans once
