@@ -1,8 +1,28 @@
+import { nativeRequest, nativeResponse } from './native-flow.ts';
 import { createHash, randomBytes } from 'node:crypto';
+import { createServer } from 'node:http';
 
 export const redirect = 'http://127.0.0.1:41879/muster/callback';
+export const discoveryTimeout = 8000;
+export type SignInProblem = 'unreachable' | 'incompatible' | 'address' | 'port' | 'browser' | 'ended';
+export class SignInError extends Error {
+  readonly problem: SignInProblem;
+  constructor(problem: SignInProblem, message: string) {
+    super(message);
+    this.name = 'SignInError';
+    this.problem = problem;
+  }
+}
+const ended = (message = 'Sign-in ended. Start again when you are ready.') => new SignInError('ended', message);
+function transient(error: unknown) {
+  const status = (error as { status?: unknown } | null)?.status;
+  if (typeof status === 'number') return status === 408 || status === 425 || status === 429 || status >= 500;
+  const name = (error as { name?: unknown } | null)?.name;
+  return name === 'TimeoutError' || name === 'AbortError' || error instanceof TypeError;
+}
 export type Transport = (url: string, init: RequestInit) => Promise<unknown>;
 export type Space = {
+  nativeFlow?: boolean;
   id: string;
   name: string;
   private: boolean;
@@ -24,6 +44,7 @@ export type Space = {
   chat_access?: string;
   whatsapp?: boolean;
   gmail: boolean;
+  gchat?: boolean;
   drive: boolean;
   documents: boolean;
   records: boolean;
@@ -50,6 +71,7 @@ export type Operation =
   | 'mattermost_read'
   | 'mattermost_send'
   | 'inbox'
+  | 'inbox_task'
   | 'mark'
   | 'annotations'
   | 'annotate'
@@ -64,6 +86,11 @@ export type Operation =
   | 'order'
   | 'project'
   | 'project_priority'
+  | 'project_run'
+  | 'project_room'
+  | 'project_direct'
+  | 'flow_pending'
+  | 'flow_decide'
   | 'lessons'
   | 'propose'
   | 'review'
@@ -77,7 +104,7 @@ export type Operation =
   | 'update_record'
   | 'records';
 type Target = { origin: string; id: string; client: string; mcp: boolean };
-type Credentials = Target & { mattermost?: Map<string, string>; token: string; refresh?: string };
+type Credentials = Target & { mattermost?: Map<string, string>; runnable?: Set<string>; token: string; refresh?: string };
 const oauth = '/api/method/frappe.integrations.oauth2.';
 const api = '/api/method/muster_enterprise.api.';
 const nonce = () => randomBytes(32).toString('base64url');
@@ -89,6 +116,122 @@ const record = (v: unknown): Record<string, unknown> => {
 function string(v: unknown, max = 256) {
   if (typeof v !== 'string' || !v.trim() || v.length > max) throw invalid();
   return v;
+}
+export function reviewScope(method: string, raw: unknown, row: Record<string, string>) {
+  if (method !== 'messages') return row;
+  const value = record(raw).review_workspace;
+  const scoped =
+    row.record_type === 'Task' &&
+    /^TASK-[A-Za-z0-9-]{1,60}$/.test(row.record_id || '') &&
+    typeof value === 'string' &&
+    value === value.trim() &&
+    /^[^\u0000-\u001f\u007f]{1,140}$/.test(value);
+  return { ...row, review_workspace: scoped ? value : '' };
+}
+function label(v: unknown, max: number) {
+  if (typeof v !== 'string') return '';
+  return v
+    .replace(/[\p{Cc}\p{Cf}]/gu, ' ')
+    .replace(/\S*@\S*/g, ' ')
+    .replace(/[<>]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, max)
+    .trim();
+}
+const runStates = ['queued', 'running', 'review', 'blocked', 'failed'];
+const roomKinds = ['member', 'task', 'event', 'capability'];
+const roomFields = ['kind', 'id', 'name', 'role', 'manager', 'avatar', 'state', 'task', 'actor', 'recipient', 'phase', 'body', 'at', 'conversation'] as const;
+const roomLimits: Record<(typeof roomFields)[number], number> = {
+  kind: 10, id: 140, name: 140, role: 140, manager: 140, avatar: 32, state: 64, task: 140,
+  actor: 140, recipient: 140, phase: 64, body: 4000, at: 64, conversation: 36,
+};
+export function projectRoomRows(rows: unknown[]) {
+  if (rows.length > 2000) throw invalid();
+  return rows.map((raw) => {
+    const r = record(raw);
+    const row = {} as Record<(typeof roomFields)[number], string>;
+    for (const key of roomFields) {
+      const value = r[key];
+      if (value != null && (typeof value !== 'string' || value.length > roomLimits[key] || runUnsafe.test(value))) throw invalid();
+      row[key] = (value as string | undefined) ?? '';
+      if (key !== 'body' && /[\n\r<>]/.test(row[key])) throw invalid();
+    }
+    if (!roomKinds.includes(row.kind) || !row.id || (row.conversation && !runConversation.test(row.conversation)))
+      throw invalid();
+    if (/\S@\S/.test(row.name + ' ' + row.role)) throw invalid();
+    return row;
+  });
+}
+const flowUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const flowStatuses = ['pending', 'applied', 'denied', 'expired'];
+const flowLimits = { request_id: 36, tool: 140, title: 200, details: 16384, created: 64, status: 16 } as const;
+export type FlowRow = Record<keyof typeof flowLimits, string>;
+export function flowRows(rows: unknown[]): FlowRow[] {
+  if (rows.length > 200) throw invalid();
+  return rows.map((raw) => {
+    const r = record(raw);
+    const row = {} as FlowRow;
+    for (const key of Object.keys(flowLimits) as (keyof typeof flowLimits)[]) {
+      const value = r[key];
+      if (typeof value !== 'string' || value.length > flowLimits[key] || runUnsafe.test(value)) throw invalid();
+      if (key !== 'details' && /[\n\r<>]/.test(value)) throw invalid();
+      row[key] = value;
+    }
+    if (!flowUuid.test(row.request_id) || !flowStatuses.includes(row.status) || !row.tool || !row.title) throw invalid();
+    return row;
+  });
+}
+export function flowDecision(args: Record<string, string>) {
+  if (typeof args.request_id !== 'string' || !flowUuid.test(args.request_id)) throw invalid();
+  if (args.decision !== 'approve' && args.decision !== 'deny') throw invalid();
+  return { request_id: args.request_id, decision: args.decision };
+}
+const runConversation = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const runUnsafe = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u202a-\u202e\u2066-\u2069]/;
+export function projectRunRows(rows: unknown[], task: string) {
+  if (rows.length > 1) throw invalid();
+  return rows.map((raw) => {
+    const r = record(raw);
+    const text = (key: string, max: number) => {
+      const value = r[key];
+      if (value == null) return '';
+      if (typeof value !== 'string' || value.length > max || runUnsafe.test(value)) throw invalid();
+      return value;
+    };
+    const row = {
+      state: text('state', 16),
+      stage: text('stage', 140),
+      result: text('result', 4000),
+      task: text('task', 140),
+      title: text('title', 140),
+      origin: text('origin', 64),
+      conversation: text('conversation', 36),
+      updated: text('updated', 64),
+      steps: text('steps', 64000),
+    };
+    if (!runStates.includes(row.state) || row.task !== task || (row.conversation && !runConversation.test(row.conversation)))
+      throw invalid();
+    let steps: unknown;
+    try {
+      steps = JSON.parse(row.steps || '[]');
+    } catch {
+      throw invalid();
+    }
+    if (!Array.isArray(steps) || steps.length > 200) throw invalid();
+    row.steps = JSON.stringify(
+      steps.map((step) => {
+        const s = record(step);
+        const field = (key: string, max: number) => {
+          const value = s[key];
+          if (typeof value !== 'string' || value.length > max || runUnsafe.test(value)) throw invalid();
+          return value;
+        };
+        return { at: field('at', 64), actor: field('actor', 64), phase: field('phase', 64), detail: field('detail', 8000) };
+      })
+    );
+    return row;
+  });
 }
 function form(fields: Record<string, string>): RequestInit {
   return {
@@ -113,9 +256,9 @@ async function request(url: string, init: RequestInit) {
     ...init,
     redirect: 'error',
     credentials: 'omit',
-    signal: AbortSignal.timeout(48000),
+    signal: init.signal ?? AbortSignal.timeout(48000),
   });
-  if (!response.ok || !response.body) throw invalid();
+  if (!response.ok || !response.body) throw Object.assign(invalid(), { status: response.status });
   const reader = response.body.getReader();
   let size = 0;
   const chunks: Uint8Array[] = [];
@@ -142,7 +285,7 @@ async function request(url: string, init: RequestInit) {
 export class ManagedSession {
   private send: Transport;
   private generation = 0;
-  private pending?: Target & { state: string; verifier: string };
+  private pending?: Target & { state: string; verifier: string; url: string };
   private auth?: Credentials;
   constructor(send: Transport = request) {
     this.send = send;
@@ -167,13 +310,53 @@ export class ManagedSession {
   async begin(site: string) {
     this.clear();
     const generation = this.generation;
-    const origin = siteOrigin(site);
-    const res = record(record(await this.send(origin + api + 'discover', { method: 'GET' })).message);
-    if (generation !== this.generation || res.version !== 1) throw invalid();
-    const state = nonce(),
-      verifier = nonce(),
+    let origin: string;
+    try {
+      origin = siteOrigin(site);
+    } catch {
+      throw new SignInError(
+        'address',
+        'Enter your organisation’s site address, such as erp.company.com. Only https:// addresses are supported.'
+      );
+    }
+    const incompatible = () =>
+      new SignInError(
+        'incompatible',
+        `${origin} answered, but Muster Enterprise is not available there. Check the address or ask your IT team to install Muster on this site.`
+      );
+    let reply: unknown;
+    for (let attempt = 1; ; attempt++) {
+      try {
+        reply = await this.send(origin + api + 'discover', {
+          method: 'GET',
+          signal: AbortSignal.timeout(discoveryTimeout),
+        });
+        break;
+      } catch (error) {
+        if (generation !== this.generation) throw ended();
+        if (!transient(error)) throw incompatible();
+        if (attempt >= 2)
+          throw new SignInError(
+            'unreachable',
+            `Muster couldn’t reach ${origin}. Check the address and your connection, or ask your IT team whether the site is online.`
+          );
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        if (generation !== this.generation) throw ended();
+      }
+    }
+    if (generation !== this.generation) throw ended();
+    let client: string, id: string, mcp: boolean;
+    try {
+      const res = record(record(reply).message);
+      if (res.version !== 1) throw invalid();
       client = string(res.client_id);
-    this.pending = { state, verifier, client, origin, id: string(res.site_id), mcp: res.mcp === true };
+      id = string(res.site_id);
+      mcp = res.mcp === true;
+    } catch {
+      throw incompatible();
+    }
+    const state = nonce(),
+      verifier = nonce();
     const query = new URLSearchParams({
       client_id: client,
       redirect_uri: redirect,
@@ -183,7 +366,14 @@ export class ManagedSession {
       code_challenge_method: 'S256',
       code_challenge: createHash('sha256').update(verifier).digest('base64url'),
     });
-    return { url: origin + oauth + 'authorize?' + query };
+    const url = origin + oauth + 'authorize?' + query;
+    this.pending = { state, verifier, client, origin, id, mcp, url };
+    return { url, origin };
+  }
+
+  pendingSignIn() {
+    const p = this.pending;
+    return p ? { url: p.url, origin: p.origin } : undefined;
   }
 
   async finish(state: string, code: string): Promise<Home> {
@@ -258,6 +448,17 @@ export class ManagedSession {
     return result;
   }
 
+  async nativeFlow(args: Record<string,string>) {
+    const a = this.auth;
+    if (!a) throw invalid();
+    // Interactive decisions must never travel through the model's MCP session.
+    const res = record(await this.send(a.origin + api + 'flow_interact', {
+      method: 'POST', headers: {Authorization: 'Bearer ' + a.token, 'Content-Type': 'application/json'},
+      body: JSON.stringify(nativeRequest(args)),
+    }));
+    if (this.auth !== a) throw invalid();
+    return nativeResponse(res.message, a.id);
+  }
   async recordURL(args: Record<string, string>) {
     const a = this.auth;
     const result = await this.call('record', args);
@@ -296,6 +497,7 @@ export class ManagedSession {
         'mattermost_read',
         'mattermost_send',
         'inbox',
+        'inbox_task',
         'mark',
         'home',
         'annotate',
@@ -308,6 +510,11 @@ export class ManagedSession {
         'post',
         'project',
         'project_priority',
+        'project_run',
+        'project_room',
+        'project_direct',
+        'flow_pending',
+        'flow_decide',
         'orders',
         'order',
         'lessons',
@@ -358,6 +565,17 @@ export class ManagedSession {
       if (!['1', '0'].includes(args.read)) throw invalid();
       fields.read = args.read;
     }
+    if (method === 'inbox_task') {
+      fields.item = string(args.item, 128);
+      fields.target = args.target ? string(args.target) : '';
+      const title = args.title ?? '';
+      if (typeof title !== 'string' || title.length > 115 || /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069<>]/.test(title))
+        throw invalid();
+      fields.title = title.trim();
+      if (args.start !== '0' && args.start !== '1') throw invalid();
+      if (args.start === '1' && (!fields.target || !fields.title)) throw invalid();
+      fields.start = args.start;
+    }
     if (method === 'attachments' || method === 'drawing') {
       fields.doctype = string(args.doctype, 100);
       fields.record = string(args.record, 140);
@@ -402,6 +620,7 @@ export class ManagedSession {
       if (
         !(method !== 'search' && args.service === 'mattermost') &&
         !(method === 'search' && args.service === 'whatsapp') &&
+        !(method !== 'search' && args.service === 'gchat') &&
         !['gmail', 'drive', 'github', 'autodesk'].includes(args.service)
       )
         throw invalid();
@@ -434,12 +653,30 @@ export class ManagedSession {
       if (args.start) fields.start = /^\d{1,6}$/.test(args.start) ? args.start : '0';
       if (args.task) fields.task = string(args.task, 140);
     }
+    if (method === 'project_run') {
+      if (typeof args.task !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,139}$/.test(args.task)) throw invalid();
+      fields.task = args.task;
+    }
+    if (method === 'project_direct') {
+      const task = args.task ?? '';
+      if (typeof task !== 'string' || (task && !/^[A-Za-z0-9][A-Za-z0-9._-]{0,139}$/.test(task))) throw invalid();
+      fields.task = task;
+      fields.body = string(args.body, 1500);
+      if (runUnsafe.test(fields.body)) throw invalid();
+      if (typeof args.request_id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(args.request_id))
+        throw invalid();
+      fields.request_id = args.request_id;
+      const recipient = args.recipient ?? '';
+      if (typeof recipient !== 'string' || (recipient && !/^[a-z0-9][a-z0-9_-]{0,63}$/.test(recipient))) throw invalid();
+      if (recipient) fields.recipient = recipient;
+    }
     if (method === 'project_priority') {
       if (!a.mcp) throw invalid();
       fields.task = string(args.task, 140);
       fields.base = string(args.base, 64);
       fields.priority = string(args.priority, 140);
     }
+    if (method === 'flow_decide') Object.assign(fields, flowDecision(args));
     if (method === 'update_record') {
       if (!a.mcp) throw invalid();
       fields.doctype = string(args.doctype, 100);
@@ -464,7 +701,7 @@ export class ManagedSession {
       if (!['Approve', 'Reject', 'Withdraw'].includes(args.decision)) throw invalid();
       fields.decision = args.decision;
     }
-    const data = a.mcp
+    const data = a.mcp && method !== 'flow_pending' && method !== 'flow_decide'
       ? record(
           (
             await this.rpc(a, 'tools/call', {
@@ -485,7 +722,7 @@ export class ManagedSession {
     if (method === 'home') {
       if (!Array.isArray(v.workspaces)) throw invalid();
       const origins = (a.mattermost = new Map<string, string>());
-      return {
+      const home = {
         site_id: a.id,
         version: typeof v.version === 'string' ? v.version : undefined,
         user: string(v.user),
@@ -516,6 +753,7 @@ export class ManagedSession {
             chat_access: typeof w.chat_access === 'string' ? w.chat_access : 'workspace',
             whatsapp: w.whatsapp === true,
             gmail: w.gmail === true,
+            gchat: w.gchat === true,
             drive: w.drive === true,
             private: w.private === true,
             team: w.team === true,
@@ -525,6 +763,7 @@ export class ManagedSession {
             records: w.records === true,
             record_types: Array.isArray(w.record_types) ? w.record_types.map((x) => string(x, 100)) : [],
             agent: w.agent === true,
+            nativeFlow: w.native_flow === true,
             agent_name: string(w.agent_name || 'Agent'),
             industry: string(w.industry || 'General'),
             model: w.model ? string(w.model) : '',
@@ -534,6 +773,8 @@ export class ManagedSession {
           };
         }),
       };
+      a.runnable = new Set(home.workspaces.filter((w) => w.projects && w.agent).map((w) => w.id));
+      return home;
     }
     if (method === 'disconnect') return { site_id: a.id, rows: [], revoked: v.revoked === true };
     if (method === 'connect') {
@@ -550,6 +791,9 @@ export class ManagedSession {
       const callback = ['github', 'autodesk', 'mattermost'].includes(fields.service) ? 'providers' : 'google';
       if (
         endpoint.searchParams.getAll('redirect_uri').length !== 1 ||
+        (fields.service === 'gchat'
+          ? endpoint.searchParams.getAll('scope').join(' ') !== 'https://www.googleapis.com/auth/chat.messages.readonly'
+          : endpoint.searchParams.getAll('scope').some((value) => value.includes('/auth/chat'))) ||
         endpoint.origin + endpoint.pathname !== approved ||
         endpoint.username ||
         endpoint.password ||
@@ -560,6 +804,49 @@ export class ManagedSession {
       return { site_id: a.id, rows: [{ url: endpoint.href }] };
     }
     if (!Array.isArray(v.rows)) throw invalid();
+    if (method === 'project_run') return { site_id: a.id, rows: projectRunRows(v.rows, fields.task) };
+    if (method === 'project_room' || method === 'project_direct') return { site_id: a.id, rows: projectRoomRows(v.rows) };
+    if (method === 'flow_pending' || method === 'flow_decide') return { site_id: a.id, rows: flowRows(v.rows) };
+    if (method === 'inbox_task') {
+      const text = (value: unknown, max: number) => {
+        if (value == null || value === '') return '';
+        if (typeof value !== 'string' || value.length > max) throw invalid();
+        return value;
+      };
+      return {
+        site_id: a.id,
+        rows: v.rows.map((raw) => {
+          const r = record(raw);
+          const row = {
+            state: text(r.state, 16),
+            title: text(r.title, 115),
+            target: text(r.target, 256),
+            task: text(r.task, 140),
+            conversation: text(r.conversation, 36),
+            stage: text(r.stage, 140),
+            result: text(r.result, 4000),
+            updated: text(r.updated, 64),
+            origin: text(r.origin, 64),
+          };
+          if (
+            !['', 'proposal', 'queued', 'running', 'review', 'failed', 'blocked'].includes(row.state) ||
+            (row.conversation && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(row.conversation)) ||
+            (fields.target &&
+              row.target &&
+              row.target !== fields.target &&
+              !(
+                fields.start === '0' &&
+                row.task &&
+                row.state &&
+                row.state !== 'proposal' &&
+                a.runnable?.has(row.target)
+              ))
+          )
+            throw invalid();
+          return row;
+        }),
+      };
+    }
     const keys = method === 'project' || method === 'project_priority'
         ? ['id', 'title', 'status', 'priority', 'due', 'base', 'description', 'dependencies', 'owner', 'evidence', 'priorities', 'editable', 'truncated', 'notice', 'start', 'next', 'focus']
         :
@@ -576,7 +863,7 @@ export class ManagedSession {
               : method === 'drawing'
                 ? ['id', 'title', 'data', 'version', 'geometry']
                 : method === 'inbox' || method === 'mark'
-                  ? ['id', 'title', 'detail', 'creation', 'read', 'source', 'record_id', 'record_type']
+                  ? ['id', 'title', 'detail', 'creation', 'read', 'source', 'record_id', 'record_type', 'origin', 'sender']
                   : method === 'exportDraft'
                     ? ['data', 'filename']
                     : ['listDrafts', 'loadDraft', 'saveDraft', 'draftHistory'].includes(method)
@@ -652,10 +939,12 @@ export class ManagedSession {
     return {
       site_id: a.id,
       rows: v.rows.map((row) =>
-        Object.fromEntries(
+        reviewScope(method, row, Object.fromEntries(
           keys.map((k) => [
             k,
-            record(row)[k] == null || record(row)[k] === ''
+            (method === 'inbox' || method === 'mark') && (k === 'sender' || k === 'origin')
+              ? label(record(row)[k], k === 'sender' ? 80 : 64)
+              : record(row)[k] == null || record(row)[k] === ''
               ? ''
               : string(
                   record(row)[k],
@@ -670,8 +959,102 @@ export class ManagedSession {
                           : 16000
                 ),
           ])
-        )
+        ))
       ),
     };
   }
+}
+
+const callback = new URL(redirect);
+/** Starts the loopback callback listener; resolves once it is listening so the browser can be opened. */
+export function listen(
+  session: ManagedSession,
+  url: string,
+  signal: AbortSignal,
+  port = Number(callback.port)
+): Promise<{ done: Promise<Home> }> {
+  const state = new URL(url).searchParams.get('state');
+  const host = callback.hostname + ':' + port;
+  const forget = () => {
+    if (session.pendingSignIn()?.url === url) session.clear();
+  };
+  return new Promise((ready, refuse) => {
+    let listening = false;
+    let used = false;
+    let resolve!: (home: Home) => void;
+    let reject!: (error: unknown) => void;
+    const done = new Promise<Home>((yes, no) => {
+      resolve = yes;
+      reject = no;
+    });
+    const server = createServer((req, res) => {
+      const fail = () => res.writeHead(400).end('Invalid sign-in request.');
+      if (req.method !== 'GET' || req.headers.host !== host || used) return fail();
+      let incoming: URL;
+      try {
+        incoming = new URL(req.url ?? '', 'http://' + host);
+      } catch {
+        return fail();
+      }
+      if (
+        incoming.host !== host ||
+        incoming.pathname !== callback.pathname ||
+        !state ||
+        incoming.searchParams.get('state') !== state
+      )
+        return fail();
+      used = true;
+      const code = incoming.searchParams.get('code');
+      res.writeHead(200, {
+        'Content-Type': 'text/plain; charset=utf-8',
+        'Cache-Control': 'no-store',
+        'Content-Security-Policy': "default-src 'none'",
+        'Referrer-Policy': 'no-referrer',
+        Connection: 'close',
+      });
+      res.end(
+        code
+          ? 'Return to Muster to finish signing in. You can close this tab.'
+          : 'Sign-in cancelled. Return to Muster.'
+      );
+      stop();
+      if (!code) {
+        forget();
+        return reject(ended('Sign-in was cancelled in the browser. Start again when you are ready.'));
+      }
+      session.finish(state, code).then(resolve, reject);
+    });
+    const stop = () => {
+      signal.removeEventListener('abort', cancel);
+      clearTimeout(timer);
+      server.close();
+    };
+    const cancel = () => {
+      stop();
+      forget();
+      const error = ended();
+      if (listening) reject(error);
+      else refuse(error);
+    };
+    const timer = setTimeout(cancel, 180000);
+    signal.addEventListener('abort', cancel, { once: true });
+    server.once('error', (error: NodeJS.ErrnoException) => {
+      if (listening) return cancel();
+      stop();
+      forget();
+      refuse(
+        error.code === 'EADDRINUSE' || error.code === 'EACCES'
+          ? new SignInError(
+              'port',
+              `Muster needs local port ${port} to finish signing in, but another app is using it. Close other Muster windows or the app using port ${port}, then try again.`
+            )
+          : ended()
+      );
+    });
+    if (signal.aborted) return cancel();
+    server.listen(port, callback.hostname, () => {
+      listening = true;
+      ready({ done });
+    });
+  });
 }

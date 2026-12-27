@@ -1,6 +1,7 @@
 import { CadPane, type LocalDrawing } from './CadPane';
 import { readPlan } from './dxf';
-import { DraftingCompass } from 'lucide-react';
+import { NativeFlow } from './NativeFlow';
+import { DraftingCompass, Workflow } from 'lucide-react';
 import { Browser } from './Browser';
 import {
   SquarePen,
@@ -58,8 +59,10 @@ import { Drafts, type DraftSession } from './Drafts';
 import { Inbox } from './Inbox';
 import { Orders } from './Orders';
 import { ProjectBoard } from './ProjectBoard';
+import { WorkspaceRoom } from './WorkspaceRoom';
 import { Memory } from './Memory';
 import './entry.css';
+import './MattermostTask.css';
 
 declare global {
   interface Window {
@@ -70,6 +73,25 @@ declare global {
   }
 }
 type Tab = 'Agent' | 'Private' | 'Team' | 'Orders' | 'Projects' | 'Memory' | 'Connections' | 'Records' | 'Drafts' | 'Inbox';
+const bridgePrefix = 'Mattermost · ';
+function taskReview(row: Result['rows'][number], item: Preview | undefined, workspaces: Space[], current: Space) {
+  if (row.author !== 'Muster' || row.record_type !== 'Task' || !/^TASK-[A-Za-z0-9-]{1,60}$/.test(row.record_id || ''))
+    return undefined;
+  const foreign = row.review_workspace || '';
+  const target = foreign ? workspaces.find((w) => w.id === foreign && w.id !== current.id) : current;
+  if (!target || !canReadRecord(target, 'Task')) return undefined;
+  if (!foreign && (item?.kind !== 'record' || item.doctype !== 'Task' || item.id !== row.record_id)) return undefined;
+  const task: Preview & { kind: 'record' } = { kind: 'record', id: row.record_id, doctype: 'Task', title: row.record_id };
+  return { item: task, space: foreign ? target.id : undefined };
+}
+function taskTransition(body: string, id: string) {
+  const name = id.replace(/[.*+?^${}()|[\]\\-]/g, '\\$&');
+  const status = '([A-Z][A-Za-z]*(?: [A-Z][A-Za-z]*){0,3})';
+  const found =
+    new RegExp(`(?:^|[^\\w-])Task ${name}: Status changed from ${status} to ${status}(?=[.\\n]|$)`).exec(body) ||
+    new RegExp(`(?:^|[^\\w-])Status changed from ${status} to ${status} for Task ${name}(?![\\w-])`).exec(body);
+  return found && found[1] !== found[2] ? { from: found[1], to: found[2] } : undefined;
+}
 const tabs = {
   Agent: {
     title: 'Agent chat',
@@ -161,10 +183,20 @@ function Brand() {
     </div>
   );
 }
+const blocked =
+  'Muster couldn’t open your browser. Check that a default browser is set and not blocked by policy, then choose Open sign-in page again.';
+function explain(reason: unknown) {
+  const message = reason instanceof Error ? reason.message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '') : '';
+  return message && !message.startsWith('Unable to complete')
+    ? message
+    : 'We couldn’t sign you in. Check the address and try again. Your IT team can check that Muster is installed and your account has access.';
+}
 function App() {
   const [stage, setStage] = useState<'pick' | 'site' | 'wait'>('pick');
   const [site, setSite] = useState(''),
     [error, setError] = useState('');
+  const [origin, setOrigin] = useState(''),
+    [notice, setNotice] = useState('');
   const [home, setHome] = useState<Home>();
   const version = useRef(0);
   const [alongside, setAlongside] = useState<boolean>();
@@ -178,23 +210,39 @@ function App() {
     version.current++;
     void window.entry.run('clear');
     setError('');
+    setNotice('');
+    setOrigin('');
     setHome(undefined);
     setStage(next);
   }
   async function signIn() {
     const current = ++version.current;
     setError('');
+    setNotice('');
+    setOrigin('');
     setStage('wait');
     try {
-      const result = (await window.entry.run('signin', { site: site.trim() })) as Home;
-      if (version.current === current) setHome(result);
-    } catch {
+      const start = (await window.entry.run('signin', { site: site.trim() })) as { origin: string; opened: boolean };
+      if (version.current !== current) return;
+      setOrigin(start.origin);
+      if (!start.opened) setNotice(blocked);
+      const result = (await window.entry.run('complete')) as Home | undefined;
+      if (version.current === current && result) setHome(result);
+    } catch (reason) {
       if (current === version.current) {
         setStage('site');
-        setError(
-          'We couldn’t sign you in. Check the address and try again. Your IT team can check that Muster is installed and your account has access.'
-        );
+        setError(explain(reason));
       }
+    }
+  }
+  async function reopen() {
+    const current = version.current;
+    setNotice('');
+    try {
+      const again = (await window.entry.run('reopen')) as { origin: string; opened: boolean };
+      if (version.current === current && !again.opened) setNotice(blocked);
+    } catch (reason) {
+      if (version.current === current) setNotice(explain(reason));
     }
   }
   if (alongside === undefined) return null;
@@ -292,10 +340,25 @@ function App() {
               <Building2 />
             </i>
             <h1>Finish signing in</h1>
-            <p role="status">
-              Check your browser for <strong>{site}</strong>. After you approve access, your workspaces will
-              open here.
-            </p>
+            {origin ? (
+              <>
+                <p role="status">
+                  Signing in to <strong>{origin}</strong>. Approve access in your browser and your workspaces will
+                  open here.
+                </p>
+                {notice && (
+                  <div role="alert">
+                    <CircleAlert />
+                    {notice}
+                  </div>
+                )}
+                <button className="primary" onClick={() => void reopen()}>
+                  Open sign-in page again <ExternalLink />
+                </button>
+              </>
+            ) : (
+              <p role="status">Contacting your organisation’s site…</p>
+            )}
             <button className="back" onClick={() => back('site')}>
               <ArrowLeft />
               Change address or try again
@@ -329,6 +392,9 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
   const [preview, setPreview] = useState<Preview>();
   const [expanded, setExpanded] = useState(false);
   const [folded, setFolded] = useState(false);
+  const [flowSpace,setFlowSpace] = useState('');
+  const flowOpen = !!(space?.nativeFlow && space.agent && flowSpace === space.id);
+  useEffect(()=>{setFlowSpace('')},[space?.id]);
   const [web, setWeb] = useState<{ url: string; workspace: string; key: number }>();
   const webOpen = !!(web && space?.browser && web.workspace === space.id);
   const browserSpace = React.useMemo(
@@ -397,8 +463,20 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
   useEffect(() => {
     if (web && !webOpen) closeWeb();
   }, [web, webOpen]);
+  const [reviewScope, setReviewScope] = useState<string>();
+  const reviewSpace = reviewScope
+    ? account.workspaces.find((w) => w.id === reviewScope && canReadRecord(w, 'Task'))
+    : undefined;
+  useEffect(() => {
+    if (reviewScope && !reviewSpace) {
+      setReviewScope(undefined);
+      setPreview(undefined);
+    }
+  }, [reviewScope, reviewSpace]);
   function showPreview(value?: Preview) {
     setWeb(undefined);
+    setReviewScope(undefined);
+    setFlowSpace('');
     setPreview(value);
     setCad(undefined);
     setExpanded(false);
@@ -568,6 +646,8 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
   }, [popover]);
   const [listError, setListError] = useState(false);
   const chatTitle = history.find((r) => r.id === conversation)?.title || 'New chat';
+  const bridge = active === 'Agent' && chatTitle.startsWith(bridgePrefix);
+  const [review, setReview] = useState(0);
   const portrait = avatar || space?.agent_avatar || 'robot';
   const workspaceId = space?.id;
   const canChat = !!space?.agent;
@@ -599,6 +679,10 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
   function resume(id: string, icon = '') {
     if (busy === 'sending' || !space?.agent) return;
     if (id === conversation && active === 'Agent') {
+      if (!busy && history.find((r) => r.id === id)?.title.startsWith(bridgePrefix)) {
+        if (preview) setReview((n) => n + 1);
+        void load();
+      }
       composer.current?.focus();
       return;
     }
@@ -619,8 +703,17 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
   const follow = useRef(true);
   const composer = useRef<HTMLTextAreaElement>(null);
 
+  const pendingChat = useRef<{ workspace: string; chat: string } | undefined>(undefined);
+  const pendingTask = useRef<{ workspace: string; task: string } | undefined>(undefined);
+  useEffect(() => {
+    const wanted = pendingChat.current;
+    if (!wanted || space?.id !== wanted.workspace) return;
+    pendingChat.current = undefined;
+    resume(wanted.chat);
+  }, [space?.id]);
   function select(id: string, next?: Tab) {
     if (busy === 'sending' || (space?.id === id && (!next || active === next))) return;
+    pendingTask.current = undefined;
     epoch.current++;
     setRows([]);
     setBusy(undefined);
@@ -694,8 +787,13 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
             : active === 'Memory'
               ? 'lessons'
               : 'messages');
+      const pending = pendingTask.current?.workspace === space.id ? pendingTask.current.task : '';
+      if (pending && active === 'Projects') pendingTask.current = undefined;
+      const focus =
+        active === 'Projects' && !change ? pending || (refresh ? rows[0]?.focus || '' : '') : '';
       const result = (await window.entry.run(op, {
         workspace: space.id,
+        ...(focus ? { task: focus } : {}),
         ...(op === 'messages' || op === 'post' ? { visibility: active } : {}),
         ...(active === 'Agent' ? { conversation, avatar: portrait } : {}),
         ...change?.args,
@@ -818,7 +916,7 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
     <div
       className={[
         'shell',
-        preview || webOpen || cadOpen ? 'with-preview' : '',
+        preview || webOpen || cadOpen || flowOpen ? 'with-preview' : '',
         expanded ? 'expanded' : '',
         folded ? 'sidebar-folded' : '',
       ].join(' ')}
@@ -933,7 +1031,7 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
             </div>
           </div>
           {space &&
-            options.some((t) => ['Orders', 'Private', 'Drafts', 'Records', 'Connections'].includes(t)) && (
+            (space.nativeFlow || options.some((t) => ['Orders', 'Private', 'Drafts', 'Records', 'Connections'].includes(t))) && (
               <div
                 className="conversation-tools"
                 onBlur={(e) => {
@@ -953,6 +1051,9 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
                 </button>
                 {tools && (
                   <div>
+                    {space.nativeFlow && space.agent && <button onClick={()=>{
+                      setTools(false); showPreview(undefined); setFlowSpace(flowOpen ? '' : space.id);
+                    }}><Workflow/> Frappe Flow</button>}
                     {options
                       .filter((t) => ['Orders', 'Private', 'Drafts', 'Records', 'Connections'].includes(t))
                       .map((t) => {
@@ -1026,6 +1127,18 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
                   space={space}
                   open={showPreview}
                   observe={observeInbox}
+                  workspaces={account.workspaces}
+                  go={(workspace, chat, task) => {
+                    if (busy === 'sending') return;
+                    if (!chat) {
+                      select(workspace, 'Projects');
+                      if (task) pendingTask.current = { workspace, task };
+                      return;
+                    }
+                    if (workspace === space.id) return resume(chat);
+                    pendingChat.current = { workspace, chat };
+                    select(workspace, 'Agent');
+                  }}
                 />
               ) : active === 'Records' ? (
                 <Records
@@ -1042,12 +1155,20 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
                   refresh={() => void load(undefined, true)}
                 />
               ) : active === 'Projects' && rows.length ? (
-                <ProjectBoard key={`${account.user}:${space.id}`} rows={rows} busy={!!busy}
+                <WorkspaceRoom key={`${account.user}:${space.id}`} workspace={space.id}
+                  openTask={(task) => void load({ op: 'project', args: { task } })}
+                  openThread={space.agent ? (chat) => resume(chat) : undefined}
+                  board={<ProjectBoard key={`${account.user}:${space.id}`} rows={rows} busy={!!busy}
                   team={space.team ? () => select(space.id, 'Team') : undefined}
                   agent={space.agent ? () => resume(crypto.randomUUID()) : undefined}
+                  run={{
+                    workspace: space.id,
+                    agent: space.agent ? { name: space.agent_name, avatar: space.agent_avatar } : undefined,
+                    open: space.agent ? (chat) => resume(chat) : undefined,
+                  }}
                   change={(args) => void load({ op: 'project_priority', args })}
                   open={(args) => void load({ op: 'project', args })}
-                  follow={space.team ? (text) => { select(space.id, 'Team'); setDraft(text); } : undefined} />
+                  follow={space.team ? (text) => { select(space.id, 'Team'); setDraft(text); } : undefined} />} />
               ) : active === 'Memory' && busy !== 'loading' ? (
                 <Memory
                   key={`${account.user}:${space.id}`}
@@ -1094,15 +1215,46 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
               ) : (
                 rows.map((row, index) => {
                   const item = active === 'Agent' ? attachment(row, space) : undefined;
+                  const task = bridge && space ? taskReview(row, item, account.workspaces, space) : undefined;
+                  const change = task && row.body ? taskTransition(row.body, task.item.id) : undefined;
                   const mine = !row.author && row.owner === account.user;
                   return (
                     <div className={mine ? 'mine' : 'theirs'} key={row.creation + index}>
                       <small className={active === 'Agent' && row.author ? 'agent-author' : undefined}>
                         {active === 'Agent' && row.author && <AgentAvatar avatar={portrait} />}
                         {row.author || (mine ? 'You' : row.owner)} · {row.creation.slice(0, 16)}
+                        {bridge && <span className="mm-source">Mattermost</span>}
                       </small>
+                      {task && change && (
+                        <p
+                          className="task-transition"
+                          aria-label={`Task ${task.item.id} status changed from ${change.from} to ${change.to}`}
+                        >
+                          <span>{change.from}</span>
+                          <ArrowRight aria-hidden="true" />
+                          <b>{change.to}</b>
+                        </p>
+                      )}
                       {row.body && <div>{row.body}</div>}
-                      {item && <FileCard item={item} open={showPreview} />}
+                      {task ? (
+                        <button
+                          className="file-card task-review"
+                          onClick={() => {
+                            showPreview(task.item);
+                            setReviewScope(task.space);
+                            setReview((n) => n + 1);
+                          }}
+                        >
+                          <ClipboardList />
+                          <span>
+                            Review task
+                            <small>{task.item.id}</small>
+                          </span>
+                          <ChevronRight />
+                        </button>
+                      ) : (
+                        item && <FileCard item={item} open={showPreview} />
+                      )}
                     </div>
                   );
                 })
@@ -1123,7 +1275,12 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
                 </>
               )}
             </div>
-            {chat && (
+            {bridge && (
+              <p className="mm-readonly" role="note" style={{ fontSize: 12, opacity: 0.65, margin: '8px 16px' }}>
+                Synced from Mattermost · Reply in the original thread
+              </p>
+            )}
+            {chat && !bridge && (
               <form
                 className="composer enterprise-compose"
                 onSubmit={(e) => {
@@ -1411,6 +1568,8 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
           </div>
         )}
       </article>
+      {flowOpen && space && !webOpen && !preview && !cadOpen && <NativeFlow workspace={space.id} key={space.id}
+        account={JSON.stringify([account.site_id,account.user])} close={()=>setFlowSpace('')} />}
       {webOpen && web && space && (
         <section className="work-web" aria-label="Work pane">
           <div className="work-tools">
@@ -1436,9 +1595,37 @@ function Workspace({ home, signOut }: { home: Home; signOut: () => void }) {
         </section>
       )}
       {cadOpen && cad && <CadPane key={cad.name} drawing={cad} close={() => setCad(undefined)} />}
-      {!cadOpen && !webOpen && preview && space && (
+      {!cadOpen && !webOpen && preview?.kind === 'record' && reviewSpace && (
+        <>
+          <fieldset disabled className="review-scope" style={{ display: 'contents' }}>
+            <DocumentPane
+              key={JSON.stringify([scope, reviewSpace.id, preview, reviewSpace.record_types, review])}
+              space={{
+                ...reviewSpace,
+                agent: false,
+                documents: false,
+                annotations: false,
+                browser: false,
+                drawings: false,
+                record_types: ['Task'],
+              }}
+              item={preview}
+              expanded={expanded}
+              toggle={() => setExpanded((value) => !value)}
+              close={() => showPreview()}
+            />
+          </fieldset>
+          <div role="note" className="review-readonly" style={{ position: 'fixed', right: 16, bottom: 16, fontSize: 12 }}>
+            Read only · {reviewSpace.name}{' '}
+            <button type="button" onClick={() => showPreview()}>
+              Close
+            </button>
+          </div>
+        </>
+      )}
+      {!cadOpen && !webOpen && preview && space && !reviewScope && (
         <DocumentPane
-          key={JSON.stringify([scope, preview, space.documents, space.orders, space.record_types])}
+          key={JSON.stringify([scope, preview, space.documents, space.orders, space.record_types, review])}
           space={space}
           item={preview}
           expanded={expanded}

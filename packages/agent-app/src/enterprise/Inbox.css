@@ -226,3 +226,109 @@
 .mattermost .mm-actions .primary:disabled {
   opacity: 0.45;
 }
+.inbox-task {
+  display: grid;
+  gap: 10px;
+  margin: 2px 8px 10px 47px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  font-size: 13px;
+}
+.inbox-task form {
+  display: grid;
+  gap: 10px;
+}
+.inbox-task-head {
+  display: grid;
+  gap: 2px;
+}
+.inbox-task-head strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+.inbox-task-head span,
+.inbox-task-note {
+  opacity: 0.75;
+}
+.inbox-task .inbox-task-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 8px;
+  align-items: end;
+}
+.inbox-task label {
+  display: grid;
+  gap: 3px;
+  font-size: 12px;
+  opacity: 0.9;
+}
+.inbox-task input,
+.inbox-task select {
+  font: inherit;
+  padding: 5px 9px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  min-width: 0;
+}
+.inbox-task .inbox-task-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.inbox-task button {
+  font-size: 12px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: inherit;
+}
+.inbox-task button.primary {
+  background: var(--accent, #2563eb);
+  border-color: transparent;
+  color: #fff;
+  font-weight: 600;
+}
+.inbox-task button.subdued {
+  border-color: transparent;
+  opacity: 0.75;
+}
+.inbox-task button:disabled {
+  opacity: 0.5;
+}
+.inbox-task-phases {
+  display: flex;
+  margin: 0;
+  padding: 2px;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 11px;
+}
+.inbox-task-phases li {
+  flex: 1;
+  padding: 3px 8px;
+  border-radius: 999px;
+  text-align: center;
+  opacity: 0.55;
+}
+.inbox-task-phases li[data-state='done'] {
+  opacity: 0.85;
+}
+.inbox-task-phases li[data-state='current'] {
+  opacity: 1;
+  font-weight: 600;
+  background: color-mix(in srgb, var(--accent, #2563eb) 14%, transparent);
+}
+@media (max-width: 520px) {
+  .inbox-task .inbox-task-fields {
+    grid-template-columns: 1fr;
+  }
+}
+.inbox-task [role='alert'] {
+  color: var(--danger, #b42318);
+}

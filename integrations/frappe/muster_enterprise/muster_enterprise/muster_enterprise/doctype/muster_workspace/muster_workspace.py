@@ -29,3 +29,29 @@ class MusterWorkspace(Document):
         if self.allow_agent and not self.agent_profile and not (
                 (self.order_skill and self.allow_orders) or (self.recall_lessons and self.allow_learning)):
             frappe.throw("Select a model or enable a workspace skill before allowing agent access.")
+        if self.get("flow_enabled"):
+            if not self.allow_agent or not self.allow_records or not self.get("flow_agent"):
+                frappe.throw("Select a Flow agent and enable records and agent access.")
+            if self.get("flow_allow_changes") and not self.allow_inbox:
+                frappe.throw("Enable Inbox before allowing Flow changes.")
+            if self.get("flow_native"):
+                if not 0 < (self.get("flow_native_budget") or 0) <= (self.daily_budget or 0):
+                    frappe.throw("Set a positive Flow turn allowance within the daily workspace budget.")
+                for target in (self.get("flow_secret_fields") or "").splitlines():
+                    if not target.strip():
+                        continue
+                    kind, _, field = target.strip().rpartition(".")
+                    meta = frappe.get_meta(kind) if kind and frappe.db.exists("DocType", kind) else None
+                    if not meta or meta.istable or not meta.get_field(field) or meta.get_field(field).fieldtype != "Password":
+                        frappe.throw("Choose a Password field on a parent record, using DocType.fieldname.")
+            if self.get("flow_project") and not (frappe.db.exists("DocType", "HI Project")
+                    and frappe.db.exists("HI Project", self.flow_project)):
+                frappe.throw("Choose an existing implementation project.")
+            agent = frappe.get_doc("Flow Agent", self.flow_agent)
+            if not agent.enabled:
+                frappe.throw("Choose an enabled Flow agent.")
+            for slug in ([] if self.get("flow_follow_agent") else (self.get("flow_allowed_tools") or "").splitlines()):
+                if slug.strip() and not agent.has_tool(slug.strip()):
+                    frappe.throw("Each allowed tool must be part of the selected Flow agent.")
+        from muster_enterprise import team_config
+        team_config.validate(self)

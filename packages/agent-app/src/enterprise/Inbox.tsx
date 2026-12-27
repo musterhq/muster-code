@@ -4,6 +4,7 @@ import type { Space, Result } from '../main/enterprise/session';
 import type { Preview } from './Documents';
 import { AgentAvatar } from './AgentAvatar';
 import { Mattermost } from './Mattermost';
+import { FlowApprovals } from './FlowApprovals';
 import './Inbox.css';
 
 type Item = Result['rows'][number];
@@ -12,10 +13,14 @@ export function Inbox({
   space,
   open,
   observe,
+  workspaces = [],
+  go,
 }: {
   space: Space;
   open: (item: Preview) => void;
   observe: (items: Item[]) => void;
+  workspaces?: Space[];
+  go?: (workspace: string, conversation: string, task?: string) => void;
 }) {
   const [rows, setRows] = useState<Item[]>([]);
   const [unread, setUnread] = useState(false);
@@ -67,6 +72,7 @@ export function Inbox({
   return (
     <div className="inbox-list">
       {space.mattermost && <Mattermost key={space.id} workspace={space.id} />}
+      <FlowApprovals key={space.id} workspace={space.id} />
       <SourceFeed space={space} />
       <div className="inbox-toolbar">
         <button aria-pressed={!unread} onClick={() => setUnread(false)}>
@@ -88,7 +94,14 @@ export function Inbox({
           <p>Assigned tasks and private agent updates for {space.name} appear here.</p>
         </div>
       ) : (
-        visible.map((r) => (
+        visible.map((r) => {
+          const label = r.origin || (r.source === 'Agent' ? r.title : r.source);
+          const detail = r.source === 'Agent' ? r.detail.replace(/\*\*([^*\n]+)\*\*/g, '$1') : r.detail;
+          const lead = r.record_id || (r.source === 'Agent' ? (selected === r.id ? detail : detail.slice(0, 85)) : r.title);
+          let body = (detail || '').trim();
+          if (lead && body.startsWith(lead)) body = body.slice(lead.length).replace(/^[\s:·,.-]+/, '');
+          if (body === label) body = '';
+          return [
           <div className="inbox-item" key={r.id}>
             <button
               className="inbox-open"
@@ -102,13 +115,12 @@ export function Inbox({
               {r.source === 'Agent' ? <AgentAvatar avatar={space.agent_avatar} /> : <Bell />}
               <span>
                 <small>
-                  {r.source === 'Agent' ? r.title : r.source} · {r.creation.slice(0, 16)}
+                  <span className="inbox-source">{label}</span>
+                  {r.sender && <span className="inbox-sender"> · From {r.sender}</span>} · {r.creation.slice(0, 16)}
                 </small>
-                <span className={r.read === '1' ? 'seen' : 'unseen'}>
-                  {r.record_id || (r.source === 'Agent' ? r.detail.slice(0, 85) : r.title)}
-                </span>
-                {(selected === r.id || r.record_id || r.source !== 'Agent') && (
-                  <span className="inbox-description">{r.detail}</span>
+                {lead && lead !== label && <span className={r.read === '1' ? 'seen' : 'unseen'}>{lead}</span>}
+                {body && (selected === r.id || r.record_id || r.source !== 'Agent') && (
+                  <span className="inbox-description">{body}</span>
                 )}
               </span>
               {r.record_id && space.record_types.includes(r.record_type) && <ExternalLink />}
@@ -121,8 +133,12 @@ export function Inbox({
             >
               {r.read === '1' ? <Check /> : <Circle size={10} fill="currentColor" />}
             </button>
-          </div>
-        ))
+          </div>,
+          selected === r.id && go && supported(r) ? (
+            <TaskOffer key={space.id + ':' + r.id} space={space} row={r} workspaces={workspaces} go={go} />
+          ) : null,
+          ];
+        })
       )}
     </div>
   );
@@ -227,6 +243,259 @@ function SourceFeed({ space }: { space: Space }) {
             </button>
           ))}
         </>
+      )}
+    </section>
+  );
+}
+
+const sources = /\b(gmail|whatsapp|mattermost|google chat)\b/i;
+function supported(row: Item) {
+  return sources.test(row.origin || '') || sources.test(row.source || '');
+}
+type Phase = 'checking' | 'hidden' | 'offer' | 'starting' | 'started' | 'error';
+const labels: Record<string, string> = {
+  queued: 'Queued',
+  running: 'In progress',
+  review: 'Ready for review',
+  failed: 'Failed',
+  blocked: 'Blocked',
+};
+const steps = ['queued', 'running', 'review'] as const;
+export function TaskOffer({
+  space,
+  row,
+  workspaces,
+  go,
+}: {
+  space: Space;
+  row: Item;
+  workspaces: Space[];
+  go: (workspace: string, conversation: string, task?: string) => void;
+}) {
+  const eligible = workspaces.filter((w) => w.projects && w.agent);
+  const grants = useRef(workspaces);
+  grants.current = workspaces;
+  const granted = (id?: string) => !!id && grants.current.some((w) => w.id === id && w.projects && w.agent);
+  const [target, setTarget] = useState(
+    eligible.some((w) => w.id === space.id) ? space.id : eligible[0]?.id ?? ''
+  );
+  const [title, setTitle] = useState('');
+  const [phase, setPhase] = useState<Phase>('checking');
+  const [task, setTask] = useState<Item>();
+  const [failed, setFailed] = useState<'preview' | 'start' | 'poll'>();
+  const generation = useRef(0);
+  const sending = useRef(false);
+  const ask = (destination: string, start: '0' | '1', name = '') =>
+    window.entry.run('inbox_task', {
+      workspace: space.id,
+      item: row.id,
+      target: destination,
+      title: name,
+      start,
+    }) as Promise<Result>;
+  async function preview(destination = target) {
+    const id = ++generation.current;
+    setPhase('checking');
+    setTask(undefined);
+    setFailed(undefined);
+    if (!destination) return setPhase('hidden');
+    try {
+      let found = (await ask(destination, '0')).rows[0];
+      // A private Inbox can be a permitted source without being a task destination.
+      // Only probe current workspace grants. Never turn a preview into a write.
+      for (const other of eligible) {
+        if (id !== generation.current) return;
+        if (found?.state !== 'blocked' || found.task) break;
+        if (other.id === destination || !granted(other.id)) continue;
+        found = (await ask(other.id, '0')).rows[0];
+        if (id !== generation.current || !granted(other.id)) return;
+        if (found?.state === 'proposal') {
+          destination = other.id;
+          setTarget(destination);
+        }
+      }
+      if (id !== generation.current) return;
+      if (!found || !found.state) return setPhase('hidden');
+      if (found.state === 'proposal') {
+        setTitle((current) => current || found.title.slice(0, 115));
+        setPhase('offer');
+      } else if (found.task) {
+        const where = found.target || destination;
+        if (!granted(where)) return setPhase('hidden');
+        setTask({ ...found, target: where });
+        setPhase('started');
+      } else setPhase('hidden');
+    } catch {
+      if (id !== generation.current) return;
+      setFailed('preview');
+      setPhase('error');
+    }
+  }
+  useEffect(() => {
+    void preview();
+    return () => {
+      generation.current++;
+    };
+  }, []);
+  const polling = phase === 'started' && (task?.state === 'queued' || task?.state === 'running');
+  const allowed = eligible.map((w) => w.id).join('\n');
+  useEffect(() => {
+    if (phase === 'started' || phase === 'starting' || !target || granted(target)) return;
+    const next = eligible.some((w) => w.id === space.id) ? space.id : eligible[0]?.id ?? '';
+    setTarget(next);
+    void preview(next);
+  }, [allowed]);
+  useEffect(() => {
+    if (!polling || !task) return;
+    const id = generation.current;
+    const destination = task.target || target;
+    let pending = false;
+    const timer = window.setInterval(async () => {
+      if (pending || document.visibilityState !== 'visible') return;
+      pending = true;
+      try {
+        const next = (await ask(destination, '0')).rows[0];
+        if (id !== generation.current) return;
+        if (next?.task !== task.task) return;
+        const where = next.target || destination;
+        if (where !== destination || !granted(where)) {
+          generation.current++;
+          setTask(undefined);
+          setPhase('hidden');
+          return;
+        }
+        setFailed(undefined);
+        setTask({ ...next, target: where });
+      } catch {
+        if (id !== generation.current) return;
+        setFailed('poll');
+      } finally {
+        pending = false;
+      }
+    }, 2500);
+    return () => window.clearInterval(timer);
+  }, [polling, task?.task]);
+  async function start() {
+    const name = title.trim();
+    if (sending.current || phase !== 'offer' || !name || !target) return;
+    sending.current = true;
+    const id = ++generation.current;
+    setPhase('starting');
+    setFailed(undefined);
+    try {
+      const made = (await ask(target, '1', name)).rows[0];
+      if (id !== generation.current) return;
+      if (!made?.task || made.state === 'proposal' || !made.state) throw Error();
+      if ((made.target && made.target !== target) || !granted(target)) throw Error();
+      setTask({ ...made, target: made.target || target });
+      setPhase('started');
+    } catch {
+      if (id !== generation.current) return;
+      setFailed('start');
+      setPhase('error');
+    } finally {
+      sending.current = false;
+    }
+  }
+  if (phase === 'hidden' || phase === 'checking' || !eligible.length) return null;
+  const destination = task?.target || target;
+  if (phase === 'started' && !granted(destination)) return null;
+  const open = (conversation: string, id?: string) => {
+    if (granted(destination)) go(destination, conversation, id);
+  };
+  const current = steps.indexOf(task?.state as (typeof steps)[number]);
+  return (
+    <section className="inbox-task" aria-label="Start a task">
+      {phase === 'started' && task ? (
+        <>
+          <header className="inbox-task-head">
+            <strong>
+              {task.task} · {labels[task.state] || task.state}
+            </strong>
+            {task.title && <span>{task.title}</span>}
+          </header>
+          <ol className="inbox-task-phases" aria-label="Task progress">
+            {steps.map((step, index) => (
+              <li
+                key={step}
+                data-state={current < 0 ? 'todo' : index < current ? 'done' : index === current ? 'current' : 'todo'}
+                aria-current={index === current ? 'step' : undefined}
+              >
+                {labels[step]}
+              </li>
+            ))}
+          </ol>
+          {task.stage && task.stage !== labels[task.state] && <small className="inbox-task-note">{task.stage.replace(/^Agensh · /, '')}</small>}
+          {task.result && <small className="inbox-task-note">{task.result}</small>}
+          {failed === 'poll' && <small role="alert">Couldn’t refresh progress. Retrying…</small>}
+          <div className="inbox-task-actions">
+            <button type="button" className="primary" onClick={() => open('', task.task)}>
+              Open task
+            </button>
+            {task.conversation && (
+              <button type="button" className="subdued" onClick={() => open(task.conversation)}>
+                {task.state === 'review' ? 'Review work' : 'Open chat'}
+              </button>
+            )}
+          </div>
+        </>
+      ) : phase === 'error' ? (
+        <div className="inbox-task-actions">
+          <span role="alert">
+            {failed === 'start' ? 'The task could not be started.' : 'Couldn’t check this message.'}
+          </span>
+          <button type="button" className="subdued" onClick={() => void preview()}>
+            Retry
+          </button>
+        </div>
+      ) : (
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            void start();
+          }}
+        >
+          <header className="inbox-task-head">
+            <strong>Start a task?</strong>
+          </header>
+          <div className="inbox-task-fields">
+          <label>
+            Task title
+            <input
+              required
+              maxLength={115}
+              value={title}
+              disabled={phase === 'starting'}
+              onChange={(event) => setTitle(event.target.value)}
+            />
+          </label>
+          <label>
+            Project
+            <select
+              value={target}
+              disabled={phase === 'starting'}
+              onChange={(event) => {
+                setTarget(event.target.value);
+                void preview(event.target.value);
+              }}
+            >
+              {eligible.map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          </div>
+          <div className="inbox-task-actions">
+            <button type="submit" className="primary" disabled={phase !== 'offer' || !title.trim()}>
+              {phase === 'starting' ? 'Starting…' : 'Yes, start task'}
+            </button>
+            <button type="button" className="subdued" disabled={phase === 'starting'} onClick={() => setPhase('hidden')}>
+              Not now
+            </button>
+          </div>
+        </form>
       )}
     </section>
   );

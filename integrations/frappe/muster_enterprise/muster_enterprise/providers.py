@@ -11,7 +11,7 @@ import frappe
 from frappe.utils.password import get_decrypted_password, set_encrypted_password
 
 from muster_enterprise import api
-from muster_enterprise.google import DOCTYPE, _delete, _key, _require
+from muster_enterprise.google import DOCTYPE, FORWARDED, _delete, _key, _require
 
 APS = "https://developer.api.autodesk.com"
 GITHUB = "https://api.github.com"
@@ -22,10 +22,27 @@ SCOPE = {"mattermost": "", "github": "offline_access", "autodesk": "data:read"}
 PROJECT = r"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}"
 FOLDER = r"urn:adsk\.wipprod:fs\.folder:co\.[a-zA-Z0-9_-]{1,100}"
 ITEM = r"urn:adsk\.wipprod:dm\.lineage:[a-zA-Z0-9_-]{1,100}"
+LOCAL_ORIGIN = "http://127.0.0.1:18278"
 
 
 def _client(service):
     return frappe.conf.get(f"muster_{service}_client_id")
+
+
+def _local(service):
+    return (service == "mattermost" and frappe.conf.get("muster_mattermost_local_consent") is True
+            and frappe.conf.get("muster_providers_origin") == LOCAL_ORIGIN)
+
+
+def _same_origin(service):
+    if not _local(service):
+        return True
+    request = getattr(frappe, "request", None)
+    environ = getattr(request, "environ", None)
+    return bool(isinstance(environ, dict) and not any(key in environ for key in FORWARDED)
+                and environ.get("wsgi.url_scheme") == "http" and environ.get("HTTP_HOST") == "127.0.0.1:18278"
+                and environ.get("SERVER_NAME") == "127.0.0.1" and str(environ.get("SERVER_PORT")) == "18278"
+                and environ.get("REMOTE_ADDR") == "127.0.0.1")
 
 
 def configured(service):
@@ -36,8 +53,8 @@ def configured(service):
         if not mattermost.origin() or not frappe.conf.get("muster_mattermost_client_secret"):
             return False
     return bool(service in AUTH and frappe.conf.get("muster_providers_enabled") == 1
-                and origin.scheme == "https" and origin.hostname and not origin.path
-                and not origin.query and not origin.fragment and not origin.username and not origin.password
+                and (_local(service) or origin.scheme == "https" and origin.hostname and not origin.path
+                and not origin.query and not origin.fragment and not origin.username and not origin.password)
                 and _client(service) and (service != "github" or frappe.conf.get("muster_github_client_secret")))
 
 
@@ -163,7 +180,7 @@ def _exchange(service, **fields):
     # when it matches the requested grant. Never accept broader returned scopes.
     _require(isinstance(result, dict) and result.get("access_token") and result.get("refresh_token")
              and isinstance(result.get("expires_in"), int) and 0 < result["expires_in"] <= (31536000 if service == "mattermost" else 86400)
-             and result.get("scope", "") in ("", SCOPE[service]))
+             and result.get("scope", "") in (("", "user") if service == "mattermost" else ("", SCOPE[service])))
     return result
 
 
@@ -193,7 +210,14 @@ def callback(state: str, code: str = "", error: str = ""):
     _require(name)
     doc = frappe.get_doc(DOCTYPE, name)
     _browser(doc)
-    _require(not doc.connected and doc.state_hash == digest and doc.expires_at > frappe.utils.now_datetime())
+    _require(_same_origin(doc.service) and not doc.connected and doc.state_hash == digest)
+    expired = not doc.expires_at or doc.expires_at <= frappe.utils.now_datetime()
+    _require(doc.service == "mattermost" or not expired)
+    if expired:
+        _delete(name)
+        frappe.db.commit()
+        frappe.respond_as_web_page("Not connected", "This request expired. Return to Muster to try again.")
+        return
     verifier = doc.get_password("code_verifier")
     doc.state_hash = doc.code_verifier = ""
     doc.save(ignore_permissions=True)
@@ -205,7 +229,7 @@ def callback(state: str, code: str = "", error: str = ""):
     _require(frappe.db.get_value(DOCTYPE, name, "name", for_update=True))
     doc = frappe.get_doc(DOCTYPE, name)
     _browser(doc)
-    _require(not doc.connected and not doc.state_hash)
+    _require(_same_origin(doc.service) and not doc.connected and not doc.state_hash)
     _store(name, tokens)
     frappe.local.flags.commit = True
     frappe.respond_as_web_page("Connected", "Return to Muster to search the assigned resource.", success=True)
@@ -303,6 +327,45 @@ def _grant(workspace, service):
     def verify():
         frappe.db.rollback()
         current, employee, fresh = _access(workspace, service)
+        _require(current.site_id == site.site_id and employee == user and _target(fresh, service) == target)
+        grant = _lookup(current, user, workspace, service)
+        _require(_matches(grant, fresh, service) and grant.name == record.name)
+
+    verify()
+    headers = {"Authorization": "Bearer " + token, "Accept": "application/json"}
+    return site, target, headers, verify
+
+
+def _worker_access(workspace):
+    """Scheduled-worker access for the current server-set employee; never reachable from a web request."""
+    from muster_enterprise import mattermost_inbox
+    _require(not getattr(frappe.local, "request", None))
+    user = frappe.session.user
+    site = frappe.get_single("Muster Settings")
+    row = mattermost_inbox.eligible(site, user, workspace, 0)
+    _require(row and row.name == workspace and allowed(row, "mattermost"))
+    return site, user, row
+
+
+def _worker_grant(workspace):
+    """Mattermost grant for the scheduled mention and thread workers. Not whitelisted; takes no caller identity."""
+    service = "mattermost"
+    site, user, row = _worker_access(workspace)
+    record = _lookup(site, user, workspace, service, lock=True)
+    _require(_matches(record, row, service))
+    target = _target(row, service)
+    if record.expires_at <= frappe.utils.now_datetime() + timedelta(seconds=60):
+        refresh = get_decrypted_password(DOCTYPE, record.name, fieldname="refresh_token")
+        tokens = _exchange(service, grant_type="refresh_token", refresh_token=refresh)
+        _store(record.name, tokens)
+        token = tokens["access_token"]
+    else:
+        token = get_decrypted_password(DOCTYPE, record.name, fieldname="access_token")
+    frappe.db.commit()
+
+    def verify():
+        frappe.db.rollback()
+        current, employee, fresh = _worker_access(workspace)
         _require(current.site_id == site.site_id and employee == user and _target(fresh, service) == target)
         grant = _lookup(current, user, workspace, service)
         _require(_matches(grant, fresh, service) and grant.name == record.name)

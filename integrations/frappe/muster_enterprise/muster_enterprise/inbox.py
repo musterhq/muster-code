@@ -1,14 +1,18 @@
 """A personal, live inbox. Persist read state only, never the source notification or ERP text."""
 
 import json
+import re
+import unicodedata
 
 import frappe
 
-from muster_enterprise import api, policy, records
+from muster_enterprise import api, policy, records, task_wake
 
 RECEIPT = "Muster Inbox Receipt"
 LIMIT = 50
+SENDER_LIMIT = 80
 ALERT_TYPES = {"Assignment", "Mention", "Share", "Alert"}
+EMAIL = re.compile(r"\S*@\S*")
 
 
 def wake(doc, method=None):
@@ -21,14 +25,36 @@ def wake(doc, method=None):
         recipient = doc.for_user
     elif doc.doctype == "ToDo" and doc.reference_type in records.KINDS and doc.reference_name:
         recipient = doc.allocated_to
+        task_wake.queue(doc)
     if recipient and recipient != "Guest":
         frappe.publish_realtime("muster_inbox", {}, user=recipient, after_commit=True)
 
+MATTERMOST_MENTION = "mattermost-mention"
+EVENT_ORIGINS = (("event-gmail:", "Gmail"), ("event-gchat:", "Google Chat"), ("event-whatsapp:", "WhatsApp"))
+QUEUE = "Muster Inbox Task"
+QUEUE_FINAL = ("review", "failed", "blocked")
+QUEUE_STEPS = ("queued", "running") + QUEUE_FINAL
+MATTERMOST_REPLY = re.compile(r"^Mattermost @Muster request from .*?: replied in the thread(?: as Muster)?\.\s*(.*)\Z", re.S)
 
-def _item(site, user, workspace, source, event, title, detail, kind="", name=""):
+
+def _sender(value):
+    """Display-only name. Strip controls, bidi overrides and addresses; never echo an email."""
+    if not isinstance(value, str):
+        return "Someone"
+    text = "".join(ch for ch in value if unicodedata.category(ch) not in ("Cc", "Cf"))
+    text = " ".join(EMAIL.sub(" ", text).replace("<", " ").replace(">", " ").split())
+    return text[:SENDER_LIMIT].strip() or "Someone"
+
+
+def _user_name(user):
+    return _sender(frappe.db.get_value("User", user, "full_name")) if user else "Someone"
+
+
+def _item(site, user, workspace, source, event, title, detail, kind="", name="", origin="", sender="Someone"):
     created = str(event["creation"])
     key = policy.request_key(site.site_id, user, workspace, "Inbox", [source, event["name"], created])
-    return dict(id=key, source=source, title=title, detail=detail, record_type=kind, record_id=name,
+    return dict(id=key, source=source, origin=origin, sender=_sender(sender), title=title, detail=detail,
+                record_type=kind, record_id=name,
                 creation=created, read="1" if event.get("read") == 1 else "0")
 
 
@@ -38,8 +64,8 @@ def _linked_events(site, user, row, allowed, resolve):
     if not allowed:
         return
     for source, owner, kind_key, name_key, extra in (
-        ("Notification Log", "for_user", "document_type", "document_name", ["read", "type", "source_doctype"]),
-        ("ToDo", "allocated_to", "reference_type", "reference_name", ["priority", "date"]),
+        ("Notification Log", "for_user", "document_type", "document_name", ["read", "type", "source_doctype", "from_user"]),
+        ("ToDo", "allocated_to", "reference_type", "reference_name", ["priority", "date", "assigned_by"]),
     ):
         if not frappe.has_permission(source, "read"):
             continue
@@ -60,10 +86,24 @@ def _linked_events(site, user, row, allowed, resolve):
             if source == "ToDo":
                 title = f"{kind} {name} assigned to you"
                 detail = " · ".join(filter(None, [event.get("priority"), f"Due {event['date']}" if event.get("date") else ""]))
+                origin, sender = "Task assignment", _user_name(event.get("assigned_by"))
             else:
                 title = f"{kind} {name}"
                 detail = " · ".join(filter(None, [event.get("type"), target.get("status")]))
-            yield _item(site, user, row.name, source, event, title, detail, kind, name)
+                origin, sender = "Notification", _user_name(event.get("from_user"))
+            yield _item(site, user, row.name, source, event, title, detail, kind, name, origin, sender)
+
+
+def _event_origin(conversation):
+    return next((origin for prefix, origin in EVENT_ORIGINS if (conversation or "").startswith(prefix)), "")
+
+
+def _detail(body, mention):
+    text = body if isinstance(body, str) else ""
+    match = MATTERMOST_REPLY.match(text) if mention else None
+    if match and match.group(1).strip():
+        text = match.group(1)
+    return " ".join(text.split())[:240]
 
 
 def _identifiers(raw):
@@ -71,6 +111,42 @@ def _identifiers(raw):
     if not isinstance(values, list) or not all(isinstance(v, str) and v for v in values):
         raise ValueError
     return set(values)
+
+
+def _queue_threads(site, user, workspace, messages):
+    """One scoped read of this employee's queue rows in this workspace, keyed by private chat thread."""
+    if not any(m.get("request_key") and m.get("conversation") for m in messages):
+        return {}
+    try:
+        exists = getattr(frappe.db, "table_exists", None)
+        if not callable(exists) or not exists(QUEUE):
+            return {}
+        rows = frappe.get_all(QUEUE, filters={"employee": user, "workspace": workspace},
+                              fields=["name", "conversation"], limit_page_length=0) or []
+        threads = {}
+        for queued in rows:
+            conversation = queued.get("conversation")
+            if queued.get("name") and isinstance(conversation, str) and conversation:
+                thread = policy.request_key(site.site_id, user, workspace, "Chat", conversation)
+                threads[thread] = queued["name"]
+        return threads
+    except Exception:
+        frappe.clear_last_message()
+        return {}
+
+
+def _queue_step(site, user, workspace, message, threads):
+    """The authenticated progress state of a queued-job message, or None. Never inferred from text."""
+    name = threads.get(message.get("conversation") or "")
+    key, body = message.get("request_key"), message.get("body")
+    if not name or not key or not isinstance(body, str):
+        return None
+    if key == name:
+        return "queued"
+    for state in QUEUE_STEPS:
+        if key == policy.request_key(site.site_id, user, workspace, "InboxTaskProgress", [name, state, body]):
+            return state
+    return None
 
 
 def _replies(site, user, row, resolve):
@@ -81,11 +157,43 @@ def _replies(site, user, row, resolve):
     messages = frappe.get_all("Muster Message",
         filters={"owner": user, "workspace": row.name, "visibility": "Agent", "author": ["is", "set"]},
         fields=["name", "creation", "author", "body", "request_key", "orders_used", "revisions_used",
-                "record_id", "record_type", "document_id"], order_by="creation desc, name desc", limit_page_length=LIMIT)
+                "record_id", "record_type", "document_id", "conversation"], order_by="creation desc, name desc", limit_page_length=LIMIT)
+    from muster_enterprise import thread_history
+    bridged = thread_history.bridge_keys(user, row.name)
+    from muster_enterprise import order_history
+    work_orders = order_history.index(site,user,row.name)
     orders = revisions = None
+    threads = _queue_threads(site, user, row.name, messages)
+    finals = set()
     for message in messages:
+        conversation=message.get("conversation")
+        if conversation in work_orders:
+            order=work_orders[conversation]
+            if order and order.result and order.result==message.get("body") and conversation not in finals:
+                finals.add(conversation)
+                yield _item(site,user,row.name,"Agent",message,order.task,order.result,"Task",order.task,
+                            origin=order.channel+" · "+order.phase,sender=message["author"])
+            continue
         if not message.get("author"):
             continue
+        step = _queue_step(site, user, row.name, message, threads) if threads else None
+        if step:
+            # Intermediate steps stay in the private Agent chat and project; only the newest final notice surfaces.
+            if step not in QUEUE_FINAL or message.get("conversation") in finals:
+                continue
+            finals.add(message.get("conversation"))
+        if message.get("conversation") and message.get("conversation") in bridged:
+            continue
+        wake_summary = message.get("conversation") == task_wake.CONVERSATION
+        if wake_summary and not getattr(row, "allow_task_wake", 0):
+            continue
+        mention = message.get("conversation") == MATTERMOST_MENTION
+        if mention and not getattr(row, "allow_mattermost_mentions", 0):
+            continue
+        if (message.get("conversation") or "").startswith("event-"):
+            from muster_enterprise import event_watch
+            if not event_watch.visible(message.get("conversation"), user, row):
+                continue
         kind, name = message.get("record_type") or "", message.get("record_id") or ""
         if (kind or name) and not resolve(kind, name):
             continue
@@ -109,9 +217,12 @@ def _replies(site, user, row, resolve):
                     continue
         except (ValueError, TypeError):
             continue  # Malformed provenance cannot be safely displayed.
-        title = "Scheduled purchase order check" if scheduled else message["author"]
-        detail = " ".join(message["body"].split())[:240]
-        yield _item(site, user, row.name, "Agent", message, title, detail, kind, name)
+        title = "Mattermost mention" if mention else "Scheduled purchase order check" if scheduled else message["author"]
+        event_origin = _event_origin(message.get("conversation"))
+        origin = ("Mattermost mention" if mention else "Task assignment summary" if wake_summary
+                  else event_origin or ("Scheduled check" if scheduled else "Agent reply"))
+        detail = _detail(message["body"], mention)
+        yield _item(site, user, row.name, "Agent", message, title, detail, kind, name, origin, message["author"])
 
 
 def list_items(workspace):

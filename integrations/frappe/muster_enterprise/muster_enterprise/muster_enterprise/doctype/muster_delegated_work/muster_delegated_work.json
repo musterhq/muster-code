@@ -1,0 +1,200 @@
+{
+  "doctype": "DocType",
+  "name": "Muster Delegated Work",
+  "module": "Muster Enterprise",
+  "custom": 0,
+  "istable": 0,
+  "track_changes": 1,
+  "autoname": "field:work_key",
+  "naming_rule": "By fieldname",
+  "engine": "InnoDB",
+  "fields": [
+    {
+      "fieldname": "work_key",
+      "fieldtype": "Data",
+      "label": "Work Key",
+      "reqd": 1,
+      "unique": 1,
+      "length": 64,
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "employee",
+      "fieldtype": "Data",
+      "label": "Employee",
+      "reqd": 1,
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "workspace",
+      "fieldtype": "Link",
+      "label": "Workspace",
+      "options": "Muster Workspace",
+      "reqd": 1
+    },
+    {
+      "fieldname": "project",
+      "fieldtype": "Data",
+      "label": "Project",
+      "reqd": 1,
+      "search_index": 1
+    },
+    {
+      "fieldname": "task",
+      "fieldtype": "Data",
+      "label": "Task",
+      "reqd": 1,
+      "search_index": 1
+    },
+    {
+      "fieldname": "root",
+      "fieldtype": "Data",
+      "label": "Root",
+      "search_index": 1
+    },
+    {
+      "fieldname": "parent_work",
+      "fieldtype": "Data",
+      "label": "Parent Work",
+      "search_index": 1
+    },
+    {
+      "fieldname": "depth",
+      "fieldtype": "Int",
+      "label": "Depth",
+      "default": "0"
+    },
+    {
+      "fieldname": "manager",
+      "fieldtype": "Data",
+      "label": "Manager"
+    },
+    {
+      "fieldname": "recipient",
+      "fieldtype": "Data",
+      "label": "Recipient"
+    },
+    {
+      "fieldname": "assignee",
+      "fieldtype": "Data",
+      "label": "Assignee",
+      "reqd": 1
+    },
+    {
+      "fieldname": "role",
+      "fieldtype": "Data",
+      "label": "Role"
+    },
+    {
+      "fieldname": "tools",
+      "fieldtype": "Small Text",
+      "label": "Tools"
+    },
+    {
+      "fieldname": "depends_on",
+      "fieldtype": "Small Text",
+      "label": "Depends On"
+    },
+    {
+      "fieldname": "body",
+      "fieldtype": "Long Text",
+      "label": "Body"
+    },
+    {
+      "fieldname": "state",
+      "fieldtype": "Select",
+      "label": "State",
+      "options": "open\nclaimed\npaused\nreview\nchanges_requested\ndone\ncancelled\nhanded_back",
+      "reqd": 1,
+      "default": "open",
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "active_key",
+      "fieldtype": "Data",
+      "label": "Active Key",
+      "unique": 1,
+      "length": 64
+    },
+    {
+      "fieldname": "lease_no",
+      "fieldtype": "Int",
+      "label": "Lease No",
+      "default": "0"
+    },
+    {
+      "fieldname": "lease_holder",
+      "fieldtype": "Data",
+      "label": "Lease Holder"
+    },
+    {
+      "fieldname": "lease_expires",
+      "fieldtype": "Datetime",
+      "label": "Lease Expires"
+    },
+    {
+      "fieldname": "author",
+      "fieldtype": "Data",
+      "label": "Author"
+    },
+    {
+      "fieldname": "verifier",
+      "fieldtype": "Data",
+      "label": "Verifier"
+    },
+    {
+      "fieldname": "result",
+      "fieldtype": "Long Text",
+      "label": "Result"
+    },
+    {
+      "fieldname": "completion_key",
+      "fieldtype": "Data",
+      "label": "Completion Key",
+      "length": 64
+    },
+    {
+      "fieldname": "events",
+      "fieldtype": "Int",
+      "label": "Events",
+      "default": "0"
+    }
+  ],
+  "field_order": [
+    "work_key",
+    "employee",
+    "workspace",
+    "project",
+    "task",
+    "root",
+    "parent_work",
+    "depth",
+    "manager",
+    "recipient",
+    "assignee",
+    "role",
+    "tools",
+    "depends_on",
+    "body",
+    "state",
+    "active_key",
+    "lease_no",
+    "lease_holder",
+    "lease_expires",
+    "author",
+    "verifier",
+    "result",
+    "completion_key",
+    "events"
+  ],
+  "permissions": [
+    {
+      "role": "System Manager",
+      "read": 1,
+      "write": 1,
+      "create": 1,
+      "delete": 1
+    }
+  ],
+  "modified": "2026-12-27 10:00:00.000000"
+}

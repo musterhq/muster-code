@@ -58,7 +58,8 @@ class Access(unittest.TestCase):
 
     # Spec: MUS-SPEC-13-1118A
     def test_managed_navigation(self):
-        site, workspace, _, restrictions, rule = self.managed()
+        site, workspace, groups, restrictions, rule = self.managed()
+        groups.append("Review")
         home = lambda: api.home()["workspaces"][0]
         self.assertFalse(home()["memory_navigation"])
         self.assertTrue(api.workspaces("buyer")[0].recall_lessons)
@@ -74,6 +75,42 @@ class Access(unittest.TestCase):
         self.assertFalse(home()["memory_navigation"])
         self.assertTrue(home()["private"])
         self.assertTrue(api.workspaces("buyer")[0].recall_lessons)
+
+    # Spec: MUS-SPEC-13-1118A
+    def test_memory_navigation_requires_reviewer(self):
+        site, workspace, groups, restrictions, rule = self.managed()
+        site.show_memory = workspace.show_memory = 1
+        home = lambda: api.home()["workspaces"][0]
+        row = api.workspaces("buyer")[0]
+        self.assertFalse(row.reviewer)
+        self.assertFalse(row.show_memory)
+        self.assertTrue(row.recall_lessons)
+        self.assertTrue(row.allow_learning)
+        self.assertFalse(home()["memory_navigation"])
+        self.assertFalse(home()["learning"])
+        self.assertFalse(home()["reviewer"])
+        self.assertTrue(home()["private"])
+        for call in (lambda: api.lessons("north"), lambda: api.propose("north", "Body", "Reason"),
+                     lambda: api.review("north", "L1", "Approve", "v1")):
+            with self.assertRaises(PermissionError):
+                call()
+        groups.append("Review")
+        self.assertTrue(home()["memory_navigation"])
+        self.assertTrue(home()["reviewer"])
+        site.show_memory = 0
+        self.assertFalse(home()["memory_navigation"])
+        site.show_memory = 1
+        workspace.show_memory = 0
+        self.assertFalse(home()["memory_navigation"])
+        workspace.show_memory = 1
+        rule.deny_memory_navigation = 1
+        restrictions.append(rule)
+        self.assertFalse(home()["memory_navigation"])
+        self.assertTrue(api.workspaces("buyer")[0].recall_lessons)
+        restrictions.clear()
+        groups.remove("Review")
+        workspace.reviewer = 1
+        self.assertFalse(api.workspaces("buyer")[0].show_memory)
 
     # Spec: MUS-SPEC-13-1118B
     def test_managed_project(self):

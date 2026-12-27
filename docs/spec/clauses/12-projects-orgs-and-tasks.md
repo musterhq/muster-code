@@ -16,6 +16,12 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-12-1064J](12-projects-orgs-and-tasks.md#mus-spec-12-1064j) | Open a nested team thread and inspect status and parentage. | [`group thread shows real parent to child handoffs, live status and the lead conclusion`](../../../packages/agent-app/tests/group-thread-hierarchy.tsx) |
+| [MUS-SPEC-12-1064K](12-projects-orgs-and-tasks.md#mus-spec-12-1064k) | Open a long thread, then page backward. | [`enormous threads mount a bounded window and page earlier updates on request`](../../../packages/agent-app/tests/group-thread-hierarchy.tsx) |
+| [MUS-SPEC-12-1064L](12-projects-orgs-and-tasks.md#mus-spec-12-1064l) | Open a plain chat with stale task and agent references. | [`plain chats and unlinked rows stay flat; unknown members and tasks are not clickable`](../../../packages/agent-app/tests/group-thread-hierarchy.tsx) |
+| [MUS-SPEC-12-1064G](12-projects-orgs-and-tasks.md#mus-spec-12-1064g) | Delegate to a child and send a change back through review. | [`group parent hands to a child, a reviewer corrects it, and the lead reports back with real identities on every notice`](../../../packages/agent-app/tests/group-handoff-acceptance.test.ts) |
+| [MUS-SPEC-12-1064H](12-projects-orgs-and-tasks.md#mus-spec-12-1064h) | Remove the agent before rendering an existing notification. | [`a group notice names nobody once the agent is gone from the roster and never borrows another identity`](../../../packages/agent-app/tests/group-handoff-acceptance.test.ts) |
+| [MUS-SPEC-12-1064I](12-projects-orgs-and-tasks.md#mus-spec-12-1064i) | Run the group conversation in a mounted DOM. | [`group thread hierarchy DOM check`](../../../packages/agent-app/tests/group-handoff-acceptance.test.ts) |
 | [MUS-SPEC-12-1089A](12-projects-orgs-and-tasks.md#mus-spec-12-1089a) | Failed and unconfirmed checks keep dependent tickets blocked. | [`unsuccessful test evidence cannot release dependent work`](../../../packages/agent-app/tests/project-tasks.test.ts) |
 | [MUS-SPEC-12-1222A](12-projects-orgs-and-tasks.md#mus-spec-12-1222a) | An untagged 50/46 message reaches the lead, runs two checks in parallel and reports one variance. | [`an untagged 50 ordered / 46 received message goes to the lead, runs two checks in parallel and reports one variance`](../../../packages/agent-app/tests/finance-delegation.test.ts) |
 | [MUS-SPEC-12-1080A](12-projects-orgs-and-tasks.md#mus-spec-12-1080a) | Each ticket shows its roster owner, parallel work and unmet dependencies, counting cancelled and off-page ones as the runtime does. | [`a team ticket shows its owner, parallel progress and the dependency it waits on`](../../../packages/agent-app/tests/team-tickets.tsx) |
@@ -141,6 +147,72 @@ Boundaries:
 | [MUS-SPEC-12-1260H](12-projects-orgs-and-tasks.md#mus-spec-12-1260h) | The sidebar toggle and the Back/Forward buttons are never inside the window drag region, so a real click closes the sidebar. | [`the sidebar toggle and the history buttons come after every drag strip, so the window drag cannot swallow their clicks`](../../../packages/agent-app/tests/titlebar-drag-regions.test.ts) |
 
 ### Hand-back of a plain folder
+
+<a id="mus-spec-12-1064j"></a>
+#### MUS-SPEC-12-1064J: group thread shows real parent to child handoffs, live status and the lead conclusion
+
+- Precondition: Use an isolated workspace with the permissions and sample data specified by the linked test.
+- Action: Open a nested team thread and inspect status and parentage.
+- Expected result: Group thread shows real parent to child handoffs, live status and the lead conclusion.
+- Test: `packages/agent-app/tests/group-thread-hierarchy.tsx::group thread shows real parent to child handoffs, live status and the lead conclusion`
+- Environment: Node test runner with isolated fixtures.
+- Known gaps: This case does not verify a deployed organisation.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1064k"></a>
+#### MUS-SPEC-12-1064K: enormous threads mount a bounded window and page earlier updates on request
+
+- Precondition: Use an isolated workspace with the permissions and sample data specified by the linked test.
+- Action: Open a long thread, then page backward.
+- Expected result: Enormous threads mount a bounded window and page earlier updates on request.
+- Test: `packages/agent-app/tests/group-thread-hierarchy.tsx::enormous threads mount a bounded window and page earlier updates on request`
+- Environment: Node test runner with isolated fixtures.
+- Known gaps: This case does not verify a deployed organisation.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1064l"></a>
+#### MUS-SPEC-12-1064L: plain chats and unlinked rows stay flat; unknown members and tasks are not clickable
+
+- Precondition: Use an isolated workspace with the permissions and sample data specified by the linked test.
+- Action: Open a plain chat with stale task and agent references.
+- Expected result: Plain chats and unlinked rows stay flat; unknown members and tasks are not clickable.
+- Test: `packages/agent-app/tests/group-thread-hierarchy.tsx::plain chats and unlinked rows stay flat; unknown members and tasks are not clickable`
+- Environment: Node test runner with isolated fixtures.
+- Known gaps: This case does not verify a deployed organisation.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1064g"></a>
+#### MUS-SPEC-12-1064G: group parent hands to a child, a reviewer corrects it, and the lead reports back with real identities on every notice
+
+- Precondition: Use an isolated workspace with the permissions and sample data specified by the linked test.
+- Action: Delegate to a child and send a change back through review.
+- Expected result: Group parent hands to a child, a reviewer corrects it, and the lead reports back with real identities on every notice.
+- Test: `packages/agent-app/tests/group-handoff-acceptance.test.ts::group parent hands to a child, a reviewer corrects it, and the lead reports back with real identities on every notice`
+- Environment: Node test runner with isolated fixtures.
+- Known gaps: This case does not verify a deployed organisation.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1064h"></a>
+#### MUS-SPEC-12-1064H: a group notice names nobody once the agent is gone from the roster and never borrows another identity
+
+- Precondition: Use an isolated workspace with the permissions and sample data specified by the linked test.
+- Action: Remove the agent before rendering an existing notification.
+- Expected result: A group notice names nobody once the agent is gone from the roster and never borrows another identity.
+- Test: `packages/agent-app/tests/group-handoff-acceptance.test.ts::a group notice names nobody once the agent is gone from the roster and never borrows another identity`
+- Environment: Node test runner with isolated fixtures.
+- Known gaps: This case does not verify a deployed organisation.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1064i"></a>
+#### MUS-SPEC-12-1064I: group thread hierarchy DOM check
+
+- Precondition: Use an isolated workspace with the permissions and sample data specified by the linked test.
+- Action: Run the group conversation in a mounted DOM.
+- Expected result: Group thread hierarchy DOM check.
+- Test: `packages/agent-app/tests/group-handoff-acceptance.test.ts::group thread hierarchy DOM check`
+- Environment: Node test runner with isolated fixtures.
+- Known gaps: This case does not verify a deployed organisation.
+- Evidence: UNVERIFIED
 
 <a id="mus-spec-12-683a"></a>
 #### MUS-SPEC-12-683A: A countdown that ran out has handed the task back
@@ -1514,3 +1586,31 @@ Boundaries:
 - Environment: Renderer DOM suite with a stubbed bridge.
 - Known gaps: None.
 - Evidence: local; cd packages/agent-app && tests/draft-project-lead-dom.tsx (esbuild bundle run under linkedom); exit 0; 3 passed, 0 failed, 0 skipped; commit b6a74adcd9b31032484737fa73bea17f30c3877a
+
+### 12.Enterprise-team — Workspace membership and delegated work
+- The signed-in employee sees only assigned workspaces. A read-only employee can never enqueue, claim, or reassign work. Removing access also stops future worker writes.
+- A workspace administrator chooses the roster, reporting line, permitted roles, roster limit and running capacity. Explicit zero denies work. A disabled roster cannot fall back to site defaults. A personal project retains its own independent settings.
+- A workspace with assignment enabled advertises that capability to Electron. A message targets an existing writable project task. A leading mention chooses an active specialist. Otherwise the project lead receives it. Retries must not create new work. A different command cannot silently reuse an active ticket.
+- The workspace shows employee-scoped handoffs, independent review, and returns without changing the official ERP task status or publishing private messages to shared memory.
+
+### 12.Flow-tools — Use Frappe tools in an employee workspace
+- With Follow enabled, a newly registered Python Flow tool assigned to the selected Flow Agent appears by its Frappe call name with its declared input schema. Neither a Muster release nor a new adapter is needed. List mode includes only the selected tools.
+- List and invoke as the current OAuth employee. Recheck the live site, user, group, agent, model, membership and enabled state. Reject tool arguments that supply an actor, scope or approval. Enforce the read-only transaction for ordinary imported readers.
+- Route gated changes through a private proposal. Allow the employee to see the changes and confirm or decline. Never let a model approve its own call. Bind the receipt to the employee, workspace, submitted arguments and tool definition, reject stale proposals and do not repeat the effect on retry.
+- Keep the current conversation available when a tool is removed. Require an explicit new choice if the tool is no longer available. Tools that require the native Flow interface must not appear as callable standalone tools.
+
+### 12.Native-Flow — Work alongside a managed Flow agent in Electron
+
+- An administrator opts in per workspace. The employee can open Flow beside their current view, start a real daemon turn, inspect tool activity, stop, and reopen it. No credentials or daemon tokens go to model input.
+- A read-screen prompt defaults to withholding data. Show and allow reduction of the visible workspace text before sharing. Never capture passwords, drafts, the whole desktop, or another workspace. Reject an old challenge after a new call.
+- Only a pending request for a permitted Password field can be answered. Recheck user, site, agent, writable field and record on save. Support decline. The desktop password field must clear after submission and never appear in transcript or tool arguments.
+- Enforce the agent tool list and remaining allowance. Revocation, cross-account requests, stale approvals and unavailable daemons fail closed. Code-reading, network and subagent permissions come from the configured Flow agent.
+
+### 12.Inbox-routing — An employee may have a private source and a different project destination
+- When the source workspace is blocked for the selected message, offer another authorized destination. All eligibility checks are previews, never task creation. Stop on revocation and preserve the explicit start decision.
+
+### 12.Unattended — Pre-authorized work from employee channels
+- A disabled or expired rule, an ambiguous match, an unlinked sender, a non-private Mattermost channel, another user's email or WhatsApp conversation, or a repeated delivery cannot create work. Each admitted event has one ticket and one private thread. No ordinary Inbox approval is inferred from message content.
+- Automation can operate only in the employee's assigned workspace, with a named, enabled team and the configured budget. Recheck the original policy before external effects. A site inspection remains open for review if requested evidence is absent.
+- Software delivery requires a separate administrator grant on an exact private repository. Exclude unapproved paths. Run checks in isolation, require independent review, and bind approval and merge to the tested commit. No private release on test failure, drift or permission loss.
+- The product owns job state, retries, evidence, the result and delivery confirmation. A duplicate event cannot resend an acknowledgment or create a second release.

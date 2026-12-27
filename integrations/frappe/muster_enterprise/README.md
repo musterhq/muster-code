@@ -127,6 +127,20 @@ In **Agents & memory**, select Review only to keep decisions in Frappe without p
 
 See [GitHub and Autodesk Docs](PROVIDERS.md) for scoped repositories and drawing folders. Provider setup, permissions in the external service, an assigned resource and individual consent are separate requirements. An employee's display preferences cannot grant any of them.
 
+## Task assignment summaries
+
+Enable task assignment summaries for the site and workspace. Then add a Muster Task Wake opt-in for each employee and workspace. When a ToDo assigns an allowed record to that employee, Frappe queues one deduplicated job after commit. The job runs as the employee with their current ERP rights, the workspace's approved agent profile and their remaining daily quota. It checks eligibility and record access again before and after the model call. It writes one private, read-only summary to that employee's Inbox. It never reads the ToDo description and treats record text as data, not instructions. It sends no email, posts to no chat and does not write ERP records. A personal restriction with "Block task assignment summaries" stops new summaries and hides existing ones. Inbox items also show their origin and a sanitised sender name, under the same access checks.
+
+Still to do before release:
+
+- OAuth channel triggers: Gmail, Mattermost and WhatsApp events do not start summaries. Each needs a per-user grant check, sender verification and the same recheck-before-and-after flow.
+- Agent delegation: summaries have no tools, actions, drafts or hand-off to other agents. Delegation needs its own approval, scope and audit design.
+- Release: migrate on a disposable site, then test with a live Frappe site and RQ worker, including enqueue deduplication and the scheduler. The desktop and mobile Inbox render `origin` and `sender`, tested against mocked replies only. Only mocked unit tests cover this feature today.
+
+## Mattermost mention summaries
+
+Enable Mattermost mention summaries for the site and workspace (both also need Mattermost and agents allowed). Then add a Muster Mattermost Mention opt-in for each employee and workspace. The employee runs `muster_enterprise.mattermost_inbox.check` on demand with their workspace. It uses only that employee's own connected Mattermost grant and makes GET requests only. It reads the last 30 posts of channels that the workspace selected, that are open or private team channels and that the employee has joined. Direct and group messages are never read. Each post that @mentions the employee becomes at most one private, read-only Inbox summary, keyed by its post id, with at most 5 per run. Opt-in, grants, quota, channel membership and the post are checked again after the model call, and nothing is stored if any check fails. Post text is treated as data and can never approve, post, email or write anything. The sender and source are fixed when stored. A personal restriction with "Block Mattermost mention summaries" stops new summaries and hides existing ones. Gmail is not extended, because the sender of an email cannot be verified.
+
 ## Working drafts and office tools
 
 Install the JavaScript document dependencies with `npm ci --omit=dev --ignore-scripts` in this app's root. Make Node and LibreOffice available to workers or configure absolute operator-owned executables in `muster_node_path` and `muster_soffice_path`. Build the Frappe assets for this app and restart web and queue workers. LibreOffice runs with a unique temporary profile for each conversion. Only application-generated documents are passed to it. No customer Office uploads or macros are executed.

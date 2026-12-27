@@ -66,8 +66,26 @@ export interface ProjectMember {
 export interface AgentRunner { providerId: string; model: string }
 /** Per-project team settings. `keyPrefix` names task keys (OSS-1); null derives it from the project name. */
 /** `monthlyBudgetTokens`: a budget in tokens (input + output), for runners whose models have no price. */
-export interface TeamSettings { requireHireApproval: boolean; keyPrefix: string | null; monthlyBudgetUsd: number | null; monthlyBudgetTokens?: number | null }
-export const DEFAULT_TEAM_SETTINGS: TeamSettings = { requireHireApproval: false, keyPrefix: null, monthlyBudgetUsd: null, monthlyBudgetTokens: null };
+/**
+ * Team policy for a Project. Agent limits never count the built-in default helper.
+ * - maxAgents: named agents on the roster (pending hires included, revoked excluded). null: no custom cap; 0: no named agents.
+ * - allowedAgentTypes: role titles named agents may hold, matched trimmed and case-insensitively. null: any; []: none.
+ * - maxActiveAgents: live task runs in the Project at once, on top of the scheduler's own concurrency. null: no cap; 0: none start.
+ */
+export interface TeamSettings { requireHireApproval: boolean; keyPrefix: string | null; monthlyBudgetUsd: number | null; monthlyBudgetTokens?: number | null; maxAgents?: number | null; allowedAgentTypes?: string[] | null; maxActiveAgents?: number | null }
+export const DEFAULT_TEAM_SETTINGS: TeamSettings = { requireHireApproval: false, keyPrefix: null, monthlyBudgetUsd: null, monthlyBudgetTokens: null, maxAgents: null, allowedAgentTypes: null, maxActiveAgents: null };
+export const TEAM_LIMIT_MAX = 1000;
+/** The normalized form a role title is compared in for allowedAgentTypes. */
+export const agentTypeKey = (title: string | null | undefined): string => (title ?? '').trim().toLowerCase();
+/** Why the team policy refuses a named agent with this title, or null when it is allowed. */
+export function agentTypeBlock(settings: TeamSettings, title: string | null | undefined): string | null {
+  const allowed = settings.allowedAgentTypes;
+  if (allowed == null) return null;
+  if (!allowed.length) return 'This project does not allow named agents of any type.';
+  const key = agentTypeKey(title);
+  if (key && allowed.some(t => agentTypeKey(t) === key)) return null;
+  return `This project allows only these agent types: ${allowed.join(', ')}.${key ? '' : ' Give the agent one of these titles.'}`;
+}
 /** Task key prefix from a project name: an all-caps first word ("OSS Manager" → OSS), initials of several words
  *  ("Launch Plan" → LP), else the first three letters ("OSSMANAGER" → OSS). */
 export function keyPrefixOf(name: string): string {

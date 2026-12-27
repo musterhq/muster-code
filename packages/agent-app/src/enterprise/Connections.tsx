@@ -26,6 +26,12 @@ const services = {
     scope: 'Search the latest 100 messages from assigned project groups.',
   },
   gmail: { name: 'Gmail', icon: Mail, provider: 'Google', scope: '' },
+  gchat: {
+    name: 'Google Chat',
+    icon: MessageCircle,
+    provider: 'Google',
+    scope: 'Lets Event Watch read new messages in Google Chat spaces you belong to. No search.',
+  },
   drive: { name: 'Google Drive', icon: FolderClosed, provider: 'Google', scope: '' },
   github: {
     name: 'GitHub',
@@ -223,7 +229,7 @@ function ServicePanel({
         </p>
       )}
       {instruction && <p role="status">{instruction}</p>}
-      {connected && service !== 'mattermost' && !instruction && (
+      {connected && service !== 'mattermost' && service !== 'gchat' && !instruction && (
         <form
           role="search"
           aria-label={name}
@@ -265,7 +271,7 @@ function ServicePanel({
         </form>
       )}
       {error && <p role="alert">{error}</p>}
-      {connected && service !== 'mattermost' && !instruction && (
+      {connected && service !== 'mattermost' && service !== 'gchat' && !instruction && (
         <div role="status">
           {busy
             ? 'Searching…'

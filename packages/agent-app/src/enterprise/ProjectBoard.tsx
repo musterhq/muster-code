@@ -1,6 +1,7 @@
 import React from 'react';
 import { BoardTicket } from '../renderer/components/BoardTicket';
 import { stagesOf } from '../shared/project-stages';
+import { ProjectRun, type RunAgent } from './ProjectRun';
 import './ProjectBoard.css';
 
 type Row = Record<string, string>;
@@ -16,8 +17,9 @@ export function followUp(project: Row, task: Row) {
   return `Follow-up on ${project.id} task ${task.id}: `;
 }
 
-export function ProjectBoard({ rows, busy, team, agent, change, open, follow }: {
+export function ProjectBoard({ rows, busy, team, agent, change, open, follow, run }: {
   rows: Row[];
+  run?: { workspace: string; agent?: RunAgent; open?: (conversation: string) => void };
   busy: boolean;
   open?: (args: Row) => void;
   follow?: (text: string) => void;
@@ -68,7 +70,9 @@ export function ProjectBoard({ rows, busy, team, agent, change, open, follow }: 
       <ul className="hw-tickets">
         {cards.map(({ id, dependencies, task }) => (
           <BoardTicket key={id} state={task.status} title={task.title} code={id} owner={task.owner}
+            expanded={!!project.focus && project.focus === id}
             status={kanban ? null : <span className="ticket-status">{task.status}</span>}>
+            {run && project.focus === id && <ProjectRun key={`${run.workspace}:${id}`} workspace={run.workspace} task={id} agent={run.agent} open={run.open} />}
             {task.description && <p>{task.description}</p>}
             {dependencies.length > 0 && <p>Depends on {dependencies.join(', ')}</p>}
             {task.due && <p>Due {task.due}</p>}

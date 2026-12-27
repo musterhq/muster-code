@@ -85,7 +85,11 @@ export const excluded = {
   'enterprise-settings-1120-dom': 'built and run by tests/enterprise-settings-1120.test.ts under npm test',
   'enterprise-receipts-drawings-dom': 'built and run by tests/enterprise-receipts-drawings.test.ts under npm test',
   'enterprise-kanban-dom': 'built and run by tests/enterprise-kanban.test.ts under npm test',
+  'enterprise-inbox-task-dom': 'built and run by tests/enterprise-inbox-task.test.ts under npm test',
+  'enterprise-project-run-dom': 'built and run by tests/enterprise-project-run.test.ts under npm test',
+  'enterprise-workspace-room-dom': 'built and run by tests/enterprise-workspace-room.test.ts under npm test',
   'terminal-load-retry-dom': 'built and run by tests/terminal-load-retry.test.ts, which the node test job already runs',
+  'enterprise-inbox-sender-1227-dom': 'built and run by tests/enterprise-inbox-sender-1227.test.ts, which the node test job already runs',
 };
 
 export const {suites, runners} = discoverRenderer();

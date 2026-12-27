@@ -28,7 +28,7 @@
       "fieldname": "service",
       "fieldtype": "Select",
       "label": "Service",
-      "options": "gmail\ndrive\ngithub\nautodesk\nmattermost",
+      "options": "gmail\ndrive\ngithub\nautodesk\nmattermost\ngchat",
       "reqd": 1
     },
     {

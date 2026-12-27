@@ -9,6 +9,9 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 - Enterprise Inbox opens existing task receipts without proposing duplicate work. Attached project drawings keep one working 3D control after refresh.
 
+- Enterprise Inbox items show where they came from and who sent them, when the site provides it. Older sites keep the previous labels.
+- Enterprise sign-in names the selected site, gives up on an unreachable site within seconds after one retry, explains a busy callback port or blocked browser, and offers Open sign-in page again while the sign-in is still valid.
+- Installing the Muster Enterprise Frappe app on a new site no longer fails with `KeyError: 'pre_model_sync'`.
 - Managed workspaces refuse revoked, expired, other-user or other-site sign-ins, and sign-ins whose app access was removed.
 - Frappe administrators can run a reusable, rolled-back acceptance check on a disposable PostgreSQL or MariaDB site with synthetic identities.
 - The workspace browser flag now also requires the site-wide browser switch, like every other feature.

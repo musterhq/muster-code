@@ -126,7 +126,11 @@ function MemberEditor({member,done}:{member:ProjectMember;done(member:ProjectMem
 export function TeamFaces(){
   const team=useContext(TeamContext);
   if(!team)return null;
-  return <><button className="project-team-faces" aria-label="Open project board" title="Open project board" onClick={()=>window.dispatchEvent(new Event('muster:project-board'))}><Columns3 size={16}/> Board</button>
+  const open=[...team.tickets.values()].filter(t=>t.status!=='done'&&t.status!=='cancelled').length;
+  const blocked=[...team.tickets.values()].filter(t=>t.status==='blocked').length;
+  const board='Open project board'+(team.tickets.size?', '+open+' open'+(blocked?', '+blocked+' blocked':''):'');
+  return <><button className="project-team-faces" aria-label={board} title={board} onClick={()=>window.dispatchEvent(new Event('muster:project-board'))}><Columns3 size={16}/> Board{team.tickets.size>0&&<span className={'project-board-count'+(blocked?' is-blocked':'')}>{blocked||open}</span>}</button>
+    {team.members.length===0&&<button className="project-team-faces" aria-label="Project team, no agents" onClick={()=>team.show()}>Team</button>}
     {team.members.length>0&&<button className="project-team-faces" aria-label={'Project team, '+team.members.length+' agents'} onClick={()=>team.show()}>
     {team.members.slice(0,3).map(m=><AgentPortrait key={m.id} name={m.name} avatar={m.avatar} size={26}/>)}
     {team.members.length>3&&<span>+{team.members.length-3}</span>}<ChevronDown size={13}/>
@@ -158,5 +162,5 @@ export function LinkedThread({requestId}:{requestId:string}){
   return <GroupThread requestId={requestId} items={team.items} onAgent={id=>{
     const member=team.members.find(m=>m.id===id);
     if(member)team.show(member);
-  }}/>;
+  }} onTask={id=>openHub('task',id,{page:'project',arg:team.projectId})}/>;
 }

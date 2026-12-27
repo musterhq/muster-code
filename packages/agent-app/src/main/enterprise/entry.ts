@@ -4,66 +4,18 @@ import { captureSource, captureSources } from '../computer-capture.ts';
 import { desktopCapturer, BrowserWindow, ipcMain, shell, dialog } from 'electron';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
-import { createServer } from 'node:http';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { ManagedSession, needsEntry, redirect, type Home } from './session.ts';
+import { ManagedSession, SignInError, listen, needsEntry, type Home } from './session.ts';
 
-const callback = new URL(redirect);
-function authorize(session: ManagedSession, url: string, signal: AbortSignal): Promise<Home> {
-  const state = new URL(url).searchParams.get('state');
-  return new Promise((resolve, reject) => {
-    let used = false;
-    const server = createServer((req, res) => {
-      const fail = () => res.writeHead(400).end('Invalid sign-in request.');
-      if (req.method !== 'GET' || req.headers.host !== callback.host || used) return fail();
-      let incoming: URL;
-      try {
-        incoming = new URL(req.url ?? '', callback);
-      } catch {
-        return fail();
-      }
-      if (
-        incoming.origin !== callback.origin ||
-        incoming.pathname !== callback.pathname ||
-        !state ||
-        incoming.searchParams.get('state') !== state
-      )
-        return fail();
-      used = true;
-      const code = incoming.searchParams.get('code');
-      res.writeHead(200, {
-        'Content-Type': 'text/plain; charset=utf-8',
-        'Cache-Control': 'no-store',
-        'Content-Security-Policy': "default-src 'none'",
-        'Referrer-Policy': 'no-referrer',
-        Connection: 'close',
-      });
-      res.end(
-        code
-          ? 'Return to Muster to finish signing in. You can close this tab.'
-          : 'Sign-in cancelled. Return to Muster.'
-      );
-      stop();
-      if (!code) return reject(new Error('Cancelled'));
-      session.finish(state, code).then(resolve, reject);
-    });
-    const stop = () => {
-      signal.removeEventListener('abort', cancel);
-      clearTimeout(timer);
-      server.close();
-    };
-    const cancel = () => {
-      stop();
-      reject(new Error('Sign-in ended'));
-    };
-    const timer = setTimeout(cancel, 180000);
-    signal.addEventListener('abort', cancel, { once: true });
-    server.once('error', cancel);
-    server.listen(Number(callback.port), callback.hostname, () => {
-      if (!signal.aborted) void shell.openExternal(url).catch(cancel);
-    });
-  });
+/** Opens the sign-in page once per user action; a blocked launch keeps the pending sign-in so the user can retry. */
+async function launch(url: string) {
+  try {
+    await shell.openExternal(url);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** The managed window never starts the personal runtime or exposes its IPC surface. */
@@ -110,6 +62,7 @@ export async function openEntry(userData: string, alongside = false): Promise<bo
     return { site_id: home.site_id, user: home.user, hosts: current?.browser ? current.browser_hosts : [] };
   });
   let pending: AbortController | undefined;
+  let waiting: Promise<Home> | undefined;
   let personal = false;
   let decide!: (personal: boolean) => void;
   const choice = new Promise<boolean>((resolve) => {
@@ -119,6 +72,7 @@ export async function openEntry(userData: string, alongside = false): Promise<bo
     void browser.clear();
     pending?.abort();
     pending = undefined;
+    waiting = undefined;
     session.clear();
   }
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -161,9 +115,25 @@ export async function openEntry(userData: string, alongside = false): Promise<bo
         clear();
         const request = (pending = new AbortController());
         const start = await session.begin(args.site);
-        if (request.signal.aborted) return;
-        const home = await authorize(session, start.url, request.signal);
-        if (request.signal.aborted) return;
+        if (request.signal.aborted) throw new SignInError('ended', 'Sign-in ended. Start again when you are ready.');
+        const { done } = await listen(session, start.url, request.signal);
+        waiting = done;
+        void done.catch(() => undefined);
+        return { origin: start.origin, opened: !request.signal.aborted && (await launch(start.url)) };
+      }
+      if (op === 'reopen') {
+        const current = session.pendingSignIn();
+        if (!current || !pending || pending.signal.aborted)
+          throw new SignInError('ended', 'This sign-in is no longer waiting. Start again.');
+        return { origin: current.origin, opened: await launch(current.url) };
+      }
+      if (op === 'complete') {
+        const request = pending,
+          done = waiting;
+        if (!request || !done) throw new SignInError('ended', 'This sign-in is no longer waiting. Start again.');
+        const home = await done;
+        if (request.signal.aborted || request !== pending) return;
+        waiting = undefined;
         if (!alongside) writeFileSync(modeFile, 'enterprise', { mode: 0o600 });
         win.show();
         win.focus();
@@ -226,6 +196,7 @@ export async function openEntry(userData: string, alongside = false): Promise<bo
       if (op === 'openRecord') {
         return await session.recordURL(args);
       }
+      if (op === 'nativeFlow') return await session.nativeFlow(args);
       if (op === 'browser') return await browser.run(args);
       if (op === 'drafts') return await session.call('listDrafts', args);
       if (
@@ -237,6 +208,12 @@ export async function openEntry(userData: string, alongside = false): Promise<bo
         op === 'mattermost_read' ||
         op === 'mattermost_send' ||
         op === 'inbox' ||
+        op === 'inbox_task' ||
+        op === 'project_run' ||
+        op === 'project_room' ||
+        op === 'project_direct' ||
+        op === 'flow_pending' ||
+        op === 'flow_decide' ||
         op === 'mark'
       )
         return await session.call(op, args);
@@ -287,7 +264,8 @@ export async function openEntry(userData: string, alongside = false): Promise<bo
         op === 'propose'
       )
         return await session.call(op, args);
-    } catch {
+    } catch (error) {
+      if (error instanceof SignInError) throw new Error(error.message);
       throw new Error('Unable to complete the request. Check your sign-in and workspace access.');
     }
     throw new Error('Unsupported request');

@@ -1,0 +1,111 @@
+{
+ "doctype": "DocType",
+ "name": "Muster WhatsApp Group Member",
+ "module": "Muster Enterprise",
+ "istable": 0,
+ "issingle": 0,
+ "autoname": "hash",
+ "track_changes": 1,
+ "description": "Admin-approved binding of one verified WhatsApp number to one employee for one allowlisted organisation-number group. See WHATSAPP_GROUP_BOT.md.",
+ "field_order": [
+  "employee",
+  "workspace",
+  "account",
+  "group_jid",
+  "sender_jid",
+  "verified",
+  "approved",
+  "revoked",
+  "approved_by",
+  "approved_ms"
+ ],
+ "fields": [
+  {
+   "fieldname": "employee",
+   "fieldtype": "Link",
+   "options": "User",
+   "label": "Employee",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "workspace",
+   "fieldtype": "Link",
+   "options": "Muster Workspace",
+   "label": "Workspace",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "account",
+   "fieldtype": "Data",
+   "label": "Organisation Account",
+   "reqd": 1,
+   "length": 64,
+   "description": "Account id from muster_whatsapp_group_bot in site_config.json."
+  },
+  {
+   "fieldname": "group_jid",
+   "fieldtype": "Data",
+   "label": "Group JID",
+   "reqd": 1,
+   "length": 64,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "sender_jid",
+   "fieldtype": "Data",
+   "label": "Employee WhatsApp JID",
+   "reqd": 1,
+   "length": 64,
+   "description": "Numeric number@s.whatsapp.net only."
+  },
+  {
+   "fieldname": "verified",
+   "fieldtype": "Check",
+   "label": "Number Verified",
+   "default": "0",
+   "description": "Tick only after confirming the employee controls this number. Cleared when the binding changes."
+  },
+  {
+   "fieldname": "approved",
+   "fieldtype": "Check",
+   "label": "Approved",
+   "default": "0",
+   "in_list_view": 1,
+   "description": "Administrator approval. Requires a verified number. Cleared when the binding changes."
+  },
+  {
+   "fieldname": "revoked",
+   "fieldtype": "Check",
+   "label": "Revoked",
+   "default": "0",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "approved_by",
+   "fieldtype": "Link",
+   "options": "User",
+   "label": "Approved By",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "approved_ms",
+   "fieldtype": "Long Int",
+   "label": "Approved (ms)",
+   "read_only": 1,
+   "no_copy": 1
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1
+  }
+ ],
+ "modified": "2026-12-27 18:00:00.000000"
+}

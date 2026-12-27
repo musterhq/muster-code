@@ -117,6 +117,30 @@
       "label": "Allow scheduled order checks"
     },
     {
+      "default": "0",
+      "fieldname": "allow_task_wake",
+      "fieldtype": "Check",
+      "label": "Allow task assignment summaries"
+    },
+    {
+      "default": "0",
+      "fieldname": "allow_gchat",
+      "fieldtype": "Check",
+      "label": "Allow Google Chat"
+    },
+    {
+      "default": "0",
+      "fieldname": "allow_event_watch",
+      "fieldtype": "Check",
+      "label": "Allow Event Watches"
+    },
+    {
+      "default": "0",
+      "fieldname": "allow_mattermost_mentions",
+      "fieldtype": "Check",
+      "label": "Allow Mattermost mention summaries"
+    },
+    {
       "fieldname": "column_2",
       "fieldtype": "Column Break",
       "label": ""
@@ -334,7 +358,7 @@
       "delete": 1
     }
   ],
-  "modified": "2026-12-26 23:45:00.000000",
+  "modified": "2026-12-27 10:00:00.000000",
   "field_order": [
     "overview_tab",
     "start",
@@ -357,6 +381,10 @@
     "allow_agents",
     "show_model",
     "allow_routines",
+    "allow_task_wake",
+    "allow_mattermost_mentions",
+    "allow_gchat",
+    "allow_event_watch",
     "column_2",
     "daily_limit",
     "memory_section",

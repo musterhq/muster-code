@@ -1,0 +1,14 @@
+{
+  "name": "@muster/whatsapp-watch",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Opt-in, read-only WhatsApp linked-device listener that forwards allowlisted chats to Frappe muster_enterprise.whatsapp_events.push.",
+  "license": "MIT",
+  "type": "module",
+  "bin": { "whatsapp-watch": "bin/whatsapp-watch.mjs" },
+  "engines": { "node": ">=24.0.0 <25" },
+  "dependencies": {
+    "@whiskeysockets/baileys": "7.3.1",
+    "qrcode-terminal": "0.12.0"
+  }
+}

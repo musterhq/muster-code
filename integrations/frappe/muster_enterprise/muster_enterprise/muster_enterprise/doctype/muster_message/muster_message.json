@@ -28,7 +28,8 @@
     {
       "fieldname": "author",
       "label": "Author",
-      "fieldtype": "Data"
+      "fieldtype": "Data",
+      "set_only_once": 1
     },
     {
       "fieldname": "request_key",
@@ -85,7 +86,8 @@
       "fieldname": "conversation",
       "label": "Conversation key",
       "fieldtype": "Data",
-      "search_index": 1
+      "search_index": 1,
+      "set_only_once": 1
     },
     {
       "fieldname": "personal_used",

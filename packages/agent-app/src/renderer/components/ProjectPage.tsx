@@ -19,7 +19,8 @@ import type { Chat, Folder } from '../../shared/protocol';
 import type { DashboardData, WorkspaceProject, WorkspaceSnapshot } from '../../shared/domains/paperclip-protocol';
 import { budgetUse, OPEN_STATUSES } from '../../shared/domains/paperclip-protocol';
 import type { ProjectDetails, TeamSettings } from '../../shared/domains/projects-protocol';
-import { DEFAULT_TEAM_SETTINGS, keyPrefixOf } from '../../shared/domains/project-team-protocol';
+import { DEFAULT_TEAM_SETTINGS, keyPrefixOf, TEAM_LIMIT_MAX } from '../../shared/domains/project-team-protocol';
+import './project-settings.css';
 import { formatUsd } from '../../shared/model-catalog';
 import { NAMES } from '../../shared/workspace-names';
 import { invoke } from '../bridge';
@@ -210,7 +211,7 @@ function MusterSettings({ context, snapshot, section, onSection, onEdit, onArchi
             <CoordinatorCard projectId={project.id} coordinator={work!.coordinator} archived={project.archived} onOpenChat={onOpenChat} onChanged={reload}/>
           </GeneralSettings>
         : section === 'folders' ? <ProjectEnvironmentsSection chats={chats} folders={allFolders} onOpenChat={onOpenChat}><FoldersTab project={project} folders={folders} allFolders={allFolders} chats={chats} highlight={null} onUpdated={onUpdated} onStartChat={onStartChat}/></ProjectEnvironmentsSection>
-        : section === 'members' ? <section aria-label="Members" className="project-section"><p className="project-section-note">People and agents on this project and what each may access. Agents are added and arranged on the {NAMES.roster} tab.</p><ProjectMembersSection project={project} folders={folders}/></section>
+        : section === 'members' ? <section aria-label="Members" className="project-section"><p className="project-section-note">People and agents on this project and what each may access. Agents are added and arranged on the {NAMES.roster} tab.</p><ProjectMembersSection project={project} folders={folders}/><TeamLimits projectId={project.id} archived={project.archived}/></section>
         : section === 'mail' ? <MailboxInbox projectId={project.id} title="Mail between this project’s chats, its task runs and you. Agents send and reply with the mailbox tools."/>
         : section === 'chats' ? <ChatsTab project={project} chats={chats} folders={allFolders} onOpenChat={onOpenChat} onStartChat={onStartChat} onStatus={onStatus}/>
         : section === 'knowledge' ? <div className="pp-stack">
@@ -227,6 +228,116 @@ function MusterSettings({ context, snapshot, section, onSection, onEdit, onArchi
         : <ProjectActivityPanel projectId={project.id} resolveRef={() => null} onOpenRef={() => undefined}/>}
     </div>
   </div>;
+}
+
+export type LimitParse = { ok: true; value: number | null } | { ok: false; error: string };
+/** A cap: Unlimited is null; with a cap on, the trimmed draft must be a whole number from 0 (none allowed) up. */
+export function parseLimit(unlimited: boolean, draft: string, noun: string): LimitParse {
+  if (unlimited) return { ok: true, value: null };
+  const text = draft.trim();
+  if (!/^\d+$/.test(text)) return { ok: false, error: `Enter a whole number of ${noun} (0 allows none), or choose Unlimited.` };
+  const value = Number(text);
+  return value > TEAM_LIMIT_MAX ? { ok: false, error: `Enter at most ${TEAM_LIMIT_MAX} ${noun}.` } : { ok: true, value };
+}
+/** Role titles trimmed, blanks dropped, duplicates (ignoring case) refused. Null means any role. */
+export function parseTitles(anyRole: boolean, titles: readonly string[]): { ok: true; value: string[] | null } | { ok: false; error: string } {
+  if (anyRole) return { ok: true, value: null };
+  const value: string[] = [];
+  for (const raw of titles) {
+    const title = raw.trim();
+    if (!title) continue;
+    if (title.length > 80) return { ok: false, error: 'Role titles are at most 80 characters.' };
+    if (value.some(t => t.toLowerCase() === title.toLowerCase())) return { ok: false, error: `“${title}” is listed twice.` };
+    value.push(title);
+  }
+  return { ok: true, value };
+}
+export const limitLabel = (value: number | null | undefined): string => value == null ? 'Unlimited' : value === 0 ? 'None allowed (0)' : `Up to ${value}`;
+
+function LimitField({ id, label, hint, unlimited, draft, disabled, onUnlimited, onDraft }: { id: string; label: string; hint: string; unlimited: boolean; draft: string; disabled: boolean; onUnlimited: (v: boolean) => void; onDraft: (v: string) => void }): React.ReactElement {
+  return <div><dt id={`${id}-label`}>{label}</dt><dd className="pp-inline-form" role="group" aria-labelledby={`${id}-label`}>
+    <label className="pp-check"><input type="radio" name={id} checked={unlimited} disabled={disabled} onChange={() => onUnlimited(true)}/>Unlimited</label>
+    <label className="pp-check"><input type="radio" name={id} checked={!unlimited} disabled={disabled} onChange={() => onUnlimited(false)}/>Limit to</label>
+    <input className="ws-input pp-team-number" aria-label={`${label} limit`} inputMode="numeric" value={draft} disabled={disabled || unlimited} placeholder="0" onChange={e => onDraft(e.target.value)}/>
+    <span className="pp-field-hint ws-faint">{hint}</span></dd></div>;
+}
+
+/** Team limits under Members: how many named agents, how many may run at once, and which role titles may be added.
+ *  Only an owner (canAdmin) can change them; everyone else sees the current values. */
+export function TeamLimits({ projectId, archived }: { projectId: string; archived: boolean }): React.ReactElement {
+  const [loaded, setLoaded] = useState<{ settings: TeamSettings; canAdmin: boolean; titles: string[] } | null>(null);
+  const [loadError, setLoadError] = useState('');
+  const [maxUnlimited, setMaxUnlimited] = useState(true);
+  const [maxDraft, setMaxDraft] = useState('');
+  const [activeUnlimited, setActiveUnlimited] = useState(true);
+  const [activeDraft, setActiveDraft] = useState('');
+  const [anyRole, setAnyRole] = useState(true);
+  const [roles, setRoles] = useState<string[]>([]);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const reset = (s: TeamSettings) => {
+    setMaxUnlimited(s.maxAgents == null); setMaxDraft(s.maxAgents == null ? '' : String(s.maxAgents));
+    setActiveUnlimited(s.maxActiveAgents == null); setActiveDraft(s.maxActiveAgents == null ? '' : String(s.maxActiveAgents));
+    setAnyRole(s.allowedAgentTypes == null); setRoles(s.allowedAgentTypes ? [...s.allowedAgentTypes] : []); setError('');
+  };
+  useEffect(() => {
+    let live = true;
+    invoke('project.members.list', { projectId }).then(async list => {
+      const settings = list.settings ?? await invoke('project.team.settings', { projectId });
+      const self = list.members.find(m => m.local);
+      const canAdmin = list.viewerGrant ? list.viewerGrant.canDecide : !!(self && list.access[self.id]?.canAdmin);
+      const titles = [...new Set(list.members.filter(m => m.kind === 'agent' && !m.revokedAt).map(m => (m.title ?? '').trim()).filter(Boolean))];
+      if (live) { setLoaded({ settings: { ...DEFAULT_TEAM_SETTINGS, ...settings }, canAdmin, titles }); reset(settings); }
+    }).catch(cause => { if (live) setLoadError(errorText(cause)); });
+    return () => { live = false; };
+  }, [projectId]);
+  if (loadError) return <ResourceState kind="error" message="Team limits could not be loaded." detail={loadError}/>;
+  if (!loaded) return <ResourceState kind="loading" label="Loading team limits" rows={2}/>;
+  const { settings, canAdmin, titles } = loaded;
+  const locked = !canAdmin || archived || busy;
+  const save = async () => {
+    const maxAgents = parseLimit(maxUnlimited, maxDraft, 'named agents');
+    if (!maxAgents.ok) { setError(maxAgents.error); return; }
+    const maxActiveAgents = parseLimit(activeUnlimited, activeDraft, 'concurrent jobs');
+    if (!maxActiveAgents.ok) { setError(maxActiveAgents.error); return; }
+    const allowed = parseTitles(anyRole, roles);
+    if (!allowed.ok) { setError(allowed.error); return; }
+    setBusy(true); setError('');
+    try {
+      const next = await invoke('project.team.settings.set', { projectId, maxAgents: maxAgents.value, maxActiveAgents: maxActiveAgents.value, allowedAgentTypes: allowed.value });
+      setLoaded({ ...loaded, settings: next }); reset(next); await refreshWorkspace(); notifySuccess('Team limits saved.');
+    } catch (cause) { setError(errorText(cause)); notifyError(cause); }
+    finally { setBusy(false); }
+  };
+  return <section className="pp-team-limits" aria-label="Team limits">
+    <h3>Team limits</h3>
+    <p className="project-section-note">Current: named agents {limitLabel(settings.maxAgents)} · concurrent jobs {limitLabel(settings.maxActiveAgents)} · roles {settings.allowedAgentTypes == null ? 'any' : settings.allowedAgentTypes.length ? settings.allowedAgentTypes.join(', ') : 'none allowed'}. Approval to add agents is under General; budgets are on the Budget tab.</p>
+    {!canAdmin && <p className="ws-faint" role="note">Only a project owner can change team limits.</p>}
+    <dl className="pp-fields">
+      <LimitField id={`team-max-${projectId}`} label="Named agents" hint="How many named agents the team can have. 0 allows none." unlimited={maxUnlimited} draft={maxDraft} disabled={locked} onUnlimited={setMaxUnlimited} onDraft={setMaxDraft}/>
+      <LimitField id={`team-active-${projectId}`} label="Concurrent jobs" hint="How many agents may run at the same time. 0 holds every run." unlimited={activeUnlimited} draft={activeDraft} disabled={locked} onUnlimited={setActiveUnlimited} onDraft={setActiveDraft}/>
+      <div><dt id={`team-roles-${projectId}`}>Allowed roles</dt><dd className="pp-team-roles" role="group" aria-labelledby={`team-roles-${projectId}`}>
+        <span className="pp-inline-form">
+          <label className="pp-check"><input type="radio" name={`team-roles-${projectId}`} checked={anyRole} disabled={locked} onChange={() => setAnyRole(true)}/>Any role</label>
+          <label className="pp-check"><input type="radio" name={`team-roles-${projectId}`} checked={!anyRole} disabled={locked} onChange={() => setAnyRole(false)}/>Only these role titles</label>
+        </span>
+        {!anyRole && <>
+          {roles.map((role, index) => <span key={index} className="pp-inline-form">
+            <input className="ws-input" aria-label={`Role title ${index + 1}`} list={`team-role-titles-${projectId}`} maxLength={120} value={role} disabled={locked} onChange={e => setRoles(roles.map((r, i) => i === index ? e.target.value : r))}/>
+            <button type="button" className="settings-button secondary" aria-label={`Remove role title ${index + 1}`} disabled={locked} onClick={() => setRoles(roles.filter((_, i) => i !== index))}>Remove</button>
+          </span>)}
+          <datalist id={`team-role-titles-${projectId}`}>{titles.map(t => <option key={t} value={t}/>)}</datalist>
+          <span className="pp-inline-form"><button type="button" className="settings-button secondary" disabled={locked} onClick={() => setRoles([...roles, ''])}>Add role title</button>
+            {!roles.some(r => r.trim()) && <span className="pp-field-hint ws-faint">With no titles, no named agents can be added.</span>}</span>
+        </>}
+      </dd></div>
+    </dl>
+    {error && <p className="pp-team-error" role="alert">{error}</p>}
+    {canAdmin && <p className="pp-inline-form">
+      <button type="button" className="settings-button" disabled={locked} onClick={() => void save()}>{busy ? 'Saving…' : 'Save team limits'}</button>
+      <button type="button" className="settings-button secondary" disabled={locked} onClick={() => reset(settings)}>Reset</button>
+      {archived && <span className="ws-faint">Restore the project to change it.</span>}</p>}
+  </section>;
 }
 
 /** General: name and goal, task keys, default model, approval to add agents, the project's rules, and the danger zone. */

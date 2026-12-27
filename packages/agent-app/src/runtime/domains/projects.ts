@@ -93,7 +93,7 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
       stop: async chatId => { await ctx.invoke('chat.stop', { id: chatId }); },
       runnable: projectId => { const r = maybeRow(projectId); return Boolean(r && !r.archived); },
       heldOwners: projectId => team.store().list(projectId).filter(m => m.kind === 'agent' && m.pausedAt).map(m => m.id),
-      held: task => (task.owner.kind === 'agent' && Boolean(team.member(task.projectId, task.owner.id)?.pausedAt)) || gov.held(task),
+      held: task => (task.owner.kind === 'agent' && Boolean(team.member(task.projectId, task.owner.id)?.pausedAt)) || team.dispatchBlock(task.projectId, task.id, task.owner) !== null || gov.held(task),
       changed: projectId => changed(projectId),
       failed: (projectId, message) => { try { open().tasks.record(projectId, 'scheduler.failed', message.slice(0, 500), null, 'scheduler'); } catch { /* the ledger itself is the fault */ } },
       // PER-06: automated runs queue (stay todo) while the machine is under memory/CPU pressure or agent slots are full.
@@ -468,6 +468,8 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
     // PRJ-13: the run gets only what its requester and its agent both hold, inside the Project policy.
     const held = task.owner.kind === 'agent' ? team.member(projectId, task.owner.id) : undefined;
     if (held?.pausedAt) throw new Error(`${held.name} is paused, so nothing of theirs starts. Resume ${held.name} first.`);
+    const policyBlock = team.dispatchBlock(projectId, taskId, task.owner);
+    if (policyBlock) throw new Error(policyBlock);
     const grant = team.runAccess(projectId, task.owner, trigger);
     if (!grant.active || !grant.canDispatch || !grant.permissionMode) throw new Error(grant.reason ?? 'This member cannot start task runs.');
     if (!grant.folderIds.includes(target)) throw new Error(`The member requesting this run has no access to ${folderName(target)}.`);
@@ -580,12 +582,17 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
         const member=team.member(chat.projectId,recipient.memberId);
         appendGroup(recipient.chatId,'notice',recipient.name+(task.title.startsWith('Report back · ')?' is reviewing the team’s findings':' started work on '+task.title.slice(task.title.indexOf(' · ')+3)),{
           groupStage:'working',groupRequestId:recipient.requestId,taskId:task.id,parentTaskId:task.parentId,
-          agentMemberId:recipient.memberId,agentName:recipient.name,agentAvatar:member?.avatar,sourceChatId:chat.id
+          ...groupAgent(chat.projectId,recipient),agentAvatar:member?.avatar,sourceChatId:chat.id
         });
       }
       changed(chat.projectId);
     }
   });
+  /** Names the agent on a group notice only from the task's stored member: a removed member or a missing id names nobody. */
+  function groupAgent(projectId:string,target:{memberId?:string|null;name:string}){
+    const member=target.memberId?team.member(projectId,target.memberId):undefined;
+    return member?{agentName:member.name,agentMemberId:member.id}:{};
+  }
   function appendGroup(chatId:string,kind:'user'|'assistant'|'notice',text:string,data:Record<string,unknown>){
     const after=ctx.store.timelineRevision(chatId);
     const item=ctx.store.appendItem(chatId,kind,text,'completed',data);
@@ -608,6 +615,7 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
     if(!target||ctx.store.chat(target.chatId)?.projectId!==task.projectId)return;
     appendGroup(target.chatId,'notice',redactSecrets(note),{
       groupRequestId:target.requestId,taskId:task.id,groupStage:problem?'blocked':'review',
+      ...(task.parentId?{parentTaskId:task.parentId}:{}),...groupAgent(task.projectId,target),
       ...(reviewer?{sourceChatId:reviewer}:{})
     });
   }

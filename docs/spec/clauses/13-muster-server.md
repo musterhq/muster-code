@@ -16,6 +16,17 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-13-1099N](13-muster-server.md#mus-spec-13-1099n) | Request the workspace through a managed session. | [`project_room goes through ManagedSession with only workspace and returns bounded all-string rows`](../../../packages/agent-app/tests/enterprise-workspace-room.test.ts) |
+| [MUS-SPEC-13-1099O](13-muster-server.md#mus-spec-13-1099o) | Check the entry allowlist and the Projects surface. | [`project_room is on the entry IPC allowlist and the room wraps the existing board in Projects only`](../../../packages/agent-app/tests/enterprise-workspace-room.test.ts) |
+| [MUS-SPEC-13-1099P](13-muster-server.md#mus-spec-13-1099p) | Switch permissions and simulate failure while the team room is mounted. | [`workspace room renders live conversation, team and tasks; clears on revoke and failure; keeps the board`](../../../packages/agent-app/tests/enterprise-workspace-room.test.ts) |
+| [MUS-SPEC-13-1099M](13-muster-server.md#mus-spec-13-1099m) | Attempt assignment with and without a recognized capability. | [`workspace assignments require a recognized server capability`](../../../packages/agent-app/src/main/enterprise/team-access.test.ts) |
+| [MUS-SPEC-13-1099J](13-muster-server.md#mus-spec-13-1099j) | Submit secret and ordinary responses through the bridge. | [`only a secret decision can carry a password and only known fields cross the bridge`](../../../packages/agent-app/src/main/enterprise/native-flow.test.ts) |
+| [MUS-SPEC-13-1099K](13-muster-server.md#mus-spec-13-1099k) | Inspect the renderer result for daemon settings and credentials. | [`daemon configuration and credentials never enter the renderer`](../../../packages/agent-app/src/main/enterprise/native-flow.test.ts) |
+| [MUS-SPEC-13-1099L](13-muster-server.md#mus-spec-13-1099l) | Exhaust the allowance before requesting a session. | [`an exhausted allowance has no daemon session or provider and keeps the draft actionable`](../../../packages/agent-app/src/main/enterprise/native-flow.test.ts) |
+| [MUS-SPEC-13-1099H](13-muster-server.md#mus-spec-13-1099h) | Load malformed and valid Flow approvals. | [`flow approvals accept only well-formed server rows`](../../../packages/agent-app/src/main/enterprise/flow-approvals.test.ts) |
+| [MUS-SPEC-13-1099I](13-muster-server.md#mus-spec-13-1099i) | Try invalid decision values and request identifiers. | [`flow decisions are literal approve or deny with a uuid4 request`](../../../packages/agent-app/src/main/enterprise/flow-approvals.test.ts) |
+| [MUS-SPEC-13-1227C](13-muster-server.md#mus-spec-13-1227c) | Change the Gmail and Chat grants separately during a session. | [`enterprise Google Chat follows the live home flag and never rides on the Gmail flag`](../../../packages/agent-app/tests/enterprise-gchat-1227.test.ts) |
+| [MUS-SPEC-13-1227D](13-muster-server.md#mus-spec-13-1227d) | Test the Google callback, scope and search restrictions. | [`enterprise Google Chat consent requires the exact read-only scope and Google callback; search is refused`](../../../packages/agent-app/tests/enterprise-gchat-1227.test.ts) |
 | [MUS-SPEC-13-1127A](13-muster-server.md#mus-spec-13-1127a) | Status lanes track changed and removed tasks, custom states, record links and read-only access. | [`Enterprise Kanban reflects refreshed statuses and honours ticket access`](../../../packages/agent-app/tests/enterprise-kanban.test.ts) |
 | [MUS-SPEC-13-1125A](13-muster-server.md#mus-spec-13-1125a) | Channel receipts open linked tasks under current permissions. Repeated refreshes leave one usable drawing launcher. | [`Enterprise opens task receipts and attached plans once`](../../../packages/agent-app/tests/enterprise-receipts-drawings.test.ts) |
 | [MUS-SPEC-13-1123A](13-muster-server.md#mus-spec-13-1123a) | Guidance follows the configured industry and work function, the neutral default adds no order evidence and labels or lessons never grant access. | [`agent work guidance follows site configuration and never grants access`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
@@ -59,11 +70,33 @@ Boundaries:
 | [MUS-SPEC-13-1123Q](13-muster-server.md#mus-spec-13-1123q) | The mobile composer shows a removable record chip, sends only the record identity on Agent chat, disables file attach while a record is selected, and never sends a record in personal or Team chat. | [`MUS-SPEC-13-1123Q a selected record is sent as identity only and personal mode never sends it`](../../../packages/mobile/tests/record-chat-1123.test.tsx) |
 | [MUS-SPEC-13-1123R](13-muster-server.md#mus-spec-13-1123r) | Neutral chat for unknown tenants, every feature needs site and workspace grants, deny rules only lower, labels and lessons grant nothing, and the run always rolls back. | [`isolated site acceptance workflow keeps generic flows neutral and rolls back`](../../../packages/agent-app/tests/acceptance-workflow-1123.test.ts) |
 | [MUS-SPEC-13-1124A](13-muster-server.md#mus-spec-13-1124a) | A revoked, expired, other-user or other-client OAuth grant, a client whose allowed role was removed, or a disabled user reaches no company content. | [`stale, revoked or foreign OAuth grants reach no company content`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
+| [MUS-SPEC-13-1124B](13-muster-server.md#mus-spec-13-1124b) | The Frappe app's `patches.txt` declares both `pre_model_sync` and `post_model_sync`, so installing on a new site does not fail in the patch parser; the patch list is unchanged. | [`muster_enterprise patches.txt has both sections the Frappe patch parser reads on install`](../../../packages/agent-app/tests/frappe-patches-1124.test.ts) |
+| [MUS-SPEC-13-1461G](13-muster-server.md#mus-spec-13-1461g) | A ToDo for an allowed record kind queues one deduplicated job carrying ids only; the summary is written once, privately, for the assignee. | not written yet (#1461) |
+| [MUS-SPEC-13-1461H](13-muster-server.md#mus-spec-13-1461h) | Missing site/workspace/employee opt-in, model profile, quota or session identity stops the summary before the model is called. | not written yet (#1461) |
+| [MUS-SPEC-13-1461I](13-muster-server.md#mus-spec-13-1461i) | Revocation or loss of record read during the call discards the result; ToDo descriptions are never read and the prompt is fixed. | not written yet (#1461) |
+| [MUS-SPEC-13-1461J](13-muster-server.md#mus-spec-13-1461j) | `deny_task_wake` turns off only task summaries; site and workspace must both allow them; other rights are unchanged. | not written yet (#1461) |
+| [MUS-SPEC-13-1461K](13-muster-server.md#mus-spec-13-1461k) | Each Inbox item carries `origin` and a sanitised `sender`; sender lookups happen only after authorisation. | not written yet (#1461) |
+| [MUS-SPEC-13-1462A](13-muster-server.md#mus-spec-13-1462a) | A mention of the opted-in employee in an approved shared channel becomes one private, read-only Inbox summary per post id. | not written yet (#1462) |
+| [MUS-SPEC-13-1462B](13-muster-server.md#mus-spec-13-1462b) | Direct and group messages, unjoined or unapproved channels, deleted, self-authored and non-mentioning posts are never summarised. | not written yet (#1462) |
+| [MUS-SPEC-13-1462C](13-muster-server.md#mus-spec-13-1462c) | Missing opt-in, actor, site/workspace flag, role, model or budget stops the run before any provider or model call. | not written yet (#1462) |
+| [MUS-SPEC-13-1462D](13-muster-server.md#mus-spec-13-1462d) | Revocation, grant expiry or channel removal during the model call discards the summary. | not written yet (#1462) |
+| [MUS-SPEC-13-1462E](13-muster-server.md#mus-spec-13-1462e) | Message text is untrusted data: the prompt is fixed and every provider request is a GET; nothing is posted, emailed or queued. | not written yet (#1462) |
+| [MUS-SPEC-13-1462F](13-muster-server.md#mus-spec-13-1462f) | `deny_mattermost_mentions` hides stored and blocks new mention summaries only; the stored sender is sanitised and never rewritten. | not written yet (#1462) |
+| [MUS-SPEC-13-1463A](13-muster-server.md#mus-spec-13-1463a) | Personal watches with WhatsApp event eligibility, without needing an export mapping. | not written yet (#1463) |
+| [MUS-SPEC-13-1463B](13-muster-server.md#mus-spec-13-1463b) | Site, workspace and deny rules gate personal and team WhatsApp watches. | not written yet (#1463) |
+| [MUS-SPEC-13-1463C](13-muster-server.md#mus-spec-13-1463c) | Team group watches need a verified member binding and group mapping; revocation is live. | not written yet (#1463) |
+| [MUS-SPEC-13-1463D](13-muster-server.md#mus-spec-13-1463d) | Reply-only watches skip passive summaries; one failing watch is isolated. | not written yet (#1463) |
+| [MUS-SPEC-13-1463E](13-muster-server.md#mus-spec-13-1463e) | `@Muster` matches case-insensitively in self-chat and group replies. | not written yet (#1463) |
+| [MUS-SPEC-13-1227A](13-muster-server.md#mus-spec-13-1227a) | The desktop client keeps only a plain, capped sender and origin, drops unknown or non-string fields, tolerates servers that omit them and refuses another site's reply. | [`enterprise Inbox keeps only a plain sender name and origin, and tolerates servers that omit them`](../../../packages/agent-app/tests/enterprise-inbox-sender-1227.test.ts) |
+| [MUS-SPEC-13-1227B](13-muster-server.md#mus-spec-13-1227b) | The desktop Inbox shows the permitted origin and sender, falls back to the source label without them, and shows no sender after revocation or from a late reply after a workspace switch. | [`enterprise Inbox shows sender and origin, falls back without them, and drops them on revocation or workspace switch`](../../../packages/agent-app/tests/enterprise-inbox-sender-1227.test.ts) |
 | [MUS-SPEC-13-1105A](13-muster-server.md#mus-spec-13-1105a) | A single private update is recorded and no data is delivered after revocation. | [`a scheduled order check delivers once and stops when access changes`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
 | [MUS-SPEC-13-1105B](13-muster-server.md#mus-spec-13-1105b) | A scheduled check with an interval outside 1 to 168 hours never runs, even if stored outside the form. | [`out of bounds interval written outside the form is disabled`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
 | [MUS-SPEC-13-1102A](13-muster-server.md#mus-spec-13-1102a) | No employee, including a manager, may use another account. | [`mail and drive connections require personal consent and reject a changed account or policy`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
 | [MUS-SPEC-13-1101A](13-muster-server.md#mus-spec-13-1101a) | Private or withdrawn knowledge never enters recall. | [`independent reviewers publish a specific revision and recall suppresses withdrawn lessons`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
 | [MUS-SPEC-13-1099D](13-muster-server.md#mus-spec-13-1099d) | Restrictions cannot add privileges and identifiers are tenant-specific. | [`personal restrictions only narrow group access and requests stay inside one tenant`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
+| [MUS-SPEC-13-1099E](13-muster-server.md#mus-spec-13-1099e) | Discovery gives up within seconds after one read-only retry and names the selected origin. | [`discovery uses a short timeout, retries one transient read and names the selected origin`](../../../packages/agent-app/tests/enterprise-signin-1099.test.ts) |
+| [MUS-SPEC-13-1099F](13-muster-server.md#mus-spec-13-1099f) | A busy callback port is explained and only a still-valid pending sign-in can be reopened. | [`a busy callback port is reported and a pending sign-in can be reopened only while valid`](../../../packages/agent-app/tests/enterprise-signin-1099.test.ts) |
+| [MUS-SPEC-13-1099G](13-muster-server.md#mus-spec-13-1099g) | Reopening is user-initiated, the origin is shown and sign-in URLs are never logged. | [`the sign-in screen offers a user-initiated reopen, shows the origin and never logs sign-in URLs`](../../../packages/agent-app/tests/enterprise-signin-1099.test.ts) |
 | [MUS-SPEC-13-1099C](13-muster-server.md#mus-spec-13-1099c) | A cookie or API key cannot replace a user OAuth grant. | [`company content requires OAuth even when a browser session is present`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
 | [MUS-SPEC-13-1099A](13-muster-server.md#mus-spec-13-1099a) | Only the intended site receives the verifier and the authorized workspace opens without exposing tokens to the renderer. | [`a managed site accepts only a compatible public client and authenticates its owner`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
 | [MUS-SPEC-13-1100A](13-muster-server.md#mus-spec-13-1100a) | Existing profiles keep their state. Only a fresh or managed profile enters the picker. Individual mode starts without any enterprise request. | [`first launch offers individual work without contacting a company`](../../../packages/agent-app/tests/enterprise-entry.test.ts) |
@@ -512,6 +545,127 @@ Boundaries:
 | [MUS-SPEC-13-1420A](13-muster-server.md#mus-spec-13-1420a) | On a phone the open sidebar drawer closes on Esc and focus returns to the button that opened it; an open dialog keeps Esc, and a wide window is untouched. | [`on a phone, Esc closes the sidebar drawer and gives focus back to the button that opened it; an open dialog keeps Esc`](../../../packages/agent-app/tests/responsive-nav.test.ts) |
 | [MUS-SPEC-13-1420B](13-muster-server.md#mus-spec-13-1420b) | On a hosted ticket the disabled Comment box and Send button each carry the reason they are off, as a tooltip and as their accessible description, in the composer placeholder's words. | [`on a hosted ticket the disabled Comment box and Send button each carry the reason, as a tooltip and as their description`](../../../packages/agent-app/tests/hosted-ticket-controls-1279.tsx) |
 | [MUS-SPEC-13-1420C](13-muster-server.md#mus-spec-13-1420c) | The first-run checklist's "New ticket" and "Add someone" open their form once the project page is on screen, taken at mount or on the event, once, and never on a timer. | [`the checklist buttons Add someone and New ticket open their form when the project page is on screen, with no timer`](../../../packages/agent-app/tests/project-action-1420.tsx) |
+
+<a id="mus-spec-13-1099n"></a>
+#### MUS-SPEC-13-1099N: project_room goes through ManagedSession with only workspace and returns bounded all-string rows
+
+- Precondition: Use an isolated workspace with the permissions and sample data specified by the linked test.
+- Action: Request the workspace through a managed session.
+- Expected result: Project_room goes through ManagedSession with only workspace and returns bounded all-string rows.
+- Test: `packages/agent-app/tests/enterprise-workspace-room.test.ts::project_room goes through ManagedSession with only workspace and returns bounded all-string rows`
+- Environment: Node test runner with isolated fixtures.
+- Known gaps: This case does not verify a deployed organisation.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1099o"></a>
+#### MUS-SPEC-13-1099O: project_room is on the entry IPC allowlist and the room wraps the existing board in Projects only
+
+- Precondition: Use an isolated workspace with the permissions and sample data specified by the linked test.
+- Action: Check the entry allowlist and the Projects surface.
+- Expected result: Project_room is on the entry IPC allowlist and the room wraps the existing board in Projects only.
+- Test: `packages/agent-app/tests/enterprise-workspace-room.test.ts::project_room is on the entry IPC allowlist and the room wraps the existing board in Projects only`
+- Environment: Node test runner with isolated fixtures.
+- Known gaps: This case does not verify a deployed organisation.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1099p"></a>
+#### MUS-SPEC-13-1099P: workspace room renders live conversation, team and tasks; clears on revoke and failure; keeps the board
+
+- Precondition: Use an isolated workspace with the permissions and sample data specified by the linked test.
+- Action: Switch permissions and simulate failure while the team room is mounted.
+- Expected result: Workspace room renders live conversation, team and tasks; clears on revoke and failure; keeps the board.
+- Test: `packages/agent-app/tests/enterprise-workspace-room.test.ts::workspace room renders live conversation, team and tasks; clears on revoke and failure; keeps the board`
+- Environment: Node test runner with isolated fixtures.
+- Known gaps: This case does not verify a deployed organisation.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1099m"></a>
+#### MUS-SPEC-13-1099M: workspace assignments require a recognized server capability
+
+- Precondition: Use an isolated workspace with the permissions and sample data specified by the linked test.
+- Action: Attempt assignment with and without a recognized capability.
+- Expected result: Workspace assignments require a recognized server capability.
+- Test: `packages/agent-app/src/main/enterprise/team-access.test.ts::workspace assignments require a recognized server capability`
+- Environment: Node test runner with isolated fixtures.
+- Known gaps: This case does not verify a deployed organisation.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1099j"></a>
+#### MUS-SPEC-13-1099J: only a secret decision can carry a password and only known fields cross the bridge
+
+- Precondition: Use an isolated workspace with the permissions and sample data specified by the linked test.
+- Action: Submit secret and ordinary responses through the bridge.
+- Expected result: Only a secret decision can carry a password and only known fields cross the bridge.
+- Test: `packages/agent-app/src/main/enterprise/native-flow.test.ts::only a secret decision can carry a password and only known fields cross the bridge`
+- Environment: Node test runner with isolated fixtures.
+- Known gaps: This case does not verify a deployed organisation.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1099k"></a>
+#### MUS-SPEC-13-1099K: daemon configuration and credentials never enter the renderer
+
+- Precondition: Use an isolated workspace with the permissions and sample data specified by the linked test.
+- Action: Inspect the renderer result for daemon settings and credentials.
+- Expected result: Daemon configuration and credentials never enter the renderer.
+- Test: `packages/agent-app/src/main/enterprise/native-flow.test.ts::daemon configuration and credentials never enter the renderer`
+- Environment: Node test runner with isolated fixtures.
+- Known gaps: This case does not verify a deployed organisation.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1099l"></a>
+#### MUS-SPEC-13-1099L: an exhausted allowance has no daemon session or provider and keeps the draft actionable
+
+- Precondition: Use an isolated workspace with the permissions and sample data specified by the linked test.
+- Action: Exhaust the allowance before requesting a session.
+- Expected result: An exhausted allowance has no daemon session or provider and keeps the draft actionable.
+- Test: `packages/agent-app/src/main/enterprise/native-flow.test.ts::an exhausted allowance has no daemon session or provider and keeps the draft actionable`
+- Environment: Node test runner with isolated fixtures.
+- Known gaps: This case does not verify a deployed organisation.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1099h"></a>
+#### MUS-SPEC-13-1099H: flow approvals accept only well-formed server rows
+
+- Precondition: Use an isolated workspace with the permissions and sample data specified by the linked test.
+- Action: Load malformed and valid Flow approvals.
+- Expected result: Flow approvals accept only well-formed server rows.
+- Test: `packages/agent-app/src/main/enterprise/flow-approvals.test.ts::flow approvals accept only well-formed server rows`
+- Environment: Node test runner with isolated fixtures.
+- Known gaps: This case does not verify a deployed organisation.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1099i"></a>
+#### MUS-SPEC-13-1099I: flow decisions are literal approve or deny with a uuid4 request
+
+- Precondition: Use an isolated workspace with the permissions and sample data specified by the linked test.
+- Action: Try invalid decision values and request identifiers.
+- Expected result: Flow decisions are literal approve or deny with a uuid4 request.
+- Test: `packages/agent-app/src/main/enterprise/flow-approvals.test.ts::flow decisions are literal approve or deny with a uuid4 request`
+- Environment: Node test runner with isolated fixtures.
+- Known gaps: This case does not verify a deployed organisation.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1227c"></a>
+#### MUS-SPEC-13-1227C: enterprise Google Chat follows the live home flag and never rides on the Gmail flag
+
+- Precondition: Use an isolated workspace with the permissions and sample data specified by the linked test.
+- Action: Change the Gmail and Chat grants separately during a session.
+- Expected result: Enterprise Google Chat follows the live home flag and never rides on the Gmail flag.
+- Test: `packages/agent-app/tests/enterprise-gchat-1227.test.ts::enterprise Google Chat follows the live home flag and never rides on the Gmail flag`
+- Environment: Node test runner with isolated fixtures.
+- Known gaps: This case does not verify a deployed organisation.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1227d"></a>
+#### MUS-SPEC-13-1227D: enterprise Google Chat consent requires the exact read-only scope and Google callback; search is refused
+
+- Precondition: Use an isolated workspace with the permissions and sample data specified by the linked test.
+- Action: Test the Google callback, scope and search restrictions.
+- Expected result: Enterprise Google Chat consent requires the exact read-only scope and Google callback; search is refused.
+- Test: `packages/agent-app/tests/enterprise-gchat-1227.test.ts::enterprise Google Chat consent requires the exact read-only scope and Google callback; search is refused`
+- Environment: Node test runner with isolated fixtures.
+- Known gaps: This case does not verify a deployed organisation.
+- Evidence: UNVERIFIED
 
 <a id="mus-spec-13-1127a"></a>
 #### MUS-SPEC-13-1127A: Enterprise Kanban reflects refreshed statuses and honours ticket access
@@ -5427,6 +5581,39 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Known gaps: Customer sign-in policies require a deployment test.
 - Evidence: local; cd packages/agent-app && node --test tests/enterprise-entry.test.ts tests/menu.test.ts (macOS, Node 24); exit 0; 13 passed, 0 failed, 0 skipped; commit 2f4eb9db6e3f149e5b06c01d15ecc4a79e1593ae
 
+<a id="mus-spec-13-1099e"></a>
+#### MUS-SPEC-13-1099E: discovery uses a short timeout, retries one transient read and names the selected origin
+
+- Precondition: A site whose OAuth discovery returns a transient failure such as 522 or does not answer.
+- Action: Start enterprise sign-in against that site.
+- Expected result: Discovery is bounded by a short timeout, a transient read is retried once, and the error names the selected origin without exposing URLs or tokens.
+- Test: `packages/agent-app/tests/enterprise-signin-1099.test.ts::discovery uses a short timeout, retries one transient read and names the selected origin`
+- Environment: Stubbed fetch; no network.
+- Known gaps: Real tunnel latency requires a deployment test; passes locally but is not yet committed.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1099f"></a>
+#### MUS-SPEC-13-1099F: a busy callback port is reported and a pending sign-in can be reopened only while valid
+
+- Precondition: The loopback callback port is already in use, or a sign-in is pending.
+- Action: Start sign-in, send a callback with a wrong state, and ask to reopen after the sign-in ends.
+- Expected result: A busy port is named in an actionable message, a wrong state is rejected while the sign-in stays pending, and reopening is refused once the sign-in is no longer valid.
+- Test: `packages/agent-app/tests/enterprise-signin-1099.test.ts::a busy callback port is reported and a pending sign-in can be reopened only while valid`
+- Environment: Local loopback HTTP listener.
+- Known gaps: Browser launch is stubbed; the agent sandbox rejected loopback listen with EPERM.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1099g"></a>
+#### MUS-SPEC-13-1099G: the sign-in screen offers a user-initiated reopen, shows the origin and never logs sign-in URLs
+
+- Precondition: A pending enterprise sign-in whose browser launch may have been blocked.
+- Action: Inspect the sign-in screen and the main-process entry.
+- Expected result: The screen shows the selected origin and an Open sign-in page again button that only acts on user click; the browser is never relaunched automatically and no sign-in URL or token is logged.
+- Test: `packages/agent-app/tests/enterprise-signin-1099.test.ts::the sign-in screen offers a user-initiated reopen, shows the origin and never logs sign-in URLs`
+- Environment: Source inspection; no live UI.
+- Known gaps: Rendered layout is not checked; passes locally but is not yet committed.
+- Evidence: UNVERIFIED
+
 <a id="mus-spec-13-1101a"></a>
 #### MUS-SPEC-13-1101A: independent reviewers publish a specific revision and recall suppresses withdrawn lessons
 
@@ -5845,6 +6032,17 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Known gaps: Frappe's own token revocation, the identity provider and the desktop and mobile sign-in screens are not exercised. Needs a disposable bench plus device sign-in testing. Related: #1099.
 - Evidence: UNVERIFIED
 
+<a id="mus-spec-13-1124b"></a>
+#### MUS-SPEC-13-1124B: Frappe app patches parse on a new site install
+
+- Precondition: The `muster_enterprise` app source with its `patches.txt`.
+- Action: Parse `patches.txt` the way Frappe 16 `patch_handler.parse_as_configfile` does for `install_app` and `migrate`, reading `pre_model_sync` then `post_model_sync`.
+- Expected result: Both sections exist in that order; no `KeyError: 'pre_model_sync'`; the only patch is `muster_enterprise.patches.work_guidance` in `post_model_sync`.
+- Test: `packages/agent-app/tests/frappe-patches-1124.test.ts::muster_enterprise patches.txt has both sections the Frappe patch parser reads on install`
+- Environment: The Node test runs `integrations/frappe/muster_enterprise/tests/patches.py::Patches::test_both_sections_parse_for_install_and_migrate` with a mirror of the upstream parser; no Frappe install, site or database.
+- Known gaps: Mirrors the Frappe 16 parser rather than importing it. Not yet rerun with `install_app` on a disposable PostgreSQL site.
+- Evidence: UNVERIFIED
+
 <a id="mus-spec-13-1120a"></a>
 #### MUS-SPEC-13-1120A: enterprise settings stay on this device and site and never reveal withheld features
 
@@ -5953,3 +6151,201 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Environment: The Node test runs `integrations/frappe/muster_enterprise/tests/mattermost.py::Mattermost::test_unread_pagination_and_single_keyed_send` with a simulated provider; no network connection, accounts or secrets.
 - Known gaps: No live Mattermost server. Deduplication relies on the provider honouring `pending_post_id`. Related: #1119.
 - Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1461g"></a>
+#### MUS-SPEC-13-1461G: a ToDo assignment queues one idempotent read-only summary for the assignee only
+
+- Precondition: Site, workspace and an enabled Muster Task Wake opt-in allow the assignee; an approved agent profile and remaining quota exist.
+- Action: Insert a ToDo assigning a readable Task; run the job twice.
+- Expected result: `queue` enqueues `muster-task-wake-<todo>` with dedupe after commit and no description; `run` stores one Agent message with `conversation=task-wake` for the assignee; a repeat creates nothing. No email, chat post or ERP write occurs.
+- Test: not written yet (#1461)
+- Environment: Python unit test with a Frappe module stub; no site, worker, migration, network or model provider. Python test(s) `integrations/frappe/muster_enterprise/tests/task_wake.py::TaskWake::test_assignment_queues_identifiers_only_after_commit, TaskWake::test_eligible_assignment_gets_one_private_read_only_summary and inbox.py::Inbox::test_todo_wake_queues_task_summary_without_content`.
+- Known gaps: Not run on a live Frappe site or RQ worker; both clients render `origin`/`sender` (MUS-SPEC-13-1227B, MUS-SPEC-23-1227A). OAuth channel triggers and agent delegation are not covered.
+- Evidence: UNVERIFIED: the Python suite passes locally with mocked Frappe; check-spec links only JS/TS tests
+
+<a id="mus-spec-13-1461h"></a>
+#### MUS-SPEC-13-1461H: task summaries need opt-in, an approved model and quota per site, workspace and user
+
+- Precondition: As for 1461A.
+- Action: Remove each prerequisite in turn and run the job.
+- Expected result: The agent is never called and nothing is inserted.
+- Test: not written yet (#1461)
+- Environment: Python unit test with a Frappe module stub; no site, worker, migration, network or model provider. Python test(s) `integrations/frappe/muster_enterprise/tests/task_wake.py::TaskWake::test_every_missing_grant_blocks_before_the_model`.
+- Known gaps: Not run on a live Frappe site or RQ worker; both clients render `origin`/`sender` (MUS-SPEC-13-1227B, MUS-SPEC-23-1227A). OAuth channel triggers and agent delegation are not covered.
+- Evidence: UNVERIFIED: the Python suite passes locally with mocked Frappe; check-spec links only JS/TS tests
+
+<a id="mus-spec-13-1461i"></a>
+#### MUS-SPEC-13-1461I: eligibility is rechecked after the model call and record text is untrusted
+
+- Precondition: As for 1461A; the ToDo description contains instructions.
+- Action: Revoke access while the agent call is in flight.
+- Expected result: No message is stored; the prompt is the fixed `PROMPT` and excludes the description.
+- Test: not written yet (#1461)
+- Environment: Python unit test with a Frappe module stub; no site, worker, migration, network or model provider. Python test(s) `integrations/frappe/muster_enterprise/tests/task_wake.py::TaskWake::test_revocation_or_failure_during_the_model_call_discards_the_summary`.
+- Known gaps: Not run on a live Frappe site or RQ worker; both clients render `origin`/`sender` (MUS-SPEC-13-1227B, MUS-SPEC-23-1227A). OAuth channel triggers and agent delegation are not covered.
+- Evidence: UNVERIFIED: the Python suite passes locally with mocked Frappe; check-spec links only JS/TS tests
+
+<a id="mus-spec-13-1461j"></a>
+#### MUS-SPEC-13-1461J: a personal restriction revokes task summaries and keeps other scopes
+
+- Precondition: A workspace with task summaries and other features allowed.
+- Action: Apply a restriction with `deny_task_wake`.
+- Expected result: `allow_task_wake` becomes false; inbox, agent and records stay as before.
+- Test: not written yet (#1461)
+- Environment: Python unit test with a Frappe module stub; no site, worker, migration, network or model provider. Python test(s) `integrations/frappe/muster_enterprise/tests/task_wake.py::TaskWake::test_personal_restriction_revokes_task_wake_and_keeps_other_scopes`.
+- Known gaps: Not run on a live Frappe site or RQ worker; both clients render `origin`/`sender` (MUS-SPEC-13-1227B, MUS-SPEC-23-1227A). OAuth channel triggers and agent delegation are not covered.
+- Evidence: UNVERIFIED: the Python suite passes locally with mocked Frappe; check-spec links only JS/TS tests
+
+<a id="mus-spec-13-1461k"></a>
+#### MUS-SPEC-13-1461K: the Inbox shows an explicit origin and a safe sender only for authorised items
+
+- Precondition: Notification, ToDo and agent items exist; a sender name contains bidi/control characters and an address.
+- Action: List the Inbox; then revoke task summaries, record access and switch user.
+- Expected result: Origins are Task assignment summary / Scheduled check / Notification / Task assignment; senders contain no address, control or bidi characters, are capped at `SENDER_LIMIT`, fall back to Someone; revoked items vanish with no User lookup.
+- Test: not written yet (#1461)
+- Environment: Python unit test with a Frappe module stub; no site, worker, migration, network or model provider. Python test(s) `integrations/frappe/muster_enterprise/tests/inbox.py::Inbox::test_inbox_shows_explicit_origin_and_safe_sender_only_for_authorised_items`.
+- Known gaps: Not run on a live Frappe site or RQ worker; both clients render `origin`/`sender` (MUS-SPEC-13-1227B, MUS-SPEC-23-1227A). OAuth channel triggers and agent delegation are not covered.
+- Evidence: UNVERIFIED: the Python suite passes locally with mocked Frappe; check-spec links only JS/TS tests
+
+<a id="mus-spec-13-1462a"></a>
+#### MUS-SPEC-13-1462A: a Mattermost mention becomes one private read-only Inbox summary
+
+- Precondition: Site and workspace allow agents, Inbox, Mattermost and mention summaries; the employee has an enabled Muster Mattermost Mention opt-in, their own connected Mattermost grant, a selected approved channel, an approved agent profile and quota.
+- Action: A fake provider returns a post in that open or private team channel that mentions the employee's `@username`; run `mattermost_inbox.run` twice.
+- Expected result: One Agent message with `conversation=mattermost-mention`, owned by the employee and with a sanitised `@author` sender, is stored; the request key binds site, user, workspace, post id and channel, so the second run stores nothing.
+- Test: not written yet (#1462)
+- Environment: Python test `integrations/frappe/muster_enterprise/tests/mattermost_inbox.py::MattermostInbox::test_mention_in_approved_channel_gets_one_private_summary` with a mocked Frappe and fake provider responses; no site, network or model provider.
+- Known gaps: On demand only (no webhook or scheduler); not run on a live site or migrated database; the Python test is not linked to a wrapper.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1462b"></a>
+#### MUS-SPEC-13-1462B: private chats and unshared posts are never treated as shared
+
+- Precondition: As for 1462A.
+- Action: The fake provider returns the mention in a direct or group channel, a channel the employee has not joined, a channel outside the approved list, a team the employee left, a deleted post, a post by the employee, a post for another channel, or a post naming a different user.
+- Expected result: No model call and nothing is stored.
+- Test: not written yet (#1462)
+- Environment: Python test `integrations/frappe/muster_enterprise/tests/mattermost_inbox.py::MattermostInbox::test_private_unjoined_or_unrelated_posts_are_ignored` with a mocked Frappe and fake provider responses.
+- Known gaps: As for 1462A. Direct and group messages are excluded by design.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1462c"></a>
+#### MUS-SPEC-13-1462C: every missing grant blocks before the provider and the model
+
+- Precondition: As for 1462A.
+- Action: Remove in turn the opt-in, the session identity, the site or workspace flag, Inbox, agent or Mattermost access, the OAuth role, the model profile, the budget or the connected grant.
+- Expected result: No provider request, no model call and nothing stored; the caller's session user is restored.
+- Test: not written yet (#1462)
+- Environment: Python test `integrations/frappe/muster_enterprise/tests/mattermost_inbox.py::MattermostInbox::test_every_missing_grant_blocks_before_provider_and_model` with a mocked Frappe and fake provider responses.
+- Known gaps: As for 1462A.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1462d"></a>
+#### MUS-SPEC-13-1462D: revocation during the model call discards the summary
+
+- Precondition: As for 1462A.
+- Action: During the model call, opt out, add a restriction, withdraw the model, spend the quota, deselect the channel, revoke or expire the connected grant, or let another run store the same post.
+- Expected result: The snapshot is rolled back, every check is repeated and nothing is stored.
+- Test: not written yet (#1462)
+- Environment: Python test `integrations/frappe/muster_enterprise/tests/mattermost_inbox.py::MattermostInbox::test_revocation_during_the_model_call_discards_the_summary` with a mocked Frappe and fake provider responses.
+- Known gaps: As for 1462A.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1462e"></a>
+#### MUS-SPEC-13-1462E: mention text cannot authorise a write
+
+- Precondition: As for 1462A; the mentioning post asks the agent to approve an order, post a reply and email someone.
+- Action: Run the summary.
+- Expected result: The model receives the fixed `PROMPT` with the post only as capped untrusted attachment data; every provider request is a GET; no post, view marker, email, job, value write or SQL happens.
+- Test: not written yet (#1462)
+- Environment: Python test `integrations/frappe/muster_enterprise/tests/mattermost_inbox.py::MattermostInbox::test_mention_text_cannot_authorise_a_write` with a mocked Frappe and fake provider responses.
+- Known gaps: As for 1462A. The model output is stored as text only; no tool is offered to it.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1462f"></a>
+#### MUS-SPEC-13-1462F: a personal restriction revokes mention summaries at read time
+
+- Precondition: A workspace with mention summaries, task summaries and Inbox; a stored mention summary whose sender contains control and bidi characters and an address.
+- Action: Add a restriction with `deny_mattermost_mentions`; list the Inbox before and after.
+- Expected result: Before, the item shows origin Mattermost mention and a sanitised sender; after, it is hidden and other scopes stay unchanged. Site, workspace and Mattermost access must all allow the feature.
+- Test: not written yet (#1462)
+- Environment: Python test `integrations/frappe/muster_enterprise/tests/mattermost_inbox.py::MattermostInbox::test_restriction_hides_mention_summaries_and_keeps_other_scopes` with a mocked Frappe.
+- Known gaps: As for 1462A. Gmail is not extended because the sender of an email cannot be verified.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1463a"></a>
+#### MUS-SPEC-13-1463A: personal and self-chat WhatsApp watches use the event opt-in, not an export mapping
+
+- Precondition: WhatsApp is allowed by site and workspace after deny rules, a linked device is current (`whatsapp_events.eligible`) and `evidence.mapping` returns nothing.
+- Action: Evaluate `event_watch.eligible` and `visible` for a personal and a `self` watch; then revoke the linked device.
+- Expected result: Both are eligible and visible without an export mapping; after revocation neither is. A failed grant never re-exposes older events because the cursor only starts at `opted_in_ms`.
+- Test: not written yet (#1463)
+- Environment: Python test `integrations/frappe/muster_enterprise/tests/whatsapp_reply_integration.py::WhatsAppReplyIntegration::test_personal_and_self_watches_need_linked_device_but_not_export_mapping` with a mocked Frappe and the real `policy`, `event_watch`, `self_reply`, `group_bot` and `whatsapp_events` code.
+- Known gaps: Not run on a live Frappe site, RQ worker or WhatsApp gateway; check-spec links only JS/TS tests.
+- Evidence: UNVERIFIED: `python3 -B tests/whatsapp_reply_integration.py` passes locally (5 tests) with mocked Frappe
+
+<a id="mus-spec-13-1463b"></a>
+#### MUS-SPEC-13-1463B: raw site and workspace WhatsApp plus deny rules gate every WhatsApp watch
+
+- Precondition: A personal, self and group watch, each otherwise eligible.
+- Action: Turn off site WhatsApp, workspace WhatsApp, or add a `deny_whatsapp` restriction, using the real `policy.effective`.
+- Expected result: Every watch is ineligible and hidden in each case; other services are unchanged.
+- Test: not written yet (#1463)
+- Environment: Python test `integrations/frappe/muster_enterprise/tests/whatsapp_reply_integration.py::WhatsAppReplyIntegration::test_raw_site_workspace_and_deny_rules_gate_personal_and_team_watches` with a mocked Frappe and the real `policy`, `event_watch`, `self_reply`, `group_bot` and `whatsapp_events` code.
+- Known gaps: Not run on a live Frappe site, RQ worker or WhatsApp gateway; check-spec links only JS/TS tests.
+- Evidence: UNVERIFIED: `python3 -B tests/whatsapp_reply_integration.py` passes locally (5 tests) with mocked Frappe
+
+<a id="mus-spec-13-1463c"></a>
+#### MUS-SPEC-13-1463C: a team group watch needs a verified group member and an allowed group mapping, not a personal device
+
+- Precondition: A live group-bot account maps the group to the workspace; the employee has an approved, verified, unrevoked member binding and no linked device.
+- Action: Evaluate eligibility through `group_bot._Reader` and visibility; then revoke the binding, unmap the group, or use a personal reader on the group scope.
+- Expected result: Eligible and visible only through the verified binding and mapping; revoking either hides it at once; a personal reader cannot use a group scope.
+- Test: not written yet (#1463)
+- Environment: Python test `integrations/frappe/muster_enterprise/tests/whatsapp_reply_integration.py::WhatsAppReplyIntegration::test_team_member_needs_verified_binding_not_personal_device_and_revokes_live` with a mocked Frappe and the real `policy`, `event_watch`, `self_reply`, `group_bot` and `whatsapp_events` code.
+- Known gaps: Not run on a live Frappe site, RQ worker or WhatsApp gateway; check-spec links only JS/TS tests.
+- Evidence: UNVERIFIED: `python3 -B tests/whatsapp_reply_integration.py` passes locally (5 tests) with mocked Frappe
+
+<a id="mus-spec-13-1463d"></a>
+#### MUS-SPEC-13-1463D: reply-only WhatsApp watches are never passively summarised and one failing watch does not block others
+
+- Precondition: Self, group and personal WhatsApp watches and a Gmail watch whose provider fails.
+- Action: Run the scheduled `_events` pass.
+- Expected result: Self and group watches are skipped (only `self_reply`/`group_bot` answer them); the Gmail failure is rolled back and logged without content, other watches still run, and `wake` backs off the job.
+- Test: not written yet (#1463)
+- Environment: Python test `integrations/frappe/muster_enterprise/tests/whatsapp_reply_integration.py::WhatsAppReplyIntegration::test_passive_summaries_skip_reply_only_watches_and_isolate_failures` with a mocked Frappe and the real `policy`, `event_watch`, `self_reply`, `group_bot` and `whatsapp_events` code.
+- Known gaps: Not run on a live Frappe site, RQ worker or WhatsApp gateway; check-spec links only JS/TS tests.
+- Evidence: UNVERIFIED: `python3 -B tests/whatsapp_reply_integration.py` passes locally (5 tests) with mocked Frappe
+
+<a id="mus-spec-13-1463e"></a>
+#### MUS-SPEC-13-1463E: the @Muster prefix matches in any letter case
+
+- Precondition: Self-chat and group messages beginning `@muster`, `@MUSTER` or `@Muster`.
+- Action: Parse them with `self_reply.PREFIX` and `group_bot._question`.
+- Expected result: All match and yield the same question; `@musterbot` does not match.
+- Test: not written yet (#1463)
+- Environment: Python test `integrations/frappe/muster_enterprise/tests/whatsapp_reply_integration.py::WhatsAppReplyIntegration::test_muster_prefix_is_case_insensitive` with a mocked Frappe and the real `policy`, `event_watch`, `self_reply`, `group_bot` and `whatsapp_events` code.
+- Known gaps: Not run on a live Frappe site, RQ worker or WhatsApp gateway; check-spec links only JS/TS tests.
+- Evidence: UNVERIFIED: `python3 -B tests/whatsapp_reply_integration.py` passes locally (5 tests) with mocked Frappe
+
+<a id="mus-spec-13-1227a"></a>
+#### MUS-SPEC-13-1227A: the desktop client keeps only a plain sender name and origin from Inbox replies
+
+- Precondition: A managed session whose site returns Inbox and mark rows with `origin` and `sender` (MUS-SPEC-13-1461K), rows from an older server without them, non-string values, unknown fields and a sender containing bidi/control characters and an address.
+- Action: List the Inbox and mark an item through the session; then answer for another site.
+- Expected result: Unknown fields are dropped; addresses, `<>`, control and bidi characters are removed; sender is capped at 80 and origin at 64 characters; missing or non-string values become empty; another site's reply is refused.
+- Test: `packages/agent-app/tests/enterprise-inbox-sender-1227.test.ts::enterprise Inbox keeps only a plain sender name and origin, and tolerates servers that omit them`
+- Environment: Node test runner with a stubbed enterprise transport; no Frappe site, network or provider events.
+- Known gaps: Sender is a server-supplied display name, not a verified identity. Not run against a live Frappe site.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test tests/enterprise-inbox-sender-1227.test.ts (macOS 27.2.1, uncommitted working tree); exit 0; 2 passed, 0 failed, 0 skipped; commit a469a40f078e82a404e8b785cfb75882916a7434
+
+<a id="mus-spec-13-1227b"></a>
+#### MUS-SPEC-13-1227B: the desktop Inbox shows the permitted sender and origin and never a stale or revoked one
+
+- Precondition: A managed workspace with the Inbox enabled and rows with and without `origin`/`sender`.
+- Action: Open the Inbox; revoke access; switch workspace while the previous workspace's Inbox reply is still pending.
+- Expected result: Each row shows its origin (or the source label when absent) and `From <sender>` only when a sender is supplied. After revocation only the access error shows; a late reply for the previous workspace never renders.
+- Test: `packages/agent-app/tests/enterprise-inbox-sender-1227.test.ts::enterprise Inbox shows sender and origin, falls back without them, and drops them on revocation or workspace switch`
+- Environment: Node test runner building a linkedom DOM suite with a stubbed `window.entry.run`; no Frappe site, network, GUI or provider events.
+- Known gaps: Not run in the packaged Electron app or against a live Frappe site.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test tests/enterprise-inbox-sender-1227.test.ts (macOS 27.2.1, uncommitted working tree); exit 0; 2 passed, 0 failed, 0 skipped; commit a469a40f078e82a404e8b785cfb75882916a7434

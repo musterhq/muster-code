@@ -16,13 +16,20 @@ DOCTYPE = "Muster Connection"
 SCOPES = {
     "gmail": "https://www.googleapis.com/auth/gmail.readonly",
     "drive": "https://www.googleapis.com/auth/drive.metadata.readonly",
+    "gchat": "https://www.googleapis.com/auth/chat.messages.readonly",
 }
 AUTH = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN = "https://oauth2.googleapis.com/token"
 REVOKE = "https://oauth2.googleapis.com/revoke"
+SEARCHABLE = ("gmail", "drive")
 MAIL = "https://gmail.googleapis.com/gmail/v1/users/me/messages"
 FILES = "https://www.googleapis.com/drive/v3/files"
 CALLBACK = "/api/method/muster_enterprise.google.callback"
+LOCAL_ORIGIN = "http://127.0.0.1:18278"
+LOCAL_ACCOUNTS = "http://127.0.0.1:18234/live/accounts"
+FORWARDED = ("HTTP_FORWARDED", "HTTP_X_FORWARDED_FOR", "HTTP_X_FORWARDED_HOST", "HTTP_X_FORWARDED_PROTO",
+             "HTTP_X_FORWARDED_PORT", "HTTP_X_FORWARDED_SERVER", "HTTP_X_FORWARDED_SCHEME", "HTTP_X_REAL_IP",
+             "HTTP_X_ORIGINAL_HOST", "HTTP_X_URL_SCHEME")
 
 
 def _require(value):
@@ -35,11 +42,17 @@ def _client(service):
     return frappe.conf.get(prefix + "id"), frappe.conf.get(prefix + "secret")
 
 
+def _local():
+    return frappe.conf.get("muster_google_local_consent") is True and frappe.conf.get("muster_google_origin") == LOCAL_ORIGIN
+
+
 def configured(service=None):
     origin = frappe.conf.get("muster_google_origin") or ""
     parts = urlsplit(origin)
-    if (frappe.conf.get("muster_google_enabled") != 1 or parts.scheme != "https"
-            or not parts.hostname or parts.username or parts.password or parts.path or parts.query or parts.fragment):
+    if frappe.conf.get("muster_google_enabled") != 1:
+        return False
+    if not _local() and (not isinstance(origin, str) or parts.scheme != "https" or not parts.hostname
+                         or parts.username or parts.password or parts.path or parts.query or parts.fragment):
         return False
     if service is None:
         return any(configured(key) for key in SCOPES)
@@ -132,6 +145,17 @@ def _tokens(service, **grant):
     return result
 
 
+def _same_origin():
+    if not _local():
+        return True
+    request = getattr(frappe, "request", None)
+    environ = getattr(request, "environ", None)
+    return bool(isinstance(environ, dict) and not any(key in environ for key in FORWARDED)
+                and environ.get("wsgi.url_scheme") == "http" and environ.get("HTTP_HOST") == "127.0.0.1:18278"
+                and environ.get("SERVER_NAME") == "127.0.0.1" and str(environ.get("SERVER_PORT")) == "18278"
+                and environ.get("REMOTE_ADDR") == "127.0.0.1")
+
+
 def _browser_access(doc):
     site = api.settings()
     user = frappe.session.user
@@ -146,18 +170,27 @@ def _browser_access(doc):
 @frappe.whitelist(methods=["GET"])
 def callback(state: str, code: str = "", error: str = ""):
     # The browser's Frappe login must match the original bearer identity.
-    _require(isinstance(state, str) and re.fullmatch(r"[a-zA-Z0-9_-]{43}", state))
+    _require(_same_origin() and isinstance(state, str) and re.fullmatch(r"[a-zA-Z0-9_-]{43}", state))
     digest = hashlib.sha256(state.encode()).hexdigest()
     name = frappe.db.get_value(DOCTYPE, {"state_hash": digest}, "name", for_update=True)
     _require(name)
     doc = frappe.get_doc(DOCTYPE, name)
     _browser_access(doc)
-    _require(not doc.connected and doc.state_hash == digest and doc.expires_at > frappe.utils.now_datetime())
+    _require(not doc.connected and doc.state_hash == digest)
+    expired = not doc.expires_at > frappe.utils.now_datetime()
     verifier = doc.get_password("code_verifier")
     doc.state_hash = doc.code_verifier = ""
     doc.save(ignore_permissions=True)
-    # Consume state even if consent is denied or the exchange fails.
+    # Consume state even if consent is denied, expired, or the exchange fails.
     frappe.db.commit()
+    if expired:
+        frappe.respond_as_web_page(
+            "Connection request expired",
+            "This sign-in link expired. Return to Muster and start the connection again.",
+            http_status_code=410, indicator_color="orange",
+            primary_action=LOCAL_ACCOUNTS if _local() else None,
+            primary_label="Open Muster accounts" if _local() else None)
+        return
     if error or not code:
         frappe.respond_as_web_page("Not connected", "Return to Muster to try again.")
         return
@@ -220,6 +253,7 @@ def _drive(query, read):
 
 def search(workspace, service, query):
     service = service.lower()
+    _require(service in SEARCHABLE)
     site, user, _ = _access(workspace, service)
     _require(isinstance(query, str) and query.strip() and len(query) <= 200)
     record = _lookup(site, user, workspace, service)

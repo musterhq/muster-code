@@ -1,0 +1,147 @@
+{
+  "doctype": "DocType",
+  "name": "Muster Work Rule",
+  "module": "Muster Enterprise",
+  "autoname": "field:rule_title",
+  "field_order": [
+    "rule_title",
+    "enabled",
+    "employee",
+    "source_workspace",
+    "channel",
+    "keyword",
+    "begins",
+    "ends",
+    "assignment",
+    "workspace",
+    "operation",
+    "private_reply",
+    "release_section",
+    "repository",
+    "repository_id",
+    "version_tag",
+    "ship"
+  ],
+  "fields": [
+    {
+      "fieldname": "rule_title",
+      "label": "Name",
+      "fieldtype": "Data",
+      "reqd": 1,
+      "unique": 1,
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "enabled",
+      "label": "Allow unattended work",
+      "fieldtype": "Check",
+      "default": "0",
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "employee",
+      "label": "Employee",
+      "fieldtype": "Link",
+      "reqd": 1,
+      "in_list_view": 1,
+      "options": "User"
+    },
+    {
+      "fieldname": "source_workspace",
+      "label": "Connected account workspace",
+      "fieldtype": "Link",
+      "reqd": 1,
+      "options": "Muster Workspace"
+    },
+    {
+      "fieldname": "channel",
+      "label": "Trigger",
+      "fieldtype": "Select",
+      "reqd": 1,
+      "in_list_view": 1,
+      "options": "Gmail\nWhatsApp\nMattermost"
+    },
+    {
+      "fieldname": "keyword",
+      "label": "Request prefix",
+      "fieldtype": "Data",
+      "reqd": 1,
+      "description": "A private request starts with @muster followed by this prefix and a colon. For Gmail use Muster followed by the prefix and a colon."
+    },
+    {
+      "fieldname": "begins",
+      "label": "Accept messages after",
+      "fieldtype": "Datetime",
+      "reqd": 1
+    },
+    {
+      "fieldname": "ends",
+      "label": "Expires",
+      "fieldtype": "Datetime",
+      "reqd": 1
+    },
+    {
+      "fieldname": "assignment",
+      "label": "Assignment",
+      "fieldtype": "Section Break"
+    },
+    {
+      "fieldname": "workspace",
+      "label": "Project workspace",
+      "fieldtype": "Link",
+      "reqd": 1,
+      "options": "Muster Workspace"
+    },
+    {
+      "fieldname": "operation",
+      "label": "Preapproved action",
+      "fieldtype": "Select",
+      "reqd": 1,
+      "options": "Review evidence\nDeliver module"
+    },
+    {
+      "fieldname": "private_reply",
+      "label": "Reply to the verified private conversation",
+      "fieldtype": "Check",
+      "default": "0"
+    },
+    {
+      "fieldname": "release_section",
+      "label": "Private code delivery",
+      "fieldtype": "Section Break",
+      "depends_on": "eval:doc.operation=='Deliver module'"
+    },
+    {
+      "fieldname": "repository",
+      "label": "Private repository",
+      "fieldtype": "Data",
+      "description": "Owner/repository. The host must also pin its numeric ID."
+    },
+    {
+      "fieldname": "repository_id",
+      "label": "Repository ID",
+      "fieldtype": "Data"
+    },
+    {
+      "fieldname": "version_tag",
+      "label": "Release tag",
+      "fieldtype": "Data"
+    },
+    {
+      "fieldname": "ship",
+      "label": "Merge and release after tests and independent approval",
+      "fieldtype": "Check",
+      "default": "0"
+    }
+  ],
+  "permissions": [
+    {
+      "role": "System Manager",
+      "read": 1,
+      "create": 1,
+      "write": 1,
+      "delete": 1
+    }
+  ],
+  "track_changes": 1
+}
