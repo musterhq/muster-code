@@ -427,3 +427,10 @@ div.composer .composer-error { padding: 0 16px 10px; color: var(--danger); font-
 .composer-tools-warning{margin:0 12px 4px;font-size:var(--fs-12);color:var(--warn)}
 .composer-tools-warning button{margin-left:4px;padding:0;border:0;background:none;color:var(--accent);font:inherit;text-decoration:underline;cursor:pointer}
 .composer-tools-warning button:disabled{opacity:.5;cursor:default}
+
+.pasted-keys { max-height:min(32vh,220px); overflow:auto; padding:8px; color:var(--text); background:var(--bg-raised); border:1px solid var(--hairline); border-radius:var(--radius-8); }
+.pasted-keys p { margin:0 0 6px; color:var(--text-dim); }
+.pasted-keys > div { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+.pasted-keys strong { margin-right:auto; overflow-wrap:anywhere; }
+.pasted-keys button { padding:6px; color:var(--text); border-radius:var(--radius-6); }
+.pasted-keys button:hover { background:var(--bg-hover); }

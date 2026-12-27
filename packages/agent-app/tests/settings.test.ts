@@ -175,7 +175,18 @@ test('settings search matches labels and keywords; shortcuts mirror the app menu
   assert.deepEqual(filterSections('ignore whitespace').map(section=>section.id),['chat']);
   assert.deepEqual(filterSections('nothing-like-this'),[]);
   const menu=await readFile(resolve(import.meta.dirname,'../src/main/menu.ts'),'utf8');
-  for(const shortcut of MENU_SHORTCUTS)assert.ok(menu.includes(`'${shortcut.accelerator}'`)||(shortcut.accelerator==='CmdOrCtrl+1'&&menu.includes('`CmdOrCtrl+${slot}`')),`${shortcut.label} ${shortcut.accelerator} is registered in menu.ts`);
+  // Ctrl+Tab is deliberately not a menu accelerator: an accelerator consumes the initial keydown, so the renderer owns it through keyup
+  // (menu.ts says so). The menu still lists the two items, and the renderer must still handle the key; every other shortcut is an accelerator.
+  const rendererOwned=new Map([['Next Chat','Ctrl+Tab'],['Previous Chat','Ctrl+Shift+Tab']]);
+  const recentChats=await readFile(resolve(import.meta.dirname,'../src/renderer/components/RecentChats.tsx'),'utf8');
+  for(const shortcut of MENU_SHORTCUTS){
+    if(rendererOwned.get(shortcut.label)===shortcut.accelerator){
+      assert.ok(menu.includes(`item('${shortcut.label}'`)&&!menu.includes(`'${shortcut.accelerator}'`),`${shortcut.label} stays an unaccelerated menu item in menu.ts`);
+      assert.match(recentChats,/ctrlKey[^\n]*key==='Tab'/,`${shortcut.label} ${shortcut.accelerator} is handled by the renderer`);
+      continue;
+    }
+    assert.ok(menu.includes(`'${shortcut.accelerator}'`)||(shortcut.accelerator==='CmdOrCtrl+1'&&menu.includes('`CmdOrCtrl+${slot}`')),`${shortcut.label} ${shortcut.accelerator} is registered in menu.ts`);
+  }
   assert.deepEqual(acceleratorKeys('Shift+CmdOrCtrl+A',true),['⇧','⌘','A']);
   assert.deepEqual(acceleratorKeys('Alt+CmdOrCtrl+B',false),['Alt','Ctrl','B']);
   assert.deepEqual(acceleratorKeys('CmdOrCtrl+1',true),['⌘','1…9']);

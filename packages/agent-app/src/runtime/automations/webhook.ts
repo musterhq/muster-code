@@ -33,7 +33,7 @@ export interface WebhookDeps {
   /** Fires the automation. The result is the answer the caller gets. */
   /** The replay memory: kept by the caller, so it outlives the listener (stop, restart) and the app. Bounded to the replay window. */
   replay: { has(signature: string): boolean; add(signature: string, at: number): void };
-  fire(automationId: string, variables: Record<string, string>): Promise<{ status: 'started' | 'queued' | 'awaiting' | 'skipped' | 'failed'; reason?: string }>;
+  fire(automationId: string, variables: Record<string, string>): Promise<{ status: 'started' | 'queued' | 'awaiting' | 'skipped' | 'failed' | 'revoked' | 'duplicate'; reason?: string }>;
 }
 export class WebhookListener {
   private server: http.Server | null = null;

@@ -1,0 +1,127 @@
+{
+  "doctype": "DocType",
+  "name": "Muster Delegated Event",
+  "module": "Muster Enterprise",
+  "custom": 0,
+  "istable": 0,
+  "track_changes": 0,
+  "autoname": "field:event_key",
+  "naming_rule": "By fieldname",
+  "engine": "InnoDB",
+  "fields": [
+    {
+      "fieldname": "event_key",
+      "fieldtype": "Data",
+      "label": "Event Key",
+      "reqd": 1,
+      "unique": 1,
+      "length": 64,
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "work",
+      "fieldtype": "Data",
+      "label": "Work",
+      "reqd": 1,
+      "search_index": 1
+    },
+    {
+      "fieldname": "root",
+      "fieldtype": "Data",
+      "label": "Root",
+      "reqd": 1,
+      "search_index": 1
+    },
+    {
+      "fieldname": "employee",
+      "fieldtype": "Data",
+      "label": "Employee",
+      "reqd": 1,
+      "search_index": 1
+    },
+    {
+      "fieldname": "workspace",
+      "fieldtype": "Link",
+      "label": "Workspace",
+      "options": "Muster Workspace",
+      "reqd": 1
+    },
+    {
+      "fieldname": "project",
+      "fieldtype": "Data",
+      "label": "Project",
+      "reqd": 1
+    },
+    {
+      "fieldname": "task",
+      "fieldtype": "Data",
+      "label": "Task",
+      "reqd": 1,
+      "search_index": 1
+    },
+    {
+      "fieldname": "seq",
+      "fieldtype": "Int",
+      "label": "Seq",
+      "reqd": 1
+    },
+    {
+      "fieldname": "kind",
+      "fieldtype": "Select",
+      "label": "Kind",
+      "options": "opened\ndelegated\nclaimed\npaused\nresumed\ncancelled\ntool\ncompleted\napproved\nchanges_requested\nhanded_back",
+      "reqd": 1,
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "actor",
+      "fieldtype": "Data",
+      "label": "Actor"
+    },
+    {
+      "fieldname": "recipient",
+      "fieldtype": "Data",
+      "label": "Recipient"
+    },
+    {
+      "fieldname": "lease_no",
+      "fieldtype": "Int",
+      "label": "Lease No",
+      "default": "0"
+    },
+    {
+      "fieldname": "body",
+      "fieldtype": "Long Text",
+      "label": "Body"
+    },
+    {
+      "fieldname": "at",
+      "fieldtype": "Datetime",
+      "label": "At",
+      "reqd": 1
+    }
+  ],
+  "field_order": [
+    "event_key",
+    "work",
+    "root",
+    "employee",
+    "workspace",
+    "project",
+    "task",
+    "seq",
+    "kind",
+    "actor",
+    "recipient",
+    "lease_no",
+    "body",
+    "at"
+  ],
+  "permissions": [
+    {
+      "role": "System Manager",
+      "read": 1
+    }
+  ],
+  "modified": "2026-12-27 10:00:00.000000"
+}

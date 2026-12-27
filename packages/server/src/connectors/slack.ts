@@ -9,12 +9,13 @@ import { safeEqual } from '../auth/tokens.ts';
 import { connectWebSocket, keepAlive, type WsConnection } from '../net/ws.ts';
 import { backoff, clip, ConnectorHttpError, requestJson, sleep, type AdapterContext, type ConnectorAdapter, type InboundMessage, type OutboundMessage, type WebhookRequest } from './types.ts';
 
-interface SlackEvent { type: string; subtype?: string; channel?: string; channel_type?: string; user?: string; bot_id?: string; text?: string; ts?: string; thread_ts?: string; event_ts?: string }
+interface SlackEvent { type: string; subtype?: string; channel?: string; channel_type?: string; user?: string; bot_id?: string; username?: string; text?: string; ts?: string; thread_ts?: string; event_ts?: string }
 
 export class SlackAdapter implements ConnectorAdapter {
   private abort = new AbortController();
   private ws?: WsConnection;
   private botUserId?: string;
+  private botId?: string;
   private seen = new Map<string, number>();
   private users = new Map<string, { guest: boolean; name: string; at: number }>();
   private channels = new Map<string, { name?: string; members: number | null; at: number }>();
@@ -35,7 +36,7 @@ export class SlackAdapter implements ConnectorAdapter {
   async start() {
     this.abort = new AbortController();
     this.ctx.health('connecting');
-    try { this.botUserId = (await this.api<{ user_id?: string }>('auth.test')).user_id; }
+    try { const me = await this.api<{ user_id?: string; bot_id?: string }>('auth.test'); this.botUserId = me.user_id; this.botId = me.bot_id; }
     catch (error) { this.ctx.health(error instanceof ConnectorHttpError && error.status === 401 ? 'unauth' : 'down', (error as Error).message); return; }
     if (this.ctx.connector.mode === 'events') {
       this.ctx.health(this.ctx.publicUrl ? 'ok' : 'degraded', this.ctx.publicUrl ? null : 'Events API mode needs a public HTTPS URL for /hooks/slack/<id>; use Socket Mode behind NAT.');
@@ -113,8 +114,9 @@ export class SlackAdapter implements ConnectorAdapter {
     this.channels.set(id, c); return c;
   }
   private async onEvent(e: SlackEvent) {
-    if ((e.type !== 'message' && e.type !== 'app_mention') || !e.user || e.bot_id || (e.subtype && e.subtype !== 'thread_broadcast') || !e.text || !e.channel || !e.ts) return;
-    if (e.user === this.botUserId) return;
+    if ((e.type !== 'message' && e.type !== 'app_mention') || !(e.user || e.bot_id) || (e.subtype && e.subtype !== 'thread_broadcast' && e.subtype !== 'bot_message') || !e.text || !e.channel || !e.ts) return;
+    if ((e.user && e.user === this.botUserId) || (e.bot_id && e.bot_id === this.botId)) return; // our own posts never come back
+    const sender = e.user ?? e.bot_id!;
     // A mention in a channel arrives as both `message` and `app_mention`: handle it once.
     const key = `${e.channel}:${e.ts}`;
     if (this.seen.has(key)) return;
@@ -124,9 +126,9 @@ export class SlackAdapter implements ConnectorAdapter {
     const dm = e.channel_type === 'im';
     const mention = this.botUserId ? `<@${this.botUserId}>` : null;
     const mentioned = dm || e.type === 'app_mention' || (mention ? e.text.includes(mention) : false);
-    const [user, channel] = await Promise.all([this.user(e.user), dm ? Promise.resolve({ name: undefined, members: 2 }) : this.channel(e.channel)]);
+    const [user, channel] = await Promise.all([e.user ? this.user(e.user) : Promise.resolve({ name: e.username ?? 'a bot', guest: false }), dm ? Promise.resolve({ name: undefined, members: 2 }) : this.channel(e.channel)]);
     const message: InboundMessage = {
-      connectorId: this.ctx.connector.id, messageId: e.ts, externalUserId: e.user, userName: user.name,
+      connectorId: this.ctx.connector.id, messageId: e.ts, externalUserId: sender, userName: user.name, bot: Boolean(e.bot_id) || undefined,
       text: mention ? e.text.split(mention).join('').trim() : e.text,
       conversation: { kind: dm ? 'dm' : 'channel', id: e.channel, name: channel.name ? `#${channel.name}` : undefined, threadId: dm ? (e.thread_ts ?? null) : (e.thread_ts ?? e.ts) },
       mentioned, guest: user.guest, audience: { members: channel.members, guests: null },

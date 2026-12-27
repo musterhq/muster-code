@@ -2,6 +2,8 @@ import React,{useState} from 'react';
 import {Check,CheckCheck,FileDiff,SquareTerminal,Wrench,X} from 'lucide-react';
 import type {ApprovalData,ApprovalDecision,TimelineItem} from '../../shared/protocol';
 import {invoke} from '../bridge';
+import {answerOnce, requestUnavailable} from '../store';
+import {useStoreSelector} from '../useStore';
 import {InlineDiff} from './InlineDiff';
 import {DelegatedAsk} from './DelegationRows';
 import './approval-card.css';
@@ -27,9 +29,10 @@ export function ApprovalCard({item}:{item:TimelineItem}):React.ReactElement {
   const data=approvalData(item),Icon=ICON[data.kind];
   const [busy,setBusy]=useState<ApprovalDecision|null>(null),[error,setError]=useState('');
   const pending=item.status==='pending';
+  const unavailable=useStoreSelector(state=>pending && requestUnavailable(state,item.id));
   const respond=async(decision:ApprovalDecision)=>{
-    if(busy)return;setBusy(decision);setError('');
-    try{await invoke('approval.respond',{id:item.id,approved:decision!=='decline',decision});}
+    if(busy||unavailable)return;setBusy(decision);setError('');
+    try{await answerOnce(item.id,()=>invoke('approval.respond',{id:item.id,approved:decision!=='decline',decision}));}
     catch(cause){setBusy(null);setError(cause instanceof Error?cause.message:'The decision was not accepted.');}
   };
   const restart=data.expiredReason==='restart';
@@ -53,12 +56,12 @@ export function ApprovalCard({item}:{item:TimelineItem}):React.ReactElement {
       :<div className="approval-text">{item.text}</div>)}
     {data.kind==='mcp'&&<div className="approval-command"><div className="approval-cwd">{data.tool??item.text}</div>{data.args&&<pre><code>{data.args}</code></pre>}</div>}
     {pending?<div className="approval-actions">
-      <button type="button" className="approval-approve" disabled={!!busy} aria-busy={busy==='accept'||undefined} onClick={()=>void respond('accept')}><Check size={13} aria-hidden="true"/> Approve</button>
-      {!data.protectsUserProcess&&<button type="button" className="approval-approve" disabled={!!busy} aria-busy={busy==='acceptForSession'||undefined} onClick={()=>void respond('acceptForSession')} title="Don’t ask again for this in the current provider session"><CheckCheck size={13} aria-hidden="true"/> Approve for this session</button>}
-      <button type="button" className="approval-deny" disabled={!!busy} aria-busy={busy==='decline'||undefined} onClick={()=>void respond('decline')}><X size={13} aria-hidden="true"/> Deny</button>
+      <button type="button" className="approval-approve" disabled={!!busy||unavailable} aria-busy={busy==='accept'||undefined} onClick={()=>void respond('accept')}><Check size={13} aria-hidden="true"/> Approve</button>
+      {!data.protectsUserProcess&&<button type="button" className="approval-approve" disabled={!!busy||unavailable} aria-busy={busy==='acceptForSession'||undefined} onClick={()=>void respond('acceptForSession')} title="Don’t ask again for this in the current provider session"><CheckCheck size={13} aria-hidden="true"/> Approve for this session</button>}
+      <button type="button" className="approval-deny" disabled={!!busy||unavailable} aria-busy={busy==='decline'||undefined} onClick={()=>void respond('decline')}><X size={13} aria-hidden="true"/> Deny</button>
     </div>:<div className="approval-resolved" role="status">{outcome}</div>}
     {restart&&!pending&&<p className="approval-reason">Muster restarted while this request was open, so the provider stopped waiting for it.</p>}
-    {canReask&&<div className="approval-actions"><button type="button" className="approval-approve" disabled={!!busy} aria-busy={busy==='accept'||undefined} onClick={()=>void reask()}>Ask again</button></div>}
+    {canReask&&<div className="approval-actions"><button type="button" className="approval-approve" disabled={!!busy||unavailable} aria-busy={busy==='accept'||undefined} onClick={()=>void reask()}>Ask again</button></div>}
     {data.reaskedAt&&<p className="approval-reason">Asked the agent again.</p>}
     {error&&<p className="approval-error" role="alert">{error}</p>}
   </div>;

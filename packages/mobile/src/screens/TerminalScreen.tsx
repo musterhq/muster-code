@@ -1,10 +1,11 @@
 import {useEffect, useRef, useState, type ComponentRef} from 'react';
-import {KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View} from 'react-native';
+import {Pressable, ScrollView, StyleSheet, Text, TextInput, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {Button} from '../components/Button';
 import {useAccess} from '../hooks';
 import {TERMINAL_INPUT_MAX, TERMINAL_OPEN_BYTES, type MobileConnection, type MobileTerminal} from '../shared';
 import {radius, space, themed, touch, type, useTheme} from '../theme';
+import {KeyboardFit} from '../components/KeyboardFit';
 
 type Props = {connection: MobileConnection; chatId: string};
 const keys = [['tab','\t'], ['esc','\x1b'], ['up','\x1b[A'], ['down','\x1b[B'], ['left','\x1b[D'], ['right','\x1b[C']] as const;
@@ -96,7 +97,7 @@ function Session({connection,chatId,id,title}: Props & {id:string;title:string})
       setError('Input delivery is uncertain. Check the terminal before sending again.');
     });
   };
-  return <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS==='ios'?'padding':undefined} keyboardVerticalOffset={insets.top+44}>
+  return <KeyboardFit style={styles.screen} offset={insets.top+44}>
     <View style={styles.sessionHeader}>
       <View style={styles.sessionTitle}><Text style={styles.sessionName} numberOfLines={1}>{title}</Text><Text style={styles.sessionState}>{running===undefined?'Opening…':running?'Running':'Ended'}</Text></View>
       <Pressable accessibilityRole="button" accessibilityLabel="Clear terminal output" disabled={!output} onPress={()=>setOutput('')} style={[styles.clearButton,!output&&{opacity:0.4}]}><Text style={styles.clearGlyph}>⌫</Text></Pressable>
@@ -127,7 +128,7 @@ function Session({connection,chatId,id,title}: Props & {id:string;title:string})
           onSubmitEditing={()=>{send(draft+'\r'); setDraft('');}}/>
       </> : !error && <Text style={styles.note}>{running===undefined?'Opening terminal…':running?'Read only':'Terminal ended'}</Text>}
     </View>
-  </KeyboardAvoidingView>;
+  </KeyboardFit>;
 }
 
 const useStyles=themed(c=>StyleSheet.create({

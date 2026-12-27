@@ -15,6 +15,7 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-22-1129A](22-engineering-standards.md#mus-spec-22-1129a) | Every app test has an owner and a separately driven fixture is never run as a standalone renderer test. | [`every app test file belongs to a runner or a documented support role`](../../../packages/agent-app/tests/test-coverage.test.ts) |
 | [MUS-SPEC-22-1050A](22-engineering-standards.md#mus-spec-22-1050a) | Require successful results on both platforms. | [`required verify rejects failed, skipped and cancelled platform jobs`](../../../packages/agent-app/tests/release-gates.test.ts) |
 | [MUS-SPEC-22-1019C](22-engineering-standards.md#mus-spec-22-1019c) | Use the same server address from a phone. | [`hosted assistant shows the same server address for phone sign-in`](../../../packages/agent-app/tests/muster-server-components.tsx) |
 | [MUS-SPEC-22-1019A](22-engineering-standards.md#mus-spec-22-1019a) | Assistant profile health is bounded and does not expose message content. | [`assistant monitoring profile keeps account health bounded and content-free`](../../../packages/agent-app/tests/assistant-monitoring.test.ts) |
@@ -42,6 +43,17 @@ Boundaries:
 | [MUS-SPEC-22-876B](22-engineering-standards.md#mus-spec-22-876b) | The Linux build job and the Ubuntu 24.04 container job both call the script for their apt packages and no longer run apt-get install themselves. | [`both Linux jobs install their apt packages through the retrying script`](../../../packages/agent-app/tests/ci-apt-install.test.ts) |
 
 ### Case format
+
+<a id="mus-spec-22-1129a"></a>
+#### MUS-SPEC-22-1129A: every app test file belongs to a runner or a documented support role
+
+- Precondition: The app includes standalone renderer suites and DOM fixtures driven by Node tests.
+- Action: Run the coverage audit against the actual app test tree.
+- Expected result: Every app test has an owner and a separately driven fixture is never run as a standalone renderer test.
+- Test: `packages/agent-app/tests/test-coverage.test.ts::every app test file belongs to a runner or a documented support role`
+- Environment: Local Node test and CI on the proposed commit.
+- Known gaps: This test does not exercise production accounts.
+- Evidence: UNVERIFIED
 
 <a id="mus-spec-22-1019b"></a>
 #### MUS-SPEC-22-1019B: signed heartbeats update profile health without a run

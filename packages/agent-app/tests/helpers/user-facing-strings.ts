@@ -61,7 +61,8 @@ export function scan(source: string): { strings: { text: string; at: number }[];
     if (c === '/' && source[i + 1] === '*') { const e = source.indexOf('*/', i + 2); const to = e < 0 ? n : e + 2; blank(i, to); i = to; continue; }
     if (c === "'" || c === '"') { const e = quoted(i); blank(i, e); i = e; continue; }
     if (c === '`') { const e = template(i + 1); blank(i, e); i = e; continue; }
-    if (c === '/' && (tail === '' || REGEX_AFTER.test(tail))) {
+    // `<Server size={14}/>`: a self-closing JSX tag right after an attribute's `}` is not a regular expression.
+    if (c === '/' && (tail === '' || REGEX_AFTER.test(tail)) && !(source[i + 1] === '>' && tail.endsWith('}'))) {
       let j = i + 1, inClass = false;
       while (j < n && source[j] !== '\n') { const d = source[j]!; if (d === '\\') j++; else if (d === '[') inClass = true; else if (d === ']') inClass = false; else if (d === '/' && !inClass) break; j++; }
       if (source[j] === '/') { j++; while (/[a-z]/.test(source[j] ?? '')) j++; blank(i, j); i = j; continue; }

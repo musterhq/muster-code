@@ -25,6 +25,9 @@ import './hub.css';
 // @ts-ignore -- side-effect CSS import; esbuild bundles it into dist/renderer/main.css
 import './workspace.css';
 import { serverName, serverShort } from '../serverName';
+import { useGate } from '../serverRole';
+import { markSeen } from '../welcome';
+import { RoleReason, gatedProps } from './RoleReason';
 
 const fromSnapshot = (p: Project): ProjectDetails => ({ ...p, primaryFolderId: p.folderIds[0] ?? null, archived: false, archivedAt: null });
 
@@ -67,7 +70,7 @@ export function ProjectsScreen({ onBack, onStartChat }: { onBack: () => void; on
   const nav: HubNav = { onOpenTask: (id,requestId) => openHub('task',id,selected?{page:'project',arg:selected.id}:undefined,requestId), onOpenAgent: id => openHub('agent', id, selected ? { page: 'project', arg: selected.id } : undefined), onOpenChat: id => { void selectChat(id); onBack(); } };
   const toList = () => { setCreating(false); setSelectedId(null); };
   // A shortcut such as "new task" lands in the project that is open.
-  useEffect(() => { setCurrentProject(selected?.id ?? null); return () => setCurrentProject(null); }, [selected?.id]);
+  useEffect(() => { setCurrentProject(selected?.id ?? null); if (selected) markSeen('project'); return () => setCurrentProject(null); }, [selected?.id]);
 
   return <section className="project-screen" aria-label={NAMES.projects} onKeyDown={e => {
     if (e.key !== 'Escape' || e.defaultPrevented || !e.currentTarget.contains(e.target as Node) || (e.target as HTMLElement).closest('input,textarea,select,[role="dialog"],[role="menu"]')) return;
@@ -87,7 +90,9 @@ export function ProjectsScreen({ onBack, onStartChat }: { onBack: () => void; on
 
 type ProjectSort = 'name' | 'recent';
 /** Paperclip's project list: an icon, name and goal, task count and state; Paperclip projects are tagged and open in the hub. */
-function ProjectList({ projects, workspace, onOpen, onCreate }: { projects: ProjectDetails[]; workspace: WorkspaceProject[]; onOpen: (id: string) => void; onCreate: () => void }): React.ReactElement {
+function ProjectList({ projects, workspace, onOpen, onCreate: create }: { projects: ProjectDetails[]; workspace: WorkspaceProject[]; onOpen: (id: string) => void; onCreate: () => void }): React.ReactElement {
+  const createGate = useGate('create-project');
+  const onCreate = () => { if (createGate.allowed) create(); };
   const [sort, setSort] = useState<ProjectSort>('name');
   const [showArchived, setShowArchived] = useState(false);
   const [showHidden, setShowHidden] = useState(false);
@@ -110,10 +115,11 @@ function ProjectList({ projects, workspace, onOpen, onCreate }: { projects: Proj
       {archived > 0 && <button type="button" className="ws-filter" aria-pressed={showArchived} onClick={() => setShowArchived(v => !v)}>Archived<span>{archived}</span></button>}
       {hiddenCount > 0 && <button type="button" className="ws-filter" aria-pressed={showHidden} onClick={() => setShowHidden(v => !v)}>Hidden<span>{hiddenCount}</span></button>}
       <span className="task-toolbar-spacer"/>
-      <button type="button" className="settings-button secondary" onClick={onCreate}><Plus size={14}/>New project</button>
+      <RoleReason gate={createGate} id="new-project-reason"/>
+      <button type="button" className="settings-button secondary" onClick={onCreate} {...gatedProps(createGate, 'new-project-reason')}><Plus size={14}/>New project</button>
     </div>
     {rows.length === 0 ? <ResourceState kind="empty" icon={<FolderClosed size={20}/>} title={hiddenCount ? 'Every project is hidden' : 'No projects yet'} message={hiddenCount ? 'Use the Hidden filter to bring them back.' : 'A project holds tasks, a Roster of agents that work on them, and the folders they work in.'}>
-        {!hiddenCount && <button type="button" className="settings-button" onClick={onCreate}><Plus size={14}/>New project</button>}
+        {!hiddenCount && <button type="button" className="settings-button" onClick={onCreate} {...gatedProps(createGate, 'new-project-reason')}><Plus size={14}/>New project</button>}
       </ResourceState>
       : groups.map(group => { const kindLabel = group.rows.some(r => r.source === 'paperclip') ? serverShort() : NAMES.server; return <section key={group.org ?? 'mine'} className="ws-section" aria-label={group.org ? `${group.org} · ${kindLabel}` : 'My projects'}>
         <div className="ws-section-head"><h2 className="ws-group-title">{group.org ? `${group.org} · ${kindLabel}` : 'My projects'}</h2><span className="ws-row-count">{group.rows.length} {group.rows.length === 1 ? 'project' : 'projects'}</span></div>

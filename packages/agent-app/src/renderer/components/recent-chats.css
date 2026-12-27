@@ -1,0 +1,12 @@
+.environment-filter { position:relative; }
+.environment-filter .icon-button[aria-pressed=true] { color:var(--accent); background:var(--bg-hover); }
+.environment-filter .ui-menu,.recent-chats { padding:5px; background:var(--bg-raised); color:var(--text); border:1px solid var(--hairline); border-radius:var(--radius-8); box-shadow:var(--shadow-popover); }
+.environment-filter .ui-menu { position:absolute; right:-48px; top:100%; z-index:20; width:180px; }
+.environment-filter [role=checkbox]::before { display:inline-block; content:' '; width:20px; }
+.environment-filter [aria-checked=true]::before { content:'✓'; }
+.environment-filter [aria-checked=mixed]::before { content:'−'; }
+.recent-chats { position:fixed; top:24%; left:50%; transform:translateX(-50%); z-index:1100; width:min(390px,90vw); max-height:55vh; overflow:auto; }
+.environment-filter [role=checkbox],.recent-chats button { display:block; color:inherit; width:100%; text-align:left; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; border-radius:var(--radius-6); padding:8px; }
+.environment-filter [role=checkbox]:hover,.recent-chats button:hover,.recent-chats [aria-selected=true] { background:var(--bg-hover); }
+.recent-chats [aria-selected=true] { box-shadow:inset 3px 0 var(--accent); }
+@media(pointer:coarse) { .environment-filter [role=checkbox],.recent-chats button { min-height:44px; } }

@@ -110,6 +110,7 @@ const COMMANDS = {
   'files.saveCopy': true,
   'files.downloadImages': true,
   'paperclip.output.save': true,
+  'paperclip.file.save': true,
   'files.search': true,
   'files.read': true,
   'files.chatEdit': true,
@@ -158,6 +159,9 @@ const COMMANDS = {
 } as const satisfies Record<keyof Commands, true>;
 
 export type CommandName = keyof typeof COMMANDS;
+
+/** Every command the runtime accepts. The server's access audit enumerates this list. */
+export const COMMAND_NAMES = Object.keys(COMMANDS) as CommandName[];
 
 // Type guard: preserves narrowing for untrusted IPC channel strings.
 export function isCommandName(value: unknown): value is CommandName {

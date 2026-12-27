@@ -60,6 +60,23 @@ export function unusedChatIn(target:ChatTarget):string|undefined {
 }
 
 /**
+ * A first message typed into a draft inside a Project goes to the Project's lead agent, the same as a later message in
+ * that chat (Composer.submit): untagged work reaches the highest eligible lead instead of a plain single-agent run.
+ * Resolves null when the chat has no lead group (a plain run is right), true once the lead has it, false when the send failed
+ * (the text stays in the chat's composer, and the reason is shown).
+ */
+export async function sendToProjectLead(chatId:string,projectId:string|undefined,text:string):Promise<boolean|null> {
+  if(!projectId||text.trimStart().startsWith('/'))return null;
+  const lead=await invoke('project.team.lead',{chatId,projectId}).catch(()=>null);
+  if(!lead?.group)return null;
+  try {
+    await invoke('project.team.message',{projectId,chatId,text,memberIds:[],requestId:crypto.randomUUID()});
+    if(getState().composerDrafts[chatId]?.text===text)setComposerDraft(chatId,'');
+    return true;
+  } catch(cause) {notifyError(cause);return false;}
+}
+
+/**
  * Send the first message: reuse an unused chat in the chosen target or create exactly one, hand the text
  * to that chat's composer (so a failed send keeps it), select it and send.
  */
@@ -79,7 +96,7 @@ export async function submitNewChat():Promise<boolean> {
   for(const listener of listeners)listener();
   void selectChat(chatId);
   // CHAT-06: another chat running in this checkout asks first (worktree / queue / run anyway / cancel).
-  const sent=await sendWithCheckoutGuard(chatId,{hasAttachments:false},target=>sendMessage(target,text));
+  const sent=await sendWithCheckoutGuard(chatId,{hasAttachments:false},async at=>at===chatId?(await sendToProjectLead(at,target.projectId,text))??await sendMessage(at,text):sendMessage(at,text));
   focusComposer();
   return sent;
 }

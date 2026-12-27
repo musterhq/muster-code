@@ -4,6 +4,7 @@ import {AgentComputer} from './AgentComputer';
 import {browserScopeProfile,agentBrowserOwner} from '../../shared/browser-protocol';
 import {isWebHost} from '../webHost';
 import {HostedAssistantLink} from './HostedAssistantLink';
+import {AssistantReadiness} from './AssistantReadiness';
 import {Popover} from '@base-ui/react/popover';
 import React,{useRef,useState} from 'react';
 import {CalendarClock,Pencil,Check,Bot,Globe,Plus,Smartphone,ChevronDown,ArrowUpRight} from 'lucide-react';
@@ -58,16 +59,17 @@ export function AssistantProfile({chat}:{chat:Chat}){
     setMonitoring(undefined);
     setUnavailable(false);
     if(!open)return;
-    let stopped=false, timer:ReturnType<typeof setTimeout>;
+    let stopped=false;
+    // Read once on open, then again only when the runtime reports a change. An idle profile does no work.
     async function refresh(){
       try{
         const health=await invoke('automations.monitoring',{chatId:chat.id});
         if(!stopped){setMonitoring(health.sources.length?safeAssistantHealth(health):undefined);setUnavailable(false);}
       }catch{if(!stopped){setMonitoring(undefined);setUnavailable(true);}}
-      if(!stopped)timer=setTimeout(refresh,10000);
     }
     void refresh();
-    return ()=>{stopped=true;clearTimeout(timer);};
+    const off=window.muster?.subscribe(event=>{if(event.type==='automationsChanged')void refresh();});
+    return ()=>{stopped=true;off?.();};
   },[open,chat.id]);
   const browser=()=>{
     const profile=browserScopeProfile(chat),id=agentBrowserOwner(chat.id);
@@ -97,6 +99,7 @@ export function AssistantProfile({chat}:{chat:Chat}){
             setSaving(true);
             void invoke('chat.update',{id:chat.id,assistantAvatar:avatar}).then(()=>choose(false),notifyError).finally(()=>setSaving(false));
           }}/>}
+          {open&&<AssistantReadiness key={chat.id} chat={chat}/>}
           {open&&!isWebHost()&&<AgentComputer key={chat.id} chat={chat} onOpen={()=>setOpen(false)}/>}
           <details className="assistant-monitoring">
             <summary className="assistant-monitoring-title">
@@ -104,7 +107,7 @@ export function AssistantProfile({chat}:{chat:Chat}){
               <small>{unavailable?'Unavailable':monitoring?.sources.length?monitoring.sources.filter(r=>r.state==='connected').length+' connected':'View apps'}</small>
               <ChevronDown size={14}/>
             </summary>
-            {unavailable?<p className="assistant-monitoring-empty">Connection status unavailable. Trying again…</p>:assistantSourceRows(monitoring).map(source=>
+            {unavailable?<p className="assistant-monitoring-empty">Connection status unavailable. It refreshes when something changes.</p>:assistantSourceRows(monitoring).map(source=>
               <details className="agent-account" key={source.source+':'+source.account}>
                 <summary className="assistant-source">
                   <span className={'assistant-source-dot is-'+source.state} aria-hidden="true"/>

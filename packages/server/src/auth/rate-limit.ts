@@ -2,7 +2,7 @@
  * Login throttling: a sliding window per key (account name and client address are both keys). After `max` failures in `windowMs`
  * the key is locked for `lockMs`, doubling on each further lockout up to 1 hour. Success clears the account key.
  */
-export interface RateLimitOptions { max: number; windowMs: number; lockMs: number; now?: () => number }
+export interface RateLimitOptions { max: number; windowMs: number; lockMs: number; /** A different allowance for some keys (a shared address needs far more than one account does). */ maxFor?: (key: string) => number; now?: () => number }
 interface Bucket { failures: number[]; lockedUntil: number; lockouts: number }
 
 export class LoginRateLimiter {
@@ -25,7 +25,7 @@ export class LoginRateLimiter {
       const b = this.bucket(key);
       b.failures = b.failures.filter(at => t - at < this.options.windowMs);
       b.failures.push(t);
-      if (b.failures.length >= this.options.max) {
+      if (b.failures.length >= (this.options.maxFor?.(key) ?? this.options.max)) {
         b.lockouts++;
         b.lockedUntil = t + Math.min(this.options.lockMs * 2 ** (b.lockouts - 1), 3_600_000);
         b.failures = [];

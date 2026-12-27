@@ -14,7 +14,7 @@ export function ReplyBanner({views,onOpen}:{views:readonly ComputerView[];onOpen
   useEffect(()=>{
     const off=views.map(view=>view.connection?.on(event=>{
       if(event.type!=='agentReply')return;
-      if (AppState.currentState === 'background') void notifyAgentReply().catch(() => {});
+      if (AppState.currentState === 'background') void notifyAgentReply({chatId:event.chatId,computer:view.id}).catch(() => {});
       setQueue(prev=>prev.some(row=>row.computer===view.id&&row.itemId===event.itemId)?prev:
         [...prev.slice(-4),{computer:view.id,chatId:event.chatId,itemId:event.itemId,name:event.agentName}]);
     }));

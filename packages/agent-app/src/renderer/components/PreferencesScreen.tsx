@@ -1,4 +1,5 @@
 import {PhoneSettings} from './settings/PhoneSettings';
+import {setSharingMask, sharingMasked} from '../sharingMask';
 import {DeviceSettings} from './devices/DeviceSettings';
 import React,{useEffect,useId,useLayoutEffect,useMemo,useRef,useState,useSyncExternalStore} from 'react';
 import {createPortal} from 'react-dom';
@@ -28,7 +29,8 @@ import {ChromeSignIns} from './settings/ChromeSignIns';
 import {DefaultModelPicker} from './settings/DefaultModelPicker';
 import {SETTINGS_SECTIONS,filterSections} from './settings/sections';
 import {ServerSettings} from './settings/ServerSettings';
-import {isWebHost} from '../webHost.ts';
+import {isWebHost, isServerAdmin, serverBridge} from '../webHost.ts';
+import {useServerAction} from './settings/serverAction';
 import {MENU_SHORTCUTS,acceleratorKeys} from './settings/shortcuts';
 import {openImportConversations} from './ImportConversations';
 import {SetupChecklist} from './SetupGuide';
@@ -104,6 +106,7 @@ function GeneralSection({settings,set}:{settings:AppSettings;set:Setter}):React.
   const dock=useSyncExternalStore(subscribeTerminalDock,terminalDock);
   const [busy,setBusy]=useState<'export'|'import'|null>(null);
   const [showSetup,setShowSetup]=useState(false);
+  const [masked,setMasked]=useState(()=>sharingMasked(document));
   const exportFile=async():Promise<void>=>{setBusy('export');try{const {path}=await invoke('settings.export',{});if(path)notifySuccess(`Settings exported to ${path.split('/').pop()}`);}catch(cause){notifyError(cause,exportFile);}finally{setBusy(null);}};
   const importFile=async():Promise<void>=>{setBusy('import');try{const result=await invoke('settings.import',{});if(!result.cancelled)notifySuccess(`Imported ${result.applied.length} ${result.applied.length===1?'setting':'settings'}${result.ignored.length?` · ignored ${result.ignored.length} unknown`:''} · previous settings backed up`);}catch(cause){notifyError(cause);}finally{setBusy(null);}};
   return <>
@@ -117,6 +120,12 @@ function GeneralSection({settings,set}:{settings:AppSettings;set:Setter}):React.
       </Row>
       <Row setting="general.spellcheck" title="Check spelling" scope={device().title+" · text you type"} description="Underline misspelled words as you type.">
         <Switch label="Check spelling" checked={settings['general.spellcheck']} onChange={value=>set('general.spellcheck',value)}/>
+      </Row>
+    </div>
+    <h3 className="preference-group-title">Screen sharing</h3>
+    <div className="preference-group">
+      <Row title="Mask sensitive text" scope="This window until reload" description="Covers common keys, email and IP addresses, and prices. Check before sharing: images, browser pages and copied text aren’t masked.">
+        <Switch label="Mask sensitive text" checked={masked} onChange={value=>{setSharingMask(document,value);setMasked(value);}}/>
       </Row>
     </div>
     <h3 className="preference-group-title">Terminal</h3>
@@ -260,6 +269,86 @@ function DiffDefaultsSection():React.ReactElement {
 
 const RETAIN_OPTIONS:ReadonlyArray<{value:MemoryAutoRetain;label:string}>=[{value:'never',label:'Never'},{value:'ask',label:'Ask'},{value:'verified',label:'After runs'}];
 
+const ENGINE_TITLE = 'Memory engine (Hindsight)';
+const ENGINES = {auto: 'Automatic', local: 'Local only', hindsight: 'Remote engine', off: 'Off'};
+type Engine = keyof typeof ENGINES;
+type WorkspaceMemory = {projectId: string; name: string; restriction: 'local' | 'off' | null; effective: Engine; canManage: boolean};
+type MemoryPreferences = {engine: Engine; locked: boolean; account: Engine | null; effective: Engine; workspaces?: WorkspaceMemory[]};
+
+function ServerMemorySection(): React.ReactElement {
+  const server = serverBridge();
+  const [current, setCurrent] = useState<MemoryPreferences>();
+  const [draft, setDraft] = useState<Pick<MemoryPreferences, 'engine' | 'locked'>>();
+  const [error, setError] = useState('');
+  const [editing, setEditing] = useState(false);
+  const [config, setConfig] = useState<MemoryConfigView>();
+  const {busy, guarded} = useServerAction();
+  const folderId = activeChat()?.folderId;
+  const accept = (result: MemoryPreferences) => {
+    setCurrent(result); setDraft({engine: result.engine, locked: result.locked}); setError('');
+  };
+  useEffect(() => {
+    if (!server) return;
+    let live = true;
+    void server.ready.then(() => server.invoke<MemoryPreferences>('server.memory.get')).then(
+      result => { if (live) accept(result); }, cause => { if (live) setError(String(cause)); });
+    return () => { live = false; };
+  }, [server]);
+  if (!server) return <p role="alert">Server memory settings are unavailable.</p>;
+  if (!current || !draft) return error ? <p role="alert" className="settings-error">{error}</p> : <p>Loading memory settings…</p>;
+  const save = (command: 'server.memory.account' | 'server.memory.policy' | 'server.memory.workspace', input: Record<string, unknown>) => {
+    void guarded(async () => {
+      try { accept(await server.invoke<MemoryPreferences>(command, input)); }
+      catch (cause) {
+        // An administrator may have changed the policy while this page was open.
+        try { accept(await server.invoke<MemoryPreferences>('server.memory.get')); } catch { /* keep the last confirmed values */ }
+        setError(String(cause));
+      }
+    });
+  };
+  const options = Object.entries(ENGINES).map(([key, label]) => <option key={key} value={key}>{label}</option>);
+  const changed = draft.engine !== current.engine || draft.locked !== current.locked;
+  return <>
+    <div className="preference-group">
+      <Row title="Account memory" scope="Your account on this server" description={`Active: ${ENGINES[current.effective]}. ${current.locked ? 'Enforced by your organisation. Your saved choice will apply again when unlocked.' : `${ENGINE_TITLE} uses the configured service. Local only keeps notes on this server. Off stops saving and recall.`}`}>
+        <select aria-label="Account memory engine" disabled={busy || current.locked} value={current.locked ? current.engine : current.account ?? ''}
+          onChange={e => save('server.memory.account', {engine: e.target.value || null})}>
+          <option value="">Default ({ENGINES[current.engine]})</option>{options}
+        </select>
+      </Row>
+      {(current.workspaces ?? []).map(w => <Row key={w.projectId} title={w.name} scope="Private to you in this workspace"
+        description={`Active: ${ENGINES[w.effective]}. ${w.restriction ? 'Restricted by this workspace.' : 'Follows the organisation default.'}`}>
+        {w.canManage && <select aria-label={`${w.name} memory`} disabled={busy} value={w.restriction ?? ''}
+          onChange={e => save('server.memory.workspace', {projectId: w.projectId, engine: e.target.value || null})}>
+          <option value="">Default</option><option value="local">{ENGINES.local}</option><option value="off">{ENGINES.off}</option>
+        </select>}
+      </Row>)}
+      <Row title="Memory" scope="Your account" description="Review, search, add and remove notes.">
+        <button className="settings-button secondary" type="button" disabled={current.effective === 'off'} onClick={() => openMemoryScreen(folderId)}>Open Memory</button>
+      </Row>
+    </div>
+    {isServerAdmin() && <>
+      <h3 className="preference-group-title">Organisation memory</h3>
+      <div className="preference-group">
+        <Row title="Default engine" scope="Everyone on this server" description="Automatic uses the remote engine when configured and local memory otherwise.">
+          <select aria-label="Organisation memory engine" value={draft.engine} disabled={busy} onChange={e => setDraft({...draft, engine: e.target.value as Engine})}>{options}</select>
+        </Row>
+        <Row title="Enforce for everyone" scope="All accounts, including admins" description="Override account choices without deleting them.">
+          <button type="button" role="switch" className="preference-switch" aria-label="Enforce organisation memory policy" disabled={busy} aria-checked={draft.locked} onClick={() => setDraft({...draft, locked: !draft.locked})}><span/></button>
+          <button type="button" className="settings-button secondary" disabled={busy || !changed} onClick={() => save('server.memory.policy', draft)}>Save policy</button>
+        </Row>
+        <Row title="Connection and run settings" scope="Server-wide" description="Endpoint, key, recall and saving rules for all accounts.">
+          <button type="button" className="settings-button secondary" disabled={busy} onClick={() => void guarded(async () => {
+            try { setConfig(await invoke('memory.config.get', {})); setEditing(true); setError(''); } catch (cause) { setError(String(cause)); }
+          })}>Configure…</button>
+        </Row>
+        {editing && config && <MemorySettings config={config} folderId={folderId} onSaved={() => setEditing(false)} onClose={() => setEditing(false)}/>}
+      </div>
+    </>}
+    {error && <p role="alert" className="settings-error">{error}</p>}
+  </>;
+}
+
 // Surfaces the live Hindsight endpoint and auto-retain setting directly (not just a link out),
 // same as every other section; 'Open Memory' remains for browsing and deleting records.
 function MemorySection():React.ReactElement {
@@ -279,7 +368,7 @@ function MemorySection():React.ReactElement {
     <Row title="Memory" scope={folderId?'This chat’s folder and your personal memory':'Your personal memory'} description="Review, search, add and remove what agents remember.">
       <button type="button" className="settings-button secondary" onClick={()=>openMemoryScreen(folderId)}>Open Memory</button>
     </Row>
-    <Row title="Memory engine (Hindsight)" scope={device().title+" · all chats"} description={config?config.endpoint||(config.source==='environment'?'Using HINDSIGHT_API_URL from the environment':'Not configured — local memory only'):'Loading…'}>
+    <Row title={ENGINE_TITLE} scope={device().title+" · all chats"} description={config?config.endpoint||(config.source==='environment'?'Using HINDSIGHT_API_URL from the environment':'Not configured — local memory only'):'Loading…'}>
       <button type="button" className="settings-button secondary" disabled={!config} onClick={()=>setEditing(true)}>{config?.endpoint?'Edit…':'Configure…'}</button>
     </Row>
     {config&&<Row title="Use memory in agent runs" scope={device().title+" · all chats"} description="Add relevant notes from this chat’s scope as context before each run.">
@@ -345,12 +434,14 @@ export function PreferencesScreen():React.ReactElement {
   const state=useStoreSlice('settings','settingsSection','summaryHidden','followUpMode','snapshot'),back=useRef<HTMLButtonElement>(null),launcher=useRef<Element|null>(null),search=useRef<HTMLInputElement>(null);
   const [query,setQuery]=useState('');
   const phoneAccess=!isWebHost()&&state.settings['integrations.phoneAccess']===true;
+  const hostedEmployee=isWebHost()&&!isServerAdmin();
+  const available=(id:string)=>!(isWebHost()&&id==='plugins')&&!(hostedEmployee&&['providers','models'].includes(id));
   const sections=useMemo(()=>{
     const entries=filterSections(query,undefined,{'integrations.phoneAccess':phoneAccess});
     if(phoneAccess&&filterSections(query,[PHONE]).length)entries.splice(Math.max(0,entries.findIndex(e=>e.id==='integrations')),0,PHONE);
-    return entries;
-  },[query,phoneAccess]);
-  const section=state.settingsSection==='phone'&&!phoneAccess?'general':state.settingsSection;
+    return entries.filter(entry=>available(entry.id));
+  },[query,phoneAccess,hostedEmployee]);
+  const section=!available(state.settingsSection)?'server':state.settingsSection==='phone'&&!phoneAccess?'general':state.settingsSection;
   const current=section==='phone'?PHONE:SETTINGS_SECTIONS.find(entry=>entry.id===section)??SETTINGS_SECTIONS[0]!;
   useEffect(()=>{launcher.current=document.activeElement;back.current?.focus();},[]);
   // Search follows the best match so the page always shows something the query describes.
@@ -451,7 +542,7 @@ export function PreferencesScreen():React.ReactElement {
           </>}
           {section==='models'&&<ModelsPanel/>}
           {section==='environments'&&<EnvironmentsPanel/>}
-          {section==='memory'&&<MemorySection/>}
+          {section==='memory'&&(isWebHost()?<ServerMemorySection/>:<MemorySection/>)}
           {section==='shortcuts'&&<ShortcutsSection/>}
           {section==='diagnostics'&&<DiagnosticsPanel/>}
           {section==='storage'&&<><StoragePanel/><BackupsPanel/><OfficeRuntimePanel/></>}

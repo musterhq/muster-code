@@ -1,0 +1,79 @@
+.workspace-room {
+  --room-line: var(--line, rgba(127,127,127,.3));
+  --room-soft: var(--soft, rgba(127,127,127,.08));
+  --room-muted: var(--muted, color-mix(in srgb, currentColor 65%, transparent));
+  --room-accent: var(--accent, #4a7fd6);
+  display: grid; gap: 10px; min-width: 0; color: inherit;
+}
+.workspace-room .room-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--room-line); }
+.workspace-room .room-tabs button {
+  border: 0; border-bottom: 2px solid transparent; background: none; color: inherit;
+  padding: 6px 10px; font: inherit; cursor: pointer;
+}
+.workspace-room .room-tabs button[aria-selected='true'] { border-bottom-color: currentColor; font-weight: 600; }
+.workspace-room .room-panel { display: grid; gap: 12px; min-width: 0; }
+.workspace-room .room-empty { margin: 0; color: var(--room-muted); }
+.workspace-room ul, .workspace-room ol { list-style: none; margin: 0; padding: 0; }
+.workspace-room .room-tasks { display: grid; gap: 4px; }
+.workspace-room .room-tasks li, .workspace-room .room-meta, .workspace-room .room-person { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.workspace-room .room-chip { border: 1px solid var(--room-line); border-radius: 999px; padding: 0 8px; font-size: 12px; white-space: nowrap; }
+.workspace-room .room-link { border: 0; background: none; padding: 0; color: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; font: inherit; }
+.workspace-room .room-link:focus-visible { outline: 2px solid var(--room-accent); outline-offset: 2px; border-radius: 3px; }
+.workspace-room .room-name { font-weight: 600; text-decoration: none; }
+.workspace-room .room-name.room-link:hover { text-decoration: underline; }
+.workspace-room .room-at { color: var(--room-accent); white-space: nowrap; }
+.workspace-room .room-at .room-name { color: inherit; font-weight: 500; }
+.workspace-room time { color: var(--room-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.workspace-room .room-thread { display: grid; gap: 12px; }
+.workspace-room .room-group { display: flex; gap: 8px; align-items: flex-start; }
+.workspace-room .agent-avatar { width: 26px; height: 26px; flex: none; border-radius: 50%; }
+.workspace-room .room-bubbles { display: grid; gap: 4px; min-width: 0; }
+.workspace-room .room-author { opacity: 1; font-size: 13px; }
+.workspace-room .room-bubble { background: var(--room-soft); border: 0; border-radius: 15px; padding: 10px 14px; display: grid; gap: 6px; }
+.workspace-room .room-bubble p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.workspace-room .room-meta { font-size: 12px; opacity: 0.9; }
+.workspace-room .room-handoffs { display: grid; gap: 6px; font-size: 12px; }
+.workspace-room .room-handoffs > li { display: grid; gap: 2px; padding-left: 8px; border-left: 2px solid var(--room-line); }
+.workspace-room .room-handoff-task { font-weight: 600; color: var(--room-muted); }
+.workspace-room .room-handoff { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
+.workspace-room .room-handoff .room-name { font-weight: 500; }
+.workspace-room .room-tree ul { padding-left: 18px; border-left: 1px solid var(--room-line); margin-left: 12px; }
+.workspace-room .room-member { display: grid; gap: 4px; padding: 3px 0; }
+.workspace-room .room-member[aria-current='true'] > .room-person { background: var(--room-soft); outline: 1px solid var(--room-accent); border-radius: 6px; }
+.workspace-room .room-person > div { display: grid; min-width: 0; }
+.workspace-room .room-person small { color: var(--room-muted); }
+.room-composer { display: grid; gap: 8px; padding: 10px; margin-bottom: 12px; border: 1px solid var(--border, rgba(127,127,127,.3)); border-radius: 8px; }
+.room-composer label { display: flex; gap: 8px; align-items: center; }
+.room-composer select, .room-composer textarea { color: inherit; background: transparent; border: 1px solid var(--border, rgba(127,127,127,.3)); border-radius: 6px; padding: 4px 6px; }
+.room-composer select option { color: initial; background: initial; }
+.room-composer textarea { min-height: 64px; resize: vertical; font: inherit; }
+.room-composer .room-meta { justify-content: space-between; }
+.room-mentions { list-style: none; margin: 0; padding: 4px; max-height: 180px; overflow: auto; border: 1px solid var(--border, rgba(127,127,127,.3)); border-radius: 6px; }
+.room-mentions button { display: flex; gap: 8px; align-items: center; width: 100%; padding: 4px 6px; background: none; border: 0; color: inherit; text-align: left; cursor: pointer; }
+.room-mentions button:hover:not(:disabled), .room-mentions button:focus-visible { background: rgba(127,127,127,.15); }
+.room-mentions button:disabled { cursor: not-allowed; opacity: 0.5; }
+.room-mentions .room-away { margin-left: auto; }
+.room-error { color: var(--danger, #c33); margin: 0; }
+.room-ticket { display: grid; gap: 4px; padding: 8px; border-radius: 6px; background: rgba(127,127,127,.08); }
+.room-ticket p { margin: 0; }
+.room-live { opacity: 0.7; }
+@media (prefers-color-scheme: dark) { .room-error { color: var(--danger, #ff7b7b); } }
+.workspace-room .room-link:not(:hover) { text-decoration:none; }
+.workspace-room .room-meta .room-link:not(.room-name) { font-size:12px; color:var(--accent); }
+.workspace-room .room-tasks li { padding:5px 0; gap:10px; }
+.workspace-room .room-tasks li > button:first-child { text-align:start; font-weight:500; }
+.workspace-room .room-chip { background:var(--soft); border-color:transparent; color:var(--dim); }
+.workspace-room .room-bubble .room-chip { background:var(--bg); }
+.workspace-room .room-at { display:inline-flex; align-items:baseline; gap:0; line-height:1.45; }
+.workspace-room .room-at .room-name { display:inline; min-height:0; min-width:0; padding:0; line-height:inherit; }
+.workspace-room .room-group:not(:hover):not(:focus-within) .room-bubble:not(:last-child) .room-meta:last-child { color: var(--dim); }
+
+.workspace-room .room-bubble code { font-size: .93em; background: var(--bg); padding: 1px 4px; border-radius: 5px; }
+
+.workspace-room, .workspace-room :is(.room-panel,.room-thread,.room-tasks,.room-bubbles,.room-bubble,.room-composer,.room-handoffs) {
+  grid-template-columns: minmax(0,1fr); min-width:0; max-width:100%;
+}
+.workspace-room :is(.room-group,.room-composer label,.room-composer select,.room-composer textarea,.room-ticket,.room-link) {
+  min-width:0; max-width:100%; overflow-wrap:anywhere;
+}
+.workspace-room .room-composer select {width:100%;text-overflow:ellipsis}

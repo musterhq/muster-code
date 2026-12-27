@@ -20,7 +20,10 @@ const USERNAME = /^[a-z0-9][a-z0-9._-]{1,38}[a-z0-9]$/i;
 export class AuthError extends Error {
   constructor(message: string, readonly status = 401, readonly retryAfterMs = 0) { super(message); this.name = 'AuthError'; }
 }
-export interface Principal { user: UserRecord; via: 'session' | 'token'; session?: SessionRecord; token?: ApiTokenRecord }
+/** `worker` is a hosted execution worker (store/hosted-workers.ts): it is never produced by this class and only the worker gateway accepts it. */
+export interface Principal { user: UserRecord; via: 'session' | 'token' | 'worker'; session?: SessionRecord; token?: ApiTokenRecord; worker?: { id: string } }
+/** A person acting for themselves: a browser session, or a phone they signed in to with their password. Never a script's token, a worker or a run. */
+export const isPerson = (p: Principal): boolean => p.via === 'session' ? true : p.via === 'token' && p.token?.device === 'phone';
 export interface ClientInfo { ip?: string | null; userAgent?: string | null }
 export const isRole = (value: unknown): value is OrgRole => typeof value === 'string' && (ORG_ROLES as readonly string[]).includes(value);
 export const publicUser = (u: UserRecord) => ({ id: u.id, username: u.username, displayName: u.displayName, email: u.email, role: u.role, status: u.status, authProvider: u.authProvider, createdAt: u.createdAt, lastLoginAt: u.lastLoginAt });
@@ -30,11 +33,16 @@ export function validateUsername(value: unknown): string {
   return value.trim().toLowerCase();
 }
 
+const PENDING_REMOVALS_KEY = 'removal.pending';
+
+/** Failed sign-ins one address may make in a window before it is locked for everybody. An account locks after five; an office, VPN or proxy shares one address among many people, so a few typos must not lock them all. */
+const ADDRESS_FAILURES = 100;
+
 export class Accounts extends EventEmitter {
   readonly limiter: LoginRateLimiter;
   constructor(private readonly store: ServerStore, private readonly audit: AuditLog, options: { limiter?: LoginRateLimiter; now?: () => number } = {}) {
     super();
-    this.limiter = options.limiter ?? new LoginRateLimiter();
+    this.limiter = options.limiter ?? new LoginRateLimiter({ max: 5, windowMs: 15 * 60_000, lockMs: 60_000, maxFor: key => key.startsWith('ip:') ? ADDRESS_FAILURES : 5 });
     this.now = options.now ?? Date.now;
   }
   private readonly now: () => number;
@@ -140,6 +148,7 @@ export class Accounts extends EventEmitter {
 
   /** Creates a session for an already-verified user (password today; an optional SSO provider later). */
   async issueSession(user: UserRecord, client: ClientInfo = {}): Promise<{ sessionToken: string; session: SessionRecord }> {
+    if (user.authProvider === 'worker') throw new AuthError('Worker accounts cannot sign in.', 403);
     const sessionToken = newSecret('ms');
     const at = this.iso();
     const session: SessionRecord = { idHash: hashSecret(sessionToken), userId: user.id, csrf: randomBytes(24).toString('base64url'), createdAt: at, expiresAt: this.iso(SESSION_TTL_MS),
@@ -192,16 +201,19 @@ export class Accounts extends EventEmitter {
     await this.audit.append({ actor: `user:${actor.id}`, action: 'auth.session.revoked', target: `user:${session.userId}` });
   }
 
-  async createToken(actor: UserRecord, input: { userId?: string; name?: string; ttl?: string }): Promise<{ token: string; record: ApiTokenRecord }> {
+  async createToken(actor: UserRecord, input: { userId?: string; name?: string; ttl?: string; device?: 'phone' }): Promise<{ token: string; record: ApiTokenRecord }> {
     const userId = input.userId ?? actor.id;
     if (userId !== actor.id && RANK[actor.role] < RANK.admin) throw new AuthError('Only admins can create tokens for other people.', 403);
+    if (input.device && userId !== actor.id) throw new AuthError('Only the person can sign in on their own phone.', 403);
     const owner = await this.store.userById(userId);
     if (!owner || owner.status !== 'active') throw new AuthError('No active user with that id.', 404);
+    // A worker's service account acts only through its own revocable worker credential, never through a general API token.
+    if (owner.authProvider === 'worker') throw new AuthError('Worker accounts cannot have API tokens. Create a worker credential instead.', 403);
     const token = newSecret('mst');
     const record: ApiTokenRecord = { id: newId(), userId, name: (input.name ?? 'token').slice(0, 80), tokenHash: hashSecret(token), prefix: token.slice(0, 12),
-      createdAt: this.iso(), expiresAt: input.ttl === 'never' ? null : this.iso(parseDuration(input.ttl, 90 * 86_400_000)), lastUsedAt: null, revokedAt: null };
+      createdAt: this.iso(), expiresAt: input.ttl === 'never' ? null : this.iso(parseDuration(input.ttl, 90 * 86_400_000)), lastUsedAt: null, revokedAt: null, device: input.device ?? null };
     await this.store.createToken(record);
-    await this.audit.append({ actor: `user:${actor.id}`, action: 'auth.token.created', target: `user:${userId}`, detail: { tokenId: record.id, name: record.name, expiresAt: record.expiresAt } });
+    await this.audit.append({ actor: `user:${actor.id}`, action: 'auth.token.created', target: `user:${userId}`, detail: { tokenId: record.id, name: record.name, expiresAt: record.expiresAt, ...(record.device ? { device: record.device } : {}) } });
     return { token, record };
   }
 
@@ -234,17 +246,85 @@ export class Accounts extends EventEmitter {
     return (await this.store.userById(target.id))!;
   }
 
-  /** Revoke: the account is disabled and every session and API token dies immediately (open WebSockets are closed by the host). */
+  private removalHooks: Array<(userId: string) => Promise<Record<string, unknown> | void>> = [];
+  /** Work that must stop when someone is removed (connectors, workers, leases). Each result is merged into the one audit entry for the removal; a failing hook never undoes the removal. */
+  onRemoval(hook: (userId: string) => Promise<Record<string, unknown> | void>): void { this.removalHooks.push(hook); }
+
+  /** Runs every removal step for one person. The steps are idempotent, so this is safe to run again; `cascadeErrors` in the result means at least one step failed. */
+  private async runRemovalHooks(userId: string): Promise<Record<string, unknown>> {
+    const detail: Record<string, unknown> = {};
+    const errors: string[] = [];
+    for (const hook of this.removalHooks) {
+      const part = await hook(userId).catch(error => ({ cascadeErrors: [(error as Error).message] })) ?? {};
+      const { cascadeErrors, ...rest } = part as { cascadeErrors?: unknown };
+      Object.assign(detail, rest);
+      if (Array.isArray(cascadeErrors)) errors.push(...cascadeErrors.map(String));
+    }
+    if (errors.length) detail.cascadeErrors = errors;
+    return detail;
+  }
+
+  /** People whose removal is not finished: their account is already revoked, but a step of the cascade failed and is waiting to run again. */
+  async pendingRemovals(): Promise<string[]> {
+    try { const parsed = JSON.parse(await this.store.meta(PENDING_REMOVALS_KEY) ?? '[]') as unknown; return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === 'string') : []; } catch { return []; }
+  }
+  private pendingLock: Promise<unknown> = Promise.resolve();
+  private markRemoval(userId: string, pending: boolean): Promise<void> {
+    const work = this.pendingLock.then(async () => {
+      const ids = new Set(await this.pendingRemovals());
+      if (pending === ids.has(userId)) return;
+      if (pending) ids.add(userId); else ids.delete(userId);
+      await this.store.setMeta(PENDING_REMOVALS_KEY, JSON.stringify([...ids].sort()));
+    }).catch(() => undefined);
+    this.pendingLock = work;
+    return work;
+  }
+
+  /**
+   * Finishes every removal that is still pending (startup, a timer, and every later revoke call this). A person who finished gets one audit
+   * entry of its own, `auth.access.removal.completed`; one that fails again stays pending and is reported, never dropped.
+   */
+  async resumePendingRemovals(except?: string): Promise<{ finished: string[]; stillPending: string[] }> {
+    const finished: string[] = [], stillPending: string[] = [];
+    for (const id of await this.pendingRemovals()) {
+      if (id === except) continue;
+      // Someone who was let back in meanwhile is not removed any more: the cascade must not run on them.
+      if ((await this.store.userById(id))?.status !== 'revoked') { await this.markRemoval(id, false); continue; }
+      const detail = await this.runRemovalHooks(id);
+      if (detail.cascadeErrors) { stillPending.push(id); continue; }
+      await this.markRemoval(id, false);
+      await this.audit.append({ actor: 'system:removal', action: 'auth.access.removal.completed', target: `user:${id}`, detail });
+      finished.push(id);
+    }
+    return { finished, stillPending };
+  }
+
+  /**
+   * Revoke: the account is disabled and every session and API token dies immediately (open WebSockets are closed by the host).
+   * Removing someone already removed is not an error and changes nothing a second time: it only sweeps any session or token that
+   * somehow outlived the first call, and writes no new audit entry and sends no new notice. If a step of the cascade failed, the removal
+   * is remembered and every later call here (and a restart) runs the steps again until they all succeed.
+   */
   async revokeUser(actor: UserRecord, userId: string): Promise<{ sessions: number; tokens: number }> {
     const target = await this.findUser(userId);
     if (target.id === actor.id) throw new AuthError('You cannot revoke your own access.', 409);
     await this.assertCanManage(actor, target, target.role === 'owner' ? 'admin' : undefined);
     const at = this.iso();
-    await this.store.updateUser(target.id, { status: 'revoked' });
+    const already = target.status === 'revoked';
+    if (!already) await this.store.updateUser(target.id, { status: 'revoked' });
     const sessions = await this.store.revokeUserSessions(target.id, at);
     const tokens = await this.store.revokeUserTokens(target.id, at);
-    await this.audit.append({ actor: `user:${actor.id}`, action: 'auth.access.revoked', target: `user:${target.id}`, detail: { sessions, tokens } });
+    if (already) {
+      if (sessions || tokens) this.emit('user-revoked', target.id);
+      await this.resumePendingRemovals().catch(() => undefined);
+      return { sessions, tokens };
+    }
+    const detail: Record<string, unknown> = { sessions, tokens, ...await this.runRemovalHooks(target.id) };
+    if (detail.cascadeErrors) await this.markRemoval(target.id, true);
+    await this.audit.append({ actor: `user:${actor.id}`, action: 'auth.access.revoked', target: `user:${target.id}`, detail });
     this.emit('user-revoked', target.id);
+    this.emit('user-removed', target.id, actor.id);
+    await this.resumePendingRemovals(target.id).catch(() => undefined);
     return { sessions, tokens };
   }
 

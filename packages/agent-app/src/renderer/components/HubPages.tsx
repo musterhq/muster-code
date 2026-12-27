@@ -35,7 +35,7 @@ import { Tip } from './Tooltip';
 import { serverName } from '../serverName';
 
 const errorText = (cause: unknown) => cause instanceof Error ? cause.message : String(cause);
-export interface HubNav { onOpenTask: (id: string,requestId?:string) => void; onOpenAgent: (id: string) => void; onOpenChat: (id: string) => void; /** Opens a run's own page (G14). */ onOpenRun?: (id: string) => void }
+export interface HubNav { onOpenTask: (id: string,requestId?:string) => void; onOpenAgent: (id: string) => void; onOpenChat: (id: string, itemId?: string) => void; /** Opens a run's own page (G14). */ onOpenRun?: (id: string) => void }
 
 export function PageHeader({ title, detail, children }: { title: string; detail?: React.ReactNode; children?: React.ReactNode }): React.ReactElement {
   return <header className="ws-page-head"><div className="ws-page-title"><h1>{title}</h1>{detail && <p>{detail}</p>}</div>{children && <div className="ws-page-actions">{children}</div>}</header>;
@@ -93,7 +93,7 @@ export function InboxPage({ snapshot, nav }: { snapshot: WorkspaceSnapshot | nul
     else if (e.key === 'U' && e.shiftKey) { e.preventDefault(); void invoke('work.inbox.unread', { items: [{ id: item.id }] }).then(reloadMeta, notifyError); }
     else if (e.key === 'x' && item.bucket === 'needs') { e.preventDefault(); void dismissInboxItem({ id: item.id, at: item.at, title: item.title }).catch(notifyError); }
   };
-  const open = (item: ActivityItem) => item.action.kind === 'chat' ? nav.onOpenChat(item.action.chatId) : item.action.kind === 'task' ? (item.org ? void openTaskInOrg(item.org.id, item.action.taskId) : nav.onOpenTask(item.action.taskId,item.action.requestId)) : item.action.kind === 'agent' ? nav.onOpenAgent(item.action.agentId) : undefined;
+  const open = (item: ActivityItem) => item.action.kind === 'chat' ? nav.onOpenChat(item.action.chatId, item.action.itemId) : item.action.kind === 'task' ? (item.org ? void openTaskInOrg(item.org.id, item.action.taskId) : nav.onOpenTask(item.action.taskId,item.action.requestId)) : item.action.kind === 'agent' ? nav.onOpenAgent(item.action.agentId) : undefined;
   const label = (item: ActivityItem) => item.action.kind === 'chat' ? item.bucket === 'needs' ? 'Answer' : item.kind === 'interrupted' ? 'Continue' : item.bucket === 'problems' ? 'Retry' : 'Open chat' : item.action.kind === 'task' ? item.kind==='approval' ? 'Review' : item.bucket === 'needs' ? 'Answer' : 'Open task' : item.action.kind === 'agent' ? 'Open agent' : '';
   const mailProject = group !== 'all' ? app?.projects.find(p => p.name === group)?.id ?? null : null;
   // Paperclip offline: never claim "all caught up" when its items could not be read.

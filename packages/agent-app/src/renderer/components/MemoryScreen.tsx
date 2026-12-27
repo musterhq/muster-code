@@ -4,6 +4,7 @@ import { ArrowLeft, Layers, Plus, Search, Settings2, Sparkles, Trash2, X } from 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { MemoryAutoRetain, MemoryConfigView, MemoryDeleteEngineState, MemoryOffer, MemoryPendingDelete, MemoryRecord, MemoryStatusView, MemoryTestResult } from '../../shared/domains/memory-protocol';
 import { invoke } from '../bridge';
+import { isServerAdmin, isWebHost } from '../webHost.ts';
 import { closeSettings, openMemoryScreen } from '../store';
 import { restoreFocus } from '../focus';
 import { compactAge, exactTime } from '../relativeTime';
@@ -215,7 +216,7 @@ export function MemorySettings({ config, folderId, onSaved, onClose }: { config:
       </label>
       <label>After a run completes
         <select value={autoRetain} onChange={event => setAutoRetain(event.target.value as MemoryAutoRetain)} disabled={busy !== null}>
-          {(Object.keys(RETAIN_LABEL) as MemoryAutoRetain[]).map(value => <option key={value} value={value}>{RETAIN_LABEL[value]}</option>)}
+          {(Object.keys(RETAIN_LABEL) as MemoryAutoRetain[]).map(value => <option key={value} value={value}>{isWebHost() && value === 'ask' ? 'Manual only (prompts are desktop only)' : RETAIN_LABEL[value]}</option>)}
         </select>
       </label>
       {test && <p className="memory-test" data-ok={test.ok} role="status">{test.message}</p>}
@@ -232,6 +233,7 @@ export function MemorySettings({ config, folderId, onSaved, onClose }: { config:
 export function MemoryScreen(): React.ReactElement {
   const state = useStore();
   const folderId = state.memoryFolderId;
+  const canConfigure = !isWebHost() || isServerAdmin();
   const folder = state.snapshot?.folders.find(item => item.id === folderId);
   const project = !folder && folderId?.startsWith('project:') ? state.snapshot?.projects.find(item => `project:${item.id}` === folderId) : undefined;
   const scopeName = folder ? folder.name : project ? project.name : 'Personal';
@@ -274,9 +276,9 @@ export function MemoryScreen(): React.ReactElement {
     launcher.current = document.activeElement;
     back.current?.focus({ focusVisible: false } as FocusOptions);
     void load('');
-    void invoke('memory.config.get', {}).then(setConfig, () => {});
+    if (canConfigure) void invoke('memory.config.get', {}).then(setConfig, () => {});
     let live = true;
-    void invoke('memory.offers', folderId ? { folderId } : {}).then(result => { if (live) setOffers(result.offers); }, () => {});
+    if (!isWebHost()) void invoke('memory.offers', folderId ? { folderId } : {}).then(result => { if (live) setOffers(result.offers); }, () => {});
     return () => { live = false; ticket.current++; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -342,11 +344,11 @@ export function MemoryScreen(): React.ReactElement {
             {state.snapshot?.folders.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
             {state.snapshot?.projects.filter(item => !item.archived).map(item => <option key={`project:${item.id}`} value={`project:${item.id}`}>{item.name}</option>)}
           </select></label>
-          <span className="memory-status-pill" data-connection={connection ?? 'checking'} title={status?.error ?? status?.endpoint ?? ''}>{connection === 'not-configured' ? 'Memory engine (Hindsight) · not set up' : connection === 'local-only' ? 'Memory engine (Hindsight) · unreachable, local only' : `Memory engine (Hindsight) · ${statusLabel(status).toLowerCase()}${status?.sharing === 'team' ? ' · shared with your team' : status?.sharing ? ' · private to you' : ''}`}</span>
+          <span className="memory-status-pill" data-connection={connection ?? 'checking'} title={status?.error ?? status?.endpoint ?? ''}>{connection === 'not-configured' ? 'Memory engine (Hindsight) · not set up' : connection === 'local-only' ? (isWebHost() ? 'Local only' : 'Memory engine (Hindsight) · unreachable, local only') : `Memory engine (Hindsight) · ${statusLabel(status).toLowerCase()}${status?.sharing === 'team' ? ' · shared with your team' : status?.sharing ? ' · private to you' : ''}`}</span>
           <span className="memory-toolbar-spacer" />
           <button type="button" className="settings-button secondary" aria-pressed={panel === 'advanced'} onClick={() => setPanel(value => value === 'advanced' ? null : 'advanced')}><Layers size={14} />Advanced</button>
-          <button type="button" className="settings-button secondary" aria-pressed={panel === 'settings'} onClick={() => setPanel(value => value === 'settings' ? null : 'settings')}><Settings2 size={14} />{connection === 'not-configured' ? 'Configure' : 'Settings'}</button>
-          <button type="button" className="settings-button secondary" aria-pressed={drawer} title={status?.connection === 'connected' || status?.connection === 'unchecked' ? undefined : 'Set up the memory engine to recall and reflect'} onClick={() => { if (status && status.connection !== 'connected' && status.connection !== 'unchecked') { setDrawer(false); setPanel('settings'); return; } setDrawer(value => !value); }}><Sparkles size={14} />Recall and Reflect</button>
+          {canConfigure && <button type="button" className="settings-button secondary" aria-pressed={panel === 'settings'} onClick={() => setPanel(value => value === 'settings' ? null : 'settings')}><Settings2 size={14} />{connection === 'not-configured' ? 'Configure' : 'Settings'}</button>}
+          {(!isWebHost() || connection === 'connected' || connection === 'unchecked') && <button type="button" className="settings-button secondary" aria-pressed={drawer} title={status?.connection === 'connected' || status?.connection === 'unchecked' ? undefined : 'Set up the memory engine to recall and reflect'} onClick={() => { if (status && status.connection !== 'connected' && status.connection !== 'unchecked') { setDrawer(false); setPanel('settings'); return; } setDrawer(value => !value); }}><Sparkles size={14} />Recall and Reflect</button>}
         </div>
         {panel === 'settings' && config && <MemorySettings config={config} folderId={folderId} onClose={() => setPanel(null)} onSaved={next => { setConfig(next); setNotice('Memory settings saved.'); void load(); }} />}
         {panel === 'advanced' && <MemoryAdvanced folderId={folderId} scopeName={scopeName} />}
@@ -381,7 +383,7 @@ export function MemoryScreen(): React.ReactElement {
         })}</ul>}
       </div></div>
       {drawer && <div className="memory-drawer-scrim" aria-hidden="true" onClick={() => setDrawer(false)} />}
-      {drawer && <aside className="memory-drawer"><HindsightPanel key={folderId ?? 'personal'} folderId={folderId} onClose={() => setDrawer(false)} onConfigure={() => { setDrawer(false); setPanel('settings'); }} /></aside>}
+      {drawer && <aside className="memory-drawer"><HindsightPanel key={folderId ?? 'personal'} folderId={folderId} onClose={() => setDrawer(false)} onConfigure={canConfigure ? () => { setDrawer(false); setPanel('settings'); } : undefined} /></aside>}
     </section>
   );
 }

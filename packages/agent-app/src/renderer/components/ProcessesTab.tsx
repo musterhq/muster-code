@@ -6,7 +6,7 @@ import {Check,ChevronRight,CircleCheck,CircleDot,CircleHelp,CircleX,Copy,Eraser,
 import {Collapsible as Disclosure} from '@base-ui/react/collapsible';
 import {invoke,subscribe} from '../bridge';
 import {useStoreSlice,useStoreSelector} from '../useStore';
-import {openBrowserTab,openTab,selectChat,stopChat} from '../store';
+import {openTerminalLink,openTab,selectChat,stopChat} from '../store';
 import {copyText} from '../clipboard';
 import {addComposerContext,type ContextChipSource} from '../composerContext';
 import {selectionWithin} from './ToolOutput';
@@ -64,7 +64,7 @@ function ProcessRow({session,ports=[],onUpdate}:{session:ProcessSnapshot;ports?:
   return <article className={`process-row is-${session.status}`} aria-label={`${session.label}, ${STATUS[session.status]}`}>
     <Disclosure.Root open={open} onOpenChange={setOpen}>
       <div className="process-row-header"><Disclosure.Trigger className="process-disclosure-trigger"><Icon size={15} aria-hidden="true"/><strong>{session.label}</strong><Owner who={session.owner??'user'}/><span className="process-state"><StatusIcon size={12} aria-hidden="true"/>{session.queued?'Queued':STATUS[session.status]}</span><ChevronRight className="process-chevron" size={12} aria-hidden="true"/></Disclosure.Trigger>
-        <PortChips ports={ports}/>
+        <PortChips chatId={session.chatId} ports={ports}/>
         {isActiveProcess(session.status)&&<button className="process-stop" disabled={stopping||(session.status==='stopping'&&!session.error)} aria-label={`Stop ${session.label}`} title="Stop this owned command and its process group" onClick={()=>void stop()}><Square size={11}/><span>{stopping?'Stopping…':session.status==='stopping'?session.error?'Retry Stop':'Stopping…':'Stop'}</span></button>}
       </div>
       <Disclosure.Panel className="activity-disclosure process-panel"><div className="process-details">
@@ -192,9 +192,9 @@ function useCopied():[boolean,(text:string)=>void] {
 /** Stopping something the agent started needs an explicit yes (it may be mid-task). */
 const confirmAgentStop=(text:string)=>typeof window.confirm==='function'&&window.confirm(text);
 /** S3-E: the ports a row listens on; each opens its local URL in the in-app browser. */
-function PortChips({ports}:{ports:readonly ListeningPort[]}) {
+function PortChips({chatId,ports}:{chatId:string;ports:readonly ListeningPort[]}) {
   if(!ports.length)return null;
-  return <span className="terminal-ports">{ports.map(port=><button key={port.id} type="button" className="terminal-port" aria-label={`Open port ${port.port} in the browser`} title={`Open ${portURL(port)} (${port.name})`} onClick={()=>openBrowserTab(portURL(port))}><Globe size={10} aria-hidden="true"/>:{port.port}</button>)}</span>;
+  return <span className="terminal-ports">{ports.map(port=><button key={port.id} type="button" className="terminal-port" aria-label={`Open port ${port.port} in the browser`} title={`Open ${portURL(port)} (${port.name})`} onClick={()=>void openTerminalLink(chatId,portURL(port))}><Globe size={10} aria-hidden="true"/>:{port.port}</button>)}</span>;
 }
 
 /** Menu/shortcut entry point: toggles the bottom panel when terminals live there,
@@ -292,7 +292,7 @@ function ShellBody({shells,active}:{shells:Shells;active:boolean}) {
     {shells.loadError&&<ResourceState kind="error" compact message="Terminals could not be loaded." detail={shells.loadError} onRetry={shells.retry}/>}
     {shells.error&&<p className="process-error terminal-error" role="alert">{shells.error}</p>}
     <div className="terminal-body" ref={shells.body}>
-      {current?<TerminalView key={current.id} id={current.id} readOnly={current.status!=='running'} visible={active}/>
+      {current?<TerminalView key={current.id} id={current.id} chatId={current.chatId} readOnly={current.status!=='running'} visible={active}/>
         :creating?<p className="process-note terminal-empty" role="status">Starting terminal…</p>
         :loading?<ResourceState kind="loading" label="Loading terminals" rows={3}/>
         :shells.loadError?null
@@ -381,7 +381,7 @@ function AgentServerRow({chatId,port}:{chatId:string;port:ListeningPort}) {
   };
   return <article className="process-row terminal-server is-running" aria-label={`${port.name} on port ${port.port}, listening`}>
     <div className="process-row-header"><span className="process-disclosure-trigger"><Globe size={15} aria-hidden="true"/><strong>{port.name}</strong><Owner who="agent"/><span className="process-state"><CircleDot size={12} aria-hidden="true"/>Listening</span></span>
-      <PortChips ports={[port]}/>
+      <PortChips chatId={chatId} ports={[port]}/>
       <button className="process-stop" disabled={stopping} aria-label={`Stop the agent’s server on port ${port.port}`} title="Stop this server the agent started" onClick={()=>void stop()}><Square size={11}/><span>{stopping?'Stopping…':'Stop'}</span></button>
     </div>
     {error&&<p className="process-error terminal-row-error" role="alert">{error}</p>}
@@ -392,7 +392,7 @@ function ShellRow({row,label,selected,ports,onSelect,onClose}:{row:TerminalInfo;
   return <article className={`process-row terminal-shell-row is-${row.status==='running'?'running':'exited'}${selected?' is-selected':''}`} aria-label={`${label}, ${state}`}>
     <div className="process-row-header">
       <button type="button" className="process-disclosure-trigger" aria-pressed={selected} title={row.cwd} onClick={onSelect}><SquareTerminal size={15} aria-hidden="true"/><strong>{label}</strong><Owner who={row.owner}/><span className="process-state">{row.status==='running'?<CircleDot size={12} aria-hidden="true"/>:<CircleX size={12} aria-hidden="true"/>}{state}</span></button>
-      <PortChips ports={ports}/>
+      <PortChips chatId={row.chatId} ports={ports}/>
       <Tip label={row.status==='running'?'Close and end this shell':'Remove'}><button type="button" className="process-stop" aria-label={`Close ${label}`} onClick={onClose}><X size={11}/></button></Tip>
     </div>
   </article>;

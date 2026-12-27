@@ -4,6 +4,14 @@ import type { Snapshot } from '../../agent-app/src/shared/protocol.ts';
 import { accessView, authorizeResource, filterEvent, filterOutput, filterSnapshot } from '../src/access.ts';
 import { authorizeCommand, classifyCommand, PolicyError } from '../src/policy.ts';
 import type { UserRecord } from '../src/store/types.ts';
+import { MCP_COMMANDS } from '../../agent-app/src/shared/domains/mcp-protocol.ts';
+
+// Spec: MUS-SPEC-19-1082Z (docs/spec/clauses/19-security-and-redaction.md#mus-spec-19-1082z)
+test('hosted RPC rejects the entire desktop MCP surface before runtime dispatch', () => {
+  for (const role of ['viewer', 'member', 'admin', 'owner'] as const) {
+    for (const name of Object.keys(MCP_COMMANDS)) assert.throws(() => authorizeCommand(name, role), /desktop only/i);
+  }
+});
 
 const user = (role: UserRecord['role'], id = role): UserRecord => ({ id, username: id, displayName: id, email: null, passwordHash: null, role, status: 'active', authProvider: 'local', createdAt: '', updatedAt: '', lastLoginAt: null });
 const chat = (id: string, extra: Record<string, unknown> = {}) => ({ id, title: id, pinned: false, archived: false, draft: '', status: 'idle', updatedAt: '', ...extra }) as unknown as Snapshot['chats'][number];
@@ -268,8 +276,9 @@ test('R281 should-fix 10c: work.docs.save records the signed-in person as the au
   const { dispatch } = await import('../src/rpc.ts');
   const seen: unknown[] = [];
   const runtime = { running: true, cachedSnapshot: () => snapshot, snapshot: async () => snapshot, invoke: async (_c: string, input: unknown) => { seen.push(input); return { ok: true }; } };
-  const ctx = { runtime, store: { projectAccessFor: async () => [{ projectId: 'p-shared', userId: 'member', role: 'editor' }], chatOwners: async () => new Map() }, audit: { append: async () => undefined }, bumpAccess() {} };
+  const ctx = { runtime, store: { memoryTenant: async () => 'fixture', meta: async () => null, projectAccessFor: async () => [{ projectId: 'p-shared', userId: 'member', role: 'editor' }], chatOwners: async () => new Map() }, audit: { append: async () => undefined }, bumpAccess() {} };
   const me = { ...user('member'), displayName: 'Mia Member' };
+  Object.assign(ctx.store, {userById: async () => me});
   await dispatch(ctx as never, { user: me } as never, 'work.docs.save', { projectId: 'p-shared', taskId: 't', key: 'plan', text: 'x', by: 'CEO (an impostor)' });
   assert.equal((seen[0] as { by: string }).by, 'Mia Member');
   await dispatch(ctx as never, { user: me } as never, 'work.docs.save', { projectId: 'p-shared', taskId: 't', key: 'plan', text: 'x' });
@@ -288,6 +297,7 @@ test('the organisation name: set at init, trimmed, shown by server.me; only an o
     let name = readConfig(pt)!.orgName;
     const audit: unknown[] = [];
     const ctx = { version: '1', orgName: () => name, setOrgName: async (n: string | null) => { name = n; writeConfig(pt, { ...readConfig(pt)!, orgName: n }); }, audit: { append: async (e: unknown) => { audit.push(e); } } };
+    Object.assign(ctx, {store: {userById: async (role: UserRecord['role']) => user(role)}});
     const me = await dispatch(ctx as never, { user: user('member') } as never, 'server.me', {}) as { server: { name: string | null } };
     assert.equal(me.server.name, 'Acme Data Ops');
     await assert.rejects(dispatch(ctx as never, { user: user('admin') } as never, 'server.org.set', { name: 'Hijack' }), /Only owners/);
@@ -306,7 +316,8 @@ test('server assistant listing is chat-scoped and omits ordinary chat data', asy
   const visible={id:'a-visible',title:'Mira',assistant:true,archived:false,status:'running',updatedAt:now,pinned:false,draft:'secret draft',folderId:undefined,projectId:undefined,model:'hidden',mode:'agent'};
   const hidden={id:'a-hidden',title:'Hidden',assistant:true,archived:false,status:'idle',updatedAt:now,pinned:false,draft:'',projectId:'p-secret',model:'hidden',mode:'agent'};
   const ordinary={id:'chat',title:'Normal',assistant:false,archived:false,status:'idle',updatedAt:now,pinned:false,draft:'',model:'hidden',mode:'agent'};
-  const ctx={runtime:{running:true,cachedSnapshot:()=>({version:1,folders:[],projects:[{id:'p-secret',name:'Secret',goal:'',folderIds:[]}],chats:[visible,hidden,ordinary]})},store:{projectAccessFor:async()=>[],chatOwners:async()=>new Map([['a-visible','member']])}};
+  const ctx={runtime:{running:true,cachedSnapshot:()=>({version:1,folders:[],projects:[{id:'p-secret',name:'Secret',goal:'',folderIds:[]}],chats:[visible,hidden,ordinary]})},store:{meta:async()=>JSON.stringify({personalAgents:true,showModelControls:false}),projectAccessFor:async()=>[],chatOwners:async()=>new Map([['a-visible','member']])}};
+  Object.assign(ctx.store, {userById: async () => user('member')});
   const result=await dispatch(ctx as never,{user:user('member')} as never,'server.assistants.list',{}) as {assistants:unknown[]};
   assert.deepEqual(result,{assistants:[{id:'a-visible',title:'Mira',status:'running',updatedAt:now,model:'hidden'}]});
 });

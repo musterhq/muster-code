@@ -1,0 +1,68 @@
+{
+  "doctype": "DocType",
+  "name": "Muster Flow Attachment",
+  "module": "Muster Enterprise",
+  "autoname": "field:ticket",
+  "fields": [
+    {
+      "fieldname": "ticket",
+      "label": "Ticket",
+      "fieldtype": "Data",
+      "reqd": 1,
+      "set_only_once": 1,
+      "unique": 1
+    },
+    {
+      "fieldname": "employee",
+      "label": "Employee",
+      "fieldtype": "Data",
+      "reqd": 1,
+      "set_only_once": 1
+    },
+    {
+      "fieldname": "workspace",
+      "label": "Workspace",
+      "fieldtype": "Data",
+      "reqd": 1,
+      "set_only_once": 1
+    },
+    {
+      "fieldname": "flow_session",
+      "label": "Flow Session",
+      "fieldtype": "Data",
+      "reqd": 1,
+      "set_only_once": 1
+    },
+    {
+      "fieldname": "file",
+      "label": "File",
+      "fieldtype": "Data",
+      "reqd": 1,
+      "set_only_once": 1
+    },
+    {
+      "fieldname": "content_hash",
+      "label": "Content Hash",
+      "fieldtype": "Data",
+      "reqd": 1,
+      "set_only_once": 1
+    },
+    {
+      "fieldname": "expires_at",
+      "label": "Expires At",
+      "fieldtype": "Datetime",
+      "reqd": 1,
+      "set_only_once": 1
+    }
+  ],
+  "permissions": [],
+  "field_order": [
+    "ticket",
+    "employee",
+    "workspace",
+    "flow_session",
+    "file",
+    "content_hash",
+    "expires_at"
+  ]
+}

@@ -1,0 +1,8 @@
+.patch-view { flex:1; min-height:0; overflow:auto; }
+.patch-view > .patch-view-sum { display:flex; align-items:center; gap:8px; margin:0 0 10px; color:var(--text-dim); font-size:var(--fs-12); }
+.patch-view-file { margin-bottom:14px; }
+.patch-view-file h3 { display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; margin:0 0 6px; font-size:var(--fs-12); font-weight:500; }
+.patch-view-file h3 small { color:var(--text-dim); font-size:var(--fs-11); font-weight:400; }
+.patch-view-path { min-width:0; overflow-wrap:anywhere; font-family:var(--mono); }
+.patch-view-file > p { margin:0; color:var(--text-dim); font-size:var(--fs-12); }
+.patch-view-note { margin:0 0 12px; padding:8px 10px; border:1px solid var(--hairline); border-radius:var(--radius-8); color:var(--text-dim); font:var(--fs-11)/1.5 var(--mono); white-space:pre-wrap; overflow-wrap:anywhere; }

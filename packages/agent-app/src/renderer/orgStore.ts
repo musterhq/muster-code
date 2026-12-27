@@ -10,7 +10,8 @@ import { hubRoute, openHub, refreshWorkspace, workspaceSnapshot } from './hubSto
 import { notifyError } from './store';
 import { loadView, saveView } from './taskView';
 
-interface State { work: MyWork | null; error: string }
+/** `forbidden`: the server answered 403 (a hosted member's role may not read orgs.*). Not an error to show: the sidebar stays out and My work says it is not for this role. */
+interface State { work: MyWork | null; error: string; forbidden?: boolean }
 /** The last My work read, shown at once on the next start while `orgs.work` (slow on a large server) refreshes it (#446). */
 const CACHE_KEY = 'muster.orgs.work';
 const readCache = (): MyWork | null => {
@@ -25,15 +26,20 @@ const hidden = () => typeof document !== 'undefined' && document.visibilityState
 const set = (next: State) => { state = next; for (const l of listeners) l(); };
 const same = (a: MyWork | null, b: MyWork): boolean => Boolean(a) && JSON.stringify({ ...a, fetchedAt: '' }) === JSON.stringify({ ...b, fetchedAt: '' });
 
+/** A 403 from the server's role check (`code: 'forbidden'`, kept by BridgeError). */
+const isForbidden = (cause: unknown): boolean => (cause as { code?: unknown } | null)?.code === 'forbidden';
+
 export function loadMyWork(refresh = false): Promise<void> {
   if (inflight && !refresh) return inflight;
   dirty = false;
   const mine = ++reads;
-  const read: Promise<void> = invoke('orgs.work', refresh ? { refresh: true } : {}).then(work => { if (mine === reads && (!same(state.work, work) || state.error)) { set({ work, error: '' }); writeCache(work); } }, cause => { if (mine === reads) set({ work: state.work, error: cause instanceof Error ? cause.message : String(cause) }); }).finally(() => { if (inflight === read) inflight = null; });
+  const read: Promise<void> = invoke('orgs.work', refresh ? { refresh: true } : {}).then(work => { if (mine === reads && (!same(state.work, work) || state.error || state.forbidden)) { set({ work, error: '' }); writeCache(work); } }, cause => { if (mine === reads) set(isForbidden(cause) ? { work: null, error: '', forbidden: true } : { work: state.work, error: cause instanceof Error ? cause.message : String(cause) }); }).finally(() => { if (inflight === read) inflight = null; });
   inflight = read;
   return read;
 }
 function schedule(delay = 400) {
+  // A role that may not read orgs.* is refused every time: only an explicit read (Retry, a new window) asks again.
+  if (state.forbidden) return;
   if (!viewers || hidden()) { dirty = true; return; }
   if (timer) return;
   timer = setTimeout(() => { timer = null; void loadMyWork(); }, delay);
@@ -45,7 +51,7 @@ export function useMyWork(enabled = true): State {
     if (!enabled) return;
     viewers++;
     if (viewers === 1) { off = subscribe(e => { if (e.type === 'projectsWorkspaceChanged' || e.type === 'checkoutChanged') schedule(); }); document.addEventListener('visibilitychange', onVisible); }
-    if (dirty || !state.work) void loadMyWork();
+    if ((dirty || !state.work) && !state.forbidden) void loadMyWork();
     return () => { viewers--; if (viewers === 0) { off?.(); off = null; document.removeEventListener('visibilitychange', onVisible); if (timer) { clearTimeout(timer); timer = null; } dirty = true; } };
   }, [enabled]);
   return useSyncExternalStore(l => { listeners.add(l); return () => listeners.delete(l); }, () => state);

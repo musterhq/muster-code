@@ -1,8 +1,10 @@
+import './sharingMask.css';
 import {useNoticePlacement} from './noticePlacement';
 import {transitionLayout} from './layoutMotion';
 import {AlertCircle,ArrowLeft,ArrowRight,Check,CircleCheck,Info,PanelLeft,X} from 'lucide-react';
 import React, { useCallback, useRef,useEffect,useState } from 'react';
 import {WorkControls} from './components/WorkControls';
+import {NetworkBanner} from './components/NetworkBanner';
 import { ChatView } from './components/ChatView';
 import { Sidebar } from './components/Sidebar';
 import { SpotlightSearchHost } from './components/SpotlightSearch';
@@ -12,6 +14,8 @@ import { ImportConversationsHost } from './components/ImportConversations';
 import { TaskLinkHost } from './components/TaskLinkHost';
 import { HandBackHost, NoticeCountdown } from './components/HandBackHost';
 import { SetupGuideHost } from './components/SetupGuide';
+import { WelcomeTracker } from './components/WelcomeChecklist';
+import { isWebHost } from './webHost';
 import { ResourcePane } from './components/ResourcePane';
 import {LazyAutomationsScreen,LazyBoundary,LazyCompareScreen,LazyHubScreen,LazyMemoryScreen,LazyPreferencesScreen,LazyProjectsScreen,preloadScreens} from './lazyScreens';
 import { SummaryCard } from './components/SummaryCard';
@@ -19,9 +23,10 @@ import { AreaBoundary } from './components/AreaBoundary';
 import {Tip,TipProvider} from './components/Tooltip';
 import { TerminalDock } from './components/TerminalDock';
 import { useNewChatDraft } from './newChatDraft';
-import {installResponsiveNav} from './responsiveNav';
+import {installDrawerEscape,installResponsiveNav,PHONE_NAV_QUERY,type DrawerEscape} from './responsiveNav';
+import {openHub, useHubRoute} from './hubStore';
 import {
-  NAV_DEFAULT,
+  NAV_DEFAULT,navAutoCollapsedAtStart,
   dismissNotice,
   holdNotices,
   runNoticeAction,
@@ -36,9 +41,10 @@ import {
 } from './store';
 import { useStoreSelector, useStoreSlice } from './useStore';
 import { focusComposer } from './focus';
-import {goBack,goForward,installMenuActions,requestRename,useNavHistory,useRenameRequest} from './menuActions';
+import {goBack,goForward,installMenuActions,resumeLocation,requestRename,useNavHistory,useRenameRequest} from './menuActions';
 import {applyDocumentPreferences,installSendKey,installSystemThemeListener} from './components/settings/preferences';
-import {requestedProject} from './webHost.ts';
+import {requestedProject, requestedTicket, serverBridge} from './webHost.ts';
+import {openAppSettings} from './store';
 import {openProject} from './projectFocus';
 import './app-shell.css';
 import {StopChildrenHost} from './components/StopChildrenSheet';
@@ -54,10 +60,30 @@ export function App(): React.ReactElement {
   const history=useNavHistory();
   useEffect(()=>installMenuActions(),[]);
   // Muster Server web UI: a desktop "Open" link lands here with ?project=<id> (#204). Inert in the desktop app.
-  useEffect(()=>{const id=requestedProject();if(id&&state.boot.phase==='ready'&&getState().snapshot?.projects.some(p=>p.id===id)){openProject(id);window.history.replaceState(null,'',window.location.pathname);}},[state.boot.phase]);
+  useEffect(()=>{
+    if(state.boot.phase!=='ready')return;
+    if(serverBridge() && new URLSearchParams(window.location.search).has('mcp')) {
+      openAppSettings('server');
+      return;
+    }
+    const id=requestedProject();
+    if(id&&getState().snapshot?.projects.some(p=>p.id===id)){const ticket=requestedTicket();if(ticket)openHub('task',ticket,{page:'project',arg:id});else openProject(id);window.history.replaceState(window.history.state,'',window.location.pathname);}
+    else resumeLocation();
+  },[state.boot.phase]);
   useEffect(()=>installSendKey(()=>getState().settings['general.sendKey']),[]);
   useEffect(()=>installSystemThemeListener(()=>getState().settings['appearance.theme'],document.documentElement,()=>applyDocumentPreferences(getState().settings)),[]);
-  useEffect(()=>installResponsiveNav({navHidden:()=>getState().navHidden,setNavHidden}),[]);
+  useEffect(()=>installResponsiveNav({navHidden:()=>getState().navHidden,setNavHidden},window,{startedCollapsed:navAutoCollapsedAtStart}),[]);
+  // On a phone, Esc closes the sidebar drawer and returns focus to the button that opened it.
+  const drawerEscape=useRef<DrawerEscape|null>(null);
+  useEffect(()=>{const escape=installDrawerEscape({navHidden:()=>getState().navHidden,setNavHidden});drawerEscape.current=escape;return()=>{escape.dispose();drawerEscape.current=null;};},[]);
+  useEffect(()=>{if(!state.navHidden)drawerEscape.current?.opened();},[state.navHidden]);
+  // On a phone the sidebar is a drawer over the page: choosing something closes it, so the page is what the person sees next.
+  const hubNow=useHubRoute();
+  const sawNav=useRef(false);
+  useEffect(()=>{
+    if(!sawNav.current){sawNav.current=true;return;}
+    if(window.matchMedia?.(PHONE_NAV_QUERY).matches&&!getState().navHidden)setNavHidden(true,{persist:false});
+  },[state.screen,state.activeChatId,hubNow.page,hubNow.arg]);
   useEffect(()=>applyDocumentPreferences(state.settings),[state.settings]);
   // PER-01: once the workspace is up, warm the demand-loaded screens on idle.
   useEffect(()=>{if(state.boot.phase==='ready')preloadScreens();},[state.boot.phase]);
@@ -103,11 +129,6 @@ export function App(): React.ReactElement {
 
   return (
     <TipProvider><div className="app" data-nav-hidden={state.navHidden} data-screen={state.screen}>
-      <Tip label={state.navHidden?'Show sidebar':'Hide sidebar'} shortcut="⌘B"><button type="button" className="nav-toggle icon-button" style={{left:state.navHidden?100:92}} aria-label={state.navHidden?'Show left sidebar':'Hide left sidebar'} aria-expanded={!state.navHidden} aria-keyshortcuts="Meta+B Control+B" onClick={()=>transitionLayout(()=>setNavHidden(!getState().navHidden))}><PanelLeft size={16}/></button></Tip>
-      <div className="nav-history" role="group" aria-label="History" style={{left:state.navHidden?132:state.navWidth-62}}>
-        <Tip label="Back" shortcut="⌘[" disabledReason="Nothing earlier in this window"><button type="button" className="icon-button" aria-label="Back" aria-keyshortcuts="Meta+[" disabled={!history.canBack} onClick={()=>goBack()}><ArrowLeft size={16}/></button></Tip>
-        <Tip label="Forward" shortcut="⌘]" disabledReason="Nothing later to return to"><button type="button" className="icon-button" aria-label="Forward" aria-keyshortcuts="Meta+]" disabled={!history.canForward} onClick={()=>goForward()}><ArrowRight size={16}/></button></Tip>
-      </div>
       <nav
         className="nav"
         hidden={state.navHidden}
@@ -120,6 +141,7 @@ export function App(): React.ReactElement {
           <div className="nav-chats" hidden={state.screen==='settings'}><AreaBoundary area="the sidebar" scope="pane"><Sidebar /></AreaBoundary></div>
         </div>
       </nav>
+      {!state.navHidden&&<div className="nav-backdrop" aria-hidden="true" onClick={()=>setNavHidden(true,{persist:false})}/>}
       <SpotlightSearchHost/>
       <WorkShortcutsHost/>
       <ParallelRunHost/>
@@ -128,6 +150,7 @@ export function App(): React.ReactElement {
       <StopChildrenHost/>
       <HandBackHost/>
       <SetupGuideHost/>
+      {isWebHost()&&<WelcomeTracker/>}
       {!state.navHidden&&<div
         className="nav-separator"
         role="separator"
@@ -147,6 +170,7 @@ export function App(): React.ReactElement {
         }}
       />}
       <main className="center" data-screen={state.screen}>
+        <NetworkBanner/>
         <div className="work-surface" hidden={state.screen!=='work'} inert={state.screen!=='work'}>
           {state.boot.phase === 'loading' || state.boot.phase === 'idle' ? (
             <div className="center-loading" role="status">
@@ -166,6 +190,13 @@ export function App(): React.ReactElement {
         {state.screen==='work'&&state.boot.phase==='ready'&&<AreaBoundary area="the summary card" scope="card"><SummaryCard/></AreaBoundary>}
       </main>
       <AreaBoundary area="the right pane" scope="pane"><ResourcePane suspended={state.screen!=='work'} /></AreaBoundary>
+      {/* Electron builds the window drag region from every app-region box in tree order, last one wins: these absolutely positioned
+          controls must come after every drag strip (.nav::before, the top bars, .chat-head::before) or the drag swallows their clicks. */}
+      <Tip label={state.navHidden?'Show sidebar':'Hide sidebar'} shortcut="⌘B"><button type="button" className="nav-toggle icon-button" style={{left:state.navHidden?100:92}} aria-label={state.navHidden?'Show left sidebar':'Hide left sidebar'} aria-expanded={!state.navHidden} aria-keyshortcuts="Meta+B Control+B" onClick={()=>transitionLayout(()=>setNavHidden(!getState().navHidden))}><PanelLeft size={16}/></button></Tip>
+      <div className="nav-history" role="group" aria-label="History" style={{left:state.navHidden?132:state.navWidth-62}}>
+        <Tip label="Back" shortcut="⌘[" disabledReason="Nothing earlier in this window"><button type="button" className="icon-button" aria-label="Back" aria-keyshortcuts="Meta+[" disabled={!history.canBack} onClick={()=>goBack()}><ArrowLeft size={16}/></button></Tip>
+        <Tip label="Forward" shortcut="⌘]" disabledReason="Nothing later to return to"><button type="button" className="icon-button" aria-label="Forward" aria-keyshortcuts="Meta+]" disabled={!history.canForward} onClick={()=>goForward()}><ArrowRight size={16}/></button></Tip>
+      </div>
       <MenuRename/>
       {state.notices.length > 0 && (
         <div ref={noticeStack.ref} style={noticeStack.style} className="notices" role="log" aria-live="polite" aria-label="Notifications" onPointerEnter={()=>holdNotices(true)} onPointerLeave={()=>holdNotices(false)}>

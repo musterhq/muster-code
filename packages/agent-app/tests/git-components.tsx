@@ -189,7 +189,7 @@ const assertComposerUntouched=(layout:string)=>{
 const cardState=()=>({parent:card()?.parentElement?.className,layout:card()?.getAttribute('data-layout'),hidden:card()?.hasAttribute('hidden'),collapsed:card()?.hasAttribute('data-collapsed'),summary:center.dataset.summary});
 
 assert.deepEqual(cardState(),{parent:'center',layout:'float',hidden:false,collapsed:false,summary:'float'},'a wide column floats the card in its margin');
-assert.equal(host.querySelector('.summary-collapse'),null,'the full-size card needs no collapse control');
+assert.equal(!!host.querySelector('.summary-collapse'),false,'the full-size card needs no collapse control');
 
 center.setAttribute('data-test-width','1000');resize();await delay(60);
 assert.deepEqual(cardState(),{parent:'center',layout:'reserve',hidden:false,collapsed:false,summary:'reserve'},'a mid-width column reserves a gutter for the card');
@@ -200,10 +200,10 @@ assertComposerUntouched('reserve');
 center.setAttribute('data-test-width','620');resize();await delay(60);
 assert.equal(saved.has('muster.summaryCollapsed'),false,'no stored fold preference yet');
 assert.deepEqual(cardState(),{parent:'center',layout:'overlay',hidden:false,collapsed:true,summary:'overlay'},'pane open + narrow column: the compact card defaults to a pill floating over the conversation');
-assert.equal(pane.querySelector('[data-testid="summary-card"]'),null,'the card is never merged into the resource pane');
+assert.equal(!!pane.querySelector('[data-testid="summary-card"]'),false,'the card is never merged into the resource pane');
 assert.equal(host.querySelectorAll('[data-testid="summary-card"]').length,1);
 assert.equal(center.style.getPropertyValue('--summary-width'),'248px','compact width is 40% of the column');
-assert.equal(card()?.querySelector('.summary-card-body'),null,'the pill covers no transcript rows');
+assert.equal(!!card()?.querySelector('.summary-card-body'),false,'the pill covers no transcript rows');
 const pill=()=>host.querySelector<HTMLButtonElement>('.summary-pill');
 assert.ok(pill(),'the pill is a button');
 assert.equal(pill()!.getAttribute('aria-expanded'),'false');

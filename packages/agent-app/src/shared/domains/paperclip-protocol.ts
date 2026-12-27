@@ -9,7 +9,7 @@
  */
 import type { CostsReport } from './insight-protocol.ts';
 import type { MemoryConnection, MemoryRecord } from './memory-protocol.ts';
-import type { TimelineItem } from '../protocol.ts';
+import type { DocumentPreview, TimelineItem, WorkbookPreview } from '../protocol.ts';
 import type { Interaction, Suggestion } from './agent-tools-protocol.ts';
 import type { ExecutionPolicy, RunMeta, SecretProposal, TaskMonitor, TaskStageState, Watchdog } from './project-governance-protocol.ts';
 import type { TaskLabel, TaskPrSummary } from './work-protocol.ts';
@@ -97,6 +97,8 @@ export interface WorkspaceTask {
   pr?: TaskPrSummary | null;
   /** An imported task whose issue no longer exists in Paperclip (cancelled here, kept for the record). */
   removedInPaperclip?: boolean;
+  /** A ticket on a hosted Muster Server (a worker does it): the desktop-only controls (Delegate, status, labels, goal, services) do not apply to it. */
+  hosted?: boolean;
   /** The server's own people fields (ids, never names): who the task is assigned to, who is accountable for it, who opened it. The sidebar,
    *  My work and the Inbox compare these with the signed-in person's id; they never guess from a label. */
   assigneeUserId?: string | null; responsibleUserId?: string | null; createdByUserId?: string | null; createdByAgentId?: string | null;
@@ -169,7 +171,9 @@ export interface WorkspaceSnapshot {
   fetchedAt: string;
 }
 /** `runId`: the agent turn that wrote it, so the thread can show that turn's Receipt under the message. */
-export interface WorkspaceComment { /** Only set on the actual local run reply. */ runChatId?:string; id: string; author: { kind: 'agent' | 'user' | 'system'; id: string | null; label: string }; body: string; createdAt: string; runId?: string | null }
+export interface WorkspaceComment { /** Only set on the actual local run reply. */ runChatId?:string; id: string; author: { kind: 'agent' | 'user' | 'system'; id: string | null; label: string }; body: string; createdAt: string; runId?: string | null;
+  /** What a worker handed in with this message: the values it found, exactly as it reported them, and the files it attached (a ticket kept by a Muster Server). */
+  findings?: { source: string; key: string; value: string }[]; files?: HostedFileRef[] }
 
 /** One agent turn in the Ledger. Muster entries are hash-chained (`prevHash` → `hash`); Paperclip runs carry Paperclip's own usage and no chain.
  *  `history` entries are imported history (#190): turns that ran before the Ledger existed, rebuilt from saved chats and
@@ -284,6 +288,8 @@ export interface WorkspaceTaskDetail {
   /** Everyone the composer can @-mention. */
   mentionable: { id: string; name: string; /** 'user': a person (tagged with a user chip); 'agent' (the default). */ kind?: 'agent' | 'user' }[];
   governance?: TaskGovernanceView;
+  /** A ticket on a shared server: whether this person may cancel or restart it (the project owner or an administrator). Display only; the server checks again. */
+  hostedControl?: { canControl: boolean };
 }
 export interface WorkspaceMemory {
   /** Which bank the recall reads and why it was chosen. */
@@ -299,7 +305,11 @@ export interface WorkspaceRow {
   path?: string; taskId?: string | null; agent?: string | null;
   /** A server output (an issue document, an attachment or a work product): what the app needs to fetch, open, download or link it. Muster's own rows have none. */
   output?: ServerOutputRef;
+  /** Files a hosted worker attached to this ticket: what the app lists with an Open or Save action (the bytes come from the server's download route). */
+  files?: HostedFileRef[];
 }
+/** One file a hosted worker handed in with a ticket. `state` is "stored" (can be opened), "too-large" (the worker's file was over the limit and was not kept) or "removed" (a person dropped it). */
+export interface HostedFileRef { id: string; name: string; size: number; sha256: string; contentType: string; state: 'stored' | 'too-large' | 'removed'; at: string }
 /** One output of a connected server project, as the server lists it (`/companies/:id/artifacts`). */
 export interface ServerOutputRef {
   source: 'document' | 'attachment' | 'work_product';
@@ -329,7 +339,8 @@ export interface ServerOutputFile {
   /** `link`: the web address to open. */
   url?: string;
 }
-export interface ServerOutputPreview { kind: 'text' | 'image' | 'binary'; name: string; mime: string; size: number; text?: string; dataUrl?: string; truncated?: boolean }
+/** `reason`: why a file of a type Muster can show was not shown (too large, damaged). */
+export interface ServerOutputPreview { kind: 'text' | 'image' | 'document' | 'workbook' | 'binary'; name: string; mime: string; size: number; text?: string; dataUrl?: string; truncated?: boolean; document?: DocumentPreview; workbook?: WorkbookPreview; reason?: string }
 export interface WorkspaceList { kind: WorkspaceListKind; rows: WorkspaceRow[]; note: string }
 /** The sidebar Inbox badge: needs-you and problem items only (mail and reviews never badge). */
 /** `chatIds`: run chats already counted in `inbox` through their task, so the sidebar does not count them twice. */
@@ -449,6 +460,10 @@ export interface PaperclipCommands {
   'paperclip.list': { input: { kind: WorkspaceListKind }; output: WorkspaceList };
   /** Opens one server output on this Mac: a local file when the project's Work locally folder holds the same path, else the content downloaded from the server (with this connection's own sign-in) into a private per-server cache. `preferServer` always downloads (for Download…). */
   'paperclip.output.fetch': { input: { id: string; projectId?: string; preferServer?: boolean }; output: ServerOutputFile };
+  /** Downloads one file a hosted worker attached to a ticket (the server's `/api/outputs/:id`) into the private per-server cache, with this connection's own sign-in, and checks it against the SHA-256 the server stored. */
+  'paperclip.file.fetch': { input: { id: string; sha256?: string }; output: ServerOutputFile };
+  /** Removes one worker file from its ticket (editors of the project only, checked by the server). The file's bytes are deleted on the server; the record stays and is listed as removed. */
+  'paperclip.file.remove': { input: { id: string }; output: { id: string; name: string; state: string } };
   /** Reads a cached output for Muster's viewer (text up to 2 MB, images up to 10 MB). Only files in the output cache can be read. */
   'paperclip.output.preview': { input: { path: string }; output: ServerOutputPreview };
   /** A Muster screen showing workspace data is visible (true) or not (false). Paperclip polling (the socket's fallback) runs only while one is. */
@@ -484,7 +499,7 @@ export type PaperclipEvent = { type: 'projectsWorkspaceChanged'; scopes: ('tasks
 export const PAPERCLIP_COMMANDS = {
   'paperclip.config.get': true, 'paperclip.config.set': true, 'paperclip.signin.start': true, 'paperclip.signin.status': true, 'paperclip.signin.cancel': true, 'paperclip.signin.signout': true, 'paperclip.disconnect': true, 'paperclip.session.set': true, 'paperclip.session.clear': true, 'paperclip.test': true, 'paperclip.snapshot': true, 'paperclip.task': true,
   'paperclip.comment': true, 'paperclip.task.update': true, 'paperclip.task.create': true, 'paperclip.agent.pause': true, 'paperclip.agent.resume': true,
-  'paperclip.pauseAll': true, 'paperclip.resumeAll': true, 'paperclip.approval.decide': true, 'paperclip.run.cancel': true, 'paperclip.run': true, 'paperclip.costs': true, 'paperclip.memory': true, 'paperclip.list': true, 'paperclip.output.fetch': true, 'paperclip.output.preview': true,
+  'paperclip.pauseAll': true, 'paperclip.resumeAll': true, 'paperclip.approval.decide': true, 'paperclip.run.cancel': true, 'paperclip.run': true, 'paperclip.costs': true, 'paperclip.memory': true, 'paperclip.list': true, 'paperclip.output.fetch': true, 'paperclip.file.fetch': true, 'paperclip.file.remove': true, 'paperclip.output.preview': true,
   'paperclip.watch': true, 'paperclip.badge': true, 'paperclip.ledger': true, 'paperclip.ledger.backfill': true, 'paperclip.inbox.dismiss': true, 'paperclip.inbox.dismissed': true, 'paperclip.inbox.restore': true, 'paperclip.interaction.respond': true, 'paperclip.attachment.image': true, 'paperclip.import.restore': true, 'paperclip.import': true, 'paperclip.task.start': true, 'paperclip.dashboard': true, 'paperclip.import.plan': true,
 } as const satisfies Record<keyof PaperclipCommands, true>;
 

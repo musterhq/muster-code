@@ -1,23 +1,13 @@
 import {constants,promises as fs} from 'node:fs';
 import {inflateRawSync} from 'node:zlib';
 import {createHash} from 'node:crypto';
+import {spawn} from 'node:child_process';
+import {existsSync} from 'node:fs';
+import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
 import {resolveInside} from './paths.ts';
-import {formatPreviewCell} from './workbook-format.ts';
-import type {WorkbookCellType,WorkbookPreview} from '../shared/protocol.ts';
-
-function cellType(value:unknown):WorkbookCellType {
-  if(value instanceof Date)return 'date';
-  if(typeof value==='number')return 'number';
-  if(typeof value==='boolean')return 'boolean';
-  if(value && typeof value==='object') {
-    const item=value as Record<string,unknown>;
-    if(typeof item.error==='string')return 'error';
-    if('formula' in item || 'sharedFormula' in item)return cellType(item.result);
-    if('hyperlink' in item)return 'text';
-    if('richText' in item)return 'text';
-  }
-  return 'text';
-}
+import {unpackedPath} from './unpacked-path.ts';
+import type {WorkbookPreview} from '../shared/protocol.ts';
 
 /** Preflight central-directory sizes before allowing the XLSX parser to inflate. */
 export function checkWorkbookZip(data:Buffer):void {
@@ -52,29 +42,51 @@ export async function readWorkbook(root:string,rel:string):Promise<WorkbookPrevi
     bytes=Buffer.alloc(stat.size);let offset=0;
     while(offset<bytes.length){const {bytesRead}=await handle.read(bytes,offset,bytes.length-offset,offset);if(!bytesRead)throw new Error('Workbook changed during read.');offset+=bytesRead;}
   } finally {await handle.close();}
+  return readWorkbookBytes(bytes);
+}
+
+/** Memory and time one workbook may take. A few kilobytes of xlsx can describe billions of cells (a merged range, a column range, a named range). */
+export const WORKBOOK_LIMITS={heapMb:384,timeoutMs:20_000,running:2,waiting:20};
+const TOO_MUCH='This workbook is too large or too unusual to preview. Download it to open it.';
+let running=0;
+const waiting:(()=>void)[]=[];
+
+/** The bundled reader: beside the app's runtime, or in the server's `runtime` folder. Its source in development and tests. */
+function readerScript():string {
+  if(typeof __dirname!=='string')return fileURLToPath(new URL('./workbook-reader-cli.ts',import.meta.url));
+  const beside=unpackedPath(join(__dirname,'workbook-reader.cjs'));
+  return existsSync(beside) ? beside : join(__dirname,'runtime','workbook-reader.cjs');
+}
+function parseApart(bytes:Buffer):Promise<Omit<WorkbookPreview,'revision'>> {
+  return new Promise((resolve,reject)=>{
+    // Electron runs as plain Node here. The reader needs nothing from this process, so it is given none of its environment.
+    const child=spawn(process.execPath,[`--max-old-space-size=${WORKBOOK_LIMITS.heapMb}`,'--disable-warning=ExperimentalWarning',readerScript()],{stdio:['pipe','pipe','ignore'],windowsHide:true,
+      env:{ELECTRON_RUN_AS_NODE:'1',...(process.env.SystemRoot?{SystemRoot:process.env.SystemRoot}:{})}});
+    const out:Buffer[]=[];let size=0;
+    const timer=setTimeout(()=>child.kill('SIGKILL'),WORKBOOK_LIMITS.timeoutMs);
+    child.stdout.on('data',(chunk:Buffer)=>{size+=chunk.length;if(size>64*1024*1024)child.kill('SIGKILL');else out.push(chunk);});
+    child.stdin.on('error',()=>undefined); // The reader may stop before it has read everything; 'close' reports it.
+    child.on('error',error=>{clearTimeout(timer);reject(error);});
+    child.on('close',code=>{
+      clearTimeout(timer);
+      if(code!==0){reject(new Error(TOO_MUCH));return;}
+      try {
+        const answer=JSON.parse(Buffer.concat(out).toString('utf8')) as {workbook?:Omit<WorkbookPreview,'revision'>;error?:string};
+        if(answer.workbook)resolve(answer.workbook);else reject(new Error(answer.error || TOO_MUCH));
+      } catch {reject(new Error(TOO_MUCH));}
+    });
+    child.stdin.end(bytes);
+  });
+}
+
+/** Parses a workbook in its own short-lived process, a few at a time: a hostile or broken file ends that process and nothing else. */
+export async function readWorkbookBytes(bytes:Buffer):Promise<WorkbookPreview> {
+  if(bytes.length>8*1024*1024)throw new Error('Workbook preview supports files up to 8 MiB.');
   checkWorkbookZip(bytes);
-  const {default:ExcelJS}=await import('exceljs');
-  const book=new ExcelJS.Workbook();
-  await book.xlsx.load(bytes as never,{ignoreNodes:['drawing','picture','extLst','conditionalFormatting','dataValidations']});
-  const sheets:WorkbookPreview['sheets']=[];
-  let remaining=20000,characters=0;
-  for(const sheet of book.worksheets.slice(0,20)) {
-    const rows:string[][]=[],types:WorkbookCellType[][]=[],formulas:Record<string,string>={};
-    const columnCount=Math.min(sheet.columnCount,100),rowCount=Math.min(sheet.rowCount,2000);
-    for(let r=1;r<=rowCount && remaining>=columnCount;r++) {
-      const row:string[]=[],typeRow:WorkbookCellType[]=[];
-      for(let c=1;c<=columnCount;c++) {
-        const cell=sheet.getCell(r,c);remaining--;
-        // ExcelJS resolves non-master merged cells to their master; preview them once.
-        const value=(cell.isMerged && cell.master!==cell ? '' : formatPreviewCell(cell,Boolean(book.properties.date1904))).slice(0,4000);characters+=value.length;
-        if(characters>2_000_000)throw new Error('Workbook text exceeds preview budget.');
-        row.push(value);typeRow.push(cellType(cell.value));
-        if(cell.formula)formulas[cell.address]=cell.formula.slice(0,4000);
-      }
-      rows.push(row);types.push(typeRow);
-    }
-    sheets.push({name:sheet.name,rows,types,formulas,limited:sheet.rowCount>rows.length || sheet.columnCount>100});
-    if(remaining<=0)break;
-  }
-  return {revision:createHash('sha256').update(bytes).digest('hex'),sheets,limited:sheets.length<book.worksheets.length || sheets.some(s=>s.limited)};
+  if(running>=WORKBOOK_LIMITS.running) {
+    if(waiting.length>=WORKBOOK_LIMITS.waiting)throw new Error('Too many workbooks are being opened. Try again in a moment.');
+    await new Promise<void>(next=>waiting.push(next)); // The one that finished hands over its place.
+  } else running++;
+  try {return {revision:createHash('sha256').update(bytes).digest('hex'),...await parseApart(bytes)};}
+  finally {const next=waiting.shift();if(next)next();else running--;}
 }

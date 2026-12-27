@@ -16,13 +16,14 @@ third-party work, each under its own license:
 | T3 Code (device streaming and device-model conversion approach) | `packages/agent-app/src/main/devices`, `packages/agent-app/src/renderer/devices` | MIT, Copyright (c) 2026 T3 Tools Inc. |
 | Expo Device Hub (with serve-sim and serve-emu), scrcpy-server | installed on the user's computer at runtime by Devices, not bundled | MIT; Apache-2.0 |
 | Code-OSS (Visual Studio Code open source) | Muster Code builds assembled by `scripts/assemble.sh` | MIT, Copyright (c) Microsoft Corporation |
+| Microsoft Agensh (receipt journal, recovery order, monotonic retry backoff and cursor-based history reads in the worker; evidence checks in the task verifier). Adapted from `core/mini-router/src/delivery_receipts.ts`, `state.ts`, `dispatcher.ts` and `core/board-service/verifier.py` at microsoft/Agensh `b1b4a11e67d5dae759240b56c2babbbbf1344f73`; written in TypeScript against this server, not copied. Not every Agensh subsystem is present (no mini-router channels, no board service). | `packages/server/src/worker/`, `packages/agent-app/src/runtime/task-evidence.ts` | MIT, Copyright (c) Microsoft Corporation (text in `packages/agent-app/licenses/microsoft-agensh-MIT.txt`) |
 | npm packages bundled into Muster Agent | `dist/renderer/THIRD-PARTY-LICENSES.txt` | per package (MIT, ISC, Apache-2.0, BSD, Zlib, Unlicense, EPL-2.0, MPL-2.0 OR Apache-2.0) |
 
 Details, attribution and full license texts:
 
 - [`packages/agent-app/THIRD-PARTY-NOTICES.md`](packages/agent-app/THIRD-PARTY-NOTICES.md)
 - [`packages/agent-app/licenses/`](packages/agent-app/licenses/): `muster-core-MIT.txt`, `qm-MIT.txt`,
-  `t3code-MIT.txt`, and the generated `THIRD-PARTY-LICENSES.txt` covering every bundled npm package
+  `t3code-MIT.txt`, `microsoft-agensh-MIT.txt`, and the generated `THIRD-PARTY-LICENSES.txt` covering every bundled npm package
   (regenerate with `scripts/dependency-report.mjs`). The same file ships inside the app under
   Help > Third-Party Notices.
 

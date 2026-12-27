@@ -152,7 +152,7 @@ await show(<InboxOptions columns={cols} onColumns={n=>{cols=n;}} tidy={tidy} onT
 await setValue(field('Clear finished items after'),'7');assert.equal(tidy.dismissDoneAfterDays,7);assert.match(text(),/never tidied/);
 // G28/G27/G29: the server pages with a fake bridge.
 const sv:any={invoke:async(command:string,input:any)=>{calls.push({command,input});switch(command){
-  case 'server.projects.mine':return [{id:'p',name:'Support',role:'owner',canManage:true,members:[{userId:'u1',username:'olivia',displayName:'Olivia',role:'owner',status:'active'},{userId:'u2',username:'pat',displayName:'Pat',role:'editor',status:'active'}],invites:[{id:'i1',role:'member',projectRole:'editor',expiresAt:new Date(Date.now()+86_400_000).toISOString(),status:'pending'}]}];
+  case 'server.projects.mine':return [{id:'p',name:'Support',role:'owner',canManage:true,permissions:{invite:true},members:[{userId:'u1',username:'olivia',displayName:'Olivia',role:'owner',status:'active'},{userId:'u2',username:'pat',displayName:'Pat',role:'editor',status:'active'}],invites:[{id:'i1',role:'member',projectRole:'editor',expiresAt:new Date(Date.now()+86_400_000).toISOString(),status:'pending'}]}];
   case 'server.invites.create':return {url:'https://muster.example.com/invite/mi_abc',invite:{}};
   case 'server.agents.list':return {invites:[],agents:[{id:'ag1',agentName:'Remote QA',projectName:'Support',status:'active',lastUsedAt:ago(60_000),lastIp:'10.0.0.5',expiresAt:null}]};
   case 'server.agents.invite':return {command:'muster-server agent join https://muster.example.com --invite mai_xyz',invite:{expiresAt:new Date(Date.now()+86_400_000).toISOString()}};

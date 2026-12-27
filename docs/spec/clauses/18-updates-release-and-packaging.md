@@ -19,6 +19,11 @@ Boundaries:
 | [MUS-SPEC-18-89A](18-updates-release-and-packaging.md#mus-spec-18-89a) | No package in the dependency report has the license UNKNOWN, and the license bundle records buffers as MIT with its source and the MIT terms. | [`no bundled dependency has an unknown license`](../../../packages/agent-app/tests/dependency-discipline.test.ts) |
 | [MUS-SPEC-18-561A](18-updates-release-and-packaging.md#mus-spec-18-561a) | After a failed first read a 15-second retry is scheduled, and when it runs the update status appears. | [`the update status is read again after a failed first read`](../../../packages/agent-app/tests/update-status-retry-dom.tsx) |
 | [MUS-SPEC-18-899A](18-updates-release-and-packaging.md#mus-spec-18-899a) | Each new packaged profile counts once through updates and retries. | [`new profiles count once through retries and updates`](../../../packages/agent-app/tests/first-launch.test.cjs) |
+| [MUS-SPEC-18-1287A](18-updates-release-and-packaging.md#mus-spec-18-1287a) | Simulated: a newer release signed by the same publisher is verified, swapped in and reopened, with nothing left behind. | [`Simulated signed update: a newer release signed by the same publisher is verified, swapped in and the app is opened again, with nothing left behind`](../../../packages/agent-app/tests/app-updater-signing-sim-1287.test.ts) |
+| [MUS-SPEC-18-1287B](18-updates-release-and-packaging.md#mus-spec-18-1287b) | Simulated: another publisher, a broken signature, a wrong checksum, another app or a wrong version is refused and the installed app is untouched. | [`Simulated signed update: a release signed by another publisher, with a broken signature, a wrong checksum, another app or a wrong version is refused and the installed app is untouched`](../../../packages/agent-app/tests/app-updater-signing-sim-1287.test.ts) |
+| [MUS-SPEC-18-1287C](18-updates-release-and-packaging.md#mus-spec-18-1287c) | Simulated: an older or equal release is not offered, and an ad-hoc signed copy cannot verify updates. | [`Simulated signed update: an older or equal release is not offered, and a copy that is not properly signed cannot verify updates at all`](../../../packages/agent-app/tests/app-updater-signing-sim-1287.test.ts) |
+| [MUS-SPEC-18-1287D](18-updates-release-and-packaging.md#mus-spec-18-1287d) | Simulated: when the copy into place fails the installed app is unchanged and reopened. | [`Simulated signed update: when the copy into place fails the installed app is left exactly as it was and is opened again`](../../../packages/agent-app/tests/app-updater-signing-sim-1287.test.ts) |
+| [MUS-SPEC-18-1287E](18-updates-release-and-packaging.md#mus-spec-18-1287e) | Simulated, KNOWN GAP pinned: a signed release that does not start is installed and nothing rolls it back. | [`Simulated signed update, KNOWN GAP pinned: a correctly signed release that does not start is installed and nothing rolls it back`](../../../packages/agent-app/tests/app-updater-signing-sim-1287.test.ts) |
 
 ### Updates wait for running work
 
@@ -80,3 +85,62 @@ Boundaries:
 - Environment: Local test harness with controlled inputs.
 - Known gaps: Live accounts and packaged releases require separate testing.
 - Evidence: UNVERIFIED
+
+### Simulated signed update (no Developer ID, no real release feed)
+
+These cases run the real updater with a real `codesign` and a throwaway self-signed publisher in a temporary keychain, against a local server that stands in for GitHub. They are SIMULATED: nothing is a Developer ID, notarized or stapled, and the feed is not a real release.
+
+<a id="mus-spec-18-1287a"></a>
+#### MUS-SPEC-18-1287A: Simulated signed update: a newer release signed by the same publisher is verified, swapped in and the app is opened again, with nothing left behind
+
+- Precondition: Simulated. An installed `Muster Agent.app` 1.0.0 signed by the test publisher A with a certificate requirement, and a local release feed with a 2.0.0 zip signed by A and its SHA256SUMS.
+- Action: Check for updates, install, and let the install script run after the old process has gone.
+- Expected result: The check ends `ready` and nothing moves yet. Install asks Muster to quit once, the bundle is replaced by 2.0.0, which verifies and runs, is still signed by the same publisher, no `.new` or `.previous` copy remains, the staging copy is cleaned up and the app is opened again at the same path.
+- Test: `packages/agent-app/tests/app-updater-signing-sim-1287.test.ts::Simulated signed update: a newer release signed by the same publisher is verified, swapped in and the app is opened again, with nothing left behind`
+- Environment: macOS with `codesign`, `security`, `ditto` and openssl, and `MUSTER_TEST_UPDATE_SIGNING=1` (`scripts/sim/run-update-signing-tests.sh`). Skipped elsewhere and by default.
+- Known gaps: Simulated. Developer ID signing, notarization, stapling, Gatekeeper and quarantine, a real GitHub release and the relaunch through LaunchServices (`open`) are not exercised; the relaunch is a stand-in script. Windows and Linux installs are covered only by the file-based cases in `app-updater-e2e.test.ts`.
+- Evidence: local; MUSTER_TEST_UPDATE_SIGNING=1 node --experimental-transform-types --test --test-concurrency=1 tests/app-updater-signing-sim-1287.test.ts (simulated: macOS 27.2, real codesign, throwaway self-signed publisher keychain, local feed); exit 0; 5 passed, 0 failed, 0 skipped; commit 13b42ed5c4d664e4a9e00f6714357b122a24a8ac
+
+<a id="mus-spec-18-1287b"></a>
+#### MUS-SPEC-18-1287B: Simulated signed update: a release signed by another publisher, with a broken signature, a wrong checksum, another app or a wrong version is refused and the installed app is untouched
+
+- Precondition: Simulated, as 18-1287A, with one bad release at a time: signed by another publisher B; changed after signing; a zip that does not match SHA256SUMS; another bundle id; a bundle whose own version differs from the release's.
+- Action: Check for updates, then ask to install.
+- Expected result: Each ends in an error naming the reason (not the same publisher, signature invalid, checksum mismatch, different app, version mismatch). Installing does nothing, Muster is never asked to quit, the installed app is still 1.0.0, still verifies, nothing is left beside it or in staging and the install script never ran.
+- Test: `packages/agent-app/tests/app-updater-signing-sim-1287.test.ts::Simulated signed update: a release signed by another publisher, with a broken signature, a wrong checksum, another app or a wrong version is refused and the installed app is untouched`
+- Environment: As 18-1287A.
+- Known gaps: Simulated. The trust anchor is a certificate hash in the running app's own requirement; what a real Developer ID team identifier and revocation would add is not tested. SHA256SUMS comes from the same feed as the zip, so it detects corruption, not a compromised feed; the code signature is what binds the publisher.
+- Evidence: local; MUSTER_TEST_UPDATE_SIGNING=1 node --experimental-transform-types --test --test-concurrency=1 tests/app-updater-signing-sim-1287.test.ts (simulated: macOS 27.2, real codesign, throwaway self-signed publisher keychain, local feed); exit 0; 5 passed, 0 failed, 0 skipped; commit 13b42ed5c4d664e4a9e00f6714357b122a24a8ac
+
+<a id="mus-spec-18-1287c"></a>
+#### MUS-SPEC-18-1287C: Simulated signed update: an older or equal release is not offered, and a copy that is not properly signed cannot verify updates at all
+
+- Precondition: Simulated. A feed with 0.9.0 and 1.0.0 against an installed 1.0.0; and an installed copy that is only ad-hoc signed, with a good 2.0.0 signed by A.
+- Action: Check for updates in each.
+- Expected result: The first reports up to date and changes nothing. The second ends in an error that this copy is not signed so it cannot verify updates, and its app is untouched.
+- Test: `packages/agent-app/tests/app-updater-signing-sim-1287.test.ts::Simulated signed update: an older or equal release is not offered, and a copy that is not properly signed cannot verify updates at all`
+- Environment: As 18-1287A.
+- Known gaps: Simulated. A developer build can therefore never take a signed update; that is the designed behaviour.
+- Evidence: local; MUSTER_TEST_UPDATE_SIGNING=1 node --experimental-transform-types --test --test-concurrency=1 tests/app-updater-signing-sim-1287.test.ts (simulated: macOS 27.2, real codesign, throwaway self-signed publisher keychain, local feed); exit 0; 5 passed, 0 failed, 0 skipped; commit 13b42ed5c4d664e4a9e00f6714357b122a24a8ac
+
+<a id="mus-spec-18-1287d"></a>
+#### MUS-SPEC-18-1287D: Simulated signed update: when the copy into place fails the installed app is left exactly as it was and is opened again
+
+- Precondition: Simulated. A verified 2.0.0 is staged and ready; its contents then become unreadable.
+- Action: Install and let the install script run.
+- Expected result: The script's copy fails, the installed 1.0.0 is unchanged and still verifies, no `.new` or `.previous` copy is left, and the old app is opened again.
+- Test: `packages/agent-app/tests/app-updater-signing-sim-1287.test.ts::Simulated signed update: when the copy into place fails the installed app is left exactly as it was and is opened again`
+- Environment: As 18-1287A.
+- Known gaps: Simulated. Only the copy step failing is exercised; a failure of the second rename (which the script also undoes) is not forced, and a power loss between the two renames is not tested.
+- Evidence: local; MUSTER_TEST_UPDATE_SIGNING=1 node --experimental-transform-types --test --test-concurrency=1 tests/app-updater-signing-sim-1287.test.ts (simulated: macOS 27.2, real codesign, throwaway self-signed publisher keychain, local feed); exit 0; 5 passed, 0 failed, 0 skipped; commit 13b42ed5c4d664e4a9e00f6714357b122a24a8ac
+
+<a id="mus-spec-18-1287e"></a>
+#### MUS-SPEC-18-1287E: Simulated signed update, KNOWN GAP pinned: a correctly signed release that does not start is installed and nothing rolls it back
+
+- Precondition: Simulated. A 2.0.0 signed by A and matching its checksum whose program exits with an error when started.
+- Action: Check, install, wait for the relaunch.
+- Expected result: This pins today's behaviour, which is a gap: the update is accepted, installed and kept, the previous version is deleted as soon as the swap succeeds, and no start-up health check or automatic rollback exists. When rollback is built, this case must change to expect 1.0.0 back.
+- Test: `packages/agent-app/tests/app-updater-signing-sim-1287.test.ts::Simulated signed update, KNOWN GAP pinned: a correctly signed release that does not start is installed and nothing rolls it back`
+- Environment: As 18-1287A.
+- Known gaps: The update-and-rollback release gate stays open: the updater has no health check and no rollback to a bad release, and its only recovery is the swap-failure restore in 18-1287D. Rollback would also need the previous bundle kept until the new one has started and reported healthy.
+- Evidence: local; MUSTER_TEST_UPDATE_SIGNING=1 node --experimental-transform-types --test --test-concurrency=1 tests/app-updater-signing-sim-1287.test.ts (simulated: macOS 27.2, real codesign, throwaway self-signed publisher keychain, local feed); exit 0; 5 passed, 0 failed, 0 skipped; commit 13b42ed5c4d664e4a9e00f6714357b122a24a8ac

@@ -99,9 +99,9 @@ export function PdfFile({document,onLocation}:{document:DocumentPreview;onLocati
   },[document.revision]);
   useEffect(()=>{
     const el=surface.current;if(!el || typeof ResizeObserver!=='function')return;
-    // A pane drag settles before pages repaint at the new width.
+    // A pane drag settles before pages repaint at the new width. The measured width is already inside the padding and the scrollbar.
     let timer:ReturnType<typeof setTimeout>|undefined,first=true;
-    const resize=new ResizeObserver(entries=>{const next=Math.max(160,Math.round(entries[0].contentRect.width-48));clearTimeout(timer);timer=setTimeout(()=>setWidth(next),first?0:90);first=false;});
+    const resize=new ResizeObserver(entries=>{const next=Math.max(160,Math.round(entries[0].contentRect.width));clearTimeout(timer);timer=setTimeout(()=>setWidth(next),first?0:90);first=false;});
     resize.observe(el);return()=>{clearTimeout(timer);resize.disconnect();};
   },[]);
   // Only pages near the viewport paint; without IntersectionObserver the first two do.

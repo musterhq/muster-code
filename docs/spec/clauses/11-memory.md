@@ -23,6 +23,28 @@ Boundaries:
 | [MUS-SPEC-11-467C](11-memory.md#mus-spec-11-467c) | The default recall wait is 4,000 ms instead of 1,800 ms. | [`the default recall timeout is raised to about four seconds`](../../../packages/agent-app/tests/memory-run.test.ts) |
 | [MUS-SPEC-11-558A](11-memory.md#mus-spec-11-558a) | After the first save fails slowly and a later toggle saves, the later choice (After runs) is still selected. | [`a failed memory save does not undo a later toggle that went through`](../../../packages/agent-app/tests/memory-settings-rollback-dom.tsx) |
 | [MUS-SPEC-11-673A](11-memory.md#mus-spec-11-673a) | Repository evidence records the branch as release when a tag shares the name. | [`checkout and memory name the branch when a tag shares its name`](../../../packages/agent-app/tests/branch-tag-same-name.test.ts) |
+| [MUS-SPEC-11-117A](11-memory.md#mus-spec-11-117a) | Only admins set policy. Account overrides are private, survive a lock and cannot bypass it through legacy commands. | [`account memory follows organisation defaults and enforced choices`](../../../packages/server/tests/memory-policy.test.ts) |
+| [MUS-SPEC-11-117B](11-memory.md#mus-spec-11-117b) | Banks and directives are distinct, local saves stay local and disabled turns receive no context. | [`hosted memory separates accounts and suppresses remote and disabled recall`](../../../packages/agent-app/tests/memory-run.test.ts) |
+| [MUS-SPEC-11-117C](11-memory.md#mus-spec-11-117c) | Import assigns a new ID; only the owning scope can edit it. | [`directive import creates a fresh scoped copy and rejects foreign edits`](../../../packages/agent-app/tests/memory-run.test.ts) |
+| [MUS-SPEC-11-117D](11-memory.md#mus-spec-11-117d) | Members choose or inherit an engine. Only admins see policy controls; locking shows the enforced engine and unlocking restores the override. | [`server memory settings respect account overrides and organisation locks`](../../../packages/agent-app/tests/server-memory-settings-dom.tsx) |
+| [MUS-SPEC-11-117E](11-memory.md#mus-spec-11-117e) | Concurrent account requests keep separate memory contexts across awaits. Calls outside a request have no memory access. | [`runtime host carries each memory decision through asynchronous work`](../../../packages/server/tests/memory-policy.test.ts) |
+| [MUS-SPEC-11-1088A](11-memory.md#mus-spec-11-1088a) | hosted workspace memory (#1088) | [`workspace memory follows live grants and private scopes`](../../../packages/server/tests/memory-policy.test.ts) |
+| [MUS-SPEC-11-1088B](11-memory.md#mus-spec-11-1088b) | hosted engine failure (#1088) | [`hosted recall checks live access and isolates failed connections`](../../../packages/agent-app/tests/memory-run.test.ts) |
+| [MUS-SPEC-11-1088C](11-memory.md#mus-spec-11-1088c) | workspace settings (#1088) | [`workspace controls follow server grants`](../../../packages/agent-app/tests/server-memory-settings-dom.tsx) |
+| [MUS-SPEC-11-1261A](11-memory.md#mus-spec-11-1261a) | hosted memory against a real Hindsight engine | [`hosted memory against a real Hindsight: retain, recall, per-person privacy, organisation default and workspace override`](../../../packages/server/tests/hindsight-live.test.ts) |
+| [MUS-SPEC-11-1261B](11-memory.md#mus-spec-11-1261b) | a person with no saved memory is not a failed engine | [`recall on a bank nobody has written to is an empty memory, not a failed connection`](../../../packages/agent-app/tests/hindsight-service.test.ts) |
+| [MUS-SPEC-11-1088D](11-memory.md#mus-spec-11-1088d) | explicit workspace publication (#1088) | [`only explicitly published workspace text crosses actors`](../../../packages/agent-app/tests/memory-run.test.ts) |
+| [MUS-SPEC-11-1225A](11-memory.md#mus-spec-11-1225a) | private memory is never reachable by another person or an administrator (handoff 1222) | [`one person's private memory is never recalled, reflected, browsed or contributed to a run for another person or an administrator`](../../../packages/agent-app/tests/memory-privacy.test.ts) |
+| [MUS-SPEC-11-1225B](11-memory.md#mus-spec-11-1225b) | work with no signed-in person has no memory, and a hosted person's notes never fall back to a shared home folder (handoff 1222) | [`work with no signed-in person (scheduled, background, watch) has no memory access at all`](../../../packages/agent-app/tests/memory-privacy.test.ts) |
+| [MUS-SPEC-11-1225C](11-memory.md#mus-spec-11-1225c) | a failing engine never moves private memory to another scope, engine or the workspace bank (handoff 1222) | [`a failing or unreachable engine never moves a private write or recall to another scope, engine or the workspace bank`](../../../packages/agent-app/tests/memory-privacy.test.ts) |
+| [MUS-SPEC-11-1225D](11-memory.md#mus-spec-11-1225d) | revoked access stops an in-flight answer from reaching the caller (handoff 1222) | [`access revoked while an engine call is in flight stops the answer from reaching the caller`](../../../packages/agent-app/tests/memory-privacy.test.ts) |
+| [MUS-SPEC-11-1225E](11-memory.md#mus-spec-11-1225e) | a published workspace note is withdrawn by its publisher only (handoff 1222) | [`a published workspace note can be withdrawn by the person who published it and by nobody else`](../../../packages/agent-app/tests/memory-privacy.test.ts) |
+| [MUS-SPEC-11-1225F](11-memory.md#mus-spec-11-1225f) | publication and withdrawal are audited without the note text (handoff 1222) | [`publishing and withdrawing workspace memory is audited without the memory text`](../../../packages/server/tests/memory-policy.test.ts) |
+| [MUS-SPEC-11-1225G](11-memory.md#mus-spec-11-1225g) | desktop-only memory stores stay closed to hosted people; accounts differ by tenant, project and person; limits only narrow (handoff 1222) | [`desktop-only memory stores stay closed to hosted people and each person, project and tenant has its own account`](../../../packages/server/tests/memory-policy.test.ts) |
+| [MUS-SPEC-11-1292A](11-memory.md#mus-spec-11-1292a) | The real-engine Hindsight live suite passes against a fake engine over HTTP and fails against a leaky one, which proves the harness and the privacy checks (simulated Hindsight). | [`SIMULATED Hindsight: the real-engine live suite (retain, recall, per-person privacy, organisation default, workspace override, revocation, secrets) passes against the fake engine over HTTP, which proves the harness and the suite are wired and the suite fails on a leak`](../../../packages/server/tests/hindsight-fake-1292.test.ts) |
+| [MUS-SPEC-11-1292B](11-memory.md#mus-spec-11-1292b) | Reflect answers each person from their own bank only, the engine prompt and model never contain another person's note, and a removed member is refused (simulated Hindsight). | [`SIMULATED Hindsight: reflect answers each person from their own bank only; the prompt the engine builds and the model it asks never contain another person's note, and a member removed from the workspace is refused`](../../../packages/server/tests/hindsight-fake-1292.test.ts) |
+| [MUS-SPEC-11-1292C](11-memory.md#mus-spec-11-1292c) | The organisation default and the workspace override decide before any request leaves; local-only and locked-off settings reach neither retain, recall nor reflect, and a person cannot widen them (simulated Hindsight). | [`SIMULATED Hindsight: the organisation default and the workspace override decide before any request leaves; a local-only workspace and a locked-off organisation reach neither retain, recall nor reflect, and a person cannot widen what the workspace narrowed`](../../../packages/server/tests/hindsight-fake-1292.test.ts) |
+| [MUS-SPEC-11-1292D](11-memory.md#mus-spec-11-1292d) | Secrets are scrubbed before retain, an engine without a language model reports reflect as unavailable without leaking, and an outage never turns a refusal into an answer (simulated Hindsight). | [`SIMULATED Hindsight: secrets are scrubbed before retain, an engine without a language model reports reflect as unavailable without leaking, and an engine outage never turns a refusal into an answer`](../../../packages/server/tests/hindsight-fake-1292.test.ts) |
 
 ### Memory suggestions (#471)
 
@@ -117,3 +139,245 @@ Boundaries:
 - Environment: Node and linkedom with the real renderer and a fixture bridge; responsive navigation uses a window media-query fixture. No desktop app or network.
 - Known gaps: Does not exercise a live provider or imported history database. Visual layout is checked separately in a browser harness.
 - Evidence: UNVERIFIED
+
+<a id="mus-spec-11-117a"></a>
+#### MUS-SPEC-11-117A: account memory follows organisation defaults and enforced choices
+
+- Precondition: Two accounts share a server with no saved memory policy.
+- Action: Set account and organisation choices, force local and off, then unlock.
+- Expected result: Only admins set policy. Account overrides are private, survive a lock and cannot bypass it through legacy commands.
+- Test: `packages/server/tests/memory-policy.test.ts::account memory follows organisation defaults and enforced choices`
+- Environment: Node 24, SQLite and a recording runtime.
+- Known gaps: No browser sign-in.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-11-117b"></a>
+#### MUS-SPEC-11-117B: hosted memory separates accounts and suppresses remote and disabled recall
+
+- Precondition: A shared runtime with a configured Hindsight fixture.
+- Action: Save and recall a directive under distinct accounts, local-only mode and disabled mode.
+- Expected result: Banks and directives are distinct, local saves stay local and disabled turns receive no context.
+- Test: `packages/agent-app/tests/memory-run.test.ts::hosted memory separates accounts and suppresses remote and disabled recall`
+- Environment: Node 24 with a fake Hindsight client.
+- Known gaps: No real Hindsight network calls.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-11-117c"></a>
+#### MUS-SPEC-11-117C: directive import creates a fresh scoped copy and rejects foreign edits
+
+- Precondition: An account-aware memory domain with a personal directive and a folder.
+- Action: Export the directive, import into the folder, edit the copy and try editing it from another scope and account.
+- Expected result: Import assigns a new ID; only the owning scope can edit it.
+- Test: `packages/agent-app/tests/memory-run.test.ts::directive import creates a fresh scoped copy and rejects foreign edits`
+- Environment: Node 24 with a temporary memory store.
+- Known gaps: Domain only; shared server RPC still forbids archive operations.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-11-117d"></a>
+#### MUS-SPEC-11-117D: server memory settings respect account overrides and organisation locks
+
+- Precondition: A hosted Settings screen with an unlocked organisation default.
+- Action: Browse as a member without server configuration controls, pick an engine, reset to the default, then enforce and release a policy as admin.
+- Expected result: Members choose or inherit an engine. Only admins see policy controls; locking shows the enforced engine and unlocking restores the override.
+- Test: `packages/agent-app/tests/server-memory-settings-dom.tsx::server memory settings respect account overrides and organisation locks`
+- Environment: React, linkedom and a server bridge fixture.
+- Known gaps: No live accounts.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-11-117e"></a>
+#### MUS-SPEC-11-117E: runtime host carries each memory decision through asynchronous work
+
+- Precondition: Two accounts dispatch commands through the same runtime host.
+- Action: Interleave async runtime reads with different engine preferences, then call outside dispatch.
+- Expected result: Concurrent account requests keep separate memory contexts across awaits. Calls outside a request have no memory access.
+- Test: `packages/server/tests/memory-policy.test.ts::runtime host carries each memory decision through asynchronous work`
+- Environment: SQLite, real RPC and runtime host with a temporary service fixture.
+- Known gaps: No model or network calls.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-11-1088a"></a>
+#### MUS-SPEC-11-1088A: hosted workspace memory (#1088)
+
+- Precondition: Two people belong to two workspaces using one folder.
+- Action: Switch actors and workspaces, narrow policy, opt out, revoke access and restart.
+- Expected result: Persistent private banks separate tenant, workspace and actor. Only admins set organisation policy. Workspace owners can restrict but cannot override a lock. Direct calls and deferred work recheck scope. Only explicitly published, safe text is shared.
+- Test: `packages/server/tests/memory-policy.test.ts::workspace memory follows live grants and private scopes`
+- Environment: Temporary SQLite and RPC.
+- Known gaps: No live enterprise deployment.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-11-1088b"></a>
+#### MUS-SPEC-11-1088B: hosted engine failure (#1088)
+
+- Precondition: An account uses a configured remote memory service.
+- Action: Change connection after a failed request and restart.
+- Expected result: Never forward an old key or expose service errors. Revoked work cannot contribute context.
+- Test: `packages/agent-app/tests/memory-run.test.ts::hosted recall checks live access and isolates failed connections`
+- Environment: Local HTTP fixture, no live account.
+- Known gaps: No live enterprise deployment.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-11-1088c"></a>
+#### MUS-SPEC-11-1088C: workspace settings (#1088)
+
+- Precondition: Different signed-in members have different levels of access.
+- Action: Open hosted memory as employee and lead.
+- Expected result: Show effective private memory and only permitted workspace choices.
+- Test: `packages/agent-app/tests/server-memory-settings-dom.tsx::workspace controls follow server grants`
+- Environment: Isolated renderer with test accounts.
+- Known gaps: No live enterprise deployment.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-11-1088d"></a>
+#### MUS-SPEC-11-1088D: explicit workspace publication (#1088)
+
+- Precondition: Two accounts have access to one project.
+- Action: Publish selected notes and read them as a different project member.
+- Expected result: Private notes stay private. Only sanitized, deliberately published text is shared.
+- Test: `packages/agent-app/tests/memory-run.test.ts::only explicitly published workspace text crosses actors`
+- Environment: Temporary SQLite profiles.
+- Known gaps: No live enterprise deployment.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-11-1225a"></a>
+#### MUS-SPEC-11-1225A: private memory is never reachable by another person or an administrator
+
+- Precondition: Hosted memory domain with three signed-in people (Alice, Bob, an administrator) in one project, a fake in-process Hindsight engine that keeps one store per bank and logs which bank each call touched. Alice has saved a Personal note and a folder note.
+- Action: As Bob and as the administrator: browse, recall, reflect, list, and build the memory context for a run. Then read which banks the engine was asked about.
+- Expected result: Alice gets her own notes. Neither Bob nor the administrator sees any of her text from any of those paths, and the engine is only ever asked about banks derived from the caller's own account.
+- Test: `packages/agent-app/tests/memory-privacy.test.ts::one person's private memory is never recalled, reflected, browsed or contributed to a run for another person or an administrator`
+- Environment: Node test runner; fake engine, temp SQLite database; no network, no real account.
+- Known gaps: The fake engine is a model of Hindsight, not Hindsight. Reflection and consolidation inside a real engine are not exercised. A real Hindsight deployment is not covered (needs approval).
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-11-1225b"></a>
+#### MUS-SPEC-11-1225B: work with no signed-in person has no memory, and a hosted person's notes never fall back to a shared home folder
+
+- Precondition: The real agent service built with a per-request memory scope (the hosted shape), the built memory core, a scratch HOME. Alice saved a note.
+- Action: Read it as Bob and as an administrator. Then run every memory command with no signed-in person (what a scheduled run, a connector wake-up or a background task has). Then read as Alice again and look for a `.muster` folder in the scratch HOME.
+- Expected result: Bob and the administrator see nothing of Alice's. Every memory command refuses with "disabled" when nobody is signed in. Alice still has her note. Nothing was written to the server account's home folder.
+- Test: `packages/agent-app/tests/memory-privacy.test.ts::work with no signed-in person (scheduled, background, watch) has no memory access at all`
+- Environment: Node test runner; needs the built memory core (`dist/runtime/core-memory.cjs`, override with MUSTER_CORE_MEMORY_DIR) and skips when it is missing. HOME is a temp folder.
+- Known gaps: Depends on a built bundle. Red before this change: the per-person folder did not exist, so the memory core silently used the server account's home folder, one store for every person. A real Hindsight deployment is not covered (needs approval).
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-11-1225c"></a>
+#### MUS-SPEC-11-1225C: a failing engine never moves private memory to another scope, engine or the workspace bank
+
+- Precondition: A person whose engine is Hindsight, a fake engine that fails every call, a second person in the same project.
+- Action: Save a note, then browse as the second person, then build the memory context as the first. Then set the workspace limit to local, and to off, and repeat.
+- Expected result: The write is tried once, against the person's own bank only, reports that it was kept in local memory, and lands in no bank and not in the workspace bank. The second person sees nothing. Recall asks only the person's own banks. Local and off make no engine call.
+- Test: `packages/agent-app/tests/memory-privacy.test.ts::a failing or unreachable engine never moves a private write or recall to another scope, engine or the workspace bank`
+- Environment: Node test runner; fake engine; no network.
+- Known gaps: Fail-closed is shown for one failure mode (the call throws). Timeouts and partial writes in a real engine are not. A real Hindsight deployment is not covered (needs approval).
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-11-1225d"></a>
+#### MUS-SPEC-11-1225D: revoked access stops an in-flight answer from reaching the caller
+
+- Precondition: A person with a live grant; a fake engine that revokes the grant while it is answering.
+- Action: Call browse (with a query), recall and reflect, then build the memory context for a run.
+- Expected result: Each call is refused, or returns nothing of the person's notes, and the run gets no sources.
+- Test: `packages/agent-app/tests/memory-privacy.test.ts::access revoked while an engine call is in flight stops the answer from reaching the caller`
+- Environment: Node test runner; fake engine; no network.
+- Known gaps: Red before this change: recall, reflect and browse returned the engine's answer after the grant had gone. The window is one await long, not zero: a revoke after the final check still lets that one answer out. A real Hindsight deployment is not covered (needs approval).
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-11-1225e"></a>
+#### MUS-SPEC-11-1225E: a published workspace note is withdrawn by its publisher only
+
+- Precondition: A hosted project with two people. Alice has a private note and publishes one note to the workspace.
+- Action: As Bob read the workspace notes, try to withdraw Alice's note, then as Alice withdraw it, withdraw it again, and withdraw an unknown id.
+- Expected result: Bob sees the note and cannot withdraw it. Alice's withdrawal removes it for Bob at once, a second withdrawal and an unknown id are refused, and Alice's private note is untouched.
+- Test: `packages/agent-app/tests/memory-privacy.test.ts::a published workspace note can be withdrawn by the person who published it and by nobody else`
+- Environment: Node test runner; temp SQLite database.
+- Known gaps: Notes published before withdrawal existed carry no publisher and cannot be withdrawn through this command; an operator has to remove them. An administrator cannot withdraw another person's note. A real Hindsight deployment is not covered (needs approval).
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-11-1225f"></a>
+#### MUS-SPEC-11-1225F: publication and withdrawal are audited without the note text
+
+- Precondition: The server dispatcher with a runtime that returns a published note.
+- Action: Publish a note whose text contains a distinctive phrase, then withdraw it. Read the audit log.
+- Expected result: Two entries (memory.published, memory.withdrawn) naming the actor, the project and the note id. The phrase is nowhere in the log, and the hash chain verifies.
+- Test: `packages/server/tests/memory-policy.test.ts::publishing and withdrawing workspace memory is audited without the memory text`
+- Environment: Node test runner; in-memory server store; no network.
+- Known gaps: Records the command that succeeded. An administrator removing a note directly from the database leaves no entry. A real Hindsight deployment is not covered (needs approval).
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-11-1225g"></a>
+#### MUS-SPEC-11-1225G: desktop-only memory stores stay closed to hosted people; accounts differ by tenant, project and person; limits only narrow
+
+- Precondition: The server memory policy and dispatcher with two projects and two members.
+- Action: Call every desktop-only memory command under each engine. Derive accounts for different tenant, project and person combinations. Limit one project to local, then switch the organisation off with the lock on.
+- Expected result: Every desktop-only command is refused. Five different tenant, project and person combinations give five accounts, and an administrator's account is not anyone else's. The limit applies to its own project only. The locked organisation switch beats every narrower choice.
+- Test: `packages/server/tests/memory-policy.test.ts::desktop-only memory stores stay closed to hosted people and each person, project and tenant has its own account`
+- Environment: Node test runner; in-memory server store; no network.
+- Known gaps: Pins the derivation and the policy order, not a deployment with many tenants. A real Hindsight deployment is not covered (needs approval).
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-11-1261a"></a>
+#### MUS-SPEC-11-1261A: hosted memory against a real Hindsight engine
+
+- Precondition: A throwaway Hindsight API server (version 1.4.1, no model route, chunks extraction) on a random local port, `HINDSIGHT_LIVE_URL` set to it. A hosted server store with an administrator and two members who share two workspaces over one folder.
+- Action: Through the server dispatcher and the agent runtime's memory domain, with the shipped Hindsight client: save a note as one member and recall it; recall as the other member; save and recall their own note; set the organisation default to Hindsight, restrict one workspace to local, try a personal choice, lift the restriction, lock the organisation off; remove the second member from the workspace.
+- Expected result: The save is confirmed by the real server and the note comes back from the engine as source `hindsight`. The other member gets nothing of it, and the engine holds nothing of it in their bank (a raw query finds the note in the first member's bank). A second workspace for the same person uses another bank. A workspace limited to local never writes to the engine and refuses engine recall, a personal choice cannot widen it, and lifting it brings the earlier note back. A locked off policy refuses reads and writes. A removed member is refused at once. Every bank the run created is deleted.
+- Test: `packages/server/tests/hindsight-live.test.ts::hosted memory against a real Hindsight: retain, recall, per-person privacy, organisation default and workspace override`
+- Environment: Node test runner with `HINDSIGHT_LIVE_URL`; skipped without it. Real Hindsight 1.4.1, local embeddings and reranker; temporary SQLite.
+- Known gaps: Retain uses chunk extraction, so facts are not model-extracted and `reflect`, observations and consolidation are not exercised. One server, no auth key, no restart of the engine mid-run. Not a production deployment.
+- Evidence: local; cd packages/server && HINDSIGHT_LIVE_URL=<throwaway Hindsight 1.4.1> node --experimental-transform-types --test --test-concurrency=1 tests/hindsight-live.test.ts; exit 0; 1 passed, 0 failed, 0 skipped; commit 037ecd8a349ac7ce9d8ca3d0c0b4308e7d2753c4
+
+<a id="mus-spec-11-1261b"></a>
+#### MUS-SPEC-11-1261B: a person with no saved memory is not a failed engine
+
+- Precondition: The engine answers HTTP 404 (bank not found) to a recall, as Hindsight 1.4.1 does for a bank nobody has written to.
+- Action: Recall for a person with nothing saved; then recall against an engine that answers 500.
+- Expected result: The first recall returns no results and the connection reads as verified. The 500 still fails the recall and marks the connection failed.
+- Test: `packages/agent-app/tests/hindsight-service.test.ts::recall on a bank nobody has written to is an empty memory, not a failed connection`
+- Environment: Node test runner; stub client.
+- Known gaps: Only recall treats a missing bank as empty. Reflect on a missing bank still fails.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test tests/hindsight-service.test.ts; exit 0; 11 passed, 0 failed, 0 skipped; commit 037ecd8a349ac7ce9d8ca3d0c0b4308e7d2753c4
+
+<a id="mus-spec-11-1292a"></a>
+#### MUS-SPEC-11-1292A: The real-engine Hindsight live suite passes against a fake engine over HTTP and fails against a leaky one, which proves the harness and the privacy checks (simulated Hindsight)
+
+- Precondition: A local fake Hindsight engine (per-bank retain, recall by word overlap, list, delete, reflect through a fake model); a second "leaky" proxy that maps every bank to one shared bank.
+- Action: Run tests/hindsight-live.test.ts with HINDSIGHT_LIVE_URL pointing at the fake; run it again through the leaky proxy.
+- Expected result: The suite passes with nothing skipped and no unhandled endpoint against the fake, and fails through the leaky proxy.
+- Test: `packages/server/tests/hindsight-fake-1292.test.ts::SIMULATED Hindsight: the real-engine live suite (retain, recall, per-person privacy, organisation default, workspace override, revocation, secrets) passes against the fake engine over HTTP, which proves the harness and the suite are wired and the suite fails on a leak`
+- Environment: Real Muster client and live suite against a loopback fake engine.
+- Known gaps: This does not replace 11-1261A. The fake has no embeddings, no real extraction and no real reflect; a real Hindsight engine run of the same suite is still required.
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/hindsight-fake-1292.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 4 passed, 0 failed, 0 skipped; commit 4f0730345c57ef6710c83c1fdf28488942620a62
+
+<a id="mus-spec-11-1292b"></a>
+#### MUS-SPEC-11-1292B: Reflect answers each person from their own bank only, the engine prompt and model never contain another person's note, and a removed member is refused (simulated Hindsight)
+
+- Precondition: The fake engine and fake model; two people with a private note each in the same workspace, one then removed.
+- Action: Each person reflects on a question that both notes could answer; the removed member reflects again.
+- Expected result: Each answer draws on that person's bank alone, the model route never sees the other person's note, and the removed member is refused with no request reaching the engine.
+- Test: `packages/server/tests/hindsight-fake-1292.test.ts::SIMULATED Hindsight: reflect answers each person from their own bank only; the prompt the engine builds and the model it asks never contain another person's note, and a member removed from the workspace is refused`
+- Environment: Real Muster memory service and server policy against loopback fakes.
+- Known gaps: Retrieval quality is word overlap in the fake; whether a real engine could blend banks was not tested. Reflect is a write-class call in the server policy, so a removed member is told they lack write access.
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/hindsight-fake-1292.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 4 passed, 0 failed, 0 skipped; commit 4f0730345c57ef6710c83c1fdf28488942620a62
+
+<a id="mus-spec-11-1292c"></a>
+#### MUS-SPEC-11-1292C: The organisation default and the workspace override decide before any request leaves; local-only and locked-off settings reach neither retain, recall nor reflect, and a person cannot widen them (simulated Hindsight)
+
+- Precondition: The fake engine with request logging; a local-only workspace, a locked-off organisation and a person's own setting that tries to widen each.
+- Action: Retain, recall and reflect under each setting.
+- Expected result: Every call is refused locally and the engine's request log stays empty; the person's own choice never widens a restriction.
+- Test: `packages/server/tests/hindsight-fake-1292.test.ts::SIMULATED Hindsight: the organisation default and the workspace override decide before any request leaves; a local-only workspace and a locked-off organisation reach neither retain, recall nor reflect, and a person cannot widen what the workspace narrowed`
+- Environment: Real Muster memory policy against a loopback fake engine.
+- Known gaps: The admin screens that set these defaults were not driven here.
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/hindsight-fake-1292.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 4 passed, 0 failed, 0 skipped; commit 4f0730345c57ef6710c83c1fdf28488942620a62
+
+<a id="mus-spec-11-1292d"></a>
+#### MUS-SPEC-11-1292D: Secrets are scrubbed before retain, an engine without a language model reports reflect as unavailable without leaking, and an outage never turns a refusal into an answer (simulated Hindsight)
+
+- Precondition: The fake engine with and without a model route, and with an outage switch.
+- Action: Retain a note holding a token; reflect with no model; reflect during an outage.
+- Expected result: The stored note holds "Bearer [redacted]"; the model-less reflect rejects and nothing is asked of any model; the outage rejects with an error and asks no model.
+- Test: `packages/server/tests/hindsight-fake-1292.test.ts::SIMULATED Hindsight: secrets are scrubbed before retain, an engine without a language model reports reflect as unavailable without leaking, and an engine outage never turns a refusal into an answer`
+- Environment: Real Muster memory service against a loopback fake engine.
+- Known gaps: Real engine error wording and retry behaviour were not observed.
+- Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/hindsight-fake-1292.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 4 passed, 0 failed, 0 skipped; commit 4f0730345c57ef6710c83c1fdf28488942620a62

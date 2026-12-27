@@ -1,3 +1,4 @@
+import {usePastedKeys} from './PastedKeys';
 import {ArrowUp,Brain,Check,ChevronDown,CircleAlert,Cpu,FolderKanban,FolderOpen,Goal as GoalGlyph,Layers,Lightbulb,LoaderCircle,MessageCircle,Mic,PenLine,Plus,Search,SquareTerminal} from 'lucide-react';
 import {Menu} from '@base-ui/react/menu';
 import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
@@ -8,7 +9,7 @@ import {invoke,subscribe} from '../bridge';
 import {resolveTarget,targetOptions,type TargetOption} from '../chatNavigation';
 import {readFileBase64,stageAttachment} from '../composerBridge';
 import {focusComposer} from '../focus';
-import {closeNewChat,getNewChatDraft,setNewChatTarget,setNewChatText,submitNewChat,unusedChatIn,useNewChatDraft} from '../newChatDraft';
+import {closeNewChat,getNewChatDraft,sendToProjectLead,setNewChatTarget,setNewChatText,submitNewChat,unusedChatIn,useNewChatDraft} from '../newChatDraft';
 import {loadPlugins,loadProviders,loadSkills,notifyError,notifySuccess,openAppSettings,openPluginsScreen,selectChat,sendMessage,setComposerDraft,type SendExtras} from '../store';
 import {useStore} from '../useStore';
 import {AttachmentStrip,type ComposerAttachment} from './AttachmentStrip';
@@ -21,6 +22,8 @@ import {accessOptions,FullAccessConfirm} from './FullAccessConfirm';
 import {autoApprovalSupported} from '../../shared/provider-lanes';
 import {attachmentKey,attachmentName,imageBlindModel,imageBlindWarning,chipPayload,chipToken,skillToken,COMPOSER_COMMANDS,EFFORT_LABELS,findTokenRanges,formatBytes,insertToken,MAX_ATTACHMENT_BYTES,MAX_ATTACHMENTS,readFolderAccess,readMentionQuery,readSlashQuery,saveFolderAccess,scoreItem,setFullAccessSkip,skipsFullAccessConfirm,SKILL_RECORDER_PROMPT,type ComposerAccess,type ComposerChip,type ComposerCommandId} from './composerMenus';
 import {ModelPicker} from './ModelPicker';
+import {isWebHost} from '../webHost';
+import {useModelControlsVisible} from '../teamPolicy';
 import {ProviderUsageWarning} from './ProviderUsage';
 import {ProjectPicker} from './ProjectPicker';
 import {openImportConversations} from './ImportConversations';
@@ -30,6 +33,7 @@ import './sidebar-disclosure.css';
 import './new-chat.css';
 import {sendWithCheckoutGuard} from './ParallelRunGuard';
 import {ConnectModelPrompt,useNoProvider} from './SetupGuide';
+import {WelcomeChecklist} from './WelcomeChecklist';
 import {Tip} from './Tooltip';
 import {MenuPopup} from './AppMenu';
 import {firstReadyModel} from '../../shared/domains/settings-protocol';
@@ -117,6 +121,7 @@ export function NewChatScreen():React.ReactElement {
   const [capturePickerOpen,setCapturePickerOpen]=useState(false);
 
   const noProvider=useNoProvider();
+  const modelControls=useModelControlsVisible();
   const [connectAsk,setConnectAsk]=useState(false);
   const busy=draft.busy||starting;
   const canSend=!!draft.text.trim()&&!busy;
@@ -161,6 +166,7 @@ export function NewChatScreen():React.ReactElement {
     return()=>{live=false;};
   },[toolMenu]);
   const projectId=current.target.projectId;
+  const keys=usePastedKeys(folderId??'new',projectId);
   // F9: chat.defaults is exactly what chat.create resolves (Project → user default → built-in); re-asked when the
   // target or the user's default-model setting changes, or once providers load (a gone provider is skipped).
   const userDefaultModel=JSON.stringify(state.settings['general.defaultModel']??null);
@@ -279,7 +285,8 @@ export function NewChatScreen():React.ReactElement {
         else if(command.id==='access')setToolMenu('access');
       }}];
   });
-  const slashRows:MenuRow[]=!slash?[]:buildSlashRows(slash.query,skills,skill=>insertChip(skillChip(skill),{start:slash.start,end:caret}),commandRows);
+  const slashRows:MenuRow[]=!slash?[]:buildSlashRows(slash.query,skills,skill=>insertChip(skillChip(skill),{start:slash.start,end:caret}),commandRows,
+    slash.start===0 ? {commands:providers.find(p=>p.id===createdModel.providerId)?.slashCommands,insert:token=>replaceRange(0,caret,token)} : undefined);
   const mentionRange=mention?{start:mention.start,end:caret}:undefined;
   const mentionRows:MenuRow[]=!mention?[]:buildMentionRows({
     query:mention.query,files:mentionEntries.entries??[],plugins,
@@ -436,7 +443,10 @@ export function NewChatScreen():React.ReactElement {
     setNewChatText('');closeNewChat();
     void selectChat(id);
     // CHAT-06: a second run in a checkout where another chat is working asks first (worktree / queue / run / cancel).
-    await sendWithCheckoutGuard(id,{hasAttachments:attachmentIds.length>0},target=>sendMessage(target,text,extras,target===id?attachmentIds:[]));
+    await sendWithCheckoutGuard(id,{hasAttachments:attachmentIds.length>0},async at=>{
+      const lead=at===id&&!attachmentIds.length&&!extras.skillIds&&!extras.pluginIds?await sendToProjectLead(id,target.projectId,text):null;
+      return lead??sendMessage(at,text,extras,at===id?attachmentIds:[]);
+    });
     reset();
     focusComposer();
   };
@@ -459,15 +469,17 @@ export function NewChatScreen():React.ReactElement {
   return <div className="chat new-chat" data-testid="new-chat">
     <header className="chat-head"><span className="chat-head-title">New chat</span></header>
     <div className="chat-empty chat-empty-timeline new-chat-hero">
-      <SquareTerminal size={40} strokeWidth={1.25} className="new-chat-mark" aria-hidden="true"/>
-      <h2 className="chat-empty-prompt">What should we build{current.kind!=='none'&&<> in <TargetMenu current={current} options={options} variant="title"/></>}?</h2>
+      {isWebHost()?<MessageCircle size={36} strokeWidth={1.45} className="new-chat-mark" aria-hidden="true"/>:<SquareTerminal size={40} strokeWidth={1.25} className="new-chat-mark" aria-hidden="true"/>}
+      <h2 className="chat-empty-prompt">{isWebHost()?'What would you like to work on':'What should we build'}{current.kind!=='none'&&<> in <TargetMenu current={current} options={options} variant="title"/></>}?</h2>
       {/* W6-E: on first run (no chats yet) bring existing Codex / Claude Code sessions in from here, not only from Settings or ⌘K. */}
-      {state.snapshot&&state.snapshot.chats.length===0&&<button type="button" className="new-chat-import" data-testid="new-chat-import" onClick={()=>openImportConversations()}>Import conversations from Codex or Claude Code…</button>}
+      {!isWebHost()&&state.snapshot&&state.snapshot.chats.length===0&&<button type="button" className="new-chat-import" data-testid="new-chat-import" onClick={()=>openImportConversations()}>Import conversations from Codex or Claude Code…</button>}
+      {isWebHost()&&<WelcomeChecklist fallback={current.kind==='none'?<p className="hosted-first-hint">Start a chat here or choose a project in the sidebar to work with your team.</p>:null}/>}
     </div>
     {noProvider&&<ConnectModelPrompt emphasis={connectAsk}/>}
     <div ref={composerRoot} className="composer new-chat-composer" aria-busy={busy}>
       {attachments.length>0&&<div className="composer-attachments"><AttachmentStrip chatId={undefined} items={attachments} onRemove={removeAttachment} onRetry={()=>{}}
         onOpen={item=>{if(!sketches.current.has(item.localId))return false;openSketch(item.localId);return true;}}/></div>}
+      {keys.review}
       <ProviderUsageWarning providerId={createdModel.providerId || undefined}/>
       {attachments.some(item=>item.kind==='image')&&imageBlindModel(providers,createdModel.providerId,createdModel.id)&&<p className="composer-image-warning" role="status" data-testid="image-blind-warning">{imageBlindWarning(imageBlindModel(providers,createdModel.providerId,createdModel.id)!)}</p>}
       <div className={`composer-field${tokenRanges.length?' has-chips':''}`}>
@@ -478,7 +490,7 @@ export function NewChatScreen():React.ReactElement {
           onChange={event=>{setCaret(event.target.selectionStart);setSelection({start:event.target.selectionStart,end:event.target.selectionEnd});setDismissed(null);setNewChatText(event.target.value);}}
           onSelect={event=>{const {selectionStart:start,selectionEnd:end}=event.currentTarget;setCaret(start===end?start:-1);setSelection({start,end});}}
           onScroll={event=>{if(mirror.current)mirror.current.scrollTop=event.currentTarget.scrollTop;}}
-          onKeyDown={onKeyDown}/>
+          onPaste={keys.intercept} onKeyDown={onKeyDown}/>
       </div>
       <input ref={fileInput} type="file" multiple hidden tabIndex={-1} aria-hidden="true" onChange={event=>{addFiles(Array.from(event.target.files??[]));event.target.value='';}}/>
       {(slash||mention)&&<div data-testid="new-chat-popover" className={`composer-popover composer-caret-popover is-${slash?'slash':'mention'}`}>
@@ -492,7 +504,7 @@ export function NewChatScreen():React.ReactElement {
       {projectPickerOpen&&<ProjectPicker projects={projects} currentId={current.target.projectId} moves={true}
         onChoose={project=>chooseProjectTarget(project)} onCreate={()=>{setProjectPickerOpen(false);}} onClose={()=>setProjectPickerOpen(false)}/>}
       {capturePickerOpen&&<CaptureSourcePicker sources={captureSources} onCapture={chooseCapture} onClose={()=>setCapturePickerOpen(false)}/>}
-      {toolMenu==='model'&&<div data-testid="composer-popover" className="composer-popover composer-model-popover" role="dialog" aria-label="Select model">
+      {modelControls&&toolMenu==='model'&&<div data-testid="composer-popover" className="composer-popover composer-model-popover" role="dialog" aria-label="Select model">
         <ModelPicker providers={providers} selected={createdModel.providerId?{providerId:createdModel.providerId,model:createdModel.id}:null} phase={state.providers.phase} error={state.providers.error}
           onSelect={model=>{setChosenModel({providerId:model.providerId,id:model.id});setEffort(null);}}
           onManageHidden={()=>{setToolMenu(null);openAppSettings('models');}}
@@ -521,12 +533,12 @@ export function NewChatScreen():React.ReactElement {
           {planMode&&<span className="composer-plan-chip"><Lightbulb size={12} aria-hidden="true"/>Plan mode</span>}
         </div>
         <div className="composer-toolbar-right">
-          <div className="composer-model-picker">
+          {modelControls&&<div className="composer-model-picker">
             <button type="button" className="composer-model-button" aria-label={`Model: ${modelName}`} aria-haspopup="dialog" aria-expanded={toolMenu==='model'} disabled={busy||(!modelOptions.length&&state.providers.phase!=='loading')}
               title="Select model" onClick={()=>setToolMenu(current=>current==='model'?null:'model')}>
               <span className="composer-model">{modelName}</span>{modelEfforts.length>0&&<span className="composer-effort-label">{EFFORT_LABELS[effort??defaultEffort]}</span>}<ChevronDown size={12} aria-hidden="true"/>
             </button>
-          </div>
+          </div>}
           {dictation.supported&&<Tip label={listening?'Stop and transcribe (Esc cancels)':transcribing?'Transcribing…':`Dictate (hold ${DICTATION_SHORTCUT_LABEL()} to talk)`}><button type="button" data-testid="composer-mic" className={`composer-mic${listening?' is-listening':''}${transcribing?' is-transcribing':''}`} aria-label={listening?'Stop dictation':transcribing?'Transcribing':'Dictate'} aria-pressed={listening} aria-keyshortcuts="Meta+Shift+D Control+Shift+D" disabled={busy||transcribing} onClick={dictation.toggle}>{transcribing?<LoaderCircle size={15} className="composer-spin"/>:<Mic size={15}/>}</button></Tip>}
           <Tip label={busy?'Starting chat…':modEnter?'Start chat (⌘Enter) · Start in background and stay here (⌥Enter)':'Start chat (Enter) · Start in background and stay here (⌥Enter)'}><button type="button" className="composer-send" aria-label={busy?'Starting chat':modEnter?'Send (⌘Enter)':'Send (Enter)'} disabled={!canSend} onClick={()=>void handleSubmit()}>
             {busy?<LoaderCircle size={15} className="composer-spin"/>:<ArrowUp size={15} strokeWidth={2.25}/>}

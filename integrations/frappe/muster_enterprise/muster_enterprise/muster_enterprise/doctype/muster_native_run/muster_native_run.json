@@ -1,0 +1,77 @@
+{
+  "doctype": "DocType",
+  "name": "Muster Native Run",
+  "module": "Muster Enterprise",
+  "autoname": "field:request_key",
+  "fields": [
+    {
+      "fieldname": "request_key",
+      "label": "Request Key",
+      "fieldtype": "Data",
+      "reqd": 1,
+      "set_only_once": 1,
+      "unique": 1
+    },
+    {
+      "fieldname": "workspace",
+      "label": "Workspace",
+      "fieldtype": "Data",
+      "reqd": 1,
+      "set_only_once": 1
+    },
+    {
+      "fieldname": "employee",
+      "label": "Employee",
+      "fieldtype": "Data",
+      "reqd": 1,
+      "set_only_once": 1
+    },
+    {
+      "fieldname": "flow_session",
+      "label": "Flow Session",
+      "fieldtype": "Data",
+      "reqd": 1,
+      "set_only_once": 1,
+      "unique": 1
+    },
+    {
+      "fieldname": "agent",
+      "label": "Agent",
+      "fieldtype": "Data",
+      "reqd": 1,
+      "set_only_once": 1
+    },
+    {
+      "fieldname": "policy_hash",
+      "label": "Policy Hash",
+      "fieldtype": "Data",
+      "reqd": 1,
+      "set_only_once": 1
+    },
+    {
+      "fieldname": "units",
+      "label": "Units",
+      "fieldtype": "Int",
+      "reqd": 1,
+      "set_only_once": 1
+    },
+    {
+      "fieldname": "sent_day",
+      "label": "Sent Day",
+      "fieldtype": "Date",
+      "reqd": 1,
+      "set_only_once": 1
+    }
+  ],
+  "field_order": [
+    "request_key",
+    "workspace",
+    "employee",
+    "flow_session",
+    "agent",
+    "policy_hash",
+    "units",
+    "sent_day"
+  ],
+  "permissions": []
+}

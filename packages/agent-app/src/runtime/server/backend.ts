@@ -89,6 +89,10 @@ export interface ServerBackend extends Partial<PersonalAccess> {
   /** The workspace file a work product stands for (project, workspace and project-relative path), when the server recorded one. */
   workspaceFile?(output: ServerOutputRef): Promise<{ projectId: string; workspaceId: string; relativePath: string } | null>;
   outputContent?(output: ServerOutputRef, maxBytes: number): Promise<{ bytes: Buffer; contentType: string | null; name: string | null }>;
+  /** One file a hosted worker attached to a ticket (a Muster Server's `/api/outputs/:id`), with its SHA-256 as the server stored it. */
+  hostedFile?(id: string, maxBytes: number): Promise<{ bytes: Buffer; contentType: string | null; name: string | null; sha256: string | null }>;
+  /** Removes one hosted worker file for an editor of its project: the bytes are deleted and the record stays as "removed". */
+  hostedFileRemove?(id: string): Promise<{ id: string; name: string; state: string }>;
   /** The server's own web page for a run or a task ("Open in server"), or null when it has no such page. */
   linkFor?(company: WorkspaceCompany, target: { runId?: string; agentId?: string | null; taskKey?: string }): string | null;
   importReader(): ImportReader;

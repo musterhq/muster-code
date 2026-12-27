@@ -91,6 +91,8 @@ const failures:{name:string; error:string}[] = [];
 const passed:string[] = [];
 // A named check that records its failure instead of throwing, so one run reports every broken scenario.
 const check = async (name:string, body:() => unknown | Promise<unknown>) => {
+  // Where a previous check left the preview is kept for a reload of the window (MUS-SPEC-12-1245); every check starts from none.
+  try{sessionStorage.removeItem('muster.pipPlacement');}catch{}
   await domCheck(name, body).then(() => { passed.push(name); }).catch(error => { failures.push({name, error:String(error?.message ?? error)}); });
 };
 async function run() {

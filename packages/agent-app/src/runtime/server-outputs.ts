@@ -6,7 +6,10 @@
 import { createHash } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import { basename, extname, isAbsolute, join, posix, resolve, sep } from 'node:path';
+import type { ServerOutputPreview } from '../shared/domains/paperclip-protocol.ts';
+import { LIBREOFFICE_MISSING, OFFICE_EXTS, readDocument } from './document-preview.ts';
 import { resolveInside } from './paths.ts';
+import { readWorkbook } from './workbook-preview.ts';
 
 /** The most one output may weigh (what the server says, and what actually arrives). */
 export const MAX_OUTPUT_BYTES = 50 * 1024 * 1024;
@@ -92,7 +95,7 @@ export async function localOutput(bound: string, rel: string): Promise<{ path: s
 }
 
 /** Reads a cached output for the viewer. Only a file inside this origin's cache can be read; nothing is written. */
-export async function previewOutput(roots: readonly string[], path: string): Promise<{ kind: 'text' | 'image' | 'binary'; name: string; mime: string; size: number; text?: string; dataUrl?: string; truncated?: boolean }> {
+export async function previewOutput(roots: readonly string[], path: string): Promise<ServerOutputPreview> {
   if (typeof path !== 'string' || !path || path.includes('\0') || !isAbsolute(path)) throw new Error('Choose an output to view.');
   const target = resolve(path);
   const root = roots.find(r => target.startsWith(resolve(r) + sep));
@@ -112,5 +115,14 @@ export async function previewOutput(roots: readonly string[], path: string): Pro
     return { kind: 'binary', name, mime, size: stat.size };
   }
   if (kind === 'image' && stat.size <= PREVIEW_IMAGE_BYTES) return { kind, name, mime, size: stat.size, dataUrl: `data:${mime};base64,${(await fs.readFile(real)).toString('base64')}` };
+  // Spreadsheets, PDFs and (when LibreOffice is there) Word and PowerPoint use the readers the workspace's own files use.
+  const from = resolve(root), rel = target.slice(from.length + 1), ext = extname(name).toLowerCase();
+  try {
+    if (ext === '.xlsx') return { kind: 'workbook', name, mime, size: stat.size, workbook: await readWorkbook(from, rel) };
+    if (ext === '.pdf' || ext in OFFICE_EXTS) return { kind: 'document', name, mime, size: stat.size, document: await readDocument(from, rel) };
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    return { kind: 'binary', name, mime, size: stat.size, ...(reason.includes(LIBREOFFICE_MISSING) ? {} : { reason }) };
+  }
   return { kind: 'binary', name, mime, size: stat.size };
 }

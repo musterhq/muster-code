@@ -53,6 +53,8 @@ const release = (stream: MediaStream | undefined) => { for (const track of strea
 interface Session { stream: MediaStream; recorder: Recorder; chunks: Blob[]; mime: string; cancelled: boolean; timer: ReturnType<typeof setTimeout> }
 
 export interface DictationOptions {
+  /** Only supplied when the selected route explicitly accepts audio. */
+  onNote?(file: File): void;
   /** Final words to insert at the caret. */
   onText(words: string): void;
   /** A short line in the composer's status area. */
@@ -106,14 +108,18 @@ export function useDictation(options: DictationOptions) {
     finally { if (mine === generation.current) move('idle'); }
   };
 
-  const start = async () => {
+  const [note,setNote]=useState(false);
+  const start = async (asNote=false) => {
     if (phase.current !== 'idle') return;
+    if (asNote && (!canRecord() || !latest.current.onNote)) return;
     const mine = ++generation.current;
+    setNote(asNote);
     move('starting');
+    let opened:MediaStream|undefined;
     try {
-      const config = canRecord() ? await invoke('dictation.config.get', {}) : undefined;
+      const config = !asNote && canRecord() ? await invoke('dictation.config.get', {}) : undefined;
       if (mine !== generation.current) return;
-      if (!config?.ready) {
+      if (!asNote && !config?.ready) {
         const Speech = webSpeech();
         if (Speech) { startSpeech(Speech); return; }
         const reason = config?.reason ?? 'Choose a dictation service in Settings › Chat.';
@@ -124,7 +130,7 @@ export function useDictation(options: DictationOptions) {
       const access = await invoke('dictation.microphone', {});
       if (mine !== generation.current) return;
       if (!access?.granted) { latest.current.flash(access?.message ?? `Microphone access is off for Muster. ${MICROPHONE_SETTINGS_HINT}`); move('idle'); return; }
-      const stream = await nav()!.mediaDevices!.getUserMedia({ audio: true });
+      const stream = opened = await nav()!.mediaDevices!.getUserMedia({ audio: true });
       if (mine !== generation.current) { release(stream); return; }
       const Class = recorderClass()!, wanted = pickMime(Class);
       const recorder = new Class(stream, wanted ? { mimeType: wanted } : undefined);
@@ -136,6 +142,17 @@ export function useDictation(options: DictationOptions) {
         clearTimeout(current.timer); release(current.stream);
         if (session.current === current) session.current = null;
         if (current.cancelled) { current.chunks.length = 0; return; }
+        if (asNote) {
+          if (mine !== generation.current) return;
+          const type=current.mime.split(';')[0];
+          const ext=type==='audio/mp4'?'m4a':type==='audio/ogg'?'ogg':'webm';
+          const file=new File(current.chunks,`Voice note ${Date.now()}.${ext}`,{type});
+          current.chunks.length=0;
+          if (!file.size) latest.current.flash('No audio was recorded');
+          else if (!latest.current.onNote) latest.current.flash('Model changed. Note discarded.');
+          else latest.current.onNote(file);
+          move('idle'); return;
+        }
         void transcribe(current);
       };
       session.current = current;
@@ -145,7 +162,8 @@ export function useDictation(options: DictationOptions) {
       if (mine !== generation.current) return;
       const name = (cause as { name?: string })?.name;
       latest.current.flash(name === 'NotAllowedError' || name === 'SecurityError' ? `Microphone access was denied. ${MICROPHONE_SETTINGS_HINT}` : name === 'NotFoundError' ? 'No microphone found' : errorText(cause));
-      if (session.current) { release(session.current.stream); session.current = null; }
+      release(opened);
+      if (session.current) { clearTimeout(session.current.timer); session.current = null; }
       move('idle');
     }
   };
@@ -204,5 +222,5 @@ export function useDictation(options: DictationOptions) {
   }, []);
   useEffect(() => () => cancel(), []);
 
-  return { state, active: state.phase !== 'idle', supported: dictationSupported(), toggle, start, finish, cancel, onKeyDown };
+  return { state, note:note && state.phase!=='idle', startNote:()=>void start(true), active: state.phase !== 'idle', supported: dictationSupported(), toggle, start, finish, cancel, onKeyDown };
 }

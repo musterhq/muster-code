@@ -117,6 +117,14 @@ test('readiness helpers', () => {
   assert.equal(connectedNotice([{id: 'claude-code', name: 'Claude Code', models: 1}]), 'Claude Code connected · 1 model available');
 });
 
+// Spec: MUS-SPEC-13-1259A (docs/spec/clauses/13-muster-server.md#mus-spec-13-1259a)
+test('hosted people are never walked through the desktop setup guide', () => {
+  const nothing = {readyProviders: [], clis: [], connections: []};
+  assert.equal(shouldAutoOpenSetup(nothing, EMPTY, {hosted: true}), false, 'a browser user of Muster Server is never asked to connect a model or add a folder');
+  assert.equal(shouldAutoOpenSetup(nothing, EMPTY, {hosted: false}), true, 'the desktop app still opens it');
+  assert.equal(shouldAutoOpenSetup(nothing, EMPTY), true, 'the default is the desktop behaviour');
+});
+
 test('first-run decision: the guide opens only when nothing is signed in', () => {
   const nothing = {readyProviders: [], clis: [], connections: []};
   assert.equal(shouldAutoOpenSetup(nothing, EMPTY), true);

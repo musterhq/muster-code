@@ -1,5 +1,6 @@
 import {randomBytes, timingSafeEqual} from 'node:crypto';
 import fs from 'node:fs';
+import {loadUploads} from './browser-upload.ts';
 import http from 'node:http';
 import path from 'node:path';
 import {AGENT_BROWSER_SESSION, agentBrowserOwner, browserScopeProfile, type BrowserState} from '../../shared/browser-protocol.ts';
@@ -210,7 +211,10 @@ export class BrowserBridge {
       screenshot: async () => await browser.frame(owner, 1280) ?? null,
     };
     try {
-      const outcome = await runBrowserTool(host, tool, args, {readOnly: chat.mode !== 'agent' || (chat.permissionMode ?? 'workspace') === 'read-only'});
+      // browser_file_upload reads only files inside the chat's own folder (browser-upload.ts).
+      const root = snapshot.folders.find(folder => folder.id === chat.folderId)?.path;
+      const files = root ? (paths: unknown) => loadUploads({root, paths, realpath: file => fs.promises.realpath(file), stat: file => fs.promises.stat(file), read: file => fs.promises.readFile(file)}) : undefined;
+      const outcome = await runBrowserTool(host, tool, args, {readOnly: chat.mode !== 'agent' || (chat.permissionMode ?? 'workspace') === 'read-only', ...(files ? {files} : {})});
       if (browser.hasTab(owner)) {
         // #423: every call re-announces which tab the agent drives, so a renderer that reloaded, reconnected or opened
         // the chat after the tab was created still binds the session to this tab (not a picture-only placeholder).

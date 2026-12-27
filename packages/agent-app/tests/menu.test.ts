@@ -37,10 +37,12 @@ test('macOS menu carries the product name and the full shortcut contract',()=>{
     'Back':'CmdOrCtrl+[','Forward':'CmdOrCtrl+]',
     'Stop':'CmdOrCtrl+.','Open Terminal':'CmdOrCtrl+J',
     'Rename Chat':'Alt+CmdOrCtrl+R','Mark as Unread':'Shift+CmdOrCtrl+U','Pin Chat':'Alt+CmdOrCtrl+P','Snooze or Wake Chat…':'Alt+CmdOrCtrl+Z','Archive Chat':'Shift+CmdOrCtrl+A',
-    'Next Chat':'Ctrl+Tab','Previous Chat':'Ctrl+Shift+Tab',
+
     ...Object.fromEntries([1,2,3,4,5,6,7,8,9].map(n=>[`Chat ${n}`,`CmdOrCtrl+${n}`])),
   });
   for(const label of ['Toggle Summary','Copy Chat Link'])assert.ok(byLabel(items,label));
+  // Also covers MUS-SPEC-01-975A — the renderer needs both keydown and keyup, not an OS tap.
+  assert.equal(byLabel(items,'Next Chat').accelerator,undefined);
   // Every renderer intent is reachable from exactly one menu item.
   for(const item of items)if(item.click&&item.label&&!['Add Folder…','Stop',`${PRODUCT_NAME} Help`,'Toggle Developer Tools'].includes(item.label))click(item);
   assert.deepEqual([...sent].sort(),[...MENU_ACTIONS].sort());

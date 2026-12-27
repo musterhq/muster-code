@@ -9,13 +9,27 @@ import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { ChatPermissionMode } from '../shared/protocol.ts';
 import {isAgentAvatar} from '../shared/agent-avatars.ts';
-import { DEFAULT_AGENT_ID, DEFAULT_TEAM_SETTINGS, LOCAL_OWNER_ID, MEMBER_ROLES, type AgentRunner, type MemberKind, type MemberRole, type ProjectMember, type TeamSettings } from '../shared/domains/project-team-protocol.ts';
+import { agentTypeBlock, agentTypeKey, DEFAULT_AGENT_ID, DEFAULT_TEAM_SETTINGS, TEAM_LIMIT_MAX, LOCAL_OWNER_ID, MEMBER_ROLES, type AgentRunner, type MemberKind, type MemberRole, type ProjectMember, type TeamSettings } from '../shared/domains/project-team-protocol.ts';
 
 const SCHEMA = `CREATE TABLE IF NOT EXISTS project_members(project_id TEXT NOT NULL,id TEXT NOT NULL,name TEXT NOT NULL,kind TEXT NOT NULL,role TEXT NOT NULL,max_permission TEXT,folder_ids TEXT,secrets TEXT NOT NULL DEFAULT '[]',revoked_at TEXT,local INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL,updated_at TEXT NOT NULL,PRIMARY KEY(project_id,id));`;
 /** Roster profile columns, added in place to existing databases (older rows read as no profile). */
 const PROFILE_COLUMNS = [['title', 'TEXT'], ['reports_to', 'TEXT'], ['provider_id', 'TEXT'], ['model', 'TEXT'], ['instructions', "TEXT NOT NULL DEFAULT ''"], ['pending_at', 'TEXT'], ['paused_at', 'TEXT'], ['avatar', 'TEXT']] as const;
 const SETTINGS_SCHEMA = 'CREATE TABLE IF NOT EXISTS project_team_settings(project_id TEXT PRIMARY KEY,require_hire_approval INTEGER NOT NULL DEFAULT 0,key_prefix TEXT,monthly_budget_usd REAL,updated_at TEXT NOT NULL);';
+/** Team policy columns, added in place to existing databases (older rows read as no policy). */
+const POLICY_COLUMNS = [['max_agents', 'INTEGER'], ['allowed_agent_types', 'TEXT'], ['max_active_agents', 'INTEGER']] as const;
 const MODES: readonly ChatPermissionMode[] = ['read-only', 'workspace', 'full'];
+const limit = (value: unknown, label: string): number | null => {
+  if (value === null) return null;
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0 || value > TEAM_LIMIT_MAX) throw new Error(`${label} is a whole number from 0 to ${TEAM_LIMIT_MAX}, or unset.`);
+  return value;
+};
+const agentTypes = (value: unknown): string[] | null => {
+  if (value === null) return null;
+  if (!Array.isArray(value) || value.length > 100 || value.some(t => typeof t !== 'string' || !t.trim() || t.trim().length > 120)) throw new Error('Allowed agent types are up to 100 role titles of 1–120 characters, or unset.');
+  const seen = new Set<string>(), out: string[] = [];
+  for (const t of value as string[]) { const key = agentTypeKey(t); if (!seen.has(key)) { seen.add(key); out.push(t.trim()); } }
+  return out;
+};
 const ID = /^[a-zA-Z0-9_-]{1,128}$/;
 const now = () => new Date().toISOString();
 const list = (raw: unknown): string[] | null => { if (raw == null) return null; try { const v: unknown = JSON.parse(String(raw)); return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []; } catch { return []; } };
@@ -30,7 +44,9 @@ export class ProjectTeamStore {
     this.db = new DatabaseSync(file); chmodSync(file, 0o600);
     this.db.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=3000;'); this.db.exec(SCHEMA); this.db.exec(SETTINGS_SCHEMA);
     const columns = (this.db.prepare("SELECT name FROM pragma_table_info('project_members')").all() as { name: string }[]).map(c => c.name);
-    if (!(this.db.prepare("SELECT name FROM pragma_table_info('project_team_settings')").all() as { name: string }[]).some(c => c.name === 'monthly_budget_tokens')) this.db.exec('ALTER TABLE project_team_settings ADD COLUMN monthly_budget_tokens INTEGER');
+    const settingColumns = (this.db.prepare("SELECT name FROM pragma_table_info('project_team_settings')").all() as { name: string }[]).map(c => c.name);
+    if (!settingColumns.includes('monthly_budget_tokens')) this.db.exec('ALTER TABLE project_team_settings ADD COLUMN monthly_budget_tokens INTEGER');
+    for (const [name, definition] of POLICY_COLUMNS) if (!settingColumns.includes(name)) this.db.exec(`ALTER TABLE project_team_settings ADD COLUMN ${name} ${definition}`);
     for (const [name, definition] of PROFILE_COLUMNS) if (!columns.includes(name)) this.db.exec(`ALTER TABLE project_members ADD COLUMN ${name} ${definition}`);
   }
   private row(r: Record<string, unknown>): ProjectMember {
@@ -73,10 +89,23 @@ export class ProjectTeamStore {
     if (patch.kind === 'agent' && patch.role !== undefined && patch.role !== 'agent') throw new Error('Agents take the Agent role.');
     if (patch.kind === 'person' && patch.role === 'agent') throw new Error('People take the Owner, Editor or Viewer role.');
   }
+  /** Named agents on the roster: pending hires count, revoked ones and the built-in default helper do not. */
+  namedAgents(projectId: string): ProjectMember[] { return this.list(projectId).filter(m => m.kind === 'agent' && m.id !== DEFAULT_AGENT_ID && !m.local && !m.revokedAt); }
+  /** Refuses a named agent joining (or rejoining) the roster beyond the cap, or with a role title the project does not allow. */
+  private checkAgentPolicy(projectId: string, title: string | null | undefined, joining: boolean, selfId?: string) {
+    const settings = this.settings(projectId);
+    if (joining && settings.maxAgents != null) {
+      const others = this.namedAgents(projectId).filter(m => m.id !== selfId).length;
+      if (others >= settings.maxAgents) throw new Error(settings.maxAgents === 0 ? 'This project does not allow named agents.' : `This project allows at most ${settings.maxAgents} named ${settings.maxAgents === 1 ? 'agent' : 'agents'}. Remove one first.`);
+    }
+    const blocked = agentTypeBlock(settings, title);
+    if (blocked) throw new Error(blocked);
+  }
   private activeOwners(projectId: string) { return this.list(projectId).filter(m => m.role === 'owner' && !m.revokedAt); }
   add(projectId: string, input: { name: string; kind: MemberKind; role: MemberRole; pending?: boolean } & MemberPatch): ProjectMember {
     if (input.kind !== 'person' && input.kind !== 'agent') throw new Error('Invalid member kind.');
     this.validate(input); this.ensure(projectId);
+    if (input.kind === 'agent') this.checkAgentPolicy(projectId, input.title, true);
     const id = randomUUID(), ts = now();
     if (input.reportsTo) this.checkReportsTo(projectId, id, input.reportsTo);
     this.db.prepare('INSERT INTO project_members(project_id,id,name,kind,role,max_permission,folder_ids,secrets,revoked_at,local,created_at,updated_at,title,reports_to,provider_id,model,instructions,pending_at,avatar) VALUES(?,?,?,?,?,?,?,?,NULL,0,?,?,?,?,?,?,?, ?,?)')
@@ -99,6 +128,7 @@ export class ProjectTeamStore {
   decide(projectId: string, id: string, approve: boolean): ProjectMember {
     const member = this.must(projectId, id);
     if (!member.pendingAt) throw new Error(`${member.name} is not waiting for approval.`);
+    if (approve && member.kind === 'agent') this.checkAgentPolicy(projectId, member.title, true, id);
     const ts = now();
     this.db.prepare(`UPDATE project_members SET pending_at=NULL,${approve ? '' : 'revoked_at=?,'}updated_at=? WHERE project_id=? AND id=?`).run(...(approve ? [ts, projectId, id] : [ts, ts, projectId, id]));
     return this.must(projectId, id);
@@ -114,17 +144,20 @@ export class ProjectTeamStore {
   settings(projectId: string): TeamSettings {
     const r = this.db.prepare('SELECT * FROM project_team_settings WHERE project_id=?').get(projectId) as Record<string, unknown> | undefined;
     if (!r) return { ...DEFAULT_TEAM_SETTINGS };
-    return { requireHireApproval: Number(r.require_hire_approval) === 1, keyPrefix: typeof r.key_prefix === 'string' && r.key_prefix ? r.key_prefix : null, monthlyBudgetUsd: r.monthly_budget_usd == null ? null : Number(r.monthly_budget_usd), monthlyBudgetTokens: r.monthly_budget_tokens == null ? null : Number(r.monthly_budget_tokens) };
+    return { requireHireApproval: Number(r.require_hire_approval) === 1, keyPrefix: typeof r.key_prefix === 'string' && r.key_prefix ? r.key_prefix : null, monthlyBudgetUsd: r.monthly_budget_usd == null ? null : Number(r.monthly_budget_usd), monthlyBudgetTokens: r.monthly_budget_tokens == null ? null : Number(r.monthly_budget_tokens),
+      maxAgents: r.max_agents == null ? null : Number(r.max_agents), allowedAgentTypes: list(r.allowed_agent_types), maxActiveAgents: r.max_active_agents == null ? null : Number(r.max_active_agents) };
   }
   setSettings(projectId: string, patch: Partial<TeamSettings>): TeamSettings {
     const next = { ...this.settings(projectId), ...patch };
+    if (typeof next.requireHireApproval !== 'boolean') throw new Error('Approval to add agents is on or off.');
+    const maxAgents = limit(next.maxAgents ?? null, 'A named agent limit'), maxActiveAgents = limit(next.maxActiveAgents ?? null, 'An active agent limit'), allowedAgentTypes = agentTypes(next.allowedAgentTypes ?? null);
     if (next.keyPrefix !== null && !/^[A-Z][A-Z0-9]{0,7}$/.test(next.keyPrefix)) throw new Error('A task key prefix is 1–8 capital letters or digits, starting with a letter (e.g. OSS).');
     if (next.monthlyBudgetUsd !== null && (!Number.isFinite(next.monthlyBudgetUsd) || next.monthlyBudgetUsd < 0 || next.monthlyBudgetUsd > 1_000_000)) throw new Error('A monthly budget is between $0 and $1,000,000.');
     const tokens = next.monthlyBudgetTokens ?? null;
     if (tokens !== null && (!Number.isSafeInteger(tokens) || tokens < 1 || tokens > 1e12)) throw new Error('A token budget is a whole number of tokens, up to 1,000,000,000,000.');
-    this.db.prepare('INSERT INTO project_team_settings(project_id,require_hire_approval,key_prefix,monthly_budget_usd,monthly_budget_tokens,updated_at) VALUES(?,?,?,?,?,?) ON CONFLICT(project_id) DO UPDATE SET require_hire_approval=excluded.require_hire_approval,key_prefix=excluded.key_prefix,monthly_budget_usd=excluded.monthly_budget_usd,monthly_budget_tokens=excluded.monthly_budget_tokens,updated_at=excluded.updated_at')
-      .run(projectId, next.requireHireApproval ? 1 : 0, next.keyPrefix, next.monthlyBudgetUsd, tokens, now());
-    return { ...next, monthlyBudgetTokens: tokens };
+    this.db.prepare('INSERT INTO project_team_settings(project_id,require_hire_approval,key_prefix,monthly_budget_usd,monthly_budget_tokens,max_agents,allowed_agent_types,max_active_agents,updated_at) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(project_id) DO UPDATE SET require_hire_approval=excluded.require_hire_approval,key_prefix=excluded.key_prefix,monthly_budget_usd=excluded.monthly_budget_usd,monthly_budget_tokens=excluded.monthly_budget_tokens,max_agents=excluded.max_agents,allowed_agent_types=excluded.allowed_agent_types,max_active_agents=excluded.max_active_agents,updated_at=excluded.updated_at')
+      .run(projectId, next.requireHireApproval ? 1 : 0, next.keyPrefix, next.monthlyBudgetUsd, tokens, maxAgents, allowedAgentTypes === null ? null : JSON.stringify(allowedAgentTypes), maxActiveAgents, now());
+    return { ...next, monthlyBudgetTokens: tokens, maxAgents, allowedAgentTypes, maxActiveAgents };
   }
   update(projectId: string, id: string, patch: MemberPatch): { before: ProjectMember; after: ProjectMember } {
     const before = this.must(projectId, id);
@@ -133,6 +166,7 @@ export class ProjectTeamStore {
       if (before.local) throw new Error('You stay the owner of your local Projects.');
       if (before.role === 'owner' && !before.revokedAt && this.activeOwners(projectId).length <= 1) throw new Error('A Project needs at least one active owner.');
     }
+    if (patch.title !== undefined && before.kind === 'agent' && before.id !== DEFAULT_AGENT_ID && !before.revokedAt && agentTypeKey(patch.title) !== agentTypeKey(before.title)) this.checkAgentPolicy(projectId, patch.title, false, id);
     const set: Record<string, string | null> = {};
     if (patch.name !== undefined) set.name = patch.name.trim();
     if (patch.role !== undefined) set.role = patch.role;
@@ -153,6 +187,7 @@ export class ProjectTeamStore {
     if (revoked && member.local) throw new Error('You cannot revoke your own access to a local Project.');
     if (revoked && member.role === 'owner' && !member.revokedAt && this.activeOwners(projectId).length <= 1) throw new Error('A Project needs at least one active owner.');
     if (Boolean(member.revokedAt) === revoked) return member;
+    if (!revoked && member.kind === 'agent' && member.id !== DEFAULT_AGENT_ID) this.checkAgentPolicy(projectId, member.title, true, id);
     this.db.prepare('UPDATE project_members SET revoked_at=?,updated_at=? WHERE project_id=? AND id=?').run(revoked ? now() : null, now(), projectId, id);
     return this.must(projectId, id);
   }

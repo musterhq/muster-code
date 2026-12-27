@@ -30,6 +30,7 @@
 .gov-card { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--hairline); border-radius: var(--radius-10); background: var(--bg-raised); }
 .gov-card-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: var(--fs-13); color: var(--text); }
 .gov-card p { margin: 0; color: var(--text-dim); font-size: var(--fs-12); }
+.gov-card .gov-problem strong { color: var(--danger); font-weight: 600; }
 .gov-card .ws-faint { color: var(--text-faint); }
 .gov-stage-note { width: 100%; min-height: 56px; padding: 8px 10px; border: 1px solid var(--hairline); border-radius: var(--radius-8); background: var(--bg); color: var(--text); font: inherit; font-size: var(--fs-13); resize: vertical; }
 .gov-split { display: inline-flex; position: relative; }

@@ -16,9 +16,10 @@ export function computerStatus(view: ComputerView, now = Date.now()): string {
     case 'connecting': return 'Connecting…';
     case 'reconnecting': return 'Reconnecting… · sends wait in the outbox';
     case 'offline': {
-      const elapsed=view.downSince ? ago(new Date(view.downSince).toISOString(),now) : null;
+      // Only a time the computer was really reached counts: when this app run first failed to connect says nothing about it.
+      const elapsed=view.lastSeen ? ago(new Date(view.lastSeen).toISOString(),now) : null;
       const when=elapsed==='now'?'just now':elapsed ? elapsed+' ago' : '';
-      return 'Offline'+(when?' · last seen '+when:'')+' · shows cached chats';
+      return 'Offline · '+(when?'last seen '+when:'last seen unknown')+' · shows cached chats';
     }
     case 'revoked': return 'This phone was removed on the computer';
   }

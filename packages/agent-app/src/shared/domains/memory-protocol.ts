@@ -175,6 +175,8 @@ export interface MemoryCommands {
   'memory.recall.exclude': { input: { chatId: string; id: string; text?: string; excluded: boolean }; output: { excluded: MemoryRecallChipItem[] } };
   /** Copies a memory into a Project's bank, keeping where it came from. */
   'memory.share': { input: { folderId?: string; projectId: string; text: string; kind: string; provenance: string[]; sourceId: string }; output: MemorySaveResult };
+  /** Withdraws a note the caller published to the workspace bank (hosted only; nobody else can). */
+  'memory.unshare': { input: { projectId: string; id: string }; output: { withdrawn: true } };
 }
 export interface MemoryRecallChipItem { id: string; text: string; source: MemorySource; scope: string; observedAt?: string }
 /** `enabled` is false when auto-recall is off; `engine` is true when engine results will also be asked for at send time. */
@@ -188,5 +190,5 @@ export const MEMORY_COMMANDS = {
   'memory.models.list': true, 'memory.models.save': true, 'memory.models.refresh': true, 'memory.models.delete': true, 'memory.models.preview': true, 'memory.models.clear': true,
   'memory.directives.list': true, 'memory.directives.save': true, 'memory.directives.delete': true,
   'memory.correct': true, 'memory.document.delete': true, 'memory.deletes.list': true, 'memory.deletes.retry': true, 'memory.bank.preview': true, 'memory.bank.delete': true,
-  'memory.export': true, 'memory.archives': true, 'memory.import.preview': true, 'memory.import.apply': true, 'memory.share': true,
+  'memory.export': true, 'memory.archives': true, 'memory.import.preview': true, 'memory.import.apply': true, 'memory.share': true, 'memory.unshare': true,
 } as const satisfies Record<keyof MemoryCommands, true>;

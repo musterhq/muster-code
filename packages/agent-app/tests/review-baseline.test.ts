@@ -168,3 +168,18 @@ test('DIF-05: a branch or commit baseline compares the working tree against that
     assert.deepEqual(parseBaseline({ref: ' main '}), {ref: 'main'});
   } finally { rmSync(root, {recursive: true, force: true}); }
 });
+
+// Spec: MUS-SPEC-13-1232I (docs/spec/clauses/13-muster-server.md#mus-spec-13-1232i)
+test('review.baselines answers by run id alone with that run\'s own baseline, so the hosted server can find the chat a run belongs to', async () => {
+  const {createReviewDomain} = await import('../src/runtime/domains/review.ts');
+  const db = new DatabaseSync(':memory:');
+  const store = new ReviewBaselineStore(db);
+  db.prepare('INSERT INTO review_baselines VALUES (?,?,?,?,?,?)').run('run-1', 'chat-1', 'folder-1', 'a'.repeat(40), '2026-01-01T00:00:00.000Z', null);
+  db.prepare('INSERT INTO review_baselines VALUES (?,?,?,?,?,?)').run('run-2', 'chat-2', 'folder-2', 'b'.repeat(40), '2026-01-01T00:00:00.000Z', null);
+  const domain = createReviewDomain({db: () => db, hooks: {onRunStarted: () => () => undefined}, store: {snapshot: () => ({folders: []})}} as never);
+  const call = (input: Record<string, unknown>) => (domain.handlers['review.baselines'] as (i: Record<string, unknown>) => Promise<Array<{runId: string; chatId: string; folderId: string | null}>>)(input);
+  assert.deepEqual((await call({runId: 'run-1'})).map(b => [b.runId, b.chatId, b.folderId]), [['run-1', 'chat-1', 'folder-1']]);
+  assert.deepEqual(await call({runId: 'nope'}), []);
+  assert.deepEqual((await call({chatId: 'chat-2'})).map(b => b.runId), ['run-2'], 'by chat still lists that chat\'s runs');
+  assert.ok(store);
+});

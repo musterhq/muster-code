@@ -10,6 +10,7 @@ import { NAMES } from '../../shared/workspace-names';
 import { invoke } from '../bridge';
 import { openHub, refreshWorkspace, useHubRoute, useWorkspace, type HubPage } from '../hubStore';
 import { restoreFocus } from '../focus';
+import { closeNewChat } from '../newChatDraft';
 import { closeSettings, selectChat } from '../store';
 import { AgentPage, InboxPage, LedgerPage, ListPage, PageHeader, PulseBoard, type HubNav } from './HubPages';
 import { DashboardPage } from './DashboardPage';
@@ -44,7 +45,11 @@ export function HubScreen(): React.ReactElement {
     onOpenTask: (id,requestId) => openHub('task', id,undefined,requestId),
     onOpenAgent: id => openHub('agent', id),
     onOpenRun: id => openHub('run', id),
-    onOpenChat: id => { void selectChat(id); closeSettings(); },
+    onOpenChat: (id, itemId) => {
+      closeNewChat(); // A draft over this same chat would not see a selection change.
+      void selectChat(id, itemId);
+      closeSettings();
+    },
   };
   // A Muster project opens on the Projects screen (its page with Settings and the rest); a Paperclip one opens here.
   const localProject = route.page === 'project' && route.arg && snapshot?.projects.find(p => p.id === route.arg)?.source === 'local' ? route.arg : null;

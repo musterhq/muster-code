@@ -19,7 +19,8 @@ import type { Chat, Folder } from '../../shared/protocol';
 import type { DashboardData, WorkspaceProject, WorkspaceSnapshot } from '../../shared/domains/paperclip-protocol';
 import { budgetUse, OPEN_STATUSES } from '../../shared/domains/paperclip-protocol';
 import type { ProjectDetails, TeamSettings } from '../../shared/domains/projects-protocol';
-import { DEFAULT_TEAM_SETTINGS, keyPrefixOf } from '../../shared/domains/project-team-protocol';
+import { DEFAULT_TEAM_SETTINGS, keyPrefixOf, TEAM_LIMIT_MAX } from '../../shared/domains/project-team-protocol';
+import './project-settings.css';
 import { formatUsd } from '../../shared/model-catalog';
 import { NAMES } from '../../shared/workspace-names';
 import { invoke } from '../bridge';
@@ -33,12 +34,14 @@ import { scopeToProject } from './ProjectHub';
 import { HandoffCard, SourcesCard } from './ProjectKnowledge';
 import { ProjectMembersSection } from './ProjectMembers';
 import { CoordinatorCard, InstructionsCard } from './ProjectOverview';
+import { LeadPanel } from './LeadPlan';
 import { GovernanceSection, SecretsSection } from './ProjectGovernance';
 import { ChatsTab, FoldersTab, InlineText } from './ProjectParts';
 import { ProjectAgentsSection, ProjectChangesSection, ProjectEnvironmentsSection, ProjectMemorySection } from './ProjectSections';
 import { copyProjectExport, ProjectDecisionSection, ProjectTaskSection, relativeTime, saveProjectExport, useProjectWork, type TaskFilter } from './ProjectTasks';
 import { ResourceState } from './ResourceState';
 import { ProjectHome } from './ProjectHome';
+import { HostedBoard, HostedWorkStrip, isHosted, RouteField } from './ProjectHostedWork';
 import { AgentSheet, RosterPanel } from './RosterPanel';
 import { ProjectDefaultModel } from './settings/ProjectDefaultModel';
 import { NewTaskSheet } from './HubSetup';
@@ -51,6 +54,9 @@ import { ProjectSetupWizard } from './ProjectSetup';
 import { StarButton } from './WorkParts';
 import { device } from '../../shared/device-noun.ts';
 import { serverName } from '../serverName';
+import { useGate } from '../serverRole';
+import { RoleReason, gatedProps } from './RoleReason';
+import { onProjectAction, takeProjectAction } from '../projectActionIntent';
 
 export type ProjectPageTab = 'dashboard' | 'tasks' | 'roster' | 'outputs' | 'ledger' | 'budget' | 'settings';
 const TAB_ICONS={dashboard:LayoutDashboard,tasks:ListChecks,roster:UsersRound,outputs:Files,ledger:ReceiptText,budget:Wallet,settings:Settings2};
@@ -79,13 +85,23 @@ export function ProjectPage({ snapshot, projectId, nav, muster, initialTab = 'ta
   const [status, setStatus] = useState('');
   const [editing, setEditing] = useState(false);
   const [confirm, setConfirm] = useState<'archive' | 'delete' | null>(null);
+  // Server web UI: what this person's role allows here, said in words. The server still refuses what a role may not do (roleReasons.ts).
+  const editGate = useGate('edit-project', projectId), addGate = useGate('add-ticket', projectId);
   useEffect(() => { if (!status) return; const t = setTimeout(() => setStatus(''), 6000); return () => clearTimeout(t); }, [status]);
+  // The first-run checklist asked for a form on this project: open it now that the page is here (no timer).
+  const hasMuster = Boolean(muster);
+  useEffect(() => onProjectAction(projectId, action => {
+    if (action === 'new-task') { if (takeProjectAction(projectId, 'new-task')) setCreating(true); return; }
+    // Members live in this project's settings; the list takes the request and opens its Add form once it is drawn.
+    if (hasMuster) { setTab('settings'); setSection('members'); } else takeProjectAction(projectId, 'add-member');
+  }), [projectId, hasMuster]);
   const scoped = useMemo(() => snapshot ? scopeToProject(snapshot, projectId) : null, [snapshot, projectId]);
   const summary = scoped?.projects[0];
   const project = muster?.project;
   const name = project?.name ?? summary?.name ?? NAMES.projects;
   const local = Boolean(muster) || summary?.source === 'local';
-  const open = scoped ? scoped.tasks.filter(t => OPEN_STATUSES.includes(t.status)).length : 0;
+  const hosted = useProjectWork(projectId, Boolean(muster)), board = isHosted(hosted.work) ? hosted.work : null;
+  const open = board ? board.tasks.items.filter(t => t.state !== 'verified' && t.state !== 'cancelled').length : scoped ? scoped.tasks.filter(t => OPEN_STATUSES.includes(t.status)).length : 0;
   const where = summary?.repo ?? summary?.cwd ?? (muster ? muster.allFolders.find(f => f.id === project?.primaryFolderId)?.path ?? null : null);
   const save = async (patch: { name?: string; goal?: string }) => { if (project) muster!.onUpdated(await invoke('project.update', { id: project.id, ...patch })); await refreshWorkspace(); };
   const restore = async () => { if (!project) return; try { muster!.onUpdated(await invoke('project.restore', { id: project.id })); setStatus('Project restored. Task runs can start again.'); } catch (err) { setStatus(errorText(err)); } };
@@ -99,8 +115,8 @@ export function ProjectPage({ snapshot, projectId, nav, muster, initialTab = 'ta
     <header className="pp-head">
       <span className="pp-icon" aria-hidden="true"><FolderClosed size={16}/></span>
       <div className="pp-title">
-        {project ? <InlineText className="pp-name" label="Project name" placeholder="Name this project" maxLength={256} value={project.name} onSave={next => save({ name: next })}/> : <h1 className="pp-name">{name}</h1>}
-        <p className="pp-sub">{where && <span className="pp-repo" title={where}>{where}</span>}<span>{open} open{scoped ? ` of ${scoped.tasks.length}` : ''}</span>{local && <ProjectStatusChips project={summary}/>}{summary?.source === 'paperclip' && <span className="ws-source">{serverName()}</span>}{project?.archived && <span className="ws-chip" data-tone="warn">Archived</span>}</p>
+        {project && !editGate.allowed ? <h1 className="pp-name" title={editGate.reason ?? undefined}>{project.name}</h1> : project ? <InlineText className="pp-name" label="Project name" placeholder="Name this project" maxLength={256} value={project.name} onSave={next => save({ name: next })}/> : <h1 className="pp-name">{name}</h1>}
+        <p className="pp-sub">{where && <span className="pp-repo" title={where}>{where}</span>}<span>{open} open{board ? ` of ${board.tasks.items.length}` : scoped ? ` of ${scoped.tasks.length}` : ''}</span>{local && <ProjectStatusChips project={summary}/>}{summary?.source === 'paperclip' && <span className="ws-source">{serverName()}</span>}{project?.archived && <span className="ws-chip" data-tone="warn">Archived</span>}</p>
         {summary?.source === 'local' && summary.org && <p className="project-edit-hint pp-imported-note">Imported copy from {summary.org}. Paperclip changes arrive when you import again; edits here, including a task's priority or owner, stay in Muster.</p>}
       </div>
       {muster && project && <div className="pp-actions">
@@ -110,14 +126,14 @@ export function ProjectPage({ snapshot, projectId, nav, muster, initialTab = 'ta
         <Menu.Root>
           <Menu.Trigger className="icon-button" aria-label="Project actions"><MoreHorizontal size={16}/></Menu.Trigger>
           <Menu.Portal><Menu.Positioner side="bottom" align="end" sideOffset={4} className="ui-menu-positioner"><Menu.Popup className="ui-menu">
-            {!project.archived && <Menu.Item onClick={() => setSetup(true)}><ListChecks size={14}/>Set up project…</Menu.Item>}
-            <Menu.Item onClick={() => setEditing(true)}><Settings2 size={14}/>Edit project…</Menu.Item>
+            {!project.archived && <Menu.Item disabled={!editGate.allowed} title={editGate.reason ?? undefined} onClick={() => setSetup(true)}><ListChecks size={14}/>Set up project…</Menu.Item>}
+            <Menu.Item disabled={!editGate.allowed} title={editGate.reason ?? undefined} onClick={() => setEditing(true)}><Settings2 size={14}/>Edit project…</Menu.Item>
             <Menu.Separator/>
             <Menu.Item onClick={() => void copyProjectExport(project, project.folderIds.length).then(setStatus)}><Clipboard size={14}/>Copy export JSON</Menu.Item>
             <Menu.Item onClick={() => void saveProjectExport(project).then(setStatus)}><Download size={14}/>Save export JSON…</Menu.Item>
             <Menu.Separator/>
-            {project.archived ? <Menu.Item onClick={() => void restore()}><ArchiveRestore size={14}/>Restore project</Menu.Item> : <Menu.Item onClick={() => setConfirm('archive')}><Archive size={14}/>Archive project…</Menu.Item>}
-            <Menu.Item className="project-menu-destructive" onClick={() => setConfirm('delete')}><Trash2 size={14}/>Delete project…</Menu.Item>
+            {project.archived ? <Menu.Item disabled={!editGate.allowed} title={editGate.reason ?? undefined} onClick={() => void restore()}><ArchiveRestore size={14}/>Restore project</Menu.Item> : <Menu.Item disabled={!editGate.allowed} title={editGate.reason ?? undefined} onClick={() => setConfirm('archive')}><Archive size={14}/>Archive project…</Menu.Item>}
+            <Menu.Item className="project-menu-destructive" disabled={!editGate.allowed} title={editGate.reason ?? undefined} onClick={() => setConfirm('delete')}><Trash2 size={14}/>Delete project…</Menu.Item>
           </Menu.Popup></Menu.Positioner></Menu.Portal>
         </Menu.Root>
       </div>}
@@ -129,11 +145,17 @@ export function ProjectPage({ snapshot, projectId, nav, muster, initialTab = 'ta
     </div>
     <div className="pp-panel" role="tabpanel" id="pp-panel" aria-labelledby={`pp-tab-${tab}`} data-tab={tab}>
       {!scoped ? <ResourceState kind="loading" label="Loading the project" rows={5}/>
+        : tab === 'tasks' && board ? <div className="pp-stack">{!project?.archived && <div className="hw-actions"><RoleReason gate={addGate} id="new-task-reason"/><button type="button" className="settings-button" onClick={() => { if (addGate.allowed) setCreating(true); }} {...gatedProps(addGate, 'new-task-reason')}>New task</button></div>}<HostedBoard work={board} projectId={projectId} name={name} onChanged={hosted.reload}/></div>
         : tab === 'tasks' ? <TaskList snapshot={scoped} tasks={scoped.tasks} scope={projectId} onOpenTask={nav.onOpenTask} onNewTask={project?.archived ? undefined : () => setCreating(true)} emptyMessage={local ? 'No tasks yet. Create one, give it an owner from the Roster, and start it in its own worktree.' : 'No tasks in this project yet.'}/>
         : tab === 'roster' ? <RosterPanel snapshot={scoped} projectId={projectId} local={local} nav={nav}>{muster && <WorkingNow projectId={projectId} chats={muster.chats} onOpenChat={muster.onOpenChat}/>}</RosterPanel>
         : tab === 'outputs' ? <div className="pp-outputs"><OutputsPanel snapshot={scoped} projectId={projectId} local={local} nav={nav}/>{muster && <ProjectChangesSection folders={muster.allFolders.filter(f => muster.project.folderIds.includes(f.id))} onReview={f => { openChangesTab(f.id, f.name); muster.onLeave(); }}/>}</div>
         : tab === 'dashboard' ? <div className="pp-stack"><PausedBanner project={summary}/>
-          {project && local ? <ProjectHome snapshot={scoped} nav={nav} archived={project.archived} goal={project.goal}
+          {board && project ? <>
+            {project.goal && <p className="hw-goal">{project.goal}</p>}
+            <LeadPanel projectId={projectId} name={name} work={board} archived={project.archived} onOpenChat={muster!.onOpenChat} onChanged={hosted.reload}/>
+            <HostedWorkStrip work={board} projectId={projectId} name={name} onShowTasks={() => setTab('tasks')} onChanged={hosted.reload}/>
+            <StatusCards projectId={projectId} archived={project.archived}/>
+          </> : project && local ? <ProjectHome snapshot={scoped} nav={nav} archived={project.archived} goal={project.goal}
             onTasks={()=>setTab('tasks')} onRoster={()=>setTab('roster')} onNew={()=>setCreating(true)}
             onAdd={()=>setAddingAgent(true)} onSetup={()=>setSetup(true)}>
             <DashboardPage snapshot={scoped} nav={nav} projectId={projectId} onProjectTab={setTab}/>
@@ -183,12 +205,13 @@ function MusterSettings({ context, snapshot, section, onSection, onEdit, onArchi
     <div className="pp-settings-body"><h2 className="pp-settings-title">{SECTIONS.find(s=>s.id===section)?.label}</h2>
       {needsWork && error ? <ResourceState kind="error" message="This project’s work could not be loaded." detail={error} onRetry={reload}/>
         : needsWork && !work ? <ResourceState kind="loading" label="Loading project" rows={4}/>
-        : section === 'general' ? <GeneralSettings project={project} meta={snapshot.projects[0]} onUpdated={onUpdated} onEdit={onEdit} onArchive={onArchive} onDelete={onDelete} onRestore={onRestore} onOpenChat={onOpenChat}>
+        : section === 'general' ? <GeneralSettings project={project} meta={snapshot.projects[0]} onUpdated={onUpdated} onEdit={onEdit} onArchive={onArchive} onDelete={onDelete} onRestore={onRestore} onOpenChat={onOpenChat}
+            fields={isHosted(work) ? <RouteField projectId={project.id} capacity={work.capacity} onChanged={reload}/> : null}>
             <InstructionsCard projectId={project.id} instructions={work!.instructions} onChanged={reload}/>
             <CoordinatorCard projectId={project.id} coordinator={work!.coordinator} archived={project.archived} onOpenChat={onOpenChat} onChanged={reload}/>
           </GeneralSettings>
         : section === 'folders' ? <ProjectEnvironmentsSection chats={chats} folders={allFolders} onOpenChat={onOpenChat}><FoldersTab project={project} folders={folders} allFolders={allFolders} chats={chats} highlight={null} onUpdated={onUpdated} onStartChat={onStartChat}/></ProjectEnvironmentsSection>
-        : section === 'members' ? <section aria-label="Members" className="project-section"><p className="project-section-note">People and agents on this project and what each may access. Agents are added and arranged on the {NAMES.roster} tab.</p><ProjectMembersSection project={project} folders={folders}/></section>
+        : section === 'members' ? <section aria-label="Members" className="project-section"><p className="project-section-note">People and agents on this project and what each may access. Agents are added and arranged on the {NAMES.roster} tab.</p><ProjectMembersSection project={project} folders={folders}/><TeamLimits projectId={project.id} archived={project.archived}/></section>
         : section === 'mail' ? <MailboxInbox projectId={project.id} title="Mail between this project’s chats, its task runs and you. Agents send and reply with the mailbox tools."/>
         : section === 'chats' ? <ChatsTab project={project} chats={chats} folders={allFolders} onOpenChat={onOpenChat} onStartChat={onStartChat} onStatus={onStatus}/>
         : section === 'knowledge' ? <div className="pp-stack">
@@ -207,8 +230,118 @@ function MusterSettings({ context, snapshot, section, onSection, onEdit, onArchi
   </div>;
 }
 
+export type LimitParse = { ok: true; value: number | null } | { ok: false; error: string };
+/** A cap: Unlimited is null; with a cap on, the trimmed draft must be a whole number from 0 (none allowed) up. */
+export function parseLimit(unlimited: boolean, draft: string, noun: string): LimitParse {
+  if (unlimited) return { ok: true, value: null };
+  const text = draft.trim();
+  if (!/^\d+$/.test(text)) return { ok: false, error: `Enter a whole number of ${noun} (0 allows none), or choose Unlimited.` };
+  const value = Number(text);
+  return value > TEAM_LIMIT_MAX ? { ok: false, error: `Enter at most ${TEAM_LIMIT_MAX} ${noun}.` } : { ok: true, value };
+}
+/** Role titles trimmed, blanks dropped, duplicates (ignoring case) refused. Null means any role. */
+export function parseTitles(anyRole: boolean, titles: readonly string[]): { ok: true; value: string[] | null } | { ok: false; error: string } {
+  if (anyRole) return { ok: true, value: null };
+  const value: string[] = [];
+  for (const raw of titles) {
+    const title = raw.trim();
+    if (!title) continue;
+    if (title.length > 80) return { ok: false, error: 'Role titles are at most 80 characters.' };
+    if (value.some(t => t.toLowerCase() === title.toLowerCase())) return { ok: false, error: `“${title}” is listed twice.` };
+    value.push(title);
+  }
+  return { ok: true, value };
+}
+export const limitLabel = (value: number | null | undefined): string => value == null ? 'Unlimited' : value === 0 ? 'None allowed (0)' : `Up to ${value}`;
+
+function LimitField({ id, label, hint, unlimited, draft, disabled, onUnlimited, onDraft }: { id: string; label: string; hint: string; unlimited: boolean; draft: string; disabled: boolean; onUnlimited: (v: boolean) => void; onDraft: (v: string) => void }): React.ReactElement {
+  return <div><dt id={`${id}-label`}>{label}</dt><dd className="pp-inline-form" role="group" aria-labelledby={`${id}-label`}>
+    <label className="pp-check"><input type="radio" name={id} checked={unlimited} disabled={disabled} onChange={() => onUnlimited(true)}/>Unlimited</label>
+    <label className="pp-check"><input type="radio" name={id} checked={!unlimited} disabled={disabled} onChange={() => onUnlimited(false)}/>Limit to</label>
+    <input className="ws-input pp-team-number" aria-label={`${label} limit`} inputMode="numeric" value={draft} disabled={disabled || unlimited} placeholder="0" onChange={e => onDraft(e.target.value)}/>
+    <span className="pp-field-hint ws-faint">{hint}</span></dd></div>;
+}
+
+/** Team limits under Members: how many named agents, how many may run at once, and which role titles may be added.
+ *  Only an owner (canAdmin) can change them; everyone else sees the current values. */
+export function TeamLimits({ projectId, archived }: { projectId: string; archived: boolean }): React.ReactElement {
+  const [loaded, setLoaded] = useState<{ settings: TeamSettings; canAdmin: boolean; titles: string[] } | null>(null);
+  const [loadError, setLoadError] = useState('');
+  const [maxUnlimited, setMaxUnlimited] = useState(true);
+  const [maxDraft, setMaxDraft] = useState('');
+  const [activeUnlimited, setActiveUnlimited] = useState(true);
+  const [activeDraft, setActiveDraft] = useState('');
+  const [anyRole, setAnyRole] = useState(true);
+  const [roles, setRoles] = useState<string[]>([]);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const reset = (s: TeamSettings) => {
+    setMaxUnlimited(s.maxAgents == null); setMaxDraft(s.maxAgents == null ? '' : String(s.maxAgents));
+    setActiveUnlimited(s.maxActiveAgents == null); setActiveDraft(s.maxActiveAgents == null ? '' : String(s.maxActiveAgents));
+    setAnyRole(s.allowedAgentTypes == null); setRoles(s.allowedAgentTypes ? [...s.allowedAgentTypes] : []); setError('');
+  };
+  useEffect(() => {
+    let live = true;
+    invoke('project.members.list', { projectId }).then(async list => {
+      const settings = list.settings ?? await invoke('project.team.settings', { projectId });
+      const self = list.members.find(m => m.local);
+      const canAdmin = list.viewerGrant ? list.viewerGrant.canDecide : !!(self && list.access[self.id]?.canAdmin);
+      const titles = [...new Set(list.members.filter(m => m.kind === 'agent' && !m.revokedAt).map(m => (m.title ?? '').trim()).filter(Boolean))];
+      if (live) { setLoaded({ settings: { ...DEFAULT_TEAM_SETTINGS, ...settings }, canAdmin, titles }); reset(settings); }
+    }).catch(cause => { if (live) setLoadError(errorText(cause)); });
+    return () => { live = false; };
+  }, [projectId]);
+  if (loadError) return <ResourceState kind="error" message="Team limits could not be loaded." detail={loadError}/>;
+  if (!loaded) return <ResourceState kind="loading" label="Loading team limits" rows={2}/>;
+  const { settings, canAdmin, titles } = loaded;
+  const locked = !canAdmin || archived || busy;
+  const save = async () => {
+    const maxAgents = parseLimit(maxUnlimited, maxDraft, 'named agents');
+    if (!maxAgents.ok) { setError(maxAgents.error); return; }
+    const maxActiveAgents = parseLimit(activeUnlimited, activeDraft, 'concurrent jobs');
+    if (!maxActiveAgents.ok) { setError(maxActiveAgents.error); return; }
+    const allowed = parseTitles(anyRole, roles);
+    if (!allowed.ok) { setError(allowed.error); return; }
+    setBusy(true); setError('');
+    try {
+      const next = await invoke('project.team.settings.set', { projectId, maxAgents: maxAgents.value, maxActiveAgents: maxActiveAgents.value, allowedAgentTypes: allowed.value });
+      setLoaded({ ...loaded, settings: next }); reset(next); await refreshWorkspace(); notifySuccess('Team limits saved.');
+    } catch (cause) { setError(errorText(cause)); notifyError(cause); }
+    finally { setBusy(false); }
+  };
+  return <section className="pp-team-limits" aria-label="Team limits">
+    <h3>Team limits</h3>
+    <p className="project-section-note">Current: named agents {limitLabel(settings.maxAgents)} · concurrent jobs {limitLabel(settings.maxActiveAgents)} · roles {settings.allowedAgentTypes == null ? 'any' : settings.allowedAgentTypes.length ? settings.allowedAgentTypes.join(', ') : 'none allowed'}. Approval to add agents is under General; budgets are on the Budget tab.</p>
+    {!canAdmin && <p className="ws-faint" role="note">Only a project owner can change team limits.</p>}
+    <dl className="pp-fields">
+      <LimitField id={`team-max-${projectId}`} label="Named agents" hint="How many named agents the team can have. 0 allows none." unlimited={maxUnlimited} draft={maxDraft} disabled={locked} onUnlimited={setMaxUnlimited} onDraft={setMaxDraft}/>
+      <LimitField id={`team-active-${projectId}`} label="Concurrent jobs" hint="How many agents may run at the same time. 0 holds every run." unlimited={activeUnlimited} draft={activeDraft} disabled={locked} onUnlimited={setActiveUnlimited} onDraft={setActiveDraft}/>
+      <div><dt id={`team-roles-${projectId}`}>Allowed roles</dt><dd className="pp-team-roles" role="group" aria-labelledby={`team-roles-${projectId}`}>
+        <span className="pp-inline-form">
+          <label className="pp-check"><input type="radio" name={`team-roles-${projectId}`} checked={anyRole} disabled={locked} onChange={() => setAnyRole(true)}/>Any role</label>
+          <label className="pp-check"><input type="radio" name={`team-roles-${projectId}`} checked={!anyRole} disabled={locked} onChange={() => setAnyRole(false)}/>Only these role titles</label>
+        </span>
+        {!anyRole && <>
+          {roles.map((role, index) => <span key={index} className="pp-inline-form">
+            <input className="ws-input" aria-label={`Role title ${index + 1}`} list={`team-role-titles-${projectId}`} maxLength={120} value={role} disabled={locked} onChange={e => setRoles(roles.map((r, i) => i === index ? e.target.value : r))}/>
+            <button type="button" className="settings-button secondary" aria-label={`Remove role title ${index + 1}`} disabled={locked} onClick={() => setRoles(roles.filter((_, i) => i !== index))}>Remove</button>
+          </span>)}
+          <datalist id={`team-role-titles-${projectId}`}>{titles.map(t => <option key={t} value={t}/>)}</datalist>
+          <span className="pp-inline-form"><button type="button" className="settings-button secondary" disabled={locked} onClick={() => setRoles([...roles, ''])}>Add role title</button>
+            {!roles.some(r => r.trim()) && <span className="pp-field-hint ws-faint">With no titles, no named agents can be added.</span>}</span>
+        </>}
+      </dd></div>
+    </dl>
+    {error && <p className="pp-team-error" role="alert">{error}</p>}
+    {canAdmin && <p className="pp-inline-form">
+      <button type="button" className="settings-button" disabled={locked} onClick={() => void save()}>{busy ? 'Saving…' : 'Save team limits'}</button>
+      <button type="button" className="settings-button secondary" disabled={locked} onClick={() => reset(settings)}>Reset</button>
+      {archived && <span className="ws-faint">Restore the project to change it.</span>}</p>}
+  </section>;
+}
+
 /** General: name and goal, task keys, default model, approval to add agents, the project's rules, and the danger zone. */
-function GeneralSettings({ project, meta, onUpdated, onEdit, onArchive, onDelete, onRestore, children }: { project: ProjectDetails; meta: WorkspaceProject | undefined; onUpdated: (p: ProjectDetails) => void; onEdit: () => void; onArchive: () => void; onDelete: () => void; onRestore: () => void; onOpenChat: (id: string) => void; children: React.ReactNode }): React.ReactElement {
+function GeneralSettings({ project, meta, onUpdated, onEdit, onArchive, onDelete, onRestore, fields, children }: { project: ProjectDetails; meta: WorkspaceProject | undefined; onUpdated: (p: ProjectDetails) => void; onEdit: () => void; onArchive: () => void; onDelete: () => void; onRestore: () => void; onOpenChat: (id: string) => void; /** More rows for the list (a hosted project's Where work runs). */ fields?: React.ReactNode; children: React.ReactNode }): React.ReactElement {
   const [settings, setSettings] = useState<TeamSettings | null>(null);
   const [prefix, setPrefix] = useState('');
   useEffect(() => { let live = true; invoke('project.team.settings', { projectId: project.id }).then(s => { if (live) { setSettings(s); setPrefix(s.keyPrefix ?? ''); } }, () => { if (live) setSettings({ ...DEFAULT_TEAM_SETTINGS }); }); return () => { live = false; }; }, [project.id]);
@@ -228,6 +361,7 @@ function GeneralSettings({ project, meta, onUpdated, onEdit, onArchive, onDelete
         <span className="ws-faint">Tasks read {(prefix || keyPrefixOf(project.name))}-1, {(prefix || keyPrefixOf(project.name))}-2…</span></dd></div>
       <div><dt>Default model</dt><dd>{project.archived ? <span className="ws-faint">Restore the project to change it.</span> : <ProjectDefaultModel projectId={project.id}/>}</dd></div>
       <div><dt>Adding agents</dt><dd><label className="pp-check"><input type="checkbox" checked={settings?.requireHireApproval ?? false} disabled={!settings} onChange={e => void change({ requireHireApproval: e.target.checked })}/>Require approval to add an agent <span className="ws-faint">(new agents wait in the Inbox until you approve them)</span></label></dd></div>
+      {fields}
       <div><dt>Folders and more</dt><dd><button type="button" className="settings-button secondary" onClick={onEdit}><Settings2 size={13}/>Edit project…</button></dd></div>
     </dl>
     <div className="project-overview-cols">{children}</div>

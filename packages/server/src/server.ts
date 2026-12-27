@@ -6,19 +6,35 @@ import https from 'node:https';
 import type { AddressInfo } from 'node:net';
 import { extname, join, normalize, sep } from 'node:path';
 import type { AgentEvent, Snapshot } from '../../agent-app/src/shared/protocol.ts';
-import { filterEvent, type AccessView } from './access.ts';
+import { filterEvent, filterSnapshot, type AccessView } from './access.ts';
 import { Accounts, AuthError, publicUser, type Principal } from './auth/accounts.ts';
-import { AuditLog } from './audit.ts';
+import { AuditLog, deriveChainKey, fileAnchor, keyFingerprint, openAuditLog } from './audit.ts';
 import { RemoteAgents, waitSeconds } from './agents/remote.ts';
 import { Challenges } from './auth/challenges.ts';
-import { hostAllowed, isLoopback, paths, validateBind, writeConfig, type Paths, type ServerConfig } from './config.ts';
+import { workerGateway } from './worker-gateway.ts';
+import { serveOutput } from './output-download.ts';
+import { CredentialDoorGuard } from './abuse-guard.ts';
+import { DEFAULT_COLLECT, type CollectOptions } from './connectors/collect.ts';
+import { clientAddress, hostAllowed, isLoopback, paths, validateBind, writeConfig, type Paths, type ServerConfig } from './config.ts';
 import { ConnectorRegistry, type TurnRunner } from './connectors/registry.ts';
+import { RemovalCascade } from './removal.ts';
+import { HostedMcp } from './mcp-hosted/broker.ts';
+import { HostedRunGateway } from './mcp-hosted/runs.ts';
+import { RunConnectedServices } from './mcp-hosted/wire.ts';
+import { ToolPolicy } from './tool-policy.ts';
 import { NotificationBridge } from './connectors/notify.ts';
 import { acceptUpgrade, type WsConnection } from './net/ws.ts';
-import { PolicyError } from './policy.ts';
+import { EventsTickets } from './net/events-ticket.ts';
+import { OutputLinks } from './net/output-link.ts';
+import { PolicyError, readTeamPolicy, ROLE_RANK } from './policy.ts';
 import { dispatch, grant, viewFor, type RpcContext } from './rpc.ts';
 import { RuntimeHost, resolveRuntimeDir } from './runtime-host.ts';
 import { createSecretBox, loadSecretKey, ServerSecrets, type SecretBox } from './secret-box.ts';
+import { databaseLocation } from './config.ts';
+import { DATABASE_UNAVAILABLE_MESSAGE, isDatabaseUnavailable } from './database-unavailable.ts';
+import { PgBackups } from './store/pg-backup-admin.ts';
+import { coordinatorBrief } from './hosted-coordinator.ts';
+import { hostedWakeProject, hostedWakeReply, isHostedWake, wakeHosted } from './hosted-wake.ts';
 import { openServerStore } from './store/sqlite.ts';
 import type { ServerStore } from './store/types.ts';
 import { VERSION } from './version.ts';
@@ -38,6 +54,12 @@ export function resolveRendererDir(runtimeDir: string): string {
 const TYPES: Record<string, string> = { '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.html': 'text/html; charset=utf-8',
   '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.json': 'application/json', '.map': 'application/json', '.wasm': 'application/wasm', '.txt': 'text/plain; charset=utf-8' };
 const COOKIE = 'muster_session';
+/** One sender's rapid chat messages in a thread become one turn: 1.5 s quiet, 8 s at most. MUSTER_SERVER_CONNECTOR_COLLECT_MS sets the quiet gap; 0 turns it off. */
+function collectOptions(): CollectOptions {
+  const raw = process.env.MUSTER_SERVER_CONNECTOR_COLLECT_MS;
+  const quiet = raw === undefined || raw === '' || !Number.isFinite(Number(raw)) ? DEFAULT_COLLECT.quietMs : Math.max(0, Math.min(10_000, Math.floor(Number(raw))));
+  return { ...DEFAULT_COLLECT, quietMs: quiet, maxWaitMs: Math.max(DEFAULT_COLLECT.maxWaitMs, quiet) };
+}
 const MAX_RPC_BODY = 48 * 1024 * 1024, MAX_AUTH_BODY = 16 * 1024, MAX_HOOK_BODY = 2 * 1024 * 1024;
 
 interface Client { conn: WsConnection; principal: Principal; view?: AccessView; viewVersion: number }
@@ -47,6 +69,10 @@ export interface StartOptions {
   provider?: unknown;
   /** Skip starting the agent runtime (CLI maintenance commands). */
   noRuntime?: boolean;
+  /** Tests only: the clock the events tickets are timed by. */
+  eventsTicketClock?: () => number;
+  /** Tests only: the clock and the look interval of the automatic PostgreSQL backup timer, so a soak can run eight hours of schedule in seconds. */
+  backupClock?: () => number; backupTickMs?: number;
 }
 
 export class MusterServer {
@@ -62,34 +88,75 @@ export class MusterServer {
   notifications!: NotificationBridge;
   runtime: RuntimeHost | null = null;
   registry!: ConnectorRegistry;
+  removal!: RemovalCascade;
+  private readonly doors = new CredentialDoorGuard();
+  hostedMcp!: HostedMcp;
+  /** Who started a run decides what its tools may do (tool-policy.ts); asked by the hosted MCP broker and the connector send path. */
+  toolPolicy!: ToolPolicy;
+  /** Opened by the runtime for a person's private turn or watch; the HTTP route below lets that run use the person's connected services. */
+  hostedRuns!: HostedRunGateway;
+  /** What a hosted turn or watch may reach: its owner's own connected services (mcp-hosted/wire.ts). */
+  connectedServices!: RunConnectedServices;
   private http?: http.Server | https.Server;
   private clients = new Set<Client>();
   private accessVersion = 0;
   private startedAt = Date.now();
   private statusTimer?: NodeJS.Timeout;
+  private alwaysTimer?: NodeJS.Timeout;
   private webDir = '';
   private rendererDir = '';
   private indexHtml = '';
   runtimeDir = '';
   url = '';
   readonly log: (line: string) => void;
+  /** Short-lived single-use tickets for opening /events without a long-lived credential in the address. */
+  readonly eventTickets: EventsTickets;
+  /** Single-use links that let a phone's system browser download one worker file. */
+  readonly outputLinks = new OutputLinks();
+  pgBackups?: PgBackups;
   constructor(readonly options: StartOptions) {
+    this.eventTickets = new EventsTickets({ now: options.eventsTicketClock });
     this.paths = paths(options.dataDir);
     this.log = options.log ?? (line => console.log(`[muster-server] ${line}`));
   }
 
-  /** Opens the store and secret key (no network, no runtime). Used by the CLI for offline admin commands too. */
+  /** Opens the store and secret key (no agent runtime). Used by the CLI for offline admin commands too. */
   async open(createKey = false): Promise<void> {
     mkdirSync(this.paths.dir, { recursive: true, mode: 0o700 });
-    this.box = createSecretBox(loadSecretKey(this.paths.key, process.env, createKey).key);
-    this.store = openServerStore(this.paths.db);
+    const secret = loadSecretKey(this.paths.key, process.env, createKey).key;
+    this.box = createSecretBox(secret);
+    this.store = await openServerStore(databaseLocation(this.paths, this.options.config));
     this.secrets = new ServerSecrets(this.store, this.box);
-    this.audit = new AuditLog(this.store);
+    this.audit = openAuditLog(this.store, this.paths, secret);
+    const location = databaseLocation(this.paths, this.options.config);
+    if (location !== this.paths.db) this.pgBackups = new PgBackups({ url: location, dir: process.env.MUSTER_SERVER_BACKUP_DIR || join(this.paths.dir, 'backups', 'postgres'), keyFingerprint: keyFingerprint(secret), ...(this.options.backupClock ? { now: this.options.backupClock } : {}), ...(this.options.backupTickMs ? { tickMs: this.options.backupTickMs } : {}), keep: Number(process.env.MUSTER_SERVER_BACKUP_KEEP) || undefined, scheduleIntervalHours: Number(process.env.MUSTER_SERVER_BACKUP_INTERVAL_HOURS) || undefined, jitterMs: process.env.MUSTER_SERVER_BACKUP_JITTER_MS ? Number(process.env.MUSTER_SERVER_BACKUP_JITTER_MS) : undefined, keys: [
+      { name: 'keys/secret.key', why: 'Decrypts stored secrets and signs both chains. Without it a restore cannot read secrets or verify the audit log.', path: this.paths.key },
+      { name: 'keys/audit-chain.keyed-from', why: 'Where the signed audit chain starts; restore refuses a plain chain after it.', path: this.paths.auditAnchor },
+      { name: 'keys/receipt-chain.keyed-from', why: 'Where the signed receipt chain starts.', path: this.paths.receiptAnchor }] });
+    this.store.hostedTasks?.setReceiptSigner({ key: deriveChainKey(secret, 'muster-receipt-chain-v1'), anchor: fileAnchor(this.paths.receiptAnchor) });
+    this.toolPolicy = new ToolPolicy({ store: this.store, audit: this.audit });
+    // If this write fails the table stays missing, and a missing table refuses every run nobody is watching: it fails closed.
+    await this.toolPolicy.seed().catch(error => this.log(`WARNING: could not write the tool policy table (${(error as Error).message}); unattended runs are refused until it exists`));
     this.accounts = new Accounts(this.store, this.audit);
     this.agents = new RemoteAgents(this.store, this.audit, () => this.runtime);
+    this.removal = new RemovalCascade({ store: this.store, registry: () => this.registry ?? null, audit: this.audit, runtime: () => this.runtime, log: this.log });
+    this.accounts.onRemoval(userId => this.removal.removed(userId));
     this.notifications = new NotificationBridge({ store: this.store, registry: () => this.registry, runtime: () => this.runtime, publicUrl: () => this.publicUrl(), log: this.log });
     this.runtimeDir = this.paths.runtime;
-    this.registry = new ConnectorRegistry({ store: this.store, secrets: this.secrets, audit: this.audit, runner: null, publicUrl: () => this.publicUrl(), log: this.log });
+    this.hostedMcp = new HostedMcp({ store: this.store, secrets: this.secrets, audit: this.audit, callbackUrl: () => this.mcpCallbackUrl(),
+      projectExists: async id => {
+        if (!this.runtime?.running) throw new Error('Workspace lookup is temporarily unavailable.');
+        return (await this.runtime.snapshot(true)).projects.some(p => p.id === id);
+      } });
+    this.hostedRuns = new HostedRunGateway({ mcp: this.hostedMcp, store: this.store, audit: this.audit, policy: this.toolPolicy });
+    this.connectedServices = new RunConnectedServices({ mcp: this.hostedMcp, runs: this.hostedRuns, store: this.store, chats: () => this.runtime?.cachedSnapshot().chats ?? [] });
+    this.registry = new ConnectorRegistry({ store: this.store, secrets: this.secrets, audit: this.audit, runner: null, publicUrl: () => this.publicUrl(), log: this.log, collect: collectOptions(), policy: this.toolPolicy });
+  }
+
+  /** The configured public URL, or this server's own URL only when it listens on loopback. Never guessed from request headers. */
+  private mcpCallbackUrl(): string | null {
+    const base = this.options.config.publicUrl ?? (isLoopback(this.options.config.host) && this.url ? this.url : null);
+    return base ? `${base.replace(/\/+$/, '')}/api/mcp/callback` : null;
   }
 
   publicUrl(): string | null { return this.options.config.publicUrl ?? (this.url || null); }
@@ -98,6 +165,8 @@ export class MusterServer {
     const config = this.options.config;
     for (const warning of validateBind(config)) this.log(`WARNING: ${warning}`);
     await this.open(false);
+    // Provider and terminal children must not inherit the server database URL.
+    delete process.env.MUSTER_SERVER_DATABASE_URL;
     if (await this.store.countUsers() === 0) throw new Error('This server has no owner yet. Run: muster-server init');
     this.webDir = resolveWebDir();
     const runtimeBundle = resolveRuntimeDir(this.options.runtimeDir);
@@ -106,16 +175,27 @@ export class MusterServer {
       .replace('<script type="module"', '<script src="/muster-web-shim.js"></script><script type="module"')
       .replace('<title>Muster Agent</title>', '<title>Muster Server</title>');
     if (!this.options.noRuntime) {
-      this.runtime = new RuntimeHost({ dataDir: this.paths.runtime, runtimeDir: runtimeBundle, box: this.box, provider: this.options.provider });
+      this.runtime = new RuntimeHost({ dataDir: this.paths.runtime, runtimeDir: runtimeBundle, box: this.box, provider: this.options.provider, coordinatorBrief: coordinatorBrief(() => this.store.hostedTasks), connectedServices: ref => this.connectedServices.openIfConnected(ref) });
       this.runtime.start();
-      await this.runtime.snapshot(true);
+      const initial = await this.runtime.snapshot(true);
+      await this.store.hostedTasks?.reconcile(initial.projects.map(project => project.id));
       this.runtime.subscribe(event => { this.agents.notify(event as { type: string; projectId?: unknown }); this.notifications.touch(event as { type: string; projectId?: unknown }); this.fanOut(event); });
-      this.registry = new ConnectorRegistry({ store: this.store, secrets: this.secrets, audit: this.audit, runner: this.turnRunner(), publicUrl: () => this.publicUrl(), log: this.log });
+      this.registry = new ConnectorRegistry({ store: this.store, secrets: this.secrets, audit: this.audit, runner: this.turnRunner(), publicUrl: () => this.publicUrl(), log: this.log, collect: collectOptions(), policy: this.toolPolicy });
     }
+    this.accounts.on('user-revoked', (userId: string) => { this.hostedRuns.closeUser(userId); void this.hostedMcp.reconcile(userId).catch(() => undefined); });
+    this.accounts.on('user-revoked', (userId: string) => { this.eventTickets.forget(p => p.user.id === userId); this.outputLinks.forget(p => p.user.id === userId); });
+    this.accounts.on('session-revoked', (hash: string) => { this.eventTickets.forget(p => p.session?.idHash === hash); this.outputLinks.forget(p => p.session?.idHash === hash); });
+    this.accounts.on('token-revoked', (id: string) => { this.eventTickets.forget(p => p.token?.id === id); this.outputLinks.forget(p => p.token?.id === id); });
     this.accounts.on('user-revoked', (userId: string) => this.closeClients(c => c.principal.user.id === userId, 'Your access to this Muster Server was revoked.'));
+    // Administrators hear once that someone was removed (the audit entry is the record; this is the live notice). Not the removed person, not members.
+    this.accounts.on('user-removed', (userId: string, by: string) => {
+      for (const c of [...this.clients]) if (ROLE_RANK[c.principal.user.role] >= ROLE_RANK.admin && c.principal.user.id !== userId && c.conn.isOpen) c.conn.send(JSON.stringify({ type: 'server:member-removed', userId, by }));
+    });
+    this.accounts.on('session-revoked', (hash: string) => this.hostedMcp.forgetSession(hash));
     this.accounts.on('session-revoked', (hash: string) => this.closeClients(c => c.principal.session?.idHash === hash, 'You were signed out.'));
     this.accounts.on('token-revoked', (id: string) => this.closeClients(c => c.principal.token?.id === id, 'This API token was revoked.'));
-    this.accounts.on('user-changed', () => { this.accessVersion++; void this.revalidateClients(); });
+    this.accounts.on('user-changed', () => { this.accessVersion++; void this.revalidateClients().then(() => this.schedulePush()); });
+    this.accounts.on('user-changed', (userId: string) => void this.hostedMcp.reconcile(userId).catch(() => undefined));
 
     const handler = (req: http.IncomingMessage, res: http.ServerResponse) => { void this.handle(req, res).catch(error => this.fail(res, error)); };
     this.http = config.tlsCert && config.tlsKey ? https.createServer({ cert: readFileSync(config.tlsCert), key: readFileSync(config.tlsKey) }, handler) : http.createServer(handler);
@@ -126,10 +206,15 @@ export class MusterServer {
     const host = config.host.includes(':') ? `[${config.host}]` : config.host === '0.0.0.0' ? '127.0.0.1' : config.host;
     this.url = `${config.tlsCert ? 'https' : 'http'}://${host}:${address.port}`;
     await this.registry.startAll();
+    // A removal whose cascade failed before the last stop is finished now.
+    await this.accounts.resumePendingRemovals().then(r => { if (r.finished.length || r.stillPending.length) this.log(`removals finished: ${r.finished.length}; still pending: ${r.stillPending.length}`); }, error => this.log(`could not resume pending removals: ${(error as Error).message}`));
     await this.audit.append({ actor: 'server', action: 'server.started', detail: { version: VERSION, host: config.host, port: address.port, tls: Boolean(config.tlsCert) } });
     writeFileSync(this.paths.pid, String(process.pid), { mode: 0o600 });
     await this.writeStatus();
-    this.statusTimer = setInterval(() => { void this.writeStatus(); }, 30_000); this.statusTimer.unref();
+    this.statusTimer = setInterval(() => { void this.writeStatus(); void this.accounts.resumePendingRemovals().catch(() => undefined); }, 30_000); this.statusTimer.unref();
+    this.startScheduledBackups();
+    // Always-on agents: due schedules fire and wakes held for quiet hours are released. Every server may run this; the database hands each slot out once.
+    if (this.store.alwaysOn) { this.alwaysTimer = setInterval(() => { void this.store.alwaysOn!.tick().catch(error => this.log(`always-on tick failed: ${(error as Error).message}`)); }, 15_000); this.alwaysTimer.unref(); }
     this.log(`listening on ${this.url} (data ${this.paths.dir})`);
     return this.url;
   }
@@ -138,13 +223,25 @@ export class MusterServer {
   async reload(): Promise<void> {
     this.log('reloading (SIGHUP)');
     await this.registry.stopAll();
-    this.registry = new ConnectorRegistry({ store: this.store, secrets: this.secrets, audit: this.audit, runner: this.runtime ? this.turnRunner() : null, publicUrl: () => this.publicUrl(), log: this.log });
+    this.registry = new ConnectorRegistry({ store: this.store, secrets: this.secrets, audit: this.audit, runner: this.runtime ? this.turnRunner() : null, publicUrl: () => this.publicUrl(), log: this.log, collect: collectOptions(), policy: this.toolPolicy });
     await this.registry.startAll();
     this.accessVersion++;
     await this.revalidateClients();
+    this.schedulePush();
+  }
+
+  /** Automatic PostgreSQL backups (off unless an administrator turns them on, or MUSTER_SERVER_BACKUP_INTERVAL_HOURS is set). Every entry is written by `system`. */
+  private startScheduledBackups(): void {
+    const audit = (action: string, detail: Record<string, unknown>) => this.audit.append({ actor: 'system', action, target: 'server', detail }).then(() => undefined);
+    this.pgBackups?.startSchedule({
+      beforePrune: (e, why) => audit('backup.pg.prune', { name: e.name, sha256: e.sha256, createdAt: e.createdAt, bytes: e.bytes, reason: why }),
+      onScheduled: (made, pruned) => audit('backup.pg.scheduled', { name: made.name, bytes: made.bytes, sha256: made.sha256, pruned: pruned.map(p => p.name) }),
+      onFailed: message => { this.log(`scheduled PostgreSQL backup failed: ${message}`); return audit('backup.pg.failed', { error: message, scheduled: true }); } });
   }
 
   async stop(): Promise<void> {
+    this.pgBackups?.stopSchedule();
+    if (this.alwaysTimer) clearInterval(this.alwaysTimer);
     if (this.statusTimer) clearInterval(this.statusTimer);
     this.agents?.closeAll(); this.notifications?.dispose();
     for (const c of this.clients) c.conn.close(1001, 'server stopping');
@@ -161,7 +258,7 @@ export class MusterServer {
   async statusSnapshot(): Promise<Record<string, unknown>> {
     const mem = process.memoryUsage();
     const connectors = await this.registry.list();
-    const users = await this.store.listUsers();
+    const users = (await this.store.listUsers()).filter(u => u.authProvider !== 'worker'); // a worker's service account is not a person
     return {
       version: VERSION, pid: process.pid, url: this.url, publicUrl: this.options.config.publicUrl, uptimeSec: Math.round((Date.now() - this.startedAt) / 1000),
       rssMb: Math.round(mem.rss / 1048576), heapMb: Math.round(mem.heapUsed / 1048576), store: this.store.kind, dataDir: this.paths.dir,
@@ -197,8 +294,10 @@ export class MusterServer {
     };
     return {
       projectExists: async id => (await runtime.snapshot(true)).projects.some(p => p.id === id),
-      chatProject: async chatId => (await runtime.snapshot(true)).chats.find(c => c.id === chatId)?.projectId ?? null,
-      reply: async ({ projectId, agentId, chatId, text, actor, provider, model }) => {
+      chatProject: async chatId => isHostedWake(chatId) ? hostedWakeProject(chatId) : (await runtime.snapshot(true)).chats.find(c => c.id === chatId)?.projectId ?? null,
+      reply: async ({ projectId, agentId, chatId, text, actor, connectorId, provider, model, eventId, title }) => {
+        // A thread that began as a wake of an always-on computer stays one: each new message is another wake, never a runtime chat.
+        if (isHostedWake(chatId) || await this.store.hostedTasks?.owns(projectId)) return wakeHosted(this.store, this.audit, { projectId, agentId, connectorId, actor, title: title || text.slice(0, 120), text, eventId });
         let id = chatId;
         if (!id || !(await runtime.snapshot(true)).chats.some(c => c.id === id)) {
           const chat = await runtime.invoke('chat.create', { projectId }) as { id: string };
@@ -207,26 +306,28 @@ export class MusterServer {
           await pick(projectId, id, agentId, provider, model);
         }
         const at = new Date().toISOString();
-        await this.store.addTurnActor({ chatId: id, userId: actor, source: 'connector', requestId: null, at });
+        await this.store.addTurnActor({ chatId: id, userId: actor, source: `connector:${connectorId}`, requestId: null, at });
         const { runId } = await runtime.invoke('chat.send', { id, text, requestId: randomUUID() }) as { runId: string };
-        await this.audit.append({ actor: actor.startsWith('connector:') ? actor : `user:${actor}`, action: 'turn.started', target: `chat:${id}`, detail: { via: 'connector', runId } });
+        await this.audit.append({ actor: actor.startsWith('connector:') ? actor : `user:${actor}`, action: 'turn.started', target: `chat:${id}`, detail: { via: 'connector', connectorId, runId } });
         this.accessVersion++;
         return { chatId: id, runId };
       },
-      task: async ({ projectId, title, text, actor }) => {
+      task: async ({ projectId, agentId, title, text, actor, connectorId, eventId }) => {
+        if (await this.store.hostedTasks?.owns(projectId)) return wakeHosted(this.store, this.audit, { projectId, agentId, connectorId, actor, title, text, eventId });
         const task = await runtime.invoke('project.tasks.create', { projectId, title, acceptance: text, dependencies: [] }) as { id: string; revision: number };
         const started = await runtime.invoke('project.tasks.start', { projectId, id: task.id, revision: task.revision, requestId: randomUUID() }) as { chatId: string; runId: string };
         await this.store.setChatOwner(started.chatId, actor, new Date().toISOString());
-        await attribute(started.chatId, actor, started.runId, 'connector-task');
+        await attribute(started.chatId, actor, started.runId, `connector-task:${connectorId}`);
         this.accessVersion++;
         return { chatId: started.chatId, runId: started.runId, taskId: task.id };
       },
-      wait: (chatId, timeoutMs) => this.waitForTurn(chatId, timeoutMs),
+      wait: async (chatId, timeoutMs, runId) => isHostedWake(chatId) ? hostedWakeReply(runId)
+        : this.waitForTurn(chatId, timeoutMs, runId),
     };
   }
 
   /** Resolves once the chat's run settles, with the last assistant message. */
-  async waitForTurn(chatId: string, timeoutMs: number): Promise<{ ok: boolean; text: string; error?: string }> {
+  async waitForTurn(chatId: string, timeoutMs: number, runId: string): Promise<{ ok: boolean; text: string; error?: string }> {
     const runtime = this.runtime!;
     const deadline = Date.now() + timeoutMs, began = Date.now();
     let sawRunning = false;
@@ -236,8 +337,8 @@ export class MusterServer {
       const busy = chat.status === 'running' || chat.status === 'stopping';
       if (busy) sawRunning = true;
       else if (sawRunning || Date.now() - began > 3000) {
-        const timeline = await runtime.invoke('chat.timeline', { id: chatId }) as { items: Array<{ kind: string; text: string }> };
-        const last = [...timeline.items].reverse().find(item => item.kind === 'assistant');
+        const timeline = await runtime.invoke('chat.timeline', { id: chatId }) as { items: Array<{ kind: string; text: string; data?: { runId?: string } }> };
+        const last = timeline.items.findLast(item => item.kind === 'assistant' && !!runId && item.data?.runId === runId);
         if (chat.status === 'failed' || chat.status === 'interrupted' || (chat.recovery && !last)) return { ok: false, text: last?.text ?? '', error: chat.recovery?.reason ?? `the run ${chat.status}` };
         return { ok: true, text: last?.text ?? '' };
       }
@@ -249,7 +350,8 @@ export class MusterServer {
   // ---------------------------------------------------------------- events
   private async viewOf(client: Client): Promise<AccessView> {
     if (!client.view || client.viewVersion !== this.accessVersion) {
-      const user = (await this.store.userById(client.principal.user.id)) ?? client.principal.user;
+      const user = await this.store.userById(client.principal.user.id);
+      if (!user || user.status !== 'active') throw new Error('revoked');
       client.principal = { ...client.principal, user };
       client.view = await viewFor(this.rpcContext(), user);
       client.viewVersion = this.accessVersion;
@@ -264,6 +366,30 @@ export class MusterServer {
         const out = filterEvent(view, event, snapshot);
         if (out && client.conn.isOpen) client.conn.send(JSON.stringify(out));
       }).catch(() => undefined);
+    }
+  }
+  private pushPending = false;
+  /** Coalesces access, role and team-policy changes into one push to every open connection. */
+  private schedulePush() {
+    if (this.pushPending || !this.clients.size) return;
+    this.pushPending = true;
+    setImmediate(() => { this.pushPending = false; void this.pushAccess().catch(error => this.log(`access push failed: ${(error as Error).message}`)); });
+  }
+  /**
+   * `server:policy` (#1079): sent to each open connection after the team policy, a role or a project grant changes. It carries that person's
+   * own current role and policy, and is followed by a snapshot filtered for them, so a private assistant disappears without a reload or a poll.
+   */
+  private async pushAccess() {
+    await this.revalidateClients();
+    const policy = await readTeamPolicy(this.store);
+    const snapshot = this.runtime ? await this.runtime.snapshot(true) : null;
+    for (const client of [...this.clients]) {
+      const user = await this.store.userById(client.principal.user.id);
+      if (!user || user.status !== 'active' || !client.conn.isOpen) continue;
+      client.principal = { ...client.principal, user };
+      const view = await this.viewOf(client);
+      client.conn.send(JSON.stringify({ type: 'server:policy', ...policy, canManage: ROLE_RANK[user.role] >= ROLE_RANK.admin, role: user.role }));
+      if (snapshot) client.conn.send(JSON.stringify({ type: 'snapshot', snapshot: filterSnapshot(view, snapshot) }));
     }
   }
   private closeClients(match: (c: Client) => boolean, message: string) {
@@ -287,9 +413,9 @@ export class MusterServer {
   // ---------------------------------------------------------------- HTTP
   private rpcContext(): RpcContext {
     return {
-      store: this.store, accounts: this.accounts, audit: this.audit, runtime: this.runtime, registry: this.registry, agents: this.agents, notifications: this.notifications, runtimeDir: this.paths.runtime,
+      store: this.store, accounts: this.accounts, audit: this.audit, runtime: this.runtime, registry: this.registry, removal: this.removal, agents: this.agents, notifications: this.notifications, runtimeDir: this.paths.runtime,
       version: VERSION, startedAt: this.startedAt, inviteUrl: token => `${(this.publicUrl() ?? this.url).replace(/\/+$/, '')}/invite/${token}`,
-      bumpAccess: () => { this.accessVersion++; }, status: () => this.statusSnapshot(),
+      bumpAccess: () => { this.accessVersion++; this.schedulePush(); }, publish: event => this.fanOut(event), accessVersion: () => this.accessVersion, hostedMcp: this.hostedMcp, eventsTickets: this.eventTickets, outputLinks: this.outputLinks, pgBackups: this.pgBackups, toolPolicy: this.toolPolicy, status: () => this.statusSnapshot(),
       orgName: () => this.options.config.orgName ?? null,
       setOrgName: async name => { this.options.config.orgName = name; writeConfig(this.paths, this.options.config); },
     };
@@ -298,11 +424,7 @@ export class MusterServer {
     if (this.options.config.tlsCert) return true;
     return this.options.config.trustProxy && isLoopback(req.socket.remoteAddress ?? '') && String(req.headers['x-forwarded-proto'] ?? '').split(',')[0]!.trim() === 'https';
   }
-  private clientIp(req: http.IncomingMessage): string {
-    const remote = (req.socket.remoteAddress ?? '').replace(/^::ffff:/, '');
-    if (this.options.config.trustProxy && isLoopback(remote)) { const fwd = String(req.headers['x-forwarded-for'] ?? '').split(',')[0]!.trim(); if (fwd) return fwd; }
-    return remote;
-  }
+  private clientIp(req: http.IncomingMessage): string { return clientAddress(req.socket.remoteAddress, req.headers['x-forwarded-for'], this.options.config); }
   private cookie(req: http.IncomingMessage, name: string): string | undefined {
     for (const part of String(req.headers.cookie ?? '').split(';')) { const [k, ...v] = part.trim().split('='); if (k === name) return decodeURIComponent(v.join('=')); }
     return undefined;
@@ -335,6 +457,7 @@ export class MusterServer {
     if (error instanceof AuthError) { if (error.retryAfterMs) res.setHeader('Retry-After', String(Math.ceil(error.retryAfterMs / 1000))); return this.json(res, error.status, { ok: false, error: error.message, code: 'auth' }); }
     const message = error instanceof Error ? error.message : String(error);
     this.log(`request failed: ${message}`);
+    if (isDatabaseUnavailable(error)) { res.setHeader('Retry-After', '2'); return this.json(res, 503, { ok: false, error: DATABASE_UNAVAILABLE_MESSAGE, code: 'unavailable' }); }
     this.json(res, 400, { ok: false, error: message, code: 'error' });
   }
   private async body(req: http.IncomingMessage, limit: number): Promise<string> {
@@ -360,7 +483,14 @@ export class MusterServer {
     if (path.startsWith('/hooks/') && req.method === 'POST') {
       const [, , type, publicId] = path.split('/');
       const body = await this.body(req, MAX_HOOK_BODY);
-      const out = await this.registry.webhook(String(type), String(publicId), { headers: req.headers, body });
+      // A signed webhook cannot be told from a forged one before the adapter checks the signature, so a source that already failed repeatedly against this
+      // connector is shed first; a delivery that passes clears its count.
+      const source = this.clientIp(req), hookId = String(publicId);
+      const held = this.doors.waiting('hook', source, hookId);
+      if (held) { res.setHeader('retry-after', String(held)); return this.json(res, 429, { ok: false, error: 'Too many rejected requests from this address. Try again later.', code: 'rate-limited' }); }
+      const out = await this.registry.webhook(String(type), hookId, { headers: req.headers, body });
+      if (out.status === 401 || out.status === 403 || out.status === 404) { const wait = this.doors.rejected('hook', source, hookId); if (wait) res.setHeader('retry-after', String(wait)); }
+      else if (out.status < 300) this.doors.accepted('hook', source, hookId);
       res.writeHead(out.status, { 'content-type': out.contentType ?? 'text/plain' }); res.end(out.body); return;
     }
     if (path === '/api/auth/login' && req.method === 'POST') {
@@ -374,7 +504,9 @@ export class MusterServer {
       // Desktop and CLI sign-in: username + password → API token (no cookie). Same rate limits and audit as the web.
       const b = await this.jsonBody(req, MAX_AUTH_BODY);
       const { user } = await this.accounts.login(String(b.username ?? ''), String(b.password ?? ''), { ip: this.clientIp(req), userAgent: String(req.headers['user-agent'] ?? '') });
-      const { token, record } = await this.accounts.createToken(user, { name: String(b.name ?? 'desktop').slice(0, 80), ttl: typeof b.ttl === 'string' ? b.ttl : '90d' });
+      const { token, record } = await this.accounts.createToken(user, { name: String(b.name ?? 'desktop').slice(0, 80), ttl: typeof b.ttl === 'string' ? b.ttl : '90d',
+        // Typed here with the password, so it is the person: the same proof that opens a browser session.
+        ...(b.device === 'phone' ? { device: 'phone' as const } : {}) });
       return this.json(res, 200, { ok: true, token, expiresAt: record.expiresAt, user: publicUser(user) });
     }
     const inviteApi = /^\/api\/invites\/([A-Za-z0-9_-]{10,200})(\/accept)?$/.exec(path);
@@ -403,6 +535,28 @@ export class MusterServer {
       }
     }
     if (path.startsWith('/agent/v1/')) return this.agentApi(req, res, path, url);
+    // A run (private turn or watch) uses its person's connected services with the run token the runtime opened for it. No cookie, no account token.
+    const runMcp = /^\/run\/v1\/mcp\/(tools|call)$/.exec(path);
+    if (runMcp && req.method === 'POST') {
+      const header = String(req.headers.authorization ?? ''), token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+      try {
+        const b = await this.jsonBody(req, 300 * 1024);
+        // The whole body goes to the gateway: it refuses any field that names a person, workspace or credential instead of quietly ignoring it.
+        const value = runMcp[1] === 'tools' ? await this.hostedRuns.tools(token, b as never) : await this.hostedRuns.call(token, b as never);
+        this.doors.accepted('run', this.clientIp(req), token);
+        return this.json(res, 200, { ok: true, value });
+      } catch (error) {
+        if (error instanceof PolicyError) throw error;
+        const message = error instanceof Error ? error.message : 'Request failed.';
+        if (/ended or expired/.test(message)) {
+          const wait = this.doors.rejected('run', this.clientIp(req), token);
+          if (wait) { res.setHeader('retry-after', String(wait)); return this.json(res, 429, { ok: false, error: 'Too many rejected run tokens from this address. Try again later.', code: 'rate-limited' }); }
+        }
+        return this.json(res, /ended or expired/.test(message) ? 401 : 403, { ok: false, error: message, code: /ended or expired/.test(message) ? 'run-ended' : 'forbidden' });
+      }
+    }
+    if (path.startsWith('/worker/v1/')) return workerGateway(this.store.hostedWorkers, req, res, { guard: this.doors, source: () => this.clientIp(req) }, c => this.fanOut({ type: 'projectChanged', projectId: c.projectId, taskId: c.taskId }),
+      (who, file) => this.audit.append({ actor: `user:${who.user.id}`, action: 'output.delivered', target: `output:${file.id}`, detail: { projectId: file.projectId, taskId: file.taskId, name: file.name, size: file.size, sha256: file.sha256 } }));
     if (path === '/login' || /^\/invite\/[A-Za-z0-9_-]{10,200}$/.test(path)) return this.serveFile(res, join(this.webDir, 'login.html'), "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
     if (/^\/connect\/[A-Za-z0-9_-]{10,100}$/.test(path)) return this.serveFile(res, join(this.webDir, 'connect.html'), "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
     if (path === '/auth.css' || path === '/auth.js' || path === '/connect.js') return this.serveFile(res, join(this.webDir, path.slice(1)));
@@ -450,6 +604,15 @@ export class MusterServer {
       res.setHeader('Set-Cookie', `${COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`);
       return this.json(res, 200, { ok: true });
     }
+    if (path === '/api/mcp/callback' && req.method === 'GET') {
+      const back = (query: string) => { res.writeHead(303, { location: `/?${query}`, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' }); res.end(); };
+      if (!principal || principal.via !== 'session' || !principal.session) return back('mcp=error');
+      const state = url.searchParams.get('state') ?? '', code = url.searchParams.get('code') ?? '', iss = url.searchParams.get('iss');
+      try {
+        const workspace = await this.hostedMcp.completeConnect(principal.user, { state, code, ...(iss ? { iss } : {}) }, principal.session.idHash);
+        return back(`mcp=connected&workspace=${encodeURIComponent(workspace)}`);
+      } catch { return back('mcp=error'); }
+    }
     if (path === '/rpc' && req.method === 'POST') {
       if (!principal) return this.json(res, 401, { ok: false, error: 'Not signed in.', code: 'auth' });
       if (principal.via === 'session' && (!this.sameOrigin(req) || !this.accounts.checkCsrf(principal, req.headers['x-muster-csrf'] as string | undefined))) throw new PolicyError('Missing or invalid CSRF token.', 403, 'csrf');
@@ -457,11 +620,25 @@ export class MusterServer {
       const value = await dispatch(this.rpcContext(), principal, b.command, b.input === null ? undefined : b.input);
       return this.json(res, 200, { ok: true, value: value === undefined ? null : value });
     }
+    const outputPath = /^\/api\/outputs\/([0-9a-f-]{36})$/.exec(path);
+    if (outputPath && req.method === 'GET') {
+      // A phone's system browser carries no sign-in: it arrives with a single-use link made for this one file. The link is spent by the attempt,
+      // then the person is checked again (the account may have changed since), and the ticket's own read rule still decides.
+      const link = url.searchParams.get('link');
+      let reader = principal;
+      if (link !== null) {
+        const made = this.outputLinks.consume(link, outputPath[1]!);
+        const user = made ? await this.store.userById(made.user.id) : null;
+        reader = made && user && user.status === 'active' ? { ...made, user } : null;
+      }
+      return serveOutput(this.store.hostedTasks?.files, this.audit, reader, outputPath[1]!, res, link !== null);
+    }
     if (path.startsWith('/api/') || path === '/rpc') return this.json(res, 404, { ok: false, error: 'Not found.', code: 'not-found' });
 
     // The web UI: the desktop renderer bundle. Its assets are public code; the data behind it needs a session.
     if (path === '/' || path === '/index.html') {
-      if (!principal) { res.writeHead(302, { location: '/login' }); res.end(); return; }
+      // A link into the workspace (?project=, ?ticket=) survives signing in.
+      if (!principal) { res.writeHead(302, { location: url.search ? `/login?next=${encodeURIComponent(`/${url.search}`)}` : '/login' }); res.end(); return; }
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
       res.end(this.indexHtml); return;
     }
@@ -486,6 +663,7 @@ export class MusterServer {
     const wrap = async (fn: () => Promise<unknown>) => { try { return ok(await fn()); } catch (e) { if (e instanceof PolicyError || e instanceof AuthError) throw e; return this.json(res, 403, { ok: false, error: e instanceof Error ? e.message : String(e), code: 'agent' }); } };
     const rest = path.slice('/agent/v1/'.length);
     if (rest === 'me' && req.method === 'GET') return wrap(async () => ({ agent: { name: c.agentName, memberId: c.memberId, projectId: c.projectId, project: (await rt.snapshot()).projects.find(p => p.id === c.projectId)?.name ?? null, expiresAt: c.expiresAt } }));
+    if (await this.store.hostedTasks?.owns(c.projectId)) return this.json(res, 409, { ok:false, error:'Remote execution is unsupported for PostgreSQL tasks.', code:'unsupported' });
     if (rest === 'tasks' && req.method === 'GET') return wrap(() => rt.invoke('project.remote.tasks', base));
     if (rest === 'wait' && req.method === 'GET') {
       const r = await this.agents.wait(c, waitSeconds(url.searchParams.get('timeout')) * 1000);
@@ -513,11 +691,22 @@ export class MusterServer {
 
   private async upgrade(req: http.IncomingMessage, socket: import('node:stream').Duplex, head: Buffer) {
     try {
-      const path = new URL(req.url ?? '/', 'http://local').pathname;
-      if (path !== '/events' || !hostAllowed(req.headers.host, this.options.config)) { socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n'); return; }
-      const principal = await this.principal(req);
-      if (!principal) { socket.end('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n'); return; }
-      if (principal.via === 'session' && !this.sameOrigin(req)) { socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n'); return; }
+      const address = new URL(req.url ?? '/', 'http://local');
+      if (address.pathname !== '/events' || !hostAllowed(req.headers.host, this.options.config)) { socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n'); return; }
+      const ticket = address.searchParams.get('ticket');
+      let principal: Principal | null;
+      if (ticket !== null) {
+        // A ticket is spent by the attempt itself, then the person is checked again: the account may have changed since it was minted.
+        principal = this.eventTickets.consume(ticket);
+        const user = principal ? await this.store.userById(principal.user.id) : null;
+        principal = principal && user && user.status === 'active' ? { ...principal, user } : null;
+        if (!principal) { socket.end('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n'); return; }
+        if (!this.sameOrigin(req)) { socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n'); return; }
+      } else {
+        principal = await this.principal(req);
+        if (!principal) { socket.end('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n'); return; }
+        if (principal.via === 'session' && !this.sameOrigin(req)) { socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n'); return; }
+      }
       const conn = acceptUpgrade(req, socket, head);
       if (!conn) return;
       const client: Client = { conn, principal, viewVersion: -1 };

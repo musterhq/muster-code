@@ -8,11 +8,13 @@ import React, { useEffect, useRef, useState } from 'react';
 import type { TaskGovernanceView, WorkspaceTask } from '../../shared/domains/paperclip-protocol';
 import type { SecretProposal } from '../../shared/domains/project-governance-protocol';
 import { LIVENESS_LABEL, MONITOR_POLICY_LABEL, RUN_REASON_LABEL, STOP_LABEL, type MonitorPolicy, type StopMode, type TaskStageState } from '../../shared/domains/project-governance-protocol';
+import { resolutionNote, RETRY_NOTE } from '../../shared/run-result.ts';
 import { invoke } from '../bridge';
 import { agoLabel, exactTime } from '../relativeTime';
 import { closeSettings, notifyError, notifySuccess, selectChat } from '../store';
 import { StateChip } from './HubParts';
 import { SecretDecision } from './SecretDecision';
+import { RoleReason } from './RoleReason';
 import { PolicyEditor } from './ProjectGovernance';
 import { Tip } from './Tooltip';
 import './governance.css';
@@ -21,27 +23,38 @@ const STAGE_TONE: Record<TaskStageState['status'], 'ok' | 'warn' | 'danger' | 'a
 const STAGE_LABEL: Record<TaskStageState['status'], string> = { awaiting: 'Waiting', reviewing: 'Reviewing', changes_requested: 'Changes requested', approved: 'Approved', escalated: 'Needs you' };
 
 /** The review or approval stage in the thread. When it is yours to decide, the buttons are here. */
-export function StageCard({ stage, taskId, projectId, onChanged }: { stage: TaskStageState; taskId: string; projectId: string; onChanged: () => void }): React.ReactElement {
+export function StageCard({ stage, taskId, projectId, hosted = false, onChanged }: { stage: TaskStageState; taskId: string; projectId: string; /** A ticket on a shared server: the decision names the revision on screen, so nobody approves what they have not seen. */ hosted?: boolean; onChanged: () => void }): React.ReactElement {
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
-  const mine = stage.status === 'awaiting' || stage.status === 'escalated';
+  const mine = (stage.status === 'awaiting' || stage.status === 'escalated') && !stage.locked && !stage.decideAt, elsewhere = stage.status === 'awaiting' ? stage.decideAt : undefined, disagree = stage.problem ? [] : stage.conflicts ?? [];
+  const name = `${stage.kind === 'review' ? 'Review' : 'Approval'}${stage.stages > 1 || !hosted ? ` ${stage.stage + 1} of ${stage.stages}` : ''}`;
   const decide = async (decision: 'approve' | 'request_changes') => {
+    // Where tickets disagree, approving this one is a decision that its value stands, recorded per value with the reason.
+    const said = decision === 'approve' && disagree.length ? resolutionNote(disagree, note)
+      : note.trim() || (stage.problem && decision === 'request_changes' ? RETRY_NOTE : '');
     setBusy(true);
-    try { await invoke('project.tasks.decide', { projectId, id: taskId, decision, ...(note.trim() ? { note: note.trim() } : {}) }); notifySuccess(decision === 'approve' ? 'Approved.' : 'Sent back with your note.'); setNote(''); onChanged(); }
+    try { await invoke('project.tasks.decide', { projectId, id: taskId, decision, ...(said ? { note: said } : {}), ...(hosted && stage.reviewedRevision != null ? { revision: stage.reviewedRevision } : {}) }); notifySuccess(decision === 'approve' ? 'Approved.' : stage.problem ? 'Sent back to try again.' : 'Sent back with your note.'); setNote(''); onChanged(); }
     catch (cause) { notifyError(cause); } finally { setBusy(false); }
   };
-  return <div className="gov-card" role="group" aria-label={`${stage.kind === 'review' ? 'Review' : 'Approval'} ${stage.stage + 1} of ${stage.stages}`} data-kind="stage" data-status={stage.status}>
+  return <div className="gov-card" role="group" aria-label={name} data-kind="stage" data-status={stage.status}>
     <div className="gov-card-head"><StateChip tone={STAGE_TONE[stage.status]}>{STAGE_LABEL[stage.status]}</StateChip>
-      <strong>{stage.kind === 'review' ? 'Review' : 'Approval'} {stage.stage + 1} of {stage.stages}</strong><span className="ws-faint">by {stage.approverName}{stage.round > 1 ? ` · round ${stage.round}` : ''}</span></div>
+      <strong>{name}</strong><span className="ws-faint">by {stage.approverName}{stage.round > 1 ? ` · round ${stage.round}` : ''}</span></div>
     {stage.status === 'reviewing' && <p>{stage.approverName} is reading the work (read-only) and will answer with a verdict.{stage.reviewChatId && <> <button type="button" className="ws-link" onClick={() => { void selectChat(stage.reviewChatId!); closeSettings(); }}>Open the review chat</button></>}</p>}
     {stage.status === 'changes_requested' && <p>Waiting for the owner to rework it.{stage.feedback ? ` “${stage.feedback}”` : ''}</p>}
     {stage.status === 'escalated' && stage.feedback && <p>{stage.feedback}</p>}
-    {stage.status === 'approved' && <p>Every stage is approved; the task is verified.</p>}
+    {stage.status === 'approved' && <p>{!hosted ? 'Every stage is approved; the task is verified.' : stage.feedback ?? 'Approved without a note.'}</p>}
+    {stage.status !== 'approved' && stage.problem && <p className="gov-problem"><strong>The run did not finish.</strong> {stage.problem} There is no result to approve.</p>}
+    {stage.status !== 'approved' && disagree.map(c => <p key={`${c.source}|${c.key}`} className="gov-problem"><strong>Tickets disagree on {c.key}.</strong> This one reports {c.value} from {c.source}. {c.others.map(o => `${o.tickets.map(t => `“${t}”`).join(', ')} ${o.tickets.length === 1 ? 'reports' : 'report'} ${o.value}`).join('; ')}.</p>)}
+    {mine && disagree.length > 0 && <p>Approving keeps this ticket’s {disagree.length === 1 ? 'value' : 'values'} and needs the reason. If the other value is right, request changes instead.</p>}
+    {stage.locked && <RoleReason gate={{ allowed: false, reason: stage.locked }}/>}
+    {elsewhere && <><p>{stage.problem ? 'Send it back to try again' : 'Approve it or send it back'} on {elsewhere.server}, signed in as yourself in your browser.</p>
+      <div className="gov-actions"><span className="gov-grow"/><button type="button" className="settings-button" onClick={() => void invoke('link.open', { url: elsewhere.url }).catch(notifyError)}>Decide on {elsewhere.server}</button></div></>}
     {mine && <>
-      <textarea className="gov-stage-note" aria-label="Note for the owner" placeholder="Note (required to request changes; the owner reads it)" maxLength={4000} value={note} disabled={busy} onChange={e => setNote(e.target.value)}/>
+      <textarea className="gov-stage-note" aria-label="Note for the owner" placeholder={stage.problem ? 'Note for the next attempt (optional)' : disagree.length ? 'Why this value stands, or what to change' : 'Note (required to request changes; the owner reads it)'} maxLength={disagree.length ? 600 : 4000} value={note} disabled={busy} onChange={e => setNote(e.target.value)}/>
       <div className="gov-actions"><span className="gov-grow"/>
+        {stage.problem ? <button type="button" className="settings-button" disabled={busy} onClick={() => void decide('request_changes')}>Try again</button> : <>
         <button type="button" className="settings-button secondary" disabled={busy || !note.trim()} onClick={() => void decide('request_changes')}>Request changes</button>
-        <button type="button" className="settings-button" disabled={busy} onClick={() => void decide('approve')}>Approve</button></div></>}
+        <button type="button" className="settings-button" disabled={busy || (disagree.length > 0 && note.trim().length < 3)} onClick={() => void decide('approve')}>Approve</button></>}</div></>}
     {stage.history.length > 0 && <details><summary>{stage.history.length} earlier {stage.history.length === 1 ? 'decision' : 'decisions'}</summary>
       <ul className="gov-list">{stage.history.slice().reverse().map((h, i) => <li key={i} className="gov-item"><StateChip tone={h.decision === 'approved' ? 'ok' : 'faint'}>{h.decision === 'approved' ? 'Approved' : 'Changes'}</StateChip><span className="gov-item-title">{h.by}</span><span className="ws-faint gov-item-detail">{h.note || 'No note'}</span><time className="ws-row-age" title={exactTime(h.at)}>{agoLabel(h.at)}</time></li>)}</ul></details>}
   </div>;

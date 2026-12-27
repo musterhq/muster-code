@@ -8,6 +8,7 @@ import {errorText} from '../hooks';
 import {haptics} from '../haptics';
 import {Button} from '../components/Button';
 import {font, radius, space, themed, type, useTheme} from '../theme';
+import {KeyboardFit} from '../components/KeyboardFit';
 
 export function PullRequestSheet({connection, chatId, onOpened}: {connection: MobileConnection; chatId: string; onOpened(url: string): void}) {
   const styles = useStyles(), c = useTheme();
@@ -34,7 +35,7 @@ export function PullRequestSheet({connection, chatId, onOpened}: {connection: Mo
   if (!draft) return <View style={styles.sheet}><Text style={error ? styles.error : styles.muted}>{error ?? 'Loading…'}</Text></View>;
   if (!draft.available) return <View style={styles.sheet}><Text style={styles.muted}>{draft.reason ?? `Pull requests can’t be opened for this folder from ${connection.desktopName}.`}</Text></View>;
   return (
-    <ScrollView style={styles.sheet} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+    <KeyboardFit style={styles.sheet}><ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
       <Text style={styles.sentence}>{`${draft.head} into ${draft.base}`}</Text>
       {draft.existing ? <Text style={styles.muted}>{`#${draft.existing.number} is already open for this branch: ${draft.existing.title}`}</Text> : null}
       <Text style={styles.section}>Title</Text>
@@ -54,7 +55,7 @@ export function PullRequestSheet({connection, chatId, onOpened}: {connection: Mo
       {error ? <Text style={styles.error}>{error}</Text> : null}
       <View style={styles.action}><Button label="Open pull request" kind="primary" grow busy={busy} disabled={!title.trim()} onPress={() => void open()} /></View>
       <Text style={styles.foot}>{draft.needsPush ? `Pushes first, then opens it from ${connection.desktopName}` : `Opens it from ${connection.desktopName}`}</Text>
-    </ScrollView>
+    </ScrollView></KeyboardFit>
   );
 }
 const useStyles = themed(c => StyleSheet.create({

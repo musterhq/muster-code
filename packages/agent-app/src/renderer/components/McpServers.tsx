@@ -1,7 +1,8 @@
 import { Check, ChevronDown, ChevronRight, FileText, Pencil, Plus, Server, ShieldOff, Trash2, Webhook, Wrench, X } from 'lucide-react';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { MCP_HOOK_LIMITS, type McpHook, type McpLogLine, type McpScope, type McpServer, type McpServerInput, type McpStage, type McpTestResult, type McpTool } from '../../shared/domains/mcp-protocol';
 import { invoke } from '../bridge';
+import { isWebHost } from '../webHost.ts';
 import { loadPlugins, notifySuccess } from '../store';
 import { mcpMark } from '../mcpIcons';
 import { PluginIcon } from './PluginIcon';
@@ -19,15 +20,21 @@ const STAGES: McpStage[] = ['spawn', 'initialize', 'tools'];
 const stageLabel = (stage: McpStage, transport: McpServer['transport']) => stage === 'spawn' ? transport === 'http' ? 'Connect' : 'Spawn' : stage === 'initialize' ? 'Initialize' : 'List tools';
 const ago = (at?: string) => at ? agoLabel(at) : '';
 type Panel = { kind: 'tools'; tools: McpTool[] | null; error?: string } | { kind: 'logs'; lines: McpLogLine[] } | null;
-interface Draft { name: string; transport: 'stdio' | 'http'; command: string; args: string; env: string; url: string; auth: 'none' | 'bearer' | 'env'; envName: string; token: string; scope: string }
-const blank: Draft = { name: '', transport: 'stdio', command: '', args: '', env: '', url: '', auth: 'none', envName: 'API_TOKEN', token: '', scope: 'user' };
-const toDraft = (server: McpServer): Draft => ({ name: server.name, transport: server.transport, command: server.command ?? '', args: server.args.join('\n'), env: Object.entries(server.env).map(([key, value]) => `${key}=${value}`).join('\n'), url: server.url ?? '', auth: server.auth.kind, envName: server.auth.kind === 'env' ? server.auth.name : 'API_TOKEN', token: '', scope: server.scope === 'user' ? 'user' : `${server.scope}:${server.scopeId}` });
+interface Draft { name: string; transport: 'stdio' | 'http'; command: string; args: string; env: string; url: string; auth: McpServer['auth']['kind']; clientId: string; issuer: string; envName: string; token: string; scope: string }
+const blank: Draft = { name: '', transport: 'stdio', command: '', args: '', env: '', url: '', auth: 'none', clientId: '', issuer: '', envName: 'API_TOKEN', token: '', scope: 'user' };
+const toDraft = (server: McpServer): Draft => ({ name: server.name, transport: server.transport, command: server.command ?? '', args: server.args.join('\n'), env: Object.entries(server.env).map(([key, value]) => `${key}=${value}`).join('\n'), url: server.url ?? '', auth: server.auth.kind,
+  clientId: server.auth.kind === 'oauth' ? server.auth.clientId ?? '' : '',
+  issuer: server.auth.kind === 'oauth' ? server.auth.issuer ?? '' : '',
+  envName: server.auth.kind === 'env' ? server.auth.name : 'API_TOKEN', token: '', scope: server.scope === 'user' ? 'user' : `${server.scope}:${server.scopeId}` });
 function toInput(draft: Draft): McpServerInput {
   const [scope, scopeId] = draft.scope === 'user' ? ['user', ''] : [draft.scope.slice(0, draft.scope.indexOf(':')), draft.scope.slice(draft.scope.indexOf(':') + 1)];
   const env: Record<string, string> = {};
   for (const line of draft.env.split('\n').map(item => item.trim()).filter(Boolean)) { const at = line.indexOf('='); if (at < 1) throw new Error(`Write environment variables as NAME=value (“${line}”).`); env[line.slice(0, at).trim()] = line.slice(at + 1); }
   const token = draft.token.trim() || undefined;
-  const auth = draft.auth === 'bearer' ? { kind: 'bearer' as const, ...(token ? { token } : {}) } : draft.auth === 'env' ? { kind: 'env' as const, name: draft.envName.trim(), ...(token ? { token } : {}) } : { kind: 'none' as const };
+  const clientId = draft.clientId.trim(), issuer = draft.issuer.trim();
+  const auth = draft.auth === 'oauth'
+    ? { kind: 'oauth' as const, ...(clientId ? { clientId } : {}), ...(issuer ? { issuer } : {}) }
+    : draft.auth === 'bearer' ? { kind: 'bearer' as const, ...(token ? { token } : {}) } : draft.auth === 'env' ? { kind: 'env' as const, name: draft.envName.trim(), ...(token ? { token } : {}) } : { kind: 'none' as const };
   return { name: draft.name.trim(), transport: draft.transport, ...(draft.transport === 'stdio' ? { command: draft.command.trim(), args: draft.args.split('\n').map(item => item.trim()).filter(Boolean), env } : { url: draft.url.trim() }), auth, scope: scope as McpScope, scopeId };
 }
 
@@ -44,6 +51,11 @@ export function McpServers(): React.ReactElement {
   const [busy, setBusy] = useState<Record<string, string>>({});
   const [results, setResults] = useState<Record<string, McpTestResult>>({});
   const [panels, setPanels] = useState<Record<string, Panel>>({});
+  const pending = useRef(new Set<string>());
+  const cancelSignIn = (id: string) => {
+    if (pending.current.delete(id)) void invoke('mcp.oauth.cancel', { id }).catch(cause => setError(message(cause)));
+  };
+  useEffect(() => () => { for (const id of pending.current) cancelSignIn(id); }, []);
   const [revoking, setRevoking] = useState<McpServer | null>(null);
   const [removing, setRemoving] = useState<McpServer | null>(null);
 
@@ -55,14 +67,35 @@ export function McpServers(): React.ReactElement {
   useEffect(() => { void reload(); }, [reload]);
   const act = async (key: string, label: string, work: () => Promise<unknown>) => {
     setBusy(current => ({ ...current, [key]: label }));
-    try { await work(); await reload(); } catch (cause) { setError(message(cause)); } finally { setBusy(({ [key]: _, ...rest }) => rest); }
+    try { await work(); await reload(); } catch (cause) { await reload(); setError(message(cause)); } finally { setBusy(({ [key]: _, ...rest }) => rest); }
   };
-  const test = (server: McpServer) => act(server.id, 'Testing…', async () => {
+  const checkConnection = async (server: McpServer) => {
     const result = await invoke('mcp.servers.test', { id: server.id });
     setResults(current => ({ ...current, [server.id]: result }));
     if (result.ok && panels[server.id]?.kind === 'tools') setPanels(current => ({ ...current, [server.id]: { kind: 'tools', tools: result.tools ?? [] } }));
     if (panels[server.id]?.kind === 'logs') { const lines = await invoke('mcp.servers.logs', { id: server.id }).catch(() => []); setPanels(current => ({ ...current, [server.id]: { kind: 'logs', lines } })); }
-  });
+  };
+  const test = (server: McpServer) => act(server.id, 'Testing…', () => checkConnection(server));
+  const signIn = (server: McpServer) => {
+    const { id } = server;
+    if (pending.current.has(id)) return;
+    pending.current.add(id);
+    return act(id, 'Signing in…', async () => {
+      try {
+        const { url } = await invoke('mcp.oauth.start', { id });
+        if (!pending.current.has(id)) return;
+        await invoke('link.open', { url });
+        if (!pending.current.has(id)) return;
+        await invoke('mcp.oauth.wait', { id });
+      } catch (cause) {
+        if (!pending.current.has(id)) return;
+        cancelSignIn(id);
+        throw cause;
+      }
+      if (!pending.current.delete(id)) return;
+      await checkConnection(server);
+    });
+  };
   const togglePanel = async (server: McpServer, kind: 'tools' | 'logs') => {
     if (panels[server.id]?.kind === kind) { setPanels(current => ({ ...current, [server.id]: null })); return; }
     if (kind === 'logs') { setPanels(current => ({ ...current, [server.id]: { kind: 'logs', lines: [] } })); const lines = await invoke('mcp.servers.logs', { id: server.id }).catch(() => []); setPanels(current => ({ ...current, [server.id]: { kind: 'logs', lines } })); return; }
@@ -78,9 +111,12 @@ export function McpServers(): React.ReactElement {
     setBusy(current => ({ ...current, form: 'Saving…' }));
     try {
       const saved = editing.id ? await invoke('mcp.servers.update', { ...input, id: editing.id }) : await invoke('mcp.servers.add', input);
-      setEditing(null); setFormError(null); notifySuccess(editing.id ? `${saved.name} updated.` : `${saved.name} added. Testing the connection…`);
+      setEditing(null); setFormError(null);
+      const needsSignIn = saved.auth.kind === 'oauth' && !saved.auth.stored;
+      notifySuccess(editing.id ? `${saved.name} updated.` : needsSignIn ? `${saved.name} added.` : `${saved.name} added. Testing the connection…`);
       await reload();
-      if (!editing.id) void test(saved);
+      if (needsSignIn) void signIn(saved);
+      else if (!editing.id) void test(saved);
     } catch (cause) { setFormError(message(cause)); }
     finally { setBusy(({ form: _, ...rest }) => rest); }
   };
@@ -108,14 +144,19 @@ export function McpServers(): React.ReactElement {
             <span className="mcp-server-text">
               <span className="mcp-server-title"><strong>{server.name}</strong>{detected && <span className="plugins-badge" title={`Detected from ${server.source === 'codex' ? "Codex's config.toml" : 'a Claude mcpServers config'}; its command, URL and environment values are read-only here`}>{server.source === 'codex' ? 'Codex' : 'Claude'}</span>}</span>
               <small><span className="mcp-tag">{server.transport === 'http' ? 'HTTP' : 'stdio'}</span>{server.transport === 'http' ? server.url : [server.command, ...server.args].join(' ')}</small>
-              <em>{[status, health.latencyMs !== undefined ? `${health.latencyMs} ms` : '', health.toolCount !== undefined ? `${plural(health.toolCount, 'tool')}` : '', health.lastTestAt ? `tested ${ago(health.lastTestAt)}` : '', scopeName(server), server.auth.kind !== 'none' ? server.auth.stored ? 'token stored' : 'no token' : '', server.configKey !== server.name ? `as ${server.configKey}` : '', server.loadedBy.length ? `in use by ${plural(server.loadedBy.length, 'chat')}` : ''].filter(Boolean).join(' · ')}</em>
+              <em>{[status, health.latencyMs !== undefined ? `${health.latencyMs} ms` : '', health.toolCount !== undefined ? `${plural(health.toolCount, 'tool')}` : '', health.lastTestAt ? `tested ${ago(health.lastTestAt)}` : '', scopeName(server), server.auth.kind === 'oauth' ? server.auth.stored ? 'Signed in' : 'Sign-in required' : server.auth.kind !== 'none' ? server.auth.stored ? 'token stored' : 'no token' : '', server.configKey !== server.name ? `as ${server.configKey}` : '', server.loadedBy.length ? `in use by ${plural(server.loadedBy.length, 'chat')}` : ''].filter(Boolean).join(' · ')}</em>
             </span>
-            {busy[server.id] ? <span className="plugins-card-state">{busy[server.id]}</span> : <span className="mcp-actions">
-              <button type="button" className="plugins-secondary" onClick={() => void test(server)}>Test</button>
+            {busy[server.id] ? <span className="mcp-actions">
+              <span className="plugins-card-state" role="status">{busy[server.id]}</span>
+              {pending.current.has(server.id) && <button type="button" className="plugins-secondary" onClick={() => cancelSignIn(server.id)}>Cancel sign-in</button>}
+            </span> : <span className="mcp-actions">
+              {server.auth.kind === 'oauth' && !server.auth.stored && !isWebHost()
+                ? <button type="button" className="plugins-secondary" onClick={() => void signIn(server)}>Sign in</button>
+                : <button type="button" className="plugins-secondary" onClick={() => void test(server)}>Test</button>}
               <Tip label="Tools"><button type="button" className="tool-button" aria-label={`Tools of ${server.name}`} aria-pressed={panel?.kind === 'tools'} onClick={() => void togglePanel(server, 'tools')}><Wrench size={14} /></button></Tip>
               <Tip label="Logs"><button type="button" className="tool-button" aria-label={`Logs of ${server.name}`} aria-pressed={panel?.kind === 'logs'} onClick={() => void togglePanel(server, 'logs')}><FileText size={14} /></button></Tip>
               {!detected && <Tip label="Edit"><button type="button" className="tool-button" aria-label={`Edit ${server.name}`} onClick={() => { setEditing({ id: server.id, draft: toDraft(server) }); setFormError(null); }}><Pencil size={14} /></button></Tip>}
-              {server.enabled ? <Tip label="Revoke"><button type="button" className="tool-button" aria-label={`Revoke ${server.name}`} onClick={() => setRevoking(server)}><ShieldOff size={14} /></button></Tip> : <span className="tool-button mcp-action-slot" aria-hidden="true" />}
+              {server.enabled || (server.auth.kind === 'oauth' && server.auth.stored) ? <Tip label="Revoke"><button type="button" className="tool-button" aria-label={`Revoke ${server.name}`} onClick={() => setRevoking(server)}><ShieldOff size={14} /></button></Tip> : <span className="tool-button mcp-action-slot" aria-hidden="true" />}
               {!detected && <Tip label="Remove"><button type="button" className="tool-button" aria-label={`Remove ${server.name}`} onClick={() => setRemoving(server)}><Trash2 size={14} /></button></Tip>}
               <button type="button" role="switch" aria-checked={server.enabled} aria-label={`${server.enabled ? 'Disable' : 'Enable'} ${server.name}`} className="plugins-switch" onClick={() => void act(server.id, server.enabled ? 'Disabling…' : 'Enabling…', () => invoke('mcp.servers.update', { id: server.id, enabled: !server.enabled }))}><span /></button>
             </span>}
@@ -127,6 +168,7 @@ export function McpServers(): React.ReactElement {
       })}</ul>}
     <HookReview hooks={hooks} onChange={setHooks} onError={setError} />
     <ModalSheet open={!!revoking} className="composer-access-dialog project-confirm" title={`Revoke ${revoking?.name ?? ''}?`} description={revoking?.loadedBy.length ? `New runs stop loading it now. These running chats already loaded it and keep its tools until they finish: ${revoking.loadedBy.map(chat => chat.title).join(', ')}.` : 'New runs stop loading it now. No running chat has it loaded.'} onClose={() => setRevoking(null)}>
+      {revoking?.auth.kind === 'oauth' && <p>This also signs you out and removes the saved OAuth grant.</p>}
       <div><button type="button" onClick={() => setRevoking(null)}>Cancel</button>
         {!!revoking?.loadedBy.length && <button type="button" className="is-danger" onClick={() => { const server = revoking; setRevoking(null); void act(server.id, 'Revoking…', async () => { const done = await invoke('mcp.revoke', { id: server.id, stopChats: true }); notifySuccess(`${server.name} revoked; stopped ${plural(done.stopped.length, 'chat')}.`); }); }}>Revoke and stop {revoking.loadedBy.length}</button>}
         <button type="button" className="is-danger" onClick={() => { const server = revoking!; setRevoking(null); void act(server.id, 'Revoking…', async () => { await invoke('mcp.revoke', { id: server.id }); notifySuccess(`${server.name} revoked.`); }); }}>Revoke</button></div>
@@ -174,7 +216,7 @@ function ServerForm({ draft, editingId, stored, folders, projects, error, busy, 
       </> : <label className="is-wide">URL<input type="url" value={draft.url} onChange={event => set('url', event.target.value)} placeholder="https://example.com/mcp" spellCheck={false} required /></label>}
       <label>Authentication<select value={draft.auth} onChange={event => set('auth', event.target.value as Draft['auth'])}>
         <option value="none">None</option>
-        {draft.transport === 'http' ? <option value="bearer">Bearer token</option> : <option value="env">Token in environment variable</option>}
+        {draft.transport === 'http' ? <><option value="bearer">Bearer token</option>{!isWebHost() && <option value="oauth">OAuth · Sign in with browser</option>}</> : <option value="env">Token in environment variable</option>}
       </select></label>
       <label>Scope<select value={draft.scope} onChange={event => set('scope', event.target.value)}>
         <option value="user">User (every chat)</option>
@@ -182,10 +224,14 @@ function ServerForm({ draft, editingId, stored, folders, projects, error, busy, 
         {projects.length > 0 && <optgroup label="Project">{projects.map(project => <option key={project.id} value={`project:${project.id}`}>{project.name}</option>)}</optgroup>}
       </select></label>
       {draft.auth === 'env' && <label>Variable name<input value={draft.envName} onChange={event => set('envName', event.target.value)} spellCheck={false} pattern="[A-Za-z_][A-Za-z0-9_]*" required /></label>}
-      {draft.auth !== 'none' && <label>Token<input type="password" value={draft.token} onChange={event => set('token', event.target.value)} placeholder={hasToken ? 'Stored — leave blank to keep' : 'Paste token'} autoComplete="off" /><small>Kept in the encrypted secret store, never in settings.</small></label>}
+      {draft.auth === 'oauth' && <>
+        <label>Client ID (optional)<input aria-label="OAuth client ID" type="text" value={draft.clientId} onChange={e => set('clientId', e.target.value)} placeholder="Register automatically" maxLength={512} spellCheck={false}/></label>
+        <label>Issuer (optional)<input aria-label="OAuth issuer" type="url" value={draft.issuer} onChange={e => set('issuer', e.target.value)} placeholder="Discover from server" spellCheck={false}/></label>
+      </>}
+      {(draft.auth === 'bearer' || draft.auth === 'env') && <label>Token<input type="password" value={draft.token} onChange={event => set('token', event.target.value)} placeholder={hasToken ? 'Stored — leave blank to keep' : 'Paste token'} autoComplete="off" /><small>Kept in the encrypted secret store, never in settings.</small></label>}
     </div>
     {error && <p className="settings-error" role="alert">{error}</p>}
-    <div className="mcp-form-actions"><button type="button" className="plugins-secondary" onClick={onCancel}>Cancel</button><button type="submit" className="plugins-primary" disabled={busy}>{busy ? 'Saving…' : editingId ? 'Save' : 'Add and test'}</button></div>
+    <div className="mcp-form-actions"><button type="button" className="plugins-secondary" onClick={onCancel}>Cancel</button><button type="submit" className="plugins-primary" disabled={busy}>{busy ? 'Saving…' : draft.auth === 'oauth' && !hasToken ? 'Save and sign in' : editingId ? 'Save' : 'Add and test'}</button></div>
   </form>;
 }
 

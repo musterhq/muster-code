@@ -12,6 +12,9 @@ on:
       - "packages/agent-app/src/shared/rich-block.ts"
       - "packages/agent-app/src/shared/rich-fence.ts"
       - "packages/agent-app/src/shared/inline-workflow.ts"
+      - "packages/agent-app/src/shared/lead-plan.ts"
+      - "packages/agent-app/src/shared/run-result.ts"
+      - "packages/agent-app/src/shared/domains/project-team-protocol.ts"
       - "packages/agent-app/src/runtime/mobile/node-crypto.ts"
       - ".github/workflows/mobile-ci.yml"
   pull_request:
@@ -21,6 +24,9 @@ on:
       - "packages/agent-app/src/shared/rich-block.ts"
       - "packages/agent-app/src/shared/rich-fence.ts"
       - "packages/agent-app/src/shared/inline-workflow.ts"
+      - "packages/agent-app/src/shared/lead-plan.ts"
+      - "packages/agent-app/src/shared/run-result.ts"
+      - "packages/agent-app/src/shared/domains/project-team-protocol.ts"
       - "packages/agent-app/src/runtime/mobile/node-crypto.ts"
       - ".github/workflows/mobile-ci.yml"
   workflow_dispatch:

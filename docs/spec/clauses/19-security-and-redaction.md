@@ -50,6 +50,19 @@ Boundaries:
 | [MUS-SPEC-19-842K](19-security-and-redaction.md#mus-spec-19-842k) | The sudo card offers keychain storage; the 1Password reference is sent instead of a value; an answered card says Sent privately with no field; a saved-value card offers Forget; an expired card says No answer in time. | [`a sudo card, a 1Password pick and a settled card read plainly and never show a value`](../../../packages/agent-app/tests/secret-request-card-842-dom.tsx) |
 | [MUS-SPEC-19-147A](19-security-and-redaction.md#mus-spec-19-147a) | Relative paths with `..`, absolute paths, newlines and links that lead out of the folder are refused for reads and writes; names holding quotes, `;` and `$(…)` are written literally and run nothing. | [`remote file paths stay inside the folder and are never run by the shell`](../../../packages/agent-app/tests/ssh-workspaces-147.test.ts) |
 | [MUS-SPEC-19-147B](19-security-and-redaction.md#mus-spec-19-147b) | Local-only servers and local paths are left out and the chat token stays here. | [`the relay wants a live run token, binds loopback, writes no secret on the host and leaves local-only tools out`](../../../packages/agent-app/tests/ssh-agents-147.test.ts) |
+| [MUS-SPEC-19-1082A](19-security-and-redaction.md#mus-spec-19-1082a) | Hosted sessions never inherit desktop mcp access. | [`hosted sessions never inherit desktop MCP access`](../../../packages/agent-app/tests/wave1-fix-mcp-bearer.test.ts) |
+| [MUS-SPEC-19-1082B](19-security-and-redaction.md#mus-spec-19-1082b) | Connector turns require live sender and workspace grants. | [`connector turns require live sender and workspace grants`](../../../packages/server/tests/connectors.test.ts) |
+| [MUS-SPEC-19-1082C](19-security-and-redaction.md#mus-spec-19-1082c) | Connector credentials cannot follow a changed resource. | [`connector credentials cannot follow a changed resource`](../../../packages/server/tests/connectors.test.ts) |
+| [MUS-SPEC-19-1082W](19-security-and-redaction.md#mus-spec-19-1082w) | Only isolated text generation is available. | [`hosted chat cannot use ambient providers or host tools`](../../../packages/agent-app/tests/http-tools-security.test.ts) |
+| [MUS-SPEC-19-1082X](19-security-and-redaction.md#mus-spec-19-1082x) | The old thread cannot transfer to another account. | [`connector threads stay private across restart, relinking and a viewer-only employee`](../../../packages/server/tests/connectors.test.ts) |
+| [MUS-SPEC-19-1082Y](19-security-and-redaction.md#mus-spec-19-1082y) | Only the requested completion can be returned. | [`connector delivery never picks a later run from the same chat`](../../../packages/server/tests/connectors.test.ts) |
+| [MUS-SPEC-19-1082Z](19-security-and-redaction.md#mus-spec-19-1082z) | Runtime dispatch is refused for all hosted roles. | [`hosted RPC rejects the entire desktop MCP surface before runtime dispatch`](../../../packages/server/tests/policy.test.ts) |
+| [MUS-SPEC-19-1082D](19-security-and-redaction.md#mus-spec-19-1082d) | Two accounts on one definition reach only their own accounts. | [`two users share one definition and never share a session`](../../../packages/server/tests/mcp-hosted.test.ts) |
+| [MUS-SPEC-19-1082E](19-security-and-redaction.md#mus-spec-19-1082e) | Swaps, downgrades, revocation mid-call and renewal are refused. | [`swaps, downgrades, mid-call revocation and renewal fail closed`](../../../packages/server/tests/mcp-hosted.test.ts) |
+| [MUS-SPEC-19-1082F](19-security-and-redaction.md#mus-spec-19-1082f) | Hosted MCP is off by default and grants survive restart. | [`grants survive restart, pending sign-ins do not, and hosted MCP is off by default`](../../../packages/server/tests/mcp-hosted.test.ts) |
+| [MUS-SPEC-19-1082G](19-security-and-redaction.md#mus-spec-19-1082g) | The HTTP boundary enforces permissions and binds the callback. | [`hosted MCP over the real HTTP boundary: two sign-ins, web permissions, callback binding`](../../../packages/server/tests/mcp-hosted-http.test.ts) |
+| [MUS-SPEC-19-1082H](19-security-and-redaction.md#mus-spec-19-1082h) | Downgrade, role change, account revocation and refresh take effect on the next request. | [`hosted MCP over HTTP: downgrade, revocation and refresh reach the next request`](../../../packages/server/tests/mcp-hosted-http.test.ts) |
+| [MUS-SPEC-19-1082I](19-security-and-redaction.md#mus-spec-19-1082i) | Default off, restart, removed project and logout. | [`hosted MCP over HTTP: default off, a restart keeps grants, a removed project strands them, logging out drops pending sign-ins`](../../../packages/server/tests/mcp-hosted-http.test.ts) |
 
 ### Known secret values
 
@@ -437,4 +450,146 @@ Boundaries:
 - Test: `packages/agent-app/tests/ssh-agents-147.test.ts::the relay wants a live run token, binds loopback, writes no secret on the host and leaves local-only tools out`
 - Environment: Node test runner with the real agent service (Claude Code, Codex and ACP routes whose local binaries do not exist), a temp data folder and a temp HOME; a stand-in `ssh` on PATH (`tests/fixtures/fake-ssh/`) that runs the remote commands under /bin/sh on this machine with a host PATH of its own, relays reverse forwards over real 127.0.0.1 sockets, and starts each session in its own process group; the fake Claude Code (`fake-ssh/fake-claude.cjs`), the fake Codex app-server and the fake ACP agent "installed on the host". No network, no real host.
 - Known gaps: The python3 and nc fallbacks of the relay script were checked by hand, not in this suite.
+- Evidence: UNVERIFIED
+<a id="mus-spec-19-1082a"></a>
+#### MUS-SPEC-19-1082A: Hosted sessions never inherit desktop MCP access (#1082)
+
+- Precondition: A host with desktop MCP definitions and no account-bound hosted transport.
+- Action: Attempt discovery, tools, logs, app calls and turn preparation as different users, admin or background, including after restart.
+- Expected result: No desktop command, tool injection, plugin connection or cached data; standalone still works.
+- Test: `packages/agent-app/tests/wave1-fix-mcp-bearer.test.ts::hosted sessions never inherit desktop MCP access`
+- Environment: Node, fake accounts and in-memory storage.
+- Known gaps: Local fixtures do not establish live delegated OAuth support.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-19-1082b"></a>
+#### MUS-SPEC-19-1082B: Connector turns require live sender and workspace grants (#1082)
+
+- Precondition: Two linked users on one connector and conversation.
+- Action: Send as both, forge identity fields, remove access during a turn and retry.
+- Expected result: Independent threads, no unlinked execution, no stale reply or private failure detail.
+- Test: `packages/server/tests/connectors.test.ts::connector turns require live sender and workspace grants`
+- Environment: Node, in-memory store and fake adapter.
+- Known gaps: Local fixtures do not establish live delegated OAuth support.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-19-1082c"></a>
+#### MUS-SPEC-19-1082C: Credentials cannot follow a changed connector resource (#1082)
+
+- Precondition: A configured connector and an active adapter.
+- Action: Substitute the endpoint, workspace or secret reference, disable the adapter, or request an ambient host provider.
+- Expected result: No transferred credential, stale callback or host tools; an isolated HTTP chat remains usable.
+- Test: `packages/server/tests/connectors.test.ts::connector credentials cannot follow a changed resource`
+- Environment: Local fakes only.
+- Known gaps: Local fixtures do not establish live delegated OAuth support.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-19-1082w"></a>
+#### MUS-SPEC-19-1082W: hosted chat cannot use ambient providers or host tools
+
+- Precondition: A hosted chat with multiple provider types available.
+- Action: Send an ordinary message and request a host tool.
+- Expected result: Only isolated text generation is available.
+- Test: `packages/agent-app/tests/http-tools-security.test.ts::hosted chat cannot use ambient providers or host tools`
+- Environment: Node with isolated local fixtures.
+- Known gaps: No live external accounts.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-19-1082x"></a>
+#### MUS-SPEC-19-1082X: connector threads stay private across restart, relinking and a viewer-only employee
+
+- Precondition: Two linked people share a single messaging integration.
+- Action: Reload the service, change the account mapping and check viewer access.
+- Expected result: The old thread cannot transfer to another account.
+- Test: `packages/server/tests/connectors.test.ts::connector threads stay private across restart, relinking and a viewer-only employee`
+- Environment: Node with isolated local fixtures.
+- Known gaps: No live external accounts.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-19-1082y"></a>
+#### MUS-SPEC-19-1082Y: connector delivery never picks a later run from the same chat
+
+- Precondition: Successive requests target the same conversation.
+- Action: Wait for a specific completion while a newer reply exists.
+- Expected result: Only the requested completion can be returned.
+- Test: `packages/server/tests/connectors.test.ts::connector delivery never picks a later run from the same chat`
+- Environment: Node with isolated local fixtures.
+- Known gaps: No live external accounts.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-19-1082z"></a>
+#### MUS-SPEC-19-1082Z: hosted RPC rejects the entire desktop MCP surface before runtime dispatch
+
+- Precondition: A hosted user requests a desktop connector.
+- Action: Check the desktop connector command family against hosted policy.
+- Expected result: Runtime dispatch is refused for all hosted roles.
+- Test: `packages/server/tests/policy.test.ts::hosted RPC rejects the entire desktop MCP surface before runtime dispatch`
+- Environment: Node with isolated local fixtures.
+- Known gaps: No live external accounts.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-19-1082d"></a>
+#### MUS-SPEC-19-1082D: Two accounts on one shared connection definition never share a session (#1082)
+
+- Precondition: One shared MCP definition, a local fake issuer and service, two signed-in users with different workspace access, hosted MCP switched on.
+- Action: Connect, discover and call as each user; try the other workspace, forged identity fields and a copied state.
+- Expected result: Each user only ever reaches their own account; the other workspace is refused; no private result or token is in the audit chain or metadata.
+- Test: `packages/server/tests/mcp-hosted.test.ts::two users share one definition and never share a session`
+- Environment: Node, in-memory store, loopback fakes. No network.
+- Known gaps: The broker only; the HTTP boundary is case 1082G.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-19-1082e"></a>
+#### MUS-SPEC-19-1082E: Swaps, downgrades, mid-call revocation and renewal fail closed (#1082)
+
+- Precondition: Two connected users on one definition.
+- Action: Swap a sign-in state, a secret row, the URL and request identity fields; downgrade by project role, org role and workspace list; revoke during a call; advance past expiry; remove an account.
+- Expected result: Every swap and downgrade is refused at discovery, call, renewal and delivery; a revoked call returns nothing and the issuer is told to revoke; a downgraded person never triggers a renewal.
+- Test: `packages/server/tests/mcp-hosted.test.ts::swaps, downgrades, mid-call revocation and renewal fail closed`
+- Environment: Node, in-memory store, loopback fakes. No network.
+- Known gaps: An already-sent upstream request cannot be cancelled; its result is dropped.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-19-1082f"></a>
+#### MUS-SPEC-19-1082F: Grants survive restart, pending sign-ins do not, and hosted MCP is off by default (#1082)
+
+- Precondition: A fresh store, then the same store reopened.
+- Action: Use it before it is enabled; enable as a member and as an admin; define a plain-http remote service; reopen with the same and a different key.
+- Expected result: Off until an admin enables it; only admins manage it; plain http to a remote host is refused; grants return from encrypted storage with the same key and are unreadable with another; unfinished sign-ins are gone; no loopback fallback without a callback URL.
+- Test: `packages/server/tests/mcp-hosted.test.ts::grants survive restart, pending sign-ins do not, and hosted MCP is off by default`
+- Environment: Node, in-memory store, loopback fakes. No network.
+- Known gaps: None.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-19-1082g"></a>
+#### MUS-SPEC-19-1082G: Hosted MCP over the real HTTP boundary: two sign-ins, web permissions, callback binding (#1082)
+
+- Precondition: A running Muster Server on an ephemeral loopback port with a stub runtime (two projects), a local fake issuer and service, owner, manager (both projects) and employee (one project).
+- Action: Over real HTTP with cookies and CSRF: call every command signed out, with a wrong CSRF token, with an API token and with identity fields; complete the callback from the wrong session, the wrong user and with the wrong issuer, then correctly, twice.
+- Expected result: Members cannot manage it; a token cannot start a sign-in; a callback completes only for the same user, session and issuer, once, and its redirect shows no code, token or state; two people reach only their own accounts; no secret is in the audit chain, metadata or server log.
+- Test: `packages/server/tests/mcp-hosted-http.test.ts::hosted MCP over the real HTTP boundary: two sign-ins, web permissions, callback binding`
+- Environment: Node, ephemeral port, temporary data directory and key, loopback fakes. No network.
+- Known gaps: No browser: the test plays the redirect to the callback itself.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-19-1082h"></a>
+#### MUS-SPEC-19-1082H: Hosted MCP over HTTP: downgrade, revocation and refresh reach the next request (#1082)
+
+- Precondition: The same running server with two connected people and tokens that expire at once.
+- Action: Call after expiry; downgrade and restore the employee through server.access.set; change the role through server.users.role; revoke an account through server.users.revoke; disable hosted MCP.
+- Expected result: Expired tokens are renewed, not reused; each change stops access on the next request and the issuer is told to revoke; restored access does not revive a deleted grant; revoking an account removes every grant it held; disabling removes all and refuses new sign-ins.
+- Test: `packages/server/tests/mcp-hosted-http.test.ts::hosted MCP over HTTP: downgrade, revocation and refresh reach the next request`
+- Environment: Node, ephemeral port, temporary data directory and key, loopback fakes. No network.
+- Known gaps: Revocation is event-driven in this process; changes made by another process (the CLI) are covered by the per-step check and by the next SIGHUP reload.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-19-1082i"></a>
+#### MUS-SPEC-19-1082I: Hosted MCP over HTTP: default off, restart, vanished project and logout (#1082)
+
+- Precondition: A running server with hosted MCP never enabled, then restarted on the same data directory and key.
+- Action: Call before enabling; define a plain-http remote service; start a sign-in and log out; connect; stop and start a new server object; start a sign-in before the restart; remove the project from the runtime.
+- Expected result: Removed workspaces lose grants permanently, including after restoration. Off by default; plain http to a remote host is refused; logging out drops that session's pending sign-ins; grants survive the restart; a sign-in started before it is gone; a project that no longer exists is refused.
+- Test: `packages/server/tests/mcp-hosted-http.test.ts::hosted MCP over HTTP: default off, a restart keeps grants, a removed project strands them, logging out drops pending sign-ins`
+- Environment: Node, ephemeral port, temporary data directory and key, loopback fakes. No network.
+- Known gaps: Sessions are per server process lifetime plus the store; a restart keeps cookies valid because sessions are in the store.
 - Evidence: UNVERIFIED

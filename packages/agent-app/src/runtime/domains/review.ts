@@ -114,7 +114,11 @@ export function createReviewDomain(context: DomainContext): DomainModule {
         const [before,after]=await Promise.all([read(file.before),read(file.after)]);
         return {before,after};
       },
-      'review.baselines': async input => { const chatId = text(input.chatId, 'chat', 128); await withChat(chatId); return baselines().list(chatId); },
+      'review.baselines': async input => {
+        // By run id: the one baseline of that run (the hosted server resolves a run to its chat and folder with this before it lets anyone act on the run).
+        if (typeof input.chatId !== 'string' && typeof input.runId === 'string') { const runId = text(input.runId, 'turn', 128); await withRun(runId); const info = baselines().get(runId); return info ? [info] : []; }
+        const chatId = text(input.chatId, 'chat', 128); await withChat(chatId); return baselines().list(chatId);
+      },
       'review.changes': async input => {
         const target = folder(input.folderId), baseline = parseBaseline(input.baseline);
         if (typeof baseline !== 'string' && 'runId' in baseline) await withRun(baseline.runId);

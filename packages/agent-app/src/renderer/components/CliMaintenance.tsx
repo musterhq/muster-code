@@ -26,14 +26,16 @@ export function CliMaintenance(): React.ReactElement {
     return () => { live = false; off(); };
   }, []);
   const replace = (next: CliStatus) => setRows(current => current?.map(row => row.tool === next.tool ? next : row));
-  const act = async (tool: CliTool, action: 'check' | 'update' | 'rollback' | 'cancel') => {
+  const act = async (tool: CliTool, action: 'check' | 'update' | 'rollback' | 'cancel', version?: string | null) => {
     setBusy(`${tool}:${action}`);
     try {
       if (action === 'check') replace(await invoke('providers.cli.check', {tool}));
       else if (action === 'rollback') { const next = await invoke('providers.cli.rollback', {tool}); replace(next); notifySuccess(`${next.label} rolled back`); }
       else if (action === 'cancel') replace(await invoke('providers.cli.cancel', {tool}));
       else {
-        const result = await invoke('providers.cli.update', {tool});
+        // Without a version the runtime checks the registry again and can install a different release.
+        if (!version) return;
+        const result = await invoke('providers.cli.update', {tool, version});
         replace(result.status);
         if (result.outcome === 'updated') notifySuccess(`${result.status.label} updated to ${result.status.managed.current}`);
         else if (result.outcome === 'deferred') notifySuccess(`${result.status.label} will update when running chats finish`);
@@ -55,7 +57,7 @@ export function CliMaintenance(): React.ReactElement {
       <span className="preference-control">
         <button type="button" className="settings-button secondary" disabled={busy !== null || row.busy} onClick={() => void act(row.tool, 'check')}><RefreshCw size={13} />{busy === `${row.tool}:check` ? 'Checking…' : 'Check'}</button>
         {row.pending ? <button type="button" className="settings-button secondary" disabled={busy !== null} onClick={() => void act(row.tool, 'cancel')}>Cancel update</button>
-          : row.updateAvailable && <button type="button" className="settings-button" disabled={busy !== null || row.busy} title={row.activeSessions ? 'Chats are running; the update waits until they finish' : undefined} onClick={() => void act(row.tool, 'update')}>{busy === `${row.tool}:update` ? 'Updating…' : row.activeSessions ? 'Update after runs' : `Update to ${row.latest}`}</button>}
+          : row.updateAvailable && row.latest && <button type="button" className="settings-button" disabled={busy !== null || row.busy} title={row.activeSessions ? 'Chats are running; the update waits until they finish' : undefined} onClick={() => void act(row.tool, 'update', row.latest)}>{busy === `${row.tool}:update` ? 'Updating…' : row.activeSessions ? 'Update after runs' : `Update to ${row.latest}`}</button>}
         {row.canRollback && <button type="button" className="settings-button secondary" disabled={busy !== null || row.busy || row.activeSessions > 0} title={row.activeSessions ? 'Available when no chat is running' : `Return to ${row.rollbackTarget}`} onClick={() => void act(row.tool, 'rollback')}><RotateCcw size={13} />Roll back</button>}
       </span>
     </div>)}

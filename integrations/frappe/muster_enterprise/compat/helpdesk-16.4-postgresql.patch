@@ -1,0 +1,38 @@
+--- a/helpdesk/helpdesk/doctype/hd_service_level_agreement/utils.py
++++ b/helpdesk/helpdesk/doctype/hd_service_level_agreement/utils.py
+@@ -26,7 +26,7 @@
+     q = (
+         frappe.qb.from_(QBSla)
+         .select(QBSla.name, QBSla.condition, QBSla.default_sla)
+-        .where(QBSla.enabled == True)
++        .where(QBSla.enabled == 1)
+         .where(Criterion.any([QBSla.start_date.isnull(), QBSla.start_date <= now]))
+         .where(Criterion.any([QBSla.end_date.isnull(), QBSla.end_date >= now]))
+         .orderby(QBSla.default_sla)  # the Default SLA is considered last
+--- a/helpdesk/helpdesk/doctype/hd_ticket/hd_ticket.py
++++ b/helpdesk/helpdesk/doctype/hd_ticket/hd_ticket.py
+@@ -502,7 +502,7 @@
+         )
+ 
+     def generate_key(self):
+-        self.key = uuid.uuid4()
++        self.key = str(uuid.uuid4())
+ 
+     def remove_assignment_if_not_in_team(self):
+         """
+--- a/helpdesk/setup/install.py
++++ b/helpdesk/setup/install.py
+@@ -447,6 +447,13 @@
+ 
+ 
+ def add_fts_index():
++    if frappe.db.db_type == "postgres":
++        for column in ("subject", "description"):
++            frappe.db.sql_ddl(
++                f"""CREATE INDEX IF NOT EXISTS "ft_{column}"
++                ON "tabHD Ticket" USING GIN (to_tsvector('simple', coalesce("{column}", '')))"""
++            )
++        return
+     indexes = [
+         {"table": "tabHD Ticket", "column": "subject", "index_name": "ft_subject"},
+         {

@@ -1,0 +1,47 @@
+{
+  "doctype": "DocType",
+  "name": "Muster Task Wake",
+  "module": "Muster Enterprise",
+  "issingle": 0,
+  "fields": [
+    {
+      "fieldname": "workspace",
+      "fieldtype": "Link",
+      "label": "Workspace",
+      "options": "Muster Workspace",
+      "reqd": 1,
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "employee",
+      "fieldtype": "Link",
+      "label": "Employee",
+      "options": "User",
+      "reqd": 1,
+      "in_list_view": 1
+    },
+    {
+      "default": "0",
+      "fieldname": "enabled",
+      "fieldtype": "Check",
+      "label": "Enabled",
+      "in_list_view": 1
+    }
+  ],
+  "permissions": [
+    {
+      "role": "System Manager",
+      "read": 1,
+      "write": 1,
+      "create": 1,
+      "delete": 1
+    }
+  ],
+  "modified": "2026-12-27 10:00:00.000000",
+  "autoname": "hash",
+  "field_order": [
+    "workspace",
+    "employee",
+    "enabled"
+  ]
+}

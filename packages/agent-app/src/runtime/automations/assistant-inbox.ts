@@ -2,6 +2,7 @@ import {createHmac,timingSafeEqual} from 'node:crypto';
 import {chmodSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
 import {signWebhook} from './webhook.ts';
+import {stripStructure} from './untrusted-text.ts';
 import type {AssistantMonitoringHealth,AssistantSource,AssistantSourceState} from '../../shared/assistant-monitoring.ts';
 
 interface Options {
@@ -26,6 +27,8 @@ export class AssistantInbox {
     this.db.exec('CREATE TABLE IF NOT EXISTS x_sync (account TEXT PRIMARY KEY,identity TEXT,cursor TEXT,initialized INTEGER NOT NULL DEFAULT 0)');
 
     this.db.exec("CREATE TABLE IF NOT EXISTS events (id TEXT PRIMARY KEY,body TEXT, state TEXT DEFAULT 'pending', created INTEGER); CREATE TABLE IF NOT EXISTS source_health (source TEXT NOT NULL, account TEXT NOT NULL, state TEXT NOT NULL, success_at TEXT, failure_at TEXT, queue_depth INTEGER NOT NULL DEFAULT 0, error TEXT, checked_at TEXT NOT NULL, PRIMARY KEY(source,account))");
+    // When the agent holds an event (its account is not connected), the event moves behind the others instead of blocking them.
+    try{this.db.exec('ALTER TABLE events ADD COLUMN tried INTEGER');}catch{/* already there */}
   }
   /** Record account-level watcher health. Excerpts, tokens and provider responses never enter this table. */
   recordHealth(source:AssistantSource,account:string,state:AssistantSourceState,patch:Partial<{lastSuccessAt:string;lastFailureAt:string;queueDepth:number;error:string}>={}): void {
@@ -51,7 +54,7 @@ export class AssistantInbox {
   private enqueue(source:string,id:string,sender:string,excerpt:string,account=''){
     if(!id||typeof excerpt!=='string'||!excerpt.trim())return 0;
     const key=source+':'+id;
-    const body=JSON.stringify({event_id:key,source,account,sender:sender.slice(0,240),excerpt:excerpt.slice(0,1800)});
+    const body=JSON.stringify({event_id:key,source,account,sender:stripStructure(sender).replace(/\s+/g,' ').slice(0,240),excerpt:stripStructure(excerpt).slice(0,1800)});
     return Number(this.db.prepare('INSERT OR IGNORE INTO events(id,body,created) VALUES(?,?,?)').run(key,body,Date.now()).changes);
   }
   whatsapp(body:string,signature:string){
@@ -131,7 +134,7 @@ export class AssistantInbox {
   /** Content-free delivery ledger counts for the local reconcile command. */
   deliveryState(){return Object.fromEntries((this.db.prepare("SELECT state,count(*) AS count FROM events GROUP BY state").all() as Array<{state:string;count:number}>).map(row=>[row.state,row.count]));}
   async deliver(){
-    const next=this.db.prepare("UPDATE events SET state='sending' WHERE id=(SELECT id FROM events WHERE state='pending' ORDER BY rowid LIMIT 1) RETURNING id,body").get() as {id:string;body:string}|undefined;
+    const next=this.db.prepare("UPDATE events SET state='sending' WHERE id=(SELECT id FROM events WHERE state='pending' ORDER BY COALESCE(tried,0),rowid LIMIT 1) RETURNING id,body").get() as {id:string;body:string}|undefined;
     if(!next)return 0;
     const timestamp=Math.floor(Date.now()/1000);
     // A dropped response may have reached the agent. Never blindly replay an ambiguous dispatch.
@@ -144,11 +147,14 @@ export class AssistantInbox {
       throw Error('Delivery held for review. Inspect the local ledger before retrying.');
     }
     let result:{status?:string}; try { result=await res.json() as {status?:string}; } catch { throw Error('Delivery held for review. Inspect the local ledger before retrying.'); }
-    if(res.status===202&&['started','queued','awaiting'].includes(result.status??'')){
+    // 401 means the listener refused before reading it (a paused agent answers like an unknown one): nothing was accepted, so keep it queued.
+    if(res.status===401){this.db.prepare("UPDATE events SET state='pending' WHERE id=?").run(next.id);return 0;}
+    if(res.status===202&&result.status==='revoked'){this.db.prepare("UPDATE events SET state='revoked',body=NULL WHERE id=?").run(next.id);return 0;}
+    if(res.status===202&&['started','queued','awaiting','duplicate'].includes(result.status??'')){
       this.db.prepare("UPDATE events SET state='sent',body=NULL WHERE id=?").run(next.id);
       return 1;
     }
-    if(res.status===429||result.status==='skipped')this.db.prepare("UPDATE events SET state='pending' WHERE id=?").run(next.id);
+    if(res.status===429||result.status==='skipped')this.db.prepare("UPDATE events SET state='pending',tried=? WHERE id=?").run(Date.now(),next.id);
     else throw Error('Delivery unconfirmed. Review the routine before retrying.');
     return 0;
   }

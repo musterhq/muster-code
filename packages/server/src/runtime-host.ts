@@ -5,14 +5,19 @@
  * for desktop-only actions. Here `electron` resolves to a stand-in that offers only the server secret box, so secrets are encrypted with the
  * server key and every desktop-only branch takes its existing "needs the desktop app" path.
  */
+import { memoryAccess } from './memory-policy.ts';
 import { createRequire } from 'node:module';
 import Module from 'node:module';
 import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { AgentEvent, Commands, Snapshot } from '../../agent-app/src/shared/protocol.ts';
+import type { CoordinatorBriefResolver, ProposalSettler } from '../../agent-app/src/runtime/domains/types.ts';
+import type { CoordinatorProposal } from '../../agent-app/src/shared/domains/projects-protocol.ts';
 import type { SecretBox } from './secret-box.ts';
 
 export interface RuntimeService {
+  createReservedProject?(id: string, options: Record<string, unknown>): Promise<{id:string}>;
+  settleProposal?(input: Parameters<ProposalSettler>[0]): Promise<CoordinatorProposal>;
   invoke<K extends keyof Commands>(command: K, input: Commands[K]['input']): Promise<Commands[K]['output']>;
   dispose(): Promise<void>;
 }
@@ -46,7 +51,7 @@ export class RuntimeHost {
   private service?: RuntimeService;
   private listeners = new Set<(event: AgentEvent) => void>();
   private cached?: Snapshot;
-  constructor(private readonly options: { dataDir: string; runtimeDir: string; box: SecretBox; provider?: unknown }) {}
+  constructor(private readonly options: { dataDir: string; runtimeDir: string; box: SecretBox; provider?: unknown; /** What a hosted project's lead is told (hosted-coordinator.ts). */ coordinatorBrief?: CoordinatorBriefResolver; connectedServices?: (run: { chatId: string; requestId: string; scheduled: boolean }) => Promise<unknown> }) {}
 
   start(): void {
     installElectronStandIn(this.options.box);
@@ -55,7 +60,10 @@ export class RuntimeHost {
     if (typeof mod.createAgentService !== 'function') throw new Error('Invalid agent runtime bundle.');
     this.service = mod.createAgentService({
       dataDir: this.options.dataDir,
+      memoryAccess: () => memoryAccess.getStore() ?? { account: '', engine: 'off' },
       ...(this.options.provider ? { provider: this.options.provider } : {}),
+      ...(this.options.coordinatorBrief ? { coordinatorBrief: this.options.coordinatorBrief } : {}),
+      ...(this.options.connectedServices ? { connectedServices: this.options.connectedServices } : {}),
       onEvent: (event: AgentEvent) => {
         if (event.type === 'snapshot') this.cached = event.snapshot;
         for (const listener of [...this.listeners]) { try { listener(event); } catch (error) { console.error('[muster-server] event listener failed', error); } }
@@ -63,6 +71,15 @@ export class RuntimeHost {
     });
   }
   get running(): boolean { return Boolean(this.service); }
+  async createReservedProject(id: string, options: Record<string, unknown>) {
+    if (!this.service?.createReservedProject) throw new Error('This runtime does not support PostgreSQL project reservations.');
+    return this.service.createReservedProject(id, options);
+  }
+  /** Records an approved proposal whose tickets are already in PostgreSQL. Not a command: no client can call it. */
+  async settleProposal(input: Parameters<ProposalSettler>[0]) {
+    if (!this.service?.settleProposal) throw new Error('This runtime does not support hosted project conversations.');
+    return this.service.settleProposal(input);
+  }
   invoke: Invoke = async (command, input) => {
     if (!this.service) throw new Error('The agent runtime is not running.');
     return (this.service.invoke as unknown as Invoke)(command, input);

@@ -13,7 +13,7 @@ import {radius, size, space, themed, type, useTheme} from '../theme';
 import {LargeTitle} from './ChatsHome';
 import {disableLocalAlerts, enableLocalAlerts, localAlertsEnabled} from '../notifications';
 
-export function SettingsScreen({computers, onUnpair, onPair, onRetry, onSignIn}: {onRetry?(id:string):void; computers: ComputerView[]; onUnpair(id: string): void; onPair(): void; onSignIn?(): void}) {
+export function SettingsScreen({computers, onUnpair, onPair, onRetry, onSignIn, onOrganisation}: {onOrganisation?():void; onRetry?(id:string):void; computers: ComputerView[]; onUnpair(id: string): void; onPair(): void; onSignIn?(): void}) {
   const styles = useStyles(), c = useTheme();
   const counts=new Map<string,number>();
   for(const view of computers)counts.set(view.name,(counts.get(view.name)??0)+1);
@@ -74,6 +74,16 @@ export function SettingsScreen({computers, onUnpair, onPair, onRetry, onSignIn}:
             <View style={[styles.tile, {backgroundColor: c.accentTint}]}><Icon name="alert" size={19} color={c.accent} stroke={1.9} /></View>
             <View style={styles.body}><Text style={styles.name}>Local agent reply alerts</Text><Text style={styles.sub}>While Muster is in the background and connected</Text></View>
             <Text style={localAlerts ? styles.action : styles.sub}>{localAlerts ? 'On' : 'Off'}</Text>
+          </Pressable>
+        </View>
+      </> : null}
+      {onOrganisation ? <>
+        <Text style={styles.section}>Organisation</Text>
+        <View style={styles.group}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Sign in to your organisation" onPress={onOrganisation} style={styles.row}>
+            <View style={[styles.tile, {backgroundColor: c.accentTint}]}><Icon name="projects" size={19} color={c.accent} /></View>
+            <View style={styles.body}><Text style={styles.name}>Sign in to your organisation</Text><Text style={styles.sub}>Keep work separate from personal chats</Text></View>
+            <Icon name="chevR" size={16} color={c.faint} />
           </Pressable>
         </View>
       </> : null}

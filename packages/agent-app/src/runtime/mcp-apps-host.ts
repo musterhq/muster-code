@@ -14,7 +14,7 @@ export interface McpAppsServer {id: string; name: string; target: McpSessionTarg
 export interface McpAppsDeps {
   ctx: DomainContext;
   /** The enabled server this chat's row named (by its config key, then its name); undefined when Muster does not know it. */
-  server(chat: Chat, name: string): McpAppsServer | undefined;
+  server(chat: Chat, name: string): McpAppsServer | undefined | Promise<McpAppsServer | undefined>;
   /** Test seam: how long an idle session stays open. */
   idleMs?: number;
 }
@@ -69,7 +69,7 @@ export function createMcpAppsHost(deps: McpAppsDeps) {
   /** Marks a finished MCP tool row whose tool declares an app. Runs after the row is stored; failures only mean no app. */
   const mark = async (chat: Chat, item: Record<string, unknown>) => {
     const name = typeof item.server === 'string' ? item.server : '', tool = typeof item.tool === 'string' ? item.tool : '', id = typeof item.id === 'string' ? item.id : '';
-    const server = name && tool && id ? deps.server(chat, name) : undefined;
+    const server = name && tool && id ? await deps.server(chat, name) : undefined;
     if (!server) return;
     const declared = (await toolList(server)).find(entry => entry.name === tool);
     const uri = toolUi(declared)?.resourceUri;
@@ -86,19 +86,19 @@ export function createMcpAppsHost(deps: McpAppsDeps) {
   };
 
   /** The chat, the app row and its server, or a plain error. */
-  const locate = (input: Record<string, unknown>) => {
+  const locate = async (input: Record<string, unknown>) => {
     const chat = typeof input.chatId === 'string' ? ctx.store.chat(input.chatId) : undefined;
     if (!chat) throw new Error('Chat not found.');
     const item = typeof input.itemId === 'string' ? ctx.store.item(input.itemId) : undefined;
     const app = item && item.chatId === chat.id ? mcpAppOf(item.data) : undefined;
     if (!item || !app) throw new Error('This tool row has no app.');
-    const server = deps.server(chat, app.server);
+    const server = await deps.server(chat, app.server);
     if (!server) throw new Error(`The MCP server ${app.server} is no longer available. Check Settings › MCP servers.`);
     return {chat, item, app, server};
   };
 
   const open = async (input: Record<string, unknown>): Promise<McpAppView> => {
-    const {item, app, server} = locate(input);
+    const {item, app, server} = await locate(input);
     const result = await withSession(server, session => session.request('resources/read', {uri: app.uri}));
     const contents = (Array.isArray(result.contents) ? result.contents : []).map(record).filter((entry): entry is Record<string, unknown> => !!entry);
     const content = contents.find(entry => entry.uri === app.uri) ?? contents[0];
@@ -119,13 +119,13 @@ export function createMcpAppsHost(deps: McpAppsDeps) {
   const allowNetwork = async (input: Record<string, unknown>) => {
     const view = await open(input);
     if (!view.networkRequested) throw new Error('This app did not ask for network access.');
-    const {item} = locate(input);
+    const {item} = await locate(input);
     update(item, {...item.data, mcpApp: {...record(item.data?.mcpApp), networkAllowed: true}});
     return {networkAllowed: true};
   };
 
   const callTool = async (input: Record<string, unknown>): Promise<McpCallToolResult> => {
-    const {chat, app, server} = locate(input);
+    const {chat, app, server} = await locate(input);
     const name = typeof input.name === 'string' ? input.name.slice(0, 200) : '';
     const args = record(input.arguments) ?? {};
     // Always the row's own server: anything else the request names is ignored.

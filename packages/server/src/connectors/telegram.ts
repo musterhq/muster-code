@@ -82,7 +82,7 @@ export class TelegramAdapter implements ConnectorAdapter {
     return n;
   }
   private async handle(m: TgMessage) {
-    if (!m.text || !m.from || m.from.is_bot) return;
+    if (!m.text || !m.from || m.from.id === this.me?.id) return; // our own posts never come back; other bots are tagged and held by the registry
     this.ctx.health('ok', null, { event: true });
     const dm = m.chat.type === 'private';
     const handle = this.me?.username ? `@${this.me.username}` : null;
@@ -92,7 +92,7 @@ export class TelegramAdapter implements ConnectorAdapter {
       connectorId: this.ctx.connector.id, messageId: String(m.message_id), externalUserId: String(m.from.id),
       userName: m.from.username ? `@${m.from.username}` : [m.from.first_name, m.from.last_name].filter(Boolean).join(' ') || String(m.from.id), text,
       conversation: { kind: dm ? 'dm' : 'group', id: String(m.chat.id), name: m.chat.title ?? m.chat.username, threadId: m.message_thread_id ? String(m.message_thread_id) : null },
-      mentioned, guest: false,
+      mentioned, guest: false, bot: m.from.is_bot === true || undefined,
       audience: dm ? { members: 2, guests: 0 } : { members: await this.audience(m.chat.id), guests: null },
     };
     this.ctx.onMessage(message);

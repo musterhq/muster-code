@@ -1,0 +1,334 @@
+.inbox-list {
+  width: 100%;
+  max-width: 780px;
+  margin: 0 auto;
+}
+.inbox-list .empty {
+  margin: 14vh auto;
+}
+.inbox-toolbar,
+.inbox-open,
+.inbox-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.inbox-toolbar {
+  margin: 0 0 14px;
+}
+.inbox-toolbar button {
+  font-size: 13px;
+  padding: 7px 12px;
+  border-radius: 18px;
+}
+.inbox-toolbar button[aria-pressed='true'] {
+  background: var(--soft);
+}
+.inbox-toolbar button:last-child {
+  margin-left: auto;
+}
+.inbox-item {
+  border-bottom: 1px solid var(--line);
+  padding: 5px 0;
+}
+.inbox-open {
+  flex: 1;
+  text-align: left;
+  justify-content: flex-start;
+  padding: 14px 8px;
+  gap: 13px;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.inbox-open > span {
+  flex: 1;
+  min-width: 0;
+}
+.inbox-open small {
+  margin-bottom: 4px;
+}
+.inbox-description {
+  display: block;
+  font-size: 14px;
+  white-space: pre-wrap;
+  font-weight: 400;
+  margin-top: 7px;
+}
+.inbox-item > button:last-child {
+  color: var(--accent);
+}
+.inbox-open > svg {
+  color: var(--dim);
+}
+.inbox-open .agent-avatar {
+  width: 30px;
+  height: 30px;
+  flex: none;
+}
+.inbox-open .unseen {
+  font-weight: 600;
+}
+.inbox-open .seen {
+  color: var(--dim);
+}
+.inbox-open .inbox-description {
+  color: var(--dim);
+}
+.inbox-item button:last-child .lucide-circle {
+  width: 9px;
+  height: 9px;
+}
+.unread-count {
+  margin-left: auto;
+  padding: 1px 6px;
+  background: var(--wash);
+  color: var(--accent);
+  border-radius: 9px;
+  font-size: 11px;
+}
+
+.source-feed {
+  margin-bottom: 18px;
+}
+.source-feed > div {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.source-feed > div button {
+  border-radius: 20px;
+  padding: 8px 12px;
+  background: var(--soft);
+  font-size: 13px;
+}
+.source-feed > div button[aria-pressed='true'] {
+  background: var(--wash);
+  color: var(--accent);
+}
+.source-feed > button.inbox-open {
+  width: 100%;
+  text-align: left;
+  opacity: 1;
+  overflow-wrap: anywhere;
+}
+.source-feed > button span {
+  flex: 1;
+}
+.source-feed > button small {
+  display: block;
+  font-weight: 400;
+  margin-top: 4px;
+}
+.mattermost .inbox-item > div {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+  padding: 8px;
+}
+.mattermost footer {
+  margin: 12px 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.mattermost textarea {
+  flex: 1;
+  min-width: 150px;
+  padding: 10px;
+  font: inherit;
+  color: inherit;
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  resize: vertical;
+}
+
+.mattermost .inbox-item {
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 10px 4px;
+  text-align: left;
+}
+.mattermost .inbox-item > div {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+}
+.mattermost .inbox-item small {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: 0 0 2px;
+  color: var(--dim);
+  font-size: 12px;
+}
+.mattermost .inbox-item small b {
+  color: var(--fg, inherit);
+  font-weight: 600;
+}
+.mattermost .inbox-item time {
+  font-size: 11px;
+}
+.mattermost .inbox-item > button {
+  flex: none;
+  width: auto;
+  padding: 4px 10px;
+  font-size: 12px;
+}
+.mm-initials {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin-top: 1px;
+  color: var(--dim);
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  font-size: 11px;
+  font-weight: 600;
+}
+.mattermost footer {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 8px;
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.mattermost footer textarea {
+  min-height: 44px;
+  padding: 4px 6px;
+  background: none;
+  border: 0;
+  outline: none;
+  resize: none;
+}
+.mattermost .mm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.mattermost .mm-actions button {
+  flex: none;
+  width: auto;
+  padding: 5px 12px;
+  font-size: 12px;
+  border-radius: 8px;
+}
+.mattermost .mm-actions .primary:disabled {
+  opacity: 0.45;
+}
+.inbox-task {
+  display: grid;
+  gap: 10px;
+  margin: 2px 8px 10px 47px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  font-size: 13px;
+}
+.inbox-task form {
+  display: grid;
+  gap: 10px;
+}
+.inbox-task-head {
+  display: grid;
+  gap: 2px;
+}
+.inbox-task-head strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+.inbox-task-head span,
+.inbox-task-note {
+  opacity: 0.75;
+}
+.inbox-task .inbox-task-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 8px;
+  align-items: end;
+}
+.inbox-task label {
+  display: grid;
+  gap: 3px;
+  font-size: 12px;
+  opacity: 0.9;
+}
+.inbox-task input,
+.inbox-task select {
+  font: inherit;
+  padding: 5px 9px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  min-width: 0;
+}
+.inbox-task .inbox-task-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.inbox-task button {
+  font-size: 12px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: inherit;
+}
+.inbox-task button.primary {
+  background: var(--accent, #2563eb);
+  border-color: transparent;
+  color: #fff;
+  font-weight: 600;
+}
+.inbox-task button.subdued {
+  border-color: transparent;
+  opacity: 0.75;
+}
+.inbox-task button:disabled {
+  opacity: 0.5;
+}
+.inbox-task-phases {
+  display: flex;
+  margin: 0;
+  padding: 2px;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 11px;
+}
+.inbox-task-phases li {
+  flex: 1;
+  padding: 3px 8px;
+  border-radius: 999px;
+  text-align: center;
+  opacity: 0.55;
+}
+.inbox-task-phases li[data-state='done'] {
+  opacity: 0.85;
+}
+.inbox-task-phases li[data-state='current'] {
+  opacity: 1;
+  font-weight: 600;
+  background: color-mix(in srgb, var(--accent, #2563eb) 14%, transparent);
+}
+@media (max-width: 520px) {
+  .inbox-task .inbox-task-fields {
+    grid-template-columns: 1fr;
+  }
+}
+.inbox-task [role='alert'] {
+  color: var(--danger, #b42318);
+}

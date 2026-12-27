@@ -1,6 +1,8 @@
+import {assertConsistentEvidence} from './task-evidence.ts';
 import {GROUP_SCHEMA,groupPrompt,settleGroup,type Capabilities} from './group-workflow.ts';
 import type {ProjectMember} from '../shared/domains/project-team-protocol.ts';
 import { DatabaseSync } from 'node:sqlite';
+import {retryDelay,workerRequest} from './project-worker.ts';
 import { chmodSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
@@ -31,6 +33,15 @@ const SCHEMA=`CREATE TABLE IF NOT EXISTS tasks(id TEXT PRIMARY KEY,project_id TE
 CREATE TABLE IF NOT EXISTS attempts(id TEXT PRIMARY KEY,task_id TEXT NOT NULL,project_id TEXT NOT NULL,chat_id TEXT NOT NULL,run_id TEXT,trigger TEXT NOT NULL DEFAULT 'user',started_at TEXT NOT NULL,ended_at TEXT,status TEXT NOT NULL,context_version INTEGER,error TEXT);CREATE INDEX IF NOT EXISTS attempts_task ON attempts(task_id,started_at);CREATE INDEX IF NOT EXISTS attempts_chat ON attempts(chat_id,status);
 CREATE TABLE IF NOT EXISTS schedules(project_id TEXT PRIMARY KEY,auto_dispatch INTEGER NOT NULL DEFAULT 0,paused INTEGER NOT NULL DEFAULT 0,concurrency INTEGER NOT NULL DEFAULT 2,budget_minutes INTEGER NOT NULL DEFAULT 30,permission_mode TEXT NOT NULL DEFAULT 'workspace',updated_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS leases(task_id TEXT PRIMARY KEY,project_id TEXT NOT NULL,holder TEXT NOT NULL,expires_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS worker_delivery(
+ task_id TEXT PRIMARY KEY,project_id TEXT NOT NULL,revision INTEGER NOT NULL,request_id TEXT NOT NULL,
+ chat_id TEXT NOT NULL,phase TEXT NOT NULL,attempts INTEGER NOT NULL,due INTEGER,run_id TEXT);
+CREATE INDEX IF NOT EXISTS worker_due ON worker_delivery(project_id,phase,due);
+CREATE TRIGGER IF NOT EXISTS delete_worker AFTER DELETE ON tasks BEGIN DELETE FROM worker_delivery WHERE task_id=OLD.id; END;
+CREATE TRIGGER IF NOT EXISTS stop_worker AFTER UPDATE OF status ON tasks
+ WHEN OLD.status IN ('running','needs-input') AND NEW.status IN ('blocked','failed','cancelled')
+ BEGIN UPDATE worker_delivery SET phase='dead' WHERE task_id=OLD.id AND chat_id=OLD.run_chat_id; END;
+CREATE TABLE IF NOT EXISTS dispatch_receipts(task_id TEXT PRIMARY KEY,project_id TEXT NOT NULL,revision INTEGER NOT NULL,accepted_at INTEGER NOT NULL);CREATE INDEX IF NOT EXISTS receipts_project ON dispatch_receipts(project_id);
 CREATE TABLE IF NOT EXISTS instructions(project_id TEXT NOT NULL,version INTEGER NOT NULL,text TEXT NOT NULL,created_at TEXT NOT NULL,PRIMARY KEY(project_id,version));
 CREATE TABLE IF NOT EXISTS goal_versions(project_id TEXT NOT NULL,version INTEGER NOT NULL,goal TEXT NOT NULL,created_at TEXT NOT NULL,PRIMARY KEY(project_id,version));
 CREATE TABLE IF NOT EXISTS context_packets(project_id TEXT NOT NULL,version INTEGER NOT NULL,hash TEXT NOT NULL,created_at TEXT NOT NULL,PRIMARY KEY(project_id,version));
@@ -38,8 +49,10 @@ CREATE TABLE IF NOT EXISTS coordinators(project_id TEXT PRIMARY KEY,chat_id TEXT
 CREATE TABLE IF NOT EXISTS group_assignments(project_id TEXT NOT NULL,chat_id TEXT NOT NULL,request_id TEXT NOT NULL,task_id TEXT PRIMARY KEY,member_id TEXT NOT NULL,name TEXT NOT NULL,fingerprint TEXT NOT NULL,delivered INTEGER NOT NULL DEFAULT 0);
 CREATE INDEX IF NOT EXISTS group_pending ON group_assignments(task_id) WHERE delivered=0;
 ${GROUP_SCHEMA}
+CREATE INDEX IF NOT EXISTS group_match ON group_assignments(project_id,chat_id,fingerprint);
 CREATE INDEX IF NOT EXISTS group_request ON group_assignments(project_id,chat_id,request_id);
 CREATE TABLE IF NOT EXISTS team_plans(project_id TEXT NOT NULL,request_id TEXT NOT NULL,fingerprint TEXT NOT NULL,result TEXT NOT NULL,PRIMARY KEY(project_id,request_id));
+CREATE TABLE IF NOT EXISTS group_aliases(project_id TEXT NOT NULL,chat_id TEXT NOT NULL,request_id TEXT NOT NULL,fingerprint TEXT NOT NULL,tasks TEXT NOT NULL,PRIMARY KEY(project_id,chat_id,request_id));
 CREATE TABLE IF NOT EXISTS team_queue(project_id TEXT NOT NULL,task_id TEXT PRIMARY KEY,revision INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS team_by_project ON team_queue(project_id);
 CREATE TABLE IF NOT EXISTS suggestion_task_keys(project_id TEXT NOT NULL,client_key TEXT NOT NULL,task_id TEXT NOT NULL,PRIMARY KEY(project_id,client_key));
@@ -66,7 +79,11 @@ export function asksOpenQuestion(text?: string): boolean {
 export class ProjectTaskStore {
  private db:DatabaseSync;
  private depth=0;
- constructor(dataDir:string){mkdirSync(dataDir,{recursive:true,mode:0o700});const file=join(dataDir,'muster-project-tasks.sqlite');this.db=new DatabaseSync(file);chmodSync(file,0o600);this.db.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=3000;');this.db.exec(SCHEMA);const columns=this.db.prepare("SELECT name FROM pragma_table_info('tasks')").all() as {name:string}[];for(const [name,definition] of TASK_COLUMNS)if(!columns.some(c=>c.name===name))this.db.exec(`ALTER TABLE tasks ADD COLUMN ${name} ${definition}`);this.backfillSeq()}
+ constructor(dataDir:string){mkdirSync(dataDir,{recursive:true,mode:0o700});const file=join(dataDir,'muster-project-tasks.sqlite');this.db=new DatabaseSync(file);chmodSync(file,0o600);this.db.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=3000;');this.db.exec(SCHEMA);const columns=this.db.prepare("SELECT name FROM pragma_table_info('tasks')").all() as {name:string}[];for(const [name,definition] of TASK_COLUMNS)if(!columns.some(c=>c.name===name))this.db.exec(`ALTER TABLE tasks ADD COLUMN ${name} ${definition}`);this.backfillSeq();
+   this.db.exec(`CREATE INDEX IF NOT EXISTS task_ready_priority ON tasks(project_id,status,owner_kind,priority,created_at,id);
+     CREATE INDEX IF NOT EXISTS active_lease_by_project ON leases(project_id,expires_at,task_id);
+     CREATE INDEX IF NOT EXISTS worker_pending_receipts ON worker_delivery(chat_id,request_id) WHERE run_id IS NULL AND phase!='waiting';`);
+ }
  /** Stable per-project task numbers (the N in a key like OSS-3). Tasks created before numbers existed get theirs once, in creation order, after any numbered ones. */
  private backfillSeq(){const missing=this.db.prepare('SELECT id,project_id FROM tasks WHERE seq IS NULL ORDER BY project_id,created_at,id').all() as {id:string;project_id:string}[];if(!missing.length)return;this.tx(()=>{const next=new Map<string,number>();for(const r of missing){let n=next.get(r.project_id);if(n===undefined)n=Number((this.db.prepare('SELECT COALESCE(MAX(seq),0) AS n FROM tasks WHERE project_id=?').get(r.project_id) as {n:number}).n);n++;next.set(r.project_id,n);this.db.prepare('UPDATE tasks SET seq=? WHERE id=?').run(n,r.id)}})}
  /** Re-entrant: nested calls join the outer transaction, so multi-step writes (coordinator batches) commit or roll back together. */
@@ -98,11 +115,24 @@ export class ProjectTaskStore {
  }
  groupMessage(projectId:string,chatId:string,requestId:string,text:string,agents:{id:string;name:string}[],automatic=false){
    return this.tx(()=>{
-     const fingerprint=createHash('sha256').update(JSON.stringify([text,automatic?null:agents.map(a=>a.id)])).digest('hex');
+     // Only collapse spacing in simple prose. Quoted values, code and multi-line
+     // instructions are byte-sensitive. Keep original recipient ordering for replay.
+     const plain=/^[a-zA-Z .,!?]+$/.test(text);
+     const content=plain?text.trim().replace(/ +/g,' '):text;
+     const fingerprint=createHash('sha256').update(JSON.stringify([content,automatic?null:agents.map(a=>a.id)])).digest('hex');
+     const alias=this.db.prepare('SELECT fingerprint,tasks FROM group_aliases WHERE project_id=? AND chat_id=? AND request_id=?').get(projectId,chatId,requestId);
+     if(alias){if(alias.fingerprint!==fingerprint)throw Error('Message already sent with different recipients or text.');return {tasks:JSON.parse(String(alias.tasks)) as string[],fresh:false};}
      const prior=this.db.prepare('SELECT task_id,fingerprint FROM group_assignments g WHERE project_id=? AND chat_id=? AND request_id=? AND NOT EXISTS (SELECT 1 FROM group_steps s WHERE s.task_id=g.task_id AND s.parent_id IS NOT NULL) ORDER BY rowid').all(projectId,chatId,requestId);
      if(prior.length){
        if(prior[0]!.fingerprint!==fingerprint)throw Error('Message already sent with different recipients or text.');
        return {tasks:prior.map(r=>String(r.task_id)),fresh:false};
+     }
+     // The same agents, chat and text while that work is still pending is the same work: no second paid turn.
+     const pending=this.db.prepare('SELECT g.task_id FROM group_assignments g JOIN group_steps s ON s.task_id=g.task_id WHERE g.project_id=? AND g.chat_id=? AND g.fingerprint=? AND g.request_id<>? AND s.parent_id IS NULL AND s.summary_for IS NULL AND s.outcome IS NULL ORDER BY g.rowid').all(projectId,chatId,fingerprint,requestId);
+     if(pending.length){
+       const ids=pending.map(r=>String(r.task_id));
+       this.db.prepare('INSERT INTO group_aliases VALUES(?,?,?,?,?)').run(projectId,chatId,requestId,fingerprint,JSON.stringify(ids));
+       return {tasks:ids,fresh:false};
      }
      const tasks=agents.map(agent=>{
        const task=this.createTask({projectId,title:agent.name.slice(0,80)+' · '+text.slice(0,360),
@@ -205,12 +235,126 @@ export class ProjectTaskStore {
   if(p.parentId!==undefined&&(p.parentId??null)!==(t.parentId??null)){if(p.parentId)this.validateParent(i.projectId,t.id,p.parentId);set.parent_id=p.parentId??null;changes.push('parent')}
   if(p.dependencies!==undefined){const deps=[...new Set(p.dependencies)];if(JSON.stringify(deps)!==JSON.stringify(t.dependencies)){this.validateDeps(i.projectId,t.id,deps);set.dependencies=JSON.stringify(deps);changes.push('dependencies');if(t.blockedBy&&!deps.includes(t.blockedBy)&&t.state==='blocked'){set.status='todo';set.blocked_by=null;set.run_error=null}}}
   if(!changes.length)return t;this.write(t,set);this.log(i.projectId,actor,'task.edit',`Edited "${String(set.title??t.title)}": ${changes.join(', ')}`,t.id);return this.fresh(t.id)})}
- deleteTask(i:{projectId:string;id:string;revision:number},actor:Actor='user'):void{this.tx(()=>{const t=this.assertTaskProject(i.projectId,i.id);if(t.revision!==i.revision)throw Error(STALE);if(t.state==='running'||t.state==='needs-input')throw Error('Stop the agent run before deleting this task.');const dependent=(this.db.prepare('SELECT title,dependencies FROM tasks WHERE project_id=?').all(i.projectId) as {title:string;dependencies:string}[]).find(r=>parse(r.dependencies).includes(t.id));if(dependent)throw Error(`"${dependent.title}" depends on this task. Remove that dependency first.`);this.db.prepare('DELETE FROM tasks WHERE id=?').run(t.id);this.db.prepare('UPDATE tasks SET parent_id=NULL WHERE parent_id=?').run(t.id);this.db.prepare('DELETE FROM suggestion_task_keys WHERE project_id=? AND task_id=?').run(i.projectId,t.id);this.db.prepare('DELETE FROM attempts WHERE task_id=?').run(t.id);this.db.prepare('DELETE FROM leases WHERE task_id=?').run(t.id);this.log(i.projectId,actor,'task.delete',`Deleted task: ${t.title}`,null)})}
- assertCanStartTask(i:{projectId:string;id:string;revision:number}):ProjectTask{const t=this.assertTaskProject(i.projectId,i.id);if(this.isSuspended(i.projectId))throw Error('This Project is archived. Restore it before starting tasks.');if(t.state==='running'||t.state==='needs-input')throw Error('This task already has an active run. Open its linked chat.');if(t.revision!==i.revision)throw Error(STALE);if(t.state!=='backlog'&&t.state!=='todo'&&t.state!=='blocked'&&t.state!=='failed')throw Error('Reopen this task before starting another run.');for(const depId of t.dependencies){const dep=this.assertTaskProject(i.projectId,depId);if(dep.state!=='verified')throw Error(`Dependency "${dep.title}" is not yet verified.`)}return t}
- startTask(i:{projectId:string;id:string;revision:number;requestId:string;chatId:string},actor:Actor='user'):ProjectTask{return this.tx(()=>{const t=this.assertTaskProject(i.projectId,i.id);if(t.runRequestId===i.requestId&&t.runChatId)return t;this.assertCanStartTask(i);this.write(t,{status:'running',run_chat_id:i.chatId,run_request_id:i.requestId,run_error:null,blocked_by:null});this.log(i.projectId,actor,'task.run-started',`Started "${t.title}" in an agent chat`,i.chatId);return this.fresh(t.id)})}
+ deleteTask(i:{projectId:string;id:string;revision:number},actor:Actor='user'):void{this.tx(()=>{const t=this.assertTaskProject(i.projectId,i.id);if(t.revision!==i.revision)throw Error(STALE);if(t.state==='running'||t.state==='needs-input')throw Error('Stop the agent run before deleting this task.');const dependent=(this.db.prepare('SELECT title,dependencies FROM tasks WHERE project_id=?').all(i.projectId) as {title:string;dependencies:string}[]).find(r=>parse(r.dependencies).includes(t.id));if(dependent)throw Error(`"${dependent.title}" depends on this task. Remove that dependency first.`);this.db.prepare('DELETE FROM tasks WHERE id=?').run(t.id);this.db.prepare('UPDATE tasks SET parent_id=NULL WHERE parent_id=?').run(t.id);this.db.prepare('DELETE FROM suggestion_task_keys WHERE project_id=? AND task_id=?').run(i.projectId,t.id);this.db.prepare('DELETE FROM attempts WHERE task_id=?').run(t.id);this.db.prepare('DELETE FROM leases WHERE task_id=?').run(t.id);this.db.prepare('DELETE FROM dispatch_receipts WHERE task_id=?').run(t.id);this.log(i.projectId,actor,'task.delete',`Deleted task: ${t.title}`,null)})}
+ assertCanStartTask(i:{projectId:string;id:string;revision:number}):ProjectTask{
+   const t=this.assertTaskProject(i.projectId,i.id);
+   if(this.isSuspended(i.projectId))throw Error('This Project is archived. Restore it before starting tasks.');
+   if(t.state==='running'||t.state==='needs-input')throw Error('This task already has an active run. Open its linked chat.');
+   if(t.revision!==i.revision)throw Error(STALE);
+   if(t.state==='blocked'&&this.db.prepare("SELECT 1 FROM worker_delivery WHERE task_id=? AND phase='dead' AND chat_id=?").get(t.id,t.runChatId??''))
+     throw Error('Review the linked chat for partial work, then reopen the ticket before starting again.');
+   if(t.state!=='backlog'&&t.state!=='todo'&&t.state!=='blocked'&&t.state!=='failed')throw Error('Reopen this task before starting another run.');
+   for(const depId of t.dependencies){const dep=this.assertTaskProject(i.projectId,depId);if(dep.state!=='verified')throw Error(`Dependency "${dep.title}" is not yet verified.`)}
+   return t;
+ }
+ workerId(t:ProjectTask){
+   const row=this.db.prepare("SELECT request_id,due FROM worker_delivery WHERE task_id=? AND revision=? AND phase='waiting'").get(t.id,t.revision);
+   if(row&&Number(row.due)>Date.now())throw Error('Waiting to retry this ticket.');
+   return row?String(row.request_id):workerRequest(t.projectId,t.id,t.revision);
+ }
+ /** The board is paged. Admission must see the entire project, including a late urgent ticket.
+  * Consume the priority index lazily so idle slots only hydrate eligible candidates. */
+ private occupied(projectId:string, at:number, except=''):number {
+   const row=this.db.prepare(`SELECT COUNT(*) AS n FROM (
+     SELECT id FROM tasks WHERE project_id=? AND status IN ('running','needs-input') AND id<>?
+     UNION
+     SELECT task_id FROM leases WHERE project_id=? AND expires_at>? AND task_id<>?
+   )`).get(projectId,except,projectId,at,except);
+   return Number(row!.n);
+ }
+ readyForDispatch(projectId:string,at:number,limit:number,automatic:boolean,held?:(task:ProjectTask)=>boolean,heldOwners:string[]=[]):ProjectTask[]{
+   const slots=limit-this.occupied(projectId,at);
+   if(slots<=0)return [];
+   const ready:ProjectTask[]=[];
+   const source=automatic?'tasks t':`team_queue q JOIN tasks t ON t.id=q.task_id AND q.project_id=t.project_id AND q.revision=t.revision`;
+   const rows=this.db.prepare(`SELECT t.* FROM ${source}
+     WHERE t.project_id=? AND t.status='todo' AND t.owner_kind='agent'
+       AND NOT (t.owner_kind='agent' AND t.owner_id IN (SELECT value FROM json_each(?)))
+       AND NOT EXISTS(SELECT 1 FROM leases WHERE task_id=t.id AND expires_at>?)
+       AND NOT EXISTS(SELECT 1 FROM dispatch_receipts WHERE task_id=t.id AND revision=t.revision)
+       AND NOT EXISTS(SELECT 1 FROM worker_delivery WHERE task_id=t.id AND phase='waiting' AND revision=t.revision AND due>?)
+       AND json_valid(t.dependencies) AND json_type(t.dependencies)='array'
+       AND NOT EXISTS(SELECT 1 FROM json_each(t.dependencies) dep WHERE NOT EXISTS
+         (SELECT 1 FROM tasks d WHERE d.id=dep.value AND d.project_id=t.project_id AND d.status='verified'))
+     ORDER BY t.priority,t.created_at,t.id`).iterate(projectId,JSON.stringify(heldOwners),at,at);
+   for(const row of rows){
+     const candidate=this.task(row);
+     if(held?.(candidate))continue;
+     ready.push(candidate);
+     if(ready.length===slots)break;
+   }
+   return ready;
+ }
+ waiting(projectId:string,at:number){
+   return new Map(this.db.prepare("SELECT task_id,revision FROM worker_delivery WHERE project_id=? AND phase='waiting' AND due>?").all(projectId,at).map(r=>[String(r.task_id),Number(r.revision)]));
+ }
+ checkLease(taskId:string,claim:{holder:string;now():number;alive?():boolean}){
+   const l=this.db.prepare('SELECT holder,expires_at FROM leases WHERE task_id=?').get(taskId);
+   if(claim.alive?.()===false||!l||l.holder!==claim.holder||Number(l.expires_at)<=claim.now())throw Error('Another dispatcher took over this task start.');
+ }
+ startTask(i:{projectId:string;id:string;revision:number;requestId:string;chatId:string;worker?:boolean},actor:Actor='user',claim?:{holder:string;now():number;alive?():boolean}):ProjectTask{return this.tx(()=>{
+   const t=this.assertTaskProject(i.projectId,i.id);
+   if(t.runRequestId===i.requestId&&t.runChatId)return t;
+   if(claim)this.checkLease(t.id,claim);
+   this.assertCanStartTask(i);
+   if(i.worker){
+     if(this.workerId(t)!==i.requestId)throw Error(STALE);
+     this.db.prepare(`INSERT INTO worker_delivery VALUES(?,?,?,?,?,'sending',1,NULL,NULL)
+       ON CONFLICT(task_id) DO UPDATE SET revision=excluded.revision,chat_id=excluded.chat_id,
+       attempts=CASE WHEN request_id=excluded.request_id THEN attempts+1 ELSE 1 END,
+       request_id=excluded.request_id,phase='sending',due=NULL,run_id=NULL`).run(t.id,t.projectId,t.revision,i.requestId,i.chatId);
+   }
+   this.write(t,{status:'running',run_chat_id:i.chatId,run_request_id:i.requestId,run_error:null,blocked_by:null});
+   this.log(i.projectId,actor,'task.run-started',`Preparing "${t.title}" in an agent chat`,i.chatId);
+   return this.fresh(t.id);
+ })}
+ confirmWorker(chatId:string,requestId:string,runId:string){
+   this.tx(()=>{
+     const row=this.db.prepare('SELECT * FROM worker_delivery WHERE chat_id=? AND request_id=? AND run_id IS NULL').get(chatId,requestId);
+     if(!row||!runId)return;
+     this.writeReceipt(String(row.project_id),String(row.task_id),Number(row.revision),Date.now());
+     this.db.prepare("UPDATE worker_delivery SET run_id=?,phase=CASE WHEN phase='sending' THEN 'accepted' ELSE phase END WHERE task_id=?").run(runId,row.task_id!);
+   });
+ }
+ reconcileWorkers(receipt:(id:string)=>{chatId:string;runId:string}|undefined){
+   for(const r of this.db.prepare("SELECT chat_id,request_id FROM worker_delivery WHERE run_id IS NULL AND phase!='waiting'").all()){
+     const id=String(r.request_id),found=receipt(id);
+     if(found?.chatId===r.chat_id)this.confirmWorker(found.chatId,id,found.runId);
+   }
+ }
+ refuseWorker(t:ProjectTask,chatId:string,requestId:string,error:unknown,canRetry:boolean){
+   this.tx(()=>{
+     const current=this.taskForChat(chatId);
+     if(!current||current.id!==t.id||current.runRequestId!==requestId)return;
+     const row=this.db.prepare("SELECT attempts FROM worker_delivery WHERE task_id=? AND chat_id=? AND phase='sending'").get(t.id,chatId);
+     if(!row)return;
+     const delay=canRetry&&current.revision===t.revision+1?retryDelay(error,Number(row.attempts)):null;
+     if(delay!==null){
+       const reason=`Temporary contention. Retrying in ${delay/1000} seconds.`;
+       this.write(current,{status:'todo',run_chat_id:null,run_request_id:null,run_error:reason});
+       this.db.prepare("UPDATE worker_delivery SET phase='waiting',due=?,revision=? WHERE task_id=?").run(Date.now()+delay,current.revision+1,t.id);
+       this.db.prepare('UPDATE team_queue SET revision=? WHERE task_id=? AND revision=?').run(current.revision+1,t.id,t.revision);
+       this.log(t.projectId,'scheduler','task.retry',reason,t.id);
+       return;
+     }
+     this.failTaskStart({projectId:t.projectId,id:t.id,chatId,requestId,reason:'Worker stopped. Review the linked chat and check for partial work before reopening this ticket.'});
+   });
+ }
  failTaskStart(i:{projectId:string;id:string;requestId:string;chatId:string;reason:string}):ProjectTask|undefined{return this.tx(()=>{const t=this.assertTaskProject(i.projectId,i.id);if(t.runRequestId!==i.requestId||t.runChatId!==i.chatId||(t.state!=='running'&&t.state!=='needs-input'))return undefined;const reason=i.reason.slice(0,2000);this.write(t,{status:'blocked',run_error:reason});this.closeAttempts(i.chatId,'failed',reason);this.log(i.projectId,'system','task.run-failed',`Could not dispatch "${t.title}": ${reason}`,i.chatId);return this.fresh(t.id)})}
  /** A finished run: completed → implemented, failed → failed, interrupted → blocked. Verification stays a separate human step. */
- settleRunForChat(chatId:string,status:'completed'|'failed'|'interrupted',error?:string,finalMessage?:string):ProjectTask|undefined{return this.tx(()=>{const t=this.taskForChat(chatId);if(!t)return;const asks=status==='completed'&&endsWithQuestion(finalMessage);const next:TaskState=asks?'needs-input':status==='completed'?'implemented':status==='failed'?'failed':'blocked',reason=status==='completed'?null:(error||`Agent run ${status}. Open the linked chat to review or recover it.`).slice(0,2000);this.write(t,{status:next,run_error:reason});this.closeAttempts(chatId,status,reason??undefined);this.log(t.projectId,'agent',`task.run-${next}`,`Agent work for "${t.title}" ${asks?'ended with a question; it is waiting for your answer':status==='completed'?'finished; review and verify it':status==='failed'?'failed':'stopped'}.`,chatId);return this.fresh(t.id)})}
+ settleRunForChat(chatId:string,status:'completed'|'failed'|'interrupted',error?:string,finalMessage?:string):ProjectTask|undefined{return this.tx(()=>{
+   const t=this.taskForChat(chatId);if(!t)return;
+   const asks=status==='completed'&&endsWithQuestion(finalMessage);
+   const next:TaskState=asks?'needs-input':status==='completed'?'implemented':status==='failed'?'failed':'blocked',reason=status==='completed'?null:(error||`Agent run ${status}. Open the linked chat to review or recover it.`).slice(0,2000);
+   const patch:Record<string,string|null>={status:next,run_error:reason};
+   if(next==='implemented'&&this.db.prepare("UPDATE worker_delivery SET phase='completed' WHERE task_id=? AND chat_id=?").run(t.id,chatId).changes){
+     const entries=[...new Set([...t.evidence,`Chat: ${chatId}`])],json=JSON.stringify(entries);
+     if(entries.length<=MAX_EVIDENCE&&json.length<=MAX_EVIDENCE_TOTAL)patch.evidence=json;
+   }
+   this.write(t,patch);this.closeAttempts(chatId,status,reason??undefined);
+   this.log(t.projectId,'agent',`task.run-${next}`,`Agent work for "${t.title}" ${asks?'ended with a question; it is waiting for your answer':status==='completed'?'finished; review and verify it':status==='failed'?'failed':'stopped'}.`,chatId);
+   return this.fresh(t.id);
+ })}
  /** Continues a settled task in its own chat (empty-turn continuations, retries, comment follow-ups): running again, same chat and worktree. */
  resumeRun(i:{projectId:string;id:string;chatId:string;note:string},actor:Actor='scheduler'):ProjectTask{return this.tx(()=>{const t=this.assertTaskProject(i.projectId,i.id);if(t.runChatId!==i.chatId)throw Error('That chat is not this task\u2019s run.');if(t.state==='running'||t.state==='needs-input')return t;if(!['implemented','failed','blocked','review','todo'].includes(t.state))throw Error(`A ${t.state} task cannot continue.`);this.write(t,{status:'running',run_error:null,blocked_by:null});this.log(i.projectId,actor,'task.run-resumed',i.note.slice(0,900),i.chatId);return this.fresh(t.id)})}
  /** A pending approval or question in the task's live chat moves it to needs-input; answering it moves it back to running. */
@@ -222,7 +366,7 @@ export class ProjectTaskStore {
  private reblockDependents(dep:ProjectTask,actor:Actor){for(const row of this.db.prepare("SELECT * FROM tasks WHERE project_id=? AND status='todo'").all(dep.projectId) as Record<string,unknown>[]){const t=this.task(row);if(!t.dependencies.includes(dep.id))continue;this.write(t,{status:'blocked',blocked_by:dep.id,run_error:`Waiting on "${dep.title}", which was reopened.`});this.log(dep.projectId,actor,'task.reblocked',`"${t.title}" is blocked again: "${dep.title}" was reopened`,t.id)}}
  private unblockDependents(dep:ProjectTask){for(const row of this.db.prepare("SELECT * FROM tasks WHERE project_id=? AND status='blocked' AND blocked_by=?").all(dep.projectId,dep.id) as Record<string,unknown>[]){const t=this.task(row);this.write(t,{status:'todo',blocked_by:null,run_error:null});this.log(dep.projectId,'system','task.unblocked',`"${t.title}" can start again: "${dep.title}" is verified`,t.id)}}
  /** Structured verification. Implemented or review first; re-verifying a verified task refreshes a stale record. */
- verifyTask(i:{projectId:string;id:string;revision:number;kind:VerificationKind;notes:string;command?:string;reviewer?:string;commitSha?:string;folderId?:string;evidence?:string[]},actor:Actor='user'):ProjectTask{if(!['tests','review','manual'].includes(i.kind))throw Error('Invalid verification kind.');const notes=i.notes.trim();if(!notes)throw Error('Verification requires notes: what was checked and what it showed.');if(notes.length>4000||(i.command?.length??0)>1000||(i.reviewer?.length??0)>200)throw Error('Verification fields exceed their limits.');if(i.kind==='tests'&&!i.command?.trim())throw Error('Name the test command that passed.');if(i.kind==='review'&&!i.reviewer?.trim())throw Error('Name the reviewer.');if(i.commitSha!==undefined&&!/^[0-9a-f]{7,64}$/.test(i.commitSha))throw Error('Invalid commit.');return this.tx(()=>{const t=this.assertTaskProject(i.projectId,i.id);if(t.revision!==i.revision)throw Error(STALE);if(t.state!=='implemented'&&t.state!=='review'&&t.state!=='verified')throw Error('Mark the task implemented (or send it to review) before verifying it.');const v:TaskVerification={kind:i.kind,notes,verifiedAt:now(),...(i.command?.trim()?{command:i.command.trim()}:{}),...(i.reviewer?.trim()?{reviewer:i.reviewer.trim()}:{}),...(i.commitSha?{commitSha:i.commitSha}:{}),...(i.folderId?{folderId:i.folderId}:{})};const line=i.evidence??[`${i.kind==='tests'?`Tests: ${v.command}`:i.kind==='review'?`Review by ${v.reviewer}`:'Manual check'} — ${notes}${v.commitSha?` @ ${v.commitSha.slice(0,7)}`:''}`.slice(0,2000)];const evidence=[...new Set([...t.evidence,...line])];if(evidence.length>MAX_EVIDENCE||JSON.stringify(evidence).length>MAX_EVIDENCE_TOTAL)throw Error('Evidence history is full. Remove older entries before adding more.');this.write(t,{status:'verified',evidence:JSON.stringify(evidence),verification:JSON.stringify(v),run_error:null});this.log(i.projectId,actor,'task.verified',`Verified "${t.title}" (${i.kind}${v.commitSha?` at ${v.commitSha.slice(0,7)}`:''})`,t.id);const next=this.fresh(t.id);this.unblockDependents(next);return next})}
+ verifyTask(i:{projectId:string;id:string;revision:number;kind:VerificationKind;notes:string;command?:string;reviewer?:string;commitSha?:string;folderId?:string;evidence?:string[]},actor:Actor='user'):ProjectTask{if(!['tests','review','manual'].includes(i.kind))throw Error('Invalid verification kind.');const notes=i.notes.trim();if(!notes)throw Error('Verification requires notes: what was checked and what it showed.');if(notes.length>4000||(i.command?.length??0)>1000||(i.reviewer?.length??0)>200)throw Error('Verification fields exceed their limits.');if(i.kind==='tests'&&!i.command?.trim())throw Error('Name the test command that passed.');if(i.kind==='review'&&!i.reviewer?.trim())throw Error('Name the reviewer.');assertConsistentEvidence(notes,i.kind==='tests');if(i.commitSha!==undefined&&!/^[0-9a-f]{7,64}$/.test(i.commitSha))throw Error('Invalid commit.');return this.tx(()=>{const t=this.assertTaskProject(i.projectId,i.id);if(t.revision!==i.revision)throw Error(STALE);if(t.state!=='implemented'&&t.state!=='review'&&t.state!=='verified')throw Error('Mark the task implemented (or send it to review) before verifying it.');const v:TaskVerification={kind:i.kind,notes,verifiedAt:now(),...(i.command?.trim()?{command:i.command.trim()}:{}),...(i.reviewer?.trim()?{reviewer:i.reviewer.trim()}:{}),...(i.commitSha?{commitSha:i.commitSha}:{}),...(i.folderId?{folderId:i.folderId}:{})};const line=i.evidence??[`${i.kind==='tests'?`Tests: ${v.command}`:i.kind==='review'?`Review by ${v.reviewer}`:'Manual check'} — ${notes}${v.commitSha?` @ ${v.commitSha.slice(0,7)}`:''}`.slice(0,2000)];const evidence=[...new Set([...t.evidence,...line])];if(evidence.length>MAX_EVIDENCE||JSON.stringify(evidence).length>MAX_EVIDENCE_TOTAL)throw Error('Evidence history is full. Remove older entries before adding more.');this.write(t,{status:'verified',evidence:JSON.stringify(evidence),verification:JSON.stringify(v),run_error:null});this.log(i.projectId,actor,'task.verified',`Verified "${t.title}" (${i.kind}${v.commitSha?` at ${v.commitSha.slice(0,7)}`:''})`,t.id);const next=this.fresh(t.id);this.unblockDependents(next);return next})}
  addEvidence(i:{projectId:string;id:string;entries:string[];revision:number}):ProjectTask{return this.tx(()=>{const t=this.assertTaskProject(i.projectId,i.id);if(t.revision!==i.revision)throw Error(STALE);const added=i.entries.map(s=>s.trim()).filter(Boolean);if(!added.length||added.length>MAX_EVIDENCE||added.some(s=>s.length>2000))throw Error('Provide 1–50 evidence entries, each up to 2,000 characters.');const evidence=[...new Set([...t.evidence,...added])];if(evidence.length>MAX_EVIDENCE||JSON.stringify(evidence).length>MAX_EVIDENCE_TOTAL)throw Error('Evidence history is full.');this.write(t,{evidence:JSON.stringify(evidence)});this.log(i.projectId,'user','task.evidence',`Added evidence to "${t.title}"`,t.id);return this.fresh(t.id)})}
  /** Opens an attempt for the task running in this chat, once per run. */
  beginAttempt(i:{chatId:string;runId:string;trigger?:TaskAttempt['trigger'];contextVersion?:number|null}):TaskAttempt|undefined{return this.tx(()=>{const t=this.taskForChat(i.chatId);if(!t)return undefined;const existing=this.db.prepare('SELECT * FROM attempts WHERE chat_id=? AND (run_id=? OR (run_id IS NULL AND status=?)) ORDER BY started_at DESC LIMIT 1').get(i.chatId,i.runId,'running') as Record<string,unknown>|undefined;if(existing){this.db.prepare('UPDATE attempts SET run_id=?,context_version=COALESCE(?,context_version) WHERE id=?').run(i.runId,i.contextVersion??null,String(existing.id));return attempt({...existing,run_id:i.runId,context_version:i.contextVersion??existing.context_version})}const a:TaskAttempt={id:randomUUID(),chatId:i.chatId,runId:i.runId,trigger:i.trigger??'user',startedAt:now(),endedAt:null,status:'running',contextVersion:i.contextVersion??null};this.db.prepare('INSERT INTO attempts VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(a.id,t.id,t.projectId,a.chatId,a.runId,a.trigger,a.startedAt,null,'running',a.contextVersion,null);return a})}
@@ -245,7 +389,14 @@ export class ProjectTaskStore {
  schedule(projectId:string):SchedulerSettings{const r=this.db.prepare('SELECT * FROM schedules WHERE project_id=?').get(projectId) as Record<string,unknown>|undefined;return r?{autoDispatch:Boolean(r.auto_dispatch),paused:Boolean(r.paused),concurrency:Number(r.concurrency),budgetMinutes:Number(r.budget_minutes),permissionMode:MODES.includes(r.permission_mode as ChatPermissionMode)?r.permission_mode as ChatPermissionMode:'workspace',updatedAt:String(r.updated_at)}:{autoDispatch:false,paused:false,concurrency:2,budgetMinutes:30,permissionMode:'workspace',updatedAt:null}}
  setSchedule(projectId:string,patch:Partial<Omit<SchedulerSettings,'updatedAt'>>,actor:Actor='user'):SchedulerSettings{const cur=this.schedule(projectId),next={...cur,...patch};if(!Number.isSafeInteger(next.concurrency)||next.concurrency<1||next.concurrency>8)throw Error('Concurrency must be 1–8.');if(!Number.isSafeInteger(next.budgetMinutes)||next.budgetMinutes<1||next.budgetMinutes>1440)throw Error('Run budget must be 1–1,440 minutes.');if(!MODES.includes(next.permissionMode))throw Error('Invalid permission mode.');return this.tx(()=>{this.db.prepare('INSERT INTO schedules VALUES(?,?,?,?,?,?,?) ON CONFLICT(project_id) DO UPDATE SET auto_dispatch=excluded.auto_dispatch,paused=excluded.paused,concurrency=excluded.concurrency,budget_minutes=excluded.budget_minutes,permission_mode=excluded.permission_mode,updated_at=excluded.updated_at').run(projectId,next.autoDispatch?1:0,next.paused?1:0,next.concurrency,next.budgetMinutes,next.permissionMode,now());const said:string[]=[];if(next.autoDispatch!==cur.autoDispatch)said.push(next.autoDispatch?'turned on auto-dispatch':'turned off auto-dispatch');if(next.paused!==cur.paused)said.push(next.paused?'paused dispatch':'resumed dispatch');if(next.concurrency!==cur.concurrency)said.push(`concurrency ${next.concurrency}`);if(next.budgetMinutes!==cur.budgetMinutes)said.push(`run budget ${next.budgetMinutes} min`);if(next.permissionMode!==cur.permissionMode)said.push(`agent access ${next.permissionMode}`);if(said.length)this.log(projectId,actor,'project.scheduler',`Scheduler: ${said.join(', ')}`,null);return this.schedule(projectId)})}
  /** Leases stop two dispatchers from starting the same task. Expired leases are taken over. */
- acquireLease(projectId:string,taskId:string,holder:string,ttlMs:number,at=Date.now()):boolean{return this.tx(()=>{const r=this.db.prepare('SELECT holder,expires_at FROM leases WHERE task_id=?').get(taskId) as {holder:string;expires_at:number}|undefined;if(r&&r.holder!==holder&&Number(r.expires_at)>at)return false;this.db.prepare('INSERT INTO leases VALUES(?,?,?,?) ON CONFLICT(task_id) DO UPDATE SET holder=excluded.holder,expires_at=excluded.expires_at').run(taskId,projectId,holder,at+ttlMs);return true})}
+ /** `limit` and `revision` make the claim itself enforce the Project's capacity and the planned revision, so a stale plan in this or another process cannot overbook or repeat a start. */
+ acquireLease(projectId:string,taskId:string,holder:string,ttlMs:number,at=Date.now(),limit?:number,revision?:number):boolean{return this.tx(()=>{this.db.prepare('DELETE FROM leases WHERE project_id=? AND expires_at<=?').run(projectId,at);const r=this.db.prepare('SELECT holder,expires_at FROM leases WHERE task_id=?').get(taskId) as {holder:string;expires_at:number}|undefined;if(r&&r.holder!==holder&&Number(r.expires_at)>at)return false;if(revision!==undefined){const t=this.db.prepare('SELECT revision,status FROM tasks WHERE id=? AND project_id=?').get(taskId,projectId) as {revision:number;status:string}|undefined;if(!t||Number(t.revision)!==revision||!['todo','failed'].includes(t.status))return false}if(limit!==undefined&&!r){if(this.occupied(projectId,at,taskId)>=limit)return false}this.db.prepare('INSERT INTO leases VALUES(?,?,?,?) ON CONFLICT(task_id) DO UPDATE SET holder=excluded.holder,expires_at=excluded.expires_at').run(taskId,projectId,holder,at+ttlMs);return true})}
+ /** Extends a claim only for its own holder; false means the claim was lost. */
+ renewLease(taskId:string,holder:string,ttlMs:number,at=Date.now()):boolean{try{this.db.exec('PRAGMA busy_timeout=250');return this.db.prepare('UPDATE leases SET expires_at=? WHERE task_id=? AND holder=? AND expires_at>?').run(at+ttlMs,taskId,holder,at).changes>0}finally{try{this.db.exec('PRAGMA busy_timeout=3000')}catch{/* closed */}}}
+ /** Latest revision whose handoff a provider accepted, so a lost state write never repeats it. */
+ acceptedRevisions(projectId:string):Map<string,number>{return new Map((this.db.prepare('SELECT task_id,revision FROM dispatch_receipts WHERE project_id=?').all(projectId) as {task_id:string;revision:number}[]).map(r=>[r.task_id,Number(r.revision)]))}
+ recordAccepted(projectId:string,taskId:string,revision:number,at=Date.now()){this.writeReceipt(projectId,taskId,revision,at)}
+ private writeReceipt(projectId:string,taskId:string,revision:number,at:number){this.db.prepare('INSERT INTO dispatch_receipts VALUES(?,?,?,?) ON CONFLICT(task_id) DO UPDATE SET revision=excluded.revision,accepted_at=excluded.accepted_at').run(taskId,projectId,revision,at)}
  releaseLease(taskId:string,holder:string){this.db.prepare('DELETE FROM leases WHERE task_id=? AND holder=?').run(taskId,holder)}
  leasedTasks(projectId:string,at=Date.now()):string[]{return (this.db.prepare('SELECT task_id FROM leases WHERE project_id=? AND expires_at>?').all(projectId,at) as {task_id:string}[]).map(r=>r.task_id)}
  instructions(projectId:string):ProjectInstructions{const r=this.db.prepare('SELECT * FROM instructions WHERE project_id=? ORDER BY version DESC LIMIT 1').get(projectId) as Record<string,unknown>|undefined;return r?{version:Number(r.version),text:String(r.text),updatedAt:String(r.created_at)}:{version:0,text:'',updatedAt:null}}
@@ -261,6 +412,6 @@ export class ProjectTaskStore {
  coordinatorMarks(projectId:string):Map<string,{state:'applied'|'dismissed';error?:string}>{return new Map((this.db.prepare('SELECT key,state,error FROM coordinator_marks WHERE project_id=?').all(projectId) as {key:string;state:'applied'|'dismissed';error:string|null}[]).map(r=>[r.key,{state:r.state,...(r.error?{error:r.error}:{})}]))}
  markProposal(projectId:string,key:string,state:'applied'|'dismissed'){this.db.prepare('INSERT OR REPLACE INTO coordinator_marks VALUES(?,?,?,?,?)').run(projectId,key,state,null,now())}
  /** Removes every task, decision, activity row and suspension for a deleted Project. */
- purgeProject(projectId:string){this.tx(()=>{for(const table of ['group_steps','group_assignments','team_queue','team_plans','suggestion_task_keys','tasks','decisions','activity','suspended_projects','attempts','schedules','leases','instructions','goal_versions','context_packets','coordinators','coordinator_marks'])this.db.prepare(`DELETE FROM ${table} WHERE project_id=?`).run(projectId)})}
+ purgeProject(projectId:string){this.tx(()=>{for(const table of ['group_steps','group_assignments','group_aliases','team_queue','group_aliases','team_plans','suggestion_task_keys','tasks','decisions','activity','suspended_projects','attempts','schedules','leases','dispatch_receipts','instructions','goal_versions','context_packets','coordinators','coordinator_marks'])this.db.prepare(`DELETE FROM ${table} WHERE project_id=?`).run(projectId)})}
  close(){this.db.close()}
 }

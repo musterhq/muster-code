@@ -1,0 +1,4 @@
+/* One quiet line under the title bar while there is no network; no layout shift below it (it floats). */
+.network-banner { position:absolute; top:52px; left:12px; right:12px; margin:0 auto; width:max-content; z-index:30; display:flex; align-items:center; gap:8px; max-width:min(560px, calc(100% - 24px)); padding:6px 12px; border:1px solid var(--hairline); border-radius:var(--radius-12); background:var(--bg-raised); color:var(--text-dim); font-size:var(--fs-12); line-height:1.4; box-shadow:0 4px 14px color-mix(in srgb, var(--shadow-ink) 18%, transparent); }
+.network-banner svg { flex:none; color:var(--warn); }
+.network-banner[data-kind='runtime'] svg { color:var(--danger); }

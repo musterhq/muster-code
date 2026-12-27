@@ -1,6 +1,7 @@
 /** The seam later waves build on: each domain gets this context and returns command handlers. */
 import type { DatabaseSync } from 'node:sqlite';
 import type { AgentEvent, Chat, ChatStatus, Commands, Folder, Project, ProviderInfo } from '../../shared/protocol.ts';
+import type { CoordinatorProposal } from '../../shared/domains/projects-protocol.ts';
 import type { AgentStore } from '../store.ts';
 import type { NativeThreadBridge } from '../codex-native.ts';
 
@@ -51,11 +52,26 @@ export type RunEnvironmentResolver = (chat: Chat, defaultCwd: string) => Promise
 /** G13: a per-agent tool policy decision for an approval request. null: no rule applies and the usual flow decides. */
 export type ToolPolicyResolver = (chat: Chat, method: string, params: Record<string, unknown>) => { effect: 'allow' | 'ask' | 'deny'; message: string } | null;
 
+/** Handoff 1222: the run now working in a chat was started without a person present (a schedule, a watcher, a webhook or a
+ *  connector event). `outsideText` is true when text from outside started it, so risky tool calls always need a person.
+ *  `approvalMs` is how long an approval or question it raises may wait before the run is cancelled. */
+export interface UnattendedRun { automationId: string; automationRunId: string; outsideText: boolean; approvalMs: number }
+export type UnattendedResolver = (chatId: string) => UnattendedRun | null;
+/** An approval or question of an unattended run timed out. Observers record why the run was cancelled; they must not throw. */
+export interface UnattendedExpired { chatId: string; itemId: string; minutes: number }
+
 /** A worktree made for one automated run: its folder (linked to the project) and how to take it back when nothing ran in it. */
 export interface AutomatedWorktree { folderId: string; undo(): Promise<void> }
 export type AutomatedWorktreeResolver = (projectId: string, taskId: string) => Promise<AutomatedWorktree | null>;
 /** The brief of a server task's history for a run of it in `folder` (#434); null for a task that did not come from a server. */
 export type TaskHistoryBriefResolver = (input: { projectId: string; taskId: string; folder: { id: string; path: string } | null }) => Promise<string | null>;
+
+/** What the lead of a project stored on Muster Server is told: `rules` (who can do the work and how to propose it) and `board` (requests, results, tickets). */
+export interface CoordinatorBrief { rules: string; board: string }
+/** null: the project's tasks are this runtime's own. Rejects when the server's board cannot be read. */
+export type CoordinatorBriefResolver = (projectId: string) => Promise<CoordinatorBrief | null>;
+/** Records an approved proposal whose tickets the server has already created: its goal and decisions, then the applied mark, once. */
+export type ProposalSettler = (input: { projectId: string; key: string; goal?: string; decisions: { title: string; rationale: string; scope: string }[]; changes: number }) => CoordinatorProposal;
 
 /** The add and on hooks return an unsubscribe function; the set hooks replace a single resolver (undefined clears it). */
 export interface DomainHooks {
@@ -83,6 +99,12 @@ export interface DomainHooks {
   setTaskHistoryBrief?(fn: TaskHistoryBriefResolver | undefined): void;
   /** What a run of an imported task is told about the task's history on the server; null when there is none. Never throws. */
   taskHistoryBrief?(input: Parameters<TaskHistoryBriefResolver>[0]): Promise<string | null>;
+  /** Replaces the single resolver of a server-stored project's lead brief (undefined clears it). Set only by Muster Server. */
+  setCoordinatorBrief?(fn: CoordinatorBriefResolver | undefined): void;
+  coordinatorBrief?: CoordinatorBriefResolver;
+  /** The Projects domain offers this; only the hosted server's own code calls it, never a command. */
+  setProposalSettler?(fn: ProposalSettler | undefined): void;
+  settleProposal?: ProposalSettler;
   /** The identity a commit in this folder carries, or null. Never throws. */
   commitIdentity?(folderId: string): { name: string; email: string } | null;
   /** Observes successful domain commands (e.g. Projects logging memory and environment writes to activity). Optional so bare test contexts need not provide it. */
@@ -93,6 +115,10 @@ export interface DomainHooks {
   setRemoteFolderRouter?(fn: RemoteFolderRouter | undefined): void;
   /** #147 phase 2: prepares a chat's run on its folder's SSH host. */
   setRemoteAgentResolver?(fn: RemoteAgentResolver | undefined): void;
+  /** Handoff 1222: the single resolver that says whether a chat's current run is unattended (undefined clears it). */
+  setUnattendedResolver?(fn: UnattendedResolver | undefined): void;
+  /** Handoff 1222: an unattended run's approval or question expired and the run is being cancelled. */
+  onUnattendedExpired?(fn: (event: UnattendedExpired) => void): () => void;
   /** #44: approval and question cards opening and closing (a delegating chat mirrors its children's). Optional so bare test contexts need not provide it. */
   onAttention?(fn: (event: AttentionChange) => void): () => void;
   /** #44: replaces the single resolver of extra data a sent message's transcript row carries, by request id (a delegation
@@ -103,6 +129,8 @@ export interface DomainHooks {
 }
 
 export interface DomainContext {
+  /** Server only, resolved from the signed-in principal, never from command input. */
+  memoryAccess?: () => { account: string; engine: 'auto' | 'local' | 'hindsight' | 'off'; projectId?: string; team?: string; valid?(chatId?: string, projectId?: string): Promise<boolean> };
   dataDir: string;
   store: AgentStore;
   db(): DatabaseSync;

@@ -21,7 +21,10 @@ Boundaries:
 | [MUS-SPEC-16-1D](16-notifications-and-attention.md#mus-spec-16-1d) | With the right pane open, the stack stays in the window's bottom-right corner over the pane, clear of the card and the composer, and follows the status row when it moves. | [`toasts stay in the window corner when the right pane is open`](../../../packages/agent-app/tests/notice-placement-dom.tsx) |
 | [MUS-SPEC-16-564A](16-notifications-and-attention.md#mus-spec-16-564a) | With 3 pending requests the badge is cleared on focus, shown again on blur without bouncing, and not repeated when nothing changed. | [`the dock badge comes back when the window loses focus with the same pending count`](../../../packages/agent-app/tests/app-shell.test.ts) |
 | [MUS-SPEC-16-561A](16-notifications-and-attention.md#mus-spec-16-561a) | With four error notices showing, a new success notice with Undo is kept, the stack stays at four or fewer, and the newest error is kept. | [`a confirmation or Undo notice is not lost while persistent errors fill the stack`](../../../packages/agent-app/tests/notice-overflow.test.ts) |
+| [MUS-SPEC-16-2A](16-notifications-and-attention.md#mus-spec-16-2a) | Focus the exact outstanding request and ignore stale refreshes after withdrawal. | [`open the exact pending action after a cold chat switch`](../../../packages/agent-app/tests/pending-attention.tsx) |
 | [MUS-SPEC-16-658A](16-notifications-and-attention.md#mus-spec-16-658a) | The provider watch reports a provider as newly connected only for a new provider, a provider that came back ready after being signed out, failed or removed; never for the launch listing, a launch check that ends ready, or a routine re-check. | [`the connected notice marks a real change only: not a launch check finishing, not a re-check (#590)`](../../../packages/agent-app/tests/setup-detection.test.ts) |
+| [MUS-SPEC-16-1245A](16-notifications-and-attention.md#mus-spec-16-1245a) | A status line says the app is offline and that local work continues; it disappears when the network returns. | [`an idle app says it is offline when the network is lost and clears the line when it returns`](../../../packages/agent-app/tests/network-banner-dom.tsx) |
+| [MUS-SPEC-16-1245B](16-notifications-and-attention.md#mus-spec-16-1245b) | A status line says contact with the Muster runtime was lost and it is reconnecting; the line clears on the next success and the network wording is not used. | [`an unreachable runtime is said plainly, apart from the network`](../../../packages/agent-app/tests/network-banner-dom.tsx) |
 
 ### Where toasts stack
 
@@ -95,6 +98,19 @@ Boundaries:
 - Known gaps: Calls the notice store, not the toast stack that draws it. This is the only test for this behaviour.
 - Evidence: UNVERIFIED
 
+### Needs you
+
+<a id="mus-spec-16-2a"></a>
+#### MUS-SPEC-16-2A: Open the exact pending request in a streaming conversation
+
+- Precondition: Another chat has a pending approval and question separated by many rows. Its timeline is not cached.
+- Action: Open the approval from Needs you, wait for the delayed timeline, then receive a duplicated update and open the question. Open New chat over that conversation, type a draft and choose the approval in Inbox.
+- Expected result: The requested row scrolls into view and takes focus without submitting anything. Updates do not replay the jump. An ordinary chat switch or withdrawal cancels an outstanding jump. Inbox targets each request independently, leaving New chat without losing its draft even if the same chat was selected underneath. A late bootstrap or focus refresh cannot resurrect a request cleared by a newer push. An unrelated request stays visible until withdrawn.
+- Test: `packages/agent-app/tests/pending-attention.tsx::open the exact pending action after a cold chat switch`
+- Environment: Renderer with a simulated IPC bridge, real store, popover and virtualized timeline.
+- Known gaps: The fixture simulates delivery, not a second physical device.
+- Evidence: UNVERIFIED
+
 ### Provider connected notice
 
 <a id="mus-spec-16-658a"></a>
@@ -107,3 +123,27 @@ Boundaries:
 - Environment: Node test runner; the provider watch is the real one, fed with a fake provider list; no real provider, network or timers beyond a short debounce.
 - Known gaps: Checks which providers the watch reports as connected, not the toast on screen. The toast wiring in the renderer is not covered by this test.
 - Evidence: UNVERIFIED
+
+### Fixes from the handoff review (1245)
+
+<a id="mus-spec-16-1245a"></a>
+#### MUS-SPEC-16-1245A: An idle app says it is offline when the network is lost and clears the line when it returns
+
+- Precondition: The app is open and idle with nothing running.
+- Action: The window loses its network (offline event), then regains it.
+- Expected result: A status line says the app is offline and that local work continues; it disappears when the network returns.
+- Test: `packages/agent-app/tests/network-banner-dom.tsx::an idle app says it is offline when the network is lost and clears the line when it returns`
+- Environment: Node and linkedom: the real banner and the window’s online and offline events.
+- Known gaps: The browser’s offline flag is the only signal; a captive portal looks online.
+- Evidence: local; cd packages/agent-app && tests/network-banner-dom.tsx (linkedom suite, esbuild bundle via a one-suite runner); exit 0; 2 passed, 0 failed, 0 skipped; commit 202ce256ccb9f27c2efa0f6522dbbbdf649dd868
+
+<a id="mus-spec-16-1245b"></a>
+#### MUS-SPEC-16-1245B: An unreachable runtime is said plainly, apart from the network
+
+- Precondition: The network is up but the runtime heartbeat and requests fail.
+- Action: The transport health turns offline, then a request succeeds.
+- Expected result: A status line says contact with the Muster runtime was lost and it is reconnecting; the line clears on the next success and the network wording is not used.
+- Test: `packages/agent-app/tests/network-banner-dom.tsx::an unreachable runtime is said plainly, apart from the network`
+- Environment: Node and linkedom: the real banner with the transport-health store driven directly.
+- Known gaps: None.
+- Evidence: local; cd packages/agent-app && tests/network-banner-dom.tsx (linkedom suite, esbuild bundle via a one-suite runner); exit 0; 2 passed, 0 failed, 0 skipped; commit 202ce256ccb9f27c2efa0f6522dbbbdf649dd868

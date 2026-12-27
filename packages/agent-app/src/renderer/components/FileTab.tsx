@@ -27,6 +27,8 @@ import {HighlightedSourceTable} from './HighlightedCode';
 import {codeLanguageFromPath} from './codeLanguage';
 import {InlineFileSource, type InlineFileReview} from './InlineFileSource';
 import {VirtualFileSource, LARGE_FILE_THRESHOLD, virtualFileSelection} from './VirtualFileSource';
+import {findMatches, FIND_MATCH_LIMIT} from './fileFind';
+import {MAX_HIGHLIGHT_SOURCE} from './highlightProtocol';
 import {virtualRowSelection} from './VirtualRowTable';
 import {friendlyFileError, parseDelimited, delimitedCellType} from './filePresentation';
 import {ResourceState} from './ResourceState';
@@ -269,22 +271,6 @@ function useFileFind() {
 }
 type FileFind = ReturnType<typeof useFileFind>;
 
-function findMatches(text: string, query: string): number[] {
-  if (!query) return [];
-  const positions: number[] = [];
-  const needle = query.toLowerCase(), hay = text.toLowerCase();
-  let at = 0;
-  while (positions.length < 5000) {
-    const found = hay.indexOf(needle, at);
-    if (found === -1) break;
-    positions.push(found);
-    at = found + needle.length;
-  }
-  return positions;
-}
-
-
-
 function FindBar({find, matchCount}: {find: FileFind; matchCount: number}): React.ReactElement {
   const go = (delta: 1 | -1) => find.setIndex(i => {
     if (!matchCount) return 0;
@@ -307,7 +293,7 @@ function FindBar({find, matchCount}: {find: FileFind; matchCount: number}): Reac
       aria-label="Find in file"
       maxLength={512}
     />
-    <span className="file-find-count">{matchCount ? `${Math.min(find.index + 1, matchCount)}/${matchCount}` : find.query ? '0/0' : ''}</span>
+    <span className="file-find-count">{matchCount ? `${Math.min(find.index + 1, matchCount)}/${matchCount}${matchCount >= FIND_MATCH_LIMIT ? '+' : ''}` : find.query ? '0/0' : ''}</span>
     <button type="button" className="icon-button" aria-label="Previous match" disabled={!matchCount} onClick={() => go(-1)}><ChevronUp size={13}/></button>
     <button type="button" className="icon-button" aria-label="Next match" disabled={!matchCount} onClick={() => go(1)}><ChevronDown size={13}/></button>
     <Tip label="Wrap around"><button type="button" className={`icon-button${find.wrap ? ' is-active' : ''}`} aria-label="Wrap around" aria-pressed={find.wrap} onClick={() => find.setWrap(v => !v)}><WrapText size={13}/></button></Tip>
@@ -479,6 +465,7 @@ export function FileTab({tab, onToggleResourceMaximize, resourceMaximized=false}
         <FileExitActions folderId={tab.folderId!} path={tab.path!}/>
       </div>}
       {loadFullError && <p className="file-action-error" role="alert">{loadFullError}</p>}
+      {!truncated && text.length > MAX_HIGHLIGHT_SOURCE && codeLanguageFromPath(tab.path ?? '') !== 'text' && <div className="pane-truncated file-plain-notice" role="status">Syntax colours are off: this file is larger than 1 MB. Find and selection still work on the whole file.</div>}
       {ready?.encodingWarning && !fullOverride && <div className="pane-truncated file-encoding-warning" role="status"><TriangleAlert size={13} aria-hidden="true"/>This file has bytes that are not valid UTF-8; some characters may show as replacement marks.</div>}
       {revision && <FileAnnotations key={tab.id} folderId={tab.folderId!} path={tab.path!} revision={revision} location={location} quote={quote}/>}
     </>;

@@ -272,7 +272,9 @@ test('a fill leaves no password in events, saved history, files or agent tools',
   for (const text of [JSON.stringify(events), JSON.stringify(reply), JSON.stringify(logins), JSON.stringify(saved), ...filesUnder(work).map(file => readFileSync(file, 'utf8'))])
     assert.ok(!text.includes(SECRET) || text.includes('const secret ='), 'no event, reply, saved session or file holds the password');
   // Agents have no way to ask for a fill.
-  assert.ok(![...BROWSER_TOOL_NAMES].some(name => /fill|login|password|secret|credential/i.test(name)));
+  // browser_fill_form writes values the agent itself supplies (like browser_type); it cannot read the person's password manager, and a
+  // password field it fills is masked in every result (tests/browser-form-writing.test.ts). Nothing else may be a fill, login or vault tool.
+  assert.ok(![...BROWSER_TOOL_NAMES].filter(name => name !== 'browser_fill_form').some(name => /fill|login|password|secret|credential/i.test(name)));
   assert.ok(!BROWSER_TOOL_SPECS.some(spec => /1password|password manager|fill.*login/i.test(JSON.stringify(spec))));
   const bridge = new BrowserBridge({dir: path.join(data, 'bridge'), browser: controller as never, snapshot: async () => ({chats: []}) as never, lease: async () => 'agent' as never, emit() {}, execPath: process.execPath, script: ''});
   const refused = await bridge.call('chat', 'browser_fill_login', {id: id('a'), vault: VAULT});

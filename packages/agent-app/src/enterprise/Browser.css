@@ -1,0 +1,151 @@
+.thread:has(.managed-browser) {
+  padding: 0;
+  overflow: hidden;
+  animation: none;
+}
+.shell:has(.managed-browser) {
+  animation: none;
+}
+.managed-browser {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+.web-tabs,
+.web-tab-list,
+.web-tab,
+.web-tools,
+.web-address,
+.web-sites button {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.web-tabs {
+  gap: 6px;
+  background: var(--soft);
+  padding: 6px 8px 0;
+}
+.web-tab-list {
+  gap: 4px;
+  overflow-x: auto;
+}
+.web-tab {
+  background: transparent;
+  max-width: 205px;
+  min-width: 112px;
+  border-radius: 11px 11px 0 0;
+  padding-right: 4px;
+  color: var(--dim);
+}
+.web-tab[data-active='true'] {
+  background: var(--bg);
+  color: var(--fg);
+}
+.managed-browser button {
+  padding: 8px;
+  font-size: 13px;
+}
+.managed-browser svg.lucide {
+  width: 16px;
+  height: 16px;
+}
+.web-tab button:first-child {
+  justify-content: flex-start;
+  flex: 1;
+  min-width: 0;
+}
+.web-tab button + button {
+  padding: 4px;
+}
+.web-tab span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.web-tabs button:hover {
+  background: var(--line);
+}
+.web-tools {
+  padding: 8px;
+  gap: 3px;
+  border-bottom: 1px solid var(--line);
+}
+.web-address {
+  flex: 1;
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  margin-inline: 4px;
+  padding-right: 4px;
+}
+.web-address:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--wash);
+}
+.web-address input {
+  padding: 8px 11px;
+  font-size: 14px;
+  outline: none;
+  border: none;
+  min-width: 0;
+}
+.web-address button:hover {
+  background: var(--line);
+}
+.web-notice {
+  padding: 9px 16px;
+  background: var(--wash);
+  color: var(--accent);
+}
+.web-viewport {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  overflow: auto;
+  align-items: center;
+  justify-items: center;
+}
+.web-sites {
+  width: min(100%, 430px);
+  padding: 24px;
+}
+.web-sites > svg.lucide {
+  width: 30px;
+  height: 30px;
+  color: var(--accent);
+  margin-bottom: 12px;
+}
+.web-sites p {
+  font-size: 14px;
+  margin: 6px 0 20px;
+}
+.web-sites button {
+  width: 100%;
+  padding: 12px;
+  justify-content: flex-start;
+  gap: 12px;
+  margin-top: 8px;
+  border: 1px solid var(--line);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.web-sites button svg:last-child {
+  margin-left: auto;
+  color: var(--dim);
+}
+@container (max-width:480px) {
+  .web-tools {
+    padding: 6px;
+    gap: 0;
+  }
+  .web-tools button {
+    padding: 7px;
+  }
+  .web-address input {
+    font-size: 13px;
+    padding: 8px;
+  }
+}

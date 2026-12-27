@@ -61,6 +61,10 @@ Boundaries:
 | [MUS-SPEC-07-837D](07-files-editor-and-search.md#mus-spec-07-837d) | Absolute and ~/ paths that do not exist stay plain text with no link of either kind, and a relative file name still links through the folder as before. | [`a path that does not exist stays plain text, and a relative name still links in the folder`](../../../packages/agent-app/tests/reply-file-links-837-dom.tsx) |
 | [MUS-SPEC-07-147A](07-files-editor-and-search.md#mus-spec-07-147a) | Adding `~/project` on a host makes an `ssh://` sidebar folder that is not missing; the file tree, read, full read, save (with the revision check), create, rename, trash, name search, quick open and content search all work on the host’s files, and every call after the first reuses one multiplexed connection. | [`a folder on an SSH host lists, reads, writes and searches its files through one connection`](../../../packages/agent-app/tests/ssh-workspaces-147.test.ts) |
 | [MUS-SPEC-07-147B](07-files-editor-and-search.md#mus-spec-07-147b) | When the host goes away, the next file call fails within seconds with a sentence and the host’s state becomes `offline` (an event is sent); when it is back, the next call reconnects and works. | [`a dropped connection shows offline, fails fast and reconnects`](../../../packages/agent-app/tests/ssh-workspaces-147.test.ts) |
+| [MUS-SPEC-07-1278A](07-files-editor-and-search.md#mus-spec-07-1278a) | Every line of the 64, 256, 512 and 513 KB files comes back with colour tokens, one row per line; the 1 MB-plus file returns no rows (the viewer then says so, see MUS-SPEC-07-1278D). | [`syntax colours: 64 KB, 256 KB, 512 KB and one line past the read limit are coloured on every line; only past 1 MB does the worker decline`](../../../packages/agent-app/tests/big-files-512-1278.test.ts) |
+| [MUS-SPEC-07-1278B](07-files-editor-and-search.md#mus-spec-07-1278b) | Every planted match is found at each size, case is ignored, the matches are in order, and a word on every line stops at the 5,000-match limit and reports that it stopped. | [`Find finds every match at 64 KB, 256 KB, 512 KB and past it, ignores case, and says when it stopped counting at its limit`](../../../packages/agent-app/tests/big-files-512-1278.test.ts) |
+| [MUS-SPEC-07-1278C](07-files-editor-and-search.md#mus-spec-07-1278c) | The file shows as source with no notice, the bar counts every planted match as 1/N with no plus, and the common word reads 1/5000+. | [`a 512 KB file: Find counts every match, and a word on every line reads "5000+" instead of a count that looks complete`](../../../packages/agent-app/tests/file-big-512-dom.tsx) |
+| [MUS-SPEC-07-1278D](07-files-editor-and-search.md#mus-spec-07-1278d) | The over-1 MB file shows a notice that it is larger than 1 MB and that Find and selection still work; the smaller file and the text file show no notice; Find counts every planted match in the large file. | [`a file past 1 MB says its syntax colours are off, a smaller one and a plain-text file say nothing, and Find still counts the whole file`](../../../packages/agent-app/tests/file-big-512-dom.tsx) |
 
 ### Large files
 
@@ -572,3 +576,50 @@ Boundaries:
 - Environment: Renderer and a controlled clipboard bridge.
 - Known gaps: No global clipboard changes.
 - Evidence: UNVERIFIED
+
+### Big files to 512 KB and past (1278)
+
+<a id="mus-spec-07-1278a"></a>
+#### MUS-SPEC-07-1278A: Syntax colours at 64 KB, 256 KB, 512 KB and just past the read limit; only past 1 MB does the worker decline
+
+- Precondition: Files of 64 KB, 256 KB, 512 KB and 513 KB of TypeScript, and one of 1 MB plus a line, with the real highlighter worker (the shipped shiki grammars, bundled).
+- Action: Ask the worker for the colour tokens of each file.
+- Expected result: Every line of the 64, 256, 512 and 513 KB files comes back with colour tokens, one row per line; the 1 MB-plus file returns no rows (the viewer then says so, see MUS-SPEC-07-1278D).
+- Test: `packages/agent-app/tests/big-files-512-1278.test.ts::syntax colours: 64 KB, 256 KB, 512 KB and one line past the read limit are coloured on every line; only past 1 MB does the worker decline`
+- Environment: Node 24 on macOS, real worker and real pipeline, no mocked engine.
+- Known gaps: Measured on a developer Mac (Node 24, one run, worker cold): 0.52 s at 64 KB, 0.93 s at 256 KB, 1.46 s at 512 KB and 1.60 s at 513 KB; earlier runs gave 0.26 s, 0.76 s, 1.4 to 1.8 s and 1.6 to 1.8 s, so treat the figures as a range. No mocked engine. Not a browser run; the mounted-row colouring is MUS-SPEC-07-778E.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/big-files-512-1278.test.ts; exit 0; 5 passed, 0 failed, 0 skipped; commit 291b33fc04487b48aafee2147238ea6d0d252840
+
+<a id="mus-spec-07-1278b"></a>
+#### MUS-SPEC-07-1278B: Find counts every match in a 64 KB to 512 KB-plus file, ignores case, and says when it stopped at its limit
+
+- Precondition: The same four sizes of file with a word planted at known lines.
+- Action: Run the Find matcher with a lower-case query.
+- Expected result: Every planted match is found at each size, case is ignored, the matches are in order, and a word on every line stops at the 5,000-match limit and reports that it stopped.
+- Test: `packages/agent-app/tests/big-files-512-1278.test.ts::Find finds every match at 64 KB, 256 KB, 512 KB and past it, ignores case, and says when it stopped counting at its limit`
+- Environment: Node 24 on macOS, real worker and real pipeline, no mocked engine.
+- Known gaps: Measured: 0 ms (under 1 ms) at 64, 256, 512 and 513 KB. This is the matcher, not the Find bar; the bar is MUS-SPEC-07-1278C.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/big-files-512-1278.test.ts; exit 0; 5 passed, 0 failed, 0 skipped; commit 291b33fc04487b48aafee2147238ea6d0d252840
+
+<a id="mus-spec-07-1278c"></a>
+#### MUS-SPEC-07-1278C: A 512 KB file: Find counts every match, and says "5000+" rather than a count that looks complete
+
+- Precondition: A 512 KB TypeScript file open in the file viewer (real FileTab, jsdom DOM, the real file store).
+- Action: Press Cmd+F, type a word planted a few times, then a word on every line.
+- Expected result: The file shows as source with no notice, the bar counts every planted match as 1/N with no plus, and the common word reads 1/5000+.
+- Test: `packages/agent-app/tests/file-big-512-dom.tsx::a 512 KB file: Find counts every match, and a word on every line reads "5000+" instead of a count that looks complete`
+- Environment: jsdom with the real file viewer and store.
+- Known gaps: jsdom, not a real browser: the virtual-row behaviour and scroll to a match in a real Chrome is covered by `node tests/run-virtual-file-source.mjs` (2,054,861 bytes, 21,184 lines, 118 DOM nodes after versus 63,554 before, no long task, 44 ms versus 318 ms), which is a separate run. Not a phone.
+- Evidence: local; cd packages/agent-app && esbuild tests/file-big-512-dom.tsx (bundle, node, esm, packages external) to dist/tests/file-big-512-dom.mjs, then MUSTER_DEVICE_PLATFORM=darwin node dist/tests/file-big-512-dom.mjs; exit 0; 2 passed, 0 failed, 0 skipped; commit 291b33fc04487b48aafee2147238ea6d0d252840
+
+<a id="mus-spec-07-1278d"></a>
+#### MUS-SPEC-07-1278D: A file past 1 MB says its syntax colours are off and Find still counts the whole file
+
+- Precondition: A TypeScript file just over 1 MB, one under it, and a plain-text file, open in the file viewer.
+- Action: Open each, then Find a planted word in the large one.
+- Expected result: The over-1 MB file shows a notice that it is larger than 1 MB and that Find and selection still work; the smaller file and the text file show no notice; Find counts every planted match in the large file.
+- Test: `packages/agent-app/tests/file-big-512-dom.tsx::a file past 1 MB says its syntax colours are off, a smaller one and a plain-text file say nothing, and Find still counts the whole file`
+- Environment: jsdom with the real file viewer and store.
+- Known gaps: jsdom, not a real browser. Colours past 1 MB stay off by design (MAX_HIGHLIGHT_SOURCE); the notice replaced a silent plain render.
+- Evidence: local; cd packages/agent-app && esbuild tests/file-big-512-dom.tsx (bundle, node, esm, packages external) to dist/tests/file-big-512-dom.mjs, then MUSTER_DEVICE_PLATFORM=darwin node dist/tests/file-big-512-dom.mjs; exit 0; 2 passed, 0 failed, 0 skipped; commit 291b33fc04487b48aafee2147238ea6d0d252840
+

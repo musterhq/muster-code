@@ -61,7 +61,7 @@ test('route matrix: the browser tool is offered where the route can load it, und
         named=browserToolName(style,'browser_navigate');
         // Native function tools, gated by the access level, calling the same bridge with the chat id.
         assert.ok(toolSpecs('workspace',true).some(tool=>tool.function.name==='browser_click'));
-        assert.ok(!toolSpecs('read-only',true).some(tool=>tool.function.name==='browser_click'),'read-only offers no clicking');
+        assert.ok(toolSpecs('read-only',true).some(tool=>tool.function.name==='browser_click'),'read-only still lists clicking; a call is refused with the reason (below)');
         assert.ok(toolSpecs('read-only',true).some(tool=>tool.function.name==='browser_snapshot'));
         assert.match(toolInstructions('workspace','/w',true),/browser_navigate, browser_snapshot/);
         const calls:unknown[][]=[];const events:{item:Record<string,unknown>}[]=[];

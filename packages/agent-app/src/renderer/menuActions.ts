@@ -1,5 +1,4 @@
 import {useSyncExternalStore} from 'react';
-import {hiddenSideChatIds} from './artifacts';
 import {chatSlot,type MenuAction} from '../shared/menu-protocol.ts';
 import {invoke} from './bridge';
 import {readChatSort} from './chatNavigation';
@@ -9,28 +8,37 @@ import {toggleTerminal} from './components/ProcessesTab';
 import {isSpotlightSearchOpen,openCommandPalette} from './components/SpotlightSearch';
 import {focusComposer} from './focus';
 import {transitionLayout} from './layoutMotion';
-import {chatOrder,installNavHistory,neighbourChat,type NavHistoryHandle} from './navHistory';
+import {hubRoute,restoreHub,type HubRoute} from './hubStore';
+import {chatOrder,installNavHistory,type NavHistoryHandle} from './navHistory';
+import {installWebHistory,type HistoryWindow} from './webHistory';
+import {isWebHost} from './webHost';
 import {installSwipeNavigation} from './swipeNavigation';
 import {
-  activeChat,closeTab,getState,notifyError,notifySuccess,openAppSettings,openAutomationsScreen,openHubScreen,openMemoryScreen,openProjectsScreen,type SettingsSection,
+  activeChat,closeTab,getState,notifyError,notifySuccess,openAppSettings,openAutomationsScreen,openMemoryScreen,openProjectsScreen,type SettingsSection,
   selectChat,setNavHidden,setResourcesHidden,subscribeStore,toggleSummary,updateChat,wakeChat,
 } from './store';
 
 // --- Back / forward --------------------------------------------------------
-// History is over locations, like a browser: a chat, a Settings section, Memory for a folder, or a whole screen.
-const SCREENS:Record<string,()=>void>={projects:openProjectsScreen,automations:openAutomationsScreen,hub:openHubScreen};
+// History is over locations, like a browser: a chat, a Settings section, Memory for a folder, a hub page (one ticket, one agent), or a whole screen.
+const SCREENS:Record<string,()=>void>={projects:openProjectsScreen,automations:openAutomationsScreen,hub:()=>restoreHub({page:'inbox',arg:null,from:null,fromArg:null})};
 export function currentLocation():string|null {
   const s=getState();
   if(s.screen==='work')return s.activeChatId?`chat:${s.activeChatId}`:null;
   if(s.screen==='settings')return `settings:${s.settingsSection}`;
   if(s.screen==='memory')return `memory:${s.memoryFolderId??''}`;
+  if(s.screen==='hub'){
+    const r=hubRoute();
+    // The page of a project held here only forwards to the Projects screen; as an entry, Back would bounce off it.
+    if(r.page==='project'&&s.snapshot?.projects.some(p=>p.id===r.arg))return null;
+    return r.page==='inbox'&&!r.arg?'screen:hub':`hub:${JSON.stringify([r.page,r.arg,r.from,r.fromArg])}`;
+  }
   return SCREENS[s.screen]?`screen:${s.screen}`:null;
 }
 function locationExists(location:string):boolean {
   const [kind,...rest]=location.split(':'),value=rest.join(':');
   if(kind==='chat')return getState().snapshot?.chats.some(chat=>chat.id===value)??false;
   if(kind==='memory')return !value||(getState().snapshot?.folders.some(folder=>folder.id===value)??false);
-  return kind==='settings'||(kind==='screen'&&value in SCREENS);
+  return kind==='settings'||kind==='hub'||(kind==='screen'&&value in SCREENS);
 }
 function restoreLocation(location:string):void {
   const [kind,...rest]=location.split(':'),value=rest.join(':');
@@ -38,11 +46,17 @@ function restoreLocation(location:string):void {
   if(kind==='chat')void selectChat(value);
   else if(kind==='settings')openAppSettings(value as SettingsSection);
   else if(kind==='memory')openMemoryScreen(value||undefined);
+  else if(kind==='hub'){const [page,arg,from,fromArg]=JSON.parse(value) as [HubRoute['page'],string|null,HubRoute['from'],string|null];restoreHub({page,arg,from,fromArg});}
   else SCREENS[value]?.();
 }
-let navigation:NavHistoryHandle|null=null;
+let navigation:NavHistoryHandle|null=null,resume=()=>{};
+/** Web app: a reload stays on the page it was on. Does nothing in the desktop app. */
+export function resumeLocation():void {nav();resume();}
 function nav():NavHistoryHandle {
-  navigation??=installNavHistory({subscribe:subscribeStore,current:currentLocation,exists:locationExists,select:restoreLocation});
+  if(navigation)return navigation;
+  const deps={subscribe:subscribeStore,current:currentLocation,exists:locationExists,select:restoreLocation};
+  navigation=installNavHistory(deps);
+  if(isWebHost()){const web=installWebHistory(window as unknown as HistoryWindow,navigation,deps);resume=web.resume;navigation=web;}
   return navigation;
 }
 export function goBack():boolean {return nav().goBack();}
@@ -74,13 +88,6 @@ export function useRenameRequest():string|null {
 // --- Actions ---------------------------------------------------------------
 function announce(name:string,detail:Record<string,unknown>={}):boolean {
   return window.dispatchEvent(new CustomEvent(name,{detail,cancelable:true}));
-}
-function switchTo(step:1|-1):void {
-  const {snapshot,activeChatId}=getState();
-  if(!snapshot)return;
-  const side=hiddenSideChatIds();
-  const next=neighbourChat(chatOrder(snapshot,readChatSort(localStorage)).filter(chat=>!side.has(chat.id)),activeChatId,step);
-  if(next&&next.id!==activeChatId)void selectChat(next.id).then(()=>focusComposer());
 }
 async function copyLink(id:string):Promise<void> {
   try {await invoke('clipboard.write',{text:`muster://chat/${encodeURIComponent(id)}`});notifySuccess('Local chat link copied');}
@@ -127,8 +134,7 @@ export function runMenuAction(action:MenuAction):void {
     case 'snooze-chat':if(chat){if(chat.snoozedUntil||chat.snoozeUntilActivity)void wakeChat(chat.id);else announce('muster:snooze-chat',{chatId:chat.id});}return;
     case 'archive-chat':if(chat)void updateChat(chat.id,{archived:!chat.archived});return;
     case 'copy-link':if(chat)void copyLink(chat.id);return;
-    case 'next-chat':switchTo(1);return;
-    case 'prev-chat':switchTo(-1);return;
+    case 'next-chat': case 'prev-chat': window.dispatchEvent(new Event(`muster:${action}`));return;
   }
 }
 

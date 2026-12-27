@@ -1,3 +1,4 @@
+import {usePastedKeys} from './PastedKeys';
 import {AgentPortrait} from './AgentPortrait';
 import {DEFAULT_AGENT_ID,type ProjectMember} from '../../shared/domains/project-team-protocol';
 import { ArrowUp, AtSign, BookmarkPlus, Boxes, Brain, Check, ChevronDown, CircleAlert, CircleDot, Cpu, FilePlus, FileText, Folder, FolderKanban, Gauge, GitBranch, GitCompare, Globe, Goal, Lightbulb, LoaderCircle, MessageSquarePlus, Monitor, MessagesSquare, Mic, Paperclip, PenLine, Pencil, Plus, Search, Server, Shrink, Sparkles, Square, SquarePen, SquareTerminal, X, type LucideIcon } from 'lucide-react';
@@ -6,10 +7,11 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 're
 import { MAX_ATTACHED_SKILL_BYTES, REASONING_EFFORTS, type Chat, type FileEntry, type PluginEntry, type Project, type QueuedMessage, type ReasoningEffort, type SkillEntry, type TimelineItem } from '../../shared/protocol';
 import { goalResumable } from '../../shared/domains/goals-protocol';
 import { invoke } from '../bridge';
-import { forkChat } from '../messageActions';
+import { completedAnswer, forkChat } from '../messageActions';
 import { runMenuAction } from '../menuActions';
 import { discardAttachment, listAttachments, previewAttachment, readFileBase64, runtimeMessage, stageAttachment } from '../composerBridge';
 import { ModelPicker } from './ModelPicker';
+import { useModelControlsVisible } from '../teamPolicy';
 import { creditsLine, useFast } from '../fastChoice';
 import { isCompactCommand } from '../../shared/compact-command';
 import { createChat, flushComposerDraft, getState, openCompareScreen, loadPlugins, loadProviders, loadSkills, refreshProvidersQuietly, notifyError, notifySuccess, openAppSettings, openBrowserTab, openFile, openPluginsScreen, openProjectsScreen, openTab, selectChat, sendMessage, setComposerDraft, setFollowUpMode, snapshotRevision, stopChat, updateChat } from '../store';
@@ -31,7 +33,7 @@ import { useWorkspaceSearch } from './ContextPicker';
 import { PluginIcon } from './PluginIcon';
 import { fileVisual } from './fileVisual';
 import { GoalEditor, GoalStrip } from './GoalStrip';
-import { DICTATION_SHORTCUT_LABEL, useDictation } from '../dictation';
+import { canRecord, DICTATION_SHORTCUT_LABEL, useDictation } from '../dictation';
 import { ProjectPicker } from './ProjectPicker';
 import { RecordSkill, type SkillDraft } from './RecordSkill';
 import { SKETCH_FILE_NAME, SketchPad, type SketchStroke } from './SketchPad';
@@ -201,6 +203,7 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
   const sendError = state.sendErrors[chat.id];
   // R9: no runnable provider at all → the connect actions, not a raw send error.
   const noProvider = useNoProvider();
+  const modelControls = useModelControlsVisible();
   const [connectAsk, setConnectAsk] = useState(false);
   const project = state.snapshot?.projects.find(project => project.id === chat.projectId);
   const folderIds = project?.folderIds ?? (chat.folderId ? [chat.folderId] : []);
@@ -234,6 +237,26 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
   const lastFollowUp = useStoreSelector(current => current.settings['chat.suggestFollowUps'] === true ? newestFollowUp(current.timelines[chat.id]?.value) : '');
   const sendFollowUp = useRef<string | null>(null);
   const questionFlow = useQuestionFlow(chat.id, useMemo(() => questionItem ? pendingQuestionItem([questionItem]) : null, [questionItem]));
+  const answer = questionFlow && !questionFlow.collapsed ? questionFlow : null;
+  const answerField = useRef<HTMLTextAreaElement>(null);
+  // Give each question its own native undo history. Only carry focus across a
+  // numbered step if the previous field still owned it when it was removed.
+  const focusedRequest = useRef<string | null>(null);
+  const requestId = answer?.item.id;
+  const bindAnswer = React.useCallback((field: HTMLTextAreaElement | null) => {
+    if (!field) {
+      focusedRequest.current = document.activeElement === answerField.current ? requestId ?? null : null;
+    }
+    answerField.current = field;
+  }, [requestId]);
+  useLayoutEffect(() => {
+    composing.current = false;
+    if (requestId && focusedRequest.current === requestId) answerField.current?.focus({preventScroll: true});
+    focusedRequest.current = null;
+  }, [requestId, answer?.index]);
+  useLayoutEffect(() => {
+    if (answerField.current) resizeComposer(answerField.current);
+  }, [requestId, answer?.typed, answer?.index]);
   /** CS-A1-3: running shells and background commands of this chat, for the Terminals pill. */
   const runningTerminals = useRunningTerminals(chat.id);
   const [popoverActive, setPopoverActive] = useState(0);
@@ -262,7 +285,7 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
   const settingsPending = useRef(false);
   const settingsRequest = useRef(0);
   const modelRequest = useRef(0);
-  const escapeAt = useRef(0);
+
   const currentDraft = useRef({ chatId: chat.id, text }); currentDraft.current = { chatId: chat.id, text };
   const selectedAccess = configuredAccess(chat);
   const actualAccess = effectiveAccess(chat);
@@ -326,7 +349,7 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
   /** CS-B3-6: a plugin chip's defaultPrompt[0], shown after the chips while nothing else is typed. */
   const promptHint = pluginPromptHint(text, tokenRanges, state.plugins.value ?? []);
   const chipAtCaret = chipRanges.find(range => caret > range.start && caret <= range.end);
-  const popoverBlocked = composing.current || menu !== null || modelOpen || fullConfirm || leaveSandbox !== null || dismissed === text;
+  const popoverBlocked = !!answer || composing.current || menu !== null || modelOpen || fullConfirm || leaveSandbox !== null || dismissed === text;
   const slash = popoverBlocked ? null : readSlashQuery(text, caret);
   const mention = popoverBlocked || slash || chipAtCaret ? null : readMentionQuery(text, caret);
   const mentionQuery = mention?.query ?? '';
@@ -358,7 +381,8 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
   const readyAttachments = attachments.filter(item => item.state === 'ready' && item.ref);
   const readyIds = readyAttachments.map(item => item.ref!.id);
   const staging = attachments.some(item => item.state === 'staging');
-  const hasPayload = Boolean(text.trim()) || readyIds.length > 0 || contextChips.some(chip => chip.type !== 'image');
+  const audioBlocked=selectedModel?.audio!==true && attachments.some(a=>a.mime.startsWith('audio/'));
+  const hasPayload = !audioBlocked && (Boolean(text.trim()) || readyIds.length > 0 || contextChips.some(chip => chip.type !== 'image'));
   /** What leaves the composer: typed context as labelled fenced blocks, then the draft. */
   const outgoing = (value: string) => serializeContext(contextChips, value);
   /** Access and model may change mid-run (they apply to the next turn); plan mode waits for the run. */
@@ -524,7 +548,7 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
     const observer = new ResizeObserver(() => { resize(); });
     observer.observe(field);
     return () => observer.disconnect();
-  }, [chat.id]);
+  }, [chat.id, !!answer]);
   useLayoutEffect(() => {
     if (input.current) resizeComposer(input.current);
     if (mirror.current && input.current) mirror.current.scrollTop = input.current.scrollTop;
@@ -581,8 +605,7 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
 
   /** Idle send. A paused queue keeps its held messages: they run, in order, after this one. */
   const submit = () => {
-    // While the agent waits on a question, the composer text is its custom answer (the arrow is Next/Submit too).
-    if (questionFlow && !questionFlow.collapsed) { void answerQuestion(); return; }
+    if (answer) { void answerQuestion(); return; }
     if(project&&(recipients.length||(!text.trimStart().startsWith('/')&&!running&&text.trim()&&shouldRouteToProjectLead({group:lead.group,recipients:recipients.length,hasAttachments:!!attachments.length,hasContext:!!contextChips.length,hasChips:!!chips.length})))){
       if(groupSending.current||composing.current||sending)return;
       if(running||recoveryNeeded||chat.archived){flash('Wait for this chat to finish before sending to agents.');return;}
@@ -626,7 +649,7 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
     requestAnimationFrame(() => input.current?.focus());
   };
   /** While a turn runs: the Follow-up behavior setting decides, the invert shortcut flips it for this message. */
-  const followUp = (inverted: boolean) => questionFlow && !questionFlow.collapsed ? answerQuestion() : followUpAction(state.followUpMode, inverted) === 'steer' ? steer() : queueFollowUp();
+  const followUp = (inverted: boolean) => answer ? answerQuestion() : followUpAction(state.followUpMode, inverted) === 'steer' ? steer() : queueFollowUp();
   /** Skill/plugin chips still in the text plus an explicitly chosen effort; they travel with queued and steered messages. */
   const chipExtras = () => { const payload = chipPayload(text, chips, vocabulary); return { ...(payload.skillIds.length ? { skillIds: payload.skillIds } : {}), ...(payload.pluginIds.length ? { pluginIds: payload.pluginIds } : {}), ...(storedEffort ? { effort } : {}) }; };
   const queueFollowUp = async (message = 'Queued · sends when this turn finishes') => {
@@ -690,7 +713,9 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
   const sendAfterDictation = useRef(false);
   const [dictatedSend, setDictatedSend] = useState(0);
   const dictation = useDictation({
+    onNote: selectedModel?.audio && !chat.archived ? file=>addFiles([file]) : undefined,
     onText: words => {
+      if (answer) return;
       const field = input.current, start = Math.min(field?.selectionStart ?? text.length, text.length), end = Math.min(Math.max(field?.selectionEnd ?? start, start), text.length);
       const lead = start > 0 && !/\s$/.test(text.slice(0, start)) ? ' ' : '';
       replaceRange(start, end, `${lead}${words.trim()}`);
@@ -702,6 +727,7 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
   const listening = dictation.state.phase === 'recording' || dictation.state.phase === 'starting', transcribing = dictation.state.phase === 'transcribing';
   useEffect(() => { if (!dictatedSend) return; if (running) void followUp(false); else submit(); }, [dictatedSend]);
   useEffect(() => () => dictation.cancel(), [chat.id]);
+  useEffect(() => { if (answer && dictation.active) dictation.cancel(); }, [answer?.item.id, dictation.active]);
 
   /** `muster:composer-add-context` (CMP-13): the focused chat's composer takes the chip and acknowledges with preventDefault(). */
   const takeContext = useRef<(event: Event) => void>(() => {});
@@ -863,7 +889,9 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
     if (added) sketches.current.set(added.localId, strokes);
   };
 
+  const keys = usePastedKeys(chat.id, chat.projectId);
   const onPaste = (event: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    if (keys.intercept(event)) return;
     const data = event.clipboardData;
     if (!data) return;
     let files = Array.from(data.files ?? []);
@@ -966,9 +994,17 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
     flash(`Saved skill $${slug} · find it under / and +`);
     requestAnimationFrame(() => input.current?.focus());
   };
-  const commandDisabled = (id: ComposerCommandId) => id === 'stop' ? !running : id === 'plan' ? choicesDisabled : id === 'model' || id === 'access' ? settingsBlocked : id === 'goal' || id === 'project' || id === 'sketch' || id === 'terminal' ? chat.archived : id === 'compact' ? (!chat.providerThreadId && !hasUserMessage) : id === 'init' || id === 'review' ? chat.archived || !chat.folderId : false;
+  const commandDisabled = (id: ComposerCommandId) => (!modelControls && (id === 'model' || id === 'reasoning')) || (id === 'stop' ? !running : id === 'plan' ? choicesDisabled : id === 'model' || id === 'access' ? settingsBlocked : id === 'goal' || id === 'project' || id === 'sketch' || id === 'terminal' ? chat.archived : id === 'compact' ? (!chat.providerThreadId && !hasUserMessage) : id === 'init' || id === 'review' ? chat.archived || !chat.folderId : false);
   const runCommand = (id: ComposerCommandId, range?: { start: number; end: number }) => {
     if (commandDisabled(id)) return;
+    if (id === 'fork') {
+      const from = completedAnswer(getState().timelines[chat.id]?.value ?? [], running || ['waiting','interrupted','failed'].includes(chat.status));
+      if (!from) { flash('Finish a response before forking'); return; }
+      if (range) replaceRange(range.start, range.end, '');
+      setMenu(null); setModelOpen(false);
+      void forkChat(chat.id, from);
+      return;
+    }
     if (range) replaceRange(range.start, range.end, '');
     setMenu(null); setModelOpen(false);
     if (id === 'plan') void togglePlan();
@@ -982,7 +1018,6 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
     else if (id === 'browser') openBrowserTab();
     else if (id === 'stop') void stopChat(chat.id);
     else if (id === 'compact') void invoke('chat.compact', { id: chat.id }).catch(notifyError);
-    else if (id === 'fork') void forkChat(chat.id);
     else if (id === 'rename') runMenuAction('rename-chat');
     else if (id === 'status' || id === 'mcp') { setPanel({ kind: 'info', view: id }); if (id === 'mcp' && state.plugins.phase === 'idle') void loadPlugins(); }
     else if (id === 'init') void runInit();
@@ -1021,12 +1056,12 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
       flash(result?.reason ?? (result?.steered ? 'Sent to the running agent' : result?.started ? 'Sent the first queued message' : 'The agent could not take it right now · still queued'));
     } catch (cause) { setQueueError(runtimeMessage(cause)); }
   };
-  /** Next / Submit for the pending question; typed text is the custom answer and leaves the composer once used. */
+  const focusAnswer = () => answerField.current?.focus({preventScroll: true});
   const answerQuestion = async () => {
-    if (!questionFlow) return;
-    const value = text, { usedTyped } = await questionFlow.advance(value);
-    if (usedTyped) clearIfUnchanged(value);
-    requestAnimationFrame(() => input.current?.focus());
+    if (!answer || answer.responding || chat.archived || composing.current) return;
+    // Focus before advancing; an async reply must not refocus a later request.
+    focusAnswer();
+    await answer.advance();
   };
   const openTerminals = () => {
     if (runningTerminals.shells && terminalDock().placement === 'panel') { setTerminalDock({ open: true }); return; }
@@ -1045,7 +1080,8 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
       icon: <span className={`composer-command-tile is-${command.id}`} style={typeof command.hue === 'number' ? { '--h': command.hue } as React.CSSProperties : undefined}><Icon size={12} /></span>,
       disabled: commandDisabled(command.id), score, run: () => runCommand(command.id, { start: slash.start, end: caret }) }];
   });
-  const slashRows: MenuRow[] = !slash ? [] : buildSlashRows(slash.query, skills, skill => insertChip(skillChip(skill), { start: slash.start, end: caret }), commandRows);
+  const slashRows: MenuRow[] = !slash ? [] : buildSlashRows(slash.query, skills, skill => insertChip(skillChip(skill), { start: slash.start, end: caret }), commandRows,
+    slash.start===0 ? {commands:providers.find(p=>p.id===chat.providerId)?.slashCommands,insert:token=>replaceRange(0,caret,token)} : undefined);
 
   const mentionRange = mention ? { start: mention.start, end: caret } : undefined;
   const mentionRows: MenuRow[] = !mention ? [] : (() => {
@@ -1115,21 +1151,28 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (composing.current || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+    // Question text must never enter draft shortcuts, history, attachments or dictation.
+    if (answer) {
+      if (!event.metaKey && !event.ctrlKey && !event.altKey) {
+        const digit = questionDigit(event.key);
+        if (digit !== null && !answer.typed.trim() && digit < answer.question.options.length) {
+          event.preventDefault(); answer.pick(digit); return;
+        }
+        if (event.key === 'Enter' && !event.shiftKey) {
+          event.preventDefault(); if (!event.repeat) void answerQuestion();
+        }
+      }
+      return;
+    }
     // #840: hold ⌘⇧D to talk (a tap toggles), Esc cancels, Enter finishes and sends once the words are in.
     if (dictation.supported && dictation.onKeyDown(event)) return;
-    if (dictation.active && event.key === 'Enter' && !event.shiftKey && !event.altKey) { event.preventDefault(); if (!event.repeat) { sendAfterDictation.current = true; dictation.finish(); } return; }
+    if (dictation.active && event.key === 'Enter' && !event.shiftKey && !event.altKey) { event.preventDefault(); if (!event.repeat) { sendAfterDictation.current = !dictation.note; dictation.finish(); } return; }
     const field = event.currentTarget, mod = event.metaKey || event.ctrlKey;
-    // CS-B11-2: 1–9 pick while the custom answer is empty; Enter is Next/Submit (the popovers keep Enter while open).
-    if (questionFlow && !questionFlow.collapsed && !mod && !event.altKey && !caretRows.length) {
-      const digit = questionDigit(event.key);
-      if (digit !== null && !text.trim() && digit < questionFlow.question.options.length) { event.preventDefault(); questionFlow.pick(digit); return; }
-      if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); if (!event.repeat) void answerQuestion(); return; }
-    }
     if (mod && event.shiftKey && !event.altKey && event.key === 'Enter') { event.preventDefault(); if (!event.repeat) void sendFirstQueued(); return; }
     if (mod && event.shiftKey && !event.altKey) {
       const lower = event.key.toLowerCase();
-      if (lower === 'm') { event.preventDefault(); setMenu(null); setModelOpen(open => !open); return; }
-      if (lower === 'e') { event.preventDefault(); const next = nextEffort(modelEfforts, effort); chooseEffort(next); flash(`Reasoning: ${EFFORT_LABELS[next]}`); return; }
+      if (lower === 'm') { event.preventDefault(); if (!modelControls) return; setMenu(null); setModelOpen(open => !open); return; }
+      if (lower === 'e') { event.preventDefault(); if (!modelControls) return; const next = nextEffort(modelEfforts, effort); chooseEffort(next); flash(`Reasoning: ${EFFORT_LABELS[next]}`); return; }
       if (lower === 'a') { event.preventDefault(); if (!settingsBlocked) openAccess(); return; }
       if (lower === 's') { event.preventDefault(); void promptStash.stash(); return; }
     }
@@ -1151,10 +1194,11 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
       if (event.key === 'ArrowLeft') { const range = chipRanges.find(entry => at > entry.start && at <= entry.end); if (range) { event.preventDefault(); field.setSelectionRange(range.start, range.start); setCaret(range.start); setSelection({ start: range.start, end: range.start }); return; } }
       if (event.key === 'ArrowRight') { const range = chipRanges.find(entry => at >= entry.start && at < entry.end); if (range) { event.preventDefault(); field.setSelectionRange(range.end, range.end); setCaret(range.end); setSelection({ start: range.end, end: range.end }); return; } }
     }
-    if (event.key === 'Escape' && running && !text && !mod) {
-      event.preventDefault();
-      const now = Date.now();
-      if (now - escapeAt.current < 600) { escapeAt.current = 0; void stopChat(chat.id); } else { escapeAt.current = now; flash('Press Esc again to stop'); }
+    // An inner control, dictation or an IME always gets first refusal.
+    if (event.key === 'Escape' && running && !stopping && !mod && !event.shiftKey && !event.altKey &&
+        !event.repeat && !event.defaultPrevented && !anyPopover && !panel && !fullConfirm && !leaveSandbox &&
+        !dictation.active && !keys.review && !largePaste && !document.querySelector('[role="menu"], [role="listbox"], [aria-modal="true"], [role="alertdialog"], [data-native-preview-overlay]')) {
+      event.preventDefault(); event.stopPropagation(); void stopChat(chat.id);
       return;
     }
     if (event.key === 'Enter' && event.altKey && !event.shiftKey && !mod) { event.preventDefault(); if (!event.repeat) void startInBackground(); return; }
@@ -1206,16 +1250,16 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
   const speedLabel = fast.tier && fast.enabled ? (fast.willUse ? fast.tier.label : `${fast.tier.label} paused`) : '';
   const modelTitle = !chat.providerId ? 'No model is connected for this chat yet. Pick one, or connect a provider in Settings › Providers.' : providerMissing ? `The provider “${chat.providerId}” this chat used is not available on ${device().lower}. Pick another model to continue.` : 'Select model';
   const primaryDisabled = !hasPayload || staging || sending || modelChanging || settingsChanging || chat.archived || recoveryNeeded;
-  const answering = Boolean(questionFlow && !questionFlow.collapsed);
+  const answering = Boolean(answer);
   // #401: only on an empty composer of an idle chat whose last turn completed; typing anything hides it.
   const suggestion = lastFollowUp && !text && !running && !sending && !answering && !chat.archived && chat.status === 'completed' && !attachments.length ? lastFollowUp : '';
   const takeFollowUp = (send: boolean) => { if (!suggestion) return; if (send) sendFollowUp.current = suggestion; replaceRange(0, text.length, suggestion); };
   const loadingProvider = (state.providers.value ?? []).find(row => row.id === chat.providerId && row.listing === 'loading');
-  const placeholder = loadingProvider ? `Loading models from ${loadingProvider.name}…` : listening ? (dictation.state.interim || 'Listening…') : transcribing ? 'Transcribing…' : chat.archived ? 'Restore this chat to continue' : answering ? (questionFlow!.question.options.length ? 'Type your own answer, or leave blank to use the selected option' : 'Type your answer') : !providers.length && state.providers.phase === 'ready' ? 'Enable a provider to send a message' : running ? 'Working…' : planMode ? 'Describe your task to generate a plan…' : 'Do anything';
+  const placeholder = loadingProvider ? `Loading models from ${loadingProvider.name}…` : listening ? (dictation.state.interim || 'Listening…') : transcribing ? 'Transcribing…' : chat.archived ? 'Restore this chat to continue' : !providers.length && state.providers.phase === 'ready' ? 'Enable a provider to send a message' : running ? 'Working…' : planMode ? 'Describe your task to generate a plan…' : 'Do anything';
   const caretPopoverId = slash ? 'composer-slash-options' : 'composer-mention-options';
   const hovered = chipHover ? tokenRanges[chipHover.index] : undefined;
 
-  const questionSlot = questionFlow ? <ComposerQuestionPanel key={`question:${questionFlow.item.id}`} flow={questionFlow} typed={text} onNext={() => void answerQuestion()} onFocusInput={() => requestAnimationFrame(() => input.current?.focus())} /> : null;
+  const questionSlot = questionFlow ? <ComposerQuestionPanel key={`question:${questionFlow.item.id}`} flow={questionFlow} onNext={() => void answerQuestion()} onFocusInput={focusAnswer} /> : null;
   const infoSlot = panel?.kind === 'info' ? <ComposerInfoCard key={`info:${chat.id}`} view={panel.view} chat={chat} modelName={modelName} accessLabel={accessOption.label} plugins={state.plugins.value ?? []}
     onClose={closeInfo} /> : null;
   const goalSlot = panel?.kind === 'goal'
@@ -1238,6 +1282,8 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
     <ProviderUsageWarning providerId={chat.providerId || undefined} />
     {sandboxBlind && <p className="composer-tools-warning" role="status" data-testid="sandbox-route-warning">{sandboxRouteWarning()}</p>}
     {imageBlind && attachments.some(item => item.kind === 'image') && <p className="composer-image-warning" role="status" data-testid="image-blind-warning">{imageBlindWarning(imageBlind)}</p>}
+    {audioBlocked && <p className="composer-image-warning" role="status">This model does not accept voice notes. Remove the recording to dictate text, or choose an audio model.</p>}
+    {keys.review}
     {largePaste && <div className="composer-paste-offer" role="group" aria-label="Large paste">
       <FileText size={14} aria-hidden="true" /><span>Large paste · {formatBytes(largePaste.bytes)}</span>
       <button type="button" onClick={() => resolveLargePaste('attachment')}>Paste as attachment</button>
@@ -1251,9 +1297,16 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
       <span>{lead.lead?'To '+lead.lead.name:'Choose a project lead'}</span>
       {lead.lead&&<small>Project lead</small>}
     </button>}
-    <div className={`composer-field${tokenRanges.length ? ' has-chips' : ''}`} onMouseMove={onFieldMouseMove} onMouseLeave={() => setChipHover(null)}>
+    <div className={`composer-field${!answer && tokenRanges.length ? ' has-chips' : ''}`} onMouseMove={onFieldMouseMove} onMouseLeave={() => setChipHover(null)}>
+      {answer ? <textarea key={`answer:${answer.item.id}:${answer.index}`} ref={bindAnswer} dir="auto" data-testid="composer-input"
+        className={`composer-input${answer.question.isSecret ? ' is-secret' : ''}`} aria-label="Answer" rows={1}
+        readOnly={chat.archived || answer.responding} autoComplete="off" spellCheck={false} autoCorrect="off" autoCapitalize="none"
+        placeholder={answer.question.options.length ? 'Type your own answer, or leave blank to use the selected option' : 'Type your answer'}
+        value={answer.typed} onChange={event => answer.type(event.currentTarget.value)} onKeyDown={onKeyDown}
+        onCompositionStart={() => { composing.current = true; }} onCompositionEnd={() => { composing.current = false; }}
+        onPaste={answer.question.isSecret ? undefined : keys.intercept} /> : <>
       {tokenRanges.length > 0 && <ChipMirror text={text} ranges={tokenRanges} selected={selection} plugins={state.plugins.value ?? []} mirror={mirror} hint={promptHint || undefined} />}
-      <textarea ref={input} dir="auto" data-testid="composer-input" className={`composer-input${answering && questionFlow!.question.isSecret ? ' is-secret' : ''}`} aria-label={answering ? 'Answer' : 'Message'} readOnly={chat.archived}
+      <textarea ref={input} dir="auto" data-testid="composer-input" className="composer-input" aria-label="Message" readOnly={chat.archived}
         aria-describedby={descriptionIds}
         aria-controls={slash || mention ? caretPopoverId : undefined} aria-expanded={slash || mention ? true : undefined}
         aria-activedescendant={caretRows.length && caretActive >= 0 ? `${caretPopoverId}-${caretActive}` : undefined}
@@ -1271,6 +1324,7 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
       {hovered && chipHover && <TokenCard range={hovered} plugins={state.plugins.value ?? []} skills={skills} left={Math.max(0, chipHover.start)} top={chipHover.top} />}
       {hovered && chipHover && <button type="button" className="token-chip-remove" aria-label={`Remove ${hovered.chip.label}`} style={{ left: chipHover.left, top: chipHover.top }}
         onMouseDown={event => event.preventDefault()} onClick={() => removeChip(hovered)}><X size={9} /></button>}
+      </>}
     </div>
     <input ref={fileInput} type="file" multiple hidden tabIndex={-1} aria-hidden="true" onChange={event => { addFiles(Array.from(event.target.files ?? [])); event.target.value = ''; requestAnimationFrame(() => input.current?.focus()); }} />
     {dragging && <div className="composer-drop" aria-hidden="true"><Plus size={16} />Drop files to attach</div>}
@@ -1296,7 +1350,7 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
     {menu === 'project' && <ProjectPicker projects={projects} currentId={chat.projectId} moves={movesToProject} onChoose={next => void chooseProject(next)}
       onCreate={() => { setMenu(null); openProjectsScreen(); }} onClose={() => { setMenu(null); restoreCaret(); }} />}
     {menu === 'capture' && <CaptureSourcePicker sources={captureSources} onCapture={chooseCapture} onClose={() => { setMenu(null); restoreCaret(); }} />}
-    {modelOpen && <div ref={modelPopover} data-testid="composer-popover" className="composer-popover composer-model-popover" data-browser-overlay aria-label="Select model" role="dialog">
+    {modelControls && modelOpen && <div ref={modelPopover} data-testid="composer-popover" className="composer-popover composer-model-popover" data-browser-overlay aria-label="Select model" role="dialog">
       <ModelPicker providers={providers} selected={chat.providerId ? { providerId: chat.providerId, model: chat.model } : null} phase={state.providers.phase} error={state.providers.error}
         onSelect={model => void chooseModel(model.id, model.providerId)}
         optionDisabled={model => modelChanging || settingsBlocked || (running && model.providerId !== currentProvider)}
@@ -1331,7 +1385,7 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
       </div>
       <div className="composer-toolbar-right">
         {running && <LoaderCircle size={14} className="composer-run-spinner composer-spin" aria-label="Working" />}
-        <div className="composer-model-picker">
+        {modelControls && <div className="composer-model-picker">
           <ProviderUsageHover providerId={chat.providerId || undefined}>
           <button ref={modelTrigger} data-testid="composer-model" type="button" className="composer-model-button" aria-label={[`Model: ${modelName}`, speedLabel].filter(Boolean).join(', ')} aria-haspopup="dialog" aria-expanded={modelOpen} disabled={state.providers.phase === 'loading' && !modelOptions.length}
             title={[modelTitle, speedLabel].filter(Boolean).join(' · ')} data-provider-missing={providerMissing || !chat.providerId ? 'true' : undefined} onClick={() => { setMenu(null); setModelError(''); setModelOpen(value => !value); }}>
@@ -1339,10 +1393,17 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
           </button>
           </ProviderUsageHover>
           {modelError && <span className="composer-model-error" role="alert">{modelError}</span>}
-        </div>
-        {dictation.supported && <Tip label={listening ? 'Stop and transcribe (Esc cancels)' : transcribing ? 'Transcribing…' : `Dictate (hold ${DICTATION_SHORTCUT_LABEL()} to talk)`}><button type="button" data-testid="composer-mic" className={`composer-mic${listening ? ' is-listening' : ''}${transcribing ? ' is-transcribing' : ''}`} aria-label={listening ? 'Stop dictation' : transcribing ? 'Transcribing' : 'Dictate'} aria-pressed={listening} aria-keyshortcuts="Meta+Shift+D Control+Shift+D" disabled={chat.archived || transcribing} onClick={dictation.toggle}>{transcribing ? <LoaderCircle size={15} className="composer-spin" /> : <Mic size={15} />}</button></Tip>}
-        {running && hasPayload && <Tip label="Stop"><button type="button" className="composer-stop is-ghost" aria-label="Stop" disabled={stopping} onClick={() => void stopChat(chat.id)}><Square size={11} fill="currentColor" /></button></Tip>}
-        {running && hasPayload
+        </div>}
+        {!answer && canRecord() && (selectedModel?.audio || dictation.note) && <Tip label={dictation.note?'Finish voice note · Esc discards':'Record voice note · attaches audio without sending'}>
+          <button type="button" className="composer-mic" aria-label={dictation.note?'Finish voice note':'Record voice note'} disabled={chat.archived || (dictation.active && !dictation.note)} onClick={dictation.note ? dictation.finish : dictation.startNote}>
+            {dictation.note?<Square size={12}/>:<FilePlus size={15}/>}
+          </button>
+        </Tip>}
+        {!answer && dictation.supported && !dictation.note && <Tip label={listening ? 'Stop and transcribe (Esc cancels)' : transcribing ? 'Transcribing…' : `Dictate (hold ${DICTATION_SHORTCUT_LABEL()} to talk)${selectedModel?.audio?'':' · This model takes text, not voice notes'}`}><button type="button" data-testid="composer-mic" className={`composer-mic${listening ? ' is-listening' : ''}${transcribing ? ' is-transcribing' : ''}`} aria-label={listening ? 'Stop dictation' : transcribing ? 'Transcribing' : 'Dictate'} aria-pressed={listening} aria-keyshortcuts="Meta+Shift+D Control+Shift+D" disabled={chat.archived || transcribing} onClick={dictation.toggle}>{transcribing ? <LoaderCircle size={15} className="composer-spin" /> : <Mic size={15} />}</button></Tip>}
+        {running && (answer || hasPayload) && <Tip label="Stop"><button type="button" className="composer-stop is-ghost" aria-label="Stop" disabled={stopping} onClick={() => void stopChat(chat.id)}><Square size={11} fill="currentColor" /></button></Tip>}
+        {answer ? <button type="button" data-testid="composer-primary" className="composer-send" aria-label={answer.last ? 'Submit answer' : 'Next question'}
+          disabled={chat.archived || answer.responding} onClick={() => void answerQuestion()}><ArrowUp size={15} strokeWidth={2.25} /></button>
+          : running && hasPayload
           ? <Tip label={`${followUpVerb} (Enter) · ${invertVerb} (⌘Enter)`}><button data-testid="composer-primary" type="button" className="composer-send" aria-label={`${followUpVerb} (Enter) · ${invertVerb} ⌘Enter`} disabled={queueing || staging || chat.archived || recoveryNeeded} onClick={event => void followUp(event.metaKey || event.ctrlKey)}><ArrowUp size={15} strokeWidth={2.25} /></button></Tip>
           : running ? stopping
             ? <button data-testid="composer-primary" type="button" className="composer-stop is-stopping" aria-label={forceStop ? 'Force stop' : 'Stopping run'} disabled={!forceStop} title={forceStop ? 'The run has not stopped yet. Stop it again.' : 'Stopping…'} onClick={() => void stopChat(chat.id)}>

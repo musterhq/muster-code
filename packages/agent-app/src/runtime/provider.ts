@@ -28,6 +28,7 @@ import {REQUEST_SECRET_METHOD, SECRET_RULE} from './secret-requests.ts';
 import {DEVICE_MCP, DEVICE_NOTE} from '../shared/device-protocol.ts';
 import type {McpServerSpec} from './adapters/types.ts';
 import type {RunnableAdapter} from './adapters/types.ts';
+import type {ConnectedServices} from './connected-services.ts';
 import {autoApprovalSupported, CLAUDE_CODE_LANE_DRIVER, CLAUDE_LANE_DRIVER} from '../shared/provider-lanes.ts';
 import {adoptCodexThread, prepareChatCodexHome} from './codex-home.ts';
 import {musterSkillsDir} from './office-skills.ts';
@@ -56,6 +57,8 @@ function beforeDispatch<T>(check: () => T): T {
 }
 export interface ProviderInput {
   chat: Chat; cwd: string; prompt: string;
+  /** Hosted runs only: the connected services of the person the server ran this turn for (list, tools, call; never the end of the run). */
+  connectedServices?: ConnectedServices;
   /** #147 phase 2: the CLI runs on this SSH host, in `remote.root` there (Claude Code, Codex and ACP routes only). */
   remote?: RemoteRun;
   budgets?: ProviderBudgets;
@@ -239,7 +242,7 @@ export const CODEX_SANDBOX_FEATURES = ['features.shell_tool=false', 'features.un
 const defaultCatalog = () => process.env.NODE_TEST_CONTEXT && process.env.MUSTER_PROVIDER_ADAPTERS !== '1' ? undefined : createAdapterCatalog();
 interface AdapterRun {controller: AbortController; completed: Promise<void>; /** Set by adapters that accept mid-turn messages (Claude Code). */ steer?: (text: string) => boolean | {refused: string}}
 
-export function createProviderAdapter(options: { core?: CoreClient; available?: () => boolean; command?: string; instances?:()=>ProviderInstance[]; catalog?: AdapterCatalog } = {}): ProviderAdapter {
+export function createProviderAdapter(options: { hosted?: boolean; core?: CoreClient; available?: () => boolean; command?: string; instances?:()=>ProviderInstance[]; catalog?: AdapterCatalog } = {}): ProviderAdapter {
   // Each warm chat keeps a node proxy + codex app-server (~300 MB) alive; core defaults (8 chats, 30 min) held 1-2.5 GB idle.
   process.env.MUSTER_NATIVE_SESSION_CACHE_SIZE ??= '3';
   process.env.MUSTER_NATIVE_SESSION_IDLE_MS ??= String(5 * 60_000);
@@ -313,7 +316,7 @@ export function createProviderAdapter(options: { core?: CoreClient; available?: 
         ...(sandboxedRun(input.configOverrides) ? {sandboxed: true} : {}),
         ...(input.images?.length ? {images: input.images} : {}), ...(route.info.models.find(entry => entry.id === model)?.images === true ? {vision: true} : {}), ...(input.reasoningEffort ? {reasoningEffort: input.reasoningEffort} : {}),
         ...(resumeThreadId ? {resumeThreadId} : {}),
-        ...browser, ...(instructions ? {instructions} : {}),
+        ...(options.hosted ? { chatOnly: true, ...(input.connectedServices ? {connectedServices: input.connectedServices} : {}) } : browser), ...(instructions ? {instructions} : {}),
         ...(Object.keys({...envFromOverrides(input.configOverrides), ...lane?.env}).length ? {env: {...envFromOverrides(input.configOverrides), ...lane?.env}} : {}),
         // The adapter runs its own tools (HTTP routes): they meet the same Project tool rules, user-process guard and approval cards as Codex's.
         authorize: async (method, params, options) => {
@@ -408,7 +411,7 @@ export function createProviderAdapter(options: { core?: CoreClient; available?: 
   }
 
   return {
-    info() { return instances().map(instance=>({...instance.info,available:!disposed&&instance.info.available})); },
+    info() { return instances().filter(instance => !options.hosted || instance.adapter?.kind === 'http').map(instance=>({...instance.info,available:!disposed&&instance.info.available})); },
     async awaitListing(providerId, timeoutMs) { await awaitProviderListing(instances().find(instance => instance.info.id === providerId)?.listingKey, timeoutMs); },
     async ready() { await Promise.all([catalog?.ready(), options.instances || options.available ? undefined : providerListingsSettled()]); },
     markStale() {
@@ -426,6 +429,12 @@ export function createProviderAdapter(options: { core?: CoreClient; available?: 
       const route = beforeDispatch(() => instances().find(instance=>instance.info.id===input.chat.providerId));
       if (!route) throw new ProviderPreDispatchError(`The provider “${input.chat.providerId}” is not available on ${device().lower}. Pick another model. No alternate provider was used.`);
       if (!route.info.available) throw new ProviderPreDispatchError('The selected provider is unavailable. No alternate provider was used.');
+      // CLI providers can discover accounts and tools outside our overrides. Do not
+      // start one (including a fallback lane) on a shared host.
+      if (options.hosted) {
+        if (route.adapter?.kind !== 'http' || input.remote) throw new ProviderPreDispatchError('Hosted chats require an HTTP provider without host tools.');
+        input = { ...input, configOverrides: undefined };
+      }
       if (input.chat.model && !route.info.models.some(model=>model.id===input.chat.model)) throw new ProviderPreDispatchError('This model is unavailable through the selected provider.');
       const bindingId=route.info.bindingId??route.info.id;
       if (input.chat.providerBindingId && input.chat.providerBindingId!==bindingId) throw new ProviderPreDispatchError('The selected provider account or profile changed. Select it again before running.');

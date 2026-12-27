@@ -1,0 +1,189 @@
+.native-flow {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  border-left: 1px solid var(--line);
+  font-size: 14px;
+  animation: arrive 0.16s ease-out;
+}
+.native-flow > header,
+.native-flow > footer,
+.nf-actions,
+.native-flow strong,
+.native-flow button,
+.native-flow > form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.native-flow > header,
+.native-flow > footer {
+  padding: 10px 14px;
+  min-height: 48px;
+}
+.native-flow > header {
+  border-bottom: 1px solid var(--line);
+}
+.native-flow > header strong,
+.native-flow > footer span {
+  margin-right: auto;
+}
+.native-flow > header span,
+.native-flow > footer,
+.native-flow p {
+  font-size: 13px;
+  color: var(--dim);
+}
+.native-flow button {
+  border-radius: 20px;
+  padding: 7px 13px;
+  justify-content: center;
+}
+.native-flow button:hover {
+  background: var(--wash);
+}
+.native-flow > header button {
+  padding: 6px;
+}
+.native-flow > header button svg {
+  width: 17px;
+  height: 17px;
+}
+.native-flow .nf-go {
+  background: var(--fg);
+  color: var(--bg);
+}
+.native-flow .nf-go:disabled {
+  opacity: 0.38;
+}
+.native-flow > form,
+.nf-card,
+.nf-user {
+  background: var(--soft);
+  padding: 15px;
+  border-radius: 18px;
+}
+.native-flow > form {
+  margin: 12px;
+  align-items: end;
+  padding: 10px 12px;
+}
+.native-flow > form .nf-go {
+  padding: 7px;
+}
+.native-flow textarea,
+.native-flow input {
+  font: inherit;
+  width: 100%;
+  resize: none;
+  min-width: 0;
+  color: inherit;
+  padding: 10px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.native-flow > form textarea {
+  padding: 5px;
+  border: 0;
+  background: transparent;
+}
+.nf-scroll {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 15px;
+  padding: 18px;
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+.nf-start {
+  margin: auto;
+  max-width: 290px;
+  text-align: center;
+}
+.nf-start svg {
+  color: var(--accent);
+}
+.nf-start h2 {
+  font-size: 19px;
+  margin: 8px auto;
+}
+.nf-start button {
+  margin: 16px auto;
+  background: var(--soft);
+}
+.nf-card pre,
+.nf-event {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.nf-card pre {
+  font: inherit;
+  margin: 12px 0;
+}
+.nf-actions {
+  margin-top: 15px;
+  flex-wrap: wrap;
+}
+.nf-user {
+  align-self: end;
+  max-width: 92%;
+  padding: 10px 15px;
+}
+.nf-tool,
+.nf-error {
+  font-size: 13px;
+  color: var(--dim);
+}
+.nf-tool strong,
+.nf-error strong {
+  margin-bottom: 5px;
+  color: var(--fg);
+}
+.nf-tool svg {
+  color: light-dark(#297854, #8bdcb8);
+}
+.nf-error svg {
+  color: light-dark(#af3326, #ffad99);
+}
+@media (max-width: 760px) {
+  .native-flow {
+    position: fixed;
+    inset: 0;
+    z-index: 11;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .native-flow {
+    animation: none;
+  }
+}
+
+.nf-card dl {
+  display: grid;
+  gap: 8px;
+  margin: 14px 0 16px;
+}
+.nf-card dl > div {
+  display: grid;
+  grid-template-columns: minmax(70px, 22%) 1fr;
+  gap: 10px;
+}
+.nf-card dt {
+  font-size: 13px;
+  color: var(--dim);
+}
+.nf-card dt::first-letter {
+  text-transform: uppercase;
+}
+.nf-card dd {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

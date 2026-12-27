@@ -108,7 +108,7 @@
 .terminal-shell-note { color: var(--text-dim); font-size: var(--font-caption); max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* #840 Dictation service fields: same inputs as the shell picker, stacked on the right. */
 .dictation-settings { display: inline-flex; flex-direction: column; align-items: stretch; gap: 6px; width: 260px; max-width: 100%; }
-.dictation-settings select, .dictation-settings input { min-height: var(--control-standard); padding: 5px 8px; border-radius: var(--radius-8); border: 1px solid var(--hairline); background: var(--bg-raised); color: var(--text); font: inherit; font-size: var(--font-control); }
+.preference-control > select, .dictation-settings select, .dictation-settings input { min-height: var(--control-standard); padding: 5px 8px; border-radius: var(--radius-8); border: 1px solid var(--hairline); background: var(--bg-raised); color: var(--text); font: inherit; font-size: var(--font-control); }
 .dictation-settings input { font-family: var(--font-mono, ui-monospace, monospace); }
 .dictation-settings-actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .dictation-settings-actions .settings-muted { font-size: var(--font-caption); }
@@ -126,6 +126,17 @@
 
 /* Settings › Server (Muster Server web UI only, #199) */
 .server-settings section + section { margin-top: 22px; }
+.connected-apps h3 { display:flex; align-items:center; gap:6px; }
+.connected-apps .preference-row { flex-wrap:wrap; overflow-wrap:anywhere; }
+.connected-apps :is(select,button) { max-width:100%; }
+.connected-apps form { display:grid; gap:12px; padding:14px; font-size:var(--fs-13); color:var(--text); }
+.connected-apps form > label { display:grid; gap:5px; }
+.connected-apps form input:not([type=checkbox]) { min-width:0; height:32px; padding:0 8px; border-radius:var(--radius-6); border:1px solid var(--hairline); background:transparent; color:inherit; font:inherit; }
+.connected-apps fieldset { min-width:0; border:0; margin:0; padding:0; }
+.connected-apps fieldset label { display:inline-flex; align-items:center; gap:5px; margin:6px 12px 0 0; overflow-wrap:anywhere; }
+@container (max-width: 480px) {
+  .connected-apps .preference-row { flex-direction:column; align-items:flex-start; gap:10px; }
+}
 .server-inline { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .server-inline input { min-width: 0; width: 140px; height: 28px; padding: 0 8px; border-radius: var(--radius-6); border: 1px solid var(--hairline); background: transparent; color: var(--text); font: inherit; }
 .server-toolbar { margin-bottom: 8px; }
@@ -208,6 +219,10 @@
 .settings-topbar .prefs-jump { display:none; position:relative; -webkit-app-region:no-drag; border:0; border-radius:var(--radius-10); background:var(--bg-hover); padding:6px 10px; color:var(--text); font:inherit; }
 .app[data-nav-hidden=true] .prefs-jump { display:block; }
 @media(max-width:920px) { .settings-topbar .prefs-jump {display:block;} }
+/* 13-1282: at 400% zoom the section picker shrinks to the room left beside the toggle and history buttons. */
+.settings-topbar { min-width: 0; }
+.settings-topbar .prefs-jump { min-width: 0; flex: 0 1 auto; max-width: 100%; text-overflow: ellipsis; }
+@media(max-width:480px) { .settings-topbar { gap: 12px; padding-right: 12px; } }
 @container prefs (max-width:640px) {
   .settings-pane .preference-row { flex-wrap:wrap; gap:10px; }
   .settings-pane .preference-row:has(.preference-segmented, .ws-input, .preference-control > :nth-child(2)) .preference-copy { flex-basis:100%; }
@@ -260,3 +275,52 @@
 .phone-devices details { max-width:205px; font-size:var(--fs-12); color:var(--text-dim); }
 .phone-devices summary { font-size:var(--fs-13); }
 .phone-panel .phone-reset { margin-top:30px; }
+
+.team-setup-steps { list-style: none; margin: 0 0 12px; padding: 0; border: 1px solid var(--hairline); border-radius: var(--radius-10); }
+.team-setup-step { display: flex; align-items: center; gap: 10px; padding: 10px 12px; }
+.team-setup-step + .team-setup-step { border-top: 1px solid var(--hairline); }
+.team-setup-step .preference-copy { flex: 1; min-width: 0; }
+.team-setup-mark { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--hairline); color: var(--text-muted, currentColor); }
+.team-setup-step[data-state="done"] .team-setup-mark { background: var(--accent, currentColor); color: var(--on-accent); border-color: transparent; }
+@media (max-width: 640px) { .team-setup-step { flex-wrap: wrap; } }
+
+.server-settings { container-type: inline-size; }
+/* A table that is wider than its column scrolls inside itself; it never pushes the whole page sideways (13-1282). */
+@container (max-width: 660px) {
+  .server-settings .server-table { display: block; max-width: 100%; overflow-x: auto; }
+}
+@container (max-width: 500px) {
+  .server-settings .preference-row:has(.server-password) { flex-direction: column; align-items: stretch; }
+  .server-settings .server-password { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; width: 100%; }
+  .server-settings .server-password input { box-sizing: border-box; width: 100%; min-height: 36px; }
+  .server-settings .server-password button { grid-column: 1 / -1; justify-self: end; }
+  .server-settings .server-table :is(td,th) { overflow-wrap: anywhere; }
+  /* A table with many short columns keeps each column's width and scrolls sideways, rather than breaking words letter by letter. */
+  .server-settings .server-table-wide :is(td,th) { overflow-wrap: normal; white-space: nowrap; }
+  /* The first column names the row: keep it on one line and let the explanation wrap. */
+  .server-settings .server-table-names :is(td,th):first-child { overflow-wrap: normal; white-space: nowrap; }
+}
+
+.hosted-first-hint { margin: 10px auto 0; max-width: 42ch; color: var(--text-dim); font-size: var(--fs-14); line-height: 1.55; text-align: center; text-wrap: balance; }
+
+/* Settings › Server: jump list and workers (13-1252, 13-1253) */
+.server-jump { position: sticky; top: 0; z-index: 2; display: flex; gap: 4px 14px; overflow-x: auto; margin: 0 0 14px; padding: 8px 0; background: var(--bg); border-bottom: 1px solid var(--hairline); font-size: var(--fs-13); scrollbar-width: none; }
+.server-jump::-webkit-scrollbar { display: none; }
+.server-jump a { flex: none; color: var(--text-dim); text-decoration: none; padding: 2px 0; }
+.server-jump a:hover, .server-jump a:focus-visible { color: var(--text); text-decoration: underline; }
+.server-settings section[id]:focus { outline: none; }
+.server-worker-projects { min-width: 0; margin: 0; padding: 8px 0 0; border: 0; font-size: var(--fs-13); }
+.server-worker-projects legend { padding: 0; font-size: var(--fs-12); }
+.server-worker-projects label { display: inline-flex; align-items: center; gap: 5px; margin: 4px 14px 0 0; overflow-wrap: anywhere; }
+.server-worker-credential, .server-worker-command { flex-wrap: wrap; align-items: flex-start; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--hairline); border-radius: var(--radius-10); }
+.server-worker-credential p, .server-worker-command p { margin: 0; }
+.server-worker-credential code, .server-worker-command code { max-width: 100%; overflow-wrap: anywhere; user-select: all; }
+.server-worker-form { justify-content: flex-end; }
+.server-worker-form input[type=text] { width: 220px; }
+.server-worker-form label { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-12); }
+.server-worker-form input[type=number] { width: 64px; }
+/* 13-1260: the jump list wraps where there is room (it has 13 links); a phone keeps one swipeable row. */
+@media (min-width: 700px) { .server-jump { flex-wrap: wrap; overflow-x: visible; } }
+.server-inline input[type=checkbox] { width: auto; height: auto; padding: 0; }
+.server-rule-list { margin: 4px 0 12px; padding-left: 20px; font-size: var(--fs-13); display: grid; gap: 4px; overflow-wrap: anywhere; }
+.server-rule-editor { box-sizing: border-box; width: 100%; min-height: 150px; padding: 8px 10px; border-radius: var(--radius-6); border: 1px solid var(--hairline); background: transparent; color: var(--text); font: var(--fs-12)/1.5 var(--mono); resize: vertical; }

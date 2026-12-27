@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import type { PendingQuestionData, TimelineItem } from '../../shared/protocol';
-import { respondQuestion } from '../store';
+import { answerOnce, requestUnavailable, respondQuestion } from '../store';
+import { useStoreSelector } from '../useStore';
 import { invoke } from '../bridge';
 import './pending-question.css';
 import { useQuestionHosted } from './ComposerQuestionPanel';
@@ -51,7 +52,8 @@ function ProviderQuestion({ item }: { item: TimelineItem }): React.ReactElement 
   const [answers, setAnswers] = useState<Record<string, string[]>>(() => storedAnswers(item));
   const [error, setError] = useState('');
   const [responding, setResponding] = useState(false);
-  const hosted = useQuestionHosted(item.chatId);
+  const hosted = useQuestionHosted(item.id);
+  const unavailable = useStoreSelector(state => requestUnavailable(state, item.id));
   if (!data) return <div className="pending-question" role="alert">This question could not be displayed.</div>;
   // CS-B11-1: while the composer's panel hosts this question it is answered there (1–9, typed answer), not here too.
   if (hosted && item.status === 'pending') return <section className="pending-question is-hosted" data-testid="pending-question-hosted" aria-label="Provider question">
@@ -60,7 +62,7 @@ function ProviderQuestion({ item }: { item: TimelineItem }): React.ReactElement 
     {data.questions.map(question => <p key={question.id}>{question.question}</p>)}
     <p className="pending-question-outcome"><span>Answer in the panel above the message box.</span></p>
   </section>;
-  const pending = item.status === 'pending' && !responding;
+  const pending = item.status === 'pending' && !responding && !unavailable;
   const submit = async () => {
     if (!pending || data.questions.some(question => answerValues(answers, question.id).length === 0)) return;
     setError(''); setResponding(true);
@@ -70,7 +72,7 @@ function ProviderQuestion({ item }: { item: TimelineItem }): React.ReactElement 
   const dismiss = async () => {
     if (!pending) return;
     setError(''); setResponding(true);
-    try { await invoke('question.dismiss', { id: item.id }); }
+    try { await answerOnce(item.id, () => invoke('question.dismiss', { id: item.id })); }
     catch (cause) { setResponding(false); setError(cause instanceof Error ? cause.message : 'The question could not be dismissed.'); }
   };
   const reask = async () => {

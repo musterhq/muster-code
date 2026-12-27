@@ -38,6 +38,8 @@ function releaseHighlighter(force = false): void {
 function scheduleIdleRelease(): void {
   if (idleTimer) clearTimeout(idleTimer);
   idleTimer = setTimeout(() => { idleTimer = undefined; releaseHighlighter(); }, IDLE_RELEASE_MS);
+  // In a Node worker fixture an idle cache alone must not keep the process alive.
+  idleTimer.unref?.();
 }
 
 // Each grammar is a separate async chunk. This preserves broad source support

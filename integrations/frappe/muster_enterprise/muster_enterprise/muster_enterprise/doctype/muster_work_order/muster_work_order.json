@@ -1,0 +1,119 @@
+{
+  "doctype": "DocType",
+  "name": "Muster Work Order",
+  "module": "Muster Enterprise",
+  "autoname": "field:event_key",
+  "field_order": [
+    "event_key",
+    "rule",
+    "employee",
+    "workspace",
+    "source_id",
+    "source_hash",
+    "rule_hash",
+    "channel",
+    "request_text",
+    "conversation",
+    "task",
+    "phase",
+    "journal",
+    "result",
+    "delivery",
+    "attempts",
+    "next_try"
+  ],
+  "fields": [
+    {
+      "fieldname": "event_key",
+      "label": "Event key",
+      "fieldtype": "Data",
+      "unique": 1,
+      "reqd": 1
+    },
+    {
+      "fieldname": "rule",
+      "label": "Rule",
+      "fieldtype": "Link",
+      "unique": 1,
+      "reqd": 1,
+      "options": "Muster Work Rule"
+    },
+    {
+      "fieldname": "employee",
+      "label": "Employee",
+      "fieldtype": "Data"
+    },
+    {
+      "fieldname": "workspace",
+      "label": "Workspace",
+      "fieldtype": "Data"
+    },
+    {
+      "fieldname": "source_id",
+      "label": "Source ID",
+      "fieldtype": "Data"
+    },
+    {
+      "fieldname": "source_hash",
+      "label": "Source fingerprint",
+      "fieldtype": "Data"
+    },
+    {
+      "fieldname": "rule_hash",
+      "label": "Authorization",
+      "fieldtype": "Data"
+    },
+    {
+      "fieldname": "channel",
+      "label": "Channel",
+      "fieldtype": "Data"
+    },
+    {
+      "fieldname": "request_text",
+      "label": "Request",
+      "fieldtype": "Long Text"
+    },
+    {
+      "fieldname": "conversation",
+      "label": "Private chat",
+      "fieldtype": "Data"
+    },
+    {
+      "fieldname": "task",
+      "label": "ERP task",
+      "fieldtype": "Data"
+    },
+    {
+      "fieldname": "phase",
+      "label": "Phase",
+      "fieldtype": "Data"
+    },
+    {
+      "fieldname": "journal",
+      "label": "Evidence",
+      "fieldtype": "Long Text"
+    },
+    {
+      "fieldname": "result",
+      "label": "Outcome",
+      "fieldtype": "Long Text"
+    },
+    {
+      "fieldname": "delivery",
+      "label": "Delivery",
+      "fieldtype": "Data"
+    },
+    {
+      "fieldname": "attempts",
+      "label": "Attempts",
+      "fieldtype": "Int"
+    },
+    {
+      "fieldname": "next_try",
+      "label": "Retry after",
+      "fieldtype": "Datetime"
+    }
+  ],
+  "permissions": [],
+  "track_changes": 0
+}

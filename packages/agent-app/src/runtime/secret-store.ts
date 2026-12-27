@@ -64,7 +64,15 @@ export class SecretStore {
   }
   set(id: string, value: unknown): ProviderSecretStatus {
     if (!ID.test(id)) throw new Error('Invalid connection.');
-    const key = validSecret(value), box = this.box();
+    return this.save(id, validSecret(value));
+  }
+  /** A grant rotates as one encrypted record. Do not relax the separate API-key validator. */
+  setOAuthGrant(id: string, value: string): void {
+    if (!id.startsWith('mcp-oauth-') || !ID.test(id) || value.length > 128 * 1024) throw new Error('Invalid OAuth grant.');
+    this.save(id, value);
+  }
+  private save(id: string, key: string) {
+    const box = this.box();
     if (!box) throw new Error('Secure storage is unavailable on this computer, so the key was not saved. On Linux, install and unlock a keyring (gnome-keyring, KWallet or KeePassXC), or use an environment variable instead.');
     const current = this.read();
     this.write({version: 1, secrets: {...current.secrets, [id]: {cipher: box.encryptString(key).toString('base64'), updatedAt: new Date().toISOString()}}});
@@ -87,7 +95,15 @@ export class SecretStore {
   }
   /** Every stored name with its value (decrypted once, then cached); names whose value cannot be read are left out. */
   entries(): [string, string][] {
-    return Object.keys(this.read().secrets).flatMap(id => { const value = this.get(id); return value === undefined ? [] : [[id, value] as [string, string]]; });
+    return Object.keys(this.read().secrets).flatMap((id): [string, string][] => {
+      const value = this.get(id);
+      if (value === undefined) return [];
+      if (!id.startsWith('mcp-oauth-')) return [[id, value]];
+      try {
+        const { access, refresh, secret } = JSON.parse(value);
+        return [access, refresh, secret].filter(v => typeof v === 'string').map(v => [id, v]);
+      } catch { return [[id, value]]; }
+    });
   }
   close(): void { const at = live.indexOf(this); if (at >= 0) live.splice(at, 1); this.plain.clear(); generation++; }
 }

@@ -72,6 +72,9 @@ const hold=()=>{let resolve:any,reject:any;const promise=new Promise((a,b)=>{res
 (window as any).musterServer={ready:Promise.resolve(),info:()=>({user:me,server:{version:'0.2.10',name:'Muster Server'}}),signOut:async()=>{rpc.push({command:'signOut',input:null});},
   async invoke(command:string,input:any={}){
     rpc.push({command,input});
+    if(command==='server.projects.mine')return [];
+    if(command==='server.me')return {user:me,via:'session'};
+    if(command==='server.mcp.status')return {enabled:false,canManage:me.role==='owner'||me.role==='admin'};
     if(command==='server.users.list')return people;
     if(command==='server.invites.list')return [];
     if(command==='server.invites.create'){if(holdCreate)return holdCreate.promise;return {url:'https://muster.example.com/invite/mi_abc',invite:{role:input.role}};}
@@ -88,7 +91,7 @@ const {ServerSettings}=await import('../src/renderer/components/settings/ServerS
 const host2=document.getElementById('root2')!;
 const root2=createRoot(host2);
 await act(async()=>{root2.render(<ServerSettings/>);});await settle(120);
-for(const heading of ['Your account','People and roles','Invites','Project access','Usage and cost, last 30 days','Active sessions','Chat channels','Remote agents','Audit'])assert.ok(byText(host2,'h3',heading),heading);
+for(const heading of ['Your account','People and roles','Add a person: create an invite link','Project access','Usage and cost, last 30 days','Active sessions','Chat channels','Remote agents','Audit'])assert.ok(byText(host2,'h3',heading),heading);
 assert.match(text(host2),/Mel Member \(@mel\).*\$0\.0126/);
 assert.match(text(host2),/Ledger verified · 3 turns/);
 assert.equal(text(host2).includes('old error'),false,'a healthy connector hides its last error');

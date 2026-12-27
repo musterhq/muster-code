@@ -25,9 +25,11 @@ import { isCommandName } from './commands.ts';
 import {createImageMenu} from './image-menu.ts';
 import { fileOperation, mutablePath } from '../runtime/file-operations.ts';
 import { accessSync, constants as fsConstants, existsSync, readFileSync, promises as fs } from 'node:fs';
+import { uniqueDownloadPath } from './download-path.ts';
 import { resolveInside } from '../runtime/paths.ts';
 import {archiveNames,zipStore} from './zip.ts';
 import {BrowserWorkspaceController} from './browser-workspace.ts';
+import {registerAgentBrowserHost} from '../runtime/agent-browser-registry.ts';
 import {BrowserBridge,BROWSER_BRIDGE_START_KEY} from './agent-tools/browser-bridge.ts';
 import {COMPUTER_MCP_LAUNCHER_ENV,writeComputerLauncher} from './agent-tools/computer-launcher.ts';
 import {TERMINAL_MCP_LAUNCHER_ENV,TERMINAL_READ_MAX_BYTES,TerminalToolHost} from '../runtime/terminal-agent-tools.ts';
@@ -150,6 +152,14 @@ async function main(): Promise<void> {
 
   // --- Agent service -------------------------------------------------------
   const userData = app.getPath('userData');
+  // The picker closes before the personal renderer is constructed. Keep Electron
+  // alive across that handoff even if the runtime needs time to start.
+  const handoff = () => {};
+  app.on('window-all-closed', handoff);
+  const {openEntry,finishPersonalHandoff}=await import('./enterprise/entry.ts');
+  nativeTheme.themeSource = 'system';
+  if(!await openEntry(userData)){app.quit();return;}
+  nativeTheme.themeSource = 'dark';
   void reportFirstLaunch({
     userData, endpoint: process.env.MUSTER_INSTALL_COUNT_URL ?? '',
     disabled: !app.isPackaged || app.commandLine.hasSwitch('user-data-dir') || process.env.DO_NOT_TRACK === '1' || !!process.env.CI,
@@ -401,6 +411,7 @@ async function main(): Promise<void> {
   }});
   const browserWorkspace = new BrowserWorkspaceController(window, onEvent, undefined, {vault: new BrowserSessionVault(path.join(app.getPath('userData'), 'browser-sessions.json'), electronSecretBox), passwords: browserPasswords});
   window.on('close', () => browserWorkspace.persistSessions());
+  registerAgentBrowserHost({clearProfile: profileId => browserWorkspace.removeProfile(profileId)});
   // #911: sign-ins copied from Chrome profiles, one cookie store per profile. Only host names are kept on disk.
   const chromeSignIns = new ChromeSignIns({root: () => chromeRoot(), keychainPassword: () => chromeKeychainPassword(), cookieStore: partition => session.fromPartition(partition).cookies, indexFile: path.join(app.getPath('userData'), 'browser-signins.json')});
   const pluginUi = new PluginUiRegistry();
@@ -470,7 +481,7 @@ async function main(): Promise<void> {
   window.on('closed',()=>nativePreview.hide());
   window.webContents.on('did-start-loading',()=>{nativePreview.hide();processes.detachAll();});
   if (geometry.maximized) window.maximize();
-  window.once('ready-to-show', () => window?.show());
+  window.once('ready-to-show', () => { window?.show(); finishPersonalHandoff(); });
 
   // --- Appearance: follow Reduce Transparency live -------------------------
   let reducedTransparency: boolean | null = null;
@@ -873,6 +884,18 @@ async function main(): Promise<void> {
       await fs.copyFile(file.path,result.filePath);
       return {saved:true,fileName:path.basename(result.filePath)};
     }
+    if(command==='paperclip.file.save'){
+      if(!service||!window||window.isDestroyed())throw new Error('Agent service is unavailable.');
+      const request=input as Commands['paperclip.file.save']['input'];
+      if(!request||typeof request.id!=='string'||!/^[0-9a-f-]{36}$/.test(request.id)||(request.sha256!==undefined&&!/^[0-9a-f]{64}$/.test(String(request.sha256))))throw new Error('Invalid Download request.');
+      // The runtime downloads with this connection's sign-in and checks the SHA-256; main only puts the checked copy into Downloads.
+      const file=await service.invoke('paperclip.file.fetch',{id:request.id,...(request.sha256?{sha256:request.sha256}:{})});
+      if(file.kind!=='cached'||!file.path)throw new Error('The server has no file to download.');
+      const target=await uniqueDownloadPath(app.getPath('downloads'),file.name);
+      await fs.copyFile(file.path,target,fsConstants.COPYFILE_EXCL);
+      shell.showItemInFolder(target);
+      return {saved:true,fileName:path.basename(target)};
+    }
     if(command==='chat.export.file'){
       if(!service||!window||window.isDestroyed())throw new Error('Agent service is unavailable.');
       const request=input as Commands['chat.export.file']['input'];
@@ -1076,6 +1099,9 @@ async function main(): Promise<void> {
     isPackaged: app.isPackaged,
     helpAvailable: false,
     send: sendMenuAction,
+    openOrganisation: () => {
+      void openEntry(userData,true).catch(()=>dialog.showErrorBox('Muster','Could not open the organisation window.'));
+    },
     openHelp: () => {},
     // PER-10: the license bundle written by scripts/dependency-report.mjs ships beside the renderer.
     // The file manager cannot open a file inside app.asar, so this one is unpacked (electron-builder.yml asarUnpack).
@@ -1161,6 +1187,7 @@ async function main(): Promise<void> {
     window = null;
   });
 
+  app.removeListener('window-all-closed', handoff);
   app.on('window-all-closed', () => {
     if (!isMac) app.quit();
   });

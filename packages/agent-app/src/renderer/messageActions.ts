@@ -1,6 +1,6 @@
 import type {EditResendMode,TimelineItem} from '../shared/protocol';
 import {invoke} from './bridge';
-import {notifyError,notifySuccess,selectChat} from './store';
+import {getState,notifyError,notifySuccess,selectChat} from './store';
 
 /** "Fork from here" on a prompt keeps its whole turn: history runs through the item just before the next prompt. */
 export function turnEnd(items:readonly TimelineItem[],itemId:string):string {
@@ -22,9 +22,24 @@ export function retryTarget(items:readonly TimelineItem[],live:boolean):string|u
   return undefined;
 }
 
+/** A tool can seal a text segment mid-turn. Never branch a slash command inside that turn. */
+export function completedAnswer(items: readonly TimelineItem[], skipLastTurn: boolean): string | undefined {
+  for (let i=items.length-1; i>=0; i--) {
+    const item=items[i];
+    if (item.kind==='user' && item.data?.steered!==true) skipLastTurn=false;
+    if (!skipLastTurn && item.kind==='assistant' && item.status==='completed' && item.text.trim()) return item.id;
+  }
+  return undefined;
+}
+
 export async function forkChat(chatId:string,fromItemId?:string):Promise<void> {
-  try {const fork=await invoke('chat.fork',{id:chatId,...(fromItemId?{fromItemId}:{})});await selectChat(fork.id);notifySuccess('Forked into a new chat');}
-  catch(error){notifyError(error);}
+  const {activeChatId, screen} = getState();
+  try {
+    const fork=await invoke('chat.fork',{id:chatId,...(fromItemId?{fromItemId}:{})});
+    // A slow fork must not take over a chat the user just opened instead.
+    if (activeChatId===getState().activeChatId && screen===getState().screen) await selectChat(fork.id);
+    notifySuccess('Forked into a new chat');
+  } catch(error){notifyError(error);}
 }
 
 export async function retryTurn(chatId:string,itemId:string):Promise<void> {

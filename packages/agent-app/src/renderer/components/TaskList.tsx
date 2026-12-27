@@ -32,13 +32,15 @@ export interface TaskListProps {
   /** App-wide: tasks name their project and can be grouped by it. */
   showProject?: boolean;
   boardFirst?:boolean;
+  /** Extra content under a board card (ticket progress and evidence in a team conversation). */
+  cardExtra?:(task:WorkspaceTask)=>React.ReactNode;
   onOpenAgent?:(id:string)=>void;
   onOpenTask: (id: string) => void;
   onNewTask?: () => void;
   emptyMessage?: string;
 }
 
-export function TaskList({ snapshot, tasks, scope, boardFirst, onOpenAgent=id=>openHub('agent',id), showProject = false, onOpenTask, onNewTask, emptyMessage }: TaskListProps): React.ReactElement {
+export function TaskList({ snapshot, tasks, scope, boardFirst, cardExtra, onOpenAgent=id=>openHub('agent',id), showProject = false, onOpenTask, onNewTask, emptyMessage }: TaskListProps): React.ReactElement {
   const [view, setView] = useState<TaskViewState>(() => boardFirst?{...loadView(scope),layout:'board'}:loadView(scope));
   useEffect(() => { saveView(scope, view); }, [scope, view]);
   const update = (patch: Partial<TaskViewState>) => setView(v => ({ ...v, ...patch }));
@@ -121,7 +123,7 @@ export function TaskList({ snapshot, tasks, scope, boardFirst, onOpenAgent=id=>o
     </div>
     {visible.length === 0 ? <ResourceState kind="empty" message={emptyMessage ?? 'No tasks yet.'}>{onNewTask && <button type="button" className="settings-button" onClick={onNewTask}><Plus size={14}/>{NAMES.newTask}</button>}</ResourceState>
       : filtered.length === 0 ? <ResourceState kind="empty" compact message="No tasks match these filters."><button type="button" className="settings-button secondary" onClick={() => update(clearAll)}>Clear filters</button></ResourceState>
-      : view.layout === 'board' ? <TaskBoard onOpenAgent={onOpenAgent} snapshot={snapshot} tasks={filtered} sort={view.sort} showProject={showProject} projectName={projectName} onOpenTask={onOpenTask}/>
+      : view.layout === 'board' ? <TaskBoard cardExtra={cardExtra} onOpenAgent={onOpenAgent} snapshot={snapshot} tasks={filtered} sort={view.sort} showProject={showProject} projectName={projectName} onOpenTask={onOpenTask}/>
       : <TaskRows rows={buildRows(visible, filtered, view, projectName)} showProject={showProject} projectName={projectName} onOpenTask={onOpenTask} onToggle={id => update({ collapsed: toggle(view.collapsed, id) })}/>}
   </div>;
 }
@@ -158,7 +160,7 @@ function TaskRows({ rows, showProject, projectName, onOpenTask, onToggle }: { ro
 }
 
 /** Board: a column per status; drag a card to another column to move it (Muster tasks accept the moves they allow). */
-function TaskBoard({ onOpenAgent,snapshot,tasks, sort, showProject, projectName, onOpenTask }: { onOpenAgent:(id:string)=>void;snapshot:WorkspaceSnapshot; tasks: WorkspaceTask[]; sort: TaskSort; showProject: boolean; projectName: (id: string | null) => string; onOpenTask: (id: string) => void }): React.ReactElement {
+function TaskBoard({ cardExtra,onOpenAgent,snapshot,tasks, sort, showProject, projectName, onOpenTask }: { cardExtra?:(task:WorkspaceTask)=>React.ReactNode;onOpenAgent:(id:string)=>void;snapshot:WorkspaceSnapshot; tasks: WorkspaceTask[]; sort: TaskSort; showProject: boolean; projectName: (id: string | null) => string; onOpenTask: (id: string) => void }): React.ReactElement {
   const columns = useMemo(() => boardColumns(tasks, sort), [tasks, sort]);
   const [more, setMore] = useState<Set<WorkspaceStatus>>(new Set());
   const [over, setOver] = useState<WorkspaceStatus | null>(null);
@@ -192,6 +194,7 @@ function TaskBoard({ onOpenAgent,snapshot,tasks, sort, showProject, projectName,
                 t.assigneeLabel?<><Monogram name={t.assigneeLabel} kind={t.assigneeId==='user:local'?'user':'agent'}/>{t.assigneeLabel}</>:<span className="ws-faint">No owner</span>}
               {showProject&&<span className="task-row-project">{projectName(t.projectId)}</span>}
             </span>
+            {cardExtra?.(t)}
           </article>;
         })}
         {col.tasks.length > shown.length && <button type="button" className="ws-link task-col-more" onClick={() => setMore(m => new Set(m).add(col.status))}>Show {col.tasks.length - shown.length} more</button>}

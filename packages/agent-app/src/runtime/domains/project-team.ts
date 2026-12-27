@@ -5,7 +5,7 @@
  */
 import type { Chat, ChatPermissionMode } from '../../shared/protocol.ts';
 import {
-  ACTIVITY_CATEGORIES, activityWindowStart, composeAccess, DEFAULT_AGENT_ID, LOCAL_OWNER_ID, MEMBER_ROLES, memberAccess, ROLE_LABEL,
+  ACTIVITY_CATEGORIES, activityWindowStart, agentTypeBlock, composeAccess, DEFAULT_AGENT_ID, LOCAL_OWNER_ID, MEMBER_ROLES, memberAccess, ROLE_LABEL,
   type AccessPolicy, type TeamSettings, type ActivityCategory, type ActivityPage, type ActivityWindow, type ChatTransferMode, type ChatTransferPreview, type MemberAccess, type MemberKind, type MemberRole, type ProjectMember,
 } from '../../shared/domains/project-team-protocol.ts';
 import type { ProjectDetails, TaskOwner } from '../../shared/domains/projects-protocol.ts';
@@ -50,6 +50,23 @@ export function createProjectTeam(ctx: DomainContext, deps: ProjectTeamDeps) {
     const requester = trigger === 'user' || owner.kind !== 'user' ? local : byId.get(owner.id) ?? local;
     const runner = (owner.kind === 'agent' ? byId.get(owner.id) : undefined) ?? byId.get(DEFAULT_AGENT_ID)!;
     return composeAccess([memberAccess(requester, p), memberAccess(runner.kind === 'agent' ? runner : byId.get(DEFAULT_AGENT_ID)!, p)]);
+  }
+  /**
+   * Why the team policy holds this task's run back right now, or null. A named agent owner must hold an allowed role title,
+   * and the Project's live task runs (this one aside) stay under maxActiveAgents. The default helper is never type-restricted.
+   */
+  function dispatchBlock(projectId: string, taskId: string, owner: TaskOwner): string | null {
+    const settings = members().settings(projectId);
+    if (owner.kind === 'agent' && owner.id !== DEFAULT_AGENT_ID) {
+      const agent = members().get(projectId, owner.id);
+      if (agent && agent.kind === 'agent') { const blocked = agentTypeBlock(settings, agent.title); if (blocked) return `${agent.name} cannot start: ${blocked}`; }
+    }
+    const cap = settings.maxActiveAgents;
+    if (cap != null) {
+      const live = deps.tasks().listTasks(projectId).items.filter(t => t.id !== taskId && (t.state === 'running' || t.state === 'needs-input') && t.runChatId).length;
+      if (live >= cap) return cap === 0 ? 'This project does not allow agent runs right now (active agent limit is 0).' : `This project allows at most ${cap} active agent ${cap === 1 ? 'run' : 'runs'} at once. Wait for one to finish.`;
+    }
+    return null;
   }
   /** Tasks whose live run this member requested or runs. */
   function liveRunsOf(projectId: string, member: ProjectMember): string[] {
@@ -254,12 +271,15 @@ export function createProjectTeam(ctx: DomainContext, deps: ProjectTeamDeps) {
     'project.team.settings': input => members().settings(project(input)),
     'project.team.settings.set': input => {
       const projectId = project(input), patch: Partial<TeamSettings> = {};
-      if (input.requireHireApproval !== undefined) patch.requireHireApproval = input.requireHireApproval === true;
+      if (input.requireHireApproval !== undefined) patch.requireHireApproval = input.requireHireApproval as boolean;
       if (input.keyPrefix !== undefined) patch.keyPrefix = input.keyPrefix === null || input.keyPrefix === '' ? null : String(input.keyPrefix).trim().toUpperCase();
       if (input.monthlyBudgetUsd !== undefined) patch.monthlyBudgetUsd = input.monthlyBudgetUsd === null || input.monthlyBudgetUsd === '' ? null : Number(input.monthlyBudgetUsd);
       if (input.monthlyBudgetTokens !== undefined) patch.monthlyBudgetTokens = input.monthlyBudgetTokens === null || input.monthlyBudgetTokens === '' ? null : Number(input.monthlyBudgetTokens);
+      if (input.maxAgents !== undefined) patch.maxAgents = input.maxAgents as number | null;
+      if (input.allowedAgentTypes !== undefined) patch.allowedAgentTypes = input.allowedAgentTypes as string[] | null;
+      if (input.maxActiveAgents !== undefined) patch.maxActiveAgents = input.maxActiveAgents as number | null;
       const next = members().setSettings(projectId, patch);
-      record(projectId, 'project.team-settings', `Updated project settings: ${Object.keys(patch).map(k => k === 'requireHireApproval' ? `approval to add agents ${next.requireHireApproval ? 'on' : 'off'}` : k === 'keyPrefix' ? `task keys ${next.keyPrefix ?? 'from the name'}` : k === 'monthlyBudgetTokens' ? `monthly token budget ${next.monthlyBudgetTokens == null ? 'off' : next.monthlyBudgetTokens.toLocaleString('en-US')}` : `monthly budget ${next.monthlyBudgetUsd === null ? 'off' : `$${next.monthlyBudgetUsd}`}`).join(', ')}`);
+      record(projectId, 'project.team-settings', `Updated project settings: ${Object.keys(patch).map(k => k === 'requireHireApproval' ? `approval to add agents ${next.requireHireApproval ? 'on' : 'off'}` : k === 'keyPrefix' ? `task keys ${next.keyPrefix ?? 'from the name'}` : k === 'maxAgents' ? `named agent limit ${next.maxAgents ?? 'off'}` : k === 'allowedAgentTypes' ? `agent types ${next.allowedAgentTypes == null ? 'any' : next.allowedAgentTypes.length ? next.allowedAgentTypes.join(', ') : 'none'}` : k === 'maxActiveAgents' ? `active agent limit ${next.maxActiveAgents ?? 'off'}` : k === 'monthlyBudgetTokens' ? `monthly token budget ${next.monthlyBudgetTokens == null ? 'off' : next.monthlyBudgetTokens.toLocaleString('en-US')}` : `monthly budget ${next.monthlyBudgetUsd === null ? 'off' : `$${next.monthlyBudgetUsd}`}`).join(', ')}`);
       deps.changed(projectId, '', true);
       return next;
     },
@@ -280,7 +300,7 @@ export function createProjectTeam(ctx: DomainContext, deps: ProjectTeamDeps) {
     'project.chats.transfer': input => transfer(input),
   };
   return {
-    handlers, runAccess, store: members,
+    handlers, runAccess, dispatchBlock, store: members,
     /** A member with their Roster profile (runner, instructions), for task dispatch. */
     member: (projectId: string, memberId: string) => members().get(projectId, memberId),
     purge(projectId: string) { members().purge(projectId); },

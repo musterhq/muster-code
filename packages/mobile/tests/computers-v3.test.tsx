@@ -52,8 +52,8 @@ test('reconnect a single offline computer from phone settings',async()=>{
 test('settings distinguishes duplicate computer names and says just now for a fresh offline cache', async () => {
   const now = Date.now();
   await render(<SettingsScreen computers={[
-    {id: 'air-main', name: 'MacBook Air', path: 'offline', access: 'act', connection: null, downSince: now},
-    {id: 'air-lab2', name: 'MacBook Air', path: 'offline', access: 'act', connection: null, downSince: now},
+    {id: 'air-main', name: 'MacBook Air', path: 'offline', access: 'act', connection: null, downSince: now, lastSeen: now},
+    {id: 'air-lab2', name: 'MacBook Air', path: 'offline', access: 'act', connection: null, downSince: now, lastSeen: now},
   ]} onPair={() => undefined} onUnpair={() => undefined} />);
   expect(screen.getByText('MacBook Air · main')).toBeTruthy();
   expect(screen.getByText('MacBook Air · lab2')).toBeTruthy();

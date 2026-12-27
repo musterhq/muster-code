@@ -6,6 +6,7 @@ import {ConversationMemory, headAndTail, loadImages, responseError, retryAfterMs
 import type {AdapterRunInput, AdapterRunResult, RunnableAdapter} from './types.ts';
 import {HISTORY_WINDOW_EVENT, TOOLS_UNAVAILABLE_EVENT} from '../context-budget.ts';
 import {browserOffered, executeTool, toolInstructions, toolSpecs, type ToolCall} from './http-tools.ts';
+import {connectedInstructions, connectedToolSpecs, runHostedTool} from '../connected-services.ts';
 import {fitHttpContext, HISTORY_SUMMARY, httpToolNotes, type HttpMessage} from './http-context.ts';
 import {fitRequestImages, imagesOmittedReporter} from './request-size.ts';
 import {CONTEXT_OVERFLOW, DEFAULT_CONTEXT_WINDOW} from '../../shared/context-window.ts';
@@ -41,7 +42,8 @@ async function turnBody(input: AdapterRunInput, memory: ConversationMemory, labe
   const originalHistoryLength = history.length;
   input.onThreadReady(threadId);
   const fail = (message: string, extra: Partial<AdapterRunResult> = {}): AdapterRunResult => ({status: 'failed', finalMessage: '', threadId, dispatchState: 'not-dispatched', errorMessage: message, ...extra});
-  let toolsOn = !!tooling && !refusedTools(tooling.endpoint, input.model);
+  // A hosted (chat only) run has no host tools; the one thing it may use is the connected services the server opened for it.
+  let toolsOn = !!tooling && !refusedTools(tooling.endpoint, input.model) && (!input.chatOnly || !!input.connectedServices);
   let response: Response;
   const first = async (): Promise<Response> => send(history, [], toolsOn);
   try { response = await first(); }
@@ -144,7 +146,7 @@ async function turnBody(input: AdapterRunInput, memory: ConversationMemory, labe
       for (const message of extra) if (pictures.delete(message)) message.content = '[an earlier image was shown here and has been omitted to save space]';
       const seen: Array<{role: string; content: unknown[]}> = [];
       for (const call of calls) {
-        const result = await executeTool(call, {chatId: input.chat.id, ...(browserOffered(input.browserTools) ? {browser: true} : {}), cwd: input.cwd, access: input.permissionMode, ...(input.vision ? {vision: true} : {}), visionNote, signal: input.signal, emit: input.onEvent, threadId, turnId, ...(input.authorize ? {authorize: input.authorize} : {}), ...(input.askUser ? {askUser: input.askUser} : {}), ...(input.requestSecret ? {requestSecret: input.requestSecret} : {}), ...(runEnv ? {env: runEnv} : {}), deadline});
+        const result = input.chatOnly ? await runHostedTool(call, input, {threadId, turnId}) : await executeTool(call, {chatId: input.chat.id, ...(browserOffered(input.browserTools) ? {browser: true} : {}), cwd: input.cwd, access: input.permissionMode, ...(input.vision ? {vision: true} : {}), visionNote, signal: input.signal, emit: input.onEvent, threadId, turnId, ...(input.authorize ? {authorize: input.authorize} : {}), ...(input.askUser ? {askUser: input.askUser} : {}), ...(input.requestSecret ? {requestSecret: input.requestSecret} : {}), ...(runEnv ? {env: runEnv} : {}), deadline});
         used.push(`${call.name}${result.ok ? '' : ' (failed)'}`);
         toolTrace.push(redactSecrets(`${call.name}(${headAndTail(call.arguments, 2048)}) — ${result.ok ? 'completed' : 'failed'}\n${headAndTail(result.content, 8192)}`));
         // Bound memory while a long turn is still running, as well as the text ultimately saved.
@@ -206,9 +208,10 @@ export function openAICompatibleAdapter(options: HttpOptions & {tools?: boolean}
     const prompt = httpToolNotes(input.prompt) || '(no message)';
     const user = images.length ? [{type: 'text', text: prompt}, ...images.map(image => ({type: 'image_url', image_url: {url: `data:${image.mediaType};base64,${image.data}`}}))] : prompt;
     const browser = browserOffered(input.browserTools);
-    const system = [httpToolNotes(input.instructions), tools ? toolInstructions(input.permissionMode, input.cwd, browser, !!input.askUser, !!input.requestSecret) : undefined].filter(Boolean).join('\n\n');
+    const connectedOnly = !!input.chatOnly;
+    const system = [httpToolNotes(input.instructions), tools ? (connectedOnly ? connectedInstructions() : toolInstructions(input.permissionMode, input.cwd, browser, !!input.askUser, !!input.requestSecret)) : undefined].filter(Boolean).join('\n\n');
     const notes = (message: HttpMessage) => (message.role === 'user' || message.role === 'assistant') && typeof message.content === 'string' ? {...message, content: httpToolNotes(message.content) || '(no message)'} : message;
-    const body = () => JSON.stringify({model: input.model, stream: true, stream_options: {include_usage: true}, messages: [...(system ? [{role: 'system', content: system}] : []), ...history.map(notes), {role: 'user', content: user}, ...extra.map(notes)], ...(tools ? {tools: toolSpecs(input.permissionMode, browser, !!input.askUser, !!input.requestSecret), tool_choice: 'auto'} : {})});
+    const body = () => JSON.stringify({model: input.model, stream: true, stream_options: {include_usage: true}, messages: [...(system ? [{role: 'system', content: system}] : []), ...history.map(notes), {role: 'user', content: user}, ...extra.map(notes)], ...(tools ? {tools: connectedOnly ? connectedToolSpecs() : toolSpecs(input.permissionMode, browser, !!input.askUser, !!input.requestSecret), tool_choice: 'auto'} : {})});
     const window = typeof input.contextWindow === 'number' && Number.isFinite(input.contextWindow) && input.contextWindow > 0 ? input.contextWindow : DEFAULT_CONTEXT_WINDOW;
     let budget = Math.floor(window * 4 * .85), compacted = false;
     fitHttpContext(history, extra, () => body().length, budget);

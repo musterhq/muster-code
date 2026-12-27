@@ -34,6 +34,9 @@ export const split = new Set([
   'nav-components',
   'org-components',
   'server-outputs-dom',
+  'hosted-files-dom',
+  'hosted-files-remove-dom',
+  'server-pg-backups-dom',
   'git-commit-actions-409-dom',
   'chat-polish-dom',
   'device-noun-dom-win32',
@@ -53,6 +56,7 @@ export const split = new Set([
   'ime-enter-dom',
   'sandbox-honesty-dom',
   'sidebar-chrome-403-dom',
+  'sidebar-visibility-dom',
   'ui-sweep-dom',
   'rich-block-components',
   'mermaid-787-dom',
@@ -67,14 +71,25 @@ export const split = new Set([
 /** tests/*.tsx files that are deliberately not suites, with the reason. */
 export const excluded = {
   'sidebar-chrome-403.browser': 'isolated browser review fixture served by tests/serve-sidebar-chrome-403.mjs; DOM workflows run in sidebar-chrome-403-dom',
+  'workspace-memory.browser': 'workspace memory visual fixture, exercised by server-memory-settings-dom',
+  'team-setup.browser': 'isolated visual fixture for the hosted setup screen, covered by team-setup-dom',
+  'sidebar-visibility-1085.browser': 'isolated browser review fixture served by tests/serve-sidebar-visibility-1085.mjs; DOM workflows run in sidebar-visibility-dom',
   'ui-sweep.browser': 'browser-only visual fixture served by scripts/ui-sweep-preview.mjs',
   'reading.browser': 'real layout in tests/run-reading.mjs',
+  'a11y-sim-1294.browser': 'page built and driven in headless Chrome by tests/a11y-sim-1294.test.ts, which the node test job runs',
   'finishing-919.browser': 'real focus, layout and motion in tests/run-finishing-919.mjs',
   'fast-920.browser': 'real-Chrome layout of the composer\'s Fast row and the model list, built and run by tests/run-fast-920.mjs',
   'virtual-file-source.browser': 'needs real Chrome layout (scroll and row heights): built and run by tests/run-virtual-file-source.mjs, not by the linkedom renderer suites',
   'device-noun-dom-body': 'shared body imported by the device-noun-dom-win32 and device-noun-dom-linux entry files; it cannot run on its own',
   'model-viewer-dom': 'bundles the Draco decoder wasm inline, so it is built and run by tests/run-model-viewer-dom.mjs',
+  'enterprise-settings-1120-dom': 'built and run by tests/enterprise-settings-1120.test.ts under npm test',
+  'enterprise-receipts-drawings-dom': 'built and run by tests/enterprise-receipts-drawings.test.ts under npm test',
+  'enterprise-kanban-dom': 'built and run by tests/enterprise-kanban.test.ts under npm test',
+  'enterprise-inbox-task-dom': 'built and run by tests/enterprise-inbox-task.test.ts under npm test',
+  'enterprise-project-run-dom': 'built and run by tests/enterprise-project-run.test.ts under npm test',
+  'enterprise-workspace-room-dom': 'built and run by tests/enterprise-workspace-room.test.ts under npm test',
   'terminal-load-retry-dom': 'built and run by tests/terminal-load-retry.test.ts, which the node test job already runs',
+  'enterprise-inbox-sender-1227-dom': 'built and run by tests/enterprise-inbox-sender-1227.test.ts, which the node test job already runs',
 };
 
 export const {suites, runners} = discoverRenderer();

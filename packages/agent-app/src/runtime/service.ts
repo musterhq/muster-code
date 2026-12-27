@@ -1,4 +1,5 @@
 import {GovernanceStore as RecoveryGovernance} from './governance/store.ts';
+import {failedReplyText} from './delegation-reason.ts';
 import {ProjectTeamStore as RecoveryRoster} from './project-team.ts';
 import { applyPendingRestore } from './backups.ts';
 import {configureGitHubAccounts} from './github-accounts.ts';
@@ -10,7 +11,7 @@ import { addMemory, listMemory, searchMemory, inspectMemoryStore, isVisibleInSco
 import { createMemoryIdentity } from './memory-identity.ts';
 import { createSnapshotCoalescer } from './snapshot-coalescer.ts';
 import { HindsightService } from './hindsight-service.ts';
-import { MemoryConfigStore, MemoryTombstones, electronSecretBox } from './memory-context.ts';
+import { hostedBank, memoryRoot, MemoryConfigStore, MemoryTombstones, electronSecretBox } from './memory-context.ts';
 import { createHash } from 'node:crypto';
 import { promises as fs, existsSync, mkdirSync, copyFileSync, statSync } from 'node:fs';
 import { basename, dirname, join, resolve, relative } from 'node:path';
@@ -56,6 +57,7 @@ import { onBrandWanted, refreshRemotePluginIcons, setRemoteIconStore, type Remot
 import { CLAUDE_COMMAND_EVENT } from './adapters/claude-code.ts';
 import { cleanSuggestion } from './adapters/follow-up.ts';
 import {providerAccessPolicy} from './provider-run-lifecycle.ts';
+import {forProvider, isScheduledRequest, type ConnectedSession, type OpenConnectedServices} from './connected-services.ts';
 import {appCallDecision} from '../shared/mcp-apps.ts';
 import {parseKillIntent, userProcessThreat, type UserProcessTarget, type UserProcessThreat} from './user-process-guard.ts';
 import {reconcileProviderTurn, type ReconciliationInput, type ReconciliationResult} from './provider-reconciliation.ts';
@@ -83,6 +85,8 @@ import { attentionDeadline, pendingStatusAtRead } from '../shared/attention-expi
 import { isAdapterProvider } from './adapters/index.ts';
 import { autoApprovalSupported, effectiveDriver, inProcessLane } from '../shared/provider-lanes.ts';
 import { autoApprove, type AutoApproval } from './auto-approval.ts';
+import {taintReason, taintRisk} from './automations/taint-risk.ts';
+import {approvalExpiredReason, lateApprovalMessage} from './automations/unattended-safety.ts';
 import { createSkill } from './skill-authoring.ts';
 import { exportChat, isChatExportFormat } from './chat-export.ts';
 import { redactSecrets } from './secret-redaction.ts';
@@ -131,10 +135,11 @@ function detail(value: unknown): string {
   try { return JSON.stringify(value ?? {}).slice(0, 65536); } catch { return 'Details unavailable'; }
 }
 interface ActiveRun { cwd: string; stopped: boolean; /** #147 phase 2: the run's CLI works on its folder's SSH host. */ remote?: RemoteAgentRun; prompt?: string; promise?: Promise<void>; retry: AbortController; seal?(): void; /** #448: the run ended on a provider usage limit. */ limit?: {text: string; retryAfterMs?: number; notDispatched: boolean; prompt: string; attachmentIds: string[]}; /** #449: Muster quit under this run (not a user Stop); `shutdown` when it continues after the next start. */ quit?: boolean; shutdown?: boolean }
-interface PendingApproval { chatId: string; createdAt: string; expiresAt: number; resolve(decision: ApprovalDecision): void; timer: ReturnType<typeof setTimeout> }
+/** `unattendedMinutes`: raised by a run nobody is attending; its deadline is fixed (no mute extension) and expiry cancels the run. */
+interface PendingApproval { chatId: string; createdAt: string; expiresAt: number; resolve(decision: ApprovalDecision): void; timer: ReturnType<typeof setTimeout>; unattendedMinutes?: number }
 /** `null` answers mean the question was dismissed, expired or interrupted: the provider gets a cancel, never empty answers. */
 type QuestionAnswers = Record<string, {answers: string[]}> | null;
-interface PendingQuestionRequest { chatId: string; createdAt: string; expiresAt: number; providerKey: string; itemId: string; questions: PendingQuestion[]; resolve(answers: QuestionAnswers): void; waiters: Array<(answers: QuestionAnswers) => void>; timer: ReturnType<typeof setTimeout> }
+interface PendingQuestionRequest { chatId: string; createdAt: string; expiresAt: number; unattendedMinutes?: number; providerKey: string; itemId: string; questions: PendingQuestion[]; resolve(answers: QuestionAnswers): void; waiters: Array<(answers: QuestionAnswers) => void>; timer: ReturnType<typeof setTimeout> }
 /** The codex app-server's own decline envelope; a question without `answers` is cancelled at the provider. */
 const CANCELLED_REQUEST = {decision:'decline', action:'cancel', content:null, _meta:null};
 /** How long a chat created right after launch waits for the first provider probe before resolving defaults. */
@@ -163,7 +168,9 @@ export function userProcessNote(groups: readonly UserProcessGroup[], cwd: string
     ...relevant.map(group => `- process group ${group.pgid}: ${group.label.replace(/[\x00-\x1f]/g, ' ').slice(0, 80)}${group.cwd ? ` (cwd ${group.cwd.slice(0, 200)})` : ''}`)].join('\n');
 }
 const PROVIDER_LISTING_WAIT_MS = 15_000;
-export function createAgentService(options: { dataDir: string; onEvent(event: AgentEvent): void; userProcesses?: () => readonly UserProcessGroup[]; userProcessTargets?: () => Promise<readonly UserProcessTarget[]>; provider?: ProviderAdapter; reconcileProvider?: (input: ReconciliationInput) => Promise<ReconciliationResult>; domains?: readonly DomainFactory[];
+export function createAgentService(options: { memoryAccess?: import('./domains/types.ts').DomainContext['memoryAccess']; dataDir: string; onEvent(event: AgentEvent): void; userProcesses?: () => readonly UserProcessGroup[]; userProcessTargets?: () => Promise<readonly UserProcessTarget[]>; provider?: ProviderAdapter; reconcileProvider?: (input: ReconciliationInput) => Promise<ReconciliationResult>; domains?: readonly DomainFactory[];
+  /** Hosted server only: opens the connected services of the person this run is for, when the run starts (the server decides who, or says no). The session ends with the run. */ connectedServices?: OpenConnectedServices;
+  /** Hosted server only: what a project's lead is told when that project's tickets are on the server (null: they are this runtime's own). */ coordinatorBrief?: import('./domains/types.ts').CoordinatorBriefResolver;
   /** Serve the ask_user MCP server to CLI routes (default: on outside tests). */ askUserTools?: boolean;
   /** #842: how long a secret or sudo card waits for the person (tests shorten it). */ secretWaitMs?: number; sudoWaitMs?: number;
   /** #842: the 1Password CLI; null turns it off, undefined finds `op` on PATH. */ onePasswordCli?: string | null;
@@ -188,6 +195,7 @@ export function createAgentService(options: { dataDir: string; onEvent(event: Ag
   const pluginReloads = new PluginReloads();
   const attachments = new ChatAttachments(store.database(), options.dataDir);
   const domainHooks = createDomainHooks();
+  if (options.coordinatorBrief) domainHooks.hooks.setCoordinatorBrief?.(options.coordinatorBrief);
   const steered = new Map<string, string>();
   const steerChains = new Map<string, Promise<void>>();
   const folderNotices = new Set<string>();
@@ -198,7 +206,7 @@ export function createAgentService(options: { dataDir: string; onEvent(event: Ag
   /** #160: ACP agents added in Settings › Providers. */
   const acpAgents = new AcpAgents(options.dataDir);
   const annotations = new FileAnnotations(options.dataDir);
-  const provider = options.provider ?? createProviderAdapter();
+  const provider = options.provider ?? createProviderAdapter({ hosted: !!options.memoryAccess });
   /** R5: whether an agent command would stop a process the user started in Muster (terminal shell or Commands-tab command). */
   async function guardUserProcesses(command: unknown): Promise<UserProcessThreat | null> {
     try {
@@ -218,6 +226,7 @@ export function createAgentService(options: { dataDir: string; onEvent(event: Ag
   const memoryConfig = new MemoryConfigStore(options.dataDir, () => secretBox === null ? secretBox = electronSecretBox() : secretBox);
   const hindsightClient = () => hindsight ??= new HindsightService({readConfig: () => memoryConfig.hindsight(), resolveFolderScope(folderId) {
     // Same banks as the memory domain (memory-identity.ts): per person, per repository, private otherwise.
+    if (options.memoryAccess) return hostedBank(options.memoryAccess().account, folderId);
     if (folderId === 'personal') return memoryIdentity.personal();
     return memoryIdentity.folder(folderFor(folderId));
   }});
@@ -408,7 +417,7 @@ export function createAgentService(options: { dataDir: string; onEvent(event: Ag
       if(source.status==='completed'&&task.state!=='verified'&&required?.stages.length)continue;
       const link=projectTasks.settleGroup(task,target,answer??'',recoveryTeam.list(task.projectId),source.status!=='completed',id=>policy.agent(task.projectId,id).capabilities);
       if(!store.hasGroupReply(target.chatId,task.id)){
-        store.appendItem(target.chatId,'assistant',answer||'I could not complete this request. Open the run to check what happened.','completed',{
+        store.appendItem(target.chatId,'assistant',answer||failedReplyText(target.name,source.error??task.runError),'completed',{
           ...link,agentName:target.name,agentMemberId:target.memberId,sourceChatId:source.id,groupRequestId:target.requestId,taskId:task.id
         });
       }
@@ -426,8 +435,19 @@ export function createAgentService(options: { dataDir: string; onEvent(event: Ag
     } catch { /* keep going with the private root; the legacy file is left untouched */ }
     return root;
   };
+  const privateRoot = () => memoryRoot(options.dataDir, options.memoryAccess?.().account);
+  // The memory core falls back to $HOME when its folder is missing, which on a shared server is one store for everybody.
+  // A hosted person's folder is therefore created before it is handed over, and a signed-out caller never gets one.
   const memoryContext = (folderId: unknown) => {
-    if (folderId === undefined || folderId === null) return {cwd: options.dataDir, scopes: [{kind:'user',id:'local'}]};
+    const context = memoryContextFor(folderId);
+    if (options.memoryAccess) {
+      if (!options.memoryAccess().account) throw new Error('Memory is disabled: no signed-in person.');
+      mkdirSync(context.cwd, {recursive: true, mode: 0o700});
+    }
+    return context;
+  };
+  const memoryContextFor = (folderId: unknown) => {
+    if (folderId === undefined || folderId === null) return {cwd: privateRoot(), scopes: [{kind:'user',id:'local'}]};
     // PRJ-X5: a Project's own bank, addressed as domains/memory.ts's virtual `project:<id>` folderId
     // (same format as its own scopeOf/resolveScope). This keeps memoryContext total instead of
     // throwing so legacy-store fallbacks (e.g. generateModelText) work for a Project scope too; it
@@ -438,11 +458,11 @@ export function createAgentService(options: { dataDir: string; onEvent(event: Ag
       if (!project) throw new Error('Project does not exist.');
       // The memory core knows no 'project' scope kind ("Invalid memory scope kind: project"): a Project bank is its own
       // store (its own cwd) addressed with a core workspace scope, so list/search/add/inspect all work for it.
-      return {cwd: join(options.dataDir, 'project-memory', project.id), scopes: [projectMemoryScope(project.id)]};
+      return {cwd: join(privateRoot(), 'project-memory', project.id), scopes: [projectMemoryScope(project.id)]};
     }
     const folder = folderFor(folderId);
     // Private memory never lives inside the user's repository (a commit or PR could publish it).
-    return {cwd: workspaceMemoryRoot(folder), scopes: [{kind:'workspace',id: folder.id}]};
+    return {cwd: options.memoryAccess ? join(privateRoot(), 'workspace-memory', folder.id) : workspaceMemoryRoot(folder), scopes: [{kind:'workspace',id: folder.id}]};
   };
   const requestedMemoryScopes = (value: unknown, expected: Array<{kind:string; id:string}>) => {
     if (!Array.isArray(value) || value.length !== expected.length) throw new Error('Memory scopes must match the selected context.');
@@ -463,11 +483,18 @@ export function createAgentService(options: { dataDir: string; onEvent(event: Ag
       return Number.isFinite(at) && at > Date.now() ? at : null;
     } catch { return null; }
   }
+  /** When a request raised in this chat stops waiting: the ordinary window (extended by a mute), or, for an unattended run, its short fixed one. */
+  function attentionWindow(chatId: string, mutedUntil: number | null): {expiresAt: number; unattendedMinutes?: number} {
+    const unattended = domainHooks.unattended(chatId);
+    if (unattended) return {expiresAt: Date.now() + unattended.approvalMs, unattendedMinutes: Math.max(1, Math.round(unattended.approvalMs / 60_000))};
+    return {expiresAt: attentionDeadline(Date.now(), mutedUntil)};
+  }
   /** Arms the expiry timer from the stored deadline. If a mute window now outlasts it, the deadline moves instead of expiring. */
   /** Fires one request's expiry from its stored deadline. If a mute window now outlasts it, the deadline moves (and the timer re-arms) instead of expiring. */
-  async function expireDue(itemId: string, pending: {expiresAt: number; timer: ReturnType<typeof setTimeout>}, live: () => boolean, expire: () => void): Promise<void> {
+  async function expireDue(itemId: string, pending: {expiresAt: number; timer: ReturnType<typeof setTimeout>; unattendedMinutes?: number}, live: () => boolean, expire: () => void): Promise<void> {
     if (!live()) return;
-    const muted = await mutedUntilMs(), extended = muted === null ? 0 : attentionDeadline(Date.now(), muted);
+    // An unattended run's deadline never moves: a mute is for the person's attention, and nobody is attending this run.
+    const muted = pending.unattendedMinutes ? null : await mutedUntilMs(), extended = muted === null ? 0 : attentionDeadline(Date.now(), muted);
     if (live() && extended > pending.expiresAt + 1000) {
       pending.expiresAt = extended;
       const item = store.item(itemId);
@@ -502,12 +529,16 @@ export function createAgentService(options: { dataDir: string; onEvent(event: Ag
     if (approvals.get(itemId) !== pending) return;
     clearTimeout(pending.timer); approvals.delete(itemId);
     const item = store.item(itemId);
-    if (item) store.updateItem(itemId, item.text, status, status === 'expired' ? {...item.data, expiredReason:'timeout'} : reason ? {...item.data, expiredReason:reason} : item.data);
-    if (status === 'expired') store.appendItem(pending.chatId, 'notice', 'An approval request timed out before you answered, so the agent was told it was not approved. Use Ask again to have it re-ask.', 'completed', {kind:'attention-expired', itemId});
+    const unattended = status === 'expired' ? pending.unattendedMinutes : undefined;
+    if (item) store.updateItem(itemId, item.text, status, status === 'expired' ? {...item.data, expiredReason: unattended ? 'unattended-timeout' : 'timeout'} : reason ? {...item.data, expiredReason:reason} : item.data);
+    if (status === 'expired') store.appendItem(pending.chatId, 'notice', unattended ? approvalExpiredReason(unattended) : 'An approval request timed out before you answered, so the agent was told it was not approved. Use Ask again to have it re-ask.', 'completed', {kind:'attention-expired', itemId, ...(unattended ? {unattended:true} : {})});
     const toolItemId = typeof item?.data?.toolItemId === 'string' ? item.data.toolItemId : undefined, tool = toolItemId ? store.item(toolItemId) : undefined;
     if (tool?.data?.awaitingApproval === itemId) { const {awaitingApproval: _cleared, ...rest} = tool.data; store.updateItem(tool.id, tool.text, tool.status, {...rest, ...(status === 'declined' ? {executionDenied:true} : status === 'expired' ? {executionDenied:true, deniedReason:'timeout'} : {})}); }
-    timeline(pending.chatId); state(); pending.resolve(decision);
+    timeline(pending.chatId); state();
+    if (unattended) domainHooks.unattendedExpired({chatId: pending.chatId, itemId, minutes: unattended});
+    pending.resolve(decision);
     domainHooks.attention({chatId: pending.chatId, itemId, state: 'settled'});
+    if (unattended) { const active = runs.get(pending.chatId); if (active) void interruptRun(pending.chatId, active).catch(() => undefined); }
   }
   /** #844: an MCP app's own tool call. The chat's access level and the Project tool rules decide; a change in an asking
    *  mode waits on the same approval card the agent's MCP calls get. Never tied to a run: the app can ask after the turn. */
@@ -516,15 +547,18 @@ export function createAgentService(options: { dataDir: string; onEvent(event: Ag
     if (disposed || closing || !chat || chat.archived) return {allowed: false, reason: 'This chat is no longer available.'};
     const params = {server: request.server, tool: request.tool, arguments: request.arguments, reason: `The app from ${request.server} / ${request.app} wants to run this.`};
     const policy = domainHooks.toolPolicy(chat, 'item/mcpToolCall/requestApproval', params);
-    const decision = appCallDecision({mode: providerAccessPolicy(chat).permissionMode, readOnly: request.readOnly, policy: policy?.effect ?? null});
+    let decision = appCallDecision({mode: providerAccessPolicy(chat).permissionMode, readOnly: request.readOnly, policy: policy?.effect ?? null});
+    // A run started by outside text may only use an app's read-only tools without a person: every other call is a card, in any access mode.
+    const outsideText = !request.readOnly && decision === 'allow' && domainHooks.unattended(chatId)?.outsideText === true;
+    if (outsideText) decision = 'ask';
     if (decision === 'refuse') return {allowed: false, reason: policy?.effect === 'deny' ? policy.message : 'This chat is read-only, so the app cannot run a tool that changes things. Change the chat’s access to let it.'};
     if (decision === 'allow') return {allowed: true};
-    const expiresAt = attentionDeadline(Date.now(), await mutedUntilMs());
-    const item = store.appendItem(chatId, 'approval', detail(request.tool), 'pending', {...approvalData('item/mcpToolCall/requestApproval', params), expiresAt: new Date(expiresAt).toISOString()});
+    const {expiresAt, unattendedMinutes} = attentionWindow(chatId, await mutedUntilMs());
+    const item = store.appendItem(chatId, 'approval', detail(request.tool), 'pending', {...approvalData('item/mcpToolCall/requestApproval', params), ...(outsideText ? {reason: taintReason({kind: 'unverified', label: 'change something through an app'}), outsideText: true} : {}), expiresAt: new Date(expiresAt).toISOString(), ...(unattendedMinutes ? {unattendedMinutes} : {})});
     timeline(chatId);
     const answer = await new Promise<ApprovalDecision>(resolve => {
       let pending!: PendingApproval;
-      pending = {chatId, createdAt: item.createdAt, expiresAt, resolve, timer: undefined as never};
+      pending = {chatId, createdAt: item.createdAt, expiresAt, resolve, timer: undefined as never, ...(unattendedMinutes ? {unattendedMinutes} : {})};
       armExpiry(item.id, pending, () => approvals.get(item.id) === pending, () => finishApproval(item.id, pending, 'decline', 'expired'));
       approvals.set(item.id, pending); wakeForAttention(chatId); state();
     });
@@ -535,11 +569,14 @@ export function createAgentService(options: { dataDir: string; onEvent(event: Ag
     clearTimeout(pending.timer); questions.delete(itemId);
     if (questionsByProviderKey.get(pending.providerKey) === itemId) questionsByProviderKey.delete(pending.providerKey);
     const item = store.item(itemId);
-    if (item) store.updateItem(itemId, item.text, status, {...item.data, ...(receiptAnswers ? {answers:receiptAnswers} : {}), ...(status === 'expired' ? {expiredReason:'timeout'} : reason ? {expiredReason:reason} : {})});
-    if (status === 'expired') store.appendItem(pending.chatId, 'notice', 'A question timed out before you answered, so the agent was told it was cancelled. Use Ask again to have it re-ask.', 'completed', {kind:'attention-expired', itemId});
+    const unattended = status === 'expired' ? pending.unattendedMinutes : undefined;
+    if (item) store.updateItem(itemId, item.text, status, {...item.data, ...(receiptAnswers ? {answers:receiptAnswers} : {}), ...(status === 'expired' ? {expiredReason: unattended ? 'unattended-timeout' : 'timeout'} : reason ? {expiredReason:reason} : {})});
+    if (status === 'expired') store.appendItem(pending.chatId, 'notice', unattended ? approvalExpiredReason(unattended) : 'A question timed out before you answered, so the agent was told it was cancelled. Use Ask again to have it re-ask.', 'completed', {kind:'attention-expired', itemId, ...(unattended ? {unattended:true} : {})});
     timeline(pending.chatId); state();
+    if (unattended) domainHooks.unattendedExpired({chatId: pending.chatId, itemId, minutes: unattended});
     pending.resolve(answers); pending.waiters.splice(0).forEach(resolve => resolve(answers));
     domainHooks.attention({chatId: pending.chatId, itemId, state: 'settled'});
+    if (unattended) { const active = runs.get(pending.chatId); if (active) void interruptRun(pending.chatId, active).catch(() => undefined); }
   }
   // ── ask_user: non-blocking questions ─────────────────────────────────────
   /** Posts the question card and answers the tool at once with the default. Never waits, in any access mode. */
@@ -917,7 +954,7 @@ export function createAgentService(options: { dataDir: string; onEvent(event: Ag
       attemptActivity = true;
       if (kind === 'assistant') { producedAssistant = true; assistantText += delta; lastAssistantText = lastWasTool || segment?.kind !== 'assistant' ? delta : lastAssistantText + delta; lastWasTool = false; }
       if (segment && segment.kind !== kind) seal();
-      if (!segment) segment = store.appendItem(chatId, kind, '', 'running');
+      if (!segment) segment = store.appendItem(chatId, kind, '', 'running', options.memoryAccess && kind === 'assistant' ? {runId: accepted.runId} : undefined);
       // Rewriting the whole growing text on every delta made a long reply O(n²) in SQLite writes; the text is
       // written when the next timeline patch goes out (≤33 ms later) and when the segment is sealed.
       segment = {...segment, text: segment.text + delta}; segmentDirty = true; scheduleTimeline(chatId);
@@ -927,7 +964,7 @@ export function createAgentService(options: { dataDir: string; onEvent(event: Ag
     segmentFlushes.set(chatId, flushSegment);
     const seal = () => { if (segment) store.updateItem(segment.id, segment.text, 'completed'); segment = undefined; segmentDirty = false; };
     run.seal = seal;
-    let remoteTools: {close(): void} | undefined, remoteDropped = false;
+    let remoteTools: {close(): void} | undefined, remoteDropped = false, connected: ConnectedSession | undefined;
     run.promise = (async () => {
       try {
         const persistIdentity = (threadId: string, turnId?: string, driver?: string) => {
@@ -943,6 +980,8 @@ export function createAgentService(options: { dataDir: string; onEvent(event: Ag
         const hooked = domainHooks.hasRunHooks();
         const contributed = hooked ? await domainHooks.contributePrompt({chat, ...(folder ? {folder} : {}), ...(project ? {project} : {}), prompt}) : {text:'', sources:[] as string[], blocks:[] as ContextBlock[]};
         let runOptions = withAskUser(chat.id, hooked ? await domainHooks.resolveRunOptions(chat) : {});
+        // No host tool tokens, project secrets or relay configuration in hosted turns.
+        if (options.memoryAccess) runOptions = { ...runOptions, configOverrides: undefined };
         if(chat.assistant){
           const identity='Your display name is '+JSON.stringify(chat.title)+'. You are a persistent assistant. Do not claim to be monitoring an app unless a connected source and an active routine confirm it.';
           const role=chat.assistantInstructions?'Standing user instructions (subject to existing permissions):\n'+chat.assistantInstructions:'';
@@ -998,11 +1037,17 @@ export function createAgentService(options: { dataDir: string; onEvent(event: Ag
         const runModel = modelKey(chat.providerId ?? '', chat.model), engineWindow = reportedWindowFor(store.contextTelemetry(chatId), runModel);
         const userContextWindow = domainHooks.contextWindowOverride(selectedProvider.id, chat.model);
         const contextWindow = effectiveContextWindow(withUserWindow(selectedProvider.models.find(entry => entry.id === chat.model), userContextWindow), engineWindow, store.contextTelemetry(chatId).usedTokens).tokens;
+        // Hosted only: ask the server, once per run, for this person's connected services. It decides who that is; no answer, or an error, is no services.
+        if (options.memoryAccess && options.connectedServices && !run.stopped) {
+          connected = await options.connectedServices({chatId, requestId, scheduled: isScheduledRequest(requestId)}).catch(() => undefined);
+          if (run.stopped) { connected?.close(); connected = undefined; }
+        }
+        const givenServices = connected ? forProvider(connected) : undefined;
         let continuationPrompt: string | undefined;
         const attempt = () => {
           producedAssistant = false; attemptActivity = false; lastWasTool = false; assistantText = ''; lastAssistantText = '';
           return run.stopped ? Promise.resolve(stoppedBeforeDispatch) : provider.run({ chat: {...(continuationPrompt ? store.chat(chatId)! : chat),providerTurnId:undefined,recovery:undefined}, cwd, ...(run.remote ? {remote: run.remote.run} : {}), prompt: continuationPrompt ?? contextualPrompt,
-          contextWindow,
+          contextWindow, ...(givenServices ? {connectedServices: givenServices} : {}),
           ...(images.length ? {images} : {}), ...(effort ?? runOptions.reasoningEffort ? {reasoningEffort: effort ?? runOptions.reasoningEffort} : {}), ...(fastChoice(chatId) ? {fast: true} : {}), onFastDecision: decision => noteFastDecision(chatId, decision), ...(requestsConnectors(prompt) || pluginReloads.wantsConnectors(chatId) ? {connectorsRequested: true, connectorNames: [...requestedConnectorNames(prompt), ...pluginReloads.connectorNames(chatId)]} : {}),
           ...(runOptions.configOverrides ? {configOverrides: runOptions.configOverrides as Record<string, string | number | boolean | string[]>} : {}), ...(runOptions.developerInstructions ? {developerInstructions: runOptions.developerInstructions} : {}),
           ...(!continuationPrompt && claudeCommand ? {claudeCommand} : {}),
@@ -1219,12 +1264,12 @@ export function createAgentService(options: { dataDir: string; onEvent(event: Ag
                 if (existing.waiters.length >= 8) throw new Error('Too many duplicate provider question requests.');
                 return await new Promise<Record<string, unknown>>(resolve => existing.waiters.push(answers => resolve(answers ? { answers } : CANCELLED_REQUEST)));
               }
-              const expiresAt = attentionDeadline(Date.now(), await mutedUntilMs());
-              const item = store.appendItem(chatId, 'question', 'The provider needs your input.', 'pending', { method, questions: parsed, expiresAt: new Date(expiresAt).toISOString() } satisfies PendingQuestionData);
+              const {expiresAt, unattendedMinutes} = attentionWindow(chatId, await mutedUntilMs());
+              const item = store.appendItem(chatId, 'question', 'The provider needs your input.', 'pending', { method, questions: parsed, expiresAt: new Date(expiresAt).toISOString(), ...(unattendedMinutes ? {unattendedMinutes} : {}) } satisfies PendingQuestionData);
               timeline(chatId);
               return await new Promise<Record<string, unknown>>(resolve => {
                 let pending!: PendingQuestionRequest;
-                pending = { chatId, createdAt:item.createdAt, expiresAt, providerKey, itemId: item.id, questions: parsed, resolve: answers => resolve(answers ? { answers } : CANCELLED_REQUEST), waiters: [], timer: undefined as never };
+                pending = { chatId, createdAt:item.createdAt, expiresAt, ...(unattendedMinutes ? {unattendedMinutes} : {}), providerKey, itemId: item.id, questions: parsed, resolve: answers => resolve(answers ? { answers } : CANCELLED_REQUEST), waiters: [], timer: undefined as never };
                 armExpiry(item.id, pending, () => questions.get(item.id) === pending, () => finishQuestion(item.id, pending, null, 'expired'));
                 questions.set(item.id, pending); questionsByProviderKey.set(providerKey, item.id); wakeForAttention(chatId); state(); domainHooks.attention({chatId, itemId: item.id, state: 'pending'});
               });
@@ -1234,14 +1279,14 @@ export function createAgentService(options: { dataDir: string; onEvent(event: Ag
               const policy = elicitationPolicy(access.permissionMode, server);
               if (policy !== 'ask') return elicitationResult(policy === 'accept');
               const text = elicitationText(params);
-              const expiresAt = attentionDeadline(Date.now(), await mutedUntilMs());
+              const {expiresAt, unattendedMinutes} = attentionWindow(chatId, await mutedUntilMs());
               domainHooks.providerEvent({ chat, method: APPROVAL_SHOWN_EVENT, params: {} });
-              const item = store.appendItem(chatId, 'approval', `${server || 'Computer use'} asks: ${text}`, 'pending', { method, kind: 'mcp', elicitation: true, reason: text, expiresAt: new Date(expiresAt).toISOString(), ...(server ? { server } : {}) });
+              const item = store.appendItem(chatId, 'approval', `${server || 'Computer use'} asks: ${text}`, 'pending', { method, kind: 'mcp', elicitation: true, reason: text, expiresAt: new Date(expiresAt).toISOString(), ...(unattendedMinutes ? {unattendedMinutes} : {}), ...(server ? { server } : {}) });
               const approvalId = item.id;
               timeline(chatId);
               const decision = await new Promise<ApprovalDecision>(resolve => {
                 let pending!: PendingApproval;
-                pending = { chatId, createdAt: item.createdAt, expiresAt, resolve, timer: undefined as never };
+                pending = { chatId, createdAt: item.createdAt, expiresAt, resolve, timer: undefined as never, ...(unattendedMinutes ? {unattendedMinutes} : {}) };
                 armExpiry(approvalId, pending, () => approvals.get(approvalId) === pending, () => finishApproval(approvalId, pending, 'decline', 'expired'));
                 approvals.set(approvalId, pending); wakeForAttention(chatId); state(); domainHooks.attention({chatId, itemId: approvalId, state: 'pending'});
               });
@@ -1253,6 +1298,10 @@ export function createAgentService(options: { dataDir: string; onEvent(event: Ag
             const threat = method === 'item/commandExecution/requestApproval' ? await guardUserProcesses(params.command) : null;
             // G13: the agent's own tool rules. Deny refuses with a visible notice; allow answers the card (never for a stop-the-user's-process request); ask shows it even in full access.
             const toolPolicy = (() => { const chat = store.chat(chatId); return chat ? domainHooks.toolPolicy(chat, method, params) : null; })();
+            // Outside-text rule: a run started by a message, webhook or repository event may read freely, but a call that would send, spend,
+            // delete or read a credential needs a person for that specific call, in every access mode, whatever the tool rules or Auto say.
+            const taint = domainHooks.unattended(chatId)?.outsideText
+              ? taintRisk(method, params, (typeof params.itemId === 'string' && toolIds.has(params.itemId) ? store.item(toolIds.get(params.itemId)!)?.data?.changes : undefined) ?? params.changes, run.remote?.run.root ?? run.cwd) : null;
             if (toolPolicy?.effect === 'deny') {
               // #580: the refused tool's row must not read "Ran …" when the provider closes it.
               const refused = typeof params.itemId === 'string' ? toolIds.get(params.itemId) : undefined, row = refused ? store.item(refused) : undefined;
@@ -1261,12 +1310,12 @@ export function createAgentService(options: { dataDir: string; onEvent(event: Ag
               timeline(chatId);
               return {decision: 'decline'};
             }
-            if (toolPolicy?.effect === 'allow' && !threat) return {decision: 'accept'};
+            if (toolPolicy?.effect === 'allow' && !threat && !taint) return {decision: 'accept'};
             // options.policyOnly (set by the adapter, never read from the provider's params): an adapter that runs its own tools (HTTP routes) only wants the rules, the guard and a card for a threat or an ask; workspace edits inside the folder do not need a card.
-            if ((access.permissionMode === 'full' || options?.policyOnly === true) && !threat && toolPolicy?.effect !== 'ask') return {decision: 'accept'};
+            if ((access.permissionMode === 'full' || options?.policyOnly === true) && !threat && !taint && toolPolicy?.effect !== 'ask') return {decision: 'accept'};
             const change = typeof params.itemId === 'string' && toolIds.has(params.itemId) ? store.item(toolIds.get(params.itemId)!)?.data?.changes : params.changes;
             // #841: Auto settles a routine request (a read, an edit inside the folder, a safe or allowlisted command) and says so on its row.
-            if (autoOn && !threat && toolPolicy?.effect !== 'ask') {
+            if (autoOn && !threat && !taint && toolPolicy?.effect !== 'ask') {
               const settled = autoApprove(method, params, change ?? params.changes, {cwd: run.remote?.run.root ?? run.cwd, allowlist: autoAllowlist(), sandboxed: autoSandboxed});
               if (settled) {
                 const rowId = typeof params.itemId === 'string' ? toolIds.get(params.itemId) : undefined, row = rowId ? store.item(rowId) : undefined;
@@ -1275,11 +1324,11 @@ export function createAgentService(options: { dataDir: string; onEvent(event: Ag
                 return {decision: 'accept'};
               }
             }
-            const data: ApprovalData = {...approvalData(method, params, change), ...(threat ? {reason: threat.message, protectsUserProcess: true} : {})};
+            const data: ApprovalData = {...approvalData(method, params, change), ...(taint ? {reason: taintReason(taint), outsideText: true, riskKind: taint.kind} : {}), ...(threat ? {reason: threat.message, protectsUserProcess: true} : {})};
             const toolItemId = typeof params.itemId === 'string' ? toolIds.get(params.itemId) : undefined;
-            const expiresAt = attentionDeadline(Date.now(), await mutedUntilMs());
+            const {expiresAt, unattendedMinutes} = attentionWindow(chatId, await mutedUntilMs());
             domainHooks.providerEvent({chat, method: APPROVAL_SHOWN_EVENT, params: {}});
-            const item = store.appendItem(chatId, 'approval', detail(params.command ?? params.reason ?? params.changes ?? data.tool ?? data.kind), 'pending', {...data, expiresAt: new Date(expiresAt).toISOString(), ...(toolItemId ? {toolItemId} : {})});
+            const item = store.appendItem(chatId, 'approval', detail(params.command ?? params.reason ?? params.changes ?? data.tool ?? data.kind), 'pending', {...data, expiresAt: new Date(expiresAt).toISOString(), ...(unattendedMinutes ? {unattendedMinutes} : {}), ...(toolItemId ? {toolItemId} : {})});
             const approvalId = item.id;
             // F60: the tool row the provider already started is blocked on this card, not running. Flag it so the
             // row reads "Waiting for approval"; finishApproval (or the item's completion) clears the flag.
@@ -1288,12 +1337,12 @@ export function createAgentService(options: { dataDir: string; onEvent(event: Ag
             timeline(chatId);
             const decision = await new Promise<ApprovalDecision>(resolve => {
               let pending!: PendingApproval;
-              pending = {chatId, createdAt:item.createdAt, expiresAt, resolve, timer: undefined as never};
+              pending = {chatId, createdAt:item.createdAt, expiresAt, resolve, timer: undefined as never, ...(unattendedMinutes ? {unattendedMinutes} : {})};
               armExpiry(approvalId, pending, () => approvals.get(approvalId) === pending, () => finishApproval(approvalId, pending, 'decline', 'expired'));
               approvals.set(approvalId, pending); wakeForAttention(chatId); state(); domainHooks.attention({chatId, itemId: approvalId, state: 'pending'});
             });
             // Never let the provider remember a stop-the-user's-process approval for the rest of the session.
-            return {decision: threat && decision === 'acceptForSession' ? 'accept' : decision};
+            return {decision: (threat || taint) && decision === 'acceptForSession' ? 'accept' : decision};
           },
         });
         };
@@ -1338,7 +1387,7 @@ export function createAgentService(options: { dataDir: string; onEvent(event: Ag
           const final = result.finalMessage.trim();
           // Some providers repeat the pre-tool commentary as finalMessage; that is not a reply after the tool.
           if (final && (!producedAssistant || (final !== assistantText.trim() && final !== lastAssistantText.trim()))) {
-            store.appendItem(chatId, 'assistant', result.finalMessage, 'completed'); lastWasTool = false;
+            store.appendItem(chatId, 'assistant', result.finalMessage, 'completed', options.memoryAccess ? {runId: accepted.runId} : undefined); lastWasTool = false;
           }
           const current = store.chat(chatId);
           const background = provider.hasActiveWork?.(chatId) === true;
@@ -1454,7 +1503,7 @@ export function createAgentService(options: { dataDir: string; onEvent(event: Ag
         if (settled) store.settleRunningTools(chatId);
         runs.delete(chatId);
         // #147: the run's relay token and its host command end with the run.
-        remoteTools?.close(); run.remote?.dispose();
+        remoteTools?.close(); run.remote?.dispose(); connected?.close(); connected = undefined;
         // #426: a compaction asked for during the turn runs now (before any queued message is dispatched).
         const deferred = deferredCompactions.get(chatId);
         if (deferred && !disposed) { deferredCompactions.delete(chatId); void compactChat(chatId, {fresh: deferred.fresh, rowId: deferred.rowId}).catch(() => undefined); }
@@ -1924,8 +1973,22 @@ export function createAgentService(options: { dataDir: string; onEvent(event: Ag
       emit({type:'projectChanged',projectId:input.projectId,taskId:input.taskId});state();throw error;
     }
   }
+  function createProject(p: Record<string, unknown>, reservedId?: string) {
+    const name = text(p.name,'project name',256).trim();
+    if (!name) throw new Error('Name the Project.');
+    if (!Array.isArray(p.folderIds) || p.folderIds.length > 100) throw new Error('Invalid Project folders.');
+    const primary = p.primaryFolderId === undefined || p.primaryFolderId === null ? null : id(p.primaryFolderId);
+    const result = store.createProject(name, text(p.goal,'goal',32768), [...new Set(p.folderIds.map(id))], primary, reservedId);
+    state();
+    return result;
+  }
   async function invoke<K extends keyof Commands>(command: K, input: Commands[K]['input']): Promise<Commands[K]['output']> {
     if (disposed || closing) throw new Error('Agent runtime is stopping or closed.');
+    if (options.memoryAccess && /^(memory|hindsight)\./.test(command) && !/^memory\.config\.(set|get)$/.test(command)) {
+      const access = options.memoryAccess();
+      if (!access.account || access.engine === 'off') throw new Error('Memory is disabled.');
+      if (access.engine === 'local' && command.startsWith('hindsight.')) throw new Error('Local memory only.');
+    }
     const pending = dispatch(command, input);
     invocations.add(pending);
     try { const result = await pending as Commands[K]['output']; snapshots.flush(); return result; }
@@ -2426,9 +2489,14 @@ export function createAgentService(options: { dataDir: string; onEvent(event: Ag
       case 'approval.respond': { const approvalId = attentionTarget(id(p.id)); if (typeof p.approved !== 'boolean') throw new Error('Invalid approval decision.');
         if (p.decision !== undefined && !['accept','acceptForSession','decline'].includes(p.decision as string)) throw new Error('Invalid approval decision.');
         const decision: ApprovalDecision = !p.approved ? 'decline' : p.decision === 'acceptForSession' ? 'acceptForSession' : 'accept';
-        const pending = approvals.get(approvalId); if (!pending) throw new Error('This approval is no longer pending.');
+        const pending = approvals.get(approvalId);
+        if (!pending) {
+          const gone = store.item(approvalId);
+          if (gone?.status === 'expired' && gone.data?.expiredReason === 'unattended-timeout') throw new Error(lateApprovalMessage(Number(gone.data.unattendedMinutes) || 30));
+          throw new Error('This approval is no longer pending.');
+        }
         // Expiry is decided from the stored deadline, so a click that lands after it (or after a sleep) is never treated as consent.
-        if (Date.now() >= pending.expiresAt) { finishApproval(approvalId, pending, 'decline', 'expired'); if (decision === 'decline') return; throw new Error('This approval timed out before it was answered. Use Ask again.'); }
+        if (Date.now() >= pending.expiresAt) { finishApproval(approvalId, pending, 'decline', 'expired'); if (decision === 'decline') return; throw new Error(pending.unattendedMinutes ? lateApprovalMessage(pending.unattendedMinutes) : 'This approval timed out before it was answered. Use Ask again.'); }
         // A late yes is re-checked: the run must still be going and the step it was for must still be waiting.
         if (decision !== 'decline') { const stale = staleAttention(pending.chatId, approvalId); if (stale) { finishApproval(approvalId, pending, 'decline', 'interrupted', 'stale'); throw new Error(stale); } }
         finishApproval(approvalId, pending, decision, decision === 'decline' ? 'declined' : decision === 'acceptForSession' ? 'approved-session' : 'approved'); return; }
@@ -2516,7 +2584,7 @@ export function createAgentService(options: { dataDir: string; onEvent(event: Ag
         for (const question of pending.questions) receiptAnswers[question.id] = question.isSecret ? {answers: ['[redacted]']} : answers[question.id];
         finishQuestion(questionId, pending, {...answers}, 'answered', receiptAnswers); return;
       }
-      case 'project.create': { const name = text(p.name,'project name',256).trim(); if (!name) throw new Error('Name the Project.'); if (!Array.isArray(p.folderIds) || p.folderIds.length > 100) throw new Error('Invalid Project folders.'); const primary = p.primaryFolderId === undefined || p.primaryFolderId === null ? null : id(p.primaryFolderId); const result = store.createProject(name, text(p.goal,'goal',32768), [...new Set(p.folderIds.map(id))], primary); state(); return result; }
+      case 'project.create': return createProject(p);
       case 'project.tasks.list': { const projectId=id(p.projectId); if(!store.project(projectId)) throw new Error('Project not found.'); return projectTasks.listTasks(projectId); }
       case 'project.tasks.create': { const projectId=id(p.projectId); if(!store.project(projectId)) throw new Error('Project not found.'); if(!Array.isArray(p.dependencies)||p.dependencies.length>50) throw new Error('Invalid dependencies.'); return projectTasks.createTask({projectId,title:text(p.title,'task title',500),acceptance:text(p.acceptance,'acceptance criteria',4000),dependencies:[...new Set(p.dependencies.map(id))]}); }
       case 'project.tasks.start': return startProjectTask({projectId:id(p.projectId),id:id(p.id),revision:Number(p.revision),requestId:id(p.requestId),...(p.folderId===undefined?{}:{folderId:id(p.folderId)})});
@@ -2633,8 +2701,8 @@ export function createAgentService(options: { dataDir: string; onEvent(event: Ag
       case 'providers.acp.check': return acpAgents.check(id(p.id));
       case 'providers.check': return customProviders.check(id(p.id));
       case 'providers.reveal': { const key=id(p.id), source=key==='openai-direct'?'codex':key; const info=(await discoverLocalProviders()).find(row=>row.id===source); if(!info?.identity) throw new Error('This connection has no account label to reveal.'); return {identity:info.identity}; }
-      case 'memory.list': { const context = memoryContext(p.folderId); const objects = await listMemory(context.cwd); return new MemoryTombstones(options.dataDir).filter(objects.filter(object => isVisibleInScopes(object, context.scopes))); }
-      case 'memory.search': { const context = memoryContext(p.folderId); const q = text(p.query,'query',256); const limit = typeof p.limit==='number' && Number.isFinite(p.limit) ? Math.min(200,Math.max(1,Math.floor(p.limit))) : 50; return new MemoryTombstones(options.dataDir).filter(await searchMemory({query:q,limit,scopes:context.scopes},context.cwd)); }
+      case 'memory.list': { const context = memoryContext(p.folderId); const objects = await listMemory(context.cwd); return new MemoryTombstones(privateRoot()).filter(objects.filter(object => isVisibleInScopes(object, context.scopes))); }
+      case 'memory.search': { const context = memoryContext(p.folderId); const q = text(p.query,'query',256); const limit = typeof p.limit==='number' && Number.isFinite(p.limit) ? Math.min(200,Math.max(1,Math.floor(p.limit))) : 50; return new MemoryTombstones(privateRoot()).filter(await searchMemory({query:q,limit,scopes:context.scopes},context.cwd)); }
       case 'memory.add': { const context = memoryContext(p.folderId); const summary = redactSecrets(text(p.summary,'summary',8192)); const kind = typeof p.kind==='string' ? text(p.kind,'kind',64) : 'fact'; if (!Array.isArray(p.provenance) || p.provenance.length < 1 || p.provenance.length > 16) throw new Error('Supply between 1 and 16 provenance entries.'); const provenance = (p.provenance as unknown[]).map(v=>redactSecrets(text(v,'provenance item',256))); const scopes = requestedMemoryScopes(p.scopes, context.scopes); try { const result = await addMemory({summary,kind,provenance,scopes,explicitUserRequest:true},context.cwd); return result; } catch(e) { if(e instanceof Error && e.name === 'MemoryPolicyError') throw new Error(`Memory policy (${String((e as {policy?: unknown}).policy)}): ${e.message}`); throw e; } }
       case 'memory.inspect': { const context = memoryContext(p.folderId); try { const r = await inspectMemoryStore(context.cwd); return {available:true,objectCount:r.jsonl.objectCount,checks:r.checks}; } catch(e) { return {available:false,objectCount:0,checks:[],error:e instanceof Error?e.message:String(e)}; } }
       case 'hindsight.status': return hindsightClient().status(p.folderId === undefined ? 'personal' : id(p.folderId));
@@ -2709,7 +2777,7 @@ export function createAgentService(options: { dataDir: string; onEvent(event: Ag
   const offIdleEvents = provider.onIdleEvent?.((chatId, method, params) => { if (!disposed && !closing) nativeTurns.event(chatId, method, params); });
   const offQueueEvents = domainHooks.hooks.onProviderEvent(({chat, method}) => { if (method === 'thread/queue/changed' && !disposed) void nativeQueue.reconcile(chat.id); });
   const domains = createDomains({
-    dataDir: options.dataDir, store, db: () => store.database(), emit, emitSnapshot: state,
+    dataDir: options.dataDir, memoryAccess: options.memoryAccess, store, db: () => store.database(), emit, emitSnapshot: state,
     folderFor: folderId => folderFor(folderId), invoke, hooks: domainHooks.hooks,
     appToolApproval,
     modelCatalog: () => { const providers = provider.info(); return {providers, builtin: firstReadyModel(providers)}; },
@@ -2787,7 +2855,18 @@ export function createAgentService(options: { dataDir: string; onEvent(event: Ag
     if (disposed || closing) return Promise.resolve({state: input.state, handled: false, failures: []});
     return power.handle(input.state);
   }
-  return {invoke, power: powerEvent, dispose(): Promise<void> {
+  return {invoke, power: powerEvent,
+    // Server-only capability, never a caller-controlled ID on project.create.
+    async createReservedProject(reservedId: string, input: Record<string, unknown>) {
+      if (!options.memoryAccess || disposed || closing) throw new Error('Hosted project creation unavailable.');
+      return createProject(input, reservedId);
+    },
+    /** Hosted server only: records a proposal whose tickets the server already created (its goal, its decisions, the applied mark). Not a command. */
+    async settleProposal(input: Parameters<import('./domains/types.ts').ProposalSettler>[0]) {
+      if (!options.memoryAccess || disposed || closing) throw new Error('Hosted projects unavailable.');
+      return domainHooks.hooks.settleProposal!(input);
+    },
+    dispose(): Promise<void> {
     if (disposal) return disposal;
     closing = true;
     if (snoozeTimer) clearTimeout(snoozeTimer);

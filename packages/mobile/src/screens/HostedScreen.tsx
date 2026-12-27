@@ -1,6 +1,6 @@
 import {ReviewScope} from '../components/ReviewScope';
 import {useEffect,useRef,useState} from 'react';
-import {ActivityIndicator,AppState,FlatList,KeyboardAvoidingView,Platform,Pressable,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
+import {ActivityIndicator,AppState,FlatList,Pressable,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
 import {Button} from '../components/Button';
 import {useAdaptiveFrame} from '../adaptiveFrame';
 import {MusterMark} from '../components/MusterMark';
@@ -14,12 +14,14 @@ import {AGENT_AVATARS} from '../../../agent-app/src/shared/agent-avatars';
 import {ModelChooser, type ModelChoice} from '../components/ModelChooser';
 import {hostedWorkspaceOrigin,loadHostedWorkspace,saveHostedWorkspace} from '../hosted-workspace';
 import * as client from '../hostedClient';
+import {modelControlsAllowed,personalAgentsAllowed,usePolicy} from '../teamPolicy';
 import {radius,space,themed,type,useTheme} from '../theme';
+import {KeyboardFit} from '../components/KeyboardFit';
 
 type Message={id:string;kind:string;text:string};
 type Thread={revision:number;items:Message[]};
 
-export function HostedScreen({initialAssistantId}: {initialAssistantId?: string} = {}){
+export function HostedScreen({initialAssistantId,onOpenWorkspaces}: {initialAssistantId?: string;onOpenWorkspaces?():void} = {}){
   const s=useStyles(),c=useTheme();
   const pane=useAdaptiveFrame();
   const drafts=useRef(new Map<string,string>());
@@ -35,6 +37,8 @@ export function HostedScreen({initialAssistantId}: {initialAssistantId?: string}
   const [busy,setBusy]=useState(false),[error,setError]=useState('');
   const [refresh,setRefresh]=useState(0);
   const [offline,setOffline]=useState(false);
+  const policy=usePolicy(signed,refresh);
+  const agentsOn=personalAgentsAllowed(policy),modelsOn=modelControlsAllowed(policy);
   const openedInitial=useRef(false);
   useEffect(()=>{
     openedInitial.current=false;
@@ -43,13 +47,19 @@ export function HostedScreen({initialAssistantId}: {initialAssistantId?: string}
     if(target){openedInitial.current=true;if(target.id!==person.id)select(target);}
     else select(null);
   },[initialAssistantId]);
+  function clearAccount(){
+    drafts.current.clear();openedInitial.current=false;
+    setSigned(false);setUser('');setPassword('');setPeople([]);setPerson(null);
+    setDraft('');setName('');setThread(null);setConnectionsOpen(false);
+    setMonitoring(null);setModelChoices([]);setAvatarPickerOpen(false);
+  }
   function handleAccessFailure(failure:unknown){
     const status=(failure as {status?:number}|null)?.status;
     if(!signed||(status!==401&&status!==403))return false;
     setOffline(false);
     setThread(null);setPerson(null);setDraft('');setName('');
     if(status===401){
-      drafts.current.clear();setSigned(false);setPeople([]);
+      clearAccount();
       setError('Your server session expired. Sign in again.');
     }else{
       if(person)drafts.current.delete(person.id);
@@ -68,7 +78,7 @@ export function HostedScreen({initialAssistantId}: {initialAssistantId?: string}
     return ()=>{active=false;};
   },[]);
   useEffect(()=>{
-    if(!signed)return;
+    if(!signed||!agentsOn)return;
     let revision:number|undefined;
     let active=true,loading=false,timer:ReturnType<typeof setTimeout>;
     async function update(){
@@ -96,10 +106,10 @@ export function HostedScreen({initialAssistantId}: {initialAssistantId?: string}
     void update();
     const sub=AppState.addEventListener('change',state=>{if(state==='active')void update();});
     return ()=>{active=false;sub.remove();clearTimeout(timer);};
-  },[signed,person,refresh,initialAssistantId]);
-  useEffect(()=>{if(!person||typeof client.hostedModels!=='function')return;let live=true;void client.hostedModels().then(providers=>{if(!live)return;setModelChoices(providers.flatMap(provider=>provider.models.map(model=>({providerId:provider.id,providerName:provider.name,modelId:model.id,modelName:model.name}))));}).catch(()=>{if(live)setError('Models are unavailable. Try again later.');});return()=>{live=false;};},[person?.id]);
+  },[signed,agentsOn,person,refresh,initialAssistantId]);
+  useEffect(()=>{if(!signed||!agentsOn||!person||!modelsOn||typeof client.hostedModels!=='function')return;let live=true;void client.hostedModels().then(providers=>{if(!live)return;setModelChoices(providers.flatMap(provider=>provider.models.map(model=>({providerId:provider.id,providerName:provider.name,modelId:model.id,modelName:model.name}))));}).catch(()=>{if(live)setError('Models are unavailable. Try again later.');});return()=>{live=false;};},[signed,agentsOn,person?.id,modelsOn]);
   useEffect(()=>{
-    if(!person||!connectionsOpen)return;
+    if(!signed||!agentsOn||!person||!connectionsOpen)return;
     const id=person.id;
     let live=true,timer:ReturnType<typeof setTimeout>;
     async function update(){
@@ -111,7 +121,7 @@ export function HostedScreen({initialAssistantId}: {initialAssistantId?: string}
     }
     void update();
     return ()=>{live=false;clearTimeout(timer);};
-  },[person?.id,connectionsOpen,refresh]);
+  },[signed,agentsOn,person?.id,connectionsOpen,refresh]);
   async function run(action:()=>Promise<void>,failure:string){
     if(pending.current)return;
     pending.current=true;setBusy(true);setError('');
@@ -130,7 +140,7 @@ export function HostedScreen({initialAssistantId}: {initialAssistantId?: string}
     </View>:null}
   </>;
   if(signed===null)return <ActivityIndicator style={s.page}/>;
-  if(person)return <ReviewScope key={person.id} chatId={person.id}><ChatEdges onTools={()=>setConnectionsOpen(true)}><View ref={pane.ref} onLayout={pane.onLayout} testID="hosted-frame" style={[s.frame,{
+  if(signed&&person&&agentsOn)return <ReviewScope key={person.id} chatId={person.id}><ChatEdges onTools={()=>setConnectionsOpen(true)}><View ref={pane.ref} onLayout={pane.onLayout} testID="hosted-frame" style={[s.frame,{
     paddingLeft:Math.max(pane.safe.left,pane.inset),paddingRight:Math.max(pane.safe.right,-pane.inset),
   }]}>
     {pane.rail>0?<ScrollView testID="hosted-rail" style={[s.rail,{width:pane.rail-pane.safe.left,marginRight:pane.gap}]}>
@@ -140,12 +150,12 @@ export function HostedScreen({initialAssistantId}: {initialAssistantId?: string}
         <AgentAvatar name={p.title} avatar={p.assistantAvatar} size={28}/><Text numberOfLines={1} style={s.name}>{p.title}</Text>
       </Pressable>)}
     </ScrollView>:null}
-    <KeyboardAvoidingView key="thread" style={s.thread} behavior={Platform.OS==='ios'?'padding':undefined} keyboardVerticalOffset={pane.frame.y}>
+    <KeyboardFit key="thread" style={s.thread} offset={pane.frame.y}>
     <View style={pane.top?{height:pane.top,marginBottom:pane.gap}:s.page}>
     <View style={s.row}>
       <Button label="All agents" disabled={busy} small kind="plain" onPress={()=>select(null)}/>
       <Pressable accessibilityRole="button" accessibilityLabel={`Open ${person.title} profile`} onPress={()=>setConnectionsOpen(true)}><AgentAvatar name={person.title} avatar={person.assistantAvatar} size={32}/></Pressable><Text numberOfLines={1} style={s.name}>{person.title}</Text>
-      {modelChoices.length?<ModelChooser choices={modelChoices} selectedProviderId={person.providerId} selectedModelId={person.model} disabled={busy} onSelect={async choice=>{try{const updated=await client.selectHostedModel(person.id,choice.providerId,choice.modelId);setPeople(current=>current.map(entry=>entry.id===updated.id?updated:entry));setPerson(updated);}catch{setError('Could not switch model. Try again.');}}}/>:null}
+      {modelsOn&&modelChoices.length?<ModelChooser choices={modelChoices} selectedProviderId={person.providerId} selectedModelId={person.model} disabled={busy} onSelect={async choice=>{try{const updated=await client.selectHostedModel(person.id,choice.providerId,choice.modelId);setPeople(current=>current.map(entry=>entry.id===updated.id?updated:entry));setPerson(updated);}catch{setError('Could not switch model. Try again.');}}}/>:null}
     </View>
     <WorkspaceDrawer side="right" open={connectionsOpen} onClose={()=>setConnectionsOpen(false)}>
       <View style={s.drawerHead}>
@@ -166,7 +176,7 @@ export function HostedScreen({initialAssistantId}: {initialAssistantId?: string}
             <View style={s.drawerCopy}>
               <Text style={s.sourceName}>{row.label}{row.account?' · '+row.account:''}</Text>
               <Text style={s.sourceState}>{row.account?
-                ({connected:'Connected',stale:'Last seen over 5 minutes ago',error:'Check connection',disconnected:'Disconnected'})[row.state]+(row.queueDepth?' · '+row.queueDepth+' queued':'')
+                ({connected:'Connected',stale:'Last seen over 5 minutes ago',error:'Check connection',disconnected:'Disconnected',revoked:'Revoked'})[row.state]+(row.queueDepth?' · '+row.queueDepth+' queued':'')
                 :row.detail}</Text>
             </View>
           </View>)}
@@ -190,12 +200,12 @@ export function HostedScreen({initialAssistantId}: {initialAssistantId?: string}
         {busy?<ActivityIndicator color={c.background}/>:<Icon name="up" size={22} color={c.background}/>}
       </Pressable>
     </View>
-  </KeyboardAvoidingView></View></ChatEdges></ReviewScope>;
+  </KeyboardFit></View></ChatEdges></ReviewScope>;
   return <ScrollView style={s.page} keyboardShouldPersistTaps="handled" contentContainerStyle={s.content}>
     <MusterMark size={36}/>
     <Text style={s.title}>{signed?'Agents':'Sign in to your server'}</Text>
     {warning}
-    {!signed?<><Text style={s.hint}>Use the same HTTPS address and account you use on the web.</Text>
+    {!signed?<><Text style={s.hint}>Use the same address and account you use on the web.</Text>
       <TextInput accessibilityLabel="Server address" placeholder="https://muster.example.com" keyboardType="url" autoCapitalize="none" autoCorrect={false} style={s.field} placeholderTextColor={c.muted} value={url} onChangeText={setUrl}/>
       <TextInput accessibilityLabel="Username" placeholder="Username" autoComplete="username" autoCapitalize="none" autoCorrect={false} style={s.field} placeholderTextColor={c.muted} value={user} onChangeText={setUser}/>
       <TextInput accessibilityLabel="Password" placeholder="Password" autoComplete="current-password" secureTextEntry style={s.field} placeholderTextColor={c.muted} value={password} onChangeText={setPassword}/>
@@ -206,17 +216,19 @@ export function HostedScreen({initialAssistantId}: {initialAssistantId?: string}
       },'Sign-in failed. Check your address and account.')}/>
     </>:<>
       <Text style={s.hint}>{url}</Text>
-      {people.map(p=><Pressable accessibilityRole="button" key={p.id} style={s.person} disabled={busy} onPress={()=>select(p)}>
+      {onOpenWorkspaces?<Button label="Team workspaces" kind="secondary" onPress={onOpenWorkspaces}/>:null}
+      {!policy.loaded?<ActivityIndicator/>:!agentsOn?<Text style={s.hint}>Personal agents are turned off for your team. Your team workspaces are below.</Text>:null}
+      {agentsOn&&people.map(p=><Pressable accessibilityRole="button" key={p.id} style={s.person} disabled={busy} onPress={()=>select(p)}>
         <AgentAvatar name={p.title} avatar={p.assistantAvatar} size={44}/>
         <Text style={s.name} numberOfLines={1}>{p.title}</Text>
         {p.status==='running'?<ActivityIndicator/>:null}
       </Pressable>)}
-      <TextInput accessibilityLabel="New agent name" placeholder="Name a new agent" maxLength={48} style={s.field} placeholderTextColor={c.muted} value={name} onChangeText={setName}/>
+      {agentsOn?<><TextInput accessibilityLabel="New agent name" placeholder="Name a new agent" maxLength={48} style={s.field} placeholderTextColor={c.muted} value={name} onChangeText={setName}/>
       <Button label="Create agent" kind="primary" busy={busy} disabled={!name.trim()} onPress={()=>void run(async()=>{
         const created=await client.createAssistant(name.trim());setName('');select(created);
-      },'Could not create an agent. Check your server permissions.')}/>
+      },'Could not create an agent. Check your server permissions.')}/></>:null}
       <Button label="Sign out" kind="plain" disabled={busy} onPress={()=>void run(async()=>{
-        const revoked=await client.signOut();drafts.current.clear();setOffline(false);if(revoked===false)setError("Signed out here. Your server was unreachable. Revoke the token in server settings.");setPeople([]);setSigned(false);setUser('');setName('');
+        const revoked=await client.signOut();clearAccount();setOffline(false);if(revoked===false)setError("Signed out here. Your server was unreachable. Revoke the token in server settings.");
       },'Could not clear this session.')}/>
     </>}
   </ScrollView>;

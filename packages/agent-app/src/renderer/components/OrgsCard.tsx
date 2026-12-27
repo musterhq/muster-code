@@ -19,11 +19,14 @@ const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 export function OrgsCard(): React.ReactElement | null {
   const [list, setList] = useState<OrgsList | null>(null);
   const [error, setError] = useState('');
-  const load = useCallback(() => { invoke('orgs.list', {}).then(setList, c => setError(errorText(c))); }, []);
+  // A hosted member's role may not read orgs.* (the server answers 403 'forbidden'): a calm note, not the raw refusal.
+  const [forbidden, setForbidden] = useState(false);
+  const load = useCallback(() => { invoke('orgs.list', {}).then(setList, c => { if ((c as { code?: unknown } | null)?.code === 'forbidden') setForbidden(true); else setError(errorText(c)); }); }, []);
   useEffect(load, [load]);
   const set = (companyId: string, patch: { enabled?: boolean; sidebar?: OrgSidebarMode }) => {
     invoke('orgs.set', { companyId, ...patch }).then(setList, fail);
   };
+  if (forbidden && !list) return <section className="ws-orgs-card" aria-label="Organisations on this server"><h4>Organisations on this server</h4><p className="project-edit-hint">Not part of your role. Your administrators choose which organisations you work in.</p></section>;
   if (error && !list) return <p role="alert" className="settings-error">{error}</p>;
   if (!list?.connected) return null;
   return <section className="ws-orgs-card" aria-label="Organisations on this server">

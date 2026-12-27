@@ -37,7 +37,7 @@
 
 /* Changes: toolbar, commit box, sections. */
 .changes-tab .git-toolbar { display: flex; flex-wrap:wrap; align-items: center; gap: 6px; min-height: 30px; padding: 0 2px 0 0; }
-.git-toolbar-summary { flex: 1; min-width: 0; display: inline-flex; align-items: center; gap: 8px; justify-content: flex-end; color: var(--text-faint); font-size: var(--fs-12); white-space: nowrap; }
+.git-toolbar-summary { flex: 1 1 auto; min-width: 0; display: inline-flex; align-items: center; gap: 8px; justify-content: flex-end; color: var(--text-faint); font-size: var(--fs-12); white-space: nowrap; }
 .git-toolbar .icon-button { width: 24px; height: 24px; border-radius: var(--radius-6); }
 .git-commit-box { display: grid; gap: 6px; margin: 2px 0 6px; padding: 8px; border: 1px solid var(--hairline); border-radius: var(--radius-8); background: var(--bg-raised); }
 .git-commit-box textarea { width: 100%; box-sizing: border-box; resize: vertical; min-height: 44px; max-height: 150px; border: 1px solid var(--hairline); background: var(--bg); color: var(--text); border-radius: var(--radius-6); padding: 7px 8px; font: inherit; font-size: var(--fs-13); }

@@ -4,7 +4,7 @@ import React, { useEffect, useRef } from 'react';
 import type {FileEntry,ItemIcon,PluginEntry,SkillEntry} from '../../shared/protocol';
 import {mcpMark} from '../mcpIcons';
 import {MAX_ATTACHED_SKILL_BYTES} from '../../shared/protocol';
-import {previewLimit,rankSections,scoreItem,scoreQueryMatch} from './composerMenus';
+import {COMPOSER_COMMANDS,previewLimit,rankSections,scoreItem,scoreQueryMatch} from './composerMenus';
 import {fileVisual} from './fileVisual';
 import {PluginIcon} from './PluginIcon';
 import { plural } from '../../shared/wording.ts';
@@ -72,11 +72,24 @@ export function pluginRow(plugin: PluginEntry, score: number, run: () => void): 
 }
 
 /** `/`: usable skills, ranked in with the caller's own Commands rows (never plugins — those belong to @ and +). */
-export function buildSlashRows(query: string, skills: readonly SkillEntry[], onSkill: (skill: SkillEntry) => void, commandRows: MenuRow[]): MenuRow[] {
-  const picked = skills.filter(skillUsable).flatMap(skill => { const score = skillScore(skill, query); return score === null ? [] : [{ skill, row: skillRow(skill, score, () => onSkill(skill)) }]; }).slice(0, 30);
+export function buildSlashRows(query: string, skills: readonly SkillEntry[], onSkill: (skill: SkillEntry) => void, commandRows: MenuRow[],
+  native?: {commands?: readonly {name:string;description?:string}[]; insert(token:string):void}): MenuRow[] {
+  // The explicit /skill: namespace never resolves to a built-in or provider command.
+  const scoped=query.toLowerCase().startsWith('skill:');
+  if(scoped) {query=query.slice(6);commandRows=[];}
+  const seen=new Set<string>(COMPOSER_COMMANDS.map(command=>command.command));
+  const nativeRows: MenuRow[]=[];
+  if (!scoped && native) for(const command of native.commands??[]) {
+    const name=command.name.replace(/^\//,'');
+    if(!/^[\w.:-]{1,64}$/.test(name)||seen.has(name)||name.startsWith('skill:')||name==='clear')continue;
+    seen.add(name);
+    const score=scoreItem(name,command.description,query);
+    if(score!==null) nativeRows.push({key:`native:${name}`,section:'Provider',label:`/${name}`,description:command.description,icon:<Server size={14}/>,score,run:()=>native.insert(`/${name} `)});
+  }
+  const picked = skills.filter(skill=>skillUsable(skill)&&(!scoped||skill.claude!=='command')).flatMap(skill => { const score = skillScore(skill, query); return score === null ? [] : [{ skill, row: skillRow(skill, score, () => onSkill(skill)) }]; }).slice(0, 30);
   // #729: a Claude Code command is a command, so it lists with the built-in ones (after them) rather than under Skills.
   const rows = picked.filter(entry => entry.skill.claude !== 'command').map(entry => entry.row), claude = picked.filter(entry => entry.skill.claude === 'command').map(entry => entry.row);
-  return rankSections([{ title: 'Skills', rows }, { title: 'Commands', rows: [...commandRows, ...claude] }]).flatMap(section => section.rows.map(row => ({ ...row, section: section.title })));
+  return rankSections([{ title: 'Skills', rows }, { title: 'Commands', rows: [...commandRows, ...claude] }, {title:'Provider', rows:nativeRows}]).flatMap(section => section.rows.map(row => ({ ...row, section: section.title })));
 }
 
 /** `@`: files, folders and plugins (plus any caller-supplied extra sections, e.g. Recent chats or Tools). */

@@ -11,7 +11,7 @@ import {ImageFile} from './ImageFile';
 import type {ComputerPermissions} from '../../shared/domains/computer-protocol';
 import {handlePreviewEvent} from '../previews';
 import {clearDropPoint,inlineVisibility,floatSession,deviceSources,PIP_STACK_MAX,agentBrowserBinding,bindAgentBrowser,liveViewTabId,STACK_PEEK,STACK_WIDTH,dockedSessions,formatAge,frameFreshness,hostOf,mergeSources,orderPipSources,pipPhase,type PipPhase,raiseSession,recentComputerSources,screenshotName,sessionKey,sessionTabId,setMinimized,setSnapshot,sourceKey,stackAnchor,stackHeight,stackWidth,toolImageUrl,useComputerUi,wireComputerEvents,type Box,type Freshness,type PipSource} from '../computerUse';
-import {clampPipPosition,exceedsDragThreshold,type PipPoint,type PipRect,type PipSize} from '../pipLayout';
+import {PIP_MAX_WIDTH,PIP_MIN_WIDTH,clampPipPosition,clampPipWidth,clearPipPlacement,exceedsDragThreshold,loadPipPlacement,resizePipPlacement,savePipPlacement,type PipPoint,type PipRect,type PipSize} from '../pipLayout';
 import {AppGlyph} from './AppGlyph';
 import './pip.css';
 import {pipReserveFor} from '../pipReserve';
@@ -372,9 +372,17 @@ export function ComputerPip({paneVisible=true,onDocked}:{paneVisible?:boolean; o
   const now=clock;
   const shown=screen==='work'&&!!source;
   const perms=usePermissions(shown&&open.some(card=>card.target==='computer'));
-  const [position,setPosition]=useState<Placement>();
-  useLayoutEffect(()=>{setPosition(undefined);},[chatId]);
-  useLayoutEffect(()=>{if(!ui.floatingSession)setPosition(undefined);},[ui.floatingSession]);
+  // Where the user left the preview survives a reload of this window: it is read once here, put back as soon as a session is live, and forgotten when the preview goes back to the chat.
+  const [position,setPositionState]=useState<Placement|undefined>(()=>{const kept=loadPipPlacement();return kept?{...keepInWindow(kept,{width:kept.width,height:stackHeight(kept.width,1)}),width:clampPipWidth(kept.width,window.innerWidth)}:undefined;});
+  const restoring=useRef(!!position);
+  const setPosition=(next:Placement|undefined)=>{setPositionState(next);if(next)savePipPlacement(next);else clearPipPlacement();};
+  useLayoutEffect(()=>{if(restoring.current)return;setPosition(undefined);},[chatId]);
+  useLayoutEffect(()=>{if(restoring.current)return;if(!ui.floatingSession)setPosition(undefined);},[ui.floatingSession]);
+  useLayoutEffect(()=>{
+    if(!restoring.current||!source)return;
+    restoring.current=false;
+    if(!ui.floatingSession)floatSession(sessionKey(source));
+  },[source,ui.floatingSession]);
   const frozen=useRef(false),stack=useRef<HTMLDivElement>(null);
   // A blank launcher should not compete with a new live session. Never hide an open resource.
   const lastRun=useRef<string|null>(null);
@@ -424,6 +432,26 @@ export function ComputerPip({paneVisible=true,onDocked}:{paneVisible?:boolean; o
     if(source)floatSession(sessionKey(source));
     setPosition({...target,width});setAnchor({right:Math.max(0,window.innerWidth-target.x-width),top:target.y,width});
   });
+  const resize=useRef<{id:number;x:number;placement:Placement}|null>(null);
+  const resized=(placement:Placement,dx:number)=>resizePipPlacement(placement,dx,width=>stackHeight(width,open.length),windowRect());
+  // Keep live frames moving without rebuilding the transcript or writing preferences on every pointer event.
+  const paintResize=(next:Placement)=>{
+    const el=stack.current;if(!el)return;
+    el.style.width=next.width+'px';el.style.top=next.y+'px';
+    el.style.right=Math.max(0,window.innerWidth-next.x-next.width)+'px';
+    const cards=el.querySelector<HTMLElement>('.pip-cards');
+    if(cards)cards.style.height=stackHeight(next.width,open.length)+'px';
+  };
+  const endResize=(id:number,x?:number)=>{
+    const start=resize.current;if(!start||id!==start.id)return;
+    resize.current=null;frozen.current=false;
+    const next=x===undefined?start.placement:resized(start.placement,x-start.x);
+    paintResize(next);
+    if(x!==undefined)setPosition(next);
+  };
+  useLayoutEffect(()=>{
+    if(resize.current&&(!shown||ui.minimized||!position||!open.length))endResize(resize.current.id);
+  },[shown,ui.minimized,!!position,open.length]);
   const [busy,setBusy]=useState(false);
   if(!shown||!source)return null;
   const deviceSession=source.target==='device'?devices.find(session=>session.deviceId===source.deviceId):undefined;
@@ -453,6 +481,39 @@ export function ComputerPip({paneVisible=true,onDocked}:{paneVisible?:boolean; o
         ?<Tip label="Pause agent input"><button type="button" className="pip-control" aria-label="Pause agent input" disabled={busy} onClick={()=>void setOwner('user')}><Pause size={12} strokeWidth={2.2}/></button></Tip>
         :<Tip label="Resume agent input"><button type="button" className="pip-control is-user" aria-label="Resume agent input" disabled={busy} onClick={()=>void setOwner('agent')}><Play size={12} strokeWidth={2.2}/></button></Tip>)}
     </div>
+    {position&&<div className="pip-resize" role="slider" tabIndex={0} aria-label="Resize the live view"
+      title="Drag to resize · Double-click for default size · Option or Alt + arrows to move"
+      aria-description="Use arrow keys to resize. Hold Alt to move or Shift for a larger step. Home and End choose the minimum and maximum sizes."
+      aria-orientation="horizontal" aria-valuemin={PIP_MIN_WIDTH} aria-valuemax={PIP_MAX_WIDTH}
+      aria-valuenow={position.width} aria-valuetext={`${position.width} pixels wide`}
+      onDoubleClick={()=>setPosition(resized(position,STACK_WIDTH-position.width))}
+      onPointerDown={event=>{
+        if(event.button!==0||!event.isPrimary||resize.current)return;
+        event.preventDefault();event.stopPropagation();event.currentTarget.setPointerCapture(event.pointerId);
+        resize.current={id:event.pointerId,x:event.clientX,placement:position};frozen.current=true;
+      }}
+      onPointerMove={event=>{
+        const drag=resize.current;
+        if(drag&&drag.id===event.pointerId)paintResize(resized(drag.placement,event.clientX-drag.x));
+      }}
+      onPointerUp={event=>endResize(event.pointerId,event.clientX)}
+      onPointerCancel={event=>endResize(event.pointerId)}
+      onLostPointerCapture={event=>endResize(event.pointerId)}
+      onKeyDown={event=>{
+        if(resize.current)return;
+        const step=event.shiftKey?64:event.altKey?8:16;
+        const dx=event.key==='ArrowRight'?step:event.key==='ArrowLeft'?-step:0;
+        const dy=event.key==='ArrowDown'?step:event.key==='ArrowUp'?-step:0;
+        if(!dx&&!dy&&event.key!=='Home'&&event.key!=='End')return;
+        event.preventDefault();event.stopPropagation();
+        if(event.altKey&&(dx||dy)){
+          const at=keepInWindow({x:position.x+dx,y:position.y+dy},{width:position.width,height:stackHeight(position.width,open.length)});
+          setPosition({...at,width:position.width});
+        }else{
+          const delta=event.key==='Home'?PIP_MIN_WIDTH-position.width:event.key==='End'?PIP_MAX_WIDTH-position.width:dx-dy;
+          setPosition(resized(position,delta));
+        }
+      }}/>}
     <PermissionNotice perms={perms}/>
   </div>;
 }

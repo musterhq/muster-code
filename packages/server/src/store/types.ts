@@ -1,6 +1,6 @@
 /**
  * The server's own persistent state (accounts, sessions, invites, audit chain, connector registry).
- * Every method is async so a Postgres implementation can be dropped in later without touching callers;
+ * SQLite and PostgreSQL implement the same async contract;
  * the SQLite implementation (node:sqlite, the same engine the agent runtime uses) is the default.
  */
 export const ORG_ROLES = ['owner', 'admin', 'member', 'viewer'] as const;
@@ -22,6 +22,8 @@ export interface SessionRecord {
 export interface ApiTokenRecord {
   id: string; userId: string; name: string; tokenHash: string; prefix: string; createdAt: string;
   expiresAt: string | null; lastUsedAt: string | null; revokedAt: string | null;
+  /** 'phone': made by its owner typing the password on a phone, so it stands for that person. Null for every token a program uses. */
+  device?: 'phone' | null;
 }
 export interface InviteRecord {
   id: string; tokenHash: string; role: OrgRole; createdBy: string; createdAt: string; expiresAt: string;
@@ -48,7 +50,8 @@ export interface ConnectorRecord {
   config: Record<string, unknown>; webhookPublicId: string; createdAt: string; updatedAt: string;
 }
 export interface ConnectorHealthRecord { connectorId: string; state: ConnectorState; lastEventAt: string | null; lastError: string | null; latencyMs: number | null; reconnects: number; checkedAt: string }
-export interface RouteMatch { channel?: string; dm?: boolean; mention?: boolean; keyword?: string; senderRole?: 'internal' | 'guest' | 'any'; thread?: string }
+export interface RouteMatch { channel?: string; dm?: boolean; mention?: boolean; keyword?: string; senderRole?: 'internal' | 'guest' | 'any'; thread?: string;
+  /** Bot-authored messages reach an agent only through a rule that sets this. */ bots?: boolean }
 export interface RouteAction { projectId: string; agentId?: string | null; mode: 'reply' | 'task' }
 export interface RoutingRuleRecord { id: string; connectorId: string; priority: number; match: RouteMatch; action: RouteAction; createdAt: string }
 export interface IdentityLinkRecord { connectorId: string; externalId: string; userId: string; verifiedBy: 'admin' | 'email' | 'pairing'; createdAt: string }
@@ -56,9 +59,13 @@ export interface ConnectorEventRecord { id: string; connectorId: string; ts: str
 export interface ConnectorThreadRecord { connectorId: string; conversationKey: string; chatId: string; taskId: string | null; createdAt: string }
 
 export interface ServerStore {
+  readonly hostedTasks?: import('./hosted-tasks.ts').HostedTasks;
+  readonly hostedWorkers?: import('./hosted-workers.ts').HostedWorkers;
+  readonly alwaysOn?: import('./hosted-always-on.ts').AlwaysOn;
   readonly kind: 'sqlite' | 'postgres';
   close(): Promise<void>;
   meta(key: string): Promise<string | null>;
+  memoryTenant(): Promise<string>;
   setMeta(key: string, value: string): Promise<void>;
 
   createUser(user: UserRecord): Promise<void>;
@@ -107,9 +114,15 @@ export interface ServerStore {
   projectAccessList(projectId?: string): Promise<ProjectAccessRecord[]>;
 
   setChatOwner(chatId: string, userId: string, at: string): Promise<void>;
-  chatOwners(): Promise<Map<string, string>>;
+  chatOwners(userId?: string): Promise<Map<string, string>>;
+  /** The person who created this chat (the server's own record), or null. */
+  chatOwner(chatId: string): Promise<string | null>;
+  /** Who created an automation through the server (the server's own record; automations made before this record existed have none). */
+  setAutomationOwner(automationId: string, userId: string, at: string): Promise<void>;
+  automationsOwnedBy(userId: string): Promise<string[]>;
   addTurnActor(actor: Omit<TurnActorRecord, 'id'>): Promise<void>;
   turnActors(since?: string): Promise<TurnActorRecord[]>;
+  latestTurnUser(chatId:string): Promise<string|null>;
 
   appendAudit(entry: Omit<AuditRecord, 'seq'>): Promise<AuditRecord>;
   auditHead(): Promise<string>;
@@ -137,6 +150,8 @@ export interface ServerStore {
   linkFor(connectorId: string, externalId: string): Promise<IdentityLinkRecord | null>;
   links(connectorId?: string): Promise<IdentityLinkRecord[]>;
   addConnectorEvent(event: ConnectorEventRecord): Promise<void>;
+  /** Records an inbound platform message id once. True the first time, false for a redelivery. Entries older than keepMs are pruned (at most hourly). */
+  claimInbound(connectorId: string, messageKey: string, nowMs: number, keepMs: number): Promise<boolean>;
   connectorEvents(connectorId: string | null, limit: number): Promise<ConnectorEventRecord[]>;
   thread(connectorId: string, conversationKey: string): Promise<ConnectorThreadRecord | null>;
   setThread(thread: ConnectorThreadRecord): Promise<void>;
