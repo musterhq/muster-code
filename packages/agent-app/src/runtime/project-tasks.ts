@@ -11,6 +11,8 @@ import { LEGACY_STATUS, TASK_STATES, type AttemptStatus, type ProjectInstruction
 
 export type { TaskStatus };
 export type ProjectTask = ProjectTaskRecord;
+export const MAX_GROUP_MESSAGE = 32_768;
+type NewTask = {projectId:string;title:string;acceptance:string;dependencies:string[];owner?:TaskOwner;priority?:TaskPriority;permissionMode?:ChatPermissionMode|null;budgetMinutes?:number|null;parentId?:string|null};
 export interface ProjectDecision {id:string;projectId:string;title:string;rationale:string;author:string;scope:string;relatedTaskIds:string[];status:'active'|'superseded';supersededById:string|null;createdAt:string;updatedAt:string}
 export interface ProjectActivity {id:string;projectId:string;actor:string;kind:string;summary:string;refId:string|null;createdAt:string}
 export interface BoundedList<T> {items:T[];truncated:boolean}
@@ -135,9 +137,9 @@ export class ProjectTaskStore {
        return {tasks:ids,fresh:false};
      }
      const tasks=agents.map(agent=>{
-       const task=this.createTask({projectId,title:agent.name.slice(0,80)+' · '+text.slice(0,360),
+       const task=this.insertTask({projectId,title:agent.name.slice(0,80)+' · '+text.slice(0,360),
          acceptance:'Reply as '+agent.name+' to this project group message. Give your own findings with evidence. Do not speak for other agents.\n'+text,
-         dependencies:[],owner:{kind:'agent',id:agent.id},permissionMode:'read-only'});
+         dependencies:[],owner:{kind:'agent',id:agent.id},permissionMode:'read-only'},'user',MAX_GROUP_MESSAGE+500);
        this.db.prepare('INSERT INTO group_assignments(project_id,chat_id,request_id,task_id,member_id,name,fingerprint) VALUES(?,?,?,?,?,?,?)').run(projectId,chatId,requestId,task.id,agent.id,agent.name,fingerprint);
        this.db.prepare('INSERT INTO group_steps(task_id,project_id) VALUES(?,?)').run(task.id,projectId);
        this.db.prepare('INSERT INTO team_queue VALUES(?,?,?)').run(projectId,task.id,task.revision);
@@ -222,7 +224,10 @@ export class ProjectTaskStore {
    return task;
   });
  }
- createTask(i:{projectId:string;title:string;acceptance:string;dependencies:string[];owner?:TaskOwner;priority?:TaskPriority;permissionMode?:ChatPermissionMode|null;budgetMinutes?:number|null;parentId?:string|null},actor:Actor='user'):ProjectTask{const title=i.title.trim();if(!title)throw Error('Task title required.');if(title.length>500||i.acceptance.length>4000)throw Error('Task fields are invalid or exceed their limits.');this.validateFields({...(i.owner?{owner:i.owner}:{}),...(i.priority!==undefined?{priority:i.priority}:{}),...(i.permissionMode!==undefined?{permissionMode:i.permissionMode}:{}),...(i.budgetMinutes!==undefined?{budgetMinutes:i.budgetMinutes}:{})});const deps=[...new Set(i.dependencies)],taskId=randomUUID(),owner=i.owner??{kind:'agent',id:'agent'};return this.tx(()=>{this.validateDeps(i.projectId,taskId,deps);if(i.parentId)this.validateParent(i.projectId,taskId,i.parentId);const ts=now(),seq=this.nextSeq(i.projectId);this.db.prepare('INSERT INTO tasks(id,project_id,title,status,dependencies,acceptance,evidence,revision,created_at,updated_at,owner_kind,owner_id,priority,artifacts,permission_mode,budget_minutes,parent_id,seq) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run(taskId,i.projectId,title,'todo',JSON.stringify(deps),i.acceptance,'[]',0,ts,ts,owner.kind,owner.id,i.priority??2,'[]',i.permissionMode??null,i.budgetMinutes??null,i.parentId??null,seq);this.log(i.projectId,actor,'task.create',`Created task: ${title}`,taskId);return this.fresh(taskId)})}
+ createTask(i:NewTask,actor:Actor='user'):ProjectTask{
+   return this.insertTask(i,actor,4000);
+ }
+ private insertTask(i:NewTask,actor:Actor,acceptanceLimit:number):ProjectTask{const title=i.title.trim();if(!title)throw Error('Task title required.');if(title.length>500||i.acceptance.length>acceptanceLimit)throw Error('Task fields are invalid or exceed their limits.');this.validateFields({...(i.owner?{owner:i.owner}:{}),...(i.priority!==undefined?{priority:i.priority}:{}),...(i.permissionMode!==undefined?{permissionMode:i.permissionMode}:{}),...(i.budgetMinutes!==undefined?{budgetMinutes:i.budgetMinutes}:{})});const deps=[...new Set(i.dependencies)],taskId=randomUUID(),owner=i.owner??{kind:'agent',id:'agent'};return this.tx(()=>{this.validateDeps(i.projectId,taskId,deps);if(i.parentId)this.validateParent(i.projectId,taskId,i.parentId);const ts=now(),seq=this.nextSeq(i.projectId);this.db.prepare('INSERT INTO tasks(id,project_id,title,status,dependencies,acceptance,evidence,revision,created_at,updated_at,owner_kind,owner_id,priority,artifacts,permission_mode,budget_minutes,parent_id,seq) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run(taskId,i.projectId,title,'todo',JSON.stringify(deps),i.acceptance,'[]',0,ts,ts,owner.kind,owner.id,i.priority??2,'[]',i.permissionMode??null,i.budgetMinutes??null,i.parentId??null,seq);this.log(i.projectId,actor,'task.create',`Created task: ${title}`,taskId);return this.fresh(taskId)})}
  /** Edits fields and dependencies. A dependency change is re-validated for cycles and project boundaries. */
  editTask(i:{projectId:string;id:string;revision:number;patch:TaskEdit},actor:Actor='user'):ProjectTask{this.validateFields(i.patch);return this.tx(()=>{const t=this.assertTaskProject(i.projectId,i.id);if(t.revision!==i.revision)throw Error(STALE);const p=i.patch,set:Record<string,string|number|null>={},changes:string[]=[];
   if(p.title!==undefined&&p.title.trim()!==t.title){set.title=p.title.trim();changes.push('title')}

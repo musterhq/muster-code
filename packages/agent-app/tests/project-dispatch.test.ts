@@ -78,3 +78,39 @@ test('a task approval has one live identity from Inbox to decision and becomes a
   assert.equal(after[0].requestId,undefined);
   assert.equal((await timeline()).filter(i=>i.kind==='approval'&&i.status==='pending').length,0);
 });
+
+// Spec: MUS-SPEC-12-1140B (docs/spec/clauses/12-projects-orgs-and-tasks.md#mus-spec-12-1140b)
+test('a source-scoped agent starts only its own delegated task worktree',async t=>{
+ const {wave2}=await import('./wave2-harness.ts');
+ const h=await wave2(t),projectId=h.project.id;
+ const m=await h.member('Writer',{folderIds:[h.folder.id],maxPermission:'workspace'});
+ const task=await h.addTask('Draft release notes',{kind:'agent',id:m.id});
+ const run=await h.s.invoke('paperclip.task.start',{taskId:task.id,reviewedRevision:task.revision});
+ await h.settled(task.id);
+ assert.notEqual(run.worktree,h.repo);
+ assert.equal(h.calls[0]!.cwd,run.worktree);
+ const other=await h.addTask('Different task',{kind:'agent',id:m.id});
+ const folderId=(await h.s.invoke('app.snapshot',undefined)).chats.find(c=>c.id===run.chatId)!.folderId!;
+ await assert.rejects(h.s.invoke('project.tasks.dispatch',{projectId,id:other.id,revision:other.revision,folderId}),/no access/);
+ await h.s.invoke('project.members.update',{projectId,id:m.id,folderIds:[]});
+ await assert.rejects(h.s.invoke('paperclip.task.start',{taskId:other.id,reviewedRevision:other.revision}),/no access/);
+ assert.equal(h.calls.length,1);
+});
+
+// Spec: MUS-SPEC-12-1140C (docs/spec/clauses/12-projects-orgs-and-tasks.md#mus-spec-12-1140c)
+test('automatic project work uses a separate checkout for each agent ticket',async t=>{
+ const {wave2,until}=await import('./wave2-harness.ts');
+ const h=await wave2(t),projectId=h.project.id;
+ const m=await h.member('Editor',{folderIds:[h.folder.id],maxPermission:'workspace'});
+ await h.s.invoke('project.team.settings.set',{projectId,maxActiveAgents:2});
+ await h.s.invoke('project.scheduler.set',{projectId,autoDispatch:true,concurrency:2,permissionMode:'workspace'});
+ const mine=await h.addTask('Wait for owner',{kind:'user',id:'local'});
+ const a=await h.addTask('Write A',{kind:'agent',id:m.id});
+ const b=await h.addTask('Write B',{kind:'agent',id:m.id});
+ await until(()=>h.calls.length>=2,'two assigned tickets',12000);
+ await h.settled(a.id);await h.settled(b.id);
+ assert.equal((await h.task(mine.id)).state,'todo');
+ assert.equal(h.calls.length,2);
+ assert.ok(h.calls.every(c=>c.cwd!==h.repo));
+ assert.equal(new Set(h.calls.map(c=>c.cwd)).size,2);
+});

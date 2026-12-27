@@ -373,3 +373,6 @@ button.ws-row:disabled { cursor: default; }
 .ws-findings th { color: var(--text-faint); font-size: var(--fs-12); font-weight: 500; }
 .ws-findings td:last-child { font-variant-numeric: tabular-nums; }
 .ws-message .work-files { margin-left: 0; margin-top: 8px; }
+.ws-select,.ws-select.is-field,.ws-form-row > *,.project-edit-goal,.gov-field {min-width:0;box-sizing:border-box}
+.ws-select.is-field {width:100%;max-width:100%;text-overflow:ellipsis}
+.ws-composer-foot .agent-choice-button {flex:0 1 auto;min-width:0}

@@ -11,3 +11,18 @@
 .task-delegate > div { flex-wrap:wrap; padding-top:12px; border-top:1px solid var(--hairline); }
 .task-delegate .delegate-start:not(:disabled) { color:var(--bg); background:var(--text); }
 .task-delegate button:disabled { opacity:.48; cursor:not-allowed; }
+.task-delegate .delegate-choice {display:grid;grid-template-columns:104px minmax(0,1fr);gap:12px;align-items:center;font-size:var(--fs-13);color:var(--text-dim)}
+.task-delegate .delegate-brief {margin:8px 0 16px; font-size:var(--fs-13);color:var(--text-dim)}
+.task-delegate .delegate-brief summary {cursor:pointer;width:fit-content}
+.task-delegate .delegate-brief p {max-height: min(21vh,150px);overflow:auto;overscroll-behavior:contain}
+.task-delegate .delegate-note {font-size:var(--fs-12);line-height:1.5;color:var(--text-dim)}
+.task-delegate .delegate-assign:not(:disabled),.task-delegate .delegate-start:not(:disabled) {background:var(--text);color:var(--bg)}
+.task-delegate button:last-child:disabled {background:var(--bg-hover);color:var(--text-dim)}
+.task-delegate dl {row-gap:8px}
+.task-delegate .delegate-project {margin-top:8px}
+.task-delegate h3 {max-height:4.5em;overflow:auto;line-height:1.35}
+.composer-access-dialog.task-delegate .delegate-choice .agent-choice-button {
+  height:auto; min-height:40px; border:1px solid var(--hairline); border-radius:var(--radius-10);
+  color:var(--text); background:var(--bg); font-weight:500;
+}
+.composer-access-dialog.task-delegate .delegate-choice .agent-choice-button[aria-expanded=true] { border-color:var(--text-dim); }

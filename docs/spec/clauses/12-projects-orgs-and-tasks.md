@@ -16,6 +16,10 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-12-1141A](12-projects-orgs-and-tasks.md#mus-spec-12-1141a) | Find a specific role in a narrow window without clipping the action. | [`find a long agent name by role without overflowing the delegation sheet`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
+| [MUS-SPEC-12-1140C](12-projects-orgs-and-tasks.md#mus-spec-12-1140c) | Two ready agent tasks get independent checkouts. No human ticket starts. | [`automatic project work uses a separate checkout for each agent ticket`](../../../packages/agent-app/tests/project-dispatch.test.ts) |
+| [MUS-SPEC-12-1140A](12-projects-orgs-and-tasks.md#mus-spec-12-1140a) | Keep the full brief through automatic routing and replay. | [`a long project brief reaches the lead intact and delegates once`](../../../packages/agent-app/tests/group-delegation.test.ts) |
+| [MUS-SPEC-12-1140B](12-projects-orgs-and-tasks.md#mus-spec-12-1140b) | Only a task’s prepared worktree inherits its live source access. | [`a source-scoped agent starts only its own delegated task worktree`](../../../packages/agent-app/tests/project-dispatch.test.ts) |
 | [MUS-SPEC-12-1064J](12-projects-orgs-and-tasks.md#mus-spec-12-1064j) | Open a nested team thread and inspect status and parentage. | [`group thread shows real parent to child handoffs, live status and the lead conclusion`](../../../packages/agent-app/tests/group-thread-hierarchy.tsx) |
 | [MUS-SPEC-12-1064K](12-projects-orgs-and-tasks.md#mus-spec-12-1064k) | Open a long thread, then page backward. | [`enormous threads mount a bounded window and page earlier updates on request`](../../../packages/agent-app/tests/group-thread-hierarchy.tsx) |
 | [MUS-SPEC-12-1064L](12-projects-orgs-and-tasks.md#mus-spec-12-1064l) | Open a plain chat with stale task and agent references. | [`plain chats and unlinked rows stay flat; unknown members and tasks are not clickable`](../../../packages/agent-app/tests/group-thread-hierarchy.tsx) |
@@ -1614,3 +1618,43 @@ Boundaries:
 - Automation can operate only in the employee's assigned workspace, with a named, enabled team and the configured budget. Recheck the original policy before external effects. A site inspection remains open for review if requested evidence is absent.
 - Software delivery requires a separate administrator grant on an exact private repository. Exclude unapproved paths. Run checks in isolation, require independent review, and bind approval and merge to the tested commit. No private release on test failure, drift or permission loss.
 - The product owns job state, retries, evidence, the result and delivery confirmation. A duplicate event cannot resend an acknowledgment or create a second release.
+
+#### MUS-SPEC-12-1140A: Long project briefs reach the team intact
+
+- Precondition: A project has a lead and a direct report. Routine dispatch is off.
+- Action: Send an untagged multi-section brief longer than 4,000 characters, replay it, and try an oversized tagged request.
+- Expected result: The full brief reaches the lead once, the specialist responds, and the summary returns to the same room. Oversized input creates no task.
+- Test: `packages/agent-app/tests/group-delegation.test.ts::a long project brief reaches the lead intact and delegates once`
+- Environment: Local agent service, scripted provider.
+- Known gaps: No provider billing.
+- Evidence: 2026-12-28 · failed on aa3c7b33, passed in the 109-test project regression run on macOS.
+
+#### MUS-SPEC-12-1140B: Delegate respects the source folder and task worktree boundary
+
+- Precondition: A named agent has only the project's primary folder and workspace access.
+- Action: Start a reviewed task in its own worktree. Try an unrelated task there and remove the original grant.
+- Expected result: The named agent runs outside the checkout without gaining any other folder. A different task and a revoked grant cannot use that exception.
+- Test: `packages/agent-app/tests/project-dispatch.test.ts::a source-scoped agent starts only its own delegated task worktree`
+- Environment: Local agent service and temporary Git repo.
+- Known gaps: No external hosting.
+- Evidence: 2026-12-28 · failed on aa3c7b33, passed in the 109-test project regression run on macOS.
+
+#### MUS-SPEC-12-1141A: Find a teammate without losing their name or the submit action
+
+- Precondition: A narrow task view has a long brief and an agent with a long name and role.
+- Action: Open Delegate, filter by role, choose with the keyboard and dismiss the menu.
+- Expected result: The selected member stays identifiable, controls fit the window and the draft is unchanged until assignment.
+- Test: `packages/agent-app/tests/finishing-919.browser.tsx::find a long agent name by role without overflowing the delegation sheet`
+- Environment: Headless Chromium, both themes.
+- Known gaps: No native touch input.
+- Evidence: 2026-12-28 · action hidden on the previous build. Passed in light, dark and reduced-motion browser suites.
+
+#### MUS-SPEC-12-1140C: Automatically assigned local work stays in an isolated checkout
+
+- Precondition: A local Git project allows two jobs and has a named agent with a scoped workspace grant.
+- Action: Assign a ready ticket to a person, then assign two tickets to the agent.
+- Expected result: The person's ticket stays idle. Each agent ticket starts once, in a different worktree. The working checkout is unchanged.
+- Test: `packages/agent-app/tests/project-dispatch.test.ts::automatic project work uses a separate checkout for each agent ticket`
+- Environment: Local agent service, scripted provider and real Git.
+- Known gaps: Remote computers are separate.
+- Evidence: 2026-12-28 · one checkout before the fix, two separate checkouts after it on macOS.

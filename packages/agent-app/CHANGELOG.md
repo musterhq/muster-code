@@ -5,6 +5,12 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+- Find teammates by name or role when assigning work. Long briefs fold away, and automatic projects explain when a task will start.
+- Keep automatically assigned coding tasks in separate worktrees for named agents in Git projects.
+
+- Send team briefs up to 32,768 characters. Long messages reach the project lead intact, and oversize requests explain how to keep your draft.
+- Start delegated tasks in their own worktree when the agent has access to the source folder. Other tasks and unrelated folders stay outside that grant.
+
 ## 0.3.22
 
 - Choose a personal workspace or sign in through your organisation’s Frappe site. Administrators choose available workspaces, tools and model limits.

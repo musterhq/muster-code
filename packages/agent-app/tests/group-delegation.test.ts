@@ -203,3 +203,24 @@ test('recovering a team after the summary commits restores missing replies witho
     assert.equal(h.calls.length,3);
   }finally{await restarted.dispose();}
 });
+
+// Spec: MUS-SPEC-12-1140A (docs/spec/clauses/12-projects-orgs-and-tasks.md#mus-spec-12-1140a)
+test('a long project brief reaches the lead intact and delegates once',async t=>{
+ const h=await wave2(t),projectId=h.project.id;
+ const lead=await h.member('Lead');
+ await h.s.invoke('project.agent.gov.set',{projectId,memberId:lead.id,capabilities:{canAssign:true}});
+ await h.member('Writer',{reportsTo:lead.id});
+ h.sayWhen(/./,({prompt})=>prompt.includes('Project task: Lead ·')?'@Writer: Prepare the caption.':'Reviewed.');
+ const {id}=await h.s.invoke('chat.create',{projectId,folderId:h.folder.id});
+ const text='Review this release brief.\n'+'Keep this example intact.\n'.repeat(165)+'Final instruction: draft only.';
+ const msg={projectId,chatId:id,requestId:'long-brief',memberIds:[],text};
+ const result=await h.s.invoke('project.team.message',msg);
+ assert.deepEqual(await h.s.invoke('project.team.message',msg),result);
+ await until(async()=> (await h.s.invoke('chat.timeline',{id})).items.some(i=>i.data?.groupStage==='summary'),'summary for long brief');
+ assert.ok(h.calls[0]!.prompt.includes(text));
+ assert.equal(h.calls.length,3);
+ assert.equal(h.calls[0]!.permission,'read-only');
+ const count=(await h.work()).tasks.items.length;
+ await assert.rejects(h.s.invoke('project.team.message',{...msg,memberIds:[lead.id],requestId:'too-big',text:'X'.repeat(32769)}),/32,768/);
+ assert.equal((await h.work()).tasks.items.length,count);
+});

@@ -1,3 +1,4 @@
+import {AgentChoice} from './AgentChoice';
 import React, {useEffect, useRef, useState} from 'react';
 import {GitBranch, UserRoundPlus} from 'lucide-react';
 import type {WorkspaceSnapshot} from '../../shared/domains/paperclip-protocol';
@@ -25,7 +26,7 @@ export function TaskDelegation({projectId,taskId,snapshot,onChanged}:Props) {
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   const [notice,setNotice]=useState('');
-  const field=useRef<HTMLSelectElement>(null);
+  const field=useRef<HTMLButtonElement>(null);
   const storageKey=JSON.stringify(['muster.delegation',projectId,taskId]);
   useEffect(()=>{
     if(!open)return;
@@ -72,6 +73,10 @@ export function TaskDelegation({projectId,taskId,snapshot,onChanged}:Props) {
       }else{
         const updated=await invoke('project.tasks.edit',{projectId,id:taskId,revision:review.task.revision,patch:{owner:{kind:'agent',id:member.id}}});
         setReview({...review,task:updated});setNotice(`Assigned to ${member.name}.`);
+        if(review.scheduler.autoDispatch&&!review.scheduler.paused&&updated.ready){
+          notifySuccess(`Assigned to ${member.name}. Check progress in the task thread.`);
+          setOpen(false);setReview(undefined);
+        }
       }
       try{localStorage.removeItem(storageKey);}catch{ /* Stale drafts are revision-bound. */ }
       onChanged();
@@ -85,11 +90,14 @@ export function TaskDelegation({projectId,taskId,snapshot,onChanged}:Props) {
       {task&&review&&<>
         <p className="delegate-project">{project?.name}</p>
         <h3>{task.title}</h3>
-        <p className="delegate-goal">{task.acceptance||project?.description||'No acceptance criteria recorded.'}</p>
-        <label>Assignee<select className="ws-select" aria-label="Assignee for this task" ref={field} disabled={busy} value={selected} onChange={e=>{setSelected(e.target.value);setNotice('');setError('');}}>
-          <option value="">Choose an agent</option>
-          {members.map(m=><option key={m.id} value={m.id} disabled={!!m.pausedAt}>{m.name}{m.title?' · '+m.title:''}{m.pausedAt?' (paused)':''}</option>)}
-        </select></label>
+        {(task.acceptance||project?.description||'').length>170
+          ? <details className="delegate-brief"><summary>View task brief</summary><p className="delegate-goal">{task.acceptance||project?.description}</p></details>
+          : <p className="delegate-goal">{task.acceptance||project?.description||'No acceptance criteria recorded.'}</p>}
+        <section className="delegate-choice"><span>Assignee</span>
+          <AgentChoice label="Assignee for this task" triggerRef={field} disabled={busy} value={selected}
+            choices={members.map(m=>({...m,unavailable:m.pausedAt?'Paused':undefined}))}
+            onChange={id=>{setSelected(id);setNotice('');setError('');}}/>
+        </section>
         <dl>
           <dt>Runner</dt><dd>{member?.runner?[member.runner.providerId,member.runner.model].join(' · '):'Project default'}</dd>
           <dt>Workspace</dt><dd><GitBranch size={13} aria-hidden="true"/> Task worktree · {project?.cwd||'Project folder'}</dd>
@@ -97,7 +105,7 @@ export function TaskDelegation({projectId,taskId,snapshot,onChanged}:Props) {
           <dt>Time limit</dt><dd>{task.budgetMinutes??review.scheduler.budgetMinutes} min</dd>
           <dt>Dependencies</dt><dd>{task.dependencies.map(id=>snapshot.tasks.find(t=>t.id===id)?.title??id).join(', ')||'None'}</dd>
         </dl>
-        {review.scheduler.autoDispatch&&<p className="delegate-note">Auto-dispatch is on. Assigning a ready task may schedule a run.</p>}
+        {review.scheduler.autoDispatch&&<p className="delegate-note">{review.scheduler.paused?'Automatic starts are paused.':task.ready?'Ready tasks start automatically when assigned.':'Starts automatically when ready.'}</p>}
         {notice&&<p role="status">{notice}</p>}
         {blocked&&<p className="delegate-note">{blocked}</p>}
       </>}
@@ -105,8 +113,8 @@ export function TaskDelegation({projectId,taskId,snapshot,onChanged}:Props) {
       <div>
         <button type="button" disabled={busy} onClick={close}>Cancel</button>
         <button type="button" disabled={busy||!member} onClick={save}>Save draft</button>
-        <button type="button" disabled={busy||assigned||!member||!!member.pausedAt} onClick={()=>void commit(false)}>Assign</button>
-        <button type="button" className="delegate-start" disabled={busy||!assigned||!!blocked} onClick={()=>void commit(true)}>Start</button>
+        {!assigned&&<button type="button" className="delegate-assign" disabled={busy||!member||!!member.pausedAt||!grant?.canDispatch} onClick={()=>void commit(false)}>{review?.scheduler.autoDispatch&&task?.ready&&!review.scheduler.paused?'Assign and queue':'Assign'}</button>}
+        {assigned&&<button type="button" className="delegate-start" disabled={busy||!!blocked||!!review?.scheduler.autoDispatch} onClick={()=>void commit(true)}>{review?.scheduler.autoDispatch?'Automatic':'Start'}</button>}
       </div>
     </ModalSheet>
   </>;

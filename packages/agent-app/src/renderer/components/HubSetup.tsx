@@ -1,8 +1,9 @@
+import {AgentChoice} from './AgentChoice';
 /** Muster Server setup (#115, unified): the Integrations panel (This Mac / Sign in / URL + API token / Off, Test connection, org, import),
  *  the New task sheet, and the server's routines for the Automations screen. Built from the app's form and sheet components. */
 import { LocalCheckoutsCard, OrgsCard } from './OrgsCard';
 import { OwnerPicker } from './OwnerPicker';
-import { agentLabel, ownerOptions } from '../ownerOptions';
+import { ownerOptions } from '../ownerOptions';
 import { Check, Link2, Play } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
 import type { ImportPlan, ImportTargets, PaperclipConfigView, PaperclipImportReport, PaperclipSignInState, PaperclipTestResult, WorkspaceList, WorkspacePriority, WorkspaceSnapshot } from '../../shared/domains/paperclip-protocol';
@@ -329,7 +330,17 @@ export function NewTaskSheet({ open, snapshot, projectId, parentId = null, onClo
   const agents = (snapshot?.agents ?? []).filter(a => a.status !== 'terminated' && a.status !== 'pending' && a.role !== 'board' && a.source === source && (source === 'paperclip' || a.projectId === project) && a.memberId !== 'agent');
   const parents = (snapshot?.tasks ?? []).filter(t => t.projectId === project && t.status !== 'done' && t.status !== 'cancelled').sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   const owner = assignee || (source === 'local' ? 'user:local' : '');
-  const canStart = source === 'local' && owner !== 'user:local';
+  const [automatic,setAutomatic]=useState<string|null>(null);
+  useEffect(()=>{
+    let live=true;
+    setAutomatic(null);
+    if(open&&project&&source==='local')void invoke('project.work',{projectId:project,activityLimit:1}).then(work=>{
+      if(live&&work?.scheduler?.autoDispatch&&!work.scheduler.paused)setAutomatic(project);
+    }).catch(()=>{ /* The runtime checks again on submission. */ });
+    return ()=>{live=false;};
+  },[open,project,source]);
+  const willQueue=source==='local'&&owner!=='user:local'&&automatic===project;
+  const canStart = source === 'local' && owner !== 'user:local'&&!willQueue;
   const submit = async (start: boolean) => {
     if (!title.trim() || busy) return;
     setBusy(start ? 'start' : 'create'); setError('');
@@ -351,10 +362,7 @@ export function NewTaskSheet({ open, snapshot, projectId, parentId = null, onClo
         <label className="project-edit-goal"><span>Project</span><select className="ws-select is-field" value={project} disabled={busy !== null || Boolean(projectId)} onChange={e => { setProject(e.target.value); setAssignee(''); setParent(''); }}>{(snapshot?.projects ?? []).map(p => <option key={p.id} value={p.id}>{p.name}{p.source === 'paperclip' ? ` · ${serverName()}` : ''}</option>)}</select></label>
         {source === 'paperclip'
           ? <div className="project-edit-goal"><span id="new-task-owner">Owner</span><OwnerPicker label="Owner" value={owner} disabled={busy !== null} options={ownerOptions({ agents, people: snapshot?.people ?? [], noneLabel: 'No owner' })} onChange={setAssignee}/></div>
-          : <label className="project-edit-goal"><span>Owner</span><select className="ws-select is-field" value={owner} disabled={busy !== null} onChange={e => setAssignee(e.target.value)}>
-            <option value="user:local">You</option>
-            {agents.map(a => <option key={a.id} value={a.id}>{agentLabel(a.name, a.title)}</option>)}
-          </select></label>}
+          : <div className="project-edit-goal"><span>Owner</span><AgentChoice label="Owner" value={owner} disabled={busy !== null} choices={[{id:'user:local',name:'You'},...agents]} onChange={setAssignee}/></div>}
       </div>
       <div className="ws-form-row">
         <label className="project-edit-goal"><span>Priority</span><select className="ws-select is-field" value={priority} disabled={busy !== null} onChange={e => setPriority(e.target.value as WorkspacePriority)}>{(['critical', 'high', 'medium', 'low'] as const).map(p => <option key={p} value={p}>{PRIORITY_NAME[p]}</option>)}</select></label>
@@ -368,12 +376,13 @@ export function NewTaskSheet({ open, snapshot, projectId, parentId = null, onClo
         {(snapshot?.labels ?? []).length > 0 && <fieldset className="project-edit-goal ws-label-pick" disabled={busy !== null}><legend>Labels</legend><span className="ws-chips">{(snapshot?.labels ?? []).map(l => <button key={l.id} type="button" className="ws-chip ws-label-toggle" data-tone={labelIds.includes(l.id) ? 'accent' : 'faint'} aria-pressed={labelIds.includes(l.id)} onClick={() => setLabelIds(cur => cur.includes(l.id) ? cur.filter(x => x !== l.id) : [...cur, l.id])}>{l.name}</button>)}</span></fieldset>}
       </>}
       {source === 'local' && agents.length === 0 && <p className="project-edit-hint">No agents on this project’s {NAMES.roster} yet. Add one from the {NAMES.roster} tab to assign and start tasks.</p>}
+      {willQueue && <p className="project-edit-hint">This task will start automatically when a slot is available.</p>}
       {canStart && <p className="project-edit-hint">Assign &amp; start runs it on {agents.find(a => a.id === owner)?.name ?? 'the owner'}’s runner in a new worktree of the project folder. Your checkout is never touched.</p>}
       {error && <p role="alert" className="settings-error">{error}</p>}
       <div className="project-edit-actions"><span className="project-edit-spacer"/>
         <button type="button" className="project-edit-cancel" disabled={busy !== null} onClick={onClose}>Cancel</button>
         {canStart && <button type="button" className="settings-button secondary" disabled={busy !== null || !title.trim()} onClick={() => void submit(true)}><Play size={13}/>{busy === 'start' ? 'Starting…' : 'Assign & start'}</button>}
-        <button type="submit" className="project-edit-save" disabled={busy !== null || !title.trim()}>{busy === 'create' ? 'Creating…' : 'Create task'}</button>
+        <button type="submit" className="project-edit-save" disabled={busy !== null || !title.trim()}>{busy === 'create' ? 'Creating…' : willQueue ? 'Create and queue' : 'Create task'}</button>
       </div>
     </form>
   </ModalSheet>;

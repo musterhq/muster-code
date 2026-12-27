@@ -1,3 +1,4 @@
+import {AgentChoice} from './AgentChoice';
 import {AgentPortrait} from './AgentPortrait';
 /**
  * A task as a conversation between agents (#115, #123): each turn with its author ("CTO → Implementer A" when it
@@ -324,7 +325,7 @@ function Composer({ detail, snapshot, onSent }: { detail: WorkspaceTaskDetail; s
       }}/>
     <div className="ws-composer-foot">
       {local && !detail.task.hosted && <div className="task-toggle ws-composer-mode" role="radiogroup" aria-label="What this is">{(['message', 'note'] as const).map(m => <Tip key={m} label={m === 'message' ? 'Delivered to the owner’s next turn; wakes it if it is set to wake on comments' : 'For the people on this task: written in the thread, never sent to the agent'}><button type="button" role="radio" aria-checked={mode === m} className="ws-filter" aria-pressed={mode === m} onClick={() => setMode(m)}>{m === 'message' ? 'Message' : 'Note'}</button></Tip>)}</div>}
-      {local && owners.length > 1 && <select className="ws-select is-bare ws-composer-owner" aria-label="Assign to" value={owners.find(a => a.id === detail.task.assigneeId)?.id ?? ''} disabled={busy} onChange={e => e.target.value && void assign(e.target.value)}><option value="" disabled>Assign to…</option>{owners.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select>}
+      {local && owners.length > 1 && <AgentChoice compact label="Assign to" placeholder="Assign to…" choices={owners} value={detail.task.assigneeId??''} disabled={busy} onChange={id=>void assign(id)}/>}
       {server && serverOwners.length > 1 && <OwnerPicker label="Assign to" value={detail.task.assigneeId ?? ''} disabled={busy} bare options={serverOwners} onChange={value => void assignServer(value, serverOwners.find(o => o.value === value)?.label ?? 'They')}/>}
       {target && target.id !== detail.task.assigneeId && <button type="button" className="settings-button secondary ws-composer-hand" disabled={busy} onClick={() => void assign(target.id)}>Hand this to {target.name}</button>}
       {mentionedOwner && mentionedOwner.value !== detail.task.assigneeId && <button type="button" className="settings-button secondary ws-composer-hand" disabled={busy} onClick={() => void assignServer(mentionedOwner.value, mentionedOwner.name)}>Hand this to {mentionedOwner.name}</button>}

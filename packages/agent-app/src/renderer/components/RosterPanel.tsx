@@ -1,3 +1,4 @@
+import {AgentChoice} from './AgentChoice';
 /**
  * A project's Roster (#193, #128, #186): the agents on it as a list or an org chart of reporting lines, Add agent (like
  * Paperclip's hire: name, title, reports to, runner and model, instructions), approval cards for hires waiting on you,
@@ -176,7 +177,7 @@ export function AgentSheet({ open, projectId, snapshot, agent, onClose }: { open
         <label className="project-edit-goal"><span>Title</span><input className="ws-input" maxLength={120} value={title} disabled={busy} placeholder="Chief Technology Officer" onChange={e => setTitle(e.target.value)}/></label>
       </div>
       <div className="ws-form-row">
-        <label className="project-edit-goal"><span>Reports to</span><select className="ws-select is-field" value={reportsTo} disabled={busy} onChange={e => setReportsTo(e.target.value)}><option value="">You</option>{members.map(m => <option key={m.id} value={m.memberId ?? ''}>{m.name}{m.title ? ` · ${m.title}` : ''}</option>)}</select></label>
+        <div className="project-edit-goal"><span>Reports to</span><AgentChoice label="Reports to" value={reportsTo} disabled={busy} choices={[{id:'',name:'You'},...members.filter(m=>m.memberId).map(m=>({...m,id:m.memberId!}))]} onChange={setReportsTo}/></div>
         <div className="project-edit-goal"><span>Runner and model</span><DefaultModelPicker label="Runner and model" value={runner} emptyLabel="Project default" showEffort={false} disabled={busy} onChange={setRunner}/></div>
       </div>
       <label className="project-edit-goal"><span>Instructions</span><textarea rows={6} maxLength={20000} value={instructions} disabled={busy} placeholder="What this agent owns, how it works, and when it should ask you" onChange={e => setInstructions(e.target.value)}/></label>
