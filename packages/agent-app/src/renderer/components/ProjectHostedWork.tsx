@@ -279,18 +279,28 @@ export function SplitRequest({ work, projectId, onChanged }: { work: ProjectWork
     {!open ? <button type="button" className="settings-button secondary" onClick={() => { setOpen(true); setSaid(''); }}>Split a request</button>
       : <form className="hw-split-form" aria-label="Split a request" onSubmit={e => { e.preventDefault(); void submit(); }}>
         <label className="hw-field">Request<input type="text" value={title} maxLength={200} disabled={busy} onChange={e => setTitle(e.target.value)} placeholder="Reconcile 50 invoices against 46 receipts"/></label>
-        <StageTemplates lines={lines} setLines={setLines} busy={busy}/>
         <label className="hw-field">Tickets, one per line<textarea rows={5} value={lines} disabled={busy} onChange={e => setLines(e.target.value)}
           placeholder={'Plan: List the checks\nChecks: Invoices 1 to 25\nChecks: Invoices 26 to 50\nDraft: Write the reconciliation'}/></label>
         <p className="ws-faint hw-hint">Start a line with a stage name and a colon. Tickets with the same stage go side by side; each stage waits for the one above it.</p>
         {pick(by, setBy, 'Tickets are done by')}
         <label className="hw-check"><input type="checkbox" checked={challenge} disabled={busy} onChange={e => setChallenge(e.target.checked)}/> Add an independent challenge at the end</label>
         {challenge && <><label className="hw-field">Challenge<input type="text" value={reviewTitle} maxLength={200} disabled={busy} onChange={e => setReviewTitle(e.target.value)}/></label>{pick(reviewBy, setReviewBy, 'Challenged by')}</>}
+        <TemplatePanel lines={lines} setLines={setLines} busy={busy}/>
         <PlanCompare lines={lines} challenge={challenge} c={c}/>
         {error && <p className="field-error" role="alert">{error}</p>}
         <div className="hw-controls"><button type="submit" className="settings-button" disabled={busy}>{busy ? 'Creating…' : 'Create tickets'}</button>
           <button type="button" className="settings-button secondary" disabled={busy} onClick={() => { setOpen(false); setError(''); }}>Cancel</button></div>
       </form>}
+  </div>;
+}
+
+// Opening the split form and estimating work must not request saved templates.
+function TemplatePanel(props: React.ComponentProps<typeof StageTemplates>) {
+  const [expanded, setExpanded] = useState(false);
+  return <div>
+    <button type="button" className="settings-button secondary" disabled={props.busy}
+      aria-expanded={expanded} onClick={() => setExpanded(v => !v)}>Stage templates</button>
+    {expanded && <StageTemplates {...props}/>}
   </div>;
 }
 

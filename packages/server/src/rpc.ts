@@ -96,6 +96,7 @@ async function hostedInboxCommand(ctx: RpcContext, user: Principal['user'], comm
 async function stageTemplateCommand(ctx: RpcContext, user: Principal['user'], command: unknown, input: unknown): Promise<unknown | undefined> {
   const tasks = ctx.store.hostedTasks;
   if (!tasks || typeof command !== 'string' || !command.startsWith('project.templates.')) return undefined;
+  authorizeCommand(command, user.role);
   const me = { id: user.id, name: user.displayName || user.username, admin: user.role === 'owner' || user.role === 'admin', canWrite: ROLE_RANK[user.role] >= ROLE_RANK.member };
   const i = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
   if (command === 'project.templates.list') return { templates: await tasks.listTemplates(me) };

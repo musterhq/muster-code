@@ -16,6 +16,7 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-13-1130A](13-muster-server.md#mus-spec-13-1130a) | Estimates stay local until templates are requested, and opening templates retains both selected owners. | [`Templates load only on request and preserve assigned workers when opened`](../../../packages/agent-app/tests/server-orchestration-ui-1400-dom.tsx) |
 | [MUS-SPEC-13-1083A](13-muster-server.md#mus-spec-13-1083a) | Immediate messages arrive in order after upgrade. | [`a subscriber receives the welcome and next message after upgrade`](../../../packages/server/tests/ws.test.ts) |
 | [MUS-SPEC-13-575A](13-muster-server.md#mus-spec-13-575a) | Server status and kind words named like object keys map to the defaults. | [`a server status or kind named like an Object.prototype member falls back to the default`](../../../packages/agent-app/tests/paperclip-map-bughunt.test.ts) |
 | [MUS-SPEC-13-803A](13-muster-server.md#mus-spec-13-803a) | Three servers added one after another are all listed with name, URL, signed-in account and status; each token is stored apart and sent only to its own server. | [`three Muster Servers added one after another are all listed, each with its own token`](../../../packages/agent-app/tests/muster-server-multi.test.ts) |
@@ -457,6 +458,17 @@ Boundaries:
 | [MUS-SPEC-13-1420A](13-muster-server.md#mus-spec-13-1420a) | On a phone the open sidebar drawer closes on Esc and focus returns to the button that opened it; an open dialog keeps Esc, and a wide window is untouched. | [`on a phone, Esc closes the sidebar drawer and gives focus back to the button that opened it; an open dialog keeps Esc`](../../../packages/agent-app/tests/responsive-nav.test.ts) |
 | [MUS-SPEC-13-1420B](13-muster-server.md#mus-spec-13-1420b) | On a hosted ticket the disabled Comment box and Send button each carry the reason they are off, as a tooltip and as their accessible description, in the composer placeholder's words. | [`on a hosted ticket the disabled Comment box and Send button each carry the reason, as a tooltip and as their description`](../../../packages/agent-app/tests/hosted-ticket-controls-1279.tsx) |
 | [MUS-SPEC-13-1420C](13-muster-server.md#mus-spec-13-1420c) | The first-run checklist's "New ticket" and "Add someone" open their form once the project page is on screen, taken at mount or on the event, once, and never on a timer. | [`the checklist buttons Add someone and New ticket open their form when the project page is on screen, with no timer`](../../../packages/agent-app/tests/project-action-1420.tsx) |
+
+<a id="mus-spec-13-1130a"></a>
+#### MUS-SPEC-13-1130A: Templates load only on request and preserve assigned workers when opened
+
+- Precondition: A team lead can split a request among two workers.
+- Action: Choose owners, open the templates panel and submit the split request.
+- Expected result: Estimates stay local until templates are requested, and opening templates retains both selected owners.
+- Test: `packages/agent-app/tests/server-orchestration-ui-1400-dom.tsx::Templates load only on request and preserve assigned workers when opened`
+- Environment: Local Node test and CI on the proposed commit.
+- Known gaps: This test does not exercise production accounts.
+- Evidence: UNVERIFIED
 
 <a id="mus-spec-13-575a"></a>
 #### MUS-SPEC-13-575A: A server value named like an object key falls back to the default

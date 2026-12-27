@@ -46,6 +46,7 @@ let failWith = '';
   if (command === 'project.team.settings') return {requireHireApproval: false, keyPrefix: 'FIN', monthlyBudgetUsd: 5, monthlyBudgetTokens: null};
   calls.push({command, input});
   if (failWith) throw new Error(failWith);
+  if (command === 'project.templates.list') return {templates: []};
   if (command === 'project.tasks.fanOut') return {tickets: new Array(input.parts.length + (input.review ? 1 : 0)).fill({}), replayed: false};
   if (command === 'project.tasks.cancel') return {state: 'paused', changed: true, cancelled: 2, inFlight: 1, restarted: 0};
   if (command === 'project.tasks.restart') return {state: 'running', changed: true, cancelled: 0, inFlight: 0, restarted: 2};
@@ -247,5 +248,27 @@ await check('The orchestration views never name the engine and have no Runs labe
   assert.equal(/agensh/i.test(all), false);
   assert.equal(/\bruns?\b/i.test(all.replace(/\bRunning\b/g, '')), false);
   assert.match(all, /Duplicate request ignored: Check invoices 1 to 25 · same request ID as one already recorded · \$0 extra/);
+  await m.unmount();
+});
+
+// Spec: MUS-SPEC-13-1130A (docs/spec/clauses/13-muster-server.md#mus-spec-13-1130a)
+await check('Templates load only on request and preserve assigned workers when opened', async () => {
+  calls.length = 0;
+  const m = await mount(<HostedBoard work={work()} projectId="p-fin" name="Finance" onChanged={() => {}}/>);
+  await click(button(m.host, /^Split a request$/));
+  const form = m.host.querySelector('form[aria-label="Split a request"]')!;
+  await type(form.querySelector('input')!, 'Verify delivery');
+  await type(form.querySelector('textarea')!, 'Review: Check evidence');
+  const [author, reviewer] = form.querySelectorAll('select');
+  await choose(author!, W1);
+  await choose(reviewer!, W2);
+  assert.equal(calls.length, 0);
+  await click(button(m.host, /^Stage templates$/));
+  await settle();
+  assert.deepEqual(calls.map(c => c.command), ['project.templates.list']);
+  await submit(form);
+  const sent = calls.find(c => c.command === 'project.tasks.fanOut')!;
+  assert.equal(sent.input.parts[0].owner.id, W1);
+  assert.equal(sent.input.review.owner.id, W2);
   await m.unmount();
 });

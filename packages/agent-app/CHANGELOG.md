@@ -5,6 +5,8 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+- Saved stages load when you open Stage templates. Estimating a split stays local and preserves the selected worker and reviewer.
+
 - Muster Server: if the connection drops while you cancel or restart a project's open tickets or a single ticket, pressing the button again resends the same request instead of a new one, and the result says how many tickets were cancelled or restarted rather than "Nothing open to cancel".
 - Muster Server: Compare execution plans has a Team cost model for people who can control the project: set the number of people (150 to start) and tickets per person a month to see a monthly projection from the project's all-in cost per accepted ticket (retries, sent-back and lost runs included) against its budget, kept apart from what was observed and what is not known; with too few accepted tickets, no reported cost or test-worker spend it shows the reason instead of a number, and it never shows anyone's own spend.
 - Muster Server: the split form on a shared project can save its stage lines as a named template, private to you or shared with the team, preview a template's stages, and use it to fill the form; it asks before replacing lines you typed, and tickets are still made only when you press Create tickets.
