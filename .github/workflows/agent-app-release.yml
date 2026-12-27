@@ -175,99 +175,190 @@ jobs:
             sleep 20
           done
 
-  server:
-    name: server (${{ matrix.platform }})
-    if: inputs.dry_run == true && needs.gate.outputs.sha == '5692e70418cc7706cbfc078554116a8c6f2391ed'
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - runner: macos-15-intel
-            platform: darwin-x64
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 40
+  verified-packages:
     needs: gate
+    if: github.event_name == 'workflow_dispatch' && needs.gate.outputs.sha == '5692e70418cc7706cbfc078554116a8c6f2391ed' && needs.gate.outputs.tag == 'agent-v0.3.22' && needs.gate.outputs.tag_exists == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require successful tests, smoke checks and an immutable artifact for each package from this release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$REPO/git/ref/tags/agent-v0.3.22" --jq .object.sha)" = "5692e70418cc7706cbfc078554116a8c6f2391ed"
+          if gh release view agent-v0.3.22 --repo "$REPO" >/dev/null 2>&1; then echo "Release already exists"; exit 1; fi
+          test "$(gh api "repos/$REPO/actions/runs/52146516768" --jq .head_sha)" = "73237f906523dcbb53bb60a45a5889acff1ec9fd"
+          gh api "repos/$REPO/actions/runs/52146516768/jobs?per_page=100" > jobs.json
+          jq -e 'any(.jobs[]; .name == "gate" and .conclusion == "success")' jobs.json
+          gh api "repos/$REPO/actions/runs/52146516768/artifacts" > artifacts.json
+          jq -e 'any(.jobs[]; .name == "build (linux)" and .conclusion == "success")' jobs.json
+          jq -e 'any(.artifacts[]; .id == 17990866753 and .name == "muster-agent-linux" and .expired == false and .digest == "sha256:c6800d3c2eb5b29140cd54b43c8e99096c8f5c45c3de58ed99aac0e89cff5c96")' artifacts.json
+          jq -e 'any(.jobs[]; .name == "build (windows)" and .conclusion == "success")' jobs.json
+          jq -e 'any(.artifacts[]; .id == 17990314023 and .name == "muster-agent-windows" and .expired == false and .digest == "sha256:20c058de41fb1c6a72d0684b068f59682fd38a3334259314fb0a95df7029337b")' artifacts.json
+          jq -e 'any(.jobs[]; .name == "build (arm64)" and .conclusion == "success")' jobs.json
+          jq -e 'any(.artifacts[]; .id == 17991940014 and .name == "muster-agent-arm64" and .expired == false and .digest == "sha256:2f4fb949e280988a985fb9da7be2ca032a9cb553a1f23a2a753c744f5b1924c9")' artifacts.json
+          jq -e 'any(.jobs[]; .name == "build (x64)" and .conclusion == "success")' jobs.json
+          jq -e 'any(.artifacts[]; .id == 17991510923 and .name == "muster-agent-x64" and .expired == false and .digest == "sha256:df549b8a354556f3cce03934a2b30371533b4fa326cc7024b169816cfb0f7502")' artifacts.json
+          jq -e 'any(.jobs[]; .name == "server (linux-x64)" and .conclusion == "success")' jobs.json
+          jq -e 'any(.artifacts[]; .id == 17990642456 and .name == "muster-server-linux-x64" and .expired == false and .digest == "sha256:5daf51f008e85746f55b53786a9b20c2fe88a3c9ac4b48230889c67e3746e4ba")' artifacts.json
+          jq -e 'any(.jobs[]; .name == "server (darwin-arm64)" and .conclusion == "success")' jobs.json
+          jq -e 'any(.artifacts[]; .id == 17991840238 and .name == "muster-server-darwin-arm64" and .expired == false and .digest == "sha256:175c9eb4cb8c98138e6b1d6ff5c1aac8f6bfd9c9c3d4a6e574afbcdf9bb41e04")' artifacts.json
+          test "$(gh api "repos/$REPO/actions/runs/52151365994" --jq .head_sha)" = "9b1fd417609acede9a40440f008a52bfa16f38fd"
+          gh api "repos/$REPO/actions/runs/52151365994/jobs?per_page=100" > jobs.json
+          jq -e 'any(.jobs[]; .name == "gate" and .conclusion == "success")' jobs.json
+          gh api "repos/$REPO/actions/runs/52151365994/artifacts" > artifacts.json
+          jq -e 'any(.jobs[]; .name == "server (darwin-x64)" and .conclusion == "success")' jobs.json
+          jq -e 'any(.artifacts[]; .id == 17994291401 and .name == "muster-server-darwin-x64" and .expired == false and .digest == "sha256:51ed6053dcd02ddfbb3246a7d53f9e6fe8bdba5fa008536f7abb5583ef8a6cae")' artifacts.json
+
+  publish:
+    needs: [gate, verified-packages]
+    # A dry run builds everything above and stops here: no tag, no release.
+    if: inputs.dry_run != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: write
     env:
       TAG: ${{ needs.gate.outputs.tag }}
-      ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
-      MUSTER_SKIP_NATIVE_REBUILD: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ needs.gate.outputs.sha }}
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+          sparse-checkout: |
+            packages/agent-app/package.json
+            packages/agent-app/CHANGELOG.md
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          node-version-file: packages/agent-app/.nvmrc
-          architecture: ${{ matrix.platform == 'darwin-arm64' && 'arm64' || 'x64' }}
-          cache: npm
-          cache-dependency-path: |
-            packages/agent-app/package-lock.json
-            packages/server/package-lock.json
-      - name: Verify server runtime architecture
+          run-id: 52146516768
+          github-token: ${{ github.token }}
+          artifact-ids: "17990866753,17990314023,17991940014,17991510923,17990642456,17991840238"
+          path: out
+          merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          run-id: 52151365994
+          github-token: ${{ github.token }}
+          artifact-ids: "17994291401"
+          path: out
+          merge-multiple: true
+      - name: Check every required package is present
+        run: |
+          cd out
+          set -eu
+          test -s "latest-linux.yml"
+          test -s "latest.yml"
+          test -s "Muster-Agent-0.3.22-arm64.dmg"
+          test -s "Muster-Agent-0.3.22-arm64.zip"
+          test -s "Muster-Agent-0.3.22-linux-amd64.deb"
+          test -s "Muster-Agent-0.3.22-linux-x64.tar.gz"
+          test -s "Muster-Agent-0.3.22-linux-x86_64.AppImage"
+          test -s "Muster-Agent-0.3.22-win-x64-setup.exe"
+          test -s "Muster-Agent-0.3.22-win-x64-setup.exe.blockmap"
+          test -s "Muster-Agent-0.3.22-win-x64.zip"
+          test -s "Muster-Agent-0.3.22-x64.dmg"
+          test -s "Muster-Agent-0.3.22-x64.zip"
+          test -s "muster-server-0.3.22-darwin-arm64.tar.xz"
+          test -s "muster-server-0.3.22-darwin-x64.tar.xz"
+          test -s "muster-server-0.3.22-linux-x64.tar.xz"
+      - name: Checksums and release notes
+        id: notes
         env:
-          EXPECTED: ${{ matrix.platform }}
+          PRERELEASE_INPUT: ${{ inputs.prerelease == true && 'true' || 'false' }}
         run: |
-          actual="$(node -p "process.platform + '-' + process.arch")"
-          [[ "$actual" == "$EXPECTED" ]] || { echo "::error::Expected $EXPECTED, got $actual"; exit 1; }
-      - name: Check versions
-        run: |
-          APP="$(node -p "require('./packages/agent-app/package.json').version")"
-          SERVER="$(node -p "require('./packages/server/package.json').version")"
-          [[ "$APP" == "$SERVER" ]] || { echo "::error::packages/server is $SERVER but the app is $APP; bump both."; exit 1; }
-          [[ "${TAG#agent-v}" == "$APP" || "${TAG#agent-v}" == "$APP"-* ]] || { echo "::error::Tag $TAG does not match version $APP."; exit 1; }
-      - name: Build the agent runtime and renderer
-        working-directory: packages/agent-app
-        run: npm ci --no-audit --no-fund && npm run build
-      - name: Prepare server integration tests
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [[ "$RUNNER_OS" == Linux ]]; then
-            # Match the isolated Ubuntu VM used by the server CI job.
-            command -v bwrap >/dev/null || { sudo apt-get update -q && sudo apt-get install -yq bubblewrap; }
-            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-            bwrap --ro-bind / / --unshare-all /usr/bin/true
-            bin="$(ls -d /usr/lib/postgresql/*/bin | sort -V | tail -1)"
-            echo "MUSTER_TEST_SANDBOX=1" >> "$GITHUB_ENV"
-          elif [[ "$RUNNER_OS" == macOS ]]; then
-            /usr/bin/sandbox-exec -p '(version 1) (deny default) (allow process*) (allow file-read*) (allow sysctl-read)' /usr/bin/true
-            # This test-only native PostgreSQL distribution is unpacked outside the repository.
-            # Verify the exact published wheel before using the command-line binaries.
-            curl --fail --silent --show-error --retry 3 'https://files.pythonhosted.org/packages/92/e3/9f8eea535ab4f2906a9924eccc5fb3a7bcff3e02222fbe338d9c24639750/pgserver-0.1.4-cp312-cp312-macosx_10_9_x86_64.whl' -o "$RUNNER_TEMP/postgres.whl"
-            echo 'dc34f88561b18bc08edd98a84528f99a3720fe713a4e39a4a6210a4d009fe465  postgres.whl' | (cd "$RUNNER_TEMP" && shasum -a 256 -c -)
-            unzip -q "$RUNNER_TEMP/postgres.whl" 'pgserver/pginstall/*' 'pgserver/.dylibs/*' -d "$RUNNER_TEMP/postgres"
-            bin="$RUNNER_TEMP/postgres/pgserver/pginstall/bin"
-            chmod +x "$bin"/*
-          else
-            echo "::error::Unexpected server runner $RUNNER_OS"
-            exit 1
-          fi
-          "$bin/initdb" --version
-          "$bin/pg_ctl" --version
-          echo "$bin" >> "$GITHUB_PATH"
-      - name: Verify and build the server
-        working-directory: packages/server
-        run: |
-          npm ci --no-audit --no-fund
-          npx tsc --noEmit
-          npm test
-          npm run build
-      - name: Package
-        working-directory: packages/server
-        run: npm run package && ls -lh release-dist
-      - name: Smoke test the tarball
-        working-directory: packages/server
-        run: |
-          DIR="$RUNNER_TEMP/smoke" && mkdir -p "$DIR" && tar -xf release-dist/muster-server-*-${{ matrix.platform }}.tar.xz -C "$DIR"
-          BIN="$(echo "$DIR"/muster-server-*/bin/muster-server)"
-          NODE="$(dirname "$BIN")/node"
-          test "$("$NODE" -p "process.platform + '-' + process.arch")" = "${{ matrix.platform }}"
-          "$BIN" --version
-          echo 'smoke-test-password-1' | "$BIN" init --data-dir "$DIR/data" --username smoke --port 17999 --password-stdin
-          "$BIN" doctor --data-dir "$DIR/data"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+          VERSION="$(node -p "require('./packages/agent-app/package.json').version")"
+          cd out
+          MODES="$(cat signing-*.txt | sort -u | tr '\n' ' ')"
+          rm -f signing-*.txt
+          # Update metadata for Windows/Linux in-place updates (latest.yml, latest-linux.yml; beta*.yml for prereleases) and
+          # the installers' .blockmap files are checksummed like everything else.
+          sha256sum Muster-Agent-* muster-server-* $(ls latest*.yml beta*.yml alpha*.yml 2>/dev/null) > SHA256SUMS
+          cat SHA256SUMS
+          PRERELEASE=false
+          # Stable versions publish as the repository's latest release (shown in the sidebar) whatever the signing mode;
+          # only -beta/-rc versions or an explicit request are prereleases.
+          VERSION_FROM_TAG="${TAG#agent-v}"
+          [[ "$PRERELEASE_INPUT" == "true" || "$VERSION_FROM_TAG" == *-* ]] && PRERELEASE=true
+          {
+            awk -v v="$VERSION" '
+              $0 ~ "^## \\[?" v "([^0-9.-]|$)" {on=1; next}
+              on && /^## / {exit}
+              on {print}
+            ' ../packages/agent-app/CHANGELOG.md 2>/dev/null | tee ../changelog-section.md
+            echo
+            echo "## Download"
+            echo
+            echo "| Mac | File |"
+            echo "| --- | --- |"
+            echo "| Apple silicon (M1 and later) | \`Muster-Agent-${VERSION}-arm64.dmg\` (or \`.zip\`) |"
+            echo "| Intel | \`Muster-Agent-${VERSION}-x64.dmg\` (or \`.zip\`) |"
+            echo
+            echo "Open the disk image and drag **Muster Agent** to **Applications**."
+            echo
+            echo "| Windows | File |"
+            echo "| --- | --- |"
+            echo "| Windows 10/11 (x64) | \`Muster-Agent-${VERSION}-win-x64-setup.exe\` (or the portable \`-win-x64.zip\`) |"
+            echo
+            echo "Run the installer; it installs for your user, no admin needed. It is not code-signed yet, so Windows SmartScreen may warn: choose **More info → Run anyway**."
+            echo
+            echo "| Linux | File |"
+            echo "| --- | --- |"
+            echo "| AppImage (any distro, x64) | \`Muster-Agent-${VERSION}-linux-x86_64.AppImage\` |"
+            echo "| Debian / Ubuntu | \`Muster-Agent-${VERSION}-linux-amd64.deb\` |"
+            echo "| Archive | \`Muster-Agent-${VERSION}-linux-x64.tar.gz\` |"
+            echo
+            echo "AppImage: \`chmod +x\` the file, then run it. Debian/Ubuntu: \`sudo apt install ./Muster-Agent-${VERSION}-linux-amd64.deb\`."
+            echo
+            echo "| Muster Server (self-hosted) | File |"
+            echo "| --- | --- |"
+            echo "| macOS, Apple silicon | \`muster-server-${VERSION}-darwin-arm64.tar.xz\` |"
+            echo "| macOS, Intel | \`muster-server-${VERSION}-darwin-x64.tar.xz\` |"
+            echo "| Linux x64 | \`muster-server-${VERSION}-linux-x64.tar.xz\` |"
+            echo
+            echo "Extract it, then \`bin/muster-server init\` and \`bin/muster-server start\`. It includes its own Node runtime. Docker, systemd and TLS setups are in [docs/server.md](https://github.com/${{ github.repository }}/blob/main/docs/server.md)."
+            echo
+            echo "Windows (installed with the setup.exe), AppImage and Debian/Ubuntu installs update themselves from Settings › Updates, downloading only what changed where they can."
+            echo
+            echo "Checksums for every file are in \`SHA256SUMS\`."
+            if [[ "$MODES" != "developer-id-notarized " ]]; then
+              echo
+              echo "This build is not notarized by Apple (signing: ${MODES% }). The first time, right-click **Muster Agent** in Applications and choose **Open**, or run:"
+              echo
+              echo '```sh'
+              echo 'xattr -dr com.apple.quarantine "/Applications/Muster Agent.app"'
+              echo '```'
+            fi
+            echo
+            echo "Muster Agent needs a model provider sign-in; it detects the ones already on your computer on first run."
+          } > ../release-notes.md
+          # No CHANGELOG section for this version: let GitHub generate notes from merged PRs/commits.
+          if grep -q '[^[:space:]]' ../changelog-section.md; then echo "generate=false" >> "$GITHUB_OUTPUT"; else echo "generate=true" >> "$GITHUB_OUTPUT"; fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$PRERELEASE" >> "$GITHUB_OUTPUT"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3
         with:
-          name: muster-server-${{ matrix.platform }}
-          path: packages/server/release-dist/muster-server-*.tar.xz
-          if-no-files-found: error
-          retention-days: 14
+          tag_name: ${{ env.TAG }}
+          target_commitish: ${{ needs.gate.outputs.sha }}
+          name: Muster Agent ${{ steps.notes.outputs.version }}
+          body_path: release-notes.md
+          generate_release_notes: ${{ steps.notes.outputs.generate == 'true' }}
+          prerelease: ${{ steps.notes.outputs.prerelease == 'true' }}
+          make_latest: ${{ steps.notes.outputs.prerelease != 'true' }}
+          files: |
+            out/Muster-Agent-*.zip
+            out/Muster-Agent-*.dmg
+            out/Muster-Agent-*.exe
+            out/Muster-Agent-*.AppImage
+            out/Muster-Agent-*.deb
+            out/Muster-Agent-*.tar.gz
+            out/muster-server-*.tar.xz
+            out/Muster-Agent-*.blockmap
+            out/latest*.yml
+            out/beta*.yml
+            out/alpha*.yml
+            out/SHA256SUMS
