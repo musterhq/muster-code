@@ -29,6 +29,7 @@ const support = {
   'tests/terminal-load-retry-dom.tsx': 'driven by tests/terminal-load-retry.test.ts',
   'tests/enterprise-settings-1120-dom.tsx': 'driven by tests/enterprise-settings-1120.test.ts',
   'tests/enterprise-receipts-drawings-dom.tsx': 'driven by tests/enterprise-receipts-drawings.test.ts',
+  'tests/enterprise-kanban-dom.tsx': 'driven by tests/enterprise-kanban.test.ts',
   'tests/dom-check.ts': 'assertion helper used by renderer suites',
   'tests/dom-wait.ts': 'render wait helper used by renderer suites',
   'tests/pin-device-platform.mjs': 'preloaded by npm test',
