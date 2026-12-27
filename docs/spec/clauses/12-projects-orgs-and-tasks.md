@@ -1619,6 +1619,7 @@ Boundaries:
 - Software delivery requires a separate administrator grant on an exact private repository. Exclude unapproved paths. Run checks in isolation, require independent review, and bind approval and merge to the tested commit. No private release on test failure, drift or permission loss.
 - The product owns job state, retries, evidence, the result and delivery confirmation. A duplicate event cannot resend an acknowledgment or create a second release.
 
+<a id="mus-spec-12-1140a"></a>
 #### MUS-SPEC-12-1140A: Long project briefs reach the team intact
 
 - Precondition: A project has a lead and a direct report. Routine dispatch is off.
@@ -1627,8 +1628,9 @@ Boundaries:
 - Test: `packages/agent-app/tests/group-delegation.test.ts::a long project brief reaches the lead intact and delegates once`
 - Environment: Local agent service, scripted provider.
 - Known gaps: No provider billing.
-- Evidence: 2026-12-28 · failed on aa3c7b33, passed in the 109-test project regression run on macOS.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/group-*.test.ts tests/project-{dispatch,scheduler,team,team-avatar,team-policy,delegation-feedback}.test.ts tests/hierarchy-delegation.test.ts tests/paperclip-import.test.ts tests/team-review-loop.test.ts tests/finance-delegation.test.ts tests/e2e-fixes.test.ts; exit 0; 124 passed, 0 failed, 0 skipped; commit 340457aca915f2590f2f09b2c2d7f3df1ac33200
 
+<a id="mus-spec-12-1140b"></a>
 #### MUS-SPEC-12-1140B: Delegate respects the source folder and task worktree boundary
 
 - Precondition: A named agent has only the project's primary folder and workspace access.
@@ -1637,8 +1639,9 @@ Boundaries:
 - Test: `packages/agent-app/tests/project-dispatch.test.ts::a source-scoped agent starts only its own delegated task worktree`
 - Environment: Local agent service and temporary Git repo.
 - Known gaps: No external hosting.
-- Evidence: 2026-12-28 · failed on aa3c7b33, passed in the 109-test project regression run on macOS.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/group-*.test.ts tests/project-{dispatch,scheduler,team,team-avatar,team-policy,delegation-feedback}.test.ts tests/hierarchy-delegation.test.ts tests/paperclip-import.test.ts tests/team-review-loop.test.ts tests/finance-delegation.test.ts tests/e2e-fixes.test.ts; exit 0; 124 passed, 0 failed, 0 skipped; commit 340457aca915f2590f2f09b2c2d7f3df1ac33200
 
+<a id="mus-spec-12-1141a"></a>
 #### MUS-SPEC-12-1141A: Find a teammate without losing their name or the submit action
 
 - Precondition: A narrow task view has a long brief and an agent with a long name and role.
@@ -1647,8 +1650,9 @@ Boundaries:
 - Test: `packages/agent-app/tests/finishing-919.browser.tsx::find a long agent name by role without overflowing the delegation sheet`
 - Environment: Headless Chromium, both themes.
 - Known gaps: No native touch input.
-- Evidence: 2026-12-28 · action hidden on the previous build. Passed in light, dark and reduced-motion browser suites.
+- Evidence: local; cd packages/agent-app && node tests/run-finishing-919.mjs; exit 0; 72 passed, 0 failed, 0 skipped; commit 340457aca915f2590f2f09b2c2d7f3df1ac33200
 
+<a id="mus-spec-12-1140c"></a>
 #### MUS-SPEC-12-1140C: Automatically assigned local work stays in an isolated checkout
 
 - Precondition: A local Git project allows two jobs and has a named agent with a scoped workspace grant.
@@ -1657,4 +1661,4 @@ Boundaries:
 - Test: `packages/agent-app/tests/project-dispatch.test.ts::automatic project work uses a separate checkout for each agent ticket`
 - Environment: Local agent service, scripted provider and real Git.
 - Known gaps: Remote computers are separate.
-- Evidence: 2026-12-28 · one checkout before the fix, two separate checkouts after it on macOS.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/group-*.test.ts tests/project-{dispatch,scheduler,team,team-avatar,team-policy,delegation-feedback}.test.ts tests/hierarchy-delegation.test.ts tests/paperclip-import.test.ts tests/team-review-loop.test.ts tests/finance-delegation.test.ts tests/e2e-fixes.test.ts; exit 0; 124 passed, 0 failed, 0 skipped; commit 340457aca915f2590f2f09b2c2d7f3df1ac33200
