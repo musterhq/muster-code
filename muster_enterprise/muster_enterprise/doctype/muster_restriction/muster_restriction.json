@@ -1,0 +1,221 @@
+{
+  "doctype": "DocType",
+  "name": "Muster Restriction",
+  "module": "Muster Enterprise",
+  "issingle": 0,
+  "fields": [
+    {
+      "fieldname": "workspace",
+      "label": "Workspace",
+      "fieldtype": "Link",
+      "options": "Muster Workspace",
+      "reqd": 1,
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "employee",
+      "label": "Employee",
+      "fieldtype": "Link",
+      "options": "User",
+      "reqd": 1,
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "disabled",
+      "label": "Block this workspace",
+      "fieldtype": "Check"
+    },
+    {
+      "fieldname": "conversation_section",
+      "fieldtype": "Section Break",
+      "label": "Conversations and agent access"
+    },
+    {
+      "fieldname": "deny_agent",
+      "label": "Deny Agent",
+      "fieldtype": "Check"
+    },
+    {
+      "fieldname": "deny_team",
+      "label": "Deny Team",
+      "fieldtype": "Check"
+    },
+    {
+      "fieldname": "deny_notes",
+      "label": "Deny Notes",
+      "fieldtype": "Check"
+    },
+    {
+      "fieldname": "deny_memory_navigation",
+      "fieldtype": "Check",
+      "label": "Hide Memory navigation",
+      "default": "0"
+    },
+    {
+      "fieldname": "deny_projects",
+      "fieldtype": "Check",
+      "label": "Hide Projects",
+      "default": "0"
+    },
+    {
+      "fieldname": "deny_memory",
+      "label": "Deny Memory",
+      "fieldtype": "Check"
+    },
+    {
+      "fieldname": "deny_routines",
+      "fieldtype": "Check",
+      "label": "Block scheduled updates"
+    },
+    {
+      "default": "0",
+      "fieldname": "deny_task_wake",
+      "fieldtype": "Check",
+      "label": "Block task assignment summaries"
+    },
+    {
+      "default": "0",
+      "fieldname": "deny_gchat",
+      "fieldtype": "Check",
+      "label": "Deny Google Chat"
+    },
+    {
+      "default": "0",
+      "fieldname": "deny_event_watch",
+      "fieldtype": "Check",
+      "label": "Deny Event Watches"
+    },
+    {
+      "default": "0",
+      "fieldname": "deny_mattermost_mentions",
+      "fieldtype": "Check",
+      "label": "Block Mattermost mention summaries"
+    },
+    {
+      "fieldname": "daily_limit",
+      "label": "Daily Limit",
+      "fieldtype": "Int",
+      "description": "Optional lower daily limit. Leave empty to inherit."
+    },
+    {
+      "fieldname": "permissions_column",
+      "fieldtype": "Column Break",
+      "label": ""
+    },
+    {
+      "fieldname": "deny_orders",
+      "label": "Deny Orders",
+      "fieldtype": "Check"
+    },
+    {
+      "fieldname": "deny_records",
+      "fieldtype": "Check",
+      "label": "Block live record panels"
+    },
+    {
+      "fieldname": "deny_drafts",
+      "label": "Block private working drafts",
+      "fieldtype": "Check"
+    },
+    {
+      "fieldname": "deny_inbox",
+      "label": "Block workspace inbox",
+      "fieldtype": "Check"
+    },
+    {
+      "fieldname": "deny_drawings",
+      "label": "Block attached PDF plans and 3D traces",
+      "fieldtype": "Check"
+    },
+    {
+      "fieldname": "deny_documents",
+      "fieldtype": "Check",
+      "label": "Block document preparation and exports"
+    },
+    {
+      "fieldname": "deny_annotations",
+      "fieldtype": "Check",
+      "label": "Block private document notes"
+    },
+    {
+      "fieldname": "deny_gmail",
+      "label": "Block Gmail",
+      "fieldtype": "Check"
+    },
+    {
+      "fieldname": "deny_drive",
+      "label": "Block Google Drive",
+      "fieldtype": "Check"
+    },
+    {
+      "fieldname": "deny_mattermost",
+      "fieldtype": "Check",
+      "label": "Block Mattermost"
+    },
+    {
+      "fieldname": "deny_github",
+      "label": "Block GitHub",
+      "fieldtype": "Check"
+    },
+    {
+      "fieldname": "deny_autodesk",
+      "label": "Block Autodesk Docs",
+      "fieldtype": "Check"
+    },
+    {
+      "fieldname": "deny_browser",
+      "label": "Block the managed browser",
+      "fieldtype": "Check"
+    },
+    {
+      "fieldname": "deny_whatsapp",
+      "label": "Block WhatsApp search",
+      "fieldtype": "Check"
+    }
+  ],
+  "permissions": [
+    {
+      "role": "System Manager",
+      "read": 1,
+      "write": 1,
+      "create": 1,
+      "delete": 1
+    }
+  ],
+  "modified": "2026-12-27 10:00:00.000000",
+  "autoname": "hash",
+  "title_field": "workspace",
+  "field_order": [
+    "workspace",
+    "employee",
+    "disabled",
+    "conversation_section",
+    "deny_agent",
+    "deny_team",
+    "deny_notes",
+    "deny_memory_navigation",
+    "deny_projects",
+    "deny_memory",
+    "deny_routines",
+    "deny_task_wake",
+    "deny_mattermost_mentions",
+    "deny_gchat",
+    "deny_event_watch",
+    "daily_limit",
+    "permissions_column",
+    "deny_orders",
+    "deny_records",
+    "deny_drafts",
+    "deny_inbox",
+    "deny_drawings",
+    "deny_documents",
+    "deny_annotations",
+    "deny_whatsapp",
+    "deny_gmail",
+    "deny_drive",
+    "deny_mattermost",
+    "deny_github",
+    "deny_autodesk",
+    "deny_browser"
+  ]
+}

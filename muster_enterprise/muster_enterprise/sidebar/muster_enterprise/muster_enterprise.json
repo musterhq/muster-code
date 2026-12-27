@@ -1,0 +1,66 @@
+{
+  "app": "muster_enterprise",
+  "doctype": "Sidebar",
+  "module": "Muster Enterprise",
+  "name": "Muster Enterprise",
+  "title": "Muster Enterprise",
+  "standard": 1,
+  "header_icon": "layers",
+  "items": [
+    {
+      "label": "Overview",
+      "link_to": "Muster Settings",
+      "icon": "layout-dashboard",
+      "link_type": "DocType",
+      "type": "Link",
+      "indent": 0,
+      "open_in_new_tab": 0
+    },
+    {
+      "label": "Workspaces",
+      "link_to": "Muster Workspace",
+      "icon": "layers",
+      "link_type": "DocType",
+      "type": "Link",
+      "indent": 0,
+      "open_in_new_tab": 0
+    },
+    {
+      "label": "People",
+      "link_to": "User",
+      "icon": "users",
+      "link_type": "DocType",
+      "type": "Link",
+      "indent": 0,
+      "open_in_new_tab": 0
+    },
+    {
+      "label": "Groups",
+      "link_to": "User Group",
+      "icon": "users-round",
+      "link_type": "DocType",
+      "type": "Link",
+      "indent": 0,
+      "open_in_new_tab": 0
+    },
+    {
+      "label": "Individual limits",
+      "link_to": "Muster Restriction",
+      "icon": "shield-check",
+      "link_type": "DocType",
+      "type": "Link",
+      "indent": 0,
+      "open_in_new_tab": 0
+    },
+    {
+      "label": "Schedules",
+      "link_to": "Muster Routine",
+      "icon": "calendar-clock",
+      "link_type": "DocType",
+      "type": "Link",
+      "indent": 0,
+      "open_in_new_tab": 0
+    }
+  ],
+  "modified": "2026-12-26 15:30:00.000000"
+}
