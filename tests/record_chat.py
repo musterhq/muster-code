@@ -34,6 +34,7 @@ class RecordChat(unittest.TestCase):
         frappe._.side_effect = lambda value: value
         frappe.get_installed_apps.return_value = ["erpnext"]
         frappe.db.exists.return_value = True
+        frappe.get_all.return_value = []  # No linked channel chats in this record-only fixture.
         self.perms = {"Employee", KIND}
         frappe.model.get_permitted_fields.return_value = ["name", "status", "employee", "company", "summary"]
         frappe.has_permission.side_effect = lambda kind, *a, **k: kind in self.perms
@@ -77,7 +78,7 @@ class RecordChat(unittest.TestCase):
         enter(frappe.cache, "lock", return_value=MagicMock())
         self.from_chat = enter(records, "from_chat", return_value=None)
 
-        def answer(user, row, text, conversation=None, attachments=""):
+        def answer(user, row, text, conversation=None, attachments="", flow_mode=None):
             self.prompts.append((text, attachments))
             return "It records a gate check.", 1, {}
         self.answer = enter(agent, "answer", side_effect=answer)

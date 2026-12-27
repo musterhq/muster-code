@@ -21,6 +21,10 @@ PROTECTED = {"name", "company", "project", "status", "docstatus", "owner", "work
 TYPES = {"Select", "Data", "Small Text", "Date"}
 UNAVAILABLE = "Thread record actions aren’t available here."
 STOPPED = "Stopped: this thread action is no longer allowed."
+SCOPED = re.compile(r"@muster\s+in\s+(?P<alias>\S+)(?:\s+(?P<rest>\S.*))?", re.I)
+ALIAS = re.compile(r"[A-Za-z0-9]{1,40}")
+INACTIVE = {"completed", "cancelled", "canceled", "closed", "template"}
+NO_PROJECT = "That project isn’t available from this thread. Nothing was run."
 
 
 class Stop(Exception):
@@ -53,6 +57,9 @@ def parse(text):
 
 def execute(user, workspace, text, guard):
     from muster_enterprise import thread_flow
+    scoped = _scoped(text)
+    if scoped is not None:
+        return _execute_scoped(user, workspace, scoped, guard)
     if thread_flow.claims(text):
         return thread_flow.execute(user, workspace, text, guard)
     command = parse(text)
@@ -83,14 +90,127 @@ def permitted(user, workspace, computer=False):
     conf = (frappe.conf or {}).get("muster_thread_tools")
     if not isinstance(conf, dict) or conf.get("enabled") is not True or not isinstance(conf.get("bindings"), list):
         return None
-    mine = [b for b in conf["bindings"] if isinstance(b, dict) and b.get("employee") == user]
-    if len(mine) != 1 or mine[0].get("workspace") != workspace or (computer and mine[0].get("computer") is not True):
+    mine = [b for b in conf["bindings"] if isinstance(b, dict) and b.get("employee") == user
+            and b.get("workspace") == workspace]
+    if len(mine) != 1 or (computer and mine[0].get("computer") is not True):
         return None
     row = next((r for r in api.workspaces(user) or [] if r.name == workspace), None)
     if not row or not (row.allow_records and row.allow_agent and row.allow_inbox):
         return None
     kinds = records.allowed(row)
     return [k for k in kinds if isinstance(k, str)] or None
+
+
+def _scoped(text):
+    if not isinstance(text, str):
+        return None
+    text = text.strip()
+    if not text or "\n" in text or "\r" in text or len(text) > 400 or text.lower().count("@muster") != 1:
+        return None
+    match = SCOPED.fullmatch(text)
+    if not match:
+        return None
+    return dict(alias=match["alias"], rest=(match["rest"] or "").strip())
+
+
+def _execute_scoped(user, workspace, scoped, guard):
+    """`@muster in <Alias> set|show|verify Task <ID> ...`: one admin route, re-checked on every guard()."""
+    try:
+        _check(guard)
+        alias = scoped["alias"]
+        if not ALIAS.fullmatch(alias):
+            return _deny(guard, NO_PROJECT)
+        try:
+            target = route(user, workspace, alias)
+        except Exception:
+            target = None
+        if target is None:
+            return _deny(guard, NO_PROJECT)
+        name_label = target["alias"]
+        command = parse("@muster " + scoped["rest"]) if scoped["rest"] else None
+        unsupported = (f"That command isn’t supported in {name_label}. Use set, show or verify with a Task. "
+                       "Nothing was run.")
+        if command is None or "highrise" in scoped["rest"].lower() or "flow" in scoped["rest"].lower().split()[:1]:
+            return _deny(guard, unsupported)
+        if command["kind"].casefold() != "task":
+            return _deny(guard, f"Only Tasks are available in {name_label}. Nothing was run.")
+        if command["verb"] == "verify" and route(user, workspace, alias, computer=True) is None:
+            return _deny(guard, f"Screen checks aren’t available in {name_label}. Nothing was run.")
+        name, verb = command["id"], command["verb"]
+        if not _task_allowed(user, target, name, verb):
+            return _deny(guard, f"Task {name} isn’t an active task you can {'edit' if verb == 'set' else 'open'} "
+                                f"in {name_label}. Nothing was run.")
+
+        def scoped_guard():
+            try:
+                return (guard() is True and route(user, workspace, alias, computer=verb == "verify") == target
+                        and _task_allowed(user, target, name, verb))
+            except Exception:
+                return False
+
+        reply = globals()["_" + verb](user, target["workspace"], "Task", name, command, scoped_guard)
+        _check(guard)
+        return f"{name_label}: {reply}"
+    except Stop:
+        return STOPPED
+
+
+def _deny(guard, message):
+    _check(guard)
+    return message
+
+
+def route(user, workspace, alias, computer=False):
+    """The single enabled admin route for this employee and thread workspace, or None. Never falls back."""
+    from muster_enterprise import api, records
+    if not isinstance(alias, str) or not ALIAS.fullmatch(alias):
+        return None
+    if permitted(user, workspace, computer) is None:
+        return None
+    conf = (frappe.conf or {}).get("muster_thread_projects")
+    if not isinstance(conf, dict) or conf.get("enabled") is not True or not isinstance(conf.get("routes"), list):
+        return None
+    mine = [r for r in conf["routes"] if isinstance(r, dict) and r.get("employee") == user
+            and r.get("from_workspace") == workspace]
+    if len(mine) != 1:
+        return None
+    chosen = mine[0]
+    configured, target = chosen.get("alias"), chosen.get("workspace")
+    if not (isinstance(configured, str) and ALIAS.fullmatch(configured) and configured.casefold() == alias.casefold()):
+        return None
+    if not isinstance(target, str) or not target or target == workspace:
+        return None
+    rows = {r.name: r for r in api.workspaces(user) or []}
+    origin, row = rows.get(workspace), rows.get(target)
+    for item in (origin, row):
+        if not item or not (item.enabled and item.allow_records and item.allow_agent and item.allow_inbox):
+            return None
+    if not row.user_group or _members(row.user_group) != [user]:
+        return None
+    if "Task" not in (records.allowed(row) or []):
+        return None
+    return dict(workspace=target, alias=configured, project=row.erp_project or None)
+
+
+def _members(group):
+    users = frappe.get_all("User Group Member", filters={
+        "parent": group, "parenttype": "User Group", "parentfield": "user_group_members"}, pluck="user")
+    return sorted(u for u in users or [] if u)
+
+
+def _task_allowed(user, target, name, verb):
+    if getattr(frappe.session, "user", None) != user:
+        return False
+    if frappe.has_permission("Task", "write" if verb == "set" else "read", doc=name, user=user) is not True:
+        return False
+    rows = frappe.get_list("Task", filters={"name": name}, fields=["name", "status", "project"], limit_page_length=2)
+    if not isinstance(rows, list) or len(rows) != 1:
+        return False
+    task = rows[0]
+    get = task.get if isinstance(task, dict) else lambda key: getattr(task, key, None)
+    if get("name") != name or str(get("status") or "").casefold() in INACTIVE:
+        return False
+    return not target["project"] or get("project") == target["project"]
 
 
 def _check(guard):
@@ -204,6 +324,8 @@ def _set(user, workspace, kind, name, command, guard):
     except Failed:
         return _unreachable(kind, name)
     usable = [i for i in editor if i.get("key") not in PROTECTED and not i.get("read_only") and i.get("type") in TYPES]
+    if kind == "Task" and field.casefold() == "status" and value.casefold() == "working":
+        return _start(user, workspace, name, row, usable, guard)
     if not usable:
         return f"{kind} {name} can’t be edited from a thread."
     item = next((i for i in editor if _matches(i, field)), None)
@@ -241,3 +363,38 @@ def _set(user, workspace, kind, name, command, guard):
     if current is None or str(current) != new:
         return unconfirmed
     return f"Updated {kind} {name}: {label} changed from {old or 'blank'} to {new}."
+
+
+def _start(user, workspace, name, row, usable, guard):
+    from muster_enterprise import task_transition
+    refused = "Status can’t be changed from a thread."
+    if not usable or not task_transition.allowed(user, workspace, name):
+        return refused
+    status, priority = row.get("status"), row.get("priority")
+    if not isinstance(status, str) or not isinstance(row.get("updated"), str) or not row["updated"]:
+        return _unreachable("Task", name)
+    if status != task_transition.FROM:
+        return f"Task {name} isn’t Open, so it can’t be started from a thread. Nothing was changed."
+    try:
+        result = _call(user, workspace, "start_task", dict(record=name, base=row["updated"]), guard)
+    except Failed:
+        return f"Couldn’t confirm whether Task {name} was started. Please check the record."
+    outcome = result.get("outcome")
+    if outcome == "stale":
+        return f"Not saved: Task {name} changed meanwhile. Status is still Open."
+    if outcome != "saved" or result.get("old") != task_transition.FROM or result.get("new") != task_transition.TO:
+        if outcome in ("refused", "review"):
+            return f"Not saved: Task {name} can’t be started from a thread. Status is still Open."
+        return f"Couldn’t confirm whether Task {name} was started. Please check the record."
+    unconfirmed = f"Saved Task {name} but couldn’t confirm its status is Working. Please check the record."
+    try:
+        after, _, _ = _read(user, workspace, "Task", name, guard)
+    except Failed:
+        return unconfirmed
+    if after.get("status") != task_transition.TO:
+        return unconfirmed
+    if after.get("priority") != priority:
+        return (f"Status changed from Open to Working for Task {name}, but its priority now differs. "
+                "Please check the record.")
+    shown = f" ({priority[:80]})" if isinstance(priority, str) and priority else ""
+    return f"Status changed from Open to Working for Task {name}. Priority unchanged{shown}."

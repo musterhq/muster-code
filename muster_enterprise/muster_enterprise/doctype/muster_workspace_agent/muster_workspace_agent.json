@@ -1,0 +1,87 @@
+{
+ "doctype": "DocType",
+ "name": "Muster Workspace Agent",
+ "module": "Muster Enterprise",
+ "istable": 1,
+ "editable_grid": 0,
+ "field_order": [
+  "member_id",
+  "display_name",
+  "role_title",
+  "manager_id",
+  "avatar",
+  "active",
+  "skill",
+  "concurrency_limit",
+  "instructions"
+ ],
+ "fields": [
+  {
+   "fieldname": "member_id",
+   "fieldtype": "Data",
+   "label": "Member ID",
+   "reqd": 1,
+   "length": 64,
+   "in_list_view": 1,
+   "description": "Stable lowercase id, such as site-lead. Do not change it after use."
+  },
+  {
+   "fieldname": "display_name",
+   "fieldtype": "Data",
+   "label": "Display Name",
+   "reqd": 1,
+   "length": 140,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "role_title",
+   "fieldtype": "Data",
+   "label": "Role Title",
+   "length": 80,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "manager_id",
+   "fieldtype": "Data",
+   "label": "Manager ID",
+   "length": 64,
+   "in_list_view": 1,
+   "description": "Member ID of the manager. Leave empty for the team lead."
+  },
+  {
+   "fieldname": "avatar",
+   "fieldtype": "Select",
+   "label": "Avatar",
+   "options": "\naxolotl\nbear\ncat\ndog\nfrog\nmonster\nmushroom\npanda\npenguin\nrobot\nsun\nwhale"
+  },
+  {
+   "fieldname": "active",
+   "fieldtype": "Check",
+   "label": "Active",
+   "default": "1",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "skill",
+   "fieldtype": "Data",
+   "label": "Skill",
+   "length": 140
+  },
+  {
+   "fieldname": "concurrency_limit",
+   "fieldtype": "Int",
+   "label": "Concurrent Tasks",
+   "default": "1",
+   "non_negative": 1,
+   "description": "0 to 10."
+  },
+  {
+   "fieldname": "instructions",
+   "fieldtype": "Small Text",
+   "label": "Instructions",
+   "description": "Administrator-only. Never shown to employees."
+  }
+ ],
+ "permissions": [],
+ "modified": "2026-12-27 19:00:00.000000"
+}

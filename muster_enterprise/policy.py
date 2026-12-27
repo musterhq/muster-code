@@ -93,12 +93,12 @@ def effective(user, rows, site, groups):
         row.allow_agent = bool(site.allow_agents and row.allow_agent)
         row.daily_budget = min(row.daily_budget or 0, site.daily_limit or 0)
         row.allow_learning = bool(site.allow_learning and row.allow_learning and row.reviewer_group)
-        row.show_memory = bool(row.allow_learning and getattr(site, "show_memory", 0)
-                               and getattr(row, "show_memory", 0))
         row.allow_projects = bool(getattr(site, "allow_projects", 0) and getattr(row, "allow_projects", 0))
         from muster_enterprise import memory_config
         row.recall_lessons = bool(row.allow_learning and memory_config.recall_enabled(site) and row.recall_lessons)
         row.reviewer = row.allow_learning and row.reviewer_group in groups
+        row.show_memory = bool(row.reviewer and getattr(site, "show_memory", 0)
+                               and getattr(row, "show_memory", 0))
         from muster_enterprise import guidance
         row.industry = guidance.industry(row, site)
         row.work_function = guidance.function(row, site)

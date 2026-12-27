@@ -122,10 +122,23 @@ def _check(guard):
 
 
 def _binding(user, workspace):
+    # The workspace binding follows the employee's current membership. Legacy configs
+    # remain available only for sites that never configured an agent on this workspace.
+    agent_id = frappe.db.get_value("Muster Workspace", workspace, "flow_agent")
+    if isinstance(agent_id, str) and agent_id:
+        doc = frappe.get_doc("Muster Workspace", workspace)
+        if not doc.get("flow_enabled"):
+            raise Denied
+        if doc.get("flow_follow_agent"):
+            linked = frappe.get_doc("Flow Agent", doc.flow_agent)
+            tools = [entry.tool for entry in linked.tools if entry.tool]
+        else:
+            tools = [v.strip() for v in (doc.get("flow_allowed_tools") or "").splitlines() if v.strip()]
+        return doc.flow_agent, list(dict.fromkeys(tools))
     conf = (frappe.conf or {}).get("muster_thread_flow")
     if not isinstance(conf, dict) or conf.get("enabled") is not True or not isinstance(conf.get("bindings"), list):
         raise Denied
-    mine = [b for b in conf["bindings"] if isinstance(b, dict) and b.get("employee") == user]
+    mine = [b for b in conf["bindings"] if isinstance(b, dict) and b.get("employee") == user and b.get("workspace") == workspace]
     if len(mine) != 1 or mine[0].get("workspace") != workspace:
         raise Denied
     agent, tools = mine[0].get("agent"), mine[0].get("tools")
@@ -150,7 +163,7 @@ def _agent(name, user):
     if agent.name != name or agent.enabled != 1 or agent.has_permission("read") is not True:
         raise Denied
     user_roles = set(frappe.get_roles(user) or [])
-    if not _roles_ok(agent, user_roles) or not agent.model:
+    if (getattr(agent, "roles", None) and not _roles_ok(agent, user_roles)) or not agent.model:
         raise Denied
     try:
         model = frappe.get_doc("Flow Model", agent.model)

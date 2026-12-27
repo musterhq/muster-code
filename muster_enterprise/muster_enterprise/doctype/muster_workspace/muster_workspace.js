@@ -1,4 +1,7 @@
 frappe.ui.form.on("Muster Workspace", {
+  onload(frm) {
+    if (frm.is_new() && !frm.doc.flow_allowed_tools) frm.set_value("flow_follow_agent", 1);
+  },
   refresh(frm) {
 
     if (!frm.is_new()) {

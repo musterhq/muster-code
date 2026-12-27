@@ -80,7 +80,7 @@ class TaskWake(unittest.TestCase):
         self.assertNotIn("mattermost", vars(task_wake))
         self.assertEqual(frappe.session.user, "worker")
 
-    # Spec: MUS-SPEC-13-1461A (docs/spec/clauses/13-muster-server.md#mus-spec-13-1461a)
+    # Spec: MUS-SPEC-13-1461G (docs/spec/clauses/13-muster-server.md#mus-spec-13-1461g)
     def test_assignment_queues_identifiers_only_after_commit(self):
         task_wake.queue(Row(self.todo, doctype="ToDo"))
         frappe.enqueue.assert_called_once_with("muster_enterprise.task_wake.run", todo="TD1", user="buyer",
@@ -98,7 +98,7 @@ class TaskWake(unittest.TestCase):
         task_wake.queue(Row(self.todo, doctype="ToDo"))
         frappe.enqueue.assert_not_called()
 
-    # Spec: MUS-SPEC-13-1461B (docs/spec/clauses/13-muster-server.md#mus-spec-13-1461b)
+    # Spec: MUS-SPEC-13-1461H (docs/spec/clauses/13-muster-server.md#mus-spec-13-1461h)
     def test_eligible_assignment_gets_one_private_read_only_summary(self):
         task_wake.run("TD1", "buyer")
         task_wake.run("TD1", "buyer")
@@ -121,7 +121,7 @@ class TaskWake(unittest.TestCase):
         task_wake.run("TD1", "reviewer")
         self.assertEqual(self.inserted, [])
 
-    # Spec: MUS-SPEC-13-1461C (docs/spec/clauses/13-muster-server.md#mus-spec-13-1461c)
+    # Spec: MUS-SPEC-13-1461I (docs/spec/clauses/13-muster-server.md#mus-spec-13-1461i)
     def test_every_missing_grant_blocks_before_the_model(self):
         cases = {
             "no opt-in": lambda: self.opted.clear(),
@@ -156,7 +156,7 @@ class TaskWake(unittest.TestCase):
         task_wake.run("TD1", "Administrator")
         self.agent.answer.assert_not_called()
 
-    # Spec: MUS-SPEC-13-1461D (docs/spec/clauses/13-muster-server.md#mus-spec-13-1461d)
+    # Spec: MUS-SPEC-13-1461J (docs/spec/clauses/13-muster-server.md#mus-spec-13-1461j)
     def test_revocation_or_failure_during_the_model_call_discards_the_summary(self):
         cases = {
             "opt-out": lambda: self.opted.clear(),
@@ -183,7 +183,7 @@ class TaskWake(unittest.TestCase):
         self.assertEqual(self.inserted, [])
         self.assert_no_side_channels()
 
-    # Spec: MUS-SPEC-13-1461C (docs/spec/clauses/13-muster-server.md#mus-spec-13-1461c)
+    # Spec: MUS-SPEC-13-1461I (docs/spec/clauses/13-muster-server.md#mus-spec-13-1461i)
     def test_personal_restriction_revokes_task_wake_and_keeps_other_scopes(self):
         row = Row(allow_task_wake=1, allow_inbox=1, allow_agent=1, daily_budget=10)
         rule = Row(disabled=0, deny_task_wake=1)

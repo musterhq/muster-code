@@ -3,7 +3,7 @@
 Not whitelisted. A scheduled job (never a web request) running as the employee calls ``call`` to reach the
 live Frappe MCP endpoint with that employee's own OAuth bearer token, so Frappe re-applies every permission.
 The per-site ``muster_thread_tools`` config binds exactly one employee to one user-specific workspace. Only the
-``record`` and ``update_record`` API methods are reachable; writes are never retried and nothing is written to
+``record``, ``update_record`` and ``start_task`` API methods are reachable; writes are never retried and nothing is written to
 the database here. Redirects, proxies and environment credentials are refused and no token reaches an error.
 Spec: docs/spec/clauses/13-muster-server.md (scheduled runs act only as their owner, MUS-SPEC-13-1226C).
 """
@@ -21,7 +21,8 @@ CONFIG_KEY = "muster_thread_tools"
 PILOT_KEY = "muster_mattermost_private_pilot"
 LOOPBACK = "http://127.0.0.1:18278"
 PROTOCOL = "2025-11-25"
-FIELDS = {"record": ("doctype", "record"), "update_record": ("doctype", "record", "base", "edits")}
+FIELDS = {"record": ("doctype", "record"), "update_record": ("doctype", "record", "base", "edits"),
+          "start_task": ("record", "base")}
 BINDING = {"employee", "workspace", "access_token_encrypted", "computer"}
 TIMEOUT = 30
 LIMIT = 4 * 1024 * 1024

@@ -13,6 +13,8 @@ PAGE = 30
 
 def origin():
     url = frappe.conf.get("muster_mattermost_origin") or ""
+    if url == "http://localhost:18065" and providers._local("mattermost") and frappe.conf.get("muster_mattermost_private_pilot") is True:
+        return url
     if not re.fullmatch(r"https://[a-z0-9.-]+(?::[0-9]{1,5})?", url):
         return ""
     try:

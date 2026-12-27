@@ -287,13 +287,18 @@ class MattermostInbox(unittest.TestCase):
                           revisions_used="", record_id="", record_type="", document_id="",
                           conversation=mattermost_inbox.CONVERSATION)
             wake = Row(message, name="wake", conversation="task-wake", author="Mira")
-            frappe.get_all.side_effect = lambda *a, **kw: [message, wake]
+            frappe.get_all.reset_mock()
+            frappe.get_all.side_effect = lambda kind, **kw: [message, wake] if kind == "Muster Message" else []
             space = Row(name="north", allow_mattermost_mentions=1, allow_task_wake=1, allow_documents=1)
             rows = list(inbox._replies(Row(site_id="harbour"), "buyer", space, lambda kind, name: True))
             self.assertEqual([(d["title"], d["origin"]) for d in rows],
                              [("Mattermost mention", "Mattermost mention"), ("Mira", "Task assignment summary")])
             self.assertEqual(rows[0]["sender"], "Boss")
-            self.assertEqual(frappe.get_all.call_args.kwargs["filters"]["owner"], "buyer")
+            reads = {c.args[0]: c.kwargs["filters"] for c in frappe.get_all.call_args_list}
+            self.assertEqual(reads["Muster Message"]["owner"], "buyer")
+            self.assertEqual(reads["Muster Message"]["workspace"], "north")
+            self.assertEqual(reads["Muster Message"]["visibility"], "Agent")
+            self.assertEqual(reads[inbox.QUEUE], {"employee": "buyer", "workspace": "north"})
             space.allow_mattermost_mentions = 0
             rows = list(inbox._replies(Row(site_id="harbour"), "buyer", space, lambda kind, name: True))
             self.assertEqual([d["origin"] for d in rows], ["Task assignment summary"])

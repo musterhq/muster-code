@@ -411,6 +411,178 @@
       "options": "read-only\nworkspace\nauto\nfull",
       "default": "workspace",
       "description": "Read only, ask for approval, automatic drafts or full workspace access. ERP permissions always apply."
+    },
+    {
+      "fieldname": "flow_tab",
+      "label": "Frappe Flow",
+      "fieldtype": "Tab Break",
+      "permlevel": 1
+    },
+    {
+      "fieldname": "flow_enabled",
+      "label": "Use Frappe Flow in this workspace",
+      "fieldtype": "Check",
+      "permlevel": 1,
+      "default": "0",
+      "description": "Members still need the corresponding roles and permissions in Frappe."
+    },
+    {
+      "fieldname": "flow_agent",
+      "label": "Flow agent",
+      "fieldtype": "Link",
+      "permlevel": 1,
+      "depends_on": "eval:doc.flow_enabled",
+      "options": "Flow Agent"
+    },
+    {
+      "fieldname": "flow_project",
+      "label": "Implementation project",
+      "fieldtype": "Data",
+      "permlevel": 1,
+      "depends_on": "eval:doc.flow_enabled",
+      "description": "Enter the HI Project ID for implementation tools. This is separate from an ERPNext Project."
+    },
+    {
+      "fieldname": "flow_follow_agent",
+      "fieldtype": "Check",
+      "label": "Follow tools enabled on the Flow agent",
+      "permlevel": 1,
+      "depends_on": "eval:doc.flow_enabled",
+      "default": "0",
+      "description": "Include new Python tools automatically when they are added to this agent. Changes still require approval."
+    },
+    {
+      "fieldname": "flow_allowed_tools",
+      "label": "Allowed tools",
+      "fieldtype": "Small Text",
+      "permlevel": 1,
+      "depends_on": "eval:doc.flow_enabled && !doc.flow_follow_agent",
+      "description": "One Flow Tool ID per line. Only listed tools available to this agent can run. Leave blank to disable all."
+    },
+    {
+      "fieldname": "flow_allow_changes",
+      "label": "Let employees review proposed changes in Inbox",
+      "fieldtype": "Check",
+      "permlevel": 1,
+      "depends_on": "eval:doc.flow_enabled",
+      "default": "0",
+      "description": "A person must confirm each change. Published records and approvals stay in Frappe."
+    },
+    {
+      "fieldname": "flow_allow_documents",
+      "label": "Read private Flow attachments",
+      "fieldtype": "Check",
+      "permlevel": 1,
+      "depends_on": "eval:doc.flow_enabled",
+      "default": "0",
+      "description": "Only a file the employee added to this agent’s own Flow conversation can be used."
+    },
+    {
+      "fieldname": "flow_native",
+      "fieldtype": "Check",
+      "label": "Open interactive Flow in Muster",
+      "default": "0",
+      "permlevel": 1,
+      "depends_on": "eval:doc.flow_enabled",
+      "description": "Use the selected Flow model and daemon. Allow only agents whose source and web access this group may use."
+    },
+    {
+      "fieldname": "flow_native_budget",
+      "fieldtype": "Int",
+      "label": "Token allowance per interactive run",
+      "default": "2048",
+      "permlevel": 1,
+      "depends_on": "eval:doc.flow_native",
+      "description": "Reserved against the employee’s daily budget when a turn starts."
+    },
+    {
+      "fieldname": "flow_secret_fields",
+      "fieldtype": "Small Text",
+      "label": "Allowed password destinations",
+      "permlevel": 1,
+      "depends_on": "eval:doc.flow_native",
+      "description": "One exact DocType.fieldname per line. Empty disables password requests. Document and field write permissions still apply."
+    },
+    {
+      "fieldname": "team_tab",
+      "fieldtype": "Tab Break",
+      "label": "Team",
+      "permlevel": 1
+    },
+    {
+      "fieldname": "team_section",
+      "fieldtype": "Section Break",
+      "label": "Team",
+      "permlevel": 1
+    },
+    {
+      "fieldname": "team_configured",
+      "fieldtype": "Check",
+      "label": "Configure team",
+      "default": "0",
+      "permlevel": 1,
+      "description": "Off by default. When on, this list is the workspace team."
+    },
+    {
+      "fieldname": "team_assignments",
+      "fieldtype": "Check",
+      "label": "Allow team assignments",
+      "default": "0",
+      "permlevel": 1,
+      "depends_on": "eval:doc.team_configured",
+      "description": "Needs exactly one active member without a manager."
+    },
+    {
+      "fieldname": "team_enabled_roles",
+      "fieldtype": "Small Text",
+      "label": "Enabled role titles",
+      "permlevel": 1,
+      "depends_on": "eval:doc.team_configured",
+      "description": "Optional. One role title per line, or 'Role: N' to cap its running jobs. Empty enables every role. Enabling a role never grants tools."
+    },
+    {
+      "fieldname": "team_max_roster",
+      "fieldtype": "Int",
+      "label": "Max roster size",
+      "default": "0",
+      "permlevel": 1,
+      "depends_on": "eval:doc.team_configured",
+      "description": "0 inherits the site policy."
+    },
+    {
+      "fieldname": "team_max_concurrent",
+      "fieldtype": "Int",
+      "label": "Max concurrent jobs",
+      "default": "0",
+      "permlevel": 1,
+      "depends_on": "eval:doc.team_configured",
+      "description": "0 inherits the site policy."
+    },
+    {
+      "fieldname": "team_max_children",
+      "fieldtype": "Int",
+      "label": "Max children per assignment",
+      "default": "0",
+      "permlevel": 1,
+      "depends_on": "eval:doc.team_configured",
+      "description": "0 inherits the site policy."
+    },
+    {
+      "fieldname": "team_max_depth",
+      "fieldtype": "Int",
+      "label": "Max delegation depth",
+      "default": "0",
+      "permlevel": 1,
+      "depends_on": "eval:doc.team_configured",
+      "description": "0 inherits the site policy."
+    },
+    {
+      "fieldname": "team_agents",
+      "fieldtype": "Table",
+      "label": "Team members",
+      "options": "Muster Workspace Agent",
+      "permlevel": 1,
+      "depends_on": "eval:doc.team_configured"
     }
   ],
   "permissions": [
@@ -420,9 +592,15 @@
       "write": 1,
       "create": 1,
       "delete": 1
+    },
+    {
+      "role": "System Manager",
+      "permlevel": 1,
+      "read": 1,
+      "write": 1
     }
   ],
-  "modified": "2026-12-27 10:00:00.000000",
+  "modified": "2026-12-27 19:00:00.000000",
   "autoname": "hash",
   "title_field": "workspace_title",
   "field_order": [
@@ -494,6 +672,27 @@
     "source_col",
     "allow_autodesk",
     "autodesk_project",
-    "autodesk_folder"
+    "autodesk_folder",
+    "flow_tab",
+    "flow_enabled",
+    "flow_agent",
+    "flow_project",
+    "flow_follow_agent",
+    "flow_allowed_tools",
+    "flow_allow_changes",
+    "flow_allow_documents",
+    "flow_native",
+    "flow_native_budget",
+    "flow_secret_fields",
+    "team_tab",
+    "team_section",
+    "team_configured",
+    "team_assignments",
+    "team_enabled_roles",
+    "team_max_roster",
+    "team_max_concurrent",
+    "team_max_children",
+    "team_max_depth",
+    "team_agents"
   ]
 }

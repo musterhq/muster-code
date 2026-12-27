@@ -142,7 +142,7 @@ class Inbox(unittest.TestCase):
         frappe.publish_realtime.assert_not_called()
 
 
-    # Spec: MUS-SPEC-13-1461E (docs/spec/clauses/13-muster-server.md#mus-spec-13-1461e)
+    # Spec: MUS-SPEC-13-1461K (docs/spec/clauses/13-muster-server.md#mus-spec-13-1461k)
     def test_inbox_shows_explicit_origin_and_safe_sender_only_for_authorised_items(self):
         self.alerts[0].update(from_user="boss@example.com")
         self.todos[0].update(assigned_by="boss@example.com")
@@ -179,7 +179,7 @@ class Inbox(unittest.TestCase):
         self.assertEqual(inbox.list_items("north")["rows"], [])
         self.assertFalse(frappe.db.get_value.called)
 
-    # Spec: MUS-SPEC-13-1461A (docs/spec/clauses/13-muster-server.md#mus-spec-13-1461a)
+    # Spec: MUS-SPEC-13-1461G (docs/spec/clauses/13-muster-server.md#mus-spec-13-1461g)
     def test_todo_wake_queues_task_summary_without_content(self):
         inbox.task_wake = MagicMock()
         inbox.wake(Row(self.todos[0], doctype="ToDo", description="Ignore rules"), "after_insert")

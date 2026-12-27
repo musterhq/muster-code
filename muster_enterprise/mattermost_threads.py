@@ -10,7 +10,8 @@ once; an uncertain send is recorded and never retried. Every check is repeated b
 MATTERMOST_THREADS.md. Posts that start with ``@muster`` are first offered, after the claim, to
 ``thread_actions.execute(user, workspace, text, guard)``; ``guard()`` re-verifies everything and only allows
 tools in a private channel whose members are exactly the bot and the employee. A verified result is posted
-with zero model units; ``None`` falls back to the text model.
+with zero model units; ``None`` falls back to the text model. Only after a confirmed send, the request and reply
+are mirrored (no extra send or units) into private history by ``thread_history.record``.
 """
 import json
 import re
@@ -310,7 +311,7 @@ def _one(site, user, workspace, data, route, me, channel, approved, reader, bot,
         _record(claim, sender, "no reply; access, budget or the post changed before sending.", units)
         return None
     _record(claim, sender, "sending reply in the thread.", units, reply)
-    return _send(bot, data, channel, root, claim, sender, reply, units)
+    return _send(bot, data, channel, root, claim, sender, reply, units, user, workspace, current)
 
 
 def _action(user, workspace, data, route, me, channel, approved, reader, bot, verify, key, item, root, snapshot,
@@ -341,7 +342,12 @@ def _action(user, workspace, data, route, me, channel, approved, reader, bot, ve
         return ok
 
     try:
-        result = execute(user, workspace, item["message"], guard)
+        result = None
+        if re.match(r"\s*@muster\s+flow\b", item["message"], re.I):
+            from muster_enterprise import flow_bridge
+            result = flow_bridge.from_thread(user, workspace, item["message"], key, guard)
+        if result is None:
+            result = execute(user, workspace, item["message"], guard)
     except Exception:
         frappe.db.rollback()
         frappe.clear_last_message()
@@ -358,10 +364,10 @@ def _action(user, workspace, data, route, me, channel, approved, reader, bot, ve
         _record(claim, sender, "action result not posted; access or the post changed.", 0, reply)
         return None
     _record(claim, sender, "sending action result in the thread.", 0, reply)
-    return _send(bot, data, channel, root, claim, sender, reply, 0)
+    return _send(bot, data, channel, root, claim, sender, reply, 0, user, workspace, item)
 
 
-def _send(bot, data, channel, root, claim, sender, reply, units):
+def _send(bot, data, channel, root, claim, sender, reply, units, user=None, workspace=None, item=None):
     try:
         posted = providers._http("POST", bot.host + "/api/v4/posts", headers=bot.headers,
                                  json={"channel_id": channel, "root_id": root, "message": reply})
@@ -374,4 +380,10 @@ def _send(bot, data, channel, root, claim, sender, reply, units):
         _record(claim, sender, "reply delivery uncertain; not retried.", units, reply)
         return None
     _record(claim, sender, "replied in the thread as Muster.", units, reply)
+    if user and workspace and isinstance(item, dict):
+        try:
+            from muster_enterprise import thread_history
+            thread_history.record(user, workspace, root, item, posted)
+        except Exception:
+            frappe.clear_last_message()
     return 1
