@@ -172,8 +172,12 @@ async function run() {
     // Review captures (scripts pass mode=capture): one state per shot, no assertions.
     const shot = params.get('shot');
     if(shot==='delegate'){
+      reviewAgents[1].name='Alexandra Fernández-Ramachandran';
+      reviewAgents[1].title='Independent release and reliability engineering';
+      reviewRecord.acceptance='Review site operations and recovery evidence. '.repeat(100);
       await mountTask();
       document.querySelector<HTMLButtonElement>('.ws-delegate')?.click();await atRest();
+      document.querySelector<HTMLButtonElement>('.task-delegate .agent-choice-button')?.click();await atRest();
     }
     if(shot==='checkout'){
       mountGuard();changeBlocker(1);
@@ -717,6 +721,31 @@ async function run() {
       expect(await result && sent===1,'wrong send count');
     }finally{guard.answerParallelRun('cancel');cleanup();changeBlocker(-1);}
   });
+  // Spec: MUS-SPEC-12-1141A (docs/spec/clauses/12-projects-orgs-and-tasks.md#mus-spec-12-1141a)
+  await check('find a long agent name by role without overflowing the delegation sheet',async()=>{
+    const old={...reviewAgents[1]},previous=reviewRecord.acceptance;
+    reviewAgents[1].name='Alexandra Fernández-Ramachandran';
+    reviewAgents[1].title='Independent release and reliability engineering';
+    reviewRecord.acceptance='Review site operations and recovery evidence. '.repeat(100);
+    const cleanup=await mountTask();
+    try{
+      el('.ws-delegate').click();await atRest();
+      const sheet=el('.task-delegate');
+      expect(sheet.scrollWidth<=sheet.clientWidth+1,'sheet overflow');
+      expect(el('.delegate-start').getBoundingClientRect().bottom<=innerHeight,'buried start action');
+      const button=el('.agent-choice-button');button.click();await atRest();
+      const input=el('.agent-choice-search input') as HTMLInputElement;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(input,'reliability');
+      input.dispatchEvent(new Event('input',{bubbles:true}));await settle();
+      const option=el('.agent-choice-menu [role=option]');
+      expect(option.innerText.includes('Fernández')&&option.getBoundingClientRect().right<=innerWidth,'hidden name');
+      input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));await settle();
+      expect(button.innerText.includes('Alexandra')&&!reviewWrites.length,'wrong selection or side effect');
+      button.click();await settle();
+      el('.agent-choice-search input').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));await settle();
+      expect(!!document.querySelector('.task-delegate')&&!document.querySelector('.agent-choice-menu'),'Escape closed the sheet');
+    }finally{Object.assign(reviewAgents[1],old);reviewRecord.acceptance=previous;cleanup();}
+  });
   // Spec: MUS-SPEC-12-982A (docs/spec/clauses/12-projects-orgs-and-tasks.md#mus-spec-12-982a)
   await check('a local task delegation separates draft, assignment and start',async()=>{
     const cleanup=await mountTask();
@@ -727,13 +756,14 @@ async function run() {
       const sheet=()=>el('[role=dialog].task-delegate');
       const action=(name:string)=>[...sheet().querySelectorAll('button')].find(button=>button.innerText===name)!;
       for(const label of ['Dispatch','Confirm all three batches.','review-model','15 min','Read only','/studio/dispatch'])expect(sheet().innerText.includes(label),'missing '+label);
-      const owner=sheet().querySelector('select')!;
-      owner.value='reviewer';owner.dispatchEvent(new Event('change',{bubbles:true}));await settle();
-      expect(action('Start').disabled,'unassigned owner can start');
+      el('.agent-choice-button').click();await atRest();
+      const reviewer=[...document.querySelectorAll<HTMLElement>('.agent-choice-menu [role=option]')].find(o=>o.innerText.includes('Reviewer'));
+      expect(!!reviewer,'missing reviewer');reviewer!.click();await settle();
+      expect(!action('Start')||action('Start').disabled,'unassigned owner can start');
       action('Save draft').click();await settle();
       expect(!document.querySelector('.task-delegate')&&!reviewWrites.length,'draft mutated task');
       launch!.click();await atRest();
-      expect(sheet().querySelector('select')!.value==='reviewer','lost owner draft');
+      expect(el('.agent-choice-button').innerText.includes('Reviewer'),'lost owner draft');
       action('Assign').click();await settle();
       expect(reviewWrites.join()==='assign:reviewer','assignment dispatched work');
       action('Start').click();await settle();
@@ -774,7 +804,7 @@ async function run() {
       expect(choices.length===3&&choices.every(choice=>inside(rect(choice),rect(host))),'inaccessible approval choice');
     }finally{root.unmount();host.remove();}
   });
-  (globalThis as any).testResult = {ok:failures.length === 0 && faults.length === 0 && passed.length === 23, passed:passed.length, failures, faults, motion:reduced() ? (html.dataset.motion === 'reduce' ? 'app' : 'system') : 'normal', theme:html.dataset.theme};
+  (globalThis as any).testResult = {ok:failures.length === 0 && faults.length === 0 && passed.length === 24, passed:passed.length, failures, faults, motion:reduced() ? (html.dataset.motion === 'reduce' ? 'app' : 'system') : 'normal', theme:html.dataset.theme};
 }
 const rect = (node:Element) => node.getBoundingClientRect();
 run().catch(error => { (globalThis as any).testResult = {ok:false, failures, faults, error:String(error?.stack ?? error)}; });

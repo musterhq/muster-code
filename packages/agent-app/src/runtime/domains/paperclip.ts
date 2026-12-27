@@ -1,3 +1,4 @@
+import {withPreparedTree} from './prepared-worktree.ts';
 /**
  * Paperclip in Muster (#115). Handlers are keyed by the command names in shared/domains/paperclip-protocol.ts.
  *
@@ -799,7 +800,10 @@ export function createPaperclipDomain(context: DomainContext, options: Paperclip
       const fresh = (await context.invoke('project.work', { projectId: project.id, activityLimit: 1 })).tasks.items.find(t => t.id === taskId);
       if (!fresh) throw new Error('That task no longer exists.');
       checkReview(fresh.revision);
-      const run = await context.invoke('project.tasks.dispatch', { projectId: project.id, id: taskId, revision: fresh.revision, folderId: worktree.folder.id });
+      const request = { projectId: project.id, id: taskId, revision: fresh.revision, folderId: worktree.folder.id };
+      const run = await context.invoke('project.tasks.dispatch', withPreparedTree(request, {
+        projectId:project.id, taskId, source, target:worktree.folder,
+      }));
       queueEmit(['tasks', 'runs'], taskId);
       return { ...run, worktree: worktree.path, branch: worktree.branch };
     } catch (cause) {
@@ -816,12 +820,30 @@ export function createPaperclipDomain(context: DomainContext, options: Paperclip
     return importedHistory.brief({ projectId, taskId, folder: folder ? { path: folder.path, checkout: folder.id === project.primaryFolderId } : null });
   });
 
-  // Automated runs (the scheduler, a wake) of an imported project's task work in a worktree too, never in the project's own checkout.
+  // Isolate automatic writes just like Delegate → Start. Read-only local team
+  // replies and non-repository projects do not need a checkout.
   context.hooks.setAutomatedWorktree?.(async (projectId, taskId) => {
-    if (imports()?.projectOrg(projectId) === undefined) return null;
+    const imported = imports()?.projectOrg(projectId) !== undefined;
+    let sourceGrant: readonly string[] | undefined;
+    if (!imported) {
+      const task = await context.invoke('project.tasks.get', {projectId, id:taskId});
+      if (task.permissionMode === 'read-only' || task.owner.kind !== 'agent' || task.owner.id === 'agent') return null;
+      const team = await context.invoke('project.members.list', {projectId});
+      const grant = team.access[task.owner.id];
+      if (!grant?.active || !grant.canDispatch || grant.permissionMode === 'read-only') return null;
+      sourceGrant = grant.folderIds;
+    }
     const { project, view } = await local.projectFor(taskId);
+    if (project.id !== projectId) throw new Error('Task moved. Review its project before starting.');
+    if (sourceGrant) {
+      const source = project.primaryFolderId && context.store.folder(project.primaryFolderId);
+      if (!source || !sourceGrant.includes(source.id)) throw new Error('No access to the project source.');
+      if (!existsSync(join(source.path, '.git'))) return null;
+    }
     const made = await prepareWorktree(project, view);
-    return { folderId: made.worktree.folder.id, undo: made.undo };
+    return withPreparedTree({ folderId: made.worktree.folder.id, undo: made.undo }, {
+      projectId, taskId, source:made.source, target:made.worktree.folder,
+    });
   });
 
   // You deleted an imported project or task in Muster: remember it by its Paperclip id so an import does not make it again.

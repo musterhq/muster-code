@@ -1,3 +1,4 @@
+import {AgentChoice} from './AgentChoice';
 /**
  * Set up project (C20, G31): a guided first run for one project, inside Projects only (the app's own onboarding is untouched).
  * Mission and target date, a first agent from a starter (a chief of staff, an engineer, a researcher or a reviewer) with its
@@ -109,11 +110,11 @@ export function ProjectSetupWizard({ open, project, snapshot, onClose, onOpenCha
         <label className="project-edit-goal"><span>Task</span><input type="text" className="ws-input" maxLength={500} value={taskTitle} disabled={busy} placeholder="What should happen first?" onChange={e => setTaskTitle(e.target.value)}/></label>
         <label className="project-edit-goal"><span>Done when <span className="optional">optional</span></span><textarea rows={3} maxLength={4000} value={acceptance} disabled={busy} placeholder="How you will know it is finished" onChange={e => setAcceptance(e.target.value)}/></label>
         <div className="ws-form-row">
-          <label className="project-edit-goal"><span>Owner</span><select className="ws-select is-field" value={ownerValue} disabled={busy} onChange={e => setOwner(e.target.value)}><option value="user:local">You</option>{agents.map(a => <option key={a.id} value={a.id}>{a.name}{a.title ? ` · ${a.title}` : ''}</option>)}</select></label>
+          <div className="project-edit-goal"><span>Owner</span><AgentChoice label="Owner" value={ownerValue} disabled={busy} choices={[{id:'user:local',name:'You'},...agents]} onChange={setOwner}/></div>
           <label className="pp-check setup-start"><input type="checkbox" checked={start && canStart} disabled={busy || !canStart} onChange={e => setStart(e.target.checked)}/>Start it now <span className="ws-faint">{canStart ? 'in its own worktree' : hasFolder ? 'needs an agent as owner' : 'needs a folder on the project'}</span></label>
         </div>
       </> : mode === 'drive' ? <>
-        <label className="project-edit-goal"><span>Agent</span><select className="ws-select is-field" aria-label="Agent to test-drive" value={driveAgent || agents[0]?.id || ''} disabled={busy} onChange={e => { setDriveAgent(e.target.value); setDriveChat(null); }}>{agents.map(a => <option key={a.id} value={a.id}>{a.name}{a.title ? ` · ${a.title}` : ''}</option>)}</select></label>
+        <div className="project-edit-goal"><span>Agent</span><AgentChoice label="Agent to test-drive" choices={agents} value={driveAgent || agents[0]?.id || ''} disabled={busy} onChange={id=>{setDriveAgent(id);setDriveChat(null);}}/></div>
         {driveChat && <TestDriveResult chatId={driveChat} onOpenChat={id => { onClose(); onOpenChat(id); }}/>}
       </> : <p className="setup-interview-note">{hasFolder ? 'This opens the coordinator chat with the first question. Answer there; the plan appears there as a card, and nothing changes until you apply it.' : 'This opens the coordinator chat. It works best with a folder linked to the project, so it can read the code.'}</p>}
       {error && <p role="alert" className="settings-error">{error}</p>}

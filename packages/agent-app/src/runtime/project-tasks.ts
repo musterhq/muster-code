@@ -11,6 +11,8 @@ import { LEGACY_STATUS, TASK_STATES, type AttemptStatus, type ProjectInstruction
 
 export type { TaskStatus };
 export type ProjectTask = ProjectTaskRecord;
+export const MAX_GROUP_MESSAGE = 32_768;
+type NewTask = {projectId:string;title:string;acceptance:string;dependencies:string[];owner?:TaskOwner;priority?:TaskPriority;permissionMode?:ChatPermissionMode|null;budgetMinutes?:number|null;parentId?:string|null};
 export interface ProjectDecision {id:string;projectId:string;title:string;rationale:string;author:string;scope:string;relatedTaskIds:string[];status:'active'|'superseded';supersededById:string|null;createdAt:string;updatedAt:string}
 export interface ProjectActivity {id:string;projectId:string;actor:string;kind:string;summary:string;refId:string|null;createdAt:string}
 export interface BoundedList<T> {items:T[];truncated:boolean}
@@ -113,13 +115,15 @@ export class ProjectTaskStore {
    const rows=this.db.prepare("SELECT t.id FROM team_queue q JOIN tasks t ON t.id=q.task_id AND t.revision=q.revision WHERE q.project_id=? AND t.status='todo'").all(projectId);
    return new Set(rows.map(r=>String(r.id)));
  }
- groupMessage(projectId:string,chatId:string,requestId:string,text:string,agents:{id:string;name:string}[],automatic=false){
+ groupMessage(projectId:string,chatId:string,requestId:string,text:string,agents:{id:string;name:string}[],automatic=false,allowEdits=false){
    return this.tx(()=>{
      // Only collapse spacing in simple prose. Quoted values, code and multi-line
      // instructions are byte-sensitive. Keep original recipient ordering for replay.
      const plain=/^[a-zA-Z .,!?]+$/.test(text);
      const content=plain?text.trim().replace(/ +/g,' '):text;
-     const fingerprint=createHash('sha256').update(JSON.stringify([content,automatic?null:agents.map(a=>a.id)])).digest('hex');
+     // Preserve old read-only request IDs. Signed-in user intent follows the
+     // assignment family, never a string inside an agent's reply.
+     const fingerprint=(allowEdits?'work:':'')+createHash('sha256').update(JSON.stringify([content,automatic?null:agents.map(a=>a.id)])).digest('hex');
      const alias=this.db.prepare('SELECT fingerprint,tasks FROM group_aliases WHERE project_id=? AND chat_id=? AND request_id=?').get(projectId,chatId,requestId);
      if(alias){if(alias.fingerprint!==fingerprint)throw Error('Message already sent with different recipients or text.');return {tasks:JSON.parse(String(alias.tasks)) as string[],fresh:false};}
      const prior=this.db.prepare('SELECT task_id,fingerprint FROM group_assignments g WHERE project_id=? AND chat_id=? AND request_id=? AND NOT EXISTS (SELECT 1 FROM group_steps s WHERE s.task_id=g.task_id AND s.parent_id IS NOT NULL) ORDER BY rowid').all(projectId,chatId,requestId);
@@ -135,9 +139,9 @@ export class ProjectTaskStore {
        return {tasks:ids,fresh:false};
      }
      const tasks=agents.map(agent=>{
-       const task=this.createTask({projectId,title:agent.name.slice(0,80)+' · '+text.slice(0,360),
+       const task=this.insertTask({projectId,title:agent.name.slice(0,80)+' · '+text.slice(0,360),
          acceptance:'Reply as '+agent.name+' to this project group message. Give your own findings with evidence. Do not speak for other agents.\n'+text,
-         dependencies:[],owner:{kind:'agent',id:agent.id},permissionMode:'read-only'});
+         dependencies:[],owner:{kind:'agent',id:agent.id},permissionMode:allowEdits?'workspace':'read-only'},'user',MAX_GROUP_MESSAGE+500);
        this.db.prepare('INSERT INTO group_assignments(project_id,chat_id,request_id,task_id,member_id,name,fingerprint) VALUES(?,?,?,?,?,?,?)').run(projectId,chatId,requestId,task.id,agent.id,agent.name,fingerprint);
        this.db.prepare('INSERT INTO group_steps(task_id,project_id) VALUES(?,?)').run(task.id,projectId);
        this.db.prepare('INSERT INTO team_queue VALUES(?,?,?)').run(projectId,task.id,task.revision);
@@ -153,8 +157,9 @@ export class ProjectTaskStore {
    return rows.map(row=>this.fresh(String(row.id)));
  }
  groupRecipient(task:ProjectTask){
-   const r=this.db.prepare('SELECT chat_id,member_id,name,request_id FROM group_assignments WHERE task_id=? AND project_id=? AND delivered=0').get(task.id,task.projectId);
-   if(r&&task.owner.kind==='agent'&&r.member_id===task.owner.id)return {chatId:String(r.chat_id),memberId:String(r.member_id),name:String(r.name),requestId:String(r.request_id)};
+   const r=this.db.prepare('SELECT chat_id,member_id,name,request_id,fingerprint FROM group_assignments WHERE task_id=? AND project_id=? AND delivered=0').get(task.id,task.projectId);
+   if(r&&task.owner.kind==='agent'&&r.member_id===task.owner.id)return {chatId:String(r.chat_id),memberId:String(r.member_id),name:String(r.name),requestId:String(r.request_id),
+     ...(String(r.fingerprint).startsWith('work:')?{allowEdits:true}:{})};
  }
  groupStage(taskId:string){return this.db.prepare('SELECT stage FROM group_steps WHERE task_id=?').get(taskId)?.stage;}
  groupPrompt(task:ProjectTask,members:ProjectMember[],policy:Capabilities){return groupPrompt(this.db,task,members,policy);}
@@ -222,7 +227,10 @@ export class ProjectTaskStore {
    return task;
   });
  }
- createTask(i:{projectId:string;title:string;acceptance:string;dependencies:string[];owner?:TaskOwner;priority?:TaskPriority;permissionMode?:ChatPermissionMode|null;budgetMinutes?:number|null;parentId?:string|null},actor:Actor='user'):ProjectTask{const title=i.title.trim();if(!title)throw Error('Task title required.');if(title.length>500||i.acceptance.length>4000)throw Error('Task fields are invalid or exceed their limits.');this.validateFields({...(i.owner?{owner:i.owner}:{}),...(i.priority!==undefined?{priority:i.priority}:{}),...(i.permissionMode!==undefined?{permissionMode:i.permissionMode}:{}),...(i.budgetMinutes!==undefined?{budgetMinutes:i.budgetMinutes}:{})});const deps=[...new Set(i.dependencies)],taskId=randomUUID(),owner=i.owner??{kind:'agent',id:'agent'};return this.tx(()=>{this.validateDeps(i.projectId,taskId,deps);if(i.parentId)this.validateParent(i.projectId,taskId,i.parentId);const ts=now(),seq=this.nextSeq(i.projectId);this.db.prepare('INSERT INTO tasks(id,project_id,title,status,dependencies,acceptance,evidence,revision,created_at,updated_at,owner_kind,owner_id,priority,artifacts,permission_mode,budget_minutes,parent_id,seq) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run(taskId,i.projectId,title,'todo',JSON.stringify(deps),i.acceptance,'[]',0,ts,ts,owner.kind,owner.id,i.priority??2,'[]',i.permissionMode??null,i.budgetMinutes??null,i.parentId??null,seq);this.log(i.projectId,actor,'task.create',`Created task: ${title}`,taskId);return this.fresh(taskId)})}
+ createTask(i:NewTask,actor:Actor='user'):ProjectTask{
+   return this.insertTask(i,actor,4000);
+ }
+ private insertTask(i:NewTask,actor:Actor,acceptanceLimit:number):ProjectTask{const title=i.title.trim();if(!title)throw Error('Task title required.');if(title.length>500||i.acceptance.length>acceptanceLimit)throw Error('Task fields are invalid or exceed their limits.');this.validateFields({...(i.owner?{owner:i.owner}:{}),...(i.priority!==undefined?{priority:i.priority}:{}),...(i.permissionMode!==undefined?{permissionMode:i.permissionMode}:{}),...(i.budgetMinutes!==undefined?{budgetMinutes:i.budgetMinutes}:{})});const deps=[...new Set(i.dependencies)],taskId=randomUUID(),owner=i.owner??{kind:'agent',id:'agent'};return this.tx(()=>{this.validateDeps(i.projectId,taskId,deps);if(i.parentId)this.validateParent(i.projectId,taskId,i.parentId);const ts=now(),seq=this.nextSeq(i.projectId);this.db.prepare('INSERT INTO tasks(id,project_id,title,status,dependencies,acceptance,evidence,revision,created_at,updated_at,owner_kind,owner_id,priority,artifacts,permission_mode,budget_minutes,parent_id,seq) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run(taskId,i.projectId,title,'todo',JSON.stringify(deps),i.acceptance,'[]',0,ts,ts,owner.kind,owner.id,i.priority??2,'[]',i.permissionMode??null,i.budgetMinutes??null,i.parentId??null,seq);this.log(i.projectId,actor,'task.create',`Created task: ${title}`,taskId);return this.fresh(taskId)})}
  /** Edits fields and dependencies. A dependency change is re-validated for cycles and project boundaries. */
  editTask(i:{projectId:string;id:string;revision:number;patch:TaskEdit},actor:Actor='user'):ProjectTask{this.validateFields(i.patch);return this.tx(()=>{const t=this.assertTaskProject(i.projectId,i.id);if(t.revision!==i.revision)throw Error(STALE);const p=i.patch,set:Record<string,string|number|null>={},changes:string[]=[];
   if(p.title!==undefined&&p.title.trim()!==t.title){set.title=p.title.trim();changes.push('title')}

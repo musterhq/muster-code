@@ -12,6 +12,11 @@ const chromePath = process.env.CHROME_PATH ?? (process.platform === 'darwin' ? '
 let chrome, ws;
 const server = createServer(async (req, res) => {
   const name = path.basename(new URL(req.url,'http://localhost').pathname) || 'index.html';
+  if (req.url?.startsWith('/avatars/') && /^[a-z]+[.]png$/.test(name)) {
+    try { res.setHeader('Content-Type','image/png'); res.end(await readFile(path.join(root,'src/shared/avatars',name))); }
+    catch { res.statusCode=404; res.end(); }
+    return;
+  }
   if (name === 'index.html') {res.end('<html><head><link rel="stylesheet" href="/test.css"><style>html,body,#root{height:100%;margin:0}</style></head><body><div id="root"></div><script type="module" src="/test.js"></script></body></html>'); return;}
   try {res.setHeader('Content-Type', name.endsWith('.css') ? 'text/css' : 'text/javascript'); res.end(await readFile(path.join(outdir, name)));}
   catch {res.statusCode = 404; res.end();}

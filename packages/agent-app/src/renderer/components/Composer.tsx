@@ -376,6 +376,12 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
     }
     return false;
   });
+  const [workTurn,setWorkTurn]=useState<string|null>(null);
+  const canWork=chat.mode==='agent'&&(chat.permissionMode==='workspace'||chat.permissionMode==='full')&&!chat.archived;
+  const allowEdits=canWork&&workTurn===chat.id;
+  useEffect(()=>{setWorkTurn(null);},[chat.id,canWork,project?.id]);
+  useEffect(()=>{if(!text.trim()||text.trimStart().startsWith('/')||attachments.length||contextChips.length||chips.length)setWorkTurn(null);},
+    [text,attachments.length,contextChips.length,chips.length]);
   const groupKey=useRef({key:'',requestId:''});
   const mentionEntries = useMentionEntries(folderId, mentionQuery, Boolean(mention));
   const readyAttachments = attachments.filter(item => item.state === 'ready' && item.ref);
@@ -611,11 +617,11 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
       if(running||recoveryNeeded||chat.archived){flash('Wait for this chat to finish before sending to agents.');return;}
       if(attachments.length||contextChips.length||chips.length){flash('Send agent mentions separately from files and tools.');return;}
       const memberIds=recipients.map(t=>t.member.id);
-      const key=JSON.stringify([chat.id,text,memberIds]);
+      const key=JSON.stringify([chat.id,text,memberIds,allowEdits]);
       if(groupKey.current.key!==key)groupKey.current={key,requestId:crypto.randomUUID()};
       groupSending.current=true;
-      void invoke('project.team.message',{projectId:project.id,chatId:chat.id,text,memberIds,requestId:groupKey.current.requestId}).then(()=>{
-        groupKey.current={key:'',requestId:''};
+      void invoke('project.team.message',{projectId:project.id,chatId:chat.id,text,memberIds,requestId:groupKey.current.requestId,...(allowEdits?{allowEdits:true}:{})}).then(()=>{
+        groupKey.current={key:'',requestId:''};setWorkTurn(null);
         if(currentDraft.current.chatId===chat.id&&currentDraft.current.text===text){clearIfUnchanged(text);setTags([]);}
       },notifyError).finally(()=>{groupSending.current=false;});
       return;
@@ -1291,12 +1297,20 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
       <button type="button" aria-label="Discard paste" onClick={() => { setLargePaste(null); input.current?.focus(); }}><X size={12} /></button>
     </div>}
     <ContextStrip chips={shownContext} onRemove={id => { setContext(current => current.filter(chip => chip.id !== id)); requestAnimationFrame(() => input.current?.focus()); }} onOpenSource={openContextSource} />
-    {recipients.length>0&&<div className="group-recipients" role="status">{recipients.map(({member})=><React.Fragment key={member.id}><AgentPortrait name={member.name} avatar={member.avatar} size={22}/>{member.name}</React.Fragment>)} · Read only</div>}
+    {!answer&&project&&(lead.group||recipients.length>0)&&<div className="group-turn-controls">
+    {recipients.length>0&&<div className="group-recipients" role="status">{recipients.map(({member})=><React.Fragment key={member.id}><AgentPortrait name={member.name} avatar={member.avatar} size={22}/>{member.name}</React.Fragment>)}</div>}
     {lead.group&&!recipients.length&&<button type="button" className="group-recipients group-lead" onClick={()=>window.dispatchEvent(new CustomEvent('muster:open-member',{detail:lead.lead?.id}))}>
       <AgentPortrait name={lead.lead?.name??'Project lead'} avatar={lead.lead?.avatar} size={22}/>
       <span>{lead.lead?'To '+lead.lead.name:'Choose a project lead'}</span>
       {lead.lead&&<small>Project lead</small>}
     </button>}
+      {(recipients.length>0||lead.lead)&&<button type="button" className="group-turn-mode"
+        disabled={sending||running||!canWork||!!attachments.length||!!contextChips.length||!!chips.length||text.trimStart().startsWith('/')}
+        aria-pressed={allowEdits} onClick={()=>setWorkTurn(allowEdits?null:chat.id)}
+        title={canWork?'Let eligible agents edit files in this project for one message. Reviewers keep their access limits.':'Choose Workspace access in Agent mode to allow edits.'}>
+        {allowEdits?'Edits allowed this turn':canWork?'Allow edits':'Read only'}
+      </button>}
+    </div>}
     <div className={`composer-field${!answer && tokenRanges.length ? ' has-chips' : ''}`} onMouseMove={onFieldMouseMove} onMouseLeave={() => setChipHover(null)}>
       {answer ? <textarea key={`answer:${answer.item.id}:${answer.index}`} ref={bindAnswer} dir="auto" data-testid="composer-input"
         className={`composer-input${answer.question.isSecret ? ' is-secret' : ''}`} aria-label="Answer" rows={1}

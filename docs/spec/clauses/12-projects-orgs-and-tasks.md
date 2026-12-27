@@ -16,6 +16,12 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-12-1143A](12-projects-orgs-and-tasks.md#mus-spec-12-1143a) | Give eligible workers scoped access on a single turn and keep reviewers read-only. | [`workspace consent applies only to the intended team turn and eligible workers`](../../../packages/agent-app/tests/group-delegation.test.ts) |
+| [MUS-SPEC-12-1143B](12-projects-orgs-and-tasks.md#mus-spec-12-1143b) | Return to discussion after one request. | [`the team edit choice clears after one send`](../../../packages/agent-app/tests/composer-s3a-components.tsx) |
+| [MUS-SPEC-12-1141A](12-projects-orgs-and-tasks.md#mus-spec-12-1141a) | Find a specific role in a narrow window without clipping the action. | [`find a long agent name by role without overflowing the delegation sheet`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
+| [MUS-SPEC-12-1140C](12-projects-orgs-and-tasks.md#mus-spec-12-1140c) | Two ready agent tasks get independent checkouts. No human ticket starts. | [`automatic project work uses a separate checkout for each agent ticket`](../../../packages/agent-app/tests/project-dispatch.test.ts) |
+| [MUS-SPEC-12-1140A](12-projects-orgs-and-tasks.md#mus-spec-12-1140a) | Keep the full brief through automatic routing and replay. | [`a long project brief reaches the lead intact and delegates once`](../../../packages/agent-app/tests/group-delegation.test.ts) |
+| [MUS-SPEC-12-1140B](12-projects-orgs-and-tasks.md#mus-spec-12-1140b) | Only a task’s prepared worktree inherits its live source access. | [`a source-scoped agent starts only its own delegated task worktree`](../../../packages/agent-app/tests/project-dispatch.test.ts) |
 | [MUS-SPEC-12-1064J](12-projects-orgs-and-tasks.md#mus-spec-12-1064j) | Open a nested team thread and inspect status and parentage. | [`group thread shows real parent to child handoffs, live status and the lead conclusion`](../../../packages/agent-app/tests/group-thread-hierarchy.tsx) |
 | [MUS-SPEC-12-1064K](12-projects-orgs-and-tasks.md#mus-spec-12-1064k) | Open a long thread, then page backward. | [`enormous threads mount a bounded window and page earlier updates on request`](../../../packages/agent-app/tests/group-thread-hierarchy.tsx) |
 | [MUS-SPEC-12-1064L](12-projects-orgs-and-tasks.md#mus-spec-12-1064l) | Open a plain chat with stale task and agent references. | [`plain chats and unlinked rows stay flat; unknown members and tasks are not clickable`](../../../packages/agent-app/tests/group-thread-hierarchy.tsx) |
@@ -1614,3 +1620,69 @@ Boundaries:
 - Automation can operate only in the employee's assigned workspace, with a named, enabled team and the configured budget. Recheck the original policy before external effects. A site inspection remains open for review if requested evidence is absent.
 - Software delivery requires a separate administrator grant on an exact private repository. Exclude unapproved paths. Run checks in isolation, require independent review, and bind approval and merge to the tested commit. No private release on test failure, drift or permission loss.
 - The product owns job state, retries, evidence, the result and delivery confirmation. A duplicate event cannot resend an acknowledgment or create a second release.
+
+<a id="mus-spec-12-1140a"></a>
+#### MUS-SPEC-12-1140A: Long project briefs reach the team intact
+
+- Precondition: A project has a lead and a direct report. Routine dispatch is off.
+- Action: Send an untagged multi-section brief longer than 4,000 characters, replay it, and try an oversized tagged request.
+- Expected result: The full brief reaches the lead once, the specialist responds, and the summary returns to the same room. Oversized input creates no task.
+- Test: `packages/agent-app/tests/group-delegation.test.ts::a long project brief reaches the lead intact and delegates once`
+- Environment: Local agent service, scripted provider.
+- Known gaps: No provider billing.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/group-*.test.ts tests/project-{dispatch,scheduler,team,team-avatar,team-policy,delegation-feedback}.test.ts tests/hierarchy-delegation.test.ts tests/paperclip-import.test.ts tests/team-review-loop.test.ts tests/finance-delegation.test.ts tests/e2e-fixes.test.ts; exit 0; 124 passed, 0 failed, 0 skipped; commit 340457aca915f2590f2f09b2c2d7f3df1ac33200
+
+<a id="mus-spec-12-1140b"></a>
+#### MUS-SPEC-12-1140B: Delegate respects the source folder and task worktree boundary
+
+- Precondition: A named agent has only the project's primary folder and workspace access.
+- Action: Start a reviewed task in its own worktree. Try an unrelated task there and remove the original grant.
+- Expected result: The named agent runs outside the checkout without gaining any other folder. A different task and a revoked grant cannot use that exception.
+- Test: `packages/agent-app/tests/project-dispatch.test.ts::a source-scoped agent starts only its own delegated task worktree`
+- Environment: Local agent service and temporary Git repo.
+- Known gaps: No external hosting.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/group-*.test.ts tests/project-{dispatch,scheduler,team,team-avatar,team-policy,delegation-feedback}.test.ts tests/hierarchy-delegation.test.ts tests/paperclip-import.test.ts tests/team-review-loop.test.ts tests/finance-delegation.test.ts tests/e2e-fixes.test.ts; exit 0; 124 passed, 0 failed, 0 skipped; commit 340457aca915f2590f2f09b2c2d7f3df1ac33200
+
+<a id="mus-spec-12-1141a"></a>
+#### MUS-SPEC-12-1141A: Find a teammate without losing their name or the submit action
+
+- Precondition: A narrow task view has a long brief and an agent with a long name and role.
+- Action: Open Delegate, filter by role, choose with the keyboard and dismiss the menu.
+- Expected result: The selected member stays identifiable, controls fit the window and the draft is unchanged until assignment.
+- Test: `packages/agent-app/tests/finishing-919.browser.tsx::find a long agent name by role without overflowing the delegation sheet`
+- Environment: Headless Chromium, both themes.
+- Known gaps: No native touch input.
+- Evidence: local; cd packages/agent-app && node tests/run-finishing-919.mjs; exit 0; 72 passed, 0 failed, 0 skipped; commit 340457aca915f2590f2f09b2c2d7f3df1ac33200
+
+<a id="mus-spec-12-1140c"></a>
+#### MUS-SPEC-12-1140C: Automatically assigned local work stays in an isolated checkout
+
+- Precondition: A local Git project allows two jobs and has a named agent with a scoped workspace grant.
+- Action: Assign a ready ticket to a person, then assign two tickets to the agent.
+- Expected result: The person's ticket stays idle. Each agent ticket starts once, in a different worktree. The working checkout is unchanged.
+- Test: `packages/agent-app/tests/project-dispatch.test.ts::automatic project work uses a separate checkout for each agent ticket`
+- Environment: Local agent service, scripted provider and real Git.
+- Known gaps: Remote computers are separate.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/group-*.test.ts tests/project-{dispatch,scheduler,team,team-avatar,team-policy,delegation-feedback}.test.ts tests/hierarchy-delegation.test.ts tests/paperclip-import.test.ts tests/team-review-loop.test.ts tests/finance-delegation.test.ts tests/e2e-fixes.test.ts; exit 0; 124 passed, 0 failed, 0 skipped; commit 340457aca915f2590f2f09b2c2d7f3df1ac33200
+
+<a id="mus-spec-12-1143a"></a>
+#### MUS-SPEC-12-1143A: Explicit work in a project conversation
+
+- Precondition: A read-only lead manages a writer and a read-only reviewer. The project and conversation allow workspace access.
+- Action: Authorize edits for one message. Replay that request under another mode, then send a plain message.
+- Expected result: Only the writer gets a writable checkout. Review and summary stay read-only. A replay cannot change authority. Ordinary chat stays read-only.
+- Test: `packages/agent-app/tests/group-delegation.test.ts::workspace consent applies only to the intended team turn and eligible workers`
+- Environment: Real local Git and SQLite with a scripted model.
+- Known gaps: No external accounts.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1143b"></a>
+#### MUS-SPEC-12-1143B: Consent clears after sending
+
+- Precondition: The employee has a workspace-enabled project conversation with a lead.
+- Action: Choose Allow edits and send a message. Send a second message normally.
+- Expected result: Only the first request authorizes eligible workers to edit files.
+- Test: `packages/agent-app/tests/composer-s3a-components.tsx::the team edit choice clears after one send`
+- Environment: Local renderer workflow.
+- Known gaps: No external provider.
+- Evidence: UNVERIFIED

@@ -121,3 +121,10 @@
 .sbx .sbx-input { margin:6px 10px 12px; border:0; border-radius:var(--radius-16); background:color-mix(in srgb,var(--text) 7%,var(--bg)); }
 .sbx .sbx-bar,.sbx .sbx-head { border:0; background:transparent; }
 .sbx .sbx-bar button,.sbx .sbx-run-button { border-radius:var(--radius-16); padding:6px 10px; }
+.ph-lead .agent-choice-button {flex:1 1 160px;max-width:320px}
+.ph-lead > span {flex:1 1 172px;line-height:1.4}
+.ph-plan .ph-assignment .ph-label {min-width:0;overflow-wrap:anywhere}
+.ph-plan .ph-assignment .ph-label > * {white-space:normal}
+.ph-plan .ph-assignment input {min-width:0;width:100%;box-sizing:border-box}
+.ph-plan fieldset {max-height:49vh;overflow:auto;scrollbar-gutter:stable}
+.ph-plan .ph-lead {padding-inline:2px}

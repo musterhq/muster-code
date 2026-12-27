@@ -1,3 +1,4 @@
+import {takePreparedTree, type PreparedTree} from './prepared-worktree.ts';
 import {selectProjectLead} from '../project-lead.ts';
 import { REMOTE_PROVIDER } from '../../shared/domains/agent-tools-protocol.ts';
 import { execFile } from 'node:child_process';
@@ -13,7 +14,7 @@ import { FairTicker } from '../project-fairness.ts';
 type StartClaim = { holder: string; now(): number; alive(): boolean };
 import { sharedResourceScheduler } from '../resource-scheduler.ts';
 import { ProjectEventLog } from '../project-event-log.ts';
-import { ProjectTaskStore, type Actor, type ProjectTask } from '../project-tasks.ts';
+import { MAX_GROUP_MESSAGE, ProjectTaskStore, type Actor, type ProjectTask } from '../project-tasks.ts';
 import { PROMPT_CONTRIBUTION_MAX_BYTES } from './hooks.ts';
 import type { DomainContext, DomainModule, ProposalSettler } from './types.ts';
 import { createProjectTeam } from './project-team.ts';
@@ -426,13 +427,20 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
     return ack;
   }
 
+  function roomAllowsWork(projectId:string,chatId:string){
+    const room=ctx.store.chat(chatId);
+    return room?.projectId===projectId && !room.archived && !room.assistant && room.mode==='agent' &&
+      room.folderId===toDetails(row(projectId)).primaryFolderId &&
+      (room.permissionMode==='workspace'||room.permissionMode==='full') && open().tasks.schedule(projectId).permissionMode!=='read-only';
+  }
+
   // ── Dispatch ──────────────────────────────────────────────────────────────
   let fences: ReturnType<typeof deliveryFence> | undefined;
   const taskPrompt = (t: ProjectTask) => `Project task: ${t.title}\nTask ID: ${t.id}\nAcceptance criteria:\n${t.acceptance || '(not specified)'}\n\nWork only within the selected Project folder. Implement the task, report concrete changes and relevant verification, and do not claim the task is verified. Work autonomously and do the next obvious step without asking; stop to ask only before a destructive or irreversible action, or when a choice is genuinely ambiguous. End with a short summary of what you did and what is left, not a question.`;
   /** One agent run for a task: a scoped chat at the clamped permission mode, claimed on the task before the send. */
-  async function dispatch(projectId: string, taskId: string, rev: number, trigger: 'user' | 'scheduler' | 'coordinator', folderId?: string, wake?: WakeInfo, claim?: StartClaim): Promise<{ chatId: string; runId: string }> {
+  async function dispatch(projectId: string, taskId: string, rev: number, trigger: 'user' | 'scheduler' | 'coordinator', folderId?: string, wake?: WakeInfo, claim?: StartClaim, prepared?: PreparedTree): Promise<{ chatId: string; runId: string }> {
     let made: Awaited<ReturnType<NonNullable<typeof ctx.hooks.automatedWorktree>>> = null;
-    // An automated run (the scheduler, a wake) of an imported project's task works in a worktree of its own, never in the project's checkout. The
+    // An automated run (the scheduler, a wake) of a writable agent task in a Git checkout works in a worktree of its own, never in the project's checkout. The
     // worktree is made only once the task is known to be startable, and if it cannot be made the run does not start rather than fall back to the
     // folder you work in.
     const lazyFolder = trigger === 'user' || folderId !== undefined ? undefined : async () => {
@@ -442,9 +450,10 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
         open().tasks.record(projectId, 'scheduler.worktree', `Not started: a worktree for this task could not be made. ${why}`, taskId, 'system');
         throw new Error(`Not started: a worktree for this task could not be made. ${why}`);
       }
+      if(made) prepared=takePreparedTree(made);
       return made?.folderId;
     };
-    try { return await dispatchOne(projectId, taskId, rev, trigger, folderId, wake, lazyFolder, claim); }
+    try { return await dispatchOne(projectId, taskId, rev, trigger, folderId, wake, lazyFolder, claim, () => prepared); }
     catch (cause) {
       // Nothing ran: take back the worktree this attempt made (one the task already had is kept).
       if (made) await (made as { undo(): Promise<void> }).undo().catch(() => undefined);
@@ -453,12 +462,18 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
       throw cause;
     } finally { gov.release(taskId); }
   }
-  async function dispatchOne(projectId: string, taskId: string, rev: number, trigger: 'user' | 'scheduler' | 'coordinator', folderId?: string, wake?: WakeInfo, lazyFolder?: () => Promise<string | undefined>, claim?: StartClaim): Promise<{ chatId: string; runId: string }> {
+  async function dispatchOne(projectId: string, taskId: string, rev: number, trigger: 'user' | 'scheduler' | 'coordinator', folderId?: string, wake?: WakeInfo, lazyFolder?: () => Promise<string | undefined>, claim?: StartClaim, prepared?: () => PreparedTree | undefined): Promise<{ chatId: string; runId: string }> {
     const { tasks: store } = open(), project = toDetails(row(projectId));
     if (project.archived) throw new Error('This Project is archived. Restore it before starting tasks.');
     const task = store.assertCanStartTask({ projectId, id: taskId, revision: rev });
     const blocked = await gov.preflight(task);
     if (blocked) throw new Error(blocked);
+    const group=store.groupRecipient(task);
+    const checkRoom=()=>{
+      if(group?.allowEdits&&!roomAllowsWork(projectId,group.chatId))
+        throw new Error('This conversation no longer allows workspace access.');
+    };
+    checkRoom();
     const previous = task.runChatId ? ctx.store.chat(task.runChatId) : undefined;
     if (previous && (ACTIVE.has(previous.status) || previous.recovery?.kind === 'recovery-needed')) throw new Error('The prior agent attempt may still be active. Open its linked chat and resolve it before running this task again.');
     const target = folderId ?? (await lazyFolder?.()) ?? (previous?.folderId && project.folderIds.includes(previous.folderId) ? previous.folderId : project.primaryFolderId);
@@ -472,7 +487,17 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
     if (policyBlock) throw new Error(policyBlock);
     const grant = team.runAccess(projectId, task.owner, trigger);
     if (!grant.active || !grant.canDispatch || !grant.permissionMode) throw new Error(grant.reason ?? 'This member cannot start task runs.');
-    if (!grant.folderIds.includes(target)) throw new Error(`The member requesting this run has no access to ${folderName(target)}.`);
+    // An isolated checkout only inherits the grant for the actual source that
+    // produced it. Recheck both path bindings and the live grant before delivery.
+    const tree = prepared?.();
+    const allowed = (folders:readonly string[]) => {
+      if (!tree) return folders.includes(target);
+      return tree.projectId===projectId && tree.taskId===taskId && tree.target.id===target &&
+        tree.source.id===toDetails(row(projectId)).primaryFolderId &&
+        ctx.store.folder(tree.source.id)?.path===tree.source.path &&
+        ctx.store.folder(target)?.path===tree.target.path && folders.includes(tree.source.id);
+    };
+    if (!allowed(grant.folderIds)) throw new Error(`The member requesting this run has no access to ${folderName(target)}.`);
     const access = gov.clampAccess(projectId, task.owner, clampPermission(clampPermission(task.permissionMode, store.schedule(projectId).permissionMode), grant.permissionMode)), prompt = taskPrompt(task)+(store.groupRecipient(task)?store.groupPrompt(task,team.store().list(projectId),id=>gov.agentGov(projectId,id).capabilities):''), actor: Actor = trigger === 'user' ? 'user' : trigger;
     // An agent imported from Paperclip with no runner Muster can map (an adapter it has no provider for, or Claude without a model) and
     // none chosen since: it never starts on the project's default model. Stop and ask for a model.
@@ -509,6 +534,7 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
     const check = () => {
       if (disposed) throw Error('Worker stopped.');
       if (claim) store.checkLease(taskId,claim);
+      checkRoom();
       const current = store.getTask(taskId), schedule = store.schedule(projectId);
       if (current?.state !== 'running' || current.runChatId !== chat.id || current.revision !== rev+1 ||
           schedule.paused || store.isSuspended(projectId) || row(projectId).archived) throw Error('Worker paused or ticket changed.');
@@ -517,7 +543,7 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
       const owner = task.owner.kind === 'agent' ? team.member(projectId,task.owner.id) : undefined;
       const live = team.runAccess(projectId,task.owner,trigger);
       if (owner?.pausedAt || (held && !owner) || !live.active || !live.canDispatch || !live.permissionMode ||
-          !live.folderIds.includes(target) || !toDetails(row(projectId)).folderIds.includes(target) ||
+          !allowed(live.folderIds) || !toDetails(row(projectId)).folderIds.includes(target) ||
           gov.clampAccess(projectId,task.owner,clampPermission(clampPermission(task.permissionMode,schedule.permissionMode),live.permissionMode)) !== access)
         throw Error('Worker access changed. Review this ticket before reopening it.');
     };
@@ -884,7 +910,9 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
         const details=toDetails(row(projectId)),chat=ctx.store.chat(chatId);
         if(!chat||chat.projectId!==projectId||chat.archived||details.archived||!details.primaryFolderId||chat.folderId!==details.primaryFolderId)throw Error('Use an active chat in the primary project folder.');
         if(!['idle','completed','failed','interrupted'].includes(chat.status))throw Error('Wait for this conversation to finish.');
-        const message=text(input.text,'group message',3000).trim();
+        if(typeof input.text==='string' && input.text.length>MAX_GROUP_MESSAGE)
+          throw Error('Team messages can contain up to 32,768 characters. Split this brief into smaller messages. Your draft is unchanged.');
+        const message=text(input.text,'group message',MAX_GROUP_MESSAGE).trim();
         const selected=ids(input.memberIds,'agents');
         const automatic=selected.length===0;
         if(automatic){
@@ -902,8 +930,10 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
             throw Error(`${agent.name}’s model is not available here (${agent.runner.providerId}). Change ${agent.name}’s model in Project team, or choose another ${automatic?'lead':'agent'}.`);
           return {id:memberId,name:agent.name};
         });
-        const result=open().tasks.groupMessage(projectId,chatId,requestId,message,agents,automatic);
-        if(result.fresh)appendGroup(chatId,'user',message,{groupRequestId:requestId,groupTasks:result.tasks});
+        const allowEdits=input.allowEdits===true;
+        if(allowEdits&&!roomAllowsWork(projectId,chatId))throw Error('Choose Workspace access in this conversation and enable it in project settings before allowing edits.');
+        const result=open().tasks.groupMessage(projectId,chatId,requestId,message,agents,automatic,allowEdits);
+        if(result.fresh)appendGroup(chatId,'user',message,{groupRequestId:requestId,groupTasks:result.tasks,...(allowEdits?{groupAccess:'workspace'}:{})});
         changed(projectId,result.tasks[0]);
         return {tasks:result.tasks};
       },
@@ -953,7 +983,7 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
         deliverGroup(t,true);
         changed(projectId, t.id); gov.evaluate(projectId); return view(projectId, t.id);
       },
-      'project.tasks.dispatch': input => dispatch(project(input), id(input.id), revision(input.revision), 'user', input.folderId === undefined ? undefined : id(input.folderId, 'folder id'), input.reason === 'assignment' ? { reason: 'assignment' } : undefined),
+      'project.tasks.dispatch': input => dispatch(project(input), id(input.id), revision(input.revision), 'user', input.folderId === undefined ? undefined : id(input.folderId, 'folder id'), input.reason === 'assignment' ? { reason: 'assignment' } : undefined, undefined, takePreparedTree(input)),
       'project.decisions.add': input => { const projectId = project(input), d = open().tasks.createDecision({ projectId, title: text(input.title, 'decision title', 500), rationale: text(input.rationale ?? '', 'rationale', 8000), scope: text(input.scope ?? '', 'scope', 500), relatedTaskIds: ids(input.relatedTaskIds ?? [], 'related tasks') }); changed(projectId); return d; },
       'project.decisions.edit': input => { const projectId = project(input), d = open().tasks.editDecision({ projectId, id: id(input.id), ...(input.title !== undefined ? { title: text(input.title, 'decision title', 500) } : {}), ...(input.rationale !== undefined ? { rationale: text(input.rationale, 'rationale', 8000) } : {}), ...(input.scope !== undefined ? { scope: text(input.scope, 'scope', 500) } : {}), ...(input.relatedTaskIds !== undefined ? { relatedTaskIds: ids(input.relatedTaskIds, 'related tasks') } : {}) }); changed(projectId); return d; },
       'project.decisions.replace': input => { const projectId = project(input), d = open().tasks.supersedeDecision({ projectId, id: id(input.id), replacementId: id(input.replacementId) }); changed(projectId); return d; },
