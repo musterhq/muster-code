@@ -61,3 +61,16 @@ test('server packaging provisions PostgreSQL and checks the native worker sandbo
   assert.match(server.slice(verify), /npx tsc --noEmit\s+npm test\s+npm run build/);
   assert.match(server.slice(verify), /Smoke test the tarball/);
 });
+
+// Spec: MUS-SPEC-22-1134B (docs/spec/clauses/22-engineering-standards.md#mus-spec-22-1134b)
+test('the release matrix verifies Intel and Apple silicon server runtimes before and after packaging', () => {
+  const workflow = readFileSync(join(root, '.github/workflows/agent-app-release.yml'), 'utf8');
+  const server = workflow.split('\n  server:\n')[1]!.split('\n  publish:\n')[0]!;
+  for (const platform of ['darwin-arm64','darwin-x64','linux-x64']) {
+    assert.ok(server.includes('platform: '+platform));
+  }
+  assert.match(server, /architecture: .*darwin-arm64.*'arm64'.*'x64'/);
+  assert.match(server, /actual=.*process\.platform.*process\.arch/);
+  assert.match(server, /\[\[ "\$actual" == "\$EXPECTED" \]\]/);
+  assert.match(server, /test .*"\$NODE" -p .*process\.arch.*matrix\.platform/);
+});
