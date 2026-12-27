@@ -27,6 +27,8 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-23-1100H](23-mobile.md#mus-spec-23-1100h) | Toggle the Chat grant and try unexpected OAuth scopes and callback URLs. | [`Google Chat is a separate read-only grant gated by the live flag, exact scope and callback`](../../../packages/mobile/tests/enterprise.test.tsx) |
+| [MUS-SPEC-23-1227A](23-mobile.md#mus-spec-23-1227a) | The managed Inbox shows the permitted origin and a plain sender name, falls back without them, and shows nothing stale after a workspace switch or revocation. | [`managed inbox shows permitted sender and origin, falls back without metadata and drops stale or revoked rows`](../../../packages/mobile/tests/enterprise.test.tsx) |
 | [MUS-SPEC-23-1112D](23-mobile.md#mus-spec-23-1112d) | The drawer is quota bound: Start agent is disabled at the limit and resident turns stay apart from chats. | [`resident agents have a separate quota-bound drawer and isolated turns`](../../../packages/mobile/tests/enterprise.test.tsx) |
 | [MUS-SPEC-23-1113C](23-mobile.md#mus-spec-23-1113c) | Permissions show the current ceiling without enabling Full access, hiding personal connections and keeping the draft. | [`the composer explains current access without changing permissions or losing text`](../../../packages/mobile/tests/enterprise.test.tsx) |
 | [MUS-SPEC-23-1115B](23-mobile.md#mus-spec-23-1115b) | Files stay local until send; removal and cancellation drop them and the send respects the access mode. | [`the managed plus picker keeps files local until send and respects removal and cancellation`](../../../packages/mobile/tests/enterprise.test.tsx) |
@@ -284,6 +286,17 @@ Boundaries:
 | [MUS-SPEC-23-1230A](23-mobile.md#mus-spec-23-1230a) | reviewing a shared-server (PostgreSQL) ticket shows its current evidence and decides for the exact revision that was shown | [`reviewing a shared-server (PostgreSQL) ticket shows its current evidence and decides for the exact revision that was shown`](../../../packages/mobile/tests/hosted-client.test.ts) |
 
 ### Pairing, the device registry and access
+
+<a id="mus-spec-23-1100h"></a>
+#### MUS-SPEC-23-1100H: Google Chat is a separate read-only grant gated by the live flag, exact scope and callback
+
+- Precondition: Use an isolated mobile organisation session.
+- Action: Toggle the Chat grant and try unexpected OAuth scopes and callback URLs.
+- Expected result: Google Chat is a separate read-only grant gated by the live flag, exact scope and callback.
+- Test: `packages/mobile/tests/enterprise.test.tsx::Google Chat is a separate read-only grant gated by the live flag, exact scope and callback`
+- Environment: Mobile Jest.
+- Known gaps: This case does not verify a deployed organisation.
+- Evidence: UNVERIFIED
 
 <a id="mus-spec-23-1a"></a>
 #### MUS-SPEC-23-1A: A phone pairs by the QR link and is listed read-only
@@ -3115,3 +3128,14 @@ Boundaries:
 - Environment: Mobile Jest with an isolated managed client; no network connection.
 - Known gaps: No real Frappe site or device run.
 - Evidence: local; cd packages/mobile && jest --runInBand --no-watchman tests/enterprise.test.tsx (macOS 27.2.1, uncommitted working tree); exit 0; 18 passed, 0 failed, 0 skipped; commit e22d63d4fb8241a2b89eda98b478429e0d2043aa
+
+<a id="mus-spec-23-1227a"></a>
+#### MUS-SPEC-23-1227A: the managed Inbox shows the permitted sender and origin and never a stale or revoked one
+
+- Precondition: Two managed workspaces with the Inbox enabled; the site returns rows with `origin` and `sender`, rows without them, rows with non-string values and a sender containing bidi characters and an address.
+- Action: Open the Inbox; refresh and switch workspace while the first workspace's reply is pending; then revoke the Inbox and refresh.
+- Expected result: Rows read `<origin> · From <sender> · <time>`, or the Assignment/Notification label without a From line when metadata is missing or invalid. Addresses and bidi characters never show. The late reply for the previous workspace never renders, and after revocation no row, sender or Inbox tool remains.
+- Test: `packages/mobile/tests/enterprise.test.tsx::managed inbox shows permitted sender and origin, falls back without metadata and drops stale or revoked rows`
+- Environment: Mobile Jest with an isolated managed client and mocked fetch; no network connection, device or provider events.
+- Known gaps: Sender is a server-supplied display name, not a verified identity. No real Frappe site or device run.
+- Evidence: local; cd packages/mobile && jest --no-watchman tests/enterprise.test.tsx (macOS 27.2.1, uncommitted working tree); exit 0; 24 passed, 0 failed, 0 skipped; commit a469a40f078e82a404e8b785cfb75882916a7434

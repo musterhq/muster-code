@@ -27,6 +27,7 @@ export type Space = {
   chat_access?: string;
   whatsapp?: boolean;
   gmail: boolean;
+  gchat?: boolean;
   drive: boolean;
   mattermost?: boolean;
   github: boolean;
@@ -51,11 +52,13 @@ export type Space = {
   reviewer: boolean;
 };
 export type Home = {version?: string; preferencesKey: string; user: string; name: string; workspaces: Space[]};
-export const services = ['whatsapp', 'gmail', 'drive', 'github', 'autodesk', 'mattermost'] as const;
+export const services = ['whatsapp', 'gmail', 'gchat', 'drive', 'github', 'autodesk', 'mattermost'] as const;
 export type Service = (typeof services)[number];
 const google = {authorize: 'https://accounts.google.com/o/oauth2/v2/auth', callback: 'google'};
+const chatScope = 'https://www.googleapis.com/auth/chat.messages.readonly';
 const providers = {
   gmail: google,
+  gchat: google,
   drive: google,
   github: {authorize: 'https://github.com/login/oauth/authorize', callback: 'providers'},
   autodesk: {
@@ -125,6 +128,17 @@ function field(value: unknown, max = 512) {
 }
 function optional(value: unknown) {
   return typeof value === 'string' ? value.slice(0, 16000) : '';
+}
+function label(value: unknown, max: number) {
+  if (typeof value !== 'string') return '';
+  return value
+    .replace(/[\p{Cc}\p{Cf}]/gu, ' ')
+    .replace(/\S*@\S*/g, ' ')
+    .replace(/[<>]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, max)
+    .trim();
 }
 function address(site: string) {
   const raw = field(site).trim();
@@ -398,6 +412,7 @@ export class EnterpriseSession {
           chat_access: typeof w.chat_access === 'string' ? w.chat_access : 'workspace',
           whatsapp: w.whatsapp === true,
           gmail: w.gmail === true,
+          gchat: w.gchat === true,
           drive: w.drive === true,
           mattermost: w.mattermost === true,
           github: w.github === true,
@@ -442,6 +457,9 @@ export class EnterpriseSession {
       endpoint.password ||
       endpoint.hash ||
       endpoint.searchParams.getAll('redirect_uri').length !== 1 ||
+      (service === 'gchat'
+        ? endpoint.searchParams.getAll('scope').join(' ') !== chatScope
+        : endpoint.searchParams.getAll('scope').some((value) => value.includes('/auth/chat'))) ||
       endpoint.searchParams.get('redirect_uri') !==
         grant.origin + '/api/method/muster_enterprise.' + provider.callback + '.callback'
     )
@@ -452,6 +470,7 @@ export class EnterpriseSession {
     return (await this.call('disconnect', {workspace, service})).revoked === true;
   }
   async search(workspace: string, service: Service, query: string): Promise<Row[]> {
+    if (service === 'gchat') throw invalid();
     const data = await this.call('search', {workspace, service, query: field(query.trim(), 200)});
     if (!Array.isArray(data.rows)) throw invalid();
     return data.rows.map((value) => {
@@ -595,6 +614,8 @@ export class EnterpriseSession {
           creation: field(row.creation),
           record_type: optional(row.record_type),
           record_id: optional(row.record_id),
+          origin: label(row.origin, 64),
+          sender: label(row.sender, 80),
         };
       }
       if (method === 'attachments')

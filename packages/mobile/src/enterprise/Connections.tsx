@@ -10,6 +10,7 @@ type Props = {space: Space; session: EnterpriseSession; rows: Row[]; refresh: ()
 const names = {
   whatsapp: 'WhatsApp',
   gmail: 'Gmail',
+  gchat: 'Google Chat',
   drive: 'Google Drive',
   mattermost: 'Mattermost',
   github: 'GitHub',
@@ -17,6 +18,7 @@ const names = {
 };
 const scope: Partial<Record<Service, string>> = {
   whatsapp: 'Search the latest 100 messages from assigned project groups. Read only.',
+  gchat: 'Lets Event Watch read new messages in Google Chat spaces you belong to. Read only. No search.',
   mattermost: 'Read threads and send messages in approved channels from Inbox.',
   github: 'Search issues and pull requests in your assigned repository. Read only.',
   autodesk: 'Find AutoCAD drawings (.dwg) in your assigned project folder. Read only.',
@@ -165,7 +167,7 @@ function Panel({
         </Text>
       ) : null}
       {waiting ? <Text style={s.sub}>Finish in your browser, then return here and refresh.</Text> : null}
-      {connected && service !== 'mattermost' && busy !== 'link' ? (
+      {connected && service !== 'mattermost' && service !== 'gchat' && busy !== 'link' ? (
         <>
           <TextInput
             style={s.field}

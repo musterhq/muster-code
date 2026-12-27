@@ -28,12 +28,13 @@ function Notices({
       {rows.map((row) => (
         <View key={row.id} style={s.card}>
           <Text style={s.sub}>
-            {row.source === 'ToDo'
-              ? 'Assignment'
-              : row.source === 'Notification Log'
-                ? 'Notification'
-                : row.source}{' '}
-            · {row.creation.slice(0, 16)}
+            {row.origin ||
+              (row.source === 'ToDo'
+                ? 'Assignment'
+                : row.source === 'Notification Log'
+                  ? 'Notification'
+                  : row.source)}
+            {row.sender ? ' · From ' + row.sender : ''} · {row.creation.slice(0, 16)}
           </Text>
           <Text style={row.read === '1' ? s.body : s.heading}>{row.title}</Text>
           {row.detail ? <Text style={s.sub}>{row.detail}</Text> : null}

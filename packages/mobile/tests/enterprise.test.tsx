@@ -80,6 +80,7 @@ const workspace = {
   projects: false,
   reviewer: true,
   gmail: false,
+  gchat: false,
   drive: false,
   github: false,
   autodesk: false,
@@ -372,6 +373,87 @@ test('reading preferences stay on this phone and are scoped to the site and acco
   await login();
   await accountMenu('Preferences');
   expect(screen.getByLabelText('Compact spacing').props.accessibilityState.checked).toBe(true);
+});
+
+// Spec: MUS-SPEC-23-1100H (docs/spec/clauses/23-mobile.md#mus-spec-23-1100h)
+test('Google Chat is a separate read-only grant gated by the live flag, exact scope and callback', async () => {
+  spaces = [{...workspace, gmail: true}];
+  const openConsent = jest.spyOn(ReactNative.Linking, 'openURL').mockResolvedValue(undefined);
+  const callback = encodeURIComponent('https://factory.example/api/method/muster_enterprise.google.callback');
+  const chat = encodeURIComponent('https://www.googleapis.com/auth/chat.messages.readonly');
+  const base = 'https://accounts.google.com/o/oauth2/v2/auth?redirect_uri=' + callback;
+  const consent = base + '&scope=' + chat;
+  let rows: {service: string; connected: string}[] = [
+    {service: 'gmail', connected: 'yes'},
+    {service: 'gchat', connected: 'yes'},
+  ];
+  let connect = () => response({site_id: 'org', url: consent});
+  mockFetch.mockImplementation(async (url: string, init: RequestInit) => {
+    if (url.endsWith('.connections')) return response({site_id: 'org', rows});
+    if (url.endsWith('.connect')) return connect();
+    return answer(url, init);
+  });
+  await launch();
+  await login();
+  await tool('My connections');
+  expect(await screen.findByLabelText('Disconnect Gmail')).toBeTruthy();
+  expect(screen.queryByText('Google Chat')).toBeNull();
+  spaces = [{...workspace, gmail: true, gchat: true}];
+  rows = [{service: 'gmail', connected: 'yes'}];
+  await accountMenu('Refresh');
+  await tool('My connections');
+  expect(await screen.findByLabelText('Disconnect Gmail')).toBeTruthy();
+  expect(screen.queryByText('Google Chat')).toBeNull();
+  rows = [
+    {service: 'gmail', connected: 'yes'},
+    {service: 'gchat', connected: 'no'},
+  ];
+  await accountMenu('Refresh');
+  await tool('My connections');
+  expect(await screen.findByText(/read new messages in Google Chat spaces/)).toBeTruthy();
+  expect(screen.queryByLabelText('Search Google Chat')).toBeNull();
+  for (const bad of [
+    base + '&scope=' + encodeURIComponent('https://www.googleapis.com/auth/gmail.readonly'),
+    base + '&scope=' + chat + '%20' + encodeURIComponent('https://www.googleapis.com/auth/gmail.readonly'),
+    'https://accounts.google.com/o/oauth2/v2/auth?redirect_uri=https://attacker.example/&scope=' + chat,
+  ]) {
+    connect = () => response({site_id: 'org', url: bad});
+    await press('Connect Google Chat');
+    expect(await screen.findByText(/Couldn’t connect/)).toBeTruthy();
+  }
+  connect = () => new Response(JSON.stringify({exc_type: 'PermissionError'}), {status: 403});
+  await press('Connect Google Chat');
+  expect(await screen.findByText(/Couldn’t connect/)).toBeTruthy();
+  expect(openConsent).not.toHaveBeenCalled();
+  connect = () => response({site_id: 'org', url: consent});
+  await press('Connect Google Chat');
+  await waitFor(() => expect(openConsent).toHaveBeenLastCalledWith(consent));
+  expect(JSON.parse(calls().filter(([op]) => op === 'connect').at(-1)![1])).toEqual({
+    workspace: 'p1',
+    service: 'gchat',
+  });
+  rows = [
+    {service: 'gmail', connected: 'yes'},
+    {service: 'gchat', connected: 'yes'},
+  ];
+  await accountMenu('Refresh');
+  await tool('My connections');
+  expect(await screen.findByLabelText('Disconnect Google Chat')).toBeTruthy();
+  expect(screen.queryByLabelText('Search Google Chat')).toBeNull();
+  rows = [
+    {service: 'gmail', connected: 'yes'},
+    {service: 'gchat', connected: 'no'},
+  ];
+  await accountMenu('Refresh');
+  await tool('My connections');
+  expect(await screen.findByLabelText('Connect Google Chat')).toBeTruthy();
+  spaces = [{...workspace, gmail: true, gchat: false}];
+  await accountMenu('Refresh');
+  await tool('My connections');
+  expect(await screen.findByLabelText('Disconnect Gmail')).toBeTruthy();
+  expect(screen.queryByText('Google Chat')).toBeNull();
+  expect(screen.queryByLabelText('Connect Google Chat')).toBeNull();
+  openConsent.mockRestore();
 });
 
 // Spec: MUS-SPEC-23-1100F (docs/spec/clauses/23-mobile.md#mus-spec-23-1100f)
@@ -1460,4 +1542,52 @@ test('managed project board is hidden by default and writes only an editable tas
   expect(screen.getByText('Inspected')).toBeTruthy();
   await press('Low');
   expect(change).toHaveBeenCalledWith({task: 'T1', base: 'v1', priority: 'Low'});
+});
+
+// Spec: MUS-SPEC-23-1227A (docs/spec/clauses/23-mobile.md#mus-spec-23-1227a)
+test('managed inbox shows permitted sender and origin, falls back without metadata and drops stale or revoked rows', async () => {
+  spaces = [{...workspace, inbox: true}, {...workspace, id: 'p2', name: 'East yard', inbox: true}];
+  const pending: Array<(reply: Response) => void> = [];
+  let hold = false;
+  const rows: Record<string, object[]> = {
+    p1: [
+      {id: 'i1', title: 'Check pump', source: 'ToDo', origin: 'Task assignment', sender: 'Mira\u202e Shah <mira@example.com>', creation: '2026-12-27 09:00:00', read: '0', secret: 'x'},
+      {id: 'i2', title: 'Old server row', source: 'ToDo', creation: 'Today', read: '0'},
+      {id: 'i3', title: 'Odd row', source: 'Notification Log', origin: 7, sender: {name: 'x'}, creation: 'Today', read: '1'},
+    ],
+    p2: [{id: 'j1', title: 'Yard notice', source: 'Notification Log', origin: 'Mention', sender: 'Arun', creation: 'Today', read: '0'}],
+  };
+  mockFetch.mockImplementation(async (url: string, init: RequestInit) => {
+    if (!url.includes('muster_enterprise.api.') || !init.body || !url.endsWith('.inbox')) return answer(url, init);
+    const args = JSON.parse(String(init.body));
+    const reply = response({site_id: 'org', rows: rows[args.workspace] || []});
+    if (hold && args.workspace === 'p1') return new Promise<Response>((resolve) => pending.push(resolve));
+    return reply;
+  });
+  await launch();
+  await login();
+  await tool('Inbox');
+  expect(await screen.findByText('Check pump')).toBeTruthy();
+  expect(screen.getByText(/^Task assignment · From Mira Shah · 2026-12-27 09:00$/)).toBeTruthy();
+  expect(screen.queryByText(/mira@example\.com|\u202e/)).toBeNull();
+  expect(screen.getByText(/^Assignment · Today$/)).toBeTruthy();
+  expect(screen.getByText(/^Notification · Today$/)).toBeTruthy();
+  hold = true;
+  rows.p1 = [{...rows.p1[0], id: 'late', title: 'Late p1 row', sender: 'Late Sender'}];
+  await accountMenu('Refresh');
+  await press('Switch context');
+  await press('East yard');
+  await tool('Inbox');
+  expect(await screen.findByText('Yard notice')).toBeTruthy();
+  expect(screen.getByText(/^Mention · From Arun · Today$/)).toBeTruthy();
+  expect(pending.length).toBeGreaterThan(0);
+  await act(async () => pending.splice(0).forEach((resolve) => resolve(response({site_id: 'org', rows: rows.p1}))));
+  expect(screen.queryByText('Late p1 row')).toBeNull();
+  expect(screen.queryByText(/Late Sender|Mira Shah/)).toBeNull();
+  spaces = [{...workspace, id: 'p2', name: 'East yard', inbox: false}];
+  await accountMenu('Refresh');
+  await waitFor(() => expect(screen.queryByText(/From Arun/)).toBeNull());
+  expect(screen.queryByText('Yard notice')).toBeNull();
+  await press('Chat tools');
+  expect(screen.queryByLabelText('Inbox')).toBeNull();
 });
