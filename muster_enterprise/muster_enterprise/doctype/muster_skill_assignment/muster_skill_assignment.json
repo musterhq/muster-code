@@ -14,6 +14,8 @@
     "skill",
     "allow_personal_skills",
     "allow_personal_plugins",
+    "allow_computer_use",
+    "allow_public_web",
     "enabled"
   ],
   "fields": [
@@ -85,6 +87,20 @@
       "description": "Let this audience choose personal plugin instructions. This does not grant access to personal accounts or tools."
     },
     {
+      "fieldname": "allow_computer_use",
+      "label": "Allow computer use",
+      "fieldtype": "Check",
+      "default": "0",
+      "description": "Only available in workspaces with Full access and an assigned model. The employee must approve sharing the selected app’s controls and confirm each proposed action on this device."
+    },
+    {
+      "fieldname": "allow_public_web",
+      "label": "Allow public web",
+      "fieldtype": "Check",
+      "default": "0",
+      "description": "Allow browsing public websites in the managed browser. Both site and workspace browser access and live agent access are required."
+    },
+    {
       "fieldname": "enabled",
       "label": "Enabled",
       "fieldtype": "Check",
@@ -103,5 +119,5 @@
       "delete": 1
     }
   ],
-  "modified": "2026-12-28 16:00:00.000000"
+  "modified": "2026-12-28 16:30:00.000000"
 }

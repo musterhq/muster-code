@@ -48,7 +48,7 @@ class AdminSkills(unittest.TestCase):
             self.assertEqual(assignment[target]["options"], kind)
             self.assertEqual(assignment[target]["depends_on"], f"eval:doc.audience === '{kind}'")
             self.assertEqual(assignment[target]["mandatory_depends_on"], assignment[target]["depends_on"])
-        for flag in ("allow_personal_skills", "allow_personal_plugins"):
+        for flag in ("allow_personal_skills", "allow_personal_plugins", "allow_computer_use", "allow_public_web"):
             self.assertEqual(assignment[flag]["default"], "0")
         subprocess.run(["node", "-e", FORM_FLOW], cwd=MODULE / "doctype", check=True)
 

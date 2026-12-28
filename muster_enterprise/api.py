@@ -459,8 +459,14 @@ def live_revisions(row):
 @frappe.whitelist(methods=["POST"])
 def post(workspace: str, visibility: str, body: str, request_id: str = "",
          conversation: str = "", avatar: str = "", files: str = "", access_mode: str = "",
-         record_type: str = "", record: str = ""):
+         record_type: str = "", record: str = "", device_tools: str = ""):
     site, user, row = access(workspace, visibility)
+    device_tool = None
+    if device_tools:
+        from muster_enterprise import device_tools as device
+        if (visibility != "Agent" or device_tools not in ("computer","browser") or files or record_type or record
+                or not CHAT_ID.fullmatch(conversation) or not device.REQUEST.fullmatch(request_id)):
+            deny()
     if visibility not in ("Team", "Private", "Agent") or not body.strip() or len(body) > 4000:
         frappe.throw("Choose a conversation and write between 1 and 4,000 characters.")
     if (len(request_id) > 100 or (visibility != "Agent" and (conversation or avatar))
@@ -499,8 +505,15 @@ def post(workspace: str, visibility: str, body: str, request_id: str = "",
                 excerpts = _record_excerpt(row, record_type, record)
                 selected = {"record_type": record_type, "record_id": record}
             shown = body.strip() + ("\n\n📎 " + " · ".join(names) if names else "")
+            if device_tools:
+                scope = device.authorize(workspace,device_tools,mode)
+                if scope[0].site_id != site.site_id or scope[1] != user:
+                    deny()
             if not _duplicate(key, shown):
-                if excerpts:
+                if device_tools:
+                    answer, units, sources = agent.answer(user,row,body.strip(),conversation=thread,
+                                                          flow_mode=mode,device_tools=device_tools)
+                elif excerpts:
                     answer, units, sources = agent.answer(user,row,body.strip(),conversation=thread,attachments=excerpts)
                     sources = {**sources, **selected}
                 elif mode=="read-only" and panels.intent(body):
@@ -512,7 +525,17 @@ def post(workspace: str, visibility: str, body: str, request_id: str = "",
                 current, account, fresh = access(workspace, visibility)
                 if current.site_id != site.site_id or user != account or fresh != row:
                     deny()
-                if isinstance(answer, dict):
+                if device_tools:
+                    checked = device.authorize(workspace,device_tools,mode)
+                    if checked[0].site_id != site.site_id or checked[1] != user or checked[4] != scope[4]:
+                        deny()
+                    if isinstance(answer, dict):
+                        device_tool = device.proposal(checked,device_tools,answer,conversation,request_id)
+                        answer = {"computer": "A computer action needs your approval. Nothing has run yet.",
+                                  "read_page": "Review the active page before sharing text in a follow-up.",
+                                  "open_url": "I requested that the work browser open the page.",
+                                  "search": "I requested a search in the work browser."}[device_tool["action"]]
+                elif isinstance(answer, dict):
                     from muster_enterprise import flow_chat
                     answer = flow_chat.finish(fresh, answer, mode, key)
                 if sources.get("record_id"):
@@ -530,7 +553,10 @@ def post(workspace: str, visibility: str, body: str, request_id: str = "",
                 frappe.db.commit()
     elif not _duplicate(key, body):
         _insert(workspace, visibility, body, key)
-    return messages(workspace, visibility, conversation)
+    result = messages(workspace, visibility, conversation)
+    if device_tool:
+        result["device_tool"] = device_tool
+    return result
 
 
 def _record_excerpt(row, kind, name):
@@ -943,6 +969,15 @@ def project_direct(workspace: str, task: str, body: str, request_id: str, recipi
 def skills(workspace: str):
     from muster_enterprise.skills import catalog
     return catalog(workspace)
+
+
+@frappe.whitelist(methods=["POST"])
+def computer_step(workspace: str, prompt: str, screen: str, request_id: str, conversation: str):
+    # Omit transient fields from Frappe's form-based error and request diagnostics.
+    frappe.local.form_dict.pop("prompt", None)
+    frappe.local.form_dict.pop("screen", None)
+    from muster_enterprise.device_tools import step
+    return step(workspace, prompt, screen, request_id, conversation)
 
 
 @frappe.whitelist(methods=["POST"])

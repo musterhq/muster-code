@@ -1,4 +1,4 @@
-"""Content-only workspace skills. The current site, bearer and group memberships determine access."""
+"""Content-only skills and distinct workspace grants bound to the current bearer and membership."""
 import re
 
 import frappe
@@ -32,7 +32,8 @@ def valid_assignment(doc):
     skill = doc.get("skill")
     if not _link(doc.get("workspace")) or (skill not in (None, "") and not _link(skill)):
         return False
-    if not (skill or _checked(doc.get("allow_personal_skills")) or _checked(doc.get("allow_personal_plugins"))):
+    if not (skill or any(_checked(doc.get(flag)) for flag in
+                         ("allow_personal_skills", "allow_personal_plugins", "allow_computer_use", "allow_public_web"))):
         return False
     no_group, no_user = group in (None, ""), user in (None, "")
     return ((audience == "Workspace" and no_group and no_user)
@@ -41,6 +42,10 @@ def valid_assignment(doc):
 
 
 def catalog(workspace):
+    return authorized(workspace)[3]
+
+
+def authorized(workspace):
     if not _link(workspace):
         api.deny()
     site, user, row = api.access(workspace, "Agent")
@@ -55,7 +60,7 @@ def catalog(workspace):
         filters={"workspace": row.name, "enabled": 1},
         or_filters={"audience": "Workspace", "user": user, "user_group": ["in", sorted(groups)]},
         fields=["workspace", "enabled", "audience", "user_group", "user", "skill",
-                "allow_personal_skills", "allow_personal_plugins"], limit_page_length=0)
+                "allow_personal_skills", "allow_personal_plugins", "allow_computer_use", "allow_public_web"], limit_page_length=0)
     applicable = [g for g in grants if g.get("workspace") == row.name and _checked(g.get("enabled"))
                   and valid_assignment(g) and (g.get("audience") == "Workspace"
                   or g.get("user") == user or g.get("user_group") in groups)]
@@ -74,6 +79,15 @@ def catalog(workspace):
                                     instructions=skill.get("instructions"))
     # A disabled, deleted or invalid skill must not leave personal permissions behind.
     active = [grant for grant in applicable if not grant.get("skill") or grant.get("skill") in visible]
-    return dict(site_id=site.site_id, rows=sorted(visible.values(), key=lambda item: (item["name"].casefold(), item["id"])),
-                personal_skills=any(_checked(g.get("allow_personal_skills")) for g in active),
-                personal_plugins=any(_checked(g.get("allow_personal_plugins")) for g in active))
+    def granted(flag):
+        return any(_checked(g.get(flag)) for g in active)
+
+    result = dict(
+        site_id=site.site_id,
+        rows=sorted(visible.values(), key=lambda item: (item["name"].casefold(), item["id"])),
+        personal_skills=granted("allow_personal_skills"),
+        personal_plugins=granted("allow_personal_plugins"),
+        public_web=bool(site.allow_browser and row.allow_browser and granted("allow_public_web")),
+        computer_use=bool(row.chat_access == "full" and row.agent_profile and granted("allow_computer_use")),
+    )
+    return site, user, row, result
