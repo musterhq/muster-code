@@ -100,10 +100,11 @@ def access_version():
 
 @frappe.whitelist(methods=["GET","POST"])
 def home():
-    from muster_enterprise import native_flow
+    from muster_enterprise import branding, native_flow
     from muster_enterprise.projects import assigned
     site, user = member()
-    return dict(version=policy.version(), site_id=site.site_id, name=site.organisation_name, user=user, workspaces=[
+    return dict(version=policy.version(), site_id=site.site_id, name=site.organisation_name, user=user,
+                labels=branding.labels(site), team_widgets=branding.team_widgets(site), workspaces=[
         dict(id=row.name, name=row.workspace_title, private=bool(row.private_notes),
              native_flow=native_flow.visible(row, user),
              memory_navigation=bool(row.show_memory), projects=bool(assigned(row)),
