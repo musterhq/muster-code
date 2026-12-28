@@ -5,12 +5,20 @@ frappe.ui.form.on("Muster Settings", {
     frm.add_custom_button(__("Manage people"), () => frappe.set_route("List", "User"));
     frm.add_custom_button(__("Flow providers"),()=>frappe.set_route("List","Flow Provider"),__("Model setup"));
     frm.add_custom_button(__("Flow models"),()=>frappe.set_route("List","Flow Model"),__("Model setup"));
+    if (frappe.user.has_role("System Manager")) {
+      frm.add_custom_button(__("Browse models"),musterBrowseModels,__("Model setup"));
+      frm.add_custom_button(__("User assignments"),()=>frappe.set_route("List","Muster Model Assignment"),__("Model setup"));
+    }
     const root = frm.fields_dict.start.$wrapper.empty();
     const {message: status} = await frappe.call("muster_enterprise.api.summary");
     const guide=$("<div>").css({padding:"14px 16px",background:"var(--control-bg)",borderRadius:"12px",marginTop:"10px"}).appendTo(root);
     $("<strong>").text(__("Connect a model")).appendTo(guide);
-    $("<div>").addClass("text-muted").css({marginTop:"4px"}).text(__("For OmniRoute, add a Chat Completions provider in Flow and enable its model. Choose it under Workspace → Agent. Existing Flow credentials stay on the server.")).appendTo(guide);
+    $("<div>").addClass("text-muted").css({marginTop:"4px"}).text(__("Add OmniRoute or another provider in Flow, fetch its catalog, then enable the models you want. Choose the workspace default under Agent. User assignments apply to one employee in one workspace.")).appendTo(guide);
     const actions=$("<div>").css({display:"flex",gap:"8px",flexWrap:"wrap",marginTop:"10px"}).appendTo(guide);
+    if (frappe.user.has_role("System Manager")) {
+      $('<button type="button" class="btn btn-sm btn-primary">').text(__("Browse models")).appendTo(actions).on("click",musterBrowseModels);
+      $('<button type="button" class="btn btn-sm btn-default">').text(__("User assignments")).appendTo(actions).on("click",()=>frappe.set_route("List","Muster Model Assignment"));
+    }
     for(const [label,dt] of [[__("Flow providers"),"Flow Provider"],[__("Flow models"),"Flow Model"],[__("Assign to workspace"),"Muster Workspace"]]){
       $('<button type="button" class="btn btn-sm btn-default">').text(label).appendTo(actions).on("click",()=>frappe.set_route("List",dt));
     }
@@ -89,3 +97,59 @@ frappe.ui.form.on("Muster Settings", {
     frm.add_custom_button(__("Skill assignments"), () => frappe.set_route("List", "Muster Skill Assignment"), __("Skills"));
   },
 });
+
+// Discovery is always an explicit administrator action. The provider owns its secret.
+function musterBrowseModels() {
+  let generation = 0;
+  const dialog = new frappe.ui.Dialog({
+    title: __("Available models"),
+    fields: [
+      {fieldname:"provider",label:__("Flow provider"),fieldtype:"Link",options:"Flow Provider",reqd:1,
+        get_query:()=>({filters:{enabled:1}}),onchange:()=>{generation++;render([]);}},
+      {fieldname:"filter",label:__("Filter models"),fieldtype:"Data"},
+      {fieldname:"results",fieldtype:"HTML"},
+    ],
+    primary_action_label: __("Fetch models"),
+    primary_action: async values => {
+      const provider=values.provider;
+      if (!provider) return;
+      const current=++generation;
+      const valid=()=>generation===current && dialog.get_value("provider")===provider;
+      output.empty().text(__("Checking the provider…"));
+      try {
+        const {message}=await frappe.call({method:"muster_enterprise.provider_catalog.discover",type:"POST",args:{provider}});
+        if (!valid() || message?.provider!==provider) return;
+        render(message.models,true);
+      } catch {
+        if(valid()) output.empty().text(__("Couldn’t load the provider catalog. Check the connection or register a model manually."));
+      }
+    },
+  });
+  const output=dialog.fields_dict.results.$wrapper;
+  let list=[],loaded=false;
+  function render(rows,ready=false) {
+    list=rows;loaded=ready;output.empty();
+    if(!ready)return;
+    const provider=dialog.get_value("provider");
+    const query=(dialog.get_value("filter")||"").toLocaleLowerCase().trim();
+    const matches=rows.filter(row=>(row.id+" "+row.registered).toLocaleLowerCase().includes(query));
+    $("<p>").addClass("text-muted").text(__("{0} of {1} models",[matches.length,rows.length])).appendTo(output);
+    const panel=$("<div>").css({maxHeight:"340px",overflowY:"auto"}).appendTo(output);
+    for (const row of matches) {
+      const item=$("<div>").css({display:"flex",alignItems:"center",gap:"10px",padding:"9px 0",borderTop:"1px solid var(--border-color)"}).appendTo(panel);
+      $("<span>").css({flex:1,overflowWrap:"anywhere"}).text(row.id).appendTo(item);
+      if(row.registered)$("<span>").addClass("text-muted").text(row.registered).appendTo(item);
+      $('<button type="button" class="btn btn-default btn-sm">').text(row.registered?__("Open model"):__("Add model"))
+        .appendTo(item).on("click",()=>{
+          if(dialog.get_value("provider")!==provider)return;
+          dialog.hide();
+          if(row.registered)frappe.set_route("Form","Flow Model",row.registered);
+          else frappe.new_doc("Flow Model",{provider,model_id:row.id,title:(provider+" · "+row.id).slice(0,140),enabled:0});
+        });
+    }
+    if(!matches.length)$("<p>").text(rows.length?__("No matches. Try another name."):__("No models were returned. You can still register a model manually.")).appendTo(output);
+  }
+  dialog.fields_dict.filter.$input.on("input",()=>render(list,loaded));
+  dialog.$wrapper.on("hidden.bs.modal",()=>{generation++;});
+  dialog.show();
+}

@@ -17,8 +17,8 @@ def profile(row):
 
 def complete(config, instructions, prompt, limit, *, tools=None, chat_usage=None):
     if config.get("kind") == "flow":
-        from muster_enterprise.assigned_models import transport
-        config = transport(config)
+        from muster_enterprise.provider_transport import complete as flow_complete
+        return flow_complete(config, instructions, prompt, limit, tools=tools, chat_usage=chat_usage)
     if config.get("kind") == "apple":
         binary = Path(config["binary"])
         if not binary.is_absolute() or not binary.is_file():

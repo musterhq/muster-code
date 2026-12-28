@@ -1,3 +1,4 @@
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -33,14 +34,16 @@ class AssignedModels(unittest.TestCase):
         from muster_enterprise.assigned_models import available
         self.assertEqual(available(),['Existing','Flow · Executor'])
         self.assertNotIn('fixture-secret',str(agent.profile(self.row)))
-        with patch('requests.Session') as sessions:
-            call=sessions.return_value.__enter__.return_value.post
-            call.return_value.status_code=200
-            call.return_value.json.return_value={'choices':[{'message':{'content':'OK'}}]}
+        with patch('socket.getaddrinfo',return_value=[(2,1,6,"",("93.184.216.34",443))]), patch('urllib3.HTTPSConnectionPool') as pool:
+            call=pool.return_value.urlopen
+            call.return_value.status=200
+            call.return_value.headers={}
+            call.return_value.read1.side_effect=[b'{"choices":[{"message":{"content":"OK"}}]}', b'']
             self.assertEqual(agent.complete(agent.profile(self.row),'rules','question',100),'OK')
-            self.assertEqual(call.call_args.args[0],'https://router.example/v1/chat/completions')
-            self.assertEqual(call.call_args.kwargs['json']['model'],'executor')
-            self.assertFalse(call.call_args.kwargs['allow_redirects'])
+            self.assertEqual(call.call_args.args,('POST','/v1/chat/completions'))
+            self.assertEqual(pool.call_args.kwargs['assert_hostname'],'router.example')
+            self.assertEqual(json.loads(call.call_args.kwargs['body'])['model'],'executor')
+            self.assertFalse(call.call_args.kwargs['redirect'])
             self.assertEqual(call.call_args.kwargs['headers']['Authorization'],'Bearer fixture-secret')
             flow.model_config.assert_called_once_with('Executor')
 
@@ -51,7 +54,7 @@ class AssignedModels(unittest.TestCase):
         self.assertTrue(initial)
         for doc,key,invalid in [(self.provider,'enabled',0),(self.model,'enabled',0),
               (self.model,'roles',[Obj(role='Other')]),(self.model,'embedding',1),
-              (self.model,'has_permission',lambda x:False),(self.provider,'api','responses'),
+              (self.model,'has_permission',lambda x:False),(self.provider,'api','unsupported'),
               (self.provider,'base_url','http://bad.test'),(self.model,'base_url','https://other.test/v1')]:
             before=getattr(doc,key)
             setattr(doc,key,invalid)
