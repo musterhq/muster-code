@@ -4677,11 +4677,11 @@ These cases replace a gate that cannot be run for real from this machine with a 
 
 - Precondition: A task of a project held on this computer.
 - Action: Open it and approve.
-- Expected result: The Runs tab, the votes and the old decision call are unchanged.
+- Expected result: The Runs tab, votes and decision call stay unchanged. Evidence keeps the run count and shows any receipts without a matching run separately.
 - Test: `packages/agent-app/tests/hosted-ticket-page-1310-dom.tsx::A task on this computer keeps its runs, its votes and a decision without a revision`
 - Environment: linkedom with the server bridge stubbed.
 - Known gaps: None.
-- Evidence: local; cd packages/agent-app && esbuild tests/hosted-ticket-page-1310-dom.tsx then MUSTER_DEVICE_PLATFORM=darwin node dist/tests/hosted-ticket-page-1310-dom/hosted-ticket-page-1310-dom.mjs (macOS 27.2); exit 0; 5 passed, 0 failed, 0 skipped; commit 7d1a03f768022bc1ac3bd14bf4558e5898411074
+- Evidence: local; cd packages/agent-app && esbuild tests/hosted-ticket-page-1310-dom.tsx then MUSTER_DEVICE_PLATFORM=darwin node dist/tests/hosted-ticket-page-1310-dom.mjs (macOS 27.2.1, uncommitted working tree); exit 0; 5 passed, 0 failed, 0 skipped; commit eacfa492457777ad2446a21dbc3f0b65c3799979
 
 <a id="mus-spec-13-1310z"></a>
 #### MUS-SPEC-13-1310Z: In the web app the browser's Back and Forward walk the app's own locations
