@@ -4,3 +4,6 @@ Tests: tests/implementation_room.py, tests/resident.py
 
 ### MUS-SPEC-03-1171B — Linked employee inbox
 A permitted employee can use their own linked incoming mailbox. Recheck the user, mailbox, provider and communication rights before each read, deny shared identities and keep server-owned credentials out of Muster. Test with tests/mailbox.py.
+
+### MUS-SPEC-03-1171C — Scoped Atlassian accounts
+With the connector configured on the server and enabled on the assigned workspace, each named employee authorizes their own account. Reject a missing site, tenant mismatch, scope change, replay or denied grant. Search only the configured Jira project and optional Confluence space. Test with tests/atlassian.py.

@@ -363,6 +363,38 @@
       "description": "One channel ID per line. Select up to ten site-approved channels. Inbox must be enabled."
     },
     {
+      "fieldname": "allow_atlassian",
+      "label": "Allow Jira and Confluence",
+      "fieldtype": "Check",
+      "default": "0",
+      "description": "Employee sign-in. Only the assigned Jira project and Confluence space are searchable.",
+      "permlevel": 1
+    },
+    {
+      "fieldname": "atlassian_site",
+      "fieldtype": "Data",
+      "depends_on": "eval:doc.allow_atlassian",
+      "label": "Atlassian site",
+      "description": "For example, team.atlassian.net",
+      "permlevel": 1
+    },
+    {
+      "fieldname": "atlassian_project",
+      "fieldtype": "Data",
+      "depends_on": "eval:doc.allow_atlassian",
+      "label": "Jira project key",
+      "description": "For example, OPS",
+      "permlevel": 1
+    },
+    {
+      "fieldname": "atlassian_space",
+      "fieldtype": "Data",
+      "depends_on": "eval:doc.allow_atlassian",
+      "label": "Confluence space key",
+      "description": "Optional. Leave blank to disable page search.",
+      "permlevel": 1
+    },
+    {
       "fieldname": "allow_github",
       "label": "Offer GitHub issues and pull requests",
       "fieldtype": "Check"
@@ -633,7 +665,7 @@
       "write": 1
     }
   ],
-  "modified": "2026-12-28 18:04:00.000000",
+  "modified": "2026-12-28 18:48:00.000000",
   "autoname": "hash",
   "title_field": "workspace_title",
   "field_order": [
@@ -703,6 +735,10 @@
     "allow_drive",
     "allow_mattermost",
     "mattermost_channels",
+    "allow_atlassian",
+    "atlassian_site",
+    "atlassian_project",
+    "atlassian_space",
     "allow_github",
     "github_repository",
     "source_col",

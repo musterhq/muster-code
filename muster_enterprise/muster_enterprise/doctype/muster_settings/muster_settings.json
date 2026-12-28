@@ -261,6 +261,13 @@
       "description": "One channel ID per line. Include every channel that workspaces may use."
     },
     {
+      "fieldname": "allow_atlassian",
+      "label": "Allow Jira and Confluence",
+      "fieldtype": "Check",
+      "default": "0",
+      "description": "Employee sign-in. Only the assigned Jira project and Confluence space are searchable."
+    },
+    {
       "fieldname": "allow_github",
       "label": "Allow personal GitHub connections",
       "fieldtype": "Check"
@@ -731,7 +738,7 @@
       "delete": 1
     }
   ],
-  "modified": "2026-12-28 18:04:00.000000",
+  "modified": "2026-12-28 18:48:00.000000",
   "field_order": [
     "overview_tab",
     "start",
@@ -782,6 +789,7 @@
     "connection_col",
     "allow_mattermost",
     "mattermost_channels",
+    "allow_atlassian",
     "allow_github",
     "allow_autodesk",
     "provider_help",

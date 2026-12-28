@@ -174,6 +174,13 @@
       "label": "Block Mattermost"
     },
     {
+      "fieldname": "deny_atlassian",
+      "label": "Block Jira and Confluence",
+      "fieldtype": "Check",
+      "default": "0",
+      "description": "Employee sign-in. Only the assigned Jira project and Confluence space are searchable."
+    },
+    {
       "fieldname": "deny_github",
       "label": "Block GitHub",
       "fieldtype": "Check"
@@ -203,7 +210,7 @@
       "delete": 1
     }
   ],
-  "modified": "2026-12-28 18:04:00.000000",
+  "modified": "2026-12-28 18:48:00.000000",
   "autoname": "hash",
   "title_field": "workspace",
   "field_order": [
@@ -238,6 +245,7 @@
     "deny_outlook",
     "deny_drive",
     "deny_mattermost",
+    "deny_atlassian",
     "deny_github",
     "deny_autodesk",
     "deny_browser"

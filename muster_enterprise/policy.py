@@ -19,7 +19,7 @@ def restrict(row, rules):
             return False
         for flag, denied in (("allow_agent", rule.deny_agent), ("private_notes", rule.deny_notes),
                              ("team_messages", rule.deny_team), ("allow_orders", rule.deny_orders),
-                             ("allow_learning", rule.deny_memory), ("allow_email",getattr(rule,"deny_email",0)), ("allow_outlook",getattr(rule,"deny_outlook",0)), ("allow_gmail", rule.deny_gmail), ("allow_browser",rule.deny_browser), ("allow_inbox",rule.deny_inbox), ("allow_drawings",rule.deny_drawings), ("allow_drafts",rule.deny_drafts), ("allow_annotations",rule.deny_annotations), ("allow_mattermost",getattr(rule,"deny_mattermost",0)), ("allow_github",rule.deny_github), ("allow_autodesk",rule.deny_autodesk),
+                             ("allow_learning", rule.deny_memory), ("allow_email",getattr(rule,"deny_email",0)), ("allow_outlook",getattr(rule,"deny_outlook",0)), ("allow_gmail", rule.deny_gmail), ("allow_browser",rule.deny_browser), ("allow_inbox",rule.deny_inbox), ("allow_drawings",rule.deny_drawings), ("allow_drafts",rule.deny_drafts), ("allow_annotations",rule.deny_annotations), ("allow_mattermost",getattr(rule,"deny_mattermost",0)), ("allow_atlassian",getattr(rule,"deny_atlassian",0)), ("allow_github",rule.deny_github), ("allow_autodesk",rule.deny_autodesk),
                              ("allow_whatsapp", getattr(rule,"deny_whatsapp",0)), ("allow_drive", rule.deny_drive), ("allow_routines", rule.deny_routines), ("allow_documents", rule.deny_documents),
                              ("show_memory", getattr(rule, "deny_memory_navigation", 0)),
                              ("allow_projects", getattr(rule, "deny_projects", 0)),
@@ -43,7 +43,7 @@ def effective(user, rows, site, groups):
     from muster_enterprise.model_assignments import apply_model
     exceptions = frappe.get_all("Muster Restriction", filters={"employee": user,
         "workspace": ["in", [r.name for r in rows]]}, fields=["workspace", "disabled", "deny_agent",
-        "deny_memory_navigation", "deny_projects", "deny_browser","deny_inbox","deny_drawings","deny_drafts","deny_annotations","deny_mattermost", "deny_github", "deny_autodesk", "deny_documents", "deny_records", "deny_routines", "deny_task_wake", "deny_mattermost_mentions", "deny_gchat", "deny_event_watch", "deny_email", "deny_outlook", "deny_gmail", "deny_whatsapp", "deny_drive", "deny_memory", "deny_team", "deny_orders", "deny_notes", "daily_limit"])
+        "deny_memory_navigation", "deny_projects", "deny_browser","deny_inbox","deny_drawings","deny_drafts","deny_annotations","deny_mattermost", "deny_atlassian","deny_github", "deny_autodesk", "deny_documents", "deny_records", "deny_routines", "deny_task_wake", "deny_mattermost_mentions", "deny_gchat", "deny_event_watch", "deny_email", "deny_outlook", "deny_gmail", "deny_whatsapp", "deny_drive", "deny_memory", "deny_team", "deny_orders", "deny_notes", "daily_limit"])
     result = []
     for row in rows:
         if not restrict(row, [r for r in exceptions if r.workspace == row.name]):
@@ -67,6 +67,10 @@ def effective(user, rows, site, groups):
             from muster_enterprise import mattermost, providers
             row.allow_mattermost = bool(mattermost.channels(site, row) and providers.configured("mattermost"))
         row.allow_mattermost_mentions = bool(getattr(site, "allow_mattermost_mentions", 0) and getattr(row, "allow_mattermost_mentions", 0) and row.allow_mattermost)
+        row.allow_atlassian = bool(getattr(site,"allow_atlassian",0) and getattr(row,"allow_atlassian",0))
+        if row.allow_atlassian:
+            from muster_enterprise import providers
+            row.allow_atlassian = providers.allowed(row,"atlassian")
         row.allow_github = bool(site.allow_github and row.allow_github)
         row.allow_autodesk = bool(site.allow_autodesk and row.allow_autodesk)
         if row.allow_github or row.allow_autodesk:

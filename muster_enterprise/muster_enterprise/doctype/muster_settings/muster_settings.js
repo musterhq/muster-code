@@ -78,6 +78,7 @@ frappe.ui.form.on("Muster Settings", {
     for(const [key,name,scope] of [
       ["gmail","Gmail",__("Search personal mail")],["drive","Google Drive",__("Find files by name")],
       ["mattermost","Mattermost",__("Read and send in approved Inbox channels")],
+      ["atlassian","Atlassian",__("Jira issues and Confluence pages in assigned projects")],
       ["github","GitHub",__("Issues and pull requests in one repository")],
       ["autodesk","Autodesk Docs",__("Drawing files in one project folder")]
     ]){
