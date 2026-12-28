@@ -564,7 +564,7 @@ function applySnapshot(snapshot: Snapshot): void {
   let answering = state.answering;
   if (answering?.size && snapshot.attention) {
     const live = new Set(snapshot.attention.chats.flatMap(chat => chat.requests.map(r => r.itemId)));
-    answering = new Set([...answering].filter(id => live.has(id)));
+    answering = new Set([...answering].filter(id => live.has(id) || submitting.has(id)));
   }
   set({ snapshot: shareSnapshot(state.snapshot, snapshot), activeChatId, answering });
   if (activeChatId && !state.timelines[activeChatId]) void loadTimeline(activeChatId);
@@ -918,23 +918,49 @@ export async function stopChat(id: string): Promise<void> {
   }
 }
 
-// A virtual row can unmount while IPC is in flight. Keep only IDs, never answers.
-// Older runtimes omit attention entirely; they still enforce authority at invocation.
-export function requestUnavailable(current: AppState, id: string): boolean {
-  const live = current.snapshot?.attention;
-  return !!current.answering?.has(id) || (!!live && !live.chats.some(c => c.requests.some(r => r.itemId === id)));
+// A parent may display the same provider request as its child. Lock the
+// underlying request across both views, but let the runtime resolve the card ID.
+const submitting = new Set<string>();
+type AnswerTarget = string | TimelineItem;
+function requestKey(target: AnswerTarget): string {
+  if (typeof target === 'string') return target;
+  const source = target.data?.delegated as {itemId?: unknown} | undefined;
+  return typeof source?.itemId === 'string' && /^[a-zA-Z0-9_-]{1,128}$/.test(source.itemId) ? source.itemId : target.id;
 }
 
-export async function answerOnce(id: string, action: () => Promise<unknown>): Promise<void> {
-  if (requestUnavailable(state, id)) throw new Error('This request is no longer available.');
-  set({answering: new Set(state.answering).add(id)});
+export function requestUnavailable(current: AppState, target: AnswerTarget): boolean {
+  const key = requestKey(target);
+  if (current.answering?.has(key)) return true;
+  if (typeof target !== 'string') {
+    if (target.status !== 'pending') return true;
+    // ask_user continues immediately. Its persisted card is answerable even
+    // after the turn ends and never owns a blocking attention resolver.
+    if (target.kind === 'question' && target.data?.method === 'item/tool/requestUserInput' &&
+        target.data.nonBlocking === true) return false;
+  }
+  const live = current.snapshot?.attention;
+  return !!live && !live.chats.some(c => c.requests.some(r => r.itemId === key));
+}
+
+export async function answerOnce(target: AnswerTarget, action: () => Promise<unknown>): Promise<void> {
+  if (requestUnavailable(state, target)) throw new Error('This request is no longer available.');
+  const key = requestKey(target);
+  submitting.add(key);
+  set({answering: new Set(state.answering).add(key)});
+  let accepted = false;
   try {
     await action();
-  } catch (cause) {
-    const answering = new Set(state.answering);
-    answering.delete(id);
-    set({answering});
-    throw cause;
+    accepted = true;
+  } finally {
+    submitting.delete(key);
+    // A snapshot can arrive before the IPC promise resolves. Keep a completed
+    // blocking request locked only until its live resolver disappears.
+    const live = state.snapshot?.attention;
+    if (!accepted || (live && !live.chats.some(c => c.requests.some(r => r.itemId === key)))) {
+      const answering = new Set(state.answering);
+      answering.delete(key);
+      set({answering});
+    }
   }
 }
 
@@ -946,9 +972,10 @@ export async function respondApproval(id: string, decision: ApprovalDecision): P
   }
 }
 
-export async function respondQuestion(id: string, answers: Record<string, {answers: string[]}>): Promise<boolean> {
+export async function respondQuestion(target: AnswerTarget, answers: Record<string, {answers: string[]}>): Promise<boolean> {
   try {
-    await answerOnce(id, () => invoke('question.respond', { id, answers }));
+    const id = typeof target === 'string' ? target : target.id;
+    await answerOnce(target, () => invoke('question.respond', { id, answers }));
     return true;
   } catch (cause) {
     notifyError(cause);

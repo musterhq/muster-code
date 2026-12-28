@@ -78,6 +78,7 @@ export const excluded = {
   'reading.browser': 'real layout in tests/run-reading.mjs',
   'a11y-sim-1294.browser': 'page built and driven in headless Chrome by tests/a11y-sim-1294.test.ts, which the node test job runs',
   'finishing-919.browser': 'real focus, layout and motion in tests/run-finishing-919.mjs',
+  'question-answer.browser': 'real inputs and inline question actions in tests/run-question-answer.mjs',
   'fast-920.browser': 'real-Chrome layout of the composer\'s Fast row and the model list, built and run by tests/run-fast-920.mjs',
   'virtual-file-source.browser': 'needs real Chrome layout (scroll and row heights): built and run by tests/run-virtual-file-source.mjs, not by the linkedom renderer suites',
   'device-noun-dom-body': 'shared body imported by the device-noun-dom-win32 and device-noun-dom-linux entry files; it cannot run on its own',

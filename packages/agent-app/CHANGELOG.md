@@ -5,6 +5,9 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+- Pick an option, type an answer or dismiss an inline question while an agent keeps working or after it finishes. Delegated questions follow the original request, and retries retain your selection.
+- Use the current theme for the project agent menu shadow.
+
 - Choose Allow edits for a single project-room message. Eligible teammates can work on files within their access limits. The next message returns to read-only discussion.
 
 - Find teammates by name or role when assigning work. Long briefs fold away, and automatic projects explain when a task will start.

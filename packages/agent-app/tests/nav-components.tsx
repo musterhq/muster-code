@@ -63,7 +63,10 @@ let projectGoal='';
   case 'extensions.skills.save':return {name:input.name,description:input.description,body:input.body,path:'/y',assets:[],history:[]};
   case 'project.update':projectGoal=input.goal??projectGoal;return {id:'p',name:'OSSMANAGER',goal:projectGoal,folderIds:['f1'],primaryFolderId:'f1',archived:false,archivedAt:null};
   case 'work.project.meta.set':return {projectId:'p',status:'in_progress',targetDate:input.targetDate??null,starred:false,hidden:false,updatedAt:now};
-  case 'project.members.add':return {id:'m9',projectId:'p',name:input.name,kind:'agent',role:'agent',title:input.title,pendingAt:null};
+  case 'project.members.add':
+    // The real refresh after adding a member includes the new roster row.
+    wsSnapshot.agents = [...wsSnapshot.agents, {...agents[0],id:'member:m9',memberId:'m9',name:input.name,title:input.title}];
+    return {id:'m9',projectId:'p',name:input.name,kind:'agent',role:'agent',title:input.title,pendingAt:null};
   case 'paperclip.task.create':return {id:'t9',key:'OSS-9',title:input.title,status:'todo',priority:'medium',source:'local',projectId:'p',parentId:null,goalId:null,assigneeId:input.assigneeId,assigneeLabel:'CTO',createdAt:now,updatedAt:now,startedAt:null,completedAt:null,live:false,blockedByIds:[],origin:null,...(input.start?{started:{branch:'task/oss-9'}}:{})};
   case 'insight.setup.interview':return {chatId:'coord-1',started:true};
   case 'paperclip.snapshot':return wsSnapshot;
@@ -100,7 +103,8 @@ const show=async(node:React.ReactNode,ms=80)=>{root.render(<>{node}</>);await de
 const press=async(key:string,init:any={})=>{const {target,...rest}=init;const e:any=Object.assign(new window.Event('keydown',{bubbles:true,cancelable:true}),{key,metaKey:false,ctrlKey:false,altKey:false,shiftKey:false,isComposing:false,repeat:false,...rest});if(target)Object.defineProperty(document,'activeElement',{configurable:true,get:()=>target});(key==='Escape'?document:window).dispatchEvent(e);await delay(30);return e;};
 
 // G38: your stats.
-await show(<YouCard/>,140);
+await show(<YouCard/>);
+for(let attempt=0;attempt<100&&!text().includes('Tasks completed');attempt++)await delay(15);
 assert.match(text(),/Tasks completed/);assert.match(text(),/\b7\b/);assert.match(text(),/Agent turns/);assert.match(text(),/3\.0M|3M/);assert.match(text(),/\$12\.50/);assert.match(text(),/\+ unpriced/);
 assert.match(text(),/ChatGPT/);assert.match(text(),/75%/);assert.match(text(),/Claude/);assert.match(text(),/Day|Days/);assert.match(text(),/Busiest projects/);assert.match(text(),/OSSMANAGER/);
 assert.equal(document.querySelectorAll('.you .dash-bar').length,28,'a bar for each of the last 28 days');
@@ -169,7 +173,7 @@ assert.deepEqual(last('studio.skill.fromTask')!.input,{projectId:'p',taskId:'t1'
 // C20, G31: the setup wizard walks mission, team, first task, launch; an interview opens the coordinator chat.
 const project:any={id:'p',name:'OSSMANAGER',goal:'',folderIds:['f1'],primaryFolderId:'f1',archived:false,archivedAt:null};
 let closed=0,done=0;const chats:string[]=[];
-const wizard=(key:string)=><ProjectSetupWizard key={key} open project={project} snapshot={wsSnapshot} onClose={()=>{closed++;}} onOpenChat={id=>chats.push(id)} onDone={()=>{done++;}}/>;
+const wizard=(key:string)=><ProjectSetupWizard key={key} open project={project} snapshot={{...wsSnapshot}} onClose={()=>{closed++;}} onOpenChat={id=>chats.push(id)} onDone={()=>{done++;}}/>;
 await show(wizard('a'),100);
 assert.match(text(),/Set up OSSMANAGER/);assert.match(text(),/What should this project achieve\?/);assert.equal(document.querySelectorAll('.setup-step').length,4);assert.equal(document.querySelector('.setup-steps [aria-current="step"]')!.textContent!.trim().endsWith('Mission'),true);
 await setValue(document.querySelector('.setup-wizard textarea'),'Ship a calm 0.3.0.');await setValue(document.querySelector('.setup-wizard input[type="date"]'),'2026-12-31');
@@ -178,9 +182,12 @@ assert.deepEqual(last('project.update')!.input,{id:'p',goal:'Ship a calm 0.3.0.'
 assert.match(text(),/Chief of staff/);assert.match(text(),/Engineer/);assert.match(text(),/On the Roster: CTO/);
 await click(button(/^Chief of staff$/),50);assert.equal((document.querySelector('.setup-wizard input[type="text"]') as any).value,'Chief of staff');assert.match((document.querySelectorAll('.setup-wizard textarea')[0] as any).value,/chief of staff for this project/);
 await submit(document.querySelector('.setup-wizard form'));
+// Deliver the refreshed snapshot just as the project host does after hiring.
+await show(wizard('a'));
 const added=last('project.members.add')!.input;assert.equal(added.name,'Chief of staff');assert.equal(added.title,'Chief of staff');assert.match(added.instructions,/Ask the owner before anything costly/);assert.equal(added.runner,null);
 assert.match(text(),/I have a task/);assert.match(text(),/Interview me/);
-await setValue(document.querySelector('.setup-wizard input[type="text"]'),'Draft the plan');await setValue(document.querySelector('.setup-wizard select'),'member:m9');
+await setValue(document.querySelector('.setup-wizard input[type="text"]'),'Draft the plan');await click(document.querySelector('.setup-wizard button[aria-label="Owner"]'));
+await click([...document.querySelectorAll('.agent-choice-menu [role="option"]')].find(o=>o.textContent?.includes('Chief of staff')));
 await submit(document.querySelector('.setup-wizard form'));
 const made=last('paperclip.task.create')!.input;assert.equal(made.title,'Draft the plan');assert.equal(made.projectId,'p');assert.equal(made.assigneeId,'member:m9');assert.ok(!('start' in made),'nothing starts unless asked');
 assert.match(text(),/First task: OSS-9 · Draft the plan/);assert.match(text(),/Chief of staff/);assert.match(text(),/The mission is written/);

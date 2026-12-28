@@ -57,7 +57,8 @@ test('G11: a timer wake does receive HEARTBEAT.md', async t => {
   await h.s.invoke('project.agent.files.save', { projectId: h.project.id, memberId: cto.id, name: 'HEARTBEAT.md', text: 'CHECKLIST-BETA' });
   await h.s.invoke('project.agent.gov.set', { projectId: h.project.id, memberId: cto.id, heartbeat: { enabled: true, intervalSec: 60 } });
   const job = await h.addTask('Timed', { kind: 'agent', id: cto.id });
-  await h.clock!.advance(61_000); await h.settled(job.id);
+  await h.clock!.advance(61_000); await h.until(async () => (await h.state(job.id)) !== 'todo', 'heartbeat dispatch after isolated checkout');
+  await h.settled(job.id);
   assert.match(h.calls[0]!.text, /heartbeat timer[\s\S]*CHECKLIST-BETA/);
 });
 
