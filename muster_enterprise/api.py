@@ -389,7 +389,7 @@ def messages(workspace: str, visibility: str, conversation: str = ""):
     bridge = _bridge_chats(site, user, workspace, thread)
     rows = _agent_messages(user, workspace, thread, fields, 50)
     if bridge:
-        return dict(site_id=site.site_id, rows=_bridge_messages(user, row, rows[::-1]))
+        return _chat_result(site, user, row, _bridge_messages(user, row, rows[::-1]))
     allowed_orders = allowed_revisions = None
     checked = {}
     for message in rows:
@@ -423,7 +423,25 @@ def messages(workspace: str, visibility: str, conversation: str = ""):
                 allowed_revisions = live_revisions(row)
             if not set(json.loads(revisions)) <= allowed_revisions:
                 message["body"] = "This answer used guidance that is no longer available."
-    return dict(site_id=site.site_id, rows=rows[::-1])
+    return _chat_result(site, user, row, rows[::-1])
+
+
+def _chat_result(site, user, row, rows):
+    """An optional display snapshot. Admission still checks the ledger under the turn lock."""
+    result = dict(site_id=site.site_id, rows=rows)
+    try:
+        from muster_enterprise.agent import consumed_units
+        day = frappe.utils.today()
+        limit = row.daily_budget
+        used = consumed_units(user, row.name)
+        if (type(limit) is int and limit >= 0 and type(used) is int and used >= 0
+                and isinstance(day, str) and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", day)
+                and day == frappe.utils.today()):
+            result["budget"] = dict(used=used, limit=limit, day=day)
+    except Exception:
+        # The read may follow a committed post. Never turn an unavailable estimate into a failed send.
+        pass
+    return result
 
 
 def live_revisions(row):
