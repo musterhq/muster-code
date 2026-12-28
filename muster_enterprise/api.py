@@ -354,22 +354,30 @@ def _bridge_messages(user, row, rows):
 
 @frappe.whitelist(methods=["POST"])
 def chats(workspace: str):
+    from muster_enterprise import chat_actions
     site, user, row = access(workspace, "Agent")
     found = frappe.get_all("Muster Chat", filters=dict(owner=user, workspace=workspace, site_id=site.site_id),
-                           fields=["conversation", "chat_title", "last_turn", "avatar", *CHAT_FIELDS],
+                           fields=["last_turn", "avatar", *CHAT_FIELDS, *chat_actions.list_fields()],
                            order_by="last_turn desc", limit_page_length=0)
     from muster_enterprise import order_history
     found = order_history.project(site,user,workspace,found)
     found = [c for c in found if _chat_visible(user, workspace, c)]
-    result = [dict(id=c.conversation, title=c.chat_title, updated=str(c.last_turn),
+    generated = chat_actions.projected(user, workspace)
+    result = [dict(id=c.conversation, **chat_actions.display(c, generated), updated=str(c.last_turn),
                    avatar=c.avatar if c.avatar in AVATARS else _avatar(row)) for c in found]
     last = _agent_messages(user, workspace, "", ["creation"], 1)
     if last:
         first = _agent_messages(user, workspace, "", ["author", "body"], 1, oldest=True)[0]
         result.append(dict(id="legacy", title="Earlier chat" if first.author else _title(first.body),
-                           updated=str(last[0].creation), avatar=_avatar(row)))
+                           updated=str(last[0].creation), avatar=_avatar(row), archived="0", editable="0"))
         result.sort(key=lambda c: c["updated"], reverse=True)
     return dict(site_id=site.site_id, rows=result)
+
+
+@frappe.whitelist(methods=["POST"])
+def chat_action(workspace: str, conversation: str, action: str, title: str = ""):
+    from muster_enterprise import chat_actions
+    return chat_actions.change(workspace, conversation, action, title)
 
 
 @frappe.whitelist(methods=["POST"])
@@ -512,6 +520,9 @@ def post(workspace: str, visibility: str, body: str, request_id: str = "",
                 if scope[0].site_id != site.site_id or scope[1] != user:
                     deny()
             if not _duplicate(key, shown):
+                # Preserve an exact historical receipt, but never run new work in an archive.
+                from muster_enterprise.chat_actions import require_active
+                require_active(site, user, workspace, conversation, thread)
                 if device_tools:
                     answer, units, sources = agent.answer(user,row,body.strip(),conversation=thread,
                                                           flow_mode=mode,device_tools=device_tools)
@@ -527,6 +538,7 @@ def post(workspace: str, visibility: str, body: str, request_id: str = "",
                 current, account, fresh = access(workspace, visibility)
                 if current.site_id != site.site_id or user != account or fresh != row:
                     deny()
+                require_active(current, account, workspace, conversation, thread, lock=True)
                 if device_tools:
                     checked = device.authorize(workspace,device_tools,mode)
                     if checked[0].site_id != site.site_id or checked[1] != user or checked[4] != scope[4]:

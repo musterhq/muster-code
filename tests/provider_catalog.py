@@ -1,4 +1,7 @@
 """Exercise discovery without a network connection, real key or site data."""
+import gzip
+import io
+import zlib
 import json
 import socket
 import sys
@@ -159,6 +162,79 @@ class Catalog(unittest.TestCase):
             self.assertNotIn("https://",str(error.exception))
         self.request.side_effect=TimeoutError(KEY)
         with self.assertRaises(ValueError) as error:catalog.discover("studio")
+        self.assertNotIn(KEY,str(error.exception))
+
+    # Spec: MUS-SPEC-02-1162AH (docs/spec/clauses/02-provider-catalog.md#mus-spec-02-1162ah)
+    def test_discovery_compatibility(self):
+        ipv6="2606:4700:4700::1111"
+        self.dns.return_value=[answer(ipv6),answer(PUBLIC),answer(PUBLIC)]
+        old=Mock(spec=["status","headers","read","close"])
+        old.status=200
+        old.headers={"Content-Encoding":"gzip"}
+        page=json.dumps({"data":[{"id":"executor"}]}).encode()
+        old.read.side_effect=[gzip.compress(page),b""]
+        self.request.side_effect=[catalog.urllib3.exceptions.NewConnectionError(None,KEY),old]
+        self.assertEqual(catalog.discover("studio")["models"],[{"id":"executor","registered":""}])
+        self.assertEqual([call.args[0] for call in self.pool.call_args_list],[PUBLIC,ipv6])
+        self.assertEqual(self.dns.call_count,1)
+        self.assertEqual(self.doc.get_password.call_count,1)
+        for call in self.pool.call_args_list:
+            self.assertEqual(call.kwargs["server_hostname"],"models.example.test")
+            self.assertEqual(call.kwargs["assert_hostname"],"models.example.test")
+            self.assertEqual(call.kwargs["cert_reqs"],"CERT_REQUIRED")
+        self.request.side_effect=None
+        self.response.headers={"Content-Encoding":"deflate"}
+        self.response.read1.side_effect=[zlib.compress(page),b""]
+        self.assertEqual(catalog.discover("studio")["models"][0]["id"],"executor")
+
+    # Spec: MUS-SPEC-02-1162AH
+    def test_live_chat_reader_compatibility(self):
+        response_type=catalog.urllib3.response.HTTPResponse
+        body=gzip.compress(json.dumps({"choices":[{"message":{"content":"OK"}}]}).encode())
+        endpoint=catalog.destination("https://models.example.test/v1/chat/completions")
+        for old in (True, False):
+            for short in (True, False):
+                response=response_type(body=io.BytesIO(body),status=200,preload_content=False,
+                    decode_content=False,headers={"Content-Encoding":"gzip","Content-Length":str(len(body)+int(short))})
+                self.request.return_value=response
+                previous=self.request.call_count
+                with patch.object(response_type,"read1",property(),create=True) if old else self.subTest(old=old,short=short):
+                    if short:
+                        with self.assertRaises((ValueError,catalog.urllib3.exceptions.HTTPError)):
+                            catalog.request_json(endpoint,"POST",{},b"{}")
+                    else:
+                        data=catalog.request_json(endpoint,"POST",{},b"{}")
+                        self.assertEqual(data["choices"][0]["message"]["content"],"OK")
+                self.assertEqual(self.request.call_count,previous+1)
+
+    # Spec: MUS-SPEC-02-1162AH
+    def test_redacted_failures_and_no_post_retry(self):
+        self.dns.return_value=[answer(PUBLIC),answer("8.8.8.8")]
+        for status,encoding,body,pattern in (
+                (403,"identity",KEY.encode(),"HTTP 403"), (301,"identity",KEY.encode(),"HTTP 301"),
+                (200,"br",KEY.encode(),"encoding"),(200,"identity",KEY.encode(),"JSON"),
+                (200,"gzip",gzip.compress(b"x"*(catalog.MAX_BYTES+1)),"size"),
+                (200,"gzip",gzip.compress(b"{}")[:-2],"encoding")):
+            self.response.status=status
+            self.response.headers={"Content-Encoding":encoding}
+            self.response.read1.side_effect=[body,b""]
+            previous=self.request.call_count
+            with self.assertRaisesRegex(ValueError,pattern) as error:
+                catalog.discover("studio")
+            self.assertEqual(self.request.call_count,previous+1)
+            self.assertNotIn(KEY,str(error.exception))
+            self.assertNotIn("models.example.test",str(error.exception))
+        self.request.side_effect=catalog.urllib3.exceptions.SSLError(KEY)
+        previous=self.request.call_count
+        with self.assertRaisesRegex(ValueError,"TLS"):catalog.discover("studio")
+        self.assertEqual(self.request.call_count,previous+1)
+        self.request.side_effect=TimeoutError(KEY)
+        previous=self.request.call_count
+        with self.assertRaises((ValueError,TimeoutError)):
+            catalog.request_json(catalog.destination(self.doc.base_url),"POST",{},b"{}")
+        self.assertEqual(self.request.call_count,previous+1)
+        self.dns.side_effect=socket.gaierror(KEY)
+        with self.assertRaisesRegex(ValueError,"DNS") as error:catalog.discover("studio")
         self.assertNotIn(KEY,str(error.exception))
 
 
