@@ -27,3 +27,14 @@ A single response is limited to 1 MiB and 1,000 entries. Only canonical IDs that
 - Evidence: Before the change, a failing first public route and a legacy client returned a generic failure, as did an HTTP 403. On the working tree based on fa4e7980, `python -B tests/provider_catalog.py` passed nine cases, including a real urllib3 response object with and without its read1 method. All five provider transport and two assigned model tests also passed. These fixtures do not establish which failure occurred on a remote host.
 
 Discovery tries up to three addresses from the original validated DNS answer within one eight-second transport budget, beginning with IPv4 when available. Only a failed connection permits a second address. HTTP rejections, certificate failures, malformed responses and timeouts after connection do not trigger another attempt. Model POSTs always use one address and one dispatch.
+
+<a id="mus-spec-02-1162AJ"></a>
+#### MUS-SPEC-02-1162AJ: Browse large provider catalogs without unbounded rendering
+
+- Precondition: A System Manager has a saved HTTPS provider.
+- Action: Fetch 1,501 models, an alternative models envelope, an invalid response and a list over the hard limit.
+- Expected result: Return bounded validated IDs once, with the correct registered label. Search the full set while rendering 100 rows at a time. Fail closed on unrelated JSON or excessive input.
+- Test: tests/provider_catalog.py::test_large_catalog
+- Environment: Isolated DNS and provider fixtures.
+- Known gaps: No arbitrary next-page URL is followed.
+- Evidence: Local provider fixtures failed on the original 1,501-entry response. The corrected reader passed 10 tests including nested and oversized lists, malformed data and redirects.
