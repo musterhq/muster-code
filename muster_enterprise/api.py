@@ -940,6 +940,12 @@ def project_direct(workspace: str, task: str, body: str, request_id: str, recipi
 
 
 @frappe.whitelist(methods=["POST"])
+def skills(workspace: str):
+    from muster_enterprise.skills import catalog
+    return catalog(workspace)
+
+
+@frappe.whitelist(methods=["POST"])
 def flow_catalog(workspace: str):
     from muster_enterprise import flow_bridge
     return flow_bridge.catalog(workspace)

@@ -68,6 +68,17 @@ The employee signs in with a domain. Muster obtains group membership and workspa
 5. For independent review and private index configuration, follow the [Hindsight guide](../hindsight/README.md). Enable the site scheduler and a worker. Pending or rejected lessons are excluded. Only approved revisions with an index receipt are eligible. Memory review and retrieval are currently bounded to one workspace.
 6. For private Gmail and Drive search, follow [Google setup](GOOGLE.md). Both the site and the workspace must allow each service. Access also requires the employee's consent. A manager does not inherit these grants.
 
+## Assign work skills
+
+After updating the app, run the standard site migration to sync the new DocTypes and Desk sidebar. No skills or assignments are created automatically.
+
+1. As a System Manager, open **Muster Enterprise → Skills → Skill library**. Add a name, a short description and the instructions employees can use in a work chat. Leave out credentials and sensitive data. Enable and save the skill.
+2. Choose **Assign skill**. Select the workspace, then choose **User**, **User Group** or **Workspace**. A recipient must already have agent chat access in that workspace.
+3. Review the personal options before enabling the assignment. Both start off. To allow only personal skills or plugins, create an assignment from **Skills → Skill assignments**, leave **Skill** blank and select the applicable options.
+4. Enable the assignment and save. To withdraw it, disable the assignment. Check for other applicable assignments, including group and workspace grants. Disabling a library skill also suspends personal options on assignments that name that skill.
+
+You can also open **Skills** from Muster Settings or a saved Muster Workspace. The workspace shortcut filters assignments to that workspace.
+
 ## Model profiles
 
 To use an existing OmniRoute connection, open **Muster Settings → Flow providers**. Check the enabled provider uses Chat Completions over HTTPS. In **Flow models**, select its non-embedding model, check the permitted roles and use **Test Connection**. The upstream model name is the part after the provider prefix. For example, a model ID of `main/executor` on provider `main` sends `executor`.
