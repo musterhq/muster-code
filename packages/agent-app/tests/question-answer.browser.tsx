@@ -11,10 +11,25 @@ const chat={id:'room',status:'running',title:'Release planning',archived:false,m
 const snapshot=()=>({version:1,chats:[chat],folders:[],projects:[],activeChatId:chat.id,
  attention:{totalRequests:1,chats:[{chatId:'child',chatTitle:'Reviewer',questionCount:1,approvalCount:0,requests:[{itemId:'live-source',kind:'question',createdAt:chat.updatedAt}]}]}});
 const listeners=new Set<(e:any)=>void>();
+let briefWrites=0,briefReads=0,rejectBrief=false;
+ let latestBrief='',reviewed=false,delivered=false;
 let reads=0;let wrongProject=false;
 const replies:Array<{command:string;input:any}>=[];
 let rejectNext=false,hold:Promise<void>|undefined;
 window.muster={subscribe(fn){listeners.add(fn);return()=>{listeners.delete(fn);};},invoke:(async(command:string,input:any)=>{
+ if(command==='project.team.brief'){
+   if(input.chatId!=='room'||input.projectId!=='ops'||input.requestId!=='one')throw Error('Wrong scope');
+   const write=input.action==='revise';
+   if(write)briefWrites++;else briefReads++;
+   if(write&&rejectBrief){rejectBrief=false;throw Error('Connection failed');}
+   if(write)latestBrief=input.text;
+   if(input.action==='retry')delivered=true;
+   if(input.action==='keep'&&input.taskId==='draft'&&input.taskRevision===4&&input.version===1)reviewed=true;
+   return {version:latestBrief?1:0,text:latestBrief,targets:[
+    {taskId:'root',name:'Ira',status:latestBrief?'sent':'live',live:true},
+    {taskId:'review',name:'Tara',status:delivered?'sent':latestBrief?'missed':'live',live:true},
+    {taskId:'draft',name:'Noor',revision:4,reviewable:!!latestBrief&&!reviewed,status:reviewed?'reviewed':'earlier',live:false}]};
+ }
  if(command==='paperclip.task'){
    reads++;
    return {task:{id:input.id,projectId:wrongProject?'other':'ops',assigneeId:'member:c'},runs:[],mentionable:[],
@@ -63,7 +78,7 @@ async function run(){
    sample('6','assistant','Private elsewhere',{taskId:'hidden',agentName:'Other',groupRequestId:'two',groupStage:'working'})];
  const tickets=new Map(['root','review','draft','hidden'].map((id,i)=>[id,{id,key:'OPS-'+(i+1),projectId:'ops',status:['todo','blocked','in_review','done'][i],title:['Release brief','Check release signature','Prepare launch guide','Unrelated'][i],assigneeLabel:['Ira','Tara','Noor','Other'][i],assigneeId:'member:'+['a','b','c','d'][i],blockedByIds:[]} as any]));
  const showMap=async(queued=false)=>{
-   root.render(<GroupThread key={queued?'queued':'received'} requestId="one" items={queued?[request]:events} tickets={tickets}
+   root.render(<GroupThread key={queued?'queued':'received'} requestId="one" projectId="ops" items={queued?[request]:events} tickets={tickets}
      onTask={id=>{opened=id;}} onAgent={id=>{profile=id;}}/>);await settle();
  };
  const showChat=async()=>{
@@ -74,8 +89,28 @@ async function run(){
      <RecoveryNotice onRetry={async()=>{retries++;}} chat={{...chat,status:'failed',error:message,recovery:{kind:'failed',reason:message,retryable:true}} as any}/>
    </div>);await settle();await click('label:nth-of-type(2) span');
  };
+ const editBrief=async()=>{
+   await click('[data-brief-edit]');
+   const field=el('[aria-label="Updated instructions"]') as HTMLTextAreaElement;
+   Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value')!.set!.call(field,'Prepare a private preview only. Hold the public release.');
+   field.dispatchEvent(new Event('input',{bubbles:true}));await settle();
+   return field;
+ };
  if(params.get('mode')==='capture'){
-   if(['team','proof'].includes(params.get('shot')??'')){await showMap();await click('.group-thread-trigger');
+   if(['edit','updated','kept'].includes(params.get('shot')??'')){
+     for(const id of ['root','review'])tickets.get(id).status='in_progress';
+     events.splice(4,2);
+   }
+   if(params.get('shot')==='shortcut'){await showMap(true);return {ok:true};}
+   if(['team','proof','edit','updated','kept'].includes(params.get('shot')??'')){await showMap();await click('.group-thread-trigger');
+    if(['edit','updated','kept'].includes(params.get('shot')??'')){
+      await editBrief();
+      if(params.get('shot')!=='edit')await click('[data-brief-submit]');
+      if(params.get('shot')==='kept'){
+        await click('.brief-report button:last-child');await click('[data-work-item="draft"] [data-work-proof]');
+        await click('.brief-check button');
+      }
+    }
     if(params.get('shot')==='proof'){await click('[data-work-filter="review"]');await click('[data-work-proof]');await settle();}
   }
    else await showChat();
@@ -117,6 +152,35 @@ async function run(){
    expect(!host.innerText.includes('private.txt'),'unrelated receipt');
    await click('[data-work-proof]');wrongProject=true;await click('[data-work-proof]');await settle();
    expect(!host.innerText.includes('docs/launch.md')&&host.innerText.includes('unavailable'),'wrong workspace');
+ });
+ // Spec: MUS-SPEC-12-1154D (docs/spec/clauses/12-projects-orgs-and-tasks.md#mus-spec-12-1154d)
+ await check('edit the current brief from the work map without losing a rejected change',async()=>{
+   await render(row('before'));const baseline=briefReads;
+   for(const id of ['root','review'])tickets.get(id).status='in_progress';
+   events.splice(4,2);
+   await showMap();expect(briefReads===baseline,'collapsed requests must not poll');
+   await click('.group-thread-trigger');
+   const field=await editBrief();
+   expect(document.activeElement===field,'editor did not receive focus');
+   rejectBrief=true;
+   await click('[data-brief-submit]');
+   expect(field.value.includes('private preview')&&host.querySelector('[role=alert]'),'failed edit lost');
+   await click('[data-brief-submit]');
+   expect(briefWrites===2&&host.innerText.includes('private preview')&&host.innerText.includes('Not received'),'missing receipt');
+   expect(!host.innerText.includes('Unrelated')&&!host.innerText.includes('Private elsewhere'),'cross-request leak');
+   expect(host.scrollWidth<=host.clientWidth+1,'brief overflow');
+   await click('.brief-report button:last-child');
+   expect(delivered&&!host.innerText.includes('Not received'),'retry did not refresh');
+   wrongProject=false;
+   await click('[data-work-item="draft"] [data-work-proof]');await settle();
+   expect(host.innerText.includes('docs/launch.md'),'earlier work hidden');
+   await click('.brief-check button');
+   expect(reviewed&&host.innerText.includes('Kept for this update'),'review not linked');
+   expect(host.scrollWidth<=host.clientWidth+1,'review overflow');
+   await click('.group-thread-trigger');await click('.brief-shortcut');
+   expect((el('[aria-label="Updated instructions"]') as HTMLTextAreaElement).value===latestBrief,'shortcut lost existing instructions');
+   el('[aria-label="Updated instructions"]').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));await settle();
+   expect(!host.querySelector('textarea')&&!!host.querySelector('.group-thread-panel'),'Escape should dismiss only the draft');
  });
  // Spec: MUS-SPEC-02-1144A (docs/spec/clauses/02-turns-streaming-and-queue.md#mus-spec-02-1144a)
  await check('choose an inline answer while unrelated attention is live',async()=>{
@@ -160,6 +224,6 @@ async function run(){
    await click('.pending-question-option');await click('.pending-question-submit');
    expect(replies.at(-1)?.input.id==='parent-copy','the service must resolve the mirror');
  });
- return {ok:failures.length===0&&passed.length===7,passed,failures};
+ return {ok:failures.length===0&&passed.length===8,passed,failures};
 }
 (globalThis as any).testResult=run().catch(e=>({ok:false,reason:String(e)}));

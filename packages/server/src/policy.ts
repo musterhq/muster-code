@@ -16,6 +16,7 @@ export type CommandClass = 'read' | 'write' | 'host' | 'desktop';
 export const ROLE_RANK: Record<OrgRole, number> = { owner: 4, admin: 3, member: 2, viewer: 1 };
 
 const DESKTOP_EXACT = new Set([
+  'project.team.brief', // Only the local desktop owns delivery to its running worker sessions.
   'updates.status', 'updates.check', 'updates.setAutoCheck', 'updates.install',
   'chat.contextMenu', 'folder.contextMenu', 'project.contextMenu',
   'folder.pick', 'git.clone.pickDestination', 'import.pickExport',

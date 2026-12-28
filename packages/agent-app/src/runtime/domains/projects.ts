@@ -1,3 +1,4 @@
+import {directive} from '../team-brief.ts';
 import {takePreparedTree, type PreparedTree} from './prepared-worktree.ts';
 import {selectProjectLead} from '../project-lead.ts';
 import { REMOTE_PROVIDER } from '../../shared/domains/agent-tools-protocol.ts';
@@ -434,6 +435,7 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
       (room.permissionMode==='workspace'||room.permissionMode==='full') && open().tasks.schedule(projectId).permissionMode!=='read-only';
   }
 
+  const revising=new Set<string>();
   // ── Dispatch ──────────────────────────────────────────────────────────────
   let fences: ReturnType<typeof deliveryFence> | undefined;
   const taskPrompt = (t: ProjectTask) => `Project task: ${t.title}\nTask ID: ${t.id}\nAcceptance criteria:\n${t.acceptance || '(not specified)'}\n\nWork only within the selected Project folder. Implement the task, report concrete changes and relevant verification, and do not claim the task is verified. Work autonomously and do the next obvious step without asking; stop to ask only before a destructive or irreversible action, or when a choice is genuinely ambiguous. End with a short summary of what you did and what is left, not a question.`;
@@ -583,6 +585,27 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
     await ticker.round();
   }
   let ticker: FairTicker | undefined;
+  // This check is intentionally synchronous and lives at the provider boundary.
+  // The options hooks above may wait for credentials or a remote runtime.
+  const preparedRuns=new Map<string,{runId:string;packetId:string}>();
+  ctx.hooks.setProjectDelivery?.((chat,runId)=>{
+    if(!chat.projectId || disposed)return;
+    const store=open().tasks,task=store.taskForChat(chat.id);
+    if(!task)return;
+    const target=store.groupRecipient(task);
+    if(!target)return;
+    const prepared=preparedRuns.get(chat.id);
+    const packet=prepared?.runId===runId ? open().db.prepare('SELECT * FROM project_handoffs WHERE project_id=? AND task_key=? AND id=?')
+      .get(chat.projectId,task.id,prepared.packetId) as HandoffRow|undefined : undefined;
+    if(!packet||packetFromRow(packet).stale)throw Error('The project handoff changed before work began. Review the current ticket before retrying.');
+    const room=ctx.store.chat(target.chatId);
+    if(!room||room.archived||room.projectId!==chat.projectId||row(chat.projectId).archived||
+       (target.allowEdits&&!roomAllowsWork(chat.projectId,room.id)))throw Error('The team conversation is no longer available.');
+    const current=store.briefs.forTask(task.id);
+    if(!current)return;
+    store.briefs.receipt(chat.projectId,task.id,current.version,chat.id,'included');
+    return directive(current.version,current.text);
+  });
   ctx.hooks.setToolPolicy?.((chat, method, params) => gov.decideTool(chat, method, params));
   ctx.hooks.setCommitIdentity?.(folderId => gov.identityForFolder(folderId));
   ctx.hooks.setTaskWorktreeRecorder?.((projectId, taskId, folderId) => gov.noteWorktree(projectId, taskId, folderId));
@@ -599,7 +622,12 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
     const trigger = pendingTrigger.get(chat.id); pendingTrigger.delete(chat.id);
     // The recipient acknowledges the handoff it received before the attempt is recorded (PRJ-18).
     const handoff = lastHandoff.get(chat.id); lastHandoff.delete(chat.id);
-    if (handoff) { try { acknowledge(chat.projectId, handoff.packetId, chat.id, handoff.version, 'run-start'); } catch { /* a packet superseded between build and start is simply not acknowledged */ } }
+    if(handoff){
+      try {
+        acknowledge(chat.projectId,handoff.packetId,chat.id,handoff.version,'run-start');
+        preparedRuns.set(chat.id,{runId,packetId:handoff.packetId});
+      } catch { /* The provider boundary refuses an unacknowledged team packet. */ }
+    }
     const started = open().tasks.beginAttempt({ chatId: chat.id, runId, ...(trigger ? { trigger } : {}), contextVersion: lastPacket.get(chat.id) ?? null });
     lastPacket.delete(chat.id);
     if(started){
@@ -626,6 +654,7 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
     return item.id;
   }
   ctx.hooks.onRunSettled(({ chat, status }) => {
+    preparedRuns.delete(chat.id);
     if (!chat.projectId || disposed) return;
     const { tasks: store, scheduler: s } = open(), reason = s.takeBudgetReason(chat.id), task = store.taskByRunChat(chat.id);
     if (reason && task) store.annotateRun(task.id, reason);
@@ -671,10 +700,12 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
   function deliverGroup(task:ProjectTask,completed:boolean){
     const store=open().tasks,target=store.groupRecipient(task),source=task.runChatId&&ctx.store.chat(task.runChatId);
     if(!target||!source||source.projectId!==task.projectId||ctx.store.chat(target.chatId)?.projectId!==task.projectId)return;
-    const answer=completed?ctx.store.lastAssistantItem(source.id)?.text:undefined;
+    const outdated=store.briefs.outdated(task.id,source.id);
+    const answer=completed&&!outdated?ctx.store.lastAssistantItem(source.id)?.text:undefined;
     // A failed run says why and what to change, not only that something went wrong.
-    const failure=answer?undefined:failedReplyText(target.name,source.error??task.runError);
-    const link=store.settleGroup(task,target,answer??'',team.store().list(task.projectId),!completed,id=>gov.agentGov(task.projectId,id).capabilities);
+    const failure=outdated?'The brief changed before this result was confirmed. Check the earlier work in the linked run.':
+      answer?undefined:failedReplyText(target.name,source.error??task.runError);
+    const link=store.settleGroup(task,target,answer??(outdated?failure! : ''),team.store().list(task.projectId),outdated||!completed,id=>gov.agentGov(task.projectId,id).capabilities);
     if(!ctx.store.hasGroupReply(target.chatId,task.id)){
       const itemId=appendGroup(target.chatId,'assistant',answer||failure!,{
         ...link,agentName:target.name,agentMemberId:target.memberId,sourceChatId:source.id,groupRequestId:target.requestId,taskId:task.id
@@ -902,6 +933,54 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
         changed(projectId,'',true);
         return {ok:true};
       },
+      'project.team.brief': async input => {
+        const projectId=project(input),chatId=id(input.chatId),requestId=id(input.requestId);
+        const scope={projectId,chatId,requestId},store=open().tasks;
+        if(!chatLead(projectId,chatId).group || !team.canRevise(projectId))
+          throw Error('Open a team conversation where you can edit the project.');
+        if(input.action==='read')return store.briefs.read(scope);
+        const version=revision(input.version),key=JSON.stringify([projectId,chatId,requestId]);
+        if(revising.has(key))throw Error('An update is in progress. Wait for delivery before changing it again.');
+        revising.add(key);
+        try {
+          if(input.action==='keep'){
+            const taskId=id(input.taskId);
+            return store.tx(()=>{
+              store.briefs.keep(scope,version,taskId,revision(input.taskRevision));
+              store.record(projectId,'task.brief-reviewed','Reviewed earlier result against update '+version,taskId,'user');
+              return store.briefs.read(scope);
+            });
+          }
+          if(input.action==='revise'){
+            const body=text(input.text,'instructions',2000).trim(),changeId=id(input.changeId);
+            if(!body)throw Error('Describe what should change.');
+            const fresh=store.tx(()=>store.briefs.revise(scope,version,changeId,body));
+            if(!fresh)return store.briefs.read(scope);
+            appendGroup(chatId,'notice',body,{groupRequestId:requestId,briefVersion:version+1});
+            store.record(projectId,'task.brief-updated','Updated team instructions to revision '+(version+1),requestId,'user');
+          } else if(input.action!=='retry')throw Error('Unknown update action.');
+          const brief=store.briefs.read(scope);
+          if(input.action==='retry' && (!brief.version||brief.version!==version))throw Error('The brief changed. Review it before retrying.');
+          // Resolve recipients from persisted assignments only. A caller cannot
+          // supply a run ID, expand access or retry an uncertain delivery.
+          await Promise.all(brief.targets.filter(t=>t.live&&t.status==='missed').map(async ({taskId})=>{
+            const task=store.getTask(taskId),recipient=task&&store.groupRecipient(task);
+            if(!task||!recipient||task.projectId!==projectId||recipient.chatId!==chatId||recipient.requestId!==requestId||!task.runChatId)return;
+            const run=ctx.store.chat(task.runChatId),member=team.member(projectId,recipient.memberId);
+            if(!run||run.projectId!==projectId||run.archived||run.status!=='running'||!member||member.pausedAt||member.revokedAt||member.pendingAt||
+               !team.runAccess(projectId,task.owner,'user').canDispatch||team.dispatchBlock(projectId,taskId,task.owner)||
+               (recipient.allowEdits&&!roomAllowsWork(projectId,chatId)))return;
+            store.briefs.receipt(projectId,taskId,brief.version,run.id,'sending');
+            let status:'sent'|'missed'|'uncertain'='uncertain';
+            try {
+              const result=await ctx.invoke('chat.steer',{id:run.id,requestId:'brief-'+randomUUID(),text:directive(brief.version,brief.text)});
+              status=result.steered?'sent':'missed';
+            } catch { /* Delivery may have happened. Do not retry it. */ }
+            if(!disposed)store.briefs.receipt(projectId,taskId,brief.version,run.id,status);
+          }));
+          return store.briefs.read(scope);
+        } finally { revising.delete(key); if(!disposed)changed(projectId); }
+      },
       'project.team.message': async input => {
         const projectId=project(input),chatId=id(input.chatId),requestId=id(input.requestId);
         // Awaited before any state is read, so nothing below can interleave with another message to the same conversation.
@@ -1037,6 +1116,6 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
       void background();
       timer = setInterval(() => void background(), TICK_MS); timer.unref?.();
     },
-    dispose() { ctx.hooks.setToolPolicy?.(undefined); ctx.hooks.setProposalSettler?.(undefined); ctx.hooks.setCommitIdentity?.(undefined); ctx.hooks.setTaskWorktreeRecorder?.(undefined); gov.dispose(); team.dispose(); codexSync.dispose(); disposed = true; ticker?.dispose(); if (timer) clearInterval(timer); timer = undefined; scheduler?.dispose(); tasks?.close(); tasks = undefined; scheduler = undefined; db = undefined; },
+    dispose() { ctx.hooks.setProjectDelivery?.(undefined); ctx.hooks.setToolPolicy?.(undefined); ctx.hooks.setProposalSettler?.(undefined); ctx.hooks.setCommitIdentity?.(undefined); ctx.hooks.setTaskWorktreeRecorder?.(undefined); gov.dispose(); team.dispose(); codexSync.dispose(); disposed = true; ticker?.dispose(); if (timer) clearInterval(timer); timer = undefined; scheduler?.dispose(); tasks?.close(); tasks = undefined; scheduler = undefined; db = undefined; },
   };
 }

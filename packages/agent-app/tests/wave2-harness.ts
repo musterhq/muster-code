@@ -19,7 +19,7 @@ import { FakeClock, until, wait } from './wave1-harness.ts';
 export { FakeClock, until, wait };
 export interface Rule { re: RegExp; reply: string | ((input: ProviderInput, turn: number) => string); touch?: string; delayMs?: number; fail?: string }
 export interface Call { chatId: string; cwd: string; prompt: string; text: string; turn: number; permission: string }
-export interface Wave2Options { fakeClock?: boolean }
+export interface Wave2Options { fakeClock?: boolean; beforeProvider?: (chatId:string)=>Promise<void> }
 
 export async function wave2(t: TestContext, opts: Wave2Options = {}) {
   const dataDir = await mkdtemp(join(tmpdir(), 'muster-wave2-'));
@@ -48,7 +48,10 @@ export async function wave2(t: TestContext, opts: Wave2Options = {}) {
     },
   };
   const events: Record<string, unknown>[] = [];
-  const s = createAgentService({ dataDir, provider, onEvent: e => { events.push(e as unknown as Record<string, unknown>); } });
+  const s = createAgentService({ dataDir, provider, ...(opts.beforeProvider ? {domains:[ctx=>{
+    ctx.hooks.addRunOptionsContributor(async chat=>{await opts.beforeProvider!(chat.id);return null;});
+    return {handlers:{}};
+  }]} : {}), onEvent: e => { events.push(e as unknown as Record<string, unknown>); } });
   t.after(async () => { await s.dispose(); if (clock) { workClock.now = undefined; workClock.timers = undefined; } automationTiming.secrets = undefined; automationTiming.webhookPort = 47831; setGitHubTransport(); await rm(dataDir, { recursive: true, force: true }); });
   const folder = await s.invoke('folder.add', { path: repo });
   const project = await s.invoke('project.create', { name: 'OSSMANAGER', goal: 'Ship the release', folderIds: [folder.id] });
