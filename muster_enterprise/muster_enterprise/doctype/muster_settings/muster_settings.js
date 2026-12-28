@@ -135,7 +135,11 @@ function musterBrowseModels() {
     const matches=rows.filter(row=>(row.id+" "+row.registered).toLocaleLowerCase().includes(query));
     $("<p>").addClass("text-muted").text(__("{0} of {1} models",[matches.length,rows.length])).appendTo(output);
     const panel=$("<div>").css({maxHeight:"340px",overflowY:"auto"}).appendTo(output);
-    for (const row of matches) {
+    let count=0;
+    const next=$('<button type="button" class="btn btn-default btn-sm">').text(__("Show more")).appendTo(output);
+    const page = () => {
+      const end=Math.min(matches.length,count+100);
+      for (const row of matches.slice(count,end)) {
       const item=$("<div>").css({display:"flex",alignItems:"center",gap:"10px",padding:"9px 0",borderTop:"1px solid var(--border-color)"}).appendTo(panel);
       $("<span>").css({flex:1,overflowWrap:"anywhere"}).text(row.id).appendTo(item);
       if(row.registered)$("<span>").addClass("text-muted").text(row.registered).appendTo(item);
@@ -147,6 +151,11 @@ function musterBrowseModels() {
           else frappe.new_doc("Flow Model",{provider,model_id:row.id,title:(provider+" · "+row.id).slice(0,140),enabled:0});
         });
     }
+      count=end;
+      next.toggle(count<matches.length);
+    };
+    next.on("click",page);
+    page();
     if(!matches.length)$("<p>").text(rows.length?__("No matches. Try another name."):__("No models were returned. You can still register a model manually.")).appendTo(output);
   }
   dialog.fields_dict.filter.$input.on("input",()=>render(list,loaded));

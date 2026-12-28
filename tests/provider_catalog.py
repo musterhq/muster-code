@@ -149,10 +149,26 @@ class Catalog(unittest.TestCase):
         self.doc.get_password.assert_not_called()
 
     # Spec: MUS-SPEC-02-1162AG
+    # Spec: MUS-SPEC-02-1162AJ
+    def test_large_catalog(self):
+        data=[{"id":"x-"+str(i)} for i in range(1500)]+[{"id":"a-1"}]
+        for value in ({"data":data},{"models":data},{"data":{"models":data}}):
+            self.payload(value)
+            result=catalog.discover("studio")["models"]
+            self.assertEqual(len(result),1501)
+            self.assertEqual(result[0],{"id":"a-1","registered":"Approved model"})
+            self.assertTrue(any(r["id"]=="x-1499" for r in result))
+        self.payload({"models":["model-one",{"name":"model-two"},{"id":"../x"}]})
+        self.assertEqual([r["id"] for r in catalog.discover("studio")["models"]],["model-one","model-two"])
+        for invalid in ({"info":"not a catalog"},{"data":[{"id":"<html>"}]},{"data":{"secret":"unusable"}}):
+            self.payload(invalid)
+            with self.assertRaises(ValueError):catalog.discover("studio")
+
+    # Spec: MUS-SPEC-02-1162AG
     def test_bounds_and_failures(self):
         for status,headers,body in ((302,{"Location":"https://other.example"},"{}"),(401,{},KEY),(200,{},"bad"),
                                     (200,{"Content-Encoding":"gzip"},"{}"),(200,{},"x"*1048577),
-                                    (200,{},json.dumps({"data":[{"id":"x"}]*1001})),
+                                    (200,{},json.dumps({"data":[{"id":"x"}]*(catalog.MAX_MODELS+1)})),
                                     (200,{},json.dumps({"data":[],"has_more":True}))):
             self.response.status=status
             self.response.headers=headers

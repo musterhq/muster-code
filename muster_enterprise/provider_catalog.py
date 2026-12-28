@@ -12,7 +12,7 @@ import frappe
 import urllib3
 
 MAX_BYTES = 1024 * 1024
-MAX_MODELS = 1000
+MAX_MODELS = 10000
 PROVIDER = re.compile(r"[a-z0-9][a-z0-9_-]{0,139}")
 MODEL = re.compile(r"~?[A-Za-z0-9][A-Za-z0-9_:.\-/]*")
 HOST = re.compile(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,62}")
@@ -216,13 +216,21 @@ def _fetch(doc):
     if result.get("error"):
         raise _Failure("provider reported an error")
     records = result.get("models" if api == "gemini" else "data")
-    if not isinstance(records,list) or len(records) > MAX_MODELS:
-        raise _Failure("invalid or oversized model list")
+    if records is None:
+        records = result.get("models")
+    if isinstance(records, dict):
+        records = records.get("models", records.get("data"))
+    if not isinstance(records, list):
+        raise _Failure("no data or models array")
+    if len(records) > MAX_MODELS:
+        raise _Failure("more than 10,000 entries")
     ids = set()
     for item in records:
+        if isinstance(item, str):
+            item = {"id": item, "name": item}
         if not isinstance(item,dict):
             continue
-        model = item.get("id")
+        model = item.get("id") or item.get("model_id") or item.get("name")
         if api == "gemini":
             methods = item.get("supportedGenerationMethods")
             if methods is not None and (not isinstance(methods,list) or "generateContent" not in methods):
@@ -234,6 +242,8 @@ def _fetch(doc):
                 or any(part in ("", ".", "..") for part in model.split("/")) or (key and key in model)):
             continue
         ids.add(model)
+    if records and not ids:
+        raise _Failure("no compatible model IDs")
     return sorted(ids)
 
 
@@ -264,7 +274,7 @@ def discover(provider: str):
     prefix = provider + "/"
     registered = {}
     if ids and frappe.has_permission("Flow Model","read"):
-        rows = frappe.get_list("Flow Model",filters={"provider":provider,"model_id":["in",[prefix+i for i in ids]]},
+        rows = frappe.get_list("Flow Model",filters={"provider":provider},
                                fields=["name","model_id"],order_by="name asc",limit_page_length=MAX_MODELS)
         for row in rows:
             name = row.get("name")
