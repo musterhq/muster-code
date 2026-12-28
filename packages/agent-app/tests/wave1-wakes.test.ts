@@ -114,6 +114,7 @@ test('C14: the heartbeat arms one timer per enabled agent, an idle tick starts n
   // Ready work.
   const job = await h.addTask('Timed job', { kind: 'agent', id: cto.id });
   await h.clock!.advance(121_000);
+  await h.until(async () => (await h.state(job.id)) !== 'todo', 'heartbeat dispatch after isolated checkout');
   await h.settled(job.id);
   st = await h.gov();
   assert.equal(st.runs.find(r => r.taskId === job.id)!.reason, 'timer');

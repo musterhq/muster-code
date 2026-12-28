@@ -16,6 +16,9 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-02-1144C](02-turns-streaming-and-queue.md#mus-spec-02-1144c) | Only the live child resolver enables the blocking question in the parent. | [`only a live source enables a delegated blocking question`](../../../packages/agent-app/tests/question-answer.browser.tsx) |
+| [MUS-SPEC-02-1144B](02-turns-streaming-and-queue.md#mus-spec-02-1144b) | The custom reply survives rejection and Dismiss sends no answer. | [`type or dismiss an inline question after a turn ends`](../../../packages/agent-app/tests/question-answer.browser.tsx) |
+| [MUS-SPEC-02-1144A](02-turns-streaming-and-queue.md#mus-spec-02-1144a) | The choice reaches its question once even across remounts. | [`choose an inline answer while unrelated attention is live`](../../../packages/agent-app/tests/question-answer.browser.tsx) |
 | [MUS-SPEC-02-931A](02-turns-streaming-and-queue.md#mus-spec-02-931a) | The duration and failure count remain readable in a narrow chat. Both disclosures open to the individual events. | [`Folded work keeps the failure count visible`](../../../packages/agent-app/tests/reading.browser.tsx) |
 | [MUS-SPEC-02-386A](02-turns-streaming-and-queue.md#mus-spec-02-386a) | Each failure has a notice. A live countdown precedes each of two continuations on the saved thread; the original request is not resent. After the third failure it stops without arming another retry system. | [`mid-turn 429 and 5xx show failure and countdown then continue the same thread, at most twice`](../../../packages/agent-app/tests/mid-turn-recovery-386.test.ts) |
 | [MUS-SPEC-02-386B](02-turns-streaming-and-queue.md#mus-spec-02-386b) | The countdown is cancelled, the chat is interrupted, and the provider receives no continuation. | [`Stop cancels a mid-turn continuation countdown and does not resend`](../../../packages/agent-app/tests/mid-turn-recovery-386.test.ts) |
@@ -989,4 +992,37 @@ Boundaries:
 - Test: `packages/agent-app/tests/reading.browser.tsx::Folded work keeps the failure count visible`
 - Environment: Headless Chrome in both themes.
 - Known gaps: Synthetic events, no live provider.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-02-1144a"></a>
+#### MUS-SPEC-02-1144A: choose an inline answer while unrelated attention is live
+
+- Precondition: An active chat has an ask_user question outside the blocking list.
+- Action: Select the label, submit and refresh the snapshot during delivery.
+- Expected result: The choice reaches its question once even across remounts.
+- Test: `packages/agent-app/tests/question-answer.browser.tsx::choose an inline answer while unrelated attention is live`
+- Environment: Chromium with the chat renderer, simulated IPC and synthetic questions.
+- Known gaps: No external provider.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-02-1144b"></a>
+#### MUS-SPEC-02-1144B: type or dismiss an inline question after a turn ends
+
+- Precondition: Another question remains open after completion.
+- Action: Enter a custom reply, retry a rejected submission and dismiss another question.
+- Expected result: The custom reply survives rejection and Dismiss sends no answer.
+- Test: `packages/agent-app/tests/question-answer.browser.tsx::type or dismiss an inline question after a turn ends`
+- Environment: Chromium with the chat renderer, simulated IPC and synthetic questions.
+- Known gaps: No external provider.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-02-1144c"></a>
+#### MUS-SPEC-02-1144C: only a live source enables a delegated blocking question
+
+- Precondition: A parent chat displays a copy of a provider question.
+- Action: Try an expired copy, an unowned request and a live delegated question.
+- Expected result: Only the live child resolver enables the blocking question in the parent.
+- Test: `packages/agent-app/tests/question-answer.browser.tsx::only a live source enables a delegated blocking question`
+- Environment: Chromium with the chat renderer, simulated IPC and synthetic questions.
+- Known gaps: No external provider.
 - Evidence: UNVERIFIED

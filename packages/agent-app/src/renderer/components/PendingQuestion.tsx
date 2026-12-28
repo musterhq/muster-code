@@ -53,7 +53,7 @@ function ProviderQuestion({ item }: { item: TimelineItem }): React.ReactElement 
   const [error, setError] = useState('');
   const [responding, setResponding] = useState(false);
   const hosted = useQuestionHosted(item.id);
-  const unavailable = useStoreSelector(state => requestUnavailable(state, item.id));
+  const unavailable = useStoreSelector(state => requestUnavailable(state, item));
   if (!data) return <div className="pending-question" role="alert">This question could not be displayed.</div>;
   // CS-B11-1: while the composer's panel hosts this question it is answered there (1–9, typed answer), not here too.
   if (hosted && item.status === 'pending') return <section className="pending-question is-hosted" data-testid="pending-question-hosted" aria-label="Provider question">
@@ -66,13 +66,13 @@ function ProviderQuestion({ item }: { item: TimelineItem }): React.ReactElement 
   const submit = async () => {
     if (!pending || data.questions.some(question => answerValues(answers, question.id).length === 0)) return;
     setError(''); setResponding(true);
-    const accepted = await respondQuestion(item.id, Object.fromEntries(data.questions.map(question => [question.id, { answers: answers[question.id] }])));
+    const accepted = await respondQuestion(item, Object.fromEntries(data.questions.map(question => [question.id, { answers: answers[question.id] }])));
     if (!accepted) { setResponding(false); setError('The answer was not accepted. Your selections are retained.'); }
   };
   const dismiss = async () => {
     if (!pending) return;
     setError(''); setResponding(true);
-    try { await answerOnce(item.id, () => invoke('question.dismiss', { id: item.id })); }
+    try { await answerOnce(item, () => invoke('question.dismiss', { id: item.id })); }
     catch (cause) { setResponding(false); setError(cause instanceof Error ? cause.message : 'The question could not be dismissed.'); }
   };
   const reask = async () => {

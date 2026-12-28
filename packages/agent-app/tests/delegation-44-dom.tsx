@@ -57,7 +57,8 @@ const since=()=>{const from=calls.length;return ()=>calls.slice(from);};
 
 // Spec: MUS-SPEC-14-44K (docs/spec/clauses/14-agents-skills-plugins-and-automations.md#mus-spec-14-44k)
 await check('#44 started chats show as compact linked rows in both transcripts, in the sub-agents pane and on the parent\'s approval copy',async()=>{
-  root.render(<Timeline chatId="lead" items={leadItems as any} running/>);await delay(120);
+  root.render(<Timeline chatId="lead" items={leadItems as any} running/>);
+  for(let i=0;i<100&&!document.querySelector('[data-testid="delegated-task"]');i++)await delay(15);
   const rows=[...document.querySelectorAll('[data-testid="delegated-task"]')];
   assert.deepEqual(rows.map(row=>row.textContent),['Started Audit API on Beta One','Started Audit UI on Beta One','Audit UI finished']);
   assert.equal(rows[2]!.getAttribute('data-state'),'finished');

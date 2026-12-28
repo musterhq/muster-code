@@ -43,7 +43,7 @@ export function useQuestionFlow(chatId: string, pending: { item: TimelineItem; d
   const advanceTimer = useRef(0);
   const current = state.id === id ? state : empty();
   useEffect(() => { if (state.id !== id) setState(current); window.clearTimeout(advanceTimer.current); }, [id]);
-  const unavailable = useStoreSelector(state => !!id && requestUnavailable(state, id));
+  const unavailable = useStoreSelector(state => !!pending && requestUnavailable(state, pending.item));
   useEffect(() => { if (id) return claimHost(id); }, [chatId, id]);
   useEffect(() => () => window.clearTimeout(advanceTimer.current), []);
   if (!pending) return null;
@@ -61,7 +61,7 @@ export function useQuestionFlow(chatId: string, pending: { item: TimelineItem; d
     const missing = data.questions.findIndex(entry => !(answers[entry.id]?.length));
     if (missing >= 0) { patch({ answers, index: missing, error: `Answer “${data.questions[missing]!.header || data.questions[missing]!.question}” first.` }); return; }
     patch({ answers, responding: true, error: '' });
-    const accepted = await respondQuestion(item.id, Object.fromEntries(data.questions.map(entry => [entry.id, { answers: answers[entry.id]! }])));
+    const accepted = await respondQuestion(item, Object.fromEntries(data.questions.map(entry => [entry.id, { answers: answers[entry.id]! }])));
     if (!accepted) patch({ responding: false, error: 'The answer was not accepted. Your selections are kept.' });
   };
   return {
@@ -91,7 +91,7 @@ export function useQuestionFlow(chatId: string, pending: { item: TimelineItem; d
     previous() { if (index > 0) { window.clearTimeout(advanceTimer.current); patch({ index: index - 1, error: '' }); } },
     async dismiss() {
       patch({ responding: true, error: '' });
-      try { await answerOnce(item.id, () => invoke('question.dismiss', { id: item.id })); }
+      try { await answerOnce(item, () => invoke('question.dismiss', { id: item.id })); }
       catch (cause) { patch({ responding: false, error: cause instanceof Error ? cause.message : 'The question could not be dismissed.' }); }
     },
     setCollapsed(collapsed) { patch({ collapsed }); },
