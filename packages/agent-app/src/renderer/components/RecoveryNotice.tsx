@@ -1,3 +1,4 @@
+import {CircleStop,Clock3,CloudOff,KeyRound,RefreshCw} from 'lucide-react';
 import React, {useEffect, useRef, useState} from 'react';
 import type {Chat} from '../../shared/protocol';
 import {invoke} from '../bridge';
@@ -66,8 +67,16 @@ export function RecoveryNotice({chat,onRetry}:{chat:Chat;onRetry?:()=>Promise<vo
   // PER-08 (F42/F43): a user Stop is a normal ending: a neutral "Stopped" note, never a red failure,
   // and nothing to resolve before sending again (the composer is not blocked for 'cancelled').
   const stopped=chat.recovery?.kind==='cancelled';
+  const reason=chat.recovery?.reason||chat.error||'';
+  const Icon=stopped?CircleStop:chat.recovery?.auth?KeyRound:uncertain?RefreshCw:CloudOff;
+  const headline=stillRunning?'Still running at the provider. This updates when it finishes.'
+    :stopped?'Stopped.':chat.recovery?.auth?'Sign in to continue'
+    :uncertain?'Check the previous attempt':/\b(?:502|503|504)\b/.test(reason)?'Provider temporarily unavailable'
+    :/\b429\b/.test(reason)?'Provider limit reached':failed?'Connection interrupted'
+    :rejected?'Message could not be sent':reason;
+  const details=reason && reason!==headline && !stillRunning;
   return <div className={interrupted||stopped?'chat-error-banner is-interrupted':'chat-error-banner'} role="status" data-recovery={chat.recovery?.kind}>
-    <span>{stillRunning?'Still running at the provider. This updates when it finishes.':chat.recovery?.reason || chat.error}</span>
+    <span className="recovery-heading"><Icon size={15} aria-hidden/>{headline}</span>
     {uncertain && <><p>Your draft is retained. Check the existing attempt before sending again.</p><button type="button" className="workspace-inline-link" disabled={checking || active} onClick={()=>void check()}>{checking?'Checking provider status…':stillRunning?'Check now':'Check provider status'}</button> <button type="button" className="workspace-inline-link" data-testid="recovery-continue-anyway" disabled={active} title="Skip the check. The earlier attempt may still be working; nothing is resent." onClick={()=>void proceed()}>Continue anyway</button></>}
     {rejected && <><p>{draft?'Your draft is retained.':'Write a message to retry.'}</p><button type="button" className="workspace-inline-link" aria-busy={retrying||undefined} disabled={retrying || sending || active || !draft} onClick={()=>void retry()}>{retrying?'Retrying…':'Retry now'}</button></>}
     {failed && <button type="button" className="workspace-inline-link" aria-busy={retrying||undefined} disabled={retrying || sending || active || (!draft && !onRetry)} onClick={()=>{
@@ -76,6 +85,7 @@ export function RecoveryNotice({chat,onRetry}:{chat:Chat;onRetry?:()=>Promise<vo
       else void retry();
     }}>{retrying?'Retrying…':'Retry'}</button>}
     {chat.recovery?.auth && <button type="button" className="workspace-inline-link" data-testid="recovery-open-providers" onClick={()=>openProvidersTab()}>Open Accounts &amp; providers</button>}
+    {details&&<details className="recovery-detail"><summary>Details</summary><div data-error-detail>{reason}</div></details>}
     {result && <p>{result}</p>}
   </div>;
 }
@@ -110,7 +120,7 @@ export function LimitNotice({chat,limit}:{chat:Pick<Chat,'id'|'error'|'fallbacks
     :`Usage limit reached${reset?` · resets ${reset}`:''}.`;
   const detail=limit.gaveUp?'Send a message once the limit resets.':limit.resume?'Muster continues this chat then. Queued messages follow in order.':'Send a message when it resets.';
   return <div className="chat-error-banner is-interrupted" role="status" data-recovery="limited">
-    <span>{headline}</span>
+    <span className="recovery-heading"><Clock3 size={15} aria-hidden/>{headline}</span>
     <p>{detail}</p>
     {!limit.gaveUp&&<span className="limit-choice" role="group" aria-label="After the reset">
       <button type="button" className="workspace-inline-link" aria-pressed={limit.resume} data-testid="limit-resume" onClick={()=>void choose(true)}>Resume at reset</button>

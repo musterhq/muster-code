@@ -35,8 +35,8 @@ export function TaskEvidence(props:Parameters<typeof RunEvidence>[0]){
   return props.detail.task?.hosted?<Attempts detail={props.detail} agents={props.agents??[]} onOpenAgent={props.onOpenAgent}/>:<RunEvidence {...props}/>;
 }
 
-function RunEvidence({detail,agents=[],onOpenAgent,onOpenRun,onCode}:{
-  detail:WorkspaceTaskDetail;agents?:WorkspaceAgent[];onOpenAgent(id:string):void;onOpenRun?:(id:string)=>void;
+function RunEvidence({detail,agents=[],onOpenAgent,onOpenRun,onCode,ownerAvatar}:{
+  detail:WorkspaceTaskDetail;ownerAvatar?:string;agents?:WorkspaceAgent[];onOpenAgent(id:string):void;onOpenRun?:(id:string)=>void;
   onCode?:(entry:LedgerEntry,path:string)=>Promise<void>;
 }){
   const [file,show]=React.useState<{path:string;patch:string;id:string}>();
@@ -61,7 +61,7 @@ function RunEvidence({detail,agents=[],onOpenAgent,onOpenRun,onCode}:{
       </div>
       {file.patch?<InlineDiff text={file.patch} path={file.path} maxHeight={560}/>:<p>No text changes in this file.</p>}
     </ModalSheet>}
-    <header><h3>Evidence</h3><small>{detail.runs.length} {detail.runs.length===1?'run':'runs'}</small></header>
+    <header><h3>Evidence</h3><small>{detail.runs.length?detail.runs.length+(detail.runs.length===1?' run':' runs'):detail.receipts.length+(detail.receipts.length===1?' receipt':' receipts')}</small></header>
     {!evidence.length?<p className="task-evidence-empty">No runs recorded yet.</p>:<ul>{evidence.map(({run,receipt})=>{
       const id=run?.agentId??detail.task.assigneeId;
       const agent=agents.find(member=>member.id===id)??detail.mentionable.find(member=>member.id===id&&member.kind!=='user');
@@ -70,7 +70,7 @@ function RunEvidence({detail,agents=[],onOpenAgent,onOpenRun,onCode}:{
         <div className="task-evidence-row">
           <div className="task-evidence-main">
             <button type="button" className="task-evidence-agent" disabled={!agent} onClick={()=>agent&&onOpenAgent(agent.id)}>
-              <AgentPortrait name={name} avatar={agents.find(a=>a.id===id)?.avatar} size={25}/>{name}
+              <AgentPortrait name={name} avatar={agents.find(a=>a.id===id)?.avatar??(id===detail.task?.assigneeId?ownerAvatar:undefined)} size={25}/>{name}
             </button>
             <div className="task-evidence-meta">
               {run&&<StateChip tone={runTone(run.status)}>{RUN_STATE_LABEL[run.status]}</StateChip>}

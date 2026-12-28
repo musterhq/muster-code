@@ -39,7 +39,15 @@ export function settleGroup(db:DatabaseSync,store:ProjectTaskStore,task:ProjectT
  const roster=members.filter(m=>m.projectId===projectId);
  const find=(id:string)=>roster.find(m=>m.id===id&&active(m));
  const step=(id:string)=>db.prepare('SELECT * FROM group_steps WHERE task_id=? AND project_id=?').get(id,projectId) as unknown as Step|undefined;
- const info=(row:Step)=>({groupStage:row.stage,...(row.parent_id?{parentAgentName:db.prepare('SELECT name FROM group_assignments WHERE project_id=? AND task_id=?').get(projectId,row.parent_id)?.name}:{}),...(row.parent_id?{parentTaskId:row.parent_id}:{}),...(row.problem?{groupProblem:row.problem}:{}),...(find(target.memberId)?.avatar?{agentAvatar:find(target.memberId)!.avatar}:{})});
+ // Persist the actual handoff identities on the reply. This also reconstructs
+ // the same links during recovery without sending work to the agents again.
+ const info=(row:Step)=>{
+   const children=row.stage==='delegate'?db.prepare('SELECT task_id FROM group_steps WHERE project_id=? AND parent_id=? AND summary_for IS NULL ORDER BY rowid LIMIT 32').all(projectId,row.task_id):[];
+   return {groupStage:row.stage,
+     ...(row.summary_for?{groupSummaryFor:row.summary_for}:{}),
+     ...(children.length?{groupTasks:children.map(r=>String(r.task_id))}:{}),
+     ...(row.parent_id?{parentAgentName:db.prepare('SELECT name FROM group_assignments WHERE project_id=? AND task_id=?').get(projectId,row.parent_id)?.name}:{}),...(row.parent_id?{parentTaskId:row.parent_id}:{}),...(row.problem?{groupProblem:row.problem}:{}),...(find(target.memberId)?.avatar?{agentAvatar:find(target.memberId)!.avatar}:{})};
+ };
  const here=step(task.id);
  // Old conversations predate delegation. Restore their answers without dispatching new work.
  if(!here)return {groupStage:failed?'blocked':'answer'};
@@ -66,8 +74,16 @@ export function settleGroup(db:DatabaseSync,store:ProjectTaskStore,task:ProjectT
    const current=step(id)!;
    if(current.summary_for){
      const manager=step(current.summary_for)!;
-     db.prepare('UPDATE group_steps SET outcome=?,problem=? WHERE task_id=?').run(outcome.slice(0,1800),blocked?'Review blocked':null,manager.task_id);
-     report(manager.task_id,outcome,blocked);
+     // A lead's text is not a clearance receipt. Preserve the unresolved
+     // branch through each join, including a second manager or a chained review.
+     const issues=db.prepare(`SELECT g.name,s.problem FROM group_steps s JOIN group_assignments g ON g.task_id=s.task_id
+       WHERE s.project_id=? AND s.parent_id=? AND s.summary_for IS NULL AND s.problem IS NOT NULL
+       ORDER BY s.rowid LIMIT 32`).all(projectId,manager.task_id);
+     const reason=issues.length ? issues.map(r=>String(r.name).slice(0,70)+' · '+String(r.problem).slice(0,260)).join(' / ').slice(0,640)
+       : blocked ? current.problem||'Review blocked' : null;
+     if(reason)db.prepare('UPDATE group_steps SET problem=? WHERE task_id=?').run(reason,id);
+     db.prepare('UPDATE group_steps SET outcome=?,problem=? WHERE task_id=?').run(outcome.slice(0,1800),reason,manager.task_id);
+     report(manager.task_id,outcome,!!reason);
      return;
    }
    if(!current.parent_id)return;

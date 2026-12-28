@@ -1,3 +1,4 @@
+import {CircleHelp,Check,ArrowUp} from 'lucide-react';
 import React, { useState } from 'react';
 import type { PendingQuestionData, TimelineItem } from '../../shared/protocol';
 import { answerOnce, requestUnavailable, respondQuestion } from '../store';
@@ -50,6 +51,7 @@ export function PendingQuestion({ item }: { item: TimelineItem }): React.ReactEl
 function ProviderQuestion({ item }: { item: TimelineItem }): React.ReactElement {
   const data = questionData(item);
   const [answers, setAnswers] = useState<Record<string, string[]>>(() => storedAnswers(item));
+  const [custom, setCustom] = useState<Record<string,string>>({});
   const [error, setError] = useState('');
   const [responding, setResponding] = useState(false);
   const hosted = useQuestionHosted(item.id);
@@ -63,8 +65,12 @@ function ProviderQuestion({ item }: { item: TimelineItem }): React.ReactElement 
     <p className="pending-question-outcome"><span>Answer in the panel above the message box.</span></p>
   </section>;
   const pending = item.status === 'pending' && !responding && !unavailable;
+  const incomplete = data.questions.some(question => {
+    const values=answerValues(answers,question.id);
+    return !values.length || values.some(value=>!value.trim());
+  });
   const submit = async () => {
-    if (!pending || data.questions.some(question => answerValues(answers, question.id).length === 0)) return;
+    if (!pending || incomplete) return;
     setError(''); setResponding(true);
     const accepted = await respondQuestion(item, Object.fromEntries(data.questions.map(question => [question.id, { answers: answers[question.id] }])));
     if (!accepted) { setResponding(false); setError('The answer was not accepted. Your selections are retained.'); }
@@ -83,19 +89,53 @@ function ProviderQuestion({ item }: { item: TimelineItem }): React.ReactElement 
   };
   const outcome = item.status === 'pending' ? null : questionOutcome(item);
   return <section className={`pending-question${item.status === 'pending' ? '' : ' is-settled'}`} aria-label="Provider question">
-    <h3>Input needed</h3>
+    <h3><CircleHelp size={15} aria-hidden/>{outcome?.label??(data.nonBlocking?'Quick question':'Your input is needed')}</h3>
     <DelegatedAsk data={item.data}/>
-    {data.questions.map(question => <fieldset key={question.id} disabled={!pending}>
-      <legend>{question.header}</legend>
-      <p>{question.question}</p>
-      {question.options.map(option => { const answer = option.value ?? option.label; const selected = answerValues(answers, question.id).includes(answer); return <label key={option.label} className="pending-question-option"><input type={question.multiSelect ? 'checkbox' : 'radio'} name={`${item.id}:${question.id}`} checked={selected} onChange={() => setAnswers(current => ({ ...current, [question.id]: question.multiSelect ? (selected ? answerValues(current, question.id).filter(value => value !== answer) : [...answerValues(current, question.id), answer]) : [answer] }))} /> <span>{option.label}{option.description && <small>{option.description}</small>}</span></label>; })}
-      {question.allowCustomAnswer && <label className="pending-question-custom">Other answer<input type={question.isSecret ? 'password' : 'text'} autoComplete={question.isSecret ? 'off' : undefined} value={question.allowCustomAnswer ? (answerValues(answers, question.id).find(value => !question.options.some(option => (option.value ?? option.label) === value)) ?? '') : ''} onChange={event => setAnswers(current => ({ ...current, [question.id]: event.target.value ? [event.target.value] : answerValues(current, question.id).filter(value => question.options.some(option => (option.value ?? option.label) === value)) }))} placeholder={question.options.length ? 'Or type a custom response' : 'Type your answer'} /></label>}
-    </fieldset>)}
-    {pending && data.nonBlocking && data.defaultAnswer && <p className="pending-question-outcome pending-question-default"><span>Continuing with: {data.defaultAnswer}</span></p>}
-    {pending && <div className="pending-question-actions"><button type="button" className="pending-question-submit" disabled={data.questions.some(question => answerValues(answers, question.id).length === 0)} onClick={() => void submit()}>Send answer</button>
-      <button type="button" className="pending-question-dismiss" onClick={() => void dismiss()}>Dismiss</button></div>}
+    {data.questions.map(question => {
+      const values=answerValues(answers,question.id);
+      const typed=custom[question.id]??'';
+      const choose=(answer:string,selected:boolean)=>{
+        setError('');
+        setCustom(old=>({...old,[question.id]:''}));
+        setAnswers(current=>{
+          const previous=answerValues(current,question.id).filter(v=>v!==typed);
+          return {...current,[question.id]:question.multiSelect
+            ? selected?previous.filter(v=>v!==answer):[...previous,answer]
+            : [answer]};
+        });
+      };
+      return <fieldset key={question.id} disabled={!pending}>
+        {question.header&&question.header.toLowerCase()!=='question'&&<legend>{question.header}</legend>}
+        <p>{question.question}</p>
+        {outcome?item.status==='answered'&&<div className="question-saved"><Check size={14} aria-hidden/>
+          {question.isSecret?'Private answer sent':values.map(v=>question.options.find(o=>(o.value??o.label)===v)?.label??v).join(', ')}
+        </div>:<>
+          {question.options.map((option,i)=>{
+            const answer=option.value??option.label,selected=!typed&&values.includes(answer);
+            return <label key={i} className={'pending-question-option'+(selected?' is-chosen':'')}>
+              <input type={question.multiSelect?'checkbox':'radio'} name={item.id+':'+question.id} checked={selected} onChange={()=>choose(answer,selected)}/>
+              <span>{option.label}{option.description&&<small>{option.description}</small>}</span>
+            </label>;
+          })}
+          {question.allowCustomAnswer&&<label className="pending-question-custom">
+            <input type={question.isSecret?'password':'text'} autoComplete={question.isSecret?'off':undefined}
+              aria-label={question.options.length?'Other answer':'Your answer'} maxLength={4096} value={typed}
+              onChange={event=>{
+                const value=event.currentTarget.value;
+                setError('');setCustom(old=>({...old,[question.id]:value}));
+                setAnswers(old=>({...old,[question.id]:value?[value]:[]}));
+              }} placeholder={question.options.length?'Or write your own answer…':'Type your answer…'}/>
+          </label>}
+        </>}
+      </fieldset>;
+    })}
+    {pending && <div className="pending-question-actions">
+      {data.nonBlocking&&data.defaultAnswer&&<span className="pending-question-default">Default · {data.defaultAnswer}</span>}
+      <button type="button" className="pending-question-dismiss" onClick={()=>void dismiss()}>Dismiss</button>
+      <button type="button" className="pending-question-submit" disabled={incomplete} onClick={()=>void submit()}>Send answer <ArrowUp size={14} aria-hidden/></button>
+    </div>}
     {responding && item.status === 'pending' && <span className="pending-question-status" role="status">Sending…</span>}
-    {outcome && <p className="pending-question-outcome" role="status"><strong>{outcome.label}</strong>{outcome.detail && <span>{outcome.detail}</span>}</p>}
+    {outcome?.detail && <p className="pending-question-outcome" role="status">{outcome.detail}</p>}
     {(item.status === 'expired' || item.status === 'unavailable' || (item.status === 'interrupted' && item.data?.expiredReason === 'stale')) && !item.data?.reaskedAt && <div className="pending-question-actions"><button type="button" className="pending-question-submit" disabled={responding} onClick={() => void reask()}>Ask again</button></div>}
     {error && <p className="pending-question-error" role="alert">{error}</p>}
   </section>;

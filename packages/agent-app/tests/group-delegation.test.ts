@@ -251,3 +251,26 @@ test('workspace consent applies only to the intended team turn and eligible work
  await h.s.invoke('chat.setPermissionMode',{id,permissionMode:'read-only'});
  await assert.rejects(h.s.invoke('project.team.message',{...request,requestId:'revoked'}),/workspace access/i);
 });
+
+// Spec: MUS-SPEC-12-1148A (docs/spec/clauses/12-projects-orgs-and-tasks.md#mus-spec-12-1148a)
+test('a manager cannot erase an unresolved descendant in a polished summary',async t=>{
+ const h=await wave2(t),projectId=h.project.id;
+ const lead=await h.member('Ira');
+ const manager=await h.member('Dev',{reportsTo:lead.id});
+ await h.member('Kai',{reportsTo:manager.id});
+ for(const memberId of [lead.id,manager.id])await h.s.invoke('project.agent.gov.set',{projectId,memberId,capabilities:{canAssign:true}});
+ const {id}=await h.s.invoke('chat.create',{projectId,folderId:h.folder.id});
+ h.sayWhen(/./,({prompt})=>{
+   if(prompt.includes('Project task: Report back'))return 'All checks passed.';
+   if(prompt.includes('Project task: Ira ·'))return '@Dev: Audit the data.';
+   if(prompt.includes('Project task: Dev ·'))return '@Kai: Check the source.';
+   return '@Unknown: Finish it for me.';
+ });
+ await h.s.invoke('project.team.message',{projectId,chatId:id,requestId:'handoff',memberIds:[],text:'Check the release.'});
+ const rows=async()=> (await h.s.invoke('chat.timeline',{id})).items.filter(i=>i.kind==='assistant'&&i.data?.groupStage==='summary');
+ await until(async()=> (await rows()).length===2,'both manager summaries');
+ const summaries=await rows();
+ for(const s of summaries)assert.match(String(s.data?.groupProblem),/Kai/);
+ assert.match(h.calls.at(-1)!.prompt,/Kai/);
+ assert.equal(h.calls.length,5);
+});

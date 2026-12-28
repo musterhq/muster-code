@@ -112,3 +112,10 @@ div.composer .composer-input.is-secret { -webkit-text-security: disc; }
 .group-author { margin:12px 0 6px; color:var(--text); font-weight:600; }
 .group-author:hover { color:var(--accent); }
 .group-author span { display:grid; place-items:center; width:24px; height:24px; border-radius:50%; background:color-mix(in srgb,var(--accent) 18%,var(--bg)); color:var(--accent); }
+.composer-question:not(.is-collapsed) .composer-question-text {font-size:var(--fs-15);font-weight:550;letter-spacing:-.012em;margin:8px 4px 12px;overflow-wrap:anywhere}
+.composer-question-options .composer-question-option {min-height:40px;line-height:1.45;border:1px solid transparent}
+.composer-question-options .composer-question-option.is-selected {border-color:var(--hairline);color:var(--text)}
+.composer-question-options .composer-question-option-text {overflow-wrap:anywhere}
+.composer-question-options .composer-question-option-text small {color:var(--text-dim)}
+.composer-question .composer-question-check {color:var(--text)}
+.composer-question .composer-question-actions {padding-block:4px}

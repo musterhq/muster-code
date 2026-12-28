@@ -35,7 +35,7 @@ test('group thread shows real parent to child handoffs, live status and the lead
   const trigger=document.querySelector('.group-thread-trigger')!.textContent!;
   assert.match(trigger,/3 replies/);
   assert.match(trigger,/1 blocked/);
-  assert.match(trigger,/concluded/);
+  assert.doesNotMatch(trigger,/concluded/,'a lead reply cannot close an unresolved blocker');
   assert.doesNotMatch(document.body.textContent!,/Parser done/,'collapsed thread does not mount hidden messages');
   open();
   const rows=[...document.querySelectorAll('.group-thread-row')];

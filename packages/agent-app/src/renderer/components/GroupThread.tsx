@@ -1,3 +1,6 @@
+import type {WorkspaceTask} from '../../shared/domains/paperclip-protocol';
+import {requestWork} from '../requestWork';
+import {RequestWork} from './RequestWork';
 import React,{useEffect,useMemo,useState} from 'react';
 import {ArrowUpRight,ChevronDown,CornerDownRight,X} from 'lucide-react';
 import type {TimelineItem} from '../../shared/protocol';
@@ -22,28 +25,48 @@ export function threadDepths(rows:readonly TimelineItem[]){
   return depth;
 }
 
-export function GroupThread({items,requestId,onAgent,onTask}:{items:readonly TimelineItem[];requestId:string;onAgent?:(memberId:string)=>void;onTask?:(taskId:string)=>void}){
+export function GroupThread({items,requestId,onAgent,onTask,tickets}:{tickets?:ReadonlyMap<string,WorkspaceTask>;items:readonly TimelineItem[];requestId:string;onAgent?:(memberId:string)=>void;onTask?:(taskId:string)=>void}){
   const [open,setOpen]=useState(false);
   const [limit,setLimit]=useState(GROUP_THREAD_WINDOW);
   const rows=useMemo(()=>items.filter(item=>item.data?.groupRequestId===requestId),[items,requestId]);
-  useEffect(()=>{if(!open)return;const close=(event:KeyboardEvent)=>{if(event.key==='Escape')setOpen(false);};window.addEventListener('keydown',close);return()=>window.removeEventListener('keydown',close);},[open]);
+  useEffect(()=>{if(!open)return;const close=(event:KeyboardEvent)=>{if(event.key==='Escape'&&!event.defaultPrevented&&!document.querySelector('[aria-modal=true]'))setOpen(false);};window.addEventListener('keydown',close);return()=>window.removeEventListener('keydown',close);},[open]);
   useEffect(()=>{if(!open)setLimit(GROUP_THREAD_WINDOW);},[open]);
   const updates=useMemo(()=>rows.filter(item=>item.kind!=='user'),[rows]);
   const latest=useMemo(()=>{const map=new Map<string,Stage>();for(const row of updates){const task=text(row.data?.taskId);if(task)map.set(task,stageOf(row));}return map;},[updates]);
-  if(rows.length<2)return null;
+  const work=useMemo(()=>requestWork(rows,tickets),[rows,tickets]);
+  const [history,setHistory]=useState(false);
+  if(rows.length<2&&!work.length)return null;
   const user=rows.find(item=>item.kind==='user'), replies=rows.filter(item=>item.kind==='assistant');
-  const faces=[...new Map(updates.filter(item=>text(item.data?.agentName)).map(item=>[item.data?.agentMemberId??item.data?.agentName,item])).values()];
+  const faceMap=new Map<unknown,TimelineItem>();
+  for(const item of updates){
+    const key=item.data?.agentMemberId??item.data?.agentName;
+    if(key&&text(item.data?.agentName)&&(!faceMap.has(key)||item.data?.agentAvatar))faceMap.set(key,item);
+  }
+  const faces=[...faceMap.values()];
   const counts={working:0,blocked:0,review:0};
   for(const stage of latest.values())if(stage in counts)counts[stage as keyof typeof counts]++;
   const conclusion=[...updates].reverse().find(item=>stageOf(item)==='summary');
-  const status=[counts.blocked&&`${counts.blocked} blocked`,counts.working&&`${counts.working} working`,counts.review&&`${counts.review} in review`,conclusion&&'concluded'].filter(Boolean).join(' · ');
+  const count=(phase:string)=>work.filter(w=>w.phase===phase).length;
+  const blocked=work.length?count('blocked'):counts.blocked;
+  const working=work.length?count('working'):counts.working;
+  const review=work.length?count('review'):counts.review;
+  const queued=count('queued'),held=count('held');
+  const problem=blocked>0||!!conclusion?.data?.groupProblem;
+  const complete=!!conclusion&&!problem&&!working&&!review&&!queued&&!held&&!count('cancelled');
+  const status=[blocked&&`${blocked} blocked`,!blocked&&problem&&'Needs attention',working&&`${working} working`,
+    queued&&`${queued} queued`,review&&`${review} in review`,held&&`${held} on hold`,count('cancelled')&&`${count('cancelled')} cancelled`,complete&&'concluded'].filter(Boolean).join(' · ');
+  const log=!work.length||history;
   const depth=threadDepths(rows);
   const hidden=Math.max(0,updates.length-limit);
   const visible=updates.slice(hidden);
   const agent=(name:string,memberId?:string)=><button type="button" className="group-thread-agent" title={memberId&&onAgent?`Open ${name} profile`:name} onClick={()=>memberId&&onAgent?.(memberId)} disabled={!memberId||!onAgent}>{name}</button>;
-  return <section className="group-thread"><button type="button" className="group-thread-trigger" aria-expanded={open} onClick={()=>setOpen(value=>!value)}><span className="group-thread-faces">{faces.slice(0,3).map(item=><AgentPortrait key={item.id} name={String(item.data?.agentName)} avatar={text(item.data?.agentAvatar)} size={22}/>)}{faces.length>3&&<b>+{faces.length-3}</b>}</span><strong>{replies.length} {replies.length===1?'reply':'replies'}</strong>{status&&<span className={`group-thread-status${counts.blocked?' is-blocked':''}`}>{status}</span>}<ChevronDown size={14}/></button>{open&&<div className="group-thread-panel" role="region" aria-label="Grouped agent replies"><header><div><strong>{user?excerpt(user.text):'Delegated work'}</strong><small>{rows.length} linked updates</small></div><button type="button" aria-label="Close grouped replies" onClick={()=>setOpen(false)}><X size={15}/></button></header>
-    {hidden>0&&<button type="button" className="group-thread-more" onClick={()=>setLimit(value=>value+GROUP_THREAD_WINDOW)}>Show {Math.min(hidden,GROUP_THREAD_WINDOW)} earlier of {hidden}</button>}
-    <ol className="group-thread-list">{visible.map(item=>{
+  return <section className="group-thread"><button type="button" className="group-thread-trigger" aria-expanded={open} onClick={()=>{setOpen(value=>!value);setHistory(false);}}><span className="group-thread-faces">{faces.slice(0,3).map(item=><AgentPortrait key={item.id} name={String(item.data?.agentName)} avatar={text(item.data?.agentAvatar)} size={22}/>)}{faces.length>3&&<b>+{faces.length-3}</b>}</span><strong>{!replies.length&&work.length?'Team activity':<>{replies.length} {replies.length===1?'reply':'replies'}</>}</strong>{status&&<span className={`group-thread-status${counts.blocked?' is-blocked':''}`}>{status}</span>}<ChevronDown size={14}/></button>{open&&<div className="group-thread-panel" role="region" aria-label="Grouped agent replies"><header><div><strong>{user?excerpt(user.text):'Delegated work'}</strong><small>{rows.length} linked updates</small></div><button type="button" aria-label="Close grouped replies" onClick={()=>setOpen(false)}><X size={15}/></button></header>
+    {work.length>0&&<RequestWork work={work} onTask={onTask} onAgent={onAgent}/>}
+    {work.length>0&&updates.length>0&&<button className="group-thread-log" type="button" aria-expanded={history} onClick={()=>setHistory(!history)}>
+      {history?'Hide handoffs':'Show handoffs'} · {updates.length}<ChevronDown size={14} aria-hidden/>
+    </button>}
+    {log&&hidden>0&&<button type="button" className="group-thread-more" onClick={()=>setLimit(value=>value+GROUP_THREAD_WINDOW)}>Show {Math.min(hidden,GROUP_THREAD_WINDOW)} earlier of {hidden}</button>}
+    {log&&<ol className="group-thread-list">{visible.map(item=>{
       const stage=stageOf(item);const source=text(item.data?.sourceChatId);const task=text(item.data?.taskId);
       const name=text(item.data?.agentName)??(item.kind==='notice'?'Project':'Agent');const parent=text(item.data?.parentAgentName);const memberId=text(item.data?.agentMemberId);
       const level=depth(task);const current=task?latest.get(task):undefined;
@@ -54,7 +77,7 @@ export function GroupThread({items,requestId,onAgent,onTask}:{items:readonly Tim
           {task&&onTask?<button type="button" className={`group-thread-stage is-${stage}`} aria-label={`${stageLabel(stage)}: open task`} title={current&&current!==stage?`Now ${stageLabel(current).toLowerCase()}`:undefined} onClick={()=>onTask(task)}>{stageLabel(stage)}</button>:<span className={`group-thread-stage is-${stage}`}>{stageLabel(stage)}</span>}</div>
           <p>{excerpt(item.text)}</p>{text(item.data?.groupProblem)&&<p className="group-blocker">{String(item.data!.groupProblem)}</p>}
           {source&&<button type="button" className="group-thread-open" onClick={()=>void selectChat(source)}><ArrowUpRight size={12}/>{stage==='review'?'Open review run':'Open source run'}</button>}</div></li>;
-    })}</ol>
-    {conclusion&&<footer className="group-thread-conclusion"><strong>Lead conclusion</strong>{agent(text(conclusion.data?.agentName)??'Lead',text(conclusion.data?.agentMemberId))}</footer>}
+    })}</ol>}
+    {conclusion&&log&&<footer className={'group-thread-conclusion'+(problem?' has-blocker':'')}><strong>{problem?'Lead conclusion · Needs attention':'Lead conclusion'}</strong>{agent(text(conclusion.data?.agentName)??'Lead',text(conclusion.data?.agentMemberId))}</footer>}
   </div>}</section>;
 }
