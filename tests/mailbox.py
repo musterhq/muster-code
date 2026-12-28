@@ -84,5 +84,21 @@ class Mailbox(unittest.TestCase):
         self.assertRaises(PermissionError, mailbox.disconnect, "W", "email")
 
 
+    # Spec: MUS-SPEC-03-1171D
+    def test_work_email_uses_verified_frappe_mail_site(self):
+        user="ann@x.com"
+        site="https://mail.example.test"
+        self.accounts["Ann"].update(service="Frappe Mail",frappe_mail_site=site,connected_app="Employee")
+        self.app.authorization_uri=auth=site+"/api/method/frappe.integrations.oauth2.authorize"
+        self.app.initiate_web_application_flow.side_effect=lambda user: self.app.authorization_uri+"?state=one"
+        frappe.db.get_value.side_effect=lambda dt,name,field:self.users.get(name) if dt=="User" else self.app.authorization_uri
+        self.assertEqual(mailbox.origin(user,self.row),site)
+        self.assertEqual(mailbox.connect("W","email")["url"],auth+"?state=one")
+        for other in ["http://mail.example.test","https://mail.example.test.other.test","https://ann@mail.example.test"]:
+            self.app.authorization_uri=other+"/api/method/frappe.integrations.oauth2.authorize"
+            self.assertRaises(PermissionError,mailbox.connect,"W","email")
+        self.accounts["Ann"]["connected_user"]="bob@x.com"
+        self.assertEqual(mailbox.origin(user,self.row),"")
+
 if __name__ == "__main__":
     unittest.main()

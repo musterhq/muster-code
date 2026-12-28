@@ -7,6 +7,7 @@ the caller. Roles never imply ownership; no shared or backend-app token is used.
 """
 
 from urllib.parse import urlsplit
+import re
 import frappe
 
 from muster_enterprise import api
@@ -38,7 +39,7 @@ def _accounts(user, service):
         return []
     rows = frappe.get_all("Email Account", filters={"name": ["in", sorted(linked)], "enable_incoming": 1},
                           fields=["name", "email_id", "service", "auth_method", "connected_app",
-                                  "connected_user", "backend_app_flow"])
+                                  "connected_user", "backend_app_flow", "frappe_mail_site"])
     owned = []
     for account in rows:
         account = frappe._dict(account)
@@ -55,6 +56,21 @@ def _accounts(user, service):
             continue
         owned.append(account)
     return owned
+
+
+def _mail_site(account):
+    site = (account.get("frappe_mail_site") or "").strip().rstrip("/")
+    if (account.get("service") == "Frappe Mail" and account.get("auth_method") == "OAuth"
+            and re.fullmatch(r"https://(?:[a-z0-9][a-z0-9-]{0,62}\.)+[a-z]{2,63}",site)):
+        return site
+    return ""
+
+
+def origin(user, row):
+    if not getattr(row, "allow_email", 0):
+        return ""
+    accounts = [a for a in _accounts(user,"email") if a.auth_method == "OAuth"]
+    return _mail_site(accounts[0]) if len(accounts) == 1 else ""
 
 
 def _token(account, user):
@@ -90,13 +106,17 @@ def status(user, row):
 def connect(workspace, service):
     site, user = _gate(workspace, service)
     oauth = [a for a in _accounts(user, service) if a.auth_method == "OAuth"]
-    if not oauth:
+    if len(oauth) != 1:
         _deny()
     app = frappe.get_doc("Connected App", oauth[0].connected_app)
     if not app.authorization_uri or not app.client_id:
         _deny()
     endpoint=urlsplit(app.authorization_uri)
-    if (endpoint.scheme!="https" or endpoint.username or endpoint.password or endpoint.fragment or endpoint.query
+    site_url = _mail_site(oauth[0])
+    if oauth[0].service == "Frappe Mail":
+        if not site_url or app.authorization_uri != site_url + "/api/method/frappe.integrations.oauth2.authorize":
+            _deny()
+    elif (endpoint.scheme!="https" or endpoint.username or endpoint.password or endpoint.fragment or endpoint.query
             or endpoint.hostname not in (MICROSOFT_HOSTS if service=="outlook" else ("accounts.google.com",))):
         _deny()
     url = app.initiate_web_application_flow(user=user)
