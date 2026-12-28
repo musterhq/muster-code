@@ -1079,7 +1079,10 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
         let continuationPrompt: string | undefined;
         const attempt = () => {
           producedAssistant = false; attemptActivity = false; lastWasTool = false; assistantText = ''; lastAssistantText = '';
-          return run.stopped ? Promise.resolve(stoppedBeforeDispatch) : provider.run({ chat: {...(continuationPrompt ? store.chat(chatId)! : chat),providerTurnId:undefined,recovery:undefined}, cwd, ...(run.remote ? {remote: run.remote.run} : {}), prompt: continuationPrompt ?? contextualPrompt,
+          if(run.stopped)return Promise.resolve(stoppedBeforeDispatch);
+          const directive=domainHooks.projectDelivery(chat,accepted.runId);
+          const attemptPrompt=continuationPrompt ?? contextualPrompt;
+          return provider.run({ chat: {...(continuationPrompt ? store.chat(chatId)! : chat),providerTurnId:undefined,recovery:undefined}, cwd, ...(run.remote ? {remote: run.remote.run} : {}), prompt: directive ? attemptPrompt+'\n\n'+directive : attemptPrompt,
           contextWindow, ...(givenServices ? {connectedServices: givenServices} : {}),
           ...(images.length ? {images} : {}), ...(effort ?? runOptions.reasoningEffort ? {reasoningEffort: effort ?? runOptions.reasoningEffort} : {}), ...(fastChoice(chatId) ? {fast: true} : {}), onFastDecision: decision => noteFastDecision(chatId, decision), ...(requestsConnectors(prompt) || pluginReloads.wantsConnectors(chatId) ? {connectorsRequested: true, connectorNames: [...requestedConnectorNames(prompt), ...pluginReloads.connectorNames(chatId)]} : {}),
           ...(runOptions.configOverrides ? {configOverrides: runOptions.configOverrides as Record<string, string | number | boolean | string[]>} : {}), ...(runOptions.developerInstructions ? {developerInstructions: runOptions.developerInstructions} : {}),

@@ -16,6 +16,14 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-12-1154H](12-projects-orgs-and-tasks.md#mus-spec-12-1154h) | Only the matching task and brief may be reviewed. Review does not by itself verify a ticket. | [`an earlier result needs a version-specific review before verification`](../../../packages/agent-app/tests/team-brief.test.ts) |
+| [MUS-SPEC-12-1154G](12-projects-orgs-and-tasks.md#mus-spec-12-1154g) | The worker stops before contacting a model and the request shows a blocker. | [`a superseded handoff cannot reach the model`](../../../packages/agent-app/tests/team-brief.test.ts) |
+| [MUS-SPEC-12-1154F](12-projects-orgs-and-tasks.md#mus-spec-12-1154f) | Only the explicit refusal receives a second attempt. No duplicate delivery or queued message. | [`retry only a definite miss and keep uncertain writes out of the retry`](../../../packages/agent-app/tests/team-brief.test.ts) |
+| [MUS-SPEC-12-1154E](12-projects-orgs-and-tasks.md#mus-spec-12-1154e) | The very first model input includes the latest revision exactly once. | [`a change during provider setup reaches the first model call`](../../../packages/agent-app/tests/team-brief.test.ts) |
+| [MUS-SPEC-12-1154D](12-projects-orgs-and-tasks.md#mus-spec-12-1154d) | Keep edits on failure, show per-assignment delivery and leave the other request alone. | [`edit the current brief from the work map without losing a rejected change`](../../../packages/agent-app/tests/question-answer.browser.tsx) |
+| [MUS-SPEC-12-1154C](12-projects-orgs-and-tasks.md#mus-spec-12-1154c) | The old instructions cannot spawn another worker, enter the queue or appear as confirmed. | [`refused steering cannot produce a successful automatic handoff`](../../../packages/agent-app/tests/team-brief.test.ts) |
+| [MUS-SPEC-12-1154B](12-projects-orgs-and-tasks.md#mus-spec-12-1154b) | The lead, child and final report each get the latest revision. No extra model turn is created. | [`later specialists and their lead inherit the revised instructions`](../../../packages/agent-app/tests/team-brief.test.ts) |
+| [MUS-SPEC-12-1154A](12-projects-orgs-and-tasks.md#mus-spec-12-1154a) | Send one live steer to that request only. Reject stale editors and unrelated rooms. | [`change a running brief once without touching a sibling request`](../../../packages/agent-app/tests/team-brief.test.ts) |
 | [MUS-SPEC-12-1148D](12-projects-orgs-and-tasks.md#mus-spec-12-1148d) | Load scoped receipts and reject a mismatched response. | [`open evidence inside a team request and reject mismatched receipts`](../../../packages/agent-app/tests/question-answer.browser.tsx) |
 | [MUS-SPEC-12-1148C](12-projects-orgs-and-tasks.md#mus-spec-12-1148c) | The owner and queued state appear without an invented reply, completed result or model call. | [`show a newly queued request before the first agent reply`](../../../packages/agent-app/tests/question-answer.browser.tsx) |
 | [MUS-SPEC-12-1148B](12-projects-orgs-and-tasks.md#mus-spec-12-1148b) | Display only this request and keep unresolved work visible when a lead posts a summary. | [`review a request by owner and open only its linked blocker`](../../../packages/agent-app/tests/question-answer.browser.tsx) |
@@ -1733,4 +1741,92 @@ Boundaries:
 - Test: `packages/agent-app/tests/question-answer.browser.tsx::open evidence inside a team request and reject mismatched receipts`
 - Environment: Browser fixture with synthetic work records.
 - Known gaps: Uses scripted IPC.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1154a"></a>
+#### MUS-SPEC-12-1154A: change a running brief once without touching a sibling request
+
+- Precondition: Two rooms have active requests with identical IDs.
+- Action: Revise one request and retry its delivery ID.
+- Expected result: Send one live steer to that request only. Reject stale editors and unrelated rooms.
+- Test: `packages/agent-app/tests/team-brief.test.ts::change a running brief once without touching a sibling request`
+- Environment: Local desktop runtime or Chromium with synthetic fixtures.
+- Known gaps: No external account or provider.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1154b"></a>
+#### MUS-SPEC-12-1154B: later specialists and their lead inherit the revised instructions
+
+- Precondition: The lead has a queued assignment.
+- Action: Update the brief before launch and allow delegation.
+- Expected result: The lead, child and final report each get the latest revision. No extra model turn is created.
+- Test: `packages/agent-app/tests/team-brief.test.ts::later specialists and their lead inherit the revised instructions`
+- Environment: Local desktop runtime or Chromium with synthetic fixtures.
+- Known gaps: No external account or provider.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1154c"></a>
+#### MUS-SPEC-12-1154C: refused steering cannot produce a successful automatic handoff
+
+- Precondition: A running lead cannot take new input.
+- Action: Change the instructions before the lead delegates.
+- Expected result: The old instructions cannot spawn another worker, enter the queue or appear as confirmed.
+- Test: `packages/agent-app/tests/team-brief.test.ts::refused steering cannot produce a successful automatic handoff`
+- Environment: Local desktop runtime or Chromium with synthetic fixtures.
+- Known gaps: No external account or provider.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1154d"></a>
+#### MUS-SPEC-12-1154D: edit the current brief from the work map without losing a rejected change
+
+- Precondition: An expanded request has work and another request shares its chat.
+- Action: Open the editor, enter a change, encounter a conflict and retry.
+- Expected result: Keep edits on failure, show per-assignment delivery and leave the other request alone.
+- Test: `packages/agent-app/tests/question-answer.browser.tsx::edit the current brief from the work map without losing a rejected change`
+- Environment: Local desktop runtime or Chromium with synthetic fixtures.
+- Known gaps: No external account or provider.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1154e"></a>
+#### MUS-SPEC-12-1154E: a change during provider setup reaches the first model call
+
+- Precondition: The task is starting but the provider has no input channel yet.
+- Action: Change the instructions while run options resolve.
+- Expected result: The very first model input includes the latest revision exactly once.
+- Test: `packages/agent-app/tests/team-brief.test.ts::a change during provider setup reaches the first model call`
+- Environment: Local desktop runtime or Chromium with synthetic fixtures.
+- Known gaps: No external account or provider.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1154f"></a>
+#### MUS-SPEC-12-1154F: retry only a definite miss and keep uncertain writes out of the retry
+
+- Precondition: Two workers are live. One refuses and another loses its connection.
+- Action: Retry the change twice.
+- Expected result: Only the explicit refusal receives a second attempt. No duplicate delivery or queued message.
+- Test: `packages/agent-app/tests/team-brief.test.ts::retry only a definite miss and keep uncertain writes out of the retry`
+- Environment: Local desktop runtime or Chromium with synthetic fixtures.
+- Known gaps: No external account or provider.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1154g"></a>
+#### MUS-SPEC-12-1154G: a superseded handoff cannot reach the model
+
+- Precondition: A fresh handoff replaces the prepared packet while a worker connects.
+- Action: Start a task and supersede the packet before delivery.
+- Expected result: The worker stops before contacting a model and the request shows a blocker.
+- Test: `packages/agent-app/tests/team-brief.test.ts::a superseded handoff cannot reach the model`
+- Environment: Local desktop runtime or Chromium with synthetic fixtures.
+- Known gaps: No external account or provider.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1154h"></a>
+#### MUS-SPEC-12-1154H: an earlier result needs a version-specific review before verification
+
+- Precondition: An assignment returned before the brief changed.
+- Action: Try to verify it, then compare the work against the current revision and keep it.
+- Expected result: Only the matching task and brief may be reviewed. Review does not by itself verify a ticket.
+- Test: `packages/agent-app/tests/team-brief.test.ts::an earlier result needs a version-specific review before verification`
+- Environment: Local desktop runtime or Chromium with synthetic fixtures.
+- Known gaps: No external account or provider.
 - Evidence: UNVERIFIED

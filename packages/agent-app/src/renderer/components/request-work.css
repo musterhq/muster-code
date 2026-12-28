@@ -32,7 +32,10 @@
 .request-evidence .task-evidence {margin-top:5px;background:var(--bg);padding:10px 12px}
 .request-evidence .task-evidence header h3 {font-size:var(--fs-12)}
 .request-evidence .task-evidence-files {min-width:0;overflow-wrap:anywhere}
-.request-work-rows {max-height:min(410px,50vh);overflow:auto;overscroll-behavior:contain}
+.group-thread-panel:has(.request-work) {overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--border) transparent}
+.request-work-rows {min-width:0}
+.group-thread-panel:has(.request-work)::-webkit-scrollbar {width:5px}
+.group-thread-panel:has(.request-work)::-webkit-scrollbar-thumb {background:var(--border);border-radius:6px}
 .request-work {container-type:inline-size}
 @container (max-width:370px) {
   .request-work-row {margin-inline-start:0}

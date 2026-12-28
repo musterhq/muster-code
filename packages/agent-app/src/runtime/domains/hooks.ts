@@ -39,6 +39,7 @@ export function createDomainHooks() {
   let automated: AutomatedWorktreeResolver | undefined;
   let contextWindow: ((providerId: string, model: string) => number | undefined) | undefined;
   let historyBrief: TaskHistoryBriefResolver | undefined;
+  let delivery: ((chat:Chat,runId:string)=>string|undefined)|undefined;
   let leadBrief: CoordinatorBriefResolver | undefined;
   let settler: ProposalSettler | undefined;
   let remoteRouter: RemoteFolderRouter | undefined;
@@ -53,6 +54,7 @@ export function createDomainHooks() {
     onProviderEvent: fn => add(providerEvents, fn),
     setChatDefaults(fn) { defaults = fn; },
     setRunEnvironmentResolver(fn) { environment = fn; },
+    setProjectDelivery(fn) { delivery=fn; },
     setToolPolicy(fn) { toolPolicy = fn; },
     setContextWindowResolver(fn) { contextWindow = fn; },
     setCommitIdentity(fn) { commitIdentity = fn; },
@@ -81,6 +83,7 @@ export function createDomainHooks() {
     hooks,
     /** The user's own context window for a model, if they set one. */
     contextWindowOverride(providerId: string, model: string): number | undefined { try { return contextWindow?.(providerId, model); } catch { return undefined; } },
+    projectDelivery: (chat:Chat,runId:string) => chat.projectId ? delivery?.(chat,runId) : undefined,
     hasRunHooks: () => prompts.size + runOptions.size + started.size > 0,
     /** Each contributor gets 2s and 8KB; results are wrapped as <context source="label">. */
     async contributePrompt(input: Omit<Parameters<PromptContributor>[0], 'signal'>): Promise<{ text: string; sources: string[]; blocks: { label: string; text: string }[] }> {

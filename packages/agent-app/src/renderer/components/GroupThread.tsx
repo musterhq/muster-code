@@ -1,8 +1,11 @@
+import {BriefControl} from './TeamBrief';
+import type {TeamBrief} from '../../shared/domains/projects-protocol';
+import {invoke} from '../bridge';
 import type {WorkspaceTask} from '../../shared/domains/paperclip-protocol';
 import {requestWork} from '../requestWork';
 import {RequestWork} from './RequestWork';
 import React,{useEffect,useMemo,useState} from 'react';
-import {ArrowUpRight,ChevronDown,CornerDownRight,X} from 'lucide-react';
+import {PenLine,ArrowUpRight,ChevronDown,CornerDownRight,X} from 'lucide-react';
 import type {TimelineItem} from '../../shared/protocol';
 import {selectChat} from '../store';
 import {AgentPortrait} from './AgentPortrait';
@@ -25,16 +28,36 @@ export function threadDepths(rows:readonly TimelineItem[]){
   return depth;
 }
 
-export function GroupThread({items,requestId,onAgent,onTask,tickets}:{tickets?:ReadonlyMap<string,WorkspaceTask>;items:readonly TimelineItem[];requestId:string;onAgent?:(memberId:string)=>void;onTask?:(taskId:string)=>void}){
+export function GroupThread({items,requestId,onAgent,onTask,tickets,projectId}:{projectId?:string;tickets?:ReadonlyMap<string,WorkspaceTask>;items:readonly TimelineItem[];requestId:string;onAgent?:(memberId:string)=>void;onTask?:(taskId:string)=>void}){
   const [open,setOpen]=useState(false);
+  const [startEdit,editOnOpen]=useState(false);
   const [limit,setLimit]=useState(GROUP_THREAD_WINDOW);
   const rows=useMemo(()=>items.filter(item=>item.data?.groupRequestId===requestId),[items,requestId]);
   useEffect(()=>{if(!open)return;const close=(event:KeyboardEvent)=>{if(event.key==='Escape'&&!event.defaultPrevented&&!document.querySelector('[aria-modal=true]'))setOpen(false);};window.addEventListener('keydown',close);return()=>window.removeEventListener('keydown',close);},[open]);
   useEffect(()=>{if(!open)setLimit(GROUP_THREAD_WINDOW);},[open]);
-  const updates=useMemo(()=>rows.filter(item=>item.kind!=='user'),[rows]);
+  const updates=useMemo(()=>rows.filter(item=>item.kind!=='user'&&!item.data?.briefVersion),[rows]);
   const latest=useMemo(()=>{const map=new Map<string,Stage>();for(const row of updates){const task=text(row.data?.taskId);if(task)map.set(task,stageOf(row));}return map;},[updates]);
   const work=useMemo(()=>requestWork(rows,tickets),[rows,tickets]);
   const [history,setHistory]=useState(false);
+  const chatId=rows.find(r=>r.kind==='user')?.chatId;
+  const changes=useMemo(()=>rows.filter(r=>r.kind==='notice'&&typeof r.data?.briefVersion==='number').map(r=>({version:Number(r.data?.briefVersion),text:r.text})),[rows]);
+  const [brief,setBrief]=useState<TeamBrief>();
+  const reads=React.useRef(0);
+  const acceptBrief=(value:TeamBrief)=>{reads.current++;setBrief(previous=>previous&&previous.version>value.version?previous:value);};
+  const [failed,fail]=useState(false);
+  const [refresh,reload]=useState(0);
+  const scope=useMemo(()=>projectId&&chatId?{projectId,chatId,requestId}:undefined,[projectId,chatId,requestId]);
+  const stamp=open?work.map(t=>t.ticket.id+':'+t.phase).join(','):'';
+  useEffect(()=>{setBrief(undefined);fail(false);},[scope]);
+  useEffect(()=>{
+    if(!open||!scope)return;
+    const seq=++reads.current;let alive=true;
+    void invoke('project.team.brief',{...scope,action:'read'}).then(value=>{
+      if(!alive||seq!==reads.current)return;
+      fail(false);setBrief(prev=>prev&&prev.version>value.version?prev:value);
+    },()=>{if(alive&&seq===reads.current)fail(true);});
+    return ()=>{alive=false;};
+  },[scope,open,refresh,stamp,rows.length]);
   if(rows.length<2&&!work.length)return null;
   const user=rows.find(item=>item.kind==='user'), replies=rows.filter(item=>item.kind==='assistant');
   const faceMap=new Map<unknown,TimelineItem>();
@@ -51,17 +74,23 @@ export function GroupThread({items,requestId,onAgent,onTask,tickets}:{tickets?:R
   const working=work.length?count('working'):counts.working;
   const review=work.length?count('review'):counts.review;
   const queued=count('queued'),held=count('held');
-  const problem=blocked>0||!!conclusion?.data?.groupProblem;
+  const unresolved=brief?.targets.filter(t=>t.status==='missed'||t.status==='uncertain'||t.reviewable).length??0;
+  const problem=unresolved>0||blocked>0||!!conclusion?.data?.groupProblem;
   const complete=!!conclusion&&!problem&&!working&&!review&&!queued&&!held&&!count('cancelled');
-  const status=[blocked&&`${blocked} blocked`,!blocked&&problem&&'Needs attention',working&&`${working} working`,
-    queued&&`${queued} queued`,review&&`${review} in review`,held&&`${held} on hold`,count('cancelled')&&`${count('cancelled')} cancelled`,complete&&'concluded'].filter(Boolean).join(' · ');
+  const status=[unresolved&&`${unresolved} to check`,blocked&&`${blocked} blocked`,!unresolved&&!blocked&&problem&&'Needs attention',working&&`${working} working`,
+    queued&&`${queued} queued`,!unresolved&&review&&`${review} in review`,held&&`${held} on hold`,count('cancelled')&&`${count('cancelled')} cancelled`,complete&&'concluded'].filter(Boolean).join(' · ');
   const log=!work.length||history;
   const depth=threadDepths(rows);
   const hidden=Math.max(0,updates.length-limit);
   const visible=updates.slice(hidden);
   const agent=(name:string,memberId?:string)=><button type="button" className="group-thread-agent" title={memberId&&onAgent?`Open ${name} profile`:name} onClick={()=>memberId&&onAgent?.(memberId)} disabled={!memberId||!onAgent}>{name}</button>;
-  return <section className="group-thread"><button type="button" className="group-thread-trigger" aria-expanded={open} onClick={()=>{setOpen(value=>!value);setHistory(false);}}><span className="group-thread-faces">{faces.slice(0,3).map(item=><AgentPortrait key={item.id} name={String(item.data?.agentName)} avatar={text(item.data?.agentAvatar)} size={22}/>)}{faces.length>3&&<b>+{faces.length-3}</b>}</span><strong>{!replies.length&&work.length?'Team activity':<>{replies.length} {replies.length===1?'reply':'replies'}</>}</strong>{status&&<span className={`group-thread-status${counts.blocked?' is-blocked':''}`}>{status}</span>}<ChevronDown size={14}/></button>{open&&<div className="group-thread-panel" role="region" aria-label="Grouped agent replies"><header><div><strong>{user?excerpt(user.text):'Delegated work'}</strong><small>{rows.length} linked updates</small></div><button type="button" aria-label="Close grouped replies" onClick={()=>setOpen(false)}><X size={15}/></button></header>
-    {work.length>0&&<RequestWork work={work} onTask={onTask} onAgent={onAgent}/>}
+  return <section className="group-thread"><button type="button" className="group-thread-trigger" aria-expanded={open} onClick={()=>{setOpen(value=>!value);editOnOpen(false);setHistory(false);}}><span className="group-thread-faces">{faces.slice(0,3).map(item=><AgentPortrait key={item.id} name={String(item.data?.agentName)} avatar={text(item.data?.agentAvatar)} size={22}/>)}{faces.length>3&&<b>+{faces.length-3}</b>}</span><strong>{!replies.length&&work.length?'Team activity':<>{replies.length} {replies.length===1?'reply':'replies'}</>}</strong>{status&&<span className={`group-thread-status${counts.blocked?' is-blocked':''}`}>{status}</span>}<ChevronDown size={14}/></button>
+    {!open&&scope&&(working>0||queued>0)&&<button type="button" className="brief-shortcut" onClick={()=>{editOnOpen(true);setHistory(false);setOpen(true);}}><PenLine size={13}/>Change brief</button>}
+    {open&&<div className="group-thread-panel" role="region" aria-label="Grouped agent replies"><header><div><strong>{user?excerpt(user.text):'Delegated work'}</strong><small>{work.length?work.length+' assignment'+(work.length===1?'':'s'):rows.length+' linked updates'}</small></div><button type="button" aria-label="Close grouped replies" onClick={()=>setOpen(false)}><X size={15}/></button></header>
+    {scope&&!brief&&!failed&&<p className="brief-loading" role="status">Checking assignments…</p>}
+    {scope&&failed&&<button type="button" className="group-thread-log" onClick={()=>reload(n=>n+1)}>Couldn’t load instructions · Retry</button>}
+    {scope&&brief&&<BriefControl key={scope.chatId+':'+requestId} scope={scope} startEdit={startEdit} brief={brief} onChange={acceptBrief} onOpen={id=>onTask?.(id)} history={changes}/>}
+    {work.length>0&&<RequestWork scope={scope} onBrief={acceptBrief} brief={brief} work={work} onTask={onTask} onAgent={onAgent}/>}
     {work.length>0&&updates.length>0&&<button className="group-thread-log" type="button" aria-expanded={history} onClick={()=>setHistory(!history)}>
       {history?'Hide handoffs':'Show handoffs'} · {updates.length}<ChevronDown size={14} aria-hidden/>
     </button>}

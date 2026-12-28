@@ -650,6 +650,7 @@
  "project.tasks.stop": "write",
  "project.tasks.updateStatus": "write",
  "project.tasks.verify": "write",
+ "project.team.brief": "desktop",
  "project.team.launch": "write",
  "project.team.lead": "read",
  "project.team.lead.set": "write",

@@ -5,6 +5,8 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+- Change a project brief from the original request in desktop team chat. Check which assignments received it, retry misses and compare older work with the current instructions before verifying it. (#1154)
+
 - Answer a question directly while the agent works. If live delivery fails, the answer stays editable on its card without entering the queue. Background work finishing no longer cuts off follow-ups during the next phase. (#1152)
 
 - Steer waits briefly for the running agent to connect. If the agent can’t take a message, keep it editable and offer Queue instead. (#1150)

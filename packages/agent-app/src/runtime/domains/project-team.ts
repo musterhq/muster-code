@@ -301,6 +301,12 @@ export function createProjectTeam(ctx: DomainContext, deps: ProjectTeamDeps) {
   };
   return {
     handlers, runAccess, dispatchBlock, store: members,
+    canRevise(projectId:string){
+      const owner=members().get(projectId,LOCAL_OWNER_ID);
+      if(!owner)return false;
+      const access=memberAccess(owner,policy(projectId));
+      return access.active && (access.canEdit || access.canAdmin);
+    },
     /** A member with their Roster profile (runner, instructions), for task dispatch. */
     member: (projectId: string, memberId: string) => members().get(projectId, memberId),
     purge(projectId: string) { members().purge(projectId); },
