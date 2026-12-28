@@ -181,3 +181,60 @@ test('a steer waits for the current adapter to open its input channel',async()=>
   assert.notEqual(await stale,true);assert.deepEqual(received,['follow up']);
   finish();await next;provider.dispose();
 });
+
+// Spec: MUS-SPEC-02-1156U (docs/spec/clauses/02-turns-streaming-and-queue.md#mus-spec-02-1156u)
+test('a delayed input channel rechecks team access before writing',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const ready=Promise.withResolvers<void>(),done=Promise.withResolvers<AdapterRunResult>();
+  const received:string[]=[];
+  const adapter={kind:'cli' as const,async run(input:AdapterRunInput){
+    await ready.promise;
+    input.onSteerable?.(text=>{received.push(text);return true;});
+    return done.promise;
+  }};
+  const route={info:{id:'live',name:'Live',available:true,bindingId:'b',identityMasked:'x',models:[{id:'live/m',name:'m'}]},command:'',env:{},sessionsRoot:'',adapter};
+  const provider=createProviderAdapter({instances:()=>[route]});
+  const turn=provider.run({chat:{id:'chat',mode:'agent',providerId:'live',model:'live/m',providerBindingId:'b'},cwd:'/w',prompt:'p',onDelta(){},onReasoning(){},onEvent(){},async onRequest(){return undefined;}} as unknown as ProviderInput);
+  try {
+    let current=true;
+    const steer=()=>provider.steer!('chat','Revised team instructions',{requireConfirmation:true,canSend:()=>current});
+    const opening=steer();
+    t.mock.timers.tick(1200);
+    const refusal=await opening;
+    assert.ok(typeof refusal==='object' && refusal.retryable);
+    const update=steer();
+    await tick();
+    current=false;
+    ready.resolve();
+    assert.equal(await update,false);
+    assert.deepEqual(received,[]);
+  } finally {ready.resolve();done.resolve({status:'completed',finalMessage:'Done.',dispatchState:'dispatched'});await turn;provider.dispose();}
+});
+
+// Spec: MUS-SPEC-03-1156W (docs/spec/clauses/03-providers-models-and-accounts.md#mus-spec-03-1156w)
+test('a returning parent streams the revised reply once',async()=>{
+  for(const interrupted of [false,true]){
+    const fake=fakeChild(),output:string[]=[];
+    const adapter=claudeCodeAdapter({binary:'/bin/claude',steerGraceMs:30,spawn:(()=>fake.child as unknown as ChildProcess) as Spawn});
+    let send!:Parameters<NonNullable<AdapterRunInput['onSteerable']>>[0];
+    const running=adapter.run({chat:{id:'c'} as AdapterRunInput['chat'],cwd:'/w',prompt:'start',model:'m',permissionMode:'workspace',signal:new AbortController().signal,
+      onThreadReady(){},onTurnAccepted(){},onDelta:t=>output.push(t),onReasoning(){},onSteerable:fn=>{send=fn;},
+      onEvent:(method,params)=>{if(method==='muster/steerBoundary'){assert.ok(params.threadId&&params.turnId);output.push('|');}}});
+    const init={type:'system',subtype:'init',session_id:'s'};
+    await tick();
+    fake.emit(init,{type:'stream_event',event:{type:'content_block_delta',delta:{type:'text_delta',text:'Draft'}}});
+    await tick();
+    assert.equal(send('Revise it'),true);
+    fake.emit({type:'result',subtype:'success',result:'Draft'},{...init,parent_tool_use_id:'child'},
+      {type:'result',subtype:'success',parent_tool_use_id:'child',result:'Child'},init);
+    if(!interrupted)fake.emit({type:'assistant',message:{content:[{type:'text',text:'Revised'}]}},{type:'result',subtype:'success',result:'Revised'});
+    await tick();
+    const ended=fake.child.stdin.writableEnded;
+    fake.close(0);
+    const result=await running;
+    assert.deepEqual(output,interrupted?['Draft','|']:['Draft','|','Revised']);
+    assert.equal(result.status,interrupted?'failed':'completed');
+    assert.equal(result.finalMessage,interrupted?'':'Revised');
+    if(!interrupted)assert.ok(ended);
+  }
+});

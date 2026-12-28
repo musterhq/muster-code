@@ -37,7 +37,11 @@ env:
 
 jobs:
   linux-tests:
-    name: Architecture-neutral tests
+    name: Architecture-neutral tests (${{ matrix.part }})
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -55,6 +59,9 @@ jobs:
       - name: Build
         run: npm run build
       - name: Renderer tests
+        env:
+          MUSTER_RENDERER_INDEX: ${{ matrix.part }}
+          MUSTER_RENDERER_SHARDS: 3
         run: npm run test:renderer
 
   server-tests:

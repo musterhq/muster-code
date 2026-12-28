@@ -126,3 +126,76 @@ test('an earlier result needs a version-specific review before verification',asy
   await h.s.invoke('project.tasks.verify',verify);
   assert.equal((await h.task(id)).state,'verified');
 });
+
+const checks={include:['Internal preview'],exclude:['Public release']};
+
+// Spec: MUS-SPEC-12-1156A (docs/spec/clauses/12-projects-orgs-and-tasks.md#mus-spec-12-1156a)
+test('a positive status cannot waive an unmet result check',async t=>{
+  const h=await team(t),r=await h.room();
+  h.provider.steer=async()=>true;
+  h.sayWhen(/./,'Done. Internal preview ready. PUBLIC   RELEASE tomorrow.\n@Oli: Send this.',{delayMs:350});
+  const {tasks}=await h.send(r);
+  await until(()=>h.calls.length===1,'active lead');
+  await h.s.invoke('project.team.brief',{...r,...h.revise,checks});
+  await until(async()=>(await h.log(r.chatId)).some(i=>i.kind==='assistant'),'lead result');
+  const target=(await h.s.invoke('project.team.brief',{...r,action:'read'})).targets[0]!;
+  assert.equal(target.verification,'mismatch');
+  assert.equal(target.status,'sent');
+  assert.match(target.verificationNote!,/excluded/i);
+  assert.equal((await h.log(r.chatId)).filter(i=>i.kind==='assistant')[0]?.data?.groupStage,'blocked');
+  const task=await h.task(tasks[0]!);
+  await assert.rejects(h.s.invoke('project.tasks.verify',{projectId:r.projectId,id:task.id,revision:task.revision,kind:'manual',notes:'Compared both proposed messages against the approved scope'}),/check/i);
+  assert.equal(h.calls.length,1);
+});
+
+// Spec: MUS-SPEC-12-1156B (docs/spec/clauses/12-projects-orgs-and-tasks.md#mus-spec-12-1156b)
+test('check actual worker output without promoting text checks to ticket verification',async t=>{
+  const h=await team(t),r=await h.room();
+  h.sayWhen(/./,'Internal  Preview ready for review.');
+  const {tasks}=await h.send(r);
+  await h.s.invoke('project.team.brief',{...r,...h.revise,checks});
+  await until(async()=>(await h.log(r.chatId)).some(i=>i.kind==='assistant'),'reply');
+  assert.match(h.calls[0]!.prompt,/Internal preview/);
+  const brief=await h.s.invoke('project.team.brief',{...r,action:'read'});
+  assert.equal(brief.targets[0]?.verification,'matched');
+  assert.equal((await h.task(tasks[0]!)).state,'implemented');
+});
+
+// Spec: MUS-SPEC-12-1156C (docs/spec/clauses/12-projects-orgs-and-tasks.md#mus-spec-12-1156c)
+test('revised requirements retain checks across edits and reject replay drift',async t=>{
+  const h=await team(t),r=await h.room();
+  h.sayWhen(/./,'Internal preview',{delayMs:250});
+  await h.send(r);
+  const change={...r,...h.revise,checks};
+  await h.s.invoke('project.team.brief',change);
+  await assert.rejects(h.s.invoke('project.team.brief',{...change,checks:{...checks,include:['Revised']}}),/different/i);
+  const next={...r,...h.revise,changeId:'next',version:1,text:'Prepare the corrected draft.'};
+  await assert.rejects(h.s.invoke('project.team.brief',{...next,checks:{...checks,include:['public release']}}),/conflict/i);
+  assert.deepEqual((await h.s.invoke('project.team.brief',next)).checks,checks);
+});
+
+// Spec: MUS-SPEC-12-1156D (docs/spec/clauses/12-projects-orgs-and-tasks.md#mus-spec-12-1156d)
+test('a late pre-change stream stays separate from the current team result',async t=>{
+  const {openAICompatibleAdapter}=await import('../src/runtime/adapters/http-chat.ts');
+  const h=await team(t),r=await h.room();
+  const gate=Promise.withResolvers<void>();
+  let rounds=0,steer:((text:string)=>boolean|{refused:string})|undefined;
+  const adapter=openAICompatibleAdapter({endpoint:'https://example.invalid',apiKey:()=>'',label:'Test',tools:false,
+    fetch:async(_url,init)=>{
+      if(++rounds===1)await gate.promise;
+      else assert.match(String(init?.body),/Exclude installation/);
+      const content=rounds===1?'Public release':'Internal preview';
+      return new Response('data: '+JSON.stringify({choices:[{delta:{content}}]})+'\n\ndata: [DONE]\n\n');
+    }});
+  h.provider.run=async input=>adapter.run({...input,chat:input.chat,model:'test',signal:new AbortController().signal,
+    permissionMode:'read-only',onSteerable:f=>{steer=f;},onTurnAccepted:()=>{},onThreadReady:()=>{}} as Parameters<typeof adapter.run>[0]);
+  h.provider.steer=async(_id,text)=>steer!(text);
+  await h.send(r);
+  await until(()=>rounds>0,'initial request');
+  try{await h.s.invoke('project.team.brief',{...r,...h.revise,checks});}finally{gate.resolve();}
+  await until(async()=>(await h.log(r.chatId)).some(i=>i.kind==='assistant'),'revised reply');
+  const reply=(await h.log(r.chatId)).find(i=>i.kind==='assistant')!;
+  assert.equal(reply.text,'Internal preview');
+  assert.equal(rounds,2);
+  assert.deepEqual((await h.log(String(reply.data?.sourceChatId))).filter(i=>i.kind==='assistant').map(i=>i.text),['Public release','Internal preview']);
+});

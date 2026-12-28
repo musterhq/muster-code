@@ -171,6 +171,8 @@ export async function dispatch(ctx: RpcContext, principal: Principal, command: u
       const engine = projectId ? (await workspaceMemory(ctx.store, projectId, next.effective)).effective : next.effective;
       return engine !== 'off' && engine === workspace.effective;
     } };
+  // A grant or session can change during the asynchronous lookups above.
+  if (name === 'project.team.brief') await stillAuthorized(ctx, principal, user, view, startVersion, name, cls, input, snapshot);
   // The signed-in person travels with the async chain that may start a run, so the run knows who it is for without a race (mcp-hosted/wire.ts).
   const output = await runActor.run({ userId: user.id }, () => memoryAccess.run(scope, () =>
     projectTaskCommand(ctx.store.hostedTasks, ctx.runtime!, principal, name, input, {
@@ -199,7 +201,7 @@ export async function dispatch(ctx: RpcContext, principal: Principal, command: u
   const filtered = unpersonalize(user.id, name, filterOutput(current, name, output, snapshot));
   if (name === 'project.members.list' && filtered && typeof filtered === 'object') {
     const projectId = (input as { projectId: string }).projectId;
-    return { ...filtered, viewerGrant: { userId: user.id, canDecide: canWriteProject(view, projectId) } };
+    return { ...filtered, viewerGrant: { userId: user.id, canDecide: canWriteProject(current, projectId) } };
   }
   return filtered;
 }
@@ -241,7 +243,9 @@ async function stillAuthorized(ctx: RpcContext, principal: Principal, before: Us
   const now = await currentUser(ctx, before);
   if (principal.session) { const row = await ctx.store.sessionByHash(principal.session.idHash); if (!row || row.revokedAt) throw new PolicyError('You were signed out.', 401, 'auth'); }
   if (principal.token) { const row = await ctx.store.tokenByHash(principal.token.tokenHash); if (!row || row.revokedAt) throw new PolicyError('This API token was revoked.', 401, 'auth'); }
-  if (now.role === before.role && (startVersion === undefined || startVersion === ctx.accessVersion?.())) return view;
+  // Grant changes from another server need not bump this process's access version.
+  if (name === 'project.team.brief') snapshot = await ctx.runtime!.snapshot(true);
+  else if (now.role === before.role && (startVersion === undefined || startVersion === ctx.accessVersion?.())) return view;
   const fresh = await viewFor(ctx, now);
   try { authorizeCommand(name, now.role); authorizeResource(fresh, name, cls, input, snapshot, Boolean(ctx.store.hostedTasks)); }
   catch { throw new PolicyError('Your access changed while this request was running.', 403, 'forbidden'); }

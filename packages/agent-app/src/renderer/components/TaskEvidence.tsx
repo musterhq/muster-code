@@ -53,7 +53,8 @@ function RunEvidence({detail,agents=[],onOpenAgent,onOpenRun,onCode,ownerAvatar}
     if(receipt)matches.add(receipt.runId);
     return {run,receipt};
   });
-  const evidence=[...rows,...detail.receipts.filter(entry=>!matches.has(entry.runId)).map(receipt=>({run:undefined,receipt}))];
+  const unlinked=detail.receipts.filter(entry=>!matches.has(entry.runId));
+  const evidence=[...rows,...unlinked.map(receipt=>({run:undefined,receipt}))];
   return <section className="task-evidence" aria-label="Task evidence">
     {file&&file.id===detail.task.id&&<ModalSheet open title={file.path} className="team-dialog ticket-diff" onClose={()=>show(undefined)}>
       <div className="ticket-diff-heading"><span>{detail.task.key} · Recorded changes</span>
@@ -61,7 +62,8 @@ function RunEvidence({detail,agents=[],onOpenAgent,onOpenRun,onCode,ownerAvatar}
       </div>
       {file.patch?<InlineDiff text={file.patch} path={file.path} maxHeight={560}/>:<p>No text changes in this file.</p>}
     </ModalSheet>}
-    <header><h3>Evidence</h3><small>{detail.runs.length?detail.runs.length+(detail.runs.length===1?' run':' runs'):detail.receipts.length+(detail.receipts.length===1?' receipt':' receipts')}</small></header>
+    <header><h3>Evidence</h3><small>{rows.length} {rows.length===1?'run':'runs'}
+      {unlinked.length>0&&` · ${unlinked.length} ${unlinked.length===1?'receipt':'receipts'}`}</small></header>
     {!evidence.length?<p className="task-evidence-empty">No runs recorded yet.</p>:<ul>{evidence.map(({run,receipt})=>{
       const id=run?.agentId??detail.task.assigneeId;
       const agent=agents.find(member=>member.id===id)??detail.mentionable.find(member=>member.id===id&&member.kind!=='user');

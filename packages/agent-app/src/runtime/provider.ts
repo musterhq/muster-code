@@ -127,9 +127,9 @@ export interface ProviderAdapter {
   info(): ProviderInfo[];
   hasActiveWork?(chatId:string):boolean;
   release?(chatId:string):Promise<void>;
-  /** Adds text to the chat's running turn. False when no turn is active (the caller queues instead);
-   *  `refused` when the turn exists but cannot take input (a review or compact turn). */
-  steer?(chatId: string, text: string): Promise<boolean | {refused: string}>;
+  /** Only mark a refusal retryable if the provider definitely did not accept the write.
+   * With requireConfirmation, throw on ambiguous delivery instead of assuming success. */
+  steer?(chatId: string, text: string, options?: {requireConfirmation: true; canSend?: () => boolean}): Promise<boolean | {refused: string; retryable?: boolean}>;
   /** Codex `thread/compact/start` on the chat's idle live session. Rejects when no session holds the thread. */
   compact?(chatId: string): Promise<void>;
   /** Resolves once asynchronous provider checks (CLI probes, /models requests) have settled, so a listing is current. */
@@ -755,7 +755,8 @@ export function createProviderAdapter(options: { hosted?: boolean; core?: CoreCl
       if(session.active || session.stop || busyWithBackground(session))throw new Error('Wait for this chat and its background agents before switching providers.');
       session.controller.abort();close(session);sessions.delete(id);
     },
-    async steer(id, text) {
+    async steer(id, text, options) {
+      const opening = {refused:'The provider is not ready for input yet.', retryable:true};
       // Adapter runs (Claude Code…) that accept mid-turn messages steer through their own channel.
       const adapterRun = adapterRuns.get(id);
       if (adapterRun) {
@@ -775,15 +776,23 @@ export function createProviderAdapter(options: { hosted?: boolean; core?: CoreCl
             signal.addEventListener('abort', done, {once:true});
           });
         }
-        if (disposed || signal.aborted || adapterRuns.get(id) !== adapterRun || !adapterRun.steer) return {refused: NO_MID_RUN_STEER};
+        if (disposed || signal.aborted || adapterRuns.get(id) !== adapterRun) return {refused: NO_MID_RUN_STEER};
+        if (!adapterRun.steer) return options?.requireConfirmation ? opening : {refused: NO_MID_RUN_STEER};
+        if (options?.canSend && !options.canSend()) return false;
         return adapterRun.steer(text);
       }
       const session = sessions.get(id);
+      if (!session && options?.requireConfirmation && !disposed) return opening;
       if (disposed || !session || session.stop || session.controller.signal.aborted || !core) return false;
+      // The active-turn fallback may try multiple writers and swallow transport errors.
+      // A tracked delivery needs an acknowledgment from this exact turn.
+      const confirm = options?.requireConfirmation;
       // #839: between Muster's runs the app-server may run a parent turn of its own (a sub-agent reporting back, a native
       // queued or goal turn). The chat shows it as running, and it takes a steer like Muster's own turn.
       const turnId = session.active ? session.turnId : session.idleTurnId;
+      if (confirm && !session.active) return opening;
       if (!session.active && !turnId) return false;
+      if (confirm && (!session.threadId || !turnId)) return opening;
       // Codex `turn/steer` always names the turn it expects, so a steer never lands in a newer turn.
       let failure: unknown;
       if (session.threadId && turnId) {
@@ -792,6 +801,12 @@ export function createProviderAdapter(options: { hosted?: boolean; core?: CoreCl
           return true;
         } catch (error) {
           const verdict = steerFailure(error);
+          if (confirm) {
+            if (typeof verdict === 'object') return verdict;
+            if (error instanceof Error && /^(?:No live app-server owner for conversation |no active turn to steer\.?$)/i.test(error.message)) return opening;
+            if (error instanceof Error && /^expected active turn id /i.test(error.message)) return steerRefusal(error);
+            throw error;
+          }
           // Possibly accepted already: never resend it, and never let the caller queue it as well.
           if (verdict === 'uncertain') return true;
           if (verdict !== 'retry') return verdict;

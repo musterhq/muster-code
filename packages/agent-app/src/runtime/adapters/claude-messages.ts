@@ -204,6 +204,7 @@ export function claudeMessagesAdapter(options: Options): RunnableAdapter {
     const add = (message: ClaudeMessage) => { live.push(message); saved.push(message); };
     try {
       for (let round = 0; ; round++) {
+        if (round >= MAX_TOOL_ROUNDS || calls >= MAX_CALLS_PER_TURN || Date.now() > deadline) lane.open = false;
         if (!response.body) throw new Error(`${label} returned an empty stream.`);
         let streamed = false;
         const onText = (delta: string) => { streamed = true; answer += delta; input.onDelta(delta); };
@@ -221,8 +222,7 @@ export function claudeMessagesAdapter(options: Options): RunnableAdapter {
         if (reply.blocks.length) add({role: 'assistant', content: reply.blocks});
         if (input.signal.aborted) break;
         const uses = reply.blocks.filter(block => block.type === 'tool_use');
-        const steered = lane.steers.splice(0);
-        if (!uses.length && !steered.length) break;
+        if (!uses.length && !lane.steers.length) break;
         if (round >= MAX_TOOL_ROUNDS || calls >= MAX_CALLS_PER_TURN || Date.now() > deadline) { const note = '\n\n(Stopped: this turn reached its limit on tool calls or time.)'; answer += note; input.onDelta(note); break; }
         const results: Block[] = [];
         for (const [position, use] of uses.entries()) {
@@ -234,7 +234,13 @@ export function claudeMessagesAdapter(options: Options): RunnableAdapter {
           results.push({type: 'tool_result', tool_use_id: use.id, content, ...(result.ok ? {} : {is_error: true})});
         }
         // A message sent while this turn runs goes in after the tool results, in the same user turn.
-        for (const text of steered) results.push({type: 'text', text});
+        // Drain after tool execution so a change during a tool reaches the very next request.
+        // The saved blocks still include earlier drafts and their signatures.
+        if (lane.steers.length) {
+          for (const text of lane.steers.splice(0)) results.push({type: 'text', text});
+          answer = '';
+          input.onEvent('muster/steerBoundary', {threadId, turnId});
+        }
         add({role: 'user', content: results});
         if (input.signal.aborted) break;
         response = await send();

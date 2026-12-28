@@ -22,7 +22,9 @@ const pause = (ms: number) => new Promise(r => setTimeout(r, ms));
 // Spec: MUS-SPEC-13-1287A (docs/spec/clauses/13-muster-server.md#mus-spec-13-1287a)
 test('Simulated load smoke: workers, reviewers and phones on the real server and PostgreSQL finish every ticket, with the caps, chains and cost report intact', { timeout: 300_000 }, async t => {
   if (skip(t)) return;
-  const sim = new Sim({ workers: 24, projects: 4, phones: 12, reviewers: 4, workMs: [40, 150], crashRate: 0, ledgerTurns: true, log: verbose });
+  // Keep both first-pass approvals and rework in every run, regardless of which worker finishes first.
+  const sendBackWorkers = new Set([0, 5, 10, 15, 20]);
+  const sim = new Sim({ sendBackWorkers, workers: 24, projects: 4, phones: 12, reviewers: 4, workMs: [40, 150], crashRate: 0, ledgerTurns: true, log: verbose });
   t.after(() => sim.close());
   await sim.setup(); await sim.seedPeople(); await sim.seedLedger(); await sim.connectPhones();
   sim.startActors(); await sim.addTasks(24); sim.releaseWorkers();
@@ -33,7 +35,8 @@ test('Simulated load smoke: workers, reviewers and phones on the real server and
   assert.match(renderReport(report), /^# SIMULATED/);
   assert.deepEqual(failed(report), []);
   assert.equal(report.lifecycle.accepted, 24);
-  assert.ok(report.lifecycle.sentBack >= 1, 'at least one ticket was sent back and redone, so rejected spend exists');
+  assert.equal(report.lifecycle.sentBack, sendBackWorkers.size, 'each selected ticket was sent back and redone once');
+  assert.equal((report.cost as { sentBackRounds: number }).sentBackRounds, sendBackWorkers.size);
   assert.ok((report.cost as { rejectedUsd: number }).rejectedUsd > 0);
   assert.ok(report.phones.delivery.decision && report.phones.delivery.decision.delivered > 0, 'phones heard decisions');
 });

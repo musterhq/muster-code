@@ -1,0 +1,49 @@
+.local-preview {
+  --bg-sunken: var(--soft);
+  --text: var(--fg);
+  --text-dim: var(--dim);
+  --text-faint: var(--dim);
+  --fs-11: .733333rem;
+  --fs-13: .866667rem;
+  --radius-4: 4px;
+  --radius-8: 8px;
+  --shadow-ink: #000;
+  background: var(--bg);
+  font-size: var(--fs-13);
+}
+.local-preview .document-top {
+  padding: 7px 10px 7px 16px;
+  min-height: 48px;
+  gap: 8px;
+}
+.local-preview .document-top h2 { font-size: var(--fs-13); letter-spacing: 0; font-weight: 550; }
+.local-preview button { padding: 6px; border-radius: 8px; }
+.local-preview button svg.lucide { width: 16px; height: 16px; }
+.local-preview .file-view-switch { justify-content: flex-end; padding: 4px 10px; }
+.local-preview .pdf-nav { position: static; margin: 0; padding: 6px 12px; flex-wrap: wrap; }
+.local-preview .local-scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.local-preview .print-scroll { max-height: none; background: var(--soft); padding: 12px; }
+.local-preview .print-scroll canvas { display: block; width: 100%; background: white; box-shadow: 0 1px 5px #0002; }
+.local-preview .print-scroll[data-zoom='150'] canvas { width: 150%; }
+.local-preview .print-scroll[data-zoom='200'] canvas { width: 200%; }
+.local-preview .print-scroll[data-zoom='250'] canvas { width: 250%; }
+.local-preview .local-error, .local-preview > p { margin: 18px; font-size: inherit; }
+.local-preview .local-note { padding: 9px 16px; color: var(--dim); border-bottom: 1px solid var(--hairline); }
+.local-preview .local-text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; padding: 16px; line-height: 1.6; }
+.local-preview .enterprise-reply { padding: 8px 14px; }
+.local-preview .local-paper { padding: 16px; background: var(--soft); }
+.local-preview .document-page { margin: 0 auto; font-size: 1rem; }
+.local-preview .document-page[data-deck='true'] { aspect-ratio: 16/9; }
+.local-preview .document-page p { color: inherit; white-space: pre-wrap; font-size: inherit; }
+.local-preview .document-page h3 { margin: .65em 0; font-size: 1.3em; }
+.local-preview .document-page img { display: block; max-width: 100%; margin-block: .75em; }
+.local-preview .local-table { overflow: auto; margin-block: 12px; }
+.local-preview table { border-collapse: separate; border-spacing: 0; min-width: 100%; font-variant-numeric: tabular-nums; }
+.local-preview :is(th,td) { padding: 7px 10px; border: solid var(--line); border-width: 0 1px 1px 0; }
+.local-preview .local-grid td { min-width: 105px; max-width: 340px; overflow-wrap: anywhere; white-space: pre-wrap; }
+.local-preview th { position: sticky; background: var(--soft); color: var(--dim); font-size: 12px; font-weight: 500; }
+.local-preview thead th { top: 0; z-index: 1; }
+.local-preview tbody th { left: 0; }
+.local-preview .local-tabs { display: flex; gap: 4px; overflow-x: auto; padding: 6px; border-top: 1px solid var(--line); }
+.local-preview .local-tabs button { padding-inline: 12px; white-space: nowrap; }
+.local-preview .local-tabs button[aria-pressed='true'] { background: var(--bg-active); }

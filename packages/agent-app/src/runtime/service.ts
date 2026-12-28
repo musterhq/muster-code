@@ -134,7 +134,7 @@ function detail(value: unknown): string {
   if (typeof value === 'string') return value.slice(0, 65536);
   try { return JSON.stringify(value ?? {}).slice(0, 65536); } catch { return 'Details unavailable'; }
 }
-interface ActiveRun { cwd: string; stopped: boolean; /** #147 phase 2: the run's CLI works on its folder's SSH host. */ remote?: RemoteAgentRun; prompt?: string; promise?: Promise<void>; retry: AbortController; seal?(): void; /** #448: the run ended on a provider usage limit. */ limit?: {text: string; retryAfterMs?: number; notDispatched: boolean; prompt: string; attachmentIds: string[]}; /** #449: Muster quit under this run (not a user Stop); `shutdown` when it continues after the next start. */ quit?: boolean; shutdown?: boolean }
+interface ActiveRun { /** Present only while one provider attempt owns input. */ providerAttempt?: symbol; cwd: string; stopped: boolean; /** #147 phase 2: the run's CLI works on its folder's SSH host. */ remote?: RemoteAgentRun; prompt?: string; promise?: Promise<void>; retry: AbortController; seal?(): void; /** #448: the run ended on a provider usage limit. */ limit?: {text: string; retryAfterMs?: number; notDispatched: boolean; prompt: string; attachmentIds: string[]}; /** #449: Muster quit under this run (not a user Stop); `shutdown` when it continues after the next start. */ quit?: boolean; shutdown?: boolean }
 /** `unattendedMinutes`: raised by a run nobody is attending; its deadline is fixed (no mute extension) and expiry cancels the run. */
 interface PendingApproval { chatId: string; createdAt: string; expiresAt: number; resolve(decision: ApprovalDecision): void; timer: ReturnType<typeof setTimeout>; unattendedMinutes?: number }
 /** `null` answers mean the question was dismissed, expired or interrupted: the provider gets a cancel, never empty answers. */
@@ -1082,6 +1082,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
           if(run.stopped)return Promise.resolve(stoppedBeforeDispatch);
           const directive=domainHooks.projectDelivery(chat,accepted.runId);
           const attemptPrompt=continuationPrompt ?? contextualPrompt;
+          run.providerAttempt = Symbol();
           return provider.run({ chat: {...(continuationPrompt ? store.chat(chatId)! : chat),providerTurnId:undefined,recovery:undefined}, cwd, ...(run.remote ? {remote: run.remote.run} : {}), prompt: directive ? attemptPrompt+'\n\n'+directive : attemptPrompt,
           contextWindow, ...(givenServices ? {connectedServices: givenServices} : {}),
           ...(images.length ? {images} : {}), ...(effort ?? runOptions.reasoningEffort ? {reasoningEffort: effort ?? runOptions.reasoningEffort} : {}), ...(fastChoice(chatId) ? {fast: true} : {}), onFastDecision: decision => noteFastDecision(chatId, decision), ...(requestsConnectors(prompt) || pluginReloads.wantsConnectors(chatId) ? {connectorsRequested: true, connectorNames: [...requestedConnectorNames(prompt), ...pluginReloads.connectorNames(chatId)]} : {}),
@@ -1116,6 +1117,13 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
           onTurnAccepted: identity => persistIdentity(identity.threadId,identity.turnId,identity.driver),
           onEvent(method, params) {
             if (disposed) return;
+            if(method==='muster/steerBoundary'){
+              if(runs.get(chatId)===run){
+                seal();
+                assistantText=''; lastAssistantText=''; producedAssistant=false; lastWasTool=false;
+              }
+              return;
+            }
             const telemetry = isForeignThreadEvent(params, store.chat(chatId)?.providerThreadId) ? null : applyProviderEvent(store.contextTelemetry(chatId), method, params, undefined, runModel);
             if (telemetry) { store.setContextTelemetry(chatId, telemetry); emit({ type: 'contextTelemetry', chatId, telemetry }); }
             domainHooks.providerEvent({ chat, method, params });
@@ -1380,7 +1388,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
             // Never let the provider remember a stop-the-user's-process approval for the rest of the session.
             return {decision: (threat || taint) && decision === 'acceptForSession' ? 'accept' : decision};
           },
-        });
+        }).finally(() => { run.providerAttempt = undefined; });
         };
         const retried = await withAdmissionRetry(attempt, {signal: run.retry.signal, onWait(wait) {
           if (disposed) return;
@@ -1837,13 +1845,27 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
   async function steerNow(chat: Chat, message: string, requestId: string, chips: {skillIds?: string[]; pluginIds?: string[]; effort?: ReasoningEffort}): Promise<{steered: boolean; reason?: string}> {
     const chatId = chat.id, run = runs.get(chatId);
     if (!run || run.stopped || !provider.steer) return {steered:false};
+    const brief = !!chat.projectId && /^brief-[a-f0-9-]{36}$/.test(requestId);
+    const attempt = run.providerAttempt;
+    const current = () => !disposed && !closing && !run.stopped && runs.get(chatId) === run
+      && !!attempt && run.providerAttempt === attempt && !!domainHooks.projectSteerCurrent(chat, message);
     const instructions = await chipInstructions(chat, chips, message);
     if (disposed || closing || run.stopped || runs.get(chatId) !== run) return {steered:false};
     const sent = instructions ? `${instructions}\n\nCurrent user request:\n${message}` : message;
     // #839: a turn the app-server started itself echoes the steer back as its user message; the row below is the one copy.
-    const withdraw = nativeTurns.steering(chatId, sent);
-    const outcome = await provider.steer(chatId, sent);
-    if (outcome !== true) { withdraw(); return typeof outcome === 'object' ? {steered:false, reason:outcome.refused} : {steered:false}; }
+    for (let retries = 0; ; retries++) {
+      // A continuation includes the latest brief itself. Never steer a closed or replacement attempt.
+      if (brief && !current()) return {steered:false};
+      const withdraw = nativeTurns.steering(chatId, sent);
+      const outcome = await provider.steer(chatId, sent, brief ? {requireConfirmation:true, canSend:current} : undefined);
+      if (outcome === true) break;
+      withdraw();
+      if (!outcome) return {steered:false};
+      if (!brief || !outcome.retryable || retries >= 2 || !current()
+          || !await waitForRetry(retries === 0 ? 150 : 450, run.retry.signal)) {
+        return {steered:false, reason:outcome.refused};
+      }
+    }
     // Effort cannot change inside a live turn; it applies from the next one.
     if (chips.effort) efforts.set(chatId, chips.effort);
     if (steered.size >= 256) steered.delete(steered.keys().next().value!);

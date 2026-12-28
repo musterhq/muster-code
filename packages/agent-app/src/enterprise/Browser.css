@@ -1,151 +1,85 @@
-.thread:has(.managed-browser) {
-  padding: 0;
-  overflow: hidden;
-  animation: none;
+/* Use the desktop resource tabs and browser toolbar with the managed theme. */
+.managed-browser, .managed-profile-menu {
+  --text: var(--fg);
+  --text-dim: var(--dim);
+  --text-faint: var(--dim);
+  --focus-ring: var(--accent);
+  --danger: light-dark(#a23326,#fc6b83);
+  --bg-sunken: var(--bg);
+  --font-caption: .8rem;
+  --fs-10: .66667rem;
+  --fs-11: .73333rem;
+  --fs-12: .8rem;
+  --fs-13: .86667rem;
+  --fs-16: 1.06667rem;
+  --radius-4: 4px;
+  --radius-6: 6px;
+  --radius-8: 8px;
+  --radius-full: 999px;
 }
-.shell:has(.managed-browser) {
-  animation: none;
-}
-.managed-browser {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-height: 0;
-  min-width: 0;
-}
-.web-tabs,
-.web-tab-list,
-.web-tab,
-.web-tools,
-.web-address,
-.web-sites button {
+.shell:has(.managed-browser) { animation: none; }
+.managed-browser { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
+.managed-browser .browser-tab { flex: 1; }
+.managed-browser .workspace-head {
   display: flex;
   align-items: center;
   min-width: 0;
+  padding-inline: 8px;
+  border-bottom: 1px solid var(--hairline);
 }
-.web-tabs {
-  gap: 6px;
-  background: var(--soft);
-  padding: 6px 8px 0;
+.work-web:has(.managed-browser) { position: relative; }
+.work-web:has(.managed-browser) > .work-tools {
+  position: absolute;
+  top: 0;
+  right: 0;
+  padding: 0 7px;
+  min-height: 38px;
+  border: 0;
+  gap: 2px;
+  z-index: 1;
 }
-.web-tab-list {
-  gap: 4px;
-  overflow-x: auto;
-}
-.web-tab {
-  background: transparent;
-  max-width: 205px;
-  min-width: 112px;
-  border-radius: 11px 11px 0 0;
-  padding-right: 4px;
-  color: var(--dim);
-}
-.web-tab[data-active='true'] {
-  background: var(--bg);
-  color: var(--fg);
-}
-.managed-browser button {
-  padding: 8px;
-  font-size: 13px;
-}
-.managed-browser svg.lucide {
-  width: 16px;
-  height: 16px;
-}
-.web-tab button:first-child {
-  justify-content: flex-start;
-  flex: 1;
-  min-width: 0;
-}
-.web-tab button + button {
-  padding: 4px;
-}
-.web-tab span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.web-tabs button:hover {
-  background: var(--line);
-}
-.web-tools {
-  padding: 8px;
-  gap: 3px;
-  border-bottom: 1px solid var(--line);
-}
-.web-address {
-  flex: 1;
-  background: var(--soft);
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  margin-inline: 4px;
-  padding-right: 4px;
-}
-.web-address:focus-within {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--wash);
-}
-.web-address input {
-  padding: 8px 11px;
-  font-size: 14px;
+.work-web:has(.managed-browser) > .work-tools span { display: none; }
+.work-web:has(.managed-browser) > .work-tools button { padding: 5px; font-size: 12px; }
+.work-web:has(.managed-browser) > .work-tools svg.lucide { width: 15px; height: 15px; }
+.work-tools + .managed-browser .workspace-head { padding-right: 70px; }
+.work-tools:has(button:nth-of-type(3)) + .managed-browser .workspace-head { padding-right: 184px; }
+.managed-browser .workspace-head button:not(.workspace-tab-label),
+.managed-browser .browser-icon:not(.browser-menu-button) { padding: 0; }
+.managed-browser .workspace-tab-label:hover { background: transparent; }
+.managed-browser .workspace-tab-close { border-radius: 5px; }
+.managed-browser .workspace-tab-close:hover { background: var(--bg-active); }
+.managed-browser svg.lucide, .managed-profile-menu svg.lucide { width: revert; height: revert; }
+.managed-browser svg.workspace-tab-icon { width: 13px; height: 13px; }
+.managed-browser .browser-menu-button { font-size: var(--fs-12); }
+.managed-browser .browser-address-form input:focus-visible { outline: none; }
+.managed-browser .browser-start { overflow-y: auto; justify-content: safe center; }
+.managed-browser .browser-start > span { max-width: 340px; }
+.managed-browser .browser-actions { justify-content: center; }
+.managed-browser .browser-start .browser-actions button { display: flex; padding: 5px 9px; font-size: var(--fs-12); overflow-wrap: anywhere; text-align: start; }
+.managed-browser .browser-profile span:first-of-type { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.managed-browser .browser-profile span:last-child { flex: none; }
+.managed-menu-layer { z-index: 50; }
+.managed-profile-menu {
+  background: var(--bg-raised);
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+  padding: 5px;
+  box-shadow: 0 6px 24px #0002;
   outline: none;
-  border: none;
-  min-width: 0;
-}
-.web-address button:hover {
-  background: var(--line);
-}
-.web-notice {
-  padding: 9px 16px;
-  background: var(--wash);
-  color: var(--accent);
-}
-.web-viewport {
-  flex: 1;
-  min-height: 0;
-  display: grid;
-  overflow: auto;
-  align-items: center;
-  justify-items: center;
-}
-.web-sites {
-  width: min(100%, 430px);
-  padding: 24px;
-}
-.web-sites > svg.lucide {
-  width: 30px;
-  height: 30px;
-  color: var(--accent);
-  margin-bottom: 12px;
-}
-.web-sites p {
-  font-size: 14px;
-  margin: 6px 0 20px;
-}
-.web-sites button {
-  width: 100%;
-  padding: 12px;
-  justify-content: flex-start;
-  gap: 12px;
-  margin-top: 8px;
-  border: 1px solid var(--line);
-  text-align: left;
   overflow-wrap: anywhere;
 }
-.web-sites button svg:last-child {
-  margin-left: auto;
-  color: var(--dim);
+.managed-profile-menu [role=menuitem] {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  cursor: default;
 }
-@container (max-width:480px) {
-  .web-tools {
-    padding: 6px;
-    gap: 0;
-  }
-  .web-tools button {
-    padding: 7px;
-  }
-  .web-address input {
-    font-size: 13px;
-    padding: 8px;
-  }
-}
+.managed-profile-menu [data-highlighted] { background: var(--bg-active); }
+.managed-find { flex-wrap: wrap; }
+.managed-find form { flex: 1 1 170px; min-width: 0; display: flex; align-items: center; gap: 4px; }
+.managed-find input { flex: 1; min-width: 0; padding: 5px; font-size: var(--fs-12); }
+.managed-find input:focus-visible { outline: 1px solid var(--accent); outline-offset: 0; border-radius: 6px; }
+.managed-review { flex-wrap: wrap; justify-content: space-between; }
+.managed-review span { flex: 1 1 160px; }

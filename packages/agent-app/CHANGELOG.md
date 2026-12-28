@@ -5,6 +5,23 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+## 0.3.23
+
+- Find approved apps in Skills & plugins. Start sign-in there and see when the connection is confirmed.
+- Open assigned implementation tasks in the same board and list used in personal projects. Inspect a ticket, ask the team and follow the handoff.
+- Set up a private scheduled agent when your organisation allows it. Pause, resume and review its checks without leaving the workspace.
+
+- Right-click an Enterprise chat, tap its menu or press Shift+F10. Rename and archive your own chats across devices, and manage local pins, unread flags and snoozes. (#1162)
+
+- Personal and Enterprise can open a local frontend build through View. The ordinary app stays available. Enterprise requires a System Manager to approve the exact version.
+- Keep shared discussions inside Projects. Choose fonts and personal widgets on your device. Administrators can set work labels and publish team widgets. (#1162)
+
+- Enterprise opens an available agent chat and shows your work account, workspace, model and access level. Search chats, pin a conversation and open the original private chat from an Inbox reply. Team chat identifies its audience. (#1162)
+- Preview attachments in the right pane and review supported work skills before sending. Browser use and macOS computer use are separate workspace permissions. Native actions require local confirmation. (#1162)
+- Failed messages keep their drafts. Daily model usage appears in the access menu and a warning appears at 80% of the allowance. (#1162)
+
+- Update team requests from paired phones and authorized server conversations. Add optional reply checks, see missed changes and keep superseded replies out of the final result. Retry only when the provider confirms it did not take the update. (#1156)
+
 - Change a project brief from the original request in desktop team chat. Check which assignments received it, retry misses and compare older work with the current instructions before verifying it. (#1154)
 
 - Answer a question directly while the agent works. If live delivery fails, the answer stays editable on its card without entering the queue. Background work finishing no longer cuts off follow-ups during the next phase. (#1152)

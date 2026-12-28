@@ -10,6 +10,7 @@ import ApplicationServices
 import CoreGraphics
 import Foundation
 import ScreenCaptureKit
+import Security
 
 struct Failure: Error { let message: String; init(_ message: String) { self.message = message } }
 
@@ -809,7 +810,172 @@ func occurrences(of phrase: String, in value: String, prefix: String, suffix: St
   return found
 }
 
+// MARK: - Managed work window
+// This helper instance has no route to the personal command dispatcher. The
+// main process sends an opaque ID from a single start, never a path or PID.
+let workOnly = ProcessInfo.processInfo.environment["MUSTER_WORK_COMPUTER"] == "1"
+let workBundles: [String: String] = [
+  "com.apple.TextEdit": "/System/Applications/TextEdit.app",
+  "com.apple.Notes": "/System/Applications/Notes.app",
+  "com.apple.Preview": "/System/Applications/Preview.app",
+  "com.apple.iCal": "/System/Applications/Calendar.app",
+  "com.apple.mail": "/System/Applications/Mail.app",
+  "com.apple.reminders": "/System/Applications/Reminders.app",
+  "com.apple.AddressBook": "/System/Applications/Contacts.app",
+  "com.apple.iWork.Pages": "/Applications/Pages.app",
+  "com.apple.iWork.Numbers": "/Applications/Numbers.app",
+  "com.apple.iWork.Keynote": "/Applications/Keynote.app",
+  "com.microsoft.Word": "/Applications/Microsoft Word.app",
+  "com.microsoft.Excel": "/Applications/Microsoft Excel.app",
+  "com.microsoft.Powerpoint": "/Applications/Microsoft PowerPoint.app",
+  "com.microsoft.Outlook": "/Applications/Microsoft Outlook.app"
+]
+// Bind a standard install to a signed, running process. A matching name or
+// a copied bundle identifier is not evidence of the application's identity.
+func workSigned(_ pid: pid_t, bundle: String) -> Bool {
+  var guest: SecCode?, requirement: SecRequirement?
+  let attrs = [kSecGuestAttributePid as String: NSNumber(value: pid)] as CFDictionary
+  let rule = "anchor apple generic and identifier \"\(bundle)\""
+  guard SecCodeCopyGuestWithAttributes(nil, attrs, [], &guest) == errSecSuccess, let code = guest,
+        SecRequirementCreateWithString(rule as CFString, [], &requirement) == errSecSuccess,
+        let check = requirement else { return false }
+  return SecCodeCheckValidity(code, [], check) == errSecSuccess
+}
+struct WorkTarget {
+  let app: NSRunningApplication
+  let launched: Date
+  let bundle: String
+  let name: String
+  var pid: pid_t { app.processIdentifier }
+  func valid() -> Bool {
+    guard !app.isTerminated, !app.isHidden, app.activationPolicy == .regular,
+      let current = NSRunningApplication(processIdentifier: pid), current == app,
+      current.launchDate == launched, current.bundleIdentifier == bundle,
+      let path = workBundles[bundle], current.bundleURL?.resolvingSymlinksInPath().path == path,
+      let executable = current.executableURL?.resolvingSymlinksInPath().path,
+      executable.hasPrefix(path + "/Contents/MacOS/"), getuid() != 0, geteuid() == getuid() else { return false }
+    var proc = kinfo_proc()
+    var length = MemoryLayout<kinfo_proc>.stride
+    var keys: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]
+    guard sysctl(&keys, 4, &proc, &length, nil, 0) == 0, length == MemoryLayout<kinfo_proc>.stride else { return false }
+    return proc.kp_eproc.e_ucred.cr_uid == geteuid() && proc.kp_eproc.e_pcred.p_ruid == getuid() &&
+      proc.kp_eproc.e_pcred.p_svuid == getuid() && workSigned(pid, bundle: bundle)
+  }
+  func row(_ id: String) -> [String:Any] {
+    ["id": id, "name": name, "bundleId": bundle, "owner": true, "pid": Int(pid)]
+  }
+}
+func owned(_ element: AXUIElement, by target: WorkTarget) -> Bool {
+  var pid: pid_t = 0
+  return AXUIElementGetPid(element, &pid) == .success && pid == target.pid
+}
+func workWindow(_ target: WorkTarget) throws -> AXUIElement {
+  guard target.valid(), AXIsProcessTrusted(), !screenLocked() else { throw Failure("Work app unavailable.") }
+  let root = AXUIElementCreateApplication(target.pid)
+  AXUIElementSetMessagingTimeout(root, 1.0)
+  guard let window = axElement(attr(root, kAXFocusedWindowAttribute)) ?? axElement(attr(root, kAXMainWindowAttribute)),
+    owned(window, by: target), str(window, kAXRoleAttribute) == "AXWindow",
+    bool(window, kAXMinimizedAttribute) != true, bool(window, kAXModalAttribute) != true,
+    let rect = frame(window), !rect.isEmpty,
+    let (_, number) = targetWindow(AppRef(app:target.app), window), number != 0
+    else { throw Failure("Open a document in the selected app.") }
+  return window
+}
+struct WorkControl {
+  let element: AXUIElement
+  let role, title: String
+  let value: String?
+}
+var workTargets: [String:WorkTarget] = [:]
+var workSelected: String?
+var workFront: AXUIElement?
+var workControls: [Int:WorkControl] = [:]
+let workButtons: Set<String> = ["AXButton","AXCheckBox","AXRadioButton"]
+let workFields: Set<String> = ["AXTextField","AXTextArea"]
+
+func workCommand(_ cmd: String, _ args: [String:Any]) throws -> Any {
+  guard !screenLocked() else { throw Failure("Screen locked.") }
+  if cmd == "work_list" {
+    guard workTargets.isEmpty, workSelected == nil else { throw Failure("Start again.") }
+    var apps: [[String:Any]] = []
+    for app in runningApps() {
+      guard let bundle = app.bundleIdentifier, workBundles[bundle] != nil, let launch = app.launchDate,
+        let name = app.localizedName, !name.isEmpty else { continue }
+      let target = WorkTarget(app: app, launched: launch, bundle: bundle, name: name)
+      guard target.valid() else { continue }
+      let id = UUID().uuidString
+      workTargets[id] = target
+      apps.append(target.row(id))
+    }
+    return ["apps": apps]
+  }
+  guard let id = args["id"] as? String, let target = workTargets[id] else { throw Failure("Unknown app.") }
+  if cmd == "work_state" {
+    guard workSelected == nil else { throw Failure("Start again for another read.") }
+    workSelected = id
+    workTargets = [id:target]
+    let window = try workWindow(target)
+    workFront = window
+    var seen = Set<AXUIElement>(), lines: [String] = [], controls: [[String:Any]] = []
+    var remaining = 3000
+    let deadline = Date().addingTimeInterval(5)
+    func visit(_ node: AXUIElement, _ depth: Int) {
+      guard depth < 32, seen.count < 800, remaining > 16, Date() < deadline,
+        seen.insert(node).inserted, owned(node, by: target), !secure(node),
+        let role = str(node, kAXRoleAttribute), role != "AXMenuBar", role != "AXSheet",
+        bool(node, "AXHidden") != true else { return }
+      let title = label(node)
+      let value = str(node, kAXValueAttribute)
+      let number = lines.count + 1
+      let short = role.hasPrefix("AX") ? String(role.dropFirst(2)) : role
+      if !title.isEmpty || value?.isEmpty == false || workFields.contains(role) {
+        var line = "[\(number)] \(short)"
+        if !title.isEmpty { line += " \"\(title)\"" }
+        if let value, !value.isEmpty, value != title { line += " value=\"\(clip(value, 400))\"" }
+        if line.utf16.count < remaining {
+          lines.append(line)
+          remaining -= line.utf16.count + 1
+          if (workButtons.contains(role) || workFields.contains(role)), bool(node,kAXEnabledAttribute) == true,
+             (value?.utf16.count ?? 0) <= 400,
+             axElement(attr(node,kAXWindowAttribute)) == window {
+            controls.append(["element":number,"role":short])
+            workControls[number] = WorkControl(element:node,role:role,title:title,value:value)
+          }
+        }
+      }
+      for child in children(node) {
+        if seen.count >= 800 || remaining <= 16 || Date() >= deadline { break }
+        visit(child,depth+1)
+      }
+    }
+    visit(window,0)
+    guard try workWindow(target) == window else { throw Failure("Window changed.") }
+    return ["app":target.row(id), "state":1, "lines":lines, "controls":controls] as [String:Any]
+  }
+  guard (cmd == "work_press" || cmd == "work_set"), id == workSelected,
+    int(args["state"]) == 1, let index = int(args["element"]), let control = workControls[index],
+    let window = workFront else { throw Failure("No approved control.") }
+  workControls.removeAll()
+  let node = control.element
+  guard try workWindow(target) == window, owned(node, by:target), !secure(node),
+    str(node,kAXRoleAttribute) == control.role, axElement(attr(node,kAXWindowAttribute)) == window,
+    bool(node,kAXEnabledAttribute) == true, bool(node,"AXHidden") != true,
+    label(node) == control.title, str(node,kAXValueAttribute) == control.value else { throw Failure("Control changed.") }
+  if cmd == "work_press" {
+    guard workButtons.contains(control.role), actions(node).contains(kAXPressAction as String),
+      target.valid(), !screenLocked(), AXUIElementPerformAction(node,kAXPressAction as CFString) == .success
+      else { throw Failure("Control refused the press.") }
+  } else {
+    guard workFields.contains(control.role), let value = args["value"] as? String, !value.isEmpty,
+      value.utf16.count <= 500, value.rangeOfCharacter(from:.controlCharacters) == nil,
+      target.valid(), !screenLocked(), AXUIElementSetAttributeValue(node,kAXValueAttribute as CFString,value as CFString) == .success
+      else { throw Failure("Control refused the text.") }
+  }
+  return ["done":true]
+}
+
 func handle(_ cmd: String, _ args: [String: Any]) throws -> Any {
+  if workOnly { return try workCommand(cmd, args) }
   switch cmd {
   case "permissions":
     return ["accessibility": AXIsProcessTrusted(), "screenRecording": CGPreflightScreenCaptureAccess(), "locked": screenLocked()]

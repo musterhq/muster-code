@@ -125,7 +125,7 @@ await check('A hosted ticket opened in the desktop app offers the way to where i
 await check('A task on this computer keeps its runs, its votes and a decision without a revision',async()=>{
   await show(detail({task:{hosted:false},comments:[turn({findings:undefined,files:undefined,body:'Done.'})]}));
   assert.ok([...document.querySelectorAll('[role="tab"]')].some(t=>/^Runs/.test(t.textContent!)));
-  assert.match(document.querySelector('.task-evidence')!.textContent!,/0 runs/);
+  assert.equal(document.querySelector('.task-evidence header small')!.textContent, '0 runs · 1 receipt');
   assert.equal(card().getAttribute('aria-label'),'Review 1 of 1');
   await press(button('Approve',card()));
   assert.deepEqual(sent.at(-1)!.input,{projectId:'p1',id:'t1',decision:'approve'});

@@ -88,9 +88,11 @@ function ReportText({ body }: { body: string }) {
   })}</>;
 }
 
-export function WorkspaceRoom({ workspace, board, openTask, openThread, focusedTask }: {
+export function WorkspaceRoom({ workspace, board, openTask, openThread, focusedTask, labels, discussion }: {
+  labels?: Record<string,string>;
+  discussion?: ReactNode;
   workspace: string;
-  board: ReactNode;
+  board: ReactNode | ((discuss?: (id:string)=>void)=>ReactNode);
   openTask: (task: string) => void;
   openThread?: (conversation: string) => void;
   focusedTask?: string;
@@ -319,9 +321,10 @@ export function WorkspaceRoom({ workspace, board, openTask, openThread, focusedT
   const handoffs = roomHandoffs(events);
   return <section className="workspace-room" aria-label="Workspace">
     <div className="room-tabs" role="tablist">
-      {views.map((name) => <button key={name} role="tab" aria-selected={view === name} onClick={() => setView(name)}>{name}</button>)}
+      {views.map((name) => <button key={name} role="tab" aria-selected={view === name} onClick={() => setView(name)}>{name==='Team' ? labels?.team||name : name==='Board' ? labels?.board||name : name}</button>)}
+      {discussion}
     </div>
-    {view === 'Board' && board}
+    {view === 'Board' && (typeof board==='function' ? board(canAssign ? id=>{setPick(id);setFocus(id);openTask(id);setView('Conversation');} : undefined) : board)}
     {view === 'Conversation' && <div className="room-panel">
       {notice ?? <>{composer}{!events.length && !tasks.length ? <p className="room-empty">No work messages yet.</p> : <>
         {tasks.length > 0 && <ul className="room-tasks" aria-label="Tasks">

@@ -109,6 +109,9 @@ async function turnBody(input: AdapterRunInput, memory: ConversationMemory, labe
   let mark = 0;
   const takeSteers = (): boolean => {
     if (!steers.length) return false;
+    // The first response may arrive entirely after input was accepted. Seal it at
+    // consumption so that ticket evidence only includes the revised generation.
+    input.onEvent('muster/steerBoundary',{threadId,turnId});
     const segment = answer.slice(mark); mark = answer.length;
     if (segment.trim() || toolTrace.length) injected.push({role: 'assistant', content: withResults(segment)});
     toolTrace.length = 0;
@@ -183,7 +186,9 @@ async function turnBody(input: AdapterRunInput, memory: ConversationMemory, labe
   // Muster trims this history (80 messages / 400k chars): say how many user turns survive, so static context
   // carried by a trimmed-out turn is sent again (service.ts → ContextLedger).
   input.onEvent(HISTORY_WINDOW_EVENT, {threadId, turnId, retainedUserTurns: retained.retainedUserTurns - history.filter(message => message.role === 'user' && message.content.startsWith(HISTORY_SUMMARY)).length, trimmed: retained.trimmed || history.length < originalHistoryLength});
-  return {status: 'completed', finalMessage: answer, threadId, turnId, dispatchState: 'dispatched'};
+  if(injected.length && !tail.trim() && !toolTrace.length)
+    return fail('The provider returned no reply after the update.',{threadId,turnId,dispatchState:'dispatched'});
+  return {status: 'completed', finalMessage: tail, threadId, turnId, dispatchState: 'dispatched'};
 }
 
 /** OpenAI-compatible `/chat/completions` streaming. Offers the shell and file tools the chat's access level allows (http-tools.ts);

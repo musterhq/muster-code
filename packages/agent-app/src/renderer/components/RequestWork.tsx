@@ -42,6 +42,8 @@ export function RequestWork({work,onTask,onAgent,brief,scope,onBrief}:{scope?:Br
         </button>
         {note&&<p>{note}</p>}
         {receipt&&receiptLabels[receipt]&&<p className="brief-receipt" data-stale={['earlier','missed','uncertain'].includes(receipt)}>{receiptLabels[receipt]}</p>}
+        {target?.verification&&<p className="brief-verdict" data-problem={target.verification==='mismatch'}>
+          {target.verification==='matched'?'Text checks passed':target.verificationNote||'Review the result'}</p>}
         <div className="request-work-links">
           {onTask&&<button type="button" onClick={()=>onTask(t.id)}><GitBranch size={12}/>{t.key}</button>}
           {(reviewable||['review','done','returned','blocked'].includes(phase))&&

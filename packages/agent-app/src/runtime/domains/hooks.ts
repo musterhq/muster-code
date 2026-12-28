@@ -39,6 +39,7 @@ export function createDomainHooks() {
   let automated: AutomatedWorktreeResolver | undefined;
   let contextWindow: ((providerId: string, model: string) => number | undefined) | undefined;
   let historyBrief: TaskHistoryBriefResolver | undefined;
+  let steerGuard: ((chat:Chat,message:string)=>boolean)|undefined;
   let delivery: ((chat:Chat,runId:string)=>string|undefined)|undefined;
   let leadBrief: CoordinatorBriefResolver | undefined;
   let settler: ProposalSettler | undefined;
@@ -54,6 +55,7 @@ export function createDomainHooks() {
     onProviderEvent: fn => add(providerEvents, fn),
     setChatDefaults(fn) { defaults = fn; },
     setRunEnvironmentResolver(fn) { environment = fn; },
+    setProjectSteerGuard(fn) { steerGuard=fn; },
     setProjectDelivery(fn) { delivery=fn; },
     setToolPolicy(fn) { toolPolicy = fn; },
     setContextWindowResolver(fn) { contextWindow = fn; },
@@ -83,6 +85,7 @@ export function createDomainHooks() {
     hooks,
     /** The user's own context window for a model, if they set one. */
     contextWindowOverride(providerId: string, model: string): number | undefined { try { return contextWindow?.(providerId, model); } catch { return undefined; } },
+    projectSteerCurrent: (chat:Chat,message:string) => steerGuard?.(chat,message)===true,
     projectDelivery: (chat:Chat,runId:string) => chat.projectId ? delivery?.(chat,runId) : undefined,
     hasRunHooks: () => prompts.size + runOptions.size + started.size > 0,
     /** Each contributor gets 2s and 8KB; results are wrapped as <context source="label">. */

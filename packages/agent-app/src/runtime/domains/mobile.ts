@@ -414,6 +414,7 @@ export function createMobileDomain(context: DomainContext): DomainModule {
         followTerminals();
         session.terminal = terminalId ? {id: terminalId, buffer: '', skipped: 0, exited: false, tokens: TERMINAL_BURST_BYTES, at: Date.now()} : null;
       },
+      watching: () => session.watching,
       watch: (chatId: string | null, deltas?: boolean) => { session.watching = chatId; session.stream = chatId && deltas ? {chatId, seq: 0, sent: null, pending: []} : null; },
       streamFrom: (chatId: string, items: MobileItem[]): number => {
         const stream = session.stream;

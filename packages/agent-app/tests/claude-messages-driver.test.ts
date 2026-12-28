@@ -240,3 +240,42 @@ test('saved Claude history never starts with an assistant message', async t => {
   assert.equal(kept[0]!.content, 'Look at it.', 'a turn that fits is kept whole');
   assert.doesNotMatch(JSON.stringify(kept), /"type":"image"/, 'its screenshot is not saved');
 });
+
+// Spec: MUS-SPEC-03-1156V (docs/spec/clauses/03-providers-models-and-accounts.md#mus-spec-03-1156v)
+test('only the revised reply completes a steered Messages turn',async t=>{
+  const cwd=await workspace(t);
+  const draft={type:'text',text:'Original quote.'},revised={type:'text',text:'Updated quote.'};
+  const r=router([[SIGNED,draft,READ],[revised],[DONE]]);
+  const driver=adapter(r.fetch);
+  const output=[''];
+  let steer!: Parameters<NonNullable<AdapterRunInput['onSteerable']>>[0];
+  const run=input(cwd,{
+    onSteerable:send=>{steer=send;},
+    onDelta:delta=>{
+      if(!output[0])assert.equal(steer('Use the new rate.'),true);
+      output[output.length-1]+=delta;
+    },
+    onEvent:(method,params)=>{
+      if(method==='item/started')assert.equal(steer('Show the total only.'),true);
+      if(method==='muster/steerBoundary'){
+        assert.ok(params.threadId && params.turnId);
+        output.push('');
+      }
+    },
+  });
+  const result=await driver.run(run.value);
+  assert.equal(result.status,'completed',result.errorMessage ?? 'Expected the revised reply');
+  assert.equal(result.finalMessage,revised.text);
+  assert.deepEqual(output,[draft.text,revised.text]);
+  assert.equal(r.sent.length,2);
+  assert.equal(steer('Late update'),false);
+  const next=await driver.run(input(cwd,{resumeThreadId:result.threadId,prompt:'Continue'}).value);
+  assert.equal(next.status,'completed');
+  const history=r.sent[2]!.body.messages;
+  assert.deepEqual(history.map(m=>m.role),['user','assistant','user','assistant','user']);
+  assert.deepEqual(history[1]!.content,[SIGNED,draft,READ]);
+  const updates=history[2]!.content as Block[];
+  assert.equal(updates[0]!.type,'tool_result');
+  assert.deepEqual(updates.slice(1),[{type:'text',text:'Use the new rate.'},{type:'text',text:'Show the total only.'}]);
+  assert.deepEqual(history[3]!.content,[revised]);
+});

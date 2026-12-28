@@ -141,9 +141,11 @@ export interface ProjectStats {
 
 export interface BriefScope {projectId:string; chatId:string; requestId:string}
 export type BriefDelivery='reviewed'|'next'|'live'|'earlier'|'delegated'|'sent'|'included'|'missed'|'uncertain';
+export interface BriefChecks {include:string[];exclude:string[]}
 export interface TeamBrief {
+  checks?:BriefChecks;
   version:number; text:string;
-  targets:{taskId:string;revision:number;reviewable:boolean;name:string;status:BriefDelivery;live:boolean;summary:boolean}[];
+  targets:{taskId:string;revision:number;reviewable:boolean;name:string;status:BriefDelivery;live:boolean;summary:boolean;verification?:'matched'|'mismatch'|'unconfirmed';verificationNote?:string}[];
 }
 export interface ProjectsCommands extends ProjectTeamCommands, ProjectGovernanceCommands, AgentToolsCommands {
   'project.list': { input: undefined; output: ProjectDetails[] };
@@ -166,7 +168,7 @@ export interface ProjectsCommands extends ProjectTeamCommands, ProjectGovernance
   /** `actor: 'import'`: the change is recorded as made by an import, so it never shows up as a comment in the task's thread. */
   'project.team.lead': {input:{projectId:string;chatId:string};output:{group:boolean;lead?:{id:string;name:string;avatar?:string};reason?:string}};
   'project.team.lead.set': {input:{projectId:string;memberId:string|null};output:{ok:true}};
-  'project.team.brief': {input:BriefScope & ({action:'read'}|{action:'revise';version:number;changeId:string;text:string}|{action:'retry';version:number}|{action:'keep';version:number;taskId:string;taskRevision:number});output:TeamBrief};
+  'project.team.brief': {input:BriefScope & ({action:'read'}|{action:'revise';version:number;changeId:string;text:string;checks?:BriefChecks}|{action:'retry';version:number}|{action:'keep';version:number;taskId:string;taskRevision:number});output:TeamBrief};
   'project.team.message': { input:{projectId:string;chatId:string;requestId:string;memberIds:string[];text:string;allowEdits?:boolean};output:{tasks:string[]} };
   'project.team.launch': { input: {projectId:string; requestId:string; title:string; leadId:string; assignments:{memberId:string; title:string}[]}; output: {parent:string; children:string[]} };
   'project.tasks.add': { input: { projectId: string; title: string; acceptance: string; dependencies: string[]; owner?: TaskOwner; priority?: TaskPriority; permissionMode?: ChatPermissionMode | null; budgetMinutes?: number | null; parentId?: string | null; actor?: 'import' }; output: ProjectTaskView };

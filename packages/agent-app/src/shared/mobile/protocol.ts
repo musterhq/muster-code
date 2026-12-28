@@ -95,7 +95,7 @@ export interface MobileItem {
   agentName?:string; agentMemberId?:string;
   groupRequestId?:string; parentTaskId?:string; taskId?:string;
   groupStage?:'delegate'|'answer'|'blocked'|'summary'|'working'|'review';
-  groupProblem?:string;
+  groupProblem?:string; briefVersion?:number;
   id: string; kind: MobileItemKind; text: string; status?: string; createdAt: string;
   approval?: MobileApproval; questions?: MobileQuestion[];
 }
@@ -217,6 +217,19 @@ export interface MobileProjectTask {
     chatId: string | null;
   } | null;
 }
+export interface MobileBriefChecks {include:string[];exclude:string[]}
+export interface MobileBrief {
+  version:number; text:string; checks?:MobileBriefChecks; redacted?:boolean;
+  targets:{
+    taskId:string; revision:number; name:string; live:boolean; summary:boolean; reviewable:boolean;
+    status:'reviewed'|'next'|'live'|'earlier'|'delegated'|'sent'|'included'|'missed'|'uncertain';
+    verification?:'matched'|'mismatch'|'unconfirmed'; verificationNote?:string;
+  }[];
+}
+export type MobileBriefUpdate = {rootId:string;version:number} & (
+  {action:'revise';changeId:string;text:string;checks?:MobileBriefChecks} |
+  {action:'retry'} | {action:'keep';taskId:string;taskRevision:number}
+);
 export interface MobileMethods {
   'folders.list': {params: Record<string,never>; result:{folders:{id:string;name:string}[]}};
   'projects.overview': {params:{projectId:string};result:MobileProjectOverview};
@@ -239,6 +252,8 @@ export interface MobileMethods {
   'chat.agents': {params:{id:string}; result:{agents:MobileAgent[];group?:boolean;lead?:MobileAgent;reason?:string}};
   'chat.agentProfile': {params:{id:string;name:string;memberId?:string}; result:{id:string;name:string;avatar?:string;instructions:string;model?:string;role?:string;readOnly?:true}};
   'chat.agentPrompt': {params:{id:string;memberId:string;instructions:string}; result:{ok:true}};
+  'chat.brief': {params:{rootId:string}; result:MobileBrief};
+  'chat.updateBrief': {params:MobileBriefUpdate; result:MobileBrief};
   'chat.group': {params:{id:string;memberIds:string[];text:string;requestId:string}; result:{count:number}};
   'chat.send': {params: {id: string; text: string; requestId: string; attachmentIds?: string[]}; result: {runId: string}};
   'chat.steer': {params: {id: string; text: string; requestId: string}; result: {steered: boolean; reason?: string}};
@@ -297,9 +312,9 @@ export interface MobileMethods {
 }
 export interface MobilePullReview {number:number;title:string;body:string;state:'open'|'closed'|'merged';draft:boolean;author:string;headRef:string;baseRef:string;additions:number;deletions:number;changedFiles:number;checks:Array<{name:string;status:string;conclusion:string|null}>|null;files:Array<{path:string;additions:number;deletions:number}>|null;truncated:boolean}
 export type MobileMethod = keyof MobileMethods;
-export const MOBILE_METHODS: readonly MobileMethod[] = ['hello', 'ping', 'folders.list', 'projects.overview', 'projects.list', 'projects.tasks', 'projects.evidence', 'projects.decide', 'projects.diff', 'chats.list', 'chat.open', 'chat.close', 'chat.agents', 'chat.agentProfile', 'chat.agentPrompt', 'chat.group', 'chat.send', 'chat.steer', 'routine.respond', 'approval.respond', 'question.respond', 'needs.list', 'chat.options', 'assistant.create', 'chat.create', 'chat.selectProvider', 'upload.start', 'upload.chunk', 'upload.finish', 'upload.cancel', 'upload.discard', 'changes.list', 'changes.diff', 'changes.keep', 'changes.undo', 'chat.stop', 'files.list', 'files.read', 'git.status', 'git.commit', 'git.branches', 'git.switch', 'pr.draft', 'pr.review', 'pr.create', 'terminal.list', 'terminal.open', 'terminal.close', 'terminal.input'];
+export const MOBILE_METHODS: readonly MobileMethod[] = ['hello', 'ping', 'folders.list', 'projects.overview', 'projects.list', 'projects.tasks', 'projects.evidence', 'projects.decide', 'projects.diff', 'chats.list', 'chat.open', 'chat.close', 'chat.agents', 'chat.agentProfile', 'chat.brief', 'chat.agentPrompt', 'chat.updateBrief', 'chat.group', 'chat.send', 'chat.steer', 'routine.respond', 'approval.respond', 'question.respond', 'needs.list', 'chat.options', 'assistant.create', 'chat.create', 'chat.selectProvider', 'upload.start', 'upload.chunk', 'upload.finish', 'upload.cancel', 'upload.discard', 'changes.list', 'changes.diff', 'changes.keep', 'changes.undo', 'chat.stop', 'files.list', 'files.read', 'git.status', 'git.commit', 'git.branches', 'git.switch', 'pr.draft', 'pr.review', 'pr.create', 'terminal.list', 'terminal.open', 'terminal.close', 'terminal.input'];
 /** Methods a read-only phone may not call. chat.options is only for starting a chat, so it is acting too. */
-export const ACTING_METHODS: ReadonlySet<MobileMethod> = new Set(['projects.decide', 'chat.agents', 'chat.agentPrompt', 'chat.group', 'chat.send', 'chat.steer', 'routine.respond', 'approval.respond', 'question.respond', 'chat.options', 'assistant.create', 'chat.create', 'chat.selectProvider', 'upload.start', 'upload.chunk', 'upload.finish', 'upload.cancel', 'upload.discard', 'changes.keep', 'changes.undo', 'chat.stop', 'git.commit', 'git.switch', 'pr.create', 'terminal.input']);
+export const ACTING_METHODS: ReadonlySet<MobileMethod> = new Set(['projects.decide', 'chat.agents', 'chat.agentPrompt', 'chat.updateBrief', 'chat.group', 'chat.send', 'chat.steer', 'routine.respond', 'approval.respond', 'question.respond', 'chat.options', 'assistant.create', 'chat.create', 'chat.selectProvider', 'upload.start', 'upload.chunk', 'upload.finish', 'upload.cancel', 'upload.discard', 'changes.keep', 'changes.undo', 'chat.stop', 'git.commit', 'git.switch', 'pr.create', 'terminal.input']);
 
 export type MobileEvent =
   | {type:'agentReply';chatId:string;itemId:string;agentName:string}

@@ -545,6 +545,10 @@ Boundaries:
 | [MUS-SPEC-13-1420A](13-muster-server.md#mus-spec-13-1420a) | On a phone the open sidebar drawer closes on Esc and focus returns to the button that opened it; an open dialog keeps Esc, and a wide window is untouched. | [`on a phone, Esc closes the sidebar drawer and gives focus back to the button that opened it; an open dialog keeps Esc`](../../../packages/agent-app/tests/responsive-nav.test.ts) |
 | [MUS-SPEC-13-1420B](13-muster-server.md#mus-spec-13-1420b) | On a hosted ticket the disabled Comment box and Send button each carry the reason they are off, as a tooltip and as their accessible description, in the composer placeholder's words. | [`on a hosted ticket the disabled Comment box and Send button each carry the reason, as a tooltip and as their description`](../../../packages/agent-app/tests/hosted-ticket-controls-1279.tsx) |
 | [MUS-SPEC-13-1420C](13-muster-server.md#mus-spec-13-1420c) | The first-run checklist's "New ticket" and "Add someone" open their form once the project page is on screen, taken at mount or on the event, once, and never on a timer. | [`the checklist buttons Add someone and New ticket open their form when the project page is on screen, with no timer`](../../../packages/agent-app/tests/project-action-1420.tsx) |
+| [MUS-SPEC-13-1156H](13-muster-server.md#mus-spec-13-1156h) | Change a hosted team brief. | [`a hosted editor revises one running request once on sqlite`](../../../packages/server/tests/hosted-brief-1156.test.ts) |
+| [MUS-SPEC-13-1156I](13-muster-server.md#mus-spec-13-1156i) | Revoke brief access during delivery. | [`revoking a hosted editor withholds the pending receipt and blocks later actions`](../../../packages/server/tests/hosted-brief-1156.test.ts) |
+| [MUS-SPEC-13-1156J](13-muster-server.md#mus-spec-13-1156j) | Reject stale or detached hosted requests. | [`a different room, stale version and deleted assignment cannot replay the hosted brief`](../../../packages/server/tests/hosted-brief-1156.test.ts) |
+| [MUS-SPEC-13-1156K](13-muster-server.md#mus-spec-13-1156k) | Verify a hosted brief with PostgreSQL ticket storage. | [`a hosted editor revises one running request once on postgres`](../../../packages/server/tests/hosted-brief-1156.test.ts) |
 
 <a id="mus-spec-13-1099n"></a>
 #### MUS-SPEC-13-1099N: project_room goes through ManagedSession with only workspace and returns bounded all-string rows
@@ -4673,11 +4677,11 @@ These cases replace a gate that cannot be run for real from this machine with a 
 
 - Precondition: A task of a project held on this computer.
 - Action: Open it and approve.
-- Expected result: The Runs tab, the votes and the old decision call are unchanged.
+- Expected result: The Runs tab, votes and decision call stay unchanged. Evidence keeps the run count and shows any receipts without a matching run separately.
 - Test: `packages/agent-app/tests/hosted-ticket-page-1310-dom.tsx::A task on this computer keeps its runs, its votes and a decision without a revision`
 - Environment: linkedom with the server bridge stubbed.
 - Known gaps: None.
-- Evidence: local; cd packages/agent-app && esbuild tests/hosted-ticket-page-1310-dom.tsx then MUSTER_DEVICE_PLATFORM=darwin node dist/tests/hosted-ticket-page-1310-dom/hosted-ticket-page-1310-dom.mjs (macOS 27.2); exit 0; 5 passed, 0 failed, 0 skipped; commit 7d1a03f768022bc1ac3bd14bf4558e5898411074
+- Evidence: local; cd packages/agent-app && esbuild tests/hosted-ticket-page-1310-dom.tsx then MUSTER_DEVICE_PLATFORM=darwin node dist/tests/hosted-ticket-page-1310-dom.mjs (macOS 27.2.1, uncommitted working tree); exit 0; 5 passed, 0 failed, 0 skipped; commit eacfa492457777ad2446a21dbc3f0b65c3799979
 
 <a id="mus-spec-13-1310z"></a>
 #### MUS-SPEC-13-1310Z: In the web app the browser's Back and Forward walk the app's own locations
@@ -6349,3 +6353,47 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Environment: Node test runner building a linkedom DOM suite with a stubbed `window.entry.run`; no Frappe site, network, GUI or provider events.
 - Known gaps: Not run in the packaged Electron app or against a live Frappe site.
 - Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test tests/enterprise-inbox-sender-1227.test.ts (macOS 27.2.1, uncommitted working tree); exit 0; 2 passed, 0 failed, 0 skipped; commit a469a40f078e82a404e8b785cfb75882916a7434
+
+<a id="mus-spec-13-1156h"></a>
+#### MUS-SPEC-13-1156H: Change a hosted team brief
+
+- Precondition: A project editor and a viewer have signed in. A team assignment is running in a project conversation.
+- Action: Open the brief as the editor, revise it twice with the same change ID, then try as the viewer and with mismatched project and chat IDs.
+- Expected result: The assigned run receives one update, visible in its conversation. Only project writers can open or act on the brief. Even an administrator cannot mix a chat and a different project. Independent worker tickets cannot be selected as recipients.
+- Test: `packages/server/tests/hosted-brief-1156.test.ts::a hosted editor revises one running request once on sqlite`
+- Environment: Loopback HTTP with disposable SQLite, embedded runtime and scripted provider.
+- Known gaps: The provider is scripted. This test does not exercise production accounts or a third-party model.
+- Evidence: local; cd packages/server && node --experimental-transform-types --test tests/hosted-brief-1156.test.ts (macOS 27.2.1, uncommitted working tree); exit 0; 4 passed, 0 failed, 0 skipped; commit a8eefad6b8e6ccab6240d7e4992c668c5f976c00
+
+<a id="mus-spec-13-1156i"></a>
+#### MUS-SPEC-13-1156I: Revoke brief access during delivery
+
+- Precondition: An editor has started changing a team brief and delivery has yet to answer.
+- Action: Remove the editor’s project grant and let the provider answer. Reopen, retry, revise and review from that same signed-in browser.
+- Expected result: The pending reply discloses no brief. All subsequent actions fail without sending further instructions.
+- Test: `packages/server/tests/hosted-brief-1156.test.ts::revoking a hosted editor withholds the pending receipt and blocks later actions`
+- Environment: Disposable loopback server, embedded runtime and scripted provider.
+- Known gaps: The provider is scripted. This test does not exercise production accounts or a third-party model.
+- Evidence: local; cd packages/server && node --experimental-transform-types --test tests/hosted-brief-1156.test.ts (macOS 27.2.1, uncommitted working tree); exit 0; 4 passed, 0 failed, 0 skipped; commit a8eefad6b8e6ccab6240d7e4992c668c5f976c00
+
+<a id="mus-spec-13-1156j"></a>
+#### MUS-SPEC-13-1156J: Reject stale or detached hosted requests
+
+- Precondition: A signed-in editor can write to two conversations in one project. Only the first contains a running assignment.
+- Action: Use the same request ID in the second room. Try an outdated revision and retry, then delete the finished assignment and reopen or replay the update.
+- Expected result: The second room never exposes or changes the first brief. Stale requests send no further updates. Removing the assignment invalidates reads, retries and replays.
+- Test: `packages/server/tests/hosted-brief-1156.test.ts::a different room, stale version and deleted assignment cannot replay the hosted brief`
+- Environment: Disposable loopback SQLite server with the embedded runtime and a scripted provider.
+- Known gaps: The provider is scripted. This test does not exercise production accounts or a third-party model.
+- Evidence: local; cd packages/server && node --experimental-transform-types --test tests/hosted-brief-1156.test.ts (macOS 27.2.1, uncommitted working tree); exit 0; 4 passed, 0 failed, 0 skipped; commit a8eefad6b8e6ccab6240d7e4992c668c5f976c00
+
+<a id="mus-spec-13-1156k"></a>
+#### MUS-SPEC-13-1156K: Verify a hosted brief with PostgreSQL ticket storage
+
+- Precondition: A PostgreSQL project has a running conversation assignment and a signed-in editor.
+- Action: Change the brief with required and excluded phrases, retry the same version, and wait for the final reply. Downgrade the editor to viewer.
+- Expected result: One delivery reaches the conversation run. The reply passes the phrase checks, and the downgraded editor loses access to the brief.
+- Test: `packages/server/tests/hosted-brief-1156.test.ts::a hosted editor revises one running request once on postgres`
+- Environment: Loopback HTTP with a disposable PostgreSQL cluster, embedded runtime and scripted provider.
+- Known gaps: The provider is scripted. This test does not exercise production accounts or a third-party model.
+- Evidence: local; cd packages/server && node --experimental-transform-types --test tests/hosted-brief-1156.test.ts (macOS 27.2.1, uncommitted working tree); exit 0; 4 passed, 0 failed, 0 skipped; commit a8eefad6b8e6ccab6240d7e4992c668c5f976c00

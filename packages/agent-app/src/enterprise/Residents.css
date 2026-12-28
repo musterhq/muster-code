@@ -1,0 +1,31 @@
+.work-residents { display: grid; gap: 2px; margin: 4px 0 8px; }
+.work-residents-head { display: flex; align-items: center; justify-content: space-between; min-height: 28px; padding: 0 8px; color: var(--text-secondary, inherit); font-size: 12px; }
+.work-residents-add { display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: inherit; }
+.work-residents-add:hover:not(:disabled) { background: var(--hover, rgba(127, 127, 127, 0.12)); }
+.work-residents-add svg { width: 14px; height: 14px; }
+.work-residents ul { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.work-resident { position: relative; display: flex; align-items: center; border-radius: 8px; }
+.work-resident:hover, .work-resident:focus-within { background: var(--hover, rgba(127, 127, 127, 0.12)); }
+.work-resident[data-paused] .agent-avatar { opacity: 0.55; }
+.work-resident-open { display: flex; flex: 1; min-width: 0; align-items: center; gap: 8px; padding: 6px 8px; border: 0; background: transparent; color: inherit; text-align: start; }
+.work-resident-open .agent-avatar { width: 24px; height: 24px; flex: none; }
+.work-resident-text { display: grid; min-width: 0; }
+.work-resident-name, .work-resident-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.work-resident-meta { color: var(--text-secondary, inherit); font-size: 11px; }
+.work-residents-empty { margin: 0; padding: 4px 8px; color: var(--text-secondary, inherit); font-size: 12px; }
+.work-residents-error { margin: 4px 8px; color: var(--danger, #c0392b); font-size: 12px; }
+.work-resident-form { display: grid; gap: 12px; }
+.work-resident-form label { display: grid; gap: 4px; font-size: 12px; }
+.work-resident-form fieldset { margin: 0; padding: 0; border: 0; }
+.work-resident-form legend { margin-bottom: 4px; font-size: 12px; }
+.work-resident-avatars { display: flex; flex-wrap: wrap; gap: 6px; }
+.work-resident-avatars button { padding: 2px; border: 2px solid transparent; border-radius: 50%; background: transparent; }
+.work-resident-avatars button[aria-checked='true'] { border-color: var(--accent, currentColor); }
+.work-resident-avatars .agent-avatar { width: 32px; height: 32px; }
+.work-resident-transcript { display: grid; gap: 10px; max-height: 50vh; overflow: auto; }
+.work-resident-turn header { display: flex; gap: 8px; align-items: baseline; font-size: 12px; }
+.work-resident-turn time { color: var(--text-secondary, inherit); font-size: 11px; }
+.work-resident-turn p { margin: 2px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.work-resident-send { display: flex; gap: 6px; margin-top: 12px; }
+.work-resident-send input { flex: 1; min-width: 0; }
+.work-resident-send button svg { width: 14px; height: 14px; }

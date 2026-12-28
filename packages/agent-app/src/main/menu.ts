@@ -19,6 +19,7 @@ export interface MenuDeps {
   /** PER-10: opens the bundled third-party license file; the item is omitted when absent. */
   openLicenses?(): void;
   openOrganisation?(): void;
+  frontend?(restore:boolean): void;
 }
 
 /** Native application menu. No IDE gear (build/run/debug) — this is the agent
@@ -88,6 +89,10 @@ export function buildMenuTemplate(deps: MenuDeps): MenuItemConstructorOptions[] 
         item('Toggle Resources', 'toggle-resources', 'Alt+CmdOrCtrl+B'),
         item('Toggle Summary', 'toggle-summary'),
         item('Search Chats', 'search-chats', 'CmdOrCtrl+K'),
+        ...(deps.frontend ? [
+          {label:'Use Custom Frontend…', accelerator:'CmdOrCtrl+Shift+U', click:()=>deps.frontend?.(false)},
+          {label:'Restore Muster Frontend', accelerator:'CmdOrCtrl+Shift+Escape', click:()=>deps.frontend?.(true)}
+        ] : []),
         // NAV-12: every menu and quick action with its shortcut and whether it can run here.
         item('Command Palette…', 'command-palette', 'Shift+CmdOrCtrl+P'),
         { type: 'separator' },

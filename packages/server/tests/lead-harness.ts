@@ -26,10 +26,11 @@ export type Say = (told: string) => string | Promise<string>;
 export interface Who { cookie: string; csrf: string }
 
 /** `ui`: serve the built web UI from these directories instead of an empty page, for a test that opens it in a browser. */
-export async function leadServer(t: Pick<TestContext, 'after'>, ui?: { web: string; renderer: string }) {
+export async function leadServer(t: Pick<TestContext, 'after'>, ui?: { web: string; renderer: string },
+  database: 'sqlite' | 'postgres' = 'postgres', steer?: ProviderAdapter['steer']) {
   let close = async () => undefined as void;
   t.after(() => close()); // registered before the cluster's own clean-up, so the server stops while its database is still up
-  const shared = cluster(t), dir = mkdtempSync(join(tmpdir(), 'muster-lead-')), runtime = join(dir, 'rt'), web = join(dir, 'web'), renderer = join(dir, 'renderer');
+  const shared = database === 'postgres' ? cluster(t) : undefined, dir = mkdtempSync(join(tmpdir(), 'muster-lead-')), runtime = join(dir, 'rt'), web = join(dir, 'web'), renderer = join(dir, 'renderer');
   for (const d of [runtime, web, renderer]) mkdirSync(d, { recursive: true });
   const made = `lead_${uuid().replaceAll('-', '')}`, faults: { settle?: Error } = {}, told: string[] = [];
   let say: Say = () => 'Understood.';
@@ -40,10 +41,11 @@ export async function leadServer(t: Pick<TestContext, 'after'>, ui?: { web: stri
   };
   writeFileSync(join(runtime, 'service.cjs'), `exports.createAgentService = o => globalThis[${JSON.stringify(made)}](o);`);
   writeFileSync(join(web, 'shim.js'), ''); writeFileSync(join(renderer, 'index.html'), '<html><head><title>Muster Agent</title></head><body><script type="module"></script></body></html>');
-  Object.assign(process.env, { MUSTER_SERVER_WEB_DIR: ui?.web ?? web, MUSTER_SERVER_RENDERER_DIR: ui?.renderer ?? renderer, MUSTER_SERVER_SECRET_KEY: 'ce'.repeat(32), MUSTER_SERVER_DATABASE_URL: shared.url() });
+  if (!shared) delete process.env.MUSTER_SERVER_DATABASE_URL;
+  Object.assign(process.env, { MUSTER_SERVER_WEB_DIR: ui?.web ?? web, MUSTER_SERVER_RENDERER_DIR: ui?.renderer ?? renderer, MUSTER_SERVER_SECRET_KEY: 'ce'.repeat(32), ...(shared ? { MUSTER_SERVER_DATABASE_URL: shared.url() } : {}) });
   const provider: ProviderAdapter = {
     info: () => [{ id: 'scripted', name: 'Simulated model', available: true, identityMasked: 'configured', models: [{ id: 'scripted-model', name: 'Simulated model' }] }],
-    stop: async () => true, dispose() {},
+    stop: async () => true, dispose() {}, steer,
     async run(input: ProviderInput) {
       const seen = `${input.developerInstructions ?? ''}\n${input.prompt}`; told.push(seen);
       input.onTurnAccepted?.({ threadId: `thr-${input.chat.id}`, turnId: `turn-${told.length}`, dispatchState: 'dispatched' });
@@ -52,12 +54,12 @@ export async function leadServer(t: Pick<TestContext, 'after'>, ui?: { web: stri
       catch (error) { return { status: 'failed' as const, finalMessage: '', errorMessage: (error as Error).message, dispatchState: 'dispatched' as const }; }
     },
   };
-  const server = new MusterServer({ dataDir: dir, runtimeDir: runtime, log: () => undefined, provider, config: { ...defaultConfig(), host: '127.0.0.1', port: await freePort(), database: 'postgres' } });
+  const server = new MusterServer({ dataDir: dir, runtimeDir: runtime, log: () => undefined, provider, config: { ...defaultConfig(), host: '127.0.0.1', port: await freePort(), database } });
   await server.open(true);
   const ownerUser = await server.accounts.initOwner({ username: 'owner', password: PASSWORD });
-  const url = await server.start(), db = new Client({ connectionString: shared.url() }); await db.connect();
+  const url = await server.start(), db = shared ? new Client({ connectionString: shared.url() }) : undefined; await db?.connect();
   close = async () => {
-    await db.end().catch(() => undefined); await server.stop().catch(() => undefined); rmSync(dir, { recursive: true, force: true }); delete (globalThis as Record<string, unknown>)[made];
+    await db?.end().catch(() => undefined); await server.stop().catch(() => undefined); rmSync(dir, { recursive: true, force: true }); delete (globalThis as Record<string, unknown>)[made];
     delete process.env.MUSTER_SERVER_SECRET_KEY; delete process.env.MUSTER_SERVER_DATABASE_URL;
   };
   const login = async (username: string): Promise<Who> => {
@@ -106,7 +108,7 @@ export async function leadServer(t: Pick<TestContext, 'after'>, ui?: { web: stri
   const approve = async (who: Who, task: Pick<ProjectTaskView, 'id' | 'projectId'>, notes: string) => { const now = (await tickets(task.projectId)).find(x => x.id === task.id)!; return ok<ProjectTaskView>(who, 'project.tasks.verify', { projectId: now.projectId, id: now.id, revision: now.revision, kind: 'review', notes, requestId: uuid() }); };
   const sendBack = async (who: Who, task: Pick<ProjectTaskView, 'id' | 'projectId'>, reason: string) => { const now = (await tickets(task.projectId)).find(x => x.id === task.id)!; return ok<ProjectTaskView>(who, 'project.tasks.setState', { projectId: now.projectId, id: now.id, revision: now.revision, state: 'todo', reason, requestId: uuid() }); };
   const lead = async (projectId: string, who: Who = owner) => (await ok(who, 'project.coordinator.start', { projectId })).chatId as string;
-  return { server, url, db, owner, ownerUser, login, rpc, ok, refused, person, project, worker, work, ask, answer, told, faults, proposals, pending, runWorker, tickets, approve, sendBack, lead };
+  return { server, url, get db() { assert.ok(db, "Expected a PostgreSQL test server"); return db; }, owner, ownerUser, login, rpc, ok, refused, person, project, worker, work, ask, answer, told, faults, proposals, pending, runWorker, tickets, approve, sendBack, lead };
 }
 export type LeadServer = Awaited<ReturnType<typeof leadServer>>;
 export const block = (ops: unknown[]) => `\`\`\`muster-tasks\n${JSON.stringify(ops)}\n\`\`\``;

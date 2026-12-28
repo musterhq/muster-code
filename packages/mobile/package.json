@@ -1,6 +1,6 @@
 {
   "name": "@muster/mobile",
-  "version": "0.3.22",
+  "version": "0.3.23",
   "private": true,
   "description": "Muster mobile app (#326): see and steer the agents on your own computer from a phone. Expo + React Native.",
   "license": "MIT",

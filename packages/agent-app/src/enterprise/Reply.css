@@ -1,0 +1,56 @@
+/* Same reply rhythm, type scale and surfaces as the desktop conversation. */
+.enterprise-reply {
+  --text: var(--fg);
+  --text-strong: light-dark(#111, #fff);
+  --text-dim: var(--dim);
+  --text-faint: var(--dim);
+  --link: light-dark(#175ea6, #7cb7ff);
+  --danger: light-dark(#a23326, #fc6b83);
+  --mono: ui-monospace, 'SF Mono', Menlo, monospace;
+  --ui: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --fs-11: .733333rem;
+  --fs-12: .8rem;
+  --fs-13: .866667rem;
+  --fs-14: .933333rem;
+  --fs-15: 1rem;
+  --chat-font-size: var(--fs-14);
+  --md-leading: 1.52;
+  --md-gap: .55em;
+  --md-heading-gap: 1.05em;
+  --md-strong-weight: 630;
+  --radius-2: 2px;
+  --radius-4: 4px;
+  --radius-6: 6px;
+  --radius-8: 8px;
+  --radius-16: 16px;
+  --shadow-sm: 0 2px 8px #0002;
+  min-width: 0;
+  width: 100%;
+  user-select: text;
+}
+.thread .theirs:has(> .enterprise-reply) {
+  width: 100%;
+  min-width: 0;
+}
+.enterprise-reply .md-resource-link {
+  padding: 0;
+  border-radius: 0;
+  color: var(--link);
+}
+.enterprise-reply .md-copy {
+  padding: 0;
+}
+.enterprise-reply .md-copy svg.lucide,
+.enterprise-reply .md-code-lang svg.lucide {
+  width: 13px;
+  height: 13px;
+}
+.enterprise-reply .md-body input[type='checkbox'] {
+  width: auto;
+  padding: 0;
+}
+.enterprise-reply .md-body p {
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+}

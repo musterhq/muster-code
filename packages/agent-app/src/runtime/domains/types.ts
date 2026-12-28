@@ -86,6 +86,7 @@ export interface DomainHooks {
   setContextWindowResolver?(fn: ((providerId: string, model: string) => number | undefined) | undefined): void;
   /** Replaces the single tool-policy resolver (undefined clears it). Optional so bare test contexts need not provide it. */
   /** Last synchronous check before dispatch. Unlike observers, a failed check must stop the attempt. */
+  setProjectSteerGuard?(fn: ((chat:Chat,message:string)=>boolean) | undefined): void;
   setProjectDelivery?(fn: ((chat:Chat,runId:string)=>string|undefined) | undefined): void;
   setToolPolicy?(fn: ToolPolicyResolver | undefined): void;
   /** Replaces the resolver of the git identity a Git-tab commit in a folder carries (an agent's task worktree). */

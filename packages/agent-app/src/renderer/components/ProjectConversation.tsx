@@ -162,7 +162,7 @@ export function GroupReply({name,memberId,run,children,taskId}:{taskId?:string;n
 export function LinkedThread({requestId}:{requestId:string}){
   const team=useContext(TeamContext);
   if(!team)return null;
-  return <GroupThread key={team.projectId+':'+requestId} projectId={team.canDecide&&!currentViewer().hosted?team.projectId:undefined} requestId={requestId} items={team.requests.get(requestId)??[]} tickets={team.tickets} onAgent={id=>{
+  return <GroupThread key={JSON.stringify([team.projectId,requestId,team.canDecide,currentViewer().user?.id])} projectId={team.canDecide?team.projectId:undefined} requestId={requestId} items={team.requests.get(requestId)??[]} tickets={team.tickets} onAgent={id=>{
     const member=team.members.find(m=>m.id===id);
     if(member)team.show(member);
   }} onTask={id=>openHub('task',id,{page:'project',arg:team.projectId})}/>;

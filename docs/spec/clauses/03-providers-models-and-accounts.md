@@ -16,6 +16,8 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-03-1156W](03-providers-models-and-accounts.md#mus-spec-03-1156w) | Only parent reentry separates the replies. The revised answer appears once and input closes after its result. An interrupted reentry cannot return the previous success. | [`a returning parent streams the revised reply once`](../../../packages/agent-app/tests/steering-433.test.ts) |
+| [MUS-SPEC-03-1156V](03-providers-models-and-accounts.md#mus-spec-03-1156v) | Both updates follow the tool result in order. One boundary separates the draft from the final reply. The saved conversation retains both replies, signed blocks and each update once. | [`only the revised reply completes a steered Messages turn`](../../../packages/agent-app/tests/claude-messages-driver.test.ts) |
 | [MUS-SPEC-03-944B](03-providers-models-and-accounts.md#mus-spec-03-944b) | No tool runs and no follow-up is sent when the stream closes after a tool delta or reports a length cutoff. | [`a truncated HTTP tool call cannot write a file`](../../../packages/agent-app/tests/http-router-384.test.ts) |
 | [MUS-SPEC-03-944A](03-providers-models-and-accounts.md#mus-spec-03-944a) | Both adapters show the partial text, report a failed dispatched attempt and do not resend. A final stop reason or explicit end marker succeeds. | [`HTTP replies require a completion signal before reporting success`](../../../packages/agent-app/tests/http-router-384.test.ts) |
 | [MUS-SPEC-03-398B](03-providers-models-and-accounts.md#mus-spec-03-398b) | A gateway reports non-chat exclusions alongside its live chat list. | [`a gateway catalog reports the non-chat models omitted from its live list`](../../../packages/agent-app/tests/codex-catalog-merge-588.test.ts) |
@@ -1623,4 +1625,26 @@ Any agent that speaks the Agent Client Protocol (JSON-RPC over stdio) can be add
 - Test: `packages/agent-app/tests/settings-shell.tsx::a deferred CLI update authorizes only the displayed release`
 - Environment: Renderer fixture; no network or executable changes.
 - Known gaps: No unattended update policy.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-03-1156v"></a>
+#### MUS-SPEC-03-1156V: only the revised reply completes a steered Messages turn
+
+- Precondition: A Messages route streams a draft and calls a tool.
+- Action: Revise the instructions during output and again during tool execution, then resume the conversation.
+- Expected result: Both updates follow the tool result in order. One boundary separates the draft from the final reply. The saved conversation retains both replies, signed blocks and each update once.
+- Test: `packages/agent-app/tests/claude-messages-driver.test.ts::only the revised reply completes a steered Messages turn`
+- Environment: Local runtime with scripted Messages streams.
+- Known gaps: No external account.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-03-1156w"></a>
+#### MUS-SPEC-03-1156W: a returning parent streams the revised reply once
+
+- Precondition: A local CLI streamed a draft and accepted a steer.
+- Action: A child reports progress, the parent reenters the same session and replies without text deltas or exits before replying.
+- Expected result: Only parent reentry separates the replies. The revised answer appears once and input closes after its result. An interrupted reentry cannot return the previous success.
+- Test: `packages/agent-app/tests/steering-433.test.ts::a returning parent streams the revised reply once`
+- Environment: Local runtime with scripted process streams.
+- Known gaps: No external account.
 - Evidence: UNVERIFIED

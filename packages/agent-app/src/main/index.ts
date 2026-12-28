@@ -1,3 +1,4 @@
+import { frontendScheme, wireFrontend, openCustomFrontend } from './frontend-host.ts';
 import { setPhoneTerminalHost, type PhoneTerminalEvent } from '../shared/mobile/terminal-host.ts';
 import { app, BrowserWindow, ClipboardItem, desktopCapturer, dialog, ipcMain, Menu, nativeImage, nativeTheme, Notification, powerMonitor, protocol, screen, session, shell, clipboard, systemPreferences } from 'electron';
 import {execFile} from 'node:child_process';
@@ -68,7 +69,9 @@ app.setName('Muster Agent');
 {const store=passwordStoreSwitch(process.env,process.argv);if(store)app.commandLine.appendSwitch('password-store',store);}
 app.setPath('userData', app.commandLine.getSwitchValue('user-data-dir') || path.join(app.getPath('appData'), 'Muster Agent'));
 // EXT-10: plugin UI gets its own standard origin (registered before ready), served only through PluginUiRegistry.
-protocol.registerSchemesAsPrivileged([{scheme: PLUGIN_SCHEME, privileges: {standard: true, secure: true, supportFetchAPI: false, corsEnabled: true}},
+protocol.registerSchemesAsPrivileged([
+  {scheme:frontendScheme,privileges:{standard:true,secure:true,supportFetchAPI:false,corsEnabled:true}},
+  {scheme: PLUGIN_SCHEME, privileges: {standard: true, secure: true, supportFetchAPI: false, corsEnabled: true}},
   // Visuals: untrusted HTML reports (and Canvas pages) get their own origin too (report-origin.ts). No fetch, no CORS: the page is one inline document.
   {scheme: REPORT_SCHEME, privileges: {standard: true, secure: true, supportFetchAPI: false}}]);
 
@@ -156,7 +159,7 @@ async function main(): Promise<void> {
   // alive across that handoff even if the runtime needs time to start.
   const handoff = () => {};
   app.on('window-all-closed', handoff);
-  const {openEntry,finishPersonalHandoff}=await import('./enterprise/entry.ts');
+  const {openEntry,finishPersonalHandoff,newOrganisationChat}=await import('./enterprise/entry.ts');
   nativeTheme.themeSource = 'system';
   if(!await openEntry(userData)){app.quit();return;}
   nativeTheme.themeSource = 'dark';
@@ -1083,6 +1086,7 @@ async function main(): Promise<void> {
   // Menu intents go to the renderer, which owns selection and panes. A hidden
   // window (closed on macOS) comes back first so the action is visible.
   const sendMenuAction = (action: MenuAction): void => {
+    if ((action === 'new-chat' || action === 'search-chats') && newOrganisationChat(action === 'search-chats')) return;
     if (!window || window.isDestroyed() || shutdownStarted) return;
     if (!window.isVisible()) { if (action === 'close-tab') return; if (window.isMinimized()) window.restore(); window.show(); }
     window.focus();
@@ -1094,7 +1098,25 @@ async function main(): Promise<void> {
     if (!isTrustedSender(event.senderFrame, event.sender.id)) return;
     window?.close();
   });
+  wireFrontend(window,{
+    mode:'personal',
+    authorization: async()=>({identity:userData}),
+    snapshot: async()=>{
+      const snapshot=await loaded.service.invoke('app.snapshot',undefined);
+      const chats=snapshot.chats.filter(c=>!c.archived);
+      const current=chats.find(c=>c.id===snapshot.activeChatId);
+      const project=snapshot.projects.find(p=>p.id===current?.projectId&&!p.archived);
+      const tasks=project?(await loaded.service.invoke('project.tasks.list',{projectId:project.id,limit:100})).items:[];
+      return {mode:'personal',name:'Muster',workspace:project?.name||'Personal',
+        chats:chats.map(c=>({id:c.id,title:c.title,updated:c.updatedAt})),
+        tasks:tasks.map(t=>({id:t.id,title:t.title,status:t.status})),
+        agents:chats.filter(c=>c.assistant).map(c=>({id:c.id,name:c.title}))};
+    },
+    openChat:openLinkedChat,
+    newChat:async()=>sendMenuAction('new-chat'),
+  });
   Menu.setApplicationMenu(Menu.buildFromTemplate(buildMenuTemplate({
+    frontend:openCustomFrontend,
     isMac,
     isPackaged: app.isPackaged,
     helpAvailable: false,

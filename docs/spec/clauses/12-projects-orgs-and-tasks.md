@@ -16,6 +16,11 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-12-1156E](12-projects-orgs-and-tasks.md#mus-spec-12-1156e) | Controls stay usable without a local ticket, text results stay separate from delivery, and a missing grant exposes no action. | [`edit text checks and inspect a hosted request before the first reply`](../../../packages/agent-app/tests/question-answer.browser.tsx) |
+| [MUS-SPEC-12-1156D](12-projects-orgs-and-tasks.md#mus-spec-12-1156d) | Only the final revised output goes to the room. Both phases remain separate in worker history. | [`a late pre-change stream stays separate from the current team result`](../../../packages/agent-app/tests/team-brief.test.ts) |
+| [MUS-SPEC-12-1156C](12-projects-orgs-and-tasks.md#mus-spec-12-1156c) | A changed payload cannot reuse an operation id and contradictory checks do not start work. | [`revised requirements retain checks across edits and reject replay drift`](../../../packages/agent-app/tests/team-brief.test.ts) |
+| [MUS-SPEC-12-1156B](12-projects-orgs-and-tasks.md#mus-spec-12-1156b) | The latest reply passes the deterministic checks without automatically verifying its ticket. | [`check actual worker output without promoting text checks to ticket verification`](../../../packages/agent-app/tests/team-brief.test.ts) |
+| [MUS-SPEC-12-1156A](12-projects-orgs-and-tasks.md#mus-spec-12-1156a) | Record the discrepancy for this version, withhold delegation and prevent verification of that result. | [`a positive status cannot waive an unmet result check`](../../../packages/agent-app/tests/team-brief.test.ts) |
 | [MUS-SPEC-12-1154H](12-projects-orgs-and-tasks.md#mus-spec-12-1154h) | Only the matching task and brief may be reviewed. Review does not by itself verify a ticket. | [`an earlier result needs a version-specific review before verification`](../../../packages/agent-app/tests/team-brief.test.ts) |
 | [MUS-SPEC-12-1154G](12-projects-orgs-and-tasks.md#mus-spec-12-1154g) | The worker stops before contacting a model and the request shows a blocker. | [`a superseded handoff cannot reach the model`](../../../packages/agent-app/tests/team-brief.test.ts) |
 | [MUS-SPEC-12-1154F](12-projects-orgs-and-tasks.md#mus-spec-12-1154f) | Only the explicit refusal receives a second attempt. No duplicate delivery or queued message. | [`retry only a definite miss and keep uncertain writes out of the retry`](../../../packages/agent-app/tests/team-brief.test.ts) |
@@ -1827,6 +1832,61 @@ Boundaries:
 - Action: Try to verify it, then compare the work against the current revision and keep it.
 - Expected result: Only the matching task and brief may be reviewed. Review does not by itself verify a ticket.
 - Test: `packages/agent-app/tests/team-brief.test.ts::an earlier result needs a version-specific review before verification`
+- Environment: Local desktop runtime or Chromium with synthetic fixtures.
+- Known gaps: No external account or provider.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1156a"></a>
+#### MUS-SPEC-12-1156A: a positive status cannot waive an unmet result check
+
+- Precondition: A live assignment gets revised instructions.
+- Action: The worker claims compliance but repeats a withdrawn term and tries to delegate.
+- Expected result: Record the discrepancy for this version, withhold delegation and prevent verification of that result.
+- Test: `packages/agent-app/tests/team-brief.test.ts::a positive status cannot waive an unmet result check`
+- Environment: Local desktop runtime or Chromium with synthetic fixtures.
+- Known gaps: No external account or provider.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1156b"></a>
+#### MUS-SPEC-12-1156B: check actual worker output without promoting text checks to ticket verification
+
+- Precondition: An updated brief contains target and excluded text.
+- Action: The worker follows the correction.
+- Expected result: The latest reply passes the deterministic checks without automatically verifying its ticket.
+- Test: `packages/agent-app/tests/team-brief.test.ts::check actual worker output without promoting text checks to ticket verification`
+- Environment: Local desktop runtime or Chromium with synthetic fixtures.
+- Known gaps: No external account or provider.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1156c"></a>
+#### MUS-SPEC-12-1156C: revised requirements retain checks across edits and reject replay drift
+
+- Precondition: A request has requirements.
+- Action: Edit the instructions, replay with altered checks and try a contradictory check.
+- Expected result: A changed payload cannot reuse an operation id and contradictory checks do not start work.
+- Test: `packages/agent-app/tests/team-brief.test.ts::revised requirements retain checks across edits and reject replay drift`
+- Environment: Local desktop runtime or Chromium with synthetic fixtures.
+- Known gaps: No external account or provider.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1156d"></a>
+#### MUS-SPEC-12-1156D: a late pre-change stream stays separate from the current team result
+
+- Precondition: A worker reads the original request before a correction arrives.
+- Action: Finish its old stream after steering and then stream the corrected reply.
+- Expected result: Only the final revised output goes to the room. Both phases remain separate in worker history.
+- Test: `packages/agent-app/tests/team-brief.test.ts::a late pre-change stream stays separate from the current team result`
+- Environment: Local desktop runtime or Chromium with synthetic fixtures.
+- Known gaps: No external account or provider.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1156e"></a>
+#### MUS-SPEC-12-1156E: edit text checks and inspect a hosted request before the first reply
+
+- Precondition: An authorized team request is visible before its board tickets arrive.
+- Action: Edit the request, enter optional phrases, and inspect conflicting and successful responses.
+- Expected result: Controls stay usable without a local ticket, text results stay separate from delivery, and a missing grant exposes no action.
+- Test: `packages/agent-app/tests/question-answer.browser.tsx::edit text checks and inspect a hosted request before the first reply`
 - Environment: Local desktop runtime or Chromium with synthetic fixtures.
 - Known gaps: No external account or provider.
 - Evidence: UNVERIFIED

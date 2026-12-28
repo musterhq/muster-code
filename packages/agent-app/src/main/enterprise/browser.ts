@@ -1,29 +1,34 @@
+import { visiblePageText } from './browser-observation.ts';
 import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import type { BrowserWindow, Session } from 'electron';
 import { BrowserWorkspaceController, type BrowserRuntime } from '../browser-workspace.ts';
 import { browserAddress, type BrowserBounds } from '../../shared/browser-protocol.ts';
 
-type Access = { site_id: string; user: string; hosts: string[] };
+type Access = { site_id: string; user: string; hosts: string[]; agent?: boolean; publicWeb?:boolean };
 type Authorize = (workspace: string) => Promise<Access>;
 type Runtime = BrowserRuntime & { confirm: (win: BrowserWindow) => Promise<boolean> };
 type Lease = { token: string; workspace: string; bounds?: BrowserBounds; queue: Promise<unknown> };
 type Profile = {
   key: string;
   hosts: Set<string>;
+  publicWeb:boolean;
   session: Session;
   controller: BrowserWorkspaceController;
   tabs: string[];
   active: string;
   notice: string;
+  find?: { id: string; request: number; contentsId: number; url: string };
 };
 export type ManagedBrowserState = {
   lease: string;
   active: string;
   hosts: string[];
+  publicWeb?:boolean;
   notice: string;
   tabs: {
     id: string;
+    revision: number;
     url: string;
     title: string;
     loading: boolean;
@@ -57,7 +62,7 @@ function runtime(): Runtime {
 const denied = () => new Error('Workspace browser access is unavailable.');
 
 function policy(grant: Access) {
-  if (!grant.site_id || !grant.user || !Array.isArray(grant.hosts) || !grant.hosts.length) throw denied();
+  if (!grant.site_id || !grant.user || !Array.isArray(grant.hosts) || (!grant.hosts.length && !(grant.publicWeb && grant.agent))) throw denied();
   const hosts = new Set<string>();
   for (const value of grant.hosts) {
     if (typeof value !== 'string' || !/^[a-z\d.-]+(?::[1-9]\d{0,4})?$/i.test(value)) throw denied();
@@ -65,16 +70,18 @@ function policy(grant: Access) {
     if (url.host !== value.toLowerCase().replace(/:443$/, '') || url.hostname.endsWith('.')) throw denied();
     hosts.add(url.host);
   }
-  return { hosts, key: JSON.stringify([grant.site_id, grant.user, [...hosts].sort()]) };
+  const publicWeb = grant.publicWeb===true && grant.agent===true;
+  return { hosts, publicWeb, agent: grant.agent === true, key: JSON.stringify([grant.site_id, grant.user, publicWeb, [...hosts].sort()]) };
 }
 
-function allowed(value: string, hosts: Set<string>) {
+function allowed(value: string, hosts: Set<string>, publicWeb=false) {
   try {
     const url = new URL(value);
     return (
       !url.username &&
       !url.password &&
-      hosts.has(url.host) &&
+      (hosts.has(url.host) || (publicWeb && url.protocol==='https:' && !url.port &&
+        /^[a-z0-9.-]+\.[a-z][a-z0-9-]+$/i.test(url.hostname) && !/\.(?:internal|localhost|local|lan|home|arpa)$/i.test(url.hostname))) &&
       (url.protocol === 'https:' ||
         (url.protocol === 'http:' &&
           url.hostname === '127.0.0.1' &&
@@ -132,6 +139,7 @@ export class EnterpriseBrowser {
       lease: lease.token,
       active: profile.active,
       hosts: [...hosts],
+      publicWeb: profile.publicWeb,
       notice: profile.notice,
       tabs: profile.tabs
         .filter((id) => controller.hasTab(id))
@@ -139,8 +147,9 @@ export class EnterpriseBrowser {
           const state = controller.status(id);
           return {
             id,
+            revision: state.revision,
             title: state.title,
-            url: allowed(state.url, hosts) ? state.url : '',
+            url: allowed(state.url, hosts, profile.publicWeb) ? state.url : '',
             loading: state.loading,
             back: state.canGoBack,
             forward: state.canGoForward,
@@ -176,11 +185,11 @@ export class EnterpriseBrowser {
     const live = () => this.lease === lease && this.profile?.session === storage;
     const blocked = () => {
       if (!live() || !this.profile) return;
-      this.profile.notice = 'This site isn’t approved for your workspace.';
+      this.profile.notice = 'Ask your administrator to approve this website for your workspace.';
       this.publish();
     };
     storage.webRequest.onBeforeRequest((details, done) => {
-      if (!live() || !allowed(details.url, grant.hosts)) {
+      if (!live() || !allowed(details.url, grant.hosts, grant.publicWeb)) {
         if (details.resourceType === 'mainFrame') blocked();
         done({ cancel: true });
         return;
@@ -201,8 +210,17 @@ export class EnterpriseBrowser {
           webPreferences: { ...options.webPreferences, session: storage },
         });
         const contents = view.webContents;
+        contents.on('found-in-page', (_event, result) => {
+          const profile = this.profile;
+          if (!live() || !profile?.find || !result.finalUpdate || profile.find.request !== result.requestId ||
+              profile.active !== profile.find.id || profile.find.contentsId !== contents.id || contents.isDestroyed() ||
+              !profile.controller.hasTab(profile.active) || !profile.controller.status(profile.active).visible ||
+              profile.find.url !== contents.getURL()) return;
+          profile.notice = result.matches ? `${result.activeMatchOrdinal} of ${result.matches} matches` : 'No matches on this page.';
+          this.publish();
+        });
         const check = (event: { url: string; preventDefault(): void }) => {
-          if (!live() || !allowed(event.url, grant.hosts)) {
+          if (!live() || !allowed(event.url, grant.hosts, grant.publicWeb)) {
             event.preventDefault();
             blocked();
           }
@@ -233,7 +251,7 @@ export class EnterpriseBrowser {
       !lease.bounds ||
       !active ||
       !controller.hasTab(active) ||
-      !allowed(controller.status(active).url, profile.hosts)
+      !allowed(controller.status(active).url, profile.hosts, profile.publicWeb)
     )
       controller.hideAll();
     else controller.position({ owner: active, surfaceId: lease.token, bounds: lease.bounds });
@@ -302,16 +320,76 @@ export class EnterpriseBrowser {
       let address = '';
       try {
         const raw = args.url.trim();
-        const normalized = browserAddress(raw);
+        // Search is an address-bar action only. Never forward URLs, credentials, or blocked
+        // destinations to a search engine. The same site and workspace policy covers results.
+        const search = action === 'navigate' && (grant.publicWeb || grant.hosts.has('html.duckduckgo.com')) &&
+          !grant.hosts.has(raw.toLowerCase()) && raw.length <= 256 &&
+          /^[\p{L}\p{N}][\p{L}\p{M}\p{N} '’,-]*$/u.test(raw) &&
+          !/^(?:localhost|password|token|secret|api[ -]?key|bearer|otp)\b/i.test(raw);
+        const normalized = search
+          ? 'https://html.duckduckgo.com/html/?' + new URLSearchParams({q:raw})
+          : browserAddress(raw);
         if (normalized.startsWith('https:') || /^(?:http:\/\/)?127\.0\.0\.1:\d+(?:[/?#]|$)/i.test(raw))
           address = normalized;
       } catch {
         /* invalid address */
       }
-      if (address && allowed(address, grant.hosts)) return address;
-      profile.notice = 'Enter an approved website address.';
+      if (address && allowed(address, grant.hosts, grant.publicWeb)) return address;
+      profile.notice = 'This address is unavailable. Ask your administrator to approve the site in Frappe.';
       return undefined;
     };
+    if (action === 'find' || action === 'stopFind' || action === 'askSelection' || action === 'observe') {
+      const state = active && controller.hasTab(active) ? controller.status(active) : undefined;
+      const current = () => {
+        if (this.lease !== lease || !lease.bounds || this.profile !== profile || !state ||
+            !this.win.isFocused() || this.win.isMinimized() || !this.win.isVisible() ||
+            active !== profile.active || active !== args.id || !controller.hasTab(active)) return;
+        const now = controller.status(active);
+        if ((action === 'observe' && args.revision !== String(now.revision)) || !now.visible || now.loading || now.error || now.loadError || now.certificateError ||
+            now.revision !== state.revision || now.url !== args.url || !allowed(now.url, profile.hosts, profile.publicWeb)) return;
+        const { contents } = controller.agentPage(active);
+        if (!contents.isDestroyed() && contents.getURL() === now.url) return contents;
+      };
+      const contents = current();
+      const unavailable = () => {
+        profile.notice = 'Open the approved page and try again.';
+        return this.snapshot(lease, profile);
+      };
+      if (!contents) return unavailable();
+      if (action === 'askSelection' || action === 'observe') {
+        if (!grant.agent) return unavailable();
+        // Only the active top-level document, in an isolated world.
+        // No page code, clipboard, form values, injected input or script supplied by the caller.
+        const selected: unknown = await contents.executeJavaScriptInIsolatedWorld(1048, [{code: action === 'observe' ? visiblePageText : `(() => {
+          const selected = window.getSelection();
+          if (!selected || selected.isCollapsed || selected.rangeCount !== 1 ||
+              document.activeElement?.matches('input, textarea, iframe, [contenteditable]') ||
+              document.activeElement?.isContentEditable) return '';
+          const range = selected.getRangeAt(0);
+          if (!range.getClientRects().length || !range.startContainer.isConnected ||
+              range.startContainer.parentElement?.isContentEditable || range.endContainer.parentElement?.isContentEditable) return '';
+          return selected.toString().trim().slice(0, 1501);
+        })()`}], false).catch(() => '');
+        const fresh = await this.verify(lease);
+        if (!fresh.agent || current() !== contents) return unavailable();
+        if (typeof selected === 'string' && selected.trim() && selected.length <= 1500) {
+          // The response is private to this request. Never retain it in the profile or publish it.
+          return { ...this.snapshot(lease, profile), ...(action === 'observe'
+            ? {observation: selected.trim()} : {selection: selected.trim()}) };
+        }
+        profile.notice = action === 'observe' ? 'No readable page text is visible.'
+          : 'Select up to 1,500 characters of page text outside a form.';
+      } else if (action === 'stopFind') {
+        profile.find = undefined;
+        contents.stopFindInPage('clearSelection');
+      } else {
+        if (typeof args.query !== 'string' || !args.query.trim() || args.query.length > 200) return unavailable();
+        const request = contents.findInPage(args.query, {forward: args.direction !== 'back', findNext: args.repeat !== '1'});
+        profile.find = {id: active, request, contentsId: contents.id, url: args.url};
+      }
+      return this.snapshot(lease, profile);
+    }
+    if (!['check', 'position'].includes(action)) profile.find = undefined;
     switch (action) {
       case 'mount':
         this.add(lease, profile, args.url ? url() : undefined);

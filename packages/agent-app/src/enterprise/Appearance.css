@@ -1,0 +1,272 @@
+/* Keep the conversation mounted and its draft intact while Settings owns the
+   same two workspace columns. There is no top-layer modal or dimming surface. */
+.shell:has(> .work-settings[open]) > :not(.work-settings) {
+  display: none;
+}
+dialog.work-settings[open] {
+  display: grid;
+  grid-template-columns: var(--sidebar-width, 264px) minmax(0, 1fr);
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  animation: none;
+  background: var(--bg);
+  color: var(--text);
+  font-size: var(--fs-14);
+}
+/* Bridge Enterprise's theme and text-size preferences to preferences-screen.css. */
+.work-settings {
+  --text: var(--fg);
+  --text-dim: var(--dim);
+  --text-faint: var(--dim);
+  --bg-raised: var(--bg);
+  --bg-hover: color-mix(in srgb, var(--fg) 5.5%, transparent);
+  --bg-active: color-mix(in srgb, var(--fg) 9%, transparent);
+  --hairline: var(--line);
+  --focus-ring: color-mix(in srgb, var(--fg) 68%, var(--bg));
+  --accent: var(--text);
+  --font-control: var(--fs-13);
+  --font-caption: var(--fs-12);
+  --fs-12: .8rem;
+  --fs-13: .866667rem;
+  --fs-14: .933333rem;
+  --fs-26: 1.733333rem;
+  --radius-8: 8px;
+  --radius-10: 10px;
+  --radius-full: 999px;
+  --control-compact: 30px;
+}
+.work-settings .settings-sidebar {
+  min-width: 0;
+  padding: 12px;
+  background: var(--soft);
+  border-right: 1px solid var(--hairline);
+}
+.work-settings .settings-sidebar-inner {
+  height: 100%;
+}
+.work-settings .settings-back {
+  color: var(--text-dim);
+  padding: 6px 10px;
+  gap: 8px;
+  font-weight: 450;
+}
+.work-settings .settings-back:hover {
+  color: var(--text);
+  background: var(--bg-hover);
+}
+.work-settings .settings-nav {
+  flex: 1;
+  margin: 0;
+  min-width: 0;
+}
+.work-settings .settings-nav .settings-nav-group {
+  font-size: var(--fs-12);
+  letter-spacing: 0;
+}
+.work-settings .settings-nav-list {
+  display: grid;
+}
+.work-settings .settings-nav-item {
+  margin: 0;
+  font-weight: 400;
+}
+.work-settings .settings-nav .settings-search {
+  margin: 0;
+  flex: none;
+  font-weight: 400;
+  outline: none;
+}
+.work-settings .settings-nav .settings-search:focus-within {
+  outline: 1px solid var(--focus-ring);
+  outline-offset: -1px;
+  box-shadow: none;
+}
+.work-settings .settings-search input[type='search'] {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  box-shadow: none;
+}
+.work-settings .settings-search .icon-button {
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  padding: 0;
+}
+.work-settings .settings-search svg.lucide {
+  width: 14px;
+  height: 14px;
+}
+.work-settings .settings-identity {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  padding: 14px 10px 4px;
+  border-top: 1px solid var(--hairline);
+  font-size: var(--fs-12);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.work-settings .settings-identity strong {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 3px;
+  font-size: var(--fs-13);
+  font-weight: 550;
+}
+.work-settings .settings-identity svg {
+  width: 15px;
+  height: 15px;
+}
+.work-settings .settings-identity bdi:last-child {
+  color: var(--text-dim);
+}
+.work-settings .settings-screen {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.work-settings .settings-topbar {
+  flex: none;
+  height: 48px;
+  gap: 24px;
+  padding: 0 24px;
+  border-bottom: 1px solid var(--hairline);
+  color: var(--text-faint);
+  -webkit-app-region: drag;
+}
+dialog.work-settings .settings-close {
+  display: none;
+}
+.work-settings .settings-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.work-settings .settings-content {
+  margin: 0 auto;
+}
+.work-settings .preference-copy span,
+.work-settings .preference-segmented span {
+  white-space: normal;
+  overflow: visible;
+}
+.work-settings .preference-segmented label {
+  position: relative;
+  margin: 0;
+  cursor: pointer;
+}
+.work-settings .preference-segmented input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.work-settings .preference-segmented span {
+  display: block;
+  min-height: 28px;
+  border-radius: var(--radius-full);
+  padding: 4px 12px;
+  font-weight: 450;
+  font-size: var(--fs-13);
+  color: var(--text-dim);
+}
+.work-settings .preference-segmented input:checked + span {
+  background: var(--bg-active);
+  color: var(--text);
+  box-shadow: 0 1px 3px var(--hairline);
+}
+.work-settings .preference-segmented input:focus-visible + span {
+  outline: 2px solid var(--focus-ring);
+}
+.work-settings input.switch {
+  padding: 0;
+  border: 0;
+  box-shadow: inset 0 0 0 1px var(--hairline);
+}
+.work-settings input.switch::after {
+  background: var(--text-dim);
+}
+.work-settings input.switch:checked::after {
+  background: var(--bg);
+}
+@media (max-width: 720px) {
+  dialog.work-settings[open] {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .work-settings .settings-sidebar {
+    border: 0;
+    padding: 8px 12px 0;
+  }
+  .work-settings .settings-sidebar-inner {
+    flex-direction: row;
+    align-items: center;
+  }
+  .work-settings .settings-back {
+    margin: 0;
+    padding-inline: 4px;
+  }
+  .work-settings .settings-nav .settings-search {
+    width: 100%;
+  }
+  .work-settings .settings-nav-list,
+  .work-settings .settings-identity {
+    display: none;
+  }
+  .work-settings .settings-topbar {
+    padding: 0 16px;
+    gap: 12px;
+  }
+  .work-settings .settings-topbar .prefs-jump {
+    display: block;
+  }
+}
+@media (max-width: 360px) {
+  .work-settings .settings-back {
+    display: none;
+  }
+  dialog.work-settings .settings-close {
+    display: inline-grid;
+    -webkit-app-region: no-drag;
+  }
+}
+@media (forced-colors: active), (prefers-contrast: more) {
+  .work-settings .settings-nav .settings-search:focus-within {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  .work-settings .preference-segmented input:checked + span {
+    box-shadow: inset 0 0 0 2px Highlight;
+    text-decoration: underline;
+  }
+}
+
+/* The managed renderer owns this document. Leave code and document previews in their own typefaces. */
+html[data-font='sans'] { --work-font: Arial, Helvetica, sans-serif; }
+html[data-font='serif'] { --work-font: Georgia, 'Times New Roman', serif; }
+html[data-font='mono'] { --work-font: ui-monospace, 'SF Mono', Menlo, monospace; }
+html[data-font]:not([data-font='system']) { font-family: var(--work-font); }
+html[data-font]:not([data-font='system']) :is(.work-search,.work-settings,.work-library,.enterprise-reply) {
+  --ui: var(--work-font);
+}
+.work-settings .font-preview { display: block; font-family: inherit; }
+.work-settings .widget-heading { padding-top: 22px; font-size: var(--fs-14); font-weight: 550; }
+.work-settings [aria-label='Font'].preference-segmented { flex-wrap: wrap; }

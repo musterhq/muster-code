@@ -4,7 +4,7 @@
     "slug": "muster",
     "icon": "./assets/muster.png",
     "scheme": "muster",
-    "version": "0.3.22",
+    "version": "0.3.23",
     "orientation": "default",
     "userInterfaceStyle": "automatic",
     "ios": {
@@ -18,7 +18,7 @@
     },
     "android": {
       "package": "dev.muster.mobile",
-      "versionCode": 322,
+      "versionCode": 323,
       "permissions": [
         "android.permission.CAMERA"
       ],
