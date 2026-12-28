@@ -38,6 +38,7 @@ async function signedIn(mcp:boolean,homeSpace:Record<string,unknown>){
     sent.push({method,args});
     const home=()=>({site_id,user:'maya@studio.example',name:'Studio',workspaces:[current]});
     if(method==='home')return reply(home());
+    if(method==='connect')return reply({site_id,url:current.authorize_url});
     if(method==='createResident'){current={...current,resident_remaining:0,residents:[resident,{...resident,id:'RES-2',name:args.name,avatar:args.avatar}]};return reply(home());}
     if(method==='changeResident'){current={...current,residents:[{...resident,paused:args.action==='pause'}]};return reply(home());}
     if(method==='residentTurns'||method==='residentSend')
@@ -119,4 +120,19 @@ test('Create is offered only with remaining allowance and a valid draft',async()
   assert.equal(residentDraftValid('','Check orders','24'),false);
   assert.equal(residentDraftValid('Night','Check orders','0'),false);
   assert.equal(residentDraftValid('Night','Check orders','2.5'),false);
+});
+
+// Spec: MUS-SPEC-15-1171E (docs/spec/clauses/15-settings-and-themes.md#mus-spec-15-1171e)
+test('Company email sign-in uses only the assigned mail host and returns to this Frappe tenant',async()=>{
+  const origin='https://mail.example.test';
+  const redirect='https://studio.example/api/method/frappe.integrations.doctype.connected_app.connected_app.callback/mail';
+  const base=origin+'/api/method/frappe.integrations.oauth2.authorize';
+  for(const [url,ok] of [[base,true],[base.replace('example.test','example.test.invalid'),false],
+    [base.replace('https://','http://'),false],[origin+'/login',false]] as const){
+    const authorize_url=url+'?state=test&redirect_uri='+encodeURIComponent(redirect);
+    const {session}=await signedIn(false,space({email:true,mail_origin:origin,authorize_url}));
+    const response=session.call('connect',{workspace:'north',service:'email'});
+    if(ok)assert.equal((await response).rows[0].url,authorize_url);
+    else await assert.rejects(response);
+  }
 });

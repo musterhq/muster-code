@@ -33,6 +33,7 @@ Boundaries:
 | [MUS-SPEC-15-1171A](15-settings-and-themes.md#mus-spec-15-1171a) | Keep the controls and empty lanes available. Clearing access removes all cards. | [`An approved Implementor workspace opens a read-only task board and clears unavailable work`](../../../packages/agent-app/src/enterprise/FlowProject.test.ts) |
 | [MUS-SPEC-15-1171B](15-settings-and-themes.md#mus-spec-15-1171b) | Confirm the connection only after the workspace reports success. | [`First-time user connects Gmail from Skills & plugins and sees the confirmed account`](../../../packages/agent-app/src/enterprise/WorkLibrary.test.ts) |
 | [MUS-SPEC-15-1171C](15-settings-and-themes.md#mus-spec-15-1171c) | Explain denied connections and enforce employee access independently of private notes. | [`Workspace denial, expired access, shared workspaces and missing props never bypass permissions`](../../../packages/agent-app/src/enterprise/WorkLibrary.test.ts) |
+| [MUS-SPEC-15-1171E](15-settings-and-themes.md#mus-spec-15-1171e) | Verify the assigned work mail host and tenant. | [`Company email sign-in uses only the assigned mail host and returns to this Frappe tenant`](../../../packages/agent-app/src/enterprise/Residents.test.ts) |
 | [MUS-SPEC-15-1171D](15-settings-and-themes.md#mus-spec-15-1171d) | Hide private scheduled agent controls for employees without permission. | [`24/7 agents stay hidden when the workspace has no allowance`](../../../packages/agent-app/src/enterprise/Residents.test.ts) |
 | [MUS-SPEC-15-1162O](15-settings-and-themes.md#mus-spec-15-1162o) | Read assigned Implementor tasks by milestone and status without project writes or stale results. | [`An approved Implementor workspace opens a read-only task board and clears unavailable work`](../../../packages/agent-app/src/enterprise/FlowProject.test.ts) |
 | [MUS-SPEC-15-1162L](15-settings-and-themes.md#mus-spec-15-1162l) | Edit a sent message into a follow-up draft without changing history, overwriting a draft or sending automatically. | [`Edit a work message as a follow-up and leave the original intact`](../../../packages/agent-app/src/enterprise/WorkMessageActions.test.ts) |
@@ -815,3 +816,14 @@ Boundaries:
 - Environment: Isolated managed desktop fixtures.
 - Known gaps: No external provider grant in this check.
 - Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 src/enterprise/{Residents,WorkLibrary,Connections,Browser,FlowProject}.test.ts (macOS, uncommitted working tree); exit 0; 12 passed, 0 failed, 0 skipped; commit e727bcb7d5d43a36a416a2e48da72ba97dce244c
+
+<a id="mus-spec-15-1171e"></a>
+#### MUS-SPEC-15-1171E: Company email sign-in uses only the assigned mail host and returns to this Frappe tenant
+
+- Precondition: The employee has an approved work mailbox and an assigned sign-in host.
+- Action: Start OAuth and receive valid and mismatched provider destinations.
+- Expected result: Only the configured provider and the signed-in tenant's callback may open.
+- Test: `packages/agent-app/src/enterprise/Residents.test.ts::Company email sign-in uses only the assigned mail host and returns to this Frappe tenant`
+- Environment: Isolated desktop session.
+- Known gaps: Provider responses are fixtures. Real authorization remains a pilot check.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --test src/enterprise/Residents.test.ts (macOS, uncommitted working tree); exit 0; 6 passed, 0 failed, 0 skipped; commit 0d2fa3dcdfab39375c68ed5e318c01825671c4a1

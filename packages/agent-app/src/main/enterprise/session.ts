@@ -146,7 +146,7 @@ export type Operation =
   | 'residentTurns'
   | 'residentSend';
 type Target = { origin: string; id: string; client: string; mcp: boolean };
-type Credentials = Target & { residents?: Map<string, Set<string>>; mattermost?: Map<string, string>; runnable?: Set<string>; token: string; refresh?: string };
+type Credentials = Target & { mailSites?:Map<string,string>; residents?: Map<string, Set<string>>; mattermost?: Map<string, string>; runnable?: Set<string>; token: string; refresh?: string };
 const oauth = '/api/method/frappe.integrations.oauth2.';
 const api = '/api/method/muster_enterprise.api.';
 const nonce = () => randomBytes(32).toString('base64url');
@@ -899,6 +899,7 @@ export class ManagedSession {
       if (!Array.isArray(v.workspaces)) throw invalid();
       const origins = (a.mattermost = new Map<string, string>());
       const residentIds = new Map<string, Set<string>>();
+      const mailSites = new Map<string,string>();
       const home = {
         ...(v.frontend && typeof v.frontend==='object' && typeof record(v.frontend).digest==='string' &&
             /^[a-f0-9]{64}$/.test(String(record(v.frontend).digest)) ?
@@ -912,6 +913,8 @@ export class ManagedSession {
         name: string(v.name ?? a.origin),
         workspaces: v.workspaces.map((row) => {
           const w = record(row);
+          if (w.email===true && typeof w.mail_origin==='string' && /^https:\/\/(?:[a-z0-9][a-z0-9-]{0,62}\.)+[a-z]{2,63}$/.test(w.mail_origin))
+            mailSites.set(string(w.id),w.mail_origin);
           if (w.mattermost === true) {
             const origin = string(w.mattermost_origin);
             if (!origin.startsWith('https://') || new URL(origin).origin !== origin) throw invalid();
@@ -960,6 +963,7 @@ export class ManagedSession {
       };
       a.runnable = new Set(home.workspaces.filter((w) => w.projects && w.agent).map((w) => w.id));
       a.residents = residentIds;
+      a.mailSites = mailSites;
       return home;
     }
     if (method === 'disconnect') return { site_id: a.id, rows: [], revoked: v.revoked === true };
@@ -970,7 +974,9 @@ export class ManagedSession {
         const microsoft=endpoint.origin==='https://login.microsoftonline.com' && /^\/[a-z0-9.-]+\/oauth2\/(?:v2\.0\/)?authorize$/i.test(endpoint.pathname);
         const live=endpoint.origin==='https://login.live.com'&&endpoint.pathname==='/oauth20_authorize.srf';
         const google=endpoint.origin==='https://accounts.google.com'&&['/o/oauth2/v2/auth','/o/oauth2/auth'].includes(endpoint.pathname);
-        if (!(fields.service==='outlook' ? (microsoft||live) : google) || endpoint.username || endpoint.password || endpoint.hash ||
+        const mailOrigin=a.mailSites?.get(fields.workspace);
+        const workMail=mailOrigin ? endpoint.origin===mailOrigin && endpoint.pathname==='/api/method/frappe.integrations.oauth2.authorize' : google;
+        if (!(fields.service==='outlook' ? (microsoft||live) : workMail) || endpoint.username || endpoint.password || endpoint.hash ||
             endpoint.searchParams.getAll('redirect_uri').length!==1 || !endpoint.searchParams.get('state') ||
             redirectURI.origin!==a.origin || redirectURI.username || redirectURI.password || redirectURI.hash || redirectURI.search ||
             !/^\/api\/method\/frappe\.integrations\.doctype\.connected_app\.connected_app\.callback\/[a-zA-Z0-9_.%-]+$/.test(redirectURI.pathname)) throw invalid();
