@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import '../renderer/components/preferences-screen.css';
 import './Appearance.css';
 import type { Home } from '../main/enterprise/session';
-import { defaults, preferenceKey, restore, sections, type Preferences, type SectionId } from './preferences';
+import { defaults, preferenceKey, restore, sections, workLabel, type Preferences, type SectionId } from './preferences';
 
 export function usePreferences(home: Home) {
   const key = preferenceKey(home.site_id, home.user);
@@ -19,11 +19,13 @@ export function usePreferences(home: Home) {
   useLayoutEffect(() => {
     const { dataset } = document.documentElement;
     dataset.theme = value.theme;
+    dataset.font = value.font;
     dataset.density = value.compact ? 'compact' : 'comfortable';
     dataset.motion = value.reducedMotion ? 'reduced' : 'system';
     dataset.text = value.textSize;
     return () => {
       delete dataset.theme;
+      delete dataset.font;
       delete dataset.density;
       delete dataset.motion;
       delete dataset.text;
@@ -48,6 +50,8 @@ type Props = {
   origin?: string;
   prefs: ReturnType<typeof usePreferences>;
   connections: boolean;
+  inbox?: boolean;
+  drafts?: boolean;
   openConnections: () => void;
 };
 
@@ -70,13 +74,19 @@ function workHost(origin?: string) {
   }
 }
 
-export function Appearance({ home, origin, prefs, connections, openConnections }: Props) {
+export function Appearance({ home, origin, prefs, connections, inbox, drafts, openConnections }: Props) {
   const { value, change, temporary } = prefs;
   const dialog = useRef<HTMLDialogElement>(null);
   const field = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
   const [current, setCurrent] = useState<SectionId>('appearance');
-  const visible = sections(query, connections);
+  const label = (key: string, fallback: string) => workLabel(home.labels, key, fallback);
+  const settings = label('settings', 'Settings');
+  const settingsSearch = settings === 'Settings' ? 'Search settings' : 'Search ' + settings;
+  const inboxTitle = label('inbox', 'My inbox');
+  const visible = sections(query, connections, home.labels, [
+    ...(inbox ? ['My inbox', inboxTitle] : []), ...(drafts ? ['My drafts'] : []),
+  ]);
   const shown = visible.some((s) => s.id === current) ? current : visible[0]?.id;
   const host = workHost(origin);
   const launcher = useRef<HTMLButtonElement>(null);
@@ -91,6 +101,9 @@ export function Appearance({ home, origin, prefs, connections, openConnections }
       <>
         <Choice label="Theme" hint="System follows your computer’s appearance." name="theme" value={value.theme}
           options={[['system', 'System'], ['dark', 'Dark'], ['light', 'Light']]} set={(theme) => change({theme})} />
+        <Choice label="Font" hint={<span className="font-preview">The quick brown fox jumps over the lazy dog.</span>}
+          name="font" value={value.font} options={[['system','System'],['sans','Sans'],['serif','Serif'],['mono','Mono']]}
+          set={font => change({font})} />
         <Choice label="Text size" hint="Adjust the size of text and controls." name="textSize" value={value.textSize}
           options={[['small', 'Small'], ['default', 'Default'], ['large', 'Large']]} set={(textSize) => change({textSize})} />
         <Choice label="Spacing" hint="Choose how much space appears between items." name="spacing"
@@ -98,6 +111,11 @@ export function Appearance({ home, origin, prefs, connections, openConnections }
           set={(spacing) => change({compact: spacing === 'compact'})} />
         <Toggle label="Reduce motion" hint="Turn off slide and fade animations." checked={value.reducedMotion}
           set={(reducedMotion) => change({reducedMotion})} />
+        {(inbox || drafts) && <h2 className="widget-heading">Personal widgets</h2>}
+        {inbox && <Toggle label={inboxTitle} hint="Show my inbox on this device." checked={value.widgetInbox}
+          set={widgetInbox => change({widgetInbox})} />}
+        {drafts && <Toggle label="My drafts" hint="Show my private drafts on this device." checked={value.widgetDrafts}
+          set={widgetDrafts => change({widgetDrafts})} />}
       </>
     ),
     chat: (
@@ -110,7 +128,7 @@ export function Appearance({ home, origin, prefs, connections, openConnections }
     ),
     account: (
       <>
-        <Row title="Work account" hint={<><bdi>{home.user}</bdi><br/><bdi>{host ?? home.name}</bdi></>} />
+        <Row title={label('account', 'Work account')} hint={<><bdi>{home.user}</bdi><br/><bdi>{host ?? home.name}</bdi></>} />
         <Row title="Access and permissions" locked hint={<>Managed by <bdi>{home.name}</bdi>. Ask your administrator to change them.</>}>
           <Lock aria-hidden />
         </Row>
@@ -120,7 +138,7 @@ export function Appearance({ home, origin, prefs, connections, openConnections }
       </>
     ),
     connections: (
-      <Row title="My connections" hint="Connect or disconnect your personal accounts.">
+      <Row title={label('connections', 'My connections')} hint="Connect or disconnect your personal accounts.">
         <button className="settings-button secondary" onClick={() => { leave(); openConnections(); }}>Open</button>
       </Row>
     ),
@@ -141,10 +159,10 @@ export function Appearance({ home, origin, prefs, connections, openConnections }
           <button type="button" className="settings-back settings-sidebar-back" onClick={leave}>
             <ArrowLeft size={15} aria-hidden />Back to app
           </button>
-          <nav className="settings-nav" aria-label="Settings sections">
+          <nav className="settings-nav" aria-label={settings + ' sections'}>
             <label className="settings-search">
               <Search size={13} aria-hidden />
-              <input ref={field} type="search" placeholder="Search settings" aria-label="Search settings"
+              <input ref={field} type="search" placeholder={settingsSearch} aria-label={settingsSearch}
                 spellCheck={false} autoComplete="off" value={query} onChange={(e) => setQuery(e.target.value)} />
               {query && <button type="button" className="icon-button" aria-label="Clear search"
                 onClick={() => { setQuery(''); field.current?.focus(); }}><X size={12} aria-hidden /></button>}
@@ -153,7 +171,7 @@ export function Appearance({ home, origin, prefs, connections, openConnections }
               {visible.map((section, index) => (
                 <React.Fragment key={section.id}>
                   {(!index || group(visible[index-1]!.id) !== group(section.id)) &&
-                    <h2 className="settings-nav-group">{group(section.id)}</h2>}
+                    <h2 className="settings-nav-group">{group(section.id) === 'Workspace' ? label('workspace', 'Workspace') : 'Preferences'}</h2>}
                   <button type="button" data-section={section.id} className="settings-nav-item"
                     aria-current={section.id === shown ? 'page' : undefined} tabIndex={section.id === shown ? 0 : -1}
                     onKeyDown={(event) => {
@@ -172,16 +190,16 @@ export function Appearance({ home, origin, prefs, connections, openConnections }
             </div>
           </nav>
           <div className="settings-identity">
-            <strong><Building2 aria-hidden /> Work account</strong>
+            <strong><Building2 aria-hidden /> {label('account', 'Work account')}</strong>
             <bdi>{home.user}</bdi>
             <bdi dir={host ? 'ltr' : 'auto'}>{host ?? home.name}</bdi>
           </div>
         </div>
       </div>
-      <section className="settings-screen" aria-label="App settings">
+      <section className="settings-screen" aria-label={label('settings', 'App settings')}>
         <header className="settings-topbar">
-          <span id="settings-title">Settings</span>
-          {shown && <select className="prefs-jump" aria-label="Settings section" value={shown}
+          <span id="settings-title">{settings}</span>
+          {shown && <select className="prefs-jump" aria-label={settings + ' section'} value={shown}
             onChange={(event) => { setQuery(''); setCurrent(event.target.value as SectionId); }}>
             {visible.map(section => <option key={section.id} value={section.id}>{section.title}</option>)}
           </select>}
@@ -207,14 +225,14 @@ export function Appearance({ home, origin, prefs, connections, openConnections }
   );
   return (
     <>
-      <button className="preferences" ref={launcher} title={home.user} aria-label="Settings" onClick={() => {
+      <button className="preferences" ref={launcher} title={home.user} aria-label={settings} onClick={() => {
         const view = dialog.current;
         if (view?.show) view.show();
         else view?.setAttribute('open', '');
         field.current?.focus();
       }}>
         <Settings2 aria-hidden />
-        <span>Settings</span>
+        <span>{settings}</span>
       </button>
       {shell ? createPortal(screen, shell) : screen}
     </>
@@ -241,7 +259,7 @@ function Row({title, hint, children, locked}: {
 }
 
 function Choice<T extends string>({label, hint, name, value, options, set}: {
-  label: string; hint: string; name: string; value: T; options: [T, string][]; set: (v: T) => void;
+  label: string; hint: React.ReactNode; name: string; value: T; options: [T, string][]; set: (v: T) => void;
 }) {
   return (
     <Row title={label} hint={hint}>

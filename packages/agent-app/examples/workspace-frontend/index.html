@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Muster · Workspace</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script defer src="./app.js"></script>
+</head>
+<body>
+  <header class="bar">
+    <div class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>Muster</div>
+    <span id="mode"></span>
+    <div class="spacer"></div>
+    <button class="icon" id="refresh" title="Refresh workspace" aria-label="Refresh workspace">↻</button>
+    <button id="restore" class="restore">Return to Muster <span aria-hidden="true">↗</span></button>
+  </header>
+  <main>
+    <div class="heading">
+      <div class="title-block">
+        <p id="date"></p>
+        <h1 id="workspace">Workspace</h1>
+      </div>
+      <div class="actions">
+        <button class="outline" id="customize"><span class="tiles" aria-hidden="true"></span>Customize</button>
+        <button class="primary" id="new"><span aria-hidden="true">＋</span>New chat</button>
+      </div>
+    </div>
+    <p id="status" role="status" aria-live="polite">Loading workspace…</p>
+    <div id="board" hidden>
+      <section id="activity" aria-labelledby="activity-title">
+        <div class="activity-intro">
+          <h2 id="activity-title">Chat activity</h2>
+          <div class="stat"><strong id="count"></strong><span id="count-label"></span></div>
+          <p id="period"></p>
+          <p class="fine">Each chat counts on its latest update.</p>
+        </div>
+        <div class="calendar">
+          <div class="chart">
+            <div class="day-labels" aria-hidden="true"><span>Mon</span><span>Wed</span><span>Fri</span></div>
+            <div id="weeks" role="group" aria-label="Chats by last update. Use the arrow keys to explore and Enter to filter."></div>
+          </div>
+          <div class="caption">
+            <span id="day-info" aria-live="polite"></span>
+            <span class="scale" aria-label="Daily chats from zero to four or more">Less <i></i><i class="v1"></i><i class="v2"></i><i class="v3"></i><i class="v4"></i> More</span>
+          </div>
+        </div>
+      </section>
+      <section id="queue" aria-labelledby="queue-title">
+        <div class="section-head">
+          <h2 id="queue-title">Recent work</h2>
+          <div class="switch" role="group" aria-label="Work type">
+            <button id="chats" aria-pressed="true">Chats</button>
+            <button id="tasks" aria-pressed="false">Tasks</button>
+          </div>
+        </div>
+        <div class="filters">
+          <label><span class="magnifier" aria-hidden="true"></span><input id="query" type="search" maxlength="200" autocomplete="off" spellcheck="false" placeholder="Search chats" aria-label="Search chats"></label>
+          <button id="day-filter" hidden></button>
+        </div>
+        <ul id="work"></ul>
+        <button id="more" hidden>Show more</button>
+      </section>
+      <section id="team" aria-labelledby="team-title">
+        <div class="section-head"><h2 id="team-title">Agents</h2><span id="team-count" class="pill"></span></div>
+        <ul id="agents"></ul>
+        <button id="more-agents" hidden>Show more</button>
+      </section>
+    </div>
+    <p id="empty" hidden>Your widgets are hidden. Choose Customize to bring them back.</p>
+  </main>
+  <dialog id="editor" aria-labelledby="edit-title" aria-describedby="edit-info">
+    <div class="section-head">
+      <h2 id="edit-title">Customize workspace</h2>
+      <button class="icon" id="close" aria-label="Close">×</button>
+    </div>
+    <p id="edit-info">Show, hide or move widgets for this session.</p>
+    <ol id="widgets"></ol>
+    <div class="dialog-actions"><button id="reset">Reset layout</button><button id="done" class="primary">Done</button></div>
+  </dialog>
+</body>
+</html>

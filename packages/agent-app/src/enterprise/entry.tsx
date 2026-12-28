@@ -83,6 +83,7 @@ import './Workspace.css';
 declare global {
   interface Window {
     entry: {
+      onOpenChat?: (callback:(id:string)=>void)=>()=>void;
       onSearch?: (callback: () => void) => () => void;
       onNewChat?: (callback: () => void) => () => void;
       onBrowser?: (listener: (result: unknown) => void) => () => void;
@@ -150,7 +151,7 @@ const tabs = {
     placeholder: 'Write a private note',
   },
   Team: {
-    title: 'Team chat',
+    title: 'Discussion',
     icon: MessagesSquare,
     empty: 'Message your teammates',
     hint: 'Share updates and ask teammates questions here. Use New chat for a private agent conversation.',
@@ -195,11 +196,11 @@ function accessKey(space: Space) {
   ]);
 }
 
-function Brand() {
+function Brand({name="Muster"}:{name?:string}) {
   return (
     <div className="brand">
       <BrandMark size={26} />
-      Muster
+      <span title={name}>{name}</span>
     </div>
   );
 }
@@ -398,6 +399,13 @@ function firstWorkspace(workspaces: Space[]) {
 
 function Workspace({ home, origin, signOut }: { home: Home; origin: string; signOut: () => void }) {
   const [account, setAccount] = useState(home);
+  const labels=account.labels ?? {};
+  const localName:Record<Tab,string>={Agent:'agent',Private:'notes',Team:'discussion',Projects:'projects',Inbox:'inbox',Memory:'memory',Connections:'connections',Drafts:'drafts',Orders:'orders',Records:'records'};
+  const tabTitle=(t:Tab)=>labels[localName[t]] || tabs[t].title;
+  useEffect(()=>{
+    document.title=labels.app || 'Muster';
+    return ()=>{document.title='Muster';};
+  },[labels.app]);
   const [accessChange, setAccessChange] = useState<number>();
   const access = React.useMemo(() => JSON.stringify(account.workspaces.map(accessKey).sort()), [account]);
   useEffect(() => {
@@ -740,12 +748,19 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
   const [listError, setListError] = useState(false);
   const listedTitle = history.find((r) => r.id === conversation)?.title;
   const chatTitle = listedTitle || (active === 'Agent' && (rows.find(r => !r.author)?.body || failure?.args.body ||
-    (busy === 'sending' && draft.trim()) || '').slice(0, 72)) || 'New chat';
+    (busy === 'sending' && draft.trim()) || '').slice(0, 72)) || labels.new_chat || 'New chat';
   const bridge = active === 'Agent' && !!listedTitle?.startsWith(bridgePrefix);
   const [review, setReview] = useState(0);
   const portrait = avatar || space?.agent_avatar || 'robot';
   const workspaceId = space?.id;
   const canChat = !!space?.agent;
+  useEffect(()=>{
+    if(!window.entry.onOpenChat)return;
+    void window.entry.run('workContext',{workspace:canChat ? workspaceId||'' : ''}).catch(()=>{});
+  },[workspaceId,canChat]);
+  useEffect(()=>window.entry.onOpenChat?.(id=>{
+    if(canChat && busy!=='sending')resume(id,history.find(c=>c.id===id)?.avatar);
+  }),[canChat,busy,history,scope]);
   const [historyVersion, setHistoryVersion] = useState(0);
   useEffect(() => {
     let live = true;
@@ -1190,8 +1205,10 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
     setPinState({key:pinKey,ids:selected});
     try {localStorage.setItem(pinKey,JSON.stringify(selected));}catch{/* keep the session pin */}
   }
+  const wantsDiscussion = !!space?.team && active==='Agent' && !rows.length && !!account.team_widgets?.includes('discussion');
+  const wantsTasks = options.includes('Projects') && active==='Agent' && !rows.length && !!account.team_widgets?.includes('tasks');
   useEffect(()=>{
-    if(!searching || !space?.agent){setMatches(undefined);return;}
+    if(!(searching||wantsDiscussion||wantsTasks) || !space?.agent){setMatches(undefined);return;}
     let live=true;
     const read=async(op:string,extra:Record<string,string>={})=>{
       try{
@@ -1200,12 +1217,12 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
       }catch{return [];}
     };
     void Promise.all([
-      taskTool?read('implementationTasks'):space.projects?read('project').then(r=>r.slice(1)):[],
-      space.team?read('messages',{visibility:'Team'}):[],
-      space.inbox?read('flow_pending'):[]
+      !(searching||wantsTasks)?[]:taskTool?read('implementationTasks'):space.projects?read('project').then(r=>r.slice(1)):[],
+      space.team&&(searching||wantsDiscussion)?read('messages',{visibility:'Team'}):[],
+      searching&&space.inbox&&account.can_review_flow!==false?read('flow_pending'):[]
     ]).then(([tasks,comments,decisions])=>{if(live)setMatches({key:catalogKey,tasks,comments,decisions});});
     return ()=>{live=false;};
-  },[searching,catalogKey,taskTool]);
+  },[searching,catalogKey,taskTool,wantsDiscussion,wantsTasks]);
   const scoped = matches?.key===catalogKey ? matches : undefined;
   const searchable: NonNullable<React.ComponentProps<typeof WorkSearch>['items']>[number][]=[];
   if(searching&&space?.agent) {
@@ -1284,7 +1301,7 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
       ].join(' ')}
     >
       {libraryScope===catalogKey && space?.agent && (
-        <WorkLibrary key={catalogKey} name={space.name} library={assigned} tools={skills} browser={canBrowse}
+        <WorkLibrary labels={labels} key={catalogKey} name={space.name} library={assigned} tools={skills} browser={canBrowse}
           computer={!!assigned?.computer_use} editable={currentMode[0]!=='read-only'} hasContext={!!files.length||!!record}
           close={()=>setLibraryScope('')} refresh={()=>{setCatalog(undefined);setLibrary(undefined);setReloadSkills(n=>n+1);}}
           useTool={name=>{
@@ -1303,8 +1320,8 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
       )}
       {searching && space?.agent && (
         <WorkSearch key={JSON.stringify([account.site_id,account.user,space.id,account.version])}
-          items={searchable} actions={[
-            {id:'new-chat',title:'New chat',shortcut:'⌘N',run:newChat},
+          labels={labels} items={searchable} actions={[
+            {id:'new-chat',title:labels.new_chat||'New chat',shortcut:'⌘N',run:newChat},
             ...(canAdd?[
               {id:'open-folder',title:'Open folder',shortcut:'⌘O',run:()=>folderPicker.current?.click()},
               {id:'search-files',title:'Search files',shortcut:'⌘P',run:()=>filePicker.current?.click()},
@@ -1322,7 +1339,7 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
         }
       }}>
         <div className="managed-brand">
-          <Brand />
+          <Brand name={labels.app}/>
           {space?.agent && <>
             <button title="Sort chats" aria-label="Sort chats" aria-pressed={!recentFirst} onClick={()=>setRecentFirst(v=>!v)}><ListFilter/></button>
             <button title="Search (⌘K)" aria-label="Open search" onClick={openSearch}><Search/></button>
@@ -1333,15 +1350,15 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
         </div>
         <nav aria-label="Conversations" className="conversation-list">
           {account.workspaces.length > 1 ? (
-            <WorkspacePicker spaces={account.workspaces} value={space?.id ?? ''} disabled={busy === 'sending'}
+            <WorkspacePicker label={labels.workspace} spaces={account.workspaces} value={space?.id ?? ''} disabled={busy === 'sending'}
               onChange={id => select(id)} />
           ) : (
             <small className="single-space" title={space?.name || account.name}>
               <Building2 /> <span>{space?.name || account.name}</span>
             </small>
           )}
-          {space?.inbox && <button aria-label="Inbox" aria-pressed={active==='Inbox'} disabled={busy==='sending'}
-            onClick={()=>select(space.id,'Inbox')}><InboxIcon/>Inbox
+          {space?.inbox && <button aria-label={tabTitle('Inbox')} aria-pressed={active==='Inbox'} disabled={busy==='sending'}
+            onClick={()=>select(space.id,'Inbox')}><InboxIcon/>{tabTitle('Inbox')}
             {badge?.space===space.id&&badge.count>0&&<small className="unread-count">{badge.count}</small>}</button>}
           {chatSpaces.length > 0 ? (
             <>
@@ -1349,7 +1366,7 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
                 aria-pressed={active==='Agent' && !listedTitle && !rows.length}
                 onClick={newChat}>
                 <SquarePen />
-                New chat
+                {labels.new_chat||'New chat'}
               </button>
               {!space?.agent && chatSpaces.length === 1 && (
                 <small className="chat-destination">Opens in {chatSpaces[0].name}</small>
@@ -1377,28 +1394,28 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
                 onClick={()=>{const latest=history.find(r=>!r.title.startsWith(bridgePrefix));if(latest)resume(latest.id,latest.avatar);else newChat();}}>
                 <AgentAvatar avatar={space.agent_avatar}/><span>{space.agent_name||'Agent'}</span>
               </button>}
-              <button type="button" aria-label="Search chats" aria-haspopup="dialog" aria-keyshortcuts="Meta+K Control+K"
-                title="Search chats (⌘K)" onClick={openSearch} disabled={busy === 'sending'}>
-                <Search /><span>Search chats</span>
+              <button type="button" aria-label={labels.search||'Search chats'} aria-haspopup="dialog" aria-keyshortcuts="Meta+K Control+K"
+                title={(labels.search||"Search chats")+" (⌘K)"} onClick={openSearch} disabled={busy === 'sending'}>
+                <Search /><span>{labels.search||'Search chats'}</span>
               </button>
             </>
           )}
           {space &&
             options
-              .filter((t) => t === 'Team' || t === 'Private' || t === 'Projects' || t === 'Memory')
+              .filter((t) => t === 'Private' || t === 'Projects' || t === 'Memory')
               .map((t) => {
                 const Icon = tabs[t].icon;
                 return (
                   <button
                     key={t}
                     disabled={busy === 'sending'}
-                    aria-label={tabs[t].title}
-                    title={t === 'Team' ? 'Everyone in ' + space.name + ' can read and reply' : tabs[t].title}
-                    aria-pressed={active === t}
+                    aria-label={tabTitle(t)}
+                    title={tabTitle(t)}
+                    aria-pressed={active === t || (t==='Projects' && active==='Team')}
                     onClick={() => select(space.id, t)}
                   >
                     <Icon />
-                    {t === 'Memory' ? 'Memory' : tabs[t].title}
+                    {t === 'Memory' ? labels.memory || 'Memory' : tabTitle(t)}
                   </button>
                 );
               })}
@@ -1406,11 +1423,11 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
             <>
               {history.some(r=>pins.includes(r.id)) && <>
                 <button className="pin-label" aria-expanded={showPinned} onClick={()=>setShowPinned(!showPinned)}>
-                  <ChevronDown/><Pin/>Pinned
+                  <ChevronDown/><Pin/>{labels.pinned||'Pinned'}
                 </button>
                 {showPinned && history.filter(r=>pins.includes(r.id)).map(renderHistory)}
               </>}
-              <small>Chats</small>
+              <small>{labels.chats||'Chats'}</small>
               {!listError && !history.length && <p className="history-hint">Your conversations will appear here.</p>}
               {listError && <button onClick={() => setHistoryVersion((v) => v + 1)}>Retry chat history</button>}
               {(recentFirst ? history : [...history].sort((a,b)=>a.title.localeCompare(b.title)))
@@ -1425,17 +1442,17 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
         <div className="account">
           <Appearance
             origin={origin}
-            home={account}
+            home={account} inbox={!!space?.inbox} drafts={!!space?.drafts}
             prefs={prefs}
             connections={!!space && available(space).includes('Connections')}
             openConnections={() => space && select(space.id, 'Connections')}
           />
-          <button title="Sign out" aria-label="Sign out" onClick={signOut}>
+          <button title={labels.sign_out||'Sign out'} aria-label={labels.sign_out||'Sign out'} onClick={signOut}>
             <LogOut />
           </button>
         </div>
         {space?.agent && <button className="work-footer" disabled={busy==='sending'} onClick={openSkillMenu}>
-          <Puzzle/>Skills &amp; plugins
+          <Puzzle/>{labels.skills||'Skills & plugins'}
         </button>}
       </aside>
       <article inert={drawer || undefined}>
@@ -1446,7 +1463,7 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
             </button>
           )}
           {folded && chatSpaces.length > 0 && (
-            <button type="button" onClick={newChat} disabled={busy === 'sending'} aria-label="New chat" title="New chat">
+            <button type="button" onClick={newChat} disabled={busy === 'sending'} aria-label={labels.new_chat||'New chat'} title={labels.new_chat||'New chat'}>
               <SquarePen />
             </button>
           )}
@@ -1475,12 +1492,12 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
           <div className="workspace-title" title={active === 'Agent' ? space?.agent_description : undefined}>
             <small>{[space?.name, folded ? account.user : space?.industry].filter(Boolean).join(' · ') || account.name}</small>
             <div className="view-title">
-              <h2>{active === 'Agent' ? chatTitle : (detail?.title ?? 'Your workspaces')}</h2>
+              <h2>{active === 'Agent' ? chatTitle : active === 'Team' && options.includes('Projects') ? tabTitle('Projects') : active ? tabTitle(active) : 'Your workspaces'}</h2>
               {active === 'Team' && <small>Shared with workspace members</small>}
             </div>
           </div>
           {space &&
-            ((space.nativeFlow && space.agent) || options.some((t) => ['Orders', 'Drafts', 'Records', 'Connections'].includes(t))) && (
+            ((space.nativeFlow && space.agent) || options.some((t) => (['Orders', 'Drafts', 'Records', 'Connections'].includes(t) || (t==='Team' && !options.includes('Projects'))))) && (
               <div
                 className="conversation-tools"
                 onBlur={(e) => {
@@ -1504,7 +1521,7 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
                       setTools(false); showPreview(undefined); setFlowSpace(flowOpen ? '' : space.id);
                     }}><Workflow/> Frappe Flow</button>}
                     {options
-                      .filter((t) => ['Orders', 'Drafts', 'Records', 'Connections'].includes(t))
+                      .filter((t) => (['Orders', 'Drafts', 'Records', 'Connections'].includes(t) || (t==='Team' && !options.includes('Projects'))))
                       .map((t) => {
                         const Icon = tabs[t].icon;
                         return (
@@ -1517,7 +1534,7 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
                             }}
                           >
                             <Icon />
-                            {tabs[t].title}
+                            {tabTitle(t)}
                           </button>
                         );
                       })}
@@ -1527,7 +1544,7 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
             )}
           {space && canBrowse && !preview && (
             <button
-              title={webOpen ? 'Close work pane' : 'Open work pane'}
+              title={webOpen ? 'Close work pane' : labels.browser || 'Open work pane'}
               aria-label={webOpen ? 'Close work pane' : 'Open work pane'}
               aria-pressed={webOpen}
               onClick={() => (webOpen ? closeWeb() : setWeb({ workspace: space.id, url: '', key: Date.now() }))}
@@ -1544,6 +1561,14 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
             <RefreshCw className={busy && busy !== 'sending' ? 'spin' : ''} />
           </button>
         </header>
+        {space?.team && (active==='Team'||active==='Projects') && options.includes('Projects') && (
+          <div className="work-project-switch" role="group" aria-label={tabTitle('Projects')}>
+            <button type="button" disabled={busy==='sending'} aria-pressed={active==='Projects'}
+              onClick={()=>select(space.id,'Projects')}>{labels.board||'Board'}</button>
+            <button type="button" disabled={busy==='sending'} aria-pressed={active==='Team'}
+              onClick={()=>select(space.id,'Team')}>{tabTitle('Team')}</button>
+          </div>
+        )}
         <div role="status" className="access-update">
           {alert && !prefs.value.muteBanners && space?.inbox && !accessChange && (
             <button onClick={() => select(space.id, 'Inbox')}>New inbox update · View</button>
@@ -1561,7 +1586,7 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
               className="thread"
               ref={list}
               tabIndex={0}
-              aria-label={detail.title}
+              aria-label={tabTitle(active)}
               role={chat ? 'log' : 'region'}
               onScroll={(e) => {
                 const node = e.currentTarget;
@@ -1572,6 +1597,7 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
                 <Drafts space={space} cache={editors.current} />
               ) : active === 'Inbox' ? (
                 <Inbox
+                  canReview={account.can_review_flow!==false}
                   key={JSON.stringify([account.user, space.id, account.version])}
                   space={space}
                   open={showPreview}
@@ -1607,11 +1633,11 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
               ) : active === 'Projects' && taskTool ? (
                 <FlowProject key={catalogKey} workspace={space.id} name={space.name} focus={taskFocus} />
               ) : active === 'Projects' && rows.length ? (
-                <WorkspaceRoom key={`${account.user}:${space.id}`} workspace={space.id}
+                <WorkspaceRoom labels={labels} key={`${account.user}:${space.id}`} workspace={space.id}
                   openTask={(task) => void load({ op: 'project', args: { task } })}
                   openThread={space.agent ? (chat) => resume(chat) : undefined}
                   board={<ProjectBoard key={`${account.user}:${space.id}`} rows={rows} busy={!!busy}
-                  team={space.team ? () => select(space.id, 'Team') : undefined}
+
                   agent={space.agent ? () => resume(crypto.randomUUID()) : undefined}
                   run={{
                     workspace: space.id,
@@ -1643,6 +1669,16 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
                       <p>{detail.hint}</p>
                     </>
                   )}
+                  {active==='Agent'&&busy!=='loading'&&<div className="work-widgets">
+                    {space.inbox&&prefs.value.widgetInbox&&<button onClick={()=>select(space.id,'Inbox')}>
+                      <InboxIcon/>{tabTitle('Inbox')} {badge?.space===space.id&&badge.count>0?badge.count:''}</button>}
+                    {space.drafts&&prefs.value.widgetDrafts&&<button onClick={()=>select(space.id,'Drafts')}>
+                      <FilePenLine/>{tabTitle('Drafts')}</button>}
+                    {space.team&&account.team_widgets?.includes('discussion')&&<button onClick={()=>select(space.id,'Team')}>
+                      <MessagesSquare/>{tabTitle('Team')}{scoped?.comments.at(-1)?.creation&&<small>{scoped.comments.at(-1)?.creation.slice(0,16)}</small>}</button>}
+                    {options.includes('Projects')&&account.team_widgets?.includes('tasks')&&<button onClick={()=>select(space.id,'Projects')}>
+                      <ClipboardList/>{tabTitle('Projects')}{!!scoped?.tasks.length&&<small>{scoped.tasks.length} {scoped.tasks.length===1?'task':'tasks'}</small>}</button>}
+                  </div>}
                   {active === 'Agent' && busy !== 'loading' ? (
                     <Starters
                       space={space}
@@ -1840,7 +1876,7 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
                     ref={composer}
                     maxLength={4000}
                     rows={1}
-                    placeholder={active==='Agent'?'Do anything':detail.placeholder}
+                    placeholder={active==='Agent'?labels.message||'Do anything':detail.placeholder}
                     aria-label={detail.placeholder}
                     aria-describedby="audience"
                     value={busy === 'sending' ? '' : draft}
@@ -1892,7 +1928,7 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
                         <button
                           type="button"
                           className="permissions" data-full={currentMode[0] === 'full' || undefined}
-                          aria-label="Access"
+                          aria-label={labels.access||'Access'}
                           aria-expanded={popover === 'access'}
                           onClick={() => pop(popover === 'access' ? undefined : 'access')}
                         >
@@ -1901,7 +1937,7 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
                           <ChevronDown />
                         </button>
                         {popover === 'tools' ? (
-                          <WorkAddMenu
+                          <WorkAddMenu labels={labels}
                             canAdd={canAdd} reading={reading || !!busy}
                             computer={assigned?.computer_use ? ()=>useDevice('computer') : undefined}
                             webAction={canBrowse ? ()=>useDevice('browser') : undefined}
@@ -1951,7 +1987,7 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
                               </>
                             ) : popover === 'skills' ? (
                               <>
-                                <strong>Skills &amp; plugins</strong>
+                                <strong>{labels.skills||'Skills & plugins'}</strong>
                                 {skills === undefined ? <p>Checking access…</p> : skills === null ? (
                                   <><p>Couldn’t load the skills approved for {space.name}. Check your connection or ask your administrator.</p>
                                   <button type="button" onClick={()=>setReloadSkills(n=>n+1)}>Try again</button></>
@@ -2012,7 +2048,7 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
                     )}
                     <button
                       className="primary"
-                      aria-label={active === 'Private' ? 'Save note' : 'Send'}
+                      aria-label={active === 'Private' ? 'Save note' : labels.send||'Send'}
                       disabled={(!draft.trim() && !files.length && !record) || !!busy || reading || exhausted}
                     >
                       <ArrowUp />

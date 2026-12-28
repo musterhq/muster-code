@@ -15,6 +15,10 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-15-1163B](15-settings-and-themes.md#mus-spec-15-1163b) | Only the approved work version can open. A changed grant closes it. Host navigation accepts only visible chat IDs. The standard frontend is recoverable. | [`Custom frontends keep work authorization, restore and personal conversations separate`](../../../packages/agent-app/src/main/frontend-host.test.ts) |
+| [MUS-SPEC-15-11620E](15-settings-and-themes.md#mus-spec-15-11620e) | Preview and persist the font, and enable only available widgets on this device. | [`Work fonts and personal widgets follow local account preferences and workspace availability`](../../../packages/agent-app/src/enterprise/Appearance.test.ts) |
+| [MUS-SPEC-15-11620C](15-settings-and-themes.md#mus-spec-15-11620c) | Only one project entry appears. Names and widgets do not grant access, and private and group drafts remain separate. | [`Admin labels and approved widgets preserve private chats and a single project entry`](../../../packages/agent-app/src/enterprise/WorkBranding.test.ts) |
+| [MUS-SPEC-15-11620D](15-settings-and-themes.md#mus-spec-15-11620d) | Display administrator labels as plain text and keep permissions, search terms and actions independent. | [`Work labels rename settings, library and search without changing their actions`](../../../packages/agent-app/src/enterprise/Appearance.test.ts) |
 | [MUS-SPEC-15-11620B](15-settings-and-themes.md#mus-spec-15-11620b) | Stop only the matching request. | [`A stale pane cannot stop a new chat or apply a proposal twice`](../../../packages/agent-app/src/main/enterprise/work-control.test.ts) |
 | [MUS-SPEC-15-11620A](15-settings-and-themes.md#mus-spec-15-11620a) | The library uses a full screen, shows approval requirements and returns to the unsent draft. | [`Skills and plugins opens a searchable work library without losing a draft`](../../../packages/agent-app/src/enterprise/WorkLibrary.test.ts) |
 | [MUS-SPEC-15-1162Z](15-settings-and-themes.md#mus-spec-15-1162z) | No model request occurs before explicit review. Only a confirmed step on the chosen observation can run. Stop invalidates late responses. | [`Review an app observation and stop native work without applying a late action`](../../../packages/agent-app/src/enterprise/ComputerPane.test.ts) |
@@ -33,6 +37,7 @@ Boundaries:
 | [MUS-SPEC-15-1162C](15-settings-and-themes.md#mus-spec-15-1162c) | Explain the refusal and access ceiling without exposing server text. Warn before the daily allowance runs out. Keep the same request on retry and show the saved reply once. | [`A rejected chat keeps the draft through refresh and explains the workspace limit`](../../../packages/agent-app/src/enterprise/Workspace.test.ts) |
 | [MUS-SPEC-15-1162E](15-settings-and-themes.md#mus-spec-15-1162e) | Show the active account, distinguish managed groups from browser consent and recheck connection changes. | [`Work connections distinguish managed WhatsApp from browser consent`](../../../packages/agent-app/src/enterprise/Connections.test.ts) |
 | [MUS-SPEC-15-1162Y](15-settings-and-themes.md#mus-spec-15-1162y) | Authorize local computer use for one selected work app and conversation. | [`Managed computer use confirms one app read at Start and each input, and drops revoked or stale state`](../../../packages/agent-app/src/main/enterprise/work-computer.test.ts) |
+| [MUS-SPEC-15-1163A](15-settings-and-themes.md#mus-spec-15-1163a) | Load only an approved, bounded, offline local frontend snapshot. | [`Serve a deterministic offline frontend snapshot and notice nested or replaced builds until stopped`](../../../packages/agent-app/src/main/frontend-snapshot.test.ts) |
 | [MUS-SPEC-15-1162U](15-settings-and-themes.md#mus-spec-15-1162u) | Read one approved local Markdown selection with no plugin execution. | [`Choose only one permitted skill or plugin Markdown file and refuse unsafe selections without exposing paths`](../../../packages/agent-app/src/main/enterprise/personal-skill.test.ts) |
 | [MUS-SPEC-15-1162N](15-settings-and-themes.md#mus-spec-15-1162n) | Inspect selected work attachments in a local right pane before sending. | [`Preview selected work files locally and remove them without sending or opening links`](../../../packages/agent-app/src/enterprise/LocalPreview.test.ts) |
 | [MUS-SPEC-15-1162J](15-settings-and-themes.md#mus-spec-15-1162j) | Find recent chats, titles and message excerpts within the current work account. | [`Search work chats by title and recent messages without crossing workspace or keyboard focus boundaries`](../../../packages/agent-app/src/enterprise/WorkSearch.test.ts) |
@@ -695,3 +700,58 @@ Boundaries:
 - Environment: Synthetic app adapter and model.
 - Known gaps: No real app is controlled.
 - Evidence: local; cd packages/agent-app && node --experimental-transform-types --test src/main/enterprise/work-control.test.ts (macOS, uncommitted working tree); exit 0; 1 passed, 0 failed, 0 skipped; commit 8fa17b35d6d897125104a941b957e6db3aae647c
+
+<a id="mus-spec-15-11620d"></a>
+#### MUS-SPEC-15-11620D: Apply administrator labels across managed screens
+
+- Precondition: An employee has custom labels, a single assigned skill and no connections grant.
+- Action: Filter settings by the original and renamed section, select a skill by its renamed category, then use workspace search and a command under their new names.
+- Expected result: Visible titles and accessible names use the supplied text. Markup remains literal. An unavailable section stays hidden. Original search terms, section IDs, callbacks and shortcuts keep their meaning. Blank overrides use defaults.
+- Test: `packages/agent-app/src/enterprise/Appearance.test.ts::Work labels rename settings, library and search without changing their actions`
+- Environment: Isolated Chromium with synthetic work preferences, skills and search actions.
+- Known gaps: No live account or server.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --test src/enterprise/{WorkLibrary,WorkSearch,Appearance}.test.ts tests/enterprise-{settings-1120,entry}.test.ts (macOS 27.2.1, uncommitted working tree); exit 0; 38 passed, 0 failed, 0 skipped; commit afa1f5c4d83db9c6618a5cac60ef13ab53c9e04a
+
+<a id="mus-spec-15-11620c"></a>
+#### MUS-SPEC-15-11620C: Admin labels and approved widgets preserve private chats and a single project entry
+
+- Precondition: The work site has custom navigation names, an authorized task source and team discussions.
+- Action: Open the project, its shared discussion and a new private chat.
+- Expected result: Only one project entry appears. Names and widgets do not grant access, and private and group drafts remain separate.
+- Test: `packages/agent-app/src/enterprise/WorkBranding.test.ts::Admin labels and approved widgets preserve private chats and a single project entry`
+- Environment: Local desktop runtime or Chromium with synthetic fixtures.
+- Known gaps: No external account or provider.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 src/enterprise/*.test.ts src/main/enterprise/*.test.ts src/main/frontend-*.test.ts tests/enterprise*.test.ts tests/{menu,design-tokens,test-coverage}.test.ts (macOS, isolated profiles and synthetic fixtures, working tree); exit 0; 99 passed, 0 failed, 0 skipped; commit afa1f5c4d83db9c6618a5cac60ef13ab53c9e04a
+
+<a id="mus-spec-15-11620e"></a>
+#### MUS-SPEC-15-11620E: Personal fonts and widgets in a work account
+
+- Precondition: An employee has older settings and a workspace with inbox and drafts access.
+- Action: Preview each font, enable the personal widgets, reload preferences and remove access.
+- Expected result: The typeface changes live. Only supported fonts and explicit boolean choices persist per account. Widgets start off and cannot be enabled without their underlying access. The controls do not call the server.
+- Test: `packages/agent-app/src/enterprise/Appearance.test.ts::Work fonts and personal widgets follow local account preferences and workspace availability`
+- Environment: Isolated Chromium with synthetic account preferences.
+- Known gaps: No live company data or remote publishing.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --test src/enterprise/{WorkLibrary,WorkSearch,Appearance}.test.ts tests/enterprise-{settings-1120,entry}.test.ts (macOS 27.2.1, uncommitted working tree); exit 0; 38 passed, 0 failed, 0 skipped; commit afa1f5c4d83db9c6618a5cac60ef13ab53c9e04a
+
+<a id="mus-spec-15-1163b"></a>
+#### MUS-SPEC-15-1163B: Custom frontends keep work authorization, restore and personal conversations separate
+
+- Precondition: A local frontend folder has a version fingerprint, and a work user has an assigned workspace.
+- Action: Select a trusted personal frontend, switch back, try a mismatched work build, then revoke the approved version.
+- Expected result: Only the approved work version can open. A changed grant closes it. Host navigation accepts only visible chat IDs. The standard frontend is recoverable.
+- Test: `packages/agent-app/src/main/frontend-host.test.ts::Custom frontends keep work authorization, restore and personal conversations separate`
+- Environment: Local desktop runtime or Chromium with synthetic fixtures.
+- Known gaps: No external account or provider.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 src/enterprise/*.test.ts src/main/enterprise/*.test.ts src/main/frontend-*.test.ts tests/enterprise*.test.ts tests/{menu,design-tokens,test-coverage}.test.ts (macOS, isolated profiles and synthetic fixtures, working tree); exit 0; 99 passed, 0 failed, 0 skipped; commit afa1f5c4d83db9c6618a5cac60ef13ab53c9e04a
+
+<a id="mus-spec-15-1163a"></a>
+#### MUS-SPEC-15-1163A: Serve a deterministic offline frontend snapshot and notice nested or replaced builds until stopped
+
+- Precondition: A local frontend build has index.html, script, style, font, image and README files. A second folder contains the same files created in reverse order.
+- Action: Snapshot both, request the root and individual assets, probe invalid paths, change a nested asset, replace the build directory and stop the watcher. Try a link, unsupported format, deep tree and oversized file.
+- Expected result: Digests cover relative paths and bytes independent of directory order. Responses use the snapshot bytes and exact types with an offline policy. Invalid paths and unsafe or incomplete builds fail closed. Rebuild notifications coalesce, follow replacement directories and end on teardown.
+- Test: `packages/agent-app/src/main/frontend-snapshot.test.ts::Serve a deterministic offline frontend snapshot and notice nested or replaced builds until stopped`
+- Environment: Temporary local directories and in-process Response objects.
+- Known gaps: No actual custom protocol or application window.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --test src/main/frontend-snapshot.test.ts (macOS 27.2.1, uncommitted working tree); exit 0; 1 passed, 0 failed, 0 skipped; commit afa1f5c4d83db9c6618a5cac60ef13ab53c9e04a

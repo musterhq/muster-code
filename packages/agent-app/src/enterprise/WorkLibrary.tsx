@@ -1,11 +1,13 @@
 import React,{useLayoutEffect,useRef,useState} from 'react';
 import {ArrowLeft,BookOpen,Boxes,CheckCircle2,ClipboardList,FilePenLine,FolderOpen,Globe,Layers,Monitor,RefreshCw,Search,Workflow} from 'lucide-react';
+import {workLabel} from './preferences';
 import type {Result} from '../main/enterprise/session';
 import '../renderer/components/plugins-screen.css';
 import './WorkLibrary.css';
 
 type Row=Result['rows'][number];
 type Props={
+  labels?:Record<string,string>;
   name:string; tools?:Row[]|null; library?:Result; browser:boolean; computer:boolean;
   editable:boolean; hasContext:boolean; close:()=>void; refresh:()=>void;
   useTool:(name:string)=>void; useSkill:(kind:'skill'|'plugin'|'assigned',id?:string)=>void;
@@ -13,7 +15,10 @@ type Props={
 };
 const title=(name:string)=>name.split('__').at(-1)!.replaceAll('_',' ').replace(/^./,c=>c.toUpperCase());
 export function WorkLibrary(props:Props){
-  const {name,library,tools}=props;
+  const {name,library,tools,labels}=props;
+  const heading=workLabel(labels,'skills','Skills & plugins');
+  const searchName=heading==='Skills & plugins'?'Search plugins and skills':'Search '+heading;
+  const category=(kind:string)=>kind==='Skills'?workLabel(labels,'skills',kind):kind;
   const dialog=useRef<HTMLDialogElement>(null);
   const [query,search]=useState('');
   const [filter,setFilter]=useState('All');
@@ -46,21 +51,21 @@ export function WorkLibrary(props:Props){
   const item=cards.find(c=>c.id===picked);
   const leave=()=>item?select(''):props.close();
   const toggle=(person:boolean)=>{local(person);search('');select('');setFilter('All');};
-  return <dialog ref={dialog} className="work-library settings-screen plugins-screen" aria-label="Skills & plugins"
+  return <dialog ref={dialog} className="work-library settings-screen plugins-screen" aria-label={heading}
     onCancel={event=>{event.preventDefault();if(query&&!item)search('');else leave();}}>
     <header className="settings-topbar">
       <button className="settings-back" onClick={leave}><ArrowLeft/>{item?'Back':'Back to app'}</button>
-      <span className="plugins-topbar-title">Skills &amp; plugins</span>
-      <button title="Refresh" aria-label="Refresh skills" className="plugins-refresh" onClick={()=>{select('');props.refresh();}}><RefreshCw/></button>
+      <span className="plugins-topbar-title">{heading}</span>
+      <button title="Refresh" aria-label={'Refresh '+workLabel(labels,'skills','skills')} className="plugins-refresh" onClick={()=>{select('');props.refresh();}}><RefreshCw/></button>
     </header>
     {!item&&<div className="plugins-toolbar">
       <div className="plugins-view-tabs" aria-label="Sources">
-        <button className={!personal?'is-active':''} aria-pressed={!personal} onClick={()=>toggle(false)}><Boxes/>Workspace</button>
+        <button className={!personal?'is-active':''} aria-pressed={!personal} onClick={()=>toggle(false)}><Boxes/>{workLabel(labels,'workspace','Workspace')}</button>
         {(library?.personal_skills||library?.personal_plugins)&&<button className={personal?'is-active':''} aria-pressed={personal} onClick={()=>toggle(true)}>Personal</button>}
       </div>
-      <label className="plugins-search-row"><Search/><input ref={field} className="plugins-search" type="search" placeholder="Search plugins and skills" aria-label="Search plugins and skills" value={query} onChange={e=>search(e.target.value)}/></label>
+      <label className="plugins-search-row"><Search/><input ref={field} className="plugins-search" type="search" placeholder={searchName} aria-label={searchName} value={query} onChange={e=>search(e.target.value)}/></label>
       <div className="plugins-categories" role="group" aria-label="Type">{['All','Plugins','Skills'].map(k=>
-        <button key={k} className={'plugins-category'+(k===filter?' is-active':'')} aria-pressed={k===filter} onClick={()=>setFilter(k)}>{k}</button>)}</div>
+        <button key={k} className={'plugins-category'+(k===filter?' is-active':'')} aria-pressed={k===filter} onClick={()=>setFilter(k)}>{category(k)}</button>)}</div>
     </div>}
     <div className="work-library-content">
       {item?<section className="work-library-detail">

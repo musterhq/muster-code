@@ -258,3 +258,15 @@ dialog.work-settings .settings-close {
     text-decoration: underline;
   }
 }
+
+/* The managed renderer owns this document. Leave code and document previews in their own typefaces. */
+html[data-font='sans'] { --work-font: Arial, Helvetica, sans-serif; }
+html[data-font='serif'] { --work-font: Georgia, 'Times New Roman', serif; }
+html[data-font='mono'] { --work-font: ui-monospace, 'SF Mono', Menlo, monospace; }
+html[data-font]:not([data-font='system']) { font-family: var(--work-font); }
+html[data-font]:not([data-font='system']) :is(.work-search,.work-settings,.work-library,.enterprise-reply) {
+  --ui: var(--work-font);
+}
+.work-settings .font-preview { display: block; font-family: inherit; }
+.work-settings .widget-heading { padding-top: 22px; font-size: var(--fs-14); font-weight: 550; }
+.work-settings [aria-label='Font'].preference-segmented { flex-wrap: wrap; }

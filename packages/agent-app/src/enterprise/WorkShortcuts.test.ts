@@ -50,7 +50,8 @@ test('Work slash commands and mentions never publish a private draft to the team
           await type('/');const slash=menu().includes('/new');await key('Escape');
           await type('@Mir');const agent=menu().includes('Mira');await key('Enter',true);const ime=area().value==='@Mir';await key('Enter');
           const inserted=area().value.includes('@Mira');
-          document.querySelector('button[aria-label="Team chat"]').click();await tick();
+          document.querySelector('button[aria-label="Conversation tools"]').click();await tick();
+          [...document.querySelectorAll('.conversation-tools button')].find(b=>b.innerText==='Discussion').click();await tick();
           await type('/');const team=menu().includes('/new');await key('Escape');
           await type('@');const scoped=menu().includes('sam@example.test')&&!menu().includes('Private issue');
           await key('Enter');

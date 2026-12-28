@@ -13,11 +13,13 @@ export function Inbox({
   space,
   open,
   observe,
+  canReview=true,
   workspaces = [],
   go,
 }: {
   space: Space;
   open: (item: Preview) => void;
+  canReview?:boolean;
   observe: (items: Item[]) => void;
   workspaces?: Space[];
   go?: (workspace: string, conversation: string, task?: string) => void;
@@ -72,7 +74,8 @@ export function Inbox({
   return (
     <div className="inbox-list">
       {space.mattermost && <Mattermost key={space.id} workspace={space.id} />}
-      <FlowApprovals key={space.id} workspace={space.id} />
+      {canReview ? <FlowApprovals key={space.id} workspace={space.id} /> :
+        <p className="work-approval-note">Sign in with your own employee account to review proposed changes. The shared Administrator account can’t approve them.</p>}
       <SourceFeed space={space} />
       <div className="inbox-toolbar">
         <button aria-pressed={!unread} onClick={() => setUnread(false)}>

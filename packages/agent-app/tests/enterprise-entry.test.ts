@@ -612,7 +612,8 @@ test('enterprise settings and Mattermost keep compact accessible controls', asyn
   const settings = readFileSync(new URL('../src/enterprise/Appearance.tsx', import.meta.url), 'utf8');
   const chat = readFileSync(new URL('../src/enterprise/Mattermost.tsx', import.meta.url), 'utf8');
   assert.match(settings, /className="settings-close" aria-label="Done"/);
-  assert.match(settings, /title=\{home\.user\}[\s\S]*<span>Settings<\/span>/);
+  assert.match(settings, /const settings = label\('settings', 'Settings'\)/);
+  assert.match(settings, /title=\{home\.user\} aria-label=\{settings\}[\s\S]*<span>\{settings\}<\/span>/);
   assert.match(settings, /className="switch" type="checkbox" role="switch"/);
   assert.match(chat, /className="mm-initials"/);
   assert.match(chat, /className="mm-actions"/);

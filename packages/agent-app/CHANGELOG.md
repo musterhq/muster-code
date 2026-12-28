@@ -5,6 +5,9 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+- Personal and Enterprise can open a local frontend build through View. The ordinary app stays available. Enterprise requires a System Manager to approve the exact version.
+- Keep shared discussions inside Projects. Choose fonts and personal widgets on your device. Administrators can set work labels and publish team widgets. (#1162)
+
 - Enterprise opens an available agent chat and shows your work account, workspace, model and access level. Search chats, pin a conversation and open the original private chat from an Inbox reply. Team chat identifies its audience. (#1162)
 - Preview attachments in the right pane and review supported work skills before sending. Browser use and macOS computer use are separate workspace permissions. Native actions require local confirmation. (#1162)
 - Failed messages keep their drafts. Daily model usage appears in the access menu and a warning appears at 80% of the allowance. (#1162)

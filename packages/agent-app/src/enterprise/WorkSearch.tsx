@@ -1,6 +1,7 @@
 import React, {useEffect, useId, useMemo, useRef, useState} from 'react';
 import {Dialog} from '@base-ui/react/dialog';
 import {Bot, Box, CircleDot, Command, FileSearch, FileText, FolderOpen, Layers, MessageCircle, MessageSquare, Scale, Search, SquarePen, type LucideIcon} from 'lucide-react';
+import {workLabel} from './preferences';
 import {parsePaletteQuery} from '../renderer/commandPalette';
 import {parseSearch, SEARCH_SCOPES, SEARCH_SCOPE_LABEL, type SearchScope} from '../shared/search-query';
 import type {Result} from '../main/enterprise/session';
@@ -23,6 +24,7 @@ type Row = {
   ranges: FuzzyMatch['ranges']; snippet?: Excerpt; open: () => void;
 };
 type Props = {
+  labels?: Record<string,string>;
   items?: readonly Item[];
   actions?: readonly Action[];
   history: Result['rows'];
@@ -56,7 +58,7 @@ function Highlight({text, ranges}: Excerpt) {
     part.highlighted ? <mark key={i}>{part.text}</mark> : <React.Fragment key={i}>{part.text}</React.Fragment>)}</>;
 }
 
-export function WorkSearch({history, workspace, unavailable, onClose, onSelect, loadMessages, items = [], actions = []}: Props) {
+export function WorkSearch({history, workspace, unavailable, onClose, onSelect, loadMessages, items = [], actions = [], labels}: Props) {
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
   const [composing, setComposing] = useState(false);
@@ -75,7 +77,11 @@ export function WorkSearch({history, workspace, unavailable, onClose, onSelect, 
   useEffect(() => {
     scopeBar.current?.querySelector('[aria-selected=true]')?.scrollIntoView({block:'nearest',inline:'nearest'});
   }, [selected, commands]);
-  const label = commands ? 'Command palette' : 'Search chats';
+  const label = commands ? workLabel(labels, 'commands', 'Command palette') : workLabel(labels, 'search', 'Search chats');
+  const scopeTitle = (kind: SearchScope) => {
+    const key = kind === 'projects' ? 'projects' : kind === 'documents' ? 'files' : kind === 'agents' ? 'agent' : '';
+    return key ? workLabel(labels, key, SEARCH_SCOPE_LABEL[kind]) : SEARCH_SCOPE_LABEL[kind];
+  };
   function changeScope(next: SearchScope) {
     setTab(next);
     setQuery(parsed.text);
@@ -160,7 +166,7 @@ export function WorkSearch({history, workspace, unavailable, onClose, onSelect, 
     shortcut: i < MAX_CHAT_RESULTS ? (mac ? '⌘' : 'Ctrl+') + (i + 1) : undefined,
     open: () => onSelect(id),
   }));
-  group('Chats', chatRows);
+  group(workLabel(labels, 'chats', 'Chats'), chatRows);
   if (!commands && (term || selected !== 'all')) {
     for (const kind of SEARCH_SCOPES) {
       if (kind === 'all' || (selected !== 'all' && selected !== kind)) continue;
@@ -172,14 +178,17 @@ export function WorkSearch({history, workspace, unavailable, onClose, onSelect, 
         if (match) matches.push({item, score: match.score, ranges: title?.ranges ?? []});
       }
       matches.sort((a,b) => b.score - a.score);
-      group(SEARCH_SCOPE_LABEL[kind], matches.map(({item,ranges}) => itemRow(item,ranges)));
+      group(scopeTitle(kind), matches.map(({item,ranges}) => itemRow(item,ranges)));
     }
   }
   if (commands || selected === 'all') {
-    group(commands ? 'Commands' : 'Quick actions', actions.flatMap(action => {
-      const match = fuzzyMatch(term, action.title);
-      return match ? [{key:'action:' + action.id, title: action.title, icon: commands ? Command : actionIcon(action.id),
-        ranges: match.ranges, shortcut: action.shortcut, open: action.run}] : [];
+    group(workLabel(labels, 'commands', commands ? 'Commands' : 'Quick actions'), actions.flatMap(action => {
+      const key = action.id === 'new-chat' ? 'new_chat' : action.id === 'search-files' ? 'files' : action.id;
+      const title = workLabel(labels, key, action.title);
+      const original = action.id === 'new-chat' ? 'New chat' : action.title;
+      const match = fuzzyMatch(term, title);
+      return match || fuzzyMatch(term, original) ? [{key:'action:' + action.id, title, icon: commands ? Command : actionIcon(action.id),
+        ranges: match?.ranges ?? [], shortcut: action.shortcut, open: action.run}] : [];
     }));
   }
   const index = Math.min(active, rows.length - 1);
@@ -207,7 +216,7 @@ export function WorkSearch({history, workspace, unavailable, onClose, onSelect, 
           {commands ? <Command size={16} aria-hidden/> : <Search size={16} aria-hidden/>}
           <input ref={input} autoFocus role="combobox" aria-label={label} aria-expanded aria-controls={listId}
             aria-activedescendant={optionId} autoComplete="off" spellCheck={false} maxLength={256}
-            placeholder={commands ? 'Run a command' : 'Search chats, tasks, agents, files — OSS-12 jumps to a task, > for commands'} value={query} onChange={e => {setQuery(e.target.value); setActive(0);}}
+            placeholder={commands ? workLabel(labels, 'commands', 'Run a command') : workLabel(labels, 'search', 'Search chats, tasks, agents, files — OSS-12 jumps to a task, > for commands')} value={query} onChange={e => {setQuery(e.target.value); setActive(0);}}
             onCompositionStart={() => setComposing(true)} onCompositionEnd={() => setComposing(false)}
             onKeyDown={event => {
               if (composing || imeComposing(event)) { event.stopPropagation(); return; }
@@ -245,9 +254,9 @@ export function WorkSearch({history, workspace, unavailable, onClose, onSelect, 
               event.preventDefault();
               changeScope(SEARCH_SCOPES[next]);
               event.currentTarget.parentElement?.querySelectorAll('button')[next]?.focus();
-            }}>{SEARCH_SCOPE_LABEL[kind]}</button>)}
+            }}>{scopeTitle(kind)}</button>)}
         </div>}
-        <div className="spotlight-results" id={listId} role="listbox" aria-label={commands ? 'Commands' : 'Search results'} aria-busy={pending}>
+        <div className="spotlight-results" id={listId} role="listbox" aria-label={commands ? workLabel(labels, 'commands', 'Commands') : 'Search results'} aria-busy={pending}>
           {sections.map(({name, start, entries}) => <div key={name + start} className="spotlight-section">
             <div className="spotlight-section-label">{name}</div>
             {entries.map((row, offset) => {
@@ -266,7 +275,7 @@ export function WorkSearch({history, workspace, unavailable, onClose, onSelect, 
             })}
           </div>)}
           {!rows.length && !pending && <div className="spotlight-empty">{commands ? 'No matching commands'
-            : selected !== 'all' ? 'No matching ' + SEARCH_SCOPE_LABEL[selected].toLowerCase() : term ? 'No matches' : 'No recent chats'}</div>}
+            : selected !== 'all' ? 'No matching ' + scopeTitle(selected).toLowerCase() : term ? 'No matches' : 'No recent chats'}</div>}
         </div>
         <div className="spotlight-status" role="status">{status}</div>
       </Dialog.Popup>

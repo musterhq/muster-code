@@ -5,13 +5,14 @@ import type {Space} from '../main/enterprise/session';
 import './WorkspacePicker.css';
 
 type Props = {
+  label?:string;
   spaces: Space[];
   value: string;
   disabled: boolean;
   onChange: (id: string) => void;
 };
 
-export function WorkspacePicker({spaces, value, disabled, onChange}: Props) {
+export function WorkspacePicker({label,spaces, value, disabled, onChange}: Props) {
   const current = spaces.find(space => space.id === value);
   function choose(id: string) {
     if (!disabled && id !== value && spaces.some(space => space.id === id)) onChange(id);
@@ -19,7 +20,7 @@ export function WorkspacePicker({spaces, value, disabled, onChange}: Props) {
   return (
     <Menu.Root disabled={disabled} modal={false}>
       <Menu.Trigger className="workspace-trigger" value={current?.id ?? ''} disabled={disabled} title={current?.name}
-        aria-label={current ? 'Workspace, ' + current.name : 'Choose workspace'}>
+        aria-label={current ? (label||'Workspace') + ', ' + current.name : 'Choose workspace'}>
         <Building2 aria-hidden />
         <span>{current?.name ?? 'Choose workspace'}</span>
         <ChevronDown aria-hidden />

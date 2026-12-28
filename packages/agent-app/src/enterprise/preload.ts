@@ -1,5 +1,10 @@
 import { contextBridge, ipcRenderer } from 'electron';
 contextBridge.exposeInMainWorld('entry', {
+  onOpenChat: (callback:(id:string)=>void) => {
+    const handler=(_event:unknown,id:string)=>callback(id);
+    ipcRenderer.on('muster:work-open-chat',handler);
+    return ()=>{ipcRenderer.removeListener('muster:work-open-chat',handler);};
+  },
   onSearch: (callback: () => void) => {
     const handler = () => callback();
     ipcRenderer.on('muster:work-search', handler);

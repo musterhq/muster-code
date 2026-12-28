@@ -58,7 +58,13 @@ export type Space = {
   reviewer: boolean;
   model: string;
 };
-export type Home = { version?: string; site_id: string; user: string; name: string; workspaces: Space[] };
+const labelKeys = new Set('app inbox new_chat search projects discussion board team notes settings skills memory connections drafts records orders pinned chats workspace agent automations ledger access browser computer files message send sign_out appearance notifications account commands'.split(' '));
+export function displayLabels(data:unknown):Record<string,string> {
+  if(!data || typeof data!=='object' || Array.isArray(data))return {};
+  return Object.fromEntries(Object.entries(data).filter(([key,v])=>labelKeys.has(key) && typeof v==='string' &&
+    v.trim() && v===v.trim() && Array.from(v).length<=40 && !/[<>\p{Cc}\u202a-\u202e\u2066-\u2069]/u.test(v)));
+}
+export type Home = { frontend?:{name:string;digest:string};can_review_flow?:boolean;labels?:Record<string,string>; team_widgets?:string[]; version?: string; site_id: string; user: string; name: string; workspaces: Space[] };
 type DailyBudget = { used: number; limit: number; day: string };
 function readBudget(raw: unknown): DailyBudget | undefined {
   if (!raw || typeof raw !== 'object') return;
@@ -813,6 +819,12 @@ export class ManagedSession {
       if (!Array.isArray(v.workspaces)) throw invalid();
       const origins = (a.mattermost = new Map<string, string>());
       const home = {
+        ...(v.frontend && typeof v.frontend==='object' && typeof record(v.frontend).digest==='string' &&
+            /^[a-f0-9]{64}$/.test(String(record(v.frontend).digest)) ?
+          {frontend:{digest:String(record(v.frontend).digest),name:label(record(v.frontend).name,40)}} : {}),
+        ...(typeof v.can_review_flow==='boolean'?{can_review_flow:v.can_review_flow}:{}),
+        ...(v.labels ? {labels:displayLabels(v.labels)} : {}),
+        ...(Array.isArray(v.team_widgets)?{team_widgets:v.team_widgets.filter((x:unknown)=>x==='discussion'||x==='tasks')}:{}),
         site_id: a.id,
         version: typeof v.version === 'string' ? v.version : undefined,
         user: string(v.user),

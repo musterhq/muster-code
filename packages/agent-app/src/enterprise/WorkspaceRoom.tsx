@@ -88,7 +88,8 @@ function ReportText({ body }: { body: string }) {
   })}</>;
 }
 
-export function WorkspaceRoom({ workspace, board, openTask, openThread, focusedTask }: {
+export function WorkspaceRoom({ workspace, board, openTask, openThread, focusedTask, labels }: {
+  labels?: Record<string,string>;
   workspace: string;
   board: ReactNode;
   openTask: (task: string) => void;
@@ -319,7 +320,7 @@ export function WorkspaceRoom({ workspace, board, openTask, openThread, focusedT
   const handoffs = roomHandoffs(events);
   return <section className="workspace-room" aria-label="Workspace">
     <div className="room-tabs" role="tablist">
-      {views.map((name) => <button key={name} role="tab" aria-selected={view === name} onClick={() => setView(name)}>{name}</button>)}
+      {views.map((name) => <button key={name} role="tab" aria-selected={view === name} onClick={() => setView(name)}>{name==='Team' ? labels?.team||name : name==='Board' ? labels?.board||name : name}</button>)}
     </div>
     {view === 'Board' && board}
     {view === 'Conversation' && <div className="room-panel">

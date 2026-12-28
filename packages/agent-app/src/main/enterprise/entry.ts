@@ -1,3 +1,4 @@
+import { wireFrontend } from '../frontend-host.ts';
 import { WorkComputer } from './work-computer.ts';
 import { WorkControl } from './work-control.ts';
 import { unpackedPath } from '../../runtime/unpacked-path.ts';
@@ -65,6 +66,34 @@ export async function openEntry(userData: string, alongside = false): Promise<bo
   });
   if (alongside) companion = win;
   const session = new ManagedSession();
+  let selectedWorkspace='';
+  async function context(){
+    if(!selectedWorkspace)throw Error('Sign in and choose a workspace first.');
+    const home=await session.call('home');
+    const work=home.workspaces.find(w=>w.id===selectedWorkspace&&w.agent);
+    if(!work)throw Error('Access changed.');
+    return {home,work};
+  }
+  const frontend=wireFrontend(win,{
+    mode:'enterprise',
+    authorization:async()=>{
+      const {home,work}=await context();
+      return {identity:JSON.stringify([home.site_id,home.user,work.id,home.version]),digest:home.frontend?.digest,name:home.frontend?.name};
+    },
+    snapshot:async()=>{
+      const {home,work}=await context();
+      const args={workspace:work.id};
+      const chats=await session.call('chats',args);
+      const tasks=work.projects?(await session.call('project',args)).rows.slice(1):
+        (await session.call('implementationTasks',args).catch(()=>undefined))?.rows??[];
+      return {mode:'enterprise',name:home.labels?.app||'Muster',workspace:work.name,
+        chats:chats.rows.map(r=>({id:r.id,title:r.title,updated:r.updated})),
+        tasks:tasks.map(t=>({id:t.id,title:t.title,status:t.status})),
+        agents:[{id:work.id,name:work.agent_name}]};
+    },
+    openChat:async id=>win.webContents.send('muster:work-open-chat',id),
+    newChat:async()=>win.webContents.send('muster:work-new-chat')
+  });
   const computer = new WorkControl(new WorkComputer(async workspace=>{
     const home=await session.call('home');
     const work=home.workspaces.find(item=>item.id===workspace);
@@ -85,6 +114,8 @@ export async function openEntry(userData: string, alongside = false): Promise<bo
     decide = resolve;
   });
   function clear() {
+    selectedWorkspace='';
+    frontend.restore();
     computer.clear();
     void browser.clear();
     pending?.abort();
@@ -106,6 +137,11 @@ export async function openEntry(userData: string, alongside = false): Promise<bo
     )
       throw new Error('Invalid sender');
     try {
+      if (op==='workContext'){
+        const id=typeof args.workspace==='string' ? args.workspace : '';
+        if(selectedWorkspace!==id){frontend.restore();selectedWorkspace=id;}
+        return;
+      }
       if (op === 'alongside') return alongside;
       if (op === 'personal') {
         clear();

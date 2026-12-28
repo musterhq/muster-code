@@ -1,5 +1,8 @@
 export type Preferences = {
   theme: 'system' | 'light' | 'dark';
+  font: 'system' | 'sans' | 'serif' | 'mono';
+  widgetInbox: boolean;
+  widgetDrafts: boolean;
   compact: boolean;
   reducedMotion: boolean;
   textSize: 'small' | 'default' | 'large';
@@ -9,6 +12,9 @@ export type Preferences = {
 
 export const defaults: Preferences = {
   theme: 'system',
+  font: 'system',
+  widgetInbox: false,
+  widgetDrafts: false,
   compact: false,
   reducedMotion: false,
   textSize: 'default',
@@ -25,6 +31,9 @@ export function restore(raw: string | null | undefined): Preferences {
     const stored = JSON.parse(raw ?? '{}') ?? {};
     return {
       theme: stored.theme === 'light' || stored.theme === 'dark' ? stored.theme : 'system',
+      font: stored.font === 'sans' || stored.font === 'serif' || stored.font === 'mono' ? stored.font : 'system',
+      widgetInbox: stored.widgetInbox === true,
+      widgetDrafts: stored.widgetDrafts === true,
       compact: stored.compact === true,
       reducedMotion: stored.reducedMotion === true,
       textSize: stored.textSize === 'small' || stored.textSize === 'large' ? stored.textSize : 'default',
@@ -47,18 +56,24 @@ export function sendsOnEnter(
 export type SectionId = 'appearance' | 'chat' | 'notifications' | 'account' | 'connections';
 
 const catalogue: { id: SectionId; title: string; terms: string }[] = [
-  { id: 'appearance', title: 'Appearance', terms: 'theme dark light system spacing compact density motion animation text size font' },
+  { id: 'appearance', title: 'Appearance', terms: 'theme dark light system spacing compact density motion animation text size font typeface sans serif mono' },
   { id: 'chat', title: 'Chat', terms: 'enter send newline new line keyboard composer shortcut' },
   { id: 'notifications', title: 'Notifications', terms: 'banner inbox alert mute update' },
   { id: 'account', title: 'Account', terms: 'user site device reset sign out permissions frappe' },
   { id: 'connections', title: 'Connections', terms: 'personal connect provider accounts integrations' },
 ];
 
-export function sections(query: string, connections: boolean) {
+export function workLabel(labels: Record<string,string> | undefined, key: string, fallback: string) {
+  const value = labels?.[key];
+  return typeof value === 'string' && value.trim() ? value.trim() : fallback;
+}
+
+export function sections(query: string, connections: boolean, labels?: Record<string,string>, widgets: string[] = []) {
   const q = query.trim().toLowerCase();
-  return catalogue.filter(
-    (s) =>
-      (s.id !== 'connections' || connections) &&
-      (!q || (s.title + ' ' + s.terms).toLowerCase().includes(q))
-  );
+  return catalogue.filter(s => s.id !== 'connections' || connections).flatMap(section => {
+    const title = workLabel(labels, section.id === 'chat' ? 'chats' : section.id, section.title);
+    const extra = widgets.length && section.id === 'appearance' ? 'widgets ' + widgets.join(' ') : '';
+    return [title, section.title, section.terms, extra].join(' ').toLowerCase().includes(q)
+      ? [{...section, title}] : [];
+  });
 }

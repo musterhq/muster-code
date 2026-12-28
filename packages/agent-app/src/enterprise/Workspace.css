@@ -173,3 +173,12 @@ article > header .agent-avatar { --avatar-size: 28px; }
 .work-footer:hover { background: var(--bg-hover); }
 .work-footer svg.lucide { width: 16px; height: 16px; }
 @media (max-height: 620px) { .work-footer,.account .preferences { min-height: 28px; } .managed-brand { padding-block: 0; } }
+.managed-brand .brand span { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.work-project-switch { display:flex; align-self:flex-start; margin:4px 16px 0; padding:3px; gap:2px; background:var(--soft); border-radius:10px; max-width:calc(100% - 32px); }
+.work-project-switch button { padding:5px 12px; border-radius:7px; font-size:13px; color:var(--dim); overflow-wrap:anywhere; }
+.work-project-switch button[aria-pressed=true] { background:var(--bg-active); color:var(--fg); }
+.work-widgets { display:flex; justify-content:center; flex-wrap:wrap; gap:8px; }
+.work-widgets:not(:empty) { margin-top:16px; }
+.work-widgets button { padding:7px 12px; border:1px solid var(--hairline); border-radius:10px; background:var(--bg-raised); font-size:13px; overflow-wrap:anywhere; }
+.work-widgets button:hover { background:var(--bg-hover); }
+.work-footer,.conversation-list button { overflow-wrap:anywhere; }

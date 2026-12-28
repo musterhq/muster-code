@@ -5,7 +5,7 @@ import {scoreItem} from '../renderer/components/composerMenus';
 import '../renderer/components/composer-popover.css';
 
 type Action = () => void;
-type Props = {webAction?:Action; computer?:Action; computerAllowed?:boolean; canAdd:boolean; reading:boolean; pick:Action; folder:Action; capture:Action; skills:Action; project?:Action; records?:Action; drawing?:Action};
+type Props = {labels?:Record<string,string>; webAction?:Action; computer?:Action; computerAllowed?:boolean; canAdd:boolean; reading:boolean; pick:Action; folder:Action; capture:Action; skills:Action; project?:Action; records?:Action; drawing?:Action};
 
 export function WorkAddMenu(props: Props) {
   const menu=useRef<HTMLDivElement>(null);
@@ -17,16 +17,16 @@ export function WorkAddMenu(props: Props) {
     const score=scoreItem(label,description,query);
     if(run&&score!==null)rows.push({key,label,icon,run,description,score,section:'Add',disabled:disabled||props.reading});
   }
-  add('files','Files and folders',<Paperclip size={15}/>,props.pick,
+  add('files',props.labels?.files||'Files and folders',<Paperclip size={15}/>,props.pick,
     props.canAdd ? 'Choose files · ⌘U' : 'Ask your administrator to allow files in private chats',!props.canAdd);
   if(props.canAdd) {
     add('folder','Add folder',<Folder size={15}/>,props.folder,'Up to 5 supported files · 5 MB total');
     add('capture','Capture window',<Monitor size={15}/>,props.capture,'Choose a window to attach');
   }
   add('web-action','Browser use',<AppWindow size={15}/>,props.webAction,'Use the workspace browser in this chat');
-  add('computer','Computer use',<Monitor size={15}/>,props.computer,props.computerAllowed?'Work in a native app on this Mac':'Requires Full access on macOS');
+  add('computer',props.labels?.computer||'Computer use',<Monitor size={15}/>,props.computer,props.computerAllowed?'Work in a native app on this Mac':'Requires Full access on macOS');
   add('project','Work in a project',<FolderKanban size={15}/>,props.project,'Open the assigned board');
-  add('skills','Skills & plugins',<Boxes size={15}/>,props.skills,'Choose a skill or approved workspace tool');
+  add('skills',props.labels?.skills||'Skills & plugins',<Boxes size={15}/>,props.skills,'Choose a skill or approved workspace tool');
   add('record','Find a record',<Files size={15}/>,props.records);
   add('drawing','Open DWG or DXF',<DraftingCompass size={15}/>,props.drawing);
   rows.sort((a,b)=>a.score-b.score);
