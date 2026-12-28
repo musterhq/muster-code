@@ -12,7 +12,7 @@ def profile(row):
     if not row.agent_profile:
         return {}
     from muster_enterprise.assigned_models import resolve
-    return resolve(row.agent_profile)
+    return resolve(row.agent_profile, getattr(row,"name",None))
 
 
 def complete(config, instructions, prompt, limit, *, tools=None, chat_usage=None):

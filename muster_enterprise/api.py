@@ -669,10 +669,10 @@ def review(workspace: str, lesson: str, decision: str, base: str):
 
 
 @frappe.whitelist(methods=["GET", "POST"])
-def available_models():
+def available_models(workspace: str = ""):
     frappe.only_for("System Manager")
     from muster_enterprise.assigned_models import available
-    return available()
+    return available(workspace or None)
 
 
 @frappe.whitelist(methods=["GET", "POST"])

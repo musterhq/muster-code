@@ -19,24 +19,47 @@ frappe.ui.form.on("Muster Workspace", {
       frm.add_custom_button(__("Individual limits"), () => frappe.set_route("List", "Muster Restriction", {workspace:frm.doc.name}));
       frm.add_custom_button(__("Manage members"), () => frappe.set_route("Form", "User Group", frm.doc.user_group));
     }
-    frappe.call("muster_enterprise.api.available_models").then(({message})=>{
+    const workspace=frm.is_new()?"":frm.doc.name;
+    if(workspace && frm.doc.allow_agent && frappe.user.has_role("System Manager")){
+      frm.add_custom_button(__("Enable provider catalog"),()=>{
+        if(frm.is_dirty())return frappe.msgprint(__("Save the workspace before loading models."));
+        frappe.confirm(__("Enable all compatible chat models from the current gateway for members of this workspace? The default, individual assignments and budgets stay unchanged."),async()=>{
+          const {message}=await frappe.call({method:"muster_enterprise.workspace_catalog.sync",args:{workspace},freeze:true,freeze_message:__("Checking models…")});
+          if(!message)return;
+          await frm.reload_doc();
+          frappe.msgprint({title:__("Catalog updated"),indicator:"green",message:__("{0} models found. {1} chat candidates. {2} other models excluded from chat. Registered models retain their current permissions.",[message.total,message.chat,message.other])});
+        });
+      },__("Agent setup"));
+      if(frm.doc.model_catalog){
+        frm.add_custom_button(__("Choose my model"),()=>window.open("/muster-models?workspace="+encodeURIComponent(workspace),"_blank","noopener"),__("Agent setup"));
+        frm.add_custom_button(__("Disable provider catalog"),()=>{
+          if(frm.is_dirty())return frappe.msgprint(__("Save the workspace first."));
+          frappe.confirm(__("Return members to the workspace default? Remove any catalog assignments first."),async()=>{
+            await frappe.call({method:"muster_enterprise.workspace_catalog.disable",args:{workspace},freeze:true});
+            await frm.reload_doc();
+          });
+        },__("Agent setup"));
+      }
+    }
+    frappe.call("muster_enterprise.api.available_models",{workspace}).then(({message})=>{
       if (!message || !frm.fields_dict.agent_profile) return;
       // Rebuild the control, not just the metadata of a Data input.
       const field=frm.fields_dict.agent_profile;
       frm.set_df_property("agent_profile","description",message.length
         ? __("Choose an approved site profile or Flow model. Employees keep their own permissions.")
         : __("No models available. Add an enabled chat provider and model in Flow, then reload."));
-      if (field.df.fieldtype!=="Select") {
-        frm.set_df_property("agent_profile","fieldtype","Select");
+      if (field.df.fieldtype!=="Autocomplete") {
+        frm.set_df_property("agent_profile","fieldtype","Autocomplete");
       }
       if (message.length) frm.add_custom_button(__("Choose model"),()=>{
-        frappe.prompt([{fieldname:"assigned",label:__("Assigned model"),fieldtype:"Select",options:["",...message].join("\n"),reqd:1,default:frm.doc.agent_profile||""}],
+        frappe.prompt([{fieldname:"assigned",label:__("Assigned model"),fieldtype:"Autocomplete",options:message,reqd:1,default:frm.doc.agent_profile||""}],
           async ({assigned})=>{
             await frm.set_value("agent_profile",assigned);
             frappe.show_alert({message:__("Model selected. Review agent access and save this workspace."),indicator:"blue"});
           },__("Choose model"),__("Use model"));
       },__("Agent setup"));
-      frm.set_df_property("agent_profile","options",["",...message].join("\n"));
+      frm.set_df_property("agent_profile","options",message);
+      frm.fields_dict.agent_profile.set_data?.(message);
       frm.refresh_field("agent_profile");
     });
   },
