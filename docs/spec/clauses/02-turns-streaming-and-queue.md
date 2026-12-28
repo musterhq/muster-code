@@ -16,6 +16,9 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-02-1150C](02-turns-streaming-and-queue.md#mus-spec-02-1150c) | The parent accepts the message once and only its own final result ends the run. | [`a child result leaves the parent available for live steering`](../../../packages/agent-app/tests/steer-default.test.ts) |
+| [MUS-SPEC-02-1150B](02-turns-streaming-and-queue.md#mus-spec-02-1150b) | Only that run receives the steer once, with no deferred turn. | [`a steer waits for the current adapter to open its input channel`](../../../packages/agent-app/tests/steering-433.test.ts) |
+| [MUS-SPEC-02-1150A](02-turns-streaming-and-queue.md#mus-spec-02-1150a) | The labelled action sends one live steer, clears the accepted draft and leaves the queue unchanged. | [`the Steer button sends one live message without a queue write`](../../../packages/agent-app/tests/composer-components.tsx) |
 | [MUS-SPEC-02-1147A](02-turns-streaming-and-queue.md#mus-spec-02-1147a) | Choices remain legible, cancellation stays quiet, and a recoverable failure keeps Retry and accessible details. | [`keep everyday questions and recovery actions readable without alert strips`](../../../packages/agent-app/tests/question-answer.browser.tsx) |
 | [MUS-SPEC-02-1144C](02-turns-streaming-and-queue.md#mus-spec-02-1144c) | Only the live child resolver enables the blocking question in the parent. | [`only a live source enables a delegated blocking question`](../../../packages/agent-app/tests/question-answer.browser.tsx) |
 | [MUS-SPEC-02-1144B](02-turns-streaming-and-queue.md#mus-spec-02-1144b) | The custom reply survives rejection and Dismiss sends no answer. | [`type or dismiss an inline question after a turn ends`](../../../packages/agent-app/tests/question-answer.browser.tsx) |
@@ -61,11 +64,11 @@ Boundaries:
 | [MUS-SPEC-02-567A](02-turns-streaming-and-queue.md#mus-spec-02-567a) | A command left running by the CLI is killed on Stop and the run settles as Stopped within 5 seconds. | [`Claude Code: Stop ends the commands the CLI started and the run settles`](../../../packages/agent-app/tests/adapter-process-tree.test.ts) |
 | [MUS-SPEC-02-567B](02-turns-streaming-and-queue.md#mus-spec-02-567b) | A command left running by the OpenCode CLI is killed on Stop and the run settles as Stopped within 5 seconds. | [`OpenCode: Stop ends the commands the CLI started and the run settles`](../../../packages/agent-app/tests/adapter-process-tree.test.ts) |
 | [MUS-SPEC-02-478A](02-turns-streaming-and-queue.md#mus-spec-02-478a) | The steer is wrapped in a note that says to fold the message in, continue the current task and not stop after acknowledging it, and it ends with the user's words. | [`Claude Code: a steer tells the model to continue the current task, and the run stays open until the work after it ends`](../../../packages/agent-app/tests/steer-default.test.ts) |
-| [MUS-SPEC-02-478B](02-turns-streaming-and-queue.md#mus-spec-02-478b) | An accepted steer reaches the closing request at the tool-call cap; a steer written during the closing status, or after the run, is refused so it queues. | [`HTTP route: at the turn’s tool-call cap, accepted steers reach the closing request and later ones are refused`](../../../packages/agent-app/tests/steer-default.test.ts) |
-| [MUS-SPEC-02-478C](02-turns-streaming-and-queue.md#mus-spec-02-478c) | A failed steer and a failed fallback return a refusal that names the error, so the message queues and shows why. | [`Codex: when the fallback steer throws, the reason comes back and the message is not reported as steered`](../../../packages/agent-app/tests/steer-default.test.ts) |
-| [MUS-SPEC-02-478D](02-turns-streaming-and-queue.md#mus-spec-02-478d) | A "socket hang up" steer returns a refusal with the reason; "no active turn" returns false so the message queues quietly. | [`Codex: a transport error with no fallback is surfaced too; "no active turn" still queues quietly`](../../../packages/agent-app/tests/steer-default.test.ts) |
+| [MUS-SPEC-02-478B](02-turns-streaming-and-queue.md#mus-spec-02-478b) | An accepted steer reaches the closing request at the tool-call cap; a steer written during the closing status, or after the run, is refused without sending. | [`HTTP route: at the turn’s tool-call cap, accepted steers reach the closing request and later ones are refused`](../../../packages/agent-app/tests/steer-default.test.ts) |
+| [MUS-SPEC-02-478C](02-turns-streaming-and-queue.md#mus-spec-02-478c) | A failed steer and a failed fallback return a refusal that names the error, so the composer shows why. | [`Codex: when the fallback steer throws, the reason comes back and the message is not reported as steered`](../../../packages/agent-app/tests/steer-default.test.ts) |
+| [MUS-SPEC-02-478D](02-turns-streaming-and-queue.md#mus-spec-02-478d) | A "socket hang up" steer returns a refusal with the reason; "no active turn" returns false so the draft stays editable. | [`Codex: a transport error with no fallback is surfaced too; "no active turn" declines the steer`](../../../packages/agent-app/tests/steer-default.test.ts) |
 | [MUS-SPEC-02-478E](02-turns-streaming-and-queue.md#mus-spec-02-478e) | The steer returns a refusal that names the first error ("expected turn mismatch"), not a silent false. | [`Codex: a fallback that answers false after a failed steer reports the first error`](../../../packages/agent-app/tests/steer-default.test.ts) |
-| [MUS-SPEC-02-478F](02-turns-streaming-and-queue.md#mus-spec-02-478f) | With nothing stored the setting is Steer; Enter steers, a refused steer queues the message with a reason, and the draft clears. | [`while a run goes, Enter steers by default and a refused steer falls back to the queue`](../../../packages/agent-app/tests/composer-components.tsx) |
+| [MUS-SPEC-02-478F](02-turns-streaming-and-queue.md#mus-spec-02-478f) | With nothing stored the setting is Steer; Enter steers, a refused steer keeps the draft until the user chooses Queue. | [`while a run goes, Enter steers by default and a refused steer keeps the editable draft`](../../../packages/agent-app/tests/composer-components.tsx) |
 | [MUS-SPEC-02-478G](02-turns-streaming-and-queue.md#mus-spec-02-478g) | Cmd+Enter queues the message and sends no steer for it. | [`Cmd+Enter while a run goes queues the message instead of steering`](../../../packages/agent-app/tests/composer-components.tsx) |
 | [MUS-SPEC-02-555A](02-turns-streaming-and-queue.md#mus-spec-02-555a) | After the message you were editing is sent and leaves the queue, Alt+Down on another queued message still sends a reorder request. | [`Alt+Down still reorders the queue after the message being edited has been sent`](../../../packages/agent-app/tests/queue-stale-edit-dom.tsx) |
 | [MUS-SPEC-02-476A](02-turns-streaming-and-queue.md#mus-spec-02-476a) | The agent asks a question without stopping: the tool answers at once with the default, a question card appears, and the run is not paused. | [`ask_user returns at once with the default, posts a non-blocking question card, and the run keeps going`](../../../packages/agent-app/tests/ask-user-nonblocking.test.ts) |
@@ -88,7 +91,7 @@ Boundaries:
 | [MUS-SPEC-02-839B](02-turns-streaming-and-queue.md#mus-spec-02-839b) | The steer is accepted and sent as `turn/steer` naming the app-server’s turn; the transcript shows it once although the app-server echoes it back; no extra turn is dispatched. | [`Codex: while the app-server runs a parent turn on its own (a sub-agent reporting back), a steer joins that turn`](../../../packages/agent-app/tests/background-steer-839.test.ts) |
 | [MUS-SPEC-02-839C](02-turns-streaming-and-queue.md#mus-spec-02-839c) | Queue Steer reports steered, the queue is empty, one `turn/steer` is sent, and after the turn ends no turn is dispatched for the message; the transcript has it once. | [`Codex: Steer on a queued message during that turn sends it once and empties the queue`](../../../packages/agent-app/tests/background-steer-839.test.ts) |
 | [MUS-SPEC-02-839D](02-turns-streaming-and-queue.md#mus-spec-02-839d) | After the turn’s result stdin stays open while the CLI lists a background task; the steer is written as a user message; stdin closes once the list is empty and the run completes. | [`Claude Code: after the turn ends with a background shell running, a steer still reaches the open session`](../../../packages/agent-app/tests/background-steer-839.test.ts) |
-| [MUS-SPEC-02-839E](02-turns-streaming-and-queue.md#mus-spec-02-839e) | The steer returns a refusal whose reason names the background command, so the composer shows why it queued. | [`Claude Code: when the session can no longer take a message during a background shell, the steer says why`](../../../packages/agent-app/tests/background-steer-839.test.ts) |
+| [MUS-SPEC-02-839E](02-turns-streaming-and-queue.md#mus-spec-02-839e) | The steer returns a refusal whose reason names the background command, so the composer explains the refusal. | [`Claude Code: when the session can no longer take a message during a background shell, the steer says why`](../../../packages/agent-app/tests/background-steer-839.test.ts) |
 | [MUS-SPEC-02-800A](02-turns-streaming-and-queue.md#mus-spec-02-800a) | With the window inactive, newly streamed words show at full opacity instead of being held at the start of their fade; a focused window still fades them in. | [`streamed words are fully visible while the window is inactive`](../../../packages/agent-app/tests/stream-fade-inactive-800.test.ts) |
 | [MUS-SPEC-02-401A](02-turns-streaming-and-queue.md#mus-spec-02-401a) | With suggestions asked for, Claude Code runs with `--prompt-suggestions`; the turn settles at its result without waiting for the process; the `prompt_suggestion` that follows reaches the chat once, and the process is ended after a bounded wait. Not asked for: no flag. | [`Claude Code: the turn settles at its result and the suggestion that follows reaches the chat`](../../../packages/agent-app/tests/follow-up-401.test.ts) |
 | [MUS-SPEC-02-401B](02-turns-streaming-and-queue.md#mus-spec-02-401b) | The run is asked for a suggestion only with the setting on (off by default); the suggestion is stored, cleaned to one short line, on the turn's message; one that arrives after a newer message is dropped. | [`a follow-up suggestion is offered on its turn only when the setting is on, and a newer message drops a late one`](../../../packages/agent-app/tests/follow-up-401.test.ts) |
@@ -200,30 +203,30 @@ Boundaries:
 
 - Precondition: A model-router run is on its last allowed round of tool calls.
 - Action: Send a steer during that last round, then try another steer while the closing status is written, then one more after the run.
-- Expected result: The steer sent during the last round is accepted and is in the closing request. The steer sent while the closing status is written is refused, so it goes to the queue instead of being lost. A steer after the run is refused too.
+- Expected result: The steer sent during the last round is accepted and is in the closing request. The steer sent while the closing status is written is refused, so the draft stays editable. A steer after the run is refused too.
 - Test: `packages/agent-app/tests/steer-default.test.ts::HTTP route: at the turn’s tool-call cap, accepted steers reach the closing request and later ones are refused`
 - Environment: Node test runner; the real HTTP adapter with a fake fetch; no network.
 - Known gaps: Shows the round cap with 63 rounds of 16 tool calls; the other limits (time) use the same closing step.
 - Evidence: UNVERIFIED
 
 <a id="mus-spec-02-478c"></a>
-#### MUS-SPEC-02-478C: A failed steer on Codex gives a reason, so the message queues
+#### MUS-SPEC-02-478C: A failed steer on Codex gives a reason, so the draft stays editable
 
 - Precondition: A Codex run is going and the first steer call fails.
 - Action: Steer the run while the fallback steer call also fails with "app-server connection closed".
-- Expected result: The steer returns a refusal that says the agent could not take the message mid-run and names the error. It is not reported as steered, so the composer queues it and shows the reason.
+- Expected result: The steer returns a refusal that says the agent could not take the message mid-run and names the error. It is not reported as steered, so the composer keeps the draft and shows the reason.
 - Test: `packages/agent-app/tests/steer-default.test.ts::Codex: when the fallback steer throws, the reason comes back and the message is not reported as steered`
 - Environment: Node test runner; the real provider adapter with a fake Codex client; no network.
 - Known gaps: A fake client stands in for the Codex app server.
 - Evidence: UNVERIFIED
 
 <a id="mus-spec-02-478d"></a>
-#### MUS-SPEC-02-478D: A Codex transport error is shown; "no active turn" still queues quietly
+#### MUS-SPEC-02-478D: A Codex transport error is shown; "no active turn" declines the steer
 
 - Precondition: A Codex run is going and the steer call fails, with no fallback steer available.
 - Action: Steer with a "socket hang up" error, then steer with a "no active turn" error.
-- Expected result: The "socket hang up" steer returns a refusal with the reason. The "no active turn" steer returns false, so the message queues with no error shown.
-- Test: `packages/agent-app/tests/steer-default.test.ts::Codex: a transport error with no fallback is surfaced too; "no active turn" still queues quietly`
+- Expected result: The "socket hang up" steer returns a refusal with the reason. The "no active turn" steer returns false, so the draft stays editable.
+- Test: `packages/agent-app/tests/steer-default.test.ts::Codex: a transport error with no fallback is surfaced too; "no active turn" declines the steer`
 - Environment: Node test runner; the real provider adapter with a fake Codex client; no network.
 - Known gaps: A fake client stands in for the Codex app server.
 - Evidence: UNVERIFIED
@@ -240,12 +243,12 @@ Boundaries:
 - Evidence: UNVERIFIED
 
 <a id="mus-spec-02-478f"></a>
-#### MUS-SPEC-02-478F: Enter during a run steers by default and falls back to the queue
+#### MUS-SPEC-02-478F: Enter during a run steers by default and keeps refused drafts editable
 
 - Precondition: A chat is running, with nothing stored for the Enter setting, and the draft is "follow up".
 - Action: Press Enter in the composer. The steer is refused.
-- Expected result: The setting reads Steer and the send button reads "Steer (Enter) · Queue ⌘Enter". Enter calls steer with the draft. When the steer is refused the message is queued, the status says why, the draft clears and the queued row shows at once.
-- Test: `packages/agent-app/tests/composer-components.tsx::while a run goes, Enter steers by default and a refused steer falls back to the queue`
+- Expected result: The setting reads Steer and the send button reads "Steer (Enter) · Queue ⌘Enter". Enter calls steer with the draft. When refused, show the reason and retain the draft. Only Queue sends it later.
+- Test: `packages/agent-app/tests/composer-components.tsx::while a run goes, Enter steers by default and a refused steer keeps the editable draft`
 - Environment: Node script with a fake DOM (linkedom); the real composer and store; no Electron.
 - Known gaps: The fake DOM has no real keyboard or layout. The steer refusal is faked by the test host.
 - Evidence: UNVERIFIED
@@ -761,7 +764,7 @@ Boundaries:
 
 - Precondition: A Claude Code run started a background shell, the CLI did not list it as a background task, and stdin closed after the turn’s result while the shell keeps the process alive.
 - Action: Send a message.
-- Expected result: The steer is refused with a reason that names the background command, so the composer queues the message and says why instead of the generic note.
+- Expected result: The steer is refused with a reason that names the background command, so the composer explains the refusal and keeps the draft.
 - Test: `packages/agent-app/tests/background-steer-839.test.ts::Claude Code: when the session can no longer take a message during a background shell, the steer says why`
 - Environment: Node test runner; the real Claude Code adapter with a fake process; no network.
 - Known gaps: The queued message still waits for the shell to end on such a CLI.
@@ -1035,6 +1038,39 @@ Boundaries:
 - Action: Select an option and inspect both recovery states.
 - Expected result: Choices remain legible, cancellation stays quiet, and a recoverable failure keeps Retry and accessible details.
 - Test: `packages/agent-app/tests/question-answer.browser.tsx::keep everyday questions and recovery actions readable without alert strips`
+- Environment: Local desktop runtime or Chromium with synthetic fixtures.
+- Known gaps: No external account or provider.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-02-1150a"></a>
+#### MUS-SPEC-02-1150A: the Steer button sends one live message without a queue write
+
+- Precondition: A chat is running in Steer mode.
+- Action: Click the send arrow with a modifier still held.
+- Expected result: The labelled action sends one live steer, clears the accepted draft and leaves the queue unchanged.
+- Test: `packages/agent-app/tests/composer-components.tsx::the Steer button sends one live message without a queue write`
+- Environment: Local desktop runtime or Chromium with synthetic fixtures.
+- Known gaps: No external account or provider.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-02-1150b"></a>
+#### MUS-SPEC-02-1150B: a steer waits for the current adapter to open its input channel
+
+- Precondition: A running adapter is connecting.
+- Action: Send a follow-up just before its live input becomes available.
+- Expected result: Only that run receives the steer once, with no deferred turn.
+- Test: `packages/agent-app/tests/steering-433.test.ts::a steer waits for the current adapter to open its input channel`
+- Environment: Local desktop runtime or Chromium with synthetic fixtures.
+- Known gaps: No external account or provider.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-02-1150c"></a>
+#### MUS-SPEC-02-1150C: a child result leaves the parent available for live steering
+
+- Precondition: A delegated CLI operation finishes before its parent.
+- Action: Steer the parent after the child result.
+- Expected result: The parent accepts the message once and only its own final result ends the run.
+- Test: `packages/agent-app/tests/steer-default.test.ts::a child result leaves the parent available for live steering`
 - Environment: Local desktop runtime or Chromium with synthetic fixtures.
 - Known gaps: No external account or provider.
 - Evidence: UNVERIFIED

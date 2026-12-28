@@ -1,7 +1,7 @@
 import {usePastedKeys} from './PastedKeys';
 import {AgentPortrait} from './AgentPortrait';
 import {DEFAULT_AGENT_ID,type ProjectMember} from '../../shared/domains/project-team-protocol';
-import { ArrowUp, AtSign, BookmarkPlus, Boxes, Brain, Check, ChevronDown, CircleAlert, CircleDot, Cpu, FilePlus, FileText, Folder, FolderKanban, Gauge, GitBranch, GitCompare, Globe, Goal, Lightbulb, LoaderCircle, MessageSquarePlus, Monitor, MessagesSquare, Mic, Paperclip, PenLine, Pencil, Plus, Search, Server, Shrink, Sparkles, Square, SquarePen, SquareTerminal, X, type LucideIcon } from 'lucide-react';
+import { ArrowUp, AtSign, BookmarkPlus, Boxes, Brain, Check, ChevronDown, CircleAlert, CircleDot, Clock, Cpu, FilePlus, FileText, Folder, FolderKanban, Gauge, GitBranch, GitCompare, Globe, Goal, Lightbulb, LoaderCircle, MessageSquarePlus, Monitor, MessagesSquare, Mic, Paperclip, PenLine, Pencil, Plus, Search, Server, Shrink, Sparkles, Square, SquarePen, SquareTerminal, X, type LucideIcon } from 'lucide-react';
 import { MemoryRecallChip } from './MemoryRecallChip';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { MAX_ATTACHED_SKILL_BYTES, REASONING_EFFORTS, type Chat, type FileEntry, type PluginEntry, type Project, type QueuedMessage, type ReasoningEffort, type SkillEntry, type TimelineItem } from '../../shared/protocol';
@@ -302,6 +302,8 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
   const [note, setNote] = useState('');
   const noteTimer = useRef(0);
   const [queueError, setQueueError] = useState('');
+  const [steerNotice, setSteerNotice] = useState<{message:string; uncertain?:boolean} | null>(null);
+  useEffect(() => { setSteerNotice(null); }, [chat.id, text, running, state.followUpMode, attachments.length]);
   const [queueing, setQueueing] = useState(false);
   const queuePending = useRef(false);
   const snapshotQueue = chat.queue ?? NO_QUEUE;
@@ -658,39 +660,45 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
   const followUp = (inverted: boolean) => answer ? answerQuestion() : followUpAction(state.followUpMode, inverted) === 'steer' ? steer() : queueFollowUp();
   /** Skill/plugin chips still in the text plus an explicitly chosen effort; they travel with queued and steered messages. */
   const chipExtras = () => { const payload = chipPayload(text, chips, vocabulary); return { ...(payload.skillIds.length ? { skillIds: payload.skillIds } : {}), ...(payload.pluginIds.length ? { pluginIds: payload.pluginIds } : {}), ...(storedEffort ? { effort } : {}) }; };
-  const queueFollowUp = async (message = 'Queued · sends when this turn finishes') => {
+  const queueFollowUp = async () => {
     if (queuePending.current || !hasPayload || chat.archived || recoveryNeeded) return;
     if (staging) { flash('Waiting for attachments to finish uploading'); return; }
     const value = text, ids = readyIds, revision = snapshotRevision(), extras = chipExtras();
-    queuePending.current = true; setQueueing(true); setQueueError('');
+    queuePending.current = true; setQueueing(true); setQueueError(''); setSteerNotice(null);
     try {
       const item = await invoke('chat.queue.add', { id: chat.id, text: outgoing(value), requestId: crypto.randomUUID(), ...(ids.length ? { attachmentIds: ids } : {}), ...extras });
       if (currentDraft.current.chatId !== chat.id) return;
       recall.current = null; clearIfUnchanged(value); dropSent(ids); setChips(() => []); setContext(() => []);
       // A snapshot already arrived after the add: it reflects the queue (the item may even have been dispatched).
       if (item && typeof item.id === 'string' && snapshotRevision() === revision) setOptimisticQueue(current => [...current, item]);
-      flash(message);
+      flash('Queued · sends when this turn finishes');
     } catch (cause) {
       if (currentDraft.current.chatId === chat.id) setQueueError(runtimeMessage(cause));
     } finally { queuePending.current = false; setQueueing(false); }
   };
   const steer = async () => {
     if (queuePending.current || !hasPayload || chat.archived || recoveryNeeded) return;
-    if (readyIds.length || staging) { await queueFollowUp('Queued: steering cannot carry attachments'); return; }
+    if (readyIds.length || staging) {
+      setSteerNotice({message:'Files can’t join a running turn. Remove them to steer.'});
+      return;
+    }
     const value = text, extras = chipExtras();
-    queuePending.current = true; setQueueing(true); setQueueError('');
-    let steered = false;
-    let reason = '';
-    let failed: unknown;
-    try { const result = await invoke('chat.steer', { id: chat.id, text: outgoing(value), requestId: crypto.randomUUID(), ...extras }); steered = Boolean(result?.steered); reason = result?.reason ?? ''; }
-    catch (cause) { failed = cause; }
-    finally { queuePending.current = false; setQueueing(false); }
-    if (currentDraft.current.chatId !== chat.id) return;
-    // A steer that failed in flight may already have reached the agent: queueing it too would send it twice.
-    // The draft stays in the composer with the error, so the user decides.
-    if (failed !== undefined) { setQueueError(runtimeMessage(failed)); return; }
-    if (steered) { recall.current = null; clearIfUnchanged(value); setChips(() => []); setContext(() => []); flash('Sent to the running agent'); }
-    else await queueFollowUp(reason ? (/^Queued/.test(reason) ? reason : `${reason} Queued instead.`) : 'Queued: agent could not accept a steer right now');
+    queuePending.current = true; setQueueing(true); setQueueError(''); setSteerNotice(null);
+    try {
+      const result = await invoke('chat.steer', { id: chat.id, text: outgoing(value), requestId: crypto.randomUUID(), ...extras });
+      if (currentDraft.current.chatId !== chat.id || currentDraft.current.text !== value) return;
+      if (result?.steered) {
+        recall.current = null; clearIfUnchanged(value); setChips(() => []); setContext(() => []); flash('Sent to the running agent');
+      } else if (result?.steered === false) {
+        setSteerNotice({message:result.reason || 'The agent couldn’t take this message. Try again.'});
+      } else {
+        setSteerNotice({message:'Delivery unconfirmed. Check the conversation before sending again.', uncertain:true});
+      }
+    } catch (cause) {
+      // The message may have arrived. Never replay it on a transport error.
+      if (currentDraft.current.chatId === chat.id && currentDraft.current.text === value)
+        setSteerNotice({message:'Delivery unconfirmed. Check the conversation before sending again. ' + runtimeMessage(cause), uncertain:true});
+    } finally { queuePending.current = false; setQueueing(false); }
   };
 
   /** Codex "Start in background" (⌥Enter): a new chat in the same folder, project and model gets this message; you stay here. */
@@ -1418,7 +1426,7 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
         {answer ? <button type="button" data-testid="composer-primary" className="composer-send" aria-label={answer.last ? 'Submit answer' : 'Next question'}
           disabled={chat.archived || answer.responding} onClick={() => void answerQuestion()}><ArrowUp size={15} strokeWidth={2.25} /></button>
           : running && hasPayload
-          ? <Tip label={`${followUpVerb} (Enter) · ${invertVerb} (⌘Enter)`}><button data-testid="composer-primary" type="button" className="composer-send" aria-label={`${followUpVerb} (Enter) · ${invertVerb} ⌘Enter`} disabled={queueing || staging || chat.archived || recoveryNeeded} onClick={event => void followUp(event.metaKey || event.ctrlKey)}><ArrowUp size={15} strokeWidth={2.25} /></button></Tip>
+          ? <Tip label={`${followUpVerb} (Enter) · ${invertVerb} (⌘Enter)`}><button data-testid="composer-primary" type="button" className="composer-send" aria-label={`${followUpVerb} (Enter) · ${invertVerb} ⌘Enter`} disabled={queueing || staging || chat.archived || recoveryNeeded} onClick={() => void followUp(false)}>{followUpVerb === 'Queue' ? <Clock size={15} /> : <ArrowUp size={15} strokeWidth={2.25} />}</button></Tip>
           : running ? stopping
             ? <button data-testid="composer-primary" type="button" className="composer-stop is-stopping" aria-label={forceStop ? 'Force stop' : 'Stopping run'} disabled={!forceStop} title={forceStop ? 'The run has not stopped yet. Stop it again.' : 'Stopping…'} onClick={() => void stopChat(chat.id)}>
               <LoaderCircle size={26} className="composer-stop-ring composer-spin" aria-hidden="true" /><Square size={10} fill="currentColor" />{forceStop && <span>Force stop</span>}</button>
@@ -1439,6 +1447,10 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
     {sending ? <span className="composer-status" role="status" aria-live="polite">Sending…</span>
       : note ? <span className="composer-status" role="status" aria-live="polite">{note}</span>
       : dictation.active ? <span className={`composer-status is-dictation${listening ? ' is-recording' : ''}`} role="status" aria-live="polite">{transcribing ? 'Transcribing…' : `Listening…${dictation.state.interim ? ` ${dictation.state.interim}` : ''} · Esc to cancel`}</span> : null}
+    {running && steerNotice && <div className="steer-notice" data-testid="steer-notice" role="status">
+      <span>{steerNotice.message}</span>
+      {!steerNotice.uncertain && <button type="button" data-testid="queue-instead" disabled={queueing || staging || !hasPayload || chat.archived || recoveryNeeded} onClick={() => void queueFollowUp()}><Clock size={13} aria-hidden="true" />Queue instead</button>}
+    </div>}
     {(draft?.error || sendError || queueError) && <div id={errorId} className="composer-error" role="alert">
       {draft?.error ? <>Draft not saved: {draft.error} <button type="button" onClick={() => void flushComposerDraft(chat.id)}>Retry save</button></>
         : queueError ? <>Could not queue: {queueError} Your draft is retained.</>

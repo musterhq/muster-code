@@ -45,7 +45,7 @@ test('Claude Code: a steer tells the model to continue the current task, and the
   assert.deepEqual([(await running).status,(await running).finalMessage],['completed','Page done in blue.']);
 });
 
-// ---- HTTP route: a steer the loop can no longer read is refused (so it queues), never accepted and dropped ----
+// ---- HTTP route: a steer the loop can no longer read is refused without sending, never accepted and dropped ----
 const enc=new TextEncoder();
 const sse=(...events:unknown[])=>new Response(new ReadableStream({start(c){for(const e of events)c.enqueue(enc.encode(`data: ${JSON.stringify(e)}\n\n`));c.enqueue(enc.encode('data: [DONE]\n\n'));c.close();}}),{status:200});
 // Spec: MUS-SPEC-02-478B (docs/spec/clauses/02-turns-streaming-and-queue.md#mus-spec-02-478b)
@@ -62,7 +62,7 @@ test('HTTP route: at the turn’s tool-call cap, accepted steers reach the closi
   const result=await adapter.run({chat:{id:'c'} as any,cwd:'/w',prompt:'go',model:'m',permissionMode:'workspace',signal:new AbortController().signal,onThreadReady(){},onTurnAccepted(){},onDelta(){},onReasoning(){},onEvent(){},onSteerable:fn=>{send=fn;}});
   assert.equal(result.status,'completed');
   assert.equal(acceptedSteer,true);
-  assert.equal(lateSteer,false,'a steer during the closing status can never be read: refused so it queues');
+  assert.equal(lateSteer,false,'a steer during the closing status can never be read: refused without sending');
   const closing=bodies.at(-1);assert.ok(!closing.tools);
   assert.ok(closing.messages.some((m:any)=>m.role==='user'&&m.content==='also check the footer'),'the accepted steer is in the last request');
   assert.equal(send('after'),false);
@@ -77,7 +77,7 @@ test('HTTP route: once the final stream has finished, a steer is refused',async(
   assert.equal(result.status,'completed');assert.equal(send('late'),false);
 });
 
-// ---- Codex: steer errors surface as a reason (the message queues) instead of being swallowed ----
+// ---- Codex: steer errors surface as a reason instead of being swallowed ----
 function codex(core:Partial<CoreClient>&{steerActiveCodexTurn?:CoreClient['steerActiveCodexTurn']}){
   let resolve!:(r:any)=>void;
   const full={CODEX_RUN_LIFECYCLE_VERSION:1,runCodexAppServer:(launch:any)=>new Promise(done=>{resolve=done;launch.onThreadReady('th');launch.onTurnAccepted({threadId:'th',turnId:'turn-1',dispatchState:'dispatched'});}),
@@ -95,7 +95,7 @@ test('Codex: when the fallback steer throws, the reason comes back and the messa
   await run.done();
 });
 // Spec: MUS-SPEC-02-478D (docs/spec/clauses/02-turns-streaming-and-queue.md#mus-spec-02-478d)
-test('Codex: a transport error with no fallback is surfaced too; "no active turn" still queues quietly',async()=>{
+test('Codex: a transport error with no fallback is surfaced too; "no active turn" declines the steer',async()=>{
   const run=codex({async callCodexConversation(){throw new Error('socket hang up.');},steerActiveCodexTurn:undefined} as any);
   await tick();
   assert.deepEqual(await run.adapter.steer!('x','also this'),{refused:'The agent couldn’t take this message mid-run (socket hang up).'});
@@ -111,4 +111,22 @@ test('Codex: a fallback that answers false after a failed steer reports the firs
   await tick();
   assert.deepEqual(await run.adapter.steer!('x','hi'),{refused:'The agent couldn’t take this message mid-run (expected turn mismatch).'});
   await run.done();
+});
+
+// Spec: MUS-SPEC-02-1150C (docs/spec/clauses/02-turns-streaming-and-queue.md#mus-spec-02-1150c)
+test('a child result leaves the parent available for live steering',async()=>{
+  const fake=fakeChild();let ended=false;fake.child.stdin.on('finish',()=>{ended=true;});
+  const adapter=claudeCodeAdapter({binary:'/bin/claude',steerGraceMs:30,spawn:(()=>fake.child as unknown as ChildProcess) as Spawn});
+  let send!:(text:string)=>boolean|{refused:string};
+  const running=adapter.run({chat:{id:'c'} as any,cwd:'/w',prompt:'build the page',model:'claude-code/opus',permissionMode:'workspace',signal:new AbortController().signal,onThreadReady(){},onTurnAccepted(){},onDelta(){},onReasoning(){},onEvent(){},onSteerable:fn=>{send=fn;}});
+  await tick();fake.emit({type:'system',subtype:'init',session_id:'s'},{type:'assistant',message:{content:[{type:'text',text:'working'}]}});
+  fake.emit({type:'result',parent_tool_use_id:'worker',subtype:'success',result:'Worker done.'});
+  await tick();
+  assert.equal(ended,false);
+  const accepted=send('How many workers are active?');
+  fake.emit({type:'result',subtype:'success',result:'Main run done.'});
+  fake.close(0);
+  assert.equal((await running).finalMessage,'Main run done.');
+  assert.equal(accepted,true);
+  assert.equal(fake.stdin().trim().split('\n').length,2);
 });

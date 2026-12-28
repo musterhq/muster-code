@@ -184,9 +184,9 @@ interface OwnedSession {
   reopen?: Record<string, unknown>;
 }
 const key = (id: string, providerId:string, bindingId:string) => `agent:${id}:${providerId}:${bindingId}`;
-/** Maps Codex `turn/steer` errors: no active turn → queue; review/compact → refuse with a reason; a turn-id mismatch → retry once. */
+/** Maps Codex `turn/steer` errors: no active turn → decline; review/compact → refuse with a reason; a turn-id mismatch → retry once. */
 /** Shown by the composer when a route's CLI or API cannot take a message while it works. */
-export const NO_MID_RUN_STEER = 'Queued — this route can’t take messages mid-run; it sends when this step ends';
+export const NO_MID_RUN_STEER = 'This provider can’t take messages while it’s working.';
 export function steerFailure(error: unknown): false | {refused: string} | 'retry' | 'uncertain' {
   const message = error instanceof Error ? error.message : String(error);
   if (/no active turn to steer/i.test(message)) return false;
@@ -197,7 +197,7 @@ export function steerFailure(error: unknown): false | {refused: string} | 'retry
   return 'retry';
 }
 
-/** A steer that failed for a reason the user should see: the composer queues the message and shows this. */
+/** A steer that failed for a reason the user should see: the composer retains the draft and shows this. */
 export function steerRefusal(error: unknown): {refused: string} {
   const message = (error instanceof Error ? error.message : String(error)).replace(/[\x00-\x1f]+/g, ' ').trim().slice(0, 200);
   return {refused: message ? `The agent couldn’t take this message mid-run (${message.replace(/[.\s]+$/, '')}).` : 'The agent couldn’t take this message mid-run.'};
@@ -240,7 +240,7 @@ export const runAccessPolicy = (chat: Chat, overrides: ProviderInput['configOver
 export const CODEX_SANDBOX_FEATURES = ['features.shell_tool=false', 'features.unified_exec=false'] as const;
 /** Test runners construct many services; they opt into real CLI/API adapters by passing a catalog. */
 const defaultCatalog = () => process.env.NODE_TEST_CONTEXT && process.env.MUSTER_PROVIDER_ADAPTERS !== '1' ? undefined : createAdapterCatalog();
-interface AdapterRun {controller: AbortController; completed: Promise<void>; /** Set by adapters that accept mid-turn messages (Claude Code). */ steer?: (text: string) => boolean | {refused: string}}
+interface AdapterRun {controller: AbortController; completed: Promise<void>; inputReady?: Set<() => void>; /** Set by adapters that accept mid-turn messages (Claude Code). */ steer?: (text: string) => boolean | {refused: string}}
 
 export function createProviderAdapter(options: { hosted?: boolean; core?: CoreClient; available?: () => boolean; command?: string; instances?:()=>ProviderInstance[]; catalog?: AdapterCatalog } = {}): ProviderAdapter {
   // Each warm chat keeps a node proxy + codex app-server (~300 MB) alive; core defaults (8 chats, 30 min) held 1-2.5 GB idle.
@@ -344,7 +344,7 @@ export function createProviderAdapter(options: { hosted?: boolean; core?: CoreCl
         onDelta: text => { activity = true; if (live()) input.onDelta(text); },
         onReasoning: text => { activity = true; if (live()) input.onReasoning(text); },
         onEvent: (method, params) => { activity = true; if (live()) input.onEvent(method, params); },
-        onSteerable: send => { owned.steer = send; },
+        onSteerable: send => { owned.steer = send; owned.inputReady?.forEach(done => done()); },
         // Arrives after the run settled, so it is not tied to the run's lifetime; the service decides whether it still applies.
         ...(input.onSuggestion ? {onSuggestion: (text: string) => { if (!disposed) input.onSuggestion!(text); }} : {}),
       });
@@ -367,6 +367,7 @@ export function createProviderAdapter(options: { hosted?: boolean; core?: CoreCl
       return {status: 'failed', finalMessage: '', dispatchState: activity ? 'dispatched' : 'not-dispatched', errorMessage: reason, recovery: {kind: owned.controller.signal.aborted ? 'cancelled' : 'failed', retryable: !activity && !owned.controller.signal.aborted, reason}};
     } finally {
       if (adapterRuns.get(input.chat.id) === owned) adapterRuns.delete(input.chat.id);
+      owned.inputReady?.forEach(done => done());
       finish();
     }
   }
@@ -757,7 +758,26 @@ export function createProviderAdapter(options: { hosted?: boolean; core?: CoreCl
     async steer(id, text) {
       // Adapter runs (Claude Code…) that accept mid-turn messages steer through their own channel.
       const adapterRun = adapterRuns.get(id);
-      if (adapterRun) return adapterRun.steer ? adapterRun.steer(text) : {refused: NO_MID_RUN_STEER};
+      if (adapterRun) {
+        // A route can be running before it has opened stdin. Wait for registration only,
+        // never retry a write or redirect an old message to a replacement turn.
+        const {signal} = adapterRun.controller;
+        if (!adapterRun.steer && !signal.aborted && !disposed) {
+          await new Promise<void>(resolve => {
+            const done = () => {
+              clearTimeout(timer);
+              signal.removeEventListener('abort', done);
+              adapterRun.inputReady?.delete(done);
+              resolve();
+            };
+            const timer = setTimeout(done, 1200);
+            (adapterRun.inputReady ??= new Set()).add(done);
+            signal.addEventListener('abort', done, {once:true});
+          });
+        }
+        if (disposed || signal.aborted || adapterRuns.get(id) !== adapterRun || !adapterRun.steer) return {refused: NO_MID_RUN_STEER};
+        return adapterRun.steer(text);
+      }
       const session = sessions.get(id);
       if (disposed || !session || session.stop || session.controller.signal.aborted || !core) return false;
       // #839: between Muster's runs the app-server may run a parent turn of its own (a sub-agent reporting back, a native
@@ -779,7 +799,7 @@ export function createProviderAdapter(options: { hosted?: boolean; core?: CoreCl
           failure = error;
         }
       }
-      // The message queues instead; the error says why, so it is never swallowed.
+      // Return a refusal so the composer can explain why the draft is still there.
       if (!core.steerActiveCodexTurn) return failure === undefined ? false : steerRefusal(failure);
       try {
         if ((await core.steerActiveCodexTurn(text, session.owner, session.key)) === true) return true;
