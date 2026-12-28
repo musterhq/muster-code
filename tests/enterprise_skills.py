@@ -76,7 +76,7 @@ class EnterpriseSkills(unittest.TestCase):
 
     # Spec: MUS-SPEC-02-1162S (docs/spec/clauses/02-work-skills.md#mus-spec-02-1162s)
     def test_scoped_catalog(self):
-        empty = dict(site_id="studio", rows=[], personal_skills=False, personal_plugins=False)
+        empty = dict(site_id="studio", rows=[], personal_skills=False, personal_plugins=False, computer_use=False, public_web=False)
         self.assertEqual(self.list(), empty)
         self.skills = [Row(name=key, enabled=int(key!="off"), skill_title=key.title(), description="Guide",
                            instructions="Review " + key, owner="admin", private_notes="private", command="do not run")
@@ -115,7 +115,7 @@ class EnterpriseSkills(unittest.TestCase):
     # Spec: MUS-SPEC-02-1162S
     def test_revoked_access_and_bad_flags(self):
         self.grants = [self.assignment(allow_personal_plugins="1"),self.assignment(allow_personal_skills=2)]
-        self.assertEqual(self.list(), dict(site_id="studio", rows=[], personal_skills=False, personal_plugins=False))
+        self.assertEqual(self.list(), dict(site_id="studio", rows=[], personal_skills=False, personal_plugins=False, computer_use=False, public_web=False))
         for doc, field, blocked in ((self.workspace,"allow_agent",False),(self.workspace,"daily_budget",0),
                                     (self.token,"status","Revoked"),(self.token,"user","someone"),
                                     (self.token,"client","other")):
@@ -142,7 +142,7 @@ class EnterpriseSkills(unittest.TestCase):
         self.grants = [self.assignment(skill="bad", allow_personal_plugins=1),
                        self.assignment(skill="missing", allow_personal_skills=1)]
         self.skills = [Row(name="bad", enabled=1, skill_title="Invalid", instructions="x"*3001)]
-        self.assertEqual(self.list(), dict(site_id="studio", rows=[], personal_skills=False, personal_plugins=False))
+        self.assertEqual(self.list(), dict(site_id="studio", rows=[], personal_skills=False, personal_plugins=False, computer_use=False, public_web=False))
         self.skills = [Row(name=str(i), enabled=1, skill_title=str(i), instructions="Review") for i in range(101)]
         self.grants = [self.assignment(skill=skill.name) for skill in self.skills]
         with self.assertRaises(PermissionError):

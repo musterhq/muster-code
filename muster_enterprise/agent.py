@@ -66,7 +66,7 @@ def consumed_units(user, workspace):
 
     day = frappe.utils.today()
     total = 0
-    for kind in ("Muster Message", "Muster Resident Turn", "Muster Native Run"):
+    for kind in ("Muster Message", "Muster Resident Turn", "Muster Native Run", "Muster Computer Usage"):
         if kind != "Muster Message" and not frappe.db.table_exists(kind):
             continue  # A pre-upgrade site has no resident ledger yet.
         entry = frappe.qb.DocType(kind)
@@ -77,7 +77,7 @@ def consumed_units(user, workspace):
     return total
 
 
-def answer(user, row, text, conversation=None, attachments="", flow_mode=None):
+def answer(user, row, text, conversation=None, attachments="", flow_mode=None, device_tools=""):
     from muster_enterprise import api, guidance, learning
     from muster_enterprise import evidence as external
     config = profile(row)
@@ -128,7 +128,13 @@ def answer(user, row, text, conversation=None, attachments="", flow_mode=None):
     tools = []
     # A standalone greeting is not a tool request. Keep the normal catalogue for even a short follow-up.
     greeting = conversation is not None and re.fullmatch(r"(?:hi|hello|namaste)[.!]?", text.strip(), re.I | re.ASCII)
-    if flow_mode and not greeting and not attachments and config.get("kind") != "apple" and config.get("tools", True):
+    if device_tools:
+        from muster_enterprise.device_tools import function
+        tools = [function(device_tools)]
+        instructions += (" Only propose one device action for the current explicit request. "
+                         "Use its function, never tool-like prose. The employee must approve it. "
+                         "Do not claim it ran or send credentials. If unsure, ask a question.")
+    elif flow_mode and not greeting and not attachments and config.get("kind") != "apple" and config.get("tools", True):
         from muster_enterprise.flow_chat import tools_for
         tools = tools_for(row, flow_mode, text)
         if tools:
