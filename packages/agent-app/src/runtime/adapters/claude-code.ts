@@ -423,7 +423,10 @@ export function claudeCodeAdapter(options: {binary: string; env?: NodeJS.Process
           return;
         }
         if (type === 'result') {
-          if (!event.parent_tool_use_id) settleTurnUsage(event.usage);
+          // A delegated result belongs to its child. Closing the parent’s input here
+          // would refuse every subsequent steer while the parent is still working.
+          if (event.parent_tool_use_id) return;
+          settleTurnUsage(event.usage);
           final = {ok: event.is_error !== true && event.subtype === 'success', text: text(event.result)};
           // Each user message (the prompt, then any steers) ends in one result; the last one closes stdin so the run ends.
           // A background subagent keeps the CLI alive: closing stdin now would end it before it reports back.

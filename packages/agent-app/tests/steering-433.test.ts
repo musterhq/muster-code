@@ -159,3 +159,25 @@ test('HTTP route: three steers sent during a stream join the next request in ord
   const history=bodies[2].messages.filter((m:any)=>m.role!=='system').map((m:any)=>[m.role,m.content]);
   assert.deepEqual(history,[['user','start'],['assistant','first reply'],['user','one'],['user','two'],['user','three'],['assistant','after steers'],['user','next']]);
 });
+
+// Spec: MUS-SPEC-02-1150B (docs/spec/clauses/02-turns-streaming-and-queue.md#mus-spec-02-1150b)
+test('a steer waits for the current adapter to open its input channel',async()=>{
+  const received:string[]=[];
+  let open!:()=>void,finish!:()=>void;
+  const adapter={kind:'cli' as const,run:(input:AdapterRunInput)=>new Promise<AdapterRunResult>(resolve=>{
+    open=()=>input.onSteerable?.(message=>{received.push(message);return true;});
+    finish=()=>resolve({status:'completed',finalMessage:'',dispatchState:'dispatched'});
+  })};
+  const route={info:{id:'live',name:'Live',available:true,bindingId:'b',identityMasked:'x',models:[{id:'live/m',name:'m'}]},command:'',env:{},sessionsRoot:'',adapter};
+  const provider=createProviderAdapter({instances:()=>[route]});
+  const request={chat:{id:'chat',mode:'agent',providerId:'live',model:'live/m',providerBindingId:'b'},cwd:'/w',prompt:'p',onDelta(){},onReasoning(){},onEvent(){},onTurnAccepted(){},async onRequest(){return undefined;}} as unknown as ProviderInput;
+  const turn=provider.run(request);await tick();
+  const steering=provider.steer!('chat','follow up');await tick();open();
+  const accepted=await steering;finish();await turn;
+  assert.equal(accepted,true);assert.deepEqual(received,['follow up']);
+  const closing=provider.run(request);await tick();
+  const stale=provider.steer!('chat','stale');finish();await closing;
+  const next=provider.run(request);await tick();open();
+  assert.notEqual(await stale,true);assert.deepEqual(received,['follow up']);
+  finish();await next;provider.dispose();
+});

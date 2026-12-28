@@ -1788,7 +1788,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
     await resolveInvokedPlugins(pluginIds);
     return {...(skillIds.length ? {skillIds} : {}), ...(pluginIds.length ? {pluginIds} : {}), ...(p.effort !== undefined ? {effort: p.effort as ReasoningEffort} : {})};
   }
-  /** Joins the live turn. Codex refusals (review/compact turns) come back as `reason`; anything else means "queue it". */
+  /** Joins the live turn. Codex refusals (review/compact turns) come back as `reason`; the sender decides whether to queue a refused draft. */
   async function steerRun(chat: Chat, message: string, requestId: string, chips: {skillIds?: string[]; pluginIds?: string[]; effort?: ReasoningEffort}): Promise<{steered: boolean; reason?: string}> {
     // Steers go one at a time per chat, so several in a row reach the agent (and the transcript) in the order they were sent.
     const turn = (steerChains.get(chat.id) ?? Promise.resolve()).then(() => steerNow(chat, message, requestId, chips));
@@ -2289,7 +2289,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
         if (isCompactCommand(message)) throw new Error('/compact runs when the current run finishes. It is not sent to the running agent.');
         const previous = steered.get(requestId);
         if (previous) { if (previous !== chatId) throw new Error('Request identity conflicts with its original message.'); return {steered:true}; }
-        // A live turn cannot take files; the composer queues them instead.
+        // A live turn cannot take files; the composer offers an explicit Queue action.
         if (ids(p.attachmentIds, MAX_ATTACHMENTS_PER_MESSAGE).length) return {steered:false};
         return steerRun(chat, message, requestId, await queueChips(chat, p));
       }

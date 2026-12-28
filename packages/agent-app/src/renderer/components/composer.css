@@ -434,3 +434,8 @@ div.composer .composer-error { padding: 0 16px 10px; color: var(--danger); font-
 .pasted-keys strong { margin-right:auto; overflow-wrap:anywhere; }
 .pasted-keys button { padding:6px; color:var(--text); border-radius:var(--radius-6); }
 .pasted-keys button:hover { background:var(--bg-hover); }
+
+.steer-notice { display:flex; align-items:center; flex-wrap:wrap; gap:6px 12px; padding:0 14px 10px; font-size:var(--fs-12); color:var(--text-dim); }
+.steer-notice span { min-width:0; flex:1 1 180px; overflow-wrap:anywhere; }
+.steer-notice button { display:inline-flex; align-items:center; gap:5px; min-height:28px; padding:4px 9px; color:var(--text); background:var(--menu-bg); border-radius:14px; }
+.steer-notice button:hover { background:var(--menu-hover); }

@@ -5,6 +5,8 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+- Steer waits briefly for the running agent to connect. If the agent can’t take a message, keep it editable and offer Queue instead. (#1150)
+
 - See each project request’s assignments from the first queued ticket. Filter blockers and reviews, inspect evidence and recorded diffs, and follow the handoffs without leaving chat.
 - A lead’s summary keeps unresolved specialist blockers visible, including across multiple reporting levels.
 - Answer questions in quieter, larger controls. A stopped turn uses a neutral note, and a provider failure keeps recovery actions and expandable details.

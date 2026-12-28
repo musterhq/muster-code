@@ -53,7 +53,7 @@ const emit=()=>{for(const listener of listeners)listener({type:'snapshot',snapsh
   if(command==='goals.pause'){chat={...chat,goal:{...chat.goal,status:'paused',reason:'user',startedAt:null,accumulatedMs:65_000}};emit();return chat.goal;}
   if(command==='goals.clear'){const {goal:_goal,...rest}=chat;chat=rest;emit();return undefined;}
   if(command==='skills.create')return {id:'/home/.codex/skills/weekly-report',slug:'weekly-report',path:'/home/.codex/skills/weekly-report/SKILL.md',replaced:false};
-  if(command==='chat.steer'){if(input.text==='steer in flight')throw new Error('The runtime did not answer.');return {steered:false};}
+  if(command==='chat.steer'){if(input.text==='send live')return {steered:true};if(input.text==='steer in flight')throw new Error('The runtime did not answer.');return {steered:false};}
   if(command==='providers.usage')return [];
   // CMP-19 prompt stashes: an in-memory runtime.
   if(command==='stashes.save'){const stash={id:`stash-${stashes.length+1}`,name:input.name||input.text.split('\n')[0],text:input.text,chips:input.chips??[],context:input.context??[],...(input.effort?{effort:input.effort}:{}),attachments:(input.attachmentIds??[]).map((id:string)=>({id:`copy-${id}`,name:`${id}.txt`,mime:'text/plain',size:1,kind:'file'})),chatId:input.chatId,createdAt:'',updatedAt:new Date().toISOString()};stashes.unshift(stash);return stash;}
@@ -327,16 +327,27 @@ store.setComposerDraft('chat','follow up');await delay(20);
 let textarea=byTest('composer-input') as HTMLTextAreaElement;
 assert.equal(textarea.getAttribute('placeholder'),'Working…');
 // Spec: MUS-SPEC-02-478F (docs/spec/clauses/02-turns-streaming-and-queue.md#mus-spec-02-478f)
-await check('while a run goes, Enter steers by default and a refused steer falls back to the queue',async()=>{
+await check('while a run goes, Enter steers by default and a refused steer keeps the editable draft',async()=>{
   assert.equal(store.getState().followUpMode,'steer','Steer is the default with nothing stored');
   assert.equal(byTest('composer-primary')!.getAttribute('aria-label'),'Steer (Enter) · Queue ⌘Enter');assert.ok(document.querySelector('.composer-stop.is-ghost'));
   await key(textarea,'Enter');await delay(30);
   assert.ok(calls.some(call=>call.command==='chat.steer'&&call.input.text==='follow up'),'Enter while running steers by default');
-  const queued=calls.find(call=>call.command==='chat.queue.add')!;assert.ok(queued,'a refused steer falls back to the queue');
-  assert.equal(queued.input.text,'follow up');
-  assert.match(document.querySelector('.composer-status')?.textContent??'',/Queued: agent could not accept a steer right now/);
-  assert.equal(store.getState().composerDrafts.chat.text,'','queued text leaves the draft');
-  assert.ok(document.querySelector('[data-testid="queue-item"]')?.textContent?.includes('follow up'),'queued row appears immediately');
+  assert.equal(calls.filter(call=>call.command==='chat.queue.add').length,0,'a refused steer must never make a deferred send');
+  assert.equal(store.getState().composerDrafts.chat.text,'follow up');
+  assert.match(byTest('steer-notice')?.textContent??'',/couldn’t take/i);
+  await click('[data-testid="queue-instead"]');
+  assert.deepEqual(calls.filter(call=>call.command==='chat.queue.add').map(call=>call.input.text),['follow up']);
+  assert.equal(store.getState().composerDrafts.chat.text,'');
+  assert.ok(byTest('queue-item')?.textContent?.includes('follow up'));
+});
+// Spec: MUS-SPEC-02-1150A (docs/spec/clauses/02-turns-streaming-and-queue.md#mus-spec-02-1150a)
+await check('the Steer button sends one live message without a queue write',async()=>{
+  store.setComposerDraft('chat','send live');await delay(25);
+  const clickEvent=new window.Event('click',{bubbles:true,cancelable:true});
+  Object.assign(clickEvent,{ctrlKey:true});byTest('composer-primary')!.dispatchEvent(clickEvent);await delay(35);
+  assert.deepEqual(calls.filter(call=>call.input?.text==='send live'&&['chat.steer','chat.queue.add'].includes(call.command)).map(call=>call.command),['chat.steer']);
+  assert.equal(store.getState().composerDrafts.chat.text,'');
+  assert.equal(byTest('steer-notice'),null);
 });
 // Spec: MUS-SPEC-02-478G (docs/spec/clauses/02-turns-streaming-and-queue.md#mus-spec-02-478g)
 await check('Cmd+Enter while a run goes queues the message instead of steering',async()=>{
@@ -351,12 +362,21 @@ await key(byTest('composer-input')!,'Enter');await delay(30);
 assert.ok(calls.some(call=>call.command==='chat.steer'&&call.input.text==='steer in flight'));
 assert.ok(!calls.some(call=>call.command==='chat.queue.add'&&call.input.text==='steer in flight'),'a failed steer is never also queued');
 assert.equal(store.getState().composerDrafts.chat.text,'steer in flight','the draft stays for the user to decide');
+assert.ok(byTest('steer-notice')?.textContent?.includes('Delivery unconfirmed'));
+assert.equal(byTest('queue-instead'),null,'uncertain delivery must not offer a duplicate');
+store.setComposerDraft('chat','check the notes');await delay(20);
+await paste({files:[new File(['check'],'review.txt',{type:'text/plain',lastModified:4})],items:[],getData:()=>''});
+await key(byTest('composer-input')!,'Enter');
+assert.ok(byTest('steer-notice')?.textContent?.includes('Files'));
+assert.ok(byTest('attachment-tile'));
+assert.equal(calls.some(call=>call.input?.text==='check the notes'&&['chat.steer','chat.queue.add'].includes(call.command)),false);
+await click('[aria-label="Remove review.txt"]');
 store.setComposerDraft('chat','');await delay(20);
 // Chips travel with queued messages and render on the queued row.
 store.setComposerDraft('chat','/pd');generation++;await render();
 await key(byTest('composer-input')!,'Enter');await delay(30);
 store.setComposerDraft('chat','$pdf queued with a skill');await delay(20);
-await key(byTest('composer-input')!,'Enter');await delay(40);
+await key(byTest('composer-input')!,'Enter',{metaKey:true});await delay(40);
 const chipQueued=calls.filter(call=>call.command==='chat.queue.add').at(-1)!;
 assert.equal(chipQueued.input.text,'$pdf queued with a skill');assert.deepEqual(chipQueued.input.skillIds,['/home/.codex/skills/pdf']);assert.equal(chipQueued.input.effort,'high');
 assert.deepEqual(Array.from(document.querySelectorAll('[data-testid="queue-chip"]')).map(node=>node.textContent),['PDF Skill','High']);
