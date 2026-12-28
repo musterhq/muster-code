@@ -18,7 +18,7 @@ class MusterWorkspace(Document):
                                           "'DocType: employee field'.").format(kind))
         if self.allow_learning and not self.reviewer_group:
             frappe.throw("Choose a reviewer group for shared knowledge.")
-        if (self.allow_orders or self.allow_projects) and (not self.erp_project or "erpnext" not in frappe.get_installed_apps()
+        if (self.allow_orders or (self.allow_projects and not (self.flow_enabled and self.flow_project and not self.erp_project))) and (not self.erp_project or "erpnext" not in frappe.get_installed_apps()
                                   or not frappe.db.exists("Project", self.erp_project)):
             frappe.throw("Choose an existing ERPNext project for Projects or purchase orders.")
         if self.erp_company and ("erpnext" not in frappe.get_installed_apps()

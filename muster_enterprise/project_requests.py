@@ -39,9 +39,27 @@ def submit(workspace, task, body, request_id, recipient=""):
             or not REQUEST.fullmatch(request_id) or not 1 <= len(body.strip()) <= 1500
             or (recipient and not project_room.SLUG.fullmatch(recipient))):
         api.deny()
-    projects.scope(workspace)
+    from muster_enterprise import implementation_room as impl
+    with impl.selected(workspace):
+        return _submit(workspace, task, body, request_id, recipient)
+
+
+def _submit(workspace, task, body, request_id, recipient):
+    from muster_enterprise import project_room, implementation_room as impl
+    if frappe.session.user in ("Guest","Administrator"):
+        api.deny()
+    try:
+        projects.scope(workspace)
+    except frappe.PermissionError:
+        if not impl.bound(workspace):
+            raise
+        api.member()
+        frappe.clear_last_message()
+        visible = impl.tasks(workspace)
+    else:
+        visible = projects.board(workspace)["rows"][1:]
     _enabled(workspace, lock=True)
-    if task not in {row["id"] for row in projects.board(workspace)["rows"][1:]}:
+    if task not in {row["id"] for row in visible}:
         api.deny()
     message = ("@" + recipient + " " if recipient else "") + body.strip()
     from muster_enterprise import project_worker

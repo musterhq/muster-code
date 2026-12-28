@@ -51,4 +51,80 @@ class Worker(unittest.TestCase):
         frappe.conf['muster_project_delegation']['enabled']=False
         worker.submit('a'*64)
         self.assertEqual(frappe.enqueue.call_count,1)
+
+    def _review_env(self, reply, result="Tests pass on the branch.", said=False):
+        doc=dict(name="C",employee="o",workspace="w",state="review",parent_work="P",verifier="",lease_no=2,
+                 assignee="dev",author="dev",manager="lead",body="Check",task="T",result=result)
+        team={'dev':dict(id='dev',state='enabled',role='Dev',name='Dev',manager='lead'),
+              'lead':dict(id='lead',state='enabled',role='Lead',name='Lead',manager='')}
+        row=Row(name="w",daily_budget=10**6)
+        conf=dict(role_tools={'lead':['review','delegate']})
+        frappe.get_doc.return_value=Row(get=lambda k:[Row(member_id='lead',active=1,instructions='')])
+        frappe.db.exists.return_value=said
+        frappe.get_all.return_value=[dict(state="handed_back")]
+        frappe.conf={'muster_project_delegation':dict(enabled=True,automatic=True)}
+        frappe.local.request=None
+        ctx=MagicMock()
+        return [patch.object(worker,"workspace_write",return_value=ctx),patch.object(worker,"enabled",return_value=True),
+                patch.object(worker,"_say"),patch.object(worker,"submit"),
+                patch.object(worker.api,"settings",return_value=Row(site_id="QA")),
+                patch.object(worker.work,"_load",side_effect=lambda *a,**k:dict(doc)),
+                patch.object(worker.work,"_live",return_value=row),patch.object(worker.work,"_config",return_value=conf),
+                patch.object(worker.work,"_team",return_value=team),patch.object(worker.work,"_policy",return_value=None),
+                patch.object(worker.work,"_revalidate"),patch.object(worker.work,"review"),patch.object(worker.work,"hand_back"),
+                patch.object(worker.agent,"consumed_units",return_value=0),patch.object(worker.agent,"profile",return_value={'model':'m'}),
+                patch.object(worker.agent,"complete",return_value=reply)]
+
+    def _run_review(self, *args, **kw):
+        from contextlib import ExitStack
+        with ExitStack() as stack:
+            mocks=[stack.enter_context(p) for p in self._review_env(*args,**kw)]
+            result=worker.review("o","w","C")
+            return result,{m._mock_name or str(i):m for i,m in enumerate(mocks)},mocks
+
+    def test_reviewer_approval_hands_back_and_wakes_parent(self):
+        result,_,m=self._run_review('{"verdict":"approve","note":"Evidence covers the request."}')
+        self.assertEqual(result,"approve")
+        m[11].assert_called_once_with("C","lead","approve","Evidence covers the request.")
+        m[12].assert_called_once_with("C","dev")
+        m[3].assert_called_once_with("P")
+        self.assertIn("Approved: Evidence",m[2].call_args_list[-1].args[2])
+
+    def test_hold_or_invalid_output_stays_in_review(self):
+        for reply in ('{"verdict":"hold","note":"No test output shown."}','approve','{"verdict":"approve"}',
+                      '{"verdict":"approve","note":"ok","extra":1}'):
+            result,_,m=self._run_review(reply)
+            self.assertEqual(result,"hold")
+            m[11].assert_not_called();m[12].assert_not_called();m[3].assert_not_called()
+
+    def test_external_actions_and_sign_off_are_never_approved(self):
+        result,_,m=self._run_review('{"verdict":"approve","note":"Fine."}',result="Customer sign-off received; deploy now.")
+        self.assertEqual(result,"hold")
+        m[11].assert_not_called()
+
+    def test_started_review_is_not_repeated(self):
+        result,_,m=self._run_review('{"verdict":"approve","note":"ok"}',said=True)
+        self.assertIsNone(result)
+        m[15].assert_not_called()
+
+    def test_missing_or_failed_reviewer_stays_in_review(self):
+        from contextlib import ExitStack
+        with ExitStack() as stack:
+            m=[stack.enter_context(p) for p in self._review_env('{"verdict":"approve","note":"ok"}')]
+            frappe.get_doc.return_value=Row(get=lambda k:[])
+            self.assertIsNone(worker.review("o","w","C"))
+            m[15].assert_not_called();m[11].assert_not_called()
+        with ExitStack() as stack:
+            m=[stack.enter_context(p) for p in self._review_env('x')]
+            m[15].side_effect=RuntimeError("provider down")
+            self.assertIsNone(worker.review("o","w","C"))
+            m[11].assert_not_called();m[3].assert_not_called()
+
+    def test_denied_revalidation_stays_in_review(self):
+        from contextlib import ExitStack
+        with ExitStack() as stack:
+            m=[stack.enter_context(p) for p in self._review_env('{"verdict":"approve","note":"ok"}')]
+            m[10].side_effect=PermissionError("role off")
+            self.assertIsNone(worker.review("o","w","C"))
+            m[15].assert_not_called();m[11].assert_not_called()
 if __name__=='__main__':unittest.main()
