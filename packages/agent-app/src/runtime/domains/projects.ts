@@ -650,7 +650,7 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
    *  not retried forever: it is blocked, and the manager that waits on it hears why, so it can report the blocker to the next level. */
   function refuseGroupChild(projectId:string,taskId:string,cause:unknown){
     const why=cause instanceof Error?cause.message:String(cause);
-    if(!/monthly budget|^Choose a model for/i.test(why))return;
+    if(!/monthly budget|^Choose a model for|^This conversation no longer allows workspace access|^No access to the project source|^The member requesting this run has no access/i.test(why))return;
     const store=open().tasks,task=store.getTask(taskId),target=task&&store.groupRecipient(task);
     if(!task||!target||task.projectId!==projectId||task.state!=='todo'||ctx.store.chat(target.chatId)?.projectId!==projectId)return;
     try {

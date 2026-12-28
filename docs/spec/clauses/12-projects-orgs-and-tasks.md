@@ -16,6 +16,10 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-12-1148D](12-projects-orgs-and-tasks.md#mus-spec-12-1148d) | Load scoped receipts and reject a mismatched response. | [`open evidence inside a team request and reject mismatched receipts`](../../../packages/agent-app/tests/question-answer.browser.tsx) |
+| [MUS-SPEC-12-1148C](12-projects-orgs-and-tasks.md#mus-spec-12-1148c) | The owner and queued state appear without an invented reply, completed result or model call. | [`show a newly queued request before the first agent reply`](../../../packages/agent-app/tests/question-answer.browser.tsx) |
+| [MUS-SPEC-12-1148B](12-projects-orgs-and-tasks.md#mus-spec-12-1148b) | Display only this request and keep unresolved work visible when a lead posts a summary. | [`review a request by owner and open only its linked blocker`](../../../packages/agent-app/tests/question-answer.browser.tsx) |
+| [MUS-SPEC-12-1148A](12-projects-orgs-and-tasks.md#mus-spec-12-1148a) | The original blocker survives both summaries and the top lead receives the conflicting evidence. | [`a manager cannot erase an unresolved descendant in a polished summary`](../../../packages/agent-app/tests/group-delegation.test.ts) |
 | [MUS-SPEC-12-1143A](12-projects-orgs-and-tasks.md#mus-spec-12-1143a) | Give eligible workers scoped access on a single turn and keep reviewers read-only. | [`workspace consent applies only to the intended team turn and eligible workers`](../../../packages/agent-app/tests/group-delegation.test.ts) |
 | [MUS-SPEC-12-1143B](12-projects-orgs-and-tasks.md#mus-spec-12-1143b) | Return to discussion after one request. | [`the team edit choice clears after one send`](../../../packages/agent-app/tests/composer-s3a-components.tsx) |
 | [MUS-SPEC-12-1141A](12-projects-orgs-and-tasks.md#mus-spec-12-1141a) | Find a specific role in a narrow window without clipping the action. | [`find a long agent name by role without overflowing the delegation sheet`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
@@ -1685,4 +1689,48 @@ Boundaries:
 - Test: `packages/agent-app/tests/composer-s3a-components.tsx::the team edit choice clears after one send`
 - Environment: Local renderer workflow.
 - Known gaps: No external provider.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1148a"></a>
+#### MUS-SPEC-12-1148A: a manager cannot erase an unresolved descendant in a polished summary
+
+- Precondition: A lead delegates to a manager and the specialist makes an invalid handoff.
+- Action: Both managers report success despite the blocked worker.
+- Expected result: The original blocker survives both summaries and the top lead receives the conflicting evidence.
+- Test: `packages/agent-app/tests/group-delegation.test.ts::a manager cannot erase an unresolved descendant in a polished summary`
+- Environment: Local desktop runtime or Chromium with synthetic fixtures.
+- Known gaps: No external account or provider.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1148b"></a>
+#### MUS-SPEC-12-1148B: review a request by owner and open only its linked blocker
+
+- Precondition: A project request has a live ticket, a blocked ticket and a separate unrelated request.
+- Action: Open the request, filter to blockers, open the ticket and inspect the profile.
+- Expected result: Display only this request and keep unresolved work visible when a lead posts a summary.
+- Test: `packages/agent-app/tests/question-answer.browser.tsx::review a request by owner and open only its linked blocker`
+- Environment: Local desktop runtime or Chromium with synthetic fixtures.
+- Known gaps: No external account or provider.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1148c"></a>
+#### MUS-SPEC-12-1148C: show a newly queued request before the first agent reply
+
+- Precondition: A new message has an assigned ticket with no run yet.
+- Action: Open its progress from chat.
+- Expected result: The owner and queued state appear without an invented reply, completed result or model call.
+- Test: `packages/agent-app/tests/question-answer.browser.tsx::show a newly queued request before the first agent reply`
+- Environment: Local desktop runtime or Chromium with synthetic fixtures.
+- Known gaps: No external account or provider.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1148d"></a>
+#### MUS-SPEC-12-1148D: Review work directly in the request
+
+- Precondition: A specialist has returned work with a linked run, tests and files.
+- Action: Open the task evidence within the conversation, then load a mismatched ticket response.
+- Expected result: Fetch evidence only when requested. Show the recorded test command count and file paths only for the right project and ticket.
+- Test: `packages/agent-app/tests/question-answer.browser.tsx::open evidence inside a team request and reject mismatched receipts`
+- Environment: Browser fixture with synthetic work records.
+- Known gaps: Uses scripted IPC.
 - Evidence: UNVERIFIED

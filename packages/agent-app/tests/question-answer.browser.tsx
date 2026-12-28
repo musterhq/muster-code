@@ -11,9 +11,16 @@ const chat={id:'room',status:'running',title:'Release planning',archived:false,m
 const snapshot=()=>({version:1,chats:[chat],folders:[],projects:[],activeChatId:chat.id,
  attention:{totalRequests:1,chats:[{chatId:'child',chatTitle:'Reviewer',questionCount:1,approvalCount:0,requests:[{itemId:'live-source',kind:'question',createdAt:chat.updatedAt}]}]}});
 const listeners=new Set<(e:any)=>void>();
+let reads=0;let wrongProject=false;
 const replies:Array<{command:string;input:any}>=[];
 let rejectNext=false,hold:Promise<void>|undefined;
 window.muster={subscribe(fn){listeners.add(fn);return()=>{listeners.delete(fn);};},invoke:(async(command:string,input:any)=>{
+ if(command==='paperclip.task'){
+   reads++;
+   return {task:{id:input.id,projectId:wrongProject?'other':'ops',assigneeId:'member:c'},runs:[],mentionable:[],
+     receipts:[{taskId:input.id,projectId:'ops',runId:'r-1',chatId:'run',agent:'Noor',tests:2,files:[{path:'docs/launch.md',added:4,removed:1}]},
+       {taskId:'wrong',projectId:'other',runId:'bad',agent:'Other',tests:9,files:[{path:'private.txt'}]}]};
+ }
  if(command==='app.snapshot')return snapshot();
  if(command==='chat.timeline')return {items:[],revision:0};
  if(command==='providers.list')return [];
@@ -38,12 +45,79 @@ async function run(){
  const render=async(item:TimelineItem,key=item.id)=>{root.render(<PendingQuestion key={key} item={item}/>);await settle();};
  const click=async(q:string)=>{const el=host.querySelector<HTMLElement>(q);if(!el)throw Error('Missing '+q);el.click();await settle();};
  const snapshotEvent=()=>listeners.forEach(fn=>fn({type:'snapshot',snapshot:snapshot()}));
+ const el=(selector:string)=>{const node=host.querySelector<HTMLElement>(selector);if(!node)throw Error("Missing "+selector);return node;};
  const available=()=>host.querySelector('.pending-question-option input:enabled')!==null;
  const failures:string[]=[],passed:string[]=[];
  async function check(name:string,action:()=>Promise<void>){try{await domCheck(name,action);passed.push(name);}catch(e){failures.push(name+': '+String(e));}finally{hold=undefined;rejectNext=false;}}
+ const {RecoveryNotice}=await import('../src/renderer/components/RecoveryNotice');
+ const {GroupThread}=await import('../src/renderer/components/GroupThread');
+ let opened='',profile='',retries=0;
+ const sample=(id:string,kind:string,text:string,data:any)=>({id,kind,chatId:'room',text,data:{groupRequestId:'one',...data},createdAt:chat.updatedAt} as TimelineItem);
+ const request=sample('u','user','Prepare the launch guide and check the release.',{groupTasks:['root']});
+ const events=[request,
+   sample('1','assistant','I split the release check and writing.',{taskId:'root',agentMemberId:'a',agentName:'Ira',agentAvatar:'frog',groupStage:'delegate'}),
+   sample('2','notice','Started reviewing the build.',{taskId:'review',parentTaskId:'root',agentMemberId:'b',agentName:'Tara',agentAvatar:'panda',groupStage:'working'}),
+   sample('3','assistant','The notes are ready.',{taskId:'draft',parentTaskId:'root',agentMemberId:'c',agentName:'Noor',agentAvatar:'sun',groupStage:'answer'}),
+   sample('4','assistant','The build has no signed package.',{taskId:'review',parentTaskId:'root',agentMemberId:'b',agentName:'Tara',agentAvatar:'panda',groupStage:'blocked',groupProblem:'The signed build is missing.'}),
+   sample('5','assistant','We can ship.',{taskId:'recap',parentTaskId:'root',agentMemberId:'a',agentName:'Ira',groupStage:'summary'}),
+   sample('6','assistant','Private elsewhere',{taskId:'hidden',agentName:'Other',groupRequestId:'two',groupStage:'working'})];
+ const tickets=new Map(['root','review','draft','hidden'].map((id,i)=>[id,{id,key:'OPS-'+(i+1),projectId:'ops',status:['todo','blocked','in_review','done'][i],title:['Release brief','Check release signature','Prepare launch guide','Unrelated'][i],assigneeLabel:['Ira','Tara','Noor','Other'][i],assigneeId:'member:'+['a','b','c','d'][i],blockedByIds:[]} as any]));
+ const showMap=async(queued=false)=>{
+   root.render(<GroupThread key={queued?'queued':'received'} requestId="one" items={queued?[request]:events} tickets={tickets}
+     onTask={id=>{opened=id;}} onAgent={id=>{profile=id;}}/>);await settle();
+ };
+ const showChat=async()=>{
+   const message='The provider is temporarily unavailable (503). Request details are preserved.';
+   root.render(<div style={{display:'grid',gap:14,width:'100%',minWidth:0}}>
+     <PendingQuestion item={row('example')}/>
+     <RecoveryNotice chat={{...chat,status:'interrupted',error:'Stopped.',recovery:{kind:'cancelled',reason:'Stopped.',retryable:false}} as any}/>
+     <RecoveryNotice onRetry={async()=>{retries++;}} chat={{...chat,status:'failed',error:message,recovery:{kind:'failed',reason:message,retryable:true}} as any}/>
+   </div>);await settle();await click('label:nth-of-type(2) span');
+ };
  if(params.get('mode')==='capture'){
-   await render(row('example'));await click('label:nth-of-type(2)');return {ok:true};
+   if(['team','proof'].includes(params.get('shot')??'')){await showMap();await click('.group-thread-trigger');
+    if(params.get('shot')==='proof'){await click('[data-work-filter="review"]');await click('[data-work-proof]');await settle();}
+  }
+   else await showChat();
+   return {ok:true};
  }
+ // Spec: MUS-SPEC-02-1147A (docs/spec/clauses/02-turns-streaming-and-queue.md#mus-spec-02-1147a)
+ await check('keep everyday questions and recovery actions readable without alert strips',async()=>{
+   await showChat();
+   const cards=[...host.querySelectorAll<HTMLElement>('.chat-error-banner')];
+   expect(cards.length===2 && cards.every(e=>getComputedStyle(e).backgroundColor==='rgba(0, 0, 0, 0)'),'full width alert paint');
+   expect(!!el('.pending-question-option:has(input:checked)'),'selected label');
+   expect(getComputedStyle(el('.pending-question-option')).minHeight!=='0px','small option target');
+   expect(!!el('.chat-error-banner details')&&!!el('.chat-error-banner [data-error-detail]'),'missing details');
+   await click('.chat-error-banner button');expect(retries===1,'retry missing');
+   expect(host.scrollWidth<=host.clientWidth+1,'chat controls overflow');
+ });
+ // Spec: MUS-SPEC-12-1148B (docs/spec/clauses/12-projects-orgs-and-tasks.md#mus-spec-12-1148b)
+ await check('review a request by owner and open only its linked blocker',async()=>{
+   await showMap();expect(!el('.group-thread-trigger').innerText.includes('concluded'),'false success');
+   await click('.group-thread-trigger');await click('[data-work-filter="blocked"]');
+   expect(host.querySelectorAll('[data-work-item]').length===1,'wrong blocker count');
+   await click('[data-work-item="review"] [data-work-ticket]');await click('[data-work-item="review"] [data-work-owner]');
+   expect(opened==='review'&&profile==='b','wrong task or agent');
+   expect(!host.innerText.includes('Private elsewhere')&&!host.innerText.includes('Unrelated'),'cross-request disclosure');
+   expect(host.scrollWidth<=host.clientWidth+1,'team view overflow');
+ });
+ // Spec: MUS-SPEC-12-1148C (docs/spec/clauses/12-projects-orgs-and-tasks.md#mus-spec-12-1148c)
+ await check('show a newly queued request before the first agent reply',async()=>{
+   await showMap(true);expect(/queued/i.test(el('.group-thread-trigger').innerText),'no queue status');
+   await click('.group-thread-trigger');
+   expect(el('[data-work-item="root"]').innerText.includes('Ira')&&!host.innerText.includes('Noor'),'wrong team scope');
+ });
+ // Spec: MUS-SPEC-12-1148D (docs/spec/clauses/12-projects-orgs-and-tasks.md#mus-spec-12-1148d)
+ await check('open evidence inside a team request and reject mismatched receipts',async()=>{
+   await showMap();await click('.group-thread-trigger');await click('[data-work-filter="review"]');
+   expect(reads===0,'expanded team eagerly fetched receipts');
+   await click('[data-work-proof]');await settle();
+   expect(reads===1&&host.innerText.includes('1 receipt')&&host.innerText.includes('docs/launch.md')&&host.innerText.includes('2 test commands'),'missing recorded evidence');
+   expect(!host.innerText.includes('private.txt'),'unrelated receipt');
+   await click('[data-work-proof]');wrongProject=true;await click('[data-work-proof]');await settle();
+   expect(!host.innerText.includes('docs/launch.md')&&host.innerText.includes('unavailable'),'wrong workspace');
+ });
  // Spec: MUS-SPEC-02-1144A (docs/spec/clauses/02-turns-streaming-and-queue.md#mus-spec-02-1144a)
  await check('choose an inline answer while unrelated attention is live',async()=>{
    const item=row('choice');await render(item);
@@ -81,6 +155,6 @@ async function run(){
    await click('.pending-question-option');await click('.pending-question-submit');
    expect(replies.at(-1)?.input.id==='parent-copy','the service must resolve the mirror');
  });
- return {ok:failures.length===0&&passed.length===3,passed,failures};
+ return {ok:failures.length===0&&passed.length===7,passed,failures};
 }
 (globalThis as any).testResult=run().catch(e=>({ok:false,reason:String(e)}));

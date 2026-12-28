@@ -1,8 +1,17 @@
-.chat-error-banner.is-interrupted { background: color-mix(in srgb, var(--warn) 8%, transparent); color: var(--warn); }
 .chat-error-banner .limit-choice { display: inline-flex; gap: 10px; }
 .chat-error-banner .limit-choice .workspace-inline-link[aria-pressed='true'] { font-weight: 600; text-decoration: none; cursor: default; }
 .chat-error-banner .limit-choice .workspace-inline-link[aria-pressed='false'] { opacity: 0.8; }
 .chat-error-banner .limit-fallback { display: inline-flex; margin-left: 12px; vertical-align: middle; }
 .chat-error-banner .limit-fallback .default-model-trigger.settings-button { min-height: 0; height: auto; padding: 2px 8px; font-size: var(--fs-12); }
-/* A Retry or Accounts link right after the reason sits apart from its last word. */
-.chat-error-banner > span + .workspace-inline-link { margin-left: 8px; }
+.recovery-heading {display:inline-flex;align-items:center;gap:7px;min-width:0;max-width:100%;color:var(--text);font-weight:500}
+.recovery-heading svg {flex:none;color:var(--text-dim)}
+.chat-error-banner[data-recovery="cancelled"] .recovery-heading {font-weight:400;color:var(--text-dim)}
+.chat-error-banner p {margin:0;max-width:100%}
+.chat-error-banner .workspace-inline-link {display:inline-flex;align-items:center;min-height:27px;padding:3px 10px;background:var(--bg-hover);border-radius:var(--radius-full);color:var(--text);font-size:var(--fs-12);text-decoration:none}
+.chat-error-banner .workspace-inline-link:enabled:hover {background:var(--bg-active)}
+.chat-error-banner .workspace-inline-link:disabled {opacity:.55}
+.chat-error-banner .limit-choice {flex-wrap:wrap}
+.recovery-detail {min-width:0;max-width:100%;font-size:var(--fs-12)}
+.recovery-detail[open] {flex-basis:100%}
+.recovery-detail summary {width:fit-content;cursor:pointer;min-height:24px;line-height:24px}
+.recovery-detail [data-error-detail] {white-space:pre-wrap;overflow-wrap:anywhere;padding:8px 10px;border-radius:var(--radius-8);background:var(--bg-hover)}

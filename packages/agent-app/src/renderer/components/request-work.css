@@ -1,0 +1,42 @@
+.group-thread-panel:has(.request-work) { width:min(550px,100%); max-width:100%; padding:14px 16px; border-radius:var(--radius-16); max-height:min(620px,78vh); box-sizing:border-box; }
+.group-thread-panel:has(.request-work) header {border:0;padding-bottom:5px;line-height:1.45}
+.group-thread-panel:has(.request-work) header strong {font-size:var(--fs-14);font-weight:550;overflow-wrap:anywhere}
+.group-thread-panel .request-work-filters {display:flex;flex-wrap:wrap;gap:6px;padding:8px 0 12px}
+.request-work-filters button,.request-work-links button,.group-thread-log {display:inline-flex;gap:5px;align-items:center;background:transparent;color:var(--text-dim);font:inherit;border:0;padding:0;font-size:var(--fs-12);cursor:pointer}
+.request-work-filters button {padding:5px 10px;min-height:28px;border-radius:var(--radius-full);font-weight:500}
+.request-work-filters button span {font-variant-numeric:tabular-nums}
+.request-work-filters button[aria-pressed=true] {color:var(--text);background:var(--bg-active)}
+.request-work-row {display:grid;align-items:center;grid-template-columns:minmax(0,1fr) auto;column-gap:8px;row-gap:2px;margin-inline-start:calc(var(--level)*min(18px,3vw));padding:8px 0;border-top:1px solid var(--hairline);text-align:left}
+.request-work-row [data-work-owner],.request-work-row [data-work-ticket] {display:flex;min-width:0;max-width:100%;align-items:center;gap:9px;color:var(--text);text-align:left;font:inherit;background:none;border:none;padding:0}
+.request-work-row [data-work-owner] {width:fit-content;font-weight:550;font-size:var(--fs-13)}
+.request-work-row [data-work-owner] img,.request-work-row svg {flex:none}
+.request-work-row [data-work-owner] span,.request-work-row [data-work-ticket] span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.request-work-row [data-work-ticket] {grid-column:1/-1;margin-left:40px;justify-content:space-between;font-size:var(--fs-13);line-height:1.45}
+.request-work-row [data-work-ticket] svg {color:var(--text-faint)}
+.request-work-row [data-work-ticket]:enabled:hover span,.request-work-row [data-work-owner]:enabled:hover span {text-decoration:underline;text-underline-offset:3px}
+.request-work-phase {font-size:var(--fs-12);display:flex;align-items:center;gap:6px;color:var(--text-dim)}
+.request-work-phase:before {content:'';width:6px;height:6px;border-radius:50%;background:var(--text-faint)}
+.is-blocked .request-work-phase:before {background:var(--warn)}
+.is-done .request-work-phase:before {background:var(--success,var(--accent))}
+.is-working .request-work-phase:before,.is-review .request-work-phase:before {background:var(--accent)}
+.request-work-row p,.request-work-links {grid-column:1/-1;margin:3px 0 0 40px;color:var(--text-dim);font-size:var(--fs-12);line-height:1.4}
+.request-work-links {display:flex;flex-wrap:wrap;gap:5px 14px}
+.request-work-links button,.group-thread-log {min-height:24px}
+.request-work-links button:hover,.group-thread-log:hover,.request-work-filters button:hover {color:var(--text)}
+.group-thread-log {justify-content:center;border-top:1px solid var(--hairline);width:100%;padding-top:10px}
+.group-thread-log[aria-expanded=true] svg {transform:rotate(180deg)}
+.group-thread-panel .group-thread-conclusion {overflow-wrap:anywhere}
+.group-thread-panel .group-thread-conclusion.has-blocker {color:var(--text-dim)}
+.group-thread-trigger .group-thread-status.is-blocked {color:var(--text-dim)}
+.request-evidence {grid-column:1/-1;min-width:0;margin:0 0 4px 38px}
+.request-evidence .task-evidence {margin-top:5px;background:var(--bg);padding:10px 12px}
+.request-evidence .task-evidence header h3 {font-size:var(--fs-12)}
+.request-evidence .task-evidence-files {min-width:0;overflow-wrap:anywhere}
+.request-work-rows {max-height:min(410px,50vh);overflow:auto;overscroll-behavior:contain}
+.request-work {container-type:inline-size}
+@container (max-width:370px) {
+  .request-work-row {margin-inline-start:0}
+  .request-work-links,.request-work-row p,.request-work-row [data-work-ticket],.request-evidence {margin-left:0}
+  .request-work-filters button {padding:5px 8px}
+  .request-work-links {gap:6px 12px}
+}

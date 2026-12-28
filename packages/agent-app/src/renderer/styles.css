@@ -478,11 +478,21 @@ textarea:focus-visible {
 }
 
 .chat-error-banner {
-  padding: 6px 24px;
-  background: var(--del-bg);
-  color: var(--danger);
-  font-size: var(--fs-12);
-  border-bottom: 1px solid var(--hairline);
+  box-sizing: border-box;
+  width: min(100%, 788px);
+  margin: 0 auto;
+  padding: 9px clamp(12px, 3%, 24px);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px 12px;
+  color: var(--text-dim);
+  font-size: var(--fs-13);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  max-height: min(32vh, 240px);
+  overflow: auto;
+  flex-shrink: 0;
 }
 
 .chat-empty, .chat-loading, .chat-error {

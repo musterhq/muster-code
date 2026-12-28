@@ -1,3 +1,4 @@
+import {indexRequests} from '../requestWork';
 import React,{createContext,useContext,useEffect,useMemo,useState,type ReactNode} from 'react';
 import {openHub} from '../hubStore';
 import {ArrowUpRight,ChevronDown,Columns3} from 'lucide-react';
@@ -16,7 +17,7 @@ import {AgentPortrait,AvatarPicker} from './AgentPortrait';
 import './project-conversation.css';
 
 const ConversationBoard=React.lazy(()=>import('./ConversationBoard'));
-interface Team {projectId:string;items:readonly TimelineItem[]; members:ProjectMember[];roster:ProjectMember[];canDecide:boolean;tickets:ReadonlyMap<string,WorkspaceTask>;closeBoard():void;show(member?:ProjectMember):void}
+interface Team {projectId:string;requests:ReturnType<typeof indexRequests>; members:ProjectMember[];roster:ProjectMember[];canDecide:boolean;tickets:ReadonlyMap<string,WorkspaceTask>;closeBoard():void;show(member?:ProjectMember):void}
 const TeamContext=createContext<Team|null>(null);
 
 export function ProjectConversation({projectId,items,children}:{projectId?:string;items:readonly TimelineItem[];children:ReactNode}){
@@ -61,12 +62,14 @@ export function ProjectConversation({projectId,items,children}:{projectId?:strin
     window.addEventListener('muster:project-board',show);
     return()=>window.removeEventListener('muster:project-board',show);
   },[projectId]);
-  const wantsTickets=board||items.some(item=>typeof item.data?.taskId==='string');
+  // Build one timeline index per change, shared by every request in this chat.
+  const requests=useMemo(()=>indexRequests(projectId?items:[]),[projectId,items]);
+  const wantsTickets=board||requests.size>0||items.some(item=>typeof item.data?.taskId==='string');
   const {snapshot}=useWorkspace(!!projectId&&wantsTickets);
   const tickets=useMemo(()=>new Map((snapshot?.tasks??[]).filter(t=>t.projectId===projectId).map(t=>[t.id,t] as const)),[snapshot,projectId]);
   const canDecide=roster.projectId===projectId&&viewerCan(roster.members,roster.access,currentViewer(),roster.viewerGrant);
   if(!projectId)return <>{children}</>;
-  return <TeamContext.Provider value={{projectId,members,items,roster:roster.members.filter(m=>!m.revokedAt),canDecide,tickets,closeBoard:()=>setBoard(false),show:member=>select(member??null)}}>
+  return <TeamContext.Provider value={{projectId,members,requests,roster:roster.members.filter(m=>!m.revokedAt),canDecide,tickets,closeBoard:()=>setBoard(false),show:member=>select(member??null)}}>
     {children}
     {board&&<React.Suspense fallback={null}><ConversationBoard id={projectId} tasks={[...tickets.values()]} tickets={tickets} roster={roster.members.filter(m=>!m.revokedAt)} canDecide={canDecide} close={()=>setBoard(false)}/></React.Suspense>}
     <ModalSheet open={selected!==undefined} title={selected?.name??'Project team'} className="team-dialog project-person-dialog" onClose={()=>select(undefined)}>
@@ -159,7 +162,7 @@ export function GroupReply({name,memberId,run,children,taskId}:{taskId?:string;n
 export function LinkedThread({requestId}:{requestId:string}){
   const team=useContext(TeamContext);
   if(!team)return null;
-  return <GroupThread requestId={requestId} items={team.items} onAgent={id=>{
+  return <GroupThread requestId={requestId} items={team.requests.get(requestId)??[]} tickets={team.tickets} onAgent={id=>{
     const member=team.members.find(m=>m.id===id);
     if(member)team.show(member);
   }} onTask={id=>openHub('task',id,{page:'project',arg:team.projectId})}/>;

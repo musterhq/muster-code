@@ -16,6 +16,7 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-02-1147A](02-turns-streaming-and-queue.md#mus-spec-02-1147a) | Choices remain legible, cancellation stays quiet, and a recoverable failure keeps Retry and accessible details. | [`keep everyday questions and recovery actions readable without alert strips`](../../../packages/agent-app/tests/question-answer.browser.tsx) |
 | [MUS-SPEC-02-1144C](02-turns-streaming-and-queue.md#mus-spec-02-1144c) | Only the live child resolver enables the blocking question in the parent. | [`only a live source enables a delegated blocking question`](../../../packages/agent-app/tests/question-answer.browser.tsx) |
 | [MUS-SPEC-02-1144B](02-turns-streaming-and-queue.md#mus-spec-02-1144b) | The custom reply survives rejection and Dismiss sends no answer. | [`type or dismiss an inline question after a turn ends`](../../../packages/agent-app/tests/question-answer.browser.tsx) |
 | [MUS-SPEC-02-1144A](02-turns-streaming-and-queue.md#mus-spec-02-1144a) | The choice reaches its question once even across remounts. | [`choose an inline answer while unrelated attention is live`](../../../packages/agent-app/tests/question-answer.browser.tsx) |
@@ -1025,4 +1026,15 @@ Boundaries:
 - Test: `packages/agent-app/tests/question-answer.browser.tsx::only a live source enables a delegated blocking question`
 - Environment: Chromium with the chat renderer, simulated IPC and synthetic questions.
 - Known gaps: No external provider.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-02-1147a"></a>
+#### MUS-SPEC-02-1147A: keep everyday questions and recovery actions readable without alert strips
+
+- Precondition: A question, a stopped turn and an API failure share a narrow chat.
+- Action: Select an option and inspect both recovery states.
+- Expected result: Choices remain legible, cancellation stays quiet, and a recoverable failure keeps Retry and accessible details.
+- Test: `packages/agent-app/tests/question-answer.browser.tsx::keep everyday questions and recovery actions readable without alert strips`
+- Environment: Local desktop runtime or Chromium with synthetic fixtures.
+- Known gaps: No external account or provider.
 - Evidence: UNVERIFIED

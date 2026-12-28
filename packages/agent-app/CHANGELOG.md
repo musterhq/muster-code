@@ -5,6 +5,10 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+- See each project request’s assignments from the first queued ticket. Filter blockers and reviews, inspect evidence and recorded diffs, and follow the handoffs without leaving chat.
+- A lead’s summary keeps unresolved specialist blockers visible, including across multiple reporting levels.
+- Answer questions in quieter, larger controls. A stopped turn uses a neutral note, and a provider failure keeps recovery actions and expandable details.
+
 - Pick an option, type an answer or dismiss an inline question while an agent keeps working or after it finishes. Delegated questions follow the original request, and retries retain your selection.
 - Use the current theme for the project agent menu shadow.
 
