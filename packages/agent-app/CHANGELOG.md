@@ -5,6 +5,8 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+- Answer a question directly while the agent works. If live delivery fails, the answer stays editable on its card without entering the queue. Background work finishing no longer cuts off follow-ups during the next phase. (#1152)
+
 - Steer waits briefly for the running agent to connect. If the agent can’t take a message, keep it editable and offer Queue instead. (#1150)
 
 - See each project request’s assignments from the first queued ticket. Filter blockers and reviews, inspect evidence and recorded diffs, and follow the handoffs without leaving chat.

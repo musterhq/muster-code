@@ -866,7 +866,7 @@ export class AgentStore {
    * Idempotent send: persists the receipt + user message + running status in
    * one transaction. Returns the existing runId when the requestId was seen.
    */
-  recordSend(chatId: string, requestId: string, text: string, fingerprint = createHash('sha256').update(text).digest('hex'), options: { userData?: Record<string, unknown>; within?: () => void; reuseUserItemId?: string } = {}): { runId: string; replay: boolean } {
+  recordSend(chatId: string, requestId: string, text: string, fingerprint = createHash('sha256').update(text).digest('hex'), options: { userData?: Record<string, unknown>; within?: () => void; preserveDraft?: boolean; reuseUserItemId?: string } = {}): { runId: string; replay: boolean } {
     return this.tx(() => {
       const existing = this.receipt(requestId);
       if (existing) {
@@ -884,7 +884,7 @@ export class AgentStore {
       if (reused && (reused.chatId !== chatId || reused.kind !== 'user')) throw new Error('Retry can only re-run this chat’s own message.');
       if (!reused) this.appendItem(chatId, 'user', text, undefined, options.userData);
       options.within?.();
-      const sets: Record<string, unknown> = { status: 'running', draft: '', error: null, providerTurnId: null, recovery: null };
+      const sets: Record<string, unknown> = { status: 'running', ...(options.preserveDraft ? {} : {draft:''}), error: null, providerTurnId: null, recovery: null };
       // Provisional name while the first turn runs; settleTitle() makes it final. Renamed chats keep their name, even 'New chat'.
       if (chat.titleSource === 'default') { const title = generateChatTitle(redactKnownSecrets(text)); if (title) sets.title = title; }
       this.updateChatRaw(chatId, sets);

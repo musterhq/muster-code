@@ -27,7 +27,9 @@ export function questionOutcome(item: TimelineItem): {label: string; detail?: st
   if (item.status === 'unavailable' || (item.data?.expiredReason === 'restart' && item.status !== 'expired')) return {label: 'Lost when Muster restarted', detail: 'Muster restarted while this question was open. The provider stopped waiting for it; use Ask again, or send your answer as a new message.'};
   if (item.data?.nonBlocking === true) {
     // ask_user: the run never waited, so nothing was cancelled at the provider.
-    if (item.status === 'answered') return {label: 'Answer sent', ...(item.data.delivered === 'queued' ? {detail: 'It goes to the agent as the next message.'} : {})};
+    if (item.status === 'answered') return item.data.delivered === 'queued'
+      ? {label: 'Answer saved', detail: 'This answer was queued. Check the conversation for delivery.'}
+      : {label: 'Answer sent'};
     if (item.status === 'dismissed') return {label: 'Dismissed', detail: `The agent kept its default${typeof item.data.defaultAnswer === 'string' ? `: ${item.data.defaultAnswer}` : ''}.`};
   }
   switch (item.status) {
@@ -51,7 +53,15 @@ export function PendingQuestion({ item }: { item: TimelineItem }): React.ReactEl
 function ProviderQuestion({ item }: { item: TimelineItem }): React.ReactElement {
   const data = questionData(item);
   const [answers, setAnswers] = useState<Record<string, string[]>>(() => storedAnswers(item));
-  const [custom, setCustom] = useState<Record<string,string>>({});
+  const [custom, setCustom] = useState<Record<string,string>>(() => {
+    if (!data?.nonBlocking || !data.answerDeliveryError) return {};
+    const saved: Record<string,string> = {};
+    for (const q of data.questions) {
+      const value = answers[q.id]?.[0];
+      if (value && !q.isSecret && !q.options.some(o => (o.value ?? o.label) === value)) saved[q.id] = value;
+    }
+    return saved;
+  });
   const [error, setError] = useState('');
   const [responding, setResponding] = useState(false);
   const hosted = useQuestionHosted(item.id);
@@ -137,6 +147,8 @@ function ProviderQuestion({ item }: { item: TimelineItem }): React.ReactElement 
     {responding && item.status === 'pending' && <span className="pending-question-status" role="status">Sending…</span>}
     {outcome?.detail && <p className="pending-question-outcome" role="status">{outcome.detail}</p>}
     {(item.status === 'expired' || item.status === 'unavailable' || (item.status === 'interrupted' && item.data?.expiredReason === 'stale')) && !item.data?.reaskedAt && <div className="pending-question-actions"><button type="button" className="pending-question-submit" disabled={responding} onClick={() => void reask()}>Ask again</button></div>}
-    {error && <p className="pending-question-error" role="alert">{error}</p>}
+    {pending && data.answerDeliveryError ? <p className="pending-question-outcome" role="alert">
+      {data.answerDeliveryError === 'refused' ? 'The agent couldn’t take your answer. Nothing was queued. Try again.' : 'Delivery unconfirmed. Check the chat before sending again.'}
+    </p> : error && <p className="pending-question-error" role="alert">{error}</p>}
   </section>;
 }

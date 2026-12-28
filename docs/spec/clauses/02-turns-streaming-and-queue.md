@@ -16,6 +16,10 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-02-1152D](02-turns-streaming-and-queue.md#mus-spec-02-1152d) | Input stays open until the live parent returns its own result. | [`a new parent phase stays steerable after the last child leaves`](../../../packages/agent-app/tests/background-steer-839.test.ts) |
+| [MUS-SPEC-02-1152C](02-turns-streaming-and-queue.md#mus-spec-02-1152c) | Until the steer resolves the question stays pending. A single acceptance settles it once. | [`two simultaneous replies share one live delivery and never report success early`](../../../packages/agent-app/tests/ask-user-nonblocking.test.ts) |
+| [MUS-SPEC-02-1152B](02-turns-streaming-and-queue.md#mus-spec-02-1152b) | The refusal does not enqueue a message or mark the question answered. A retry reaches the provider once. | [`an answer refused by the live provider stays pending until a successful retry`](../../../packages/agent-app/tests/ask-user-nonblocking.test.ts) |
+| [MUS-SPEC-02-1152A](02-turns-streaming-and-queue.md#mus-spec-02-1152a) | Keep the same parent input open until the follow-up has been read and settled. | [`a background completion starts another live phase without closing parent input`](../../../packages/agent-app/tests/background-steer-839.test.ts) |
 | [MUS-SPEC-02-1150C](02-turns-streaming-and-queue.md#mus-spec-02-1150c) | The parent accepts the message once and only its own final result ends the run. | [`a child result leaves the parent available for live steering`](../../../packages/agent-app/tests/steer-default.test.ts) |
 | [MUS-SPEC-02-1150B](02-turns-streaming-and-queue.md#mus-spec-02-1150b) | Only that run receives the steer once, with no deferred turn. | [`a steer waits for the current adapter to open its input channel`](../../../packages/agent-app/tests/steering-433.test.ts) |
 | [MUS-SPEC-02-1150A](02-turns-streaming-and-queue.md#mus-spec-02-1150a) | The labelled action sends one live steer, clears the accepted draft and leaves the queue unchanged. | [`the Steer button sends one live message without a queue write`](../../../packages/agent-app/tests/composer-components.tsx) |
@@ -74,8 +78,8 @@ Boundaries:
 | [MUS-SPEC-02-476A](02-turns-streaming-and-queue.md#mus-spec-02-476a) | The agent asks a question without stopping: the tool answers at once with the default, a question card appears, and the run is not paused. | [`ask_user returns at once with the default, posts a non-blocking question card, and the run keeps going`](../../../packages/agent-app/tests/ask-user-nonblocking.test.ts) |
 | [MUS-SPEC-02-476B](02-turns-streaming-and-queue.md#mus-spec-02-476b) | A question with no default or no question text is refused. | [`ask_user without a default or question is refused, and no card is posted`](../../../packages/agent-app/tests/ask-user-nonblocking.test.ts) |
 | [MUS-SPEC-02-476C](02-turns-streaming-and-queue.md#mus-spec-02-476c) | An answer given while the run goes steers the run, once. | [`an answer while the run is going is delivered as a steer; answering twice is a no-op`](../../../packages/agent-app/tests/ask-user-nonblocking.test.ts) |
-| [MUS-SPEC-02-476D](02-turns-streaming-and-queue.md#mus-spec-02-476d) | An answer after the run ended starts the next turn. | [`an answer after the run ended is queued and starts the next turn`](../../../packages/agent-app/tests/ask-user-nonblocking.test.ts) |
-| [MUS-SPEC-02-476E](02-turns-streaming-and-queue.md#mus-spec-02-476e) | On a route that cannot steer, the answer becomes the next turn. | [`a route that cannot steer gets the answer as the next turn`](../../../packages/agent-app/tests/ask-user-nonblocking.test.ts) |
+| [MUS-SPEC-02-476D](02-turns-streaming-and-queue.md#mus-spec-02-476d) | An answer after the run ended starts the next turn. | [`an answer after the run ended starts the next turn directly`](../../../packages/agent-app/tests/ask-user-nonblocking.test.ts) |
+| [MUS-SPEC-02-476E](02-turns-streaming-and-queue.md#mus-spec-02-476e) | On a route that cannot steer, the answer stays editable. | [`a route that cannot steer leaves the answer editable`](../../../packages/agent-app/tests/ask-user-nonblocking.test.ts) |
 | [MUS-SPEC-02-476F](02-turns-streaming-and-queue.md#mus-spec-02-476f) | Dismissing the card sends nothing. | [`dismissing an ask_user card delivers nothing; the agent keeps its default`](../../../packages/agent-app/tests/ask-user-nonblocking.test.ts) |
 | [MUS-SPEC-02-476G](02-turns-streaming-and-queue.md#mus-spec-02-476g) | The question tool never asks for approval. | [`the muster_ask server never raises an approval card, in any access mode`](../../../packages/agent-app/tests/ask-user-nonblocking.test.ts) |
 | [MUS-SPEC-02-476H](02-turns-streaming-and-queue.md#mus-spec-02-476h) | Command-line routes are given the question tool. | [`CLI routes get the muster_ask MCP server when the tool host runs`](../../../packages/agent-app/tests/ask-user-nonblocking.test.ts) |
@@ -569,19 +573,19 @@ Boundaries:
 
 - Precondition: An ask_user card is pending and the run has finished, so the chat is completed.
 - Action: The user answers the card, then answers it again.
-- Expected result: The card stays answerable after the run ended. The answer is queued and starts a new turn whose prompt holds the question and the answer. It is not sent as a steer. A second answer does not start another turn.
-- Test: `packages/agent-app/tests/ask-user-nonblocking.test.ts::an answer after the run ended is queued and starts the next turn`
+- Expected result: The card stays answerable after the run ended. The answer starts a new turn directly whose prompt holds the question and the answer. Keep an unrelated composer draft intact. A second answer does not start another turn.
+- Test: `packages/agent-app/tests/ask-user-nonblocking.test.ts::an answer after the run ended starts the next turn directly`
 - Environment: Node test runner; the real agent service with a fake provider; no network.
 - Known gaps: None known.
 - Evidence: UNVERIFIED
 
 <a id="mus-spec-02-476e"></a>
-#### MUS-SPEC-02-476E: On a route that cannot steer, the answer becomes the next turn
+#### MUS-SPEC-02-476E: On a route that cannot steer, the answer stays editable
 
 - Precondition: An ask_user card is pending and the run is going on a route that cannot take a steer.
 - Action: The user answers the card.
-- Expected result: The answer is queued and the card says it was queued. When the run ends, the next turn starts with the answer in its prompt.
-- Test: `packages/agent-app/tests/ask-user-nonblocking.test.ts::a route that cannot steer gets the answer as the next turn`
+- Expected result: Leave the card pending and keep the answer. Ending the run cannot replay it.
+- Test: `packages/agent-app/tests/ask-user-nonblocking.test.ts::a route that cannot steer leaves the answer editable`
 - Environment: Node test runner; the real agent service with a fake provider that cannot steer; no network.
 - Known gaps: None known.
 - Evidence: UNVERIFIED
@@ -1071,6 +1075,50 @@ Boundaries:
 - Action: Steer the parent after the child result.
 - Expected result: The parent accepts the message once and only its own final result ends the run.
 - Test: `packages/agent-app/tests/steer-default.test.ts::a child result leaves the parent available for live steering`
+- Environment: Local desktop runtime or Chromium with synthetic fixtures.
+- Known gaps: No external account or provider.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-02-1152a"></a>
+#### MUS-SPEC-02-1152A: a background completion starts another live phase without closing parent input
+
+- Precondition: A CLI reports success while a background command is still running.
+- Action: A task notification and an empty background list arrive before the next init. Steer during that new phase.
+- Expected result: Keep the same parent input open until the follow-up has been read and settled.
+- Test: `packages/agent-app/tests/background-steer-839.test.ts::a background completion starts another live phase without closing parent input`
+- Environment: Local desktop runtime or Chromium with synthetic fixtures.
+- Known gaps: No external account or provider.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-02-1152b"></a>
+#### MUS-SPEC-02-1152B: an answer refused by the live provider stays pending until a successful retry
+
+- Precondition: A running parent has stopped accepting input.
+- Action: Submit an answer and then retry after the provider accepts messages.
+- Expected result: The refusal does not enqueue a message or mark the question answered. A retry reaches the provider once.
+- Test: `packages/agent-app/tests/ask-user-nonblocking.test.ts::an answer refused by the live provider stays pending until a successful retry`
+- Environment: Local desktop runtime or Chromium with synthetic fixtures.
+- Known gaps: No external account or provider.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-02-1152c"></a>
+#### MUS-SPEC-02-1152C: two simultaneous replies share one live delivery and never report success early
+
+- Precondition: An answer is in flight.
+- Action: Submit it twice before live delivery returns.
+- Expected result: Until the steer resolves the question stays pending. A single acceptance settles it once.
+- Test: `packages/agent-app/tests/ask-user-nonblocking.test.ts::two simultaneous replies share one live delivery and never report success early`
+- Environment: Local desktop runtime or Chromium with synthetic fixtures.
+- Known gaps: No external account or provider.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-02-1152d"></a>
+#### MUS-SPEC-02-1152D: a new parent phase stays steerable after the last child leaves
+
+- Precondition: A second parent turn begins while the last background command is still active.
+- Action: The background task list clears during the second phase.
+- Expected result: Input stays open until the live parent returns its own result.
+- Test: `packages/agent-app/tests/background-steer-839.test.ts::a new parent phase stays steerable after the last child leaves`
 - Environment: Local desktop runtime or Chromium with synthetic fixtures.
 - Known gaps: No external account or provider.
 - Evidence: UNVERIFIED

@@ -626,8 +626,9 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
     }
     return Object.keys(extra).length ? {...runOptions, configOverrides: {...runOptions.configOverrides, ...extra}} : runOptions;
   }
-  /** A later answer: recorded on the card at once (so a second answer is a no-op), then delivered as a steer while the
-   *  run is going and the route takes one, or as the next turn through the chat queue. */
+  // A question may be answered from several surfaces. Only acknowledge the card
+  // once this exact answer has been accepted, without creating a deferred send.
+  const answeringAsked = new Map<string, {answer:string; delivery:Promise<void>}>();
   async function answerAsked(itemId: string, raw: unknown): Promise<void> {
     const item = store.item(itemId);
     if (!item || item.kind !== 'question') throw new Error('This question no longer exists.');
@@ -640,16 +641,48 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
     if (!Array.isArray(list) || list.length !== 1 || typeof list[0] !== 'string' || !list[0].trim() || list[0].length > 4096) throw new Error('Invalid question answers.');
     const answer = list[0].trim();
     const question = Array.isArray(item.data?.questions) ? String((item.data.questions[0] as {question?: unknown} | undefined)?.question ?? item.text) : item.text;
-    store.updateItem(itemId, item.text, 'answered', {...item.data, answers: {[ASK_QUESTION_ID]: {answers: [answer]}}});
-    timeline(chat.id); state(); domainHooks.attention({chatId: chat.id, itemId, state: 'settled'});
+    const existing = answeringAsked.get(itemId);
+    if (existing) {
+      if (existing.answer !== answer) throw new Error('A different answer is already being sent.');
+      return existing.delivery;
+    }
     const message = askUserAnswerMessage(question, answer), requestId = `ask-${itemId}`;
-    let delivered: 'steered' | 'queued' = 'queued';
-    if (runs.has(chat.id) && (await steerRun(chat, message, requestId, {})).steered) delivered = 'steered';
-    else await dispatch('chat.queue.add', {id: chat.id, text: message, requestId});
-    const latest = store.item(itemId);
-    if (latest) { store.updateItem(itemId, latest.text, latest.status, {...latest.data, delivered}); timeline(chat.id); }
+    const answers = {[ASK_QUESTION_ID]: {answers: [answer]}};
+    const record = (delivery: 'steered' | 'sent' | 'refused' | 'uncertain') => {
+      if (disposed) return;
+      const latest = store.item(itemId);
+      if (latest?.status !== 'pending') return;
+      const {answerDeliveryError: _previous, ...data} = latest.data ?? {};
+      const sent = delivery === 'steered' || delivery === 'sent';
+      store.updateItem(itemId, latest.text, sent ? 'answered' : 'pending',
+        {...data, answers, ...(sent ? {delivered:delivery} : {answerDeliveryError:delivery})});
+      timeline(chat.id); state();
+      if (sent) domainHooks.attention({chatId:chat.id, itemId, state:'settled'});
+    };
+    const deliver = async () => {
+      if (busy(chat)) {
+        let accepted: boolean;
+        try { accepted = (await steerRun(chat, message, requestId, {})).steered; }
+        catch (cause) { record('uncertain'); throw cause; }
+        if (!accepted) {
+          record('refused');
+          throw new Error('The running agent could not accept this answer. Your selection is saved.');
+        }
+        record('steered');
+      } else {
+        // A user answering an idle chat starts a turn directly. Preserve paused
+        // follow-ups and unrelated text in the composer.
+        try { await send(chat.id, message, requestId, undefined, [], {preserveDraft:true}); }
+        catch (cause) { record('uncertain'); throw cause; }
+        record('sent');
+      }
+    };
+    const delivery = deliver();
+    answeringAsked.set(itemId, {answer,delivery});
+    try { await delivery; } finally { answeringAsked.delete(itemId); }
   }
   function dismissAsked(itemId: string): void {
+    if (answeringAsked.has(itemId)) throw new Error('An answer is being sent.');
     const item = store.item(itemId);
     if (!item || item.status !== 'pending') return;
     store.updateItem(itemId, item.text, 'dismissed', item.data); timeline(item.chatId); state();
@@ -802,7 +835,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
     if (defaults.providerId && defaults.model?.trim()) return { providerId: defaults.providerId, model: defaults.model.trim(), ...(defaults.effort ? { effort: defaults.effort } : {}) };
     return firstReadyModel(provider.info());
   }
-  async function send(chatId: string, prompt: string, requestId: string, skill?: string | string[], attachmentIds: string[] = [], invoked: {pluginIds?: string[]; effort?: ReasoningEffort; reuseUserItemId?: string; queued?: QueuedMessage; userData?: Record<string, unknown>} = {}) {
+  async function send(chatId: string, prompt: string, requestId: string, skill?: string | string[], attachmentIds: string[] = [], invoked: {pluginIds?: string[]; effort?: ReasoningEffort; reuseUserItemId?: string; queued?: QueuedMessage; preserveDraft?: boolean; userData?: Record<string, unknown>} = {}) {
     // /compact is Muster's command in every chat type and provider: never a message for the model.
     if (isCompactCommand(prompt) && attachmentIds.length === 0 && skill === undefined) { await compactChat(chatId); return {runId: ''}; }
     // A compaction in flight settles first: the next turn goes to the compacted (or fresh) thread.
@@ -895,7 +928,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
     const ranEffort = effort ?? selectedProvider.models.find(entry => entry.id === chat.model)?.defaultEffort;
     const ranWith = {providerId: selectedProvider.id, model: chat.model, ...(ranEffort ? {effort: ranEffort} : {})};
     const userData = {...(invoked.userData ?? {}), ...domainHooks.sendData(chatId, requestId), ranWith, ...(files.length ? {attachments: files.map(({path: _path, ...ref}) => ({...ref, state: 'sent'}))} : {})};
-    const accepted = store.recordSend(chatId, requestId, prompt, fingerprint, {...(Object.keys(userData).length ? {userData} : {}), ...(files.length || queued ? {within: () => { if (files.length) attachments.markSent(attachmentIds); if (queued) queue.consume(chatId, queued); }} : {}), ...(invoked.reuseUserItemId ? {reuseUserItemId: invoked.reuseUserItemId} : {})});
+    const accepted = store.recordSend(chatId, requestId, prompt, fingerprint, {...(invoked.preserveDraft ? {preserveDraft:true} : {}), ...(Object.keys(userData).length ? {userData} : {}), ...(files.length || queued ? {within: () => { if (files.length) attachments.markSent(attachmentIds); if (queued) queue.consume(chatId, queued); }} : {}), ...(invoked.reuseUserItemId ? {reuseUserItemId: invoked.reuseUserItemId} : {})});
     if (accepted.replay) return {runId: accepted.runId};
     if (!digest) store.clearDigest(chatId);
     // Several chats may work in one folder (as in Codex). Warn once per chat
@@ -1791,7 +1824,9 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
   /** Joins the live turn. Codex refusals (review/compact turns) come back as `reason`; the sender decides whether to queue a refused draft. */
   async function steerRun(chat: Chat, message: string, requestId: string, chips: {skillIds?: string[]; pluginIds?: string[]; effort?: ReasoningEffort}): Promise<{steered: boolean; reason?: string}> {
     // Steers go one at a time per chat, so several in a row reach the agent (and the transcript) in the order they were sent.
-    const turn = (steerChains.get(chat.id) ?? Promise.resolve()).then(() => steerNow(chat, message, requestId, chips));
+    const owner = runs.get(chat.id);
+    const turn = (steerChains.get(chat.id) ?? Promise.resolve()).then(() =>
+      owner && runs.get(chat.id) === owner ? steerNow(chat, message, requestId, chips) : {steered:false});
     const tail = turn.then(() => undefined, () => undefined);
     steerChains.set(chat.id, tail); void tail.then(() => { if (steerChains.get(chat.id) === tail) steerChains.delete(chat.id); });
     return turn;
@@ -1800,6 +1835,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
     const chatId = chat.id, run = runs.get(chatId);
     if (!run || run.stopped || !provider.steer) return {steered:false};
     const instructions = await chipInstructions(chat, chips, message);
+    if (disposed || closing || run.stopped || runs.get(chatId) !== run) return {steered:false};
     const sent = instructions ? `${instructions}\n\nCurrent user request:\n${message}` : message;
     // #839: a turn the app-server started itself echoes the steer back as its user message; the row below is the one copy.
     const withdraw = nativeTurns.steering(chatId, sent);
