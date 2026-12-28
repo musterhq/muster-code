@@ -68,7 +68,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: agent-app-release-${{ inputs.tag || inputs.sha || github.ref_name }}-${{ inputs.dry_run == true && 'dry' || 'real' }}
+  group: agent-app-323-desktop-${{ inputs.tag || inputs.sha || github.ref_name }}-${{ inputs.dry_run == true && 'dry' || 'real' }}
   cancel-in-progress: false
 
 env:
@@ -132,6 +132,18 @@ jobs:
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "sha=$SHA" >> "$GITHUB_OUTPUT"
           echo "tag_exists=$EXISTS" >> "$GITHUB_OUTPUT"
+          test "$SHA" = "faccae0bac1ec5f218adf9c01a23d69a94c3b28d"
+          test "$TAG" = "agent-v0.3.23"
+          test "$EVENT" = "workflow_dispatch"
+          test "$EXISTS" = "true"
+          gh api "repos/$REPO/actions/runs/52306804231" | jq -e --arg sha "$SHA" --arg repo "$REPO" '.head_sha==$sha and .head_repository.full_name==$repo and .conclusion=="success" and .run_attempt==1 and .path==".github/workflows/agent-app-cross-platform.yml"'
+          gh api "repos/$REPO/actions/runs/52306804231/artifacts" | jq -e '.artifacts | any(.id==18056210025 and .expired==false and .digest=="sha256:b381fa2c9aefe7b9032fdd1f596a101ebab28cf83f7c01813532fb06992f2fa5") and any(.id==18055937425 and .expired==false and .digest=="sha256:9e089e45e3ba82597e165d8138d11ad41bcd2ca8edc2fccfc9f9edf57ff569f1")'
+          test "$(gh api "repos/$REPO/actions/runs/52311923733" --jq .head_sha)" = "d1af60ad6a2eef42b291eef612e221245e5edfb6"
+          test "$(gh api "repos/$REPO/actions/jobs/161784735707" --jq .conclusion)" = success
+          test "$(gh api "repos/$REPO/actions/artifacts/18058016858" --jq .digest)" = "sha256:713b7b6ffb4e218f92f5b15c94e57a67d52ca21d7c97e253ef950706f90e60c8"
+          test "$(gh api "repos/$REPO/actions/runs/52312640604" --jq .head_sha)" = "e259e84ecaaf22b27aa542392ae7d90fb2ba8aa4"
+          test "$(gh api "repos/$REPO/actions/jobs/161787159726" --jq .conclusion)" = success
+          test "$(gh api "repos/$REPO/actions/artifacts/18058366223" --jq .digest)" = "sha256:932ac18b0c34c16beba20006603ecdfa7b19ade70ab3a08202a4522cc74cc0b0"
           echo "Release $TAG at $SHA (tag exists: $EXISTS, dry run: ${DRY_RUN:-false})"
 
       - name: Require green CI on this commit
@@ -142,7 +154,7 @@ jobs:
         run: |
           set -uo pipefail
           # Workflow names, exactly as in .github/workflows/*.yml (agent-app-ci.yml, agent-app-cross-platform.yml, ci.yml).
-          REQUIRED=("Muster Agent CI" "Muster Agent Windows & Linux" "CI")
+          REQUIRED=("Muster Agent CI" "CI" "Mobile app CI" "Mobile Android APK")
           WAIT_SECS=1200      # running checks: wait up to 20 minutes
           MISSING_SECS=180    # a check that does not exist yet may just be queueing; give it 3 minutes
           START=$SECONDS
@@ -175,369 +187,14 @@ jobs:
             sleep 20
           done
 
-  build:
-    name: build (${{ matrix.arch }})
-    needs: gate
-    env:
-      TAG: ${{ needs.gate.outputs.tag }}
-    strategy:
-      # Keep the other architecture building when one fails so its log is available; publish needs both anyway.
-      fail-fast: false
-      matrix:
-        include:
-          # One native build per architecture: Electron, node-pty and the Quick Look addon are compiled for the runner's
-          # own CPU, and the updater picks Muster-Agent-<version>-<arch>.zip for the running architecture.
-          - runner: macos-15
-            arch: arm64
-          - runner: macos-15-intel
-            arch: x64
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
-    defaults:
-      run:
-        working-directory: packages/agent-app
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          ref: ${{ needs.gate.outputs.sha }}
-
-      - name: Check tag against package.json
-        id: version
-        run: |
-          VERSION="$(node -p "require('./package.json').version")"
-          TAG_VERSION="${TAG#agent-v}"
-          if [[ "$TAG" != agent-v* || ( "$TAG_VERSION" != "$VERSION" && "$TAG_VERSION" != "$VERSION"-* ) ]]; then
-            echo "::error::Tag $TAG does not match packages/agent-app/package.json version $VERSION (expected agent-v$VERSION)."
-            exit 1
-          fi
-          [[ "$(uname -m)" == "${{ matrix.arch }}" || ( "$(uname -m)" == "x86_64" && "${{ matrix.arch }}" == "x64" ) ]] || { echo "::error::Runner is $(uname -m), expected ${{ matrix.arch }}"; exit 1; }
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version-file: packages/agent-app/.nvmrc
-          cache: npm
-          cache-dependency-path: packages/agent-app/package-lock.json
-
-      - id: electron
-        # Download caches only (never node_modules): keyed on OS, CPU and the locked Electron version.
-        shell: bash
-        run: echo "version=$(node -p "require(process.env.GITHUB_WORKSPACE + '/packages/agent-app/package-lock.json').packages['node_modules/electron'].version")" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: |
-            ~/Library/Caches/electron
-            ~/Library/Caches/electron-builder
-            ~/.cache/electron
-            ~/.cache/electron-builder
-            ~/AppData/Local/electron/Cache
-            ~/AppData/Local/electron-builder/Cache
-          key: electron-${{ runner.os }}-${{ runner.arch }}-${{ steps.electron.outputs.version }}
-          restore-keys: |
-            electron-${{ runner.os }}-${{ runner.arch }}-
-
-      - name: Install
-        # postinstall downloads Electron (cached above) and rebuilds node-pty for it (Xcode is on the runner).
-        run: npm ci --no-audit --no-fund
-
-      - name: Verify (force_tests only)
-        # main's CI ran the full suites on this commit (see the gate job); this is the emergency re-run.
-        if: inputs.force_tests == true
-        run: |
-          npx tsc --noEmit
-          npm run build
-          npm test
-          # Renderer DOM tests are CPU-independent JS and run on arm64; on the much slower Intel runner their fixed
-          # render waits time out (see #111). Re-enable here once the harness waits for the DOM instead.
-          if [ "${{ matrix.arch }}" != "x64" ]; then npm run test:renderer; fi
-
-      - name: Prepare signing identity
-        id: signing
-        env:
-          DEVID_IDENTITY: ${{ secrets.MUSTER_SIGN_IDENTITY }}
-          DEVID_P12: ${{ secrets.MUSTER_SIGN_P12_BASE64 }}
-          DEVID_P12_PASSWORD: ${{ secrets.MUSTER_SIGN_P12_PASSWORD }}
-          SELF_P12: ${{ secrets.MUSTER_SELF_SIGN_P12_BASE64 }}
-          SELF_P12_PASSWORD: ${{ secrets.MUSTER_SELF_SIGN_P12_PASSWORD }}
-          NOTARY_APPLE_ID: ${{ secrets.MUSTER_NOTARY_APPLE_ID }}
-        run: |
-          umask 077
-          P12="$RUNNER_TEMP/muster-sign.p12" PW="$RUNNER_TEMP/muster-sign.pw"
-          if [[ -n "$DEVID_IDENTITY" && -n "$DEVID_P12" ]]; then
-            printf '%s' "$DEVID_P12" | base64 --decode > "$P12"
-            printf '%s' "$DEVID_P12_PASSWORD" > "$PW"
-            echo "MUSTER_SIGN_IDENTITY=$DEVID_IDENTITY" >> "$GITHUB_ENV"
-            if [[ -n "$NOTARY_APPLE_ID" ]]; then MODE=developer-id-notarized; else MODE=developer-id; fi
-          elif [[ -n "$SELF_P12" ]]; then
-            printf '%s' "$SELF_P12" | base64 --decode > "$P12"
-            printf '%s' "$SELF_P12_PASSWORD" > "$PW"
-            echo "MUSTER_SIGN_IDENTITY=Muster Agent Self-Signed" >> "$GITHUB_ENV"
-            MODE=self-signed
-          else
-            MODE=adhoc
-          fi
-          if [[ "$MODE" != adhoc ]]; then
-            # package-release.mjs imports the PKCS#12 into this throwaway keychain (random password,
-            # partition list for codesign, added to the search list for the run) and deletes it afterwards.
-            { echo "MUSTER_SIGN_P12=$P12"; echo "MUSTER_SIGN_P12_PASSWORD_FILE=$PW"; echo "MUSTER_SIGN_KEYCHAIN=$RUNNER_TEMP/muster-sign.keychain-db"; } >> "$GITHUB_ENV"
-          fi
-          echo "mode=$MODE" >> "$GITHUB_OUTPUT"
-          echo "Signing mode: $MODE"
-
-      - name: Require signing identity
-        env:
-          SIGNING_MODE: ${{ steps.signing.outputs.mode }}
-        run: |
-          case "$SIGNING_MODE" in
-            developer-id-notarized|developer-id|self-signed) ;;
-            *) echo "::error::A macOS release requires a signing identity; refusing signing mode: $SIGNING_MODE"; exit 1 ;;
-          esac
-
-      - name: Package
-        env:
-          MUSTER_NOTARY_APPLE_ID: ${{ steps.signing.outputs.mode == 'developer-id-notarized' && secrets.MUSTER_NOTARY_APPLE_ID || '' }}
-          MUSTER_NOTARY_TEAM_ID: ${{ steps.signing.outputs.mode == 'developer-id-notarized' && secrets.MUSTER_NOTARY_TEAM_ID || '' }}
-          MUSTER_NOTARY_PASSWORD: ${{ steps.signing.outputs.mode == 'developer-id-notarized' && secrets.MUSTER_NOTARY_PASSWORD || '' }}
-        run: |
-          # Channel from the version, not the tag prefix: agent-v0.2.0 is stable, agent-v0.3.0-beta.1 is beta.
-          VERSION_FROM_TAG="${TAG#agent-v}"
-          if [[ "$VERSION_FROM_TAG" == *-* ]]; then export MUSTER_UPDATE_CHANNEL=beta; else export MUSTER_UPDATE_CHANNEL=stable; fi
-          node scripts/package-release.mjs
-          echo "${{ steps.signing.outputs.mode }}" > "release-dist/signing-${{ matrix.arch }}.txt"
-          ls -lh release-dist
-
-      - name: Package size budget
-        run: node scripts/check-package-size.mjs
-
-      - name: Remove signing material
-        if: always()
-        run: |
-          security delete-keychain "$RUNNER_TEMP/muster-sign.keychain-db" 2>/dev/null || true
-          rm -f "$RUNNER_TEMP/muster-sign.p12" "$RUNNER_TEMP/muster-sign.pw"
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: muster-agent-${{ matrix.arch }}
-          path: |
-            packages/agent-app/release-dist/Muster-Agent-${{ steps.version.outputs.version }}-${{ matrix.arch }}.zip
-            packages/agent-app/release-dist/Muster-Agent-${{ steps.version.outputs.version }}-${{ matrix.arch }}.dmg
-            packages/agent-app/release-dist/signing-${{ matrix.arch }}.txt
-          if-no-files-found: error
-          retention-days: 14
-
-  build-other:
-    name: build (${{ matrix.os }})
-    needs: gate
-    env:
-      TAG: ${{ needs.gate.outputs.tag }}
-    strategy:
-      fail-fast: true
-      matrix:
-        include:
-          - os: linux
-            # Build on the oldest supported Ubuntu so native modules (node-pty) run there and on anything newer (#680).
-            runner: ubuntu-24.04
-            target: --linux
-          - os: windows
-            runner: windows-latest
-            target: --win
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
-    defaults:
-      run:
-        working-directory: packages/agent-app
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          ref: ${{ needs.gate.outputs.sha }}
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version-file: packages/agent-app/.nvmrc
-          cache: npm
-          cache-dependency-path: packages/agent-app/package-lock.json
-      - name: Linux build tools
-        if: matrix.os == 'linux'
-        working-directory: .
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends build-essential python3 xvfb libgtk-3-0 libnss3 libxss1 libgbm1 libasound2t64 rpm fakeroot
-      - id: electron
-        # Download caches only (never node_modules): keyed on OS, CPU and the locked Electron version.
-        shell: bash
-        run: echo "version=$(node -p "require(process.env.GITHUB_WORKSPACE + '/packages/agent-app/package-lock.json').packages['node_modules/electron'].version")" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: |
-            ~/Library/Caches/electron
-            ~/Library/Caches/electron-builder
-            ~/.cache/electron
-            ~/.cache/electron-builder
-            ~/AppData/Local/electron/Cache
-            ~/AppData/Local/electron-builder/Cache
-          key: electron-${{ runner.os }}-${{ runner.arch }}-${{ steps.electron.outputs.version }}
-          restore-keys: |
-            electron-${{ runner.os }}-${{ runner.arch }}-
-      - name: Install
-        # electron-builder rebuilds node-pty for Electron while packaging (npmRebuild), so the postinstall rebuild is
-        # redundant here (it was most of the Windows install time). The Electron binary is still fetched (and cached).
-        env:
-          MUSTER_SKIP_NATIVE_REBUILD: "1"
-        run: npm ci --no-audit --no-fund
-      - name: Build
-        # The renderer/runtime bundle that electron-builder packages. Typecheck and tests ran in main's CI.
-        shell: bash
-        run: npm run build
-      - name: Typecheck (force_tests only)
-        if: inputs.force_tests == true
-        shell: bash
-        run: npx tsc --noEmit
-      - name: Package
-        shell: bash
-        # The update source is this repository (forks publish and update from their own).
-        # Windows: electron-builder builds only the NSIS setup.exe (compression maximum); the portable zip is made in the
-        # next step because the zip target would compress at maximum too, and `compression` is per platform.
-        run: npx electron-builder ${{ matrix.target }} ${{ matrix.os == 'windows' && '-c.win.target=nsis' || '' }} ${{ matrix.target == '--linux' && '-c.productName=muster-agent' || '' }} --publish never -c.extraMetadata.musterUpdateRepo=${{ github.repository }} -c.extraMetadata.musterUpdateChannel=${{ contains(env.TAG, '-') && 'beta' || 'stable' }}
-      - name: Portable zip (Windows, normal compression)
-        if: matrix.os == 'windows'
-        shell: bash
-        # Same name and layout electron-builder's zip target produced: the contents of win-unpacked at the archive root.
-        # The in-app updater uses setup.exe + blockmap, never this zip (it is the "manual" install method).
-        run: |
-          VERSION="$(node -p "require('./package.json').version")"
-          ZIP="$PWD/release-dist/Muster-Agent-${VERSION}-win-x64.zip"
-          rm -f "$ZIP"
-          (cd release-dist/win-unpacked && 7z a -tzip -mx=5 -mmt=on "$ZIP" . >/dev/null)
-          ls -l "$ZIP"
-      - name: Package size budget
-        shell: bash
-        # Fails if resources/app/node_modules holds anything but node-pty (or ships build intermediates / another platform's
-        # prebuilds); prints a size table here and in the job summary.
-        run: node scripts/check-package-size.mjs
-
-      - name: Smoke test (Linux, no --no-sandbox flag)
-        if: matrix.os == 'linux'
-        run: xvfb-run -a node scripts/smoke-packaged.mjs
-        env:
-          SMOKE_EXPECT_UPDATES: '1'
-
-      - name: Smoke test (Linux AppImage, no --no-sandbox flag)
-        if: matrix.os == 'linux'
-        run: |
-          chmod +x release-dist/*.AppImage
-          APPIMAGE_EXTRACT_AND_RUN=1 xvfb-run -a node scripts/smoke-packaged.mjs "$(ls "$PWD"/release-dist/*.AppImage)"
-        env:
-          SMOKE_EXPECT_UPDATES: '1'
-          SMOKE_PORT: '9478'
-
-      - name: Smoke test (Linux .deb installed, sandbox stays ON)
-        if: matrix.os == 'linux'
-        # The runner restricts user namespaces (AppArmor), so this only passes if the deb's profile attaches to the launcher
-        # and the app boots with the sandbox on and no --no-sandbox fallback notice.
-        run: |
-          sudo apt-get install -y ./release-dist/Muster-Agent-*-linux-amd64.deb
-          ls -l /etc/apparmor.d/muster-agent
-          sysctl kernel.apparmor_restrict_unprivileged_userns || true
-          readlink -f /usr/bin/muster-agent
-          xvfb-run -a node scripts/smoke-packaged.mjs /usr/bin/muster-agent
-        env:
-          SMOKE_EXPECT_UPDATES: '1'
-          SMOKE_EXPECT_SANDBOX: '1'
-          SMOKE_PORT: '9479'
-
-      - name: Verify Linux packages (desktop entry, AppArmor, launcher)
-        if: matrix.os == 'linux'
-        run: bash scripts/verify-linux-package.sh
-      - name: Smoke test (Windows)
-        if: matrix.os == 'windows'
-        run: node scripts/smoke-packaged.mjs
-        env:
-          SMOKE_EXPECT_UPDATES: '1'
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: muster-agent-${{ matrix.os }}
-          if-no-files-found: error
-          path: |
-            packages/agent-app/release-dist/*.AppImage
-            packages/agent-app/release-dist/*.deb
-            packages/agent-app/release-dist/*.tar.gz
-            packages/agent-app/release-dist/*-setup.exe
-            packages/agent-app/release-dist/*-win-*.zip
-            packages/agent-app/release-dist/*.blockmap
-            packages/agent-app/release-dist/latest*.yml
-            packages/agent-app/release-dist/beta*.yml
-            packages/agent-app/release-dist/alpha*.yml
-
-  # Muster Server ships in the same release: one Node bundle (esbuild) plus the Node 24 runtime per platform. The store is
-  # node:sqlite (built into Node), so there is no native addon to rebuild; the tarball carries the platform's own `node`.
-  server:
-    name: server (${{ matrix.platform }})
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - runner: macos-15
-            platform: darwin-arm64
-          - runner: macos-15-intel
-            platform: darwin-x64
-          - runner: ubuntu-24.04
-            platform: linux-x64
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 40
-    needs: gate
-    env:
-      TAG: ${{ needs.gate.outputs.tag }}
-      ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
-      MUSTER_SKIP_NATIVE_REBUILD: "1"
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          ref: ${{ needs.gate.outputs.sha }}
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version-file: packages/agent-app/.nvmrc
-          cache: npm
-          cache-dependency-path: |
-            packages/agent-app/package-lock.json
-            packages/server/package-lock.json
-      - name: Check versions
-        run: |
-          APP="$(node -p "require('./packages/agent-app/package.json').version")"
-          SERVER="$(node -p "require('./packages/server/package.json').version")"
-          [[ "$APP" == "$SERVER" ]] || { echo "::error::packages/server is $SERVER but the app is $APP; bump both."; exit 1; }
-          [[ "${TAG#agent-v}" == "$APP" || "${TAG#agent-v}" == "$APP"-* ]] || { echo "::error::Tag $TAG does not match version $APP."; exit 1; }
-      - name: Build the agent runtime and renderer
-        working-directory: packages/agent-app
-        run: npm ci --no-audit --no-fund && npm run build
-      - name: Verify and build the server
-        working-directory: packages/server
-        run: |
-          npm ci --no-audit --no-fund
-          npx tsc --noEmit
-          npm test
-          npm run build
-      - name: Package
-        working-directory: packages/server
-        run: npm run package && ls -lh release-dist
-      - name: Smoke test the tarball
-        working-directory: packages/server
-        run: |
-          DIR="$RUNNER_TEMP/smoke" && mkdir -p "$DIR" && tar -xf release-dist/muster-server-*-${{ matrix.platform }}.tar.xz -C "$DIR"
-          BIN="$(echo "$DIR"/muster-server-*/bin/muster-server)"
-          "$BIN" --version
-          echo 'smoke-test-password-1' | "$BIN" init --data-dir "$DIR/data" --username smoke --port 17999 --password-stdin
-          "$BIN" doctor --data-dir "$DIR/data"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: muster-server-${{ matrix.platform }}
-          path: packages/server/release-dist/muster-server-*.tar.xz
-          if-no-files-found: error
-          retention-days: 14
-
   publish:
-    needs: [gate, build, build-other, server]
+    needs: [gate]
     # A dry run builds everything above and stops here: no tag, no release.
     if: inputs.dry_run != true
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
+      actions: read
       contents: write
     env:
       TAG: ${{ needs.gate.outputs.tag }}
@@ -550,29 +207,51 @@ jobs:
             packages/agent-app/CHANGELOG.md
           sparse-checkout-cone-mode: false
 
-      - name: Create the tag (after the gate and the builds passed)
-        # Only the automatic release creates tags. A tag made with GITHUB_TOKEN triggers no workflow, which is why this
-        # runs inside the same workflow run rather than starting another through the tag.
-        if: needs.gate.outputs.tag_exists != 'true' && inputs.create_tag == true
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SHA: ${{ needs.gate.outputs.sha }}
+      - name: Download verified Mac x64 package
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52311923733
+          artifact-ids: "18058016858"
+          path: out
+          merge-multiple: true
+
+      - name: Download verified Mac arm64 package
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52312640604
+          artifact-ids: "18058366223"
+          path: out
+          merge-multiple: true
+
+      - name: Download the tested Windows and Linux packages from the same commit
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52306804231
+          artifact-ids: "18056210025,18055937425"
+          path: out
+          merge-multiple: true
+
+      - name: Verify the complete 0.3.23 desktop file set
         run: |
-          set -euo pipefail
-          gh api "repos/${{ github.repository }}/git/refs" -f "ref=refs/tags/$TAG" -f "sha=$SHA" --silent
-          echo "Created tag $TAG at $SHA"
-
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          pattern: muster-agent-*
-          path: out
-          merge-multiple: true
-
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          pattern: muster-server-*
-          path: out
-          merge-multiple: true
+          set -eu
+          cd out
+          test -s "latest-linux.yml"
+          test -s "latest.yml"
+          test -s "Muster-Agent-0.3.23-arm64.dmg"
+          test -s "Muster-Agent-0.3.23-arm64.zip"
+          test -s "Muster-Agent-0.3.23-linux-amd64.deb"
+          test -s "Muster-Agent-0.3.23-linux-x64.tar.gz"
+          test -s "Muster-Agent-0.3.23-linux-x86_64.AppImage"
+          test -s "Muster-Agent-0.3.23-win-x64-setup.exe"
+          test -s "Muster-Agent-0.3.23-win-x64-setup.exe.blockmap"
+          test -s "Muster-Agent-0.3.23-win-x64.zip"
+          test -s "Muster-Agent-0.3.23-x64.dmg"
+          test -s "Muster-Agent-0.3.23-x64.zip"
+          grep -Eq "^version: .?0[.]3[.]23.?$" latest.yml
+          grep -Eq "^version: .?0[.]3[.]23.?$" latest-linux.yml
 
       - name: Checksums and release notes
         id: notes
@@ -585,7 +264,7 @@ jobs:
           rm -f signing-*.txt
           # Update metadata for Windows/Linux in-place updates (latest.yml, latest-linux.yml; beta*.yml for prereleases) and
           # the installers' .blockmap files are checksummed like everything else.
-          sha256sum Muster-Agent-* muster-server-* $(ls latest*.yml beta*.yml alpha*.yml 2>/dev/null) > SHA256SUMS
+          sha256sum Muster-Agent-* $(ls latest*.yml beta*.yml alpha*.yml 2>/dev/null) > SHA256SUMS
           cat SHA256SUMS
           PRERELEASE=false
           # Stable versions publish as the repository's latest release (shown in the sidebar) whatever the signing mode;
@@ -598,6 +277,8 @@ jobs:
               on && /^## / {exit}
               on {print}
             ' ../packages/agent-app/CHANGELOG.md 2>/dev/null | tee ../changelog-section.md
+            echo
+            echo "Enterprise connections depend on administrator setup and individual consent. Live testing of every external provider is pending."
             echo
             echo "## Download"
             echo
@@ -621,14 +302,6 @@ jobs:
             echo "| Archive | \`Muster-Agent-${VERSION}-linux-x64.tar.gz\` |"
             echo
             echo "AppImage: \`chmod +x\` the file, then run it. Debian/Ubuntu: \`sudo apt install ./Muster-Agent-${VERSION}-linux-amd64.deb\`."
-            echo
-            echo "| Muster Server (self-hosted) | File |"
-            echo "| --- | --- |"
-            echo "| macOS, Apple silicon | \`muster-server-${VERSION}-darwin-arm64.tar.xz\` |"
-            echo "| macOS, Intel | \`muster-server-${VERSION}-darwin-x64.tar.xz\` |"
-            echo "| Linux x64 | \`muster-server-${VERSION}-linux-x64.tar.xz\` |"
-            echo
-            echo "Extract it, then \`bin/muster-server init\` and \`bin/muster-server start\`. It includes its own Node runtime. Docker, systemd and TLS setups are in [docs/server.md](https://github.com/${{ github.repository }}/blob/main/docs/server.md)."
             echo
             echo "Windows (installed with the setup.exe), AppImage and Debian/Ubuntu installs update themselves from Settings › Updates, downloading only what changed where they can."
             echo
@@ -666,7 +339,6 @@ jobs:
             out/Muster-Agent-*.AppImage
             out/Muster-Agent-*.deb
             out/Muster-Agent-*.tar.gz
-            out/muster-server-*.tar.xz
             out/Muster-Agent-*.blockmap
             out/latest*.yml
             out/beta*.yml
