@@ -17,7 +17,7 @@ class MusterModelAssignment(Document):
         if not isinstance(self.model, str) or not self.model.strip() or len(self.model) > 140:
             frappe.throw("Choose a model.")
         # Always allow disabling a stale assignment, including after provider removal.
-        if self.enabled and (self.model not in assigned_models.available() or not assigned_models.resolve(self.model)):
+        if self.enabled and (self.model not in assigned_models.available(self.workspace) or not assigned_models.resolve(self.model,self.workspace)):
             frappe.throw("Choose an available model or disable this assignment.")
 
     def on_update(self):

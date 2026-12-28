@@ -14,11 +14,16 @@ def apply_model(user, row):
         ["workspace", "user", "model", "enabled"], as_dict=True)
     if (not isinstance(grant, dict) or grant.get("workspace") != row.name
             or grant.get("user") != user or grant.get("enabled") != 1):
+        if user==frappe.session.user and hasattr(frappe,"defaults"):
+            from muster_enterprise import workspace_catalog
+            preferred=frappe.defaults.get_user_default(workspace_catalog.preference_key(row.name),user=user)
+            if isinstance(preferred,str) and preferred and "/" in preferred and assigned_models.resolve(preferred,row.name) and preferred in workspace_catalog.choices(row.name):
+                row.agent_profile=preferred
         return row
     row.agent_profile = grant.get("model")
     # Flow checks the current employee's permissions, not the assigning manager's.
     # An unavailable assignment must not fall through to another provider or a skill.
     if (frappe.session.user != user or not isinstance(row.agent_profile, str) or not row.agent_profile.strip()
-            or not assigned_models.resolve(row.agent_profile)):
+            or not assigned_models.resolve(row.agent_profile,row.name)):
         row.allow_agent = False
     return row

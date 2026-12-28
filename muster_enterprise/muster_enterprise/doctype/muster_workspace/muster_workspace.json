@@ -212,6 +212,16 @@
       "depends_on": "eval:doc.allow_agent"
     },
     {
+      "fieldname": "model_catalog",
+      "label": "Approved model catalog",
+      "fieldtype": "Long Text",
+      "permlevel": 1,
+      "read_only": 1,
+      "hidden": 1,
+      "no_copy": 1,
+      "print_hide": 1
+    },
+    {
       "fieldname": "column_3",
       "fieldtype": "Column Break",
       "label": ""
@@ -665,7 +675,7 @@
       "write": 1
     }
   ],
-  "modified": "2026-12-28 18:48:00.000000",
+  "modified": "2026-12-28 20:16:00.000000",
   "autoname": "hash",
   "title_field": "workspace_title",
   "field_order": [
@@ -706,6 +716,7 @@
     "agent_avatar",
     "agent_description",
     "agent_profile",
+    "model_catalog",
     "column_3",
     "daily_budget",
     "chat_access",

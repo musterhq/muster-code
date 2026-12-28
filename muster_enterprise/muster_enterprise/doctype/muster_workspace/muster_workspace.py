@@ -4,6 +4,8 @@ from frappe.model.document import Document
 
 class MusterWorkspace(Document):
     def validate(self):
+        if self.get("model_catalog") and (self.is_new() or self.has_value_changed("model_catalog")):
+            frappe.throw("Use the workspace catalog action to approve models.")
         if self.allow_records:
             from muster_enterprise.records import KINDS
             from muster_enterprise.site_records import eligible
@@ -25,7 +27,7 @@ class MusterWorkspace(Document):
                                  or not frappe.db.exists("Company", self.erp_company)):
             frappe.throw("Choose an existing ERPNext company.")
         from muster_enterprise.assigned_models import resolve
-        if self.agent_profile and resolve(self.agent_profile) is None:
+        if self.agent_profile and resolve(self.agent_profile,self.name) is None:
             frappe.throw("Select a model provisioned on this site.")
         if self.allow_agent and not self.agent_profile and not (
                 (self.order_skill and self.allow_orders) or (self.recall_lessons and self.allow_learning)):

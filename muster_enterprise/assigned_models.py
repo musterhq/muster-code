@@ -43,10 +43,16 @@ def _model(name):
     return config
 
 
-def resolve(label):
+def resolve(label,workspace=None):
     profiles = frappe.conf.get("muster_models") or {}
     if label in profiles:
         return profiles[label]
+    if workspace and label and not label.startswith(PREFIX) and "/" in label:
+        from muster_enterprise.workspace_catalog import route
+        try:
+            return route(label,workspace)
+        except Exception:
+            return None
     if not label or not label.startswith(PREFIX):
         return None
     try:
@@ -56,11 +62,18 @@ def resolve(label):
         return None
 
 
-def available():
+def available(workspace=None):
     labels = set((frappe.conf.get("muster_models") or {}).keys())
     try:
-        names = frappe.get_list("Flow Model", filters={"enabled": 1, "embedding": 0},
-                                pluck="name", order_by="name asc", limit_page_length=200)
+        names = []
+        while True:
+            page=frappe.get_list("Flow Model",filters={"enabled":1,"embedding":0},pluck="name",
+                                 order_by="name asc",start=len(names),limit_page_length=500)
+            if not page or (names and names[-1]==page[-1]):
+                break
+            names.extend(page)
+            if len(page)<500:
+                break
     except Exception:
         names = []
     for name in names:
@@ -69,10 +82,16 @@ def available():
         label = PREFIX+name
         if label not in labels and resolve(label):
             labels.add(label)
+    if workspace:
+        from muster_enterprise.workspace_catalog import choices
+        labels.update(choices(workspace))
     return sorted(labels)
 
 
 def check_route(config):
+    if config.get("selection"):
+        from muster_enterprise.workspace_catalog import check
+        return check(config)
     if resolve(PREFIX + config["name"]) != config:
         raise ValueError("The assigned Flow model changed or is not available.")
 
@@ -84,6 +103,12 @@ def transport(config):
     # Flow resolves only the current session's permitted model and native key.
     # Azure names a deployment separately. Ignore arbitrary headers and all other extras.
     model = model_config(config["name"])
+    if config.get("selection"):
+        # Only the approved provider can supply the key. A model-specific credential must never be reused.
+        seed = frappe.get_doc("Flow Model",config["name"])
+        if seed.get("api_key") or model.get("model")!=seed.model_id:
+            raise ValueError("The provider credential changed.")
+        model = dict(model, model=config["selection"])
     if ((model.get("api") or "") != config["custom"] or
             (model.get("api_base") or "").rstrip("/") != config["base"] or
             model.get("model") != config["provider"] + "/" + config["model"]):
