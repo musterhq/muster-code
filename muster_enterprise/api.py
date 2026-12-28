@@ -108,6 +108,7 @@ def home():
                 frontend=branding.frontend(site), can_review_flow=policy.can_review_flow(user), workspaces=[
         dict(id=row.name, name=row.workspace_title, private=bool(row.private_notes),
              resident_limit=resident["limit"], resident_remaining=resident["remaining"], residents=resident["agents"],
+             mail_origin=_adapter("email").origin(user,row) if getattr(row,"allow_email",0) else "",
              implementation_room=bool(getattr(row,"team_configured",0) and row.allow_projects and row.flow_enabled and row.allow_records and row.allow_agent),
              native_flow=native_flow.visible(row, user),
              memory_navigation=bool(row.show_memory), projects=bool(assigned(row)),
