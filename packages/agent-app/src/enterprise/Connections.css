@@ -1,0 +1,56 @@
+.connections {
+  width: 100%;
+  max-width: 760px;
+  margin-inline: auto;
+  container-type: inline-size;
+  overflow-wrap: anywhere;
+}
+.connections .connection-account {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 18px;
+  color: var(--dim);
+  font-size: 14px;
+}
+.connections .connection-account strong { color: var(--fg); }
+.connections .connection-account small,
+.connections .connection-scope {
+  display: block;
+  color: var(--dim);
+  font-size: 13px;
+  line-height: 1.5;
+  margin-top: 5px;
+}
+.connections .connection-info { flex-wrap: wrap; }
+.connections .connection-info i { display: grid; place-items: center; background: var(--soft); color: var(--fg); }
+.connections .connection-info .connection-status {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--dim);
+  font-size: 13px;
+  margin-top: 2px;
+}
+.connections .connection-status[data-ready='true'] { color: light-dark(#217145, #83d4a1); }
+.connections .connection-status svg.lucide { width: 14px; height: 14px; }
+.connections .connection .connection-step,
+.connections .group-message {
+  margin-top: 12px;
+  border-radius: 12px;
+  background: var(--soft);
+  padding: 12px 14px;
+  font-size: 14px;
+}
+.connections .connection-step div { display: flex; flex-wrap: wrap; gap: 8px; }
+.connections .connection-step button:is(.primary,.disconnect) { margin: 0; }
+.connections .connection-step p { margin: 0 0 10px; color: var(--fg); }
+.connections .group-message p { margin: 3px 0 0; white-space: pre-wrap; }
+.connections .recent-messages { margin: 6px 0 0 42px; font-size: 13px; color: var(--accent); padding: 4px 8px; }
+.connections .connection form { margin-top: 10px; }
+.connections .connection input { flex: 1; }
+.connections .connection [role='alert'] { line-height: 1.45; }
+@container (max-width: 480px) {
+  .connections .recent-messages { margin-left: -8px; }
+  .connections .connection-scope { margin-left: 0; }
+}

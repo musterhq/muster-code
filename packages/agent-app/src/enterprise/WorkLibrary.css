@@ -1,0 +1,26 @@
+dialog.work-library {
+  --text:var(--fg); --text-faint:var(--dim); --text-dim:var(--dim); --mono:ui-monospace,monospace;
+  --font-control:13px; --font-caption:12px; --fs-10:10px; --fs-11:11px; --fs-12:12px; --fs-13:13px; --fs-14:14px; --fs-15:15px; --fs-18:18px;
+  --radius-4:4px; --radius-6:6px; --radius-8:8px; --radius-10:10px; --radius-12:12px; --radius-16:16px;
+  position:fixed; inset:0; width:100vw; max-width:none; height:100dvh; max-height:none; margin:0; background:var(--bg); border:0; border-radius:0; padding:0;
+  color:var(--text); font-size:14px; overflow:hidden;
+}
+.work-library[open] { display:flex; flex-direction:column; }
+.work-library .settings-topbar { padding:6px 14px; border-bottom:1px solid var(--hairline); }
+.work-library .settings-back { color:var(--dim); font-size:13px; }
+.work-library .plugins-search-row { margin-block:0; }
+.work-library .plugins-search { height:100%; width:100%; padding:0; border:0; border-radius:0; outline:none; }
+.work-library button { font-weight:450; }
+.work-library button svg.lucide,.work-library .plugins-search-row svg.lucide { width:15px; height:15px; }
+.work-library-content { flex:1; overflow:auto; width:min(100%,1160px); margin:0 auto; padding:clamp(16px,3vw,36px); }
+.work-library-content h2 { font-size:20px; letter-spacing:-.5px; }
+.work-library-content p { margin:6px 0 22px; font-size:13px; }
+.work-library .plugins-grid { grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr)); }
+.work-library .plugins-card { min-width:0; text-align:left; justify-content:flex-start; }
+.work-library :is(.plugins-card,.work-library-detail) i { display:grid; place-items:center; flex:none; width:37px; height:37px; border-radius:10px; background:var(--bg-active); color:var(--fg); }
+.work-library i svg.lucide { width:20px; height:20px; }
+.work-library .work-grant { color:var(--dim); }
+.work-library-detail { max-width:660px; margin:32px auto; }
+.work-library-detail h2 { margin:16px 0 4px; }
+.work-library-detail p { font-size:14px; white-space:pre-wrap; margin:20px 0; }
+@media(max-width:640px) { .work-library .plugins-search-row {flex:1 1 100%; max-width:none;} .work-library .plugins-toolbar {padding:8px 12px;} }

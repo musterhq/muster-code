@@ -5,6 +5,10 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+- Enterprise opens an available agent chat and shows your work account, workspace, model and access level. Search chats, pin a conversation and open the original private chat from an Inbox reply. Team chat identifies its audience. (#1162)
+- Preview attachments in the right pane and review supported work skills before sending. Browser use and macOS computer use are separate workspace permissions. Native actions require local confirmation. (#1162)
+- Failed messages keep their drafts. Daily model usage appears in the access menu and a warning appears at 80% of the allowance. (#1162)
+
 - Update team requests from paired phones and authorized server conversations. Add optional reply checks, see missed changes and keep superseded replies out of the final result. Retry only when the provider confirms it did not take the update. (#1156)
 
 - Change a project brief from the original request in desktop team chat. Check which assignments received it, retry misses and compare older work with the current instructions before verifying it. (#1154)

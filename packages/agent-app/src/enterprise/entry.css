@@ -385,20 +385,20 @@ article header > div {
   text-align: right;
 }
 .mine div,
-.theirs div,
+.theirs > div:not(.enterprise-reply),
 .body {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   line-height: 1.55;
 }
 .mine div,
-.theirs div {
+.theirs > div:not(.enterprise-reply) {
   padding: 11px 16px;
   border-radius: 18px;
   background: var(--wash);
   margin-top: 5px;
 }
-.theirs div {
+.theirs > div:not(.enterprise-reply) {
   background: var(--soft);
 }
 .composer {
@@ -650,7 +650,7 @@ html[data-density='compact'] .thread {
   padding-block: 14px;
 }
 html[data-density='compact'] .mine div,
-html[data-density='compact'] .theirs div {
+html[data-density='compact'] .theirs > div:not(.enterprise-reply) {
   padding: 7px 12px;
 }
 html[data-density='compact'] .lesson,

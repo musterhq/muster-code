@@ -1,0 +1,47 @@
+/* The palette portals to the document root, outside the workspace sidebar. */
+.work-search {
+  --text: var(--fg);
+  --text-dim: light-dark(#414145, #c3c3c3);
+  --text-faint: var(--dim);
+  --bg-menu: light-dark(#fff, #1c1c1c);
+  --scrim: rgb(0 0 0 / 45%);
+  --shadow-ink: light-dark(rgb(0 0 0 / 32%), #000);
+  --ui: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --radius-6: 6px;
+  --radius-8: 8px;
+  --radius-16: 16px;
+  --fs-11: .733333rem;
+  --fs-12: .8rem;
+  --fs-13: .866667rem;
+  --fs-14: .933333rem;
+  --fs-15: 1rem;
+  --fg-rgb: 0 0 0;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .work-search { --fg-rgb: 255 255 255; }
+}
+:root[data-theme='dark'] .work-search { --fg-rgb: 255 255 255; }
+.work-search .spotlight-search-field {
+  margin: 0;
+  font-weight: 400;
+}
+.work-search .spotlight-search-field input {
+  padding: 0;
+  border-radius: 0;
+  text-overflow: ellipsis;
+}
+.work-search .spotlight-row {
+  font-weight: 400;
+}
+.work-search .spotlight-row-icon svg.lucide {
+  width: 14px;
+  height: 14px;
+}
+@media (max-width: 480px) {
+  .work-search.spotlight-panel { width: calc(100vw - 24px); }
+  .work-search .spotlight-row-location { max-width: 23%; }
+}
+.work-search .spotlight-scopes { flex: none; }
+.work-search .spotlight-search-field svg.lucide { width: 16px; height: 16px; }
+.work-search .spotlight-row-icon .lucide-message-circle { width: 13px; height: 13px; }
+.work-search .spotlight-shortcut { white-space: nowrap; }

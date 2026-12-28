@@ -1,9 +1,9 @@
 .team-brief {display:grid;min-width:0;gap:6px;font-size:var(--fs-12);color:var(--text-dim);margin:4px 0 8px}
-.team-brief:has(.brief-current) {background:var(--bg-hover);padding:10px 12px;border-radius:12px}
+.team-brief:has(.brief-current) {background:var(--bg-hover);padding:10px 12px;border-radius: var(--radius-12)}
 .team-brief :is(.brief-line,.brief-actions,.brief-report) {display:flex;align-items:center;flex-wrap:wrap;gap:5px 12px}
 .team-brief .brief-line:empty {display:none}
 .team-brief button,.team-brief .brief-report span {display:inline-flex;align-items:center;gap:5px;min-width:0;max-width:100%;overflow-wrap:anywhere;font:inherit;color:inherit}
-.team-brief button {min-height:28px;padding:0 4px;border:0;border-radius:6px;background:transparent}
+.team-brief button {min-height:28px;padding:0 4px;border:0;border-radius: var(--radius-6);background:transparent}
 .team-brief button:hover:enabled {color:var(--text);background:var(--bg-active)}
 .team-brief button:disabled{opacity:.55}
 .team-brief .brief-edit {font-weight:500;color:var(--text);padding:0 8px;background:var(--bg-hover)}
@@ -11,10 +11,10 @@
 .team-brief p {margin:0;line-height:1.5;white-space:normal;overflow-wrap:anywhere}
 .team-brief .brief-current {white-space:pre-wrap;color:var(--text);font-size:var(--fs-13);max-height:9em;overflow:auto}
 .team-brief .brief-editor {display:grid;gap:6px;min-width:0}
-.team-brief textarea {box-sizing:border-box;resize:vertical;min-height:82px;max-height:32vh;border-radius:12px;padding:10px 12px;width:100%;min-width:0;font:inherit;font-size:var(--fs-14);line-height:1.45;color:var(--text);background:var(--bg);border:1px solid var(--border);outline:none}
+.team-brief textarea {box-sizing:border-box;resize:vertical;min-height:82px;max-height:32vh;border-radius: var(--radius-12);padding:10px 12px;width:100%;min-width:0;font:inherit;font-size:var(--fs-14);line-height:1.45;color:var(--text);background:var(--bg);border:1px solid var(--border);outline:none}
 .team-brief textarea:focus {border-color:var(--accent)}
 .team-brief .brief-actions {justify-content:flex-end}
-.team-brief .brief-actions .brief-apply {color:var(--bg);background:var(--text);padding:0 13px;border-radius:18px;font-weight:550;min-height:32px}
+.team-brief .brief-actions .brief-apply {color:var(--bg);background:var(--text);padding:0 13px;border-radius: var(--radius-full);font-weight:550;min-height:32px}
 .team-brief .brief-actions .brief-apply:hover:enabled {opacity:.85}
 .team-brief :is([role=alert],.brief-miss) {color:var(--warn)}
 .team-brief ol {padding:0;margin:0;max-height:130px;overflow:auto;list-style:none;overflow-wrap:anywhere}
@@ -25,12 +25,12 @@
 
 .brief-check {display:flex;flex-wrap:wrap;align-items:center;gap:8px;line-height:1.45;font-size:var(--fs-12);color:var(--text-dim);padding:10px 0}
 .brief-check span {flex:1 1 190px}
-.brief-check button {background:var(--bg-active);color:var(--text);font-size:var(--fs-12);padding:7px 12px;border-radius:16px}
+.brief-check button {background:var(--bg-active);color:var(--text);font-size:var(--fs-12);padding:7px 12px;border-radius: var(--radius-16)}
 .team-brief button:focus:not(:focus-visible){outline:none}
 .team-brief button:focus-visible,.brief-check button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .group-thread-panel:has(.team-brief) .request-work-row {padding:10px 0}
 
-.brief-shortcut {display:inline-flex;align-items:center;gap:5px;margin-inline-start:6px;min-height:32px;padding:0 9px;vertical-align:middle;border-radius:18px;color:var(--text-dim);font-size:var(--fs-12);white-space:nowrap}
+.brief-shortcut {display:inline-flex;align-items:center;gap:5px;margin-inline-start:6px;min-height:32px;padding:0 9px;vertical-align:middle;border-radius: var(--radius-full);color:var(--text-dim);font-size:var(--fs-12);white-space:nowrap}
 .brief-shortcut:hover,.brief-shortcut:focus-visible {background:var(--bg-hover);color:var(--text)}
 .brief-loading {margin:6px 0;color:var(--text-dim);font-size:var(--fs-12)}
 .group-thread:has(.brief-shortcut) {display:flex;align-items:center;flex-wrap:wrap;justify-content:flex-end;row-gap:4px}

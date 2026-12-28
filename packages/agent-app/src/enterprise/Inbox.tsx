@@ -95,6 +95,7 @@ export function Inbox({
         </div>
       ) : (
         visible.map((r) => {
+          const thread = r.source === 'Agent' && !r.record_id && space.agent && go ? r.conversation : undefined;
           const label = r.origin || (r.source === 'Agent' ? r.title : r.source);
           const detail = r.source === 'Agent' ? r.detail.replace(/\*\*([^*\n]+)\*\*/g, '$1') : r.detail;
           const lead = r.record_id || (r.source === 'Agent' ? (selected === r.id ? detail : detail.slice(0, 85)) : r.title);
@@ -105,8 +106,13 @@ export function Inbox({
           <div className="inbox-item" key={r.id}>
             <button
               className="inbox-open"
-              aria-expanded={selected === r.id}
+              aria-expanded={thread ? undefined : selected === r.id}
+              title={thread ? 'Open chat' : undefined}
               onClick={() => {
+                if (thread && go) {
+                  go(space.id, thread);
+                  return;
+                }
                 if (r.record_id && space.record_types.includes(r.record_type))
                   open({ kind: 'record', doctype: r.record_type, id: r.record_id, title: r.title });
                 setSelected(selected === r.id ? '' : r.id);

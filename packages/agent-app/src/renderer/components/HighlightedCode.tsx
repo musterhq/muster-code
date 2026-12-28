@@ -34,7 +34,9 @@ function getWorker(): Worker {
   if (worker) return worker;
   // This module is bundled into renderer/main.js, so the worker entry is a
   // sibling of that output (esbuild does not preserve this source directory).
-  worker = new Worker(new URL('./syntax-highlight-worker.js', import.meta.url), {type: 'module', name: 'muster-code-highlighter'});
+  // The managed entry is an IIFE in the adjacent enterprise directory.
+  const base = import.meta.url ?? new URL('../renderer/', document.baseURI);
+  worker = new Worker(new URL('./syntax-highlight-worker.js', base), {type: 'module', name: 'muster-code-highlighter'});
   worker.onmessage = (event: MessageEvent<{id: number; rows: Token[][] | null} | BlocksResponse>) => {
     const data = event.data;
     if ('rows' in data) {

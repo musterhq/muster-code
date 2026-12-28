@@ -82,7 +82,8 @@ const installCountUrl = process.env.MUSTER_INSTALL_COUNT_URL || '';
 if (installCountUrl && new URL(installCountUrl).protocol !== 'https:') throw new Error('MUSTER_INSTALL_COUNT_URL must use HTTPS');
 const builds = [
   { ...common, entryPoints: [src('enterprise','preload.ts')], outfile: dist('enterprise','preload.cjs'), platform:'node', format:'cjs', target:'node22', external:['electron'] },
-  { ...common, entryPoints: [src('enterprise','entry.tsx')], outfile: dist('enterprise','entry.js'), platform:'browser', format:'iife', target:'es2022' },
+  // The classic work entry loads the shared highlighter relative to entry.html.
+  { ...common, define:{...common.define,'import.meta.url':'undefined'}, entryPoints: [src('enterprise','entry.tsx')], outfile: dist('enterprise','entry.js'), platform:'browser', format:'iife', target:'es2022' },
   {
     ...common,
     stdin: {contents: `export {LocalDockerSandbox} from ${JSON.stringify(sandboxEntry)}; export {resolveScopedRuntime,ensureRuntime} from ${JSON.stringify(scopeEntry)};`, resolveDir:root, sourcefile:'scoped-computer-entry.ts', loader:'ts'},

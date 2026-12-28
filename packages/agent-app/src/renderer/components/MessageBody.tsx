@@ -1,10 +1,10 @@
 import {copyText} from '../clipboard';
 import { remarkFileLinks } from '../markdown-file-links';
 import { advanceFade, createFadeState, rehypeStreamFade, type FadeState } from '../markdown-fade';
-import { Check, Code, Copy, Quote, WrapText, X } from 'lucide-react';
+import { Quote } from 'lucide-react';
 import {addComposerContext} from '../composerContext';
 import React, { useEffect, useRef, useState } from 'react';
-import ReactMarkdown, { type Components } from 'react-markdown';
+import { type Components } from 'react-markdown';
 import type { PluggableList } from 'unified';
 import {ResourceLink, type ResourceContext} from './ResourceLink';
 import {ChatImage} from './ChatImage';
@@ -12,14 +12,8 @@ import {invoke} from '../bridge';
 import {GalleryCoverage} from './ImageGallery';
 import {activeChat} from '../store';
 import {MarkdownTable} from './MarkdownTable';
-import remarkGfm from 'remark-gfm';
-import { remarkLeadingLabels } from '../markdown-labels';
-import { createIncrementalMarkdownPlugin } from '../markdown-incremental';
 import {markdownHeadingId} from './markdownAnchors';
-import {HighlightedCode} from './HighlightedCode';
 import {inferMarkdownCodeLanguages} from './codeLanguage';
-import {remarkProseBreaks} from '../markdown-breaks';
-import {remarkRichFences} from '../markdown-rich-fences';
 import {richKindOfFence} from '../../shared/rich-fence';
 import {RichFence, RichPreload} from './RichFence';
 import {coordinatorBlockIndex} from '../../shared/domains/projects-protocol';
@@ -29,88 +23,11 @@ import {fenceIsClosed} from '../../shared/rich-fence';
 import {MarkdownMath} from './MarkdownMath';
 import {markdownClipboardPayload, serializeCodeBlockToMarkdown} from '../markdown-clipboard';
 import {useStoreSelector} from '../useStore';
+import {codeText, MarkdownCodeBlock, MarkdownCopyButton, MessageBodyCore} from './MessageBodyCore';
+export {languageLabel, safeUrl} from './MessageBodyCore';
 
-import './message-body.css';
-
-const HAS_PROTOCOL = /^[a-z][a-z0-9+.-]*:/i;
-const SAFE_PROTOCOL = /^(https?|mailto):/i;
-
-/** Allow http(s)/mailto and relative refs; drop javascript:, data:, etc. */
-export function safeUrl(url: string): string | null {
-  const value = url.trim();
-  if (/[\u0000-\u001f\u007f]/.test(value)) return null;
-  if (HAS_PROTOCOL.test(value) && !/^[^:]+:\d+(?::\d+)?$/.test(value)) return SAFE_PROTOCOL.test(value) ? value : null;
-  return value;
-}
-
-type CopyState = 'idle' | 'copied' | 'error';
-
-export function CopyButton({
-  getText,
-  label,
-}: {
-  getText: () => string;
-  label: string;
-}): React.ReactElement {
-  const [state, setState] = useState<CopyState>('idle');
-  const timer = useRef<number | null>(null);
-  useEffect(
-    () => () => {
-      if (timer.current) clearTimeout(timer.current);
-    },
-    [],
-  );
-
-  const onClick = () => {
-    copyText(getText()).then(
-      () => setState('copied'),
-      () => setState('error'),
-    );
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => {
-      timer.current = null;
-      setState('idle');
-    }, 1500);
-  };
-
-  return (
-    <button
-      type="button"
-      className="md-copy"
-      data-state={state}
-      aria-label={state === 'error' ? `${label} failed` : state === 'copied' ? `${label} copied` : label}
-      title={label}
-      onClick={onClick}
-    >
-      {state === 'copied' ? <Check size={13} /> : state === 'error' ? <X size={13} /> : <Copy size={13} />}
-    </button>
-  );
-}
-
-/** Flatten a fenced code block's children to the literal source text. */
-function codeText(children: React.ReactNode): string {
-  if (typeof children === 'string') return children;
-  if (Array.isArray(children)) return children.map(codeText).join('');
-  if (React.isValidElement<{ children?: React.ReactNode }>(children)) {
-    return codeText(children.props.children);
-  }
-  return '';
-}
-
-const LANGUAGE_NAMES: Record<string, string> = {
-  text: 'Plain text', txt: 'Plain text', plaintext: 'Plain text', plain: 'Plain text',
-  ts: 'TypeScript', typescript: 'TypeScript', tsx: 'TSX', js: 'JavaScript', javascript: 'JavaScript', jsx: 'JSX', mjs: 'JavaScript', cjs: 'JavaScript',
-  sh: 'Shell', shell: 'Shell', bash: 'Bash', zsh: 'Zsh', console: 'Terminal', shellsession: 'Terminal', ps1: 'PowerShell', powershell: 'PowerShell',
-  py: 'Python', python: 'Python', rb: 'Ruby', ruby: 'Ruby', go: 'Go', rs: 'Rust', rust: 'Rust', java: 'Java', kt: 'Kotlin', kotlin: 'Kotlin', swift: 'Swift',
-  c: 'C', h: 'C', cpp: 'C++', 'c++': 'C++', cs: 'C#', csharp: 'C#', php: 'PHP', sql: 'SQL', json: 'JSON', jsonc: 'JSON', yaml: 'YAML', yml: 'YAML', toml: 'TOML',
-  ini: 'INI', xml: 'XML', html: 'HTML', css: 'CSS', scss: 'SCSS', md: 'Markdown', markdown: 'Markdown', diff: 'Diff', patch: 'Diff', dockerfile: 'Dockerfile',
-  graphql: 'GraphQL', proto: 'Protocol Buffers', lua: 'Lua', r: 'R', scala: 'Scala', dart: 'Dart', elixir: 'Elixir', ex: 'Elixir', vue: 'Vue', svelte: 'Svelte', make: 'Makefile', makefile: 'Makefile',
-};
-/** The fence's language as people say it ("Plain text", "TypeScript"), not its short tag. */
-export function languageLabel(lang?: string): string {
-  if (!lang) return 'Plain text';
-  const key = lang.toLowerCase();
-  return LANGUAGE_NAMES[key] ?? (lang.length <= 4 ? lang.toUpperCase() : lang[0]!.toUpperCase() + lang.slice(1));
+export function CopyButton(props: {getText: () => string; label: string}) {
+  return <MarkdownCopyButton {...props} copyText={copyText}/>;
 }
 
 /** #785: whether formulas are typeset (Settings › Chat), and the text the reply was parsed from, so a formula copies as it was written. */
@@ -140,7 +57,6 @@ const LeadPlan = React.lazy(() => import('./LeadPlan'));
 
 function Pre({ children, node }: { children?: React.ReactNode; node?: unknown }): React.ReactElement {
   const child = Array.isArray(children) ? children[0] : children;
-  const [wrap, setWrap] = useState(false);
   const reports = React.useContext(ReportsContext);
   const math = React.useContext(MathContext);
   const chatId = React.useContext(VisualChatContext);
@@ -163,17 +79,9 @@ function Pre({ children, node }: { children?: React.ReactNode; node?: unknown })
     // Copying across a drawn fence gives back the fence as written (markdown-clipboard.ts).
     if (rich && !open && (rich !== 'report' || reports)) return <div className="md-rich" data-markdown-rich="" data-markdown-copy={serializeCodeBlockToMarkdown(text, lang)}><RichFence kind={rich} source={text} {...(chatId ? {chatId} : {})}/></div>;
     const code = (
-      <div className="md-code" data-language={lang ?? 'text'}>
+      <MarkdownCodeBlock text={text} lang={lang} copyText={copyText}>
         {rich && open && (rich !== 'report' || reports) && <RichPreload kind={rich}/>}
-        <div className="md-code-head">
-          <span className="md-code-lang"><Code size={13} aria-hidden="true" />{languageLabel(lang)}</span>
-          <span className="md-code-actions">
-            <button type="button" className="md-copy md-code-wrap" aria-pressed={wrap} aria-label={wrap ? 'Stop wrapping lines' : 'Wrap long lines'} title={wrap ? 'Stop wrapping lines' : 'Wrap long lines'} onClick={() => setWrap(value => !value)}><WrapText size={13} aria-hidden="true" /></button>
-            <CopyButton getText={() => text} label="Copy code" />
-          </span>
-        </div>
-        <pre className={`md-code-body${wrap ? ' is-wrapped' : ''}`}><HighlightedCode source={text} language={lang ?? 'text'}/></pre>
-      </div>
+      </MarkdownCodeBlock>
     );
     const start = (node as Positioned | undefined)?.position?.start?.offset, written = authored(math.source, node);
     if (lang === 'muster-tasks' && chatId && itemId && start !== undefined && written?.includes('```muster-tasks')) {
@@ -209,12 +117,6 @@ function Heading({
 const components: Components = {
   pre: Pre,
   code: InlineCode,
-  // Right-to-left prose: each block takes its direction (and list-marker side) from its own first strong character.
-  p: ({node: _node, ...props}) => <p dir="auto" {...props}/>,
-  ul: ({node: _node, ...props}) => <ul dir="auto" {...props}/>,
-  ol: ({node: _node, ...props}) => <ol dir="auto" {...props}/>,
-  li: ({node: _node, ...props}) => <li dir="auto" {...props}/>,
-  blockquote: ({node: _node, ...props}) => <blockquote dir="auto" {...props}/>,
   table: ({node: _node, ...props}) => <MarkdownTable {...props}/>,
   a: ({ children, href, ...props }: any) => <ResourceLink href={href} auto={props['data-auto-file'] === 'true'}>{children}</ResourceLink>,
   h1: ({node, children, ...props}) => <Heading level={1} node={node} {...props}>{children}</Heading>,
@@ -294,13 +196,8 @@ function MessageBodyContent({ text, resourceContext, animate = false, linkFiles 
   // #785: maths is on unless Settings › Chat turns it off; text with no `$`, `\(`, `\[` or ```math skips the maths tokenizer.
   const mathOn = useStoreSelector(state => state.settings['chat.mathRendering'] !== false);
   const withMath = mathOn && mayContainMath(renderedText);
-  const remarkPlugins = React.useMemo(() => {
-    const plugins: PluggableList = [remarkGfm, createIncrementalMarkdownPlugin(), remarkRichFences];
-    if (withMath) plugins.unshift([remarkMath, REMARK_MATH_OPTIONS]);
-    if (linkFiles) plugins.push(remarkLeadingLabels, remarkFileLinks);
-    if (!asDocument) plugins.push(remarkProseBreaks);
-    return plugins;
-  }, [linkFiles, asDocument, withMath]);
+  const before = React.useMemo<PluggableList>(() => withMath ? [[remarkMath, REMARK_MATH_OPTIONS]] : [], [withMath]);
+  const after = React.useMemo<PluggableList>(() => linkFiles ? [remarkFileLinks] : [], [linkFiles]);
   const math = React.useMemo(() => ({on: withMath, source: renderedText}), [withMath, renderedText]);
   // Streaming fade (markdown-fade.ts): text that arrives after the first render fades in.
   const fade = useRef<FadeState | null>(null);
@@ -344,15 +241,8 @@ function MessageBodyContent({ text, resourceContext, animate = false, linkFiles 
     <MessageItemContext.Provider value={itemId}>
     <MathContext.Provider value={math}>
     <div className="md-body" ref={body} onCopy={onCopy}>
-      <ReactMarkdown
-        remarkPlugins={remarkPlugins}
-        rehypePlugins={rehypePlugins}
-        skipHtml
-        urlTransform={safeUrl}
-        components={renderers}
-      >
-        {renderedText}
-      </ReactMarkdown>
+      <MessageBodyCore text={renderedText} components={renderers} before={before} after={after}
+        leadingLabels={linkFiles} asDocument={asDocument} rehypePlugins={rehypePlugins}/>
       <SelectionQuote container={body} />
     </div>
     </MathContext.Provider>

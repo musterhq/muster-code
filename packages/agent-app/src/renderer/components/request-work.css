@@ -35,7 +35,7 @@
 .group-thread-panel:has(.request-work) {overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--border) transparent}
 .request-work-rows {min-width:0}
 .group-thread-panel:has(.request-work)::-webkit-scrollbar {width:5px}
-.group-thread-panel:has(.request-work)::-webkit-scrollbar-thumb {background:var(--border);border-radius:6px}
+.group-thread-panel:has(.request-work)::-webkit-scrollbar-thumb {background:var(--border);border-radius: var(--radius-6)}
 .request-work {container-type:inline-size}
 @container (max-width:370px) {
   .request-work-row {margin-inline-start:0}

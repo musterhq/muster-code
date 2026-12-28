@@ -1,5 +1,8 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
-import { Bell, Check, Lock, MessageSquare, Palette, Plug, Search, Settings2, UserRound, X } from 'lucide-react';
+import { ArrowLeft, Bell, Building2, Lock, MessageSquare, Palette, Plug, Search, Settings2, UserRound, X } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import '../renderer/components/preferences-screen.css';
+import './Appearance.css';
 import type { Home } from '../main/enterprise/session';
 import { defaults, preferenceKey, restore, sections, type Preferences, type SectionId } from './preferences';
 
@@ -42,46 +45,11 @@ export function usePreferences(home: Home) {
 
 type Props = {
   home: Home;
+  origin?: string;
   prefs: ReturnType<typeof usePreferences>;
   connections: boolean;
   openConnections: () => void;
 };
-
-function Choice<T extends string>(props: {
-  label: string;
-  hint?: string;
-  value: T;
-  options: [T, string][];
-  set: (v: T) => void;
-}) {
-  return (
-    <label className="setting">
-      <span>
-        {props.label}
-        {props.hint && <small>{props.hint}</small>}
-      </span>
-      <select value={props.value} onChange={(e) => props.set(e.target.value as T)}>
-        {props.options.map(([v, text]) => (
-          <option key={v} value={v}>
-            {text}
-          </option>
-        ))}
-      </select>
-    </label>
-  );
-}
-
-function Toggle(props: { label: string; hint?: string; checked: boolean; set: (v: boolean) => void }) {
-  return (
-    <label className="setting">
-      <span>
-        {props.label}
-        {props.hint && <small>{props.hint}</small>}
-      </span>
-      <input className="switch" type="checkbox" role="switch" checked={props.checked} onChange={(e) => props.set(e.target.checked)} />
-    </label>
-  );
-}
 
 const icons: Record<SectionId, React.ReactNode> = {
   appearance: <Palette aria-hidden />,
@@ -91,32 +59,18 @@ const icons: Record<SectionId, React.ReactNode> = {
   connections: <Plug aria-hidden />,
 };
 
-function ThemeTiles(props: { value: Preferences['theme']; set: (v: Preferences['theme']) => void }) {
-  const options: [Preferences['theme'], string][] = [['system', 'System'], ['light', 'Light'], ['dark', 'Dark']];
-  return (
-    <fieldset className="setting theme-tiles">
-      <legend>Theme</legend>
-      <div>
-        {options.map(([v, text]) => (
-          <label key={v} className="theme-tile">
-            <input type="radio" name="theme" value={v} checked={props.value === v} onChange={() => props.set(v)} />
-            <span className="theme-preview" data-preview={v} aria-hidden>
-              <i />
-              <b />
-              <b />
-            </span>
-            <span className="theme-name">
-              {props.value === v && <Check aria-hidden />}
-              {text}
-            </span>
-          </label>
-        ))}
-      </div>
-    </fieldset>
-  );
+// A tenant's display name and site ID are not authenticated network addresses.
+function workHost(origin?: string) {
+  if (!origin) return;
+  try {
+    const url = new URL(origin);
+    if (url.protocol === 'https:' || (url.protocol === 'http:' && url.hostname === '127.0.0.1')) return url.host;
+  } catch {
+    // Older sessions may have no verified site address.
+  }
 }
 
-export function Appearance({ home, prefs, connections, openConnections }: Props) {
+export function Appearance({ home, origin, prefs, connections, openConnections }: Props) {
   const { value, change, temporary } = prefs;
   const dialog = useRef<HTMLDialogElement>(null);
   const field = useRef<HTMLInputElement>(null);
@@ -124,144 +78,192 @@ export function Appearance({ home, prefs, connections, openConnections }: Props)
   const [current, setCurrent] = useState<SectionId>('appearance');
   const visible = sections(query, connections);
   const shown = visible.some((s) => s.id === current) ? current : visible[0]?.id;
-  const scope = `Saved for ${home.user} at ${home.name} on this device only.`;
+  const host = workHost(origin);
+  const launcher = useRef<HTMLButtonElement>(null);
+  const [shell, setShell] = useState<Element | null>(null);
+  useLayoutEffect(() => setShell(launcher.current?.closest('.shell') ?? null), []);
+  function leave() {
+    dialog.current?.close();
+    launcher.current?.focus();
+  }
   const body: Record<SectionId, React.ReactNode> = {
     appearance: (
       <>
-        <ThemeTiles value={value.theme} set={(theme) => change({ theme })} />
-        <Choice
-          label="Text size"
-          value={value.textSize}
-          options={[['small', 'Small'], ['default', 'Default'], ['large', 'Large']]}
-          set={(textSize) => change({ textSize })}
-        />
-        <Choice
-          label="Spacing"
-          value={value.compact ? 'compact' : 'comfortable'}
-          options={[['comfortable', 'Comfortable'], ['compact', 'Compact']]}
-          set={(v) => change({ compact: v === 'compact' })}
-        />
-        <Toggle
-          label="Reduce motion"
-          hint="Turn off animations and transitions."
-          checked={value.reducedMotion}
-          set={(reducedMotion) => change({ reducedMotion })}
-        />
+        <Choice label="Theme" hint="System follows your computer’s appearance." name="theme" value={value.theme}
+          options={[['system', 'System'], ['dark', 'Dark'], ['light', 'Light']]} set={(theme) => change({theme})} />
+        <Choice label="Text size" hint="Adjust the size of text and controls." name="textSize" value={value.textSize}
+          options={[['small', 'Small'], ['default', 'Default'], ['large', 'Large']]} set={(textSize) => change({textSize})} />
+        <Choice label="Spacing" hint="Choose how much space appears between items." name="spacing"
+          value={value.compact ? 'compact' : 'comfortable'} options={[['comfortable', 'Comfortable'], ['compact', 'Compact']]}
+          set={(spacing) => change({compact: spacing === 'compact'})} />
+        <Toggle label="Reduce motion" hint="Turn off slide and fade animations." checked={value.reducedMotion}
+          set={(reducedMotion) => change({reducedMotion})} />
       </>
     ),
     chat: (
-      <Choice
-        label="Enter key"
-        hint={value.enter === 'send' ? 'Shift+Enter adds a new line.' : 'Cmd/Ctrl+Enter sends.'}
-        value={value.enter}
-        options={[['send', 'Enter sends'], ['newline', 'Enter adds a new line']]}
-        set={(enter) => change({ enter })}
-      />
+      <Choice label="Enter key" name="enter" hint={value.enter === 'send' ? 'Shift+Enter adds a new line.' : 'Cmd/Ctrl+Enter sends.'}
+        value={value.enter} options={[['send', 'Send'], ['newline', 'New line']]} set={(enter) => change({enter})} />
     ),
     notifications: (
-      <Toggle
-        label="Mute inbox banners"
-        hint="Hides the in-app update banner. Unread counts still show."
-        checked={value.muteBanners}
-        set={(muteBanners) => change({ muteBanners })}
-      />
+      <Toggle label="Mute inbox banners" hint="Hide the in-app update banner. Unread counts still show."
+        checked={value.muteBanners} set={(muteBanners) => change({muteBanners})} />
     ),
     account: (
       <>
-        <div className="setting">
-          <span>
-            {home.user}
-            <small>{home.name}</small>
-          </span>
-        </div>
-        <div className="setting locked" data-locked>
+        <Row title="Work account" hint={<><bdi>{home.user}</bdi><br/><bdi>{host ?? home.name}</bdi></>} />
+        <Row title="Access and permissions" locked hint={<>Managed by <bdi>{home.name}</bdi>. Ask your administrator to change them.</>}>
           <Lock aria-hidden />
-          <span>
-            Access and permissions
-            <small>Managed by {home.name}. Ask your administrator to change them.</small>
-          </span>
-        </div>
-        <div className="setting">
-          <span>
-            Reset settings
-            <small>Restore the defaults for this site on this device.</small>
-          </span>
-          <button onClick={() => change('reset')}>Reset</button>
-        </div>
+        </Row>
+        <Row title="Reset settings" hint="Restore the defaults for this site on this device.">
+          <button className="settings-button secondary" onClick={() => change('reset')}>Reset</button>
+        </Row>
       </>
     ),
     connections: (
-      <div className="setting">
-        <span>
-          My connections
-          <small>Connect or disconnect your personal accounts.</small>
-        </span>
-        <button
-          onClick={() => {
-            dialog.current?.close();
-            openConnections();
-          }}
-        >
-          Open
-        </button>
-      </div>
+      <Row title="My connections" hint="Connect or disconnect your personal accounts.">
+        <button className="settings-button secondary" onClick={() => { leave(); openConnections(); }}>Open</button>
+      </Row>
     ),
   };
+  const group = (id: SectionId) => id === 'account' || id === 'connections' ? 'Workspace' : 'Preferences';
+  const screen = (
+    <dialog className="settings work-settings" ref={dialog} aria-labelledby="settings-title"
+      onClose={() => setQuery('')}
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || event.nativeEvent.isComposing) return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (query) { setQuery(''); field.current?.focus(); }
+        else leave();
+      }}>
+      <div className="settings-sidebar">
+        <div className="settings-sidebar-inner">
+          <button type="button" className="settings-back settings-sidebar-back" onClick={leave}>
+            <ArrowLeft size={15} aria-hidden />Back to app
+          </button>
+          <nav className="settings-nav" aria-label="Settings sections">
+            <label className="settings-search">
+              <Search size={13} aria-hidden />
+              <input ref={field} type="search" placeholder="Search settings" aria-label="Search settings"
+                spellCheck={false} autoComplete="off" value={query} onChange={(e) => setQuery(e.target.value)} />
+              {query && <button type="button" className="icon-button" aria-label="Clear search"
+                onClick={() => { setQuery(''); field.current?.focus(); }}><X size={12} aria-hidden /></button>}
+            </label>
+            <div className="settings-nav-list">
+              {visible.map((section, index) => (
+                <React.Fragment key={section.id}>
+                  {(!index || group(visible[index-1]!.id) !== group(section.id)) &&
+                    <h2 className="settings-nav-group">{group(section.id)}</h2>}
+                  <button type="button" data-section={section.id} className="settings-nav-item"
+                    aria-current={section.id === shown ? 'page' : undefined} tabIndex={section.id === shown ? 0 : -1}
+                    onKeyDown={(event) => {
+                      const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
+                      if (!step) return;
+                      event.preventDefault();
+                      const next = visible[(index + step + visible.length) % visible.length]!;
+                      setCurrent(next.id);
+                      dialog.current?.querySelector<HTMLButtonElement>(`[data-section="${next.id}"]`)?.focus();
+                    }}
+                    onClick={() => setCurrent(section.id)}>
+                    {icons[section.id]}<span>{section.title}</span>
+                  </button>
+                </React.Fragment>
+              ))}
+            </div>
+          </nav>
+          <div className="settings-identity">
+            <strong><Building2 aria-hidden /> Work account</strong>
+            <bdi>{home.user}</bdi>
+            <bdi dir={host ? 'ltr' : 'auto'}>{host ?? home.name}</bdi>
+          </div>
+        </div>
+      </div>
+      <section className="settings-screen" aria-label="App settings">
+        <header className="settings-topbar">
+          <span id="settings-title">Settings</span>
+          {shown && <select className="prefs-jump" aria-label="Settings section" value={shown}
+            onChange={(event) => { setQuery(''); setCurrent(event.target.value as SectionId); }}>
+            {visible.map(section => <option key={section.id} value={section.id}>{section.title}</option>)}
+          </select>}
+          <button className="settings-close" aria-label="Done" title="Done" onClick={leave}><X aria-hidden /></button>
+        </header>
+        <div className="settings-shell">
+          <div className="settings-pane">
+            <div className="settings-scroll" key={shown}>
+              <div className="settings-content">
+                {shown ? <>
+                  <div className="settings-title">
+                    <div><h1>{visible.find(section => section.id === shown)!.title}</h1><p>{descriptions[shown]}</p></div>
+                  </div>
+                  <div className="preference-group">{body[shown]}</div>
+                </> : <p role="status">No settings match “{query}”.</p>}
+                {temporary && <p role="alert">Your changes will only last until you sign out.</p>}
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </dialog>
+  );
   return (
     <>
-      <button
-        className="preferences"
-        title={home.user}
-        aria-label="Settings"
-        onClick={() => {
-          dialog.current?.showModal();
-          field.current?.focus();
-        }}
-      >
+      <button className="preferences" ref={launcher} title={home.user} aria-label="Settings" onClick={() => {
+        const view = dialog.current;
+        if (view?.show) view.show();
+        else view?.setAttribute('open', '');
+        field.current?.focus();
+      }}>
         <Settings2 aria-hidden />
         <span>Settings</span>
       </button>
-      <dialog className="appearance settings" ref={dialog} aria-labelledby="settings-title" onClose={() => setQuery('')}>
-        <header>
-          <h2 id="settings-title">Settings</h2>
-          <button className="settings-close" aria-label="Done" title="Done" onClick={() => dialog.current?.close()}>
-            <X aria-hidden />
-          </button>
-        </header>
-        <div className="settings-layout">
-          <nav aria-label="Settings sections">
-            <label className="settings-search">
-              <Search aria-hidden />
-              <input
-                ref={field}
-                type="search"
-                placeholder="Search settings"
-                aria-label="Search settings"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-              />
-            </label>
-            {visible.map((s) => (
-              <button key={s.id} aria-current={s.id === shown ? 'page' : undefined} onClick={() => setCurrent(s.id)}>
-                {icons[s.id]}
-                <span>{s.title}</span>
-              </button>
-            ))}
-          </nav>
-          <section aria-labelledby="settings-section">
-            {shown ? (
-              <>
-                <h3 id="settings-section">{visible.find((s) => s.id === shown)!.title}</h3>
-                <p>{scope}</p>
-                {body[shown]}
-              </>
-            ) : (
-              <p role="status">No settings match “{query}”.</p>
-            )}
-            {temporary && <p role="alert">Your changes will only last until you sign out.</p>}
-          </section>
-        </div>
-      </dialog>
+      {shell ? createPortal(screen, shell) : screen}
     </>
+  );
+}
+
+const descriptions: Record<SectionId, string> = {
+  appearance: 'Theme, text size, spacing and motion on this device.',
+  chat: 'Choose how you send messages.',
+  notifications: 'Choose how you hear about inbox updates.',
+  account: 'Your work account and settings on this device.',
+  connections: 'Manage the accounts you use for work.',
+};
+
+function Row({title, hint, children, locked}: {
+  title: string; hint: React.ReactNode; children?: React.ReactNode; locked?: boolean;
+}) {
+  return (
+    <div className="preference-row" data-locked={locked}>
+      <div className="preference-copy"><strong>{title}</strong><span>{hint}</span></div>
+      {children && <div className="preference-control">{children}</div>}
+    </div>
+  );
+}
+
+function Choice<T extends string>({label, hint, name, value, options, set}: {
+  label: string; hint: string; name: string; value: T; options: [T, string][]; set: (v: T) => void;
+}) {
+  return (
+    <Row title={label} hint={hint}>
+      <div className="preference-segmented" role="radiogroup" aria-label={label}>
+        {options.map(([v, title]) => (
+          <label key={v}>
+            <input type="radio" name={name} value={v} checked={value === v} onChange={() => set(v)} />
+            <span>{title}</span>
+          </label>
+        ))}
+      </div>
+    </Row>
+  );
+}
+
+function Toggle({label, hint, checked, set}: {
+  label: string; hint: string; checked: boolean; set: (v: boolean) => void;
+}) {
+  return (
+    <Row title={label} hint={hint}>
+      <input className="switch" type="checkbox" role="switch" aria-label={label} checked={checked}
+        onChange={(event) => set(event.target.checked)} />
+    </Row>
   );
 }

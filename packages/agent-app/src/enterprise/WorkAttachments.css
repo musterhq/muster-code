@@ -1,0 +1,26 @@
+.work-attachments {
+  --text: var(--fg);
+  --text-dim: var(--dim);
+  --text-faint: var(--dim);
+  --shadow-ink: black;
+  --radius-10: 10px;
+  --fs-12: 12px;
+  --fs-11: 11px;
+  --hue-l: 42%;
+  width: 100%;
+  min-width: 0;
+}
+html[data-theme='dark'] .work-attachments { --hue-l: 68%; }
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme='light']) .work-attachments { --hue-l: 68%; }
+}
+.work-attachments .attachment-chip { min-width: 0; max-width: 100%; }
+.work-attachments .attachment-file { min-width: 0; width: 100%; }
+.work-attachments .attachment-thumb { flex: none; width: 44px; min-width: 44px; height: 44px; border-radius: 6px; }
+.work-attachments .attachment-meta small { display: block; margin: 0; text-align: left; font-size: var(--fs-11); }
+.work-attachments .attachment-remove { padding: 0; }
+.work-attachments .attachment-remove svg.lucide { width: 12px; height: 12px; }
+.work-attachments p { color: var(--dim); font-size: 12px; margin: 8px 14px 0; }
+@media (hover: none) {
+  .work-attachments .attachment-remove { opacity: 1; width: 24px; height: 24px; }
+}

@@ -156,7 +156,7 @@ async function main(): Promise<void> {
   // alive across that handoff even if the runtime needs time to start.
   const handoff = () => {};
   app.on('window-all-closed', handoff);
-  const {openEntry,finishPersonalHandoff}=await import('./enterprise/entry.ts');
+  const {openEntry,finishPersonalHandoff,newOrganisationChat}=await import('./enterprise/entry.ts');
   nativeTheme.themeSource = 'system';
   if(!await openEntry(userData)){app.quit();return;}
   nativeTheme.themeSource = 'dark';
@@ -1083,6 +1083,7 @@ async function main(): Promise<void> {
   // Menu intents go to the renderer, which owns selection and panes. A hidden
   // window (closed on macOS) comes back first so the action is visible.
   const sendMenuAction = (action: MenuAction): void => {
+    if ((action === 'new-chat' || action === 'search-chats') && newOrganisationChat(action === 'search-chats')) return;
     if (!window || window.isDestroyed() || shutdownStarted) return;
     if (!window.isVisible()) { if (action === 'close-tab') return; if (window.isMinimized()) window.restore(); window.show(); }
     window.focus();

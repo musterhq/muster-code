@@ -1,5 +1,5 @@
 import { nativeRequest, nativeResponse } from './native-flow.ts';
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 
 export const redirect = 'http://127.0.0.1:41879/muster/callback';
@@ -59,7 +59,27 @@ export type Space = {
   model: string;
 };
 export type Home = { version?: string; site_id: string; user: string; name: string; workspaces: Space[] };
-export type Result = { revoked?: boolean; site_id: string; rows: Record<string, string>[] };
+type DailyBudget = { used: number; limit: number; day: string };
+function readBudget(raw: unknown): DailyBudget | undefined {
+  if (!raw || typeof raw !== 'object') return;
+  const {used, limit, day} = raw as DailyBudget;
+  if (!Number.isSafeInteger(used) || used < 0 || !Number.isSafeInteger(limit) || limit <= 0 ||
+      typeof day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return;
+  return {used, limit, day};
+}
+export class ManagedChatError extends Error {}
+export type DeviceTool = {action: 'computer'|'search'|'read_page'|'open_url'; target:string; task:string};
+function toolResult(value:unknown,mode:string):DeviceTool|undefined {
+  if (!value || typeof value!=='object')return;
+  const {action,target,task}=value as DeviceTool;
+  if (typeof target!=='string'||target.length>2048||typeof task!=='string'||task.length>500||/[\x00-\x1f\x7f]/.test(target+task))return;
+  if (mode==='computer' && action==='computer' && target.trim() && target.length<=100 && task.trim())return {action,target,task};
+  if (mode==='browser' && ((action==='read_page'&&!target)||(action==='search'&&target.trim()&&target.length<=300)))return {action,target,task};
+  if (mode==='browser'&&action==='open_url') {
+    try{const u=new URL(target);if(u.protocol==='https:'&&!u.username&&!u.password)return {action,target:u.href,task};}catch{return;}
+  }
+}
+export type Result = { device_tool?: DeviceTool; computer_use?: boolean; public_web?: boolean; personal_skills?: boolean; personal_plugins?: boolean; budget?: DailyBudget; revoked?: boolean; site_id: string; rows: Record<string, string>[] };
 export type Operation =
   | 'listDrafts'
   | 'draftHistory'
@@ -89,6 +109,9 @@ export type Operation =
   | 'project_run'
   | 'project_room'
   | 'project_direct'
+  | 'implementationTasks'
+  | 'skills'
+  | 'flow_catalog'
   | 'flow_pending'
   | 'flow_decide'
   | 'lessons'
@@ -118,6 +141,12 @@ function string(v: unknown, max = 256) {
   return v;
 }
 export function reviewScope(method: string, raw: unknown, row: Record<string, string>) {
+  if (method === 'inbox' || method === 'mark') {
+    const id = record(raw).conversation;
+    return row.source === 'Agent' && !row.record_id && typeof id === 'string' &&
+      /^(?:legacy|[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12})$/.test(id)
+      ? { ...row, conversation: id } : row;
+  }
   if (method !== 'messages') return row;
   const value = record(raw).review_workspace;
   const scoped =
@@ -444,8 +473,33 @@ export class ManagedSession {
     if (notify) return {};
     if (res.id !== id || res.error) throw invalid();
     const result = record(res.result);
-    if (result.isError) throw invalid();
+    if (result.isError) {
+      // Only a fixed local explanation can cross IPC. Never display provider traces or ERP records.
+      if (method === 'tools/call' && (params as {arguments?: {method?: string}}).arguments?.method === 'muster_enterprise.api.post') {
+        const message = JSON.stringify(result.content ?? '').slice(0, 20000);
+        if (message.includes('remaining daily model budget'))
+          throw new ManagedChatError('This request exceeds your remaining daily model budget.');
+        if (message.includes('model could not answer'))
+          throw new ManagedChatError('The assigned model could not answer.');
+      }
+      throw invalid();
+    }
     return result;
+  }
+
+  async planComputer(workspace:string,prompt:string,screen:string,requestId:string,conversation:string) {
+    const a=this.auth;
+    if(!a)throw invalid();
+    const res=record(await this.send(a.origin+api+'computer_step',{
+      method:'POST',headers:{Authorization:'Bearer '+a.token,'Content-Type':'application/json'},
+      body:JSON.stringify({workspace:string(workspace,140),prompt:string(prompt,600),screen:string(screen,3000),request_id:string(requestId,36),conversation:string(conversation,36)})
+    }));
+    const result=record(res.message);
+    const action=string(result.action,16),summary=string(result.summary,300);
+    if(a!==this.auth||result.site_id!==a.id||!['click','set_value','done'].includes(action))throw invalid();
+    const element=action==='done'?undefined:result.element;
+    if(action!=='done'&&(typeof element!=='number'||!Number.isSafeInteger(element)||element<1))throw invalid();
+    return {action,summary,element:element as number|undefined,value:action==='set_value'?string(result.value,500):undefined};
   }
 
   async nativeFlow(args: Record<string,string>) {
@@ -513,6 +567,9 @@ export class ManagedSession {
         'project_run',
         'project_room',
         'project_direct',
+        'skills',
+        'flow_catalog',
+        'implementationTasks',
         'flow_pending',
         'flow_decide',
         'orders',
@@ -611,6 +668,11 @@ export class ManagedSession {
     if (method === 'post') fields.body = string(args.body, 4000);
     if (method === 'post' && args.visibility === 'Agent') {
       if (args.files) fields.files = string(args.files, 7100000);
+      if (args.device_tools) {
+        if (!['computer','browser'].includes(args.device_tools) || !args.conversation || args.files || args.record ||
+            (args.device_tools==='computer' && args.access_mode!=='full')) throw invalid();
+        fields.device_tools=args.device_tools;
+      }
       if (args.access_mode) fields.access_mode = string(args.access_mode, 16);
       if (args.record_type) fields.record_type = string(args.record_type, 100);
       if (args.record) fields.record = string(args.record, 140);
@@ -701,6 +763,34 @@ export class ManagedSession {
       if (!['Approve', 'Reject', 'Withdraw'].includes(args.decision)) throw invalid();
       fields.decision = args.decision;
     }
+    // The renderer never supplies a function name, project, or arguments for this read.
+    if (method === 'implementationTasks') {
+      const catalog = await this.call('flow_catalog', {workspace: fields.workspace});
+      const tool = 'hybrowlabs_implementation__get_tasks';
+      if (this.auth !== a || !catalog.rows.some(r => r.name === tool && r.confirmation === 'no')) throw invalid();
+      const request_id = randomUUID();
+      const input = {workspace:fields.workspace,tool,arguments:{},request_id};
+      const result = a.mcp
+        ? record((await this.rpc(a,'tools/call',{name:'call_method',arguments:{method:'muster_enterprise.api.flow_invoke',args:input}})).structuredContent).result
+        : record(await this.send(a.origin+api+'flow_invoke',{method:'POST',headers:{Authorization:'Bearer '+a.token,'Content-Type':'application/json'},body:JSON.stringify(input)})).message;
+      const envelope = record(result);
+      if (this.auth !== a || envelope.site_id !== a.id || envelope.status !== 'success' || envelope.request_id !== request_id) throw invalid();
+      const page = record(envelope.result);
+      if (!Array.isArray(page.tasks) || page.tasks.length > 2000) throw invalid();
+      const field = (v: unknown) => typeof v === 'string' ? v.slice(0,500) : '';
+      const milestones = new Map<string,string>();
+      if (Array.isArray(page.milestones)) for (const raw of page.milestones) {
+        const m = record(raw);
+        if (m.name && m.title) milestones.set(field(m.name),field(m.title));
+      }
+      const rows = page.tasks.map(raw => {
+        const t = record(raw);
+        return {id:string(t.name,140),title:field(t.title),status:field(t.status),owner:field(t.assigned_to),
+          kind:field(t.kind),requirement:field(t.requirement),milestone:milestones.get(field(t.milestone)) || field(t.milestone),
+          start:field(t.start_date),due:field(t.due_date),overdue:t.is_overdue === true || t.is_overdue === 1 ? '1' : '0'};
+      });
+      return {site_id:a.id,rows};
+    }
     const data = a.mcp && method !== 'flow_pending' && method !== 'flow_decide'
       ? record(
           (
@@ -741,7 +831,7 @@ export class ManagedSession {
             github: w.github === true,
             autodesk: w.autodesk === true,
             annotations: w.annotations === true && w.documents === true,
-            agent_avatar: string(w.agent_avatar || 'spark'),
+            agent_avatar: string(w.agent_avatar || 'robot'),
             agent_description: w.agent_description ? string(w.agent_description) : '',
             inbox: w.inbox === true,
             drafts: w.drafts === true,
@@ -802,6 +892,25 @@ export class ManagedSession {
       )
         throw invalid();
       return { site_id: a.id, rows: [{ url: endpoint.href }] };
+    }
+    if (method === 'skills') {
+      if (!Array.isArray(v.rows) || v.rows.length > 100) throw invalid();
+      const rows = v.rows.map(value => {
+        const item = record(value);
+        return {id:string(item.id,140),name:string(item.name,140),description:label(item.description,500),
+          instructions:string(item.instructions,3000)};
+      });
+      return {site_id:a.id,rows,computer_use:v.computer_use===true,public_web:v.public_web===true,personal_skills:v.personal_skills===true,personal_plugins:v.personal_plugins===true};
+    }
+    if (method === 'flow_catalog') {
+      if (!Array.isArray(v.tools) || v.tools.length > 512) throw invalid();
+      const rows = v.tools.map(raw=>{
+        const t = record(raw);
+        const name = string(t.name,64);
+        if (!/^[a-z][a-z0-9_]{0,63}$/.test(name) || typeof t.requires_confirmation !== 'boolean') throw invalid();
+        return {name,description:label(t.description,500),confirmation:t.requires_confirmation?'yes':'no'};
+      });
+      return {site_id:a.id,rows};
     }
     if (!Array.isArray(v.rows)) throw invalid();
     if (method === 'project_run') return { site_id: a.id, rows: projectRunRows(v.rows, fields.task) };
@@ -936,8 +1045,12 @@ export class ManagedSession {
                                               'record_type',
                                               'record_id',
                                             ];
+    const budget = (method === 'messages' || method === 'post') && fields.visibility === 'Agent'
+      ? readBudget(v.budget) : undefined;
     return {
       site_id: a.id,
+      ...(method==='post' && fields.device_tools ? {device_tool:toolResult(v.device_tool,fields.device_tools)} : {}),
+      ...(budget ? {budget} : {}),
       rows: v.rows.map((row) =>
         reviewScope(method, row, Object.fromEntries(
           keys.map((k) => [

@@ -1,0 +1,16 @@
+.work-computer { min-height: 0; min-width: 0; display: flex; flex-direction: column; border-left: 1px solid var(--line); background: var(--bg); font-size: 14px; }
+.work-computer > header { padding: 8px 14px; border-bottom: 1px solid var(--hairline); }
+.work-computer > header button,.work-computer .work-app svg:last-child { margin-left: auto; }
+.work-computer-body { min-height: 0; padding: 20px; overflow: auto; overflow-wrap: anywhere; }
+.work-computer-body :is(h2,h3) { font-size: 15px; margin: 10px 0; font-weight: 550; }
+.work-computer-body p { font: inherit; color: var(--dim); margin: 8px 0 16px; }
+.work-computer-body .work-app { justify-content: flex-start; width: 100%; text-align: left; }
+.work-computer-body pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 34vh; overflow: auto; font-size: 12px; padding: 12px; background: var(--soft); border-radius: 10px; }
+.work-computer-body textarea { display: block; margin-top: 8px; width:100%; border-radius: 10px; border: 1px solid var(--line); padding: 10px; resize: vertical; }
+.work-computer-body .primary { margin: 12px 0; padding: 9px; }
+.thread .work-computer { width: min(100%, 600px); border: 1px solid var(--line); border-radius: 14px; overflow: visible; flex: none; background: var(--bg-raised); }
+.thread .work-computer > header { min-height: 38px; display:flex; align-items:center; padding: 4px 12px; }
+.thread .work-computer-body { padding: 0 14px 10px; }
+.thread .work-computer-body pre { max-height: 180px; }
+.work-tool-chip { margin: 10px 12px 0; padding: 4px 9px; background: var(--bg-active); font-size: 13px; }
+.work-tool-chip svg.lucide { width: 15px; height: 15px; }

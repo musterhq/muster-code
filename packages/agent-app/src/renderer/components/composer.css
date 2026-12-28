@@ -1,3 +1,4 @@
+@import './composer-popover.css';
 /* Composer: Codex-parity card, toolbar, popovers and inline chips (COMPOSER-SPEC A–C). */
 :root {
   --composer-bg: color-mix(in srgb, var(--text) 9%, var(--bg));
@@ -177,38 +178,6 @@ div.composer .composer-send:not(:disabled):hover,div.composer .composer-stop:not
 div.composer .composer-send:not(:disabled):active,div.composer .composer-stop:not(:disabled):active { transform: scale(.96); }
 .composer-spin { animation: attachment-spin 900ms linear infinite; }
 
-/* Popovers (A4) ---------------------------------------------------------- */
-.composer-popover {
-  position: absolute;
-  z-index: 8;
-  bottom: calc(100% + 7px);
-  max-height: min(320px, 50vh);
-  overflow: auto;
-  overscroll-behavior: contain;
-  padding: 4px 0 6px;
-  border: 1px solid color-mix(in srgb, var(--text) 6%, transparent);
-  border-radius: var(--radius-16);
-  background: var(--menu-bg);
-  box-shadow: 0 16px 40px -16px color-mix(in srgb, var(--shadow-ink) 80%, transparent);
-  animation: composer-menu-in 120ms ease-out both;
-}
-.composer-popover:focus { outline: none; }
-.composer-plus-popover { left: -1px; right: -1px; }
-.composer-caret-popover { left: 9px; width: min(380px, 100cqw); }
-.composer-caret-popover.is-slash { width: min(400px, 100cqw); }
-.composer-menu-section { padding: 10px 14px 4px; color: var(--text-faint); font-size: var(--fs-13); }
-.composer-row { display: flex; align-items: center; gap: 8px; width: calc(100% - 12px); height: 29px; margin: 0 6px; padding: 0 8px; border-radius: var(--radius-10); color: var(--text); font-size: var(--fs-14); text-align: left; white-space: nowrap; }
-.composer-row[aria-selected='true']:not(:disabled) { background: var(--menu-hover); }
-.composer-row:disabled { opacity: .4; cursor: default; }
-.composer-row-icon { display: inline-grid; flex: none; place-items: center; width: 16px; height: 16px; color: var(--text-dim); }
-/* Capped to 55% only when a description sits beside it (so the description keeps room); alone, a label
-   (e.g. a model name with no provider sub-label) can use the row's full width before it ellipsizes. */
-.composer-row-label { flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
-.composer-row-label:has(+ .composer-row-description) { max-width: 55%; }
-.composer-row-label.is-mono { font: var(--fs-13) var(--mono); }
-.composer-row-description { flex: 1; min-width: 0; margin-left: 2px; overflow: hidden; color: var(--text-faint); font-size: var(--fs-13); text-overflow: ellipsis; }
-.composer-row-badge { flex: none; height: 16px; margin-left: auto; padding: 0 5px; border-radius: var(--radius-6); background: var(--bg-hover); color: var(--text-faint); font-size: var(--fs-11); line-height: 16px; }
-.composer-row[aria-checked='true'] .composer-row-icon { color: var(--violet); }
 .composer-command-tile { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: var(--radius-6); background: hsl(var(--h, 0) 55% 62% / 16%); color: hsl(var(--h, 0) 55% var(--hue-l)); }
 .composer-command-tile.is-access { background: color-mix(in srgb, var(--access-full) 16%, transparent); color: var(--access-full); }
 .composer-command-tile.is-stop { background: color-mix(in srgb, var(--danger) 16%, transparent); color: var(--danger); }
@@ -437,5 +406,5 @@ div.composer .composer-error { padding: 0 16px 10px; color: var(--danger); font-
 
 .steer-notice { display:flex; align-items:center; flex-wrap:wrap; gap:6px 12px; padding:0 14px 10px; font-size:var(--fs-12); color:var(--text-dim); }
 .steer-notice span { min-width:0; flex:1 1 180px; overflow-wrap:anywhere; }
-.steer-notice button { display:inline-flex; align-items:center; gap:5px; min-height:28px; padding:4px 9px; color:var(--text); background:var(--menu-bg); border-radius:14px; }
+.steer-notice button { display:inline-flex; align-items:center; gap:5px; min-height:28px; padding:4px 9px; color:var(--text); background:var(--menu-bg); border-radius: var(--radius-full); }
 .steer-notice button:hover { background:var(--menu-hover); }

@@ -15,6 +15,31 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-15-11620B](15-settings-and-themes.md#mus-spec-15-11620b) | Stop only the matching request. | [`A stale pane cannot stop a new chat or apply a proposal twice`](../../../packages/agent-app/src/main/enterprise/work-control.test.ts) |
+| [MUS-SPEC-15-11620A](15-settings-and-themes.md#mus-spec-15-11620a) | The library uses a full screen, shows approval requirements and returns to the unsent draft. | [`Skills and plugins opens a searchable work library without losing a draft`](../../../packages/agent-app/src/enterprise/WorkLibrary.test.ts) |
+| [MUS-SPEC-15-1162Z](15-settings-and-themes.md#mus-spec-15-1162z) | No model request occurs before explicit review. Only a confirmed step on the chosen observation can run. Stop invalidates late responses. | [`Review an app observation and stop native work without applying a late action`](../../../packages/agent-app/src/enterprise/ComputerPane.test.ts) |
+| [MUS-SPEC-15-1162X](15-settings-and-themes.md#mus-spec-15-1162x) | Use desktop browser controls in the managed pane without leaving its workspace. | [`Navigate and search managed tabs with desktop browser controls`](../../../packages/agent-app/src/enterprise/Browser.test.ts) |
+| [MUS-SPEC-15-1162W](15-settings-and-themes.md#mus-spec-15-1162w) | Search only the explicit phrase. Refuse unapproved hosts, schemes, and credentials without sending them to a search engine. | [`Public searches require an approved search host and keep unlisted destinations blocked`](../../../packages/agent-app/src/main/enterprise/browser-actions.test.ts) |
+| [MUS-SPEC-15-1162V](15-settings-and-themes.md#mus-spec-15-1162v) | Use the personal composer list, preserve IME and Escape, and keep private messages out of the shared mention menu. | [`Work slash commands and mentions never publish a private draft to the team`](../../../packages/agent-app/src/enterprise/WorkShortcuts.test.ts) |
+| [MUS-SPEC-15-1162P](15-settings-and-themes.md#mus-spec-15-1162p) | Read only requested visible text or selections in the authorized workspace tab. | [`Find and ask about selected text only in the signed-in workspace browser`](../../../packages/agent-app/src/main/enterprise/browser-actions.test.ts) |
+| [MUS-SPEC-15-1162M](15-settings-and-themes.md#mus-spec-15-1162m) | Switch workspaces using the keyboard and pointer without clipping the menu or closing the drawer on Escape. | [`Switch only between assigned workspaces from the desktop and narrow sidebar`](../../../packages/agent-app/src/enterprise/WorkspacePicker.test.ts) |
+| [MUS-SPEC-15-1162R](15-settings-and-themes.md#mus-spec-15-1162r) | Display image thumbnails, names, sizes and file types in the work composer and preserve the draft after removal. | [`Preview and remove local work attachment tiles without uploading the draft`](../../../packages/agent-app/src/enterprise/WorkAttachments.test.ts) |
+| [MUS-SPEC-15-1162Q](15-settings-and-themes.md#mus-spec-15-1162q) | Only invoke the approved bound task reader, discard unrequested data and reject stale receipts. | [`Managed sessions limit implementation reads to the authorized workspace task reader`](../../../packages/agent-app/src/enterprise/FlowProject.test.ts) |
+| [MUS-SPEC-15-1162O](15-settings-and-themes.md#mus-spec-15-1162o) | Read assigned Implementor tasks by milestone and status without project writes or stale results. | [`An approved Implementor workspace opens a read-only task board and clears unavailable work`](../../../packages/agent-app/src/enterprise/FlowProject.test.ts) |
+| [MUS-SPEC-15-1162L](15-settings-and-themes.md#mus-spec-15-1162l) | Edit a sent message into a follow-up draft without changing history, overwriting a draft or sending automatically. | [`Edit a work message as a follow-up and leave the original intact`](../../../packages/agent-app/src/enterprise/WorkMessageActions.test.ts) |
+| [MUS-SPEC-15-1162K](15-settings-and-themes.md#mus-spec-15-1162k) | Only approved skill names and descriptions are shown. The editable draft is never sent automatically. An attached file stays private and the picker explains restrictions. | [`Use only approved workspace skills and keep attachments in the signed-in conversation`](../../../packages/agent-app/src/enterprise/Workspace.test.ts) |
+| [MUS-SPEC-15-1162I](15-settings-and-themes.md#mus-spec-15-1162i) | The requested thread opens without a new send. The header action and work shortcut open fresh private chats. | [`Open the exact agent reply from Inbox then start a new work chat with the sidebar closed`](../../../packages/agent-app/src/enterprise/Workspace.test.ts) |
+| [MUS-SPEC-15-1162F](15-settings-and-themes.md#mus-spec-15-1162f) | Expose only verified counters and a fixed explanation in the signed-in chat. | [`Managed chat passes only valid budget counters and safe model errors`](../../../packages/agent-app/tests/enterprise-budget.test.ts) |
+| [MUS-SPEC-15-1162C](15-settings-and-themes.md#mus-spec-15-1162c) | Explain the refusal and access ceiling without exposing server text. Warn before the daily allowance runs out. Keep the same request on retry and show the saved reply once. | [`A rejected chat keeps the draft through refresh and explains the workspace limit`](../../../packages/agent-app/src/enterprise/Workspace.test.ts) |
+| [MUS-SPEC-15-1162E](15-settings-and-themes.md#mus-spec-15-1162e) | Show the active account, distinguish managed groups from browser consent and recheck connection changes. | [`Work connections distinguish managed WhatsApp from browser consent`](../../../packages/agent-app/src/enterprise/Connections.test.ts) |
+| [MUS-SPEC-15-1162Y](15-settings-and-themes.md#mus-spec-15-1162y) | Authorize local computer use for one selected work app and conversation. | [`Managed computer use confirms one app read at Start and each input, and drops revoked or stale state`](../../../packages/agent-app/src/main/enterprise/work-computer.test.ts) |
+| [MUS-SPEC-15-1162U](15-settings-and-themes.md#mus-spec-15-1162u) | Read one approved local Markdown selection with no plugin execution. | [`Choose only one permitted skill or plugin Markdown file and refuse unsafe selections without exposing paths`](../../../packages/agent-app/src/main/enterprise/personal-skill.test.ts) |
+| [MUS-SPEC-15-1162N](15-settings-and-themes.md#mus-spec-15-1162n) | Inspect selected work attachments in a local right pane before sending. | [`Preview selected work files locally and remove them without sending or opening links`](../../../packages/agent-app/src/enterprise/LocalPreview.test.ts) |
+| [MUS-SPEC-15-1162J](15-settings-and-themes.md#mus-spec-15-1162j) | Find recent chats, titles and message excerpts within the current work account. | [`Search work chats by title and recent messages without crossing workspace or keyboard focus boundaries`](../../../packages/agent-app/src/enterprise/WorkSearch.test.ts) |
+| [MUS-SPEC-15-1162G](15-settings-and-themes.md#mus-spec-15-1162g) | Render work agent replies with the app’s Markdown, code and table controls. | [`Work replies render formatted text, tables and highlighted code without granting personal capabilities`](../../../packages/agent-app/src/enterprise/Reply.test.ts) |
+| [MUS-SPEC-15-1162D](15-settings-and-themes.md#mus-spec-15-1162d) | Use the full-height app settings view and return to the same draft. | [`Work settings replace the conversation with the app settings layout and restore it on Back`](../../../packages/agent-app/src/enterprise/Appearance.test.ts) |
+| [MUS-SPEC-15-1162B](15-settings-and-themes.md#mus-spec-15-1162b) | Show the verified site and identity, one focus outline, locked company controls and return focus on close. | [`Enterprise settings identify the work account and keep one search focus indicator`](../../../packages/agent-app/src/enterprise/Appearance.test.ts) |
+| [MUS-SPEC-15-1162A](15-settings-and-themes.md#mus-spec-15-1162a) | Open the granted agent first, display the account, keep notes clearly labeled and never transfer a note draft to chat. | [`Enterprise opens an authorized chat before notes and keeps note drafts private`](../../../packages/agent-app/src/enterprise/Workspace.test.ts) |
 | [MUS-SPEC-15-1085A](15-settings-and-themes.md#mus-spec-15-1085a) | Each section switch hides only its own section and header. | [`every section switch hides only its own section, with no blank gap, and the header actions stay`](../../../packages/agent-app/tests/sidebar-visibility-dom.tsx) |
 | [MUS-SPEC-15-1085B](15-settings-and-themes.md#mus-spec-15-1085b) | Hide all and Show all restore the exact sidebar. | [`Hide all and Show all work in one click, keep the current chat, order and expansion, and restore after restart`](../../../packages/agent-app/tests/sidebar-visibility-dom.tsx) |
 | [MUS-SPEC-15-1085C](15-settings-and-themes.md#mus-spec-15-1085c) | The popover is keyboard operable. | [`the popover is keyboard operable, closes on Escape with focus back, and closes on an outside click`](../../../packages/agent-app/tests/sidebar-visibility-dom.tsx) |
@@ -395,3 +420,278 @@ Boundaries:
 - Environment: linkedom with the real sidebar and a temporary chat store; no live app or accounts.
 - Known gaps: Screenshots in the review folder cover real layout and both themes.
 - Evidence: UNVERIFIED
+
+<a id="mus-spec-15-1162a"></a>
+#### MUS-SPEC-15-1162A: Enterprise opens an authorized chat before notes and keeps note drafts private
+
+- Precondition: A work account has a notes-only workspace before a second workspace with chat access.
+- Action: Sign in, write an unsent note, open a new chat and return to the original workspace.
+- Expected result: Open the granted agent first, display the account, keep notes clearly labeled and never transfer a note draft to chat.
+- Test: `packages/agent-app/src/enterprise/Workspace.test.ts::Enterprise opens an authorized chat before notes and keeps note drafts private`
+- Environment: Local desktop runtime or Chromium with synthetic fixtures.
+- Known gaps: No external account or provider.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 src/enterprise/*.test.ts src/main/enterprise/*.test.ts tests/enterprise*.test.ts tests/design-tokens.test.ts tests/test-coverage.test.ts (macOS, isolated profiles, synthetic records, working tree based on 8fa17b35); exit 0; 90 passed, 0 failed, 0 skipped; commit 8fa17b35d6d897125104a941b957e6db3aae647c
+
+<a id="mus-spec-15-1162b"></a>
+#### MUS-SPEC-15-1162B: Enterprise settings identify the work account and keep one search focus indicator
+
+- Precondition: A managed user is signed in at a verified work site.
+- Action: Open Settings, filter Account and clear the search with Escape.
+- Expected result: Show the verified site and identity, one focus outline, locked company controls and return focus on close.
+- Test: `packages/agent-app/src/enterprise/Appearance.test.ts::Enterprise settings identify the work account and keep one search focus indicator`
+- Environment: Local desktop runtime or Chromium with synthetic fixtures.
+- Known gaps: No external account or provider.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 src/enterprise/*.test.ts src/main/enterprise/*.test.ts tests/enterprise*.test.ts tests/design-tokens.test.ts tests/test-coverage.test.ts (macOS, isolated profiles, synthetic records, working tree based on 8fa17b35); exit 0; 90 passed, 0 failed, 0 skipped; commit 8fa17b35d6d897125104a941b957e6db3aae647c
+
+<a id="mus-spec-15-1162d"></a>
+#### MUS-SPEC-15-1162D: Work settings replace the conversation with the app settings layout and restore it on Back
+
+- Precondition: A managed user has a private draft on a desktop or narrow window.
+- Action: Open Settings, change the theme, choose Account through the sidebar or compact section selector and use Back to app.
+- Expected result: Settings fills the window without a modal backdrop or horizontal overflow. Account opens with managed access locked. Back restores the same draft and focuses the settings launcher.
+- Test: `packages/agent-app/src/enterprise/Appearance.test.ts::Work settings replace the conversation with the app settings layout and restore it on Back`
+- Environment: Bundled Enterprise entry in isolated headless Chromium, synthetic signed-in workspace, desktop and narrow viewport.
+- Known gaps: No live site or packaged desktop.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --test src/enterprise/Appearance.test.ts tests/enterprise-settings-1120.test.ts tests/enterprise-entry.test.ts (macOS 27.2.1, uncommitted working tree); exit 0; 34 passed, 0 failed, 0 skipped; commit eacfa492457777ad2446a21dbc3f0b65c3799979
+
+<a id="mus-spec-15-1162e"></a>
+#### MUS-SPEC-15-1162E: Work connections distinguish managed WhatsApp from browser consent
+
+- Precondition: A work account can search assigned WhatsApp groups and connect Gmail. One other permitted service has no status.
+- Action: Search recent group messages, start Gmail consent, check status before and after approval, then cancel and confirm a disconnect. Recheck a failed disconnect before retrying.
+- Expected result: The view identifies the workspace and work account. WhatsApp offers read-only search without personal authorization. Missing status does not grant access. Browser launch alone never counts as approval. Revocation requires confirmation. A failed disconnect can be retried after a status check and an unconfirmed provider removal stays visible.
+- Test: `packages/agent-app/src/enterprise/Connections.test.ts::Work connections distinguish managed WhatsApp from browser consent`
+- Environment: Isolated headless Chromium with a synthetic work account.
+- Known gaps: No external sign-in or provider token exchange.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --test src/enterprise/Connections.test.ts tests/enterprise-gchat-1227.test.ts tests/enterprise-entry.test.ts (macOS 27.2.1, uncommitted working tree); exit 0; 34 passed, 0 failed, 0 skipped; commit 8fa17b35d6d897125104a941b957e6db3aae647c
+
+<a id="mus-spec-15-1162c"></a>
+#### MUS-SPEC-15-1162C: A rejected chat keeps the draft through refresh and explains the workspace limit
+
+- Precondition: The first Agent turn is refused for budget and the user has approval-only access.
+- Action: Send hi, refresh, check unavailable modes, and retry when the limit changes.
+- Expected result: Explain the refusal and access ceiling without exposing server text. Warn before the daily allowance runs out. Keep the same request on retry and show the saved reply once.
+- Test: `packages/agent-app/src/enterprise/Workspace.test.ts::A rejected chat keeps the draft through refresh and explains the workspace limit`
+- Environment: Local desktop runtime or Chromium with synthetic fixtures.
+- Known gaps: No external account or provider.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 src/enterprise/*.test.ts src/main/enterprise/*.test.ts tests/enterprise*.test.ts tests/design-tokens.test.ts tests/test-coverage.test.ts (macOS, isolated profiles, synthetic records, working tree based on 8fa17b35); exit 0; 90 passed, 0 failed, 0 skipped; commit 8fa17b35d6d897125104a941b957e6db3aae647c
+
+<a id="mus-spec-15-1162f"></a>
+#### MUS-SPEC-15-1162F: Managed chat passes only valid budget counters and safe model errors
+
+- Precondition: A signed-in work account uses the MCP bridge.
+- Action: Read counters, inject invalid usage and return a budget error with private text.
+- Expected result: Expose only verified counters and a fixed explanation in the signed-in chat.
+- Test: `packages/agent-app/tests/enterprise-budget.test.ts::Managed chat passes only valid budget counters and safe model errors`
+- Environment: Local desktop runtime or Chromium with synthetic fixtures.
+- Known gaps: No external account or provider.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 src/enterprise/*.test.ts src/main/enterprise/*.test.ts tests/enterprise*.test.ts tests/design-tokens.test.ts tests/test-coverage.test.ts (macOS, isolated profiles, synthetic records, working tree based on 8fa17b35); exit 0; 90 passed, 0 failed, 0 skipped; commit 8fa17b35d6d897125104a941b957e6db3aae647c
+
+<a id="mus-spec-15-1162g"></a>
+#### MUS-SPEC-15-1162G: Work replies render formatted text, tables and highlighted code without granting personal capabilities
+
+- Precondition: A managed workspace has an agent reply with headings, a list, a table, source code, images and links. The user message also contains Markdown characters.
+- Action: Open the conversation, inspect the formatted agent response, toggle wrapping and open the table copy options.
+- Expected result: The agent reply uses the personal app’s prose, table and syntax-highlighted code presentation without nested bubbles. User text stays literal. Images and raw HTML remain inert. File links and sites outside the allowed workspace list never open. No personal bridge runs.
+- Test: `packages/agent-app/src/enterprise/Reply.test.ts::Work replies render formatted text, tables and highlighted code without granting personal capabilities`
+- Environment: Bundled desktop entry and syntax worker in isolated headless Chromium with a synthetic work account and the application’s content security policy.
+- Known gaps: No live enterprise site or packaged desktop.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --test src/enterprise/Reply.test.ts src/enterprise/Appearance.test.ts tests/enterprise-settings-1120.test.ts tests/enterprise-entry.test.ts (macOS 27.2.1, uncommitted working tree); exit 0; 35 passed, 0 failed, 0 skipped; commit eacfa492457777ad2446a21dbc3f0b65c3799979
+
+<a id="mus-spec-15-1162i"></a>
+#### MUS-SPEC-15-1162I: Open the exact agent reply from Inbox then start a new work chat with the sidebar closed
+
+- Precondition: A work account has two private conversations with matching titles and one agent notification.
+- Action: Open the notification, collapse the sidebar and start a fresh conversation.
+- Expected result: The requested thread opens without a new send. The header action and work shortcut open fresh private chats.
+- Test: `packages/agent-app/src/enterprise/Workspace.test.ts::Open the exact agent reply from Inbox then start a new work chat with the sidebar closed`
+- Environment: Local desktop runtime or Chromium with synthetic fixtures.
+- Known gaps: No external account or provider.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 src/enterprise/*.test.ts src/main/enterprise/*.test.ts tests/enterprise*.test.ts tests/design-tokens.test.ts tests/test-coverage.test.ts (macOS, isolated profiles, synthetic records, working tree based on 8fa17b35); exit 0; 90 passed, 0 failed, 0 skipped; commit 8fa17b35d6d897125104a941b957e6db3aae647c
+
+<a id="mus-spec-15-1162k"></a>
+#### MUS-SPEC-15-1162K: Use only approved workspace skills and keep attachments in the signed-in conversation
+
+- Precondition: An employee has file access and an approved tool that needs confirmation.
+- Action: Open the plus menu, select the skill, inspect the draft and select a text file.
+- Expected result: Only approved skill names and descriptions are shown. The editable draft is never sent automatically. An attached file stays private and the picker explains restrictions.
+- Test: `packages/agent-app/src/enterprise/Workspace.test.ts::Use only approved workspace skills and keep attachments in the signed-in conversation`
+- Environment: Local desktop runtime or Chromium with synthetic fixtures.
+- Known gaps: No external account or provider.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 src/enterprise/*.test.ts src/main/enterprise/*.test.ts tests/enterprise*.test.ts tests/design-tokens.test.ts tests/test-coverage.test.ts (macOS, isolated profiles, synthetic records, working tree based on 8fa17b35); exit 0; 90 passed, 0 failed, 0 skipped; commit 8fa17b35d6d897125104a941b957e6db3aae647c
+
+<a id="mus-spec-15-1162j"></a>
+#### MUS-SPEC-15-1162J: Search work chats by title and recent messages without crossing workspace or keyboard focus boundaries
+
+- Precondition: A signed-in employee has more conversations than the recent list shows. Two chat titles match, one recent message matches, one read fails.
+- Action: Open Search chats, navigate with the arrow keys, confirm an IME composition, type a message query, change it while a reply is outstanding, then use Enter, Escape and the first numbered shortcut. Switch workspace search scopes, enter a task key and run a supplied command with the > prefix.
+- Expected result: The focused combobox identifies its selected option. Search ranks live titles immediately and reads only the nine most recent authorized conversations after a pause. Earlier queries cannot restore stale snippets. Partial searches disclose that some messages were unavailable. Keyboard and pointer selection open the exact conversation without sending anything. Scope tabs and commands use only current workspace items and callbacks. Scoped and command queries never fetch conversation messages.
+- Test: `packages/agent-app/src/enterprise/WorkSearch.test.ts::Search work chats by title and recent messages without crossing workspace or keyboard focus boundaries`
+- Environment: Bundled Enterprise entry in isolated headless Chromium, synthetic signed-in workspace.
+- Known gaps: No external site or native global shortcut.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --test src/enterprise/WorkSearch.test.ts (macOS 27.2.1, uncommitted working tree); exit 0; 1 passed, 0 failed, 0 skipped; commit 8fa17b35d6d897125104a941b957e6db3aae647c
+
+<a id="mus-spec-15-1162l"></a>
+#### MUS-SPEC-15-1162L: Edit a work message as a follow-up and leave the original intact
+
+- Precondition: A work chat contains the employee’s own message, a reply and a message with credentials.
+- Action: Focus the message actions, copy the message, cancel an edit, then revise it into a follow-up and send through the normal composer.
+- Expected result: Only the employee’s eligible text offers Edit and Copy. The editor explains that the original stays. Cancel restores focus, an existing draft stays intact, and only an explicit composer send posts the new message.
+- Test: `packages/agent-app/src/enterprise/WorkMessageActions.test.ts::Edit a work message as a follow-up and leave the original intact`
+- Environment: Isolated headless Chromium with a synthetic work account and clipboard.
+- Known gaps: No live employee records.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --test src/enterprise/WorkMessageActions.test.ts (macOS 27.2.1, uncommitted working tree); exit 0; 1 passed, 0 failed, 0 skipped; commit 8fa17b35d6d897125104a941b957e6db3aae647c
+
+<a id="mus-spec-15-1162m"></a>
+#### MUS-SPEC-15-1162M: Switch between assigned workspaces
+
+- Precondition: A signed-in employee can access two workspaces.
+- Action: Open the sidebar workspace menu, dismiss with Escape, reopen and pick the other workspace.
+- Expected result: The checked workspace matches the current conversation. The menu fits both viewports. Escape restores the trigger and keeps the drawer open. Choosing a destination switches the notes and closes the menu. Only one picker is focusable.
+- Test: `packages/agent-app/src/enterprise/WorkspacePicker.test.ts::Switch only between assigned workspaces from the desktop and narrow sidebar`
+- Environment: The bundled Enterprise entry in isolated Chromium, light and dark themes, synthetic account.
+- Known gaps: No real enterprise credentials or native desktop window.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --test --test-name-pattern='Switch only|Enterprise opens' src/enterprise/WorkspacePicker.test.ts src/enterprise/Workspace.test.ts (macOS 27.2.1, uncommitted working tree); exit 0; 2 passed, 0 failed, 0 skipped; commit 8fa17b35d6d897125104a941b957e6db3aae647c
+
+<a id="mus-spec-15-1162n"></a>
+#### MUS-SPEC-15-1162N: Preview selected work files locally and remove them without sending or opening links
+
+- Precondition: A managed workspace allows file attachments. An employee has a draft and local PDF, Word, Excel, PowerPoint, Markdown, delimited, plain text and image files.
+- Action: Select and inspect files before sending. Navigate PDF pages, expand the pane, restore the split view and close with Escape. Switch workbook sheets and slides. Inspect source, open an invalid Office document and close or remove each attachment.
+- Expected result: The right pane displays the selected file. Office content previews identify their layout limitations. No scripts, formulas, external references, uploads or personal runtime requests run. Oversized or damaged archives show a bounded error. Removing the selected file clears its preview and preserves the draft.
+- Test: `packages/agent-app/src/enterprise/LocalPreview.test.ts::Preview selected work files locally and remove them without sending or opening links`
+- Environment: Bundled work entry with the real security policy, synthetic signed-in workspace, locally generated document fixtures and headless Chromium.
+- Known gaps: Office views display available content, not exact pagination, charts or original slide layout. No external account or packaged desktop.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --test src/enterprise/LocalPreview.test.ts src/enterprise/Reply.test.ts tests/enterprise-entry.test.ts (macOS 27.2.1, uncommitted working tree); exit 0; 33 passed, 0 failed, 0 skipped; commit 8fa17b35d6d897125104a941b957e6db3aae647c
+
+<a id="mus-spec-15-1162o"></a>
+#### MUS-SPEC-15-1162O: An approved Implementor workspace opens a read-only task board and clears unavailable work
+
+- Precondition: A signed-in work account has the approved implementation task reader and no ERPNext board.
+- Action: Open Projects, expand a task, switch to Kanban, refresh after losing access and retry with no tasks.
+- Expected result: The board uses only the current workspace and the fixed read operation. It shows real milestones, statuses, due dates and ownership. No write controls appear. A failed refresh removes stale cards and exposes no server error text. An empty task list is distinct from a failure.
+- Test: `packages/agent-app/src/enterprise/FlowProject.test.ts::An approved Implementor workspace opens a read-only task board and clears unavailable work`
+- Environment: Isolated headless Chromium with a synthetic authorized catalogue.
+- Known gaps: No production Frappe account.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --test src/enterprise/FlowProject.test.ts (macOS 27.2.1, uncommitted working tree); exit 0; 2 passed, 0 failed, 0 skipped; commit 8fa17b35d6d897125104a941b957e6db3aae647c
+
+<a id="mus-spec-15-1162p"></a>
+#### MUS-SPEC-15-1162P: Use only the active workspace browser page
+
+- Precondition: An employee has access to a managed website and work chat.
+- Action: Search in the open page, request selected text and explicitly read the visible page for review. Try a foreign tab, hidden view, expired grant and navigation while a read is pending.
+- Expected result: Search stays on the managed page. Only an explicit request returns bounded text for review. No background update carries the text. Hidden, stale and unauthorized pages yield no text.
+- Test: `packages/agent-app/src/main/enterprise/browser-actions.test.ts::Find and ask about selected text only in the signed-in workspace browser`
+- Environment: Real managed browser controller with isolated Electron test doubles.
+- Known gaps: No live accounts or desktop control.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --test src/main/enterprise/browser-actions.test.ts tests/browser-workspace.test.ts tests/browser-workspace-memory.test.ts (macOS 27.2.1, uncommitted working tree); exit 0; 29 passed, 0 failed, 0 skipped; commit 8fa17b35d6d897125104a941b957e6db3aae647c
+
+<a id="mus-spec-15-1162q"></a>
+#### MUS-SPEC-15-1162Q: Managed sessions limit implementation reads to the authorized workspace task reader
+
+- Precondition: A managed session uses Frappe methods or MCP with a workspace-bound task reader.
+- Action: Supply an unrelated project, tool and arguments to the desktop read operation. Change the authorization and return a different receipt or site.
+- Expected result: Both transports recheck approval, send only the fixed read with empty arguments and a fresh request ID, and expose only the permitted task fields. A missing or approval-only tool prevents execution. Stale or cross-site results are refused.
+- Test: `packages/agent-app/src/enterprise/FlowProject.test.ts::Managed sessions limit implementation reads to the authorized workspace task reader`
+- Environment: Synthetic HTTP and MCP transports through the desktop session.
+- Known gaps: No live project or identity.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --test src/enterprise/FlowProject.test.ts (macOS 27.2.1, uncommitted working tree); exit 0; 2 passed, 0 failed, 0 skipped; commit 8fa17b35d6d897125104a941b957e6db3aae647c
+
+<a id="mus-spec-15-1162r"></a>
+#### MUS-SPEC-15-1162R: Preview and remove local work attachment tiles without uploading the draft
+
+- Precondition: A signed-in employee can attach files and has unsent text.
+- Action: Select an image and a spreadsheet, open the image, then remove it.
+- Expected result: The attachment strip shows both filenames and sizes, a local image thumbnail and the spreadsheet icon. Accessible preview and remove actions operate on the selected file. The remaining attachment and draft stay in place. No personal bridge, upload or message send occurs.
+- Test: `packages/agent-app/src/enterprise/WorkAttachments.test.ts::Preview and remove local work attachment tiles without uploading the draft`
+- Environment: Isolated headless Chromium and synthetic files.
+- Known gaps: No external account.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --test src/enterprise/WorkAttachments.test.ts src/enterprise/LocalPreview.test.ts (macOS 27.2.1, uncommitted working tree); exit 0; 2 passed, 0 failed, 0 skipped; commit 8fa17b35d6d897125104a941b957e6db3aae647c
+
+<a id="mus-spec-15-1162v"></a>
+#### MUS-SPEC-15-1162V: Work slash commands and mentions never publish a private draft to the team
+
+- Precondition: An employee has private agent and shared team chat access.
+- Action: Type slash in both chats, search with @ and inspect a shared mention.
+- Expected result: Use the personal composer list, preserve IME and Escape, and keep private messages out of the shared mention menu.
+- Test: `packages/agent-app/src/enterprise/WorkShortcuts.test.ts::Work slash commands and mentions never publish a private draft to the team`
+- Environment: Local desktop runtime or Chromium with synthetic fixtures.
+- Known gaps: No external account or provider.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 src/enterprise/*.test.ts src/main/enterprise/*.test.ts tests/enterprise*.test.ts tests/design-tokens.test.ts tests/test-coverage.test.ts (macOS, isolated profiles, synthetic records, working tree based on 8fa17b35); exit 0; 90 passed, 0 failed, 0 skipped; commit 8fa17b35d6d897125104a941b957e6db3aae647c
+
+<a id="mus-spec-15-1162u"></a>
+#### MUS-SPEC-15-1162U: Choose only one permitted skill or plugin Markdown file and refuse unsafe selections without exposing paths
+
+- Precondition: A signed-in user can choose a personal skill or a plugin’s skill instructions for a managed workspace.
+- Action: Pick one Markdown file from each source, cancel, revoke access before and during selection, then try multiple files, links, credentials, excessive size, binary data and malformed UTF-8.
+- Expected result: Only the chosen filename and text reach the review step. Cancellation returns nothing. Permission is checked before opening, after selection and before returning content. Unsafe data never leaves the main process and errors contain no private path, source or raw system message.
+- Test: `packages/agent-app/src/main/enterprise/personal-skill.test.ts::Choose only one permitted skill or plugin Markdown file and refuse unsafe selections without exposing paths`
+- Environment: Main process module with an isolated native dialog double and disposable filesystem fixtures.
+- Known gaps: No real picker or account.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --test src/main/enterprise/personal-skill.test.ts (macOS 27.2.1, uncommitted working tree); exit 0; 1 passed, 0 failed, 0 skipped; commit 8fa17b35d6d897125104a941b957e6db3aae647c
+
+<a id="mus-spec-15-1162w"></a>
+#### MUS-SPEC-15-1162W: Public searches require an approved search host and keep unlisted destinations blocked
+
+- Precondition: The workspace allows its own site and a public search provider.
+- Action: Enter a phrase, an unapproved address and a credential-shaped address.
+- Expected result: Search only the explicit phrase. Refuse unapproved hosts, schemes, and credentials without sending them to a search engine.
+- Test: `packages/agent-app/src/main/enterprise/browser-actions.test.ts::Public searches require an approved search host and keep unlisted destinations blocked`
+- Environment: Local desktop runtime or Chromium with synthetic fixtures.
+- Known gaps: No external account or provider.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 src/enterprise/*.test.ts src/main/enterprise/*.test.ts tests/enterprise*.test.ts tests/design-tokens.test.ts tests/test-coverage.test.ts (macOS, isolated profiles, synthetic records, working tree based on 8fa17b35); exit 0; 90 passed, 0 failed, 0 skipped; commit 8fa17b35d6d897125104a941b957e6db3aae647c
+
+<a id="mus-spec-15-1162x"></a>
+#### MUS-SPEC-15-1162X: Use desktop browser controls in the managed pane
+
+- Precondition: An employee uses a managed browser with an approved search host, restricted hosts only and a public web grant in turn.
+- Action: Navigate, switch tabs by keyboard, open the profile menu, find text, ask about a selection, then revoke browser access.
+- Expected result: Tabs, address bar, navigation controls, expandable page tools and the profile menu fit at both widths. The menu hides the native page. Commands use only the managed lease. A request from the active workspace returns visible headings, prose and link labels for review without a send. Hidden text, frames, forms, editable values, secret labels and destinations stay out of the excerpt. A foreign workspace cannot request a read. Revocation removes the tabs and address.
+- Test: `packages/agent-app/src/enterprise/Browser.test.ts::Navigate and search managed tabs with desktop browser controls`
+- Environment: Isolated Chromium with the managed browser component and a simulated native bridge.
+- Known gaps: No live accounts or external websites.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --test src/enterprise/Browser.test.ts src/main/enterprise/browser-actions.test.ts tests/browser-workspace.test.ts (macOS 27.2.1, uncommitted working tree); exit 0; 20 passed, 0 failed, 0 skipped; commit 8fa17b35d6d897125104a941b957e6db3aae647c
+
+<a id="mus-spec-15-1162z"></a>
+#### MUS-SPEC-15-1162Z: Review an app observation and stop native work without applying a late action
+
+- Precondition: The signed-in employee selects Full access and chooses one permitted application.
+- Action: Review a bounded observation, request one step, stop and resolve a late response.
+- Expected result: No model request occurs before explicit review. Only a confirmed step on the chosen observation can run. Stop invalidates late responses.
+- Test: `packages/agent-app/src/enterprise/ComputerPane.test.ts::Review an app observation and stop native work without applying a late action`
+- Environment: Local desktop runtime or Chromium with synthetic fixtures.
+- Known gaps: No external account or provider.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 src/enterprise/*.test.ts src/main/enterprise/*.test.ts tests/enterprise*.test.ts tests/design-tokens.test.ts tests/test-coverage.test.ts (macOS, isolated profiles, synthetic records, working tree based on 8fa17b35); exit 0; 90 passed, 0 failed, 0 skipped; commit 8fa17b35d6d897125104a941b957e6db3aae647c
+
+<a id="mus-spec-15-1162y"></a>
+#### MUS-SPEC-15-1162Y: Managed computer use confirms one app read at Start and each input, and drops revoked or stale state
+
+- Precondition: A managed user has workspace computer access and an open conversation. One supported document app and a restricted utility are running.
+- Action: Decline then approve Start for a named device and task. Let the agent choose one supported app by number, read its front window once, approve an element action, replay stale input, change account and stop during confirmation.
+- Expected result: Start identifies the task, device and eligible names before sharing those names. Only one selected app can supply a single bounded preview, with no second prompt for that read. Every input requires a current read and native consent. Screenshots, shell commands, hidden or elevated apps, changed ownership and stale or revoked actions are refused. Stop closes the helper and invalidates pending work.
+- Test: `packages/agent-app/src/main/enterprise/work-computer.test.ts::Managed computer use confirms one app read at Start and each input, and drops revoked or stale state`
+- Environment: The shipped tool adapter with a synthetic native helper, synthetic running apps and a confirmation double.
+- Known gaps: No live desktop actions or real accessibility permission prompts.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --test src/main/enterprise/work-computer.test.ts (macOS 27.2.1, uncommitted working tree); exit 0; 1 passed, 0 failed, 0 skipped; commit 8fa17b35d6d897125104a941b957e6db3aae647c
+
+<a id="mus-spec-15-11620a"></a>
+#### MUS-SPEC-15-11620A: Skills and plugins opens a searchable work library without losing a draft
+
+- Precondition: A chat has a draft and two assigned tools.
+- Action: Open Skills and plugins, filter the approved tools and select one.
+- Expected result: The library uses a full screen, shows approval requirements and returns to the unsent draft.
+- Test: `packages/agent-app/src/enterprise/WorkLibrary.test.ts::Skills and plugins opens a searchable work library without losing a draft`
+- Environment: Local desktop runtime or Chromium with synthetic fixtures.
+- Known gaps: No external account or provider.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 src/enterprise/*.test.ts src/main/enterprise/*.test.ts tests/enterprise*.test.ts tests/design-tokens.test.ts tests/test-coverage.test.ts (macOS, isolated profiles, synthetic records, working tree based on 8fa17b35); exit 0; 90 passed, 0 failed, 0 skipped; commit 8fa17b35d6d897125104a941b957e6db3aae647c
+
+<a id="mus-spec-15-11620b"></a>
+#### MUS-SPEC-15-11620B: A stale pane cannot stop a new chat or apply a proposal twice
+
+- Precondition: A fresh request supersedes an earlier approved request.
+- Action: Stop the older request, then try to replay the new request or change its target.
+- Expected result: Only the new request applies one approved step to its original control.
+- Test: `packages/agent-app/src/main/enterprise/work-control.test.ts::A stale pane cannot stop a new chat or apply a proposal twice`
+- Environment: Synthetic app adapter and model.
+- Known gaps: No real app is controlled.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --test src/main/enterprise/work-control.test.ts (macOS, uncommitted working tree); exit 0; 1 passed, 0 failed, 0 skipped; commit 8fa17b35d6d897125104a941b957e6db3aae647c
